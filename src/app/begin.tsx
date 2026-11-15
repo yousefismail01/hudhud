@@ -76,7 +76,7 @@ export default function BeginScreen() {
                 styles.spot,
                 { left: spot.x * square - size / 2, top: spot.y * square - size / 2, zIndex: mine ? 2 : 1 },
                 mine
-                  ? { transform: [{ scale: swell.interpolate({ inputRange: [0, 1], outputRange: [1, 9] }) }] }
+                  ? { transform: [{ scale: swell.interpolate({ inputRange: [0, 1], outputRange: [1, 14] }) }] }
                   : chosen && { opacity: away },
               ]}>
               <Pop delay={120 + index * 110}>
@@ -84,14 +84,16 @@ export default function BeginScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={`${KIND_LABEL[task.kind]}, ${task.title}`}
                   onPress={() => choose(task.id)}>
-                  <Blob hue={KIND_HUE[task.kind]} size={size} phase={index}>
-                    <Animated.View style={[styles.label, { opacity: mine ? away : 1 }]}>
-                      <T style={styles.kind}>{KIND_LABEL[task.kind]}</T>
-                      <T style={styles.what} numberOfLines={2}>
-                        {task.title}
-                      </T>
-                    </Animated.View>
-                  </Blob>
+                  <Blob hue={KIND_HUE[task.kind]} size={size} phase={index} />
+                  {/* The words sit under the disc, inside the halo, and fade as the orb swells. */}
+                  <Animated.View style={[styles.label, { width: size, marginTop: -size * 0.12, opacity: mine ? away : 1 }]}>
+                    <T type="headline" style={styles.centered}>
+                      {KIND_LABEL[task.kind]}
+                    </T>
+                    <T type="caption" style={styles.centered} numberOfLines={2}>
+                      {task.title}
+                    </T>
+                  </Animated.View>
                 </Pressable>
               </Pop>
             </Animated.View>
@@ -127,9 +129,8 @@ const styles = StyleSheet.create({
   },
   field: { marginTop: Spacing.five },
   spot: { position: 'absolute' },
-  label: { alignItems: 'center', paddingHorizontal: 14 },
-  kind: { fontFamily: Serif, fontSize: 19, lineHeight: 23, fontWeight: '600', color: '#0A1A14', textAlign: 'center' },
-  what: { fontSize: 12, lineHeight: 16, color: '#0A1A14', opacity: 0.75, textAlign: 'center', marginTop: 2 },
+  label: { alignItems: 'center' },
+  centered: { textAlign: 'center' },
   hint: { position: 'absolute', left: Spacing.four, right: Spacing.four, bottom: 44 },
   hintCard: { borderRadius: 28, paddingVertical: Spacing.four, paddingHorizontal: Spacing.five },
   hintText: { textAlign: 'center' },

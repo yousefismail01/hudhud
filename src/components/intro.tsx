@@ -13,13 +13,13 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 /** A field of drifting, glowing surahs: what the day might hold. */
 const FIELD: { surah: number; hue: Hue; size: number; x: number; y: number }[] = [
-  { surah: 67, hue: 'emerald', size: 128, x: 0.5, y: 0.42 },
-  { surah: 36, hue: 'gold', size: 92, x: 0.2, y: 0.24 },
-  { surah: 55, hue: 'blue', size: 104, x: 0.8, y: 0.22 },
-  { surah: 18, hue: 'blue', size: 84, x: 0.16, y: 0.6 },
-  { surah: 78, hue: 'gold', size: 96, x: 0.83, y: 0.6 },
-  { surah: 56, hue: 'emerald', size: 76, x: 0.5, y: 0.1 },
-  { surah: 19, hue: 'amber', size: 72, x: 0.5, y: 0.76 },
+  { surah: 67, hue: 'emerald', size: 168, x: 0.5, y: 0.42 },
+  { surah: 36, hue: 'gold', size: 116, x: 0.2, y: 0.22 },
+  { surah: 55, hue: 'blue', size: 128, x: 0.8, y: 0.2 },
+  { surah: 18, hue: 'blue', size: 104, x: 0.17, y: 0.62 },
+  { surah: 78, hue: 'gold', size: 120, x: 0.82, y: 0.62 },
+  { surah: 56, hue: 'emerald', size: 92, x: 0.5, y: 0.06 },
+  { surah: 19, hue: 'amber', size: 92, x: 0.5, y: 0.8 },
 ];
 
 export function Field({ width, height }: { width: number; height: number }) {
@@ -28,9 +28,11 @@ export function Field({ width, height }: { width: number; height: number }) {
     <View style={{ width, height }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {FIELD.map((item, index) => (
         <View key={item.surah} style={{ position: 'absolute', left: item.x * width - item.size / 2, top: item.y * height - item.size / 2 }}>
-          <Blob hue={item.hue} size={item.size} phase={index}>
-            <T style={[styles.blobLabel, { fontSize: item.size > 110 ? 17 : 13 }]}>{surahs[item.surah - 1].en}</T>
-          </Blob>
+          <Blob hue={item.hue} size={item.size} phase={index} />
+          {/* The name sits just under the disc, inside the halo. */}
+          <T type="caption" color="text" style={[styles.orbLabel, { marginTop: -item.size * 0.14 }]}>
+            {surahs[item.surah - 1].en}
+          </T>
         </View>
       ))}
     </View>
@@ -73,7 +75,7 @@ export function Week({ width, height }: { width: number; height: number }) {
               top: day.at * (height - 60) + 24,
               transform: [{ translateY: wave.interpolate({ inputRange: [0, 1], outputRange: [index % 2 ? -14 : 14, index % 2 ? 14 : -14] }) }],
             }}>
-            <Blob hue={day.hue} size={34} phase={index} />
+            <Blob hue={day.hue} size={48} phase={index} />
           </Animated.View>
         </View>
       ))}
@@ -159,7 +161,7 @@ export function Front({ onDone }: { onDone: () => void }) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   stage: { alignItems: 'center', justifyContent: 'center', marginTop: Spacing.four },
-  blobLabel: { fontFamily: Serif, fontWeight: '500', color: '#06281F' },
+  orbLabel: { textAlign: 'center', opacity: 0.85 },
   rail: { width: 1, flex: 1, marginTop: 8 },
   footer: { paddingHorizontal: Spacing.five, paddingBottom: Spacing.four },
   words: { flex: 1, justifyContent: 'center', paddingHorizontal: Spacing.five, gap: 2 },
