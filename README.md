@@ -1,56 +1,38 @@
-# Welcome to your Expo app 👋
+# Hifz
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+An app that plans and tracks Quran memorization. The reciter says what they already know and how much time they have each day; the app builds a daily plan that protects what is memorized before adding anything new, and rewards consistency.
 
-## Get started
+Hifz is offline-only. Everything is stored on the device in SQLite. The app does not show or play the Quran: the reciter recites from memory with their own mushaf closed, then rates how it went.
 
-1. Install dependencies
+Built with Expo SDK 58, React Native, Expo Router and TypeScript. iOS is the primary platform.
 
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Running it
 
 ```bash
-npm run reset-project
+npm install
+npx expo start        # then press i for the iOS simulator
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## Checks
 
-### Other setup steps
+```bash
+npm test              # unit tests for the planning and progress logic
+npm run typecheck
+npx expo lint
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Run all three before calling a change done.
 
-## Learn more
+## Where things are
 
-To learn more about developing your project with Expo, look at the following resources:
+| Path | What it holds |
+|---|---|
+| `src/app/` | Screens and routes (Expo Router). Routes only. |
+| `src/components/` | Shared UI: text, cards, buttons, motion, onboarding. |
+| `src/lib/` | The logic: plan engine, memory model, database, rewards. |
+| `src/state/store.tsx` | The store. The only code that writes progress. |
+| `src/data/` | The structure of the Quran: surah, page and juz boundaries. |
+| `src/emblems/` | Surah emblems and their tiers. |
+| `docs/` | Audit, product description, design system, roadmap, milestone plans. |
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+`CLAUDE.md` describes the architecture and conventions in detail. `docs/ROADMAP.md` lists planned work.
