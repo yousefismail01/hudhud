@@ -1,0 +1,185 @@
+import { SymbolView, type SFSymbol } from 'expo-symbols';
+import { useEffect, useState } from 'react';
+import { Animated, Easing, StyleSheet, useAnimatedValue, View } from 'react-native';
+import Svg, { Circle, Defs, G, LinearGradient, Stop } from 'react-native-svg';
+
+import { PressScale } from '@/components/motion';
+import { feel } from '@/ui/core';
+import { color, hue, type HueName, motion, radius } from '@/ui/tokens';
+import { Txt } from '@/ui/type';
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+const RING = 252;
+const STROKE = 26;
+const R = (RING - STROKE) / 2;
+const AROUND = 2 * Math.PI * R;
+const GAP = 12;
+const MAX = 4;
+
+type RingProps = {
+  /** One part per task, in plan order: its colour and whether it is done. */
+  parts: { tone: HueName; done: boolean }[];
+  label: string;
+  symbol: SFSymbol;
+  onPress?: () => void;
+  accessibilityLabel: string;
+};
+
+/**
+ * The day as a ring, one arc per task in that task's colour. A pending arc is
+ * a dim trace of its colour; it lights when the task is recited.
+ */
+export function DayRing({ parts: all, label, symbol, onPress, accessibilityLabel }: RingProps) {
+  const parts = all.slice(0, MAX);
+  const count = Math.max(parts.length, 1);
+  const sweep = count === 1 ? 360 : 360 / count - GAP;
+  const length = (AROUND * sweep) / 360;
+  const [fills] = useState(() => Array.from({ length: MAX }, (_, i) => new Animated.Value(parts[i]?.done ? 1 : 0)));
+  const breath = useAnimatedValue(0);
+
+  useEffect(() => {
+    parts.forEach((part, i) => {
+      Animated.timing(fills[i], { toValue: part.done ? 1 : 0, duration: motion.fill, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+    });
+  }, [parts, fills]);
+
+  useEffect(() => {
+    if (!onPress) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(breath, { toValue: 1, duration: motion.breathe / 2, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(breath, { toValue: 0, duration: motion.breathe / 2, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [breath, onPress]);
+
+  return (
+    <View style={styles.ring}>
+      <Svg width={RING} height={RING} style={StyleSheet.absoluteFill}>
+        <Defs>
+          {(Object.keys(hue) as HueName[]).map((name) => (
+            <LinearGradient key={name} id={`ring-${name}`} x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor={hue[name].bright} />
+              <Stop offset="1" stopColor={hue[name].base} />
+            </LinearGradient>
+          ))}
+        </Defs>
+        {parts.length === 0 ? <Circle cx={RING / 2} cy={RING / 2} r={R} fill="none" stroke={color.surface} strokeWidth={STROKE} /> : null}
+        {parts.map((part, i) => {
+          const turn = -90 + (count === 1 ? 0 : GAP / 2) + (360 / count) * i;
+          return (
+            <G key={i} rotation={turn} origin={`${RING / 2}, ${RING / 2}`}>
+              <Circle
+                cx={RING / 2}
+                cy={RING / 2}
+                r={R}
+                fill="none"
+                stroke={hue[part.tone].base}
+                strokeOpacity={0.26}
+                strokeWidth={STROKE}
+                strokeLinecap="round"
+                strokeDasharray={`${length} ${AROUND}`}
+              />
+              <AnimatedCircle
+                cx={RING / 2}
+                cy={RING / 2}
+                r={R}
+                fill="none"
+                stroke={`url(#ring-${part.tone})`}
+                strokeWidth={STROKE}
+                strokeLinecap="round"
+                strokeDasharray={`${length} ${AROUND}`}
+                strokeDashoffset={fills[i].interpolate({ inputRange: [0, 1], outputRange: [length, 0] })}
+                opacity={fills[i].interpolate({ inputRange: [0, 0.02, 1], outputRange: [0, 1, 1] })}
+              />
+            </G>
+          );
+        })}
+      </Svg>
+      <PressScale
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        disabled={!onPress}
+        hitSlop={36}
+        onPress={() => {
+          feel.commit();
+          onPress?.();
+        }}
+        style={styles.centre}>
+        <Animated.View
+          style={[
+            styles.go,
+            { backgroundColor: onPress ? color.action : color.raised },
+            onPress && { transform: [{ scale: breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.07] }) }] },
+          ]}>
+          <SymbolView name={symbol} size={22} weight="semibold" tintColor={onPress ? color.onAction : color.muted} />
+        </Animated.View>
+        <Txt variant="label">{label}</Txt>
+      </PressScale>
+    </View>
+  );
+}
+
+const INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+type Day = {
+  today: boolean;
+  rest: boolean;
+  /** The colours of what was recited that day, in order; empty when nothing was. */
+  tones: HueName[];
+};
+
+/** The week across the top: each recited day shows the colours of what was recited. */
+export function WeekDots({ days }: { days: Day[] }) {
+  const recited = days.filter((d) => d.tones.length > 0).length;
+  return (
+    <View style={styles.week} accessible accessibilityLabel={`${recited} ${recited === 1 ? 'day' : 'days'} recited this week`}>
+      {days.map((day, i) => (
+        <View key={i} style={styles.day}>
+          <Txt variant="micro" tone={day.today ? 'text' : 'faint'}>
+            {INITIALS[i]}
+          </Txt>
+          <View style={[styles.dot, day.today && styles.dotToday, day.rest && day.tones.length === 0 && { opacity: 0.4 }]}>
+            {day.tones.length > 0 ? (
+              <Svg width={36} height={36}>
+                <Defs>
+                  <LinearGradient id={`day-${i}`} x1="0" y1="0" x2="1" y2="1">
+                    <Stop offset="0" stopColor={hue[day.tones[0]].bright} />
+                    <Stop offset="1" stopColor={hue[day.tones[day.tones.length - 1]].base} />
+                  </LinearGradient>
+                </Defs>
+                <Circle cx={18} cy={18} r={day.today ? 13 : 16} fill={`url(#day-${i})`} />
+              </Svg>
+            ) : null}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** One pill split into coloured parts by share. Parts that are zero are left out. */
+export function SplitPill({ parts, height = 14 }: { parts: { tone: HueName; share: number }[]; height?: number }) {
+  const total = parts.reduce((sum, p) => sum + p.share, 0);
+  return (
+    <View accessible={false} style={[styles.pill, { height, borderRadius: height / 2 }]}>
+      {total > 0
+        ? parts.filter((p) => p.share > 0).map((p) => <View key={p.tone} style={{ flex: p.share, backgroundColor: hue[p.tone].base }} />)
+        : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  ring: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
+  centre: { alignItems: 'center', gap: 10 },
+  go: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
+  week: { flexDirection: 'row', justifyContent: 'space-between' },
+  day: { alignItems: 'center', gap: 8, width: 40 },
+  dot: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center' },
+  dotToday: { borderWidth: 1.5, borderColor: color.text, backgroundColor: color.canvas },
+  pill: { flexDirection: 'row', overflow: 'hidden', backgroundColor: color.raised, gap: 2, borderCurve: 'continuous', borderRadius: radius.full },
+});

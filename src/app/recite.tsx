@@ -1,21 +1,19 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, useAnimatedValue, View } from 'react-native';
+import { Animated, Easing, ScrollView, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { KIND_HUE } from '@/app/begin';
-import { GlowShape, type Tone } from '@/components/glow-shape';
-import { HUES, Pop, PressScale, Rise } from '@/components/motion';
-import { StreakCelebration, StreakGoal } from '@/components/streak-celebration';
-import { Button, Card, T } from '@/components/ui';
-import { Serif, Spacing } from '@/constants/theme';
-import { pageOfAyah, surahs } from '@/data/quran';
-import { Emblem, symbolOf } from '@/emblems/emblem';
-import { useTheme } from '@/hooks/use-theme';
-import { describeRange, noorFor } from '@/lib/plan';
+import { Pop, PressScale, Rise } from '@/components/motion';
+import { StreakGoal } from '@/components/streak-celebration';
+import { pageOfAyah, surahOfAyah } from '@/data/quran';
+import { describeRange, noorFor, type Task } from '@/lib/plan';
 import type { Confidence } from '@/lib/strength';
 import { type TaskResult, useStore } from '@/state/store';
+import { Button, feel, IconButton, StatChip } from '@/ui/core';
+import { EmblemMoment, StreakMoment } from '@/ui/moments';
+import { Arch, Disc } from '@/ui/shapes';
+import { color, hue, kindHue, margin, ratingHue, space } from '@/ui/tokens';
+import { Txt } from '@/ui/type';
 
 const RATINGS: { value: Confidence; label: string }[] = [
   { value: 'solid', label: 'Solid' },
@@ -23,280 +21,316 @@ const RATINGS: { value: Confidence; label: string }[] = [
   { value: 'weak', label: 'Forgot' },
 ];
 const RATING_WORD: Record<Confidence, string> = { solid: 'solid', shaky: 'shaky', weak: 'forgotten' };
-const RATING_TONE: Record<Confidence, Tone> = { solid: 'emerald', shaky: 'gold', weak: 'amber' };
 const KIND_VERB = { new: 'I am memorizing', recent: 'I am reviewing', old: 'I am reviewing', rescue: 'I am rescuing' } as const;
 
+type Stage = 'prepare' | 'reciting' | 'assess';
+/** What follows the result, one screen at a time. */
+type After = { step: 'emblem' | 'streak' | 'goal'; next: string | null };
+
+function clock(seconds: number): string {
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+/** The Arabic name of the surah a task sits in, when it sits in just one. */
+function arabicOf(task: Task): string | null {
+  const first = surahOfAyah(task.ranges[0].start);
+  const last = surahOfAyah(task.ranges[task.ranges.length - 1].end);
+  return first.n === last.n ? first.ar : null;
+}
+
 export default function ReciteScreen() {
-  const theme = useTheme();
   const { task: taskId } = useLocalSearchParams<{ task: string }>();
   const { plan, completeTask, settings, updateSettings } = useStore();
-  const [choosingGoal, setChoosingGoal] = useState(false);
   const task = plan.find((t) => t.id === taskId);
+  const [stage, setStage] = useState<Stage>('prepare');
+  const [startedAt, setStartedAt] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
   const [rated, setRated] = useState<{ rating: Confidence; result: TaskResult } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  // A second tap can arrive before `busy` re-renders the buttons as disabled.
+  const [after, setAfter] = useState<After | null>(null);
+  // A second tap can arrive before `busy` re-renders the choices as disabled.
   const rateLock = useRef(false);
-  // Where to go once the streak celebration is dismissed, while it is showing.
-  const [celebrating, setCelebrating] = useState<{ next: string | null } | null>(null);
-  const [openedAt] = useState(() => Date.now());
-  const pop = useAnimatedValue(0);
   const bar = useAnimatedValue(0);
+
+  // The clock runs only while reciting, from the moment the reciter says they have begun.
+  useEffect(() => {
+    if (stage !== 'reciting') return;
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, [stage, startedAt]);
 
   useEffect(() => {
     if (!rated) return;
     const { levelBefore, levelAfter } = rated.result;
-    const leveledUp = levelAfter.level > levelBefore.level;
-    bar.setValue(leveledUp ? 0 : levelBefore.into / levelBefore.needed);
-    Animated.spring(pop, { toValue: 1, friction: 5, tension: 80, useNativeDriver: true }).start();
+    bar.setValue(levelAfter.level > levelBefore.level ? 0 : levelBefore.into / levelBefore.needed);
     Animated.timing(bar, {
       toValue: levelAfter.into / levelAfter.needed,
       duration: 1100,
-      delay: 350,
+      delay: 450,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start();
-  }, [rated, pop, bar]);
+  }, [rated, bar]);
 
   if (!task) {
     return (
-      <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
-        <View style={styles.center}>
-          <T type="title" style={styles.centered}>
+      <SafeAreaView style={styles.screen}>
+        <View style={styles.centre}>
+          <Txt variant="title" center>
             This task is no longer in the plan
-          </T>
-          <Button label="Back to Today" onPress={() => router.back()} />
+          </Txt>
+          <Button label="Back to Today" onPress={() => router.back()} style={styles.wide} />
         </View>
       </SafeAreaView>
     );
   }
 
+  const tone = kindHue[task.kind];
+
   const rate = async (choice: Confidence) => {
     if (rateLock.current) return;
     rateLock.current = true;
+    feel.commit();
     setBusy(true);
     setFailed(false);
     try {
-      const result = await completeTask(task.id, choice, openedAt);
-      if (result) setRated({ rating: choice, result });
-      else router.back();
+      const result = await completeTask(task.id, choice, startedAt);
+      if (result) {
+        feel.success();
+        setRated({ rating: choice, result });
+      } else router.back();
     } catch {
+      feel.error();
       setFailed(true);
     } finally {
       rateLock.current = false;
       setBusy(false);
     }
   };
-  const toneColor = (tone: Tone) => HUES[tone].mid;
 
   if (rated) {
     const { result, rating } = rated;
-    const tone = RATING_TONE[rating];
     const next = plan.find((t) => !t.done && t.id !== task.id && t.kind !== 'rescue');
     const leave = (nextId: string | null) =>
       nextId ? router.replace({ pathname: '/recite', params: { task: nextId } }) : router.back();
-    // The day's first recitation grows the streak, which gets its own moment first.
-    const proceed = (nextId: string | null) => (result.streakGrew ? setCelebrating({ next: nextId }) : leave(nextId));
-    if (celebrating && choosingGoal) {
+    // After the result: a new token first, then the streak, then the streak goal if none is set.
+    const advance = (from: 'result' | After['step'], nextId: string | null) => {
+      if (from === 'result' && result.newEmblems.length > 0) return setAfter({ step: 'emblem', next: nextId });
+      if ((from === 'result' || from === 'emblem') && result.streakGrew) return setAfter({ step: 'streak', next: nextId });
+      if (from === 'streak' && !settings.streakGoal) return setAfter({ step: 'goal', next: nextId });
+      leave(nextId);
+    };
+
+    if (after?.step === 'emblem') {
+      return <EmblemMoment surah={result.newEmblems[0]} more={result.newEmblems.length - 1} onDone={() => advance('emblem', after.next)} />;
+    }
+    if (after?.step === 'streak') {
+      return <StreakMoment streak={result.streak} goal={settings.streakGoal} onDone={() => advance('streak', after.next)} />;
+    }
+    if (after?.step === 'goal') {
       return (
         <StreakGoal
           onDone={async (days) => {
             await updateSettings({ ...settings, streakGoal: days });
-            leave(celebrating.next);
+            leave(after.next);
           }}
         />
       );
     }
-    if (celebrating) {
-      // The first time a streak is lit, they are asked how long a run they will commit to.
-      const onDone = () => (settings.streakGoal ? leave(celebrating.next) : setChoosingGoal(true));
-      return <StreakCelebration streak={result.streak} onDone={onDone} />;
-    }
+
+    const outcome = ratingHue[rating];
     return (
-      <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
-        <ScrollView contentContainerStyle={styles.reward} showsVerticalScrollIndicator={false}>
-          <Animated.View style={{ opacity: pop, transform: [{ scale: pop }] }}>
-            <GlowShape tone={tone} size={190} />
-          </Animated.View>
-          <Rise delay={150}>
-            <T style={[styles.feeling, styles.italic]}>I recited</T>
-            <T style={[styles.feeling, { color: toneColor(tone) }]}>
-              {task.title}, {RATING_WORD[rating]}
-            </T>
+      <SafeAreaView style={styles.screen}>
+        <View style={styles.centre}>
+          <Pop>
+            <Arch tone={outcome} size={150} />
+          </Pop>
+          <Rise delay={200}>
+            <Txt variant="voice" center>
+              I recited
+            </Txt>
+            <Txt variant="display" tone={outcome} center>
+              {task.title}
+            </Txt>
+            <Txt variant="micro" center style={styles.gapAbove}>
+              {RATING_WORD[rating]}
+            </Txt>
           </Rise>
-          <Rise delay={300} style={styles.pills}>
-            <View style={[styles.pill, { borderColor: theme.line }]}>
-              <SymbolView name="sparkle" size={13} tintColor={theme.gold} />
-              <T type="caption" bold color="text">
-                +{result.earned} noor
-              </T>
-            </View>
-            <View style={[styles.pill, { borderColor: theme.line }]}>
-              <SymbolView name="flame.fill" size={13} tintColor={theme.flame} />
-              <T type="caption" bold color="text">
-                {result.streak === 1 ? '1 day streak' : `${result.streak} day streak`}
-              </T>
-            </View>
+          <Rise delay={350} style={styles.chips}>
+            <StatChip value={`+${result.earned}`} label="noor earned" tone="gold" />
+            <StatChip value={String(result.streak)} label="day streak" />
           </Rise>
-          <Rise delay={450} style={styles.wide}>
-          <Card style={styles.wide}>
-            <View style={styles.between}>
-              <T bold>Level {result.levelAfter.level}</T>
-              <T type="caption">
+          <Rise delay={450} style={styles.level}>
+            <View style={styles.levelRow}>
+              <Txt variant="micro">Level {result.levelAfter.level}</Txt>
+              <Txt variant="micro">
                 {result.levelAfter.into} of {result.levelAfter.needed}
-              </T>
+              </Txt>
             </View>
-            <View style={[styles.track, { backgroundColor: theme.fill }]}>
-              <Animated.View
-                style={[
-                  styles.fill,
-                  {
-                    backgroundColor: theme.flame,
-                    width: bar.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
-                  },
-                ]}
-              />
+            <View style={styles.track}>
+              <Animated.View style={[styles.fill, { width: bar.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
             </View>
-          </Card>
           </Rise>
-          {result.newEmblems.slice(0, 2).map((surah) => (
-            <Pressable
-              key={surah}
-              accessibilityRole="button"
-              accessibilityLabel={`New emblem, ${surahs[surah - 1].en}. Open collection`}
-              onPress={() => router.replace({ pathname: '/collection', params: { surah: String(surah) } })}
-              style={styles.wide}>
-              <Card style={styles.emblemRow}>
-                <Emblem surah={surah} size={56} tier="seed" />
-                <View style={styles.flex}>
-                  <T type="caption" bold color="gold">
-                    New emblem
-                  </T>
-                  <T type="headline">{surahs[surah - 1].en}</T>
-                  <T type="caption">{symbolOf(surah)}</T>
-                </View>
-                <SymbolView name="chevron.right" size={13} tintColor={theme.textSecondary} />
-              </Card>
-            </Pressable>
-          ))}
-        </ScrollView>
-        <View style={styles.footer}>
-          {next && (
-            <Button
-              label={`Next: ${next.title}`}
-              onPress={() => proceed(next.id)}
-            />
-          )}
-          <Button label="Done" variant={next ? 'tinted' : 'filled'} onPress={() => proceed(null)} />
         </View>
+        <Rise delay={550} style={styles.footer}>
+          {next ? (
+            <>
+              <Button label={`Next: ${next.title}`} onPress={() => advance('result', next.id)} />
+              <Button kind="text" label="Done for now" onPress={() => advance('result', null)} />
+            </>
+          ) : (
+            <Button label="Done" onPress={() => advance('result', null)} />
+          )}
+        </Rise>
       </SafeAreaView>
     );
   }
 
+  const arabic = arabicOf(task);
+
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
+    <SafeAreaView style={styles.screen}>
       <View style={styles.nav}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          onPress={() => router.back()}
-          style={[styles.close, { backgroundColor: theme.card }]}>
-          <SymbolView name="xmark" size={15} tintColor={theme.text} />
-        </Pressable>
+        <IconButton symbol="xmark" label="Close" onPress={() => router.back()} />
+        {stage === 'reciting' ? (
+          <Txt variant="micro" accessibilityLabel={`${Math.floor(elapsed / 60)} minutes ${elapsed % 60} seconds`} style={styles.clock}>
+            {clock(elapsed)}
+          </Txt>
+        ) : null}
+        {/* Keeps the clock centred against the close button. */}
+        <View style={styles.navSpacer} />
       </View>
+
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         <Pop>
-          <GlowShape tone={KIND_HUE[task.kind]} size={170} />
+          <Arch tone={tone} size={stage === 'assess' ? 120 : 190} breathe={stage === 'reciting'} />
         </Pop>
         <Rise delay={150}>
-          <T style={[styles.feeling, styles.italic]}>{KIND_VERB[task.kind]}</T>
-          <T style={[styles.feeling, { color: toneColor(KIND_HUE[task.kind]) }]}>{task.title}</T>
-          <T type="caption" style={[styles.centered, styles.subtitle]}>
+          <Txt variant="voice" center>
+            {stage === 'assess' ? 'I recited' : KIND_VERB[task.kind]}
+          </Txt>
+          <Txt variant="display" tone={tone} center>
+            {task.title}
+          </Txt>
+          {arabic ? (
+            <Txt variant="arabic" tone="muted" center style={styles.arabic}>
+              {arabic}
+            </Txt>
+          ) : null}
+          <Txt variant="micro" center style={styles.gapAbove}>
             {task.subtitle}
-          </T>
+          </Txt>
         </Rise>
-        <Rise delay={300}>
-        <Card style={styles.list}>
-          {task.ranges.map((range, index) => (
-            <View
-              key={range.start}
-              style={[styles.rangeRow, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.line }]}>
-              <T style={styles.flex}>{describeRange(range)}</T>
-              <T type="caption">Page {pageOfAyah(range.start)}</T>
-            </View>
-          ))}
-        </Card>
-        </Rise>
-        <T type="caption" style={styles.centered}>
-          Recite from memory with your mushaf closed, then check yourself.
-        </T>
-      </ScrollView>
-      <Rise delay={450} style={styles.footer}>
-        <T bold style={styles.centered}>
-          How did it go?
-        </T>
-        <View style={styles.ratings}>
-          {RATINGS.map(({ value, label }) => (
-            <View key={value} style={styles.flex}>
-              <PressScale
-                accessibilityRole="button"
-                accessibilityLabel={`${label}, earns ${noorFor(task, value)} noor`}
-                disabled={busy}
-                onPress={() => rate(value)}
-                style={[
-                  styles.rating,
-                  value === 'solid'
-                    ? { backgroundColor: theme.pill }
-                    : { borderWidth: 1, borderColor: theme.line, backgroundColor: theme.card },
-                  { opacity: busy ? 0.6 : 1 },
-                ]}>
-                <T bold style={{ color: value === 'solid' ? theme.onPill : theme.text }}>
-                  {label}
-                </T>
-              </PressScale>
-            </View>
-          ))}
-        </View>
-        {failed && (
-          <T type="caption" color="warn" accessibilityRole="alert" style={styles.centered}>
-            That did not save. Try again.
-          </T>
+
+        {stage === 'prepare' && (
+          <Rise delay={280} style={styles.ranges}>
+            {task.ranges.map((range, index) => (
+              <View key={`${range.start}-${range.end}`} style={[styles.range, index > 0 && styles.rule]}>
+                <Txt variant="label">{describeRange(range)}</Txt>
+                <Txt variant="micro">Page {pageOfAyah(range.start)}</Txt>
+              </View>
+            ))}
+          </Rise>
         )}
-      </Rise>
+
+        {stage === 'reciting' && (
+          <Rise delay={120}>
+            <Txt variant="body" tone="muted" center style={styles.note}>
+              Mushaf closed. Take your time.
+            </Txt>
+          </Rise>
+        )}
+      </ScrollView>
+
+      {stage === 'prepare' && (
+        <Rise delay={380} style={styles.footer}>
+          <Txt variant="caption" center>
+            Look over it if you need to, then close your mushaf.
+          </Txt>
+          <Button
+            label="Start reciting"
+            onPress={() => {
+              setStartedAt(Date.now());
+              setElapsed(0);
+              setStage('reciting');
+            }}
+          />
+        </Rise>
+      )}
+
+      {stage === 'reciting' && (
+        <View style={styles.footer}>
+          <Button label="I have finished" onPress={() => setStage('assess')} />
+          <Button kind="text" label="See the ranges again" onPress={() => setStage('prepare')} />
+        </View>
+      )}
+
+      {stage === 'assess' && (
+        <Rise style={styles.footer}>
+          <Txt variant="title" center>
+            How did it go?
+          </Txt>
+          <Txt variant="caption" center>
+            Check yourself against your mushaf, then be honest.
+          </Txt>
+          <View style={styles.choices}>
+            {RATINGS.map((choice, index) => {
+              const shade = ratingHue[choice.value];
+              const earns = noorFor(task, choice.value);
+              return (
+                <Pop key={choice.value} delay={index * 90}>
+                  <PressScale
+                    accessibilityRole="button"
+                    accessibilityLabel={`${choice.label}, earns ${earns} noor`}
+                    accessibilityState={{ disabled: busy, busy }}
+                    disabled={busy}
+                    onPress={() => rate(choice.value)}
+                    style={{ opacity: busy ? 0.5 : 1 }}>
+                    <Disc tone={shade} size={106}>
+                      <Txt variant="title" inkOf={shade} style={styles.choiceLabel}>
+                        {choice.label}
+                      </Txt>
+                      <Txt variant="micro" style={{ color: hue[shade].ink, opacity: 0.7 }}>
+                        +{earns}
+                      </Txt>
+                    </Disc>
+                  </PressScale>
+                </Pop>
+              );
+            })}
+          </View>
+          {failed && (
+            <Txt variant="caption" tone="coral" center accessibilityRole="alert">
+              That did not save. Try again.
+            </Txt>
+          )}
+        </Rise>
+      )}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  nav: { flexDirection: 'row', paddingHorizontal: Spacing.four, height: 48, alignItems: 'center' },
-  close: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  body: { padding: Spacing.four, gap: Spacing.five },
-  reward: { padding: Spacing.five, gap: Spacing.five, alignItems: 'center' },
-  feeling: { fontFamily: Serif, fontSize: 28, lineHeight: 34, fontWeight: '500', textAlign: 'center', letterSpacing: -0.3 },
-  italic: { fontStyle: 'italic' },
-  subtitle: { marginTop: Spacing.two },
-  list: { paddingVertical: 0 },
-  rangeRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, minHeight: 50 },
-  flex: { flex: 1 },
-  footer: { padding: Spacing.four, gap: Spacing.three },
-  ratings: { flexDirection: 'row', gap: Spacing.two },
-  rating: { height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.five, gap: Spacing.four },
-  centered: { textAlign: 'center' },
-  pills: { flexDirection: 'row', gap: Spacing.two },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 32,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  wide: { alignSelf: 'stretch', gap: Spacing.two },
-  between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  track: { height: 8, borderRadius: 4, overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4 },
-  emblemRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  screen: { flex: 1, backgroundColor: color.canvas },
+  nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 52, paddingHorizontal: margin.screen },
+  clock: { fontSize: 13, letterSpacing: 2 },
+  navSpacer: { width: 44 },
+  centre: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl, gap: space.l },
+  body: { alignItems: 'center', paddingHorizontal: space.xl, paddingTop: space.l, paddingBottom: space.xl, gap: space.l },
+  wide: { alignSelf: 'stretch' },
+  arabic: { fontSize: 24, lineHeight: 36, marginTop: 2 },
+  gapAbove: { marginTop: space.s },
+  ranges: { alignSelf: 'stretch', marginTop: space.s },
+  range: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 },
+  rule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.hairline },
+  note: { marginTop: space.s },
+  footer: { paddingHorizontal: margin.screen, paddingBottom: space.m, gap: space.m },
+  choices: { flexDirection: 'row', justifyContent: 'center', gap: space.m, marginVertical: space.s },
+  choiceLabel: { fontSize: 20, lineHeight: 24 },
+  chips: { flexDirection: 'row', gap: space.s },
+  level: { alignSelf: 'stretch', gap: space.s, marginTop: space.s },
+  levelRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  track: { height: 8, borderRadius: 4, backgroundColor: color.raised, overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 4, backgroundColor: hue.gold.base },
 });

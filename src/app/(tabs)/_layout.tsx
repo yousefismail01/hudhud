@@ -3,6 +3,7 @@ import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useEffect } from 'react';
 import { Animated, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
 import { useTheme } from '@/hooks/use-theme';
 
@@ -45,7 +46,20 @@ function FloatingBar({ state, navigateToTab }: BottomTabBarProps) {
               accessibilityState={{ selected: focused }}
               onPress={() => navigateToTab(route.key)}
               style={styles.slot}>
-              <SymbolView name={icon.symbol} size={22} tintColor={focused ? theme.text : theme.textSecondary} />
+              {route.name === 'index' ? (
+                // Today is the arch, the app's own mark.
+                <Svg width={22} height={22} viewBox="0 0 100 100">
+                  <Path
+                    d="M20 92V46C20 24 35 11 50 7C65 11 80 24 80 46V92z"
+                    fill={focused ? theme.text : 'none'}
+                    stroke={focused ? theme.text : theme.textSecondary}
+                    strokeWidth={8}
+                    strokeLinejoin="round"
+                  />
+                </Svg>
+              ) : (
+                <SymbolView name={icon.symbol} size={22} tintColor={focused ? theme.text : theme.textSecondary} />
+              )}
             </Pressable>
           );
         })}

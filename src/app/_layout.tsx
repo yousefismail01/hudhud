@@ -1,3 +1,4 @@
+import { useFonts } from 'expo-font';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider } from 'expo-sqlite';
@@ -9,6 +10,7 @@ import { Onboarding } from '@/components/onboarding';
 import { Colors } from '@/constants/theme';
 import { DATABASE_NAME, migrate } from '@/lib/db';
 import { StoreProvider, useStore } from '@/state/store';
+import { FONTS, TypeProvider } from '@/ui/type';
 
 SplashScreen.preventAutoHideAsync();
 // The app is dark only; this also darkens native pieces such as the tab bar and alerts.
@@ -29,14 +31,21 @@ export default function RootLayout() {
     },
   };
 
+  // The splash stays up until the typefaces are in, so text never appears in a fallback face.
+  // If they fail to load the app still opens, in the system faces.
+  const [fontsReady, fontsFailed] = useFonts(FONTS);
+  if (!fontsReady && !fontsFailed) return null;
+
   return (
     <ThemeProvider value={theme}>
       <StatusBar style="light" />
-      <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrate}>
-        <StoreProvider>
-          <Gate />
-        </StoreProvider>
-      </SQLiteProvider>
+      <TypeProvider>
+        <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrate}>
+          <StoreProvider>
+            <Gate />
+          </StoreProvider>
+        </SQLiteProvider>
+      </TypeProvider>
     </ThemeProvider>
   );
 }
