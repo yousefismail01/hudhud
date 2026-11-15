@@ -4,33 +4,25 @@ import { AppState } from 'react-native';
 
 import type { AyahRange } from '@/data/quran';
 import {
-  addLog,
   getSetting,
   loadLog,
   loadPlan,
   loadProgress,
   type LogRow,
-  type ProgressRow,
   saveOnboarding,
   savePlan,
   saveProgress,
+  saveRecitation,
   setSetting,
   wipe,
 } from '@/lib/db';
 import { levelFor, streakFor, type Level } from '@/lib/game';
 import { type KnownPart, rowsForParts } from '@/lib/parts';
 import { type Holds, reconcileHolds } from '@/emblems/tiers';
-import { surahOfAyah, surahRange } from '@/data/quran';
-import { buildPlan, DEFAULT_SETTINGS, noorFor, type PlanSettings, rebuildPlan, type Task } from '@/lib/plan';
+import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, rebuildPlan, type Task } from '@/lib/plan';
+import { applyRecitation, rowsFor } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
-import {
-  AyahState,
-  type AyahStateValue,
-  type Confidence,
-  CONFIDENCE_STRENGTH,
-  dayKey,
-  strengthAfter,
-} from '@/lib/strength';
+import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey } from '@/lib/strength';
 
 export type TaskResult = {
   earned: number;
@@ -82,22 +74,6 @@ function readSettings(saved: string | null, oldDirection: string | null): PlanSe
   }
 }
 
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
-
-function rowsFor(ranges: AyahRange[], change: (id: number) => ProgressRow | null): ProgressRow[] {
-  const rows: ProgressRow[] = [];
-  const seen = new Set<number>();
-  for (const { start, end } of ranges) {
-    for (let id = start; id <= end; id++) {
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const row = change(id);
-      if (row) rows.push(row);
-    }
-  }
-  return rows;
-}
-
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const db = useSQLiteContext();
   const [ready, setReady] = useState(false);
@@ -127,6 +103,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // right after a recitation must see that recitation as done before React re-renders.
   const latestPlan = useRef<Task[]>([]);
   const planDay = useRef<string | null>(null);
+  // The log and plan settings in memory, so a recitation is computed from current data, not a render's.
+  const latestLog = useRef<LogRow[]>([]);
+  const latestSettings = useRef<PlanSettings>(DEFAULT_SETTINGS);
+  // True while a recitation is being saved; a second one started meanwhile is ignored.
+  const completing = useRef(false);
 
   /** The plan to carry into a rebuild at `time`: today's, or nothing if the one in memory is for another day. */
   const planFor = useCallback(
@@ -171,7 +152,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const loadedSettings = readSettings(savedSettings, direction);
       latest.current = loaded;
       setSnapshot(loaded);
+      latestLog.current = logRows;
       setLog(logRows);
+      latestSettings.current = loadedSettings;
       setSettings(loadedSettings);
       setOnboarded(flag === '1');
       latestHolds.current = savedHolds ? (JSON.parse(savedHolds) as Holds) : {};
@@ -246,6 +229,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       latest.current = next;
       setSnapshot(next);
       setNow(time);
+      latestSettings.current = chosen;
       setSettings(chosen);
       try {
         await syncHolds(next, time);
@@ -266,91 +250,88 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const completeTask = useCallback(
     async (taskId: string, rating: Confidence, startedAt = 0): Promise<TaskResult | null> => {
-      const task = plan.find((t) => t.id === taskId);
+      if (completing.current) return null;
+      const task = latestPlan.current.find((t) => t.id === taskId);
       if (!task || task.done) return null;
-      const time = Date.now();
-      const rows = rowsFor(task.ranges, (id) => {
-        const known = snapshot.state[id] === AyahState.Memorized;
-        if (task.kind !== 'new' && !known) return null;
-        return {
-          ayah_id: id,
-          state: AyahState.Memorized,
-          strength: known ? strengthAfter(snapshot.strength[id], rating) : CONFIDENCE_STRENGTH[rating],
-          last_reviewed_at: time,
-          memorized_at: known ? snapshot.memorizedAt[id] : time,
-          updated_at: time,
-        };
-      });
-      const earned = noorFor(task, rating);
-      const entry: LogRow = {
-        day: dayKey(time),
-        kind: task.kind,
-        title: task.title,
-        rating,
-        noor: earned,
-        at: time,
-      };
-      const nextPlan = plan.map((t) => (t.id === taskId ? { ...t, done: true, rating, earned } : t));
-      // The task counts as done from this point, not from the next render or the end
-      // of the writes, so an edit arriving meanwhile cannot rebuild it as pending.
-      const planBefore = { tasks: latestPlan.current, day: planDay.current };
-      latestPlan.current = nextPlan;
-      planDay.current = entry.day;
+      completing.current = true;
       try {
-        await saveProgress(db, rows);
-        await addLog(db, entry);
-        await savePlan(db, entry.day, JSON.stringify(nextPlan));
-      } catch (error) {
-        latestPlan.current = planBefore.tasks;
-        planDay.current = planBefore.day;
-        throw error;
-      }
+        const time = Date.now();
+        const snapshot = latest.current;
+        const log = latestLog.current;
+        const settings = latestSettings.current;
+        const noor = log.reduce((sum, row) => sum + row.noor, 0);
 
-      const nextLog = [...log, entry];
-      const after = withRows(snapshot, rows);
-      // A surah is newly complete if this recitation filled its last gap.
-      const touched = new Set(rows.map((row) => surahOfAyah(row.ayah_id).n));
-      const complete = (snap: Snapshot, surah: number) => {
-        const { start, end } = surahRange(surah);
-        for (let id = start; id <= end; id++) if (snap.state[id] !== AyahState.Memorized) return false;
-        return true;
-      };
-      const newEmblems = [...touched].filter((surah) => complete(after, surah) && !complete(snapshot, surah));
-      latest.current = after;
-      setSnapshot(after);
-      await syncHolds(after, time);
-      setLog(nextLog);
-      setPlan(nextPlan);
-      setNow(time);
+        // Compute: nothing is written or published yet.
+        const { rows, entry, doneTask, after, newEmblems, tunedSettings } = applyRecitation({
+          snapshot,
+          task,
+          rating,
+          time,
+          startedAt,
+          day: dayKey(time),
+          settings,
+          log,
+        });
+        const nextPlan = latestPlan.current.map((t) => (t.id === taskId ? doneTask : t));
+        const nextHolds = reconcileHolds(after, latestHolds.current, time);
+        const extra: { key: string; value: string }[] = [];
+        if (nextHolds) extra.push({ key: 'holds', value: JSON.stringify(nextHolds) });
+        if (tunedSettings) extra.push({ key: 'plan_settings', value: JSON.stringify(tunedSettings) });
 
-      // Nudge the assumed speeds towards how long this really took. Very short
-      // times are taps without a recitation, so they are ignored.
-      const seconds = startedAt ? (time - startedAt) / 1000 : 0;
-      if (task.minutes && seconds >= 20) {
-        const ratio = clamp(seconds / 60 / task.minutes, 0.5, 2);
-        const key = task.kind === 'new' ? 'fresh' : 'review';
-        const tuned: PlanSettings = {
-          ...settings,
-          speed: { ...settings.speed, [key]: clamp(settings.speed[key] * (0.7 + 0.3 * ratio), 0.5, 2.5) },
+        // The one thing published early: the task counts as done in the plan from here,
+        // so an edit arriving during the write cannot rebuild it as pending. Undone on failure.
+        const planBefore = { tasks: latestPlan.current, day: planDay.current };
+        latestPlan.current = nextPlan;
+        planDay.current = entry.day;
+        try {
+          // Commit: progress, log, plan and settings in one transaction.
+          await saveRecitation(db, {
+            rows,
+            entry,
+            plans: [{ day: entry.day, json: JSON.stringify(nextPlan) }],
+            settings: extra,
+          });
+        } catch (error) {
+          latestPlan.current = planBefore.tasks;
+          planDay.current = planBefore.day;
+          throw error;
+        }
+
+        // Publish: the data is saved, so memory and the screen can follow.
+        const nextLog = [...log, entry];
+        // If an edit landed while the write was in flight, apply this recitation on top of it
+        // rather than replacing it.
+        const published = latest.current === snapshot ? after : withRows(latest.current, rows);
+        latest.current = published;
+        latestLog.current = nextLog;
+        if (nextHolds) latestHolds.current = nextHolds;
+        if (tunedSettings) latestSettings.current = tunedSettings;
+        setSnapshot(published);
+        if (nextHolds) setHolds(nextHolds);
+        setLog(nextLog);
+        setPlan(nextPlan);
+        if (tunedSettings) setSettings(tunedSettings);
+        setNow(time);
+
+        return {
+          earned: entry.noor,
+          levelBefore: levelFor(noor),
+          levelAfter: levelFor(noor + entry.noor),
+          streak: streakFor(new Set(nextLog.map((row) => row.day)), time, settings.days),
+          streakGrew: !log.some((row) => row.day === entry.day),
+          newEmblems,
         };
-        setSettings(tuned);
-        await setSetting(db, 'plan_settings', JSON.stringify(tuned));
+      } finally {
+        completing.current = false;
       }
-      return {
-        earned,
-        levelBefore: levelFor(noor),
-        levelAfter: levelFor(noor + earned),
-        streak: streakFor(new Set(nextLog.map((row) => row.day)), time, settings.days),
-        streakGrew: !log.some((row) => row.day === entry.day),
-        newEmblems,
-      };
     },
-    [db, plan, snapshot, log, noor, settings, syncHolds],
+    [db],
   );
 
   const updateSettings = useCallback(
     async (chosen: PlanSettings) => {
       await setSetting(db, 'plan_settings', JSON.stringify(chosen));
+      latestSettings.current = chosen;
       setSettings(chosen);
       // Replan today only if nothing has been recited yet; otherwise it applies tomorrow.
       if (plan.every((task) => !task.done)) await ensurePlan(latest.current, chosen, Date.now(), true);
@@ -362,12 +343,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await wipe(db);
     latest.current = emptySnapshot();
     setSnapshot(latest.current);
+    latestLog.current = [];
     setLog([]);
     latestHolds.current = {};
     setHolds({});
     latestPlan.current = [];
     planDay.current = null;
     setPlan([]);
+    latestSettings.current = DEFAULT_SETTINGS;
     setSettings(DEFAULT_SETTINGS);
     setOnboarded(false);
   }, [db]);

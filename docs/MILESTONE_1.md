@@ -1,6 +1,6 @@
 # Milestone 1: progress is recorded once, completely, on the right day
 
-Planned 2026-11-15. Status: Steps 0, 3 and 4 are done, with a reduced Step 1 (characterization tests for `buildPlan` only), on branch `milestone-1/keep-completed-tasks`, awaiting review. `tasksFromLog` from Step 3 is deferred to Step 8. All other steps are not started.
+Planned 2026-11-15. Status: Steps 0, 3 and 4 are done, with a reduced Step 1 (characterization tests for `buildPlan` only), on branch `milestone-1/keep-completed-tasks`, awaiting review. `tasksFromLog` from Step 3 is deferred to Step 8. Steps 5 and 6 (atomic recitation) are done on branch `milestone-2/atomic-recitation`, awaiting review. Steps 2, 7, 8 and 9 are not started.
 
 This milestone covers roadmap Phase 1 items 1.1 to 1.6, 1.8, 1.9 and 1.11 (see [ROADMAP.md](ROADMAP.md)). Issue numbers such as H1 refer to [APP_AUDIT.md](APP_AUDIT.md). Every finding below was re-read against the source for this plan.
 

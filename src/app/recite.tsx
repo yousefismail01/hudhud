@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -34,6 +34,9 @@ export default function ReciteScreen() {
   const task = plan.find((t) => t.id === taskId);
   const [rated, setRated] = useState<{ rating: Confidence; result: TaskResult } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // A second tap can arrive before `busy` re-renders the buttons as disabled.
+  const rateLock = useRef(false);
   // Where to go once the streak celebration is dismissed, while it is showing.
   const [celebrating, setCelebrating] = useState<{ next: string | null } | null>(null);
   const [openedAt] = useState(() => Date.now());
@@ -68,12 +71,21 @@ export default function ReciteScreen() {
     );
   }
 
-  const rate = async (rating: Confidence) => {
+  const rate = async (choice: Confidence) => {
+    if (rateLock.current) return;
+    rateLock.current = true;
     setBusy(true);
-    const result = await completeTask(task.id, rating, openedAt);
-    setBusy(false);
-    if (result) setRated({ rating, result });
-    else router.back();
+    setFailed(false);
+    try {
+      const result = await completeTask(task.id, choice, openedAt);
+      if (result) setRated({ rating: choice, result });
+      else router.back();
+    } catch {
+      setFailed(true);
+    } finally {
+      rateLock.current = false;
+      setBusy(false);
+    }
   };
   const toneColor = (tone: Tone) => HUES[tone].mid;
 
@@ -245,6 +257,11 @@ export default function ReciteScreen() {
             </View>
           ))}
         </View>
+        {failed && (
+          <T type="caption" color="warn" accessibilityRole="alert" style={styles.centered}>
+            That did not save. Try again.
+          </T>
+        )}
       </Rise>
     </SafeAreaView>
   );

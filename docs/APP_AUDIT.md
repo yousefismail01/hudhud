@@ -172,7 +172,7 @@ Key constants: 15 lines per page; 1.5 or 3 minutes per review page; 4 minutes pe
 | H2 | **Startup failure leaves the splash up forever.** The startup effect has no error handling, and it parses saved JSON (`holds`, the saved plan) without a guard. If anything throws, `ready` never becomes true and the Gate renders nothing. | `store.tsx:130`, `137-161`; `_layout.tsx:13`, `48-52` | Verified |
 | H3 | **Juz screen throws on Android.** Page editing uses `ActionSheetIOS`. | `juz/[juz].tsx:4`, `44` | Verified |
 | H4 | **Icons have no non-iOS fallback.** All 30 `SymbolView` uses pass a plain SF Symbol name with no `fallback` and no per-platform name, so the tab bar, close buttons, ring centre and row icons would render empty on Android and web. | 30 uses, 0 fallbacks (grep) | Verified in code; not run on a device |
-| H5 | **Recitation is saved in three separate writes.** Progress, log entry and plan are written one after another without a shared transaction. A failure in between could credit progress without marking the task done. | `store.tsx:261-263` | Verified |
+| H5 | *(Fixed 2026-11-15 on branch `milestone-2/atomic-recitation`: `saveRecitation` in `db.ts` writes progress, log, plan and settings in one transaction.)* **Recitation is saved in three separate writes.** Progress, log entry and plan are written one after another without a shared transaction. A failure in between could credit progress without marking the task done. | `store.tsx:261-263` | Verified |
 | H6 | **Stale plan across midnight.** The plan refreshes only at startup, on return to foreground, or after a mutation. If the app stays open past midnight, completing a task saves yesterday's task list under today's key, and today's real plan is then never built. | `store.tsx:168-176`, `252-263` | Verified |
 
 ### Medium
@@ -181,7 +181,7 @@ Key constants: 15 lines per page; 1.5 or 3 minutes per review page; 4 minutes pe
 |---|---|---|---|
 | M1 | **Streak badges and "Longest streak" ignore rest days.** The current streak skips rest days; `longestStreak` counts calendar-consecutive days. A reciter with rest days can have a current streak larger than their "longest", and cannot earn the 7, 40, 100 or 365 day badges. | `game.ts:23-35` vs `37-49`, `88-92` | Verified |
 | M2 | **New emblem opens the wrong surah.** Completing a surah from 2 to 57 shows a "New emblem" card; tapping it passes a surah that is not in the Collection list, which falls back to the first emblem. | `collection.tsx:22-28` | Verified |
-| M3 | **`completeTask` reads React state, not the `latest` ref**, and takes `plan` from its closure, so the "back-to-back actions see fresh data" guarantee does not hold for it. | `store.tsx:236-247`, `266` | Verified |
+| M3 | *(Fixed 2026-11-15 with H5: it now reads only refs and holds an in-flight guard.)* **`completeTask` reads React state, not the `latest` ref**, and takes `plan` from its closure, so the "back-to-back actions see fresh data" guarantee does not hold for it. | `store.tsx:236-247`, `266` | Verified |
 | M4 | **Unhandled failures in screens.** If `completeTask` rejects, the recite screen stays busy. `markRanges` is called without handling its promise. Onboarding re-throws with no message. No error boundary exists. | `recite.tsx:71-76`, `juz/[juz].tsx:54`, `onboarding.tsx:218` | Reported |
 | M5 | *(Fixed 2026-11-15: setup now saves progress, settings and the flag in one transaction, `db.ts` `saveOnboarding`.)* **`finishOnboarding` saves the `onboarded` flag before the plan is built.** A failure in between leaves the user onboarded with no plan. | `store.tsx:220-224` | Verified |
 | M6 | **Daylight-saving edge in the current streak.** `streakFor` steps back in fixed 24-hour units, so around a clock change a real day can be skipped. `longestStreak` anchors at noon and is safe. | `game.ts:25-32` | Reported |
@@ -200,6 +200,14 @@ Key constants: 15 lines per page; 1.5 or 3 minutes per review page; 4 minutes pe
 | L6 | Surah name spellings differ between the data ("Al-Faatiha", "An-Naas") and hard-coded copy ("Al-Fatiha", "An-Nas", "Ya-Sin"). | `quran-meta.json`, `intro.tsx:14-22`, `onboarding.tsx:69-70` | Reported |
 | L7 | Stale comments: `ui.tsx:16` gives type sizes that differ from the styles; `juz/[juz].tsx:31` says it is the only place page numbers are shown. | as listed | Reported |
 | L8 | Performance: plan summary can run the weekly projection about 120 times per change, and every mutation copies the snapshot and re-summarises all 114 surahs, all on the JS thread. Likely fine on current iPhones; untested on low-end Android. | `plan.ts`, `plan-summary.tsx:40` | Reported (inference) |
+
+### Found during Milestone 2 review (open)
+
+| # | Issue | Evidence | Status |
+|---|---|---|---|
+| N1 | **No busy timeout on the database.** `withExclusiveTransactionAsync` runs on its own connection. A write on the main connection while a transaction is open fails at once with "database is locked" instead of waiting, and a save started while another write is open fails the same way. The reciter sees the retry message; nothing is corrupted. | `expo-sqlite` `SQLiteDatabase.ts` (`Transaction.createAsync`); reproduced with two connections on a WAL file | Verified by the reviewer |
+| N2 | **A failed connection close after commit could double-credit.** expo-sqlite closes the transaction connection after `COMMIT`; if that close rejects, the save reports failure although the data is committed, and a retry writes a second log row. Rare. | `store.tsx` `completeTask` | Reasoned, not reproduced |
+| N3 | **Emblem holds can be overwritten by a concurrent edit.** Holds are reconciled before the save and published after it; an edit that changes holds in that window is overwritten. Narrow, and affects tier timing only. | `store.tsx` `completeTask` | Reasoned, not reproduced |
 
 ## 10. Parked and leftover code
 

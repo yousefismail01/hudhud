@@ -33,6 +33,8 @@ Progress lives in two parallel forms:
 
 `src/state/store.tsx` (`StoreProvider` / `useStore`) owns all mutation. Screens never touch `db.ts` directly. A mutation always: writes rows to SQLite → rebuilds the snapshot via `withRows` → updates the `latest` ref (so back-to-back actions see fresh data before React re-renders) → reconciles emblem holds → rebuilds and re-saves today's plan.
 
+Completing a recitation is the strict form of this, in three stages: **compute** (`applyRecitation` in `src/lib/recitation.ts`, pure), **commit** (`saveRecitation` in `db.ts`: progress, log, plan and settings in one transaction), then **publish** to refs and React state. If the commit fails, nothing in memory has changed. Inside any `withExclusiveTransactionAsync` callback use only the `txn` handle: it is a separate connection, and a write on `db` there fails with "database is locked". Actions read `latest*` refs, not React state, so back-to-back calls never see stale data.
+
 `now` is stored in the store rather than read at render time, so decay is stable within a render pass; it refreshes on mutations and when the app returns to the foreground.
 
 ## The plan engine

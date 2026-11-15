@@ -71,6 +71,9 @@ export function loadProgress(db: SQLiteDatabase): Promise<ProgressRow[]> {
 
 const SET_SETTING =
   'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value';
+const ADD_LOG = 'INSERT INTO review_log (day, kind, title, rating, noor, at) VALUES (?, ?, ?, ?, ?, ?)';
+const SAVE_PLAN =
+  'INSERT INTO daily_plan (day, json) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET json = excluded.json';
 
 /** Writes progress rows through `txn`, which must be the handle of an open transaction. */
 async function upsertProgress(txn: SQLiteDatabase, rows: ProgressRow[]): Promise<void> {
@@ -113,13 +116,38 @@ export async function saveOnboarding(db: SQLiteDatabase, rows: ProgressRow[], se
   });
 }
 
+/**
+ * A finished recitation, saved as one unit: its progress, its log entry, the plan
+ * that shows it done, and any settings it changed (emblem holds, pace tuning).
+ * All of it is written or none of it, so a failure or an app kill can never
+ * leave progress and log saved while the plan still shows the task pending.
+ */
+export async function saveRecitation(
+  db: SQLiteDatabase,
+  write: {
+    rows: ProgressRow[];
+    entry: LogRow;
+    plans: { day: string; json: string }[];
+    settings?: { key: string; value: string }[];
+  },
+): Promise<void> {
+  // Everything inside uses `txn`, never `db`, which would run outside the transaction.
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await upsertProgress(txn, write.rows);
+    const { entry } = write;
+    await txn.runAsync(ADD_LOG, entry.day, entry.kind, entry.title, entry.rating, entry.noor, entry.at);
+    for (const plan of write.plans) await txn.runAsync(SAVE_PLAN, plan.day, plan.json);
+    for (const setting of write.settings ?? []) await txn.runAsync(SET_SETTING, setting.key, setting.value);
+  });
+}
+
 export function loadLog(db: SQLiteDatabase): Promise<LogRow[]> {
   return db.getAllAsync<LogRow>('SELECT day, kind, title, rating, noor, at FROM review_log ORDER BY at');
 }
 
 export async function addLog(db: SQLiteDatabase, row: LogRow): Promise<void> {
   await db.runAsync(
-    'INSERT INTO review_log (day, kind, title, rating, noor, at) VALUES (?, ?, ?, ?, ?, ?)',
+    ADD_LOG,
     row.day,
     row.kind,
     row.title,
@@ -135,11 +163,7 @@ export async function loadPlan(db: SQLiteDatabase, day: string): Promise<string 
 }
 
 export async function savePlan(db: SQLiteDatabase, day: string, json: string): Promise<void> {
-  await db.runAsync(
-    'INSERT INTO daily_plan (day, json) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET json = excluded.json',
-    day,
-    json,
-  );
+  await db.runAsync(SAVE_PLAN, day, json);
 }
 
 export async function wipe(db: SQLiteDatabase): Promise<void> {
