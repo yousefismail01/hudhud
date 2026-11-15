@@ -123,6 +123,102 @@ export function DayRing({ parts: all, label, symbol, onPress, accessibilityLabel
   );
 }
 
+type HomeRingProps = {
+  /** The colours of what has been recited today, in order. */
+  done: HueName[];
+  /** How many tasks the day holds. */
+  total: number;
+  label: string;
+  symbol: SFSymbol;
+  onPress?: () => void;
+  accessibilityLabel: string;
+};
+
+const HOME = 300;
+const HOME_STROKE = 34;
+const HOME_R = (HOME - HOME_STROKE) / 2;
+const HOME_AROUND = 2 * Math.PI * HOME_R;
+
+/**
+ * The day as one thick ring. It is dark until something is recited, then an
+ * arc grows from the top in the colours of what was recited, each blending
+ * into the next.
+ */
+export function HomeRing({ done, total, label, symbol, onPress, accessibilityLabel }: HomeRingProps) {
+  const parts = Math.max(total, 1);
+  const length = HOME_AROUND / parts;
+  const grow = useAnimatedValue(0);
+  const breath = useAnimatedValue(0);
+
+  useEffect(() => {
+    Animated.timing(grow, { toValue: done.length, duration: motion.fill, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  }, [done.length, grow]);
+
+  useEffect(() => {
+    if (!onPress) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(breath, { toValue: 1, duration: motion.breathe / 2, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(breath, { toValue: 0, duration: motion.breathe / 2, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [breath, onPress]);
+
+  return (
+    <View style={styles.home}>
+      <Svg width={HOME} height={HOME} style={StyleSheet.absoluteFill}>
+        <Defs>
+          {done.map((tone, i) => (
+            <LinearGradient key={i} id={`home-${i}`} x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor={hue[tone].base} />
+              <Stop offset="1" stopColor={hue[done[i + 1] ?? tone].bright} />
+            </LinearGradient>
+          ))}
+        </Defs>
+        <Circle cx={HOME / 2} cy={HOME / 2} r={HOME_R} fill="none" stroke={color.surface} strokeWidth={HOME_STROKE} />
+        {done.map((_, i) => (
+          <G key={i} rotation={-90 + (360 / parts) * i} origin={`${HOME / 2}, ${HOME / 2}`}>
+            <AnimatedCircle
+              cx={HOME / 2}
+              cy={HOME / 2}
+              r={HOME_R}
+              fill="none"
+              stroke={`url(#home-${i})`}
+              strokeWidth={HOME_STROKE}
+              strokeLinecap="round"
+              strokeDasharray={`${length} ${HOME_AROUND}`}
+              strokeDashoffset={grow.interpolate({ inputRange: [i, i + 1], outputRange: [length, 0], extrapolate: 'clamp' })}
+              opacity={grow.interpolate({ inputRange: [i, i + 0.02], outputRange: [0, 1], extrapolate: 'clamp' })}
+            />
+          </G>
+        ))}
+      </Svg>
+      <PressScale
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        disabled={!onPress}
+        hitSlop={40}
+        onPress={() => {
+          feel.commit();
+          onPress?.();
+        }}
+        style={styles.centre}>
+        <Animated.View
+          style={[
+            styles.go,
+            { backgroundColor: onPress || symbol === 'checkmark' ? color.action : color.raised },
+            onPress && { transform: [{ scale: breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.07] }) }] },
+          ]}>
+          <SymbolView name={symbol} size={22} weight="medium" tintColor={onPress || symbol === 'checkmark' ? color.onAction : color.muted} />
+        </Animated.View>
+        {label ? <Txt variant="body">{label}</Txt> : null}
+      </PressScale>
+    </View>
+  );
+}
+
 const INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 type Day = {
@@ -174,6 +270,7 @@ export function SplitPill({ parts, height = 14 }: { parts: { tone: HueName; shar
 }
 
 const styles = StyleSheet.create({
+  home: { width: HOME, height: HOME, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
   ring: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
   centre: { alignItems: 'center', gap: 10 },
   go: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },

@@ -103,6 +103,32 @@ const FAMILY: ((fill: string) => ReactNode)[] = [
   (fill) => <Path d="M30 70V40C30 22 40 12 50 8C60 12 70 22 70 40V70H88Q92 70 92 76V92H8V76Q8 70 12 70z" fill={fill} />,
 ];
 
+/** Which family shape stands for each kind of task. */
+export const kindForm = { old: 4, recent: 6, new: 0, rescue: 2 } as const;
+
+/**
+ * One flat shape from the family in one hue, lit from above. This is how a
+ * recitation is pictured everywhere it appears: large as a hero, small in a
+ * strip, a card or a calendar.
+ */
+export function Shape({ form, tone, size }: { form: number; tone: HueName; size: number }) {
+  const ramp = hue[tone];
+  const id = `shape-${tone}`;
+  return (
+    <View accessible={false} style={{ width: size, height: size }}>
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse">
+            <Stop offset="0" stopColor={ramp.bright} />
+            <Stop offset="1" stopColor={ramp.base} />
+          </LinearGradient>
+        </Defs>
+        {FAMILY[form % FAMILY.length](`url(#${id})`)}
+      </Svg>
+    </View>
+  );
+}
+
 /** How each tier is coloured. The shape says which surah; the colour says how long it has been kept. */
 const TIER: Record<Tier, { top: string; bottom: string; back: string; ink: string; mid?: string }> = {
   seed: { top: '#C4EBD9', bottom: '#63C29E', back: '#2C7359', ink: '#06281F' },

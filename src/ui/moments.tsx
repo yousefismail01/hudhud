@@ -1,96 +1,82 @@
 import { useEffect } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 
-import { Pop, Rise } from '@/components/motion';
-import { surahs } from '@/data/quran';
-import { Button, feel } from '@/ui/core';
-import { Beads, ConfettiDiscs, Token } from '@/ui/shapes';
-import { color, space } from '@/ui/tokens';
+import { Rise } from '@/components/motion';
+import { feel, IconButton } from '@/ui/core';
+import { color, hue, type HueName, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-const MILESTONES = [3, 7, 14, 30, 50, 100, 365];
-
-function streakLine(streak: number): string {
-  if (streak <= 1) return 'A streak begins. Come back tomorrow and it grows.';
-  if (streak < 7) return 'It is growing. Keep to your days and it will hold.';
-  if (streak < 30) return 'This is becoming a habit. Guard it.';
-  return 'Steadfast. Few keep going this long.';
+function words(streak: number): { title: string; line: string } {
+  if (streak <= 1) return { title: 'A streak begins', line: 'Come back on your next day and it grows.' };
+  if (streak < 7) return { title: 'You stayed with it!', line: 'Your streak is gaining momentum. Keep to your days and it will hold.' };
+  if (streak < 30) return { title: 'Great work!', line: 'You are steadily building a habit of reciting every day you planned to.' };
+  return { title: 'Steadfast', line: 'Few keep going this long. What you carry is safer for it.' };
 }
 
-/** The day's first recitation: the count, one warm line, and the strand gaining a bead. */
-export function StreakMoment({ streak, goal, onDone }: { streak: number; goal: number; onDone: () => void }) {
+const TONES: HueName[] = ['gold', 'emerald', 'blue', 'coral'];
+
+/** The day's first recitation: a large count, a warm line, and one linked ring for every day kept. */
+export function StreakMoment({ streak, onDone }: { streak: number; onDone: () => void }) {
   const { width } = useWindowDimensions();
-  const target = goal > streak ? goal : (MILESTONES.find((m) => m > streak) ?? streak);
-  useEffect(() => {
-    feel.success();
-  }, []);
-  return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.body}>
-        <Rise>
-          <Txt variant="micro" center>
-            Day streak
-          </Txt>
-        </Rise>
-        <Pop delay={150}>
-          <Txt variant="numeral" tone="gold" center style={styles.count} accessibilityLabel={`${streak} day streak`}>
-            {streak}
-          </Txt>
-        </Pop>
-        <Rise delay={350}>
-          <Txt variant="title" center style={styles.line}>
-            {streakLine(streak)}
-          </Txt>
-        </Rise>
-        <Rise delay={500} style={styles.strand}>
-          <Beads kept={streak} goal={target} width={width - space.xl * 2} />
-          <Txt variant="micro" center>
-            {target > streak ? `${target - streak} to ${target} days` : `${target} days reached`}
-          </Txt>
-        </Rise>
-      </View>
-      <Rise delay={650} style={styles.footer}>
-        <Button label="Continue" onPress={onDone} />
-      </Rise>
-    </SafeAreaView>
-  );
-}
+  const { title, line } = words(streak);
+  const shown = Math.min(Math.max(streak, 1), 10);
+  const perRow = shown <= 2 ? 1 : Math.min(shown, 5);
+  const rows = Math.ceil(shown / perRow);
+  const inner = width - margin.screen * 2;
+  // Rings overlap their neighbours by a quarter, so a row of n spans n * 0.75 + 0.25 diameters.
+  const diameter = Math.min(inner / (perRow * 0.75 + 0.25), 300);
+  const stroke = Math.max(6, diameter * 0.045);
+  const stepX = diameter * 0.75;
+  const stepY = diameter * (perRow === 1 ? 0.92 : 0.75);
+  const rowWidth = stepX * (perRow - 1) + diameter;
+  const height = stepY * (rows - 1) + diameter;
 
-/** A surah has just been completed: its token arrives and is the reciter's to keep. */
-export function EmblemMoment({ surah, more, onDone }: { surah: number; more: number; onDone: () => void }) {
-  const { width, height } = useWindowDimensions();
-  const named = surahs[surah - 1];
   useEffect(() => {
     feel.success();
   }, []);
+
   return (
     <SafeAreaView style={styles.screen}>
-      <ConfettiDiscs width={width} height={height} />
-      <View style={styles.body}>
-        <Pop delay={200}>
-          <Token surah={surah} size={210} tier="seed" />
-        </Pop>
-        <Rise delay={450}>
-          <Txt variant="micro" tone="emerald" center>
-            Surah kept
-          </Txt>
-          <Txt variant="display" center style={styles.name}>
-            {named.en}
-          </Txt>
-          <Txt variant="arabic" tone="muted" center style={styles.arabic}>
-            {named.ar}
-          </Txt>
-        </Rise>
-        <Rise delay={600}>
-          <Txt variant="body" tone="muted" center style={styles.line}>
-            Its token is yours. Keep the surah solid and it turns bronze in seven days.
-            {more > 0 ? ` ${more} more ${more === 1 ? 'surah was' : 'surahs were'} completed too.` : ''}
-          </Txt>
-        </Rise>
+      <View style={styles.nav}>
+        <IconButton symbol="xmark" label="Continue" onPress={onDone} />
       </View>
-      <Rise delay={750} style={styles.footer}>
-        <Button label="Continue" onPress={onDone} />
+      <Rise style={styles.head}>
+        <Txt variant="title" style={styles.title} accessibilityRole="header">
+          {title}
+        </Txt>
+        <Txt variant="numeral" accessibilityLabel={`${streak} day streak`}>
+          {streak}
+        </Txt>
+      </Rise>
+      <Rise delay={150}>
+        <Txt variant="body" style={styles.line}>
+          {line}
+        </Txt>
+      </Rise>
+      <Rise delay={300} style={styles.rings}>
+        <Svg width={rowWidth} height={height} accessible={false}>
+          <Defs>
+            {TONES.map((tone, i) => (
+              <LinearGradient key={tone} id={`link-${i}`} x1="0" y1="0" x2="1" y2="1">
+                <Stop offset="0" stopColor={hue[tone].base} />
+                <Stop offset="1" stopColor={hue[TONES[(i + 1) % TONES.length]].base} />
+              </LinearGradient>
+            ))}
+          </Defs>
+          {Array.from({ length: shown }, (_, i) => (
+            <Circle
+              key={i}
+              cx={diameter / 2 + (i % perRow) * stepX}
+              cy={diameter / 2 + Math.floor(i / perRow) * stepY}
+              r={diameter / 2 - stroke / 2}
+              fill="none"
+              stroke={`url(#link-${i % TONES.length})`}
+              strokeWidth={stroke}
+            />
+          ))}
+        </Svg>
       </Rise>
     </SafeAreaView>
   );
@@ -98,11 +84,17 @@ export function EmblemMoment({ surah, more, onDone }: { surah: number; more: num
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  body: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl, gap: space.m },
-  count: { fontSize: 128, lineHeight: 130 },
-  line: { paddingHorizontal: space.l, maxWidth: 340 },
-  strand: { alignSelf: 'stretch', alignItems: 'center', gap: space.m, marginTop: space.xl },
-  name: { marginTop: space.s },
-  arabic: { fontSize: 26, lineHeight: 40 },
-  footer: { padding: space.l },
+  nav: { height: 52, paddingHorizontal: margin.screen, justifyContent: 'center', alignItems: 'flex-start' },
+  head: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    marginHorizontal: margin.screen,
+    paddingBottom: space.s,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: color.muted,
+  },
+  title: { flex: 1, marginBottom: 14 },
+  line: { marginHorizontal: margin.screen, marginTop: space.m, maxWidth: 300 },
+  rings: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
 });

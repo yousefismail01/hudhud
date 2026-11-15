@@ -1,137 +1,77 @@
 import { router } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, useAnimatedValue, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Blob, type Hue, Pop, Rise } from '@/components/motion';
-import { T } from '@/components/ui';
-import { Serif, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { Pop, PressScale, Rise } from '@/components/motion';
 import type { TaskKind } from '@/lib/plan';
 import { useStore } from '@/state/store';
+import { feel, IconButton } from '@/ui/core';
+import { Disc } from '@/ui/shapes';
+import { color, kindHue, margin, space } from '@/ui/tokens';
+import { Txt } from '@/ui/type';
 
-export const KIND_HUE: Record<TaskKind, Hue> = { old: 'blue', recent: 'emerald', new: 'gold', rescue: 'amber' };
-const KIND_LABEL: Record<TaskKind, string> = { old: 'Old review', recent: 'Recent review', new: 'New', rescue: 'Rescue' };
+const LABEL: Record<TaskKind, string> = { old: 'Old\nreview', recent: 'Recent\nreview', new: 'New\nlines', rescue: 'Rescue' };
 
-/** Where each ball sits, as fractions of the square they share, for one to four of them. */
-const LAYOUTS: { x: number; y: number }[][] = [
+/** Where each disc sits in the square they share, for one to four of them. They overlap a little. */
+const SPOTS: { x: number; y: number }[][] = [
   [{ x: 0.5, y: 0.5 }],
-  [{ x: 0.3, y: 0.34 }, { x: 0.7, y: 0.68 }],
-  [{ x: 0.3, y: 0.28 }, { x: 0.72, y: 0.4 }, { x: 0.4, y: 0.76 }],
-  [{ x: 0.27, y: 0.27 }, { x: 0.73, y: 0.27 }, { x: 0.27, y: 0.73 }, { x: 0.73, y: 0.73 }],
+  [{ x: 0.28, y: 0.5 }, { x: 0.72, y: 0.5 }],
+  [{ x: 0.28, y: 0.28 }, { x: 0.72, y: 0.28 }, { x: 0.5, y: 0.72 }],
+  [{ x: 0.28, y: 0.28 }, { x: 0.72, y: 0.28 }, { x: 0.28, y: 0.72 }, { x: 0.72, y: 0.72 }],
 ];
 
-/**
- * Choosing what to recite. Each part of today's plan is a glowing ball; the
- * one you tap swells to fill the screen and becomes the recitation.
- */
+/** Choosing what to recite: one large coloured disc for each part of today's plan still to do. */
 export default function BeginScreen() {
-  const theme = useTheme();
   const { width } = useWindowDimensions();
   const { plan } = useStore();
   const tasks = plan.filter((task) => !task.done).slice(0, 4);
-  const [chosen, setChosen] = useState<string | null>(null);
-  const swell = useAnimatedValue(0);
-
-  const square = width - Spacing.four * 2;
-  const size = tasks.length === 1 ? square * 0.62 : tasks.length === 2 ? square * 0.5 : square * 0.44;
-  const spots = LAYOUTS[Math.max(0, tasks.length - 1)];
+  const square = width - margin.screen * 2;
+  const size = tasks.length === 1 ? square * 0.62 : square * 0.5;
+  const spots = SPOTS[Math.max(0, tasks.length - 1)];
+  const pieces = tasks.reduce((sum, task) => sum + task.ranges.length, 0);
 
   const choose = (id: string) => {
-    if (chosen) return;
-    setChosen(id);
-    Animated.timing(swell, { toValue: 1, duration: 520, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() =>
-      router.replace({ pathname: '/recite', params: { task: id } }),
-    );
+    feel.commit();
+    // With several pages on offer the field shows them all; with one there is nothing to look over.
+    router.replace(pieces > 1 ? { pathname: '/field', params: { task: id } } : { pathname: '/recite', params: { task: id } });
   };
-  const away = swell.interpolate({ inputRange: [0, 0.4], outputRange: [1, 0], extrapolate: 'clamp' });
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
-      <Animated.View style={[styles.nav, { opacity: away }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          onPress={() => router.back()}
-          style={[styles.close, { backgroundColor: theme.card }]}>
-          <SymbolView name="xmark" size={15} tintColor={theme.text} />
-        </Pressable>
-      </Animated.View>
-
-      <Animated.View style={{ opacity: away }}>
-        <Rise>
-          <T style={styles.title}>{tasks.length === 0 ? 'Nothing left to recite today' : 'What will you recite right now?'}</T>
-        </Rise>
-      </Animated.View>
-
-      <View style={[styles.field, { width: square, height: square }]}>
-        {tasks.map((task, index) => {
-          const spot = spots[index];
-          const mine = chosen === task.id;
-          return (
-            <Animated.View
-              key={task.id}
-              style={[
-                styles.spot,
-                { left: spot.x * square - size / 2, top: spot.y * square - size / 2, zIndex: mine ? 2 : 1 },
-                mine
-                  ? { transform: [{ scale: swell.interpolate({ inputRange: [0, 1], outputRange: [1, 14] }) }] }
-                  : chosen && { opacity: away },
-              ]}>
-              <Pop delay={120 + index * 110}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${KIND_LABEL[task.kind]}, ${task.title}`}
-                  onPress={() => choose(task.id)}>
-                  <Blob hue={KIND_HUE[task.kind]} size={size} phase={index} />
-                  {/* The words sit under the disc, inside the halo, and fade as the orb swells. */}
-                  <Animated.View style={[styles.label, { width: size, marginTop: -size * 0.12, opacity: mine ? away : 1 }]}>
-                    <T type="headline" style={styles.centered}>
-                      {KIND_LABEL[task.kind]}
-                    </T>
-                    <T type="caption" style={styles.centered} numberOfLines={2}>
-                      {task.title}
-                    </T>
-                  </Animated.View>
-                </Pressable>
-              </Pop>
-            </Animated.View>
-          );
-        })}
+    <SafeAreaView style={styles.screen}>
+      <View style={styles.nav}>
+        <IconButton symbol="xmark" label="Close" onPress={() => router.back()} />
       </View>
-
-      <Animated.View style={[styles.hint, { opacity: away }]}>
-        <Rise delay={500}>
-          <View style={[styles.hintCard, { backgroundColor: theme.card }]}>
-            <T color="textSecondary" style={styles.hintText}>
-              {tasks.length === 0 ? 'Come back tomorrow.' : 'Tap the one you are about to recite. Review comes before new.'}
-            </T>
+      <Rise>
+        <Txt variant="title" center style={styles.title} accessibilityRole="header">
+          {tasks.length === 0 ? 'Nothing left to recite today' : 'Tap what you will recite right now'}
+        </Txt>
+      </Rise>
+      <View style={[styles.field, { width: square, height: square }]}>
+        {tasks.map((task, index) => (
+          <View key={task.id} style={{ position: 'absolute', left: spots[index].x * square - size / 2, top: spots[index].y * square - size / 2 }}>
+            <Pop delay={120 + index * 90}>
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel={`${LABEL[task.kind].replace('\n', ' ')}, ${task.title}`}
+                onPress={() => choose(task.id)}>
+                <Disc tone={kindHue[task.kind]} size={size}>
+                  <Txt variant="title" inkOf={kindHue[task.kind]} center style={styles.label}>
+                    {LABEL[task.kind]}
+                  </Txt>
+                </Disc>
+              </PressScale>
+            </Pop>
           </View>
-        </Rise>
-      </Animated.View>
+        ))}
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, alignItems: 'center' },
-  nav: { alignSelf: 'stretch', paddingHorizontal: Spacing.four, height: 48, justifyContent: 'center' },
-  close: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  title: {
-    fontFamily: Serif,
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '500',
-    textAlign: 'center',
-    paddingHorizontal: Spacing.six,
-    marginTop: Spacing.three,
-  },
-  field: { marginTop: Spacing.five },
-  spot: { position: 'absolute' },
-  label: { alignItems: 'center' },
-  centered: { textAlign: 'center' },
-  hint: { position: 'absolute', left: Spacing.four, right: Spacing.four, bottom: 44 },
-  hintCard: { borderRadius: 28, paddingVertical: Spacing.four, paddingHorizontal: Spacing.five },
-  hintText: { textAlign: 'center' },
+  screen: { flex: 1, backgroundColor: color.canvas, alignItems: 'center' },
+  nav: { alignSelf: 'stretch', height: 52, paddingHorizontal: margin.screen, justifyContent: 'center' },
+  title: { fontSize: 28, lineHeight: 33, paddingHorizontal: space.xxl, marginTop: space.l },
+  field: { marginTop: space.xxxl },
+  label: { fontSize: 19, lineHeight: 22 },
 });
