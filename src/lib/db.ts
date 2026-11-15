@@ -1,0 +1,158 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+import type { AyahStateValue } from '@/lib/strength';
+
+export const DATABASE_NAME = 'hifz-app.db';
+
+export type ProgressRow = {
+  ayah_id: number;
+  state: AyahStateValue;
+  strength: number;
+  last_reviewed_at: number;
+  memorized_at: number;
+  updated_at: number;
+};
+
+export type LogRow = {
+  day: string;
+  kind: string;
+  title: string;
+  rating: string;
+  noor: number;
+  at: number;
+};
+
+/** Runs once when the database opens. Add new versions to the end; never edit old ones. */
+export async function migrate(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync('PRAGMA journal_mode = WAL;');
+  const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  let version = row?.user_version ?? 0;
+
+  if (version < 1) {
+    await db.execAsync(`
+      CREATE TABLE ayah_progress (
+        ayah_id INTEGER PRIMARY KEY NOT NULL,
+        state INTEGER NOT NULL,
+        strength REAL NOT NULL DEFAULT 0,
+        last_reviewed_at INTEGER NOT NULL DEFAULT 0,
+        memorized_at INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE review_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        day TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        title TEXT NOT NULL,
+        rating TEXT NOT NULL,
+        noor INTEGER NOT NULL,
+        at INTEGER NOT NULL
+      );
+      CREATE INDEX review_log_day ON review_log (day);
+      CREATE TABLE daily_plan (
+        day TEXT PRIMARY KEY NOT NULL,
+        json TEXT NOT NULL
+      );
+      CREATE TABLE settings (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL
+      );
+    `);
+    version = 1;
+  }
+
+  await db.execAsync(`PRAGMA user_version = ${version}`);
+}
+
+export function loadProgress(db: SQLiteDatabase): Promise<ProgressRow[]> {
+  return db.getAllAsync<ProgressRow>(
+    'SELECT ayah_id, state, strength, last_reviewed_at, memorized_at, updated_at FROM ayah_progress',
+  );
+}
+
+const SET_SETTING =
+  'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value';
+
+/** Writes progress rows through `txn`, which must be the handle of an open transaction. */
+async function upsertProgress(txn: SQLiteDatabase, rows: ProgressRow[]): Promise<void> {
+  const CHUNK = 400;
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    const chunk = rows.slice(i, i + CHUNK);
+    const params: number[] = [];
+    for (const r of chunk) {
+      params.push(r.ayah_id, r.state, r.strength, r.last_reviewed_at, r.memorized_at, r.updated_at);
+    }
+    await txn.runAsync(
+      `INSERT INTO ayah_progress (ayah_id, state, strength, last_reviewed_at, memorized_at, updated_at)
+       VALUES ${chunk.map(() => '(?, ?, ?, ?, ?, ?)').join(', ')}
+       ON CONFLICT (ayah_id) DO UPDATE SET
+         state = excluded.state,
+         strength = excluded.strength,
+         last_reviewed_at = excluded.last_reviewed_at,
+         memorized_at = excluded.memorized_at,
+         updated_at = excluded.updated_at`,
+      params,
+    );
+  }
+}
+
+export async function saveProgress(db: SQLiteDatabase, rows: ProgressRow[]): Promise<void> {
+  if (rows.length === 0) return;
+  await db.withExclusiveTransactionAsync((txn) => upsertProgress(txn, rows));
+}
+
+/**
+ * Everything setup produces, saved together: what the reciter already knows,
+ * their plan settings, and the flag that setup is finished. All of it is
+ * written or none of it, so a failure can never leave setup half done.
+ */
+export async function saveOnboarding(db: SQLiteDatabase, rows: ProgressRow[], settingsJson: string): Promise<void> {
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await upsertProgress(txn, rows);
+    await txn.runAsync(SET_SETTING, 'plan_settings', settingsJson);
+    await txn.runAsync(SET_SETTING, 'onboarded', '1');
+  });
+}
+
+export function loadLog(db: SQLiteDatabase): Promise<LogRow[]> {
+  return db.getAllAsync<LogRow>('SELECT day, kind, title, rating, noor, at FROM review_log ORDER BY at');
+}
+
+export async function addLog(db: SQLiteDatabase, row: LogRow): Promise<void> {
+  await db.runAsync(
+    'INSERT INTO review_log (day, kind, title, rating, noor, at) VALUES (?, ?, ?, ?, ?, ?)',
+    row.day,
+    row.kind,
+    row.title,
+    row.rating,
+    row.noor,
+    row.at,
+  );
+}
+
+export async function loadPlan(db: SQLiteDatabase, day: string): Promise<string | null> {
+  const row = await db.getFirstAsync<{ json: string }>('SELECT json FROM daily_plan WHERE day = ?', day);
+  return row?.json ?? null;
+}
+
+export async function savePlan(db: SQLiteDatabase, day: string, json: string): Promise<void> {
+  await db.runAsync(
+    'INSERT INTO daily_plan (day, json) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET json = excluded.json',
+    day,
+    json,
+  );
+}
+
+export async function wipe(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(
+    'DELETE FROM ayah_progress; DELETE FROM review_log; DELETE FROM daily_plan; DELETE FROM settings;',
+  );
+}
+
+export async function getSetting(db: SQLiteDatabase, key: string): Promise<string | null> {
+  const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE key = ?', key);
+  return row?.value ?? null;
+}
+
+export async function setSetting(db: SQLiteDatabase, key: string, value: string): Promise<void> {
+  await db.runAsync(SET_SETTING, key, value);
+}

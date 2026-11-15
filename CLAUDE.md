@@ -1,0 +1,66 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Hifz is an Expo / React Native app that plans and tracks Quran memorization. `AGENTS.md` holds the Expo-specific rules (verify APIs against the versioned docs, never hand-edit `ios/`/`android/`, dev builds for native modules) — read it too.
+
+## Commands
+
+```bash
+npx expo install <pkg>   # ALWAYS instead of npm/yarn add — resolves SDK-compatible versions
+npx expo start           # dev server (npm run ios / android / web for a target)
+npx expo lint            # lint
+npx tsc --noEmit         # typecheck
+npx expo-doctor          # diagnose dependency/config issues
+npx eas-cli@latest build --profile development|preview|production
+```
+
+Run lint and typecheck before declaring a task done. There is no test suite and no test runner configured; `npm run reset-project` is a leftover from the Expo template and its script does not exist.
+
+## Core data model
+
+Everything hangs off one idea: **every ayah has a global id from 1 to 6236**, and surahs, pages and juz are all *contiguous ranges* of those ids (`src/data/quran.ts`, backed by `quran-meta.json`: 114 surah starts, 604 page starts, 30 juz starts). So every lookup is a binary search or a range check, and work is passed around as `AyahRange[]` (`{ start, end }`, inclusive).
+
+Progress lives in two parallel forms:
+
+- **SQLite** (`src/lib/db.ts`) is the durable store — `ayah_progress`, `review_log`, `daily_plan`, `settings`. Schema changes go through `migrate()` using `PRAGMA user_version`: append a new `if (version < N)` block, never edit an existing one.
+- **`Snapshot`** (`src/lib/snapshot.ts`) is the in-memory read model: four typed arrays indexed by ayah id (`state`, `strength`, `reviewedAt`, `memorizedAt`), index 0 unused. It is immutable — `withRows()` copies and applies `ProgressRow[]`. Plan building and every progress view scan these arrays, so keep them cheap.
+
+`src/lib/strength.ts` defines the memory model: `strength` (0–1) is what was recorded at the last review; what the UI shows is `effectiveStrength()`, which decays exponentially with a half-life of 20–100 days depending on how strong it was. Never compare raw `strength` — always decay it against `now`.
+
+## The store is the only writer
+
+`src/state/store.tsx` (`StoreProvider` / `useStore`) owns all mutation. Screens never touch `db.ts` directly. A mutation always: writes rows to SQLite → rebuilds the snapshot via `withRows` → updates the `latest` ref (so back-to-back actions see fresh data before React re-renders) → reconciles emblem holds → rebuilds and re-saves today's plan.
+
+`now` is stored in the store rather than read at render time, so decay is stable within a render pass; it refreshes on mutations and when the app returns to the foreground.
+
+## The plan engine
+
+`src/lib/plan.ts` is the heart of the app and the file most likely to need care. It costs everything in **minutes** against the reciter's daily budget:
+
+1. `survey()` walks all 604 pages once, producing per-page strength, share memorized, and the lines still to learn or relearn.
+2. `allocate()` pays review first — the recent block (last 14 days) every day, plus a slice of older material sized so everything comes round within a 7–30 day cycle — then gives what's left to new memorization. New work halves or pauses when too much of the existing material needs repair.
+3. `buildPlan()` emits up to four `Task`s with ids `old`, `recent`, `new`, `rescue`. Task ids are stable per day and are what `/recite?task=<id>` resolves against.
+4. `projectFinish()` / `summarizePlan()` / `projectCurve()` simulate the plan forward a week at a time for the onboarding summary and finish-date estimate.
+
+Today's plan is **persisted** in `daily_plan` keyed by local day (`dayKey()`), so completion state survives restarts. `ensurePlan(..., rebuild = true)` forces a fresh build after progress or settings change; settings changes only replan today if nothing has been recited yet.
+
+The speed constants (page/line minutes) are documented starting assumptions, self-tuned per reciter via `settings.speed` from how long recitations actually take. Treat the thresholds as domain decisions, not arbitrary numbers — the comments explain the intent.
+
+## Rewards layer
+
+- **Noor and level** (`src/lib/game.ts`): noor is the sum of `review_log.noor`; level is noor / 500. Rating a recitation `solid`/`shaky`/`weak` scales the task's base noor.
+- **Streak**: consecutive active days with a recitation; rest days (weekdays switched off in `settings.days`) skip rather than break it, and today counts as not-yet-lost.
+- **Emblems** (`src/emblems/`): one medallion per surah, earned by memorizing it fully. Tier is *time held solid* (Seed → Bronze 7d → Silver 30d → Gold 90d → Radiant 365d), tracked in the `holds` setting by `reconcileHolds()`. `glyphs.tsx` holds the hand-drawn SVG symbols (48-unit box, centred on origin, tinted through the `Ink` tokens so any symbol can be struck in any metal); 58 of 114 are drawn — `design/emblem-brief.md` is the designer brief and lists what is outstanding. **No depiction of people, Prophets or angels** in any symbol.
+
+## Screens and routing
+
+Expo Router with typed routes; routes are `src/app/` only — everything else stays outside it. `app/_layout.tsx` wires `SQLiteProvider` → `StoreProvider` → a `Gate` that renders `<Onboarding />` until the reciter has been set up, otherwise the `Stack`. Tabs are `(tabs)/index` (Today), `journey`, `awards`, with a custom floating pill tab bar. The recitation flow is `begin` (pick a glowing ball) → `recite` (recite, then rate solid/shaky/forgot) → celebration.
+
+`src/components/onboarding.tsx` is a single long step machine (`Step` union) that collects goal, what is already known, schedule and target, previews the projected plan, then calls `finishOnboarding()`.
+
+## Visual conventions
+
+The app is **dark only** — `Appearance.setColorScheme('dark')` at startup, and `Colors.light` and `Colors.dark` in `src/constants/theme.ts` are deliberately the same palette so nothing can render light. Use the shared primitives rather than raw RN: `T` (five text sizes; titles are the serif face), `Card`, `Button` from `components/ui.tsx`, and `Rise` / `Pop` / `PressScale` / `Blob` / `HUES` from `components/motion.tsx`. Colour carries meaning: emerald = progress, gold = reward, amber = slipping, blue = old review. Icons are SF Symbols via `expo-symbols`.
+
+`src/garden/` is parked — a former Garden tab kept out of `src/app/` so it is not a route. Don't wire it up unless asked.

@@ -1,0 +1,108 @@
+import { type ReactNode, useEffect } from 'react';
+import { Animated, Easing, Pressable, type PressableProps, type StyleProp, useAnimatedValue, type ViewStyle } from 'react-native';
+import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
+
+/** Content that fades and rises into place when it first appears. Stagger with `delay`. */
+export function Rise({ delay = 0, distance = 18, style, children }: { delay?: number; distance?: number; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const value = useAnimatedValue(0);
+  useEffect(() => {
+    Animated.timing(value, { toValue: 1, duration: 520, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [value, delay]);
+  return (
+    <Animated.View
+      style={[
+        style,
+        { opacity: value, transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }) }] },
+      ]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** Content that springs up from nothing, for the one large shape on a screen. */
+export function Pop({ delay = 0, style, children }: { delay?: number; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const value = useAnimatedValue(0);
+  useEffect(() => {
+    Animated.spring(value, { toValue: 1, delay, friction: 6, tension: 60, useNativeDriver: true }).start();
+  }, [value, delay]);
+  return (
+    <Animated.View
+      style={[style, { opacity: value.interpolate({ inputRange: [0, 0.4], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ scale: value }] }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+type PressScaleProps = Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle>; children: ReactNode };
+
+/** A pressable that gives under the finger and springs back. */
+export function PressScale({ style, children, onPressIn, onPressOut, ...rest }: PressScaleProps) {
+  const scale = useAnimatedValue(1);
+  const to = (toValue: number) => Animated.spring(scale, { toValue, friction: 5, tension: 220, useNativeDriver: true }).start();
+  return (
+    <Pressable
+      {...rest}
+      onPressIn={(event) => {
+        to(0.95);
+        onPressIn?.(event);
+      }}
+      onPressOut={(event) => {
+        to(1);
+        onPressOut?.(event);
+      }}>
+      <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
+    </Pressable>
+  );
+}
+
+export type Hue = 'emerald' | 'gold' | 'blue' | 'amber';
+
+export const HUES: Record<Hue, { light: string; mid: string; deep: string }> = {
+  emerald: { light: '#A6F7DA', mid: '#34D3A6', deep: '#0A7D5E' },
+  gold: { light: '#FFF0B8', mid: '#F2C94C', deep: '#C27C1C' },
+  blue: { light: '#B9D2FF', mid: '#6C8CFF', deep: '#3B3FD0' },
+  amber: { light: '#FFD0A8', mid: '#FF8A4C', deep: '#D7392B' },
+};
+
+/** A glowing ball of colour, lit from the upper left. It drifts and breathes on its own. */
+export function Blob({ hue, size, phase = 0, children }: { hue: Hue; size: number; phase?: number; children?: ReactNode }) {
+  const colors = HUES[hue];
+  const float = useAnimatedValue(0);
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(float, { toValue: 1, duration: 2600 + phase * 400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(float, { toValue: 0, duration: 2600 + phase * 400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [float, phase]);
+  const sign = phase % 2 ? -1 : 1;
+  return (
+    <Animated.View
+      style={{
+        width: size,
+        height: size,
+        alignItems: 'center',
+        justifyContent: 'center',
+        transform: [
+          { translateY: float.interpolate({ inputRange: [0, 1], outputRange: [0, -8 * sign] }) },
+          { translateX: float.interpolate({ inputRange: [0, 1], outputRange: [0, 4 * sign] }) },
+          { scale: float.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] }) },
+        ],
+      }}>
+      <Svg width={size} height={size} viewBox="0 0 100 100" style={{ position: 'absolute' }}>
+        <Defs>
+          <RadialGradient id={`blob-${hue}`} cx="34%" cy="28%" r="80%">
+            <Stop offset="0" stopColor={colors.light} />
+            <Stop offset="0.45" stopColor={colors.mid} />
+            <Stop offset="1" stopColor={colors.deep} />
+          </RadialGradient>
+        </Defs>
+        <Circle cx={50} cy={50} r={49} fill={`url(#blob-${hue})`} />
+      </Svg>
+      {children}
+    </Animated.View>
+  );
+}
