@@ -61,3 +61,21 @@ export function dayKey(time: number): string {
   const day = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}-${month}-${day}`;
 }
+
+/** Local noon on a YYYY-MM-DD day. Noon keeps the date stable across clock changes. */
+function noonOf(key: string): Date {
+  const [year, month, day] = key.split('-').map(Number);
+  return new Date(year, month - 1, day, 12);
+}
+
+/** Moves a YYYY-MM-DD key by whole calendar days, never by a fixed number of milliseconds. */
+export function shiftDay(key: string, days: number): string {
+  const date = noonOf(key);
+  date.setDate(date.getDate() + days);
+  return dayKey(date.getTime());
+}
+
+/** Weekday of a YYYY-MM-DD key, Sunday = 0, matching `Date.getDay()`. */
+export function weekdayOf(key: string): number {
+  return noonOf(key).getDay();
+}

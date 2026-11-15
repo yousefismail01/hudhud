@@ -5,7 +5,7 @@ import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'rea
 
 import { T } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
-import { dayKey, DAY_MS } from '@/lib/strength';
+import { dayKey, shiftDay } from '@/lib/strength';
 
 /** A glowing flame, drawn rather than borrowed, that flickers gently. */
 export function Flame({ size, lit = true }: { size: number; lit?: boolean }) {
@@ -74,11 +74,12 @@ export function WeekStrip({ recited, now, active, celebrate }: WeekProps) {
     if (celebrate) Animated.spring(pop, { toValue: 1, delay: 700, friction: 4, tension: 120, useNativeDriver: true }).start();
   }, [celebrate, pop]);
   const week = useMemo(() => {
+    const todayKey = dayKey(now);
     const today = new Date(now).getDay();
     return INITIALS.map((initial, index) => ({
       initial,
       today: index === today,
-      recited: recited.has(dayKey(now + (index - today) * DAY_MS)),
+      recited: recited.has(shiftDay(todayKey, index - today)),
       rest: active[index] === false,
     }));
   }, [recited, now, active]);

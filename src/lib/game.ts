@@ -1,7 +1,7 @@
 import { juzRange, TOTAL_JUZ } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import { type Snapshot, summarize } from '@/lib/snapshot';
-import { dayKey, DAY_MS } from '@/lib/strength';
+import { dayKey, shiftDay, weekdayOf } from '@/lib/strength';
 
 export const NOOR_PER_LEVEL = 500;
 
@@ -21,31 +21,43 @@ export function levelFor(noor: number): Level {
  * mid-day). Rest days, where `active` is false for that weekday, never break it.
  */
 export function streakFor(days: ReadonlySet<string>, now: number, active?: boolean[]): number {
-  const rests = (time: number) => active?.[new Date(time).getDay()] === false;
-  let cursor = now;
+  let key = dayKey(now);
   let count = 0;
   for (let step = 0; step < 4000; step++) {
-    if (days.has(dayKey(cursor))) count++;
-    else if (rests(cursor)) {
+    if (days.has(key)) count++;
+    else if (active?.[weekdayOf(key)] === false) {
       // A rest day: skip it.
     } else if (step > 0) break;
-    cursor -= DAY_MS;
+    key = shiftDay(key, -1);
   }
   return count;
 }
 
-export function longestStreak(days: ReadonlySet<string>): number {
+/**
+ * The longest run of recited days. Two recited days are in the same run when
+ * every day strictly between them is a rest day under `active`; the run's length
+ * is its number of recited days, as in `streakFor`. Without `active` every day
+ * is active, so only calendar-consecutive days join.
+ */
+export function longestStreak(days: ReadonlySet<string>, active?: boolean[]): number {
   const sorted = [...days].sort();
   let best = 0;
   let run = 0;
-  let previous = 0;
+  let previous = '';
   for (const day of sorted) {
-    const time = new Date(`${day}T12:00:00`).getTime();
-    run = previous && Math.round((time - previous) / DAY_MS) === 1 ? run + 1 : 1;
+    run = previous && onlyRestBetween(previous, day, active) ? run + 1 : 1;
     best = Math.max(best, run);
-    previous = time;
+    previous = day;
   }
   return best;
+}
+
+/** True when every calendar day strictly between `from` and `to` is a rest day. */
+function onlyRestBetween(from: string, to: string, active?: boolean[]): boolean {
+  for (let key = shiftDay(from, 1); key < to; key = shiftDay(key, 1)) {
+    if (active?.[weekdayOf(key)] !== false) return false;
+  }
+  return true;
 }
 
 export type Award = {
@@ -60,9 +72,9 @@ export type Award = {
   progress?: string;
 };
 
-export function awardsFor(snapshot: Snapshot, log: LogRow[], now: number): Award[] {
+export function awardsFor(snapshot: Snapshot, log: LogRow[], now: number, active?: boolean[]): Award[] {
   const days = new Set(log.map((row) => row.day));
-  const best = longestStreak(days);
+  const best = longestStreak(days, active);
   let juzComplete = 0;
   let juzSolid = 0;
   for (let juz = 1; juz <= TOTAL_JUZ; juz++) {
@@ -103,14 +115,14 @@ export function awardsFor(snapshot: Snapshot, log: LogRow[], now: number): Award
 export type PersonalRecord = { id: string; title: string; value: string; symbol: string };
 
 /** The reciter's bests so far. */
-export function recordsFor(log: LogRow[]): PersonalRecord[] {
+export function recordsFor(log: LogRow[], active?: boolean[]): PersonalRecord[] {
   const noorByDay = new Map<string, number>();
   const countByDay = new Map<string, number>();
   for (const row of log) {
     noorByDay.set(row.day, (noorByDay.get(row.day) ?? 0) + row.noor);
     countByDay.set(row.day, (countByDay.get(row.day) ?? 0) + 1);
   }
-  const best = longestStreak(new Set(noorByDay.keys()));
+  const best = longestStreak(new Set(noorByDay.keys()), active);
   const most = (map: Map<string, number>) => Math.max(0, ...map.values());
   return [
     { id: 'streak', title: 'Longest streak', value: String(best), symbol: 'flame.fill' },

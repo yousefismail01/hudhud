@@ -23,10 +23,10 @@ export default function AwardsScreen() {
     () => DRAWN_SURAHS.map((surah) => emblemState(snapshot, holds, surah, now)).filter((e) => e.earned),
     [snapshot, holds, now],
   );
-  const awards = useMemo(() => awardsFor(snapshot, log, now), [snapshot, log, now]);
-  const records = useMemo(() => recordsFor(log), [log]);
+  const awards = useMemo(() => awardsFor(snapshot, log, now, settings.days), [snapshot, log, now, settings.days]);
+  const records = useMemo(() => recordsFor(log, settings.days), [log, settings.days]);
   const earned = awards.filter((a) => a.earned).length;
-  const best = useMemo(() => longestStreak(new Set(log.map((row) => row.day))), [log]);
+  const best = useMemo(() => longestStreak(new Set(log.map((row) => row.day)), settings.days), [log, settings.days]);
 
   const confirmStartOver = () =>
     Alert.alert('Start over', 'This clears all your progress, noor and awards. It cannot be undone.', [

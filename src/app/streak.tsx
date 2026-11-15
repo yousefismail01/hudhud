@@ -23,7 +23,7 @@ export default function StreakScreen() {
   const { streak, log, now, settings } = useStore();
   const [offset, setOffset] = useState(0);
   const recited = useMemo(() => new Set(log.map((row) => row.day)), [log]);
-  const best = useMemo(() => longestStreak(recited), [recited]);
+  const best = useMemo(() => longestStreak(recited, settings.days), [recited, settings.days]);
 
   const month = useMemo(() => {
     const today = new Date(now);
