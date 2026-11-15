@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Animated, BackHandler, Easing, FlatList, Pressable, ScrollView, StyleSheet, useAnimatedValue, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Front, Ring, Week } from '@/components/intro';
+import { Ring, Week } from '@/components/intro';
 import type { Hue } from '@/components/motion';
 import { Pop, Rise } from '@/components/motion';
 import { Bubble, Building, Choice, Glow, Headline, ProgressChart, TopBar, TrackChart, WhyCards } from '@/components/onboarding-parts';
@@ -18,6 +18,7 @@ import { measureRanges } from '@/lib/ranges';
 import { emptySnapshot, withRows } from '@/lib/snapshot';
 import { type Confidence, DAY_MS } from '@/lib/strength';
 import { useStore } from '@/state/store';
+import { Front } from '@/ui/intro';
 
 /**
  * The opening flow, in the order a reciter meets it: the front screen, what

@@ -10,6 +10,8 @@ import type { TaskKind } from '@/lib/plan';
 import { type Confidence, dayKey, shiftDay, weekdayOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Card, feel, Panel } from '@/ui/core';
+import Svg, { Path } from 'react-native-svg';
+
 import { SplitPill } from '@/ui/data';
 import { kindForm, Shape } from '@/ui/shapes';
 import { color, hue, type HueName, kindHue, margin, radius, ratingHue, space } from '@/ui/tokens';
@@ -45,6 +47,20 @@ export default function HistoryScreen() {
     }
     return map;
   }, [rows]);
+
+  // Recitations in each of the last five months, by kind, ending with the month around the anchor.
+  const trend = useMemo(() => {
+    const months = Array.from({ length: 5 }, (_, back) => {
+      let key = anchor;
+      for (let n = 0; n < 4 - back; n++) key = stepPeriod('month', key, -1);
+      return periodOf('month', key);
+    });
+    return months.map((m) => {
+      const inMonth = rowsIn(log, m);
+      return { label: m.label.slice(0, 3), total: inMonth.length, counts: KINDS.map((kind) => inMonth.filter((row) => row.kind === kind).length) };
+    });
+  }, [log, anchor]);
+  const peak = Math.max(1, ...trend.flatMap((m) => m.counts));
 
   const cardWidth = width - margin.panel * 2;
   const field = cardWidth - space.xl * 2;
@@ -132,6 +148,35 @@ export default function HistoryScreen() {
 
           <View style={{ width, paddingHorizontal: margin.panel }}>
             <Panel style={styles.card}>
+              <Txt variant="title">Monthly trend</Txt>
+              <View accessible accessibilityLabel={trend.map((m) => `${m.label} ${m.total}`).join(', ')}>
+                <Svg width={field} height={240}>
+                  <Path d={`M0 239.5H${field}`} stroke={color.hairline} strokeWidth={1} />
+                  {KINDS.map((kind, k) => {
+                    const points = trend.map((m, i) => ({ x: (field * i) / 4, y: 236 - (m.counts[k] / peak) * 210 }));
+                    if (trend.every((m) => m.counts[k] === 0)) return null;
+                    const line = points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('');
+                    return (
+                      <Path key={kind} d={`${line}L${field} 240L0 240z`} fill={hue[kindHue[kind]].base} fillOpacity={0.18} stroke={hue[kindHue[kind]].base} strokeWidth={2} strokeLinejoin="round" />
+                    );
+                  })}
+                </Svg>
+                <View style={styles.axis}>
+                  {trend.map((m) => (
+                    <View key={m.label} style={styles.axisItem}>
+                      <Txt variant="micro" tone="text">
+                        {m.label}
+                      </Txt>
+                      <Txt variant="micro">({m.total})</Txt>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            </Panel>
+          </View>
+
+          <View style={{ width, paddingHorizontal: margin.panel }}>
+            <Panel style={styles.card}>
               <Txt variant="title">{month.label}</Txt>
               <View style={styles.grid}>
                 {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((initial, i) => (
@@ -196,7 +241,7 @@ export default function HistoryScreen() {
         </ScrollView>
 
         <View style={styles.ticks} accessible={false}>
-          {[0, 1, 2].map((i) => (
+          {[0, 1, 2, 3].map((i) => (
             <View key={i} style={[styles.tick, card === i && styles.tickOn]} />
           ))}
         </View>
@@ -255,6 +300,8 @@ const styles = StyleSheet.create({
   day: { width: 38, height: 38, borderRadius: 19, backgroundColor: color.raised, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 2 },
   dayToday: { borderWidth: 1.5, borderColor: color.text },
   speck: { width: 8, height: 8, borderRadius: 4 },
+  axis: { flexDirection: 'row', justifyContent: 'space-between', marginTop: space.m },
+  axisItem: { alignItems: 'center', gap: 2 },
   bars: { gap: space.l },
   bar: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   barLabel: { width: 108, gap: 2 },
