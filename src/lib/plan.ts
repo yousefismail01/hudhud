@@ -342,19 +342,37 @@ function portionTitle(ranges: AyahRange[]): string {
   return `${first} to ${last}`;
 }
 
+const NO_KINDS: ReadonlySet<TaskKind> = new Set();
+const NO_PAGES: ReadonlySet<number> = new Set();
+
 export function buildPlan(snapshot: Snapshot, settings: PlanSettings, now: number): Task[] {
+  return compose(snapshot, settings, now, NO_KINDS, NO_PAGES);
+}
+
+/**
+ * Builds the tasks for a day. `skip` names kinds that are not built (already
+ * done today) and `exclude` the pages that old, recent and rescue must leave
+ * out (already recited today). Time is still split from the full load.
+ */
+function compose(
+  snapshot: Snapshot,
+  settings: PlanSettings,
+  now: number,
+  skip: ReadonlySet<TaskKind>,
+  exclude: ReadonlySet<number>,
+): Task[] {
   if (!isActiveDay(settings, now)) return [];
   const found = survey(snapshot, settings, now);
   const load = loadOf(found);
   const split = allocate(load, settings);
   const tasks: Task[] = [];
 
-  const recent = found.pages.filter((p) => p.recent);
-  const old = found.pages.filter((p) => !p.recent);
+  const recent = found.pages.filter((p) => p.recent && !exclude.has(p.page));
+  const old = found.pages.filter((p) => !p.recent && !exclude.has(p.page));
 
   // Review first: older material, then the recent block, then anything new.
   let chosen: PageInfo[] = [];
-  if (old.length > 0) {
+  if (old.length > 0 && !skip.has('old')) {
     // Pages needing repair come round twice as often as strong ones.
     const due = (p: PageInfo) =>
       (now - p.reviewedAt) / DAY_MS / (p.strength < REPAIR_BELOW ? split.cycle / 2 : split.cycle);
@@ -378,7 +396,7 @@ export function buildPlan(snapshot: Snapshot, settings: PlanSettings, now: numbe
     });
   }
 
-  if (recent.length > 0) {
+  if (recent.length > 0 && !skip.has('recent')) {
     const numbers = recent.map((p) => p.page);
     tasks.push({
       id: 'recent',
@@ -387,14 +405,14 @@ export function buildPlan(snapshot: Snapshot, settings: PlanSettings, now: numbe
       subtitle: `Recent review, ${pagesLabel(numbers.length)}`,
       ranges: numbers.map(pageRange),
       noor: BASE_NOOR.recent,
-      minutes: load.recentMinutes,
+      minutes: recent.reduce((sum, p) => sum + p.minutes, 0),
       done: false,
     });
   }
 
   const perLine = lineMinutes(settings, load.relearning);
   const lines = Math.min(MAX_NEW_LINES, split.newMinutes / perLine);
-  if (lines >= 1) {
+  if (lines >= 1 && !skip.has('new')) {
     const portion = nextPortion(snapshot, settings, lines, load.relearning);
     if (portion.length > 0) {
       const size = linesIn(portion);
@@ -415,7 +433,7 @@ export function buildPlan(snapshot: Snapshot, settings: PlanSettings, now: numbe
   const slipping = old
     .filter((p) => !inPlan.has(p.page) && p.strength < RESCUE_BELOW)
     .sort((a, b) => a.strength - b.strength)[0];
-  if (slipping) {
+  if (slipping && !skip.has('rescue')) {
     const range = pageRange(slipping.page);
     tasks.push({
       id: 'rescue',
@@ -430,6 +448,29 @@ export function buildPlan(snapshot: Snapshot, settings: PlanSettings, now: numbe
   }
 
   return tasks;
+}
+
+const KIND_ORDER: TaskKind[] = ['old', 'recent', 'new', 'rescue'];
+
+/**
+ * Today's plan after progress changed. Completed tasks are frozen as they were
+ * recited; a completed kind is not built again; pages already recited today are
+ * not asked for again. Everything still pending is rebuilt from the snapshot.
+ * With nothing completed this is exactly `buildPlan`.
+ */
+export function rebuildPlan(snapshot: Snapshot, settings: PlanSettings, now: number, previous: Task[]): Task[] {
+  const frozen = previous.filter((task) => task.done);
+  if (frozen.length === 0) return buildPlan(snapshot, settings, now);
+
+  const exclude = new Set<number>();
+  for (const { ranges } of frozen) {
+    for (const { start, end } of ranges) {
+      for (let page = pageOfAyahCached(start); page <= pageOfAyahCached(end); page++) exclude.add(page);
+    }
+  }
+  const pending = compose(snapshot, settings, now, new Set(frozen.map((task) => task.kind)), exclude);
+  const all = [...frozen, ...pending];
+  return KIND_ORDER.flatMap((kind) => all.filter((task) => task.kind === kind));
 }
 
 const WEEK_MS = 7 * DAY_MS;

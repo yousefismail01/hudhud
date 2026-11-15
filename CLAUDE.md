@@ -10,12 +10,13 @@ Hifz is an Expo / React Native app that plans and tracks Quran memorization. `AG
 npx expo install <pkg>   # ALWAYS instead of npm/yarn add — resolves SDK-compatible versions
 npx expo start           # dev server (npm run ios / android / web for a target)
 npx expo lint            # lint
-npx tsc --noEmit         # typecheck
+npm run typecheck        # tsc --noEmit
+npm test                 # Jest (jest-expo), pinned to TZ=America/New_York so date tests are deterministic
 npx expo-doctor          # diagnose dependency/config issues
 npx eas-cli@latest build --profile development|preview|production
 ```
 
-Run lint and typecheck before declaring a task done. There is no test suite and no test runner configured; `npm run reset-project` is a leftover from the Expo template and its script does not exist.
+Run lint, typecheck and tests before declaring a task done. Tests cover the pure logic in `src/lib/` and live beside it as `*.test.ts` (never under `src/app/`, which is routes only); `src/lib/testing.ts` builds fixture snapshots. There are no component or screen tests.
 
 ## Core data model
 
@@ -44,6 +45,8 @@ Progress lives in two parallel forms:
 4. `projectFinish()` / `summarizePlan()` / `projectCurve()` simulate the plan forward a week at a time for the onboarding summary and finish-date estimate.
 
 Today's plan is **persisted** in `daily_plan` keyed by local day (`dayKey()`), so completion state survives restarts. `ensurePlan(..., rebuild = true)` forces a fresh build after progress or settings change; settings changes only replan today if nothing has been recited yet.
+
+A completed task is a **frozen record** of what was recited. When progress is edited mid-day, the store rebuilds through `rebuildPlan()`, which keeps completed tasks exactly as they were, never builds a second task of a completed kind, and leaves pages already recited today out of the pending tasks. Never copy `done` onto a freshly built task by id: ids are just the four kinds, and a rebuild puts different pages under the same id.
 
 The speed constants (page/line minutes) are documented starting assumptions, self-tuned per reciter via `settings.speed` from how long recitations actually take. Treat the thresholds as domain decisions, not arbitrary numbers — the comments explain the intent.
 

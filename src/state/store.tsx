@@ -21,7 +21,7 @@ import { levelFor, streakFor, type Level } from '@/lib/game';
 import { type KnownPart, rowsForParts } from '@/lib/parts';
 import { type Holds, reconcileHolds } from '@/emblems/tiers';
 import { surahOfAyah, surahRange } from '@/data/quran';
-import { buildPlan, DEFAULT_SETTINGS, noorFor, type PlanSettings, type Task } from '@/lib/plan';
+import { buildPlan, DEFAULT_SETTINGS, noorFor, type PlanSettings, rebuildPlan, type Task } from '@/lib/plan';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
 import {
   AyahState,
@@ -123,14 +123,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [now, setNow] = useState(() => Date.now());
   // The newest snapshot, for actions that run back to back before React re-renders.
   const latest = useRef(snapshot);
+  // The plan in memory and the day it was built for, for the same reason: edits made
+  // right after a recitation must see that recitation as done before React re-renders.
+  const latestPlan = useRef<Task[]>([]);
+  const planDay = useRef<string | null>(null);
 
-  /** Loads today's saved plan, or builds and saves one. */
+  /** The plan to carry into a rebuild at `time`: today's, or nothing if the one in memory is for another day. */
+  const planFor = useCallback(
+    (time: number): Task[] => (planDay.current === dayKey(time) ? latestPlan.current : []),
+    [],
+  );
+
+  /**
+   * Loads today's saved plan, or builds and saves one. With `previous`, a rebuild
+   * keeps the tasks already completed in it instead of starting them over.
+   */
   const ensurePlan = useCallback(
-    async (current: Snapshot, currentSettings: PlanSettings, time: number, rebuild = false) => {
+    async (current: Snapshot, currentSettings: PlanSettings, time: number, rebuild = false, previous?: Task[]) => {
       const day = dayKey(time);
       const saved = rebuild ? null : await loadPlan(db, day);
-      const tasks = saved ? (JSON.parse(saved) as Task[]) : buildPlan(current, currentSettings, time);
+      const tasks = saved
+        ? (JSON.parse(saved) as Task[])
+        : previous
+          ? rebuildPlan(current, currentSettings, time, previous)
+          : buildPlan(current, currentSettings, time);
       if (!saved) await savePlan(db, day, JSON.stringify(tasks));
+      latestPlan.current = tasks;
+      planDay.current = day;
       setPlan(tasks);
     },
     [db],
@@ -197,9 +216,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setSnapshot(next);
       setNow(time);
       await syncHolds(next, time);
-      if (onboarded) await ensurePlan(next, settings, time, true);
+      if (onboarded) await ensurePlan(next, settings, time, true, planFor(time));
     },
-    [db, onboarded, settings, ensurePlan, syncHolds],
+    [db, onboarded, settings, ensurePlan, planFor, syncHolds],
   );
 
   const markParts = useCallback(
@@ -212,9 +231,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setSnapshot(next);
       setNow(time);
       await syncHolds(next, time);
-      if (onboarded) await ensurePlan(next, settings, time, true);
+      if (onboarded) await ensurePlan(next, settings, time, true, planFor(time));
     },
-    [db, onboarded, settings, ensurePlan, syncHolds],
+    [db, onboarded, settings, ensurePlan, planFor, syncHolds],
   );
 
   const finishOnboarding = useCallback(
@@ -272,9 +291,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         at: time,
       };
       const nextPlan = plan.map((t) => (t.id === taskId ? { ...t, done: true, rating, earned } : t));
-      await saveProgress(db, rows);
-      await addLog(db, entry);
-      await savePlan(db, entry.day, JSON.stringify(nextPlan));
+      // The task counts as done from this point, not from the next render or the end
+      // of the writes, so an edit arriving meanwhile cannot rebuild it as pending.
+      const planBefore = { tasks: latestPlan.current, day: planDay.current };
+      latestPlan.current = nextPlan;
+      planDay.current = entry.day;
+      try {
+        await saveProgress(db, rows);
+        await addLog(db, entry);
+        await savePlan(db, entry.day, JSON.stringify(nextPlan));
+      } catch (error) {
+        latestPlan.current = planBefore.tasks;
+        planDay.current = planBefore.day;
+        throw error;
+      }
 
       const nextLog = [...log, entry];
       const after = withRows(snapshot, rows);
@@ -335,6 +365,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setLog([]);
     latestHolds.current = {};
     setHolds({});
+    latestPlan.current = [];
+    planDay.current = null;
     setPlan([]);
     setSettings(DEFAULT_SETTINGS);
     setOnboarded(false);

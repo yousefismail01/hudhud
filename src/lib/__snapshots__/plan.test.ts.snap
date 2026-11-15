@@ -1,0 +1,144 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`buildPlan characterization a few juz solid full output 1`] = `
+[
+  {
+    "done": false,
+    "id": "old",
+    "kind": "old",
+    "minutes": 9,
+    "noor": 80,
+    "ranges": [
+      {
+        "end": 5253,
+        "start": 5242,
+      },
+      {
+        "end": 5267,
+        "start": 5254,
+      },
+      {
+        "end": 5286,
+        "start": 5268,
+      },
+      {
+        "end": 5313,
+        "start": 5287,
+      },
+      {
+        "end": 5331,
+        "start": 5314,
+      },
+      {
+        "end": 5357,
+        "start": 5332,
+      },
+    ],
+    "subtitle": "Old review, 6 pages",
+    "title": "Pages 562–567",
+  },
+  {
+    "done": false,
+    "id": "recent",
+    "kind": "recent",
+    "minutes": 3,
+    "noor": 40,
+    "ranges": [
+      {
+        "end": 5702,
+        "start": 5673,
+      },
+      {
+        "end": 5727,
+        "start": 5703,
+      },
+    ],
+    "subtitle": "Recent review, 2 pages",
+    "title": "Pages 582–583",
+  },
+  {
+    "done": false,
+    "id": "new",
+    "kind": "new",
+    "minutes": 25.714285714285715,
+    "noor": 60,
+    "ranges": [
+      {
+        "end": 5232,
+        "start": 5230,
+      },
+    ],
+    "subtitle": "New, 6 lines",
+    "title": "At-Tahrim 1–3",
+  },
+]
+`;
+
+exports[`buildPlan characterization beginner full output 1`] = `
+[
+  {
+    "done": false,
+    "id": "new",
+    "kind": "new",
+    "minutes": 32,
+    "noor": 60,
+    "ranges": [
+      {
+        "end": 6236,
+        "start": 6231,
+      },
+      {
+        "end": 6227,
+        "start": 6226,
+      },
+    ],
+    "subtitle": "New, 8 lines",
+    "title": "An-Naas to Al-Falaq",
+  },
+]
+`;
+
+exports[`buildPlan characterization rest day full output 1`] = `[]`;
+
+exports[`buildPlan characterization weak old pages, rescue full output 1`] = `
+[
+  {
+    "done": false,
+    "id": "old",
+    "kind": "old",
+    "minutes": 9,
+    "noor": 80,
+    "ranges": [
+      {
+        "end": 4726,
+        "start": 4706,
+      },
+      {
+        "end": 4749,
+        "start": 4727,
+      },
+      {
+        "end": 4766,
+        "start": 4750,
+      },
+    ],
+    "subtitle": "Old review, 3 pages",
+    "title": "Pages 522–524",
+  },
+  {
+    "done": false,
+    "id": "rescue",
+    "kind": "rescue",
+    "minutes": 3,
+    "noor": 60,
+    "ranges": [
+      {
+        "end": 5029,
+        "start": 4996,
+      },
+    ],
+    "subtitle": "Al-Waaqia, slipping",
+    "title": "Rescue page 535",
+  },
+]
+`;

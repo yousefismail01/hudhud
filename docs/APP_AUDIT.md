@@ -168,7 +168,7 @@ Key constants: 15 lines per page; 1.5 or 3 minutes per review page; 4 minutes pe
 
 | # | Issue | Evidence | Status |
 |---|---|---|---|
-| H1 | **Editing progress resets today.** `markRanges` and `markParts` rebuild today's plan with every task undone. After reciting, marking any page on the Juz screen clears the day's completion and the same tasks can earn noor again. `updateSettings` has a guard for this; these do not. | `store.tsx:198`, `213`; guard at `312` | Verified |
+| H1 | *(Fixed 2026-11-15 on branch `milestone-1/keep-completed-tasks`: `rebuildPlan` in `plan.ts`, wired into `markRanges` and `markParts`.)* **Editing progress resets today.** `markRanges` and `markParts` rebuild today's plan with every task undone. After reciting, marking any page on the Juz screen clears the day's completion and the same tasks can earn noor again. `updateSettings` has a guard for this; these do not. | `store.tsx:198`, `213`; guard at `312` | Verified |
 | H2 | **Startup failure leaves the splash up forever.** The startup effect has no error handling, and it parses saved JSON (`holds`, the saved plan) without a guard. If anything throws, `ready` never becomes true and the Gate renders nothing. | `store.tsx:130`, `137-161`; `_layout.tsx:13`, `48-52` | Verified |
 | H3 | **Juz screen throws on Android.** Page editing uses `ActionSheetIOS`. | `juz/[juz].tsx:4`, `44` | Verified |
 | H4 | **Icons have no non-iOS fallback.** All 30 `SymbolView` uses pass a plain SF Symbol name with no `fallback` and no per-platform name, so the tab bar, close buttons, ring centre and row icons would render empty on Android and web. | 30 uses, 0 fallbacks (grep) | Verified in code; not run on a device |
