@@ -28,7 +28,10 @@ export function streakFor(days: ReadonlySet<string>, now: number, active?: boole
     else if (active?.[weekdayOf(key)] === false) {
       // A rest day: skip it.
     } else if (step > 0) break;
-    key = shiftDay(key, -1);
+    const before = shiftDay(key, -1);
+    // A date the local calendar skipped (a date-line change) would otherwise be counted over and over.
+    if (before === key) break;
+    key = before;
   }
   return count;
 }
@@ -54,8 +57,13 @@ export function longestStreak(days: ReadonlySet<string>, active?: boolean[]): nu
 
 /** True when every calendar day strictly between `from` and `to` is a rest day. */
 function onlyRestBetween(from: string, to: string, active?: boolean[]): boolean {
-  for (let key = shiftDay(from, 1); key < to; key = shiftDay(key, 1)) {
+  let key = shiftDay(from, 1);
+  while (key < to) {
     if (active?.[weekdayOf(key)] !== false) return false;
+    const next = shiftDay(key, 1);
+    // Never loop on a key that does not advance (a malformed day or a skipped date).
+    if (next <= key) return false;
+    key = next;
   }
   return true;
 }

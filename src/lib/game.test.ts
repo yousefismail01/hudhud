@@ -95,6 +95,7 @@ describe('streaks', () => {
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+    let live = 0;
     for (let trial = 0; trial < 500; trial++) {
       const active = Array.from({ length: 7 }, () => random() < 0.7);
       const density = 0.3 + random() * 0.65;
@@ -103,9 +104,15 @@ describe('streaks', () => {
       const keys: string[] = [];
       for (let i = 0; i < length; i++) if (random() < density) keys.push(shiftDay(start, i));
       const days = new Set(keys);
-      const now = at(2026, 1, 1, Math.floor(random() * 24)) + Math.floor(random() * 700) * 86_400_000;
-      expect(longestStreak(days, active)).toBeGreaterThanOrEqual(streakFor(days, now, active));
+      // "Now" falls within a few days of the end of the history, so most trials have a live streak.
+      const [year, month, day] = shiftDay(start, length - 1 + Math.floor(random() * 4) - 1).split('-').map(Number);
+      const now = at(year, month, day, Math.floor(random() * 24));
+      const current = streakFor(days, now, active);
+      if (current > 0) live++;
+      expect(longestStreak(days, active)).toBeGreaterThanOrEqual(current);
     }
+    // The check only means something when the current streak is usually not zero.
+    expect(live).toBeGreaterThan(250);
   });
 });
 

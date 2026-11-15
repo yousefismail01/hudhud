@@ -179,12 +179,12 @@ Key constants: 15 lines per page; 1.5 or 3 minutes per review page; 4 minutes pe
 
 | # | Issue | Evidence | Status |
 |---|---|---|---|
-| M1 | **Streak badges and "Longest streak" ignore rest days.** The current streak skips rest days; `longestStreak` counts calendar-consecutive days. A reciter with rest days can have a current streak larger than their "longest", and cannot earn the 7, 40, 100 or 365 day badges. | `game.ts:23-35` vs `37-49`, `88-92` | Verified |
+| M1 | *(Fixed 2026-11-15 on branch `milestone-3/streaks`.)* **Streak badges and "Longest streak" ignore rest days.** The current streak skips rest days; `longestStreak` counts calendar-consecutive days. A reciter with rest days can have a current streak larger than their "longest", and cannot earn the 7, 40, 100 or 365 day badges. | `game.ts:23-35` vs `37-49`, `88-92` | Verified |
 | M2 | **New emblem opens the wrong surah.** Completing a surah from 2 to 57 shows a "New emblem" card; tapping it passes a surah that is not in the Collection list, which falls back to the first emblem. | `collection.tsx:22-28` | Verified |
 | M3 | *(Fixed 2026-11-15 with H5: it now reads only refs and holds an in-flight guard.)* **`completeTask` reads React state, not the `latest` ref**, and takes `plan` from its closure, so the "back-to-back actions see fresh data" guarantee does not hold for it. | `store.tsx:236-247`, `266` | Verified |
 | M4 | **Unhandled failures in screens.** If `completeTask` rejects, the recite screen stays busy. `markRanges` is called without handling its promise. Onboarding re-throws with no message. No error boundary exists. | `recite.tsx:71-76`, `juz/[juz].tsx:54`, `onboarding.tsx:218` | Reported |
 | M5 | *(Fixed 2026-11-15: setup now saves progress, settings and the flag in one transaction, `db.ts` `saveOnboarding`.)* **`finishOnboarding` saves the `onboarded` flag before the plan is built.** A failure in between leaves the user onboarded with no plan. | `store.tsx:220-224` | Verified |
-| M6 | **Daylight-saving edge in the current streak.** `streakFor` steps back in fixed 24-hour units, so around a clock change a real day can be skipped. `longestStreak` anchors at noon and is safe. | `game.ts:25-32` | Reported |
+| M6 | *(Fixed 2026-11-15 on branch `milestone-3/streaks`: streaks step by calendar day.)* **Daylight-saving edge in the current streak.** `streakFor` steps back in fixed 24-hour units, so around a clock change a real day can be skipped. `longestStreak` anchors at noon and is safe. | `game.ts:25-32` | Reported |
 | M7 | **Travelling across time zones** can repeat or skip a day, because `dayKey` uses device-local time for both the plan and the log. | `strength.ts` (`dayKey`) | Reported (inference) |
 | M8 | **Web:** `Alert.alert` does nothing in `react-native-web`, so "Start over" has no effect; the tab bar inset is 0, so content scrolls under the bar. | `awards.tsx:31-35`, `theme.ts:42` | Reported |
 
