@@ -243,7 +243,10 @@ function cheer(done: number, total: number) {
 /** The top of a page: title, what it covers in its colour, a few words of why, and the art. */
 function Hero({ page, first, width, onWhy, newPaused }: { page: Page; first: boolean; width: number; onWhy: (task: Task) => void; newPaused: boolean }) {
   const { settings } = useStore();
+  const { fontScale } = useWindowDimensions();
   const art = Math.round(Math.min(268, width * 0.92));
+  // Larger text takes room from the art, so the card and its Start stay clear of the tab pill.
+  const textRoom = Math.round(Math.max(0, Math.min(fontScale, 1.6) - 1) * 170);
   const task = page.type === 'task' || page.type === 'skipped' ? page.task : null;
   const short = useShortWhy(task && !task.done && page.type === 'task' ? task : null);
   if (task) {
@@ -255,7 +258,7 @@ function Hero({ page, first, width, onWhy, newPaused }: { page: Page; first: boo
     // The engine's flags, under the line of why; each opens the Why sheet. The art gives up their room.
     const marks = task.done || page.type === 'skipped' ? [] : marksOf(task, { newPaused });
     // Each extra line gives up at least its own height, so no page is taller than a plain one and the card never meets the tab pill.
-    const cut = (then ? 24 : 0) + (marks.length ? 48 : 0);
+    const cut = (then ? 24 : 0) + (marks.length ? 48 : 0) + textRoom;
     const size = art - cut;
     return (
       <View style={styles.hero}>

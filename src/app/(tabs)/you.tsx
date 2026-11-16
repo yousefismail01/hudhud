@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
   },
   bar: { alignSelf: 'stretch', flexDirection: 'row', marginTop: space.s },
   stats: { flexDirection: 'row', gap: space.s, alignSelf: 'stretch', marginTop: space.l },
-  stat: { paddingVertical: space.m, alignItems: 'center', gap: 2 },
+  stat: { flexGrow: 1, paddingVertical: space.m, alignItems: 'center', gap: 2 },
   statRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   statValue: { fontSize: 22 },
   statLabel: { fontSize: 12 },

@@ -510,7 +510,7 @@ function Flow() {
 
   if (step === 'track') {
     return pause(
-      'Review is what keeps you on track',
+      'Review keeps it safe',
       <Rise delay={250} style={styles.perchWrap}>
         <View style={{ paddingTop: perchBird * 0.9 }}>
           <TrackChart />
@@ -735,13 +735,13 @@ function Flow() {
   if (step === 'fact') {
     const ring = Math.round(Math.min(width - 120, 260));
     return pause(
-      hasMemorized ? 'Got it. We will keep it safe' : 'A small start, kept daily',
+      hasMemorized ? 'We will keep it' : 'A small start, daily',
       <Rise delay={200}>
         <Ring size={ring}>
           <Bird mood="proud" size={Math.round(ring * 0.62)} />
         </Ring>
       </Rise>,
-      'Set up my days',
+      'Continue',
     );
   }
 

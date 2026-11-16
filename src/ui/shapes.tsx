@@ -2,6 +2,7 @@ import { type ReactNode, useEffect } from 'react';
 import { Animated, Easing, StyleSheet, useAnimatedValue, View } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
+import { useReducedMotion } from '@/components/motion';
 import { GLYPHS } from '@/emblems/glyphs';
 import type { Tier } from '@/emblems/tiers';
 import { color, hue, type HueName, motion } from '@/ui/tokens';
@@ -11,8 +12,9 @@ const ARCH = 'M18 94V46C18 22 34 9 50 5C66 9 82 22 82 46V94z';
 /** One slow breath, for the single focal object on a screen. */
 function useBreath(on: boolean) {
   const value = useAnimatedValue(0);
+  const reduced = useReducedMotion();
   useEffect(() => {
-    if (!on) return;
+    if (!on || reduced) return;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(value, { toValue: 1, duration: motion.breathe / 2, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
@@ -21,7 +23,7 @@ function useBreath(on: boolean) {
     );
     loop.start();
     return () => loop.stop();
-  }, [on, value]);
+  }, [on, value, reduced]);
   return value.interpolate({ inputRange: [0, 1], outputRange: [1, 1.035] });
 }
 
@@ -194,9 +196,12 @@ export function Token({ surah, size, tier = 'seed', locked, dim }: TokenProps) {
 /** Flat discs that drift in from the edges and settle: the app's way of saying well done. */
 export function ConfettiDiscs({ width, height }: { width: number; height: number }) {
   const settle = useAnimatedValue(0);
+  const reduced = useReducedMotion();
   useEffect(() => {
-    Animated.timing(settle, { toValue: 1, duration: 1400, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [settle]);
+    // With Reduce Motion the discs are simply there, already settled.
+    if (reduced) settle.setValue(1);
+    else Animated.timing(settle, { toValue: 1, duration: 1400, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [settle, reduced]);
   const discs: { x: number; y: number; r: number; tone: HueName; from: [number, number] }[] = [
     { x: 0.42, y: 0.12, r: 30, tone: 'gold', from: [-40, -90] },
     { x: 0.86, y: 0.06, r: 22, tone: 'emerald', from: [80, -70] },

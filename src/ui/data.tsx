@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, useAnimatedValue, View } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Stop } from 'react-native-svg';
 
-import { PressScale } from '@/components/motion';
+import { PressScale, useReducedMotion } from '@/components/motion';
 import { Art, Bolt } from '@/ui/art';
 import { feel, Lipped } from '@/ui/core';
 import { color, hue, type HueName, motion, outline, radius } from '@/ui/tokens';
@@ -38,6 +38,7 @@ export function DayRing({ parts: all, label, symbol, onPress, accessibilityLabel
   const length = (AROUND * sweep) / 360;
   const [fills] = useState(() => Array.from({ length: MAX }, (_, i) => new Animated.Value(parts[i]?.done ? 1 : 0)));
   const breath = useAnimatedValue(0);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     parts.forEach((part, i) => {
@@ -46,7 +47,7 @@ export function DayRing({ parts: all, label, symbol, onPress, accessibilityLabel
   }, [parts, fills]);
 
   useEffect(() => {
-    if (!onPress) return;
+    if (!onPress || reduced) return;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(breath, { toValue: 1, duration: motion.breathe / 2, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
@@ -55,7 +56,7 @@ export function DayRing({ parts: all, label, symbol, onPress, accessibilityLabel
     );
     loop.start();
     return () => loop.stop();
-  }, [breath, onPress]);
+  }, [breath, onPress, reduced]);
 
   return (
     <View style={styles.ring}>
@@ -150,13 +151,14 @@ export function HomeRing({ done, total, label, symbol, onPress, accessibilityLab
   const length = HOME_AROUND / parts;
   const grow = useAnimatedValue(0);
   const breath = useAnimatedValue(0);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     Animated.timing(grow, { toValue: done.length, duration: motion.fill, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
   }, [done.length, grow]);
 
   useEffect(() => {
-    if (!onPress) return;
+    if (!onPress || reduced) return;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(breath, { toValue: 1, duration: motion.breathe / 2, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
@@ -165,7 +167,7 @@ export function HomeRing({ done, total, label, symbol, onPress, accessibilityLab
     );
     loop.start();
     return () => loop.stop();
-  }, [breath, onPress]);
+  }, [breath, onPress, reduced]);
 
   return (
     <View style={styles.home}>
