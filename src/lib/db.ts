@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import type { Dump } from '@/lib/backup';
 import { FREEZES_KEY, type FreezeState } from '@/lib/freeze';
 import type { AyahStateValue } from '@/lib/strength';
 
@@ -207,4 +208,55 @@ export async function getSetting(db: SQLiteDatabase, key: string): Promise<strin
 
 export async function setSetting(db: SQLiteDatabase, key: string, value: string): Promise<void> {
   await db.runAsync(SET_SETTING, key, value);
+}
+
+/**
+ * Everything the four tables hold, read only, for a backup (lib/backup). Plain
+ * reads, not a transaction: a reader never holds up a write. The store calls it
+ * on its plan queue, so no recitation or plan is half written while it reads.
+ */
+export async function exportAll(db: SQLiteDatabase): Promise<Dump> {
+  const [progress, log, plans, settings] = await Promise.all([
+    db.getAllAsync<ProgressRow>(
+      'SELECT ayah_id, state, strength, last_reviewed_at, memorized_at, updated_at FROM ayah_progress ORDER BY ayah_id',
+    ),
+    db.getAllAsync<LogRow>('SELECT day, kind, title, rating, noor, at FROM review_log ORDER BY at, id'),
+    db.getAllAsync<{ day: string; json: string }>('SELECT day, json FROM daily_plan ORDER BY day'),
+    db.getAllAsync<{ key: string; value: string }>('SELECT key, value FROM settings ORDER BY key'),
+  ]);
+  return { progress, log, plans, settings };
+}
+
+/**
+ * Replaces what the database holds with a backup's rows, all of it or none of
+ * it: a failure part way leaves every table as it was. Settings for which
+ * `local` is true belong to this phone (the theme): they are neither removed
+ * nor taken from the backup.
+ */
+export async function importAll(db: SQLiteDatabase, dump: Dump, local: (key: string) => boolean): Promise<void> {
+  const CHUNK = 400;
+  // Everything inside uses `txn`, never `db`.
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await txn.runAsync('DELETE FROM ayah_progress');
+    await txn.runAsync('DELETE FROM review_log');
+    await txn.runAsync('DELETE FROM daily_plan');
+    const keys = await txn.getAllAsync<{ key: string }>('SELECT key FROM settings');
+    for (const { key } of keys) {
+      if (!local(key)) await txn.runAsync('DELETE FROM settings WHERE key = ?', key);
+    }
+    await upsertProgress(txn, dump.progress);
+    for (let i = 0; i < dump.log.length; i += CHUNK) {
+      const chunk = dump.log.slice(i, i + CHUNK);
+      const params: (string | number)[] = [];
+      for (const r of chunk) params.push(r.day, r.kind, r.title, r.rating, r.noor, r.at);
+      await txn.runAsync(
+        `INSERT INTO review_log (day, kind, title, rating, noor, at) VALUES ${chunk.map(() => '(?, ?, ?, ?, ?, ?)').join(', ')}`,
+        params,
+      );
+    }
+    for (const plan of dump.plans) await txn.runAsync(SAVE_PLAN, plan.day, plan.json);
+    for (const setting of dump.settings) {
+      if (!local(setting.key)) await txn.runAsync(SET_SETTING, setting.key, setting.value);
+    }
+  });
 }
