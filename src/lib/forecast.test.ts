@@ -1,5 +1,5 @@
 import { expectedRating, forecast, restingWell, weakSpots } from '@/lib/forecast';
-import { buildPlan, DEFAULT_SETTINGS, noorFor, pageOutlook, type PlanSettings, type Task } from '@/lib/plan';
+import { buildPlan, DEFAULT_SETTINGS, noorFor, passageOutlook, type PlanSettings, type Task } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, summarize } from '@/lib/snapshot';
 import { type Confidence, confidenceOf, dayKey, shiftDay } from '@/lib/strength';
@@ -147,15 +147,19 @@ describe('weakSpots', () => {
     { ranges: pages(48, 51), strength: 0.5, reviewedDaysAgo: 5 },
   ]);
 
-  test('runs of pages within a surah, weakest first, solid material left out', () => {
+  test('runs of passages within a surah, weakest first, solid material left out', () => {
     const spots = weakSpots(snapshot, NOW, 10);
-    expect(spots.map((s) => [s.surah, s.from, s.to, s.confidence])).toEqual([
-      [2, 10, 12, 'weak'],
-      [2, 14, 14, 'weak'],
-      [2, 48, 49, 'shaky'],
-      [3, 50, 51, 'shaky'],
-      [2, 20, 21, 'shaky'],
+    // Passages, not pages: Madinah pages 10-12 lie in passages 9-11, but passage 11 also holds
+    // the solid page 13, so it is a shaky run of its own; pages 48-51 split at the surah.
+    expect(spots.map((s) => [s.surah, s.first, s.last, s.confidence])).toEqual([
+      [2, 9, 10, 'weak'],
+      [2, 12, 12, 'weak'],
+      [2, 40, 41, 'shaky'],
+      [3, 42, 43, 'shaky'],
+      [2, 16, 17, 'shaky'],
+      [2, 11, 11, 'shaky'],
     ]);
+    expect(spots[0].range).toEqual({ start: 69, end: 89 });
     expect(spots[0].name).toBe('Al-Baqara');
     expect(spots[0].juz).toBe(1);
     expect(spots[2].juz).toBe(3);
@@ -177,7 +181,7 @@ describe('restingWell', () => {
 
   test('firm and settled material only, soonest back first, with its tier', () => {
     const resting = restingWell(snapshot, settings, NOW, 200);
-    expect(resting[0]).toMatchObject({ surah: 2, from: 20, to: 21, tier: 'firm', juz: 1 });
+    expect(resting[0]).toMatchObject({ surah: 2, first: 16, last: 17, tier: 'firm', juz: 1 });
     expect(resting.slice(1).every((r) => r.surah >= 78 && r.tier === 'settled')).toBe(true);
     for (let i = 1; i < resting.length; i++) expect(resting[i].dueDay >= resting[i - 1].dueDay).toBe(true);
     // Juz 29 is standard and does not appear; each surah of juz 30 does.
@@ -186,14 +190,14 @@ describe('restingWell', () => {
   });
 
   test('back on the day the plan has it due', () => {
-    const outlook = new Map(pageOutlook(snapshot, settings, NOW).map((p) => [p.page, p.dueDay]));
+    const outlook = new Map(passageOutlook(snapshot, settings, NOW).map((p) => [p.passage, p.dueDay]));
     for (const run of restingWell(snapshot, settings, NOW, 200)) {
-      let due = outlook.get(run.from)!;
-      for (let page = run.from; page <= run.to; page++) if (outlook.get(page)! < due) due = outlook.get(page)!;
+      let due = outlook.get(run.first)!;
+      for (let p = run.first; p <= run.last; p++) if (outlook.get(p)! < due) due = outlook.get(p)!;
       expect(run.dueDay).toBe(due);
     }
     const nas = restingWell(snapshot, settings, NOW, 200).find((r) => r.surah === 114)!;
-    expect(nas.dueDay).toBe(outlook.get(604));
+    expect(nas.dueDay).toBe(outlook.get(556));
   });
 
   test('respects the limit', () => {

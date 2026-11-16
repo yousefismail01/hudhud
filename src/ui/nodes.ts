@@ -2,8 +2,9 @@
  * Which path-node sprite stands for a stretch of the Quran, read from the
  * existing summaries and outlook (no new logic: it only names what they say).
  */
-import { juzPages, pageRange } from '@/data/quran';
-import type { PageOutlook } from '@/lib/plan';
+import { type AyahRange, pageRange, passageRange } from '@/data/quran';
+import { juzOutline } from '@/lib/outline';
+import type { PassageOutlook } from '@/lib/plan';
 import { summarize, type Snapshot } from '@/lib/snapshot';
 import { confidenceOf } from '@/lib/strength';
 import type { PathNodeState } from '@/ui/path-node';
@@ -19,9 +20,10 @@ export const NODE_WORD: Record<PathNodeState, string> = {
   juzComplete: 'juz complete',
 };
 
-/** A page: nothing kept is locked; partly kept is memorizing; then by strength, with settled for resting firm pages. */
-export function pageNode(snapshot: Snapshot, page: number, now: number, outlook?: PageOutlook): PathNodeState {
-  const found = summarize(snapshot, pageRange(page), now);
+type Tiered = Pick<PassageOutlook, 'tier'>;
+
+function rangeNode(snapshot: Snapshot, range: AyahRange, now: number, outlook?: Tiered): PathNodeState {
+  const found = summarize(snapshot, range, now);
   if (found.memorized === 0 && found.memorizing === 0) return 'locked';
   if (found.memorized < found.total) return 'memorizing';
   const level = confidenceOf(found.strength);
@@ -30,17 +32,27 @@ export function pageNode(snapshot: Snapshot, page: number, now: number, outlook?
   return outlook && (outlook.tier === 'settled' || outlook.tier === 'firm') ? 'settled' : 'solid';
 }
 
+/** A passage: nothing kept is locked; partly kept is memorizing; then by strength, with settled for resting firm ones. */
+export function passageNode(snapshot: Snapshot, passage: number, now: number, outlook?: Tiered): PathNodeState {
+  return rangeNode(snapshot, passageRange(passage), now, outlook);
+}
+
+/** Interim, for the juz screen until it is drawn by passage: the same states for a Madinah page. */
+export function pageNode(snapshot: Snapshot, page: number, now: number, outlook?: Tiered): PathNodeState {
+  return rangeNode(snapshot, pageRange(page), now, outlook);
+}
+
 export type JuzSummary = { juz: number; state: PathNodeState; kept: number; total: number; slipping: number };
 
-/** A juz: complete ends in the podium; otherwise its weakest kept page decides, and untouched is locked. */
+/** A juz: complete ends in the podium; otherwise its weakest kept passage decides, and untouched is locked. */
 export function juzNode(snapshot: Snapshot, juz: number, now: number): JuzSummary {
-  const pages = juzPages[juz - 1];
+  const passages = juzOutline(juz).flatMap((h) => h.quarters.flatMap((q) => q.passages));
   let kept = 0;
   let full = 0;
   let slipping = 0;
   let shaky = 0;
-  for (const page of pages) {
-    const found = summarize(snapshot, pageRange(page), now);
+  for (const { range } of passages) {
+    const found = summarize(snapshot, range, now);
     if (found.memorized === 0) continue;
     kept++;
     if (found.memorized === found.total) full++;
@@ -48,7 +60,7 @@ export function juzNode(snapshot: Snapshot, juz: number, now: number): JuzSummar
     if (level === 'weak') slipping++;
     else if (level === 'shaky') shaky++;
   }
-  const total = pages.length;
+  const total = passages.length;
   const state: PathNodeState =
     kept === 0 ? 'locked' : slipping > 0 ? 'slipping' : full === total ? 'juzComplete' : shaky > kept / 2 ? 'shaky' : 'memorizing';
   return { juz, state, kept, total, slipping };

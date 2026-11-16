@@ -1,10 +1,13 @@
 # Mushaf layouts
 
-A layout is a table of the first ayah of every printed page; page N runs up to
-the ayah before page N+1 begins. Progress is stored per ayah, so a layout only
-changes how work is cut and labelled, never what is known. The registry is
-`src/data/mushafs.ts`; `scripts/build-mushafs.mjs` checks or rebuilds a table
-from its source. Only Hafs 'an 'Asim numbering (6,236 ayahs) is supported.
+A layout is a table of the first ayah of every printed page. The app does not
+plan or name work by page (pages differ from print to print); a layout only
+supplies an optional page reference, "page 22", shown small beside a passage
+to help the reciter find it in their own book. The reciter chooses which print
+the numbers come from, or none (`settings.mushaf`). The registry is
+`src/data/mushafs.ts`; `scripts/build-mushafs.mjs` checks or rebuilds a table.
+The Madinah table is also the hidden measure of length the plan costs minutes
+with (lines per ayah). Only Hafs 'an 'Asim numbering is supported.
 
 ## Bundled
 
@@ -24,10 +27,9 @@ from its source. Only Hafs 'an 'Asim numbering (6,236 ayahs) is supported.
   same day): all 604 page starts, the 30 juz starts and the 114 surah sizes
   agree with both.
 
-### `surah-ayah`: Another print
+### `none`: Another print
 
-No data. Work is still cut by the Madinah pages internally, but no page number
-is shown anywhere; tasks are named by surah and ayah.
+No data: no page references are shown.
 
 ## Looked for and left out (16 November 2026)
 
