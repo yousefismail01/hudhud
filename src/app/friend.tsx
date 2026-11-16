@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { juzOfAyah } from '@/data/quran';
 import { leave, SocialGate } from '@/components/social-gate';
+import { photoOf } from '@/lib/photo';
 import { currentJuz, juzPositions, todayOf } from '@/lib/social/decode';
 import { placeOf } from '@/lib/social/places';
 import type { ReportReason } from '@/lib/social/types';
@@ -128,7 +129,7 @@ function Person({ found, screen, group }: { found: Found; screen: SocialScreen; 
   return (
     <>
       <View style={styles.hero}>
-        <Avatar avatar={profile.avatar} size={104} />
+        <Avatar avatar={profile.avatar} photo={photoOf(profile)} size={104} />
         <Txt variant="display" center accessibilityRole="header">
           {name}
         </Txt>

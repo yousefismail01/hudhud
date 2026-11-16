@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { leave, SocialGate } from '@/components/social-gate';
+import { photoOf } from '@/lib/photo';
 import { BOARD_TITLE, boardRows } from '@/lib/social/board';
 import type { GroupView } from '@/lib/social/decode';
 import type { ReportReason } from '@/lib/social/types';
@@ -143,7 +144,7 @@ function Body({ view, screen, act }: { view: GroupView; screen: SocialScreen; ac
             lead={
               <View style={styles.lead}>
                 <Rank n={row.rank} />
-                <Avatar avatar={row.profile.avatar} size={40} />
+                <Avatar avatar={row.profile.avatar} photo={photoOf(row.profile)} size={40} />
               </View>
             }
             title={row.you ? 'You' : nameOf(row.profile)}
