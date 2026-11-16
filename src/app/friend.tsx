@@ -7,7 +7,7 @@ import { leave, SocialGate } from '@/components/social-gate';
 import { currentJuz, juzPositions, todayOf } from '@/lib/social/decode';
 import { placeOf } from '@/lib/social/places';
 import type { ReportReason } from '@/lib/social/types';
-import { activeWord, dateWord, GOAL_WORD, refusalOf, REPORT_REASONS, REPORT_WORD, TODAY_WORD } from '@/lib/social/words';
+import { activeWord, dateWord, GOAL_WORD, refusalOf, REPORT_REASONS, REPORT_WORD, sharesNothing, TODAY_WORD } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
 import { Avatar } from '@/ui/avatar';
 import { IconButton } from '@/ui/core';
@@ -118,6 +118,12 @@ function Person({ found, screen, group }: { found: Found; screen: SocialScreen; 
   const here = summary ? (placeOf(summary)?.juz ?? currentJuz(summary)) : null;
   const today = summary ? todayOf(summary, screen.now) : undefined;
   const active = summary ? activeWord(summary.lastActive, screen.today) : null;
+  // Only what they show: a figure they keep private is left out, never shown as zero.
+  const figures = [
+    ...(summary?.level !== undefined ? [{ value: String(summary.level), label: 'Level' }] : []),
+    ...(summary?.sectionsKept !== undefined ? [{ value: summary.sectionsKept.toLocaleString('en-US'), label: 'Sections kept' }] : []),
+    ...(summary?.juzComplete !== undefined ? [{ value: String(summary.juzComplete), label: 'Juz complete' }] : []),
+  ];
 
   return (
     <>
@@ -134,26 +140,11 @@ function Person({ found, screen, group }: { found: Found; screen: SocialScreen; 
 
       {!summary ? (
         <Empty symbol="eye.slash" title="Nothing shared yet" line={`${name} hasn’t shared progress.`} />
+      ) : sharesNothing(summary) ? (
+        <Empty symbol="lock" title="Kept private" line={`${name} keeps their progress private.`} />
       ) : (
         <>
-          <Figures
-            items={[
-              { value: String(summary.level), label: 'Level' },
-              { value: summary.sectionsKept.toLocaleString('en-US'), label: 'Sections kept' },
-              { value: String(summary.juzComplete), label: 'Juz complete' },
-            ]}
-          />
-
-          <Group>
-            {summary.streak !== undefined ? <Row title="Streak" detail={`${summary.streak} ${summary.streak === 1 ? 'day' : 'days'}`} /> : null}
-            {today ? <Row title="Today" detail={summary.todayMinutes && today !== 'none' && today !== 'rest' ? `${TODAY_WORD[today]} · ${summary.todayMinutes} min` : TODAY_WORD[today]} /> : null}
-            <Row title="Noor" detail={summary.noor.toLocaleString('en-US')} />
-            <Row title="Goal" detail={GOAL_WORD[summary.goal]} />
-            {summary.khatmPosition ? (
-              <Row title="Reading" detail={`Juz ${juzOfAyah(summary.khatmPosition)}${summary.khatmCount ? ` · ${summary.khatmCount} done` : ''}`} />
-            ) : null}
-            {active ? <Row title="Last active" detail={active.replace(/^Active /, '').replace(/^./, (c) => c.toUpperCase())} /> : null}
-          </Group>
+          {figures.length ? <Figures items={figures} /> : null}
 
           {positions ? (
             <View style={styles.block}>
@@ -170,9 +161,20 @@ function Person({ found, screen, group }: { found: Found; screen: SocialScreen; 
             </View>
           ) : (
             <Txt variant="caption" center>
-              {name} keeps their place private.
+              {name} keeps what they’ve memorized private.
             </Txt>
           )}
+
+          <Group>
+            {summary.streak !== undefined ? <Row title="Streak" detail={`${summary.streak} ${summary.streak === 1 ? 'day' : 'days'}`} /> : null}
+            {today ? <Row title="Today" detail={summary.todayMinutes && today !== 'none' && today !== 'rest' ? `${TODAY_WORD[today]} · ${summary.todayMinutes} min` : TODAY_WORD[today]} /> : null}
+            {summary.noor !== undefined ? <Row title="Noor" detail={summary.noor.toLocaleString('en-US')} /> : null}
+            {summary.goal ? <Row title="Goal" detail={GOAL_WORD[summary.goal]} /> : null}
+            {summary.khatmPosition ? (
+              <Row title="Reading" detail={`Juz ${juzOfAyah(summary.khatmPosition)}${summary.khatmCount ? ` · ${summary.khatmCount} done` : ''}`} />
+            ) : null}
+            {active ? <Row title="Last active" detail={active.replace(/^Active /, '').replace(/^./, (c) => c.toUpperCase())} /> : null}
+          </Group>
         </>
       )}
     </>

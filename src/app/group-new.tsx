@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { GroupLook } from '@/components/group-look';
 import { leave, SocialGate } from '@/components/social-gate';
 import { LIMITS } from '@/lib/social/types';
-import { refusalOf } from '@/lib/social/words';
+import { refusalOf, TEACHERS_SEE } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
 import { Button } from '@/ui/core';
 import { Field, Heading, Page, Say } from '@/ui/social';
@@ -103,7 +103,7 @@ function Join({ screen, kind }: { screen: SocialScreen; kind: 'group' | 'class' 
         maxLength={LIMITS.groupCodeLength + 3}
         returnKeyType="done"
         onSubmitEditing={() => ready && join()}
-        hint={isClass ? 'Your teachers will see your progress and weak sections.' : undefined}
+        hint={isClass ? TEACHERS_SEE : undefined}
       />
     </Page>
   );

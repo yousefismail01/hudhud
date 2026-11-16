@@ -129,7 +129,7 @@ function Body({ data, studentId, screen, act, reload }: { data: ClassData; stude
       </Group>
       {weak.length > WEAK_SHOWN ? <Txt variant="caption">And {weak.length - WEAK_SHOWN} more.</Txt> : null}
       {teacher && !teacher.strength ? <Txt variant="caption">Weak sections show once their app next opens.</Txt> : null}
-      {teacher?.strength && weak.length === 0 && summary && summary.sectionsKept > 0 ? <Txt variant="caption">Nothing slipping.</Txt> : null}
+      {teacher?.strength && weak.length === 0 && summary && (summary.sectionsKept ?? 0) > 0 ? <Txt variant="caption">Nothing slipping.</Txt> : null}
 
       {positions ? (
         <View style={styles.block}>

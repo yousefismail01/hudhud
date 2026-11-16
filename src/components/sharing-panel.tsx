@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { ALWAYS_SHARED, AUDIENCE_WORD, AUDIENCES, NEVER_SHARED, SHOW_ROWS, STOP_SHARING } from '@/lib/social/words';
-import { type Audience, DEFAULT_SHOW, shows, type Visibility, withShow } from '@/lib/social/types';
+import { ALWAYS_SHARED, AUDIENCE_WORD, AUDIENCES, NEVER_SHARED, SHOW_ROWS, STOP_SHARING, TEACHERS_SEE } from '@/lib/social/words';
+import { type Audience, DEFAULT_SHOW, showsAll, type Visibility, withBits } from '@/lib/social/types';
 import type { SocialScreen } from '@/state/social-screen';
 import { Bird } from '@/ui/bird';
 import { Button } from '@/ui/core';
@@ -27,8 +27,8 @@ export function SharingPanel({ screen, onTurnedOn }: { screen: SocialScreen; onT
   const act = useAct();
   const show = on && social.sharing ? social.sharing.show : draft;
 
-  const flip = (key: (typeof SHOW_ROWS)[number]['key'], value: boolean) => {
-    const mask = withShow(show[audience], key, value);
+  const flip = (key: string, bits: number, value: boolean) => {
+    const mask = withBits(show[audience], bits, value);
     if (!on) return setDraft((d) => ({ ...d, [audience]: mask }));
     void act.run(`show:${audience}:${key}`, () => social.setVisibility({ [audience]: mask }));
   };
@@ -55,17 +55,17 @@ export function SharingPanel({ screen, onTurnedOn }: { screen: SocialScreen; onT
               key={row.key}
               label={row.label}
               hint={row.hint}
-              value={shows(show[audience], row.key)}
+              value={showsAll(show[audience], row.bits)}
               disabled={act.busy !== null}
-              onChange={(value) => flip(row.key, value)}
+              onChange={(value) => flip(row.key, row.bits, value)}
             />
           ))}
         </Group>
-        {audience === 'classes' ? <Txt variant="caption">Your teachers see everything, and your weak sections.</Txt> : null}
+        {audience === 'classes' ? <Txt variant="caption">{TEACHERS_SEE}</Txt> : null}
       </View>
 
       <View style={styles.notes}>
-        <Txt variant="caption">Always shared: {ALWAYS_SHARED.charAt(0).toLowerCase() + ALWAYS_SHARED.slice(1)}</Txt>
+        <Txt variant="caption">Always seen: {ALWAYS_SHARED.charAt(0).toLowerCase() + ALWAYS_SHARED.slice(1)}</Txt>
         <Txt variant="caption">{NEVER_SHARED}</Txt>
       </View>
 
