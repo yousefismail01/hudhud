@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BIRD_EVENTS, BIRD_MOODS, type BirdEvent } from '@/lib/bird-director';
+import { Pop, Rise } from '@/components/motion';
 import { Bird, BirdStage, useBird, useBirdLook } from '@/ui/bird';
 import { Hudhud, HUDHUD_FRAMES, type HudhudCue, type HudhudFrame, type HudhudMood } from '@/ui/hudhud';
 import { color, hue, radius, space } from '@/ui/tokens';
@@ -16,7 +17,7 @@ import { Txt } from '@/ui/type';
  * an entrance from each edge, taps, shadows on both canvases and a Reduce
  * Motion override.
  */
-type Place = 'a' | 'b' | 'sheet';
+type Place = 'a' | 'b' | 'pop' | 'rise' | 'sheet';
 type Motion = 'system' | 'reduced' | 'full';
 
 export default function BirdBench() {
@@ -106,6 +107,17 @@ function Bench({
         <View style={styles.placeB}>
           {place === 'b' ? <Bird mood={mood} size={112} ground={ground} tappable={tappable} label="Hudhud" /> : <View style={styles.marker} />}
         </View>
+        {/* Slots inside entrance animations: measured only once they are at full size. */}
+        {place === 'pop' ? (
+          <Pop style={styles.placePop}>
+            <Bird mood={mood} size={96} ground={ground} tappable={tappable} label="Hudhud" />
+          </Pop>
+        ) : null}
+        {place === 'rise' ? (
+          <Rise distance={60} style={styles.placeRise}>
+            <Bird mood={mood} size={96} ground={ground} tappable={tappable} label="Hudhud" />
+          </Rise>
+        ) : null}
         {/* The glance target: the scene's primary action. */}
         <View ref={look} style={[styles.target, { borderColor: night ? color.nightLine : color.hairline }]}>
           <Txt variant="micro" tone={night ? 'nightMuted' : 'muted'}>
@@ -113,12 +125,13 @@ function Bench({
           </Txt>
         </View>
         {sheet ? (
-          <View style={[styles.sheet, { backgroundColor: night ? color.nightSurface : hue.emerald.wash }]}>
+          // The sheet opens (rises 60 pt) while he flies to it.
+          <Rise distance={60} style={[styles.sheet, { backgroundColor: night ? color.nightSurface : hue.emerald.wash }]}>
             <Bird mood={mood} size={84} priority={1} ground={ground} tappable={tappable} label="Hudhud" />
             <Txt variant="label" tone={ink} style={styles.flex}>
               A sheet takes him with priority 1.
             </Txt>
-          </View>
+          </Rise>
         ) : null}
       </View>
       )}
@@ -132,6 +145,8 @@ function Bench({
         <Row title="Move to">
           <Chip label="Place A" on={place === 'a' && !sheet} onPress={() => (setSheet(false), setPlace('a'))} />
           <Chip label="Place B" on={place === 'b' && !sheet} onPress={() => (setSheet(false), setPlace('b'))} />
+          <Chip label="In a Pop" on={place === 'pop' && !sheet} onPress={() => (setSheet(false), setPlace('pop'))} />
+          <Chip label="In a Rise" on={place === 'rise' && !sheet} onPress={() => (setSheet(false), setPlace('rise'))} />
           <Chip label="Sheet" on={sheet} onPress={() => setSheet(!sheet)} />
         </Row>
         <Row title="Enter from">
@@ -235,6 +250,8 @@ const styles = StyleSheet.create({
   scene: { height: 340, overflow: 'hidden' },
   placeA: { position: 'absolute', left: 28, top: 24 },
   placeB: { position: 'absolute', right: 36, top: 120 },
+  placePop: { position: 'absolute', left: 150, top: 40 },
+  placeRise: { position: 'absolute', left: 150, top: 150 },
   marker: { width: 112, height: 112, borderRadius: 56, borderWidth: 2, borderStyle: 'dashed', borderColor: '#D9D6DE', opacity: 0.6 },
   target: {
     position: 'absolute',
