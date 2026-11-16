@@ -70,7 +70,7 @@ export type Mark = { word: string; tone: HueName };
 export function marksOf(task: Task, extra: { newPaused?: boolean } = {}): Mark[] {
   const marks: Mark[] = [];
   if ((task.skippedTimes ?? 0) >= SKIP_FLAG_AFTER) marks.push({ word: `Skipped ${task.skippedTimes}×`, tone: 'coral' });
-  if (task.holdsNew) marks.push({ word: 'New waits', tone: 'coral' });
+  if (task.holdsNew) marks.push({ word: task.holdsRelearn ? 'Relearn waits' : 'New waits', tone: 'coral' });
   else if (task.catchUp) marks.push({ word: 'Catching up', tone: 'coral' });
   if (task.overdue) marks.push({ word: 'Overdue', tone: 'coral' });
   if (task.returnedEarly?.length) marks.push({ word: 'Back early', tone: 'blue' });

@@ -139,8 +139,15 @@ export type Task = {
    * Old review only: late material did not all fit today, so new work is held
    * (none today, though the reciter has something to learn) until review is
    * within its deadlines again. Typically the first days back after an absence.
+   * Late material is paid first, up to the whole day, so a day that holds new
+   * work is full but for a few minutes too short for the next late piece.
    */
   holdsNew?: boolean;
+  /**
+   * With `holdsNew`: what waits is relearning forgotten material, not new lines
+   * (relearning is first in new work's time, so it is what late review holds).
+   */
+  holdsRelearn?: boolean;
 };
 
 export type Goal = 'all' | 'parts' | 'keep';
@@ -1198,6 +1205,7 @@ export function readTask(value: unknown): Task | null {
   if (v.slowed === 'halved') task.slowed = 'halved';
   if (v.catchUp === true) task.catchUp = true;
   if (v.holdsNew === true) task.holdsNew = true;
+  if (v.holdsRelearn === true) task.holdsRelearn = true;
   const then = v.then;
   if (then && typeof then === 'object' && typeof then.title === 'string' && Array.isArray(then.ranges) && then.ranges.every(isAyahRange) && typeof then.minutes === 'number' && Number.isFinite(then.minutes)) {
     task.then = { title: then.title, ranges: then.ranges.map(({ start, end }) => ({ start, end })), minutes: then.minutes };
@@ -1531,6 +1539,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       ...(pulls.some((x) => x.role === 'overdue') ? { overdue: true } : {}),
       ...(lateIn ? { catchUp: true } : {}),
       ...(held ? { holdsNew: true } : {}),
+      ...(held && load.relearning ? { holdsRelearn: true } : {}),
       ...(returned.length ? { returnedEarly: returned.map((p) => ({ title: p.title, reason: p.reason! })) } : {}),
       ...(run.long ? { longAyah: true } : {}),
       ...flags('old'),

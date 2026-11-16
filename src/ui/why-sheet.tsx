@@ -57,7 +57,7 @@ export function WhySheet({ task, onClose }: { task: Task | null; onClose: () => 
           {why.kind === 'old' ? why.returnedEarly.map((r) => <Fact key={r.title} label={r.title} value={`Back early: ${RETURN_WORD[r.reason].toLowerCase()}`} tone="blue" />) : null}
           {why.kind === 'old' && why.continuesFrom ? <Fact label="Continues from" value={why.continuesFrom} /> : null}
           {why.kind === 'old' && why.restNextTime ? <Fact label="Next time" value={why.restNextTime} /> : null}
-          {task?.holdsNew ? <Fact label="New lines" value="Wait until review catches up" tone="coral" /> : task?.catchUp ? <Fact label="Today" value="Late review comes first" tone="coral" /> : null}
+          {task?.holdsNew ? <Fact label={task.holdsRelearn ? 'Relearning' : 'New lines'} value={task.holdsRelearn ? 'Waits until review catches up' : 'Wait until review catches up'} tone="coral" /> : task?.catchUp ? <Fact label="Today" value="Late review comes first" tone="coral" /> : null}
           {task && task.kind !== 'new' && status.slowed === 'paused' && !plan.some((t) => t.kind === 'new') ? (
             <Fact label="New lines" value={`Paused: ${status.repairPercent}% needs repair`} tone="sand" />
           ) : null}
