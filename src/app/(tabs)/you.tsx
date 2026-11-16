@@ -6,17 +6,22 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
-import { overview } from '@/lib/overview';
+import { TOTAL_JUZ } from '@/data/quran';
+import { juzCounts } from '@/lib/outline';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Bolt } from '@/ui/art';
 import { Bird, BirdStage } from '@/ui/bird';
-import { feel, IconButton, Lipped } from '@/ui/core';
+import { SectionIcon, type SectionName } from '@/ui/catalogue-art';
+import { Button, feel, IconButton, Lipped } from '@/ui/core';
 import { Progress } from '@/ui/data';
 import { color, hue, margin, outline, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-type Row = { symbol: SFSymbol; label: string; detail?: string; to: Href };
+const SECTIONS: readonly string[] = ['history', 'friends', 'awards', 'collection', 'settings', 'week'];
+const isSection = (icon: string): icon is SectionName => SECTIONS.includes(icon);
+
+type Row = { icon: SectionName | SFSymbol; label: string; detail?: string; to: Href };
 
 /**
  * You: the reference's profile. A header with your level and the settings
@@ -32,21 +37,22 @@ export default function YouScreen() {
 }
 
 function You() {
-  const { level, noor, streak, snapshot, now, log, friends } = useStore();
-  const pages = useMemo(() => Math.round(overview(snapshot, now).pages), [snapshot, now]);
+  const { level, noor, streak, snapshot, now, log, friends, asides, bringBack } = useStore();
+  // One unit everywhere: sections (passages) kept in full.
+  const sections = useMemo(() => Array.from({ length: TOTAL_JUZ }, (_, i) => juzCounts(snapshot, i + 1).passages.kept).reduce((a, b) => a + b, 0), [snapshot]);
   const recitedToday = log.some((row) => row.day === dayKey(now));
   const steady = streak >= 7;
 
   const progress: Row[] = [
-    { symbol: 'calendar', label: 'History', detail: `${new Set(log.map((r) => r.day)).size} days`, to: '/history' },
-    { symbol: 'chart.bar', label: 'Weekly review', to: '/review' },
-    { symbol: 'calendar.badge.clock', label: 'The week ahead', to: '/week' },
+    { icon: 'history', label: 'History', detail: `${new Set(log.map((r) => r.day)).size} days`, to: '/history' },
+    { icon: 'chart.bar.fill', label: 'Weekly review', to: '/review' },
+    { icon: 'week', label: 'Week ahead', to: '/week' },
   ];
   const rewards: Row[] = [
-    { symbol: 'bolt', label: 'Streak', detail: `${streak} ${streak === 1 ? 'day' : 'days'}`, to: '/streak' },
-    { symbol: 'rosette', label: 'Milestones', to: '/awards' },
-    { symbol: 'seal', label: 'Collection', detail: 'One emblem per surah', to: '/collection' },
-    { symbol: 'person.2', label: 'Friends', detail: friends.length ? `${friends.length}` : undefined, to: '/friends' },
+    { icon: 'bolt.fill', label: 'Streak', detail: `${streak} ${streak === 1 ? 'day' : 'days'}`, to: '/streak' },
+    { icon: 'awards', label: 'Milestones', to: '/awards' },
+    { icon: 'collection', label: 'Collection', to: '/collection' },
+    { icon: 'friends', label: 'Friends', detail: friends.length ? `${friends.length}` : undefined, to: '/friends' },
   ];
 
   return (
@@ -65,7 +71,7 @@ function You() {
         </View>
 
         <Rise style={styles.card}>
-          <Bird mood={steady ? 'proud' : 'idle'} size={150} arrive />
+          <Bird mood={steady ? 'proud' : 'idle'} size={150} arrive tappable label="Hudhud" />
           <Txt variant="display" center>
             Level {level.level}
           </Txt>
@@ -78,13 +84,34 @@ function You() {
           <View style={styles.stats}>
             <Stat value={String(streak)} label="Day streak" icon={<Bolt size={22} lit={recitedToday} />} onPress={() => router.push('/streak')} />
             <Stat value={String(noor)} label="Noor" onPress={() => router.push('/awards')} />
-            <Stat value={String(pages)} label="Pages kept" onPress={() => router.push('/journey')} />
+            <Stat value={String(sections)} label="Sections kept" onPress={() => router.push('/journey')} />
           </View>
         </Rise>
 
         <Group title="Progress" rows={progress} />
         <Group title="Rewards and friends" rows={rewards} />
-        <Group title="App" rows={[{ symbol: 'gearshape', label: 'Settings', detail: 'Your plan, reminders, start over', to: '/settings' }]} />
+        {asides.length ? (
+          <View style={styles.group}>
+            <Txt variant="micro" tone="muted" style={styles.groupTitle}>
+              Set aside
+            </Txt>
+            <View style={styles.list}>
+              {asides.map((a, i) => (
+                <View key={a.id} style={[styles.row, i > 0 && styles.rowLine]}>
+                  <SymbolView name="moon.zzz.fill" size={20} tintColor={hue.blue.base} style={styles.rowIcon} />
+                  <View style={styles.flex}>
+                    <Txt variant="body">{a.title}</Txt>
+                    <Txt variant="caption">
+                      {a.returnsOn ? `Back ${new Date(`${a.returnsOn}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'Until you bring it back'}
+                    </Txt>
+                  </View>
+                  <Button kind="outline" small label="Bring back" onPress={() => void bringBack(a.id)} />
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
+        <Group title="App" rows={[{ icon: 'settings', label: 'Settings', to: '/settings' }]} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -139,7 +166,13 @@ function Group({ title, rows }: { title: string; rows: Row[] }) {
             depth={0}
             round={0}
             faceStyle={[styles.row, i > 0 && styles.rowLine]}>
-            <SymbolView name={row.symbol} size={20} weight="medium" tintColor={color.text} style={styles.rowIcon} />
+            {isSection(row.icon) ? (
+              <SectionIcon name={row.icon} size={36} />
+            ) : (
+              <View style={styles.iconBox}>
+                <SymbolView name={row.icon} size={20} weight="semibold" tintColor={row.icon === 'bolt.fill' ? hue.gold.base : hue.blue.base} />
+              </View>
+            )}
             <Txt variant="body" style={styles.flex}>
               {row.label}
             </Txt>
@@ -182,4 +215,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 56, paddingHorizontal: space.l },
   rowLine: { borderTopWidth: 1, borderTopColor: '#F0EFF2' },
   rowIcon: { width: 24, height: 24 },
+  iconBox: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
 });
