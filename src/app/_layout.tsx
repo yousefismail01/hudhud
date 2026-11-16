@@ -1,5 +1,5 @@
 import { useFonts } from 'expo-font';
-import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
@@ -70,6 +70,9 @@ export default function RootLayout() {
 /** Shows onboarding until the reciter has told the app what they know. */
 function Gate() {
   const { ready, failure, retry, onboarded } = useStore();
+  // Review galleries under /dev open in development even before onboarding.
+  const pathname = usePathname();
+  const dev = __DEV__ && pathname.startsWith('/dev');
 
   useEffect(() => {
     if (ready || failure) SplashScreen.hideAsync().catch(() => {});
@@ -77,7 +80,7 @@ function Gate() {
 
   if (failure) return <StartupError error={failure} onRetry={retry} />;
   if (!ready) return null;
-  if (!onboarded) return <Onboarding />;
+  if (!onboarded && !dev) return <Onboarding />;
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
