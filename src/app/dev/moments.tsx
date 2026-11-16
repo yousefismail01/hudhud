@@ -4,15 +4,21 @@ import { BirdStage } from '@/ui/bird';
 import { CompletionMoment } from '@/ui/completion';
 import { Button } from '@/ui/core';
 import { KhatmMoment } from '@/ui/khatm-moment';
-import { FreezeMoment, LevelUpMoment } from '@/ui/moments';
+import { FreezeMoment, GoalMoment, LevelUpMoment } from '@/ui/moments';
 
-/** Development only: the celebration moments with their confetti, `/dev/moments?show=level|freeze|khatm|done|day`. */
+/** Development only: the celebration moments with their confetti, `/dev/moments?show=level|freeze|goal|khatm|done|day`. */
 export default function MomentsBench() {
   const router = useRouter();
   const { show } = useLocalSearchParams<{ show?: string }>();
   if (!__DEV__) return <Redirect href="/" />;
   const done = () => router.back();
   if (show === 'freeze') return <FreezeMoment held={1} max={2} onDone={done} />;
+  if (show === 'goal')
+    return (
+      <BirdStage>
+        <GoalMoment titles={['Al-Mulk']} onDone={done} />
+      </BirdStage>
+    );
   if (show === 'done' || show === 'day')
     return (
       <BirdStage>
