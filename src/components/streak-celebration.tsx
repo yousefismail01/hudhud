@@ -49,9 +49,9 @@ function Goal({ onDone, onSkip }: { onDone: (days: number) => void; onSkip: () =
           return (
             <Rise key={option.days} delay={120 + index * 60}>
               <Lipped
-                accessibilityRole="radio"
+                accessibilityRole="button"
                 accessibilityLabel={`${option.days}-day streak, ${option.word}`}
-                accessibilityState={{ checked: on, selected: on }}
+                accessibilityState={{ selected: on }}
                 onPress={() => {
                   feel.select();
                   setDays(option.days);

@@ -136,8 +136,8 @@ export function AnswerGrid<V extends string | number>({
         return (
           <Rise key={a.value} delay={60 + index * 50}>
             <PressScale
-              accessibilityRole={multiple ? 'checkbox' : 'radio'}
-              accessibilityState={multiple ? { checked: on } : { selected: on }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
               accessibilityLabel={a.hint ? `${a.label}. ${a.hint}` : a.label}
               onPress={() => {
                 feel.select();
@@ -189,8 +189,8 @@ export function PillRow({
 }) {
   return (
     <PressScale
-      accessibilityRole={role}
-      accessibilityState={role === 'radio' ? { selected } : { checked: selected }}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
       accessibilityLabel={hint ? `${label}. ${hint}` : label}
       onPress={() => {
         feel.select();
@@ -251,9 +251,10 @@ export function Cell({
   const narrow = size < 56;
   return (
     <PressScale
-      accessibilityRole={role}
+      accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={role === 'radio' ? { selected, disabled } : { checked: part ? 'mixed' : selected, disabled }}
+      accessibilityState={{ selected, disabled }}
+      accessibilityValue={role === 'checkbox' && part ? { text: 'partly chosen' } : undefined}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
       disabled={disabled}
@@ -303,7 +304,7 @@ export function Segmented<V extends string>({
         return (
           <View key={o.value} style={styles.grow}>
             <Pressable
-              accessibilityRole="radio"
+              accessibilityRole="button"
               accessibilityLabel={o.label}
               accessibilityState={{ selected: on }}
               onPress={() => {

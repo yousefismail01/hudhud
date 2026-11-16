@@ -96,7 +96,7 @@ export function FriendSetup({ visible, initialName, initialShare, doneLabel, onC
                   return (
                     <PressScale
                       key={level.value}
-                      accessibilityRole="radio"
+                      accessibilityRole="button"
                       accessibilityLabel={`${level.title}. ${level.detail}`}
                       accessibilityState={{ selected: on }}
                       onPress={() => {

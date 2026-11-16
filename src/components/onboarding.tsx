@@ -588,9 +588,9 @@ function Flow() {
       return (
         <View style={styles.surahItem}>
           <PressScale
-            accessibilityRole="checkbox"
+            accessibilityRole="button"
             accessibilityLabel={part ? `${item.en}, part, ${sectionsWord(some, total)}` : `${item.en}, ${item.ayahs} ayahs`}
-            accessibilityState={{ checked: part ? 'mixed' : selected }}
+            accessibilityState={{ selected }}
             onPress={() => {
               feel.select();
               toggleWhole('surah', item.n);

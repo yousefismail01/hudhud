@@ -349,10 +349,10 @@ export function Tile({
   const ramp = hue[tone];
   return (
     <Lipped
-      accessibilityRole={role}
+      accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
-      accessibilityState={role === 'button' ? undefined : { checked: !!selected, selected: !!selected }}
+      accessibilityState={role === 'button' ? undefined : { selected: !!selected }}
       onPress={() => {
         feel.select();
         onPress();
