@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BackupRow, DELETE_ACCOUNT_NOTE, SIGN_OUT_NOTE } from '@/components/backup-row';
 import { ExportRow } from '@/components/export-data';
 import {
   type AccountProfile,
@@ -182,6 +183,7 @@ function SignedIn({ account }: { account: Account }) {
             </Txt>
             <Button kind="outline" label="Try again" onPress={() => void account.reloadProfile()} />
             <LogOutRow account={account} />
+        <Footnote>{SIGN_OUT_NOTE}</Footnote>
           </>
         ) : (
           <ActivityIndicator style={styles.loading} color={color.muted} />
@@ -207,6 +209,7 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
     <>
       <View>
         <View style={styles.topRule} />
+        <BackupRow />
         <Row label="Name" value={profile.displayName || 'Add'} onPress={() => setEditing('name')} />
         <Row label="Handle" value={`@${profile.handle}`} onPress={() => setEditing('handle')} />
         <Row label="Avatar" right={<Avatar avatar={profile.avatar} size={32} />} accessibilityHint={AVATARS[profile.avatar]?.name} onPress={() => setEditing('avatar')} />
@@ -522,7 +525,7 @@ function DeleteSheet({ visible, account, onClose }: { visible: boolean; account:
     <Sheet
       visible={visible}
       title="Delete account?"
-      message="This removes your account, name and handle for good. Your progress on this phone stays."
+      message={`This removes your account, name and handle for good. ${DELETE_ACCOUNT_NOTE}`}
       onClose={() => !deleting && onClose()}>
       <Choice
         danger

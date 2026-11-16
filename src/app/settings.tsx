@@ -88,7 +88,8 @@ export default function SettingsScreen() {
       <NavBar close title="Settings" onBack={() => router.back()} />
       <RowList>
         <Row symbol="person" label="Account" value={accountValue} onPress={() => router.push('/account')} />
-        {/* Sharing (what friends see, `/sharing`) goes here, under Account. */}
+        {/* What friends, groups and classmates see. Only with accounts set up: there is nothing to share without one. */}
+        {account.configured ? <Row symbol="person.2" label="Sharing" onPress={() => router.push('/sharing')} /> : null}
         <Row symbol="checklist" label="Your plan" value={hifz ? `${settings.minutes} min` : days === 7 ? 'Every day' : `${days} days`} onPress={() => router.push('/plan')} />
         <Row symbol="book" label="Reading" value={khatm.current ? paceWord(khatm.current.pace) : 'Off'} onPress={() => router.push('/khatm')} />
         <Row symbol="bell" label="Reminders" value={remindersValue} onPress={() => setOpen('reminders')} />

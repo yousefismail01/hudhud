@@ -1,6 +1,7 @@
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { HaveAccount } from '@/components/backup-sign-in';
 import { Rise } from '@/components/motion';
 import { TopBar } from '@/components/onboarding-parts';
 import { Wordmark } from '@/ui/art';
@@ -46,6 +47,8 @@ export function Front({ onStart }: { onStart: () => void }) {
       <Rise delay={300} style={styles.actions}>
         {/* One way in: who they are (memorizing, keeping, reading) is the first question, with every answer there. */}
         <Button kind="go" label="Get started" onPress={onStart} />
+        {/* Someone with an account and a backup signs in here, restores, and skips setup. Nothing without Supabase keys. */}
+        <HaveAccount />
         <Txt variant="caption" center>
           Free. No account needed.
         </Txt>
