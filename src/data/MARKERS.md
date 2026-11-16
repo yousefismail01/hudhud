@@ -39,7 +39,7 @@ Juz starts live beside the surahs in `quran-meta.json`.
   `rub_el_hizb_number`, `ruku_number`, `manzil_number`, `sajdah_number`, all
   6,236 verses; read for checking only, nothing bundled from it):
   - juz, hizb and manzil: identical.
-  - quarters: 239 of 240 identical. One quarter (Hizb 27, third quarter) starts
+  - quarters: 239 of 240 identical. One quarter (Hizb 27, second quarter: quarter 106) starts
     at 15:50 here and at 15:49 on quran.com.
   - ruku': 558 on quran.com against 556 here. quran.com has two extra ruku'
     (starting 28:83 and 31:31), and places two starts one ayah apart (26:52

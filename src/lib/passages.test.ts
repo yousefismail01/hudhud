@@ -15,6 +15,7 @@ import { afterDay, forecast, restingWell, weakSpots } from '@/lib/forecast';
 import { labelOf } from '@/lib/labels';
 import {
   buildPlan,
+  dayAllowance,
   DEFAULT_SETTINGS,
   isStalePlan,
   noorFor,
@@ -75,25 +76,13 @@ describe('minutes for the same ayahs are those of the page engine', () => {
   });
 });
 
-/** The size of the day's biggest checkpoint: the longest run of consecutive chosen passages in one surah, in lines. */
+/** The size of the day's biggest checkpoint: its longest continuous range, in lines, and the passages it touches. */
 function biggestCheckpoint(task: Task | undefined): { lines: number; sections: number } {
-  const passages = (task?.ranges ?? []).map((r) => passageOfAyah(r.start)).sort((a, b) => a - b);
   let best = { lines: 0, sections: 0 };
-  let run: number[] = [];
-  const close = () => {
-    if (!run.length) return;
-    const lines = run.reduce((sum, p) => sum + linesOf(passageRange(p)), 0);
-    if (lines > best.lines) best = { lines, sections: run.length };
-  };
-  for (const p of passages) {
-    const last = run[run.length - 1];
-    if (last !== undefined && p === last + 1 && surahOfAyah(passageRange(p).start).n === surahOfAyah(passageRange(last).start).n) run.push(p);
-    else {
-      close();
-      run = [p];
-    }
+  for (const r of task?.ranges ?? []) {
+    const lines = linesOf(r);
+    if (lines > best.lines) best = { lines, sections: passageOfAyah(r.end) - passageOfAyah(r.start) + 1 };
   }
-  close();
   return best;
 }
 
@@ -113,22 +102,18 @@ describe('review checkpoints', () => {
     expect(big.sections).toBeGreaterThan(2);
   });
 
-  test('never split an ayah or a passage, never cross a surah, never run past the review budget', () => {
+  // Ported for the walk: a run now crosses surahs and divides a passage too long for the day, so
+  // ranges are no longer whole passages. What holds: whole ayahs, memorized ones only, and the day
+  // within its budget and allowance.
+  test('review names only memorized ayahs, and the day stays within its budget', () => {
     for (const s of [slow, fast, DEFAULT_SETTINGS]) {
       for (let day = 0; day < 20; day++) {
         const plan = buildPlan(snapshot, s, NOW + day * 86400000);
         for (const t of plan.filter((x) => x.kind !== 'new')) {
-          for (const r of t.ranges) {
-            expect(isPassage(r)).toBe(true);
-            expect(surahOfAyah(r.start).n).toBe(surahOfAyah(r.end).n);
-          }
+          for (const r of t.ranges) for (let id = r.start; id <= r.end; id++) expect(snapshot.state[id]).toBe(AyahState.Memorized);
         }
-        // As with pages: a checkpoint's first passage may run half over the budget, nothing else may.
-        const old = plan.find((t) => t.kind === 'old');
-        const half = Math.max(0, ...(old?.ranges ?? []).map((r) => (linesOf(r) / 15) * 3 * s.speed.review)) / 2;
-        // An overloaded plan (review alone does not fit even at the longest cycle) takes the cycle's share instead, as before.
-        const budget = Math.max(s.minutes, summarizePlan(snapshot, s, NOW + day * 86400000).reviewMinutes);
-        expect(minutesOf(plan.filter((t) => t.kind !== 'new'))).toBeLessThanOrEqual(budget + 0.5 + half);
+        const over = minutesOf(plan) - s.minutes;
+        if (!plan.some((t) => t.longAyah)) expect(over).toBeLessThanOrEqual(dayAllowance(s.minutes) + 1e-9);
       }
     }
   });

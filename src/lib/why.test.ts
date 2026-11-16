@@ -1,9 +1,9 @@
-import { passageRange, surahOfAyah } from '@/data/quran';
-import { afterDay } from '@/lib/forecast';
-import { buildPlan, DEFAULT_SETTINGS, explainPlan, isDueOn, noorFor, type PlanSettings, rebuildPlan } from '@/lib/plan';
+import { passageRange } from '@/data/quran';
+import { afterDayWith } from '@/lib/forecast';
+import { buildPlan, DEFAULT_SETTINGS, explainPlan, isDueOn, NO_AGENDA, noorFor, type PlanSettings, rebuildPlan } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { juz, NOW, type Part, snapshotOf } from '@/lib/testing';
-import { type Why, whyOf } from '@/lib/why';
+import { SHORT_WORDS, SUMMARY_WORDS, type Why, whyOf } from '@/lib/why';
 
 const noonOf = (key: string) => {
   const [y, m, d] = key.split('-').map(Number);
@@ -33,14 +33,17 @@ describe('reasons agree with what the engine did, over a simulated month', () =>
 
   test.each(cases)('%s', (_name, parts, s) => {
     let snapshot = snapshotOf(parts);
+    let agenda = NO_AGENDA;
     let key = dayKey(NOW);
     const kinds = new Set<string>();
+    let resumed = 0;
     for (let day = 0; day < 30; day++) {
       const time = noonOf(key);
-      const plan = buildPlan(snapshot, s, time);
-      const { outlook } = explainPlan(snapshot, s, time);
+      const plan = buildPlan(snapshot, s, time, agenda);
+      const { outlook } = explainPlan(snapshot, s, time, [], agenda);
       for (const task of plan) {
-        const why: Why = whyOf(task, snapshot, s, time);
+        const why: Why = whyOf(task, snapshot, s, time, [], agenda);
+        if (why.kind === 'old' && why.continuesFrom) resumed++;
         kinds.add(why.kind);
         expect(why.kind).toBe(task.kind);
 
@@ -54,41 +57,39 @@ describe('reasons agree with what the engine did, over a simulated month', () =>
         }
         expect(why.summary.length).toBeGreaterThan(10);
 
+        // Short enough for a card, and one short sentence for the sheet.
+        expect(why.short.split(/\s+/).length).toBeLessThanOrEqual(SHORT_WORDS);
+        expect(why.summary.split(/\s+/).length).toBeLessThanOrEqual(SUMMARY_WORDS);
+        expect(why.summary.replace(/\.$/, '')).not.toMatch(/[.!?] /);
+
         if (why.kind === 'old') {
-          const inTask = new Set(why.passages.map((p) => p.passage));
+          // Ported for the walk: every passage is next in the walk, or pulled forward, as the engine built it,
+          // and none is resting.
           for (const p of why.passages) {
             const o = outlook.get(p.passage)!;
-            const due = isDueOn(o.dueDay, time);
-            // The reason says which: due, or beside a due-or-taken one in the same surah and half way, or early.
-            expect(p.chosen === 'due').toBe(due);
-            if (p.chosen === 'neighbour') {
-              expect(o.dueness).toBeGreaterThanOrEqual(0.5);
-              const surah = surahOfAyah(passageRange(p.passage).start).n;
-              expect(inTask.has(p.passage - 1) && surahOfAyah(passageRange(p.passage - 1).start).n === surah).toBe(true);
-            }
-            if (p.chosen === 'early') {
-              // Nothing is taken early while a due passage waits.
-              for (const other of outlook.values()) {
-                if (other.tier !== 'recent' && isDueOn(other.dueDay, time)) expect(inTask.has(other.passage)).toBe(true);
-              }
-            }
+            expect(['walk', 'overdue', 'returned']).toContain(p.chosen);
+            if (o.tier === 'firm' || o.tier === 'settled') expect(isDueOn(o.dueDay, time)).toBe(true);
+            const piece = task.pieces!.find((x) => x.ranges.some((r) => r.start <= passageRange(p.passage).end && r.end >= passageRange(p.passage).start))!;
+            expect(p.chosen).toBe(piece.role === 'run' ? 'walk' : piece.role);
           }
-          // Pieces cover the task, run on without a gap, and a scattered task names them (up to four, then a count).
-          expect(why.pieces.flatMap((piece) => piece.passages)).toEqual(why.passages.map((p) => p.passage));
-          for (const piece of why.pieces) for (let i = 1; i < piece.passages.length; i++) expect(piece.passages[i]).toBe(piece.passages[i - 1] + 1);
-          if (why.pieces.length > 1) for (const piece of why.pieces.slice(0, why.pieces.length <= 4 ? 4 : 3)) expect(why.summary).toContain(piece.title);
+          // Pieces are the engine's, the run first; a run that continues from yesterday says where.
+          expect(why.pieces.map((x) => x.role)).toEqual(task.pieces!.map((x) => x.role));
+          expect(why.pieces.flatMap((piece) => piece.passages).sort((x, y) => x - y)).toEqual(why.passages.map((p) => p.passage));
+          if (why.continuesFrom) expect(why.summary).toContain(why.continuesFrom);
           expect(why.minutes).toBeLessThanOrEqual(why.dayMinutes + 3);
         }
         if (why.kind === 'new') {
           expect(why.end).not.toBeNull();
-          expect(why.summary).toMatch(/^(What slipped comes back first\. )?(Continues from|Begins) /);
+          expect(why.summary).toMatch(/^(Relearns what slipped|Continues from|Begins) /);
         }
         if (why.kind === 'rescue') expect(why.summary).toMatch(/last recited/);
+        if (task.skippedTimes) expect(why.skippedTimes).toBe(task.skippedTimes);
       }
-      snapshot = afterDay(snapshot, s, plan, time);
+      ({ snapshot, agenda } = afterDayWith(snapshot, s, plan, time, agenda));
       key = shiftDay(key, 1);
     }
     expect(kinds.has('old')).toBe(true);
+    expect(resumed).toBeGreaterThan(10);
   });
 });
 
@@ -113,6 +114,36 @@ test('examples from the three-juz reciter', () => {
   const plan = buildPlan(snapshot, s, NOW);
   const old = whyOf(plan.find((t) => t.kind === 'old')!, snapshot, s, NOW);
   const fresh = whyOf(plan.find((t) => t.kind === 'new')!, snapshot, s, NOW);
-  expect(old.summary).toMatch(/^Last recited \d+ days ago\. These come round about every \d+( to \d+)? days\./);
-  expect(fresh.summary).toMatch(/^Begins Al-Hadid\. About \d+ minutes at your pace/);
+  // No walk recited yet: it starts with what has waited longest.
+  expect(old.summary).toBe('Starts with what has waited longest.');
+  expect(old.short).toBe('Due for review');
+  expect(fresh.summary).toBe('Begins Al-Hadid.');
+  expect(fresh.short).toBe('Begins Al-Hadid');
+});
+
+test('the second day of the walk continues from where the first ended', () => {
+  const snapshot = snapshotOf(THREE_JUZ);
+  const s = { ...DEFAULT_SETTINGS, minutes: 45 };
+  const first = buildPlan(snapshot, s, NOW);
+  const { snapshot: next, agenda } = afterDayWith(snapshot, s, first, NOW, NO_AGENDA);
+  const tomorrow = noonOf(shiftDay(dayKey(NOW), 1));
+  const old = buildPlan(next, s, tomorrow, agenda).find((t) => t.kind === 'old')!;
+  const why = whyOf(old, next, s, tomorrow, [], agenda);
+  expect(why.kind).toBe('old');
+  if (why.kind !== 'old') return;
+  expect(why.continuesFrom).not.toBeNull();
+  expect(why.summary).toBe(`Continues from ${why.continuesFrom}, where your last review stopped.`);
+  expect(why.short).toMatch(/^Continues \S+$/);
+});
+
+test('a kind skipped three days running says so', () => {
+  const snapshot = snapshotOf(THREE_JUZ);
+  const s = { ...DEFAULT_SETTINGS, minutes: 45 };
+  const days = [1, 2, 3].map((n) => shiftDay(dayKey(NOW), -n));
+  const agenda = { ...NO_AGENDA, skipDays: { new: days } };
+  const fresh = buildPlan(snapshot, s, NOW, agenda).find((t) => t.kind === 'new')!;
+  expect(fresh.skippedTimes).toBe(3);
+  const why = whyOf(fresh, snapshot, s, NOW, [], agenda);
+  expect(why.short).toBe('Skipped 3 times');
+  expect(why.summary.split(/\s+/).length).toBeLessThanOrEqual(SUMMARY_WORDS);
 });
