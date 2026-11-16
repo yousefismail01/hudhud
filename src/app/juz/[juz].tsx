@@ -18,6 +18,7 @@ import { outlookLine } from '@/ui/outlook';
 import { PathNode, type PathNodeState } from '@/ui/path-node';
 import { Choice, Sheet } from '@/ui/sheet';
 import { SimilarOnPage } from '@/ui/similar';
+import { SurahName } from '@/ui/surah';
 import { color, hue, kindHue, margin, outline, radius, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -341,9 +342,7 @@ function Juz() {
                     Ayahs {item.from}–{item.to} · {WORD[item.level]}
                   </Txt>
                 </View>
-                <Txt variant="arabic" style={styles.arabic}>
-                  {item.surah.ar}
-                </Txt>
+                <SurahName surah={item.surah} />
                 <SymbolView name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
               </Pressable>
             ))}
@@ -443,7 +442,6 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: 2 },
   dot: { width: 12, height: 12, borderRadius: 6 },
   hollow: { borderWidth: 1.5, borderColor: color.faint },
-  arabic: { fontSize: 18, lineHeight: 28 },
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: margin.screen, paddingBottom: space.xxl },
   dockCard: {
     backgroundColor: color.raised,

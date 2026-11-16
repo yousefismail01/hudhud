@@ -30,6 +30,7 @@ import { useStore } from '@/state/store';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button, feel } from '@/ui/core';
 import { Front } from '@/ui/intro';
+import { SurahName } from '@/ui/surah';
 import { color, hue, type HueName, margin, motion, radius, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -518,9 +519,7 @@ function Flow() {
               </Txt>
               <Txt variant="caption">{part ? `Part, ${pagesWord(some, total)}` : `${item.ayahs} ayahs`}</Txt>
             </View>
-            <Txt variant="arabic" tone="muted">
-              {item.ar}
-            </Txt>
+            <SurahName surah={item} tone="muted" />
             <SymbolView
               name={selected ? 'checkmark.circle.fill' : part ? 'circle.lefthalf.filled' : 'circle'}
               size={24}
