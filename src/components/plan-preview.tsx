@@ -7,6 +7,7 @@ import { type PlanSettings, summarizePlan } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { Button, Card, IconButton } from '@/ui/core';
 import { color, hue, space } from '@/ui/tokens';
+import { PathNode, type PathNodeState } from '@/ui/path-node';
 import { Txt } from '@/ui/type';
 
 type PreviewProps = {
@@ -15,6 +16,15 @@ type PreviewProps = {
   now: number;
   /** Called when the reciter adjusts their minutes or drops the target here. */
   onChange: (settings: PlanSettings) => void;
+  /** Lay the rows out as the reference's lesson list (#26): platform nodes joined by a line. */
+  path?: boolean;
+};
+
+/** Which platform stands beside each row of the plan, by what the row says. */
+const NODE_FOR: Record<string, PathNodeState> = {
+  calendar: 'current',
+  'leaf.fill': 'memorizing',
+  'arrow.triangle.2.circlepath': 'solid',
 };
 
 /**
@@ -22,7 +32,7 @@ type PreviewProps = {
  * Used by the onboarding summary and Settings; built on the same `planRows()`
  * as the older `PlanSummaryCard` that Awards still shows, so all three say the same thing.
  */
-export function PlanPreview({ snapshot, settings, now, onChange }: PreviewProps) {
+export function PlanPreview({ snapshot, settings, now, onChange, path }: PreviewProps) {
   const plan = useMemo(() => summarizePlan(snapshot, settings, now), [snapshot, settings, now]);
   const rows = planRows(plan, now);
   const setMinutes = (minutes: number) => onChange({ ...settings, minutes: Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, minutes)) });
@@ -32,25 +42,43 @@ export function PlanPreview({ snapshot, settings, now, onChange }: PreviewProps)
       <Card style={styles.minutes}>
         <View style={styles.grow}>
           <Txt variant="title">{settings.minutes} minutes a day</Txt>
-          <Txt variant="caption">Change this and the plan below updates.</Txt>
         </View>
         <IconButton symbol="minus" label={`Fewer minutes, now ${settings.minutes}`} onPress={() => setMinutes(settings.minutes - STEP)} />
         <IconButton symbol="plus" label={`More minutes, now ${settings.minutes}`} onPress={() => setMinutes(settings.minutes + STEP)} />
       </Card>
 
-      <View>
-        {rows.map((row) => (
-          <View key={row.symbol} style={styles.row} accessible accessibilityLabel={`${row.title}. ${row.detail}`}>
-            <SymbolView name={row.symbol} size={18} weight="light" tintColor={row.warn ? hue.coral.base : hue.emerald.base} style={styles.rowIcon} />
-            <View style={styles.grow}>
-              <Txt variant="label" tone={row.warn ? 'coral' : 'text'}>
-                {row.title}
-              </Txt>
-              <Txt variant="caption">{row.detail}</Txt>
+      {path ? (
+        <View>
+          {rows.map((row, index) => (
+            <View key={row.symbol} style={styles.pathRow} accessible accessibilityLabel={`${row.title}. ${row.detail}`}>
+              <View style={styles.pathRail}>
+                {index > 0 ? <View style={[styles.pathLine, styles.pathLineTop]} /> : null}
+                {index < rows.length - 1 ? <View style={[styles.pathLine, styles.pathLineBottom]} /> : null}
+                <PathNode state={row.warn ? 'slipping' : (NODE_FOR[row.symbol] ?? 'settled')} size={64} />
+              </View>
+              <View style={[styles.pathCard, index === 0 && styles.pathCardFirst]}>
+                <Txt variant="label" tone={row.warn ? 'coral' : 'text'} style={styles.pathTitle}>
+                  {row.title}
+                </Txt>
+              </View>
             </View>
-          </View>
-        ))}
-      </View>
+          ))}
+        </View>
+      ) : (
+        <View>
+          {rows.map((row) => (
+            <View key={row.symbol} style={styles.row} accessible accessibilityLabel={`${row.title}. ${row.detail}`}>
+              <SymbolView name={row.symbol} size={18} weight="light" tintColor={row.warn ? hue.coral.base : hue.emerald.base} style={styles.rowIcon} />
+              <View style={styles.grow}>
+                <Txt variant="label" tone={row.warn ? 'coral' : 'text'}>
+                  {row.title}
+                </Txt>
+                <Txt variant="caption">{row.detail}</Txt>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
 
       {!plan.targetMissed && plan.minimumMinutes !== null && (
         <Button kind="outline" label={`Use ${plan.minimumMinutes} minutes`} onPress={() => setMinutes(plan.minimumMinutes ?? settings.minutes)} />
@@ -82,4 +110,12 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space.m, paddingVertical: space.m, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.hairline },
   rowIcon: { marginTop: 2 },
   target: { gap: space.s },
+  pathRow: { flexDirection: 'row', alignItems: 'center', gap: space.m },
+  pathRail: { width: 64, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
+  pathLine: { position: 'absolute', width: 3, backgroundColor: color.hairline, left: 30.5 },
+  pathLineTop: { top: 0, height: '50%' },
+  pathLineBottom: { bottom: 0, height: '50%' },
+  pathCard: { flex: 1, gap: 2, marginVertical: space.xs, padding: space.m, borderRadius: 16, backgroundColor: '#F6F6F7' },
+  pathCardFirst: { backgroundColor: '#E3F7F1' },
+  pathTitle: { fontFamily: 'HankenGrotesk_700Bold' },
 });

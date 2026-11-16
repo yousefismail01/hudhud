@@ -85,10 +85,12 @@ single slot; the highest priority wins and the rest keep their space empty.
 
 | Screen | Where | Mood |
 |---|---|---|
-| Onboarding front | above the title, flies in | `wave` |
-| Onboarding questions | beside the question, 104 pt | `thinking` |
-| Onboarding interstitials | above the line, 128 pt | `encourage` |
-| Building your plan | centre, 150 pt | `thinking` |
+| Onboarding front | in the framed hero, 44% of the width, flies in | `wave` |
+| Greeting | centred, half the width | `wave` |
+| Onboarding questions | beside the question, 30% of the width | `thinking` |
+| Onboarding interstitials | standing on the chart card (38%), above the reasons (36%), centred (50%), inside the ring | `encourage`, `guide`, `proud` |
+| Building your plan | beside the plan art | `thinking` |
+| Plan summary | in the header wash | `proud` |
 | Today | on the next-item card's top edge, 92 pt, flies in | `idle`; `sleep` as the hero on a rest day |
 | Today, day finished | on the podium | `celebrate` |
 | Recite, passage step | beside the bottom buttons | `thinking` |
@@ -122,7 +124,7 @@ single slot; the highest priority wins and the rest keep their space empty.
 | Streak screen | done | 108, 109 | `b-streak.jpg` | the card is not shareable as an image (no capture library) |
 | Lock in (dark) | done | 58, 29 | `b-lockin.jpg` | — |
 | Settings | done | 116 | `b-settings.jpg` | plan editor keeps its own layout |
-| Onboarding (front, questions, interstitials, building) | partly verified (front and first question) | 3–5, 24, 27 | `b-onboarding.jpg` | answers are rows, not the 2×2 tile grid; later steps (pickers, plan preview) only restyled through shared parts |
+| Onboarding (every step) | done: rebuilt and walked on the iPhone 15 from the front page to the plan summary, back several steps, part-of-juz section picker | 2–5, 8, 13, 24, 26, 27, 57 | `b-onboarding.jpg`, `b-onboarding-2.jpg` | goal/motives/start/order are the 2×2 grid on the supplied art; juz, days and minutes are small pale cells; target and mushaf are the #57 pill rows; strength/review are pale segmented cards; summary is the #26 header + path rows. Interstitial art is still the chart/ring, not supplied art |
 | History | light, back bar added; not rebuilt | 108, 116 | — | old layout (pill filters, bubble chart) |
 | Weekly review | light via tokens; not rebuilt | — | — | old layout |
 | Week ahead | light via tokens; not rebuilt | — | — | old layout |
@@ -138,8 +140,8 @@ completion podium, streak marks, streak card background, freeze shield (`assets/
 not used yet (no level-up moment exists).
 
 Still drawn by me, behind named components, and better supplied:
-- Onboarding answer icons (SF Symbols in `Choice`), and the onboarding interstitial art (`TrackChart`, `WhyCards`, `KnownCluster` in `components/onboarding-parts.tsx`).
-- The front screen's surah bubbles (`Front` in `ui/intro.tsx`).
+- Onboarding tile art for the motives "Fix my weak spots" and "Go at a pace I can keep", and the two order answers ("From the end", "From the beginning"): drawn stand-ins in `ui/onboarding-art.tsx` (`DRAWN`).
+- The onboarding interstitial charts (`TrackChart`, `Ring`).
 - Juz section icons on the Quran tab (currently path-node sprites).
 - Milestone badges and the flame (`components/streak-art.tsx`), and league shields for Friends.
 - Empty-state scenes (rest day uses Hudhud asleep).

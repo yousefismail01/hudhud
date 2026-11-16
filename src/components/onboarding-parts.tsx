@@ -1,30 +1,37 @@
-import { SymbolView, type SFSymbol } from 'expo-symbols';
+import { SymbolView } from 'expo-symbols';
 import { type ReactNode, useEffect, useState } from 'react';
-import { Animated, Easing, ScrollView, type ScrollViewProps, StyleSheet, useAnimatedValue, View } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { Animated, Easing, Pressable, ScrollView, type ScrollViewProps, StyleSheet, useAnimatedValue, View } from 'react-native';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
-import { Pop, PressScale, Rise } from '@/components/motion';
+import { PressScale, Rise, useReducedMotion } from '@/components/motion';
 import { Bird } from '@/ui/bird';
-import { Card, feel, IconButton, Lipped, Wash } from '@/ui/core';
+import { Card, feel, IconButton, Wash } from '@/ui/core';
 import { Progress } from '@/ui/data';
 import type { HudhudMood } from '@/ui/hudhud';
-import { Token } from '@/ui/shapes';
+import { OnboardingArt } from '@/ui/onboarding-art';
 import { color, hue, type HueName, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-/** The bar across the top of every screen: a round way back, and on a question, how far along you are. */
+/**
+ * The reference's onboarding vocabulary, measured from its screens (#4, #5, #56, #57):
+ * borderless pale tiles that take a white-to-tint diagonal when chosen, and
+ * the same treatment as a horizontal wash on full-width pill rows.
+ */
+export const pale = { from: '#F2F2F3', to: '#F9F9FA' };
+/** The chosen wash: near white at the top left, Hudhud's mint at the bottom right. */
+export const chosen = { from: '#FBFDFD', to: '#9FE2D1' };
+/** Labels of the tiles not chosen grey out once one is (reference #5). */
+const dimmed = '#77747C';
+
+/** The bar across the top of every screen: a way back, and on a question, how far along you are. */
 export function TopBar({ onBack, progress }: { onBack?: () => void; progress?: number }) {
   return (
     <View style={styles.top}>
       {onBack ? <IconButton symbol="chevron.left" label="Back" onPress={onBack} /> : <View style={styles.corner} />}
-      {progress !== undefined ? (
-        <Progress value={progress} segments={3} />
-      ) : (
-        <View style={styles.grow} />
-      )}
+      {progress !== undefined ? <Progress value={progress} segments={3} /> : <View style={styles.grow} />}
       <View style={styles.corner} />
     </View>
   );
@@ -66,13 +73,13 @@ export function FadingScroll({ children, ...rest }: ScrollViewProps & { children
   );
 }
 
-/** A question, asked plainly: a large serif line at the top left, and a quieter line under it. */
-export function Question({ question, hint, mood = 'thinking' }: { question: string; hint?: string; mood?: HudhudMood }) {
+/** The helper beside the question, as in the reference (#4): Hudhud large at the left, the question in bold beside him. */
+export function Question({ question, hint, mood = 'thinking', bird }: { question: string; hint?: string; mood?: HudhudMood; bird: number }) {
   return (
     <Rise style={styles.question}>
-      <Bird mood={mood} size={104} style={styles.questionBird} />
+      <Bird mood={mood} size={bird} style={styles.questionBird} />
       <View style={styles.grow}>
-        <Txt variant="title" accessibilityRole="header" lineBreakStrategyIOS="push-out" style={styles.questionText}>
+        <Txt variant="voice" accessibilityRole="header" lineBreakStrategyIOS="push-out" style={styles.questionText}>
           {question}
         </Txt>
         {hint ? (
@@ -85,52 +92,197 @@ export function Question({ question, hint, mood = 'thinking' }: { question: stri
   );
 }
 
-type ChoiceProps = {
+/** A small round tick on a chosen tile or cell, so the choice never rests on colour alone. */
+function Tick({ size = 22, partial }: { size?: number; partial?: boolean }) {
+  return (
+    <View style={[styles.tick, { width: size, height: size, borderRadius: size / 2 }]}>
+      <SymbolView name={partial ? 'circle.lefthalf.filled' : 'checkmark'} size={size * 0.55} weight="bold" tintColor="#FFFFFF" />
+    </View>
+  );
+}
+
+export type Answer<V> = { value: V; label: string; hint?: string; art: Parameters<typeof OnboardingArt>[0]['name'] };
+
+/**
+ * The reference's answer grid: two columns of tall pale tiles, each an
+ * illustration over a bold label. The chosen tile takes the diagonal wash and
+ * a tick; once one is chosen the others' labels grey. An odd last tile sits
+ * centred at the same size, so every illustration box lines up.
+ */
+export function AnswerGrid<V extends string | number>({
+  answers,
+  isOn,
+  onPick,
+  multiple = false,
+  width,
+  height,
+}: {
+  answers: Answer<V>[];
+  isOn: (value: V) => boolean;
+  onPick: (value: V) => void;
+  multiple?: boolean;
+  /** The width the grid has, and the height each tile may take. */
+  width: number;
+  height: number;
+}) {
+  const gap = space.m;
+  const tile = Math.floor((width - gap) / 2);
+  const art = Math.min(tile * 0.58, height * 0.5);
+  const anyOn = answers.some((a) => isOn(a.value));
+  return (
+    <View style={[styles.grid, { gap }]} accessibilityRole={multiple ? undefined : 'radiogroup'}>
+      {answers.map((a, index) => {
+        const on = isOn(a.value);
+        return (
+          <Rise key={a.value} delay={60 + index * 50}>
+            <PressScale
+              accessibilityRole={multiple ? 'checkbox' : 'radio'}
+              accessibilityState={multiple ? { checked: on } : { selected: on }}
+              accessibilityLabel={a.hint ? `${a.label}. ${a.hint}` : a.label}
+              onPress={() => {
+                feel.select();
+                onPick(a.value);
+              }}
+              style={[styles.tile, { width: tile, height }]}>
+              <Wash from={on ? chosen.from : pale.from} to={on ? chosen.to : pale.to} angle={on ? 'diagonal' : 'down'} round={14} />
+              <OnboardingArt name={a.art} size={art} />
+              <Txt variant="label" center style={[styles.tileLabel, anyOn && !on && !multiple && { color: dimmed }]}>
+                {a.label}
+              </Txt>
+              {a.hint ? (
+                <Txt variant="caption" center numberOfLines={3} style={[styles.tileHint, on && { color: color.text }]}>
+                  {a.hint}
+                </Txt>
+              ) : null}
+              {on ? (
+                <View style={styles.tileTick}>
+                  <Tick />
+                </View>
+              ) : null}
+            </PressScale>
+          </Rise>
+        );
+      })}
+    </View>
+  );
+}
+
+/**
+ * A full-width pale pill with the answer at the left and a quieter word at the
+ * right; chosen, a wash runs across it (reference #56, #57).
+ */
+export function PillRow({
+  label,
+  hint,
+  selected,
+  dim,
+  role = 'radio',
+  onPress,
+}: {
   label: string;
   hint?: string;
-  symbol: SFSymbol;
-  tone: HueName;
   selected: boolean;
-  /** Tick boxes for many answers, a single mark for one. */
-  multiple?: boolean;
+  /** Another row is chosen: this one's words grey out. */
+  dim?: boolean;
+  role?: 'radio' | 'checkbox';
   onPress: () => void;
-};
-
-/** One answer: a coloured mark, the words, and whether it is chosen. Chosen, the whole row takes its colour. */
-export function Choice({ label, hint, symbol, tone, selected, multiple, onPress }: ChoiceProps) {
-  const ramp = hue[tone];
+}) {
   return (
-    <Lipped
-      accessibilityRole={multiple ? 'checkbox' : 'radio'}
-      accessibilityState={multiple ? { checked: selected } : { selected }}
+    <PressScale
+      accessibilityRole={role}
+      accessibilityState={role === 'radio' ? { selected } : { checked: selected }}
       accessibilityLabel={hint ? `${label}. ${hint}` : label}
       onPress={() => {
         feel.select();
         onPress();
       }}
-      face={color.surface}
-      edge={selected ? ramp.bright : '#ECEBEE'}
-      depth={2}
-      round={radius.tile}
-      faceStyle={styles.choice}>
-      <Wash from={selected ? '#F4F4F6' : '#F2F2F4'} to={selected ? ramp.bright : '#F8F8F9'} angle={selected ? 'diagonal' : 'down'} />
-      <View style={[styles.choiceMark, { backgroundColor: selected ? '#FFFFFF' : ramp.wash }]}>
-        <SymbolView name={symbol} size={18} weight="semibold" tintColor={ramp.deep} />
-      </View>
-      <View style={styles.grow}>
-        <Txt variant="label" style={styles.choiceLabel}>
-          {label}
+      style={styles.pill}>
+      <Wash from={selected ? '#F3F3F5' : pale.from} to={selected ? chosen.to : pale.from} angle="across" round={30} />
+      <Txt variant="label" style={[styles.pillLabel, dim && { color: dimmed }]}>
+        {label}
+      </Txt>
+      {hint ? (
+        <Txt variant="caption" numberOfLines={1} style={[styles.pillHint, selected && { color: color.text }]}>
+          {hint}
         </Txt>
-        {hint ? <Txt variant="caption">{hint}</Txt> : null}
-      </View>
-      {multiple ? (
-        <SymbolView name={selected ? 'checkmark.square.fill' : 'square'} size={22} tintColor={selected ? ramp.deep : color.faint} />
       ) : null}
-    </Lipped>
+      {selected ? <Tick size={20} /> : null}
+    </PressScale>
   );
 }
 
-/** A pill split into answers; the chosen one fills, in its own colour if it has one, otherwise white. */
+/**
+ * A small square tile for picking from many: a juz, a weekday, a page, minutes.
+ * The pale tile of the grid at a smaller size; chosen, the wash and a tick;
+ * partly chosen, a fill rising from the bottom and a half tick.
+ */
+export function Cell({
+  size,
+  height,
+  label,
+  sub,
+  selected,
+  share = 0,
+  disabled,
+  accessibilityLabel,
+  role = 'checkbox',
+  onPress,
+  onLongPress,
+  accessibilityActions,
+  onAccessibilityAction,
+}: {
+  size: number;
+  /** Taller than wide, for a narrow cell that must still hold its label and tick apart. */
+  height?: number;
+  label: string;
+  sub?: string;
+  selected: boolean;
+  /** Part chosen, 0 to 1. */
+  share?: number;
+  disabled?: boolean;
+  accessibilityLabel: string;
+  role?: 'checkbox' | 'radio';
+  onPress: () => void;
+  onLongPress?: () => void;
+  accessibilityActions?: { name: string; label: string }[];
+  onAccessibilityAction?: () => void;
+}) {
+  const part = !selected && share > 0;
+  const narrow = size < 56;
+  return (
+    <PressScale
+      accessibilityRole={role}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={role === 'radio' ? { selected, disabled } : { checked: part ? 'mixed' : selected, disabled }}
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={onAccessibilityAction}
+      disabled={disabled}
+      onLongPress={onLongPress}
+      onPress={() => {
+        feel.select();
+        onPress();
+      }}
+      style={[styles.cell, { width: size, height: height ?? size, borderRadius: Math.min(16, size * 0.28) }, narrow && styles.cellNarrow]}>
+      <Wash from={selected ? chosen.from : pale.from} to={selected ? chosen.to : pale.to} angle={selected ? 'diagonal' : 'down'} round={Math.min(16, size * 0.28)} />
+      {part ? <View style={[styles.cellFill, { height: `${Math.min(1, Math.max(0.14, share)) * 100}%` }]} /> : null}
+      <Txt variant="label" numberOfLines={1} adjustsFontSizeToFit style={[styles.cellLabel, (selected || part) && { color: hue.emerald.text }]}>
+        {label}
+      </Txt>
+      {sub ? (
+        <Txt variant="caption" numberOfLines={1} style={styles.cellSub}>
+          {sub}
+        </Txt>
+      ) : null}
+      {selected || part ? (
+        <View style={narrow ? styles.cellTickBelow : styles.cellTick}>
+          <Tick size={16} partial={part} />
+        </View>
+      ) : null}
+    </PressScale>
+  );
+}
+
+/** A pale pill split into answers; the chosen one takes the wash, in its own colour if it has one. */
 export function Segmented<V extends string>({
   options,
   value,
@@ -147,9 +299,10 @@ export function Segmented<V extends string>({
     <View style={styles.segments} accessibilityRole="radiogroup" accessibilityLabel={label}>
       {options.map((o) => {
         const on = value === o.value;
+        const ramp = o.tone ? hue[o.tone] : null;
         return (
           <View key={o.value} style={styles.grow}>
-            <PressScale
+            <Pressable
               accessibilityRole="radio"
               accessibilityLabel={o.label}
               accessibilityState={{ selected: on }}
@@ -157,11 +310,12 @@ export function Segmented<V extends string>({
                 feel.select();
                 onPick(o.value);
               }}
-              style={[styles.segment, on && { backgroundColor: o.tone ? hue[o.tone].base : color.action }]}>
-              <Txt variant="label" center style={on ? { color: o.tone ? hue[o.tone].ink : color.onAction } : undefined}>
+              style={({ pressed }) => [styles.segment, on && styles.segmentOn, on && ramp && { borderColor: ramp.base }, pressed && { opacity: 0.7 }]}>
+              {on ? <Wash from="#FFFFFF" to={ramp ? ramp.wash : '#E3F7F1'} angle="diagonal" round={22} /> : null}
+              <Txt variant="label" center style={[styles.segmentLabel, on && { color: ramp ? ramp.text : color.text }]}>
                 {o.label}
               </Txt>
-            </PressScale>
+            </Pressable>
           </View>
         );
       })}
@@ -169,29 +323,17 @@ export function Segmented<V extends string>({
   );
 }
 
-/** A faint wash of one colour from the top of a pause screen, as if lit from above. */
-export function Glow({ tone }: { tone: HueName }) {
-  return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
-        <Defs>
-          <RadialGradient id={`wash-${tone}`} cx="50%" cy="0%" r="70%">
-            <Stop offset="0" stopColor={hue[tone].deep} stopOpacity={0.45} />
-            <Stop offset="1" stopColor={hue[tone].deep} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect width={100} height={100} fill={`url(#wash-${tone})`} />
-      </Svg>
-    </View>
-  );
-}
-
 /** What is reviewed holds; what is left alone fades. Two lines draw themselves to show it. */
 export function TrackChart() {
   const draw = useAnimatedValue(0);
+  const reduced = useReducedMotion();
   useEffect(() => {
+    if (reduced) {
+      draw.setValue(1);
+      return;
+    }
     Animated.timing(draw, { toValue: 1, duration: 1600, delay: 500, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
-  }, [draw]);
+  }, [draw, reduced]);
   const offset = draw.interpolate({ inputRange: [0, 1], outputRange: [360, 0] });
   return (
     <Card style={styles.chart} accessible accessibilityLabel="A chart: with review, what you memorized stays high. Left alone, it falls away over time.">
@@ -239,61 +381,15 @@ export function TrackChart() {
   );
 }
 
-const REASONS: { tone: HueName; symbol: SFSymbol; text: string; tilt: string; shift: number }[] = [
-  { tone: 'blue', symbol: 'arrow.triangle.2.circlepath', text: 'Review comes first, every day', tilt: '-7deg', shift: -28 },
-  { tone: 'gold', symbol: 'clock.fill', text: 'New lines sized to your minutes', tilt: '6deg', shift: 34 },
-  { tone: 'emerald', symbol: 'flame.fill', text: 'A streak that respects rest days', tilt: '-4deg', shift: -12 },
-];
-
-/** Three reasons, as a loose stack of paper-cut tiles that land one after another. */
-export function WhyCards() {
-  return (
-    <View style={styles.reasons}>
-      {REASONS.map((reason, index) => (
-        // Pop sets its own transform, so the sideways shift goes on the tile inside it.
-        <Pop key={reason.text} delay={250 + index * 180}>
-          <View style={[styles.reason, { backgroundColor: hue[reason.tone].base, transform: [{ translateX: reason.shift }, { rotate: reason.tilt }] }]}>
-            <SymbolView name={reason.symbol} size={22} tintColor={hue[reason.tone].ink} />
-            <Txt variant="label" inkOf={reason.tone} style={styles.reasonText}>
-              {reason.text}
-            </Txt>
-          </View>
-        </Pop>
-      ))}
-    </View>
-  );
-}
-
-/** Surahs many reciters already hold, gathered loosely: what they know, kept as tokens. */
-const CLUSTER: { surah: number; x: number; y: number; size: number }[] = [
-  { surah: 1, x: 0.5, y: 0.36, size: 118 },
-  { surah: 112, x: 0.2, y: 0.2, size: 84 },
-  { surah: 114, x: 0.8, y: 0.18, size: 80 },
-  { surah: 113, x: 0.16, y: 0.66, size: 78 },
-  { surah: 36, x: 0.82, y: 0.6, size: 92 },
-  { surah: 67, x: 0.48, y: 0.82, size: 88 },
-];
-
-/** A loose cluster of surah tokens settling in, one after another. Decoration only. */
-export function KnownCluster({ width, height }: { width: number; height: number }) {
-  return (
-    <View style={{ width, height }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {CLUSTER.map((item, index) => (
-        <Pop
-          key={item.surah}
-          delay={200 + index * 110}
-          style={{ position: 'absolute', left: item.x * width - item.size / 2, top: item.y * height - item.size / 2 }}>
-          <Token surah={item.surah} size={item.size} />
-        </Pop>
-      ))}
-    </View>
-  );
-}
-
-/** The daily ring drawing itself closed, over and over. */
-export function Ring({ size }: { size: number }) {
+/** The daily ring drawing itself closed, over and over; still under Reduce Motion. */
+export function Ring({ size, children }: { size: number; children?: ReactNode }) {
   const draw = useAnimatedValue(0);
+  const reduced = useReducedMotion();
   useEffect(() => {
+    if (reduced) {
+      draw.setValue(1);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(draw, { toValue: 1, duration: 2600, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }),
@@ -303,41 +399,47 @@ export function Ring({ size }: { size: number }) {
     );
     loop.start();
     return () => loop.stop();
-  }, [draw]);
-  const stroke = 26;
+  }, [draw, reduced]);
+  const stroke = 22;
   const r = (size - stroke) / 2;
   const around = 2 * Math.PI * r;
   return (
-    <Svg width={size} height={size} accessible={false}>
-      <Defs>
-        <LinearGradient id="onboarding-ring" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor={hue.emerald.bright} />
-          <Stop offset="0.55" stopColor={hue.emerald.base} />
-          <Stop offset="1" stopColor={hue.gold.base} />
-        </LinearGradient>
-      </Defs>
-      <Circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color.surface} strokeWidth={stroke} />
-      <AnimatedCircle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke="url(#onboarding-ring)"
-        strokeWidth={stroke}
-        strokeLinecap="round"
-        strokeDasharray={`${around} ${around}`}
-        strokeDashoffset={draw.interpolate({ inputRange: [0, 1], outputRange: [around, 0] })}
-        rotation={-90}
-        origin={`${size / 2}, ${size / 2}`}
-      />
-    </Svg>
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size} accessible={false} style={StyleSheet.absoluteFill}>
+        <Defs>
+          <LinearGradient id="onboarding-ring" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={hue.emerald.bright} />
+            <Stop offset="0.55" stopColor={hue.emerald.base} />
+            <Stop offset="1" stopColor={hue.gold.base} />
+          </LinearGradient>
+        </Defs>
+        <Circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={pale.from} strokeWidth={stroke} />
+        <AnimatedCircle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="url(#onboarding-ring)"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={`${around} ${around}`}
+          strokeDashoffset={draw.interpolate({ inputRange: [0, 1], outputRange: [around, 0] })}
+          rotation={-90}
+          origin={`${size / 2}, ${size / 2}`}
+        />
+      </Svg>
+      {children}
+    </View>
   );
 }
 
 const STAGES = ['Reading what you know', 'Sizing your daily review', 'Fitting new lines to your minutes', 'Projecting your finish'];
 
-/** The plan being put together, a line at a time, under the app's arch, before it is shown. */
-export function Building({ onDone }: { onDone: () => void }) {
+/**
+ * The plan being put together (reference #24): the plan illustration with
+ * Hudhud beside it, one bold line, and under it the step being worked on.
+ */
+export function Building({ onDone, art }: { onDone: () => void; art: number }) {
   const [stage, setStage] = useState(0);
   const bar = useAnimatedValue(0);
 
@@ -354,34 +456,25 @@ export function Building({ onDone }: { onDone: () => void }) {
 
   return (
     <View style={styles.building}>
-      <Pop style={styles.centre}>
-        <Bird mood="thinking" size={150} />
-      </Pop>
-      <Rise>
-        <Txt variant="display" center accessibilityRole="header">
-          Building your plan
+      <View style={{ width: art * 1.5, height: art * 1.15 }}>
+        <OnboardingArt name="buildingPlan" size={art} style={styles.buildingArt} />
+        <Bird mood="thinking" size={art * 0.62} style={styles.buildingBird} />
+      </View>
+      <Txt variant="voice" center accessibilityRole="header" style={styles.buildingTitle}>
+        Building your plan…
+      </Txt>
+      <View style={styles.buildingStage} accessibilityLiveRegion="polite">
+        <Txt variant="body" tone="muted" center>
+          {STAGES[Math.min(stage, STAGES.length - 1)]}
         </Txt>
-      </Rise>
-      <View style={styles.stages} accessibilityLiveRegion="polite">
-        {STAGES.map((label, index) => {
-          const done = index < stage;
-          const active = index === stage;
-          return (
-            <View key={label} style={styles.stage}>
-              <View style={styles.stageRow}>
-                <Txt variant="label" tone={done || active ? 'text' : 'faint'} style={styles.grow}>
-                  {label}
-                </Txt>
-                {done ? <SymbolView name="checkmark.circle.fill" size={20} tintColor={hue.emerald.base} /> : null}
-              </View>
-              {active ? (
-                <View style={styles.stageTrack}>
-                  <Animated.View style={[styles.fill, { width: bar.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
-                </View>
-              ) : null}
-            </View>
-          );
-        })}
+        <View style={styles.stageTrack}>
+          <Animated.View
+            style={[
+              styles.stageFill,
+              { width: bar.interpolate({ inputRange: [0, 1], outputRange: [`${(stage / STAGES.length) * 100}%`, `${((stage + 1) / STAGES.length) * 100}%`] }) },
+            ]}
+          />
+        </View>
       </View>
     </View>
   );
@@ -397,10 +490,15 @@ type CurveProps = {
 /** The plan as a rising line: pages memorized from today to the finish. */
 export function ProgressChart({ pages, startLabel, endLabel }: CurveProps) {
   const draw = useAnimatedValue(0);
+  const reduced = useReducedMotion();
   useEffect(() => {
+    if (reduced) {
+      draw.setValue(1);
+      return;
+    }
     draw.setValue(0);
     Animated.timing(draw, { toValue: 1, duration: 1400, delay: 300, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
-  }, [draw, pages]);
+  }, [draw, pages, reduced]);
 
   const low = pages[0] ?? 0;
   const high = Math.max(low + 1, ...pages);
@@ -455,39 +553,67 @@ export function ProgressChart({ pages, startLabel, endLabel }: CurveProps) {
 const styles = StyleSheet.create({
   grow: { flex: 1 },
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 40 },
-  centre: { alignItems: 'center' },
   end: { textAlign: 'right' },
   top: { flexDirection: 'row', alignItems: 'center', minHeight: 52, gap: space.m },
   corner: { width: 44, height: 44 },
-  track: { flex: 1, height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: color.raised },
-  fill: { height: 4, borderRadius: 2, backgroundColor: color.text },
-  question: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingTop: space.s },
+  question: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   questionBird: { marginLeft: -space.s },
-  questionText: { fontSize: 22, lineHeight: 28 },
+  questionText: { fontSize: 21, lineHeight: 27 },
   questionHint: { marginTop: space.xs },
-  choice: {
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
+  tile: {
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.m,
+    gap: space.s,
+  },
+  tileLabel: { fontSize: 17, lineHeight: 22, fontFamily: 'HankenGrotesk_700Bold' },
+  tileHint: { fontSize: 13, lineHeight: 17, marginTop: -space.xs },
+  tileTick: { position: 'absolute', top: space.m, right: space.m },
+  tick: { backgroundColor: hue.emerald.solid, alignItems: 'center', justifyContent: 'center' },
+  pill: {
+    minHeight: 60,
+    borderRadius: radius.full,
+    overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.m,
-    minHeight: 68,
-    paddingVertical: space.m,
-    paddingLeft: space.m,
-    paddingRight: space.l,
+    paddingHorizontal: space.xl,
   },
-  choiceMark: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  choiceLabel: { fontSize: 17, lineHeight: 22, fontFamily: 'HankenGrotesk_700Bold' },
-  segments: { flexDirection: 'row', borderRadius: radius.tile, padding: space.xs, gap: space.xs, backgroundColor: color.surface },
-  segment: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, paddingHorizontal: space.s, paddingVertical: space.xs },
+  pillLabel: { flex: 1, fontSize: 17, lineHeight: 22, fontFamily: 'HankenGrotesk_700Bold' },
+  pillHint: { flexShrink: 1, textAlign: 'right' },
+  cell: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderCurve: 'continuous' },
+  cellFill: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#BDEBDD' },
+  cellLabel: { fontSize: 18, lineHeight: 22, fontFamily: 'HankenGrotesk_700Bold' },
+  cellSub: { fontSize: 12, lineHeight: 15 },
+  cellTick: { position: 'absolute', top: 4, right: 4 },
+  cellNarrow: { justifyContent: 'flex-start', paddingTop: space.m },
+  cellTickBelow: { position: 'absolute', bottom: 8, alignSelf: 'center' },
+  segments: { flexDirection: 'row', borderRadius: radius.full, padding: 4, gap: 4, backgroundColor: pale.from },
+  segment: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.full,
+    overflow: 'hidden',
+    paddingHorizontal: space.s,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  segmentOn: { borderColor: hue.emerald.base, backgroundColor: '#FFFFFF' },
+  segmentLabel: { fontFamily: 'HankenGrotesk_700Bold', color: color.muted },
   chart: { gap: space.s, alignSelf: 'stretch' },
   legend: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.m },
   key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  reasons: { alignItems: 'center', gap: space.m },
-  reason: { width: 240, borderRadius: radius.card, borderCurve: 'continuous', padding: space.l, gap: space.s },
-  reasonText: { fontSize: 17, lineHeight: 22 },
-  building: { gap: space.xl },
-  stages: { alignSelf: 'stretch', gap: space.l },
-  stage: { gap: space.s },
-  stageRow: { flexDirection: 'row', alignItems: 'center', minHeight: 24, gap: space.s },
+  building: { alignItems: 'center', gap: space.l },
+  buildingArt: { position: 'absolute', left: 0, bottom: 0 },
+  buildingBird: { position: 'absolute', right: 0, top: 0 },
+  buildingTitle: { marginTop: space.l },
+  buildingStage: { alignSelf: 'stretch', gap: space.m, paddingHorizontal: space.xl },
   stageTrack: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: '#E7E7E9' },
+  stageFill: { height: 8, borderRadius: 4, backgroundColor: hue.emerald.base },
 });
