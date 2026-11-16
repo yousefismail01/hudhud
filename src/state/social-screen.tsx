@@ -28,6 +28,7 @@ import {
   previewExtraBriefs,
   previewExtras,
   previewGroupView,
+  previewWeek,
   previewKhatm,
   previewWork,
 } from '@/lib/social/fixtures';
@@ -80,6 +81,7 @@ export type SocialRoute =
   | '/assign'
   | '/check'
   | '/group-find'
+  | '/class-report'
   | '/announcements'
   | '/announce'
   | '/account';
@@ -149,6 +151,7 @@ function usePreview(state: string | null, today: string): SocialValue | null {
       assignments: (classId) => answer(empty ? [] : work.assignments.filter((a) => !classId || a.classId === classId)),
       assignmentsDone: () => answer(empty ? [] : work.done),
       checks: (classId) => answer(empty ? [] : work.checks.filter((c) => !classId || c.classId === classId)),
+      classWeek: (id) => answer(id === PREVIEW_IDS.teaching ? (empty ? { today, students: new Map() } : previewWeek(today)) : null),
       report: said('ok'),
     };
     const value: SocialValue = {
