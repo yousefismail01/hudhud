@@ -1,4 +1,4 @@
--- Before 20261116230000_initial_avatars.sql is applied: people from the time
+-- Before 20261116240000_initial_avatars.sql is applied: people from the time
 -- when avatars were the six illustrated ones. One never changed hers (0, the old
 -- default); one chose illustrated avatar 3.
 insert into auth.users (id, raw_user_meta_data)

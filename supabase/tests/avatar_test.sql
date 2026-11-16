@@ -74,7 +74,7 @@ select test.eq('the card carries the number', (public.social_card(test.id('av_ze
 -- ===========================================================================
 -- Run again: nobody moves, not even the person who has since chosen illustrated 0.
 update public.profiles set avatar = 9 where id = test.id('av_zero');
-\i supabase/migrations/20261116230000_initial_avatars.sql
+\i supabase/migrations/20261116240000_initial_avatars.sql
 select test.eq('second run leaves a chosen 0 alone', test.avatar('av_new'), '0');
 select test.eq('and a chosen colour', test.avatar('av_zero'), '9');
 select test.eq('and an illustrated one', test.avatar('av_art'), '3');

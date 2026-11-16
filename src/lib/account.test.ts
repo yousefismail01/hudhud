@@ -396,7 +396,7 @@ describe('email codes', () => {
 
 describe('avatars', () => {
   // Jest runs from the project root.
-  const AVATAR_SQL = fs.readFileSync(`${process.cwd()}/supabase/migrations/20261116230000_initial_avatars.sql`, 'utf8');
+  const AVATAR_SQL = fs.readFileSync(`${process.cwd()}/supabase/migrations/20261116240000_initial_avatars.sql`, 'utf8');
 
   it('takes one whole character in any script', () => {
     expect(initialOf('محمد', 'x')).toBe('م');

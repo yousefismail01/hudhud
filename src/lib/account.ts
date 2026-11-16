@@ -77,7 +77,7 @@ export const NAME_MAX = 40;
  * `profiles.avatar` is a number. 0 to 5 are the six illustrated avatars (`AVATARS` in
  * src/ui/avatar.tsx). 6 to 11 are the person's initial on a flat colour, in the order of
  * `AVATAR_COLOURS`: the default, given by the server from the person's id
- * (supabase/migrations/20261116230000_initial_avatars.sql). Append, never reorder: the number is
+ * (supabase/migrations/20261116240000_initial_avatars.sql). Append, never reorder: the number is
  * what is saved. A photo of one's own is separate (lib/photo) and sits over either.
  */
 export const ART_AVATARS = 6;
