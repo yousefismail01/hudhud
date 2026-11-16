@@ -821,7 +821,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const returned = useMemo(() => returnedViews(agenda), [agenda]);
   // planStatus projects the plan forward, so it is kept apart from the cheap absence check.
   const planState = useMemo(() => planStatus(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
-  const away = useMemo(() => awayOf(days, now, settings.days, frozenDays, plan), [days, now, settings.days, frozenDays, plan]);
+  const away = useMemo(() => awayOf(days, now, settings.days, plan), [days, now, settings.days, plan]);
   const status = useMemo<StoreStatus>(() => ({ ...planState, away }), [planState, away]);
 
   const setProfile = useCallback(

@@ -83,7 +83,7 @@ function Today() {
   useBirdEvent(page.type === 'rest' && page.resting ? 'restDay' : null);
   // Back after days away: one warm line, never scolding; it says what today is when the absence changed it.
   const away = status.away;
-  const welcome = away ? (away.reviewFirst ? 'Welcome back! Review first' : away.streak === 'frozen' ? 'Welcome back! Streak held' : 'Welcome back!') : null;
+  const welcome = away ? (away.reviewFirst ? 'Welcome back! Review first' : 'Welcome back!') : null;
   // New work held for repair has no task to carry the mark, so the first review task carries it.
   const newPaused = status.slowed === 'paused' && !plan.some((t) => t.kind === 'new');
   const mood = restingMood({ now: new Date(now), dayDone: pending.length === 0 && done.length > 0, restDay: resting });

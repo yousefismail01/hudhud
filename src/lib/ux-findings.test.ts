@@ -7,6 +7,8 @@
 import { AYAH_LINES, juzRange, surahRange } from '@/data/quran';
 import { AWAY_MISSED_DAYS, awayOf } from '@/lib/away';
 import { forecast } from '@/lib/forecast';
+import { MAX_FREEZES, NO_FREEZES, settleFreezes, settleRecitation } from '@/lib/freeze';
+import { streakFor } from '@/lib/game';
 import { type KnownPart, rowsForParts } from '@/lib/parts';
 import {
   buildPlan,
@@ -219,22 +221,59 @@ describe('4. coming back after days away (finding 33)', () => {
   test('awayOf: 11 days away is acknowledged, the streak ended', () => {
     const today = dayKey(NOW);
     const last = shiftDay(today, -11);
-    const away = awayOf(new Set([shiftDay(last, -1), last]), NOW, DEFAULT_SETTINGS.days, new Set(), [])!;
-    expect(away).toMatchObject({ days: 11, missedDays: 10, streak: 'ended', frozenDays: 0, reviewFirst: false, newHeld: false });
+    const away = awayOf(new Set([shiftDay(last, -1), last]), NOW, DEFAULT_SETTINGS.days, [])!;
+    expect(away).toEqual({ days: 11, missedDays: 10, reviewFirst: false, newHeld: false });
   });
 
   test('awayOf: a rest weekend is not an absence, and fewer than AWAY_MISSED_DAYS missed days is none', () => {
     // NOW is a Monday; the last recitation was Friday, Saturday and Sunday are rest days.
-    expect(awayOf(new Set([shiftDay(dayKey(NOW), -3)]), NOW, WEEKDAYS, new Set(), [])).toBeNull();
-    expect(awayOf(new Set([shiftDay(dayKey(NOW), -AWAY_MISSED_DAYS)]), NOW, DEFAULT_SETTINGS.days, new Set(), [])).toBeNull();
-    expect(awayOf(new Set(), NOW, DEFAULT_SETTINGS.days, new Set(), [])).toBeNull();
+    expect(awayOf(new Set([shiftDay(dayKey(NOW), -3)]), NOW, WEEKDAYS, [])).toBeNull();
+    expect(awayOf(new Set([shiftDay(dayKey(NOW), -AWAY_MISSED_DAYS)]), NOW, DEFAULT_SETTINGS.days, [])).toBeNull();
+    expect(awayOf(new Set(), NOW, DEFAULT_SETTINGS.days, [])).toBeNull();
   });
 
-  test('awayOf: freezes that covered every missed day keep the streak, and the plan says review comes first', () => {
+  test('awayOf: the plan says review comes first', () => {
     const today = dayKey(NOW);
-    const frozen = new Set([shiftDay(today, -3), shiftDay(today, -2), shiftDay(today, -1)]);
     const plan = [{ id: 'old', kind: 'old', title: '', subtitle: '', ranges: [], noor: 0, done: false, catchUp: true } as Task];
-    expect(awayOf(new Set([shiftDay(today, -4)]), NOW, DEFAULT_SETTINGS.days, frozen, plan)).toMatchObject({ streak: 'frozen', frozenDays: 3, reviewFirst: true });
+    expect(awayOf(new Set([shiftDay(today, -4)]), NOW, DEFAULT_SETTINGS.days, plan)).toMatchObject({ missedDays: 3, reviewFirst: true });
+  });
+
+  test('an absence always ends the streak: freezes never cover AWAY_MISSED_DAYS missed days', () => {
+    // Before: awayOf could report the streak 'frozen' (every missed day covered), which no real
+    // settlement reaches: at most MAX_FREEZES are held, fewer than AWAY_MISSED_DAYS, and a gap
+    // not covered to its end gives its freezes back. Driven through settleFreezes, as the store does.
+    expect(MAX_FREEZES).toBeLessThan(AWAY_MISSED_DAYS);
+    for (const streak of [7, 14, 21, 30]) {
+      for (let gap = AWAY_MISSED_DAYS; gap <= 6; gap++) {
+        const first = shiftDay(dayKey(NOW), -(streak + gap + 1));
+        const recited = new Set<string>();
+        let state = NO_FREEZES;
+        for (let i = 0; i <= streak + gap; i++) {
+          const key = shiftDay(first, i);
+          if (i < streak) recited.add(key);
+          state = settleFreezes(state, recited, DEFAULT_SETTINGS.days, key).state;
+          if (i < streak) state = settleRecitation(state, recited, DEFAULT_SETTINGS.days, key, key).state;
+        }
+        state = settleFreezes(state, recited, DEFAULT_SETTINGS.days, dayKey(NOW)).state;
+        const away = awayOf(recited, NOW, DEFAULT_SETTINGS.days, []);
+        expect(away?.missedDays).toBe(gap + 1);
+        expect(state.frozen.filter((d) => d >= shiftDay(first, streak))).toEqual([]);
+        expect(streakFor(recited, NOW, DEFAULT_SETTINGS.days, new Set(state.frozen))).toBe(0);
+      }
+    }
+    // The freezes were there: a two-day gap after 14 days is covered (and told by the store's freezeNotice).
+    const first = shiftDay(dayKey(NOW), -16);
+    const recited = new Set<string>();
+    let state = NO_FREEZES;
+    for (let i = 0; i < 16; i++) {
+      const key = shiftDay(first, i);
+      if (i < 14) recited.add(key);
+      state = settleFreezes(state, recited, DEFAULT_SETTINGS.days, key).state;
+      if (i < 14) state = settleRecitation(state, recited, DEFAULT_SETTINGS.days, key, key).state;
+    }
+    state = settleFreezes(state, recited, DEFAULT_SETTINGS.days, dayKey(NOW)).state;
+    expect(state.frozen).toEqual([shiftDay(first, 14), shiftDay(first, 15)]);
+    expect(awayOf(recited, NOW, DEFAULT_SETTINGS.days, [])).toBeNull();
   });
 
   test('after 11 days away a small, well-held base has nothing late: the day is rightly the usual one', () => {
