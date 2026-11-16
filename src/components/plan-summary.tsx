@@ -71,7 +71,7 @@ export function planRows(plan: PlanSummary, now: number): PlanRow[] {
       title: `Everything comes round every ${plan.cycle} days`,
       detail: plan.overloaded
         ? 'Review does not fit in your minutes. Add minutes or some of it will slip.'
-        : 'Review comes first each day. Weaker pages come round twice as often.',
+        : 'Review comes first each day. Weaker pages come round twice as often. Pages you keep solid rest for longer.',
       warn: plan.overloaded,
     });
   }

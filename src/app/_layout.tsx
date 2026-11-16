@@ -88,6 +88,7 @@ function Gate() {
       <Stack.Screen name="field" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="review" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="settings" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="week" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="recite" options={{ animation: 'fade', gestureEnabled: false }} />
     </Stack>
   );

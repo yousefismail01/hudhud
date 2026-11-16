@@ -14,6 +14,7 @@ import { Card, feel, IconButton } from '@/ui/core';
 import { HomeRing, WeekDots } from '@/ui/data';
 import { kindForm, Shape } from '@/ui/shapes';
 import { color, type HueName, kindHue, margin, radius, space } from '@/ui/tokens';
+import { TomorrowCard } from '@/ui/tomorrow';
 import { Txt } from '@/ui/type';
 
 const KIND_LABEL: Record<TaskKind, string> = { new: 'New', recent: 'Recent review', old: 'Old review', rescue: 'Rescue' };
@@ -150,6 +151,8 @@ export default function TodayScreen() {
             })}
           </Rise>
         )}
+
+        <TomorrowCard snapshot={snapshot} settings={settings} now={now} plan={plan} />
 
         <Rise delay={300}>
           <PressScale
