@@ -52,6 +52,7 @@ import {
   DAY_MS,
   dayKey,
   effectiveStrength,
+  halfLifeDays,
   shiftDay,
   weekdayOf,
 } from '@/lib/strength';
@@ -350,6 +351,30 @@ export const REPAIR_FLOOR = true;
  * slack for s up to 14/A (0.37 at 38 days); a quarter leaves room for the ±15% spread.
  */
 export const CYCLE_EASE_PER_DAY = 0.25;
+/**
+ * A firm or settled passage rests until it is due, and the lap rule takes it as
+ * the walk passes when it comes due before the walk is back. That holds while
+ * the walk's pace is the one the lap was estimated at. Under "New first" the
+ * lap is long (38 days against firm's 40-day cap), and for a lap after the dial
+ * moves (SWITCH_LAP_DAYS) the walk's pace is not the one that set where it
+ * stands: so then a resting passage the walk would reach only after its
+ * deadline is pulled forward like any other. The plain plan is unchanged.
+ */
+export const PULL_RESTING = true;
+const SWITCH_LAP_DAYS = 60;
+
+/** Whole days after its last review that material recorded at `strength` falls below the repair line (Infinity if it starts there). */
+function repairDayOf(strength: number): number {
+  if (strength <= REPAIR_BELOW) return Infinity;
+  return Math.floor(halfLifeDays(strength) * Math.log2(strength / REPAIR_BELOW));
+}
+
+/** The focus moved in the last SWITCH_LAP_DAYS (`cycleFrom` is written on every move). */
+function switchedLately(settings: Pick<PlanSettings, 'cycleFrom'>, now: number): boolean {
+  const from = settings.cycleFrom;
+  if (!PULL_RESTING || !from || typeof from.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(from.day)) return false;
+  return dayKey(now) < shiftDay(from.day, SWITCH_LAP_DAYS);
+}
 /** A passage below this strength counts as needing repair. */
 export const REPAIR_BELOW = 0.65;
 const HALVE_NEW_ABOVE = 0.3;
@@ -623,9 +648,16 @@ function tierOf(recent: boolean, strength: number, recorded: number): ReviewTier
   return 'standard';
 }
 
-/** The longest interval of a tier; "New first" holds standard passages to its own (lib/focus, NEW_WAIT_MAX_DAYS). */
-const capOf = (tier: OldTier, lv?: Pick<PlanLevers, 'standardMax'>) =>
-  tier === 'firm' ? FIRM_MAX_DAYS : tier === 'standard' && lv ? Math.min(MAX_INTERVAL_DAYS, lv.standardMax) : MAX_INTERVAL_DAYS;
+/**
+ * The longest interval of a tier. A standard passage waits at most 38 days
+ * (lib/focus, NEW_WAIT_MAX_DAYS less the slack): only "New first", and a long
+ * cycle still being phased down after the dial moved, ever reach it; the plain
+ * plan's cycle is 30 at most (34 with the spread). Under "New first" firm
+ * passages are held to the same 38 days, so one keeps a few days' slack before
+ * its 40-day deadline even on the long cycle (at 40 it would have none).
+ */
+const capOf = (tier: OldTier, lv?: Pick<PlanLevers, 'standardMax' | 'firmMax'>) =>
+  tier === 'firm' ? Math.min(FIRM_MAX_DAYS, lv?.firmMax ?? FIRM_MAX_DAYS) : tier === 'standard' && lv ? Math.min(MAX_INTERVAL_DAYS, lv.standardMax) : MAX_INTERVAL_DAYS;
 
 /**
  * The most calendar days a passage may go unreviewed before it is late: its cap
@@ -646,7 +678,7 @@ export function deadlineDays(tier: ReviewTier, interval?: number): number {
  * Material needing repair keeps the plain plan's interval however long the cycle (the floor, REPAIR_FLOOR):
  * half of at most the plain plan's longest cycle.
  */
-function intervalDays(tier: ReviewTier, cycle: number, lv?: Pick<PlanLevers, 'standardMax'>): number {
+function intervalDays(tier: ReviewTier, cycle: number, lv?: Pick<PlanLevers, 'standardMax' | 'firmMax'>): number {
   if (tier === 'recent') return 1;
   const base = tier === 'repair' ? Math.min(cycle, CYCLE_MAX) : cycle;
   return Math.min(base * TIER_FACTOR[tier], capOf(tier, lv));
@@ -662,7 +694,7 @@ function passageJitter(passage: number): number {
  * nudged by `passageJitter`, never above the tier's cap (a nudge past it is
  * mirrored below) and never under a day.
  */
-function passageInterval(tier: ReviewTier, cycle: number, passage: number, lv?: Pick<PlanLevers, 'standardMax'>): number {
+function passageInterval(tier: ReviewTier, cycle: number, passage: number, lv?: Pick<PlanLevers, 'standardMax' | 'firmMax'>): number {
   if (tier === 'recent') return 1;
   const base = intervalDays(tier, cycle, lv);
   const nudge = INTERVAL_SPREAD * passageJitter(passage);
@@ -715,6 +747,8 @@ type Allocation = {
   overloaded: boolean;
   /** What the focus and the motives adjust, as this allocation read them. */
   levers: PlanLevers;
+  /** The cycle is held above the focus's own by a shorter one being phased in (`rampFloor`). */
+  ramped: boolean;
 };
 
 /** The focus dial is offered (and read) once there is new work to weigh and at least SLOW_FROM_PAGES memorized. */
@@ -793,6 +827,7 @@ function allocate(load: Load, settings: PlanSettings, floorCycle = 0): Allocatio
   const perDay = (cycle: number) => perCycle(cycle) / Math.max(1, Math.round((cycle * days) / 7));
   let cycle = levers.cycleMin;
   while (cycle < levers.cycleMax && load.recentMinutes + perDay(cycle) > cap) cycle++;
+  const ramped = Math.round(floorCycle) > cycle;
   cycle = Math.max(cycle, Math.round(floorCycle));
   // "Keep it strong": while there is new work, older review a notch longer each day (`oldBoost`), up
   // to the focus's share of the day. The walk simply comes round sooner than its intervals need. The
@@ -802,7 +837,7 @@ function allocate(load: Load, settings: PlanSettings, floorCycle = 0): Allocatio
     load.learning && levers.oldBoost > 1 ? Math.max(plainOld, Math.min(plainOld * levers.oldBoost, reviewCap(load, settings) - load.recentMinutes)) : plainOld;
   const reviewMinutes = load.recentMinutes + oldMinutes;
   const newMinutes = newMinutesAfter(load, settings, reviewMinutes);
-  return { cycle, oldMinutes, reviewMinutes, newMinutes, slowed: slowedOf(load), overloaded: reviewMinutes > budget + OVERLOAD_SLACK, levers };
+  return { cycle, oldMinutes, reviewMinutes, newMinutes, slowed: slowedOf(load), overloaded: reviewMinutes > budget + OVERLOAD_SLACK, levers, ramped };
 }
 
 function loadOf(found: Survey): Load {
@@ -1703,8 +1738,9 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const wholeInReach = new Set(reach?.takes.filter((t) => !t.partial).map((t) => t.passage) ?? []);
   for (const p of old) if (!wholeInReach.has(p.passage) && p.reviewedAt && ageOf(p) > deadlineOf(p)) pastDue += p.minutes;
   // The floor (REPAIR_FLOOR): under "New first", whose older review is smaller, due repair the walk
-  // does not reach is paid first in the same way, so it never waits for new work's sake.
-  const repairFloor = REPAIR_FLOOR && split.levers.focus === 'new';
+  // does not reach is paid first in the same way, so it never waits for new work's sake. So too while a
+  // long cycle is being phased down after the dial moved: the walk is still as slow as it was.
+  const repairFloor = REPAIR_FLOOR && (split.levers.focus === 'new' || split.ramped);
   const floorDue = (p: Scheduled) => repairFloor && p.tier === 'repair' && p.reviewedAt > 0 && isDueOn(p.dueDay, now) && ageOf(p) <= deadlineOf(p);
   let repairOwed = 0;
   for (const p of old) if (!wholeInReach.has(p.passage) && floorDue(p)) repairOwed += p.minutes;
@@ -1762,11 +1798,15 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       }
     }
     const perWeek = oldLeft * activeDays(settings);
+    const pullResting = split.levers.focus !== 'balanced' || switchedLately(settings, now);
     // "Fix my weak spots" (lib/motives): material needing repair comes forward from this share of its interval, not only once due.
     const repairFrom = split.levers.repairFrom;
     for (const p of old) {
-      if (inReach.has(p.passage) || seen.has(p.passage) || rescue?.take.passage === p.passage || !p.reviewedAt || resting(p, now)) continue;
-      const deadline = deadlineOf(p);
+      // A resting passage waits for the walk, unless the walk is slower than the lap rule assumed (see PULL_RESTING).
+      if (inReach.has(p.passage) || seen.has(p.passage) || rescue?.take.passage === p.passage || !p.reviewedAt || (resting(p, now) && !(pullResting && eligible(p)))) continue;
+      // On a cycle longer than the plain plan's (New first, or one being phased down), a standard passage may
+      // drift below the repair line before its deadline, and would be late the day it did: it is judged by that day.
+      const deadline = split.cycle > CYCLE_MAX && p.tier === 'standard' ? Math.min(deadlineOf(p), repairDayOf(p.recorded)) : deadlineOf(p);
       const age = ageOf(p);
       // Material needing repair is never left to the lap: once due (or, for "Fix my weak spots",
       // part-way there), it comes forward. Sorted after anything later than it, as all early pieces are.
@@ -2184,17 +2224,18 @@ export function cycleOn(snapshot: Snapshot, settings: PlanSettings, now: number,
 }
 
 /**
- * `settings` with the focus moved to `focus`. When that shortens the cycle,
- * the cycle in effect today is kept as `cycleFrom`, so the shorter one is
- * phased in (`rampFloor`, CYCLE_EASE_PER_DAY) and nothing becomes late the day
- * the dial moves; a longer cycle applies at once (it only makes material less due).
+ * `settings` with the focus moved to `focus`, and the cycle in effect today kept
+ * as `cycleFrom`. When the new focus shortens the cycle, the shorter one is
+ * phased in from it (`rampFloor`, CYCLE_EASE_PER_DAY), so nothing becomes late
+ * the day the dial moves. A longer cycle applies at once (it only makes material
+ * less due); for a lap after either move, resting material the slower or faster
+ * walk would now reach late is pulled forward (PULL_RESTING).
  */
 export function withFocus(snapshot: Snapshot, settings: PlanSettings, focus: Focus, now: number, agenda: Agenda = NO_AGENDA): PlanSettings {
-  const { cycleFrom: _ramp, ...rest } = settings;
-  const next: PlanSettings = { ...rest, focus };
+  // Choosing what is already in effect (a first choice of Balanced) moves nothing.
+  if (focusOf(settings) === focus) return settings.focus === focus ? settings : { ...settings, focus };
   const before = cycleOn(snapshot, settings, now, agenda);
-  const after = cycleOn(snapshot, next, now, agenda);
-  return after < before ? { ...next, cycleFrom: { cycle: before, day: dayKey(now) } } : next;
+  return { ...settings, focus, cycleFrom: { cycle: before, day: dayKey(now) } };
 }
 
 /**

@@ -75,8 +75,14 @@ export type FocusLevers = {
   cycleShare: number;
   cycleMin: number;
   cycleMax: number;
-  /** The longest interval of a standard passage, in days (60 is the plain plan's cap for every tier). */
+  /**
+   * The longest interval of a standard passage, in days: NEW_CYCLE_MAX for every
+   * focus. The plain plan's cycle never comes near it (30 days at most, 34 with the
+   * spread); it holds "New first", and a long cycle being phased down after the dial moved.
+   */
   standardMax: number;
+  /** The longest interval of a firm passage: its 40-day cap, or New first's 38 so it keeps some slack before its deadline. */
+  firmMax: number;
   /** Older review a day as a multiple of what the cycle asks, while learning; 1 is as asked. */
   oldBoost: number;
 };
@@ -86,7 +92,8 @@ const BALANCED: FocusLevers = {
   cycleShare: BALANCED_REVIEW_SHARE,
   cycleMin: BALANCED_CYCLE_MIN,
   cycleMax: BALANCED_CYCLE_MAX,
-  standardMax: 60,
+  standardMax: NEW_CYCLE_MAX,
+  firmMax: 40,
   oldBoost: 1,
 };
 const NEW: FocusLevers = {
@@ -95,6 +102,7 @@ const NEW: FocusLevers = {
   cycleMin: NEW_CYCLE_MIN,
   cycleMax: NEW_CYCLE_MAX,
   standardMax: NEW_CYCLE_MAX,
+  firmMax: NEW_CYCLE_MAX,
   oldBoost: 1,
 };
 const KEEP: FocusLevers = {
@@ -102,7 +110,8 @@ const KEEP: FocusLevers = {
   cycleShare: KEEP_REVIEW_SHARE,
   cycleMin: BALANCED_CYCLE_MIN,
   cycleMax: BALANCED_CYCLE_MAX,
-  standardMax: 60,
+  standardMax: NEW_CYCLE_MAX,
+  firmMax: 40,
   oldBoost: KEEP_OLD_BOOST,
 };
 
