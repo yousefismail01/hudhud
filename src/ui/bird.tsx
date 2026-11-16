@@ -1,5 +1,7 @@
 import { type ComponentRef, createContext, type ReactNode, type RefObject, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Keyboard, type StyleProp, View, type ViewStyle } from 'react-native';
+// The route's focus, read without throwing outside a route (onboarding, the startup error).
+import { IsFocusedContext } from 'expo-router/build/react-navigation/core/useIsFocused';
 
 import {
   type BirdEvent,
@@ -44,6 +46,8 @@ type Trip = {
   scale: number;
   mirror: boolean;
   ms: number;
+  /** A short move between slots of one size: a hop on the crouch and jump frames, not a flight. */
+  hop?: boolean;
   key: number;
 };
 type Member = {
@@ -53,7 +57,8 @@ type Member = {
   launch: (trip: Trip | null) => void;
 };
 type Claim = { id: string; priority: number; at: number; arrive: boolean };
-type Reaction = { mood: HudhudMood; cue: { gesture: BirdGesture; key: number } | null };
+/** A reaction's mood (null keeps the screen's) and the movement to play with it. */
+type Reaction = { mood: HudhudMood | null; cue: { gesture: BirdGesture; key: number } | null };
 
 type Stage = {
   owner: string | null;
@@ -74,6 +79,8 @@ type Stage = {
   quiet: boolean;
   setQuiet: (on: boolean) => void;
   reduceMotion: boolean;
+  /** The screen is in view: out of view, every loop stops. */
+  focused: boolean;
   night: boolean;
   slow: number;
   canFidget: () => boolean;
@@ -82,8 +89,14 @@ type Stage = {
 const StageContext = createContext<Stage | null>(null);
 
 /** The director's controls, kept apart from the stage's state so their identity never changes. */
-type BirdActions = { react: (event: BirdEvent) => void; setQuiet: (on: boolean) => void; readonly quiet: boolean };
-const NO_ACTIONS: BirdActions = { react: () => {}, setQuiet: () => {}, quiet: false };
+type BirdActions = {
+  react: (event: BirdEvent) => void;
+  /** One movement on its own, keeping his pose (ignored while quiet). */
+  gesture: (gesture: BirdGesture) => void;
+  setQuiet: (on: boolean) => void;
+  readonly quiet: boolean;
+};
+const NO_ACTIONS: BirdActions = { react: () => {}, gesture: () => {}, setQuiet: () => {}, quiet: false };
 const ActionsContext = createContext<BirdActions | null>(null);
 
 const RECENT_MS = 700;
@@ -122,6 +135,7 @@ export function BirdStage({
 }) {
   const systemReduced = useReducedMotion();
   const reduced = reduceMotion ?? systemReduced;
+  const focused = use(IsFocusedContext) ?? true;
   const [claims, setClaims] = useState<Claim[]>([]);
   const [drawn, setDrawn] = useState<string | null>(null);
   const [departed, setDeparted] = useState<{ rect: Rect } | null>(null);
@@ -256,16 +270,21 @@ export function BirdStage({
     };
     play(0);
   }, []);
-  // `react` and `setQuiet` are stable, so this object never changes identity.
+  const gesture = useCallback((g: BirdGesture) => {
+    if (quietRef.current) return;
+    setReaction((r) => ({ mood: r?.mood ?? null, cue: { gesture: g, key: ++cueKey.current } }));
+  }, []);
+  // `react`, `gesture` and `setQuiet` are stable, so this object never changes identity.
   const actions = useMemo<BirdActions>(
     () => ({
       react,
+      gesture,
       setQuiet,
       get quiet() {
         return quietRef.current;
       },
     }),
-    [react],
+    [react, gesture],
   );
   useEffect(() => {
     quietRef.current = quiet;
@@ -305,8 +324,8 @@ export function BirdStage({
     if (__DEV__ && asking > 1) console.debug(`BirdStage: ${asking} birds asked for the slot; only one is drawn.`);
   }, [asking]);
   const value = useMemo(
-    () => ({ owner, shown, drawn, preparing, ready: commit, claim, release, join, leave, handover, reaction, react, quiet, setQuiet, reduceMotion: reduced, night, slow: slowMotion, canFidget, look }),
-    [owner, shown, drawn, preparing, commit, claim, release, join, leave, handover, reaction, react, quiet, reduced, night, slowMotion, canFidget],
+    () => ({ owner, shown, drawn, preparing, ready: commit, claim, release, join, leave, handover, reaction, react, quiet, setQuiet, reduceMotion: reduced, focused, night, slow: slowMotion, canFidget, look }),
+    [owner, shown, drawn, preparing, commit, claim, release, join, leave, handover, reaction, react, quiet, reduced, focused, night, slowMotion, canFidget],
   );
   return (
     <ActionsContext value={actions}>
@@ -494,7 +513,8 @@ export function Bird({
     const animation = Animated.timing(flight, {
       toValue: 1,
       duration: trip.ms * slow,
-      easing: trip.kind === 'enter' ? Easing.out(Easing.cubic) : trip.kind === 'fade' ? Easing.linear : Easing.inOut(Easing.sin),
+      // A hop's clock is linear: its crouch, arc and landing are shaped by the interpolations below.
+      easing: trip.kind === 'enter' ? Easing.out(Easing.cubic) : trip.kind === 'fade' || trip.hop ? Easing.linear : Easing.inOut(Easing.sin),
       useNativeDriver: true,
     });
     // Finished or cut short, a flight always ends with him landed in place.
@@ -535,20 +555,43 @@ export function Bird({
   const ready = stage?.ready;
 
   const shadowTone = ground === false ? false : ground === 'dark' || (ground === true && stage?.night) ? 'dark' : 'light';
-  const flying = trip !== null && trip.kind !== 'fade';
+  const hopping = trip !== null && trip.kind === 'move' && !!trip.hop;
+  const flying = trip !== null && trip.kind !== 'fade' && !hopping;
   const shownMood: HudhudMood = (flying || soloFlying) && !reduced ? 'fly' : (stage?.reaction?.mood ?? mood ?? 'idle');
 
   let motionStyle: Animated.WithAnimatedValue<ViewStyle> | undefined;
   let lift: Animated.AnimatedInterpolation<number> | undefined;
   if (trip && trip.kind === 'fade') {
     motionStyle = { opacity: flight };
+  } else if (trip && hopping) {
+    // A hop: he crouches in place, flies the arc on the jump frame (eased: fast off the ground, hanging
+    // at the top), and lands with a squash, all on one linear clock that Hudhud reads too.
+    const air = [0.16, 0.3, 0.43, 0.51, 0.59, 0.72, 0.86];
+    const p = (t: number) => (t - 0.16) / 0.7;
+    const along = (t: number) => {
+      const x = p(t);
+      return x * x * (3 - 2 * x);
+    };
+    const input = [0, ...air, 1];
+    motionStyle = {
+      transform: [
+        { translateX: flight.interpolate({ inputRange: input, outputRange: [trip.dx, ...air.map((t) => trip.dx * (1 - along(t))), 0] }) },
+        { translateY: flight.interpolate({ inputRange: input, outputRange: [trip.dy, ...air.map((t) => trip.dy * (1 - along(t)) - trip.arc * 4 * p(t) * (1 - p(t))), 0] }) },
+        { scaleX: trip.mirror ? -1 : 1 },
+      ],
+    };
+    lift = flight.interpolate({ inputRange: [0, 0.16, 0.51, 0.86, 1], outputRange: [0, 0, -trip.arc, 0, 0] });
   } else if (trip) {
     const steps = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
+    const dir = trip.mirror ? -1 : 1;
     motionStyle = {
       transform: [
         { translateX: flight.interpolate({ inputRange: [0, 1], outputRange: [trip.dx, 0] }) },
         { translateY: flight.interpolate({ inputRange: steps, outputRange: steps.map((p) => trip.dy * (1 - p) - trip.arc * 4 * p * (1 - p)) }) },
         { scale: flight.interpolate({ inputRange: [0, 1], outputRange: [trip.scale, 1] }) },
+        // Banking into the flight and leveling out to land; a little stretched by speed mid-air.
+        { rotate: flight.interpolate({ inputRange: [0, 0.25, 0.75, 0.92, 1], outputRange: ['0deg', `${-7 * dir}deg`, `${-4 * dir}deg`, `${3 * dir}deg`, '0deg'] }) },
+        { scaleY: flight.interpolate({ inputRange: [0, 0.3, 0.7, 1], outputRange: [1, 1.04, 1.03, 1] }) },
         // Facing his way while he flies; he turns back at touchdown, in the same commit as the landing.
         { scaleX: trip.mirror ? -1 : 1 },
       ],
@@ -589,9 +632,11 @@ export function Bird({
             accessibilityLabel={label ?? null}
             quiet={stage?.quiet ?? false}
             alive={alive}
+            paused={stage ? !stage.focused : false}
+            travel={hopping ? { progress: flight } : null}
             canFidget={stage?.canFidget}
             glance={glance}
-            tappable={tappable && !flying}
+            tappable={tappable && !flying && !hopping}
             ground={shadowTone}
             lift={lift}
             cue={stage?.reaction?.cue ?? null}
