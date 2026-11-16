@@ -180,6 +180,7 @@ export default function JourneyScreen() {
             </View>
             <PressablePill
               unit="pages"
+              rest={Math.max(0, TOTAL_PAGES - whole.solid - whole.shaky - whole.weak)}
               picked={pick === 'solid' || pick === 'shaky' || pick === 'weak' ? pick : undefined}
               onPick={setPick}
               parts={[

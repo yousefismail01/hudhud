@@ -17,12 +17,15 @@ export function PressablePill<K extends string>({
   onPick,
   height = 44,
   unit,
+  rest = 0,
 }: {
   parts: Part<K>[];
   picked?: K;
   onPick: (key: K | undefined) => void;
   height?: number;
   unit: string;
+  /** A share left as empty track after the parts, so "6 of 20" fills a third rather than the whole pill. */
+  rest?: number;
 }) {
   const shown = parts.filter((p) => p.share > 0);
   if (shown.length === 0) return <View style={[styles.pill, { height, borderRadius: height / 2 }]} accessible={false} />;
@@ -43,6 +46,7 @@ export function PressablePill<K extends string>({
           </PressScale>
         </View>
       ))}
+      {rest > 0 ? <View style={{ flex: rest }} /> : null}
     </View>
   );
 }

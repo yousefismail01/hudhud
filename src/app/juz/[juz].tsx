@@ -163,6 +163,7 @@ export default function JuzScreen() {
             </View>
             <PressablePill
               unit="pages"
+              rest={counts.none}
               picked={picked === 'none' ? undefined : (picked as Confidence | undefined)}
               onPick={setPicked}
               parts={(['solid', 'shaky', 'weak'] as Confidence[]).map((level) => ({
