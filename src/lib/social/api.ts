@@ -21,18 +21,27 @@ import {
   readDone,
 } from './assignments';
 import {
+  type AnnouncementsPage,
   type Card,
+  type Directory,
   type FriendsView,
+  type GroupExtraBrief,
+  type GroupExtras,
   type GroupBrief,
   type GroupKhatmView,
   type GroupView,
   readCard,
+  readAnnouncements,
   readCards,
+  readDirectory,
+  readGroupExtraBriefs,
+  readGroupExtras,
   readFriendsView,
   readGroupKhatm,
   readGroups,
   readGroupView,
 } from './decode';
+import { FILTER_CODES, PROBLEM_WORD } from './filter';
 import { activityArgs, type Activity, type Summary, summaryArgs } from './summary';
 import { type Board, DEFAULT_SHOW, type GroupKind, type Rating, type ReportReason, SHOW_ALL, type Visibility } from './types';
 
@@ -52,6 +61,9 @@ export type Result<T> = { ok: true; value: T } | Failure;
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 
 export function failure(error: unknown): Failure {
+  // The server's language filter refused the text (a trigger on the table, whatever function wrote it).
+  const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : null;
+  if (typeof code === 'string' && FILTER_CODES[code]) return { ok: false, offline: false, message: PROBLEM_WORD[FILTER_CODES[code]] };
   const result = authFailure(error);
   const message = result.status === 'error' ? result.message : MESSAGES.generic;
   return { ok: false, offline: message === MESSAGES.offline, message };
@@ -194,12 +206,12 @@ export type CreateResult = { status: 'ok'; id: string; code: string } | { status
 
 export function createGroup(
   client: SocialClient,
-  group: { kind: GroupKind; name: string; emblem?: number; colour?: number; description?: string | null },
+  group: { kind: GroupKind; name: string; emblem?: number; colour?: number; description?: string | null; public?: boolean },
 ): Promise<Result<CreateResult>> {
   return call(
     client,
     'create_group',
-    { p_kind: group.kind, p_name: group.name, p_emblem: group.emblem ?? 0, p_colour: group.colour ?? 0, p_description: group.description ?? null },
+    { p_kind: group.kind, p_name: group.name, p_emblem: group.emblem ?? 0, p_colour: group.colour ?? 0, p_description: group.description ?? null, p_public: group.kind === 'group' && group.public === true },
     (data) => {
       const d = objectOf(data);
       if (!d) return null;
@@ -281,6 +293,78 @@ export function groupView(client: SocialClient, group: string): Promise<Result<G
     r.ok ? ok(r.value.view) : r,
   );
 }
+
+// ---------------------------------------------------------------- public groups
+
+export type DirectoryResult = { status: 'ok'; directory: Directory } | { status: 'limited' };
+
+/** Public groups, 20 a page, by name when `query` is given. Never members. */
+export function publicGroups(client: SocialClient, query: string | null = null, offset = 0): Promise<Result<DirectoryResult>> {
+  return call(client, 'public_groups', { p_query: query, p_offset: offset }, (data) => {
+    const d = objectOf(data);
+    if (!d) return null;
+    if (d.status === 'limited') return { status: 'limited' };
+    const directory = readDirectory(d);
+    return d.status === 'ok' && directory ? { status: 'ok', directory } : null;
+  });
+}
+
+/** Join a public group without a code. */
+export function joinPublicGroup(client: SocialClient, group: string): Promise<Result<JoinResult>> {
+  return call(client, 'join_public_group', { p_group: group }, (data) => {
+    const d = objectOf(data);
+    if (!d) return null;
+    if (d.status === 'joined' && typeof d.id === 'string' && typeof d.name === 'string') return { status: 'joined', id: d.id, kind: 'group', name: d.name };
+    if (d.status === 'member' && typeof d.id === 'string') return { status: 'member', id: d.id };
+    return d.status === 'not_found' || d.status === 'limited' || d.status === 'closed' || d.status === 'full' || d.status === 'sharing_off' ? { status: d.status } : null;
+  });
+}
+
+/** The owner makes a group public (listed, joined without a code) or private. A class is always private. */
+export const setGroupVisibility = (client: SocialClient, group: string, isPublic: boolean) =>
+  call(client, 'set_group_visibility', { p_group: group, p_public: isPublic }, word('ok', 'bad', 'forbidden'));
+
+/** Report a public group from the directory, without being in it. */
+export const reportPublicGroup = (client: SocialClient, group: string, reason: ReportReason, note: string | null = null) =>
+  call(client, 'report_public_group', { p_group: group, p_reason: reason, p_note: note }, word('ok', 'bad', 'forbidden', 'limited'));
+
+/** Beside a group's view: public or private, may the viewer post, unread, the latest two announcements. Null for a non-member. */
+export function groupExtras(client: SocialClient, group: string): Promise<Result<GroupExtras | null>> {
+  return call(client, 'group_extras', { p_group: group }, (d) => ({ extras: d === null ? null : readGroupExtras(d) })).then((r) => (r.ok ? ok(r.value.extras) : r));
+}
+
+export function myGroupExtras(client: SocialClient): Promise<Result<GroupExtraBrief[]>> {
+  return call(client, 'my_group_extras', undefined, readGroupExtraBriefs);
+}
+
+// ---------------------------------------------------------------- announcements (there is no chat)
+
+export type PostResult = { status: 'ok'; id: string } | { status: 'forbidden' | 'bad' | 'contact' | 'language' | 'limited' };
+
+/** Owner or admin (a class's teacher) posts to the group. Text only; the server refuses links, numbers and blocked words. */
+export function postAnnouncement(client: SocialClient, group: string, body: string): Promise<Result<PostResult>> {
+  return call(client, 'post_announcement', { p_group: group, p_body: body }, (data) => {
+    const d = objectOf(data);
+    if (!d) return null;
+    if (d.status === 'ok' && typeof d.id === 'string') return { status: 'ok', id: d.id };
+    return d.status === 'forbidden' || d.status === 'bad' || d.status === 'contact' || d.status === 'language' || d.status === 'limited' ? { status: d.status } : null;
+  });
+}
+
+/** One's own announcement, or any as the group's owner. */
+export const deleteAnnouncement = (client: SocialClient, id: string) => call(client, 'delete_announcement', { p_id: id }, word('ok', 'forbidden'));
+
+/** A group's announcements, newest first, 20 a page (`before`: the seq of the oldest shown). Null for a non-member. */
+export function announcements(client: SocialClient, group: string, before: number | null = null): Promise<Result<AnnouncementsPage | null>> {
+  return call(client, 'group_announcements_view', { p_group: group, p_before: before }, (d) => ({ page: d === null ? null : readAnnouncements(d) })).then((r) =>
+    r.ok ? ok(r.value.page) : r,
+  );
+}
+
+export const markAnnouncementsRead = (client: SocialClient, group: string) => call(client, 'mark_announcements_read', { p_group: group }, word('ok', 'forbidden'));
+
+export const reportAnnouncement = (client: SocialClient, id: string, reason: ReportReason, note: string | null = null) =>
+  call(client, 'report_announcement', { p_id: id, p_reason: reason, p_note: note }, word('ok', 'bad', 'forbidden', 'limited'));
 
 /** A group's banned members, for its owner and admins; null for anyone else. */
 export function groupBans(client: SocialClient, group: string): Promise<Result<Card[] | null>> {

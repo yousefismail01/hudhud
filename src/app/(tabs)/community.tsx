@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TabInset } from '@/constants/theme';
 import { BOARD_TITLE, friendsBoard } from '@/lib/social/board';
-import type { FriendsView, GroupBrief } from '@/lib/social/decode';
+import type { FriendsView, GroupBrief, GroupExtraBrief } from '@/lib/social/decode';
 import type { Board } from '@/lib/social/types';
 import { refusalOf, roleWord, summaryLine } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
@@ -93,6 +93,10 @@ function Hub({ screen }: { screen: SocialScreen }) {
   const [board, setBoard] = useState<Board>('noor_week');
   const friends = useLoad(useCallback((fresh: boolean) => friendsView(board, fresh), [friendsView, board]));
   const groups = useLoad(useCallback(() => refreshGroups(), [refreshGroups]));
+  // Beside the list: which groups are public, and how many announcements are unread. Quiet when it cannot be read.
+  const { myGroupExtras } = social.ops;
+  const extras = useLoad(useCallback(() => myGroupExtras(), [myGroupExtras]));
+  const briefs = useMemo(() => new Map((extras.value ?? []).map((e) => [e.id, e])), [extras.value]);
   const act = useAct();
 
   return (
@@ -105,6 +109,7 @@ function Hub({ screen }: { screen: SocialScreen }) {
           onRefresh={() => {
             friends.refresh();
             groups.refresh();
+            extras.refresh();
           }}
           tintColor={palette.color.muted}
         />
@@ -122,8 +127,8 @@ function Hub({ screen }: { screen: SocialScreen }) {
       <Loaded load={groups}>
         {(list) => (
           <>
-            <Circles kind="group" list={list} screen={screen} />
-            <Circles kind="class" list={list} screen={screen} />
+            <Circles kind="group" list={list} briefs={briefs} screen={screen} />
+            <Circles kind="class" list={list} briefs={briefs} screen={screen} />
           </>
         )}
       </Loaded>
@@ -208,7 +213,7 @@ function Friends({ view, board, setBoard, screen, act, reload }: { view: Friends
 }
 
 /** Your groups, or your classes, and the two ways into another. */
-function Circles({ kind, list, screen }: { kind: 'group' | 'class'; list: GroupBrief[]; screen: SocialScreen }) {
+function Circles({ kind, list, briefs, screen }: { kind: 'group' | 'class'; list: GroupBrief[]; briefs: Map<string, GroupExtraBrief>; screen: SocialScreen }) {
   const mine = list.filter((g) => g.kind === kind);
   const isClass = kind === 'class';
   return (
@@ -218,10 +223,14 @@ function Circles({ kind, list, screen }: { kind: 'group' | 'class'; list: GroupB
           key={group.id}
           lead={<GroupMark emblem={group.emblem} colour={group.colour} />}
           title={group.name}
-          sub={`${group.members} ${group.members === 1 ? 'member' : 'members'} · ${roleWord(group.role, kind)}`}
+          sub={`${group.members} ${group.members === 1 ? 'member' : 'members'} · ${roleWord(group.role, kind)}${briefs.get(group.id)?.public ? ' · Public' : ''}`}
+          note={briefs.get(group.id)?.unread ? { text: briefs.get(group.id)!.unread === 1 ? '1 new announcement' : `${briefs.get(group.id)!.unread} new announcements`, tone: 'coral' } : undefined}
           onPress={() => screen.open(isClass ? '/class' : '/group', { id: group.id })}
         />
       ))}
+      {isClass ? null : (
+        <Row lead={<Glyph symbol="magnifyingglass" tone="emerald" size={44} />} title="Find a group" sub="Public groups anyone can join" onPress={() => screen.open('/group-find')} />
+      )}
       <Row
         lead={<Glyph symbol="number" tone={isClass ? 'blue' : 'emerald'} size={44} />}
         title={isClass ? 'Join a class' : 'Join a group'}

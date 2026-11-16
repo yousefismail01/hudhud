@@ -147,6 +147,16 @@ export function goalWords(group: Pick<GroupInfo, 'goalJuz' | 'goalSections' | 'g
   return null;
 }
 
+/** When something was posted: "Today", "Yesterday", "Nov 3". */
+export function whenWord(at: number, now: number): string {
+  const day = (t: number) => {
+    const d = new Date(t);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const days = dayDiff(day(at), day(now));
+  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : shortDate(day(at));
+}
+
 export function roleWord(role: Role, kind: 'group' | 'class'): string {
   if (kind === 'class') return role === 'owner' ? 'Teacher' : role === 'admin' ? 'Assistant' : 'Student';
   return role === 'owner' ? 'Owner' : role === 'admin' ? 'Admin' : 'Member';

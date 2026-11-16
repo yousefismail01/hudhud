@@ -9,7 +9,26 @@ import { juzOfAyah, juzRange, passageRange, surahRange, TOTAL_JUZ, TOTAL_PASSAGE
 import { shiftDay } from '@/lib/strength';
 
 import { type Assignment, type AssignmentDone, type Check, readAssignments, readChecks, readDone } from './assignments';
-import { type Card, type FriendsView, type GroupBrief, type GroupKhatmView, type GroupView, readCards, readFriendsView, readGroupKhatm, readGroups, readGroupView } from './decode';
+import {
+  type AnnouncementsPage,
+  type Card,
+  type Directory,
+  type FriendsView,
+  type GroupBrief,
+  type GroupExtraBrief,
+  type GroupExtras,
+  type GroupKhatmView,
+  type GroupView,
+  readAnnouncements,
+  readCards,
+  readDirectory,
+  readFriendsView,
+  readGroupExtraBriefs,
+  readGroupExtras,
+  readGroupKhatm,
+  readGroups,
+  readGroupView,
+} from './decode';
 import { JUZ_SECTIONS, packStates } from './summary';
 import { type Board, PassageShare, PassageStrength } from './types';
 
@@ -387,4 +406,76 @@ export function previewKhatm(id: string, today: string, options: { asMember?: bo
 /** Someone banned from the preview group, for Settings. */
 export function previewBans(): Card[] {
   return readCards([card(13, 'Someone', 'someone_else', 0)]);
+}
+
+/** The directory of public groups: one the viewer is in, one full, one closed, the rest open. `query` filters by name. */
+export function previewDirectory(query: string | null = null): Directory {
+  const row = (n: number, name: string, emblem: number, colour: number, description: string | null, members: number, extra: Record<string, unknown> = {}) => ({
+    id: n === 0 ? PREVIEW_IDS.group : uid(500 + n),
+    name,
+    emblem,
+    colour,
+    description,
+    board: 'noor_week',
+    members,
+    open: true,
+    full: false,
+    member: false,
+    ...extra,
+  });
+  const all = [
+    row(1, 'Juz Amma together', 2, 0, 'New memorizers, one surah a week.', 200, { full: true }),
+    row(2, 'Daily page', 0, 2, 'A page a day, every day.', 143),
+    row(0, 'Fajr circle', 3, 1, 'A little every morning.', 5, { member: true }),
+    row(3, 'Sisters’ review', 10, 3, 'Old review, kept gentle.', 61),
+    row(4, 'Ramadan khatm', 9, 5, null, 38),
+    row(5, 'Night readers', 2, 2, 'After Isha.', 12, { open: false }),
+  ];
+  const q = query?.trim().toLowerCase();
+  return readDirectory({ groups: q ? all.filter((g) => g.name.toLowerCase().includes(q)) : all, more: !q })!;
+}
+
+const announcementRows = (id: string, today: string, asMember: boolean) => {
+  const me = { id: PREVIEW_ME.id, display_name: PREVIEW_ME.displayName, handle: PREVIEW_ME.handle, avatar: PREVIEW_ME.avatar };
+  const owner = !asMember && id !== PREVIEW_IDS.attending;
+  const other = id === PREVIEW_IDS.attending ? PEOPLE.idris : PEOPLE.maryam;
+  const row = (n: number, body: string, daysAgo: number, mine: boolean, gone = false) => ({
+    id: uid(600 + n),
+    seq: 100 - n,
+    body,
+    at: `${shiftDay(today, -daysAgo)}T09:30:00Z`,
+    ...(gone ? {} : { author: mine ? me : other }),
+    mine,
+    can_delete: mine || owner,
+  });
+  if (id === PREVIEW_IDS.teaching) return [];
+  if (id === PREVIEW_IDS.attending) {
+    return [row(1, 'No class this Sunday. We meet again next week, in sha Allah.', 0, false), row(2, 'Bring Juz 30 revised up to Al-Mutaffifin.', 6, false)];
+  }
+  return [
+    row(1, 'Our khatm ends in 12 days. Please mark your juz when you finish it.', 0, !asMember),
+    row(2, 'Welcome to everyone who joined this week.', 3, false),
+    row(3, 'New goal: all of us keep Juz 30 by the end of January.', 20, !asMember),
+    row(4, 'We start on Monday.', 41, false, true),
+  ];
+};
+
+export function previewAnnouncements(id: string, today: string, asMember = false): AnnouncementsPage | null {
+  if (id !== PREVIEW_IDS.group && id !== PREVIEW_IDS.teaching && id !== PREVIEW_IDS.attending) return null;
+  const staff = id !== PREVIEW_IDS.attending && !asMember;
+  return readAnnouncements({ items: announcementRows(id, today, asMember), more: false, can_post: staff, unread: staff ? 0 : 1 });
+}
+
+export function previewExtras(id: string, today: string, asMember = false): GroupExtras | null {
+  const page = previewAnnouncements(id, today, asMember);
+  if (!page) return null;
+  return readGroupExtras({ public: id === PREVIEW_IDS.group, can_post: page.canPost, unread: page.unread, latest: announcementRows(id, today, asMember).slice(0, 2) });
+}
+
+export function previewExtraBriefs(): GroupExtraBrief[] {
+  return readGroupExtraBriefs([
+    { id: PREVIEW_IDS.group, public: true, unread: 0 },
+    { id: PREVIEW_IDS.teaching, public: false, unread: 0 },
+    { id: PREVIEW_IDS.attending, public: false, unread: 1 },
+  ]);
 }

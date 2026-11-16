@@ -7,6 +7,7 @@ import { leave, SocialGate } from '@/components/social-gate';
 import type { Result } from '@/lib/social/api';
 import { BOARD_HINT, BOARD_TITLE } from '@/lib/social/board';
 import type { Card as Person, GroupView, MemberEntry } from '@/lib/social/decode';
+import { PROBLEM_WORD, textProblem } from '@/lib/social/filter';
 import { BOARDS, LIMITS } from '@/lib/social/types';
 import { juzListWord, refusalOf, roleWord } from '@/lib/social/words';
 import { shiftDay } from '@/lib/strength';
@@ -87,6 +88,9 @@ function Body({ view, screen, act, reload }: { view: GroupView; screen: SocialSc
   const { groupBans } = ops;
   const bans = useLoad(useCallback(() => groupBans(group.id), [groupBans, group.id]));
   const banned: Person[] = bans.value ?? [];
+  const { groupExtras } = ops;
+  const extras = useLoad(useCallback(() => groupExtras(group.id), [groupExtras, group.id]));
+  const problem = textProblem(name, { contact: true }) ?? textProblem(description, { contact: true });
 
   const changed = name.trim() !== group.name || (description.trim() || null) !== group.description || look.emblem !== group.emblem || look.colour !== group.colour;
   const patch = (key: string, value: Parameters<typeof ops.updateGroup>[1], said?: string) =>
@@ -119,10 +123,11 @@ function Body({ view, screen, act, reload }: { view: GroupView; screen: SocialSc
         <Field label="Name" value={name} onChangeText={setName} maxLength={LIMITS.nameLength} returnKeyType="done" />
         <Field label="About" placeholder="One line" value={description} onChangeText={setDescription} maxLength={LIMITS.descriptionLength} returnKeyType="done" />
         <GroupLook emblem={look.emblem} colour={look.colour} onChange={setLook} />
+        {problem ? <Say notice={{ text: PROBLEM_WORD[problem], tone: 'coral' }} /> : null}
         <Button
           label="Save"
           busy={act.busy === 'save'}
-          disabled={!changed || name.trim().length === 0 || act.busy !== null}
+          disabled={!changed || name.trim().length === 0 || problem !== null || act.busy !== null}
           onPress={() => patch('save', { name: name.trim(), description: description.trim() || null, emblem: look.emblem, colour: look.colour }, 'Saved.')}
         />
       </View>
@@ -177,6 +182,21 @@ function Body({ view, screen, act, reload }: { view: GroupView; screen: SocialSc
       ) : null}
 
       <Group title="Joining">
+        {!isClass && owner && extras.value ? (
+          <SwitchRow
+            label="Public"
+            hint="Listed for anyone to find and join"
+            value={extras.value.public}
+            disabled={act.busy !== null}
+            onChange={(on) =>
+              void act.run('public', () => ops.setGroupVisibility(group.id, on), {
+                refuse: (status) => refusalOf(status, group.kind),
+                said: on ? 'Now public.' : 'Now private.',
+                then: extras.reload,
+              })
+            }
+          />
+        ) : null}
         <SwitchRow label="Open to join" hint="With the code" value={group.joiningOpen} disabled={act.busy !== null} onChange={(on) => patch('joining', { joining_open: on })} />
         {isClass ? (
           <SwitchRow

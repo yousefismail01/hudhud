@@ -1,14 +1,20 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { GroupLook } from '@/components/group-look';
 import { leave, SocialGate } from '@/components/social-gate';
+import { PROBLEM_WORD, textProblem } from '@/lib/social/filter';
 import { LIMITS } from '@/lib/social/types';
 import { refusalOf, TEACHERS_SEE } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
 import { Button } from '@/ui/core';
-import { Field, Heading, Page, Say } from '@/ui/social';
+import { Chips, Field, Heading, Page, Say } from '@/ui/social';
 import { useAct } from '@/ui/social-hooks';
+import { space } from '@/ui/tokens';
+import { Txt } from '@/ui/type';
+
+const styles = StyleSheet.create({ block: { gap: space.s } });
 
 /**
  * Start a group or a class, or join one with its code.
@@ -32,11 +38,13 @@ function Create({ screen, kind }: { screen: SocialScreen; kind: 'group' | 'class
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [look, setLook] = useState({ emblem: isClass ? 1 : 0, colour: isClass ? 2 : 0 });
+  const [open, setOpen] = useState<'private' | 'public'>('private');
   const act = useAct();
   const clean = name.trim();
+  const problem = textProblem(clean, { contact: true }) ?? textProblem(description, { contact: true });
 
   const create = () =>
-    void act.run('create', () => ops.createGroup({ kind, name: clean, emblem: look.emblem, colour: look.colour, description: description.trim() || null }), {
+    void act.run('create', () => ops.createGroup({ kind, name: clean, emblem: look.emblem, colour: look.colour, description: description.trim() || null, public: !isClass && open === 'public' }), {
       refuse: (result) =>
         result.status === 'ok' ? null : result.status === 'limited' ? (isClass ? `You can lead ${LIMITS.classesOwned} classes at most.` : `You can own ${LIMITS.groupsOwned} groups at most.`) : refusalOf(result.status, kind),
       then: (result) => {
@@ -49,9 +57,9 @@ function Create({ screen, kind }: { screen: SocialScreen; kind: 'group' | 'class
       title={isClass ? 'New class' : 'New group'}
       onBack={leave}
       close
-      footer={<Button label={isClass ? 'Start class' : 'Create group'} busy={act.busy === 'create'} disabled={clean.length === 0} onPress={create} />}>
+      footer={<Button label={isClass ? 'Start class' : 'Create group'} busy={act.busy === 'create'} disabled={clean.length === 0 || problem !== null} onPress={create} />}>
       <Heading title={isClass ? 'Start a class' : 'Start a group'} line={isClass ? 'You’ll be its teacher.' : 'Friends join with a code.'} />
-      <Say notice={act.notice} />
+      <Say notice={act.notice ?? (problem ? { text: PROBLEM_WORD[problem], tone: 'coral' } : null)} />
       <Field label="Name" placeholder={isClass ? 'Sunday class' : 'Fajr circle'} value={name} onChangeText={setName} maxLength={LIMITS.nameLength} autoCapitalize="sentences" returnKeyType="done" />
       <Field
         label="About (optional)"
@@ -61,6 +69,19 @@ function Create({ screen, kind }: { screen: SocialScreen; kind: 'group' | 'class
         maxLength={LIMITS.descriptionLength}
         returnKeyType="done"
       />
+      {isClass ? null : (
+        <View style={styles.block}>
+          <Chips
+            options={[
+              { key: 'private', label: 'Private' },
+              { key: 'public', label: 'Public' },
+            ]}
+            value={open}
+            onChange={setOpen}
+          />
+          <Txt variant="caption">{open === 'public' ? `Listed for anyone to find and join. Up to ${LIMITS.publicGroupMembers}.` : `Joined with a code only. Up to ${LIMITS.groupMembers}.`}</Txt>
+        </View>
+      )}
       <GroupLook emblem={look.emblem} colour={look.colour} onChange={setLook} />
     </Page>
   );
