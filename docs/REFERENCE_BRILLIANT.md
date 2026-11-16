@@ -125,7 +125,7 @@ single slot; the highest priority wins and the rest keep their space empty.
 | Lock in (dark) | done | 58, 29 | `b-lockin.jpg` | — |
 | Settings | done | 116 | `b-settings.jpg` | plan editor keeps its own layout |
 | Onboarding (every step) | done: rebuilt and walked on the iPhone 15 from the front page to the plan summary, back several steps, part-of-juz section picker | 2–5, 8, 13, 24, 26, 27, 57 | `b-onboarding.jpg`, `b-onboarding-2.jpg` | goal/motives/start/order are the 2×2 grid on the supplied art; juz, days and minutes are small pale cells; target and mushaf are the #57 pill rows; strength/review are pale segmented cards; summary is the #26 header + path rows. Interstitial art is still the chart/ring, not supplied art |
-| History | light, back bar added; not rebuilt | 108, 116 | — | old layout (pill filters, bubble chart) |
+| History | done: rebuilt from nothing, seen on the iPhone 15 with seeded history (month, week, all; day and week deep links; filters; entry sheet) | 39, 76, 108, 26 | `b-history.jpg` | no minutes per week (the log does not record duration), so the chart counts recitations; the entry sheet cannot list passages for page-era rows (the log stores a title only) |
 | Weekly review | light via tokens; not rebuilt | — | — | old layout |
 | Week ahead | light via tokens; not rebuilt | — | — | old layout |
 | Friends, Friend | light, back bar; not rebuilt | 105, 115 | — | should become leaderboard rows |
