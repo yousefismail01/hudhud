@@ -9,12 +9,13 @@ import { feel } from '@/ui/core';
 import { Footnote, Row } from '@/ui/rows';
 
 /**
- * "Export your data": the reciter's settings, progress, log and khatm as a
- * JSON file (lib/export), written to the cache and handed to the system share
- * sheet. Read from the store's own values; nothing is sent anywhere by the app.
+ * "Export your data": the reciter's progress, log and every saved setting as a
+ * readable JSON file (lib/export), written to the cache and handed to the
+ * system share sheet. Read through the store's `exportData()`, the same read
+ * the backup uses; nothing is sent anywhere by the app.
  */
 export function ExportRow() {
-  const { snapshot, settings, log, khatm } = useStore();
+  const { exportData } = useStore();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -23,7 +24,7 @@ export function ExportRow() {
     setFailed(false);
     try {
       const now = Date.now();
-      const text = exportText(buildExport({ snapshot, settings, log, khatm, now, appVersion: APP.version }));
+      const text = exportText(buildExport(await exportData(), now, APP.version));
       const file = new File(Paths.cache, exportFileName(now));
       file.create({ overwrite: true });
       await file.write(text);
