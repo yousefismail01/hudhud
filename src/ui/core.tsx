@@ -32,12 +32,15 @@ export function Wash({
   from,
   to,
   angle = 'down',
+  round = 0,
   style,
 }: {
   from: string;
   to: string;
   /** down: top to bottom. diagonal: top-left to bottom-right. across: left to right. */
   angle?: 'down' | 'diagonal' | 'up' | 'across';
+  /** Corner radius drawn into the gradient itself, for parents whose clip misses an SVG child. */
+  round?: number;
   style?: StyleProp<ViewStyle>;
 }) {
   const id = `wash${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
@@ -51,7 +54,7 @@ export function Wash({
             <Stop offset="1" stopColor={to} />
           </LinearGradient>
         </Defs>
-        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
+        <Rect x="0" y="0" width="100%" height="100%" rx={round} ry={round} fill={`url(#${id})`} />
       </Svg>
     </View>
   );

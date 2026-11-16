@@ -1,24 +1,26 @@
-import { SymbolView, type SFSymbol } from 'expo-symbols';
+import { SymbolView } from 'expo-symbols';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Animated, BackHandler, Easing, FlatList, ScrollView, StyleSheet, useAnimatedValue, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Pop, PressScale, Rise } from '@/components/motion';
+import { PressScale, Rise, useReducedMotion } from '@/components/motion';
 import {
+  type Answer,
+  AnswerGrid,
   Building,
-  Choice,
+  Cell,
+  chosen as chosenWash,
   FadingScroll,
-  Glow,
-  KnownCluster,
+  pale,
+  PillRow,
   ProgressChart,
   Question,
   Ring,
   Segmented,
   TopBar,
   TrackChart,
-  WhyCards,
 } from '@/components/onboarding-parts';
-import { LONG_SURAH_PAGES, PagePickerSheet, PartialFill, pagesOfRange } from '@/components/onboarding-pages';
+import { LONG_SURAH_PAGES, PagePickerSheet, pagesOfRange } from '@/components/onboarding-pages';
 import { PlanPreview } from '@/components/plan-preview';
 import { juzRange, type Surah, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
 import { type KnownPart, partRanges, rowsForParts } from '@/lib/parts';
@@ -28,18 +30,22 @@ import { emptySnapshot, withRows } from '@/lib/snapshot';
 import { type Confidence, DAY_MS } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Bird, BirdStage } from '@/ui/bird';
-import { Button, feel } from '@/ui/core';
-import { Front } from '@/ui/intro';
+import { Button, feel, Wash } from '@/ui/core';
+import { Front, Hello } from '@/ui/intro';
+import { goalArt, motiveArt, OnboardingArt, type OnboardingArtName, orderArt, startArt } from '@/ui/onboarding-art';
 import { color, hue, type HueName, margin, motion, radius, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 /**
- * The opening flow, in the order a reciter meets it: the front screen, what
- * they want, why this works, what they know, when they can recite, then the
- * plan being built and shown.
+ * The opening flow, in the order a reciter meets it: the front page and
+ * Hudhud's greeting, what they want, why this works, what they know, when they
+ * can recite, then the plan being built and shown. Built from the reference's
+ * onboarding (#2–#27): answer tiles in a two-column grid, pill rows, one
+ * centred line on a pause, a pale Continue until something is chosen.
  */
 type Step =
   | 'front'
+  | 'hello'
   | 'goal'
   | 'goalJuz'
   | 'motives'
@@ -58,38 +64,37 @@ type Step =
   | 'summary';
 type Start = 'none' | 'some' | 'most';
 type Reviewed = 'week' | 'month' | 'longer';
-type Option<V> = { value: V; label: string; hint?: string; symbol: SFSymbol; hue: HueName };
 
-const GOALS: Option<Goal>[] = [
-  { value: 'all', label: 'Memorize the whole Quran', symbol: 'book.closed.fill', hue: 'emerald' },
-  { value: 'parts', label: 'Memorize certain juz', symbol: 'square.grid.2x2.fill', hue: 'gold' },
-  { value: 'keep', label: 'Keep what I have memorized', symbol: 'shield.lefthalf.filled', hue: 'blue' },
+const GOALS: Answer<Goal>[] = [
+  { value: 'all', label: 'Memorize the whole Quran', art: goalArt.all },
+  { value: 'parts', label: 'Memorize certain juz', art: goalArt.parts },
+  { value: 'keep', label: 'Keep what I have memorized', art: goalArt.keep },
 ];
-const MOTIVES: Option<string>[] = [
-  { value: 'habit', label: 'Build a daily habit', symbol: 'flame.fill', hue: 'gold' },
-  { value: 'forgetting', label: 'Stop forgetting old parts', symbol: 'arrow.triangle.2.circlepath', hue: 'blue' },
-  { value: 'weak', label: 'Fix my weak spots', symbol: 'bandage.fill', hue: 'sand' },
-  { value: 'prayer', label: 'Recite more in prayer', symbol: 'moon.stars.fill', hue: 'emerald' },
-  { value: 'teacher', label: 'Keep up with a teacher', symbol: 'person.2.fill', hue: 'blue' },
-  { value: 'date', label: 'Finish by a certain date', symbol: 'flag.fill', hue: 'coral' },
-  { value: 'steady', label: 'Go at a pace I can keep', symbol: 'tortoise.fill', hue: 'emerald' },
+const MOTIVES: Answer<keyof typeof motiveArt>[] = [
+  { value: 'habit', label: 'Build a daily habit', art: motiveArt.habit },
+  { value: 'forgetting', label: 'Stop forgetting old parts', art: motiveArt.forgetting },
+  { value: 'weak', label: 'Fix my weak spots', art: motiveArt.weak },
+  { value: 'prayer', label: 'Recite more in prayer', art: motiveArt.prayer },
+  { value: 'teacher', label: 'Keep up with a teacher', art: motiveArt.teacher },
+  { value: 'date', label: 'Finish by a certain date', art: motiveArt.date },
+  { value: 'steady', label: 'Go at a pace I can keep', art: motiveArt.steady },
 ];
-const STARTS: Option<Start>[] = [
-  { value: 'none', label: 'I am just starting', hint: 'Nothing memorized yet', symbol: 'leaf.fill', hue: 'emerald' },
-  { value: 'some', label: 'I have memorized some', hint: 'A few surahs or juz', symbol: 'book.fill', hue: 'gold' },
-  { value: 'most', label: 'I have memorized most or all', hint: 'I mainly need to keep it', symbol: 'checkmark.seal.fill', hue: 'blue' },
+const STARTS: Answer<Start>[] = [
+  { value: 'none', label: 'I am just starting', hint: 'Nothing memorized yet', art: startArt.none },
+  { value: 'some', label: 'I have memorized some', hint: 'A few surahs or juz', art: startArt.some },
+  { value: 'most', label: 'I have memorized most or all', hint: 'I mainly need to keep it', art: startArt.most },
 ];
-const ORDERS: Option<PlanSettings['direction']>[] = [
-  { value: 'end', label: 'From the end', hint: `Start at ${surahs[surahs.length - 1].en} and work backward. The usual way to begin.`, symbol: 'arrow.uturn.backward', hue: 'emerald' },
-  { value: 'start', label: 'From the beginning', hint: `Start at ${surahs[0].en} and work forward`, symbol: 'arrow.forward', hue: 'gold' },
+const ORDERS: Answer<PlanSettings['direction']>[] = [
+  { value: 'end', label: 'From the end', hint: `Start at ${surahs[surahs.length - 1].en} and work backward. The usual way to begin.`, art: orderArt.end },
+  { value: 'start', label: 'From the beginning', hint: `Start at ${surahs[0].en} and work forward`, art: orderArt.start },
 ];
-const TARGETS: Option<number>[] = [
-  { value: 0, label: 'No target date', hint: 'Show me when I would finish', symbol: 'infinity', hue: 'emerald' },
-  { value: 1, label: 'In 1 year', hint: 'Intensive', symbol: 'hare.fill', hue: 'coral' },
-  { value: 2, label: 'In 2 years', symbol: 'flag.fill', hue: 'gold' },
-  { value: 3, label: 'In 3 years', symbol: 'flag.fill', hue: 'gold' },
-  { value: 5, label: 'In 5 years', symbol: 'flag.fill', hue: 'blue' },
-  { value: 10, label: 'In 10 years', symbol: 'tortoise.fill', hue: 'blue' },
+const TARGETS: { value: number; label: string; hint?: string }[] = [
+  { value: 0, label: 'No target date', hint: 'Show me when I would finish' },
+  { value: 1, label: 'In 1 year', hint: 'Intensive' },
+  { value: 2, label: 'In 2 years' },
+  { value: 3, label: 'In 3 years' },
+  { value: 5, label: 'In 5 years' },
+  { value: 10, label: 'In 10 years' },
 ];
 /** Each answer takes the colour that rating has everywhere in the app. */
 const STRENGTHS: { value: Confidence; label: string; tone: HueName }[] = [
@@ -102,13 +107,17 @@ const REVIEWS: { value: Reviewed; label: string }[] = [
   { value: 'month', label: 'This month' },
   { value: 'longer', label: 'Longer' },
 ];
+/** Why the plan works: each reason beside the supplied art that says the same thing. */
+const REASONS: { art: OnboardingArtName; text: string }[] = [
+  { art: 'goalKeep', text: 'Review comes first, every day' },
+  { art: 'motiveDate', text: 'New lines sized to your minutes' },
+  { art: 'motiveHabit', text: 'A streak that respects rest days' },
+];
 /** How long ago each answer is taken to mean, in days. */
 const REVIEW_DAYS: Record<Reviewed, number> = { week: 3, month: 15, longer: 60 };
 const MINUTES = [15, 30, 45, 60, 90];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const JUZ_COLUMNS = 6;
-/** Below this a juz dot is too small to tap, so the grid drops a column. */
-const MIN_TARGET = 44;
+const JUZ_COLUMNS = 5;
 /** The steps that count towards the progress bar, in order. */
 const QUESTIONS: Step[] = ['goal', 'goalJuz', 'motives', 'start', 'memorized', 'strength', 'reviewed', 'order', 'schedule', 'target'];
 
@@ -123,13 +132,18 @@ function pagesWord(picked: number, total: number): string {
   return `${picked} of ${total} ${total === 1 ? 'page' : 'pages'}`;
 }
 
-/** Each step slides in from the side it came from. */
+/** Each step slides in from the side it came from; under Reduce Motion it simply appears. */
 function Slide({ id, forward, children }: { id: string; forward: boolean; children: ReactNode }) {
   const value = useAnimatedValue(0);
+  const reduced = useReducedMotion();
   useEffect(() => {
+    if (reduced) {
+      value.setValue(1);
+      return;
+    }
     value.setValue(0);
     Animated.timing(value, { toValue: 1, duration: motion.step, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [id, value]);
+  }, [id, value, reduced]);
   return (
     <Animated.View
       style={[
@@ -150,12 +164,16 @@ export function Onboarding() {
 }
 
 function Flow() {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const { finishOnboarding } = useStore();
   const [now] = useState(() => Date.now());
   const [step, setStep] = useState<Step>('front');
   const [forwards, setForwards] = useState(true);
-  const [start, setStart] = useState<Start>('some');
+  // The single-answer questions start with nothing chosen, so Continue stays pale until one is.
+  const [goalChosen, setGoalChosen] = useState(false);
+  const [start, setStart] = useState<Start | null>(null);
+  const [orderChosen, setOrderChosen] = useState(false);
+  const [targetYears, setTargetYears] = useState<number | null>(null);
   const [mode, setMode] = useState<'juz' | 'surah'>('juz');
   const [juzSelected, setJuzSelected] = useState<ReadonlySet<number>>(new Set());
   const [surahsSelected, setSurahsSelected] = useState<ReadonlySet<number>>(new Set());
@@ -170,19 +188,22 @@ function Flow() {
   const [reviews, setReviews] = useState<Record<string, Reviewed>>({});
   const [goalJuz, setGoalJuz] = useState<ReadonlySet<number>>(new Set());
   const [motives, setMotives] = useState<ReadonlySet<string>>(new Set());
-  const [targetYears, setTargetYears] = useState(0);
   const [settings, setSettings] = useState<PlanSettings>(DEFAULT_SETTINGS);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  // The height the answers have on a question page, measured, so two rows of tiles fit above Continue.
+  const [bodyHeight, setBodyHeight] = useState(0);
 
-  const gap = space.s;
   const inner = Math.min(width, 480) - margin.screen * 2;
+  const gap = space.s;
   const fit = (columns: number) => Math.floor((inner - gap * (columns - 1)) / columns);
-  const juzSize = fit(JUZ_COLUMNS) >= MIN_TARGET ? fit(JUZ_COLUMNS) : fit(JUZ_COLUMNS - 1);
-  // The minute choices sit five across in one row, like the days above them.
-  const minuteSize = Math.min(80, fit(MINUTES.length));
+  const juzSize = fit(JUZ_COLUMNS);
+  const tileWidth = Math.floor((inner - space.m) / 2);
+  const tileHeight = Math.max(150, Math.min(Math.round(tileWidth * 1.3), Math.floor(((bodyHeight || height * 0.5) - space.m) / 2)));
+  /** Hudhud beside a question: about a third of the screen, never icon-sized. */
+  const questionBird = Math.round(Math.min(width, 480) * 0.3);
   const keeping = settings.goal === 'keep';
-  const knows = keeping || start !== 'none';
+  const knows = keeping || (start !== null && start !== 'none');
 
   // Each juz or surah they picked, whole or in part, is a part they rate on its own.
   const picked = useMemo(() => {
@@ -231,6 +252,7 @@ function Flow() {
 
   const flow: Step[] = [
     'front',
+    'hello',
     'goal',
     ...(settings.goal === 'parts' ? (['goalJuz'] as Step[]) : []),
     'motives',
@@ -285,13 +307,15 @@ function Flow() {
     }
   };
 
-  /** A question: the bar, the question, the answers, and one white way on. */
-  const question = (ask: string, hint: string | undefined, body: ReactNode, action = 'Next', disabled = false, note?: string) => (
+  /** A question (reference #4): the bar, Hudhud beside the question, the answers, and Continue, pale until it can be pressed. */
+  const question = (ask: string, hint: string | undefined, body: ReactNode, action = 'Continue', disabled = false, note?: string) => (
     <SafeAreaView style={styles.screen}>
       <TopBar onBack={back} progress={progress} />
       <Slide id={step} forward={forwards}>
-        <Question question={ask} hint={hint} />
-        <View style={styles.body}>{body}</View>
+        <Question question={ask} hint={hint} bird={questionBird} />
+        <View style={styles.body} onLayout={(event) => setBodyHeight(event.nativeEvent.layout.height)}>
+          {body}
+        </View>
         <View style={styles.footer}>
           {note ? (
             <Txt variant="caption" center>
@@ -303,15 +327,13 @@ function Flow() {
       </Slide>
     </SafeAreaView>
   );
-  /** A pause between questions: a wash of colour, one large line, a picture. */
-  const pause = (tone: HueName, title: string, art: ReactNode, action: string, text?: string) => (
+  /** A pause between questions (reference #8, #27): one centred bold line, a large picture, Continue. */
+  const pause = (title: string, art: ReactNode, action: string, text?: string) => (
     <SafeAreaView style={styles.screen}>
-      <Glow tone={tone} />
       <TopBar onBack={back} />
       <Slide id={step} forward={forwards}>
         <Rise style={styles.head}>
-          <Bird mood="encourage" size={128} />
-          <Txt variant="display" center accessibilityRole="header" lineBreakStrategyIOS="push-out">
+          <Txt variant="voice" center accessibilityRole="header" lineBreakStrategyIOS="push-out" style={styles.pauseTitle}>
             {title}
           </Txt>
           {text ? (
@@ -327,21 +349,12 @@ function Flow() {
       </Slide>
     </SafeAreaView>
   );
-  function choices<V extends string | number>(options: Option<V>[], isOn: (value: V) => boolean, pick: (value: V) => void, multiple = false) {
-    return (
-      <FadingScroll
-        contentContainerStyle={styles.list}
-        showsVerticalScrollIndicator={false}
-        accessibilityRole={multiple ? undefined : 'radiogroup'}>
-        {options.map((o, index) => (
-          <Rise key={o.value} delay={80 + index * 60}>
-            <Choice label={o.label} hint={o.hint} symbol={o.symbol} tone={o.hue} selected={isOn(o.value)} multiple={multiple} onPress={() => pick(o.value)} />
-          </Rise>
-        ))}
-      </FadingScroll>
-    );
-  }
-  /** One row per part, each with its own answer, and a row on top that sets them all. */
+  const grid = <V extends string | number>(answers: Answer<V>[], isOn: (value: V) => boolean, pick: (value: V) => void, multiple = false) => (
+    <FadingScroll contentContainerStyle={styles.gridScroll} showsVerticalScrollIndicator={false}>
+      <AnswerGrid answers={answers} isOn={isOn} onPick={pick} multiple={multiple} width={inner} height={tileHeight} />
+    </FadingScroll>
+  );
+  /** One card per part, each with its own answer, and a card on top that sets them all. */
   function ratings<V extends string>(
     list: typeof picked,
     options: { value: V; label: string; tone?: HueName }[],
@@ -355,13 +368,17 @@ function Flow() {
       <FadingScroll contentContainerStyle={styles.ratings} showsVerticalScrollIndicator={false}>
         {list.length > 1 && (
           <View style={[styles.rating, styles.ratingAll]}>
-            <Txt variant="title">All of it</Txt>
+            <Txt variant="label" style={styles.ratingTitle}>
+              All of it
+            </Txt>
             <Segmented options={options} value={same ? first : null} onPick={setAll} label="All of it" />
           </View>
         )}
         {list.map((part) => (
           <View key={part.key} style={styles.rating}>
-            <Txt variant="label">{part.label}</Txt>
+            <Txt variant="label" style={styles.ratingTitle}>
+              {part.label}
+            </Txt>
             <Segmented options={options} value={valueOf(part.key)} onPick={(value) => setOne(part.key, value)} label={part.label} />
           </View>
         ))}
@@ -371,47 +388,39 @@ function Flow() {
   const juzGrid = (
     selected: ReadonlySet<number>,
     onToggle: (juz: number) => void,
-    tone: HueName,
     /** Passing these lets a juz be opened to its pages. */
     pages?: { picks: Record<number, number[]>; onOpen: (juz: number) => void },
   ): ReactNode => (
-    <ScrollView contentContainerStyle={[styles.juzGrid, { gap }]} showsVerticalScrollIndicator={false}>
+    <FadingScroll contentContainerStyle={[styles.juzGrid, { gap }]} showsVerticalScrollIndicator={false}>
       {Array.from({ length: TOTAL_JUZ }, (_, i) => i + 1).map((juz) => {
         const on = selected.has(juz);
         const some = pages?.picks[juz]?.length ?? 0;
         const total = pages ? pagesOfRange(juzRange(juz)).length : 0;
         const part = !on && some > 0;
         return (
-          <PressScale
+          <Cell
             key={juz}
-            accessibilityRole="checkbox"
+            size={juzSize}
+            label={String(juz)}
+            sub="juz"
+            selected={on}
+            share={part ? some / total : 0}
             accessibilityLabel={part ? `Juz ${juz}, ${pagesWord(some, total)}` : `Juz ${juz}`}
-            accessibilityState={{ checked: part ? 'mixed' : on }}
             accessibilityActions={pages ? [{ name: 'activate', label: 'Choose pages' }, { name: 'longpress', label: 'Choose pages' }] : undefined}
             onAccessibilityAction={pages ? () => pages.onOpen(juz) : undefined}
-            onLongPress={pages ? () => {
-              feel.select();
-              pages.onOpen(juz);
-            } : undefined}
-            onPress={() => {
-              feel.select();
-              if (pages && detail) pages.onOpen(juz);
-              else onToggle(juz);
-            }}
-            style={[
-              styles.juz,
-              { width: juzSize, height: juzSize, borderRadius: juzSize / 2 },
-              on && { backgroundColor: hue[tone].base, borderColor: hue[tone].base },
-              part && { borderColor: hue[tone].base },
-            ]}>
-            {part ? <PartialFill share={some / total} size={juzSize} tone={tone} /> : null}
-            <Txt variant="label" numberOfLines={1} adjustsFontSizeToFit style={[styles.juzLabel, on && { color: hue[tone].ink }]}>
-              {juz}
-            </Txt>
-          </PressScale>
+            onLongPress={
+              pages
+                ? () => {
+                    feel.select();
+                    pages.onOpen(juz);
+                  }
+                : undefined
+            }
+            onPress={() => (pages && detail ? pages.onOpen(juz) : onToggle(juz))}
+          />
         );
       })}
-    </ScrollView>
+    </FadingScroll>
   );
 
   /** Pick pages of a juz or surah: all of them is the whole, none is nothing, anything between is a part. */
@@ -435,13 +444,36 @@ function Flow() {
     setSheetOpen(true);
   };
 
-  if (step === 'front') return <Front onDone={next} />;
+  if (step === 'front') {
+    return (
+      <Front
+        onStart={next}
+        onKeep={() => {
+          // Keeping what you know answers the first question; it stays changeable there.
+          setSettings((current) => ({ ...current, goal: 'keep' }));
+          setGoalChosen(true);
+          next();
+        }}
+      />
+    );
+  }
+
+  if (step === 'hello') return <Hello onBack={back} onNext={next} />;
 
   if (step === 'goal') {
     return question(
       'What is your main goal?',
       undefined,
-      choices(GOALS, (value) => settings.goal === value, (goal) => setSettings((current) => ({ ...current, goal }))),
+      grid(
+        GOALS,
+        (value) => goalChosen && settings.goal === value,
+        (goal) => {
+          setGoalChosen(true);
+          setSettings((current) => ({ ...current, goal }));
+        },
+      ),
+      'Continue',
+      !goalChosen,
     );
   }
 
@@ -449,49 +481,94 @@ function Flow() {
     return question(
       'Which juz do you want?',
       'Choose as many as you like.',
-      juzGrid(goalJuz, (juz) => setGoalJuz((set) => toggled(set, juz)), 'gold'),
-      'Next',
+      juzGrid(goalJuz, (juz) => setGoalJuz((set) => toggled(set, juz))),
+      'Continue',
       goalJuz.size === 0,
+      goalJuz.size ? `${goalJuz.size} juz chosen` : undefined,
     );
   }
 
   if (step === 'motives') {
     return question(
       'Anything else you want from this?',
-      undefined,
-      choices(MOTIVES, (value) => motives.has(value), (value) => setMotives((set) => toggled(set, value)), true),
-      motives.size === 0 ? 'Nothing else' : 'Next',
+      'Choose any that fit.',
+      grid(MOTIVES, (value) => motives.has(value), (value) => setMotives((set) => toggled(set, value)), true),
+      motives.size === 0 ? 'Nothing else' : 'Continue',
     );
   }
 
   if (step === 'track') {
     return pause(
-      'emerald',
       'Review is what keeps you on track',
-      <Rise delay={250} style={styles.stretch}>
-        <TrackChart />
+      <Rise delay={250} style={styles.perchWrap}>
+        <View style={{ paddingTop: questionBird * 0.62 }}>
+          <TrackChart />
+        </View>
+        <Bird mood="encourage" size={questionBird} style={styles.perch} />
       </Rise>,
-      'Next',
+      'Continue',
       'What you review stays with you. What you leave alone fades.',
     );
   }
 
-  if (step === 'why') return pause('blue', 'Why this plan works', <WhyCards />, "Let's go");
+  if (step === 'why') {
+    return pause(
+      'Why this plan works',
+      <View style={styles.why}>
+        <Bird mood="guide" size={Math.round(width * 0.36)} />
+        <View style={styles.reasons}>
+          {REASONS.map((reason, index) => (
+            <Rise key={reason.text} delay={250 + index * 150}>
+              <View style={styles.reason}>
+                <Wash from={pale.from} to={pale.to} round={14} />
+                <OnboardingArt name={reason.art} size={56} />
+                <Txt variant="label" style={styles.reasonText}>
+                  {reason.text}
+                </Txt>
+              </View>
+            </Rise>
+          ))}
+        </View>
+      </View>,
+      'Let’s go',
+    );
+  }
 
   if (step === 'knowIntro') {
-    return pause(
-      'gold',
-      keeping ? 'Now, what have you memorized?' : "Now let's talk about what you know",
-      <KnownCluster width={width - margin.screen * 2} height={280} />,
-      "Let's go",
+    return (
+      <SafeAreaView style={styles.screen}>
+        <TopBar onBack={back} />
+        <Slide id={step} forward={forwards}>
+          <View style={styles.centre}>
+            <Bird mood="encourage" size={Math.round(width * 0.5)} arrive />
+            <Rise delay={250}>
+              <Txt variant="voice" center accessibilityRole="header" style={styles.pauseTitle}>
+                {keeping ? 'Now, what have you memorized?' : 'Now let’s talk about what you know'}
+              </Txt>
+            </Rise>
+          </View>
+          <View style={styles.footer}>
+            <Button label="Let’s go" onPress={next} />
+          </View>
+        </Slide>
+      </SafeAreaView>
     );
   }
 
   if (step === 'start') {
-    return question('Where are you starting?', undefined, choices(STARTS, (value) => start === value, setStart));
+    return question('Where are you starting?', undefined, grid(STARTS, (value) => start === value, setStart), 'Continue', start === null);
   }
 
   if (step === 'memorized') {
+    const toggleWhole = (kind: 'juz' | 'surah', n: number) => {
+      const set = kind === 'juz' ? juzSelected : surahsSelected;
+      (kind === 'juz' ? setJuzSelected : setSurahsSelected)(toggled(set, n));
+      (kind === 'juz' ? setJuzPicks : setSurahPicks)((record) => {
+        const next = { ...record };
+        delete next[n];
+        return next;
+      });
+    };
     const renderSurah = ({ item }: { item: Surah }) => {
       const selected = surahsSelected.has(item.n);
       const total = pagesOfRange(surahRange(item.n)).length;
@@ -509,22 +586,27 @@ function Flow() {
               toggleWhole('surah', item.n);
             }}
             style={styles.surahRow}>
-            <Txt variant="caption" style={styles.surahNumber}>
-              {item.n}
-            </Txt>
+            <Wash from={selected ? '#F3F3F5' : pale.from} to={selected ? chosenWash.to : pale.from} angle="across" round={14} />
+            <View style={[styles.surahNumber, (selected || part) && { backgroundColor: hue.emerald.solid }]}>
+              <Txt variant="caption" style={[styles.surahNumberText, (selected || part) && { color: '#FFFFFF' }]}>
+                {item.n}
+              </Txt>
+            </View>
             <View style={styles.grow}>
-              <Txt variant="label" tone={selected || part ? 'emerald' : 'text'}>
+              <Txt variant="label" style={styles.surahName}>
                 {item.en}
               </Txt>
-              <Txt variant="caption">{part ? `Part, ${pagesWord(some, total)}` : `${item.ayahs} ayahs`}</Txt>
+              <Txt variant="caption" style={selected ? { color: color.text } : undefined}>
+                {part ? `Part, ${pagesWord(some, total)}` : `${item.ayahs} ayahs`}
+              </Txt>
             </View>
-            <Txt variant="arabic" tone="muted">
+            <Txt variant="arabic" style={styles.surahArabic}>
               {item.ar}
             </Txt>
             <SymbolView
               name={selected ? 'checkmark.circle.fill' : part ? 'circle.lefthalf.filled' : 'circle'}
               size={24}
-              tintColor={selected || part ? hue.emerald.base : color.faint}
+              tintColor={selected || part ? hue.emerald.solid : color.faint}
             />
           </PressScale>
           {long ? (
@@ -536,23 +618,14 @@ function Flow() {
                 open('surah', item.n);
               }}
               style={styles.pagesButton}>
-              <Txt variant="caption" tone="emerald">
+              <Txt variant="caption" tone="emerald" style={styles.pagesLabel}>
                 Pages
               </Txt>
-              <SymbolView name="chevron.right" size={11} weight="semibold" tintColor={hue.emerald.base} />
+              <SymbolView name="chevron.right" size={11} weight="semibold" tintColor={hue.emerald.text} />
             </PressScale>
           ) : null}
         </View>
       );
-    };
-    const toggleWhole = (kind: 'juz' | 'surah', n: number) => {
-      const set = kind === 'juz' ? juzSelected : surahsSelected;
-      (kind === 'juz' ? setJuzSelected : setSurahsSelected)(toggled(set, n));
-      (kind === 'juz' ? setJuzPicks : setSurahPicks)((record) => {
-        const next = { ...record };
-        delete next[n];
-        return next;
-      });
     };
     const within = opened ? (opened.kind === 'juz' ? juzRange(opened.n) : surahRange(opened.n)) : null;
     const openedPages = within ? pagesOfRange(within) : [];
@@ -576,7 +649,7 @@ function Flow() {
         />
         <View style={styles.grow}>
           {mode === 'juz' ? (
-            juzGrid(juzSelected, (juz) => toggleWhole('juz', juz), 'emerald', { picks: juzPicks, onOpen: (juz) => open('juz', juz) })
+            juzGrid(juzSelected, (juz) => toggleWhole('juz', juz), { picks: juzPicks, onOpen: (juz) => open('juz', juz) })
           ) : (
             <FlatList
               data={surahs}
@@ -584,28 +657,19 @@ function Flow() {
               renderItem={renderSurah}
               extraData={[surahsSelected, surahPicks]}
               initialNumToRender={12}
+              contentContainerStyle={styles.surahList}
               showsVerticalScrollIndicator={false}
             />
           )}
         </View>
         {mode === 'juz' ? (
-          <PressScale
-            accessibilityRole="button"
-            accessibilityLabel={detail ? 'Done choosing pages' : 'Part of a juz? Choose pages'}
-            accessibilityState={{ selected: detail }}
-            onPress={() => {
-              feel.select();
-              setDetail((on) => !on);
-            }}
-            style={[styles.partToggle, detail && { backgroundColor: hue.emerald.wash, borderColor: hue.emerald.base }]}>
-            <SymbolView name="square.grid.3x3" size={18} tintColor={detail ? hue.emerald.base : color.muted} />
-            <Txt variant="label" style={styles.grow}>
-              {detail ? 'Tap a juz to choose its pages' : 'Part of a juz?'}
-            </Txt>
-            <Txt variant="label" tone="emerald">
-              {detail ? 'Done' : 'Choose pages'}
-            </Txt>
-          </PressScale>
+          <PillRow
+            role="checkbox"
+            label={detail ? 'Tap a juz to choose its pages' : 'Part of a juz?'}
+            hint={detail ? 'Done' : 'Choose pages'}
+            selected={detail}
+            onPress={() => setDetail((on) => !on)}
+          />
         ) : null}
         <PagePickerSheet
           visible={sheetOpen}
@@ -617,8 +681,8 @@ function Flow() {
           onClose={() => setSheetOpen(false)}
         />
       </>,
-      // When keeping, the button waits for a choice, so it says Next rather than offering a disabled "Nothing yet".
-      hasMemorized || keeping ? 'Next' : 'Nothing yet',
+      // When keeping, the button waits for a choice, so it says Continue rather than offering a disabled "Nothing yet".
+      hasMemorized || keeping ? 'Continue' : 'Nothing yet',
       keeping && !hasMemorized,
       hasMemorized
         ? `About ${Math.max(1, Math.round(size.pages))} ${Math.round(size.pages) <= 1 ? 'page' : 'pages'} selected`
@@ -657,12 +721,14 @@ function Flow() {
   }
 
   if (step === 'fact') {
+    const ring = Math.round(Math.min(width - 120, 260));
     return pause(
-      'emerald',
       hasMemorized ? 'Got it. We will keep it safe' : 'A small start, kept daily',
-      <Pop delay={200}>
-        <Ring size={Math.min(width - 140, 230)} />
-      </Pop>,
+      <Rise delay={200}>
+        <Ring size={ring}>
+          <Bird mood="proud" size={Math.round(ring * 0.62)} />
+        </Ring>
+      </Rise>,
       'Set up my days',
       hasMemorized
         ? 'Everything you know comes round on a cycle, and weaker pages come round twice as often.'
@@ -674,7 +740,16 @@ function Flow() {
     return question(
       'Which order will you memorize in?',
       undefined,
-      choices(ORDERS, (value) => settings.direction === value, (direction) => setSettings((current) => ({ ...current, direction }))),
+      grid(
+        ORDERS,
+        (value) => orderChosen && settings.direction === value,
+        (direction) => {
+          setOrderChosen(true);
+          setSettings((current) => ({ ...current, direction }));
+        },
+      ),
+      'Continue',
+      !orderChosen,
     );
   }
 
@@ -685,68 +760,51 @@ function Flow() {
         const days = current.days.map((on, i) => (i === index ? !on : on));
         return days.some(Boolean) ? { ...current, days } : current;
       });
+    const day = fit(7);
+    const minute = fit(MINUTES.length);
     return question(
       'When will you recite?',
       'Less, kept daily, beats more that slips.',
       <ScrollView contentContainerStyle={styles.schedule} showsVerticalScrollIndicator={false}>
-        <Txt variant="body">Days</Txt>
-        <View style={styles.days}>
+        <Txt variant="label" style={styles.sectionTitle}>
+          Days
+        </Txt>
+        <View style={[styles.cells, { gap }]}>
           {WEEKDAYS.map((name, index) => {
             const on = settings.days[index];
             return (
-              <View key={name} style={styles.daySlot}>
-                <PressScale
-                  accessibilityRole="checkbox"
-                  accessibilityLabel={name}
-                  accessibilityState={{ checked: on, disabled: on && count === 1 }}
-                  // The last day left cannot be turned off, so it takes no press at all rather than giving under the finger and doing nothing.
-                  disabled={on && count === 1}
-                  onPress={() => {
-                    feel.select();
-                    toggleDay(index);
-                  }}
-                  style={[styles.day, on && { backgroundColor: hue.emerald.base, borderColor: hue.emerald.base }]}>
-                  <Txt variant="label" numberOfLines={1} adjustsFontSizeToFit style={{ color: on ? hue.emerald.ink : color.muted }}>
-                    {name[0]}
-                  </Txt>
-                </PressScale>
-              </View>
+              <Cell
+                key={name}
+                size={day}
+                label={name.slice(0, 2)}
+                selected={on}
+                accessibilityLabel={name}
+                // The last day left cannot be turned off, so it takes no press at all rather than giving under the finger and doing nothing.
+                disabled={on && count === 1}
+                onPress={() => toggleDay(index)}
+              />
             );
           })}
         </View>
         <Txt variant="caption">
-          {count === 7
-            ? 'Every day'
-            : count === 1
-              ? '1 day a week. The plan needs at least one day.'
-              : `${count} days a week. The others are rest days.`}
+          {count === 7 ? 'Every day' : count === 1 ? '1 day a week. The plan needs at least one day.' : `${count} days a week. The others are rest days.`}
         </Txt>
-        <Txt variant="body" style={styles.sectionTitle}>
+        <Txt variant="label" style={[styles.sectionTitle, styles.sectionGap]}>
           Minutes on those days
         </Txt>
-        <View style={styles.minutes} accessibilityRole="radiogroup">
-          {MINUTES.map((minutes) => {
-            const on = settings.minutes === minutes;
-            return (
-              <PressScale
-                key={minutes}
-                accessibilityRole="radio"
-                accessibilityLabel={`${minutes} minutes`}
-                accessibilityState={{ selected: on }}
-                onPress={() => {
-                  feel.select();
-                  setSettings((current) => ({ ...current, minutes }));
-                }}
-                style={[styles.minute, { width: minuteSize, height: minuteSize }, on && { backgroundColor: hue.emerald.base, borderColor: hue.emerald.base }]}>
-                <Txt variant="title" style={on ? { color: hue.emerald.ink } : undefined}>
-                  {minutes}
-                </Txt>
-                <Txt variant="caption" style={on ? { color: hue.emerald.ink } : undefined}>
-                  min
-                </Txt>
-              </PressScale>
-            );
-          })}
+        <View style={[styles.cells, { gap }]} accessibilityRole="radiogroup">
+          {MINUTES.map((minutes) => (
+            <Cell
+              key={minutes}
+              role="radio"
+              size={minute}
+              label={String(minutes)}
+              sub="min"
+              selected={settings.minutes === minutes}
+              accessibilityLabel={`${minutes} minutes`}
+              onPress={() => setSettings((current) => ({ ...current, minutes }))}
+            />
+          ))}
         </View>
       </ScrollView>,
     );
@@ -756,42 +814,53 @@ function Flow() {
     return question(
       'Do you have a finish date in mind?',
       'We will tell you plainly whether your minutes can reach it.',
-      choices(
-        TARGETS,
-        (value) => targetYears === value,
-        (years) => {
-          setTargetYears(years);
-          setSettings((current) => ({ ...current, targetAt: years ? now + years * 365 * DAY_MS : 0 }));
-        },
-      ),
+      <FadingScroll contentContainerStyle={styles.pills} showsVerticalScrollIndicator={false} accessibilityRole="radiogroup">
+        {TARGETS.map((t, index) => (
+          <Rise key={t.value} delay={60 + index * 40}>
+            <PillRow
+              label={t.label}
+              hint={t.hint}
+              selected={targetYears === t.value}
+              dim={targetYears !== null && targetYears !== t.value}
+              onPress={() => {
+                setTargetYears(t.value);
+                setSettings((current) => ({ ...current, targetAt: t.value ? now + t.value * 365 * DAY_MS : 0 }));
+              }}
+            />
+          </Rise>
+        ))}
+      </FadingScroll>,
       'Build my plan',
+      targetYears === null,
     );
   }
 
   if (step === 'building') {
     return (
-      <SafeAreaView style={styles.screen}>
-        <Glow tone="emerald" />
-        <View style={styles.building}>
-          <Building onDone={next} />
-        </View>
+      <SafeAreaView style={[styles.screen, styles.centreScreen]}>
+        <Building onDone={next} art={Math.round(width * 0.5)} />
       </SafeAreaView>
     );
   }
 
   const finishLabel = curve.finishAt ? new Date(curve.finishAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : null;
+  const summaryBird = Math.round(width * 0.34);
   return (
     <SafeAreaView style={styles.screen}>
-      <Glow tone="emerald" />
       <TopBar onBack={saving ? undefined : back} />
       <FadingScroll contentContainerStyle={styles.summary} showsVerticalScrollIndicator={false}>
-        <Rise style={styles.head}>
-          <Txt variant="micro" tone="emerald" center>
-            Your plan is ready
-          </Txt>
-          <Txt variant="display" center accessibilityRole="header" lineBreakStrategyIOS="push-out">
-            {keeping ? 'Keep what you have, for life' : finishLabel ? `Finish around ${finishLabel}` : 'A plan you can grow into'}
-          </Txt>
+        {/* The plan's header, as the reference's course-list header (#26): a mint wash, an eyebrow, the title, and Hudhud. */}
+        <Rise style={styles.summaryHead}>
+          <Wash from="#EFFBF7" to="#C3F0E3" angle="diagonal" round={radius.card} />
+          <View style={styles.summaryWords}>
+            <Txt variant="micro" tone="emerald">
+              Your plan is ready
+            </Txt>
+            <Txt variant="voice" accessibilityRole="header" lineBreakStrategyIOS="push-out" style={styles.summaryTitle}>
+              {keeping ? 'Keep what you have, for life' : finishLabel ? `Finish around ${finishLabel}` : 'A plan you can grow into'}
+            </Txt>
+          </View>
+          <Bird mood="proud" size={summaryBird} style={styles.summaryBird} />
         </Rise>
         {!keeping && curve.pages.length > 1 && (
           <Rise delay={200}>
@@ -807,7 +876,7 @@ function Flow() {
           </Rise>
         )}
         <Rise delay={350}>
-          <PlanPreview snapshot={preview} settings={chosen} now={now} onChange={setSettings} />
+          <PlanPreview snapshot={preview} settings={chosen} now={now} onChange={setSettings} path />
         </Rise>
       </FadingScroll>
       <Rise delay={500} style={styles.footer}>
@@ -824,66 +893,63 @@ function Flow() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas, paddingHorizontal: margin.screen },
-  flex: { flex: 1, gap: space.xl },
+  centreScreen: { justifyContent: 'center' },
+  flex: { flex: 1, gap: space.l },
   grow: { flex: 1 },
-  body: { flex: 1, gap: space.l },
+  body: { flex: 1, gap: space.m },
   art: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  stretch: { alignSelf: 'stretch' },
-  head: { gap: space.m, paddingTop: space.l },
+  centre: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.xl },
+  head: { gap: space.s, paddingTop: space.s, paddingHorizontal: space.s },
+  pauseTitle: { fontSize: 22, lineHeight: 28 },
   footer: { gap: space.s, paddingTop: space.s, paddingBottom: space.s },
-  list: { flexGrow: 1, justifyContent: 'flex-end', gap: space.s, paddingBottom: space.s },
-  juzGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingVertical: space.s },
-  juz: { alignItems: 'center', justifyContent: 'center', backgroundColor: color.surface, borderWidth: 1, borderColor: color.hairline },
-  juzLabel: { fontSize: 17, lineHeight: 22 },
+  gridScroll: { paddingBottom: space.l },
+  perchWrap: { alignSelf: 'stretch' },
+  perch: { position: 'absolute', left: space.s, top: 0 },
+  why: { alignSelf: 'stretch', alignItems: 'center', gap: space.l },
+  reasons: { alignSelf: 'stretch', gap: space.s },
+  reason: { flexDirection: 'row', alignItems: 'center', gap: space.m, borderRadius: 14, overflow: 'hidden', padding: space.s, paddingRight: space.l },
+  reasonText: { flex: 1, fontSize: 17, lineHeight: 22, fontFamily: 'HankenGrotesk_700Bold' },
+  juzGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingVertical: space.xs, paddingBottom: space.l },
+  surahList: { gap: space.s, paddingVertical: space.xs, paddingBottom: space.l },
+  surahItem: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   surahRow: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.m,
-    flex: 1,
     minHeight: 60,
     paddingVertical: space.s,
+    paddingHorizontal: space.m,
+    borderRadius: 14,
+    overflow: 'hidden',
   },
-  surahItem: { flexDirection: 'row', alignItems: 'center', gap: space.s, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.hairline },
-  pagesButton: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, minWidth: 44, paddingLeft: space.s },
-  partToggle: {
+  surahNumber: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E6E5E8' },
+  surahNumberText: { fontFamily: 'HankenGrotesk_700Bold', color: color.text, fontSize: 13 },
+  surahName: { fontFamily: 'HankenGrotesk_700Bold' },
+  surahArabic: { color: color.muted },
+  pagesButton: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, minWidth: 44, paddingLeft: space.xs },
+  pagesLabel: { fontFamily: 'HankenGrotesk_700Bold' },
+  ratings: { gap: space.m, paddingBottom: space.l },
+  rating: { gap: space.s, padding: space.m, borderRadius: 18, backgroundColor: '#FAFAFB' },
+  ratingAll: { backgroundColor: hue.emerald.wash },
+  ratingTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17, paddingHorizontal: space.xs },
+  schedule: { gap: space.s, paddingBottom: space.l },
+  cells: { flexDirection: 'row' },
+  sectionTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
+  sectionGap: { marginTop: space.l },
+  pills: { gap: space.s, paddingBottom: space.l },
+  summary: { gap: space.l, paddingBottom: space.l },
+  summaryHead: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.m,
-    minHeight: 48,
-    paddingHorizontal: space.l,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: color.hairline,
-    backgroundColor: color.surface,
+    alignItems: 'flex-end',
+    borderRadius: radius.card,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+    paddingLeft: space.l,
+    paddingTop: space.l,
+    minHeight: 150,
   },
-  surahNumber: { width: 28, textAlign: 'center' },
-  ratings: { gap: space.xl, paddingBottom: space.l },
-  rating: { gap: space.s },
-  ratingAll: { paddingBottom: space.l, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.hairline },
-  schedule: { gap: space.m, paddingBottom: space.l },
-  days: { flexDirection: 'row', gap: space.xs },
-  daySlot: { flex: 1, maxWidth: 56 },
-  day: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.hairline,
-  },
-  minutes: { flexDirection: 'row', gap: space.s },
-  // Five across in one row, like the days above, rather than three and two.
-  minute: {
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.hairline,
-  },
-  sectionTitle: { marginTop: space.l },
-  building: { flex: 1, justifyContent: 'center' },
-  summary: { gap: space.xl, paddingBottom: space.l },
+  summaryWords: { flex: 1, gap: space.xs, alignSelf: 'center', paddingBottom: space.l },
+  summaryTitle: { fontSize: 24, lineHeight: 30 },
+  summaryBird: { marginBottom: -space.s },
 });
