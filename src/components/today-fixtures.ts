@@ -1,0 +1,358 @@
+/**
+ * Development only: every state Today can be in, as store values for the /dev/today bench
+ * (`StoreFixture`). The plan is the engine's own for a made-up reciter; each state then
+ * changes what it needs (a flag, a title, a task done). Nothing here is saved or read by the app.
+ */
+import { juzRange, quarterRange, surahRange } from '@/data/quran';
+import type { LogRow, ProgressRow } from '@/lib/db';
+import { READ_LOG, type ReadingToday, readMinutes } from '@/lib/khatm';
+import { buildPlan, DEFAULT_SETTINGS, NO_AGENDA, planStatus, type PlanSettings, type Task } from '@/lib/plan';
+import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
+import { AyahState, DAY_MS, dayKey } from '@/lib/strength';
+import type { Store } from '@/state/store';
+
+type Range = { start: number; end: number };
+
+function rows(range: Range, strength: number, reviewedDaysAgo: number, learnedDaysAgo: number | null, now: number, state: ProgressRow['state'] = AyahState.Memorized): ProgressRow[] {
+  const out: ProgressRow[] = [];
+  for (let id = range.start; id <= range.end; id++)
+    out.push({ ayah_id: id, state, strength, last_reviewed_at: now - reviewedDaysAgo * DAY_MS, memorized_at: learnedDaysAgo === null ? 0 : now - learnedDaysAgo * DAY_MS, updated_at: now });
+  return out;
+}
+
+/** Juz 28–30 held, the end of Juz 27 learned this fortnight, Ar-Rahman slipping. */
+function reciter(now: number): Snapshot {
+  return withRows(emptySnapshot(), [
+    ...rows(juzRange(30), 0.95, 9, null, now),
+    ...rows(juzRange(29), 0.9, 12, null, now),
+    ...rows(juzRange(28), 0.85, 17, null, now),
+    ...rows(surahRange(57), 0.8, 1, 6, now),
+    ...rows(surahRange(56), 0.8, 2, 11, now),
+    ...rows(surahRange(55), 0.3, 50, null, now),
+  ]);
+}
+
+const task = (kind: Task['kind'], title: string, subtitle: string, ranges: Range[], minutes: number, more: Partial<Task> = {}): Task => ({
+  id: kind,
+  kind,
+  title,
+  subtitle,
+  ranges,
+  noor: Math.round(minutes * 5),
+  minutes,
+  done: false,
+  unit: 'passage',
+  ...more,
+});
+
+const done = (t: Task, rating: Task['rating'] = 'solid'): Task => ({ ...t, done: true, rating, earned: Math.round(t.noor * (rating === 'solid' ? 1 : rating === 'shaky' ? 0.7 : 0.4)) });
+
+export type TodayFixture = {
+  /** What the state is for, a few words for the bench's list. */
+  note: string;
+  values: Partial<Store>;
+  /** A task to show as skipped a moment ago (its Undo shows). */
+  skipped?: string;
+};
+
+export const TODAY_STATES = [
+  'plan',
+  'old',
+  'recent',
+  'new',
+  'rescue',
+  'relearn',
+  'relearn-then',
+  'part',
+  'extra',
+  'short',
+  'long',
+  'mark-one',
+  'marks-max',
+  'marks-new',
+  'done',
+  'skipped',
+  'skipped-undo',
+  'mixed',
+  'read',
+  'read-part',
+  'read-done',
+  'read-rest',
+  'finished',
+  'finished-more',
+  'finished-read',
+  'rest',
+  'nothing',
+  'notes-one',
+  'notes-two',
+  'heart',
+  'only-offered',
+  'only-active',
+  'reader',
+  'reader-done',
+  'reader-start',
+  'reader-rest',
+] as const;
+export type TodayState = (typeof TODAY_STATES)[number];
+
+export type TodayOptions = {
+  /** The top row: `busy` is the minutes pill with a long streak and freezes; `zero` a streak of 0. */
+  top?: 'busy' | 'zero';
+  /** Back after days away, with or without "Review first". */
+  away?: 'plain' | 'review';
+};
+
+const NOTES: Record<TodayState, string> = {
+  plan: 'The engine’s day: every kind pending',
+  old: 'One page: old review alone (no dots)',
+  recent: 'One page: recent review alone',
+  new: 'One page: new lines alone',
+  rescue: 'One page: rescue alone',
+  relearn: 'Relearning, no new lines after',
+  'relearn-then': 'Relearning, then new lines',
+  part: 'A part of a long ayah',
+  extra: 'An extra from Do more, after a done day',
+  short: 'The shortest title',
+  long: 'The longest titles',
+  'mark-one': 'One mark',
+  'marks-max': 'Every mark an old review can carry',
+  'marks-new': 'New lines: skipped and halved, tried again',
+  done: 'A task recited, others pending',
+  skipped: 'A task skipped earlier',
+  'skipped-undo': 'A task skipped just now: Undo',
+  mixed: 'Pending, reading, skipped and done together',
+  read: 'Reading pending, with hifz',
+  'read-part': 'Reading partly read',
+  'read-done': 'Reading read, hifz pending',
+  'read-rest': 'A reading rest day',
+  finished: 'Day done, no Do more',
+  'finished-more': 'Day done, Do more offered',
+  'finished-read': 'Day done, reading done too',
+  rest: 'A rest day',
+  nothing: 'Nothing today',
+  'notes-one': 'One note under the carousel',
+  'notes-two': 'Two notes (the most)',
+  heart: 'The by-heart suggestion card',
+  'only-offered': 'Today only, offered',
+  'only-active': 'Today only, set',
+  reader: 'Reading only: today’s portion',
+  'reader-done': 'Reading only: read',
+  'reader-start': 'Reading only: no khatm going',
+  'reader-rest': 'Reading only: a rest day',
+};
+
+/** The store values for a state. `real` supplies everything a fixture does not care about. */
+export function todayFixture(state: TodayState, now: number, real: Store, options: TodayOptions = {}): TodayFixture {
+  const today = dayKey(now);
+  const snapshot = reciter(now);
+  const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 45, hifz: true, motives: [] };
+  const built = buildPlan(snapshot, settings, now, NO_AGENDA);
+  const byKind = (kind: Task['kind'], fallback: Task) => built.find((t) => t.kind === kind) ?? fallback;
+  const old = byKind('old', task('old', 'Al-Mulk to Al-Haaqqa', '6 sections', [{ start: surahRange(67).start, end: surahRange(69).end }], 14));
+  const recent = byKind('recent', task('recent', 'Al-Waaqia to Al-Hadid', '7 sections', [{ start: surahRange(56).start, end: surahRange(57).end }], 12));
+  const fresh = byKind('new', task('new', 'Ar-Rahmaan 1–25', '25 ayahs', [{ start: surahRange(55).start, end: surahRange(55).start + 24 }], 15));
+  const rescue = byKind('rescue', task('rescue', 'Ar-Rahmaan 26–45', '1 section', [{ start: surahRange(55).start + 25, end: surahRange(55).start + 44 }], 5));
+  const all = [old, recent, fresh, rescue];
+  const status = { ...planStatus(snapshot, settings, now, NO_AGENDA), overloaded: false, targetMissed: false, away: null };
+  const log = (tasks: Task[], extra: LogRow[] = []): LogRow[] => [...tasks.map((t) => ({ day: today, kind: t.kind, title: t.title, rating: t.rating ?? 'solid', noor: t.earned ?? 0, at: now })), ...extra];
+  const portion = quarterRange(9);
+  const reading = (left: Range | null, isDone = false): ReadingToday => ({ day: today, rest: false, portion, left, done: isDone, minutes: readMinutes(left ?? portion), next: (left ?? portion).start });
+  const readRow: LogRow = { day: today, kind: READ_LOG, title: 'Reading', rating: 'read', noor: 12, at: now };
+  const rest: ReadingToday = { day: today, rest: true, portion: null, left: null, done: false, minutes: 0, next: portion.start };
+  const reader: PlanSettings = { ...settings, hifz: false, goal: 'keep' };
+
+  const base: Partial<Store> = {
+    ready: true,
+    onboarded: true,
+    snapshot,
+    now,
+    settings,
+    plan: all,
+    log: [],
+    streak: 12,
+    freezes: 1,
+    freezeNotice: null,
+    agenda: NO_AGENDA,
+    skippedToday: [],
+    status,
+    reading: null,
+    heartSuggestion: null,
+    guidance: null,
+    extras: { new: null, review: null, left: 0 },
+    todayOnly: null,
+    todayOnlyOffered: false,
+    asks: { ...real.asks, heart: true },
+  };
+
+  const mark = (t: Task, more: Partial<Task>): Task => ({ ...t, ...more });
+  let values: Partial<Store> = {};
+  let skipped: string | undefined;
+  switch (state) {
+    case 'plan':
+      break;
+    case 'old':
+      values = { plan: [old] };
+      break;
+    case 'recent':
+      values = { plan: [recent] };
+      break;
+    case 'new':
+      values = { plan: [fresh] };
+      break;
+    case 'rescue':
+      values = { plan: [rescue] };
+      break;
+    case 'relearn':
+      values = { plan: [old, mark(fresh, { relearn: true, title: 'Al-Baqara 253–260', subtitle: '8 ayahs' })] };
+      break;
+    case 'relearn-then': {
+      const then = { title: 'Al-Mursalaat 15–28', ranges: [{ start: surahRange(77).start + 14, end: surahRange(77).start + 27 }], minutes: 6 };
+      values = {
+        plan: [mark(fresh, { relearn: true, title: 'Al-Mursalaat 1–14, then 15–28', subtitle: '28 ayahs', ranges: [{ start: surahRange(77).start, end: surahRange(77).start + 27 }], then }), old],
+        status: { ...status, relearning: true },
+      };
+      break;
+    }
+    case 'part': {
+      const ayah = surahRange(2).start + 281;
+      values = { plan: [mark(fresh, { title: 'Al-Baqara 282, day 2 of 4', subtitle: '1 ayah', ranges: [{ start: ayah, end: ayah }], part: { ayah, index: 2, of: 4 }, longAyah: true }), recent] };
+      break;
+    }
+    case 'extra': {
+      const finished = [done(old), done(recent, 'shaky'), done(fresh)];
+      values = { plan: [...finished, mark(old, { id: 'extra-1', extra: true, title: 'Al-Mujaadila to Al-Hashr', subtitle: '5 sections' })], log: log(finished) };
+      break;
+    }
+    case 'short':
+      values = { plan: [mark(old, { title: 'Al-Asr', subtitle: '1 section', ranges: [surahRange(103)], minutes: 1 }), recent] };
+      break;
+    case 'long':
+      values = {
+        plan: [
+          mark(old, { title: 'Al-Mujaadila 1 to Al-Hashr 10, then Al-Mumtahana 1 to As-Saff 9', subtitle: '11 sections' }),
+          mark(recent, { title: 'Al-Munaafiqoon 1 to At-Taghaabun 10 and 2 more' }),
+          mark(fresh, { title: 'Al-Mumtahana 10 to Al-Munaafiqoon 8', subtitle: '38 ayahs' }),
+        ],
+      };
+      break;
+    case 'mark-one':
+      values = { plan: [mark(old, { overdue: true }), recent, fresh] };
+      break;
+    case 'marks-max':
+      // New work is held and paused, so there is no new task: the old review carries every mark.
+      values = {
+        plan: [
+          mark(old, {
+            title: 'Al-Mujaadila 1 to Al-Hashr 10, then Al-Mulk',
+            skippedTimes: 4,
+            catchUp: true,
+            holdsNew: true,
+            holdsRelearn: true,
+            overdue: true,
+            returnedEarly: [{ title: 'Al-Mulk', reason: 'weak' }],
+          }),
+          recent,
+        ],
+        status: { ...status, slowed: 'paused', repairPercent: 55, behind: 4 },
+      };
+      break;
+    case 'marks-new':
+      values = { plan: [mark(fresh, { skippedTimes: 3, slowed: 'halved', retry: true }), old] };
+      break;
+    case 'done': {
+      const finished = done(old, 'shaky');
+      values = { plan: [finished, recent, fresh], log: log([finished]) };
+      break;
+    }
+    case 'skipped':
+      values = { plan: [recent, fresh], skippedToday: [old] };
+      break;
+    case 'skipped-undo':
+      values = { plan: [recent, fresh], skippedToday: [old] };
+      skipped = old.id;
+      break;
+    case 'mixed': {
+      const finished = done(old);
+      values = { plan: [finished, fresh], skippedToday: [recent], reading: reading(portion), log: log([finished]) };
+      break;
+    }
+    case 'read':
+      values = { reading: reading(portion) };
+      break;
+    case 'read-part':
+      values = { plan: [fresh], reading: reading({ start: portion.start + 9, end: portion.end }) };
+      break;
+    case 'read-done':
+      values = { plan: [fresh], reading: reading(null, true), log: [readRow] };
+      break;
+    case 'read-rest':
+      values = { plan: [fresh], reading: rest };
+      break;
+    case 'finished': {
+      const finished = [done(old), done(recent, 'shaky'), done(fresh, 'weak')];
+      values = { plan: finished, log: log(finished) };
+      break;
+    }
+    case 'finished-more': {
+      const finished = [done(old)];
+      values = { plan: finished, log: log(finished), extras: { new: mark(fresh, { id: 'extra-1', extra: true }), review: mark(recent, { id: 'extra-1', extra: true }), left: 2 } };
+      break;
+    }
+    case 'finished-read': {
+      const finished = [done(old), done(fresh)];
+      values = { plan: finished, reading: reading(null, true), log: log(finished, [readRow]), extras: { new: mark(fresh, { id: 'extra-1', extra: true }), review: null, left: 1 } };
+      break;
+    }
+    case 'rest':
+      values = { plan: [], settings: { ...settings, days: settings.days.map((on, i) => (i === new Date(now).getDay() ? false : on)) }, snapshot };
+      break;
+    case 'nothing':
+      values = { plan: [], snapshot: emptySnapshot(), settings: { ...settings, goal: 'keep' } };
+      break;
+    case 'notes-one':
+      values = { settings: { ...settings, motives: ['date'], targetAt: now + 400 * DAY_MS }, status: { ...status, targetMissed: false, finishAt: now + 300 * DAY_MS } };
+      break;
+    case 'notes-two':
+      values = {
+        settings: { ...settings, motives: ['date', 'weak'], targetAt: now + 200 * DAY_MS },
+        status: { ...status, targetMissed: true, neededMinutes: 60 },
+        guidance: { kind: 'more-review', to: 'keep', count: 12 },
+      };
+      break;
+    case 'heart':
+      values = { heartSuggestion: { surah: 112, title: 'Al-Ikhlaas', months: 6 }, guidance: { kind: 'available' }, settings: { ...settings, motives: ['weak'] } };
+      break;
+    case 'only-offered':
+      values = { todayOnlyOffered: true };
+      break;
+    case 'only-active':
+      values = { plan: [fresh, mark(recent, { floor: true })], skippedToday: [old, rescue], todayOnly: { day: today, keep: 'new', kinds: ['old', 'rescue'] } };
+      break;
+    case 'reader':
+      values = { settings: reader, plan: [], snapshot: emptySnapshot(), reading: reading(portion) };
+      break;
+    case 'reader-done':
+      values = { settings: reader, plan: [], snapshot: emptySnapshot(), reading: reading(null, true), log: [readRow] };
+      break;
+    case 'reader-start':
+      values = { settings: reader, plan: [], snapshot: emptySnapshot(), reading: null };
+      break;
+    case 'reader-rest':
+      values = { settings: { ...reader, days: reader.days.map((on, i) => (i === new Date(now).getDay() ? false : on)) }, plan: [], snapshot: emptySnapshot(), reading: rest };
+      break;
+  }
+
+  const merged: Partial<Store> = { ...base, ...values };
+  if (options.top === 'busy') {
+    merged.status = { ...(merged.status ?? status), overloaded: true, neededMinutes: 120 };
+    merged.streak = 1284;
+    merged.freezes = 2;
+  } else if (options.top === 'zero') {
+    merged.streak = 0;
+    merged.freezes = 0;
+  }
+  if (options.away) merged.status = { ...(merged.status ?? status), away: { days: 9, missedDays: 8, reviewFirst: options.away === 'review', newHeld: options.away === 'review' } };
+  return { note: NOTES[state], values: merged, skipped };
+}
+
+export const todayNote = (state: TodayState) => NOTES[state];

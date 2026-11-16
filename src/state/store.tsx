@@ -159,7 +159,7 @@ export type FreezeNotice = {
   count: number;
 };
 
-type Store = {
+export type Store = {
   ready: boolean;
   /** Set when loading the saved progress failed; `ready` stays false until `retry` succeeds. */
   failure: Error | null;
@@ -1646,6 +1646,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   return <StoreContext value={value}>{children}</StoreContext>;
+}
+
+/**
+ * Development only: the screens under it read this store instead of the real one. For the
+ * review benches under /dev (Today in every state), which pass fixtures and writers that
+ * touch nothing saved. Outside development it is the real store, whatever it is given.
+ */
+export function StoreFixture({ value, children }: { value: Store; children: React.ReactNode }) {
+  const real = use(StoreContext);
+  return <StoreContext value={__DEV__ ? value : real}>{children}</StoreContext>;
 }
 
 export function useStore(): Store {
