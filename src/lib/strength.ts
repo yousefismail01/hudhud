@@ -24,9 +24,21 @@ export const CONFIDENCE_STRENGTH: Record<Confidence, number> = {
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Days until strength halves: 20 days for the weakest material, 100 for the strongest. */
-function halfLifeDays(strength: number): number {
-  return 20 + 80 * strength;
+/**
+ * Days until strength halves. 20 days for the weakest material, rising 80 days
+ * per unit of strength to 92 at 0.9 (one solid recitation). Above that it climbs
+ * steeply to 240 days at 1.0, so material recited solidly again and again holds
+ * for the weeks it rests between reviews: a settled page (1.0) left for 60 days
+ * is still 0.84, solid. Continuous at 0.9.
+ */
+const KNEE_STRENGTH = 0.9;
+const TOP_HALF_LIFE_DAYS = 240;
+
+export function halfLifeDays(strength: number): number {
+  if (strength <= KNEE_STRENGTH) return 20 + 80 * strength;
+  const knee = 20 + 80 * KNEE_STRENGTH;
+  const above = Math.min(1, (strength - KNEE_STRENGTH) / (1 - KNEE_STRENGTH));
+  return knee + (TOP_HALF_LIFE_DAYS - knee) * above;
 }
 
 export function effectiveStrength(strength: number, lastReviewedAt: number, now: number): number {
