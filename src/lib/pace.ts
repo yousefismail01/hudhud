@@ -10,7 +10,7 @@
  * robust ratio (a recency-weighted median, so one wild session moves nothing),
  * blended with the prior by how many there are: none → the prior, a handful →
  * mostly the prior, `SUFFICIENT_SAMPLES` or more → the reciter's own figure.
- * A kind with little data borrows the ratio the others show, at half weight.
+ * A kind with no data of its own borrows the ratio the others show, at up to half weight.
  *
  * The prior is what the reciter had before this model existed (the old single
  * nudge's `settings.speed`), or the defaults (1) after a reset. Saved as JSON
@@ -240,7 +240,9 @@ export function estimate(state: PaceState): Record<PaceKind, PaceEstimate> {
       sum += other.c * other.log;
       best = Math.max(best, other.c);
     }
-    const b = weight > 0 ? BORROW * best : 0;
+    // Only a kind with no samples of its own borrows: one with some is better served by its own,
+    // and a quick session of new lines should not make review look quicker.
+    const b = !mine && weight > 0 ? BORROW * best : 0;
     const base = b > 0 ? b * (sum / weight) + (1 - b) * Math.log(state.prior[k]) : Math.log(state.prior[k]);
     const log = c * (mine?.log ?? 0) + (1 - c) * base;
     out[k] = {

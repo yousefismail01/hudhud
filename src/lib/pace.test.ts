@@ -161,6 +161,9 @@ describe('estimate', () => {
     // Its own data wins once it has enough.
     const own = estimate(stateOf([...many('review', 2, SUFFICIENT_SAMPLES), ...many('fresh', 0.8, SUFFICIENT_SAMPLES, 100)]));
     expect(own.fresh.speed).toBeCloseTo(0.8, 6);
+    // A kind with a few samples of its own does not borrow: quick new lines leave review alone.
+    const some = estimate(stateOf([...many('review', 1, 1), ...many('fresh', 0.2, SUFFICIENT_SAMPLES, 100)]));
+    expect(some.review.speed).toBe(1);
   });
 
   it('keeps the multiplier within bounds whatever the data', () => {
