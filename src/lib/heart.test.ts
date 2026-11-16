@@ -303,8 +303,13 @@ describe('the suggestion', () => {
     expect(settled.agenda.byHeart?.settledSince[112]).toBe(dayKey(NOW));
     expect(settled.changed).toBe(true);
     expect(settled.replan).toBe(false);
-    // Nothing settled: the agenda is left exactly as it was.
-    expect(settleAgenda(NO_AGENDA, snapshotOf([{ ranges: [juzRange(30)], strength: 0.9, reviewedDaysAgo: 0 }]), settings, NOW).agenda).toBe(NO_AGENDA);
+    // Nothing by heart to settle: only the day's cycle is recorded (`Agenda.cycle`), which rebuilds nothing,
+    // and settled again the same day the agenda is left exactly as it was.
+    const plain = snapshotOf([{ ranges: [juzRange(30)], strength: 0.9, reviewedDaysAgo: 0 }]);
+    const once = settleAgenda(NO_AGENDA, plain, settings, NOW);
+    expect(once.agenda).toEqual({ ...NO_AGENDA, cycle: { cycle: expect.any(Number), day: dayKey(NOW) } });
+    expect(once.replan).toBe(false);
+    expect(settleAgenda(once.agenda, plain, settings, NOW).agenda).toBe(once.agenda);
   });
 
   test('not when settled but never recited again', () => {

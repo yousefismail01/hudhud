@@ -7,6 +7,7 @@ import {
   addAside,
   agendaRows,
   ASIDE_KEY,
+  CYCLE_KEY,
   asideViews,
   bringBack,
   rangeOfTarget,
@@ -141,7 +142,7 @@ describe('skip for today', () => {
     else expect(idsOf([tomorrow]).has(first)).toBe(true);
   });
 
-  test('new work skipped several days running: the same portion, nothing memorized, flagged from the third', () => {
+  test('new work skipped several days running: the same lines first, nothing memorized, flagged from the third', () => {
     let snapshot = START();
     let agenda = NO_AGENDA;
     let first: Task | null = null;
@@ -149,7 +150,8 @@ describe('skip for today', () => {
       const day = planOn(snapshot, settings, agenda, n);
       const fresh = day.plan.find((t) => t.kind === 'new')!;
       first ??= fresh;
-      expect(fresh.ranges).toEqual(first.ranges);
+      // The same lines come first; where the portion ends may move an ayah as the day's review eases (CYCLE_EASE_PER_DAY).
+      expect(fresh.ranges[0].start).toBe(first.ranges[0].start);
       expect(fresh.skippedTimes ?? 0).toBe(n);
       if (n >= SKIP_FLAG_AFTER) expect(fresh.skippedTimes).toBeGreaterThanOrEqual(SKIP_FLAG_AFTER);
       const skipped = skipTask(day.agenda, day.plan, 'new', day.time)!;
@@ -483,8 +485,9 @@ describe('saved state', () => {
     let next = skipTask(agenda, plan, 'rescue', time)!.agenda;
     next = addAside({ ...next, walk: 1234 }, { unit: 'hizb', n: 59 }, 'review', 14, snapshot, settings, time)!;
     const rows = new Map(agendaRows(NO_AGENDA, next).map((r) => [r.key, r.value]));
-    expect([...rows.keys()].sort()).toEqual([ASIDE_KEY, SKIPS_KEY, WALK_KEY].sort());
-    expect(readAgenda(rows.get(WALK_KEY)!, rows.get(SKIPS_KEY)!, rows.get(ASIDE_KEY)!)).toEqual(next);
+    // The day's cycle is recorded as the day is settled (`plan_cycle`), with the rest.
+    expect([...rows.keys()].sort()).toEqual([ASIDE_KEY, CYCLE_KEY, SKIPS_KEY, WALK_KEY].sort());
+    expect(readAgenda(rows.get(WALK_KEY)!, rows.get(SKIPS_KEY)!, rows.get(ASIDE_KEY)!, null, null, rows.get(CYCLE_KEY)!)).toEqual(next);
   });
 
   test('a skip saves the plan and the agenda in one transaction; start over clears both', async () => {

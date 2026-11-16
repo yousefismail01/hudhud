@@ -21,6 +21,7 @@ import {
   type Focus,
 } from '@/lib/focus';
 import {
+  type Agenda,
   anythingToLearn,
   buildPlan,
   cycleOn,
@@ -151,7 +152,7 @@ describe('beginners: below half a juz the dial is not offered and changes nothin
 type Run = { lines: number; reviewShare: number; cycle: number; over: number };
 
 /** Sixty days as the store runs them, mixed ratings: new lines a day, review's share of the planned minutes, the mean cycle. */
-function sixty(start: Snapshot, settings: PlanSettings, days = 60): Run {
+function sixty(start: Snapshot, settings: PlanSettings, days = 60, agenda?: Agenda, now?: number): Run {
   let review = 0;
   let total = 0;
   let cycles = 0;
@@ -160,6 +161,8 @@ function sixty(start: Snapshot, settings: PlanSettings, days = 60): Run {
     start,
     settings,
     days,
+    agenda,
+    now,
     pattern: 'mixed',
     onDay: (d) => {
       review += minutesOf(d.plan, isReview);
@@ -180,6 +183,7 @@ describe('each focus moves what it claims, over 60 days', () => {
   test.each(Object.keys(RECITERS))('%s', (name) => {
     const { start, minutes } = RECITERS[name];
     const base: PlanSettings = { ...DEFAULT_SETTINGS, minutes };
+    // Each focus from the start, as the plan settles under it (a move of the dial is phased in on purpose: see below).
     const runs = Object.fromEntries(FOCUSES.map((focus) => [focus, sixty(start(), { ...base, focus })])) as Record<Focus, Run>;
     const f = (r: Run) => `${r.lines.toFixed(1)} new lines a day, review ${Math.round(r.reviewShare * 100)}%, cycle ${r.cycle.toFixed(1)} days`;
     for (const focus of FOCUSES) figures.push(`${name} at ${minutes} min, ${focus}: ${f(runs[focus])}`);

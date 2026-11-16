@@ -46,6 +46,7 @@ import {
   asideWarning as asideWarningOf,
   bringBack as bringBackAside,
   DEFAULT_ASIDE_DAYS,
+  CYCLE_KEY,
   LONG_AYAH_KEY,
   readAgenda,
   type ReturnedView,
@@ -521,7 +522,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const [rows, logRows, flag, savedSettings, direction, savedHolds, savedFreezes, savedSeen, savedWalk, savedSkips, savedAside, savedLong, savedPace, savedKhatm, savedHeart] = await Promise.all([
+        const [rows, logRows, flag, savedSettings, direction, savedHolds, savedFreezes, savedSeen, savedWalk, savedSkips, savedAside, savedLong, savedPace, savedKhatm, savedHeart, savedCycle] = await Promise.all([
           loadProgress(db),
           loadLog(db),
           getSetting(db, 'onboarded'),
@@ -537,6 +538,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           getSetting(db, PACE_KEY),
           getSetting(db, KHATM_KEY),
           getSetting(db, BY_HEART_KEY),
+          getSetting(db, CYCLE_KEY),
         ]);
         // Friends are a side feature: if they cannot be read, the app still opens without them.
         const [savedProfile, savedFriends] = await Promise.all([getSetting(db, 'profile'), getSetting(db, 'friends')]).catch(
@@ -570,7 +572,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setFreezeState(latestFreezes.current);
         latestFreezeSeen.current = savedSeen;
         setFreezeSeen(savedSeen);
-        latestAgenda.current = readAgenda(savedWalk, savedSkips, savedAside, savedLong, savedHeart);
+        latestAgenda.current = readAgenda(savedWalk, savedSkips, savedAside, savedLong, savedHeart, savedCycle);
         setAgenda(latestAgenda.current);
         // Unreadable reads as no khatm, never a failure to open.
         latestKhatm.current = readKhatm(savedKhatm);

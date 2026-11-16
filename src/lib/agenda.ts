@@ -28,6 +28,7 @@ import {
   type Agenda,
   type Aside,
   asideHolds,
+  cycleRecordOn,
   type AsidePurpose,
   type AsideUnit,
   anythingToLearn,
@@ -50,6 +51,8 @@ export const SKIPS_KEY = 'skips';
 export const ASIDE_KEY = 'set_aside';
 /** An ayah longer than a day's new work, being learned over several days: `{ ayah, parts, done }`. */
 export const LONG_AYAH_KEY = 'long_ayah';
+/** The cycle in effect on the last settled day (`Agenda.cycle`): `{ cycle, day }`. */
+export const CYCLE_KEY = 'plan_cycle';
 /**
  * A set-aside holds at least this many days, however its material is doing:
  * the early-return rules (and the suggestion to bring back) apply only after.
@@ -112,6 +115,7 @@ export function readAgenda(
   asideText: string | null,
   longText: string | null = null,
   heartSaved: string | null = null,
+  cycleText: string | null = null,
 ): Agenda {
   const walk = parseJson<unknown>(walkText, null);
   const rawSkips = parseJson<unknown>(skipsText, null);
@@ -135,6 +139,11 @@ export function readAgenda(
   const asides: Aside[] = [];
   const returned: Returned[] = [];
   const only = skips && isDay(skips.day) ? readOnly(skips.only) : null;
+  const rawCycle = parseJson<unknown>(cycleText, null);
+  const cycle =
+    isObject(rawCycle) && typeof rawCycle.cycle === 'number' && Number.isFinite(rawCycle.cycle) && (rawCycle.cycle as number) >= 1 && (rawCycle.cycle as number) <= 90 && isDay(rawCycle.day)
+      ? { cycle: rawCycle.cycle as number, day: rawCycle.day }
+      : null;
   if (aside && typeof aside === 'object') {
     for (const v of Array.isArray(aside.asides) ? aside.asides : []) {
       const base = readBase(v);
@@ -160,6 +169,7 @@ export function readAgenda(
     ...(only ? { only } : {}),
     // Present only when something was saved, so an agenda without it reads as before.
     ...(heartSaved !== null ? { byHeart: readByHeart(heartSaved) } : {}),
+    ...(cycle ? { cycle } : {}),
   };
 }
 
@@ -182,6 +192,7 @@ export function agendaRows(before: Agenda, after: Agenda): { key: string; value:
   if (aside(before) !== aside(after)) rows.push({ key: ASIDE_KEY, value: aside(after) });
   if (JSON.stringify(before.longAyah) !== JSON.stringify(after.longAyah)) rows.push({ key: LONG_AYAH_KEY, value: JSON.stringify(after.longAyah) });
   if (heartText(before.byHeart) !== heartText(after.byHeart)) rows.push({ key: BY_HEART_KEY, value: heartText(after.byHeart) });
+  if (JSON.stringify(before.cycle ?? null) !== JSON.stringify(after.cycle ?? null)) rows.push({ key: CYCLE_KEY, value: JSON.stringify(after.cycle ?? null) });
   return rows;
 }
 
@@ -272,9 +283,14 @@ export function settleAgenda(
   // Settled every day even with nothing by heart: the suggestion's clocks start from the first day seen.
   const heart = settleHeart(agenda.byHeart ?? NO_HEART, snapshot, now);
   if (agenda.byHeart || heart.heart !== NO_HEART) next.byHeart = heart.heart;
+  // The cycle in effect today, recorded once a day: tomorrow's shortening eases down from it (CYCLE_EASE_PER_DAY).
+  // Worked out on today's agenda with yesterday's record, so today's own cycle is already the eased one.
+  if (agenda.cycle?.day === today) next.cycle = agenda.cycle;
+  else next.cycle = { cycle: Math.round(cycleRecordOn(snapshot, settings, now, { ...next, cycle: agenda.cycle }) * 100) / 100, day: today };
   const changed = agendaRows(agenda, next).length > 0;
-  // What the plan sees changed (not only the by-heart suggestion's clocks): a saved plan is rebuilt.
-  const replan = changed && (heart.left.length > 0 || agendaRows(agenda, { ...next, byHeart: agenda.byHeart }).length > 0);
+  // What the plan sees changed (not only the by-heart suggestion's clocks, nor the day's cycle record, which
+  // only says what today's plan already is): a saved plan is rebuilt.
+  const replan = changed && (heart.left.length > 0 || agendaRows(agenda, { ...next, byHeart: agenda.byHeart, cycle: agenda.cycle }).length > 0);
   return { agenda: changed ? next : agenda, changed, returned: came, replan };
 }
 

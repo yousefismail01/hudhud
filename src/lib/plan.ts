@@ -220,6 +220,11 @@ export type PlanSettings = {
    * `withFocus`; never set by hand.
    */
   cycleFrom?: { cycle: number; day: string };
+  /**
+   * Internal, never saved: the agenda's record of the cycle in effect on its day (`agenda.cycle`),
+   * which every shortening of the cycle eases down from (`rampFloor`). Set by `withCycle`.
+   */
+  cycleNow?: { cycle: number; day: string };
   /** The streak length they committed to, or 0 if they have not chosen one. */
   streakGoal: number;
   /**
@@ -302,6 +307,13 @@ export type Agenda = {
    */
   only?: TodayOnly | null;
   /**
+   * The cycle in effect on `day`, recorded as each day is settled (`settleAgenda`). A shorter cycle
+   * comes down from it by at most CYCLE_EASE_PER_DAY a day, under every focus (CYCLE_SMOOTHING): so
+   * the cycle does not swing from 30 days to 14 overnight and make a wall of material late. Absent
+   * before the first settled day, and then nothing is eased. Saved in its own setting, `plan_cycle`.
+   */
+  cycle?: { cycle: number; day: string };
+  /**
    * Material known by heart (lib/heart): never in ordinary review, once a year a
    * check. Absent means none. Saved in its own setting, `by_heart`.
    */
@@ -369,6 +381,13 @@ export const REPAIR_FLOOR = true;
  * slack for s up to 14/A (0.37 at 38 days); a quarter leaves room for the ±15% spread.
  */
 export const CYCLE_EASE_PER_DAY = 0.25;
+/**
+ * How far over the review cap the cycle in effect may run before a longer cycle is taken
+ * (`allocate`): a tenth of the day, at least 2 minutes. Review stays within the day's budget whatever
+ * (`compose` pays it from the day's minutes); new work gives those minutes.
+ */
+export const CYCLE_HOLD_SLACK = 0.1;
+const holdSlack = (budget: number) => Math.max(2, CYCLE_HOLD_SLACK * budget);
 /**
  * A firm or settled passage rests until it is due, and the lap rule takes it as
  * the walk passes when it comes due before the walk is back. That holds while
@@ -773,6 +792,8 @@ type Allocation = {
   levers: PlanLevers;
   /** The cycle is held above the focus's own by a shorter one being phased in (`rampFloor`). */
   ramped: boolean;
+  /** The cycle unrounded, as `Agenda.cycle` records it (a floor being eased down is fractional). */
+  exact: number;
 };
 
 /** The focus dial is offered (and read) once there is new work to weigh and at least SLOW_FROM_PAGES memorized. */
@@ -803,11 +824,23 @@ function reviewCap(load: Load, settings: PlanSettings, plain = false): number {
  * The shortest cycle allowed on the day of `now` while a shorter cycle chosen
  * with the dial is phased in (`cycleFrom`, CYCLE_EASE_PER_DAY); 0 when none is.
  */
-export function rampFloor(settings: Pick<PlanSettings, 'cycleFrom'>, now: number): number {
-  const from = settings.cycleFrom;
-  if (!from || typeof from !== 'object' || !Number.isFinite(from.cycle) || typeof from.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(from.day)) return 0;
-  const days = Math.max(0, calendarDaysBetween(startOf(from.day) + DAY_MS / 2, now));
-  return Math.max(0, Math.ceil(from.cycle - CYCLE_EASE_PER_DAY * days - 1e-9));
+export function rampFloor(settings: Pick<PlanSettings, 'cycleFrom' | 'cycleNow'>, now: number): number {
+  const eased = (from: { cycle: number; day: string } | undefined) => {
+    if (!from || typeof from !== 'object' || !Number.isFinite(from.cycle) || typeof from.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(from.day)) return 0;
+    const days = Math.max(0, calendarDaysBetween(startOf(from.day) + DAY_MS / 2, now));
+    // Unrounded: a record kept day by day must still come down a quarter a day (the day's cycle rounds it up).
+    return Math.max(0, from.cycle - CYCLE_EASE_PER_DAY * days);
+  };
+  return Math.max(eased(settings.cycleFrom), eased(settings.cycleNow));
+}
+
+/**
+ * The settings as the engine reads them on a day planned with `agenda`: the cycle in effect when the
+ * agenda was last settled (`agenda.cycle`) rides along as `cycleNow`, so every reader of the cycle
+ * (the day, the outlook, the status, the projection) eases a shortening from it alike. Never saved.
+ */
+function withCycle(settings: PlanSettings, agenda: Pick<Agenda, 'cycle'>): PlanSettings {
+  return agenda.cycle ? { ...settings, cycleNow: agenda.cycle } : settings;
 }
 
 function slowedOf(load: Load): Slowed {
@@ -851,8 +884,16 @@ function allocate(load: Load, settings: PlanSettings, floorCycle = 0): Allocatio
   const perDay = (cycle: number) => perCycle(cycle) / Math.max(1, Math.round((cycle * days) / 7));
   let cycle = levers.cycleMin;
   while (cycle < levers.cycleMax && load.recentMinutes + perDay(cycle) > cap) cycle++;
-  const ramped = Math.round(floorCycle) > cycle;
-  cycle = Math.max(cycle, Math.round(floorCycle));
+  const floorDays = Math.ceil(floorCycle - 1e-9);
+  // Hysteresis (CYCLE_HOLD_SLACK): near the cap, review's minutes barely change between a short cycle and a long
+  // one, so a small change in the load would flip the shortest that fits from 13 days to 30 and back. With the
+  // day's cycle on record (`Agenda.cycle`), a longer cycle is taken only once review at the one in effect would
+  // run past the cap by more than the slack.
+  if (settings.cycleNow && floorDays < cycle && floorDays >= levers.cycleMin && load.recentMinutes + perDay(floorDays) <= cap + holdSlack(budget)) cycle = floorDays;
+  const ramped = floorDays > cycle;
+  // The cycle as the record keeps it, unrounded (`Agenda.cycle`): the day's own, or the eased floor above it.
+  const exact = Math.max(cycle, floorCycle);
+  cycle = Math.max(cycle, floorDays);
   // "Keep it strong": while there is new work, older review a notch longer each day (`oldBoost`), up
   // to the focus's share of the day. The walk simply comes round sooner than its intervals need. The
   // projection allocates here too, so the finish date moves with it.
@@ -861,7 +902,7 @@ function allocate(load: Load, settings: PlanSettings, floorCycle = 0): Allocatio
     load.learning && levers.oldBoost > 1 ? Math.max(plainOld, Math.min(plainOld * levers.oldBoost, reviewCap(load, settings) - load.recentMinutes)) : plainOld;
   const reviewMinutes = load.recentMinutes + oldMinutes;
   const newMinutes = newMinutesAfter(load, settings, reviewMinutes);
-  return { cycle, oldMinutes, reviewMinutes, newMinutes, slowed: slowedOf(load), overloaded: reviewMinutes > budget + OVERLOAD_SLACK, levers, ramped };
+  return { cycle, oldMinutes, reviewMinutes, newMinutes, slowed: slowedOf(load), overloaded: reviewMinutes > budget + OVERLOAD_SLACK, levers, ramped, exact };
 }
 
 function loadOf(found: Survey): Load {
@@ -1247,6 +1288,7 @@ const heartOutlook = (c: HeartScheduled): PassageOutlook => ({
  * known by heart is listed with its yearly check (`byHeart`).
  */
 export function passageOutlook(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): PassageOutlook[] {
+  settings = withCycle(settings, agenda);
   const { passages, checks } = scheduleOf(snapshot, settings, now, masksOf(agenda, now), agenda.byHeart?.items);
   const out: PassageOutlook[] = passages.map((p) => ({
     passage: p.passage,
@@ -1687,6 +1729,7 @@ function lapDays(passages: Scheduled[], perDay: number, settings: PlanSettings, 
  * their minutes count as spent. Time is still split from the full load.
  */
 function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen: Task[], agenda: Agenda, trace?: PlanTrace, extras: Task[] = []): Task[] {
+  settings = withCycle(settings, agenda);
   if (!isActiveDay(settings, now)) return [];
   const today = dayKey(now);
   const masks = masksOf(agenda, now);
@@ -2286,6 +2329,7 @@ function minutesNeeded(
  * missed or the end never reached), so memoise it as the store does.
  */
 export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): PlanStatus {
+  settings = withCycle(settings, agenda);
   const { found, load, passages } = scheduleOf(snapshot, settings, now, masksOf(agenda, now));
   const keep = keepMinutes(load, settings);
   const finishAt = load.learning ? projectFinish(found, settings, now) : null;
@@ -2319,8 +2363,15 @@ export function focusOffered(snapshot: Snapshot, settings: PlanSettings, now: nu
   return dialOffered(loadOf(survey(snapshot, settings, now, masksOf(agenda, now))));
 }
 
+/** The cycle as the agenda records it for the day of `now` (`Agenda.cycle`): unrounded while a shortening is eased in. */
+export function cycleRecordOn(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): number {
+  settings = withCycle(settings, agenda);
+  return scheduleOf(snapshot, settings, now, masksOf(agenda, now)).split.exact;
+}
+
 /** The cycle (days for older material to come round) the plan uses on the day of `now`. */
 export function cycleOn(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): number {
+  settings = withCycle(settings, agenda);
   return scheduleOf(snapshot, settings, now, masksOf(agenda, now)).split.cycle;
 }
 
@@ -2425,6 +2476,7 @@ export function explainPlan(
   today: Task[] = [],
   agenda: Agenda = NO_AGENDA,
 ): { tasks: Task[]; trace: PlanTrace; outlook: Map<number, PassageOutlook & { recordedAt: number; dueness: number }> } {
+  settings = withCycle(settings, agenda);
   const trace: PlanTrace = { slowed: 'none', weakShare: 0 };
   const tasks = planWithTrace(snapshot, settings, now, today, agenda, trace);
   const schedule = scheduleOf(snapshot, settings, now, masksOf(agenda, now), agenda.byHeart?.items);
@@ -2618,6 +2670,7 @@ export type PlanSummary = {
 
 /** The plan in plain figures, for the summary shown to the reciter. */
 export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): PlanSummary {
+  settings = withCycle(settings, agenda);
   const found = survey(snapshot, settings, now, masksOf(agenda, now));
   const load = loadOf(found);
   const split = allocate(load, settings, rampFloor(settings, now));
@@ -2668,6 +2721,7 @@ export function projectCurve(
   now: number,
   agenda: Agenda = NO_AGENDA,
 ): { juz: number[]; pages: number[]; finishAt: number | null } {
+  settings = withCycle(settings, agenda);
   const trace: number[] = [];
   const finishAt = projectFinish(survey(snapshot, settings, now, masksOf(agenda, now)), settings, now, trace);
   const pages = trace.slice(0, 521);
