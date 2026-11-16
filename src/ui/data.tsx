@@ -232,14 +232,18 @@ type Day = {
 /** The week across the top: each recited day shows the colours of what was recited. */
 export function WeekDots({ days, onPress }: { days: Day[]; onPress?: (index: number) => void }) {
   const recited = days.filter((d) => d.tones.length > 0).length;
+  // Days still to come have nothing to open.
+  const todayAt = days.findIndex((d) => d.today);
+  const ahead = (i: number) => todayAt >= 0 && i > todayAt;
   return (
     <View style={styles.week} accessible={!onPress} accessibilityLabel={`${recited} ${recited === 1 ? 'day' : 'days'} recited this week`}>
       {days.map((day, i) => (
         <PressScale
           key={i}
           accessibilityRole="button"
-          accessibilityLabel={`${DAY_NAMES[i]}, ${day.tones.length === 0 ? 'nothing recited' : 'recited'}. Open in history`}
-          disabled={!onPress}
+          accessibilityLabel={ahead(i) ? `${DAY_NAMES[i]}, still to come` : `${DAY_NAMES[i]}, ${day.tones.length === 0 ? 'nothing recited' : 'recited'}. Open in history`}
+          accessibilityState={{ disabled: !onPress || ahead(i) }}
+          disabled={!onPress || ahead(i)}
           onPress={() => {
             feel.select();
             onPress?.(i);
@@ -248,7 +252,7 @@ export function WeekDots({ days, onPress }: { days: Day[]; onPress?: (index: num
           <Txt variant="micro" tone={day.today ? 'text' : 'faint'}>
             {INITIALS[i]}
           </Txt>
-          <View style={[styles.dot, day.today && styles.dotToday, day.rest && day.tones.length === 0 && { opacity: 0.4 }]}>
+          <View style={[styles.dot, day.today && styles.dotToday, ((day.rest && day.tones.length === 0) || ahead(i)) && { opacity: 0.4 }]}>
             {day.tones.length > 0 ? (
               <Svg width={36} height={36}>
                 <Defs>

@@ -19,7 +19,7 @@ const KIND_LABEL: Record<TaskKind, string> = { new: 'new memorization', recent: 
 const ROWS = 5;
 
 /** A soft field of the four colours, used only for the review's first and last pages. */
-function ColourField({ width, height }: { width: number; height: number }) {
+function ColourField({ width, height, rule }: { width: number; height: number; rule: boolean }) {
   const pools: { x: number; y: number; r: number; tone: keyof typeof hue }[] = [
     { x: 0.3, y: 0.18, r: 0.75, tone: 'gold' },
     { x: 0.55, y: 0.56, r: 0.8, tone: 'blue' },
@@ -41,7 +41,8 @@ function ColourField({ width, height }: { width: number; height: number }) {
       {pools.map((pool) => (
         <Circle key={pool.tone} cx={pool.x * width} cy={pool.y * height} r={pool.r * width} fill={`url(#pool-${pool.tone})`} />
       ))}
-      <Line x1={width * 0.95} y1={height * 0.14} x2={width * 0.05} y2={height * 0.84} stroke={color.text} strokeWidth={1} />
+      {/* The rule divides the cover's two dates; on the closing page it would only cut through the words. */}
+      {rule ? <Line x1={width * 0.95} y1={height * 0.14} x2={width * 0.05} y2={height * 0.84} stroke={color.text} strokeWidth={1} /> : null}
     </Svg>
   );
 }
@@ -81,7 +82,7 @@ export default function ReviewScreen() {
   if (page === 0 || page === last) {
     return (
       <View style={styles.screen}>
-        <ColourField width={width} height={height} />
+        <ColourField width={width} height={height} rule={page === 0} />
         <SafeAreaView style={styles.fill}>
           {page === 0 ? (
             <>
@@ -149,6 +150,8 @@ export default function ReviewScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={`${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i]}, ${day.length} recited. Open in history`}
                   onPress={() => openDay(i)}
+                  // Days still to come have nothing to open yet.
+                  disabled={shiftDay(week.start, i) > dayKey(now)}
                   style={[styles.column, i > 0 && styles.rule]}>
                   <Txt variant="label" style={styles.initial}>
                     {'SMTWTFS'[i]}
