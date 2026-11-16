@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Linking, StyleSheet, Switch, View } from 'react-native';
 
 import { Segmented } from '@/components/onboarding-parts';
-import { TimeSteppers } from '@/components/onboarding-time';
+import { TimeSteppers } from '@/components/time-steppers';
 import { DAY_PARTS, type DayPart, PART_ORDER, readReminders, readTimeOfDay, type ReminderSettings, type TimeOfDay } from '@/lib/reminders';
 import { type Permission, scheduleTestReminder } from '@/state/reminders';
 import { useStore } from '@/state/store';
@@ -14,8 +14,8 @@ import { Txt } from '@/ui/type';
 const SHORT: Record<DayPart, string> = { fajr: 'Fajr', midday: 'Midday', evening: 'Evening', other: 'Other' };
 
 /**
- * Settings → Reminders: on or off, the time of day (the onboarding question's
- * four choices, each with its time), and the evening streak reminder. Follows
+ * Settings → Reminders: on or off, the time of day (four named
+ * parts of the day, each with its time), and the evening streak reminder. Follows
  * the system permission: when it is refused, says so and opens iOS Settings.
  */
 export function RemindersSheet({
