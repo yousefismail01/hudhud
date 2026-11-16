@@ -275,7 +275,7 @@ function Recite() {
             {unbroken(task.title)}
           </Txt>
           <Txt variant="caption">
-            {[label.place, label.pageRef].filter(Boolean).join(' · ')}
+            {[task.part ? `Day ${task.part.index} of ${task.part.of}` : null, label.place, label.pageRef].filter(Boolean).join(' · ')}
           </Txt>
           <View style={styles.metaRow}>
             <Txt variant="caption" style={styles.flex}>

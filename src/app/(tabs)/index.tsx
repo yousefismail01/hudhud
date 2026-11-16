@@ -58,7 +58,7 @@ export default function TodayScreen() {
 function Today() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday } = useStore();
+  const { plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday, status } = useStore();
   const resting = !isActiveDay(settings, now);
   const pending = plan.filter((task) => !task.done);
   const done = plan.filter((task) => task.done);
@@ -96,6 +96,16 @@ function Today() {
             <IconButton symbol="gearshape" label="Settings" onPress={() => router.push('/settings')} />
             <StreakPill days={streak} lit={recitedToday} freezes={freezes} onPress={() => router.push('/streak')} />
           </View>
+          {status.overloaded ? (
+            <Button
+              kind="text"
+              small
+              label={`Needs about ${status.neededMinutes} min a day`}
+              accessibilityHint="Opens your daily minutes in Settings"
+              onPress={() => router.push('/settings')}
+              style={styles.overloaded}
+            />
+          ) : null}
 
           <ScrollView
             horizontal
@@ -187,6 +197,7 @@ function Hero({ page, first, width }: { page: Page; first: boolean; width: numbe
     const tone = kindHue[task.kind];
     const label = labelOf(task.ranges, mushafOf(settings.mushaf));
     const line = page.type === 'skipped' ? `Not today · ${task.title}` : task.done ? `Recited · ${task.title}` : task.title;
+    const part = task.part ? `Day ${task.part.index} of ${task.part.of}` : null;
     return (
       <View style={styles.hero}>
         <Txt variant="display" center accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
@@ -196,7 +207,7 @@ function Hero({ page, first, width }: { page: Page; first: boolean; width: numbe
           {line}
         </Txt>
         <Txt variant="caption" center numberOfLines={1} style={styles.why}>
-          {[short, label.pageRef].filter(Boolean).join(' · ') || ' '}
+          {[part, short, label.pageRef].filter(Boolean).join(' · ') || ' '}
         </Txt>
         <View style={[styles.art, (task.done || page.type === 'skipped') && { opacity: 0.5 }]}>
           {first ? (
@@ -364,6 +375,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   round: { width: 48, height: 48, borderRadius: 24, borderWidth: outline, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
   noticeArt: { alignItems: 'center', gap: space.s },
+  overloaded: { alignSelf: 'center', marginTop: -space.s },
   below: { gap: space.l, paddingHorizontal: margin.screen, paddingTop: space.xl },
   review: { padding: space.xl, gap: space.l },
   reviewLine: { fontSize: 22, lineHeight: 28 },

@@ -89,7 +89,7 @@ function Juz() {
   const { width } = useWindowDimensions();
   const { juz: param } = useLocalSearchParams<{ juz: string }>();
   const juz = Math.min(30, Math.max(1, Number(param) || 1));
-  const { snapshot, settings, now, markRanges, plan, streak, log, agenda, setAside, asides, bringBack } = useStore();
+  const { snapshot, settings, now, markRanges, plan, streak, log, agenda, setAside, asides, bringBack, asideWarning } = useStore();
   const [target, setTarget] = useState<Target | null>(null);
   const [mode, setMode] = useState<'set' | 'aside' | null>(null);
   const [busy, setBusy] = useState(false);
@@ -349,7 +349,7 @@ function Juz() {
         ))}
         {target ? <Button kind="text" label="Set aside instead" onPress={() => setMode('aside')} /> : null}
       </Sheet>
-      <Sheet visible={mode === 'aside'} title={`Set aside ${target?.title ?? ''}`} message={problem ?? (purposeOf(target) === 'review' ? 'Out of review for a while.' : 'Out of new ayahs for a while.')} onClose={close}>
+      <Sheet visible={mode === 'aside'} title={`Set aside ${target?.title ?? ''}`} message={problem ?? (target && asideWarning(target.aside, purposeOf(target)) ? 'This is already slipping.' : undefined)} onClose={close}>
         {ASIDE_DAYS.map((option) => (
           <Choice key={option.label} label={option.label} disabled={busy} onPress={() => void putAside(purposeOf(target), option.days)} />
         ))}
