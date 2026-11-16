@@ -9,13 +9,14 @@
  * first line). Everything else the "Why?" sheet shows is in the structured fields.
  */
 import { ayahRef, passageOfAyah, passageRange, surahRange } from '@/data/quran';
-import { mergeRanges, titleOf } from '@/lib/labels';
+import { mergeRanges, titleOf, titleOfRanges } from '@/lib/labels';
 import {
   type Agenda,
   type Chosen,
   explainPlan,
   isDueOn,
   NO_AGENDA,
+  type PieceJoin,
   type PlanSettings,
   type PlanTrace,
   type PortionEnd,
@@ -107,6 +108,8 @@ export type Why = Common &
         overdue: { title: string; waitedDays: number }[];
         /** Set-aside material back early, and why. */
         returnedEarly: { title: string; reason: ReturnReason }[];
+        /** Slipping material read with the stretch it runs on from, rather than as a rescue of its own. */
+        slipping: string[];
         /** Whole minutes this task takes, and the day's minutes for older review at the reciter's pace. */
         minutes: number;
         dayMinutes: number;
@@ -133,6 +136,47 @@ export type Why = Common &
     /** New work only: one day's part of a long ayah, as "day `index` of `of`". */
     part?: { index: number; of: number };
   };
+
+/** Neighbouring passages of one surah that read alike, listed once (see `groupPassages`). */
+export type PassageGroup = PassageWhy & {
+  passages: number[];
+  /** The longest of their intervals ("every 9–11 days"); equal to `comesRoundDays` for one passage. */
+  comesRoundMax: number;
+};
+
+/**
+ * The passages of a reason as the sheet lists them: neighbours in one surah
+ * last recited the same day, held and recited alike, are one row named as
+ * the stretch they make ("Al-Mulk", not "Al-Mulk 1–14" and "Al-Mulk 15–30").
+ * Their intervals differ by a day or two by design, so the row gives the span.
+ */
+export function groupPassages(list: PassageWhy[]): PassageGroup[] {
+  const out: PassageGroup[] = [];
+  for (const p of list) {
+    const last = out[out.length - 1];
+    const prev = last?.passages[last.passages.length - 1];
+    const alike =
+      last &&
+      prev === p.passage - 1 &&
+      ayahRef(passageRange(prev).start).surah.n === ayahRef(passageRange(p.passage).start).surah.n &&
+      last.lastRecitedDays === p.lastRecitedDays &&
+      last.held === p.held &&
+      last.confidence === p.confidence &&
+      last.chosen === p.chosen &&
+      (last.overdueDays > 0) === (p.overdueDays > 0);
+    if (!alike) {
+      out.push({ ...p, passages: [p.passage], comesRoundMax: p.comesRoundDays });
+      continue;
+    }
+    last.passages.push(p.passage);
+    last.title = titleOf({ start: passageRange(last.passages[0]).start, end: passageRange(p.passage).end });
+    last.comesRoundDays = Math.min(last.comesRoundDays, p.comesRoundDays);
+    last.comesRoundMax = Math.max(last.comesRoundMax, p.comesRoundDays);
+    last.overdueDays = Math.max(last.overdueDays, p.overdueDays);
+    last.dueInDays = Math.min(last.dueInDays, p.dueInDays);
+  }
+  return out;
+}
 
 function passagesOf(task: Task): number[] {
   const out = new Set<number>();
@@ -204,8 +248,10 @@ export function whyOf(
     const overdue = o.dueAt && due ? calendarDaysBetween(o.dueAt, now) : 0;
     let chosen: Chosen | null = null;
     if (task.kind === 'old') {
-      const piece = task.pieces?.find((x) => x.ranges.some((r) => passageOfAyah(r.start) <= p && passageOfAyah(r.end) >= p));
-      chosen = traced?.old?.chosen.get(p) ?? (piece && piece.role !== 'run' ? piece.role : 'walk');
+      const within = (ranges: TaskPiece['ranges']) => ranges.some((r) => passageOfAyah(r.start) <= p && passageOfAyah(r.end) >= p);
+      const piece = task.pieces?.find((x) => within(x.ranges));
+      const join = piece?.joined?.find((j) => within(j.ranges));
+      chosen = traced?.old?.chosen.get(p) ?? join?.role ?? (piece && piece.role !== 'run' ? piece.role : 'walk');
     }
     return {
       passage: p,
@@ -248,15 +294,19 @@ export function whyOf(
       if (end > last) restNextTime = titleOf({ start: last + 1, end });
     }
     const stepsOver = (traced?.old?.stepped ?? []).map((p) => titleOf(passageRange(p)));
-    const overdue = builtPieces
-      .filter((p) => p.role === 'overdue')
-      .map((p) => {
-        const waited = Math.max(0, ...p.ranges.flatMap((r) => [r.start, r.end]).map((id) => (snapshot.reviewedAt[id] ? calendarDaysBetween(snapshot.reviewedAt[id], now) : 0)));
-        return { title: p.title, waitedDays: waited };
-      });
-    const returnedEarly = builtPieces
-      .filter((p) => p.role === 'returned')
-      .map((p) => ({ title: p.title, reason: p.reason ?? 'weak' }));
+    const waitedIn = (ranges: TaskPiece['ranges']) =>
+      Math.max(0, ...ranges.flatMap((r) => [r.start, r.end]).map((id) => (snapshot.reviewedAt[id] ? calendarDaysBetween(snapshot.reviewedAt[id], now) : 0)));
+    // A piece that runs on from another is one piece; what in it was late, back early or slipping is in its `joined`.
+    const joinedOf = (role: PieceJoin['role']) => builtPieces.flatMap((p) => (p.joined ?? []).filter((j) => j.role === role));
+    const overdue = [
+      ...builtPieces.filter((p) => p.role === 'overdue').map((p) => ({ title: p.title, waitedDays: waitedIn(p.ranges) })),
+      ...joinedOf('overdue').map((j) => ({ title: titleOfRanges(j.ranges), waitedDays: waitedIn(j.ranges) })),
+    ];
+    const returnedEarly = [
+      ...builtPieces.filter((p) => p.role === 'returned').map((p) => ({ title: p.title, reason: p.reason ?? ('weak' as const) })),
+      ...joinedOf('returned').map((j) => ({ title: titleOfRanges(j.ranges), reason: j.reason ?? ('weak' as const) })),
+    ];
+    const slipping = joinedOf('rescue').map((j) => titleOfRanges(j.ranges));
     let summary: string;
     let short: string;
     if (skipFlag) {
@@ -296,6 +346,7 @@ export function whyOf(
       stepsOver,
       overdue,
       returnedEarly,
+      slipping,
       minutes,
       dayMinutes,
     };

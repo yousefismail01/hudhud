@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { SKIP_FLAG_AFTER, type Task } from '@/lib/plan';
-import { type PassageWhy, type Why, whyOf } from '@/lib/why';
+import { groupPassages, type PassageWhy, type Why, whyOf } from '@/lib/why';
 import { useStore } from '@/state/store';
 import { Button } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
@@ -55,6 +55,7 @@ export function WhySheet({ task, onClose }: { task: Task | null; onClose: () => 
             : null}
           {why.kind === 'old' && why.overdue.length ? why.overdue.map((o) => <Fact key={o.title} label={o.title} value={`Waited ${o.waitedDays} days`} tone="coral" />) : null}
           {why.kind === 'old' ? why.returnedEarly.map((r) => <Fact key={r.title} label={r.title} value={`Back early: ${RETURN_WORD[r.reason].toLowerCase()}`} tone="blue" />) : null}
+          {why.kind === 'old' ? why.slipping.map((title) => <Fact key={`slip-${title}`} label={title} value="Slipping, read with it" tone="coral" />) : null}
           {why.kind === 'old' && why.continuesFrom ? <Fact label="Continues from" value={why.continuesFrom} /> : null}
           {why.kind === 'old' && why.restNextTime ? <Fact label="Next time" value={why.restNextTime} /> : null}
           {task?.holdsNew ? <Fact label={task.holdsRelearn ? 'Relearning' : 'New lines'} value={task.holdsRelearn ? 'Waits until review catches up' : 'Wait until review catches up'} tone="coral" /> : task?.catchUp ? <Fact label="Today" value="Late review comes first" tone="coral" /> : null}
@@ -67,7 +68,7 @@ export function WhySheet({ task, onClose }: { task: Task | null; onClose: () => 
           {why.part ? <Fact label="Long ayah" value={`Day ${why.part.index} of ${why.part.of}`} /> : null}
           {why.skippedTimes >= SKIP_FLAG_AFTER ? <Fact label="Skipped" value={`${why.skippedTimes} days running`} tone="coral" /> : null}
           {why.kind === 'old' || why.kind === 'recent' ? (
-            why.passages.map((p) => <PassageRow key={p.passage} p={p} />)
+            groupPassages(why.passages).map((p) => <PassageRow key={p.passage} p={p} />)
           ) : why.kind === 'rescue' ? (
             <PassageRow p={why.passage} />
           ) : (
@@ -87,16 +88,17 @@ export function WhySheet({ task, onClose }: { task: Task | null; onClose: () => 
   );
 }
 
-function PassageRow({ p }: { p: PassageWhy }) {
+function PassageRow({ p }: { p: PassageWhy & { comesRoundMax?: number } }) {
   const tone = CONFIDENCE_TONE[p.confidence];
+  const every = p.comesRoundMax && p.comesRoundMax > p.comesRoundDays ? `${p.comesRoundDays}–${p.comesRoundMax}` : `${p.comesRoundDays}`;
   return (
-    <View style={styles.row} accessible accessibilityLabel={`${p.title}. Last recited ${ago(p.lastRecitedDays)}. Every ${p.comesRoundDays} days. ${CONFIDENCE_WORD[p.confidence]}.`}>
+    <View style={styles.row} accessible accessibilityLabel={`${p.title}. Last recited ${ago(p.lastRecitedDays)}. Every ${every} days. ${CONFIDENCE_WORD[p.confidence]}.`}>
       <View style={styles.grow}>
         <Txt variant="label" style={styles.title}>
           {p.title}
         </Txt>
         <Txt variant="caption">
-          {ago(p.lastRecitedDays)} · every {p.comesRoundDays} days
+          {ago(p.lastRecitedDays)} · every {every} days
         </Txt>
       </View>
       <View style={[styles.pill, { backgroundColor: hue[tone].wash }]}>

@@ -52,14 +52,20 @@ export function quarterName(n: number): string {
   return `Hizb ${Math.ceil(n / 4)}, ${QUARTER_WORD[(n - 1) % 4]} quarter`;
 }
 
-/** A range named as the whole juz, hizb, surah or quarter it is, else by surah and ayah. */
+/**
+ * A range named as the whole juz, hizb or surah it is ("Juz 30", "Hizb 57",
+ * "Al-Mulk"), several whole surahs as "Al-Mulk to Al-Qalam", a whole quarter
+ * that is not whole surahs by its quarter; else by surah and ayah. Whole
+ * surahs win over a quarter: the reciter knows a surah by its name.
+ */
 export function titleOf(range: AyahRange): string {
   const juz = juzOfAyah(range.start);
   if (same(range, juzRange(juz))) return `Juz ${juz}`;
   const hizb = hizbOfAyah(range.start);
   if (same(range, hizbRange(hizb))) return `Hizb ${hizb}`;
-  const surah = surahOfAyah(range.start).n;
-  if (same(range, surahRange(surah))) return surahOfAyah(range.start).en;
+  const first = surahOfAyah(range.start).n;
+  const last = surahOfAyah(range.end).n;
+  if (surahRange(first).start === range.start && surahRange(last).end === range.end) return describeRange(range);
   const quarter = quarterOfAyah(range.start);
   if (same(range, quarterRange(quarter))) return quarterName(quarter);
   return describeRange(range);
@@ -77,13 +83,53 @@ export function mergeRanges(ranges: AyahRange[]): AyahRange[] {
   return out;
 }
 
-/** Several ranges: one title when they run on; else the first "and 2 more". */
+/** At most this many separate stretches are named one by one; past it, the first "and N more". */
+const NAMED_PARTS = 3;
+
+/**
+ * Several ranges, given in any order: one title when they run on ("Al-Mulk",
+ * however many passages it came as); else each stretch named in mushaf order,
+ * the surah's name not repeated ("Al-Baqara 142–147 and 153–157", "Al-Masad 1
+ * and Al-Ikhlaas to An-Naas"); past NAMED_PARTS stretches, "… and 3 more".
+ */
 export function titleOfRanges(ranges: AyahRange[]): string {
   const runs = mergeRanges(ranges);
   if (runs.length === 0) return '';
   if (runs.length === 1) return titleOf(runs[0]);
-  const more = runs.length - 1;
-  return `${titleOf(runs[0])} and ${more} more`;
+  const parts = runs.map((run, i) => {
+    const title = titleOf(run);
+    const before = i > 0 ? surahOfAyah(runs[i - 1].end) : null;
+    const surah = surahOfAyah(run.start);
+    // In the surah the stretch before ended in, and inside it: the ayahs alone ("153–157").
+    const inside = before?.n === surah.n && surahOfAyah(run.end).n === surah.n && title.startsWith(`${surah.en} `);
+    return inside ? title.slice(surah.en.length + 1) : title;
+  });
+  if (parts.length > NAMED_PARTS) return `${parts[0]} and ${parts.length - 1} more`;
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+/**
+ * One stretch read in order from its first ayah to its last, which may step
+ * over material between (resting, set aside, recited lately): named by its
+ * ends ("Al-Mujaadila 1 to Al-Hashr 10"). With nothing stepped over it is
+ * named as `titleOf` names it ("Al-Mulk", "Juz 30"). A bare surah name always
+ * means all of that surah is read: an end surah only partly read keeps its ayah.
+ */
+export function spanTitle(ranges: AyahRange[]): string {
+  if (!ranges.length) return '';
+  const start = ranges[0].start;
+  const end = ranges[ranges.length - 1].end;
+  const count = (from: number, to: number) => ranges.reduce((n, r) => n + Math.max(0, Math.min(to, r.end) - Math.max(from, r.start) + 1), 0);
+  if (count(start, end) === end - start + 1) return titleOf({ start, end });
+  const a = ayahRef(start);
+  const b = ayahRef(end);
+  if (a.surah.n === b.surah.n) {
+    if (mergeRanges(ranges).length <= NAMED_PARTS) return titleOfRanges(ranges);
+    // Never "Al-Kahf 1–110": that reads as all of it.
+    return a.ayah === 1 && b.ayah === b.surah.ayahs ? `${a.surah.en}, in parts` : `${a.surah.en} ${a.ayah}–${b.ayah}`;
+  }
+  const whole = (n: number) => count(surahRange(n).start, surahRange(n).end) === surahRange(n).end - surahRange(n).start + 1;
+  return `${whole(a.surah.n) ? a.surah.en : `${a.surah.en} ${a.ayah}`} to ${whole(b.surah.n) ? b.surah.en : `${b.surah.en} ${b.ayah}`}`;
 }
 
 /** "Juz 2, Hizb 3, second quarter": where ayah `id` sits. */
