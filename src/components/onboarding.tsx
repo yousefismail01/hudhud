@@ -24,17 +24,22 @@ import { LONG_SURAH_SECTIONS, passagesOf, SectionPickerSheet } from '@/component
 import { MUSHAFS } from '@/data/mushafs';
 import { PlanPreview } from '@/components/plan-preview';
 import { juzRange, type Surah, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
+import { amountWord, type KhatmPace, khatmOutlook, NO_KHATM, READ_SECONDS_PER_LINE, shortDate, startKhatm } from '@/lib/khatm';
+import { type Motive, MOTIVE_LABEL, MOTIVES as MOTIVE_LIST } from '@/lib/motives';
 import { type KnownPart, partRanges, rowsForParts } from '@/lib/parts';
 import { DEFAULT_SETTINGS, type Goal, type PlanSettings, projectCurve } from '@/lib/plan';
 import { measureRanges } from '@/lib/ranges';
 import { emptySnapshot, withRows } from '@/lib/snapshot';
-import { type Confidence, DAY_MS } from '@/lib/strength';
+import { type Confidence, DAY_MS, dayKey } from '@/lib/strength';
+import { useAccount } from '@/state/account';
 import { useStore } from '@/state/store';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button, feel, Wash } from '@/ui/core';
 import { Front, Hello } from '@/ui/intro';
+import { PacePicker } from '@/ui/khatm-pace';
 import { goalArt, motiveArt, OnboardingArt, type OnboardingArtName, orderArt, startArt } from '@/ui/onboarding-art';
-import { color, hue, type HueName, margin, motion, radius, ratingHue, space } from '@/ui/tokens';
+import { SignInButtons } from '@/ui/sign-in';
+import { color, hue, type HueName, margin, motion, radius, ratingHue, readHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 /**
@@ -50,6 +55,8 @@ type Step =
   | 'goal'
   | 'goalJuz'
   | 'motives'
+  | 'khatmAsk'
+  | 'khatmPace'
   | 'track'
   | 'why'
   | 'knowIntro'
@@ -62,24 +69,31 @@ type Step =
   | 'mushaf'
   | 'schedule'
   | 'target'
+  | 'streakGoal'
+  | 'account'
   | 'building'
   | 'summary';
 type Start = 'none' | 'some' | 'most';
 type Reviewed = 'week' | 'month' | 'longer';
 
-const GOALS: Answer<Goal>[] = [
-  { value: 'all', label: 'Memorize the whole Quran', art: goalArt.all },
-  { value: 'parts', label: 'Memorize certain juz', art: goalArt.parts },
-  { value: 'keep', label: 'Keep what I have memorized', art: goalArt.keep },
+/** The goal question's answers: the hifz goals, and reading the whole Quran (a khatm) with no hifz. */
+type GoalAnswer = Goal | 'read';
+const GOALS: Answer<GoalAnswer>[] = [
+  { value: 'all', label: 'Memorize the Quran', hint: 'New or continuing', art: goalArt.all },
+  { value: 'parts', label: 'Memorize certain juz', hint: 'New or continuing', art: goalArt.parts },
+  { value: 'keep', label: 'Keep what I know', hint: 'Review only', art: goalArt.keep },
+  // A mushaf with an arrow setting out from its first pages: reading cover to cover.
+  { value: 'read', label: 'Read it through', hint: 'A khatm', art: orderArt.start },
 ];
-const MOTIVES: Answer<keyof typeof motiveArt>[] = [
-  { value: 'habit', label: 'Build a daily habit', art: motiveArt.habit },
-  { value: 'forgetting', label: 'Stop forgetting old parts', art: motiveArt.forgetting },
-  { value: 'weak', label: 'Fix my weak spots', art: motiveArt.weak },
-  { value: 'prayer', label: 'Recite more in prayer', art: motiveArt.prayer },
-  { value: 'teacher', label: 'Keep up with a teacher', art: motiveArt.teacher },
-  { value: 'date', label: 'Finish by a certain date', art: motiveArt.date },
-  { value: 'steady', label: 'Go at a pace I can keep', art: motiveArt.steady },
+/** What each changes is in lib/motives. ('prayer' and 'teacher' are no longer asked: they need features not built yet.) */
+const MOTIVES: Answer<Motive>[] = MOTIVE_LIST.map((value) => ({ value, label: MOTIVE_LABEL[value], art: motiveArt[value] }));
+/** Offered to "Build a daily habit" during setup; everyone else is asked after their first streak (recite). */
+const STREAK_GOALS: { value: number; label: string; hint?: string }[] = [
+  { value: 7, label: '7-day streak', hint: 'A good start' },
+  { value: 14, label: '14-day streak' },
+  { value: 30, label: '30-day streak' },
+  { value: 50, label: '50-day streak' },
+  { value: 0, label: 'Not now' },
 ];
 const STARTS: Answer<Start>[] = [
   { value: 'none', label: 'I am just starting', hint: 'Nothing memorized yet', art: startArt.none },
@@ -121,7 +135,7 @@ const MINUTES = [15, 30, 45, 60, 90];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const JUZ_COLUMNS = 5;
 /** The steps that count towards the progress bar, in order. */
-const QUESTIONS: Step[] = ['goal', 'goalJuz', 'motives', 'start', 'memorized', 'strength', 'reviewed', 'order', 'mushaf', 'schedule', 'target'];
+const QUESTIONS: Step[] = ['goal', 'goalJuz', 'motives', 'khatmAsk', 'start', 'memorized', 'strength', 'reviewed', 'order', 'mushaf', 'schedule', 'streakGoal', 'target', 'khatmPace'];
 
 function toggled<V>(set: ReadonlySet<V>, value: V): Set<V> {
   const next = new Set(set);
@@ -174,6 +188,7 @@ export function Onboarding() {
 function Flow() {
   const { width, height } = useWindowDimensions();
   const { finishOnboarding } = useStore();
+  const account = useAccount();
   const [now] = useState(() => Date.now());
   const [step, setStep] = useState<Step>('front');
   const [forwards, setForwards] = useState(true);
@@ -182,6 +197,7 @@ function Flow() {
   const [start, setStart] = useState<Start | null>(null);
   const [orderChosen, setOrderChosen] = useState(false);
   const [targetYears, setTargetYears] = useState<number | null>(null);
+  const [streakChoice, setStreakChoice] = useState<number | null>(null);
   const [mode, setMode] = useState<'juz' | 'surah'>('juz');
   const [juzSelected, setJuzSelected] = useState<ReadonlySet<number>>(new Set());
   const [surahsSelected, setSurahsSelected] = useState<ReadonlySet<number>>(new Set());
@@ -199,6 +215,12 @@ function Flow() {
   const [settings, setSettings] = useState<PlanSettings>(DEFAULT_SETTINGS);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Reading (a khatm): only reading, reading beside hifz, or not now. Null until asked.
+  const [reader, setReader] = useState<'only' | 'also' | 'no' | null>(null);
+  const [khatmPace, setKhatmPace] = useState<KhatmPace | null>(null);
+  const readingOnly = reader === 'only';
+  const reads = reader === 'only' || reader === 'also';
+  const today = dayKey(now);
   // The height the answers have on a question page, measured, so two rows of tiles fit above Continue.
   const [bodyHeight, setBodyHeight] = useState(0);
 
@@ -206,14 +228,25 @@ function Flow() {
   const gap = space.s;
   const fit = (columns: number) => Math.floor((inner - gap * (columns - 1)) / columns);
   const juzSize = fit(JUZ_COLUMNS);
+  // All thirty juz on one screen: five across where they fit the room, else six, else six made smaller.
+  const [juzRoom, setJuzRoom] = useState(0);
+  const juzFit = (() => {
+    const pad = space.xs * 2;
+    for (const columns of [JUZ_COLUMNS, 6]) {
+      const size = fit(columns);
+      const rows = Math.ceil(TOTAL_JUZ / columns);
+      if (juzRoom === 0 || rows * size + (rows - 1) * gap + pad <= juzRoom) return { columns, size: juzRoom === 0 ? juzSize : size };
+    }
+    return { columns: 6, size: Math.max(40, Math.floor((juzRoom - pad - 4 * gap) / 5)) };
+  })();
   const tileWidth = Math.floor((inner - space.m) / 2);
   const tileHeight = Math.max(150, Math.min(Math.round(tileWidth * 1.3), Math.floor(((bodyHeight || height * 0.5) - space.m) / 2)));
   /** Hudhud beside a question: about a third of the screen, never icon-sized. */
   const questionBird = Math.round(Math.min(width, 480) * 0.3);
   /** Hudhud standing on a card on a pause page: a third of the screen and more. */
   const perchBird = Math.round(Math.min(width, 480) * 0.38);
-  const keeping = settings.goal === 'keep';
-  const knows = keeping || (start !== null && start !== 'none');
+  const keeping = settings.goal === 'keep' && !readingOnly;
+  const knows = !readingOnly && (keeping || (start !== null && start !== 'none'));
 
   // Each juz or surah they picked, whole or in part, is a part they rate on its own.
   const picked = useMemo(() => {
@@ -253,19 +286,24 @@ function Flow() {
       ...settings,
       goalJuz: [...goalJuz].sort((a, b) => a - b),
       motives: [...motives],
-      targetAt: settings.goal === 'keep' ? 0 : settings.targetAt,
+      targetAt: settings.goal === 'keep' || readingOnly ? 0 : settings.targetAt,
+      // A reader who does no hifz: nothing to memorize or keep, and no hifz plan.
+      ...(readingOnly ? { goal: 'keep' as const, hifz: false } : {}),
     }),
-    [settings, goalJuz, motives],
+    [settings, goalJuz, motives, readingOnly],
   );
   const preview = useMemo(() => withRows(emptySnapshot(), rowsForParts(parts, now)), [parts, now]);
   const curve = useMemo(() => projectCurve(preview, chosen, now), [preview, chosen, now]);
 
-  const flow: Step[] = [
+  const flow: Step[] = readingOnly
+    ? ['front', 'hello', 'goal', 'khatmPace', 'mushaf', 'schedule', 'summary']
+    : [
     'front',
     'hello',
     'goal',
     ...(settings.goal === 'parts' ? (['goalJuz'] as Step[]) : []),
     'motives',
+    'khatmAsk',
     'track',
     'why',
     'knowIntro',
@@ -277,7 +315,12 @@ function Flow() {
     ...(keeping ? [] : (['order'] as Step[])),
     'mushaf',
     'schedule',
+    // "Build a daily habit": a streak goal now, before the target that ends the questions.
+    ...(motives.has('habit') ? (['streakGoal'] as Step[]) : []),
     ...(keeping ? [] : (['target'] as Step[])),
+    ...(reads ? (['khatmPace'] as Step[]) : []),
+    // A free profile, offered once the questions are done and before the plan is shown (reference: sign-up). Optional.
+    ...(account.configured ? (['account'] as Step[]) : []),
     'building',
     'summary',
   ];
@@ -293,8 +336,9 @@ function Flow() {
     if (flow[to] === 'building') to -= 1;
     go(flow[to], false);
   };
-  const asked = flow.filter((s) => QUESTIONS.includes(s));
-  const progress = QUESTIONS.includes(step) ? (asked.indexOf(step) + 1) / (asked.length + 1) : undefined;
+  // The bar goes by the question's place among every question there is, not among those this
+  // reciter will be asked: an answer on the screen adds or removes later questions, and the bar must not move under the finger.
+  const progress = QUESTIONS.includes(step) ? (QUESTIONS.indexOf(step) + 1) / (QUESTIONS.length + 1) : undefined;
 
   // Android's back button walks the flow like the arrow does, and leaves the app only from the front screen.
   useEffect(() => {
@@ -311,7 +355,7 @@ function Flow() {
     setFailed(false);
     try {
       // What they know and their settings are saved together, so a failure leaves nothing half done.
-      await finishOnboarding(chosen, parts);
+      await finishOnboarding(chosen, readingOnly ? [] : parts, reads ? khatmPace : null);
     } catch {
       setSaving(false);
       setFailed(true);
@@ -402,7 +446,8 @@ function Flow() {
     /** Passing these lets a juz be opened to its sections. */
     pages?: { picks: Record<number, number[]>; onOpen: (juz: number) => void },
   ): ReactNode => (
-    <FadingScroll contentContainerStyle={[styles.juzGrid, { gap }]} showsVerticalScrollIndicator={false}>
+    <View style={styles.grow} onLayout={(event) => setJuzRoom(Math.floor(event.nativeEvent.layout.height))}>
+    <FadingScroll contentContainerStyle={[styles.juzGrid, { gap, width: juzFit.columns * juzFit.size + (juzFit.columns - 1) * gap }]} showsVerticalScrollIndicator={false}>
       {Array.from({ length: TOTAL_JUZ }, (_, i) => i + 1).map((juz) => {
         const on = selected.has(juz);
         const some = pages?.picks[juz]?.length ?? 0;
@@ -411,7 +456,7 @@ function Flow() {
         return (
           <Cell
             key={juz}
-            size={juzSize}
+            size={juzFit.size}
             label={String(juz)}
             sub="juz"
             selected={on}
@@ -432,6 +477,7 @@ function Flow() {
         );
       })}
     </FadingScroll>
+    </View>
   );
 
   /** Pick sections of a juz or surah: all of them is the whole, none is nothing, anything between is a part. */
@@ -457,15 +503,7 @@ function Flow() {
 
   if (step === 'front') {
     return (
-      <Front
-        onStart={next}
-        onKeep={() => {
-          // Keeping what you know answers the first question; it stays changeable there.
-          setSettings((current) => ({ ...current, goal: 'keep' }));
-          setGoalChosen(true);
-          next();
-        }}
-      />
+      <Front onStart={next} />
     );
   }
 
@@ -473,13 +511,19 @@ function Flow() {
 
   if (step === 'goal') {
     return question(
-      'What is your main goal?',
+      'What brings you here?',
       undefined,
       grid(
         GOALS,
-        (value) => goalChosen && settings.goal === value,
+        (value) => goalChosen && (value === 'read' ? readingOnly : !readingOnly && settings.goal === value),
         (goal) => {
           setGoalChosen(true);
+          if (goal === 'read') {
+            setReader('only');
+            return;
+          }
+          // Leaving reading-only: whether to read too is asked after the goal.
+          if (readingOnly) setReader(null);
           setSettings((current) => ({ ...current, goal }));
         },
       ),
@@ -505,6 +549,31 @@ function Flow() {
       undefined,
       grid(MOTIVES, (value) => motives.has(value), (value) => setMotives((set) => toggled(set, value)), true),
       motives.size === 0 ? 'Nothing else' : 'Continue',
+    );
+  }
+
+  if (step === 'khatmAsk') {
+    return question(
+      'Read the whole Quran too?',
+      'A khatm beside your hifz.',
+      <View style={styles.pills} accessibilityRole="radiogroup">
+        <PillRow label="Yes, a khatm too" hint="Reading, not memorizing" selected={reader === 'also'} dim={reader === 'no'} onPress={() => setReader('also')} />
+        <PillRow label="Not now" hint="You can add it later" selected={reader === 'no'} dim={reader === 'also'} onPress={() => setReader('no')} />
+      </View>,
+      'Continue',
+      reader !== 'also' && reader !== 'no',
+    );
+  }
+
+  if (step === 'khatmPace') {
+    return question(
+      'How fast will you read?',
+      'Al-Fatiha to An-Nas.',
+      <FadingScroll contentContainerStyle={styles.pills} showsVerticalScrollIndicator={false}>
+        <PacePicker value={khatmPace} onChange={setKhatmPace} today={today} />
+      </FadingScroll>,
+      'Continue',
+      !khatmPace,
     );
   }
 
@@ -792,7 +861,7 @@ function Flow() {
     const day = fit(7);
     const minute = fit(MINUTES.length);
     return question(
-      'When will you recite?',
+      readingOnly ? 'When will you read?' : 'When will you recite?',
       undefined,
       <ScrollView contentContainerStyle={styles.schedule} showsVerticalScrollIndicator={false}>
         <Txt variant="label" style={styles.sectionTitle}>
@@ -819,6 +888,8 @@ function Flow() {
         <Txt variant="caption">
           {count === 7 ? 'Every day' : count === 1 ? '1 day a week' : `${count} days a week`}
         </Txt>
+        {readingOnly ? null : (
+        <>
         <Txt variant="label" style={[styles.sectionTitle, styles.sectionGap]}>
           Minutes on those days
         </Txt>
@@ -836,6 +907,8 @@ function Flow() {
             />
           ))}
         </View>
+        </>
+        )}
       </ScrollView>,
     );
   }
@@ -865,6 +938,52 @@ function Flow() {
     );
   }
 
+  if (step === 'streakGoal') {
+    return question(
+      'Choose a streak goal',
+      'Rest days never break it.',
+      <FadingScroll contentContainerStyle={styles.pills} showsVerticalScrollIndicator={false} accessibilityRole="radiogroup">
+        {STREAK_GOALS.map((g, index) => (
+          <Rise key={g.value} delay={60 + index * 40}>
+            <PillRow
+              label={g.label}
+              hint={g.hint}
+              selected={streakChoice === g.value}
+              dim={streakChoice !== null && streakChoice !== g.value}
+              onPress={() => {
+                setStreakChoice(g.value);
+                setSettings((current) => ({ ...current, streakGoal: g.value }));
+              }}
+            />
+          </Rise>
+        ))}
+      </FadingScroll>,
+      'Continue',
+      streakChoice === null,
+    );
+  }
+
+  if (step === 'account') {
+    const signedIn = !!account.session;
+    return (
+      <SafeAreaView style={styles.screen}>
+        <TopBar onBack={back} />
+        <Slide id={step} forward={forwards}>
+          <View style={styles.accountStep}>
+            <Txt variant="display" center accessibilityRole="header" style={styles.accountTitle}>
+              {signedIn ? "You're signed in" : 'Create a free profile'}
+            </Txt>
+            <Txt variant="body" tone="muted" center>
+              {signedIn ? 'Your plan is next.' : 'For friends and groups. Optional.'}
+            </Txt>
+            {signedIn ? null : <SignInButtons />}
+          </View>
+          <View style={styles.footer}>{signedIn ? <Button label="Continue" onPress={next} /> : <Button label="Not now" kind="text" onPress={next} />}</View>
+        </Slide>
+      </SafeAreaView>
+    );
+  }
+
   if (step === 'building') {
     return (
       <SafeAreaView style={[styles.screen, styles.centreScreen]}>
@@ -875,6 +994,8 @@ function Flow() {
 
   const finishLabel = curve.finishAt ? new Date(curve.finishAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : null;
   const summaryBird = Math.round(width * 0.34);
+  // The khatm chosen, as it would go from today on the days chosen.
+  const readingPlan = reads && khatmPace ? khatmOutlook(startKhatm(NO_KHATM, khatmPace, today, chosen.days), today, chosen.days) : null;
   return (
     <SafeAreaView style={styles.screen}>
       <TopBar onBack={saving ? undefined : back} />
@@ -887,12 +1008,33 @@ function Flow() {
               Your plan is ready
             </Txt>
             <Txt variant="voice" accessibilityRole="header" lineBreakStrategyIOS="push-out" style={styles.summaryTitle}>
-              {keeping ? 'Keep what you have, for life' : finishLabel ? `Finish around ${finishLabel}` : 'A plan you can grow into'}
+              {readingOnly
+                ? readingPlan?.finish
+                  ? `Finish your khatm around ${shortDate(readingPlan.finish, today)}`
+                  : 'Read the whole Quran'
+                : keeping
+                  ? 'Keep what you have, for life'
+                  : finishLabel
+                    ? `Finish around ${finishLabel}`
+                    : 'A plan you can grow into'}
             </Txt>
           </View>
           <Bird mood="proud" size={summaryBird} style={styles.summaryBird} />
         </Rise>
-        {!keeping && curve.pages.length > 1 && (
+        {readingPlan ? (
+          <Rise delay={150}>
+            <View style={styles.readCard} accessible accessibilityLabel={`Reading: about ${amountWord(readingPlan.perDay)} a day${readingPlan.finish ? `, finish around ${shortDate(readingPlan.finish, today)}` : ''}`}>
+              <Txt variant="micro" tone={readHue}>
+                Reading
+              </Txt>
+              <Txt variant="label" style={styles.readLine}>
+                About {amountWord(readingPlan.perDay)} a day · {Math.max(1, Math.round((readingPlan.perDay * READ_SECONDS_PER_LINE) / 60))} min
+              </Txt>
+              {readingPlan.finish ? <Txt variant="caption">Khatm by {shortDate(readingPlan.finish, today)}</Txt> : null}
+            </View>
+          </Rise>
+        ) : null}
+        {!readingOnly && !keeping && curve.pages.length > 1 && (
           <Rise delay={200}>
             <ProgressChart
               pages={curve.pages}
@@ -905,9 +1047,11 @@ function Flow() {
             />
           </Rise>
         )}
-        <Rise delay={350}>
-          <PlanPreview snapshot={preview} settings={chosen} now={now} onChange={setSettings} path />
-        </Rise>
+        {readingOnly ? null : (
+          <Rise delay={350}>
+            <PlanPreview snapshot={preview} settings={chosen} now={now} onChange={setSettings} path />
+          </Rise>
+        )}
       </FadingScroll>
       <Rise delay={500} style={styles.footer}>
         {failed && (
@@ -922,6 +1066,8 @@ function Flow() {
 }
 
 const styles = StyleSheet.create({
+  accountStep: { flex: 1, justifyContent: 'center', gap: space.l, paddingHorizontal: margin.screen },
+  accountTitle: { marginBottom: -space.s },
   screen: { flex: 1, backgroundColor: color.canvas, paddingHorizontal: margin.screen },
   centreScreen: { justifyContent: 'center' },
   flex: { flex: 1, gap: space.l },
@@ -939,7 +1085,7 @@ const styles = StyleSheet.create({
   reasons: { alignSelf: 'stretch', gap: space.s },
   reason: { flexDirection: 'row', alignItems: 'center', gap: space.m, borderRadius: 14, overflow: 'hidden', padding: space.s, paddingRight: space.l },
   reasonText: { flex: 1, fontSize: 17, lineHeight: 22, fontFamily: 'HankenGrotesk_700Bold' },
-  juzGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingVertical: space.xs, paddingBottom: space.l },
+  juzGrid: { flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'center', paddingVertical: space.xs },
   surahList: { gap: space.s, paddingVertical: space.xs, paddingBottom: space.l },
   surahItem: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   surahRow: {
@@ -983,4 +1129,6 @@ const styles = StyleSheet.create({
   summaryWords: { flex: 1, gap: space.xs, alignSelf: 'center', paddingBottom: space.l },
   summaryTitle: { fontSize: 24, lineHeight: 30 },
   summaryBird: { marginBottom: -space.s },
+  readCard: { gap: space.xs, padding: space.l, borderRadius: radius.card, borderWidth: 2, borderColor: hue[readHue].wash, backgroundColor: color.raised },
+  readLine: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 18 },
 });

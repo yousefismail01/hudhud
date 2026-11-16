@@ -111,7 +111,9 @@ function check(c: Case): Report {
       const old = d.plan.find((t) => t.kind === 'old');
       const run = old?.pieces?.find((p) => p.role === 'run');
       if (old && run) {
-        const pulled = new Set(idsOf(old.pieces!.filter((p) => p.role !== 'run').flatMap((p) => p.ranges)));
+        // Material pulled forward: pieces of their own, and parts that ran on from the run and were read with it (`joined`).
+        const joined = new Set(idsOf((run.joined ?? []).flatMap((j) => j.ranges)));
+        const pulled = new Set([...idsOf(old.pieces!.filter((p) => p.role !== 'run').flatMap((p) => p.ranges)), ...joined]);
         for (const t of d.plan) if (t.kind === 'rescue') for (const id of idsOf(t.ranges)) pulled.add(id);
         // Firm and settled passages are taken only once due, or as the walk passes them when they fall due before it is back.
         for (const id of idsOf(run.ranges)) {
@@ -121,7 +123,16 @@ function check(c: Case): Report {
         }
         // The run reads in mushaf order, wrapping at most once past the end of what is memorized,
         // and leaves nothing out in its middle that the walk may not step over.
-        const ranges = run.ranges;
+        // The walk's own part of its piece, in reading order: what was joined to it was pulled forward.
+        const ranges: { start: number; end: number }[] = [];
+        for (const r of run.ranges) {
+          for (let id = r.start; id <= r.end; id++) {
+            if (joined.has(id)) continue;
+            const last = ranges[ranges.length - 1];
+            if (last && last.end === id - 1) last.end = id;
+            else ranges.push({ start: id, end: id });
+          }
+        }
         let wraps = 0;
         for (let i = 1; i < ranges.length; i++) {
           if (ranges[i].start <= ranges[i - 1].end) {
@@ -262,5 +273,30 @@ describeLong('the reviewer’s cases over a year', () => {
     expect(report.flagged).toBe(report.days);
   });
 
+  afterAll(() => console.log(results.join('\n')));
+});
+
+describeLong('motives (lib/motives) keep every guarantee', () => {
+  const MOTIVE_SETS = [['forgetting'], ['weak'], ['steady'], ['forgetting', 'weak', 'steady']];
+  const RECITERS: Record<string, () => Snapshot> = {
+    nothing: () => emptySnapshot(),
+    'three juz': () => mixedStart(28, 30),
+    'ten juz': () => mixedStart(21, 30),
+  };
+  const cases: [string, string, number][] = [];
+  for (const motives of MOTIVE_SETS) for (const name of Object.keys(RECITERS)) for (const minutes of [10, 30, 45]) cases.push([motives.join('+'), name, minutes]);
+
+  const plain = new Map<string, Report>();
+  const results: string[] = [];
+  test.each(cases)('%s, %s at %i minutes for 180 days, mixed: in order, within budget, no later than without', (motives, name, minutes) => {
+    const key = `${name} ${minutes}`;
+    if (!plain.has(key)) plain.set(key, check({ name, start: RECITERS[name], settings: { ...DEFAULT_SETTINGS, minutes }, days: 180, pattern: 'mixed' }));
+    const without = plain.get(key)!;
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes, motives: motives.split('+') };
+    const report = check({ name, start: RECITERS[name], settings, days: 180, pattern: 'mixed' });
+    results.push(`${motives}, ${key}: most days late ${report.maxLate} (without ${without.maxLate})`);
+    expect(report.problems.filter((p) => !deadlineProblem(p))).toEqual([]);
+    expect(report.maxLate).toBeLessThanOrEqual(Math.max(TOLERANCE_DAYS, without.maxLate));
+  });
   afterAll(() => console.log(results.join('\n')));
 });

@@ -34,23 +34,30 @@ import { palettes } from '@/ui/tokens';
  *
  * - **Idle life**, on clocks of their own, slightly out of phase and re-timed
  *   every cycle so nothing reads as a loop: a breath (squash and stretch from
- *   the feet), a slow sway and weight shift, a blink through the half-closed
- *   frame; and every few seconds a fidget: a glance that leads with the body
- *   and then turns the head (the look frames), a look up, a head tilt, a
- *   feather shake, a stretch, a hop, a brief neighbouring pose.
+ *   the feet), a slow sway and weight shift, a blink (idle, guide, proud,
+ *   thinking and listening each have their own; idle's passes through the
+ *   half-closed frame); and every few seconds a fidget: a glance that leads
+ *   with the body and then turns the head (the pose's look frames), a look
+ *   up, a head tilt, a feather shake (idle's crest flares), a stretch, a hop,
+ *   a brief neighbouring pose.
  * - **Lively moods** keep moving: celebrate and surprised bounce with a squash
- *   at each landing, the flight hovers in time with the wing beat, the wave
- *   swings through its four wing frames.
+ *   at each landing, the flight hovers in time with a six-step wing beat and
+ *   glides through the middle of a long flight, the wave swings through its
+ *   four wing frames.
  * - **Changes of pose** anticipate (a squash), then spring through an
  *   overshoot and settle; the new frame fades in at the squash's lowest point
- *   so the swap is hidden by the movement. Joy is a real jump through the
- *   crouch and jump frames, and a landing lands on the crouch frame.
+ *   so the swap is hidden by the movement. Joy is a real jump through crouch
+ *   and jump frames (celebrate, proud and wave have their own), and a landing
+ *   puts its feet out, then lands on the new pose's crouch. A turn in the air
+ *   passes through the back view, never edge-on.
  * - **Gestures** for the director and for taps (see BirdGesture).
  * - A soft **shadow** that shrinks and fades as he rises, from every lift.
  *
  * Everything moves on the native driver: JS only starts animations, once per
- * movement or cycle, never per frame. Every frame he can show is mounted at
- * once and shown by opacity, so no swap waits for an image to load. Loops stop
+ * movement or cycle, never per frame. Every frame the current pose can reach
+ * is mounted at once and shown by opacity (`overlaysFor`), so no swap waits
+ * for an image to load, and a frame is only stepped to once it has drawn.
+ * Loops stop
  * while the app is in the background or `paused` (the screen is out of view).
  * Under Reduce Motion he does not move at all: frame changes cross-fade.
  * `quiet` (a recitation in progress) leaves only a slow breath and the blink.
@@ -90,7 +97,32 @@ export type HudhudFrame =
   | 'look_up'
   | 'reading_mushaf'
   | 'lantern'
-  | 'on_node';
+  | 'on_node'
+  // Level 3: each pose's own blink and looks, crouch and jump; the fuller flight; the ruffle.
+  | 'guide_blink'
+  | 'guide_look_left'
+  | 'guide_look_right'
+  | 'guide_look_up'
+  | 'proud_blink'
+  | 'thinking_blink'
+  | 'thinking_look_left'
+  | 'thinking_look_right'
+  | 'thinking_look_up'
+  | 'listening_blink'
+  | 'listening_look_left'
+  | 'listening_look_right'
+  | 'listening_look_up'
+  | 'celebrate_crouch'
+  | 'celebrate_jump'
+  | 'proud_crouch'
+  | 'proud_jump'
+  | 'wave_crouch'
+  | 'wave_jump'
+  | 'fly_half_open'
+  | 'fly_glide'
+  | 'fly_landing'
+  | 'fly_back'
+  | 'feather_ruffle';
 
 export type GlanceDirection = 'left' | 'right' | 'up' | 'down';
 /** A body gesture, or one of his small face moves. */
@@ -98,6 +130,12 @@ export type HudhudCue = BirdGesture | 'blink' | 'lookLeft' | 'lookRight' | 'look
 
 /** A hop between places driven from outside (by the stage), as a 0..1 progress. */
 export type HudhudTravel = { progress: Animated.Value };
+/**
+ * A flight driven by the stage, on its 0..1 progress (as eased): the stretch
+ * flown on held wings (`glide`, or null on a short flight) and where the
+ * landing frame, feet out, takes over before touchdown.
+ */
+export type HudhudFlight = { progress: Animated.Value; glide: readonly [number, number] | null; land: number };
 
 export interface HudhudProps {
   mood?: HudhudMood;
@@ -125,6 +163,8 @@ export interface HudhudProps {
   lift?: Animated.Value | Animated.AnimatedInterpolation<number>;
   /** A hop between places, driven by the stage: he crouches, jumps and lands on its clock. */
   travel?: HudhudTravel | null;
+  /** A flight between places, driven by the stage (with mood `fly`): the glide and the landing frame on its clock. */
+  flight?: HudhudFlight | null;
   /** A movement to play now; change `key` to play it again. */
   cue?: { gesture: HudhudCue; key: number } | null;
   /** Called once, when his first frame has loaded and is on screen. */
@@ -166,6 +206,30 @@ export const HUDHUD_FRAMES: Record<HudhudFrame, ImageSourcePropType> = {
   reading_mushaf: require('../../assets/mascot/reading_mushaf.png'),
   lantern: require('../../assets/mascot/lantern.png'),
   on_node: require('../../assets/mascot/on_node.png'),
+  guide_blink: require('../../assets/mascot/guide_blink.png'),
+  guide_look_left: require('../../assets/mascot/guide_look_left.png'),
+  guide_look_right: require('../../assets/mascot/guide_look_right.png'),
+  guide_look_up: require('../../assets/mascot/guide_look_up.png'),
+  proud_blink: require('../../assets/mascot/proud_blink.png'),
+  thinking_blink: require('../../assets/mascot/thinking_blink.png'),
+  thinking_look_left: require('../../assets/mascot/thinking_look_left.png'),
+  thinking_look_right: require('../../assets/mascot/thinking_look_right.png'),
+  thinking_look_up: require('../../assets/mascot/thinking_look_up.png'),
+  listening_blink: require('../../assets/mascot/listening_blink.png'),
+  listening_look_left: require('../../assets/mascot/listening_look_left.png'),
+  listening_look_right: require('../../assets/mascot/listening_look_right.png'),
+  listening_look_up: require('../../assets/mascot/listening_look_up.png'),
+  celebrate_crouch: require('../../assets/mascot/celebrate_crouch.png'),
+  celebrate_jump: require('../../assets/mascot/celebrate_jump.png'),
+  proud_crouch: require('../../assets/mascot/proud_crouch.png'),
+  proud_jump: require('../../assets/mascot/proud_jump.png'),
+  wave_crouch: require('../../assets/mascot/wave_crouch.png'),
+  wave_jump: require('../../assets/mascot/wave_jump.png'),
+  fly_half_open: require('../../assets/mascot/fly_half_open.png'),
+  fly_glide: require('../../assets/mascot/fly_glide.png'),
+  fly_landing: require('../../assets/mascot/fly_landing.png'),
+  fly_back: require('../../assets/mascot/fly_back.png'),
+  feather_ruffle: require('../../assets/mascot/feather_ruffle.png'),
 };
 const frames = HUDHUD_FRAMES;
 
@@ -187,11 +251,51 @@ const BODY = '50% 55%';
 const nudge: Partial<Record<HudhudFrame, { x: number; y: number; scale: number }>> = {
   wave_mid: { x: -5 / 768, y: -3 / 768, scale: 1.052 },
   crouch: { x: 0, y: 28 / 768, scale: 1 },
+  // The back view stands on the baseline; it is only ever shown at the top of a jump, beside a jump frame.
+  fly_back: { x: 0, y: -28 / 768, scale: 1 },
 };
-const JUMP_LIFT = 28 / 768;
+/**
+ * How high each jump frame was drawn off the ground, as a share of his size:
+ * subtracted from the hop so the arc is the same whichever frame flies it.
+ * The level 3 frames were registered in pixels (scripts/build-mascot-frames.py,
+ * scripts/mascot-registration.json) and keep the height their drawing gave them.
+ */
+const JUMP_LIFT: Partial<Record<HudhudFrame, number>> = {
+  jump: 28 / 768,
+  celebrate_jump: 33 / 768,
+  proud_jump: 17 / 768,
+  wave_jump: 2 / 768,
+};
 
-/** The wing beat: up, mid, down, mid, over 0..4 of `wing`. */
-const WING_STEP_MS = 95;
+/** Crouch and jump frames: each pose drawn with its own; the rest go through idle's. */
+type Hop = { crouch: HudhudFrame; jump: HudhudFrame };
+const IDLE_HOP: Hop = { crouch: 'crouch', jump: 'jump' };
+const HOPS: Partial<Record<HudhudMood, Hop>> = {
+  celebrate: { crouch: 'celebrate_crouch', jump: 'celebrate_jump' },
+  proud: { crouch: 'proud_crouch', jump: 'proud_jump' },
+  wave: { crouch: 'wave_crouch', jump: 'wave_jump' },
+};
+
+/**
+ * Each pose's drawn face: the closed eye (with idle's half-closed step) and
+ * the looks. Kept in step with BLINKING_MOODS and LOOKING_MOODS in the
+ * director, which decide the fidgets.
+ */
+type Face = { half?: HudhudFrame; closed: HudhudFrame; left?: HudhudFrame; right?: HudhudFrame; up?: HudhudFrame };
+const FACES: Partial<Record<HudhudMood, Face>> = {
+  idle: { half: 'blink_half', closed: 'blink', left: 'look_left', right: 'look_right', up: 'look_up' },
+  guide: { closed: 'guide_blink', left: 'guide_look_left', right: 'guide_look_right', up: 'guide_look_up' },
+  // Proud's eye is already closed; its look frames open it, which reads as another bird. It only blinks.
+  proud: { closed: 'proud_blink' },
+  thinking: { closed: 'thinking_blink', left: 'thinking_look_left', right: 'thinking_look_right', up: 'thinking_look_up' },
+  listening: { closed: 'listening_blink', left: 'listening_look_left', right: 'listening_look_right', up: 'listening_look_up' },
+};
+
+const WAVE_FRAMES: readonly HudhudFrame[] = ['wave_low', 'wave_mid', 'wave', 'wave_high'];
+const WING_FRAMES: readonly HudhudFrame[] = ['fly_up', 'fly_half_open', 'fly_mid', 'fly_down', 'fly_glide', 'fly_landing'];
+
+/** The wing beat, over 0..6 of `wing`: up, half open, mid, down, mid, half open (the kit's suggested flap). */
+const WING_STEP_MS = 64;
 /** The wave: low, mid, wave, high, wave, mid, over 0..6 of `wave`; `WAVE_REST` shows the wave frame. */
 const WAVE_STEP_MS = 115;
 const WAVE_REST = 2.5;
@@ -249,9 +353,33 @@ const restingFrame: Record<HudhudMood, HudhudFrame> = {
   onNode: 'on_node',
 };
 
-/** Frames drawn over the pose, each shown by its own opacity. In stacking order, lowest first. */
-const OVERLAYS = ['blink_half', 'blink', 'look_left', 'look_right', 'look_up', 'wave_low', 'wave_mid', 'wave', 'wave_high', 'fly_up', 'fly_mid', 'fly_down', 'crouch', 'jump'] as const;
-type Overlay = (typeof OVERLAYS)[number];
+/**
+ * The frames that can be laid over the pose `now` (arriving from `other`), in
+ * stacking order, lowest first. Only these are mounted: with some sixty
+ * frames in the kit, mounting them all would decode every one on every
+ * screen. The face, the wave and the wing beat sit lowest; the crouch and
+ * jump frames, which replace the whole body, above them; the back view of
+ * the turn in the air on top.
+ */
+function overlaysFor(now: HudhudMood, other: HudhudMood): HudhudFrame[] {
+  const list: HudhudFrame[] = [];
+  const face = FACES[now];
+  if (face) for (const f of [face.half, face.closed, face.left, face.right, face.up]) if (f) list.push(f);
+  if (now === 'wave' || other === 'wave') list.push(...WAVE_FRAMES);
+  // Any pose can take off (the stage flies him between places), so the wing beat is always ready.
+  list.push(...WING_FRAMES);
+  if (now === 'idle') list.push('feather_ruffle');
+  // Idle's crouch and jump are always here: any pose without its own hops through them, and they stand
+  // in for a pose's own while those are still loading.
+  const hops = new Set<HudhudFrame>([IDLE_HOP.crouch, IDLE_HOP.jump]);
+  for (const m of [other, now]) {
+    const own = HOPS[m];
+    if (own) hops.add(own.crouch).add(own.jump);
+  }
+  list.push(...hops, 'fly_back');
+  return list;
+}
+const HOP_FRAMES = new Set<HudhudFrame>(['crouch', 'jump', ...Object.values(HOPS).flatMap((h) => [h.crouch, h.jump])]);
 
 /**
  * The pose layers: two image elements stay mounted and take turns. `slot`
@@ -305,6 +433,7 @@ export function Hudhud({
   ground = 'light',
   lift,
   travel,
+  flight,
   cue,
   slow = 1,
   frame,
@@ -343,7 +472,7 @@ export function Hudhud({
     rot: new Animated.Value(0), // whole-body rotation from movements, degrees, about the feet
     tilt: new Animated.Value(0), // head and shoulders, degrees, about the body
     flip: new Animated.Value(1), // scaleX: through -1 for a turn
-    wing: new Animated.Value(0), // 0..4
+    wing: new Animated.Value(0), // 0..6
     wave: new Animated.Value(WAVE_REST), // 0..6
     blink: new Animated.Value(0), // 0 open, 1 half, 2 closed
     lookL: new Animated.Value(0),
@@ -352,9 +481,31 @@ export function Hudhud({
     wingOn: new Animated.Value(mood === 'fly' ? 1 : 0), // the pose is the flight
     waveOn: new Animated.Value(mood === 'wave' ? 1 : 0), // the pose is the wave
     cycles: new Animated.Value(1), // 0 while a crouch or jump frame covers the cycling frames
-    crouch: new Animated.Value(0),
-    jump: new Animated.Value(0),
+    ruffle: new Animated.Value(0), // the feather shake's flared crest
   }));
+  // Each crouch and jump frame shown by its own value, so a hop can take off in one pose's crouch and
+  // land in another's.
+  const [hopOn] = useState(() => new Map<HudhudFrame, Animated.Value>([...HOP_FRAMES].map((f) => [f, new Animated.Value(0)])));
+  const hopValue = (f: HudhudFrame) => hopOn.get(f)!;
+  // Frames that have loaded: a frame is only ever stepped to once it can draw, never to a blank. The state
+  // is for drawing, the ref for movements built later in callbacks.
+  const [ready, setReady] = useState<ReadonlySet<HudhudFrame>>(() => new Set());
+  const loaded = useRef<ReadonlySet<HudhudFrame>>(ready);
+  useEffect(() => {
+    loaded.current = ready;
+  }, [ready]);
+  const hopOf = (m: HudhudMood): Hop => {
+    const own = HOPS[m];
+    return own && loaded.current.has(own.crouch) && loaded.current.has(own.jump) ? own : IDLE_HOP;
+  };
+  const faceOf = (m: HudhudMood): Face | null => {
+    const face = FACES[m];
+    return face && loaded.current.has(face.closed) && (!face.half || loaded.current.has(face.half)) ? face : null;
+  };
+  const lookFrame = (m: HudhudMood, dir: 'left' | 'right' | 'up') => {
+    const f = FACES[m]?.[dir];
+    return f && loaded.current.has(f) ? f : null;
+  };
 
   // What timers and finished callbacks read, kept current after each commit.
   const live = useRef({ now, still, reduced, slow });
@@ -396,7 +547,9 @@ export function Hudhud({
     Animated.spring(value, { toValue, tension: tension / (slow * slow), friction: friction / slow, velocity, useNativeDriver: true });
   /** The face, wing and wave frames off: a crouch or jump frame is about to cover him. */
   const clearOverlays = () =>
-    Animated.parallel([set(v.blink, 0), set(v.lookL, 0), set(v.lookR, 0), set(v.lookU, 0), set(v.cycles, 0)]);
+    Animated.parallel([set(v.blink, 0), set(v.lookL, 0), set(v.lookR, 0), set(v.lookU, 0), set(v.ruffle, 0), set(v.cycles, 0)]);
+  /** Every crouch and jump frame off. */
+  const hopsOff = () => Animated.parallel([...hopOn.values()].map((value) => set(value, 0)));
   /** The current pose's own cycling frames back on. */
   const restoreOverlays = () => set(v.cycles, 1);
   /** Which cycling frames a pose shows. Set by each change of pose itself, never by a movement, so a
@@ -411,8 +564,8 @@ export function Hudhud({
       spring(v.rot, 0),
       spring(v.tilt, 0),
       spring(v.flip, 1),
-      set(v.crouch, 0),
-      set(v.jump, 0),
+      hopsOff(),
+      set(v.ruffle, 0),
       to(v.lookL, 0, 90),
       to(v.lookR, 0, 90),
       to(v.lookU, 0, 90),
@@ -420,21 +573,29 @@ export function Hudhud({
     ]);
 
   /**
-   * A hop: crouch (the crouch frame fades in over the squash), spring up on
-   * the jump frame stretched, fall, land on the crouch frame squashed, and
-   * settle through an overshoot. `turn` turns him round at the top.
+   * A hop: crouch (the crouch frame steps in at the squash's deepest), spring
+   * up on the jump frame stretched, fall, land on the crouch frame squashed,
+   * and settle through an overshoot. Each pose crouches and jumps in its own
+   * frames where the kit draws them (celebrate, proud, wave); a change of
+   * pose takes off in the old pose's crouch and lands in the new one's.
+   * `turn` turns him round at the top, through the back view.
    */
-  const hop = (height: number, opts: { turn?: boolean; quick?: boolean } = {}) => {
-    const h = Math.max(0, height - JUMP_LIFT) * size;
+  const hop = (height: number, opts: { turn?: boolean; quick?: boolean; from?: HudhudMood } = {}) => {
+    const landing = hopOf(live.current.now);
+    const takeoff = opts.from ? hopOf(opts.from) : landing;
+    const up = hopValue(takeoff.crouch);
+    const jump = hopValue(landing.jump);
+    const down = hopValue(landing.crouch);
+    const h = Math.max(0, height - (JUMP_LIFT[landing.jump] ?? 0)) * size;
     const k = opts.quick ? 0.75 : 1;
     const air = (170 + height * 420) * k;
     return Animated.sequence([
       clearOverlays(),
-      Animated.parallel([to(v.sq, 0.07, 110 * k, Easing.out(Easing.quad)), Animated.sequence([Animated.delay(d(40 * k)), set(v.crouch, 1)])]),
+      Animated.parallel([to(v.sq, 0.07, 110 * k, Easing.out(Easing.quad)), Animated.sequence([Animated.delay(d(40 * k)), set(up, 1)])]),
       // Take off: crouch to jump frame, stretched on the way up.
       Animated.parallel([
-        set(v.crouch, 0),
-        set(v.jump, 1),
+        set(up, 0),
+        set(jump, 1),
         to(v.posY, -h, air, Easing.out(Easing.quad)),
         Animated.sequence([to(v.sq, -0.06, 90 * k, Easing.out(Easing.quad)), to(v.sq, 0, air - 90 * k)]),
         ...(opts.turn ? [to(v.flip, -1, air, Easing.inOut(Easing.sin))] : []),
@@ -446,9 +607,9 @@ export function Hudhud({
         ...(opts.turn ? [to(v.flip, 1, air * 0.85, Easing.inOut(Easing.sin))] : []),
       ]),
       // Land on the crouch, squashed, and spring back up through an overshoot.
-      Animated.parallel([set(v.jump, 0), set(v.crouch, 1), set(v.sq, 0.1)]),
+      Animated.parallel([set(jump, 0), set(down, 1), set(v.sq, 0.1)]),
       // Off the crouch frame in one step as he springs up: a fade would show both silhouettes.
-      Animated.parallel([spring(v.sq, 0, 300, 9), Animated.sequence([Animated.delay(d(110)), set(v.crouch, 0)])]),
+      Animated.parallel([spring(v.sq, 0, 300, 9), Animated.sequence([Animated.delay(d(110)), set(down, 0)])]),
       restoreOverlays(),
     ]);
   };
@@ -465,14 +626,18 @@ export function Hudhud({
         Animated.parallel([to(v.tilt, 5, 120), to(v.sq, 0.03, 120)]),
         Animated.parallel([spring(v.tilt, 0, 260, 10), spring(v.sq, 0, 260, 10)]),
       ]),
-    shake: () =>
-      Animated.sequence([
-        to(v.sq, 0.04, 90),
+    // A feather shake; in idle the crest flares (the ruffle frame) for the first swings and lies down again.
+    shake: () => {
+      const ruffle = live.current.now === 'idle' && loaded.current.has('feather_ruffle');
+      return Animated.sequence([
+        Animated.parallel([to(v.sq, 0.04, 90), ...(ruffle ? [Animated.sequence([Animated.delay(d(50)), set(v.ruffle, 1)])] : [])]),
         Animated.parallel([
           spring(v.sq, 0, 300, 8),
           Animated.sequence([to(v.rot, -6, 60), to(v.rot, 6, 70), to(v.rot, -5, 70), to(v.rot, 4, 70), to(v.rot, -2, 70), spring(v.rot, 0, 300, 10)]),
+          ...(ruffle ? [Animated.sequence([Animated.delay(d(290)), set(v.ruffle, 0)])] : []),
         ]),
-      ]),
+      ]);
+    },
     puff: () =>
       Animated.sequence([
         to(v.sq, 0.03, 120),
@@ -515,9 +680,20 @@ export function Hudhud({
     perform(gestures[g]());
   };
 
-  /** Half, closed, half, open: about a fifth of a second. Only idle has blink frames. */
-  const blinkOnce = () =>
-    Animated.sequence([set(v.blink, 1), Animated.delay(d(45)), set(v.blink, 2), Animated.delay(d(80)), set(v.blink, 1), Animated.delay(d(50)), set(v.blink, 0)]);
+  /**
+   * Half, closed, half, open: about a fifth of a second. A pose drawn without
+   * the half-closed step (all but idle) shows its closed eye over the same span.
+   * Null where the pose has no blink drawn (or it has not loaded yet).
+   */
+  const blinkOnce = (): Animated.CompositeAnimation | null =>
+    faceOf(live.current.now)
+      ? Animated.sequence([set(v.blink, 1), Animated.delay(d(45)), set(v.blink, 2), Animated.delay(d(80)), set(v.blink, 1), Animated.delay(d(50)), set(v.blink, 0)])
+      : null;
+  const blinkTwice = () => {
+    const a = blinkOnce();
+    const b = blinkOnce();
+    return a && b ? Animated.sequence([a, Animated.delay(d(150)), b]) : null;
+  };
   /** Turn the head: lean a touch first, then the look frame fades in while the lean is still moving. */
   const look = (dir: 'left' | 'right' | 'up', hold: number) => {
     const value = dir === 'left' ? v.lookL : dir === 'right' ? v.lookR : v.lookU;
@@ -551,16 +727,19 @@ export function Hudhud({
     } else if (busy) {
       fade = Animated.parallel([to(xf, 1, 110), poseOverlays(layers.now)]);
     } else if (tr.kind === 'big') {
-      // Joy is a real jump; the new pose is in place under the crouch frame before he leaves the ground.
+      // Joy is a real jump: off the old pose's crouch, into the new pose's jump, landing in its crouch. The
+      // new pose is in place under the crouch frame before he leaves the ground.
       fade = Animated.sequence([Animated.delay(d(80)), Animated.parallel([set(xf, 1), poseOverlays(layers.now)])]);
-      body = hop(0.2);
+      body = hop(0.2, { from: layers.before });
     } else if (tr.kind === 'land') {
-      // Touchdown on the crouch frame, squashed hard, then up through an overshoot.
+      // Touchdown (the flight showed the landing frame, feet out) on the new pose's crouch, squashed hard,
+      // then up through an overshoot.
+      const crouch = hopValue(hopOf(layers.now).crouch);
       fade = Animated.parallel([set(xf, 1), poseOverlays(layers.now)]);
       body = Animated.sequence([
         clearOverlays(),
-        Animated.parallel([set(v.crouch, 1), set(v.sq, 0.13), set(v.posY, 0)]),
-        Animated.parallel([spring(v.sq, 0, 280, 8), Animated.sequence([Animated.delay(d(130)), set(v.crouch, 0)])]),
+        Animated.parallel([set(crouch, 1), set(v.sq, 0.13), set(v.posY, 0)]),
+        Animated.parallel([spring(v.sq, 0, 280, 8), Animated.sequence([Animated.delay(d(130)), set(crouch, 0)])]),
         restoreOverlays(),
       ]);
     } else {
@@ -598,7 +777,7 @@ export function Hudhud({
     let loop: Animated.CompositeAnimation | null = null;
     if (now === 'fly') {
       v.wing.setValue(0);
-      loop = Animated.loop(to(v.wing, 4, WING_STEP_MS * 4, Easing.linear));
+      loop = Animated.loop(to(v.wing, 6, WING_STEP_MS * 6, Easing.linear));
     } else if (now === 'wave') {
       v.wave.setValue(0);
       loop = Animated.loop(to(v.wave, 6, WAVE_STEP_MS * 6, Easing.linear));
@@ -672,16 +851,16 @@ export function Hudhud({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [life, reduced, running, frame, v, slow]);
 
-  // The blink: idle only (the kit draws blinks for idle), sometimes twice, at irregular gaps. Kept while quiet.
+  // The blink, in every pose with a drawn one, sometimes twice, at irregular gaps. Kept while quiet.
   useEffect(() => {
-    if (reduced || !running || frame || now !== 'idle') return;
+    if (reduced || !running || frame || !FACES[now]) return;
     let on = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const next = () => {
       timer = setTimeout(
         () => {
           if (!on) return;
-          (Math.random() < 0.2 ? Animated.sequence([blinkOnce(), Animated.delay(d(140)), blinkOnce()]) : blinkOnce()).start();
+          (Math.random() < 0.2 ? blinkTwice() : blinkOnce())?.start();
           next();
         },
         (2200 + Math.random() * 4200) * slow,
@@ -702,9 +881,10 @@ export function Hudhud({
     if (!cue || frame) return;
     const g = cue.gesture;
     if (g === 'blink') {
-      if (live.current.now === 'idle' && !live.current.reduced) blinkOnce().start();
+      if (!live.current.reduced) blinkOnce()?.start();
     } else if (g === 'lookLeft' || g === 'lookRight' || g === 'lookUp') {
-      if (live.current.now === 'idle' && !live.current.reduced) perform(look(g === 'lookLeft' ? 'left' : g === 'lookRight' ? 'right' : 'up', 1300));
+      const dir = g === 'lookLeft' ? 'left' : g === 'lookRight' ? 'right' : 'up';
+      if (!live.current.reduced && lookFrame(live.current.now, dir)) perform(look(dir, 1300));
     } else if (live.current.now === 'fly') {
       pendingCue.current = g;
     } else if (layers.before !== null && transition.kind !== 'fade' && transition.kind !== 'big' && transition.kind !== 'land') {
@@ -741,9 +921,9 @@ export function Hudhud({
       } else if (fidget === 'stretch') {
         perform(Animated.sequence([to(v.sq, 0.03, 160), spring(v.sq, -0.05, 120, 12), Animated.delay(d(380)), spring(v.sq, 0, 200, 8)]));
       } else if (fidget === 'doubleBlink') {
-        if (base === 'idle') Animated.sequence([blinkOnce(), Animated.delay(d(160)), blinkOnce()]).start();
+        blinkTwice()?.start();
       } else if (fidget === 'lookUp') {
-        if (base === 'idle') perform(look('up', 900 + Math.random() * 600));
+        if (lookFrame(base, 'up')) perform(look('up', 900 + Math.random() * 600));
       } else if (fidget === 'glance') {
         const ask = glanceRef.current?.() ?? Promise.resolve(null);
         ask
@@ -752,7 +932,7 @@ export function Hudhud({
             if (!on) return;
             const to2: GlanceDirection = dir ?? (Math.random() < 0.5 ? 'left' : 'right');
             const hold = 1100 + Math.random() * 800;
-            if (live.current.now === 'idle' && to2 !== 'down') {
+            if (to2 !== 'down' && lookFrame(live.current.now, to2)) {
               perform(look(to2, hold));
             } else {
               const sign = to2 === 'left' ? -1 : to2 === 'right' ? 1 : 0;
@@ -835,7 +1015,7 @@ export function Hudhud({
       perform(gestures[reaction.gesture]());
       // The pose arrives during the movement, hidden by it.
       if (m) later(() => setOverride(m), reaction.gesture === 'shake' || reaction.gesture === 'puff' ? 100 : 200);
-      else if (now === 'idle') later(() => blinkOnce().start(), 420);
+      else later(() => blinkOnce()?.start(), 420);
     }
     if (m) later(() => setOverride((o) => (o === m ? null : o)), startled ? 1900 : 1500);
   };
@@ -852,11 +1032,32 @@ export function Hudhud({
   const swayX = useMemo(() => v.sway.interpolate({ inputRange: [-1, 1], outputRange: [-life.sway * size * 0.006, life.sway * size * 0.006] }), [v, life, size]);
   const sqSy = useMemo(() => v.sq.interpolate({ inputRange: [-1, 1], outputRange: [2, 0] }), [v]);
   const sqSx = useMemo(() => v.sq.interpolate({ inputRange: [-1, 1], outputRange: [0.4, 1.6] }), [v]);
-  // The flight hovers in time with the wing beat: lifted by the downstroke.
-  const hover = useMemo(
-    () => Animated.multiply(Animated.multiply(v.wingOn, v.cycles), v.wing.interpolate({ inputRange: [0, 1, 2, 3, 4], outputRange: [size * 0.02, 0, -size * 0.03, 0, size * 0.02] })),
-    [v, size],
+  // A turn in the air never goes edge-on: through the middle of the turn the back view shows at most
+  // 18% narrowed, flipping sides at the halfway point (see `fly_back`).
+  const flipShown = useMemo(
+    () => v.flip.interpolate({ inputRange: [-1, -0.5, -0.0001, 0.0001, 0.5, 1], outputRange: [-1, -0.82, -0.82, 0.82, 0.82, 1], extrapolate: 'clamp' }),
+    [v],
   );
+  // A flight's own moments, on the stage's clock: the glide on held wings, the landing frame, feet out.
+  const flightP = flight && !reduced ? flight.progress : null;
+  const glideAt = flight?.glide ?? null;
+  const landAt = flight?.land ?? 1;
+  const glideOn = useMemo(() => (flightP && glideAt ? steps(flightP, [[glideAt[0], glideAt[1]]], [0, 1]) : null), [flightP, glideAt]);
+  const landOn = useMemo(() => (flightP && landAt < 1 ? steps(flightP, [[landAt, 1.01]], [0, 1]) : null), [flightP, landAt]);
+  // The share of the flight on beaten wings: the cycle shows only then.
+  const beating = useMemo(() => {
+    const held = glideOn && landOn ? Animated.add(glideOn, landOn) : (glideOn ?? landOn);
+    return held ? held.interpolate({ inputRange: [0, 1], outputRange: [1, 0], extrapolate: 'clamp' }) : null;
+  }, [glideOn, landOn]);
+
+  // The flight hovers in time with the wing beat: lifted by the downstroke; steady on held wings.
+  const hover = useMemo(() => {
+    const beat = Animated.multiply(
+      Animated.multiply(v.wingOn, v.cycles),
+      v.wing.interpolate({ inputRange: [0, 1, 2, 3, 4, 5, 6], outputRange: [0.02, 0.012, -0.012, -0.03, -0.012, 0.012, 0.02].map((k) => k * size) }),
+    );
+    return beating ? Animated.multiply(beat, beating) : beat;
+  }, [v, size, beating]);
 
   // A hop between places, on the stage's clock: crouch, jump, crouch.
   const hopCrouch = useMemo(() => (travelHop ? steps(travelHop, [[0, 0.16], [0.86, 0.97]], [0, 1]) : null), [travelHop]);
@@ -865,55 +1066,79 @@ export function Hudhud({
     () => (travelHop ? travelHop.interpolate({ inputRange: [0, 0.12, 0.2, 0.5, 0.82, 0.88, 0.95, 1], outputRange: [1, 0.92, 1.07, 1, 1.04, 0.88, 1.03, 1] }) : null),
     [travelHop],
   );
+  // The pose's own crouch and jump for the hop between places, once they have loaded.
+  const ownHop = HOPS[now];
+  const travelFrames = ownHop && ready.has(ownHop.crouch) && ready.has(ownHop.jump) ? ownHop : IDLE_HOP;
 
-  const overlay: Record<Overlay, Interpolable | Animated.AnimatedMultiplication> = useMemo(() => {
+  // Prop poses have no frames to lay over them; Reduce Motion shows poses only.
+  const withOverlays = !frame && !reduced && !isPropMood(now) && !(layers.before && isPropMood(layers.before));
+  const other = layers.other;
+  const mounted = useMemo(() => (withOverlays ? overlaysFor(now, other) : []), [withOverlays, now, other]);
+
+  /** Each mounted frame's opacity, a native-driven node. */
+  const overlay = useMemo(() => {
+    const out = new Map<HudhudFrame, Interpolable | Animated.AnimatedMultiplication>();
     const wing = Animated.multiply(v.wingOn, v.cycles);
     const wave = Animated.multiply(v.waveOn, v.cycles);
-    const wingAt = (spans: [number, number][]) => Animated.multiply(wing, steps(v.wing, spans, [0, 4]));
+    const beat = beating ? Animated.multiply(wing, beating) : wing;
+    const wingAt = (spans: [number, number][]) => Animated.multiply(beat, steps(v.wing, spans, [0, 6]));
     const waveAt = (spans: [number, number][]) => Animated.multiply(wave, steps(v.wave, spans, [0, 6]));
-    return {
-      blink_half: steps(v.blink, [[0.5, 1.5]], [0, 2]),
-      blink: steps(v.blink, [[1.5, 2.5]], [0, 2]),
-      look_left: v.lookL,
-      look_right: v.lookR,
-      look_up: v.lookU,
-      wave_low: waveAt([[0, 1]]),
-      wave_mid: waveAt([
-        [1, 2],
-        [5, 6],
-      ]),
-      wave: waveAt([
-        [2, 3],
-        [4, 5],
-      ]),
-      wave_high: waveAt([[3, 4]]),
-      fly_up: wingAt([[0, 1]]),
-      fly_mid: wingAt([
-        [1, 2],
-        [3, 4],
-      ]),
-      fly_down: wingAt([[2, 3]]),
-      crouch: hopCrouch ? Animated.add(v.crouch, hopCrouch) : v.crouch,
-      jump: hopJump ? Animated.add(v.jump, hopJump) : v.jump,
-    };
-  }, [v, hopCrouch, hopJump]);
+    const face = FACES[now];
+    const back = steps(v.flip, [[-0.5, 0.5]], [-1, 1]);
+    const notBack = back.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+    for (const f of mounted) {
+      let node: Interpolable | Animated.AnimatedMultiplication | null = null;
+      if (face && f === face.half) node = steps(v.blink, [[0.5, 1.5]], [0, 2]);
+      else if (face && f === face.closed) node = steps(v.blink, face.half ? [[1.5, 2.5]] : [[0.5, 2.5]], [0, 2]);
+      else if (face && f === face.left) node = v.lookL;
+      else if (face && f === face.right) node = v.lookR;
+      else if (face && f === face.up) node = v.lookU;
+      else if (f === 'wave_low') node = waveAt([[0, 1]]);
+      else if (f === 'wave_mid') node = waveAt([[1, 2], [5, 6]]);
+      else if (f === 'wave') node = waveAt([[2, 3], [4, 5]]);
+      else if (f === 'wave_high') node = waveAt([[3, 4]]);
+      // The beat: up, half open, mid, down, mid, half open.
+      else if (f === 'fly_up') node = wingAt([[0, 1]]);
+      else if (f === 'fly_half_open') node = wingAt([[1, 2], [5, 6]]);
+      else if (f === 'fly_mid') node = wingAt([[2, 3], [4, 5]]);
+      else if (f === 'fly_down') node = wingAt([[3, 4]]);
+      else if (f === 'fly_glide') node = glideOn ? Animated.multiply(wing, glideOn) : null;
+      else if (f === 'fly_landing') node = landOn ? Animated.multiply(wing, landOn) : null;
+      else if (f === 'feather_ruffle') node = v.ruffle;
+      else if (f === 'fly_back') node = back;
+      else if (HOP_FRAMES.has(f)) {
+        const travelled = f === travelFrames.crouch ? hopCrouch : f === travelFrames.jump ? hopJump : null;
+        // Under the back view while he turns in the air.
+        node = Animated.multiply(travelled ? Animated.add(hopValue(f), travelled) : hopValue(f), notBack);
+      }
+      // Until a frame has drawn it stays off, and the pose beneath stays on: never a blank bird.
+      out.set(f, node && ready.has(f) ? node : new Animated.Value(0));
+    }
+    return out;
+    // `hopValue` reads a map fixed at mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v, mounted, now, beating, glideOn, landOn, hopCrouch, hopJump, travelFrames, ready]);
 
   // An overlay hides the pose only once fully shown, so no fade shows him see-through.
   const covered = useMemo(() => {
-    let sum = Animated.add(overlay.blink_half, overlay.blink);
-    for (const o of OVERLAYS.slice(2)) sum = Animated.add(sum, overlay[o]);
-    return sum.interpolate({ inputRange: [0, 0.97, 1], outputRange: [1, 1, 0], extrapolate: 'clamp' });
+    let sum: Animated.AnimatedNode | null = null;
+    for (const node of overlay.values()) sum = sum ? Animated.add(sum as Animated.Value, node) : node;
+    return sum ? (sum as Animated.Value).interpolate({ inputRange: [0, 0.97, 1], outputRange: [1, 1, 0], extrapolate: 'clamp' }) : 1;
   }, [overlay]);
-  // While the crouch or jump frame shows, the face, wing and wave frames beneath it hide too.
-  const body = useMemo(
-    () => Animated.add(overlay.crouch, overlay.jump).interpolate({ inputRange: [0, 0.97, 1], outputRange: [1, 1, 0], extrapolate: 'clamp' }),
-    [overlay],
-  );
+  // While a crouch, jump or back view shows, the face, wing, wave and ruffle frames beneath it hide too.
+  const body = useMemo(() => {
+    let sum: Animated.AnimatedNode | null = null;
+    for (const [f, node] of overlay) if (HOP_FRAMES.has(f) || f === 'fly_back') sum = sum ? Animated.add(sum as Animated.Value, node) : node;
+    return sum ? (sum as Animated.Value).interpolate({ inputRange: [0, 0.97, 1], outputRange: [1, 1, 0], extrapolate: 'clamp' }) : 1;
+  }, [overlay]);
 
-  // The shadow reads every lift at once.
+  // The shadow reads every lift at once, a jump frame's drawn height among them.
   const liftTotal = useMemo(() => {
     let sum = Animated.add(Animated.add(v.posY, bounceY), hover);
-    sum = Animated.add(sum, Animated.multiply(overlay.jump, -JUMP_LIFT * size));
+    for (const [f, node] of overlay) {
+      const drawn = JUMP_LIFT[f];
+      if (drawn) sum = Animated.add(sum, Animated.multiply(node, -drawn * size));
+    }
     if (lift) sum = Animated.add(sum, lift);
     return sum;
   }, [v, bounceY, hover, overlay, size, lift]);
@@ -931,6 +1156,8 @@ export function Hudhud({
         onReady?.();
       };
 
+  // A frame counts as ready once it has drawn: only then is it ever stepped to.
+  const markReady = (f: HudhudFrame) => () => setReady((r) => (r.has(f) ? r : new Set(r).add(f)));
   const image = (f: HudhudFrame, key: string, opacity: number | Animated.AnimatedNode, onLoad?: () => void) => {
     const n = nudge[f];
     return (
@@ -951,8 +1178,6 @@ export function Hudhud({
       />
     );
   };
-  // Prop poses have no frames to lay over them; Reduce Motion shows poses only.
-  const withOverlays = !frame && !reduced && !isPropMood(now) && !(layers.before && isPropMood(layers.before));
   const slots = ([0, 1] as const).map((i) =>
     i === layers.slot ? image(frame ?? restingFrame[now], `slot${i}`, nowOpacity, announce) : image(frame ?? restingFrame[layers.other], `slot${i}`, beforeOpacity),
   );
@@ -978,7 +1203,7 @@ export function Hudhud({
             full,
             {
               transform: [
-                { scaleX: Animated.multiply(Animated.multiply(sqSx, bounceSx), v.flip) },
+                { scaleX: Animated.multiply(Animated.multiply(sqSx, bounceSx), flipShown) },
                 { scaleY: hopSy ? Animated.multiply(Animated.multiply(sqSy, bounceSy), hopSy) : Animated.multiply(sqSy, bounceSy) },
               ],
             },
@@ -988,9 +1213,12 @@ export function Hudhud({
             {/* The head and shoulders: a tilt about the body. */}
             <Animated.View style={[full, { transformOrigin: BODY, transform: [{ rotate: deg(v.tilt) }] }]}>
               <Animated.View style={[full, { opacity: withOverlays ? covered : 1 }]}>{ordered}</Animated.View>
-              {withOverlays
-                ? OVERLAYS.map((o) => image(o, `o-${o}`, o === 'crouch' || o === 'jump' ? overlay[o] : Animated.multiply(overlay[o], body)))
-                : null}
+              {mounted.map((f) => {
+                const node = overlay.get(f)!;
+                // The crouch, jump and back view replace the whole body; the rest hide under them.
+                const whole = HOP_FRAMES.has(f) || f === 'fly_back';
+                return image(f, `o-${f}`, whole || body === 1 ? node : Animated.multiply(node, body), markReady(f));
+              })}
             </Animated.View>
           </Animated.View>
         </Animated.View>

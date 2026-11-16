@@ -1,0 +1,315 @@
+/**
+ * The pure side of accounts: configuration, handle and name rules, the
+ * redirect a browser sign-in comes back with, and plain words for failures.
+ * Nothing here talks to the network; `src/lib/supabase.ts` and
+ * `src/state/account.tsx` do. The handle rules mirror the SQL in
+ * `supabase/migrations/` exactly; change both together.
+ */
+
+export type SupabaseConfig = { url: string; key: string };
+
+/**
+ * The project's URL and publishable key, or null when either is missing or
+ * the URL is not https (a local stack on http://127.0.0.1 or a LAN address
+ * is allowed in development). Null means accounts are not set up: the app
+ * then behaves as it always has.
+ */
+export function supabaseConfig(env: { url?: string | null; key?: string | null }, dev = false): SupabaseConfig | null {
+  const url = env.url?.trim().replace(/\/+$/, '') ?? '';
+  const key = env.key?.trim() ?? '';
+  if (!url || !key) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol === 'https:') return { url, key };
+  if (dev && parsed.protocol === 'http:') return { url, key };
+  return null;
+}
+
+/** A secret key bypasses row-level security and must never ship in the app. */
+export function looksLikeSecretKey(key: string): boolean {
+  if (key.startsWith('sb_secret_')) return true;
+  // A legacy JWT key says its role in the payload.
+  const parts = key.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    const payload = JSON.parse(base64UrlDecode(parts[1])) as { role?: unknown };
+    return payload.role === 'service_role';
+  } catch {
+    return false;
+  }
+}
+
+function base64UrlDecode(part: string): string {
+  const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+  return atob(padded);
+}
+
+export type Provider = 'apple' | 'google';
+
+/**
+ * Which sign-in providers the project has switched on, from Supabase Auth's
+ * public `GET /auth/v1/settings` (`external: { apple: true, … }`). Checked
+ * before a sign-in starts: a browser opened on a provider that is off shows
+ * only a raw error page, and Apple's sheet would ask for nothing.
+ */
+export function enabledProviders(settings: unknown): Set<Provider> {
+  const on = new Set<Provider>();
+  const external = settings && typeof settings === 'object' ? (settings as { external?: unknown }).external : null;
+  if (!external || typeof external !== 'object') return on;
+  const e = external as Record<string, unknown>;
+  if (e.apple === true) on.add('apple');
+  if (e.google === true) on.add('google');
+  return on;
+}
+
+// ---------------------------------------------------------------------------
+// Handles and names
+
+export const HANDLE_MIN = 3;
+export const HANDLE_MAX = 20;
+export const NAME_MAX = 40;
+/** Avatar choices are colours, 0 to AVATAR_COUNT − 1: there are no photo uploads. */
+export const AVATAR_COUNT = 5;
+
+/**
+ * Handles nobody may take: they would pass for the app, its staff or a route.
+ * Kept in step with `public.reserved_handles()` in the migration.
+ */
+export const RESERVED_HANDLES: readonly string[] = [
+  'admin',
+  'administrator',
+  'root',
+  'system',
+  'support',
+  'help',
+  'staff',
+  'team',
+  'official',
+  'moderator',
+  'mod',
+  'hudhud',
+  'hudhudapp',
+  'hifz',
+  'hifzapp',
+  'quran',
+  'allah',
+  'api',
+  'app',
+  'auth',
+  'account',
+  'settings',
+  'friends',
+  'friend',
+  'groups',
+  'group',
+  'leaderboard',
+  'me',
+  'you',
+  'null',
+  'undefined',
+  'anonymous',
+  'everyone',
+  'deleted',
+];
+
+export type HandleProblem = 'short' | 'long' | 'chars' | 'start' | 'end' | 'reserved';
+
+/** What someone typed, as a handle: no spaces at the ends, no leading @, lower case. */
+export function normalizeHandle(input: string): string {
+  return input.trim().replace(/^@+/, '').toLowerCase();
+}
+
+/**
+ * The SQL rule: 3–20 characters of a–z, 0–9 and _, starting with a letter,
+ * not ending with _, and not reserved. Checks an already normalised handle.
+ */
+export function handleProblem(handle: string): HandleProblem | null {
+  if (handle.length < HANDLE_MIN) return 'short';
+  if (handle.length > HANDLE_MAX) return 'long';
+  if (!/^[a-z0-9_]+$/.test(handle)) return 'chars';
+  if (!/^[a-z]/.test(handle)) return 'start';
+  if (handle.endsWith('_')) return 'end';
+  if (RESERVED_HANDLES.includes(handle)) return 'reserved';
+  return null;
+}
+
+export const HANDLE_PROBLEM_TEXT: Record<HandleProblem | 'taken', string> = {
+  short: `At least ${HANDLE_MIN} characters.`,
+  long: `At most ${HANDLE_MAX} characters.`,
+  chars: 'Letters, numbers and _ only.',
+  start: 'Start with a letter.',
+  end: 'Can’t end with _.',
+  reserved: 'That one is reserved.',
+  taken: 'That one is taken.',
+};
+
+/** A display name as saved: trimmed, inner runs of space made one, at most NAME_MAX characters. */
+export function cleanName(input: string): string {
+  return Array.from(input.trim().replace(/\s+/g, ' ')).slice(0, NAME_MAX).join('').trim();
+}
+
+/** Apple's name parts, as one display name ("" when Apple gave none). */
+export function nameFromParts(parts: { givenName?: string | null; middleName?: string | null; familyName?: string | null } | null | undefined): string {
+  if (!parts) return '';
+  return cleanName([parts.givenName, parts.familyName].filter((p): p is string => !!p && !!p.trim()).join(' '));
+}
+
+/** The first letter of a name or handle, for the avatar disc. */
+export function initialOf(name: string, handle: string): string {
+  const first = Array.from(name.trim())[0] ?? Array.from(handle)[0] ?? '?';
+  return first.toLocaleUpperCase();
+}
+
+export function clampAvatar(n: unknown): number {
+  const v = typeof n === 'number' && Number.isInteger(n) ? n : 0;
+  return v >= 0 && v < AVATAR_COUNT ? v : 0;
+}
+
+// ---------------------------------------------------------------------------
+// The profile row
+
+export type AccountProfile = {
+  id: string;
+  displayName: string;
+  handle: string;
+  avatar: number;
+  createdAt: string;
+};
+
+/** The public columns, the only ones the app ever selects. */
+export const PROFILE_COLUMNS = 'id, display_name, handle, avatar, created_at';
+
+/** A row from `profiles`, checked field by field; null when it is not one. */
+export function readProfile(row: unknown): AccountProfile | null {
+  if (!row || typeof row !== 'object') return null;
+  const r = row as Record<string, unknown>;
+  if (typeof r.id !== 'string' || typeof r.handle !== 'string') return null;
+  return {
+    id: r.id,
+    handle: r.handle,
+    displayName: typeof r.display_name === 'string' ? r.display_name : '',
+    avatar: clampAvatar(r.avatar),
+    createdAt: typeof r.created_at === 'string' ? r.created_at : '',
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The browser sign-in's return
+
+export type RedirectResult = { code: string | null; error: string | null; errorCode: string | null; errorDescription: string | null };
+
+/**
+ * What a sign-in redirect carries, from its query and its fragment (an error
+ * can come in either): the PKCE `code`, or an `error` and its description.
+ */
+export function readRedirect(url: string): RedirectResult {
+  const params = new Map<string, string>();
+  const take = (part: string) => {
+    for (const pair of part.split('&')) {
+      if (!pair) continue;
+      const at = pair.indexOf('=');
+      const name = decode(at < 0 ? pair : pair.slice(0, at));
+      const value = at < 0 ? '' : decode(pair.slice(at + 1));
+      if (name && !params.has(name)) params.set(name, value);
+    }
+  };
+  const hash = url.indexOf('#');
+  const beforeHash = hash < 0 ? url : url.slice(0, hash);
+  const query = beforeHash.indexOf('?');
+  if (query >= 0) take(beforeHash.slice(query + 1));
+  if (hash >= 0) take(url.slice(hash + 1));
+  const get = (name: string) => params.get(name) || null;
+  return { code: get('code'), error: get('error'), errorCode: get('error_code'), errorDescription: get('error_description') };
+}
+
+function decode(text: string): string {
+  try {
+    return decodeURIComponent(text.replace(/\+/g, ' '));
+  } catch {
+    return text;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Results and failures
+
+export type AuthResult = { status: 'ok' } | { status: 'cancelled' } | { status: 'error'; message: string };
+
+export const OK: AuthResult = { status: 'ok' };
+export const CANCELLED: AuthResult = { status: 'cancelled' };
+export const failed = (message: string): AuthResult => ({ status: 'error', message });
+
+export const MESSAGES = {
+  notSetUp: 'Accounts aren’t set up yet.',
+  offline: 'No connection. Try again.',
+  appleUnavailable: 'Sign in with Apple isn’t available here.',
+  appleUnfinished: 'Apple sign-in didn’t finish. Try again.',
+  providerOff: 'This sign-in isn’t switched on yet.',
+  wrongApp: 'This app isn’t allowed to sign in yet.',
+  noProfile: 'Your profile isn’t ready. Try again soon.',
+  notReady: 'Accounts aren’t ready yet.',
+  taken: HANDLE_PROBLEM_TEXT.taken,
+  invalidHandle: 'That handle isn’t allowed.',
+  signedOut: 'You’re signed out. Sign in again.',
+  generic: 'Something went wrong. Try again.',
+} as const;
+
+/** Codes that mean the reciter backed out: never shown as an error. */
+const CANCEL_CODES = new Set(['ERR_REQUEST_CANCELED', 'ERR_CANCELED', 'access_denied']);
+
+/**
+ * Any failure from Apple, the browser, Supabase or Postgres, as a result the
+ * screen can show. A cancel is its own status, not an error.
+ */
+export function authFailure(error: unknown): AuthResult {
+  if (!error) return failed(MESSAGES.generic);
+  const e = (typeof error === 'object' ? error : { message: String(error) }) as {
+    code?: unknown;
+    message?: unknown;
+    name?: unknown;
+    status?: unknown;
+  };
+  const code = typeof e.code === 'string' ? e.code : '';
+  const message = typeof e.message === 'string' ? e.message : '';
+  const name = typeof e.name === 'string' ? e.name : '';
+
+  if (CANCEL_CODES.has(code)) return CANCELLED;
+  // Apple's "unknown" (1000): what iOS answers when no Apple Account is signed in and the prompt is closed.
+  if (code === 'ERR_REQUEST_UNKNOWN') return failed(MESSAGES.appleUnfinished);
+  // Postgres, through PostgREST.
+  if (code === '23505') return failed(MESSAGES.taken);
+  if (code === '23514' || code === '22001') return failed(MESSAGES.invalidHandle);
+  if (code === 'PGRST116') return failed(MESSAGES.noProfile);
+  // The tables or functions are not there: the migration has not been run.
+  if (code === 'PGRST205' || code === 'PGRST202' || code === '42P01' || code === '42883') return failed(MESSAGES.notReady);
+  // Supabase Auth.
+  if (code === 'provider_disabled' || code === 'oauth_provider_not_supported') return failed(MESSAGES.providerOff);
+  if (code === 'unexpected_audience') return failed(MESSAGES.wrongApp);
+  if (code === 'session_not_found' || code === 'refresh_token_not_found' || code === 'bad_jwt' || name === 'AuthSessionMissingError')
+    return failed(MESSAGES.signedOut);
+  if (name === 'AuthRetryableFetchError' || /network request failed|failed to fetch|network error|timed? ?out/i.test(message))
+    return failed(MESSAGES.offline);
+  if (/unsupported provider|provider is not enabled/i.test(message)) return failed(MESSAGES.providerOff);
+  if (/audience/i.test(message)) return failed(MESSAGES.wrongApp);
+  return failed(MESSAGES.generic);
+}
+
+/** A redirect's error as a result: access_denied (the reciter said no) is a cancel. */
+export function redirectFailure(r: RedirectResult): AuthResult | null {
+  if (!r.error && !r.errorCode) return null;
+  return authFailure({ code: r.error === 'access_denied' ? 'access_denied' : (r.errorCode ?? r.error), message: r.errorDescription ?? '' });
+}
+
+/**
+ * Supabase refuses to return to an address whose host is a raw IP (it falls back to its Site URL,
+ * localhost), and Expo Go's own address is usually one (exp://192.168.x.x:8081). The sign-in sheet
+ * hands the app whatever comes back on its scheme, so a named host does as well: swap an IP for one.
+ */
+export function redirectFor(url: string): string {
+  return url.replace(/^(exp:\/\/)(\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-fA-F:]+\])(?=[:/]|$)/, '$1expo-go.local');
+}

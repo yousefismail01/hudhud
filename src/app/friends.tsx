@@ -20,7 +20,7 @@ import { color, hue, type HueName, margin, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const TONES: HueName[] = ['emerald', 'gold', 'blue', 'coral', 'sand'];
-const KIND_WORD: Record<string, string> = { new: 'New', relearn: 'Relearn', recent: 'Recent review', old: 'Old review', rescue: 'Rescue' };
+const KIND_WORD: Record<string, string> = { new: 'New', relearn: 'Relearn', recent: 'Recent review', old: 'Old review', rescue: 'Rescue', read: 'Reading' };
 const RATING_WORD: Record<string, string> = { solid: 'solid', shaky: 'shaky', weak: 'forgotten' };
 const SHARE_WORD: Record<ShareLevel, string> = { summary: 'Summary', full: 'Everything' };
 
@@ -188,7 +188,8 @@ export default function FriendsScreen() {
                 <View style={styles.today}>
                   {open.today.map((item, i) => (
                     <Txt key={i} variant="caption" tone="text" numberOfLines={1} center>
-                      {KIND_WORD[item.kind] ?? item.kind} · {item.title} · {RATING_WORD[item.rating] ?? item.rating}
+                      {KIND_WORD[item.kind] ?? item.kind} · {item.title}
+                      {item.kind === 'read' ? '' : ` · ${RATING_WORD[item.rating] ?? item.rating}`}
                     </Txt>
                   ))}
                 </View>

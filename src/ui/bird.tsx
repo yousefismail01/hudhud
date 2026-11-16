@@ -6,6 +6,7 @@ import { IsFocusedContext } from 'expo-router/build/react-navigation/core/useIsF
 import {
   type BirdEvent,
   type BirdGesture,
+  glides,
   MEASURE_TRIES,
   planEntry,
   planMove,
@@ -16,7 +17,7 @@ import {
 import { dayKey } from '@/lib/strength';
 import { useReducedMotion } from '@/components/motion';
 import { useScheme } from '@/ui/tokens';
-import { type GlanceDirection, Hudhud, type HudhudMood } from '@/ui/hudhud';
+import { type GlanceDirection, Hudhud, type HudhudFlight, type HudhudMood } from '@/ui/hudhud';
 
 /**
  * Hudhud lives in exactly one place on a screen. Each screen wraps its content
@@ -562,6 +563,17 @@ export function Bird({
   const shadowTone = ground === false ? false : ground === 'dark' || (ground === true && (stage?.night || dark)) ? 'dark' : 'light';
   const hopping = trip !== null && trip.kind === 'move' && !!trip.hop;
   const flying = trip !== null && trip.kind !== 'fade' && !hopping;
+  // The flight's held-wing stretch and its landing frame, placed in time and given to Hudhud on the
+  // eased clock he reads: a long flight glides through its middle, every flight puts its feet out last.
+  const flightPlan = useMemo<HudhudFlight | null>(() => {
+    if (!trip || !flying) return null;
+    const eased = trip.kind === 'enter' ? (t: number) => 1 - (1 - t) ** 3 : (t: number) => (1 - Math.cos(Math.PI * t)) / 2;
+    return {
+      progress: flight,
+      glide: glides(trip) ? [eased(0.3), eased(0.68)] : null,
+      land: eased(0.88),
+    };
+  }, [trip, flying, flight]);
   // The solo flight is only for a Bird outside a stage: inside one it never ends, and he would fly in place for good.
   const shownMood: HudhudMood = (flying || (!stage && soloFlying)) && !reduced ? 'fly' : (stage?.reaction?.mood ?? mood ?? 'idle');
 
@@ -640,6 +652,7 @@ export function Bird({
             alive={alive}
             paused={stage ? !stage.focused : false}
             travel={hopping ? { progress: flight } : null}
+            flight={flightPlan}
             canFidget={stage?.canFidget}
             glance={glance}
             tappable={tappable && !flying && !hopping}

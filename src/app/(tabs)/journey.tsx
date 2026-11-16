@@ -1,18 +1,19 @@
 import { router } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
-import { juzRange, surahOfAyah, TOTAL_JUZ } from '@/data/quran';
+import { juzOfAyah, juzRange, surahOfAyah, TOTAL_JUZ } from '@/data/quran';
 import { juzCounts } from '@/lib/outline';
 import { useStore } from '@/state/store';
 import { feel, Lipped, Wash } from '@/ui/core';
 import { juzNode, type JuzSummary, NODE_WORD } from '@/ui/nodes';
 import { JuzBadge } from '@/ui/catalogue-art';
 import { PathNode } from '@/ui/path-node';
-import { color, hue, margin, outline, radius, space } from '@/ui/tokens';
+import { color, hue, margin, outline, radius, readHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const PER_SECTION = 6;
@@ -23,7 +24,9 @@ const PER_SECTION = 6;
  * with their platform and a thin line for how much is kept. A juz opens its path.
  */
 export default function QuranScreen() {
-  const { snapshot, now, settings } = useStore();
+  const { snapshot, now, settings, khatm } = useStore();
+  // Where the khatm going stands: a reading mark on its juz, never a memorized state.
+  const readingJuz = khatm.current ? juzOfAyah(khatm.current.position) : null;
   const order = useMemo(
     () => Array.from({ length: TOTAL_JUZ }, (_, i) => (settings.direction === 'end' ? TOTAL_JUZ - i : i + 1)),
     [settings.direction],
@@ -44,7 +47,12 @@ export default function QuranScreen() {
     [order, all],
   );
   // Open on the section where the reciter is now: the first with a juz not yet complete.
-  const [chosen, setChosen] = useState(() => Math.max(0, sections.findIndex((list) => list.some((j) => j.state !== 'juzComplete'))));
+  // A reader who does no hifz opens where their khatm is.
+  const [chosen, setChosen] = useState(() =>
+    settings.hifz === false && readingJuz
+      ? Math.max(0, sections.findIndex((list) => list.some((j) => j.juz === readingJuz)))
+      : Math.max(0, sections.findIndex((list) => list.some((j) => j.state !== 'juzComplete'))),
+  );
   const section = sections[chosen];
   const complete = section.filter((j) => j.state === 'juzComplete').length;
   const first = section[0].juz;
@@ -104,7 +112,7 @@ export default function QuranScreen() {
           {section.map((item, i) => (
             <Rise key={item.juz} delay={i * 40}>
               {i > 0 ? <View style={styles.connector} /> : null}
-              <JuzCard item={item} />
+              <JuzCard item={item} reading={item.juz === readingJuz} />
             </Rise>
           ))}
         </View>
@@ -113,13 +121,13 @@ export default function QuranScreen() {
   );
 }
 
-function JuzCard({ item }: { item: JuzSummary }) {
+function JuzCard({ item, reading }: { item: JuzSummary; reading: boolean }) {
   const opens = surahOfAyah(juzRange(item.juz).start);
   const share = item.total ? item.kept / item.total : 0;
   return (
     <Lipped
       accessibilityRole="button"
-      accessibilityLabel={`Juz ${item.juz}, from ${opens.en}. ${NODE_WORD[item.state]}, ${item.kept} of ${item.total} sections kept${item.slipping ? `, ${item.slipping} slipping` : ''}. Opens its path`}
+      accessibilityLabel={`Juz ${item.juz}, from ${opens.en}. ${NODE_WORD[item.state]}, ${item.kept} of ${item.total} sections kept${item.slipping ? `, ${item.slipping} slipping` : ''}${reading ? '. Your khatm is here' : ''}. Opens its path`}
       onPress={() => {
         feel.select();
         router.push({ pathname: '/juz/[juz]', params: { juz: String(item.juz) } });
@@ -131,9 +139,19 @@ function JuzCard({ item }: { item: JuzSummary }) {
       faceStyle={styles.card}>
       <JuzBadge juz={item.juz} size={68} />
       <View style={styles.cardText}>
-        <Txt variant="label" style={styles.cardTitle}>
-          Juz {item.juz}
-        </Txt>
+        <View style={styles.titleRow}>
+          <Txt variant="label" style={styles.cardTitle}>
+            Juz {item.juz}
+          </Txt>
+          {reading ? (
+            <View style={styles.readMark}>
+              <SymbolView accessible={false} name="book.fill" size={12} tintColor={hue[readHue].text} />
+              <Txt variant="caption" style={styles.readMarkText}>
+                Reading
+              </Txt>
+            </View>
+          ) : null}
+        </View>
         <Txt variant="caption">
           {opens.en} · {item.kept}/{item.total} sections
         </Txt>
@@ -164,6 +182,9 @@ const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.m, paddingRight: space.l, minHeight: 100, borderWidth: outline, borderColor: color.hairline },
   cardText: { flex: 1, gap: 4 },
   cardTitle: { fontSize: 17, fontFamily: 'HankenGrotesk_600SemiBold' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
+  readMark: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radius.full, paddingHorizontal: space.s, paddingVertical: 2, backgroundColor: hue[readHue].wash },
+  readMarkText: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 12, lineHeight: 16, color: hue[readHue].text },
   line: { height: 4, borderRadius: 2, backgroundColor: color.trackSoft, marginTop: 6, width: '80%', overflow: 'hidden' },
   lineFill: { height: 4, borderRadius: 2 },
 });

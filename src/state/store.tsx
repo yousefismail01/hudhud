@@ -4,6 +4,25 @@ import { AppState } from 'react-native';
 
 import type { AyahRange } from '@/data/quran';
 import {
+  KHATM_KEY,
+  type KhatmPace,
+  type KhatmState,
+  linesOf,
+  NO_KHATM,
+  READ_LOG,
+  READ_RATING,
+  readingToday,
+  type ReadingToday,
+  readKhatm,
+  readNoor,
+  readTitle,
+  recordReading,
+  settleKhatm,
+  startKhatm,
+  stopKhatm,
+  withPace,
+} from '@/lib/khatm';
+import {
   getSetting,
   loadLog,
   loadPlan,
@@ -53,12 +72,14 @@ import {
 } from '@/lib/freeze';
 import { type Away, awayOf } from '@/lib/away';
 import { levelFor, longestStreak, streakFor, type Level } from '@/lib/game';
+import { MOTIVE_HINTS_KEY, type MotiveHints, NO_HINTS, readHints } from '@/lib/motives';
 import { type KnownPart, rowsForParts } from '@/lib/parts';
 import { type Holds, reconcileHolds } from '@/emblems/tiers';
 import { parseJson } from '@/lib/json';
+import { DEFAULT_FEEDBACK, FEEDBACK_KEY, type Feedback, readFeedback } from '@/lib/feedback';
 import { withRecitation } from '@/lib/forecast';
 import { APPEARANCE_KEY, type AppearanceChoice, startAppearance, switchAppearance } from '@/lib/appearance';
-import { NO_PACE, PACE_KEY, type PaceState, type PaceView, paceView, readPace, speedOf, speedsFrom } from '@/lib/pace';
+import { addSample, NO_PACE, PACE_KEY, type PaceState, type PaceView, paceView, readPace, readSampleOf, readSpeedOf, speedOf, speedsFrom } from '@/lib/pace';
 import { type Queue, serialQueue } from '@/lib/queue';
 import {
   type Agenda,
@@ -90,6 +111,16 @@ export type TaskResult = {
   newEmblems: number[];
   /** This recitation took the streak to a multiple of 7 and earned a streak freeze. */
   freezeEarned: boolean;
+};
+
+/** What a reading session gave, with whether it completed the khatm. */
+export type ReadResult = Omit<TaskResult, 'newEmblems'> & {
+  /** What was read. */
+  range: AyahRange;
+  /** This reading reached An-Nas 6: the khatm is complete. */
+  finished: boolean;
+  /** Khatms completed, this one included. */
+  completed: number;
 };
 
 /** A streak freeze spent while the reciter was away, not yet shown to them. */
@@ -133,12 +164,16 @@ type Store = {
   freezeNotice: FreezeNotice | null;
   /** Marks `freezeNotice` (and every frozen day before it) as shown. Saved, so it is shown once. */
   markFreezeSeen: () => Promise<void>;
+  /** What Today's motive hints remember (lib/motives): when the fewer-minutes hint was last dismissed. */
+  motiveHints: MotiveHints;
+  /** Dismisses the fewer-minutes hint today; it stays away PACE_HINT_QUIET_DAYS. Saved in settings. */
+  dismissPaceHint: () => Promise<void>;
   /** Set every ayah in the ranges to a state. Confidence applies to Memorized only. */
   markRanges: (ranges: AyahRange[], state: AyahStateValue, confidence?: Confidence) => Promise<void>;
   /** Records everything the reciter already knows, each part with its own strength and last review. */
   markParts: (parts: KnownPart[]) => Promise<void>;
-  /** Ends setup: saves what the reciter already knows and their plan settings together, then builds the first plan. */
-  finishOnboarding: (settings: PlanSettings, parts?: KnownPart[]) => Promise<void>;
+  /** Ends setup: saves what the reciter already knows, their plan settings and any khatm chosen together, then builds the first plan. */
+  finishOnboarding: (settings: PlanSettings, parts?: KnownPart[], reading?: KhatmPace | null) => Promise<void>;
   /**
    * `startedAt` is when the recitation began (it decides the day). `seconds` is the active time the
    * reciter timed, pauses and time away left out, or null when they did not time it: only a timed
@@ -204,6 +239,30 @@ type Store = {
   appearance: AppearanceChoice;
   /** Saves a theme and applies it, reopening the app when the colours must change. */
   setAppearance: (choice: AppearanceChoice) => Promise<void>;
+  /**
+   * Reading the Quran cover to cover (lib/khatm): the khatm going, if any, and how many are
+   * done. Reading lives beside hifz: it never touches progress, the plan or its budget.
+   */
+  khatm: KhatmState;
+  /** Today's reading for the khatm going (its portion, what is left of it), or null with none. */
+  reading: ReadingToday | null;
+  /** The reading multiplier from the pace model (1 as assumed). */
+  readSpeed: number;
+  /** Starts a khatm from Al-Fatiha with this pace. The count of khatms done is kept. */
+  startReading: (pace: KhatmPace) => Promise<void>;
+  /** Changes the khatm's pace; today's portion is worked out again from where the day began. */
+  setReadingPace: (pace: KhatmPace) => Promise<void>;
+  /** Stops the khatm going (its count of finished khatms stays). */
+  stopReading: () => Promise<void>;
+  /**
+   * Records reading from where the reader stands to ayah `to`, inclusive. `startedAt` decides
+   * the day as a recitation's does; `seconds` (timed) teaches the reading pace. Null when there
+   * is nothing to record (no khatm, or `to` before the position).
+   */
+  logReading: (to: number, startedAt?: number, seconds?: number | null) => Promise<ReadResult | null>;
+  /** The Sounds and Haptics switches (lib/feedback), both on by default. */
+  feedback: Feedback;
+  setFeedback: (next: Feedback) => Promise<void>;
 };
 
 export type Profile = { id: string; name: string; share: Share };
@@ -256,6 +315,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [freezeState, setFreezeState] = useState<FreezeState>(NO_FREEZES);
   const latestFreezes = useRef<FreezeState>(NO_FREEZES);
   const [freezeSeen, setFreezeSeen] = useState<string | null>(null);
+  const [motiveHints, setMotiveHints] = useState<MotiveHints>(NO_HINTS);
   const latestFreezeSeen = useRef<string | null>(null);
   // The theme was read and applied as the app opened (lib/appearance), before any style was made.
   const [appearance, setAppearanceState] = useState<AppearanceChoice>(startAppearance);
@@ -293,6 +353,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const latestPace = useRef<PaceState>(NO_PACE);
   // True while a recitation is being saved; a second one started meanwhile is ignored.
   const completing = useRef(false);
+  // The khatm (reading), beside the plan: settled each day with it, saved with its own rows.
+  const [khatmState, setKhatmState] = useState<KhatmState>(NO_KHATM);
+  const latestKhatm = useRef<KhatmState>(NO_KHATM);
+  const [feedback, setFeedbackState] = useState<Feedback>(DEFAULT_FEEDBACK);
 
   /**
    * Settles streak freezes up to `time`: covers missed active days found once a day
@@ -343,6 +407,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // The agenda as it stands today: asides whose time is up (or that must come back early) return, yesterday's skips clear.
       const before = latestAgenda.current;
       const { agenda: settled, changed } = settleAgenda(before, current, currentSettings, time);
+      // Today's reading portion is fixed as the day begins, beside the plan (lib/khatm).
+      const khatmBefore = latestKhatm.current;
+      const khatm = settleKhatm(khatmBefore, day, currentSettings.days, readSpeedOf(latestPace.current));
       const text = rebuild ? null : await loadPlan(db, day);
       // Read task by task: a damaged entry is dropped, never thrown on.
       const saved = readPlan(text);
@@ -359,10 +426,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const today = latestLog.current.filter((row) => row.day === day);
         tasks = rebuildPlan(current, currentSettings, time, tasksFromLog(today), settled);
       } else tasks = buildPlan(current, currentSettings, time, settled);
-      // The plan and the agenda it was built with are saved together, or neither is.
-      await saveDay(db, { plans: readable ? [] : [{ day, json: JSON.stringify(tasks) }], settings: agendaRows(before, settled) });
+      // A reader who does no hifz has no hifz tasks, whatever is marked memorized.
+      if (currentSettings.hifz === false && !readable) tasks = tasks.filter((task) => task.done);
+      // The plan, the agenda it was built with and the day's reading are saved together, or none is.
+      const rows = agendaRows(before, settled);
+      if (khatm.changed) rows.push({ key: KHATM_KEY, value: JSON.stringify(khatm.state) });
+      await saveDay(db, { plans: readable ? [] : [{ day, json: JSON.stringify(tasks) }], settings: rows });
       latestAgenda.current = settled;
       setAgenda(settled);
+      if (khatm.changed && latestKhatm.current === khatmBefore) {
+        latestKhatm.current = khatm.state;
+        setKhatmState(khatm.state);
+      }
       latestPlan.current = tasks;
       planDay.current = day;
       setPlan(tasks);
@@ -381,7 +456,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const [rows, logRows, flag, savedSettings, direction, savedHolds, savedFreezes, savedSeen, savedWalk, savedSkips, savedAside, savedLong, savedPace] = await Promise.all([
+        const [rows, logRows, flag, savedSettings, direction, savedHolds, savedFreezes, savedSeen, savedWalk, savedSkips, savedAside, savedLong, savedPace, savedKhatm] = await Promise.all([
           loadProgress(db),
           loadLog(db),
           getSetting(db, 'onboarded'),
@@ -395,12 +470,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           getSetting(db, ASIDE_KEY),
           getSetting(db, LONG_AYAH_KEY),
           getSetting(db, PACE_KEY),
+          getSetting(db, KHATM_KEY),
         ]);
         // Friends are a side feature: if they cannot be read, the app still opens without them.
         const [savedProfile, savedFriends] = await Promise.all([getSetting(db, 'profile'), getSetting(db, 'friends')]).catch(
           () => [null, null] as const,
         );
+        // A preference that cannot be read leaves sounds and haptics on.
+        const savedFeedback = await getSetting(db, FEEDBACK_KEY).catch(() => null);
         if (cancelled) return;
+        setFeedbackState(readFeedback(savedFeedback));
         const loaded = withRows(emptySnapshot(), rows);
         const saved = readSettings(savedSettings, direction);
         // Before any timed recitation the reciter's existing speeds are the prior, so nothing they had is lost.
@@ -427,6 +506,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setFreezeSeen(savedSeen);
         latestAgenda.current = readAgenda(savedWalk, savedSkips, savedAside, savedLong);
         setAgenda(latestAgenda.current);
+        // Unreadable reads as no khatm, never a failure to open.
+        latestKhatm.current = readKhatm(savedKhatm);
+        setKhatmState(latestKhatm.current);
         // Days missed while the app was closed are settled before anything shows the streak.
         // If that save fails the app still opens; the next foreground or midnight tries again.
         if (flag === '1') await syncFreezes(Date.now()).catch(() => {});
@@ -537,11 +619,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const finishOnboarding = useCallback(
-    (chosen: PlanSettings, parts: KnownPart[] = []) => planQueue.current(async () => {
+    (chosen: PlanSettings, parts: KnownPart[] = [], reading: KhatmPace | null = null) => planQueue.current(async () => {
       const time = Date.now();
       const rows = rowsForParts(parts, time);
+      const khatm = reading ? startKhatm(latestKhatm.current, reading, dayKey(time), chosen.days) : null;
       // One transaction: if this throws, nothing was saved and setup can simply be retried.
-      await saveOnboarding(db, rows, JSON.stringify(chosen));
+      await saveOnboarding(db, rows, JSON.stringify(chosen), khatm ? [{ key: KHATM_KEY, value: JSON.stringify(khatm) }] : []);
+      if (khatm) {
+        latestKhatm.current = khatm;
+        setKhatmState(khatm);
+      }
       const next = withRows(latest.current, rows);
       latest.current = next;
       setSnapshot(next);
@@ -704,6 +791,102 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [db, planNow, onboarded, syncFreezes],
   );
 
+  /** Saves a changed khatm, then publishes it. Inside a plan queue job only. */
+  const commitKhatm = useCallback(
+    async (next: KhatmState) => {
+      await setSetting(db, KHATM_KEY, JSON.stringify(next));
+      latestKhatm.current = next;
+      setKhatmState(next);
+      setNow(Date.now());
+    },
+    [db],
+  );
+
+  const startReading = useCallback(
+    (pace: KhatmPace) =>
+      planQueue.current(() =>
+        commitKhatm(startKhatm(latestKhatm.current, pace, dayKey(Date.now()), latestSettings.current.days, readSpeedOf(latestPace.current))),
+      ),
+    [commitKhatm],
+  );
+
+  const setReadingPace = useCallback(
+    (pace: KhatmPace) =>
+      planQueue.current(async () => {
+        if (!latestKhatm.current.current) return;
+        await commitKhatm(withPace(latestKhatm.current, pace, dayKey(Date.now()), latestSettings.current.days, readSpeedOf(latestPace.current)));
+      }),
+    [commitKhatm],
+  );
+
+  const stopReading = useCallback(() => planQueue.current(() => commitKhatm(stopKhatm(latestKhatm.current))), [commitKhatm]);
+
+  /**
+   * A reading session, in the recitation's three stages: compute (lib/khatm, pure), commit (the
+   * log entry, the khatm, the reading pace and the freezes it settles in one transaction), then
+   * publish. Progress, the plan and the agenda are not touched: reading is not memorizing.
+   */
+  const logReading = useCallback(
+    async (to: number, startedAt = 0, seconds: number | null = null): Promise<ReadResult | null> => {
+      if (completing.current) return null;
+      completing.current = true;
+      return planQueue.current(async () => { try {
+        await freezeQueue.current;
+        const time = Date.now();
+        const today = dayKey(time);
+        const { day } = resolveRecitationDay({ startedAt, time, planDay: planDay.current });
+        const settings = latestSettings.current;
+        const log = latestLog.current;
+        // Compute.
+        const before = settleKhatm(latestKhatm.current, today, settings.days, readSpeedOf(latestPace.current)).state;
+        const reading = recordReading(before, to, today);
+        if (!reading) return null;
+        const earned = readNoor(reading.range);
+        const entry: LogRow = { day, kind: READ_LOG, title: readTitle(reading.range), rating: READ_RATING, noor: earned, at: time };
+        const sample = readSampleOf({ lines: linesOf(reading.range.start, reading.range.end), seconds, at: time });
+        const nextPace = sample ? addSample(latestPace.current, sample) : null;
+        const nextLog = [...log, entry];
+        const recited = new Set(nextLog.map((row) => row.day));
+        const freezeChange = settleRecitation(latestFreezes.current, recited, settings.days, today, entry.day);
+        const extra = [{ key: KHATM_KEY, value: JSON.stringify(reading.state) }];
+        if (nextPace) extra.push({ key: PACE_KEY, value: JSON.stringify(nextPace) });
+        // Commit: one transaction.
+        await saveRecitation(db, { rows: [], entry, plans: [], settings: extra, freezes: freezeChange.changed ? freezeChange.state : undefined });
+        // Publish.
+        const noor = log.reduce((sum, row) => sum + row.noor, 0);
+        latestLog.current = nextLog;
+        latestKhatm.current = reading.state;
+        if (nextPace) latestPace.current = nextPace;
+        if (freezeChange.changed) {
+          latestFreezes.current = freezeChange.state;
+          setFreezeState(freezeChange.state);
+        }
+        setLog(nextLog);
+        setKhatmState(reading.state);
+        if (nextPace) setPaceState(nextPace);
+        setNow(time);
+        return {
+          earned,
+          levelBefore: levelFor(noor),
+          levelAfter: levelFor(noor + earned),
+          streak: streakFor(recited, time, settings.days, new Set(latestFreezes.current.frozen)),
+          streakGrew: !log.some((row) => row.day === entry.day),
+          freezeEarned: freezeChange.earned.includes(entry.day),
+          range: reading.range,
+          finished: reading.finished,
+          completed: reading.state.completed,
+        };
+      } finally {
+        completing.current = false;
+        if (freezeSyncPending.current) {
+          freezeSyncPending.current = false;
+          syncFreezes(Date.now()).catch(() => {});
+        }
+      } });
+    },
+    [db, syncFreezes],
+  );
+
   const markFreezeSeen = useCallback(async () => {
     const notice = unseenFreeze(latestFreezes.current, latestFreezeSeen.current);
     if (!notice) return;
@@ -712,13 +895,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setFreezeSeen(notice.day);
   }, [db]);
 
+  // The motive hints are a convenience: read on their own, and an unreadable or missing value is no dismissal.
+  useEffect(() => {
+    if (!ready) return;
+    getSetting(db, MOTIVE_HINTS_KEY)
+      .then((text) => setMotiveHints(readHints(text)))
+      .catch(() => {});
+  }, [db, ready]);
+
+  const dismissPaceHint = useCallback(async () => {
+    const next: MotiveHints = { ...motiveHints, paceDismissed: dayKey(Date.now()) };
+    setMotiveHints(next);
+    await setSetting(db, MOTIVE_HINTS_KEY, JSON.stringify(next)).catch(() => {});
+  }, [db, motiveHints]);
+
   const updateSettings = useCallback(
     (given: PlanSettings) => planQueue.current(async () => {
       // The speeds are the pace model's, whatever a screen passed along.
       const chosen: PlanSettings = { ...given, speed: speedOf(latestPace.current) };
-      await setSetting(db, 'plan_settings', JSON.stringify(chosen));
+      // Changed reading days re-fix today's reading portion; saved with the settings.
+      const k = latestKhatm.current;
+      const daysChanged = chosen.days.some((on, i) => on !== latestSettings.current.days[i]);
+      const khatm = k.current && daysChanged ? withPace(k, k.current.pace, dayKey(Date.now()), chosen.days, readSpeedOf(latestPace.current)) : null;
+      await saveDay(db, {
+        plans: [],
+        settings: [{ key: 'plan_settings', value: JSON.stringify(chosen) }, ...(khatm ? [{ key: KHATM_KEY, value: JSON.stringify(khatm) }] : [])],
+      });
       latestSettings.current = chosen;
       setSettings(chosen);
+      if (khatm) {
+        latestKhatm.current = khatm;
+        setKhatmState(khatm);
+      }
       // Replan today only if nothing has been recited yet; otherwise it applies tomorrow.
       if (latestPlan.current.every((task) => !task.done)) await planNow(latest.current, chosen, Date.now(), true);
     }),
@@ -776,6 +984,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setSettings(DEFAULT_SETTINGS);
     latestPace.current = NO_PACE;
     setPaceState(NO_PACE);
+    latestKhatm.current = NO_KHATM;
+    setKhatmState(NO_KHATM);
     // `wipe` cleared the settings table, which holds the profile and friends too.
     setProfileState(null);
     latestFriends.current = [];
@@ -783,6 +993,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     // And the streak freezes (their refs were reset inside the queue, with the wipe).
     setFreezeState(NO_FREEZES);
     setFreezeSeen(null);
+    setFeedbackState(DEFAULT_FEEDBACK);
+    setMotiveHints(NO_HINTS);
     setOnboarded(false);
   }), [db]);
 
@@ -877,7 +1089,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const skippedToday = useMemo(() => (agenda.skipped.day === dayKey(now) ? agenda.skipped.tasks : []), [agenda, now]);
-  const skipMissesDay = useCallback((taskId: string) => missesDay(latestPlan.current, taskId), []);
+  // Reading still to do today keeps the day, so skipping the last hifz task does not miss it.
+  const skipMissesDay = useCallback(
+    (taskId: string) =>
+      missesDay(latestPlan.current, taskId) && !readingToday(latestKhatm.current, dayKey(Date.now()), latestSettings.current.days, readSpeedOf(latestPace.current))?.left,
+    [],
+  );
   const asides = useMemo(() => asideViews(agenda, snapshot, settings, now), [agenda, snapshot, settings, now]);
   const returned = useMemo(() => returnedViews(agenda), [agenda]);
   // planStatus projects the plan forward, so it is kept apart from the cheap absence check.
@@ -885,6 +1102,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const away = useMemo(() => awayOf(days, now, settings.days, plan), [days, now, settings.days, plan]);
   const status = useMemo<StoreStatus>(() => ({ ...planState, away }), [planState, away]);
   const pace = useMemo(() => paceView(paceState), [paceState]);
+  const readSpeed = useMemo(() => readSpeedOf(paceState), [paceState]);
+  const reading = useMemo(() => readingToday(khatmState, dayKey(now), settings.days, readSpeed), [khatmState, now, settings.days, readSpeed]);
 
   const setProfile = useCallback(
     async (name: string, share: Share) => {
@@ -935,6 +1154,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [db],
   );
 
+  /** Saves the Sounds and Haptics switches. Not on the plan queue: they never touch the plan. */
+  const setFeedback = useCallback(
+    async (next: Feedback) => {
+      await setSetting(db, FEEDBACK_KEY, JSON.stringify(next));
+      setFeedbackState(next);
+    },
+    [db],
+  );
+
   const value = useMemo<Store>(
     () => ({
       ready,
@@ -957,6 +1185,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       daysToNextFreeze: daysToNextFreeze(streak),
       freezeNotice,
       markFreezeSeen,
+      motiveHints,
+      dismissPaceHint,
       markRanges,
       markParts,
       finishOnboarding,
@@ -983,6 +1213,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       removeFriend,
       appearance,
       setAppearance,
+      khatm: khatmState,
+      reading,
+      readSpeed,
+      startReading,
+      setReadingPace,
+      stopReading,
+      logReading,
+      feedback,
+      setFeedback,
     }),
     [
       ready,
@@ -1003,6 +1242,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       frozenDays,
       freezeNotice,
       markFreezeSeen,
+      motiveHints,
+      dismissPaceHint,
       markRanges,
       markParts,
       finishOnboarding,
@@ -1029,6 +1270,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       removeFriend,
       appearance,
       setAppearance,
+      khatmState,
+      reading,
+      readSpeed,
+      startReading,
+      setReadingPace,
+      stopReading,
+      logReading,
+      feedback,
+      setFeedback,
     ],
   );
 

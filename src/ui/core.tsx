@@ -16,16 +16,60 @@ import {
 } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { playSound, setSoundsOn, type SoundName } from '@/ui/sound';
 import { color, hue, type HueName, lip, outline, radius, resolve, space, useScheme } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-/** The app's touch vocabulary. Each never throws: a device without haptics just stays quiet. */
+let hapticsOn = true;
+/** The Haptics and Sounds settings, from the store. */
+export function setFeel(prefs: { haptics: boolean; sounds: boolean }) {
+  hapticsOn = prefs.haptics;
+  setSoundsOn(prefs.sounds);
+}
+const buzz = (run: () => Promise<void>) => {
+  if (hapticsOn) run().catch(() => {});
+};
+const light = () => buzz(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
+const medium = () => buzz(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
+const tick = () => buzz(() => Haptics.selectionAsync());
+const cheer = () => buzz(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
+const soft = () => buzz(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft));
+const pair = (haptic: () => void, sound: SoundName) => () => {
+  haptic();
+  playSound(sound);
+};
+
+/**
+ * The app's touch vocabulary: each asks for one piece of feedback and gets the haptic and the
+ * sound (ui/sound) that belong together. Each never throws: a device without haptics or sound
+ * just stays quiet. Nothing here plays by itself: on the recite and Lock in screens only the
+ * reciter's own taps sound while the timer runs, and the rating and rewards come after Done.
+ */
 export const feel = {
-  select: () => void Haptics.selectionAsync().catch(() => {}),
-  press: () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}),
-  commit: () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}),
-  success: () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}),
-  error: () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {}),
+  select: pair(tick, 'select'),
+  press: pair(light, 'tap'),
+  commit: pair(medium, 'tap'),
+  toggle: pair(tick, 'toggle'),
+  /** A press whose sound follows on its own (Check, whose rating sound comes once it is saved): the haptic only. */
+  hush: light,
+  /** A carousel settling on a new page: the tick only, since a page can also move by itself. */
+  swipe: tick,
+  success: pair(cheer, 'solid'),
+  error: pair(() => buzz(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)), 'error'),
+  start: pair(light, 'start'),
+  pause: pair(tick, 'pause'),
+  done: pair(medium, 'done'),
+  /** Lock in's count reaching its target, mid-recitation: the haptic says so, the sound stays a tick. */
+  reached: pair(cheer, 'select'),
+  /** How a recitation went, once it is saved: warm, neutral, or soft and low. Never a buzzer. */
+  rated: (rating: 'solid' | 'shaky' | 'weak') =>
+    rating === 'solid' ? pair(cheer, 'solid')() : rating === 'shaky' ? pair(medium, 'shaky')() : pair(soft, 'forgot')(),
+  task: pair(cheer, 'task'),
+  day: pair(cheer, 'day'),
+  streak: pair(cheer, 'streak'),
+  freeze: pair(cheer, 'freeze'),
+  level: pair(cheer, 'level'),
+  khatm: pair(cheer, 'khatm'),
 };
 
 /** A soft gradient that fills its parent, which clips it to its corners. */
@@ -127,10 +171,12 @@ type ButtonProps = {
   disabled?: boolean;
   busy?: boolean;
   accessibilityHint?: string;
+  /** The feedback the press gives, when it is not the usual tap (a timer's start, Done): one of `feel`. */
+  feedback?: () => void;
   style?: StyleProp<ViewStyle>;
 };
 
-export function Button({ label, onPress, kind = 'primary', tone = 'emerald', night, symbol, small, disabled, busy, accessibilityHint, style }: ButtonProps) {
+export function Button({ label, onPress, kind = 'primary', tone = 'emerald', night, symbol, small, disabled, busy, accessibilityHint, feedback, style }: ButtonProps) {
   const off = disabled || busy;
   const height = small ? 40 : 48;
   if (kind === 'text') {
@@ -143,7 +189,7 @@ export function Button({ label, onPress, kind = 'primary', tone = 'emerald', nig
         disabled={off}
         hitSlop={8}
         onPress={() => {
-          feel.select();
+          (feedback ?? feel.select)();
           onPress();
         }}
         style={({ pressed }) => [styles.textButton, { opacity: pressed ? 0.5 : off ? 0.4 : 1 }, style]}>
@@ -173,7 +219,7 @@ export function Button({ label, onPress, kind = 'primary', tone = 'emerald', nig
       accessibilityState={{ disabled: off, busy }}
       disabled={off}
       onPress={() => {
-        feel.press();
+        (feedback ?? feel.press)();
         onPress();
       }}
       face={face}

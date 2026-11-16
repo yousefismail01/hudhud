@@ -2,7 +2,11 @@ import {
   BIRD_EVENTS,
   BIRD_GESTURES,
   BIRD_MOODS,
+  BLINKING_MOODS,
   fidgetsFor,
+  GLIDE_FROM_MS,
+  glides,
+  LOOKING_MOODS,
   isNight,
   isPropMood,
   MEASURE_TRIES,
@@ -99,6 +103,20 @@ describe('idle life', () => {
     }
   });
 
+  it('blinks and looks only where the frames are drawn', () => {
+    for (const mood of BIRD_MOODS) {
+      const f = fidgetsFor(mood);
+      if (f.includes('doubleBlink')) expect(BLINKING_MOODS.has(mood)).toBe(true);
+      if (f.includes('lookUp')) expect(LOOKING_MOODS.has(mood)).toBe(true);
+    }
+    for (const mood of ['guide', 'thinking', 'listening'] as const) expect(fidgetsFor(mood)).toEqual(expect.arrayContaining(['doubleBlink', 'lookUp']));
+    // Proud's eye is closed in contentment: it blinks, it does not look round.
+    expect(fidgetsFor('proud')).toContain('doubleBlink');
+    expect(fidgetsFor('proud')).not.toContain('lookUp');
+    // Every pose that looks can blink.
+    for (const mood of LOOKING_MOODS) expect(BLINKING_MOODS.has(mood)).toBe(true);
+  });
+
   it('peeks only at a neighbouring pose', () => {
     expect(['listening', 'thinking', 'proud']).toContain(peekFor('idle', () => 0.5));
     expect(peekFor('celebrate', () => 0.5)).toBeNull();
@@ -189,5 +207,12 @@ describe('flight plans', () => {
     expect(planEntry('left', right, 430).dx).toBe(-(260 + 112) - 16);
     expect(planEntry('right', page, 430)).toMatchObject({ dx: 430 - 20 + 16, mirror: true });
     expect(planEntry('above', page, 430).dy).toBe(-(40 + 112) - 16);
+  });
+
+  it('glides on long flights and entrances, beats its wings on short ones', () => {
+    expect(glides(planEntry('left', right, 430))).toBe(true);
+    expect(glides(planMove(page, { ...page, y: page.y + 600 })!)).toBe(true);
+    expect(glides(planMove(page, sheet)!)).toBe(planMove(page, sheet)!.ms >= GLIDE_FROM_MS);
+    expect(glides(planMove(page, { ...page, x: page.x + 200, width: 90, height: 90 })!)).toBe(false);
   });
 });

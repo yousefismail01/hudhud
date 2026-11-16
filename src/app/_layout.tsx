@@ -10,11 +10,16 @@ import { StartupError } from '@/components/startup-error';
 import { Colors } from '@/constants/theme';
 import { applyAppearance, startAppearance } from '@/lib/appearance';
 import { DATABASE_NAME, migrate } from '@/lib/db';
+import { AccountProvider } from '@/state/account';
 import { StoreProvider, useStore } from '@/state/store';
+import { setFeel } from '@/ui/core';
+import { preloadSounds } from '@/ui/sound';
 import { useScheme } from '@/ui/tokens';
 import { FONTS, TypeProvider } from '@/ui/type';
 
 SplashScreen.preventAutoHideAsync();
+// The interface sounds load once, now, so the first tap plays without delay.
+preloadSounds();
 // The saved theme, read as the app opens, for native pieces (alerts, sheets, the keyboard) too.
 // Android has only the light theme, and this keeps its native pieces light.
 applyAppearance(startAppearance);
@@ -61,7 +66,10 @@ export default function RootLayout() {
         ) : (
           <SQLiteProvider key={dbAttempt} databaseName={DATABASE_NAME} onInit={migrate} onError={onDbError}>
             <StoreProvider>
-              <Gate />
+              {/* Beside the store, not in it: progress stays local whether or not anyone signs in. */}
+              <AccountProvider>
+                <Gate />
+              </AccountProvider>
             </StoreProvider>
           </SQLiteProvider>
         )}
@@ -72,7 +80,9 @@ export default function RootLayout() {
 
 /** Shows onboarding until the reciter has told the app what they know. */
 function Gate() {
-  const { ready, failure, retry, onboarded } = useStore();
+  const { ready, failure, retry, onboarded, feedback } = useStore();
+  // The Sounds and Haptics switches reach `feel` here, for every screen.
+  useEffect(() => setFeel(feedback), [feedback]);
   // Review galleries under /dev open in development even before onboarding.
   const pathname = usePathname();
   const dev = __DEV__ && pathname.startsWith('/dev');
@@ -94,6 +104,8 @@ function Gate() {
       <Stack.Screen name="settings" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="week" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="recite" options={{ animation: 'fade', gestureEnabled: false }} />
+      <Stack.Screen name="read" options={{ animation: 'fade', gestureEnabled: false }} />
+      <Stack.Screen name="khatm" options={{ animation: 'slide_from_bottom' }} />
     </Stack>
   );
 }

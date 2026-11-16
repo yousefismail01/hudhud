@@ -109,10 +109,17 @@ export async function saveProgress(db: SQLiteDatabase, rows: ProgressRow[]): Pro
  * their plan settings, and the flag that setup is finished. All of it is
  * written or none of it, so a failure can never leave setup half done.
  */
-export async function saveOnboarding(db: SQLiteDatabase, rows: ProgressRow[], settingsJson: string): Promise<void> {
+export async function saveOnboarding(
+  db: SQLiteDatabase,
+  rows: ProgressRow[],
+  settingsJson: string,
+  extra: { key: string; value: string }[] = [],
+): Promise<void> {
   await db.withExclusiveTransactionAsync(async (txn) => {
     await upsertProgress(txn, rows);
     await txn.runAsync(SET_SETTING, 'plan_settings', settingsJson);
+    // Anything else setup chose (a khatm), in the same transaction.
+    for (const setting of extra) await txn.runAsync(SET_SETTING, setting.key, setting.value);
     await txn.runAsync(SET_SETTING, 'onboarded', '1');
   });
 }

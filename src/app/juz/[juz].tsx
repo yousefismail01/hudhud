@@ -90,12 +90,14 @@ function Juz() {
   const { width } = useWindowDimensions();
   const { juz: param } = useLocalSearchParams<{ juz: string }>();
   const juz = Math.min(30, Math.max(1, Number(param) || 1));
-  const { snapshot, settings, now, markRanges, plan, streak, log, agenda, setAside, asides, bringBack, asideWarning } = useStore();
+  const { snapshot, settings, now, markRanges, plan, streak, log, agenda, setAside, asides, bringBack, asideWarning, khatm } = useStore();
   const [target, setTarget] = useState<Target | null>(null);
   const [mode, setMode] = useState<'set' | 'aside' | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const within = juzRange(juz);
+  // Where the khatm going stands, when it is in this juz: a reading mark, never a memorized state.
+  const readingAt = khatm.current && khatm.current.position >= within.start && khatm.current.position <= within.end ? khatm.current.position : null;
   const print = mushafOf(settings.mushaf);
 
   const outline = useMemo(() => juzOutline(juz), [juz]);
@@ -227,6 +229,11 @@ function Juz() {
           <Txt variant="label" tone="muted" center>
             {countWord(counts.passages, 'sections')}
           </Txt>
+          {readingAt ? (
+            <Txt variant="caption" tone="violet" center style={styles.readingLine}>
+              Reading from {ayahRef(readingAt).surah.en} {ayahRef(readingAt).ayah}
+            </Txt>
+          ) : null}
           <Button kind="outline" small label="Set the whole juz" onPress={() => open({ title: `Juz ${juz}`, range: within, aside: { unit: 'juz', n: juz } }, 'set')} />
         </Rise>
 
@@ -316,6 +323,11 @@ function Juz() {
                   {asideOf(range) ? backWord(asideOf(range)?.returnsOn ?? null) : STATE_WORD[state]}
                   {entry.sajdas.length ? ' · Sajda' : ''}
                 </Txt>
+                {readingAt && readingAt >= range.start && readingAt <= range.end ? (
+                  <Txt variant="caption" tone="violet" style={styles.readingLine}>
+                    Reading here
+                  </Txt>
+                ) : null}
               </View>
             </View>
           );
@@ -413,6 +425,7 @@ const styles = StyleSheet.create({
   nodeLabel: { position: 'absolute', left: '50%', bottom: space.l, width: 150 },
   nodeLabelLeft: { left: undefined, right: '50%', marginLeft: 0, alignItems: 'flex-end' },
   nodeText: { fontFamily: 'HankenGrotesk_700Bold' },
+  readingLine: { fontFamily: 'HankenGrotesk_700Bold' },
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: margin.screen, paddingBottom: space.xxl },
   dockCard: {
     backgroundColor: color.raised,

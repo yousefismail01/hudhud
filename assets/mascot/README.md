@@ -82,3 +82,16 @@ The pack's notes: the wing frame was drawn as an in-between but independently, s
 | Looking | `look_left.png`, `look_right.png`, `look_up.png` | idle → look → idle |
 
 From the pack's notes: the frames were drawn with the originals as reference but are not pixel-locked, so check each sequence frame by frame on a device before shipping. Measured on the 1254 px source canvas, feet bottoms sit at about y=1044–1046 (flight), 1049–1051 (blink) and 1054–1057 (wave). The crouch's feet end at about y=1003: shift it down by 46 px of source canvas (46 × renderedWidth / 1254 points) to share the idle baseline. The jump is airborne on purpose and does not share the baseline.
+
+## Level 3 frames (owner's "Hudhud Level 3" pack)
+
+Drawn at 1254 px as reference-guided variants, not pixel-locked. `scripts/build-mascot-frames.py` registers each against its base pose and writes it at 768 px like the rest; the corrections it found are in `scripts/mascot-registration.json`. Blinks, looks and the ruffle are *patched*: the file is the base pose with only the changed eye, beak or crest let through, so nothing else can shimmer. Unpatched frames have their body teal matched to their base.
+
+| Use | Files |
+| --- | --- |
+| Blink and looks per pose | `guide_blink`, `guide_look_left/right/up`; `thinking_…`; `listening_…`; `proud_blink` only |
+| A pose's own hop | `celebrate_crouch/jump`, `proud_crouch/jump`, `wave_crouch/jump` (crouches on the base's baseline; jumps keep their drawn height, see `JUMP_LIFT` in `src/ui/hudhud.tsx`) |
+| Flight | `fly_half_open` (beat: up → half → mid → down → mid → half), `fly_glide` (middle of a long flight), `fly_landing` (feet out before touchdown), `fly_back` (the turn in the air, never edge-on) |
+| Feather shake | `feather_ruffle` (idle only) |
+
+Left out: `proud_look_left/right/up`. Proud's eye is closed in contentment, and these open a small dark eye, which reads as a different bird for a moment.

@@ -8,7 +8,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useActiveClock } from '@/components/active-clock';
 import { Rise } from '@/components/motion';
 import { StreakGoal } from '@/components/streak-celebration';
-import { type AyahRange, ayahRef, juzOfAyah, passageOfAyah, passageRange, surahOfAyah, surahRange } from '@/data/quran';
+import { type AyahRange, ayahRef, juzOfAyah, surahOfAyah, surahRange } from '@/data/quran';
 import { mushafOf } from '@/data/mushafs';
 import { clockText, heldClock, IDLE_CLOCK, spokenClock } from '@/lib/clock';
 import { labelOf, mergeRanges, titleOf } from '@/lib/labels';
@@ -20,7 +20,7 @@ import { Bird, BirdStage, useBird, useBirdEvent, useBirdQuiet } from '@/ui/bird'
 import { Button, feel, IconButton, KeyChip, Lipped, Tile, Wash } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
-import { Shape } from '@/ui/shapes';
+import { PathNode, type PathNodeState } from '@/ui/path-node';
 import { Sheet } from '@/ui/sheet';
 import { SurahHeader } from '@/ui/surah';
 import { WhySheet } from '@/ui/why-sheet';
@@ -29,24 +29,21 @@ import { inThen, lookOf, mainRanges, mainTitle, thenLine } from '@/ui/task-look'
 import { color, hue, margin, outline, radius, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-const RATINGS: { value: Confidence; label: string; hint: string; form: number }[] = [
-  { value: 'solid', label: 'Solid', hint: 'No slips', form: 6 },
-  { value: 'shaky', label: 'Shaky', hint: 'A few slips', form: 4 },
-  { value: 'weak', label: 'Forgot', hint: 'Needed to look', form: 3 },
+// Each rating wears the path platform of the state it leaves the passage in: the owner's art, the same the Quran tab shows.
+const RATINGS: { value: Confidence; label: string; hint: string; node: PathNodeState }[] = [
+  { value: 'solid', label: 'Solid', hint: 'No slips', node: 'solid' },
+  { value: 'shaky', label: 'Shaky', hint: 'A few slips', node: 'shaky' },
+  { value: 'weak', label: 'Forgot', hint: 'Needed to look', node: 'slipping' },
 ];
 
-/** The sections (passages) a range covers, each clipped to it. */
-function sectionsIn(range: AyahRange): AyahRange[] {
-  const out: AyahRange[] = [];
-  for (let p = passageOfAyah(range.start); p <= passageOfAyah(range.end); p++) {
-    const r = passageRange(p);
-    out.push({ start: Math.max(r.start, range.start), end: Math.min(r.end, range.end) });
-  }
-  return out;
-}
-
-/** "Ayahs 1–10" of one surah: the surah is named by the heading above. */
+/**
+ * "Ayahs 1–10" of one surah, or "Whole surah": the surah is named by the
+ * heading above. One chip per stretch read straight through, however many
+ * sections it spans, so a whole surah is one chip, never one per section.
+ */
 function ayahSpan({ start, end }: AyahRange): string {
+  const whole = surahRange(surahOfAyah(start).n);
+  if (whole.start === start && whole.end === end && whole.end > whole.start) return 'Whole surah';
   const a = ayahRef(start).ayah;
   const b = ayahRef(end).ayah;
   return a === b ? `Ayah ${a}` : `Ayahs ${a}–${b}`;
@@ -143,6 +140,10 @@ function Recite() {
   // Read once, as the completion screen opens: was that the day's last task?
   const [lastOfDay] = useState(() => plan.filter((t) => !t.done).length <= 1);
   useBirdEvent(after?.step === 'complete' ? (lastOfDay ? 'dayDone' : 'taskDone') : null);
+  const completing = after?.step === 'complete';
+  useEffect(() => {
+    if (completing) (lastOfDay ? feel.day : feel.task)();
+  }, [completing, lastOfDay]);
   const [asking, setAsking] = useState(false);
 
   if (!task) {
@@ -179,7 +180,7 @@ function Recite() {
       const seconds = timer.clock.started ? timer.read() / 1000 : null;
       const result = await completeTask(task.id, choice, timer.clock.started || openedAt, seconds);
       if (result) {
-        feel.success();
+        feel.rated(choice);
         setRated({ rating: choice, result });
         bird.react(choice === 'weak' ? 'forgot' : choice);
       } else router.back();
@@ -275,9 +276,11 @@ function Recite() {
   // The passages lead to their juz, where each section's strength can be seen and set.
   const openJuz = (ayah: number) => router.push({ pathname: '/juz/[juz]', params: { juz: String(juzOfAyah(ayah)) } });
   const label = labelOf(mainRanges(task), mushafOf(settings.mushaf));
-  // The task's sections, grouped under the surah each lies in, for the mushaf-style headings.
+  // The task's stretches, grouped under the surah each lies in, for the mushaf-style headings: relearning
+  // and the new lines after it (`then`) stay apart, as they are coloured apart.
   const bySurah: { surah: number; ranges: AyahRange[] }[] = [];
-  for (const range of mergeRanges(task.ranges)) {
+  const stretches = [...mergeRanges(mainRanges(task)), ...mergeRanges(task.then?.ranges ?? [])].sort((a, b) => a.start - b.start);
+  for (const range of stretches) {
     for (let id = range.start; id <= range.end; ) {
       const surah = surahOfAyah(id);
       const end = Math.min(range.end, surahRange(surah.n).end);
@@ -351,7 +354,7 @@ function Recite() {
             <View key={group.surah} style={styles.cardBody}>
               <SurahHeader surah={group.surah} tone={inThen(task, group.ranges[0].start) ? 'gold' : tone} details={false} />
               <View style={styles.chips}>
-                {group.ranges.flatMap(sectionsIn).map((range) => (
+                {group.ranges.map((range) => (
                   <KeyChip
                     key={`${range.start}-${range.end}`}
                     tone={inThen(task, range.start) ? 'gold' : tone}
@@ -407,7 +410,7 @@ function Recite() {
                     onPress={() => !rated && choose(option.value)}
                     style={styles.rateTile}>
                     <View style={[styles.tileBody, dim && { opacity: 0.45 }]}>
-                      <Shape form={option.form} tone={ratingHue[option.value]} size={48} />
+                      <PathNode state={option.node} size={64} />
                       <View style={styles.flex}>
                         <Txt variant="label" style={styles.tileTitle}>
                           {option.label}
@@ -448,9 +451,13 @@ function Recite() {
                 accessibilityRole="button"
                 accessibilityLabel={timer.state === 'paused' ? 'Resume timer' : 'Pause timer'}
                 onPress={() => {
-                  feel.select();
-                  if (timer.state === 'paused') timer.start();
-                  else timer.pause();
+                  if (timer.state === 'paused') {
+                    feel.start();
+                    timer.start();
+                  } else {
+                    feel.pause();
+                    timer.pause();
+                  }
                 }}
                 face={color.raised}
                 edge={color.hairline}
@@ -469,7 +476,7 @@ function Recite() {
                   {timer.state === 'paused' ? 'Paused' : `of ${minutes} min`}
                 </Txt>
               </View>
-              <Button label="Done" onPress={toRate} style={styles.flex} />
+              <Button label="Done" onPress={toRate} feedback={feel.done} style={styles.flex} />
             </View>
           ) : step === 'read' ? (
             <>
@@ -483,12 +490,12 @@ function Recite() {
                     onPress={() => router.replace({ pathname: '/focus', params: { task: task.id, from: 'recite' } })}
                   />
                 )}
-                <Button label="Start" symbol="play.fill" accessibilityHint="Starts the timer" onPress={timer.start} style={styles.flex} />
+                <Button label="Start" symbol="play.fill" accessibilityHint="Starts the timer" onPress={timer.start} feedback={feel.start} style={styles.flex} />
               </View>
               <Button kind="text" small label="Skip timer" accessibilityHint="Rate it without timing" onPress={toRate} style={styles.skipTimer} />
             </>
           ) : (
-            <Button label="Check" disabled={!choice} busy={busy} onPress={complete} />
+            <Button label="Check" disabled={!choice} busy={busy} onPress={complete} feedback={feel.hush} />
           )}
         </View>
       )}

@@ -161,7 +161,7 @@ const night = {
   nightOnAction: '#121014',
 } as const;
 
-export type HueName = 'emerald' | 'gold' | 'blue' | 'coral' | 'sand';
+export type HueName = 'emerald' | 'gold' | 'blue' | 'coral' | 'sand' | 'violet';
 type Role = 'bright' | 'base' | 'solid' | 'deep' | 'wash' | 'ink' | 'text' | 'chosen';
 
 /**
@@ -225,6 +225,17 @@ const hues: Record<HueName, Record<Role, readonly [string, string]>> = {
     text: ['#76603F', '#DCC5A3'],
     chosen: ['#EEDFCC', '#5E4F3C'],
   },
+  /** Reading (a khatm): the mushaf read, not recalled. Never a memorization state. */
+  violet: {
+    bright: ['#C7A8FF', '#B596F5'],
+    base: ['#9B6BF2', '#9A72F0'],
+    solid: ['#8A55EE', '#8250E6'],
+    deep: ['#5E2FC0', '#48259A'],
+    wash: ['#F1EAFF', '#251B3D'],
+    ink: ['#FFFFFF', '#FFFFFF'],
+    text: ['#6A3BD6', '#C3A6FF'],
+    chosen: ['#C7A8FF', '#4B3388'],
+  },
 };
 
 /** Light and dark kept beside each dynamic colour, so JavaScript can resolve one. */
@@ -281,6 +292,8 @@ export function usePalette(): Palette {
 /** Colour carries meaning, the same meaning on every screen and in both themes. */
 export const kindHue: Record<TaskKind, HueName> = { old: 'blue', recent: 'emerald', new: 'gold', rescue: 'coral' };
 export const ratingHue: Record<Confidence, HueName> = { solid: 'emerald', shaky: 'sand', weak: 'coral' };
+/** Reading's one colour, wherever reading is shown. */
+export const readHue: HueName = 'violet';
 
 export const radius = { tile: 18, card: 28, panel: 36, full: 999 } as const;
 export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 24, xxl: 32, xxxl: 48 } as const;

@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useMemo, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { MAX_MINUTES, MIN_MINUTES, STEP } from '@/components/plan-summary';
 import { TabInset } from '@/constants/theme';
 import { mushafOf } from '@/data/mushafs';
+import { amountWord, linesOf, READ_LOG, readNoor, readTitle, type ReadingToday } from '@/lib/khatm';
 import { labelOf } from '@/lib/labels';
 import { restingMood } from '@/lib/bird-director';
 import { isActiveDay, type Task } from '@/lib/plan';
@@ -15,11 +16,12 @@ import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art, FinishArt } from '@/ui/art';
 import { Bird, BirdStage, useBirdEvent } from '@/ui/bird';
+import { MotiveNotes } from '@/ui/motive-notes';
 import { Button, Card, feel, Lipped, IconButton, Wash } from '@/ui/core';
 import { PagerDots, StreakPill } from '@/ui/data';
 import { PathNode } from '@/ui/path-node';
 import { Sheet } from '@/ui/sheet';
-import { lookOf, mainRanges, mainTitle, type Mark, marksOf, thenLine } from '@/ui/task-look';
+import { lookOf, READING, mainRanges, mainTitle, type Mark, marksOf, thenLine } from '@/ui/task-look';
 import { color, hue, type HueName, margin, outline, radius, space } from '@/ui/tokens';
 import { TomorrowCard } from '@/ui/tomorrow';
 import { Txt } from '@/ui/type';
@@ -31,11 +33,18 @@ const PAGE_SHARE = 0.74;
 
 /** Start leads straight into the recitation, which lists everything the task covers. */
 function start(task: Task) {
-  feel.commit();
   router.push({ pathname: '/recite', params: { task: task.id } });
 }
 
-type Page = { type: 'task'; task: Task } | { type: 'skipped'; task: Task } | { type: 'finished'; noor: number } | { type: 'rest'; resting: boolean };
+type Page =
+  | { type: 'task'; task: Task }
+  | { type: 'skipped'; task: Task }
+  /** Today's reading for the khatm going (lib/khatm): beside the hifz tasks, never one of them. */
+  | { type: 'read'; reading: ReadingToday }
+  /** A reader with no khatm going: start one. */
+  | { type: 'startRead' }
+  | { type: 'finished'; noor: number }
+  | { type: 'rest'; resting: boolean };
 
 /**
  * Today: one task a page, as the reference's home carousel (#65–#67), with the
@@ -54,26 +63,37 @@ export default function TodayScreen() {
 function Today() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday, status, undoSkip, updateSettings } = useStore();
+  const { plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday, status, undoSkip, updateSettings, reading } = useStore();
   const resting = !isActiveDay(settings, now);
   const pending = plan.filter((task) => !task.done);
   const done = plan.filter((task) => task.done);
   const recitedToday = log.some((row) => row.day === dayKey(now));
+  // A reader who does no hifz: Today is their reading, with no hifz nags.
+  const hifz = settings.hifz !== false;
+  const readLeft = !!reading?.left;
+  // Read today: the portion, or (with no khatm going, as after finishing one) any reading logged today.
+  const readDone = !!reading?.done || (!reading && log.some((row) => row.day === dayKey(now) && row.kind === READ_LOG));
   const [why, setWhy] = useState<Task | null>(null);
   const [lastSkip, setLastSkip] = useState<Task | null>(null);
   const [minutesOpen, setMinutesOpen] = useState(false);
   const undoable = !!lastSkip && skippedToday.some((t) => t.id === lastSkip.id);
 
   const pages: Page[] = useMemo(() => {
-    const list: Page[] = [...pending.map((task) => ({ type: 'task' as const, task })), ...skippedToday.map((task) => ({ type: 'skipped' as const, task })), ...done.map((task) => ({ type: 'task' as const, task }))];
-    if (list.length === 0) return [{ type: 'rest', resting }];
-    if (pending.length === 0 && done.length > 0 && skippedToday.length === 0)
+    // Reading still to do sits after the hifz still to do; reading done (or a rest day's) after everything.
+    const read: Page[] = reading ? [{ type: 'read', reading }] : hifz ? [] : [{ type: 'startRead' }];
+    const list: Page[] = [...pending.map((task) => ({ type: 'task' as const, task })), ...(readLeft ? read : []), ...skippedToday.map((task) => ({ type: 'skipped' as const, task })), ...done.map((task) => ({ type: 'task' as const, task })), ...(readLeft ? [] : read)];
+    const nothing = pending.length + done.length + skippedToday.length === 0 && !readLeft && !readDone;
+    // A reader with no khatm going: starting one is the day, unless it is a rest day.
+    if (nothing && !hifz && !reading && !resting) return read;
+    if (nothing) return [{ type: 'rest', resting }, ...read];
+    if (pending.length === 0 && !readLeft && (done.length > 0 || readDone) && skippedToday.length === 0)
       list.unshift({
         type: 'finished',
-        noor: done.reduce((sum, t) => sum + (t.earned ?? 0), 0),
+        // Everything earned today, reading included.
+        noor: log.filter((row) => row.day === dayKey(now)).reduce((sum, row) => sum + row.noor, 0),
       });
     return list;
-  }, [pending, done, skippedToday, resting]);
+  }, [pending, done, skippedToday, resting, reading, hifz, readLeft, readDone, log, now]);
   const [index, setIndex] = useState(0);
   const [scrollX] = useState(() => new Animated.Value(0));
   const page = pages[Math.min(index, pages.length - 1)];
@@ -85,10 +105,10 @@ function Today() {
   const newPaused = status.slowed === 'paused' && !plan.some((t) => t.kind === 'new');
   const mood = restingMood({
     now: new Date(now),
-    dayDone: pending.length === 0 && done.length > 0,
+    dayDone: pending.length === 0 && !readLeft && (done.length > 0 || readDone),
     restDay: resting,
   });
-  const tone: HueName = page.type === 'task' || page.type === 'skipped' ? lookOf(page.task).tone : 'emerald';
+  const tone: HueName = page.type === 'task' || page.type === 'skipped' ? lookOf(page.task).tone : page.type === 'read' || page.type === 'startRead' ? READING.tone : 'emerald';
   const pageWidth = pages.length > 1 ? Math.round(width * PAGE_SHARE) : width;
   const side = (width - pageWidth) / 2;
 
@@ -103,7 +123,7 @@ function Today() {
         <View style={{ minHeight: fold - (TabInset + 14) }}>
           <View style={styles.top}>
             <IconButton symbol="gearshape" label="Settings" onPress={() => router.push('/settings')} />
-            {status.overloaded ? (
+            {status.overloaded && hifz ? (
               // More to keep than the day's minutes allow: one compact line that opens the minutes.
               <Pressable
                 accessibilityRole="button"
@@ -126,17 +146,22 @@ function Today() {
           <Animated.ScrollView
             horizontal
             scrollEventThrottle={16}
-            onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: true })}
+            onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
+              useNativeDriver: true,
+              // The dots, the card and the colour follow the finger: the page changes the moment the swipe passes halfway, not when it comes to rest.
+              listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+                const next = Math.max(0, Math.min(pages.length - 1, Math.round(event.nativeEvent.contentOffset.x / pageWidth)));
+                if (next !== index) {
+                  feel.swipe();
+                  setIndex(next);
+                }
+              },
+            })}
             snapToInterval={pageWidth}
             decelerationRate="fast"
             disableIntervalMomentum
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: side }}
-            onMomentumScrollEnd={(event) => {
-              const next = Math.round(event.nativeEvent.contentOffset.x / pageWidth);
-              if (next !== index) feel.select();
-              setIndex(next);
-            }}>
+            contentContainerStyle={{ paddingHorizontal: side }}>
             {pages.map((p, i) => (
               <View key={p.type === 'task' || p.type === 'skipped' ? `${p.type}-${p.task.id}` : p.type} style={{ width: pageWidth }}>
                 <Hero
@@ -172,7 +197,7 @@ function Today() {
                 {/* On the finished page he stands on the podium instead: one bird per screen. */}
                 {page.type === 'finished' ? <View style={{ width: bird, height: bird }} /> : <Bird mood={welcome ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />}
                 <Txt variant="voice" style={[styles.cheerText, { marginBottom: bird * 0.32 }]}>
-                  {undoable ? 'Skipped' : welcome ? welcome : skippedToday.length && pending.length === 0 ? 'Skipped for today' : cheer(done.length, plan.length)}
+                  {undoable ? 'Skipped' : welcome ? welcome : skippedToday.length && pending.length === 0 ? 'Skipped for today' : cheer(done.length + (readDone ? 1 : 0), plan.length + (reading?.portion ? 1 : 0))}
                 </Txt>
                 {undoable ? (
                   // The undo sits where the skip happened, as the reference's inline actions do.
@@ -199,7 +224,9 @@ function Today() {
         </View>
 
         <View style={styles.below}>
-          <TomorrowCard snapshot={snapshot} settings={settings} now={now} plan={plan} agenda={agenda} />
+          {/* What matters to them (lib/motives): the finish date, weak spots, a gentler pace. Nothing without those motives. */}
+          <MotiveNotes onMinutes={() => setMinutesOpen(true)} />
+          {hifz ? <TomorrowCard snapshot={snapshot} settings={settings} now={now} plan={plan} agenda={agenda} /> : null}
           <Rise>
             <Card style={styles.review}>
               <Txt variant="title" style={styles.reviewLine}>
@@ -223,7 +250,7 @@ function Today() {
         </Sheet>
       ) : null}
       <WhySheet task={why} onClose={() => setWhy(null)} />
-      <Sheet visible={minutesOpen} title="Minutes a day" message={recitedToday ? 'Applies from tomorrow.' : `About ${status.neededMinutes} keeps everything.`} onClose={() => setMinutesOpen(false)}>
+      <Sheet visible={minutesOpen} title="Minutes a day" message={recitedToday ? 'Applies from tomorrow.' : status.targetMissed ? `About ${status.neededMinutes} meets your date.` : `About ${status.neededMinutes} keeps everything.`} onClose={() => setMinutesOpen(false)}>
         <Card style={styles.minutes}>
           <Txt variant="title" style={styles.grow}>
             {settings.minutes} min
@@ -338,6 +365,33 @@ function Hero({ page, first, current, width, onWhy, newPaused, words, picture }:
       </View>
     );
   }
+  if (page.type === 'read' || page.type === 'startRead') {
+    const r = page.type === 'read' ? page.reading : null;
+    const shown = r?.left ?? r?.portion ?? null;
+    const label = shown ? labelOf(shown, mushafOf(settings.mushaf)) : null;
+    const line = !r ? 'Start a khatm' : r.rest ? 'Rest day' : r.done && r.portion ? `Read · ${readTitle(r.portion)}` : shown ? readTitle(shown) : ' ';
+    const why = !r ? 'Al-Fatiha to An-Nas' : r.rest ? 'Read if you like' : [label?.place, label?.pageRef].filter(Boolean).join(' · ');
+    return (
+      <View style={styles.hero}>
+        <Animated.View style={[styles.words, { opacity: words }]}>
+          <Txt variant="display" center accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
+            {READING.label}
+          </Txt>
+          <Txt variant="micro" tone={READING.tone} center numberOfLines={1} adjustsFontSizeToFit style={styles.level}>
+            {line}
+          </Txt>
+          <Txt variant="caption" center numberOfLines={1} style={styles.why}>
+            {why || ' '}
+          </Txt>
+        </Animated.View>
+        <Animated.View style={{ opacity: picture }}>
+          <View style={[styles.art, { height: 250 - textRoom }, r && (r.done || r.rest) && { opacity: 0.5 }]}>
+            <Art name={READING.art} size={art - textRoom} />
+          </View>
+        </Animated.View>
+      </View>
+    );
+  }
   if (page.type === 'finished') {
     return (
       <View style={styles.hero}>
@@ -418,7 +472,7 @@ function TaskCard({ page, onWhy, onSkipped }: { page: Page; onWhy: (task: Task) 
         ) : (
           <>
             <View style={styles.actions}>
-              <Button label="Start" kind="go" tone={tone} onPress={() => start(task)} style={styles.grow} />
+              <Button label="Start" kind="go" tone={tone} onPress={() => start(task)} feedback={feel.commit} style={styles.grow} />
               <Lipped accessibilityRole="button" accessibilityLabel="Not today" accessibilityHint="Skips this for today" onPress={skip} face={color.raised} edge={color.hairline} depth={3} faceStyle={styles.round}>
                 <SymbolView accessible={false} name="forward.end.fill" size={17} tintColor={color.text} />
               </Lipped>
@@ -453,6 +507,9 @@ function TaskCard({ page, onWhy, onSkipped }: { page: Page; onWhy: (task: Task) 
       </View>
     );
   }
+  if (page.type === 'read' || page.type === 'startRead') {
+    return <ReadCard reading={page.type === 'read' ? page.reading : null} />;
+  }
   if (page.type === 'finished') {
     return (
       <View style={styles.card}>
@@ -466,6 +523,66 @@ function TaskCard({ page, onWhy, onSkipped }: { page: Page; onWhy: (task: Task) 
         {page.resting ? 'Rest today.' : 'Nothing to recite.'}
       </Txt>
       <Button label="Week ahead" onPress={() => router.push('/week')} />
+    </View>
+  );
+}
+
+/**
+ * Today's reading under the carousel: how much, its minutes and noor, then
+ * Start (or Read more once it is read, or on a rest day). The book opens the
+ * khatm: where it stands and its pace.
+ */
+function ReadCard({ reading }: { reading: ReadingToday | null }) {
+  if (!reading) {
+    return (
+      <View style={styles.card}>
+        <Button kind="go" tone={READING.tone} label="Start a khatm" onPress={() => router.push('/khatm')} />
+      </View>
+    );
+  }
+  const shown = reading.left ?? reading.portion;
+  const lines = shown ? linesOf(shown.start, shown.end) : 0;
+  const minutes = Math.max(1, Math.round(reading.minutes));
+  const more = !reading.left;
+  return (
+    <View style={styles.card}>
+      <View style={styles.row}>
+        <Art name={READING.art} size={60} style={more ? { opacity: 0.6 } : undefined} />
+        <View style={styles.rowText}>
+          <Txt variant="label" numberOfLines={1} style={[styles.rowTitle, more && { color: color.muted }]}>
+            {reading.rest ? 'No reading today' : `About ${amountWord(lines)}`}
+          </Txt>
+          <Txt variant="caption">{reading.rest ? 'Rest day' : reading.done ? 'Read today' : `${minutes} min · ${shown ? readNoor(shown) : 0} noor`}</Txt>
+        </View>
+      </View>
+      <View style={styles.actions}>
+        {more ? (
+          <Button label="Read more" kind="outline" onPress={() => router.push({ pathname: '/read', params: { more: '1' } })} style={styles.grow} />
+        ) : (
+          <Button
+            label="Start"
+            kind="go"
+            tone={READING.tone}
+            feedback={feel.commit}
+            onPress={() => router.push('/read')}
+            style={styles.grow}
+          />
+        )}
+        <Lipped
+          accessibilityRole="button"
+          accessibilityLabel="Your khatm"
+          accessibilityHint="Where it stands and its pace"
+          onPress={() => {
+            feel.select();
+            router.push('/khatm');
+          }}
+          face={color.raised}
+          edge={color.hairline}
+          depth={3}
+          faceStyle={styles.round}>
+          <SymbolView accessible={false} name="book" size={19} weight="semibold" tintColor={color.text} />
+        </Lipped>
+      </View>
     </View>
   );
 }

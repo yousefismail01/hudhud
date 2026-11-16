@@ -23,6 +23,7 @@ import Svg, { Circle, Defs, G, Line, Path, Pattern, Rect } from 'react-native-sv
 
 import { surahs, type Surah } from '@/data/quran';
 import { arabicDigits, surahTitle } from '@/lib/arabic';
+import { hasSurahNameArt, SURAH_NAME_GLYPHS, SURAH_NAMES_FONT, surahNameArtWidth } from '@/ui/surah-name-art';
 import { color, type HueName, palettes, type Scheme, useScheme } from '@/ui/tokens';
 import { ARABIC, ARABIC_TITLE, face, Txt, type Variant } from '@/ui/type';
 
@@ -234,10 +235,14 @@ type SurahHeaderProps = {
  */
 export function SurahHeader({ surah, details = true, prefix = true, tone = 'emerald', night = false, style }: SurahHeaderProps) {
   const s = resolve(surah);
-  const title = prefix ? surahTitle(s) : s.ar;
+  // The calligraphic name (QUL's surah-name font, "سورة …" drawn as one glyph) where the set has it; Al-Fatiha is not in it and keeps the type.
+  const art = prefix && hasSurahNameArt(s);
+  const title = art ? SURAH_NAME_GLYPHS[s.n] : prefix ? surahTitle(s) : s.ar;
   const [width, setWidth] = useState(0);
   // The title's natural width at 1 pt, measured once, so the cartouche can be sized to it.
-  const [perPoint, setPerPoint] = useState(0);
+  const [measured, setPerPoint] = useState(0);
+  // The glyph's width is known from the font's own tables.
+  const perPoint = art ? surahNameArtWidth(s, 1) : measured;
   const p = palette(tone, night, useScheme());
 
   const height = Math.round(Math.min(88, Math.max(60, width * 0.2)));
@@ -246,7 +251,7 @@ export function SurahHeader({ surah, details = true, prefix = true, tone = 'emer
   // Narrow bands give the side fields up to the name.
   const maxInner = width < 260 ? width - 26 : width * 0.74;
   const minInner = Math.min(width * 0.6, maxInner);
-  let size = Math.round(height * 0.37);
+  let size = Math.round(height * (art ? 0.62 : 0.37));
   if (perPoint > 0) {
     const room = maxInner - ends - 8;
     size = Math.min(size, Math.floor(room / perPoint));
@@ -269,9 +274,11 @@ export function SurahHeader({ surah, details = true, prefix = true, tone = 'emer
       onLayout={onLayout}>
       {/* Measures the title off screen at a fixed size. */}
       <View style={styles.measure} pointerEvents="none">
-        <Text onTextLayout={onMeasure} style={[styles.title, { fontSize: MEASURE_SIZE, lineHeight: MEASURE_SIZE * 2 }]} allowFontScaling={false}>
-          {title}
-        </Text>
+        {art ? null : (
+          <Text onTextLayout={onMeasure} style={[styles.title, { fontSize: MEASURE_SIZE, lineHeight: MEASURE_SIZE * 2 }]} allowFontScaling={false}>
+            {title}
+          </Text>
+        )}
       </View>
       {width > 0 ? (
         <View style={{ width, height }}>
@@ -290,6 +297,8 @@ export function SurahHeader({ surah, details = true, prefix = true, tone = 'emer
                   // Naskh ink sits below the middle of its line box; lift it to look centred.
                   transform: [{ translateY: -size * 0.08 }],
                 },
+                // The glyph's ink is centred in a line box of exactly its size.
+                art && { fontFamily: SURAH_NAMES_FONT, lineHeight: size, transform: [], writingDirection: 'ltr' },
               ]}>
               {title}
             </Text>
