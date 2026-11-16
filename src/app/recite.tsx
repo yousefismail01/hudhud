@@ -9,13 +9,11 @@ import { StreakGoal } from '@/components/streak-celebration';
 import { type AyahRange, ayahRef, juzOfAyah, passageOfAyah, passageRange, surahOfAyah, surahRange } from '@/data/quran';
 import { mushafOf } from '@/data/mushafs';
 import { labelOf, mergeRanges, titleOf } from '@/lib/labels';
-import type { TaskKind } from '@/lib/plan';
 import { watchFor } from '@/lib/similar';
 import { type Confidence, dayKey } from '@/lib/strength';
 import { type TaskResult, useStore } from '@/state/store';
-import { Bolt, FinishArt, KindArt, Sparkle } from '@/ui/art';
-import { Bird, BirdStage, useBird } from '@/ui/bird';
-import { useBirdEvent, useBirdQuiet } from '@/ui/bird-cues';
+import { Art, Bolt, FinishArt, Sparkle } from '@/ui/art';
+import { Bird, BirdStage, useBird, useBirdEvent, useBirdQuiet } from '@/ui/bird';
 import { Button, feel, IconButton, KeyChip, Tile, Wash } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
@@ -24,7 +22,8 @@ import { Sheet } from '@/ui/sheet';
 import { SurahHeader } from '@/ui/surah';
 import { WhySheet } from '@/ui/why-sheet';
 import { ResemblanceRow } from '@/ui/similar';
-import { color, hue, kindHue, margin, outline, radius, ratingHue, space } from '@/ui/tokens';
+import { lookOf, mainTitle, thenLine } from '@/ui/task-look';
+import { color, hue, margin, outline, radius, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const RATINGS: { value: Confidence; label: string; hint: string; form: number }[] = [
@@ -53,15 +52,23 @@ function ayahSpan({ start, end }: AyahRange): string {
 /** Surah names keep their hyphen on one line ("At-Talaaq"), so a title never breaks inside a name. */
 const unbroken = (text: string) => text.replace(/-/g, '\u2011');
 
+/**
+ * "Not now" on the streak goal: not asked again until the app is next opened.
+ * Kept in memory only; the goal itself is a setting, and Settings can set it any time.
+ */
+let goalDeclined = false;
+const asksGoal = (streakGoal: number) => !streakGoal && !goalDeclined;
+
 /** Arriving from a Lock in session the passage has already been recited, so the lesson opens on the question. */
 const fromFocusParam = (reps?: string) => reps !== undefined && Number.isFinite(Number(reps));
-const KIND_LABEL: Record<TaskKind, string> = { new: 'New ayahs', recent: 'Recent review', old: 'Old review', rescue: 'Rescue' };
 /** What the result sheet says, by rating. Warm whichever way it went. */
 const RESULT: Record<Confidence, { title: string; line: string }> = {
   solid: { title: 'Solid!', line: 'Holding well.' },
   shaky: { title: 'Kept.', line: 'Back again soon.' },
   weak: { title: 'Noted.', line: 'Back sooner. It gets easier.' },
 };
+/** New lines rated Forgot are not memorized yet: they come back tomorrow to learn, so nothing here says they were kept. */
+const NOT_YET = { title: 'Not yet.', line: 'Back tomorrow to learn.' };
 
 /**
  * Reciting one task, in the reference's lesson form: close, the day's progress
@@ -132,7 +139,10 @@ function Recite() {
     );
   }
 
-  const tone = kindHue[task.kind];
+  const look = lookOf(task);
+  const tone = look.tone;
+  // Forgot on new lines: they were not learned, so the finish speaks of the effort, not of memorizing.
+  const notYet = rated?.rating === 'weak' && task.kind === 'new';
   const skip = () => {
     if (skipMissesDay(task.id)) setAsking(true);
     else void skipTask(task.id).then(() => router.back());
@@ -166,7 +176,7 @@ function Recite() {
     const { result } = rated;
     if (after.step === 'streak') {
       const afterStreak = () =>
-        result.freezeEarned ? setAfter({ step: 'freeze', next: after.next }) : settings.streakGoal ? leave(after.next) : setAfter({ step: 'goal', next: after.next });
+        result.freezeEarned ? setAfter({ step: 'freeze', next: after.next }) : asksGoal(settings.streakGoal) ? setAfter({ step: 'goal', next: after.next }) : leave(after.next);
       return <StreakMoment streak={result.streak} onDone={afterStreak} />;
     }
     if (after.step === 'level') {
@@ -174,13 +184,17 @@ function Recite() {
       return <LevelUpMoment level={result.levelAfter.level} needed={result.levelAfter.needed - result.levelAfter.into} onDone={toStreak} />;
     }
     if (after.step === 'freeze') {
-      return <FreezeMoment held={freezes} max={maxFreezes} onDone={() => (settings.streakGoal ? leave(after.next) : setAfter({ step: 'goal', next: after.next }))} />;
+      return <FreezeMoment held={freezes} max={maxFreezes} onDone={() => (asksGoal(settings.streakGoal) ? setAfter({ step: 'goal', next: after.next }) : leave(after.next))} />;
     }
     if (after.step === 'goal') {
       return (
         <StreakGoal
           onDone={async (days) => {
             await updateSettings({ ...settings, streakGoal: days });
+            leave(after.next);
+          }}
+          onSkip={() => {
+            goalDeclined = true;
             leave(after.next);
           }}
         />
@@ -202,7 +216,7 @@ function Recite() {
           </Rise>
           <Rise delay={140}>
             <Txt variant="display" center accessibilityRole="header" style={styles.finishTitle}>
-              Recitation{'\n'}complete!
+              {notYet ? 'Good effort!' : 'Recitation\ncomplete!'}
             </Txt>
           </Rise>
           <Rise delay={240} style={styles.stats}>
@@ -274,18 +288,21 @@ function Recite() {
         {step === 'read' ? (
           <>
         <Rise style={styles.hero}>
-          <KindArt kind={task.kind} size={190} />
+          <Art name={look.art} size={190} />
         </Rise>
         <Rise delay={100} style={styles.headBlock}>
           <Txt variant="micro" tone={tone}>
-            {KIND_LABEL[task.kind]}
+            {look.label}
           </Txt>
           <Txt variant="display" accessibilityRole="header">
-            {unbroken(task.title)}
+            {unbroken(mainTitle(task))}
           </Txt>
-          <Txt variant="caption">
-            {[task.part ? `Day ${task.part.index} of ${task.part.of}` : null, label.place, label.pageRef].filter(Boolean).join(' · ')}
-          </Txt>
+          {thenLine(task) ? (
+            <Txt variant="label" tone="gold" style={styles.bold}>
+              {thenLine(task)}
+            </Txt>
+          ) : null}
+          <Txt variant="caption">{[label.place, label.pageRef].filter(Boolean).join(' · ')}</Txt>
           <View style={styles.metaRow}>
             <Txt variant="caption" style={styles.flex}>
               {time} · {minutes} min{fromFocus ? ` · ${repetitions}×` : ''}
@@ -303,7 +320,7 @@ function Recite() {
         <Rise delay={150} style={styles.mushaf}>
           <SymbolView accessible={false} name="book" size={18} weight="semibold" tintColor={hue[tone].text} />
           <Txt variant="label" style={styles.mushafText}>
-            Open your mushaf at {task.title}
+            Open your mushaf at {mainTitle(task)}
             {label.pageRef ? `, ${label.pageRef}` : ''}
           </Txt>
         </Rise>
@@ -387,6 +404,7 @@ function Recite() {
 
       {rated ? (
         <ResultSheet
+          words={notYet ? NOT_YET : RESULT[rated.rating]}
           rating={rated.rating}
           earned={rated.result.earned}
           nextTitle={next?.title ?? null}
@@ -445,7 +463,9 @@ function ResultSheet({
   onDone,
   bottom,
   bird,
+  words,
 }: {
+  words: { title: string; line: string };
   bird: number;
   bottom: number;
   rating: Confidence;
@@ -455,7 +475,6 @@ function ResultSheet({
   onDone: () => void;
 }) {
   const ramp = hue[ratingHue[rating]];
-  const words = RESULT[rating];
   return (
     <Rise distance={60} style={[styles.sheet, { backgroundColor: ramp.wash, paddingBottom: bottom + space.s }]}>
       <View style={styles.sheetHead} accessible accessibilityRole="alert" accessibilityLabel={`${words.title} Plus ${earned} noor. ${words.line}`}>

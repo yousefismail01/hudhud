@@ -11,10 +11,11 @@ import { periodOf, rowsIn, type Span, stepPeriod } from '@/lib/history';
 import type { TaskKind } from '@/lib/plan';
 import { dayKey, shiftDay, weekdayOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
-import { Art, workArt } from '@/ui/art';
+import { Art } from '@/ui/art';
 import { Scene } from '@/ui/catalogue-art';
 import { Button, feel, IconButton, NavBar } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
+import { lookOfKind } from '@/ui/task-look';
 import { color, hue, type HueName, kindHue, margin, radius, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -41,7 +42,6 @@ const TREND_WEEKS = 10;
 /** What the list is narrowed to. The calendar, the trend's legend and the rating bar each set one part. */
 type Filter = { day?: string; kind?: TaskKind; rating?: Rating };
 
-const isKind = (k: string): k is TaskKind => (KINDS as string[]).includes(k);
 const isRating = (r: string): r is Rating => (RATINGS as readonly string[]).includes(r);
 
 const longDay = (key: string) =>
@@ -472,19 +472,20 @@ function Trend({
 
 /** One recitation as a list card: its art, what was recited, how it went in word and mark, noor and time. */
 function Entry({ row, onPress }: { row: LogRow; onPress: () => void }) {
-  const kind = isKind(row.kind) ? row.kind : 'old';
+  // A relearning logged as 'relearn' reads as relearning, not as new lines.
+  const look = lookOfKind(row.kind);
   const rating = isRating(row.rating) ? row.rating : 'solid';
   const tone = ratingHue[rating];
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${row.title}, ${KIND_LABEL[kind]}, ${RATING_WORD[rating]}, ${row.noor} noor, ${timeOf(row.at)}`}
+      accessibilityLabel={`${row.title}, ${look.label}, ${RATING_WORD[rating]}, ${row.noor} noor, ${timeOf(row.at)}`}
       onPress={() => {
         feel.select();
         onPress();
       }}
       style={({ pressed }) => [styles.entry, pressed && { backgroundColor: color.surface }]}>
-      <Art name={workArt[kind]} size={56} />
+      <Art name={look.art} size={56} />
       <View style={styles.grow}>
         <Txt variant="label" style={styles.entryTitle} numberOfLines={1}>
           {row.title}
@@ -507,13 +508,13 @@ function EntrySheet({ row, onClose }: { row: LogRow | null; onClose: () => void 
   if (row && row !== last) setLast(row);
   const shownRow = row ?? last;
   if (!shownRow) return null;
-  const kind = isKind(shownRow.kind) ? shownRow.kind : 'old';
+  const look = lookOfKind(shownRow.kind);
   const rating = isRating(shownRow.rating) ? shownRow.rating : 'solid';
   const juz = juzOfTitle(shownRow.title);
   return (
-    <Sheet visible={!!row} title={shownRow.title} message={`${KIND_LABEL[kind]} · ${longDay(shownRow.day)}`} onClose={onClose}>
+    <Sheet visible={!!row} title={shownRow.title} message={`${look.label} · ${longDay(shownRow.day)}`} onClose={onClose}>
       <View style={styles.sheetRow}>
-        <Art name={workArt[kind]} size={88} />
+        <Art name={look.art} size={88} />
         <View style={styles.sheetFacts}>
           <View style={styles.entryLine}>
             <SymbolView accessible={false} name={RATING_MARK[rating]} size={18} tintColor={hue[ratingHue[rating]].base} />

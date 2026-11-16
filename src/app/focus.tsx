@@ -13,7 +13,8 @@ import { Glow } from '@/ui/art';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button, feel, IconButton, Lipped } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
-import { color, hue, type HueName, kindHue, margin, motion, radius, space } from '@/ui/tokens';
+import { lookOf, mainTitle } from '@/ui/task-look';
+import { color, hue, type HueName, margin, motion, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const MIN = 1;
@@ -235,7 +236,7 @@ function Focus() {
     );
   }
 
-  const tone = kindHue[task.kind];
+  const tone = lookOf(task).tone;
   const reached = count >= target;
 
   const back = () => {
@@ -315,7 +316,7 @@ function Focus() {
               Lock in
             </Txt>
             <Txt variant="voice" tone="nightText" center style={styles.introLine}>
-              {task.title}
+              {mainTitle(task)}
             </Txt>
             <Txt variant="body" tone="nightMuted" center style={styles.introHelp}>
               Tap after each repetition.

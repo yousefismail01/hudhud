@@ -9,12 +9,13 @@ import { type ForecastDay, forecast, restingWell, weakSpots } from '@/lib/foreca
 import type { Task } from '@/lib/plan';
 import { weekdayOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
-import { Art, workArt } from '@/ui/art';
+import { Art } from '@/ui/art';
 import { SectionIcon } from '@/ui/catalogue-art';
 import { Button, feel, IconButton, NavBar } from '@/ui/core';
 import { dateWord, rangeWord } from '@/ui/outlook';
 import { Sheet } from '@/ui/sheet';
-import { color, hue, kindHue, margin, radius, ratingHue, space } from '@/ui/tokens';
+import { lookOf, mainTitle, marksOf, thenLine } from '@/ui/task-look';
+import { color, hue, margin, radius, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 import { useShortWhy } from '@/ui/why-sheet';
 
@@ -161,8 +162,11 @@ function DayList({ day, today }: { day: ForecastDay; today: boolean }) {
 }
 
 function TaskCard({ task, day, today }: { task: Task; day: string; today: boolean }) {
-  const tone = kindHue[task.kind];
+  const look = lookOf(task);
+  const tone = look.tone;
   const why = useShortWhy(today && !task.done ? task : null);
+  const then = thenLine(task);
+  const marks = task.done ? [] : marksOf(task).map((m) => m.word);
   const minutes = Math.max(1, Math.round(task.minutes ?? 0));
   const open = () => {
     feel.select();
@@ -173,16 +177,24 @@ function TaskCard({ task, day, today }: { task: Task; day: string; today: boolea
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${task.title}, ${task.subtitle}, ${minutes} minutes${task.done ? ', done' : ''}`}
+      accessibilityLabel={`${look.label}: ${mainTitle(task)}${then ? `. ${then}` : ''}, ${minutes} minutes${marks.length ? `, ${marks.join(', ')}` : ''}${task.done ? ', done' : ''}`}
       onPress={open}
       style={({ pressed }) => [styles.task, pressed && { backgroundColor: color.surface }]}>
-      <Art name={workArt[task.kind]} size={56} style={task.done ? styles.faded : undefined} />
+      <Art name={look.art} size={56} style={task.done ? styles.faded : undefined} />
       <View style={styles.grow}>
-        <Txt variant="label" style={[styles.taskTitle, { color: task.done ? color.muted : hue[tone].text }]} numberOfLines={1}>
-          {task.title}
+        <Txt variant="micro" style={{ color: task.done ? color.muted : hue[tone].text }}>
+          {look.label}
         </Txt>
+        <Txt variant="label" style={[styles.taskTitle, task.done && { color: color.muted }]} numberOfLines={1}>
+          {mainTitle(task)}
+        </Txt>
+        {then ? (
+          <Txt variant="caption" tone="gold" numberOfLines={1}>
+            {then}
+          </Txt>
+        ) : null}
         <Txt variant="caption" numberOfLines={1}>
-          {[task.subtitle, `${minutes} min`, why].filter(Boolean).join(' · ')}
+          {[task.subtitle, `${minutes} min`, ...marks, why].filter(Boolean).join(' · ')}
         </Txt>
       </View>
       {task.done ? <SymbolView accessible={false} name="checkmark.circle.fill" size={22} tintColor={hue[tone].base} /> : <SymbolView accessible={false} name="chevron.right" size={14} weight="semibold" tintColor={color.faint} />}

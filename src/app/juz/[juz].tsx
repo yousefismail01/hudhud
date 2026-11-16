@@ -23,7 +23,8 @@ import { PathNode, type PathNodeState } from '@/ui/path-node';
 import { Choice, Sheet } from '@/ui/sheet';
 import { SimilarOnPage } from '@/ui/similar';
 import { SurahHeader } from '@/ui/surah';
-import { color, hue, kindHue, margin, outline, radius, space } from '@/ui/tokens';
+import { lookOf } from '@/ui/task-look';
+import { color, hue, margin, outline, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 type Level = Confidence | 'none';
@@ -320,7 +321,7 @@ function Juz() {
           </Txt>
           <View style={styles.dockActions}>
             {selectedTask ? (
-              <Button kind="go" tone={kindHue[selectedTask.kind]} label="Start" onPress={() => router.push({ pathname: '/recite', params: { task: selectedTask.id } })} style={styles.flex} />
+              <Button kind="go" tone={lookOf(selectedTask).tone} label="Start" onPress={() => router.push({ pathname: '/recite', params: { task: selectedTask.id } })} style={styles.flex} />
             ) : (
               <Button
                 kind={selectedState === 'locked' ? 'outline' : 'go'}

@@ -18,17 +18,18 @@ const GOALS: { days: number; word: string }[] = [
 /**
  * Asked once, after the first streak: how long a run will they commit to?
  * Hudhud above a centred question, the goals as pale rows that take a warm
- * wash when chosen, and a button that wakes once one is.
+ * wash when chosen, and a button that wakes once one is. "Not now" goes on
+ * without one; Settings can set it later.
  */
-export function StreakGoal({ onDone }: { onDone: (days: number) => void }) {
+export function StreakGoal({ onDone, onSkip }: { onDone: (days: number) => void; onSkip: () => void }) {
   return (
     <BirdStage>
-      <Goal onDone={onDone} />
+      <Goal onDone={onDone} onSkip={onSkip} />
     </BirdStage>
   );
 }
 
-function Goal({ onDone }: { onDone: (days: number) => void }) {
+function Goal({ onDone, onSkip }: { onDone: (days: number) => void; onSkip: () => void }) {
   const [days, setDays] = useState<number | null>(null);
   return (
     <SafeAreaView style={styles.screen}>
@@ -74,6 +75,7 @@ function Goal({ onDone }: { onDone: (days: number) => void }) {
       </View>
       <View style={styles.footer}>
         <Button label="Commit to this goal" disabled={days === null} onPress={() => days !== null && onDone(days)} />
+        <Button kind="text" label="Not now" onPress={onSkip} />
       </View>
     </SafeAreaView>
   );
@@ -87,5 +89,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 56, paddingHorizontal: space.l },
   bold: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
   dim: { color: color.muted },
-  footer: { paddingHorizontal: margin.screen, paddingBottom: space.s },
+  footer: { paddingHorizontal: margin.screen, paddingBottom: space.s, gap: space.xs },
 });

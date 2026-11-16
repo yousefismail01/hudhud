@@ -1,30 +1,30 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
+import { MAX_MINUTES, MIN_MINUTES, STEP } from '@/components/plan-summary';
 import { TabInset } from '@/constants/theme';
 import { mushafOf } from '@/data/mushafs';
 import { labelOf } from '@/lib/labels';
 import { restingMood } from '@/lib/bird-director';
-import { isActiveDay, type Task, type TaskKind } from '@/lib/plan';
+import { isActiveDay, type Task } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
-import { Art, FinishArt, KindArt } from '@/ui/art';
-import { Bird, BirdStage } from '@/ui/bird';
-import { useBirdEvent } from '@/ui/bird-cues';
+import { Art, FinishArt } from '@/ui/art';
+import { Bird, BirdStage, useBirdEvent } from '@/ui/bird';
 import { Button, Card, feel, Lipped, IconButton, Wash } from '@/ui/core';
 import { PagerDots, StreakPill } from '@/ui/data';
 import { PathNode } from '@/ui/path-node';
 import { Sheet } from '@/ui/sheet';
-import { color, hue, type HueName, kindHue, margin, outline, space } from '@/ui/tokens';
+import { lookOf, mainTitle, type Mark, marksOf, thenLine } from '@/ui/task-look';
+import { color, hue, type HueName, margin, outline, radius, space } from '@/ui/tokens';
 import { TomorrowCard } from '@/ui/tomorrow';
 import { Txt } from '@/ui/type';
 import { useShortWhy, WhySheet } from '@/ui/why-sheet';
 
-const KIND_LABEL: Record<TaskKind, string> = { new: 'New ayahs', recent: 'Recent review', old: 'Old review', rescue: 'Rescue' };
 const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
 /** Each page's share of the width: the next page shows at the right edge, as the reference's carousel does (#65). */
 const PAGE_SHARE = 0.74;
@@ -58,13 +58,14 @@ export default function TodayScreen() {
 function Today() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday, status, undoSkip } = useStore();
+  const { plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday, status, undoSkip, updateSettings } = useStore();
   const resting = !isActiveDay(settings, now);
   const pending = plan.filter((task) => !task.done);
   const done = plan.filter((task) => task.done);
   const recitedToday = log.some((row) => row.day === dayKey(now));
   const [why, setWhy] = useState<Task | null>(null);
   const [lastSkip, setLastSkip] = useState<Task | null>(null);
+  const [minutesOpen, setMinutesOpen] = useState(false);
   const undoable = !!lastSkip && skippedToday.some((t) => t.id === lastSkip.id);
 
   const pages: Page[] = useMemo(() => {
@@ -80,11 +81,13 @@ function Today() {
   const [index, setIndex] = useState(0);
   const page = pages[Math.min(index, pages.length - 1)];
   useBirdEvent(page.type === 'rest' && page.resting ? 'restDay' : null);
-  // Back after days away: one warm line, no lost-streak drama. (The engine's status will carry this; until then it is read from the log.)
-  const lastDay = log.reduce((last, r) => (r.day > last ? r.day : last), '');
-  const away = !recitedToday && lastDay !== '' && lastDay < shiftDay(dayKey(now), -2);
+  // Back after days away: one warm line, never scolding; it says what today is when the absence changed it.
+  const away = status.away;
+  const welcome = away ? (away.reviewFirst ? 'Welcome back! Review first' : away.streak === 'frozen' ? 'Welcome back! Streak held' : 'Welcome back!') : null;
+  // New work held for repair has no task to carry the mark, so the first review task carries it.
+  const newPaused = status.slowed === 'paused' && !plan.some((t) => t.kind === 'new');
   const mood = restingMood({ now: new Date(now), dayDone: pending.length === 0 && done.length > 0, restDay: resting });
-  const tone: HueName = page.type === 'task' || page.type === 'skipped' ? kindHue[page.task.kind] : 'emerald';
+  const tone: HueName = page.type === 'task' || page.type === 'skipped' ? lookOf(page.task).tone : 'emerald';
   const pageWidth = pages.length > 1 ? Math.round(width * PAGE_SHARE) : width;
   const side = (width - pageWidth) / 2;
 
@@ -106,8 +109,8 @@ function Today() {
               kind="text"
               small
               label={`Needs about ${status.neededMinutes} min a day`}
-              accessibilityHint="Opens your daily minutes in Settings"
-              onPress={() => router.push('/settings')}
+              accessibilityHint="Opens your daily minutes"
+              onPress={() => setMinutesOpen(true)}
               style={styles.overloaded}
             />
           ) : null}
@@ -126,7 +129,7 @@ function Today() {
             }}>
             {pages.map((p, i) => (
               <View key={p.type === 'task' || p.type === 'skipped' ? `${p.type}-${p.task.id}` : p.type} style={{ width: pageWidth, opacity: i === index ? 1 : 0.5 }}>
-                <Hero page={p} first={i === 0} width={pageWidth} />
+                <Hero page={p} first={i === 0} width={pageWidth} onWhy={setWhy} newPaused={newPaused && p.type === 'task' && p.task === pending[0]} />
               </View>
             ))}
           </ScrollView>
@@ -137,10 +140,10 @@ function Today() {
 
           <View style={styles.cardWrap}>
             {page.type !== 'rest' ? (
-              <View style={styles.cheer} accessible accessibilityLabel={away ? 'Welcome back' : cheer(done.length, plan.length)}>
-                <Bird mood={away ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />
+              <View style={styles.cheer}>
+                <Bird mood={welcome ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />
                 <Txt variant="voice" style={[styles.cheerText, { marginBottom: bird * 0.32 }]}>
-                  {undoable ? 'Skipped' : away ? 'Welcome back!' : skippedToday.length && pending.length === 0 ? 'Skipped for today' : cheer(done.length, plan.length)}
+                  {undoable ? 'Skipped' : welcome ? welcome : skippedToday.length && pending.length === 0 ? 'Skipped for today' : cheer(done.length, plan.length)}
                 </Txt>
                 {undoable ? (
                   // The undo sits where the skip happened, as the reference's inline actions do.
@@ -187,6 +190,30 @@ function Today() {
         </Sheet>
       ) : null}
       <WhySheet task={why} onClose={() => setWhy(null)} />
+      <Sheet
+        visible={minutesOpen}
+        title="Minutes a day"
+        message={recitedToday ? 'Applies from tomorrow.' : `About ${status.neededMinutes} keeps everything.`}
+        onClose={() => setMinutesOpen(false)}>
+        <Card style={styles.minutes}>
+          <Txt variant="title" style={styles.grow}>
+            {settings.minutes} min
+          </Txt>
+          <IconButton symbol="minus" label={`Fewer minutes, now ${settings.minutes}`} onPress={() => void updateSettings({ ...settings, minutes: Math.max(MIN_MINUTES, settings.minutes - STEP) })} />
+          <IconButton symbol="plus" label={`More minutes, now ${settings.minutes}`} onPress={() => void updateSettings({ ...settings, minutes: Math.min(MAX_MINUTES, settings.minutes + STEP) })} />
+        </Card>
+        {status.neededMinutes > settings.minutes ? (
+          <Button
+            label={`Use ${status.neededMinutes} min`}
+            onPress={() => {
+              void updateSettings({ ...settings, minutes: Math.min(MAX_MINUTES, status.neededMinutes) });
+              setMinutesOpen(false);
+            }}
+          />
+        ) : (
+          <Button label="Done" onPress={() => setMinutesOpen(false)} />
+        )}
+      </Sheet>
     </SafeAreaView>
   );
 }
@@ -207,34 +234,44 @@ function cheer(done: number, total: number) {
 }
 
 /** The top of a page: title, what it covers in its colour, a few words of why, and the art. */
-function Hero({ page, first, width }: { page: Page; first: boolean; width: number }) {
+function Hero({ page, first, width, onWhy, newPaused }: { page: Page; first: boolean; width: number; onWhy: (task: Task) => void; newPaused: boolean }) {
   const { settings } = useStore();
   const art = Math.round(Math.min(268, width * 0.92));
   const task = page.type === 'task' || page.type === 'skipped' ? page.task : null;
   const short = useShortWhy(task && !task.done && page.type === 'task' ? task : null);
   if (task) {
-    const tone = kindHue[task.kind];
+    const look = lookOf(task);
     const label = labelOf(task.ranges, mushafOf(settings.mushaf));
-    const line = page.type === 'skipped' ? `Not today · ${task.title}` : task.done ? `Recited · ${task.title}` : task.title;
-    const part = task.part ? `Day ${task.part.index} of ${task.part.of}` : null;
+    const title = mainTitle(task);
+    const line = page.type === 'skipped' ? `Not today · ${title}` : task.done ? `Recited · ${title}` : title;
+    const then = thenLine(task);
+    // The engine's flags, under the line of why; each opens the Why sheet. The art gives up their room.
+    const marks = task.done || page.type === 'skipped' ? [] : marksOf(task, { newPaused });
+    const size = art - (then ? 24 : 0) - (marks.length ? 40 : 0);
     return (
       <View style={styles.hero}>
         <Txt variant="display" center accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
-          {KIND_LABEL[task.kind]}
+          {look.label}
         </Txt>
-        <Txt variant="micro" tone={tone} center numberOfLines={1} style={styles.level}>
+        <Txt variant="micro" tone={look.tone} center numberOfLines={2} style={styles.level}>
           {line}
         </Txt>
+        {then ? (
+          <Txt variant="caption" tone="gold" center numberOfLines={1} style={styles.then}>
+            {then}
+          </Txt>
+        ) : null}
         <Txt variant="caption" center numberOfLines={1} style={styles.why}>
-          {[part, short, label.pageRef].filter(Boolean).join(' · ') || ' '}
+          {[short, label.pageRef].filter(Boolean).join(' · ') || ' '}
         </Txt>
-        <View style={[styles.art, (task.done || page.type === 'skipped') && { opacity: 0.5 }]}>
+        {marks.length ? <Marks marks={marks} onPress={() => onWhy(task)} /> : null}
+        <View style={[styles.art, { height: 250 - (then ? 22 : 0) - (marks.length ? 40 : 0) }, (task.done || page.type === 'skipped') && { opacity: 0.5 }]}>
           {first ? (
             <Rise distance={10}>
-              <KindArt kind={task.kind} size={art} />
+              <Art name={look.art} size={size} />
             </Rise>
           ) : (
-            <KindArt kind={task.kind} size={art} />
+            <Art name={look.art} size={size} />
           )}
         </View>
       </View>
@@ -279,7 +316,7 @@ function TaskCard({ page, onWhy, onSkipped }: { page: Page; onWhy: (task: Task) 
   const [asking, setAsking] = useState<Task | null>(null);
   if (page.type === 'task' || page.type === 'skipped') {
     const { task } = page;
-    const tone = kindHue[task.kind];
+    const { tone } = lookOf(task);
     const minutes = Math.max(1, Math.round(task.minutes ?? 0));
     const skipped = page.type === 'skipped';
     const skip = () => {
@@ -359,6 +396,30 @@ function TaskCard({ page, onWhy, onSkipped }: { page: Page; onWhy: (task: Task) 
   );
 }
 
+/** The engine's flags as small pills under the task; each opens the Why sheet, where the reasons are. */
+function Marks({ marks, onPress }: { marks: Mark[]; onPress: () => void }) {
+  return (
+    <View style={styles.marks}>
+      {marks.map((mark) => (
+        <Pressable
+          key={mark.word}
+          accessibilityRole="button"
+          accessibilityLabel={`${mark.word}. Why?`}
+          hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
+          onPress={() => {
+            feel.select();
+            onPress();
+          }}
+          style={({ pressed }) => [styles.mark, { backgroundColor: hue[mark.tone].wash }, pressed && { opacity: 0.6 }]}>
+          <Txt variant="caption" style={[styles.markText, { color: hue[mark.tone].text }]}>
+            {mark.word}
+          </Txt>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   content: { paddingBottom: TabInset + space.xl },
@@ -366,7 +427,12 @@ const styles = StyleSheet.create({
   hero: { alignItems: 'center', paddingHorizontal: space.xs, paddingTop: space.s },
   level: { marginTop: space.m, fontSize: 15, lineHeight: 18 },
   why: { marginTop: space.xs },
+  then: { marginTop: 2 },
   art: { height: 250, justifyContent: 'center', marginTop: space.xs },
+  marks: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.s, marginTop: space.s },
+  mark: { borderRadius: radius.full, paddingHorizontal: space.m, minHeight: 28, justifyContent: 'center' },
+  markText: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 13 },
+  minutes: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   dots: { marginTop: space.xs, marginBottom: space.s },
   cardWrap: { paddingHorizontal: margin.screen, marginTop: 'auto', marginBottom: TabInset + 14 },
   cheer: { flexDirection: 'row', alignItems: 'flex-end', gap: space.xs, marginBottom: -26, marginLeft: space.xs, zIndex: 1 },
@@ -392,17 +458,6 @@ const styles = StyleSheet.create({
   round: { width: 48, height: 48, borderRadius: 24, borderWidth: outline, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
   noticeArt: { alignItems: 'center', gap: space.s },
   overloaded: { alignSelf: 'center', marginTop: -space.s },
-  undoBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.s,
-    marginBottom: space.s,
-    paddingLeft: space.l,
-    paddingRight: space.xs,
-    borderRadius: 999,
-    backgroundColor: color.action,
-  },
-  undoText: { flex: 1, color: '#FFFFFF', fontFamily: 'HankenGrotesk_600SemiBold' },
   below: { gap: space.l, paddingHorizontal: margin.screen, paddingTop: space.xl },
   review: { padding: space.xl, gap: space.l },
   reviewLine: { fontSize: 22, lineHeight: 28 },

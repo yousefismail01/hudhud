@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import type { Task } from '@/lib/plan';
+import { SKIP_FLAG_AFTER, type Task } from '@/lib/plan';
 import { type PassageWhy, type Why, whyOf } from '@/lib/why';
 import { useStore } from '@/state/store';
 import { Button } from '@/ui/core';
@@ -12,6 +12,7 @@ import { Txt } from '@/ui/type';
 const CONFIDENCE_TONE: Record<PassageWhy['confidence'], HueName> = { solid: 'emerald', shaky: 'sand', slipping: 'coral' };
 const CONFIDENCE_WORD: Record<PassageWhy['confidence'], string> = { solid: 'Solid', shaky: 'Shaky', slipping: 'Slipping' };
 const END_WORD = { section: 'Ends with its section', reach: 'Ends where your minutes run out', surah: 'Ends with the surah', rest: 'The last of what is left' } as const;
+const RETURN_WORD = { weak: 'It was slipping', overdue: 'It waited too long', time: 'Its time was up', goal: 'Nothing else is left', 'brought-back': 'You brought it back' } as const;
 
 const ago = (days: number | null) => (days === null ? 'Not yet' : days === 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days} days ago`);
 
@@ -35,7 +36,7 @@ export function useShortWhy(task: Task | null): string | null {
  */
 export function WhySheet({ task, onClose }: { task: Task | null; onClose: () => void }) {
   const { height } = useWindowDimensions();
-  const { snapshot, settings, now, plan, agenda } = useStore();
+  const { snapshot, settings, now, plan, agenda, status } = useStore();
   let why: Why | null = null;
   if (task) {
     try {
@@ -48,6 +49,22 @@ export function WhySheet({ task, onClose }: { task: Task | null; onClose: () => 
     <Sheet visible={!!task} title="Why this?" message={why?.summary} onClose={onClose}>
       {why ? (
         <ScrollView style={{ maxHeight: height * 0.45 }} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+          {/* What the engine flagged comes first; the passages follow. */}
+          {why.kind === 'old' && why.pieces.length > 1
+            ? why.pieces.filter((p) => p.role === 'run').map((p) => <Fact key={`run-${p.title}`} label="In order" value={p.title} />)
+            : null}
+          {why.kind === 'old' && why.overdue.length ? why.overdue.map((o) => <Fact key={o.title} label={o.title} value={`Waited ${o.waitedDays} days`} tone="coral" />) : null}
+          {why.kind === 'old' ? why.returnedEarly.map((r) => <Fact key={r.title} label={r.title} value={`Back early: ${RETURN_WORD[r.reason].toLowerCase()}`} tone="blue" />) : null}
+          {why.kind === 'old' && why.continuesFrom ? <Fact label="Continues from" value={why.continuesFrom} /> : null}
+          {why.kind === 'old' && why.restNextTime ? <Fact label="Next time" value={why.restNextTime} /> : null}
+          {task?.holdsNew ? <Fact label="New lines" value="Wait until review catches up" tone="coral" /> : task?.catchUp ? <Fact label="Today" value="Late review comes first" tone="coral" /> : null}
+          {task && task.kind !== 'new' && status.slowed === 'paused' && !plan.some((t) => t.kind === 'new') ? (
+            <Fact label="New lines" value={`Paused: ${status.repairPercent}% needs repair`} tone="sand" />
+          ) : null}
+          {why.kind === 'new' && why.relearning ? <Fact label="Relearn" value="You knew this before" tone="coral" /> : null}
+          {why.kind === 'new' && task?.then ? <Fact label="Then new" value={`${task.then.title} · ${Math.max(1, Math.round(task.then.minutes))} min`} tone="gold" /> : null}
+          {why.part ? <Fact label="Long ayah" value={`Day ${why.part.index} of ${why.part.of}`} /> : null}
+          {why.skippedTimes >= SKIP_FLAG_AFTER ? <Fact label="Skipped" value={`${why.skippedTimes} days running`} tone="coral" /> : null}
           {why.kind === 'old' || why.kind === 'recent' ? (
             why.passages.map((p) => <PassageRow key={p.passage} p={p} />)
           ) : why.kind === 'rescue' ? (
@@ -62,9 +79,6 @@ export function WhySheet({ task, onClose }: { task: Task | null; onClose: () => 
               ) : null}
             </>
           )}
-          {why.kind === 'old' && why.overdue.length ? why.overdue.map((o) => <Fact key={o.title} label={o.title} value={`Waited ${o.waitedDays} days`} tone="coral" />) : null}
-          {why.kind === 'old' && why.continuesFrom ? <Fact label="Continues from" value={why.continuesFrom} /> : null}
-          {why.kind === 'old' && why.restNextTime ? <Fact label="Next time" value={why.restNextTime} /> : null}
         </ScrollView>
       ) : null}
       <Button label="Got it" onPress={onClose} />

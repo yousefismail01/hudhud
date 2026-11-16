@@ -6,7 +6,8 @@ import { forecast } from '@/lib/forecast';
 import type { Agenda, PlanSettings, Task } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { Button, Card } from '@/ui/core';
-import { hue, kindHue, space } from '@/ui/tokens';
+import { lookOf } from '@/ui/task-look';
+import { hue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 type Props = { snapshot: Snapshot; settings: PlanSettings; now: number; plan: Task[]; agenda?: Agenda };
@@ -33,7 +34,7 @@ export function TomorrowCard({ snapshot, settings, now, plan, agenda }: Props) {
         <View style={styles.tasks}>
           {tomorrow.tasks.map((task) => (
             <View key={task.id} style={styles.task}>
-              <View style={[styles.dot, { backgroundColor: hue[kindHue[task.kind]].base }]} />
+              <View style={[styles.dot, { backgroundColor: hue[lookOf(task).tone].base }]} />
               <Txt variant="caption" tone="text" style={styles.taskText}>
                 {task.title}
               </Txt>

@@ -1,0 +1,67 @@
+/**
+ * How a task looks wherever it is shown (Today, Recite, Week ahead, History):
+ * its label, its colour and its art. Relearning is new work in the engine but
+ * not to the reciter: it is forgotten material coming back, so it takes coral
+ * (forgot) and its own label, never gold (new).
+ *
+ * And the task's marks: a word or two for each thing the engine flagged
+ * (overdue, back early, skipped, catching up, new held, halved). The reasons
+ * sit in the "Why?" sheet.
+ */
+import type { Task, TaskKind } from '@/lib/plan';
+import { SKIP_FLAG_AFTER } from '@/lib/plan';
+import type { ArtName } from '@/ui/art';
+import { type HueName, kindHue } from '@/ui/tokens';
+
+export type Look = { label: string; tone: HueName; art: ArtName };
+
+const LOOK: Record<TaskKind, Look> = {
+  new: { label: 'New ayahs', tone: kindHue.new, art: 'newMemorization' },
+  recent: { label: 'Recent review', tone: kindHue.recent, art: 'recentReview' },
+  old: { label: 'Old review', tone: kindHue.old, art: 'oldReview' },
+  rescue: { label: 'Rescue', tone: kindHue.rescue, art: 'rescue' },
+};
+export const RELEARN: Look = { label: 'Relearn', tone: 'coral', art: 'newMemorization' };
+
+type Shown = Pick<Task, 'kind'> & Partial<Pick<Task, 'relearn'>>;
+
+export function lookOf(task: Shown): Look {
+  return task.kind === 'new' && task.relearn ? RELEARN : LOOK[task.kind];
+}
+
+/** A logged recitation's look. Logs written as 'relearn' read as relearning; anything unknown as old review. */
+export function lookOfKind(kind: string): Look {
+  if (kind === 'relearn') return RELEARN;
+  return (LOOK as Record<string, Look>)[kind] ?? LOOK.old;
+}
+
+/** The task's own title without the new lines that follow it ("Al-Mulk 1–5", not "Al-Mulk 1–5, then …"). */
+export function mainTitle(task: Pick<Task, 'title' | 'then'>): string {
+  const tail = task.then ? `, then ${task.then.title}` : '';
+  return tail && task.title.endsWith(tail) ? task.title.slice(0, -tail.length) : task.title;
+}
+
+/** "Then new: Al-Mulk 6–9 · 4 min", the second line of a relearning task that goes on into new lines. */
+export function thenLine(task: Pick<Task, 'then'>): string | null {
+  if (!task.then) return null;
+  return `Then new: ${task.then.title} · ${Math.max(1, Math.round(task.then.minutes))} min`;
+}
+
+export type Mark = { word: string; tone: HueName };
+
+/**
+ * The engine's flags as small marks, most pressing first. `paused` is the day's
+ * status: new work held for repair, shown on a review task because there is
+ * no new task to carry it.
+ */
+export function marksOf(task: Task, extra: { newPaused?: boolean } = {}): Mark[] {
+  const marks: Mark[] = [];
+  if ((task.skippedTimes ?? 0) >= SKIP_FLAG_AFTER) marks.push({ word: `Skipped ${task.skippedTimes}×`, tone: 'coral' });
+  if (task.holdsNew) marks.push({ word: 'New waits', tone: 'coral' });
+  else if (task.catchUp) marks.push({ word: 'Catching up', tone: 'coral' });
+  if (task.overdue) marks.push({ word: 'Overdue', tone: 'coral' });
+  if (task.returnedEarly?.length) marks.push({ word: 'Back early', tone: 'blue' });
+  if (task.slowed === 'halved') marks.push({ word: 'Halved', tone: 'sand' });
+  if (extra.newPaused) marks.push({ word: 'New paused', tone: 'sand' });
+  return marks;
+}
