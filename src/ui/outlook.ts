@@ -1,8 +1,10 @@
 /**
- * Plain words for how the plan treats a page, shared by the week ahead and the
- * juz screen. Never shows the engine's own terms (tier, interval, thresholds).
+ * Plain words for how the plan treats a passage, shared by the week ahead and
+ * the juz screen. Never shows the engine's own terms (tier, interval, thresholds).
  */
-import { isDueOn, type PageOutlook, type ReviewTier } from '@/lib/plan';
+import { type AyahRange, pageOfAyah, pageRange } from '@/data/quran';
+import { titleOf } from '@/lib/labels';
+import { isDueOn, type PassageOutlook, type ReviewTier } from '@/lib/plan';
 
 export const TIER_WORD: Record<ReviewTier, string> = {
   recent: 'Newly learned',
@@ -17,15 +19,30 @@ export function dateWord(time: number): string {
   return new Date(time).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
 }
 
-/** "Settled. Back around 3 January." for a memorized page. */
-export function outlookLine(page: Pick<PageOutlook, 'tier' | 'dueDay' | 'dueAt'>, now: number): string {
-  if (page.tier === 'recent') return 'Newly learned. Comes every day for now.';
-  const word = TIER_WORD[page.tier];
-  if (isDueOn(page.dueDay, now)) return `${word}. Due for review now.`;
-  return `${word}. Back around ${dateWord(page.dueAt)}.`;
+/** "Settled. Back around 3 January." for a memorized passage. */
+export function outlookLine(p: Pick<PassageOutlook, 'tier' | 'dueDay' | 'dueAt'>, now: number): string {
+  if (p.tier === 'recent') return 'Newly learned. Comes every day for now.';
+  const word = TIER_WORD[p.tier];
+  if (isDueOn(p.dueDay, now)) return `${word}. Due for review now.`;
+  return `${word}. Back around ${dateWord(p.dueAt)}.`;
 }
 
-/** "Page 12" or "Pages 12–14". */
-export function pagesWord(from: number, to: number): string {
-  return from === to ? `Page ${from}` : `Pages ${from}–${to}`;
+/** "Al-Baqara 142–152", "Juz 30": a stretch by its ayahs (lib/labels `titleOf`). */
+export function rangeWord(range: AyahRange): string {
+  return titleOf(range);
+}
+
+/**
+ * Interim, for a screen still drawn page by page until it is rebuilt around
+ * passages: each Madinah page takes the outlook of the passage it begins in.
+ */
+export function outlookByPage(outlooks: PassageOutlook[]): Map<number, PassageOutlook> {
+  const byPage = new Map<number, PassageOutlook>();
+  for (const o of outlooks) {
+    for (let page = pageOfAyah(o.range.start); page <= pageOfAyah(o.range.end); page++) {
+      const start = pageRange(page).start;
+      if (start >= o.range.start && start <= o.range.end) byPage.set(page, o);
+    }
+  }
+  return byPage;
 }

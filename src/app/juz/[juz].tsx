@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { type AyahRange, juzPages, juzRange, pageOfAyah, pageRange, surahOfAyah, surahs, surahsOnPage } from '@/data/quran';
-import { pageOutlook, type Task } from '@/lib/plan';
+import { passageOutlook, type Task } from '@/lib/plan';
 import { summarize } from '@/lib/snapshot';
 import { AyahState, type AyahStateValue, type Confidence, confidenceOf, dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -14,7 +14,7 @@ import { Bird, BirdStage } from '@/ui/bird';
 import { Button, feel, Lipped, NavBar } from '@/ui/core';
 import { StreakPill } from '@/ui/data';
 import { juzNode, NODE_WORD, pageNode } from '@/ui/nodes';
-import { outlookLine } from '@/ui/outlook';
+import { outlookByPage, outlookLine } from '@/ui/outlook';
 import { PathNode, type PathNodeState } from '@/ui/path-node';
 import { Choice, Sheet } from '@/ui/sheet';
 import { SimilarOnPage } from '@/ui/similar';
@@ -94,7 +94,7 @@ function Juz() {
     [numbers, snapshot, now],
   );
   // How the plan treats each memorized page, and when it comes back.
-  const outlook = useMemo(() => new Map(pageOutlook(snapshot, settings, now).map((p) => [p.page, p])), [snapshot, settings, now]);
+  const outlook = useMemo(() => outlookByPage(passageOutlook(snapshot, settings, now)), [snapshot, settings, now]);
   const counts = useMemo(() => {
     const c: Record<Level, number> = { solid: 0, shaky: 0, weak: 0, none: 0 };
     for (const p of pages) c[p.level]++;

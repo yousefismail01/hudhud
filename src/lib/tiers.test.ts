@@ -1,10 +1,10 @@
-import { pageOfAyah, pageRange, TOTAL_AYAHS } from '@/data/quran';
+import { AYAH_LINES, pageRange, passageOfAyah, TOTAL_AYAHS } from '@/data/quran';
 import { afterDay } from '@/lib/forecast';
 import {
   buildPlan,
   DEFAULT_SETTINGS,
   isDueOn,
-  pageOutlook,
+  passageOutlook,
   type PlanSettings,
   type ReviewTier,
   summarizePlan,
@@ -33,24 +33,28 @@ const noonOf = (key: string) => {
   return new Date(y, m - 1, d, 12).getTime();
 };
 
-const pagesIn = (task: Task | undefined): number[] => {
+/** The passages a task covers. */
+const passagesIn = (task: Task | undefined): number[] => {
   const out: number[] = [];
   for (const { start, end } of task?.ranges ?? []) {
-    for (let p = pageOfAyah(start); p <= pageOfAyah(end); p++) out.push(p);
+    for (let p = passageOfAyah(start); p <= passageOfAyah(end); p++) out.push(p);
   }
+  return out;
+};
+/** The passages a stretch of ayahs touches. */
+const passagesOf = ({ start, end }: { start: number; end: number }): number[] => {
+  const out: number[] = [];
+  for (let p = passageOfAyah(start); p <= passageOfAyah(end); p++) out.push(p);
   return out;
 };
 
 const outlookOf = (snapshot: Snapshot, s: PlanSettings, now: number) =>
-  new Map(pageOutlook(snapshot, s, now).map((p) => [p.page, p]));
+  new Map(passageOutlook(snapshot, s, now).map((p) => [p.passage, p]));
 
 const minutesOf = (tasks: Task[]) => tasks.reduce((sum, t) => sum + (t.minutes ?? 0), 0);
 
 /** Lines of one ayah, as the plan counts them. */
-const linesOfAyah = (id: number) => {
-  const { start, end } = pageRange(pageOfAyah(id));
-  return 15 / (end - start + 1);
-};
+const linesOfAyah = (id: number) => AYAH_LINES[id];
 
 /**
  * The most a new portion may run past its share of the day: it stops only after
@@ -125,7 +129,7 @@ describe('halfLifeDays', () => {
   });
 });
 
-// Juz 30 settled, juz 29 firm, juz 28 standard; a few pages in repair; two pages recent.
+// Juz 30 settled, juz 29 firm, juz 28 standard; a few pages' worth in repair; two pages' worth recent.
 const TIERED: Part[] = [
   { ranges: [juz(30)], strength: 1, reviewedDaysAgo: 5 },
   { ranges: [juz(29)], strength: FIRM_STRENGTH, reviewedDaysAgo: 3 },
@@ -135,10 +139,10 @@ const TIERED: Part[] = [
 ];
 
 describe('tiers and intervals', () => {
-  test('each page gets its tier, and an interval near its tier’s, on a 7-day cycle', () => {
+  test('each passage gets its tier, and an interval near its tier’s, on a 7-day cycle', () => {
     const snapshot = snapshotOf(TIERED);
     expect(summarizePlan(snapshot, settings, NOW).cycle).toBe(7);
-    const outlook = pageOutlook(snapshot, settings, NOW);
+    const outlook = passageOutlook(snapshot, settings, NOW);
     const expect_ = (tier: ReviewTier, base: number, reviewedDaysAgo: number) => {
       const of = outlook.filter((p) => p.tier === tier);
       expect(of.length).toBeGreaterThan(0);
@@ -154,19 +158,19 @@ describe('tiers and intervals', () => {
     expect_('firm', 14, 3);
     expect_('standard', 7, 2);
     expect_('repair', 3.5, 20);
-    const recent = outlook.find((p) => p.page === 300)!;
+    const recent = outlook.find((p) => p.passage === passageOfAyah(pageRange(300).start))!;
     expect(recent.tier).toBe('recent');
     expect(recent.intervalDays).toBe(1);
     expect(recent.dueDay).toBe(dayKey(NOW));
     expect(recent.dueAt).toBe(new Date(2026, 10, 16).getTime());
   });
 
-  test('intervals are spread across pages, so a cohort does not come due on one day', () => {
-    const outlook = pageOutlook(snapshotOf([{ ranges: [juz(28), juz(29), juz(30)], strength: 1, reviewedDaysAgo: 0 }]), settings, NOW);
+  test('intervals are spread across passages, so a cohort does not come due on one day', () => {
+    const outlook = passageOutlook(snapshotOf([{ ranges: [juz(28), juz(29), juz(30)], strength: 1, reviewedDaysAgo: 0 }]), settings, NOW);
     const days = new Set(outlook.map((p) => p.dueDay));
     expect(days.size).toBeGreaterThanOrEqual(6);
-    // And stable: the same pages get the same days.
-    const again = pageOutlook(snapshotOf([{ ranges: [juz(28), juz(29), juz(30)], strength: 1, reviewedDaysAgo: 0 }]), settings, NOW);
+    // And stable: the same passages get the same days.
+    const again = passageOutlook(snapshotOf([{ ranges: [juz(28), juz(29), juz(30)], strength: 1, reviewedDaysAgo: 0 }]), settings, NOW);
     expect(again.map((p) => p.dueDay)).toEqual(outlook.map((p) => p.dueDay));
   });
 
@@ -178,7 +182,7 @@ describe('tiers and intervals', () => {
     ];
     const snapshot = snapshotOf(heavy);
     expect(summarizePlan(snapshot, settings, NOW).cycle).toBe(30);
-    const outlook = pageOutlook(snapshot, settings, NOW);
+    const outlook = passageOutlook(snapshot, settings, NOW);
     const settled = outlook.filter((p) => p.tier === 'settled');
     const firm = outlook.filter((p) => p.tier === 'firm');
     expect(Math.max(...settled.map((p) => p.intervalDays))).toBeLessThanOrEqual(60);
@@ -186,22 +190,22 @@ describe('tiers and intervals', () => {
     expect(Math.max(...firm.map((p) => p.intervalDays))).toBeLessThanOrEqual(40);
     for (const p of [...settled, ...firm]) {
       const at = noonOf(p.dueDay);
-      expect(outlookOf(snapshot, settings, at).get(p.page)!.strength).toBeGreaterThanOrEqual(0.75);
+      expect(outlookOf(snapshot, settings, at).get(p.passage)!.strength).toBeGreaterThanOrEqual(0.75);
     }
   });
 
-  test('a decayed page needs repair whatever it was recorded at', () => {
+  test('a decayed passage needs repair whatever it was recorded at', () => {
     const snapshot = snapshotOf([{ ranges: pages(590), strength: 1, reviewedDaysAgo: 200 }]);
-    expect(pageOutlook(snapshot, settings, NOW)[0].tier).toBe('repair');
+    expect(passageOutlook(snapshot, settings, NOW)[0].tier).toBe('repair');
   });
 
-  test('a page needing repair still comes early', () => {
+  test('a passage needing repair still comes early', () => {
     const snapshot = snapshotOf([
       { ranges: pages(400, 499), strength: 0.9, reviewedDaysAgo: 6 },
       { ranges: pages(500), strength: 0.5, reviewedDaysAgo: 4 },
     ]);
-    const chosen = pagesIn(buildPlan(snapshot, settings, NOW).find((t) => t.kind === 'old'));
-    expect(chosen).toContain(500);
+    const chosen = passagesIn(buildPlan(snapshot, settings, NOW).find((t) => t.kind === 'old'));
+    for (const p of passagesOf(pageRange(500))) expect(chosen).toContain(p);
     expect(chosen.length).toBeLessThan(30);
   });
 
@@ -219,14 +223,14 @@ describe('tiers and intervals', () => {
 });
 
 describe('due on a calendar day', () => {
-  // One settled page and nothing else, so old review takes it exactly when it is due.
+  // One Madinah page of settled material and nothing else, so old review takes it exactly when it is due.
   const reviewedAt = new Date(2026, 10, 2, 8).getTime();
   const keep: PlanSettings = { ...settings, goal: 'keep' };
   const snapshot = withRows(
     emptySnapshot(),
     memorizedRows({ ranges: pages(590), strength: 1, reviewedDaysAgo: (NOW - reviewedAt) / DAY_MS }),
   );
-  const p = pageOutlook(snapshot, keep, NOW)[0];
+  const p = passageOutlook(snapshot, keep, NOW)[0];
 
   test('due from the first minute of its day, whatever the hour it was reviewed', () => {
     expect(p.dueDay).toBe(shiftDay('2026-11-02', p.intervalDays));
@@ -235,7 +239,7 @@ describe('due on a calendar day', () => {
     const lateBefore = new Date(y, m - 1, d - 1, 23, 30).getTime();
     expect(isDueOn(p.dueDay, sevenAm)).toBe(true);
     expect(isDueOn(p.dueDay, lateBefore)).toBe(false);
-    expect(pagesIn(buildPlan(snapshot, keep, sevenAm).find((t) => t.kind === 'old'))).toEqual([590]);
+    expect(passagesIn(buildPlan(snapshot, keep, sevenAm).find((t) => t.kind === 'old'))).toEqual([p.passage]);
     expect(buildPlan(snapshot, keep, lateBefore).find((t) => t.kind === 'old')).toBeUndefined();
     expect(p.dueAt).toBe(new Date(y, m - 1, d).getTime());
   });
@@ -244,12 +248,12 @@ describe('due on a calendar day', () => {
     // Reviewed at 8 am on 20 October; due day is counted in calendar days, not 24-hour blocks.
     const before = new Date(2026, 9, 20, 8).getTime();
     const s = withRows(emptySnapshot(), memorizedRows({ ranges: pages(590), strength: 1, reviewedDaysAgo: 0 }, before));
-    const o = pageOutlook(s, keep, before)[0];
+    const o = passageOutlook(s, keep, before)[0];
     expect(o.dueDay).toBe(shiftDay('2026-10-20', o.intervalDays));
     expect(o.dueDay > '2026-11-01').toBe(true);
     const [y, m, d] = o.dueDay.split('-').map(Number);
     const justAfterMidnight = new Date(y, m - 1, d, 0, 5).getTime();
-    expect(pagesIn(buildPlan(s, keep, justAfterMidnight).find((t) => t.kind === 'old'))).toEqual([590]);
+    expect(passagesIn(buildPlan(s, keep, justAfterMidnight).find((t) => t.kind === 'old'))).toEqual([o.passage]);
     expect(buildPlan(s, keep, justAfterMidnight - 10 * 60 * 1000).find((t) => t.kind === 'old')).toBeUndefined();
   });
 });
@@ -279,10 +283,11 @@ describe('minutes not needed for old review go to new work', () => {
 });
 
 describe('a cohort that comes due together', () => {
-  test('63 settled pages reviewed the same day are all back within 40 days, and no day runs over', () => {
+  test('three juz of settled passages reviewed the same day are all back within 40 days, and no day runs over', () => {
     const keep: PlanSettings = { ...settings, goal: 'keep', minutes: 30 };
     let snapshot = snapshotOf([{ ranges: [juz(28), juz(29), juz(30)], strength: 1, reviewedDaysAgo: 0 }]);
-    const cohort = pageOutlook(snapshot, keep, NOW).map((p) => p.page);
+    const cohort = passageOutlook(snapshot, keep, NOW).map((p) => p.passage);
+    // Juz 28 to 30 are 63 Madinah pages and many more passages (each short surah is one).
     expect(cohort.length).toBeGreaterThanOrEqual(63);
     const seen = new Set<number>();
     let key = dayKey(NOW);
@@ -292,7 +297,7 @@ describe('a cohort that comes due together', () => {
       const time = noonOf(key);
       const plan = buildPlan(snapshot, keep, time);
       expect(minutesOf(plan)).toBeLessThanOrEqual(keep.minutes + 0.5);
-      for (const page of pagesIn(plan.find((t) => t.kind === 'old'))) seen.add(page);
+      for (const passage of passagesIn(plan.find((t) => t.kind === 'old'))) seen.add(passage);
       if (cleared < 0 && cohort.every((p) => seen.has(p))) cleared = day;
       snapshot = afterDay(snapshot, keep, plan, time);
     }
@@ -301,34 +306,38 @@ describe('a cohort that comes due together', () => {
   });
 });
 
-describe('pageOutlook agrees with buildPlan', () => {
-  test('over a simulated month, old review takes the most due pages and never a resting one', () => {
+describe('passageOutlook agrees with buildPlan', () => {
+  test('over a simulated month, old review takes the most due passages first and never a resting one', () => {
     let snapshot = snapshotOf(TIERED);
     let key = dayKey(NOW);
     let firmOrSettledSeen = 0;
     for (let day = 0; day < 30; day++) {
       const time = noonOf(key);
-      const outlook = pageOutlook(snapshot, settings, time);
+      const outlook = passageOutlook(snapshot, settings, time);
       const plan = buildPlan(snapshot, settings, time);
-      const old = new Set(pagesIn(plan.find((t) => t.kind === 'old')));
-      const recent = new Set(pagesIn(plan.find((t) => t.kind === 'recent')));
-      const byPage = new Map(outlook.map((p) => [p.page, p]));
+      const old = new Set(passagesIn(plan.find((t) => t.kind === 'old')));
+      const recent = new Set(passagesIn(plan.find((t) => t.kind === 'recent')));
+      const byPassage = new Map(outlook.map((p) => [p.passage, p]));
 
-      expect([...recent].sort((a, b) => a - b)).toEqual(outlook.filter((p) => p.tier === 'recent').map((p) => p.page));
+      expect([...recent].sort((a, b) => a - b)).toEqual(outlook.filter((p) => p.tier === 'recent').map((p) => p.passage));
 
       const ratio = (p: (typeof outlook)[number]) => 1 - calendarDaysBetween(time, p.dueAt) / p.intervalDays;
       const resting = (p: (typeof outlook)[number]) => (p.tier === 'firm' || p.tier === 'settled') && !isDueOn(p.dueDay, time);
       const eligible = outlook.filter((p) => p.tier !== 'recent' && !resting(p));
-      for (const page of old) {
-        const p = byPage.get(page)!;
+      for (const passage of old) {
+        const p = byPassage.get(passage)!;
         expect(p.tier).not.toBe('recent');
         expect(resting(p)).toBe(false);
         if (p.tier === 'firm' || p.tier === 'settled') firmOrSettledSeen++;
       }
-      const chosen = eligible.filter((p) => old.has(p.page));
-      const left = eligible.filter((p) => !old.has(p.page));
+      const chosen = eligible.filter((p) => old.has(p.passage));
+      const left = eligible.filter((p) => !old.has(p.passage));
+      // Checkpoints take neighbours early, so the old "every chosen beats every left" no longer
+      // holds. What must: the most due passage is taken, and while a due passage is left
+      // out, nothing was taken early in its place.
       if (chosen.length && left.length) {
-        expect(Math.min(...chosen.map(ratio))).toBeGreaterThanOrEqual(Math.max(...left.map(ratio)) - 1e-9);
+        expect(Math.max(...chosen.map(ratio))).toBeGreaterThanOrEqual(Math.max(...left.map(ratio)) - 1e-9);
+        if (left.some((p) => isDueOn(p.dueDay, time))) for (const p of chosen) expect(isDueOn(p.dueDay, time)).toBe(true);
       }
       snapshot = afterDay(snapshot, settings, plan, time);
       key = shiftDay(key, 1);
@@ -369,10 +378,10 @@ describe('a reciter’s lifecycle, learning juz 30 from nothing at solid ratings
           lastReview[id] = time;
         }
       }
-      for (const p of pageOutlook(snapshot, s, time)) {
+      for (const p of passageOutlook(snapshot, s, time)) {
         seenTiers[p.tier]++;
-        if (!learnedDay.has(p.page)) learnedDay.set(p.page, day);
-        if (p.tier === 'settled' && !firstSettled.has(p.page)) firstSettled.set(p.page, day);
+        if (!learnedDay.has(p.passage)) learnedDay.set(p.passage, day);
+        if (p.tier === 'settled' && !firstSettled.has(p.passage)) firstSettled.set(p.passage, day);
       }
       if (finishedDay < 0 && summarizePlan(snapshot, s, time).maintaining) finishedDay = day;
       key = shiftDay(key, 1);
@@ -384,20 +393,20 @@ describe('a reciter’s lifecycle, learning juz 30 from nothing at solid ratings
     expect(finishedDay).toBeLessThan(DAYS - 30);
   });
 
-  test('pages pass through standard and firm on the way', () => {
+  test('passages pass through standard and firm on the way', () => {
     expect(seenTiers.recent).toBeGreaterThan(0);
     expect(seenTiers.standard).toBeGreaterThan(0);
     expect(seenTiers.firm).toBeGreaterThan(0);
     expect(seenTiers.settled).toBeGreaterThan(0);
   });
 
-  test('a page is settled only after both spaced gaps', () => {
-    for (const [page, day] of firstSettled) {
-      expect(day - learnedDay.get(page)!).toBeGreaterThanOrEqual(FIRM_GAP_DAYS + SETTLED_GAP_DAYS);
+  test('a passage is settled only after both spaced gaps', () => {
+    for (const [passage, day] of firstSettled) {
+      expect(day - learnedDay.get(passage)!).toBeGreaterThanOrEqual(FIRM_GAP_DAYS + SETTLED_GAP_DAYS);
     }
   });
 
-  test(`no page waits longer than the 60-day cap plus ${SLACK_DAYS} days`, () => {
+  test(`no passage waits longer than the 60-day cap plus ${SLACK_DAYS} days`, () => {
     expect(maxGap).toBeLessThanOrEqual(60 + SLACK_DAYS);
   });
 

@@ -33,7 +33,7 @@ import { levelFor, longestStreak, streakFor, type Level } from '@/lib/game';
 import { type KnownPart, rowsForParts } from '@/lib/parts';
 import { type Holds, reconcileHolds } from '@/emblems/tiers';
 import { parseJson } from '@/lib/json';
-import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, rebuildPlan, type Task, tasksFromLog } from '@/lib/plan';
+import { buildPlan, DEFAULT_SETTINGS, isStalePlan, type PlanSettings, rebuildPlan, type Task, tasksFromLog } from '@/lib/plan';
 import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight } from '@/lib/strength';
@@ -232,7 +232,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const day = dayKey(time);
       const text = rebuild ? null : await loadPlan(db, day);
       const saved = parseJson<Task[] | null>(text, null);
-      const readable = Array.isArray(saved) ? saved : null;
+      // A plan saved by the older page engine keeps its completed tasks; the pending ones are rebuilt as passages.
+      const readable = Array.isArray(saved) && !isStalePlan(saved) ? saved : null;
+      if (!readable && Array.isArray(saved) && !previous) previous = saved;
       let tasks: Task[];
       if (readable) tasks = readable;
       else if (previous) tasks = rebuildPlan(current, currentSettings, time, previous);
