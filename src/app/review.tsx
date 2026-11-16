@@ -138,7 +138,7 @@ function Review() {
                 <Txt variant="title" style={styles.rowCount}>
                   {count}
                 </Txt>
-                <SymbolView name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
+                <SymbolView accessible={false} name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
               </Pressable>
             ))}
           </View>

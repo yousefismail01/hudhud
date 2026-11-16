@@ -5,7 +5,8 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { PressScale } from '@/components/motion';
 import { type AyahRange, juzOfAyah } from '@/data/quran';
-import { countSimilarAyahs, type Resemblance, verseName, watchFor } from '@/lib/similar';
+import { titleOf } from '@/lib/labels';
+import { countSimilarAyahs, type Resemblance, watchFor } from '@/lib/similar';
 import type { Snapshot } from '@/lib/snapshot';
 import { feel } from '@/ui/core';
 import { color, hue, space } from '@/ui/tokens';
@@ -27,8 +28,9 @@ function openJuzOf(range: AyahRange, before?: () => void) {
  */
 export function ResemblanceRow({ item, onLeave }: { item: Resemblance; onLeave?: () => void }) {
   const juz = juzOfAyah(item.like.start);
-  const verse = verseName(item.verse);
-  const like = verseName(item.like);
+  // By name and ayah ("Al-Muzzammil 8"), never bare numbers.
+  const verse = titleOf(item.verse);
+  const like = titleOf(item.like);
   return (
     <PressScale
       accessibilityRole="button"
@@ -36,7 +38,7 @@ export function ResemblanceRow({ item, onLeave }: { item: Resemblance; onLeave?:
       onPress={() => openJuzOf(item.like, onLeave)}
       style={styles.row}>
       <View style={[styles.mark, item.known ? styles.markKnown : styles.markOpen]}>
-        {item.known ? <SymbolView name="checkmark" size={11} weight="bold" tintColor={hue.emerald.ink} /> : null}
+        {item.known ? <SymbolView accessible={false} name="checkmark" size={11} weight="bold" tintColor={hue.emerald.ink} /> : null}
       </View>
       <View style={styles.rowText}>
         <Txt variant="label">
@@ -44,7 +46,7 @@ export function ResemblanceRow({ item, onLeave }: { item: Resemblance; onLeave?:
         </Txt>
         <Txt variant="caption">{item.known ? 'You have memorized this one' : 'Not memorized yet'}</Txt>
       </View>
-      <SymbolView name="chevron.right" size={12} tintColor={color.muted} />
+      <SymbolView accessible={false} name="chevron.right" size={12} tintColor={color.muted} />
     </PressScale>
   );
 }
@@ -74,11 +76,11 @@ export function SimilarOnPage({ range, snapshot, onLeave }: { range: AyahRange; 
           setOpen(!open);
         }}
         style={styles.toggle}>
-        <SymbolView name="square.on.square" size={15} tintColor={hue.sand.base} />
+        <SymbolView accessible={false} name="square.on.square" size={15} tintColor={hue.sand.base} />
         <Txt variant="label" style={styles.rowText}>
           {line}
         </Txt>
-        <SymbolView name={open ? 'chevron.up' : 'chevron.down'} size={12} tintColor={color.muted} />
+        <SymbolView accessible={false} name={open ? 'chevron.up' : 'chevron.down'} size={12} tintColor={color.muted} />
       </PressScale>
       {open ? (
         <ScrollView style={styles.list} nestedScrollEnabled>

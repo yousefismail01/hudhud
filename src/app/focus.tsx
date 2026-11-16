@@ -159,7 +159,7 @@ function Step({ symbol, label, disabled, onPress }: { symbol: 'minus' | 'plus'; 
       depth={3}
       style={disabled && styles.off}
       faceStyle={styles.step}>
-      <SymbolView name={symbol} size={20} weight="bold" tintColor={color.text} />
+      <SymbolView accessible={false} name={symbol} size={20} weight="bold" tintColor={color.text} />
     </Lipped>
   );
 }
@@ -333,11 +333,11 @@ function Focus() {
               edge={color.nightLine}
               depth={3}
               faceStyle={styles.targetRow}>
-              <SymbolView name="repeat" size={14} weight="semibold" tintColor={color.nightText} />
+              <SymbolView accessible={false} name="repeat" size={14} weight="semibold" tintColor={color.nightText} />
               <Txt variant="label" tone="nightText" style={styles.bold}>
                 {reps(target)}
               </Txt>
-              <SymbolView name="chevron.right" size={11} weight="semibold" tintColor={color.nightMuted} />
+              <SymbolView accessible={false} name="chevron.right" size={11} weight="semibold" tintColor={color.nightMuted} />
             </Lipped>
           </Rise>
         </View>
@@ -434,7 +434,7 @@ function Focus() {
             depth={3}
             style={count === 0 && styles.off}
             faceStyle={styles.control}>
-            <SymbolView name="arrow.uturn.backward" size={18} weight="semibold" tintColor={color.nightText} />
+            <SymbolView accessible={false} name="arrow.uturn.backward" size={18} weight="semibold" tintColor={color.nightText} />
           </Lipped>
           <Lipped
             accessibilityRole="button"
@@ -444,7 +444,7 @@ function Focus() {
             edge={color.nightLine}
             depth={3}
             faceStyle={styles.control}>
-            <SymbolView name={paused ? 'play.fill' : 'pause.fill'} size={18} weight="semibold" tintColor={color.nightText} />
+            <SymbolView accessible={false} name={paused ? 'play.fill' : 'pause.fill'} size={18} weight="semibold" tintColor={color.nightText} />
           </Lipped>
           <Button
             label="Finish"

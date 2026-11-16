@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { surahs } from '@/data/quran';
 import { DRAWN_SURAHS, Emblem, symbolOf } from '@/emblems/emblem';
-import { emblemState, TIERS } from '@/emblems/tiers';
+import { emblemState, type Tier, TIERS } from '@/emblems/tiers';
 import { useStore } from '@/state/store';
 import { Shield } from '@/ui/catalogue-art';
 import { feel, NavBar } from '@/ui/core';
@@ -21,8 +21,10 @@ import { Txt } from '@/ui/type';
 export default function CollectionScreen() {
   const { surah: param } = useLocalSearchParams<{ surah?: string }>();
   const { snapshot, holds, now, settings } = useStore();
+  // Every surah: those with drawn artwork as their emblem, the rest as a plain medallion in the tier's colour.
   const emblems = useMemo(() => {
-    const order = settings.direction === 'end' ? [...DRAWN_SURAHS].reverse() : DRAWN_SURAHS;
+    const all = Array.from({ length: 114 }, (_, i) => i + 1);
+    const order = settings.direction === 'end' ? all.reverse() : all;
     return order.map((surah) => emblemState(snapshot, holds, surah, now));
   }, [snapshot, holds, now, settings.direction]);
   const earned = emblems.filter((e) => e.earned);
@@ -35,14 +37,14 @@ export default function CollectionScreen() {
       <NavBar title="Collection" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
-          <Emblem surah={current.surah} size={140} tier={current.tier} locked={!current.earned} dim={current.dim} />
+          <Medallion surah={current.surah} size={140} tier={current.tier} earned={current.earned} dim={current.dim} />
           <View style={styles.nameRow}>
             <Txt variant="title" accessibilityRole="header">
               {surah.en}
             </Txt>
             <SurahName surah={surah} size="title" tone="muted" />
           </View>
-          <Txt variant="caption">{symbolOf(current.surah)}</Txt>
+          {DRAWN.has(current.surah) ? <Txt variant="caption">{symbolOf(current.surah)}</Txt> : null}
           {current.earned ? (
             <View style={styles.tierChip}>
               <Shield tier={current.tier} size={28} />
@@ -94,7 +96,7 @@ export default function CollectionScreen() {
                   setSelected(emblem.surah);
                 }}
                 style={({ pressed }) => [styles.cell, on && styles.cellOn, pressed && { opacity: 0.7 }]}>
-                <Emblem surah={emblem.surah} size={64} tier={emblem.tier} locked={!emblem.earned} dim={emblem.dim} />
+                <Medallion surah={emblem.surah} size={64} tier={emblem.tier} earned={emblem.earned} dim={emblem.dim} />
                 <Txt variant="caption" numberOfLines={1} center style={[styles.cellName, !emblem.earned && { color: color.muted }]}>
                   {surahs[emblem.surah - 1].en}
                 </Txt>
@@ -104,6 +106,44 @@ export default function CollectionScreen() {
         </View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+const DRAWN = new Set(DRAWN_SURAHS);
+const TIER_RING: Record<Tier, { ring: string; face: string; ink: string }> = {
+  seed: { ring: '#17C79E', face: '#DFF7F0', ink: '#0A6E64' },
+  bronze: { ring: '#C8823F', face: '#F7E6D6', ink: '#7A4A1C' },
+  silver: { ring: '#9EA8BA', face: '#EEF1F6', ink: '#4A5466' },
+  gold: { ring: '#E5B23A', face: '#FFF4D6', ink: '#7A5600' },
+  radiant: { ring: '#0E9C82', face: '#FFF4D6', ink: '#0A6E64' },
+};
+
+/**
+ * A surah's emblem: its drawn artwork where there is one; otherwise a plain
+ * medallion in the tier's colour with the surah's name in Arabic and its
+ * number, so a surah held never goes unseen. Not earned: a pale medallion.
+ */
+function Medallion({ surah, size, tier, earned, dim }: { surah: number; size: number; tier: Tier; earned: boolean; dim: boolean }) {
+  if (DRAWN.has(surah)) return <Emblem surah={surah} size={size} tier={tier} locked={!earned} dim={dim} />;
+  const c = earned ? TIER_RING[tier] : { ring: '#E2E0E6', face: '#F6F5F8', ink: '#8A8790' };
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        borderWidth: Math.max(3, size * 0.07),
+        borderBottomWidth: Math.max(5, size * 0.1),
+        borderColor: c.ring,
+        backgroundColor: c.face,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: dim ? 0.6 : 1,
+      }}>
+      <Txt variant="label" style={{ color: c.ink, fontFamily: 'HankenGrotesk_700Bold', fontSize: size * 0.26, lineHeight: size * 0.32 }}>
+        {surah}
+      </Txt>
+    </View>
   );
 }
 

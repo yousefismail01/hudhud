@@ -22,7 +22,8 @@ import { Txt } from '@/ui/type';
  */
 export default function AwardsScreen() {
   const { snapshot, log, now, level, streak, settings, holds, frozenDays } = useStore();
-  const emblems = useMemo(() => DRAWN_SURAHS.map((surah) => emblemState(snapshot, holds, surah, now)).filter((e) => e.earned), [snapshot, holds, now]);
+  const emblems = useMemo(() => Array.from({ length: 114 }, (_, i) => emblemState(snapshot, holds, i + 1, now)).filter((e) => e.earned), [snapshot, holds, now]);
+  const drawn = useMemo(() => new Set(DRAWN_SURAHS), []);
   const awards = useMemo(() => awardsFor(snapshot, log, now, settings.days, frozenDays), [snapshot, log, now, settings.days, frozenDays]);
   const records = useMemo(() => recordsFor(log, settings.days, frozenDays), [log, settings.days, frozenDays]);
   const earned = awards.filter((a) => a.earned).length;
@@ -105,13 +106,13 @@ export default function AwardsScreen() {
             <Txt variant="caption">{emblems.length ? `${emblems.length} emblems` : 'None yet'}</Txt>
           </View>
           <View style={styles.stack}>
-            {emblems.slice(-3).map((emblem, index) => (
+            {emblems.filter((e) => drawn.has(e.surah)).slice(-3).map((emblem, index) => (
               <View key={emblem.surah} style={index > 0 && styles.overlap}>
                 <Emblem surah={emblem.surah} size={48} tier={emblem.tier} dim={emblem.dim} />
               </View>
             ))}
           </View>
-          <SymbolView name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
+          <SymbolView accessible={false} name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
         </Pressable>
       </ScrollView>
 
@@ -132,7 +133,7 @@ function Medal({ symbol, earned, size = 76 }: { symbol: string; earned: boolean;
   return (
     <View style={[styles.medal, { width: size, height: size, borderRadius: size / 2 }, earned ? styles.medalOn : styles.medalOff]}>
       <View style={[styles.medalInner, { width: size * 0.72, height: size * 0.72, borderRadius: size }, earned ? { backgroundColor: hue.gold.bright } : { backgroundColor: '#ECEBEE' }]}>
-        <SymbolView name={symbol as SFSymbol} size={size * 0.34} weight="bold" tintColor={earned ? hue.gold.deep : color.faint} />
+        <SymbolView accessible={false} name={symbol as SFSymbol} size={size * 0.34} weight="bold" tintColor={earned ? hue.gold.deep : color.faint} />
       </View>
     </View>
   );

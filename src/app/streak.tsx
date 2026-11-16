@@ -494,7 +494,7 @@ function Streak() {
                 <Txt variant="caption">recited</Txt>
               </View>
               <View style={styles.keyItem}>
-                <SymbolView name="moon" size={11} tintColor={color.faint} />
+                <SymbolView accessible={false} name="moon" size={11} tintColor={color.faint} />
                 <Txt variant="caption">rest day</Txt>
               </View>
             </View>

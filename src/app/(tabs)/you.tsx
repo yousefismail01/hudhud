@@ -44,7 +44,7 @@ function You() {
   const steady = streak >= 7;
 
   const progress: Row[] = [
-    { icon: 'history', label: 'History', detail: `${new Set(log.map((r) => r.day)).size} days`, to: '/history' },
+    { icon: 'history', label: 'History', detail: (() => { const n = new Set(log.map((r) => r.day)).size; return `${n} ${n === 1 ? 'day' : 'days'}`; })(), to: '/history' },
     { icon: 'chart.bar.fill', label: 'Weekly review', to: '/review' },
     { icon: 'week', label: 'Week ahead', to: '/week' },
   ];
@@ -98,7 +98,7 @@ function You() {
             <View style={styles.list}>
               {asides.map((a, i) => (
                 <View key={a.id} style={[styles.row, i > 0 && styles.rowLine]}>
-                  <SymbolView name="moon.zzz.fill" size={20} tintColor={hue.blue.base} style={styles.rowIcon} />
+                  <SymbolView accessible={false} name="moon.zzz.fill" size={20} tintColor={hue.blue.base} style={styles.rowIcon} />
                   <View style={styles.flex}>
                     <Txt variant="body">{a.title}</Txt>
                     <Txt variant="caption">
@@ -170,14 +170,14 @@ function Group({ title, rows }: { title: string; rows: Row[] }) {
               <SectionIcon name={row.icon} size={36} />
             ) : (
               <View style={styles.iconBox}>
-                <SymbolView name={row.icon} size={20} weight="semibold" tintColor={row.icon === 'bolt.fill' ? hue.gold.base : hue.blue.base} />
+                <SymbolView accessible={false} name={row.icon} size={20} weight="semibold" tintColor={row.icon === 'bolt.fill' ? hue.gold.base : hue.blue.base} />
               </View>
             )}
             <Txt variant="body" style={styles.flex}>
               {row.label}
             </Txt>
             {row.detail ? <Txt variant="caption">{row.detail}</Txt> : null}
-            <SymbolView name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
+            <SymbolView accessible={false} name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
           </Lipped>
         ))}
       </View>

@@ -96,7 +96,7 @@ export function Question({ question, hint, mood = 'thinking', bird }: { question
 function Tick({ size = 22, partial }: { size?: number; partial?: boolean }) {
   return (
     <View style={[styles.tick, { width: size, height: size, borderRadius: size / 2 }]}>
-      <SymbolView name={partial ? 'circle.lefthalf.filled' : 'checkmark'} size={size * 0.55} weight="bold" tintColor="#FFFFFF" />
+      <SymbolView accessible={false} name={partial ? 'circle.lefthalf.filled' : 'checkmark'} size={size * 0.55} weight="bold" tintColor="#FFFFFF" />
     </View>
   );
 }

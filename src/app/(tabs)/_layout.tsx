@@ -49,7 +49,7 @@ function FloatingBar({ state, navigateToTab }: BottomTabBarProps) {
                 navigateToTab(route.key);
               }}
               style={({ pressed }) => [styles.slot, { opacity: pressed ? 0.55 : 1 }]}>
-              <SymbolView name={icon.symbol} size={22} weight={focused ? 'semibold' : 'regular'} tintColor={color.text} />
+              <SymbolView accessible={false} name={icon.symbol} size={22} weight={focused ? 'semibold' : 'regular'} tintColor={color.text} />
               <Txt variant="caption" style={[styles.label, focused && styles.labelOn]}>
                 {icon.label}
               </Txt>

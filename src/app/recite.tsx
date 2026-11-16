@@ -299,6 +299,14 @@ function Recite() {
           </View>
         </Rise>
 
+        {/* The app shows no Quran text: the step says where to open the mushaf. */}
+        <Rise delay={150} style={styles.mushaf}>
+          <SymbolView accessible={false} name="book" size={18} weight="semibold" tintColor={hue[tone].text} />
+          <Txt variant="label" style={styles.mushafText}>
+            Open your mushaf at {task.title}
+            {label.pageRef ? `, ${label.pageRef}` : ''}
+          </Txt>
+        </Rise>
         <Rise delay={180} style={styles.lessonCard}>
           {bySurah.map((group) => (
             <View key={group.surah} style={styles.cardBody}>
@@ -366,7 +374,7 @@ function Recite() {
                           {option.label}
                         </Txt>
                       </View>
-                      {on ? <SymbolView name="checkmark.circle.fill" size={26} tintColor={hue[ratingHue[option.value]].deep} /> : null}
+                      {on ? <SymbolView accessible={false} name="checkmark.circle.fill" size={26} tintColor={hue[ratingHue[option.value]].deep} /> : null}
                     </View>
                   </Tile>
                 </Rise>
@@ -491,6 +499,8 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   lineNo: { width: 14, textAlign: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
+  mushaf: { flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m, borderRadius: radius.tile, backgroundColor: '#F6F6F7' },
+  mushafText: { flex: 1, fontFamily: 'HankenGrotesk_700Bold' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   section: { gap: space.m, marginTop: space.s },
   watchHead: { flexDirection: 'row', alignItems: 'center', gap: space.s },

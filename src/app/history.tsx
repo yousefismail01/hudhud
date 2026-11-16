@@ -390,7 +390,7 @@ function Chip({
         on && { backgroundColor: hue[tone].wash, borderColor: hue[tone].base },
         (pressed || disabled) && { opacity: disabled ? 0.4 : 0.6 },
       ]}>
-      {symbol ? <SymbolView name={symbol} size={16} tintColor={hue[tone].base} /> : null}
+      {symbol ? <SymbolView accessible={false} name={symbol} size={16} tintColor={hue[tone].base} /> : null}
       {dot ? <View style={[styles.chipDot, { backgroundColor: hue[tone].base }]} /> : null}
       <Txt variant="caption" style={[styles.chipLabel, on && { color: hue[tone].text }]}>
         {label}
@@ -490,14 +490,14 @@ function Entry({ row, onPress }: { row: LogRow; onPress: () => void }) {
           {row.title}
         </Txt>
         <View style={styles.entryLine}>
-          <SymbolView name={RATING_MARK[rating]} size={15} tintColor={hue[tone].base} />
+          <SymbolView accessible={false} name={RATING_MARK[rating]} size={15} tintColor={hue[tone].base} />
           <Txt variant="caption" style={{ color: hue[tone].text }}>
             {RATING_WORD[rating]}
           </Txt>
           <Txt variant="caption">· {row.noor} noor · {timeOf(row.at)}</Txt>
         </View>
       </View>
-      <SymbolView name="chevron.right" size={14} weight="semibold" tintColor={color.faint} />
+      <SymbolView accessible={false} name="chevron.right" size={14} weight="semibold" tintColor={color.faint} />
     </Pressable>
   );
 }
@@ -516,7 +516,7 @@ function EntrySheet({ row, onClose }: { row: LogRow | null; onClose: () => void 
         <Art name={workArt[kind]} size={88} />
         <View style={styles.sheetFacts}>
           <View style={styles.entryLine}>
-            <SymbolView name={RATING_MARK[rating]} size={18} tintColor={hue[ratingHue[rating]].base} />
+            <SymbolView accessible={false} name={RATING_MARK[rating]} size={18} tintColor={hue[ratingHue[rating]].base} />
             <Txt variant="label" style={{ color: hue[ratingHue[rating]].text }}>
               {RATING_WORD[rating]}
             </Txt>

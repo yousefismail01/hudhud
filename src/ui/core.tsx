@@ -187,7 +187,7 @@ export function Button({ label, onPress, kind = 'primary', tone = 'emerald', nig
         <ActivityIndicator color={ink} />
       ) : (
         <View style={styles.buttonRow}>
-          {symbol ? <SymbolView name={symbol} size={17} weight="semibold" tintColor={ink} /> : null}
+          {symbol ? <SymbolView accessible={false} name={symbol} size={17} weight="semibold" tintColor={ink} /> : null}
           <Txt variant="label" style={[styles.buttonLabel, { color: ink }, small && { fontSize: 15 }]}>
             {label}
           </Txt>
@@ -244,7 +244,7 @@ export function IconButton({
         onPress();
       }}
       style={({ pressed }) => [styles.icon, ring && styles.iconRing, { opacity: pressed ? 0.45 : 1 }]}>
-      <SymbolView name={symbol} size={ring ? 18 : 20} weight="semibold" tintColor={night ? color.nightText : color.text} />
+      <SymbolView accessible={false} name={symbol} size={ring ? 18 : 20} weight="semibold" tintColor={night ? color.nightText : color.text} />
     </Pressable>
   );
 }

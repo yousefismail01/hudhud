@@ -116,7 +116,7 @@ export function DayRing({ parts: all, label, symbol, onPress, accessibilityLabel
             { backgroundColor: onPress ? color.action : color.raised },
             onPress && { transform: [{ scale: breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.07] }) }] },
           ]}>
-          <SymbolView name={symbol} size={22} weight="semibold" tintColor={onPress ? color.onAction : color.muted} />
+          <SymbolView accessible={false} name={symbol} size={22} weight="semibold" tintColor={onPress ? color.onAction : color.muted} />
         </Animated.View>
         <Txt variant="label">{label}</Txt>
       </PressScale>
@@ -212,7 +212,7 @@ export function HomeRing({ done, total, label, symbol, onPress, accessibilityLab
             { backgroundColor: onPress || symbol === 'checkmark' ? color.action : color.raised },
             onPress && { transform: [{ scale: breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.07] }) }] },
           ]}>
-          <SymbolView name={symbol} size={22} weight="medium" tintColor={onPress || symbol === 'checkmark' ? color.onAction : color.muted} />
+          <SymbolView accessible={false} name={symbol} size={22} weight="medium" tintColor={onPress || symbol === 'checkmark' ? color.onAction : color.muted} />
         </Animated.View>
         {label ? <Txt variant="body">{label}</Txt> : null}
       </PressScale>

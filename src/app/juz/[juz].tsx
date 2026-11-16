@@ -371,7 +371,7 @@ function RoundButton({ symbol, label, onPress }: { symbol: 'slider.horizontal.3'
       edge={color.hairline}
       depth={3}
       faceStyle={styles.round}>
-      <SymbolView name={symbol} size={18} weight="semibold" tintColor={color.text} />
+      <SymbolView accessible={false} name={symbol} size={18} weight="semibold" tintColor={color.text} />
     </Lipped>
   );
 }

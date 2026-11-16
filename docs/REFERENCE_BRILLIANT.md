@@ -59,9 +59,42 @@ Brilliant's lime streak bolt becomes our gold (reward).
 | Juz (`juz/[juz]`) | 111–113, 26 | catalogue-style list: header with art, rows with illustration + thin progress line |
 | Week (`week`), History, weekly review (`review`) | 108, 116, 26 | progress tracking: outlined cards, week rows of circles, plain list rows |
 | Awards, Collection | 105, 114–115, 63 | profile/league-style header, badge cards, emblem grid (emblem artwork untouched) |
-| Friends, Friend | 105, 115 | leaderboard rows: rank chip, coloured initial avatar, value right-aligned, own row mint |
-| Settings | 116, 117, 127 | X + centred title, icon rows with chevrons and switches |
-| Startup error | 54, 84 | white sheet-like message with one dark button |
+| Friends | done: leaderboard rows by streak with tier shields, empty-state scene, detail sheet; seen | 105, 115 | `b-friends.jpg` | `friend.tsx` (the link landing screen) restyled earlier, not rebuilt |
+| Settings | done: rows for days, goal (with juz), order, finish date, streak goal, mushaf, each a sheet; "Applies from tomorrow" once recited | 116 | — | side-by-side not retaken |
+| Startup error | not rebuilt | 84 | — | remains the earlier restyle |
+| Level-up moment | done: supplied badge, seen on the device after a recitation crossed a level | 39, 63 | `b-streak.jpg` | — |
+
+### UX findings (docs/UX_FINDINGS.md), screen items
+
+| # | Status |
+|---|---|
+| 1, 2, 66 counts disagree | fixed: sections everywhere (Quran, Juz, You); Friends shows the update's size as juz |
+| 4 two birds | fixed: the rating bird is not rendered once the sheet rises |
+| 6 start pre-selected | fixed: nothing chosen until tapped; Continue pale |
+| 7 new lines never shown | fixed: "Open your mushaf at …, page N" on the passage step |
+| 8, 17 ball picker, inert chip | fixed: Begin/Field removed; every chip opens its juz |
+| 9 order after "Set up my days" | not changed: the mushaf question now sits between; button still reads "Set up my days" |
+| 10 rating subtitle | fixed: removed |
+| 11, 12, 15, 26, 28, 63, 64 | engine or lib wording: with the engine agent |
+| 13 "sections" unexplained | partly: "section (ruku')" introduced once in the onboarding picker |
+| 14 recite progress label | not changed |
+| 16 ∞ | fixed: Week / Month / All |
+| 18 three streak icons | partly: the owner's streak mark on Milestones, moments and calendars; You's row still uses a bolt symbol |
+| 19, 23 Qur'an, six-day strip | fixed by the new front page |
+| 20 plan in Milestones | fixed: only in Settings |
+| 22 "1 days" | fixed |
+| 24 Settings rows, "reminders" | fixed |
+| 25 no skip on goal prompt | not done |
+| 29 onboarding roles | fixed: tiles are radio/checkbox with state |
+| 30 decorative icons announced | fixed: every SF Symbol in app, ui and components is hidden from VoiceOver |
+| 31 six of seven days | fixed |
+| 61 Dynamic Type on recite | partly: "Recited" button, unbroken surah names |
+| 65 Not today celebration | fixed: no finished page while anything is skipped; "Skipped" with Undo in place |
+| 67 Collection hides surahs | fixed |
+| 68 green Back link | fixed |
+| 69 Friends explains twice | fixed |
+| 9 (prompt) weekly review pace | fixed: no auto-advance |
+| welcome back | built: one line and Hudhud waving after 3+ days away, read from the log until `status` carries it |
 
 ## Route map (old → new)
 
@@ -99,10 +132,10 @@ single slot; the highest priority wins and the rest keep their space empty.
 | Completion | standing on the podium | `celebrate` |
 | Streak moment | done (Hudhud outside the popping art so the stage can place him) | 40 | `b-result.jpg` | — |
 | Freeze earned | beside the shield | `proud` |
-| Streak goal | above the question, 140 pt | `guide` |
+| Streak goal | done: seen on the device (goal unset in the database) | 56, 57 | `b-streak.jpg` | — |
 | Lock in intro | the kit's lantern pose | `lantern` (none during the session) |
 | Juz path | standing on the current node | `guide` |
-| Streak screen | on the streak card | `celebrate`, `proud` from 7 days |
+| Streak screen | done: share button sends the card as an image (react-native-view-shot); capture verified on the device, the iOS share sheet itself did not appear in the simulator (main thread stalled), so not seen | 108, 109 | `b-streak.jpg` | — |
 | You | in the level card, 150 pt | `idle`, `proud` from 7 days |
 
 ## Tracker
@@ -116,22 +149,55 @@ single slot; the highest priority wins and the rest keep their space empty.
 | Recite: passage + rating | done: one- and several-section tasks, Lock in from recite and back, seen | 29, 52, 33 | `b-recite.jpg` | sections are chips under mushaf-style surah headings; Not today and Why? on the passage step |
 | Result sheet + completion | done | 33, 39 | `b-result.jpg` | — |
 | Streak moment | done (Hudhud outside the popping art so the stage can place him) | 40 | `b-result.jpg` | — |
-| Freeze earned / covered-day notice | built, typechecked; not seen on device (the sample data has no freeze) | 104 | — | verify once a freeze is earned |
-| Streak goal | built; seen only in code | 56, 57 | — | not reached on device (the sample has a goal set) |
+| Freeze earned / covered-day notice | done: both seen on the device from real database states (6-day streak + recitation; frozen Wednesday) | 104 | `b-streak.jpg` | — |
+| Streak goal | done: seen on the device (goal unset in the database) | 56, 57 | `b-streak.jpg` | — |
 | Quran (catalogue) | done | 111–113 | `b-quran.jpg` | sections are juz ranges, not subjects |
 | Juz (path) | done | 64, 68–71 | `b-juz.jpg` | header shows a node, not a course illustration; no soft wash behind the dock |
 | You | done | 114, 115 | `b-you.jpg` | no league/leaderboard (Friends holds that) |
-| Streak screen | done | 108, 109 | `b-streak.jpg` | the card is not shareable as an image (no capture library) |
+| Streak screen | done: share button sends the card as an image (react-native-view-shot); capture verified on the device, the iOS share sheet itself did not appear in the simulator (main thread stalled), so not seen | 108, 109 | `b-streak.jpg` | — |
 | Lock in (dark) | done: intro uses the kit's lantern pose; the session finishes back into the rating | 58 | `b-result.jpg` | — |
-| Settings | done | 116 | `b-settings.jpg` | plan editor keeps its own layout |
+| Settings | done: rows for days, goal (with juz), order, finish date, streak goal, mushaf, each a sheet; "Applies from tomorrow" once recited | 116 | — | side-by-side not retaken |
 | Onboarding (every step) | done: rebuilt and walked on the iPhone 15 from the front page to the plan summary, back several steps, part-of-juz section picker | 2–5, 8, 13, 24, 26, 27, 57 | `b-onboarding.jpg`, `b-onboarding-2.jpg` | goal/motives/start/order are the 2×2 grid on the supplied art; juz, days and minutes are small pale cells; target and mushaf are the #57 pill rows; strength/review are pale segmented cards; summary is the #26 header + path rows. Interstitial art is still the chart/ring, not supplied art |
 | History | done: rebuilt from nothing, seen on the iPhone 15 with seeded history (month, week, all; day and week deep links; filters; entry sheet) | 39, 76, 108, 26 | `b-history.jpg` | no minutes per week (the log does not record duration), so the chart counts recitations; the entry sheet cannot list passages for page-era rows (the log stores a title only) |
-| Weekly review | light via tokens; not rebuilt | — | — | old layout |
-| Week ahead | light via tokens; not rebuilt | — | — | old layout |
-| Friends, Friend | light, back bar; not rebuilt | 105, 115 | — | should become leaderboard rows |
-| Milestones (Awards), Collection | light, back bar; not rebuilt | 105, 114, 63 | — | still uses the old drawn flame and `components/ui.tsx` |
+| Weekly review | done: one recap screen (no auto-advancing story), seen with seeded history | 39, 108 | `b-review.jpg` | — |
+| Week ahead | done: seen on the iPhone 15 | 76, 26 | `b-week.jpg` | the per-task short why shows on today only (future tasks have no engine reason yet) |
+| Friends | done: leaderboard rows by streak with tier shields, empty-state scene, detail sheet; seen | 105, 115 | `b-friends.jpg` | `friend.tsx` (the link landing screen) restyled earlier, not rebuilt |
+| Milestones, Collection | done: seen; every surah shown (drawn emblem or a plain tier-coloured medallion with its number) | 114, 111 | `b-awards.jpg` | medal art for badges is drawn (SF symbol in a gold disc) |
 | Begin, Field | removed: every task starts in Recite from the Today carousel or the Juz path | — | — | — |
-| Startup error | light via tokens; not rebuilt | 84 | — | — |
+| Startup error | not rebuilt | 84 | — | remains the earlier restyle |
+| Level-up moment | done: supplied badge, seen on the device after a recitation crossed a level | 39, 63 | `b-streak.jpg` | — |
+
+### UX findings (docs/UX_FINDINGS.md), screen items
+
+| # | Status |
+|---|---|
+| 1, 2, 66 counts disagree | fixed: sections everywhere (Quran, Juz, You); Friends shows the update's size as juz |
+| 4 two birds | fixed: the rating bird is not rendered once the sheet rises |
+| 6 start pre-selected | fixed: nothing chosen until tapped; Continue pale |
+| 7 new lines never shown | fixed: "Open your mushaf at …, page N" on the passage step |
+| 8, 17 ball picker, inert chip | fixed: Begin/Field removed; every chip opens its juz |
+| 9 order after "Set up my days" | not changed: the mushaf question now sits between; button still reads "Set up my days" |
+| 10 rating subtitle | fixed: removed |
+| 11, 12, 15, 26, 28, 63, 64 | engine or lib wording: with the engine agent |
+| 13 "sections" unexplained | partly: "section (ruku')" introduced once in the onboarding picker |
+| 14 recite progress label | not changed |
+| 16 ∞ | fixed: Week / Month / All |
+| 18 three streak icons | partly: the owner's streak mark on Milestones, moments and calendars; You's row still uses a bolt symbol |
+| 19, 23 Qur'an, six-day strip | fixed by the new front page |
+| 20 plan in Milestones | fixed: only in Settings |
+| 22 "1 days" | fixed |
+| 24 Settings rows, "reminders" | fixed |
+| 25 no skip on goal prompt | not done |
+| 29 onboarding roles | fixed: tiles are radio/checkbox with state |
+| 30 decorative icons announced | fixed: every SF Symbol in app, ui and components is hidden from VoiceOver |
+| 31 six of seven days | fixed |
+| 61 Dynamic Type on recite | partly: "Recited" button, unbroken surah names |
+| 65 Not today celebration | fixed: no finished page while anything is skipped; "Skipped" with Undo in place |
+| 67 Collection hides surahs | fixed |
+| 68 green Back link | fixed |
+| 69 Friends explains twice | fixed |
+| 9 (prompt) weekly review pace | fixed: no auto-advance |
+| welcome back | built: one line and Hudhud waving after 3+ days away, read from the log until `status` carries it |
 
 ## Artwork
 

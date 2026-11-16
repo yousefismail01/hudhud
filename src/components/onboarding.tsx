@@ -631,7 +631,7 @@ function Flow() {
               <Txt variant="caption" tone="emerald" style={styles.sectionsLabel}>
                 Sections
               </Txt>
-              <SymbolView name="chevron.right" size={11} weight="semibold" tintColor={hue.emerald.text} />
+              <SymbolView accessible={false} name="chevron.right" size={11} weight="semibold" tintColor={hue.emerald.text} />
             </PressScale>
           ) : null}
         </View>

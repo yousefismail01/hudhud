@@ -68,7 +68,7 @@ export function PlanPreview({ snapshot, settings, now, onChange, path }: Preview
         <View>
           {rows.map((row) => (
             <View key={row.symbol} style={styles.row} accessible accessibilityLabel={`${row.title}. ${row.detail}`}>
-              <SymbolView name={row.symbol} size={18} weight="light" tintColor={row.warn ? hue.coral.base : hue.emerald.base} style={styles.rowIcon} />
+              <SymbolView accessible={false} name={row.symbol} size={18} weight="light" tintColor={row.warn ? hue.coral.base : hue.emerald.base} style={styles.rowIcon} />
               <View style={styles.grow}>
                 <Txt variant="label" tone={row.warn ? 'coral' : 'text'}>
                   {row.title}

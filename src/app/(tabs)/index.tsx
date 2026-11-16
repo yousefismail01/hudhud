@@ -58,12 +58,14 @@ export default function TodayScreen() {
 function Today() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday, status } = useStore();
+  const { plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday, status, undoSkip } = useStore();
   const resting = !isActiveDay(settings, now);
   const pending = plan.filter((task) => !task.done);
   const done = plan.filter((task) => task.done);
   const recitedToday = log.some((row) => row.day === dayKey(now));
   const [why, setWhy] = useState<Task | null>(null);
+  const [lastSkip, setLastSkip] = useState<Task | null>(null);
+  const undoable = !!lastSkip && skippedToday.some((t) => t.id === lastSkip.id);
 
   const pages: Page[] = useMemo(() => {
     const list: Page[] = [
@@ -72,12 +74,15 @@ function Today() {
       ...done.map((task) => ({ type: 'task' as const, task })),
     ];
     if (list.length === 0) return [{ type: 'rest', resting }];
-    if (pending.length === 0 && done.length > 0) list.unshift({ type: 'finished', noor: done.reduce((sum, t) => sum + (t.earned ?? 0), 0) });
+    if (pending.length === 0 && done.length > 0 && skippedToday.length === 0) list.unshift({ type: 'finished', noor: done.reduce((sum, t) => sum + (t.earned ?? 0), 0) });
     return list;
   }, [pending, done, skippedToday, resting]);
   const [index, setIndex] = useState(0);
   const page = pages[Math.min(index, pages.length - 1)];
   useBirdEvent(page.type === 'rest' && page.resting ? 'restDay' : null);
+  // Back after days away: one warm line, no lost-streak drama. (The engine's status will carry this; until then it is read from the log.)
+  const lastDay = log.reduce((last, r) => (r.day > last ? r.day : last), '');
+  const away = !recitedToday && lastDay !== '' && lastDay < shiftDay(dayKey(now), -2);
   const mood = restingMood({ now: new Date(now), dayDone: pending.length === 0 && done.length > 0, restDay: resting });
   const tone: HueName = page.type === 'task' || page.type === 'skipped' ? kindHue[page.task.kind] : 'emerald';
   const pageWidth = pages.length > 1 ? Math.round(width * PAGE_SHARE) : width;
@@ -132,14 +137,28 @@ function Today() {
 
           <View style={styles.cardWrap}>
             {page.type !== 'rest' ? (
-              <View style={styles.cheer} accessible accessibilityLabel={cheer(done.length, plan.length)}>
-                <Bird mood={mood} size={bird} arrive greet tappable label="Hudhud" />
+              <View style={styles.cheer} accessible accessibilityLabel={away ? 'Welcome back' : cheer(done.length, plan.length)}>
+                <Bird mood={away ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />
                 <Txt variant="voice" style={[styles.cheerText, { marginBottom: bird * 0.32 }]}>
-                  {cheer(done.length, plan.length)}
+                  {undoable ? 'Skipped' : away ? 'Welcome back!' : skippedToday.length && pending.length === 0 ? 'Skipped for today' : cheer(done.length, plan.length)}
                 </Txt>
+                {undoable ? (
+                  // The undo sits where the skip happened, as the reference's inline actions do.
+                  <Button
+                    kind="outline"
+                    small
+                    label="Undo"
+                    onPress={() => {
+                      const t = lastSkip;
+                      setLastSkip(null);
+                      if (t) void undoSkip(t.id);
+                    }}
+                    style={{ marginBottom: bird * 0.26, marginLeft: 'auto', marginRight: space.s }}
+                  />
+                ) : null}
               </View>
             ) : null}
-            <TaskCard page={page} onWhy={setWhy} />
+            <TaskCard page={page} onWhy={setWhy} onSkipped={setLastSkip} />
           </View>
         </View>
 
@@ -255,7 +274,7 @@ function Hero({ page, first, width }: { page: Page; first: boolean; width: numbe
 }
 
 /** The card under the carousel: what the task covers, its minutes, and the ways on. */
-function TaskCard({ page, onWhy }: { page: Page; onWhy: (task: Task) => void }) {
+function TaskCard({ page, onWhy, onSkipped }: { page: Page; onWhy: (task: Task) => void; onSkipped: (task: Task) => void }) {
   const { skipTask, undoSkip, skipMissesDay } = useStore();
   const [asking, setAsking] = useState<Task | null>(null);
   if (page.type === 'task' || page.type === 'skipped') {
@@ -267,7 +286,7 @@ function TaskCard({ page, onWhy }: { page: Page; onWhy: (task: Task) => void }) 
       if (skipMissesDay(task.id)) setAsking(task);
       else {
         feel.select();
-        void skipTask(task.id);
+        void skipTask(task.id).then((ok) => ok && onSkipped(task));
       }
     };
     return (
@@ -303,7 +322,7 @@ function TaskCard({ page, onWhy }: { page: Page; onWhy: (task: Task) => void }) 
                 edge={color.hairline}
                 depth={3}
                 faceStyle={styles.round}>
-                <SymbolView name="questionmark" size={19} weight="bold" tintColor={color.text} />
+                <SymbolView accessible={false} name="questionmark" size={19} weight="bold" tintColor={color.text} />
               </Lipped>
             </View>
           </>
@@ -316,7 +335,7 @@ function TaskCard({ page, onWhy }: { page: Page; onWhy: (task: Task) => void }) 
             onPress={() => {
               const t = asking;
               setAsking(null);
-              if (t) void skipTask(t.id);
+              if (t) void skipTask(t.id).then((ok) => ok && onSkipped(t));
             }}
           />
         </Sheet>
@@ -326,9 +345,6 @@ function TaskCard({ page, onWhy }: { page: Page; onWhy: (task: Task) => void }) 
   if (page.type === 'finished') {
     return (
       <View style={styles.card}>
-        <Txt variant="label" center style={styles.rowTitle}>
-          All done for today.
-        </Txt>
         <Button label="Week ahead" onPress={() => router.push('/week')} />
       </View>
     );
@@ -376,6 +392,17 @@ const styles = StyleSheet.create({
   round: { width: 48, height: 48, borderRadius: 24, borderWidth: outline, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
   noticeArt: { alignItems: 'center', gap: space.s },
   overloaded: { alignSelf: 'center', marginTop: -space.s },
+  undoBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s,
+    marginBottom: space.s,
+    paddingLeft: space.l,
+    paddingRight: space.xs,
+    borderRadius: 999,
+    backgroundColor: color.action,
+  },
+  undoText: { flex: 1, color: '#FFFFFF', fontFamily: 'HankenGrotesk_600SemiBold' },
   below: { gap: space.l, paddingHorizontal: margin.screen, paddingTop: space.xl },
   review: { padding: space.xl, gap: space.l },
   reviewLine: { fontSize: 22, lineHeight: 28 },

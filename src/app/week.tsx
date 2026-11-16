@@ -185,7 +185,7 @@ function TaskCard({ task, day, today }: { task: Task; day: string; today: boolea
           {[task.subtitle, `${minutes} min`, why].filter(Boolean).join(' · ')}
         </Txt>
       </View>
-      {task.done ? <SymbolView name="checkmark.circle.fill" size={22} tintColor={hue[tone].base} /> : <SymbolView name="chevron.right" size={14} weight="semibold" tintColor={color.faint} />}
+      {task.done ? <SymbolView accessible={false} name="checkmark.circle.fill" size={22} tintColor={hue[tone].base} /> : <SymbolView accessible={false} name="chevron.right" size={14} weight="semibold" tintColor={color.faint} />}
     </Pressable>
   );
 }
@@ -222,7 +222,7 @@ function StretchRow({ title, word, tone, juz }: { title: string; word: string; t
           {word}
         </Txt>
       </View>
-      <SymbolView name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
+      <SymbolView accessible={false} name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
     </Pressable>
   );
 }
