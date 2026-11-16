@@ -15,7 +15,7 @@ import { type Board, PassageShare, PassageStrength } from './types';
 
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-export const PREVIEW_ME: Card = { id: uid(1), displayName: 'Yousef', handle: 'yousef', avatar: 0 };
+export const PREVIEW_ME: Card = { id: uid(1), displayName: 'Yousef', handle: 'yousef', avatar: 0, photo: null };
 export const PREVIEW_IDS = { group: uid(101), teaching: uid(102), attending: uid(103) } as const;
 export const PREVIEW_FRIEND_CODE = 'HUDHUD2345';
 export const PREVIEW_GROUP_CODE = 'QURAN234';
@@ -326,4 +326,4 @@ export function previewWork(today: string): { assignments: Assignment[]; done: A
 }
 
 /** Someone found by handle, for the add-a-friend preview. */
-export const PREVIEW_FOUND: Card = { id: uid(12), displayName: 'Nuh', handle: 'nuh_a', avatar: 5 };
+export const PREVIEW_FOUND: Card = { id: uid(12), displayName: 'Nuh', handle: 'nuh_a', avatar: 5, photo: null };

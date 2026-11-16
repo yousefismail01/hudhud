@@ -157,8 +157,10 @@ describe('names and profiles', () => {
   });
 
   it('reads a profile row defensively', () => {
-    expect(readProfile({ id: 'u', handle: 'abc', display_name: 'A', avatar: 2, created_at: 't' })).toEqual({ id: 'u', handle: 'abc', displayName: 'A', avatar: 2, createdAt: 't' });
-    expect(readProfile({ id: 'u', handle: 'abc', display_name: null, avatar: 99 })).toEqual({ id: 'u', handle: 'abc', displayName: '', avatar: 0, createdAt: '' });
+    expect(readProfile({ id: 'u', handle: 'abc', display_name: 'A', avatar: 2, created_at: 't' })).toEqual({ id: 'u', handle: 'abc', displayName: 'A', avatar: 2, photo: null, createdAt: 't' });
+    expect(readProfile({ id: 'u', handle: 'abc', display_name: null, avatar: 99 })).toEqual({ id: 'u', handle: 'abc', displayName: '', avatar: 0, photo: null, createdAt: '' });
+    // The photo is never taken from the row: it comes from profile_photos.
+    expect(readProfile({ id: 'u', handle: 'abc', photo: 9 })!.photo).toBeNull();
     expect(readProfile({ id: 'u' })).toBeNull();
     expect(readProfile(null)).toBeNull();
     expect(readProfile('row')).toBeNull();

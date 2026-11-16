@@ -156,13 +156,14 @@ export const RATING_WORD: Record<Rating, string> = { solid: 'Solid', shaky: 'Sha
 
 export const REPORT_WORD: Record<ReportReason, string> = {
   name: 'Name or handle',
+  photo: 'Photo',
   harassment: 'Harassment',
   spam: 'Spam',
   impersonation: 'Pretending to be someone',
   child_safety: 'A child’s safety',
   other: 'Something else',
 };
-export const REPORT_REASONS: readonly ReportReason[] = ['name', 'harassment', 'spam', 'impersonation', 'child_safety', 'other'];
+export const REPORT_REASONS: readonly ReportReason[] = ['name', 'photo', 'harassment', 'spam', 'impersonation', 'child_safety', 'other'];
 
 export const AUDIENCE_WORD: Record<Audience, string> = { friends: 'Friends', groups: 'Groups', classes: 'Classmates' };
 export const AUDIENCES: readonly Audience[] = ['friends', 'groups', 'classes'];

@@ -178,6 +178,8 @@ export type AccountProfile = {
   displayName: string;
   handle: string;
   avatar: number;
+  /** The version of their own photo (lib/photo), or null: the drawn avatar. Read from `profile_photos`, not this row. */
+  photo: number | null;
   createdAt: string;
 };
 
@@ -194,6 +196,7 @@ export function readProfile(row: unknown): AccountProfile | null {
     handle: r.handle,
     displayName: typeof r.display_name === 'string' ? r.display_name : '',
     avatar: clampAvatar(r.avatar),
+    photo: null,
     createdAt: typeof r.created_at === 'string' ? r.created_at : '',
   };
 }
@@ -267,6 +270,10 @@ export const MESSAGES = {
   signupsOff: 'Email sign-up isn’t switched on yet.',
   samePassword: 'Choose a password you haven’t used.',
   linkExpired: 'That link has expired. Ask for a new one.',
+  // Profile photos.
+  photo: 'Could not save the photo. Try again.',
+  photoTooBig: 'That photo is too large.',
+  photosNotReady: 'Photos aren’t ready yet.',
 } as const;
 
 /** Codes that mean the reciter backed out: never shown as an error. */

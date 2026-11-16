@@ -6,6 +6,7 @@
  */
 import { juzOfAyah, passageRange, TOTAL_JUZ, TOTAL_PASSAGES } from '@/data/quran';
 import { AVATAR_COUNT } from '@/lib/account';
+import { readPhotoVersion } from '@/lib/photo';
 import { dayKey, shiftDay } from '@/lib/strength';
 
 import { JUZ_SECTIONS, unpackStates } from './summary';
@@ -23,7 +24,8 @@ import {
   type TodayStatus,
 } from './types';
 
-export type Card = { id: string; displayName: string; handle: string; avatar: number };
+/** `photo`: the version of their own photo (lib/photo), only where the server lets this viewer see it; never in a class. */
+export type Card = { id: string; displayName: string; handle: string; avatar: number; photo: number | null };
 
 /**
  * A summary as one audience may see it: hidden fields are absent (undefined),
@@ -72,7 +74,7 @@ export function readCard(v: unknown): Card | null {
   if (!isObject(v) || !isId(v.id)) return null;
   const handle = text(v.handle, 20);
   if (!handle || !/^[a-z][a-z0-9_]{1,18}[a-z0-9]$/.test(handle)) return null;
-  return { id: v.id, displayName: text(v.display_name, 40) ?? '', handle, avatar: count(v.avatar, AVATAR_COUNT - 1) ?? 0 };
+  return { id: v.id, displayName: text(v.display_name, 40) ?? '', handle, avatar: count(v.avatar, AVATAR_COUNT - 1) ?? 0, photo: readPhotoVersion(v.photo) };
 }
 
 const GOALS: readonly SharedGoal[] = ['all', 'parts', 'keep', 'read'];
@@ -354,7 +356,9 @@ export function readGroupView(v: unknown): GroupView | null {
   };
   const members = list(v.members, (item): MemberEntry | null => {
     if (!isObject(item)) return null;
-    const profile = readCard(item.profile);
+    const card = readCard(item.profile);
+    // A class shows the drawn avatar only. The server sends no photo there; this is the second lock.
+    const profile = card && kind === 'class' ? { ...card, photo: null } : card;
     const memberRole = ROLES.find((r) => r === item.role);
     if (!profile || !memberRole) return null;
     const entry: MemberEntry = {
