@@ -220,6 +220,7 @@ export function HomeRing({ done, total, label, symbol, onPress, accessibilityLab
 }
 
 const INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 type Day = {
   today: boolean;
@@ -229,12 +230,21 @@ type Day = {
 };
 
 /** The week across the top: each recited day shows the colours of what was recited. */
-export function WeekDots({ days }: { days: Day[] }) {
+export function WeekDots({ days, onPress }: { days: Day[]; onPress?: (index: number) => void }) {
   const recited = days.filter((d) => d.tones.length > 0).length;
   return (
-    <View style={styles.week} accessible accessibilityLabel={`${recited} ${recited === 1 ? 'day' : 'days'} recited this week`}>
+    <View style={styles.week} accessible={!onPress} accessibilityLabel={`${recited} ${recited === 1 ? 'day' : 'days'} recited this week`}>
       {days.map((day, i) => (
-        <View key={i} style={styles.day}>
+        <PressScale
+          key={i}
+          accessibilityRole="button"
+          accessibilityLabel={`${DAY_NAMES[i]}, ${day.tones.length === 0 ? 'nothing recited' : 'recited'}. Open in history`}
+          disabled={!onPress}
+          onPress={() => {
+            feel.select();
+            onPress?.(i);
+          }}
+          style={styles.day}>
           <Txt variant="micro" tone={day.today ? 'text' : 'faint'}>
             {INITIALS[i]}
           </Txt>
@@ -251,7 +261,7 @@ export function WeekDots({ days }: { days: Day[] }) {
               </Svg>
             ) : null}
           </View>
-        </View>
+        </PressScale>
       ))}
     </View>
   );

@@ -67,7 +67,10 @@ export default function TodayScreen() {
           <IconButton symbol="gearshape" label="Settings" onPress={() => router.push('/settings')} />
         </View>
         <View style={styles.inset}>
-          <WeekDots days={week} />
+          <WeekDots
+            days={week}
+            onPress={(index) => router.push({ pathname: '/history', params: { day: shiftDay(dayKey(now), index - new Date(now).getDay()) } })}
+          />
         </View>
 
         <Rise>
@@ -101,11 +104,18 @@ export default function TodayScreen() {
               {streak} day <Txt variant="micro">streak</Txt>
             </Txt>
           </PressScale>
-          <View style={styles.chip} accessible accessibilityLabel={`${pages} pages kept`}>
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel={`${pages} pages kept. Open journey`}
+            onPress={() => {
+              feel.select();
+              router.push('/journey');
+            }}
+            style={styles.chip}>
             <Txt variant="micro" tone="text">
               {pages} <Txt variant="micro">pages kept</Txt>
             </Txt>
-          </View>
+          </PressScale>
         </Rise>
 
         {done.length > 0 && (
@@ -113,7 +123,15 @@ export default function TodayScreen() {
             {done.map((task) => {
               const tone = kindHue[task.kind];
               return (
-                <Card key={task.id} tint={tone} style={styles.entry} accessible accessibilityLabel={`Recited ${task.title}, ${RATING_WORD[task.rating ?? 'solid']}`}>
+                <PressScale
+                  key={task.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Recited ${task.title}, ${RATING_WORD[task.rating ?? 'solid']}. Open in history`}
+                  onPress={() => {
+                    feel.select();
+                    router.push({ pathname: '/history', params: { day: dayKey(now) } });
+                  }}>
+                <Card tint={tone} style={styles.entry}>
                   <View style={styles.entryText}>
                     <Txt variant="voice" style={styles.voice}>
                       I recited
@@ -127,6 +145,7 @@ export default function TodayScreen() {
                   </View>
                   <Shape form={kindForm[task.kind]} tone={tone} size={64} />
                 </Card>
+                </PressScale>
               );
             })}
           </Rise>
