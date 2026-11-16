@@ -17,6 +17,9 @@ import { useStore } from '@/state/store';
 import { Art, FinishArt } from '@/ui/art';
 import { Bird, BirdStage, useBirdEvent } from '@/ui/bird';
 import { MotiveNotes } from '@/ui/motive-notes';
+import { DoMore } from '@/ui/do-more';
+import { FocusSheet } from '@/ui/focus-picker';
+import { TodayOnlyLine } from '@/ui/today-only';
 import { Button, Card, feel, Lipped, IconButton, Wash } from '@/ui/core';
 import { PagerDots, StreakPill } from '@/ui/data';
 import { PathNode } from '@/ui/path-node';
@@ -76,6 +79,7 @@ function Today() {
   const [why, setWhy] = useState<Task | null>(null);
   const [lastSkip, setLastSkip] = useState<Task | null>(null);
   const [minutesOpen, setMinutesOpen] = useState(false);
+  const [focusOpen, setFocusOpen] = useState(false);
   const undoable = !!lastSkip && skippedToday.some((t) => t.id === lastSkip.id);
 
   const pages: Page[] = useMemo(() => {
@@ -224,8 +228,10 @@ function Today() {
         </View>
 
         <View style={styles.below}>
-          {/* What matters to them (lib/motives): the finish date, weak spots, a gentler pace. Nothing without those motives. */}
-          <MotiveNotes onMinutes={() => setMinutesOpen(true)} />
+          {/* Only new work or only review, today (lib/agenda): one quiet line while both are pending. */}
+          {hifz ? <TodayOnlyLine /> : null}
+          {/* Today's notes, two at most: the finish date, the focus dial, a gentler pace, weak spots. */}
+          <MotiveNotes onMinutes={() => setMinutesOpen(true)} onFocus={() => setFocusOpen(true)} />
           {hifz ? <TomorrowCard snapshot={snapshot} settings={settings} now={now} plan={plan} agenda={agenda} /> : null}
           <Rise>
             <Card style={styles.review}>
@@ -250,6 +256,7 @@ function Today() {
         </Sheet>
       ) : null}
       <WhySheet task={why} onClose={() => setWhy(null)} />
+      <FocusSheet visible={focusOpen} onClose={() => setFocusOpen(false)} />
       <Sheet visible={minutesOpen} title="Minutes a day" message={recitedToday ? 'Applies from tomorrow.' : status.targetMissed ? `About ${status.neededMinutes} meets your date.` : `About ${status.neededMinutes} keeps everything.`} onClose={() => setMinutesOpen(false)}>
         <Card style={styles.minutes}>
           <Txt variant="title" style={styles.grow}>
@@ -325,7 +332,7 @@ function Hero({ page, first, current, width, onWhy, newPaused, words, picture }:
     const look = lookOf(task);
     const label = labelOf(mainRanges(task), mushafOf(settings.mushaf));
     const title = mainTitle(task);
-    const line = page.type === 'skipped' ? `Not today · ${title}` : task.done ? `Recited · ${title}` : title;
+    const line = page.type === 'skipped' ? `Not today · ${title}` : task.done ? `Recited · ${title}` : task.extra ? `Extra · ${title}` : title;
     const then = thenLine(task);
     // The engine's flags, under the line of why; each opens the Why sheet. The art gives up their room.
     const marks = task.done || page.type === 'skipped' ? [] : marksOf(task, { newPaused });
@@ -473,7 +480,7 @@ function TaskCard({ page, onWhy, onSkipped }: { page: Page; onWhy: (task: Task) 
           <>
             <View style={styles.actions}>
               <Button label="Start" kind="go" tone={tone} onPress={() => start(task)} feedback={feel.commit} style={styles.grow} />
-              <Lipped accessibilityRole="button" accessibilityLabel="Not today" accessibilityHint="Skips this for today" onPress={skip} face={color.raised} edge={color.hairline} depth={3} faceStyle={styles.round}>
+              <Lipped accessibilityRole="button" accessibilityLabel={task.extra ? 'Remove this extra' : 'Not today'} accessibilityHint={task.extra ? undefined : 'Skips this for today'} onPress={skip} face={color.raised} edge={color.hairline} depth={3} faceStyle={styles.round}>
                 <SymbolView accessible={false} name="forward.end.fill" size={17} tintColor={color.text} />
               </Lipped>
               <Lipped
@@ -514,6 +521,8 @@ function TaskCard({ page, onWhy, onSkipped }: { page: Page; onWhy: (task: Task) 
     return (
       <View style={styles.card}>
         <Button label="Week ahead" onPress={() => router.push('/week')} />
+        {/* Once the day is done, one more for today (lib/extra); nothing when none can be added. */}
+        <DoMore onAdded={(id) => router.push({ pathname: '/recite', params: { task: id } })} />
       </View>
     );
   }

@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { Animated, BackHandler, Easing, FlatList, ScrollView, StyleSheet, useAnimatedValue, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -27,7 +27,9 @@ import { juzRange, type Surah, surahRange, surahs, TOTAL_JUZ } from '@/data/qura
 import { amountWord, type KhatmPace, khatmOutlook, NO_KHATM, READ_SECONDS_PER_LINE, shortDate, startKhatm } from '@/lib/khatm';
 import { type Motive, MOTIVE_LABEL, MOTIVES as MOTIVE_LIST } from '@/lib/motives';
 import { type KnownPart, partRanges, rowsForParts } from '@/lib/parts';
-import { DEFAULT_SETTINGS, type Goal, type PlanSettings, projectCurve } from '@/lib/plan';
+import { DEFAULT_SETTINGS, focusOffered, type Goal, type PlanSettings, projectCurve } from '@/lib/plan';
+import { type Focus } from '@/lib/focus';
+import { FocusStep } from '@/components/onboarding-focus';
 import { measureRanges } from '@/lib/ranges';
 import { emptySnapshot, withRows } from '@/lib/snapshot';
 import { type Confidence, DAY_MS, dayKey } from '@/lib/strength';
@@ -68,6 +70,7 @@ type Step =
   | 'order'
   | 'mushaf'
   | 'schedule'
+  | 'focus'
   | 'target'
   | 'streakGoal'
   | 'account'
@@ -85,7 +88,10 @@ const GOALS: Answer<GoalAnswer>[] = [
   // A mushaf with an arrow setting out from its first pages: reading cover to cover.
   { value: 'read', label: 'Read it through', hint: 'A khatm', art: orderArt.start },
 ];
-/** What each changes is in lib/motives. ('prayer' and 'teacher' are no longer asked: they need features not built yet.) */
+/**
+ * What each changes is in lib/motives. ('prayer' and 'teacher' are no longer asked: they need features not built yet.
+ * 'forgetting' is the focus question's "Keep it strong" now: lib/focus.)
+ */
 const MOTIVES: Answer<Motive>[] = MOTIVE_LIST.map((value) => ({ value, label: MOTIVE_LABEL[value], art: motiveArt[value] }));
 /** Offered to "Build a daily habit" during setup; everyone else is asked after their first streak (recite). */
 const STREAK_GOALS: { value: number; label: string; hint?: string }[] = [
@@ -135,7 +141,7 @@ const MINUTES = [15, 30, 45, 60, 90];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const JUZ_COLUMNS = 5;
 /** The steps that count towards the progress bar, in order. */
-const QUESTIONS: Step[] = ['goal', 'goalJuz', 'motives', 'khatmAsk', 'start', 'memorized', 'strength', 'reviewed', 'order', 'mushaf', 'schedule', 'streakGoal', 'target', 'khatmPace'];
+const QUESTIONS: Step[] = ['goal', 'goalJuz', 'motives', 'khatmAsk', 'start', 'memorized', 'strength', 'reviewed', 'order', 'mushaf', 'schedule', 'focus', 'streakGoal', 'target', 'khatmPace'];
 
 function toggled<V>(set: ReadonlySet<V>, value: V): Set<V> {
   const next = new Set(set);
@@ -294,6 +300,9 @@ function Flow() {
   );
   const preview = useMemo(() => withRows(emptySnapshot(), rowsForParts(parts, now)), [parts, now]);
   const curve = useMemo(() => projectCurve(preview, chosen, now), [preview, chosen, now]);
+  // "What matters more right now?" (lib/focus): only for someone memorizing with half a juz or more memorized.
+  const asksFocus = useMemo(() => !readingOnly && !keeping && focusOffered(preview, chosen, now), [readingOnly, keeping, preview, chosen, now]);
+  const pickFocus = useCallback((focus: Focus) => setSettings((current) => ({ ...current, focus })), []);
 
   const flow: Step[] = readingOnly
     ? ['front', 'hello', 'goal', 'khatmPace', 'mushaf', 'schedule', 'summary']
@@ -315,6 +324,7 @@ function Flow() {
     ...(keeping ? [] : (['order'] as Step[])),
     'mushaf',
     'schedule',
+    ...(asksFocus ? (['focus'] as Step[]) : []),
     // "Build a daily habit": a streak goal now, before the target that ends the questions.
     ...(motives.has('habit') ? (['streakGoal'] as Step[]) : []),
     ...(keeping ? [] : (['target'] as Step[])),
@@ -912,6 +922,8 @@ function Flow() {
       </ScrollView>,
     );
   }
+
+  if (step === 'focus') return question('What matters more right now?', 'You can change it later.', <FocusStep snapshot={preview} settings={chosen} now={now} onChange={pickFocus} />);
 
   if (step === 'target') {
     return question(
