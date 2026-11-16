@@ -18,7 +18,7 @@ import { Rise } from "@/components/motion";
 import { MAX_MINUTES, MIN_MINUTES, STEP } from "@/components/plan-summary";
 import { TabInset } from "@/constants/theme";
 import { mushafOf } from "@/data/mushafs";
-import { amountWord, linesOf, readNoor, readTitle, type ReadingToday } from "@/lib/khatm";
+import { amountWord, linesOf, READ_LOG, readNoor, readTitle, type ReadingToday } from "@/lib/khatm";
 import { labelOf } from "@/lib/labels";
 import { restingMood } from "@/lib/bird-director";
 import { isActiveDay, type Task } from "@/lib/plan";
@@ -114,7 +114,10 @@ function Today() {
   // A reader who does no hifz: Today is their reading, with no hifz nags.
   const hifz = settings.hifz !== false;
   const readLeft = !!reading?.left;
-  const readDone = !!reading?.done;
+  // Read today: the portion, or (with no khatm going, as after finishing one) any reading logged today.
+  const readDone =
+    !!reading?.done ||
+    (!reading && log.some((row) => row.day === dayKey(now) && row.kind === READ_LOG));
   const [why, setWhy] = useState<Task | null>(null);
   const [lastSkip, setLastSkip] = useState<Task | null>(null);
   const [minutesOpen, setMinutesOpen] = useState(false);
@@ -138,6 +141,8 @@ function Today() {
       pending.length + done.length + skippedToday.length === 0 &&
       !readLeft &&
       !readDone;
+    // A reader with no khatm going: starting one is the day, unless it is a rest day.
+    if (nothing && !hifz && !reading && !resting) return read;
     if (nothing) return [{ type: "rest", resting }, ...read];
     if (
       pending.length === 0 &&

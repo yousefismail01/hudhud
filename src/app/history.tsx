@@ -245,7 +245,8 @@ export default function HistoryScreen() {
         ) : null}
 
         {/* How it went: one stacked bar, each part a filter. */}
-        {rows.length > 0 ? (
+        {/* Reading is never rated: with nothing rated, there is nothing to say how it went. */}
+        {ratingCounts.some((r) => r.count > 0) ? (
           <View style={styles.card}>
             <Txt variant="label" style={styles.cardTitle}>
               How it went

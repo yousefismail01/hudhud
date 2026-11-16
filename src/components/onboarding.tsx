@@ -485,6 +485,12 @@ function Flow() {
           setGoalChosen(true);
           next();
         }}
+        onRead={() => {
+          // Reading only answers the first question; it stays changeable there.
+          setReader('only');
+          setGoalChosen(true);
+          next();
+        }}
       />
     );
   }

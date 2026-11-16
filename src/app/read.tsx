@@ -10,7 +10,7 @@ import { Rise } from '@/components/motion';
 import { type AyahRange, ayahRef, quarterOfAyah, quarterRange, TOTAL_AYAHS } from '@/data/quran';
 import { mushafOf } from '@/data/mushafs';
 import { clockText, spokenClock } from '@/lib/clock';
-import { isStop, linesOf, nextPace, readMinutes, readTitle } from '@/lib/khatm';
+import { isStop, linesOf, nextPace, readMinutes, readTitle, stopsBetween } from '@/lib/khatm';
 import { labelOf, pageRefOf, quarterName } from '@/lib/labels';
 import { dayKey } from '@/lib/strength';
 import { type ReadResult, useStore } from '@/state/store';
@@ -331,7 +331,15 @@ function Read() {
         title={picking === 'earlier' ? 'Where did you stop?' : 'How far did you read?'}
         min={picking === 'further' ? Math.min(TOTAL_AYAHS, plan.end + 1) : plan.from}
         max={picking === 'earlier' ? Math.max(plan.from, plan.end - 1) : TOTAL_AYAHS}
-        initial={picking === 'earlier' ? Math.max(plan.from, Math.min(shown < plan.end ? shown : plan.end - 1, plan.end - 1)) : Math.max(plan.end + 1, shown)}
+        initial={
+          picking === 'earlier'
+            ? shown < plan.end
+              ? shown
+              : (stopsBetween(plan.from, plan.end - 1).at(-1)?.ayah ?? Math.max(plan.from, plan.end - 1))
+            : shown > plan.end
+              ? shown
+              : (stopsBetween(plan.end + 1, TOTAL_AYAHS)[0]?.ayah ?? Math.min(TOTAL_AYAHS, plan.end + 1))
+        }
         onPick={(ayah) => setStop(ayah)}
         onClose={() => setPicking(null)}
       />
