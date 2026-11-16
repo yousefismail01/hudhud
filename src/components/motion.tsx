@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect } from 'react';
-import { Animated, Easing, Pressable, type PressableProps, type StyleProp, useAnimatedValue, type ViewStyle } from 'react-native';
+import { Animated, Easing, Pressable, type PressableProps, type StyleProp, StyleSheet, useAnimatedValue, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, RadialGradient, Stop } from 'react-native-svg';
 
 /** Content that fades and rises into place when it first appears. Stagger with `delay`. */
@@ -35,13 +35,49 @@ export function Pop({ delay = 0, style, children }: { delay?: number; style?: St
 
 type PressScaleProps = Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle>; children: ReactNode };
 
+/** Style keys that place the control among its siblings, so they belong on the outer Pressable. */
+const PLACEMENT = [
+  'flexBasis', 'alignSelf', 'position', 'top', 'right', 'bottom', 'left', 'start', 'end', 'zIndex',
+  'margin', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'marginHorizontal', 'marginVertical', 'marginStart', 'marginEnd',
+] as const;
+
+/**
+ * Splits a style between the Pressable, which is what the parent lays out, and
+ * the scaling view inside it. Without this, `flex: 1` or a percentage width
+ * given to a PressScale lands on the inner view and has nothing to fill.
+ */
+function splitStyle(style: StyleProp<ViewStyle>): [ViewStyle, ViewStyle] {
+  const inner: Record<string, unknown> = { ...(StyleSheet.flatten(style) ?? {}) };
+  const outer: Record<string, unknown> = {};
+  for (const key of PLACEMENT) {
+    if (inner[key] !== undefined) {
+      outer[key] = inner[key];
+      delete inner[key];
+    }
+  }
+  // Grow on both: the Pressable takes the share, the inner view fills it.
+  for (const key of ['flex', 'flexGrow', 'flexShrink'] as const) {
+    if (inner[key] !== undefined) outer[key] = inner[key];
+  }
+  // A percentage is of the parent, so it sizes the Pressable and the inner view fills it.
+  for (const key of ['width', 'height'] as const) {
+    if (typeof inner[key] === 'string') {
+      outer[key] = inner[key];
+      inner[key] = '100%';
+    }
+  }
+  return [outer as ViewStyle, inner as ViewStyle];
+}
+
 /** A pressable that gives under the finger and springs back. */
 export function PressScale({ style, children, onPressIn, onPressOut, ...rest }: PressScaleProps) {
   const scale = useAnimatedValue(1);
+  const [outer, inner] = splitStyle(style);
   const to = (toValue: number) => Animated.spring(scale, { toValue, friction: 5, tension: 220, useNativeDriver: true }).start();
   return (
     <Pressable
       {...rest}
+      style={outer}
       onPressIn={(event) => {
         to(0.95);
         onPressIn?.(event);
@@ -50,7 +86,7 @@ export function PressScale({ style, children, onPressIn, onPressOut, ...rest }: 
         to(1);
         onPressOut?.(event);
       }}>
-      <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
+      <Animated.View style={[inner, { transform: [{ scale }] }]}>{children}</Animated.View>
     </Pressable>
   );
 }
