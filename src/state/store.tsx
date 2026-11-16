@@ -1181,6 +1181,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const hints = readHints(await getSetting(db, MOTIVE_HINTS_KEY).catch(() => null));
           latestHints.current = hints;
           setMotiveHints(hints);
+          // What the backup's reciter was already asked (lib/asks); a backup from before it reads as asked.
+          latestAsks.current = readAsks(await getSetting(db, ASKS_KEY).catch(() => null));
+          setAsks(latestAsks.current);
           setNow(Date.now());
         } catch (error) {
           // Saved, but not read back: memory is the old data. Stop here; Retry loads what is saved.
