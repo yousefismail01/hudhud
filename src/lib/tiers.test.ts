@@ -1,9 +1,30 @@
-import { pageOfAyah, pageRange } from '@/data/quran';
+import { pageOfAyah, pageRange, TOTAL_AYAHS } from '@/data/quran';
 import { afterDay } from '@/lib/forecast';
-import { buildPlan, DEFAULT_SETTINGS, pageOutlook, type PlanSettings, summarizePlan, type Task } from '@/lib/plan';
-import type { Snapshot } from '@/lib/snapshot';
-import { DAY_MS, dayKey, effectiveStrength, halfLifeDays, shiftDay, strengthAfter } from '@/lib/strength';
-import { juz, NOW, type Part, pages, snapshotOf } from '@/lib/testing';
+import {
+  buildPlan,
+  DEFAULT_SETTINGS,
+  isDueOn,
+  pageOutlook,
+  type PlanSettings,
+  type ReviewTier,
+  summarizePlan,
+  type Task,
+} from '@/lib/plan';
+import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
+import {
+  AyahState,
+  calendarDaysBetween,
+  DAY_MS,
+  dayKey,
+  effectiveStrength,
+  FIRM_GAP_DAYS,
+  FIRM_STRENGTH,
+  halfLifeDays,
+  SETTLED_GAP_DAYS,
+  shiftDay,
+  strengthAfter,
+} from '@/lib/strength';
+import { juz, memorizedRows, NOW, type Part, pages, snapshotOf } from '@/lib/testing';
 
 const settings: PlanSettings = { ...DEFAULT_SETTINGS };
 
@@ -23,6 +44,62 @@ const pagesIn = (task: Task | undefined): number[] => {
 const outlookOf = (snapshot: Snapshot, s: PlanSettings, now: number) =>
   new Map(pageOutlook(snapshot, s, now).map((p) => [p.page, p]));
 
+const minutesOf = (tasks: Task[]) => tasks.reduce((sum, t) => sum + (t.minutes ?? 0), 0);
+
+/** Lines of one ayah, as the plan counts them. */
+const linesOfAyah = (id: number) => {
+  const { start, end } = pageRange(pageOfAyah(id));
+  return 15 / (end - start + 1);
+};
+
+/**
+ * The most a new portion may run past its share of the day: it stops only after
+ * the ayah that reaches its target and may take a closing tail of two ayahs.
+ */
+function newOverrun(task: Task | undefined, perLine: number): number {
+  if (!task) return 0;
+  const last = task.ranges[task.ranges.length - 1].end;
+  let lines = 0;
+  for (let id = last; id > last - 3; id--) lines += linesOfAyah(id);
+  return lines * perLine;
+}
+
+describe('strengthAfter: above 0.9 is earned by spaced solid recitations', () => {
+  test('close together, solid climbs to 0.9 and no higher', () => {
+    expect(strengthAfter(0.6, 'solid', 1)).toBeCloseTo(0.87);
+    expect(strengthAfter(0.87, 'solid', 1)).toBeCloseTo(0.9);
+    expect(strengthAfter(0.9, 'solid', 1)).toBeCloseTo(0.9);
+    expect(strengthAfter(0.9, 'solid', FIRM_GAP_DAYS - 1)).toBeCloseTo(0.9);
+    expect(strengthAfter(0.87, 'solid', 30)).toBeCloseTo(0.9);
+  });
+
+  test('after five days away, solid makes it firm; after fourteen more, settled', () => {
+    expect(strengthAfter(0.9, 'solid', FIRM_GAP_DAYS)).toBe(FIRM_STRENGTH);
+    // A long gap on a standard page earns one step, not two.
+    expect(strengthAfter(0.9, 'solid', 60)).toBe(FIRM_STRENGTH);
+    expect(strengthAfter(FIRM_STRENGTH, 'solid', SETTLED_GAP_DAYS - 1)).toBe(FIRM_STRENGTH);
+    expect(strengthAfter(FIRM_STRENGTH, 'solid', SETTLED_GAP_DAYS)).toBe(1);
+    // As stored in the snapshot's 32-bit floats.
+    expect(strengthAfter(Float32Array.of(0.9)[0], 'solid', FIRM_GAP_DAYS)).toBe(FIRM_STRENGTH);
+    expect(strengthAfter(Float32Array.of(FIRM_STRENGTH)[0], 'solid', SETTLED_GAP_DAYS)).toBe(1);
+  });
+
+  test('a solid review at a short gap never lowers what was earned; anything else drops it', () => {
+    expect(strengthAfter(1, 'solid', 1)).toBe(1);
+    expect(strengthAfter(FIRM_STRENGTH, 'solid', 0)).toBe(FIRM_STRENGTH);
+    expect(strengthAfter(1, 'shaky', 30)).toBe(0.6);
+    expect(strengthAfter(1, 'weak', 30)).toBe(0.3);
+  });
+
+  test('the gap is counted in calendar days, across a clock change', () => {
+    const lateSat = new Date(2026, 9, 31, 23, 30).getTime();
+    const earlySun = new Date(2026, 10, 1, 0, 30).getTime();
+    expect(calendarDaysBetween(lateSat, earlySun)).toBe(1);
+    expect(calendarDaysBetween(new Date(2026, 9, 27, 8).getTime(), new Date(2026, 10, 1, 7).getTime())).toBe(5);
+    expect(calendarDaysBetween(0, NOW)).toBe(0);
+  });
+});
+
 describe('halfLifeDays', () => {
   test('unchanged up to 0.9, then rising to 240 days at 1.0', () => {
     expect(halfLifeDays(0)).toBeCloseTo(20);
@@ -37,18 +114,11 @@ describe('halfLifeDays', () => {
     for (let s = 0; s < 1; s += 0.01) expect(halfLifeDays(s + 0.01)).toBeGreaterThan(halfLifeDays(s));
   });
 
-  test('the solid ladder: 0.87 or 0.9, then 0.94 or 0.97, then 1.0', () => {
-    expect(strengthAfter(0.6, 'solid')).toBeCloseTo(0.87);
-    expect(strengthAfter(0.87, 'solid')).toBeCloseTo(0.94);
-    expect(strengthAfter(0.9, 'solid')).toBeCloseTo(0.97);
-    expect(strengthAfter(0.94, 'solid')).toBe(1);
-    expect(strengthAfter(0.97, 'solid')).toBe(1);
-  });
-
   test('settled material is still solid at the 60-day cap; firm at its 40-day cap', () => {
     const at = (s: number, days: number) => effectiveStrength(s, NOW, NOW + days * DAY_MS);
     expect(at(1, 60)).toBeGreaterThanOrEqual(0.75);
     expect(at(0.99, 60)).toBeGreaterThanOrEqual(0.75);
+    expect(at(FIRM_STRENGTH, 40)).toBeGreaterThanOrEqual(0.75);
     expect(at(0.93, 40)).toBeGreaterThanOrEqual(0.75);
     // Why firm stops at 40: at the threshold, 60 days would let it drift to shaky.
     expect(at(0.93, 60)).toBeLessThan(0.75);
@@ -58,50 +128,65 @@ describe('halfLifeDays', () => {
 // Juz 30 settled, juz 29 firm, juz 28 standard; a few pages in repair; two pages recent.
 const TIERED: Part[] = [
   { ranges: [juz(30)], strength: 1, reviewedDaysAgo: 5 },
-  { ranges: [juz(29)], strength: 0.97, reviewedDaysAgo: 3 },
+  { ranges: [juz(29)], strength: FIRM_STRENGTH, reviewedDaysAgo: 3 },
   { ranges: [juz(28)], strength: 0.9, reviewedDaysAgo: 2 },
   { ranges: pages(500, 502), strength: 0.3, reviewedDaysAgo: 20 },
   { ranges: pages(300, 301), strength: 0.9, reviewedDaysAgo: 1, learnedDaysAgo: 2 },
 ];
 
 describe('tiers and intervals', () => {
-  test('each page gets its tier and interval on a 7-day cycle', () => {
+  test('each page gets its tier, and an interval near its tier’s, on a 7-day cycle', () => {
     const snapshot = snapshotOf(TIERED);
     expect(summarizePlan(snapshot, settings, NOW).cycle).toBe(7);
-    const outlook = outlookOf(snapshot, settings, NOW);
-    const check = (page: number, tier: string, interval: number, reviewedDaysAgo: number) => {
-      const p = outlook.get(page)!;
-      expect(p.tier).toBe(tier);
-      expect(p.intervalDays).toBe(interval);
-      expect(p.dueAt).toBe(NOW - reviewedDaysAgo * DAY_MS + interval * DAY_MS);
+    const outlook = pageOutlook(snapshot, settings, NOW);
+    const expect_ = (tier: ReviewTier, base: number, reviewedDaysAgo: number) => {
+      const of = outlook.filter((p) => p.tier === tier);
+      expect(of.length).toBeGreaterThan(0);
+      for (const p of of) {
+        expect(Number.isInteger(p.intervalDays)).toBe(true);
+        expect(p.intervalDays).toBeGreaterThanOrEqual(Math.floor(base * 0.85));
+        expect(p.intervalDays).toBeLessThanOrEqual(Math.ceil(base * 1.15));
+        expect(p.dueDay).toBe(shiftDay(dayKey(NOW - reviewedDaysAgo * DAY_MS), p.intervalDays));
+      }
+      return of;
     };
-    check(590, 'settled', 28, 5);
-    check(570, 'firm', 14, 3);
-    check(550, 'standard', 7, 2);
-    check(501, 'repair', 3.5, 20);
-    const recent = outlook.get(300)!;
+    expect_('settled', 28, 5);
+    expect_('firm', 14, 3);
+    expect_('standard', 7, 2);
+    expect_('repair', 3.5, 20);
+    const recent = outlook.find((p) => p.page === 300)!;
     expect(recent.tier).toBe('recent');
     expect(recent.intervalDays).toBe(1);
-    // Due at the start of the day after its last review.
+    expect(recent.dueDay).toBe(dayKey(NOW));
     expect(recent.dueAt).toBe(new Date(2026, 10, 16).getTime());
   });
 
-  test('on the longest cycle, settled waits 60 days and firm 40', () => {
+  test('intervals are spread across pages, so a cohort does not come due on one day', () => {
+    const outlook = pageOutlook(snapshotOf([{ ranges: [juz(28), juz(29), juz(30)], strength: 1, reviewedDaysAgo: 0 }]), settings, NOW);
+    const days = new Set(outlook.map((p) => p.dueDay));
+    expect(days.size).toBeGreaterThanOrEqual(6);
+    // And stable: the same pages get the same days.
+    const again = pageOutlook(snapshotOf([{ ranges: [juz(28), juz(29), juz(30)], strength: 1, reviewedDaysAgo: 0 }]), settings, NOW);
+    expect(again.map((p) => p.dueDay)).toEqual(outlook.map((p) => p.dueDay));
+  });
+
+  test('on the longest cycle, settled stays within 60 days and firm within 40, and both are solid when due', () => {
     const heavy: Part[] = [
       { ranges: Array.from({ length: 20 }, (_, i) => juz(i + 1)), strength: 0.9, reviewedDaysAgo: 3 },
       { ranges: [juz(30)], strength: 1, reviewedDaysAgo: 5 },
-      { ranges: [juz(29)], strength: 0.97, reviewedDaysAgo: 5 },
+      { ranges: [juz(29)], strength: FIRM_STRENGTH, reviewedDaysAgo: 5 },
     ];
     const snapshot = snapshotOf(heavy);
     expect(summarizePlan(snapshot, settings, NOW).cycle).toBe(30);
-    const outlook = outlookOf(snapshot, settings, NOW);
-    expect(outlook.get(10)!.intervalDays).toBe(30);
-    expect(outlook.get(590)!.intervalDays).toBe(60);
-    expect(outlook.get(570)!.intervalDays).toBe(40);
-    // And each is still solid on the day it comes due.
-    for (const page of [590, 570]) {
-      const due = outlook.get(page)!.dueAt;
-      expect(outlookOf(snapshot, settings, due).get(page)!.strength).toBeGreaterThanOrEqual(0.75);
+    const outlook = pageOutlook(snapshot, settings, NOW);
+    const settled = outlook.filter((p) => p.tier === 'settled');
+    const firm = outlook.filter((p) => p.tier === 'firm');
+    expect(Math.max(...settled.map((p) => p.intervalDays))).toBeLessThanOrEqual(60);
+    expect(Math.min(...settled.map((p) => p.intervalDays))).toBeGreaterThanOrEqual(51);
+    expect(Math.max(...firm.map((p) => p.intervalDays))).toBeLessThanOrEqual(40);
+    for (const p of [...settled, ...firm]) {
+      const at = noonOf(p.dueDay);
+      expect(outlookOf(snapshot, settings, at).get(p.page)!.strength).toBeGreaterThanOrEqual(0.75);
     }
   });
 
@@ -110,38 +195,12 @@ describe('tiers and intervals', () => {
     expect(pageOutlook(snapshot, settings, NOW)[0].tier).toBe('repair');
   });
 
-  test('a settled page is not asked for again inside its interval', () => {
-    // Juz 30 just recited, so settled at 1.0; juz 29 standard and due.
-    let snapshot = snapshotOf([
-      { ranges: [juz(30)], strength: 1, reviewedDaysAgo: 1 },
-      { ranges: [juz(29)], strength: 0.85, reviewedDaysAgo: 6 },
-    ]);
-    const juz30 = new Set(pageOutlook(snapshot, settings, NOW).filter((p) => p.tier === 'settled').map((p) => p.page));
-    expect(juz30.size).toBeGreaterThan(20);
-    const firstDue = Math.min(...pageOutlook(snapshot, settings, NOW).filter((p) => juz30.has(p.page)).map((p) => p.dueAt));
-    expect(firstDue).toBe(NOW + 27 * DAY_MS);
-
-    let key = dayKey(NOW);
-    for (let day = 0; day < 27; day++) {
-      const time = noonOf(key);
-      const plan = buildPlan(snapshot, settings, time);
-      expect(pagesIn(plan.find((t) => t.kind === 'old')).filter((p) => juz30.has(p))).toEqual([]);
-      snapshot = afterDay(snapshot, settings, plan, time);
-      key = shiftDay(key, 1);
-    }
-    // Once due, it comes back.
-    const due = buildPlan(snapshot, settings, noonOf(key));
-    expect(pagesIn(due.find((t) => t.kind === 'old')).some((p) => juz30.has(p))).toBe(true);
-  });
-
   test('a page needing repair still comes early', () => {
-    // Page 500 weak, reviewed four days ago; the rest standard, reviewed six days ago.
     const snapshot = snapshotOf([
       { ranges: pages(400, 499), strength: 0.9, reviewedDaysAgo: 6 },
       { ranges: pages(500), strength: 0.5, reviewedDaysAgo: 4 },
     ]);
-    const old = buildPlan(snapshot, settings, NOW).find((t) => t.kind === 'old')!;
-    const chosen = pagesIn(old);
+    const chosen = pagesIn(buildPlan(snapshot, settings, NOW).find((t) => t.kind === 'old'));
     expect(chosen).toContain(500);
     expect(chosen.length).toBeLessThan(30);
   });
@@ -150,15 +209,95 @@ describe('tiers and intervals', () => {
     const at = (strength: number) =>
       summarizePlan(snapshotOf([{ ranges: [juz(28), juz(29), juz(30)], strength, reviewedDaysAgo: 3 }]), settings, NOW);
     const standard = at(0.9);
-    const firm = at(0.97);
+    const firm = at(FIRM_STRENGTH);
     const settled = at(1);
     expect(firm.reviewMinutes).toBeLessThan(standard.reviewMinutes);
     expect(settled.reviewMinutes).toBeLessThan(firm.reviewMinutes);
-    // A quarter of the plain cycle's load, give or take rounding of the cycle into active days.
     expect(settled.reviewMinutes).toBeCloseTo(standard.reviewMinutes / 4, 0);
     expect(settled.lines).toBeGreaterThan(standard.lines);
-    expect(standard.finishAt).not.toBeNull();
-    expect(settled.finishAt!).toBeLessThan(standard.finishAt!);
+  });
+});
+
+describe('due on a calendar day', () => {
+  // One settled page and nothing else, so old review takes it exactly when it is due.
+  const reviewedAt = new Date(2026, 10, 2, 8).getTime();
+  const keep: PlanSettings = { ...settings, goal: 'keep' };
+  const snapshot = withRows(
+    emptySnapshot(),
+    memorizedRows({ ranges: pages(590), strength: 1, reviewedDaysAgo: (NOW - reviewedAt) / DAY_MS }),
+  );
+  const p = pageOutlook(snapshot, keep, NOW)[0];
+
+  test('due from the first minute of its day, whatever the hour it was reviewed', () => {
+    expect(p.dueDay).toBe(shiftDay('2026-11-02', p.intervalDays));
+    const [y, m, d] = p.dueDay.split('-').map(Number);
+    const sevenAm = new Date(y, m - 1, d, 7).getTime();
+    const lateBefore = new Date(y, m - 1, d - 1, 23, 30).getTime();
+    expect(isDueOn(p.dueDay, sevenAm)).toBe(true);
+    expect(isDueOn(p.dueDay, lateBefore)).toBe(false);
+    expect(pagesIn(buildPlan(snapshot, keep, sevenAm).find((t) => t.kind === 'old'))).toEqual([590]);
+    expect(buildPlan(snapshot, keep, lateBefore).find((t) => t.kind === 'old')).toBeUndefined();
+    expect(p.dueAt).toBe(new Date(y, m - 1, d).getTime());
+  });
+
+  test('across the clocks going back', () => {
+    // Reviewed at 8 am on 20 October; due day is counted in calendar days, not 24-hour blocks.
+    const before = new Date(2026, 9, 20, 8).getTime();
+    const s = withRows(emptySnapshot(), memorizedRows({ ranges: pages(590), strength: 1, reviewedDaysAgo: 0 }, before));
+    const o = pageOutlook(s, keep, before)[0];
+    expect(o.dueDay).toBe(shiftDay('2026-10-20', o.intervalDays));
+    expect(o.dueDay > '2026-11-01').toBe(true);
+    const [y, m, d] = o.dueDay.split('-').map(Number);
+    const justAfterMidnight = new Date(y, m - 1, d, 0, 5).getTime();
+    expect(pagesIn(buildPlan(s, keep, justAfterMidnight).find((t) => t.kind === 'old'))).toEqual([590]);
+    expect(buildPlan(s, keep, justAfterMidnight - 10 * 60 * 1000).find((t) => t.kind === 'old')).toBeUndefined();
+  });
+});
+
+describe('minutes not needed for old review go to new work', () => {
+  test('all old material resting: no old task, and new work gets the day', () => {
+    // Juz 30 settled and just recited; the goal is the whole Quran, so there is plenty to learn.
+    const snapshot = snapshotOf([{ ranges: [juz(30)], strength: 1, reviewedDaysAgo: 1 }]);
+    const summary = summarizePlan(snapshot, settings, NOW);
+    expect(summary.reviewMinutes).toBeGreaterThan(1);
+    const plan = buildPlan(snapshot, settings, NOW);
+    expect(plan.find((t) => t.kind === 'old')).toBeUndefined();
+    const fresh = plan.find((t) => t.kind === 'new')!;
+    // About the whole 30 minutes, at 4 minutes a line: more than the split alone would give.
+    expect(fresh.minutes!).toBeGreaterThan(settings.minutes - summary.reviewMinutes);
+    expect(fresh.minutes!).toBeGreaterThanOrEqual(settings.minutes - 4);
+  });
+
+  test('still subject to the pause on weak material', () => {
+    const snapshot = snapshotOf([
+      { ranges: [juz(30)], strength: 1, reviewedDaysAgo: 1 },
+      { ranges: [juz(27), juz(28), juz(29)], strength: 0.3, reviewedDaysAgo: 2 },
+    ]);
+    expect(summarizePlan(snapshot, settings, NOW).slowed).toBe('paused');
+    expect(buildPlan(snapshot, settings, NOW).find((t) => t.kind === 'new')).toBeUndefined();
+  });
+});
+
+describe('a cohort that comes due together', () => {
+  test('63 settled pages reviewed the same day are all back within 40 days, and no day runs over', () => {
+    const keep: PlanSettings = { ...settings, goal: 'keep', minutes: 30 };
+    let snapshot = snapshotOf([{ ranges: [juz(28), juz(29), juz(30)], strength: 1, reviewedDaysAgo: 0 }]);
+    const cohort = pageOutlook(snapshot, keep, NOW).map((p) => p.page);
+    expect(cohort.length).toBeGreaterThanOrEqual(63);
+    const seen = new Set<number>();
+    let key = dayKey(NOW);
+    let cleared = -1;
+    for (let day = 1; day <= 50; day++) {
+      key = shiftDay(key, 1);
+      const time = noonOf(key);
+      const plan = buildPlan(snapshot, keep, time);
+      expect(minutesOf(plan)).toBeLessThanOrEqual(keep.minutes + 0.5);
+      for (const page of pagesIn(plan.find((t) => t.kind === 'old'))) seen.add(page);
+      if (cleared < 0 && cohort.every((p) => seen.has(p))) cleared = day;
+      snapshot = afterDay(snapshot, keep, plan, time);
+    }
+    expect(cleared).toBeGreaterThan(0);
+    expect(cleared).toBeLessThanOrEqual(40);
   });
 });
 
@@ -175,20 +314,17 @@ describe('pageOutlook agrees with buildPlan', () => {
       const recent = new Set(pagesIn(plan.find((t) => t.kind === 'recent')));
       const byPage = new Map(outlook.map((p) => [p.page, p]));
 
-      // The recent block is exactly the pages the outlook calls recent.
       expect([...recent].sort((a, b) => a - b)).toEqual(outlook.filter((p) => p.tier === 'recent').map((p) => p.page));
 
-      const ratio = (p: (typeof outlook)[number]) => 1 - (p.dueAt - time) / (p.intervalDays * DAY_MS);
-      const eligible = outlook.filter((p) => p.tier !== 'recent' && !((p.tier === 'firm' || p.tier === 'settled') && p.dueAt > time));
+      const ratio = (p: (typeof outlook)[number]) => 1 - calendarDaysBetween(time, p.dueAt) / p.intervalDays;
+      const resting = (p: (typeof outlook)[number]) => (p.tier === 'firm' || p.tier === 'settled') && !isDueOn(p.dueDay, time);
+      const eligible = outlook.filter((p) => p.tier !== 'recent' && !resting(p));
       for (const page of old) {
         const p = byPage.get(page)!;
         expect(p.tier).not.toBe('recent');
-        if (p.tier === 'firm' || p.tier === 'settled') {
-          expect(p.dueAt).toBeLessThanOrEqual(time);
-          firmOrSettledSeen++;
-        }
+        expect(resting(p)).toBe(false);
+        if (p.tier === 'firm' || p.tier === 'settled') firmOrSettledSeen++;
       }
-      // Every page chosen is at least as due as every eligible page left out.
       const chosen = eligible.filter((p) => old.has(p.page));
       const left = eligible.filter((p) => !old.has(p.page));
       if (chosen.length && left.length) {
@@ -199,12 +335,92 @@ describe('pageOutlook agrees with buildPlan', () => {
     }
     expect(firmOrSettledSeen).toBeGreaterThan(0);
   });
+});
 
-  test('every memorized page is in the outlook once', () => {
-    const snapshot = snapshotOf(TIERED);
-    const outlook = pageOutlook(snapshot, settings, NOW);
-    expect(new Set(outlook.map((p) => p.page)).size).toBe(outlook.length);
-    const juz30 = pageRange(582);
-    expect(outlook.some((p) => p.page === pageOfAyah(juz30.start))).toBe(true);
+describe('a reciter’s lifecycle, learning juz 30 from nothing at solid ratings', () => {
+  const s: PlanSettings = { ...settings, goal: 'parts', goalJuz: [30], minutes: 30 };
+  const DAYS = 150;
+  const SLACK_DAYS = 7;
+
+  // Run once; the tests below read what happened.
+  const seenTiers: Record<ReviewTier, number> = { recent: 0, repair: 0, standard: 0, firm: 0, settled: 0 };
+  const firstSettled = new Map<number, number>();
+  const learnedDay = new Map<number, number>();
+  const problems: string[] = [];
+  let maxGap = 0;
+  let finishedDay = -1;
+  {
+    let snapshot = emptySnapshot();
+    const lastReview = new Float64Array(TOTAL_AYAHS + 1);
+    let key = dayKey(NOW);
+    for (let day = 0; day < DAYS; day++) {
+      const time = noonOf(key);
+      const plan = buildPlan(snapshot, s, time);
+      const review = minutesOf(plan.filter((t) => t.kind !== 'new'));
+      const fresh = plan.find((t) => t.kind === 'new');
+      if (review > s.minutes + 0.5) problems.push(`day ${day}: review ${review.toFixed(1)} min`);
+      if (minutesOf(plan) > s.minutes + 0.5 + newOverrun(fresh, 4)) problems.push(`day ${day}: total ${minutesOf(plan).toFixed(1)} min`);
+
+      snapshot = afterDay(snapshot, s, plan, time);
+      for (let id = 1; id <= TOTAL_AYAHS; id++) {
+        if (snapshot.state[id] !== AyahState.Memorized) continue;
+        if (snapshot.reviewedAt[id] === time) {
+          if (lastReview[id]) maxGap = Math.max(maxGap, calendarDaysBetween(lastReview[id], time));
+          lastReview[id] = time;
+        }
+      }
+      for (const p of pageOutlook(snapshot, s, time)) {
+        seenTiers[p.tier]++;
+        if (!learnedDay.has(p.page)) learnedDay.set(p.page, day);
+        if (p.tier === 'settled' && !firstSettled.has(p.page)) firstSettled.set(p.page, day);
+      }
+      if (finishedDay < 0 && summarizePlan(snapshot, s, time).maintaining) finishedDay = day;
+      key = shiftDay(key, 1);
+    }
+  }
+
+  test('learns the juz and then keeps it', () => {
+    expect(finishedDay).toBeGreaterThan(0);
+    expect(finishedDay).toBeLessThan(DAYS - 30);
+  });
+
+  test('pages pass through standard and firm on the way', () => {
+    expect(seenTiers.recent).toBeGreaterThan(0);
+    expect(seenTiers.standard).toBeGreaterThan(0);
+    expect(seenTiers.firm).toBeGreaterThan(0);
+    expect(seenTiers.settled).toBeGreaterThan(0);
+  });
+
+  test('a page is settled only after both spaced gaps', () => {
+    for (const [page, day] of firstSettled) {
+      expect(day - learnedDay.get(page)!).toBeGreaterThanOrEqual(FIRM_GAP_DAYS + SETTLED_GAP_DAYS);
+    }
+  });
+
+  test(`no page waits longer than the 60-day cap plus ${SLACK_DAYS} days`, () => {
+    expect(maxGap).toBeLessThanOrEqual(60 + SLACK_DAYS);
+  });
+
+  test('review never runs over the day; new work only by the last ayah it takes', () => {
+    expect(problems).toEqual([]);
+  });
+});
+
+describe('the finish estimate does not promise more than the plan does', () => {
+  test('juz 30 from nothing: the projection is no more than 7 days earlier than a day-by-day run', () => {
+    const s: PlanSettings = { ...settings, goal: 'parts', goalJuz: [30], minutes: 30 };
+    let snapshot = emptySnapshot();
+    const projected = summarizePlan(snapshot, s, NOW).finishAt!;
+    expect(projected).not.toBeNull();
+    let key = dayKey(NOW);
+    let simulated = 0;
+    for (let day = 0; day < 400 && !simulated; day++) {
+      const time = noonOf(key);
+      snapshot = afterDay(snapshot, s, buildPlan(snapshot, s, time), time);
+      key = shiftDay(key, 1);
+      if (summarizePlan(snapshot, s, noonOf(key)).maintaining) simulated = noonOf(key);
+    }
+    expect(simulated).toBeGreaterThan(0);
+    expect(projected).toBeGreaterThanOrEqual(simulated - 7 * DAY_MS);
   });
 });

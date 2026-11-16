@@ -27,7 +27,7 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * Days until strength halves. 20 days for the weakest material, rising 80 days
  * per unit of strength to 92 at 0.9 (one solid recitation). Above that it climbs
- * steeply to 240 days at 1.0, so material recited solidly again and again holds
+ * steeply to 240 days at 1.0, so material that has held solid across spaced reviews holds
  * for the weeks it rests between reviews: a settled page (1.0) left for 60 days
  * is still 0.84, solid. Continuous at 0.9.
  */
@@ -54,12 +54,40 @@ export function confidenceOf(effective: number): Confidence {
 }
 
 /**
- * Strength after a review. A solid recitation builds on what was there, so
- * repeated solid reviews keep raising it; anything else resets it to that level.
+ * Strength above 0.9 is earned only by solid recitations with time between
+ * them: holding a page after days away is what shows it is really kept, while
+ * reciting it daily (as the recent block does) shows only that it is fresh.
+ * A solid recitation at least FIRM_GAP_DAYS after the last review lifts a page
+ * held at 0.9 to FIRM_STRENGTH; one at least SETTLED_GAP_DAYS after the last,
+ * on a page already firm, lifts it to 1 (settled). The plan's tier thresholds
+ * (0.93 firm, 0.99 settled, in plan.ts) sit between these rungs.
  */
-export function strengthAfter(previous: number, rating: Confidence): number {
-  if (rating === 'solid') return Math.min(1, Math.max(previous, 0.8) + 0.07);
-  return CONFIDENCE_STRENGTH[rating];
+const SOLID_CEILING = 0.9;
+export const FIRM_GAP_DAYS = 5;
+export const SETTLED_GAP_DAYS = 14;
+export const FIRM_STRENGTH = 0.95;
+/** Strengths are stored as 32-bit floats, so 0.9 reads back a hair under. */
+const EPSILON = 1e-4;
+
+/**
+ * Strength after a review, `gapDays` calendar days after the one before (0
+ * when unknown). A solid recitation climbs towards 0.9 as before (0.6 to 0.87
+ * to 0.9), and climbs past it only when spaced, as above. A solid recitation
+ * never lowers what was already earned; anything else resets the page to
+ * that level.
+ */
+export function strengthAfter(previous: number, rating: Confidence, gapDays = 0): number {
+  if (rating !== 'solid') return CONFIDENCE_STRENGTH[rating];
+  let next = Math.min(SOLID_CEILING, Math.max(previous, 0.8) + 0.07);
+  if (previous >= SOLID_CEILING - EPSILON && gapDays >= FIRM_GAP_DAYS) next = FIRM_STRENGTH;
+  if (previous >= FIRM_STRENGTH - EPSILON && gapDays >= SETTLED_GAP_DAYS) next = 1;
+  return Math.max(previous, next);
+}
+
+/** Whole calendar days from the day of `from` to the day of `to`; 0 when `from` is unknown. */
+export function calendarDaysBetween(from: number, to: number): number {
+  if (!from) return 0;
+  return Math.round((noonOf(dayKey(to)).getTime() - noonOf(dayKey(from)).getTime()) / DAY_MS);
 }
 
 export function daysSince(timestamp: number, now: number): number {

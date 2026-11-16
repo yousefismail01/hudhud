@@ -2,7 +2,7 @@ import { type AyahRange, surahOfAyah, surahRange } from '@/data/quran';
 import type { LogRow, ProgressRow } from '@/lib/db';
 import { noorFor, type PlanSettings, type Task } from '@/lib/plan';
 import { type Snapshot, withRows } from '@/lib/snapshot';
-import { AyahState, type Confidence, CONFIDENCE_STRENGTH, dayKey, strengthAfter } from '@/lib/strength';
+import { AyahState, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, dayKey, strengthAfter } from '@/lib/strength';
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
@@ -61,7 +61,9 @@ export function applyRecitation(input: {
     return {
       ayah_id: id,
       state: AyahState.Memorized,
-      strength: known ? strengthAfter(snapshot.strength[id], rating) : CONFIDENCE_STRENGTH[rating],
+      strength: known
+        ? strengthAfter(snapshot.strength[id], rating, calendarDaysBetween(snapshot.reviewedAt[id], time))
+        : CONFIDENCE_STRENGTH[rating],
       last_reviewed_at: time,
       memorized_at: known ? snapshot.memorizedAt[id] : time,
       updated_at: time,
