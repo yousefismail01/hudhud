@@ -3,17 +3,17 @@ import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { forecast } from '@/lib/forecast';
-import type { PlanSettings, Task } from '@/lib/plan';
+import type { Agenda, PlanSettings, Task } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { Button, Card } from '@/ui/core';
 import { hue, kindHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-type Props = { snapshot: Snapshot; settings: PlanSettings; now: number; plan: Task[] };
+type Props = { snapshot: Snapshot; settings: PlanSettings; now: number; plan: Task[]; agenda?: Agenda };
 
 /** Today's preview of tomorrow, opening the week ahead. */
-export function TomorrowCard({ snapshot, settings, now, plan }: Props) {
-  const tomorrow = useMemo(() => forecast(snapshot, settings, now, plan, 2)[1], [snapshot, settings, now, plan]);
+export function TomorrowCard({ snapshot, settings, now, plan, agenda }: Props) {
+  const tomorrow = useMemo(() => forecast(snapshot, settings, now, plan, 2, agenda)[1], [snapshot, settings, now, plan, agenda]);
   const minutes = Math.max(1, Math.round(tomorrow.minutes));
   const headline = tomorrow.rest
     ? 'Tomorrow is a rest day'

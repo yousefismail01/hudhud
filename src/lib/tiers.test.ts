@@ -1,9 +1,10 @@
 import { AYAH_LINES, pageRange, passageOfAyah, TOTAL_AYAHS } from '@/data/quran';
-import { afterDay } from '@/lib/forecast';
+import { afterDay, afterDayWith } from '@/lib/forecast';
 import {
   buildPlan,
   DEFAULT_SETTINGS,
   isDueOn,
+  NO_AGENDA,
   passageOutlook,
   type PlanSettings,
   type ReviewTier,
@@ -199,14 +200,35 @@ describe('tiers and intervals', () => {
     expect(passageOutlook(snapshot, settings, NOW)[0].tier).toBe('repair');
   });
 
-  test('a passage needing repair still comes early', () => {
-    const snapshot = snapshotOf([
+  // Ported for the walk: weak material no longer jumps the queue as an early checkpoint. Slipping
+  // material (below the rescue line) is rescued at once; material needing repair above it is taken
+  // when the walk reaches it, which is well within its deadline.
+  test('slipping material is rescued at once; repair above the rescue line comes with the walk', () => {
+    const slipping = snapshotOf([
+      { ranges: pages(400, 499), strength: 0.9, reviewedDaysAgo: 6 },
+      { ranges: pages(500), strength: 0.4, reviewedDaysAgo: 4 },
+    ]);
+    const plan = buildPlan(slipping, settings, NOW);
+    const rescued = passagesIn(plan.find((t) => t.kind === 'rescue'));
+    expect(rescued.length).toBe(1);
+    expect(passagesOf(pageRange(500))).toContain(rescued[0]);
+
+    let snapshot = snapshotOf([
       { ranges: pages(400, 499), strength: 0.9, reviewedDaysAgo: 6 },
       { ranges: pages(500), strength: 0.5, reviewedDaysAgo: 4 },
     ]);
-    const chosen = passagesIn(buildPlan(snapshot, settings, NOW).find((t) => t.kind === 'old'));
-    for (const p of passagesOf(pageRange(500))) expect(chosen).toContain(p);
-    expect(chosen.length).toBeLessThan(30);
+    let agenda = NO_AGENDA;
+    let key = dayKey(NOW);
+    let reached = -1;
+    for (let day = 0; day < 60 && reached < 0; day++) {
+      const time = noonOf(key);
+      const today = buildPlan(snapshot, settings, time, agenda);
+      if (passagesIn(today.find((t) => t.kind === 'old')).some((p) => passagesOf(pageRange(500)).includes(p))) reached = day;
+      ({ snapshot, agenda } = afterDayWith(snapshot, settings, today, time, agenda));
+      key = shiftDay(key, 1);
+    }
+    expect(reached).toBeGreaterThanOrEqual(0);
+    expect(reached + 4).toBeLessThanOrEqual(60);
   });
 
   test('settled material lowers the review load and frees minutes for new work', () => {
@@ -307,7 +329,7 @@ describe('a cohort that comes due together', () => {
 });
 
 describe('passageOutlook agrees with buildPlan', () => {
-  test('over a simulated month, old review takes the most due passages first and never a resting one', () => {
+  test('over a simulated month, old review never takes a resting or recent passage', () => {
     let snapshot = snapshotOf(TIERED);
     let key = dayKey(NOW);
     let firmOrSettledSeen = 0;
@@ -321,24 +343,15 @@ describe('passageOutlook agrees with buildPlan', () => {
 
       expect([...recent].sort((a, b) => a - b)).toEqual(outlook.filter((p) => p.tier === 'recent').map((p) => p.passage));
 
-      const ratio = (p: (typeof outlook)[number]) => 1 - calendarDaysBetween(time, p.dueAt) / p.intervalDays;
       const resting = (p: (typeof outlook)[number]) => (p.tier === 'firm' || p.tier === 'settled') && !isDueOn(p.dueDay, time);
-      const eligible = outlook.filter((p) => p.tier !== 'recent' && !resting(p));
       for (const passage of old) {
         const p = byPassage.get(passage)!;
         expect(p.tier).not.toBe('recent');
         expect(resting(p)).toBe(false);
         if (p.tier === 'firm' || p.tier === 'settled') firmOrSettledSeen++;
       }
-      const chosen = eligible.filter((p) => old.has(p.passage));
-      const left = eligible.filter((p) => !old.has(p.passage));
-      // Checkpoints take neighbours early, so the old "every chosen beats every left" no longer
-      // holds. What must: the most due passage is taken, and while a due passage is left
-      // out, nothing was taken early in its place.
-      if (chosen.length && left.length) {
-        expect(Math.max(...chosen.map(ratio))).toBeGreaterThanOrEqual(Math.max(...left.map(ratio)) - 1e-9);
-        if (left.some((p) => isDueOn(p.dueDay, time))) for (const p of chosen) expect(isDueOn(p.dueDay, time)).toBe(true);
-      }
+      // Ported for the walk: the old "most due first" ordering is replaced by mushaf order, checked
+      // day to day in walk.test.ts. What still holds: nothing resting or recent is taken.
       snapshot = afterDay(snapshot, settings, plan, time);
       key = shiftDay(key, 1);
     }

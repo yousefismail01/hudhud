@@ -1,0 +1,327 @@
+/**
+ * Why the plan asks for what it asks for, in reasons the UI can phrase and a
+ * ready line in the app's voice. Read from the engine's own decisions
+ * (`explainPlan`): nothing here re-decides anything. Whole numbers only, and
+ * none of the engine's own words.
+ *
+ * Every reason has a `short` (at most SHORT_WORDS words, for the card) and a
+ * `summary` (one sentence of at most SUMMARY_WORDS words, for the sheet's
+ * first line). Everything else the "Why?" sheet shows is in the structured fields.
+ */
+import { ayahRef, passageOfAyah, passageRange, surahRange } from '@/data/quran';
+import { mergeRanges, titleOf } from '@/lib/labels';
+import {
+  type Agenda,
+  type Chosen,
+  explainPlan,
+  isDueOn,
+  NO_AGENDA,
+  type PlanSettings,
+  type PlanTrace,
+  type PortionEnd,
+  RECENT_DAYS,
+  type ReturnReason,
+  type ReviewTier,
+  SKIP_FLAG_AFTER,
+  type Slowed,
+  type Task,
+  type TaskPiece,
+} from '@/lib/plan';
+import type { Snapshot } from '@/lib/snapshot';
+import { AyahState, calendarDaysBetween, confidenceOf } from '@/lib/strength';
+
+export const SHORT_WORDS = 4;
+export const SUMMARY_WORDS = 12;
+
+export type HeldWord = 'newly learned' | 'needs repair' | 'steady' | 'firm' | 'settled';
+export type ConfidenceWord = 'solid' | 'shaky' | 'slipping';
+
+const HELD: Record<ReviewTier, HeldWord> = {
+  recent: 'newly learned',
+  repair: 'needs repair',
+  standard: 'steady',
+  firm: 'firm',
+  settled: 'settled',
+};
+const CONFIDENCE: Record<'solid' | 'shaky' | 'weak', ConfidenceWord> = { solid: 'solid', shaky: 'shaky', weak: 'slipping' };
+
+export type PassageWhy = {
+  passage: number;
+  /** "Al-Baqara 142–147" */
+  title: string;
+  /** Calendar days since it was last recited; null if never since it was added. */
+  lastRecitedDays: number | null;
+  /** Days between its reviews, as it is held now. */
+  comesRoundDays: number;
+  held: HeldWord;
+  /** Calendar days past its due day (0 when due today or not yet due). */
+  overdueDays: number;
+  /** Calendar days until it is due (0 when due). */
+  dueInDays: number;
+  confidence: ConfidenceWord;
+  /** Old review only: next in the walk, pulled forward as overdue, or back early from being set aside. */
+  chosen: Chosen | null;
+};
+
+/** One piece of the task, as the engine built it. */
+export type Piece = {
+  title: string;
+  passages: number[];
+  /** 'run' is the walk; the others were pulled forward. */
+  role: TaskPiece['role'];
+  /** For 'returned': why it came back early. */
+  reason: ReturnReason | null;
+};
+
+/** Flags shared by every kind. */
+type Common = {
+  summary: string;
+  /** At most four words, for the card. */
+  short: string;
+  /** Consecutive active days this kind was skipped before today; flagged from SKIP_FLAG_AFTER. */
+  skippedTimes: number;
+};
+
+export type Why = Common &
+  (
+    | {
+        kind: 'old';
+        passages: PassageWhy[];
+        /** The run, then any pieces pulled forward. */
+        pieces: Piece[];
+        /** "Al-Hashr 10": where the last recited review ended, when today's continues from it. */
+        continuesFrom: string | null;
+        /** "Al-Baqara 150–152": the rest of a passage divided today, which comes next time. */
+        restNextTime: string | null;
+        /** Passages inside the run it stepped over, resting or set aside. */
+        stepsOver: string[];
+        /** Pieces pulled forward because they have waited past their time, with whole days waited. */
+        overdue: { title: string; waitedDays: number }[];
+        /** Set-aside material back early, and why. */
+        returnedEarly: { title: string; reason: ReturnReason }[];
+        /** Whole minutes this task takes, and the day's minutes for older review at the reciter's pace. */
+        minutes: number;
+        dayMinutes: number;
+      }
+    | { kind: 'recent'; passages: PassageWhy[]; recentDays: number }
+    | {
+        kind: 'new';
+        /** "Al-Waaqia 9": the ayah it carries on from, or null when it begins a surah or a fresh place. */
+        continuesFrom: string | null;
+        /** Where it begins: "Al-Hadid" or "Al-Waaqia 10". */
+        begins: string;
+        minutes: number;
+        end: PortionEnd | null;
+        relearning: boolean;
+        slowed: Slowed;
+        /** Whole percent of what is memorized that needs repair. */
+        repairPercent: number;
+      }
+    | { kind: 'rescue'; passage: PassageWhy }
+  );
+
+function passagesOf(task: Task): number[] {
+  const out = new Set<number>();
+  for (const { start, end } of task.ranges) for (let p = passageOfAyah(start); p <= passageOfAyah(end); p++) out.add(p);
+  return [...out].sort((a, b) => a - b);
+}
+
+const same = (a: Task, b: Task) => a.kind === b.kind && JSON.stringify(a.ranges) === JSON.stringify(b.ranges);
+
+function daysAgo(days: number | null): string {
+  if (days === null) return 'not recited yet';
+  if (days === 0) return 'today';
+  if (days === 1) return 'yesterday';
+  return `${days} days ago`;
+}
+
+const refOf = (id: number) => `${ayahRef(id).surah.en} ${ayahRef(id).ayah}`;
+const surahWord = (id: number) => ayahRef(id).surah.en;
+
+const RETURN_WORDS: Record<ReturnReason, string> = {
+  weak: 'it was slipping',
+  overdue: 'it waited too long',
+  time: 'its time was up',
+  goal: 'nothing else is left',
+  'brought-back': 'you brought it back',
+};
+
+/**
+ * Reasons for one of today's tasks. Pass today's plan as `today` when tasks are
+ * already done, and the agenda the store planned with, so the reasons are read
+ * from the same rebuild the store makes. A completed task is explained as
+ * things stand now, after its recitation.
+ */
+export function whyOf(
+  task: Task,
+  snapshot: Snapshot,
+  settings: PlanSettings,
+  now: number,
+  today: Task[] = [],
+  agenda: Agenda = NO_AGENDA,
+): Why {
+  const { tasks, trace, outlook } = explainPlan(snapshot, settings, now, today, agenda);
+  // The trace speaks for the task only when it is the engine's own pending decision.
+  const live = !task.done && tasks.some((t) => !t.done && same(t, task));
+  const traced: PlanTrace | null = live ? trace : null;
+  const numbers = passagesOf(task);
+  const skippedTimes = task.skippedTimes ?? 0;
+  const skipFlag = skippedTimes >= SKIP_FLAG_AFTER;
+  const skipLine = `Skipped ${skippedTimes} days running; it waits here for you.`;
+  const skipShort = `Skipped ${skippedTimes} times`;
+
+  const passageWhy = (p: number): PassageWhy => {
+    const o = outlook.get(p);
+    const range = passageRange(p);
+    if (!o) {
+      return {
+        passage: p,
+        title: titleOf(range),
+        lastRecitedDays: null,
+        comesRoundDays: 1,
+        held: 'newly learned',
+        overdueDays: 0,
+        dueInDays: 0,
+        confidence: 'slipping',
+        chosen: null,
+      };
+    }
+    const due = isDueOn(o.dueDay, now);
+    const overdue = o.dueAt && due ? calendarDaysBetween(o.dueAt, now) : 0;
+    let chosen: Chosen | null = null;
+    if (task.kind === 'old') {
+      const piece = task.pieces?.find((x) => x.ranges.some((r) => passageOfAyah(r.start) <= p && passageOfAyah(r.end) >= p));
+      chosen = traced?.old?.chosen.get(p) ?? (piece && piece.role !== 'run' ? piece.role : 'walk');
+    }
+    return {
+      passage: p,
+      title: titleOf(range),
+      lastRecitedDays: o.recordedAt ? calendarDaysBetween(o.recordedAt, now) : null,
+      comesRoundDays: o.intervalDays,
+      held: HELD[o.tier],
+      overdueDays: Math.max(0, overdue),
+      dueInDays: due || !o.dueDay ? 0 : Math.max(0, calendarDaysBetween(now, o.dueAt)),
+      confidence: CONFIDENCE[confidenceOf(o.strength)],
+      chosen,
+    };
+  };
+
+  if (task.kind === 'old') {
+    const passages = numbers.map(passageWhy);
+    const builtPieces: TaskPiece[] = task.pieces ?? [
+      { role: 'run', title: task.title, ranges: mergeRanges(task.ranges), minutes: task.minutes ?? 0 },
+    ];
+    const pieces: Piece[] = builtPieces.map((piece) => ({
+      title: piece.title,
+      passages: numbers.filter((p) => piece.ranges.some((r) => passageOfAyah(r.start) <= p && passageOfAyah(r.end) >= p)),
+      role: piece.role,
+      reason: piece.reason ?? null,
+    }));
+    const run = builtPieces.find((p) => p.role === 'run') ?? null;
+    const begin = traced?.old?.begin ?? run?.ranges[0]?.start ?? null;
+    const resumed = Boolean(traced?.old?.resumed && begin && begin > 1 && run);
+    const continuesFrom = resumed && begin ? refOf(begin - 1) : null;
+    let restNextTime: string | null = null;
+    if (run?.continues) {
+      const last = run.ranges[run.ranges.length - 1].end;
+      const { end } = passageRange(passageOfAyah(last));
+      if (end > last) restNextTime = titleOf({ start: last + 1, end });
+    }
+    const stepsOver = (traced?.old?.stepped ?? []).map((p) => titleOf(passageRange(p)));
+    const overdue = builtPieces
+      .filter((p) => p.role === 'overdue')
+      .map((p) => {
+        const waited = Math.max(0, ...p.ranges.flatMap((r) => [r.start, r.end]).map((id) => (snapshot.reviewedAt[id] ? calendarDaysBetween(snapshot.reviewedAt[id], now) : 0)));
+        return { title: p.title, waitedDays: waited };
+      });
+    const returnedEarly = builtPieces
+      .filter((p) => p.role === 'returned')
+      .map((p) => ({ title: p.title, reason: p.reason ?? 'weak' }));
+    let summary: string;
+    let short: string;
+    if (skipFlag) {
+      summary = skipLine;
+      short = skipShort;
+    } else if (returnedEarly.length) {
+      summary = `Back early from set aside: ${RETURN_WORDS[returnedEarly[0].reason]}.`;
+      short = 'Back from set aside';
+    } else if (!run && overdue.length) {
+      summary = `Brought forward: it has waited ${overdue[0].waitedDays} days.`;
+      short = 'Waited too long';
+    } else if (continuesFrom && begin) {
+      summary = `Continues from ${continuesFrom}, where your last review stopped.`;
+      short = `Continues ${surahWord(begin)}`;
+    } else {
+      summary = 'Starts with what has waited longest.';
+      short = 'Due for review';
+    }
+    const minutes = Math.round(task.minutes ?? 0);
+    const dayMinutes = Math.round(traced?.old?.limit ?? task.minutes ?? 0);
+    return {
+      kind: 'old',
+      summary,
+      short,
+      skippedTimes,
+      passages,
+      pieces,
+      continuesFrom,
+      restNextTime,
+      stepsOver,
+      overdue,
+      returnedEarly,
+      minutes,
+      dayMinutes,
+    };
+  }
+
+  if (task.kind === 'recent') {
+    return {
+      kind: 'recent',
+      summary: skipFlag ? skipLine : 'Learned in the last two weeks, so recited daily.',
+      short: skipFlag ? skipShort : 'Learned recently',
+      skippedTimes,
+      passages: numbers.map(passageWhy),
+      recentDays: RECENT_DAYS,
+    };
+  }
+
+  if (task.kind === 'new') {
+    const first = task.ranges[0]?.start ?? 1;
+    const ref = ayahRef(first);
+    const before = first - 1;
+    const carries =
+      first > surahRange(ref.surah.n).start && before >= 1 && snapshot.state[before] === AyahState.Memorized && !task.done;
+    const continuesFrom = carries ? refOf(before) : null;
+    const begins = ref.ayah === 1 ? ref.surah.en : `${ref.surah.en} ${ref.ayah}`;
+    const end = traced?.new?.end ?? null;
+    const relearning = traced?.new?.relearning ?? task.subtitle.startsWith('Relearn');
+    const slowed = traced?.slowed ?? 'none';
+    const repairPercent = Math.round((traced?.weakShare ?? 0) * 100);
+    const minutes = Math.round(task.minutes ?? 0);
+    let summary: string;
+    let short: string;
+    if (skipFlag) {
+      summary = skipLine;
+      short = skipShort;
+    } else if (relearning) {
+      summary = `Relearns what slipped, from ${begins}.`;
+      short = 'Relearn what slipped';
+    } else if (continuesFrom) {
+      summary = `Continues from ${continuesFrom}.`;
+      short = `Continues ${ref.surah.en}`;
+    } else {
+      summary = `Begins ${begins}.`;
+      short = `Begins ${ref.surah.en}`;
+    }
+    return { kind: 'new', summary, short, skippedTimes, continuesFrom, begins, minutes, end, relearning, slowed, repairPercent };
+  }
+
+  const passage = passageWhy(numbers[0] ?? 1);
+  return {
+    kind: 'rescue',
+    summary: skipFlag ? skipLine : `Slipping; last recited ${daysAgo(passage.lastRecitedDays)}.`,
+    short: skipFlag ? skipShort : 'Slipping',
+    skippedTimes,
+    passage,
+  };
+}

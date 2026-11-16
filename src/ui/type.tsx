@@ -20,7 +20,10 @@ export const face = {
   semibold: 'HankenGrotesk_600SemiBold',
   bold: 'HankenGrotesk_700Bold',
 } as const;
+/** Running Arabic: a surah's name in a row or label. */
 export const ARABIC = 'Amiri_400Regular';
+/** Display Arabic: the name inside a surah's chapter heading. */
+export const ARABIC_TITLE = 'Amiri_700Bold';
 
 type Faces = { serif: string; italic: string; sans: string; sansMedium: string; sansBold: string };
 /** Kept for screens that ask for a face by role; every role is now the one grotesk. */
@@ -81,6 +84,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 16, lineHeight: 21, letterSpacing: -0.1 },
   caption: { fontSize: 14, lineHeight: 19 },
   micro: { fontSize: 13, lineHeight: 16, letterSpacing: 0.6, textTransform: 'uppercase' },
-  arabic: { fontSize: 20, lineHeight: 30, writingDirection: 'rtl' },
+  // Arabic set to look the size of a label beside it: larger, with room for dots and hamzas (see SurahName).
+  arabic: { fontSize: 21, lineHeight: 33, writingDirection: 'rtl' },
   center: { textAlign: 'center' },
 });

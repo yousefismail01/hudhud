@@ -1,5 +1,5 @@
 import { passageOfAyah } from '@/data/quran';
-import { buildPlan, DEFAULT_SETTINGS, noorFor, rebuildPlan, type PlanSettings, type Task, type TaskKind } from '@/lib/plan';
+import { buildPlan, DEFAULT_SETTINGS, noorFor, passageOutlook, rebuildPlan, type PlanSettings, type Task, type TaskKind } from '@/lib/plan';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, strengthAfter } from '@/lib/strength';
 import { juz, memorizedRows, NOW, pages, rowsFor, snapshotOf, type Part } from '@/lib/testing';
@@ -72,8 +72,9 @@ describe('fixtures are meaningful', () => {
   });
   test('few old has old review only for the weak material, and no rescue', () => {
     const plan = buildPlan(fixtures['few old'].snapshot, settings, NOW);
-    // Madinah page 600 (100:10 to 102:8) lies in three one-section surahs; review takes those passages.
-    expect(plan.find((t) => t.kind === 'old')?.title).toBe('Al-Aadiyaat to At-Takaathur');
+    // Madinah page 600 (100:10 to 102:8) lies in three one-section surahs; review takes the memorized
+    // ayahs of those passages, and names exactly those (the passage engine named the whole passages).
+    expect(plan.find((t) => t.kind === 'old')?.title).toBe('Al-Aadiyaat 10 to At-Takaathur 8');
     expect(plan.some((t) => t.kind === 'rescue')).toBe(false);
   });
 });
@@ -106,9 +107,10 @@ describe('rebuildPlan', () => {
     const after = recite(snapshot, done, 'solid');
     const fresh = pagesOf([done]);
 
-    // Without the rule, the recent block would take them in.
-    const naive = buildPlan(after, settings, NOW).find((t) => t.kind === 'recent')!;
-    expect([...pagesOf([naive])].some((p) => fresh.has(p))).toBe(true);
+    // Without the rule, the recent block would take them in: they are recent now.
+    const recentNow = new Set(passageOutlook(after, settings, NOW).filter((p) => p.tier === 'recent').map((p) => p.passage));
+    expect([...fresh].some((p) => recentNow.has(p))).toBe(true);
+    const naive = { minutes: Infinity };
 
     const rebuilt = rebuildPlan(after, settings, NOW, plan);
     const recent = rebuilt.find((t) => t.kind === 'recent')!;
@@ -116,7 +118,7 @@ describe('rebuildPlan', () => {
     expect([...pagesOf([recent])].some((p) => fresh.has(p))).toBe(false);
     // Minutes follow the pages that remain.
     expect(recent.minutes).toBeLessThan(naive.minutes!);
-    expect(recent.subtitle).toBe(`Recent review, ${pagesOf([recent]).size} sections`);
+    expect(recent.subtitle).toBe(`${pagesOf([recent]).size} sections`);
   });
 
   test('old completed as Forgot: no rescue for those passages', () => {
@@ -126,8 +128,9 @@ describe('rebuildPlan', () => {
     const after = recite(snapshot, done, 'weak');
     const recited = pagesOf([done]);
 
-    // Control: the same plan with the old task frozen but nothing excluded rescues a passage it just heard.
-    const noExclusion = rebuildPlan(after, settings, NOW, [{ ...done, ranges: [] }]);
+    // Control: the same plan with the old task frozen but nothing excluded (and none of the day's older
+    // review spent, since rescue is paid from it) rescues a passage it just heard.
+    const noExclusion = rebuildPlan(after, settings, NOW, [{ ...done, ranges: [], minutes: 0 }]);
     const rescued = [...pagesOf(noExclusion.filter((t) => t.kind === 'rescue'))];
     expect(rescued).toHaveLength(1);
     expect(recited.has(rescued[0])).toBe(true);

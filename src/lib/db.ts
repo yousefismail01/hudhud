@@ -145,6 +145,23 @@ export async function saveRecitation(
   });
 }
 
+/**
+ * Day plans and settings saved as one unit: a skip, a set-aside or a settled
+ * agenda together with the plan it changed, so neither is ever saved without
+ * the other.
+ */
+export async function saveDay(
+  db: SQLiteDatabase,
+  write: { plans: { day: string; json: string }[]; settings: { key: string; value: string }[] },
+): Promise<void> {
+  if (write.plans.length === 0 && write.settings.length === 0) return;
+  // Everything inside uses `txn`, never `db`.
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    for (const plan of write.plans) await txn.runAsync(SAVE_PLAN, plan.day, plan.json);
+    for (const setting of write.settings) await txn.runAsync(SET_SETTING, setting.key, setting.value);
+  });
+}
+
 export function loadLog(db: SQLiteDatabase): Promise<LogRow[]> {
   return db.getAllAsync<LogRow>('SELECT day, kind, title, rating, noor, at FROM review_log ORDER BY at');
 }

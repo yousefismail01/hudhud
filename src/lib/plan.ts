@@ -4,7 +4,7 @@
  * The unit of work is the **passage**: a ruku' section, the natural stopping
  * point every tradition marks (556 of them, each inside one surah). Every
  * memorized passage has a strength, a review tier and a due day; review is
- * planned passage by passage and named by surah and ayah, never by page.
+ * named by surah and ayah, never by page.
  *
  * Everything is costed in minutes. Review is paid for first: the recent block
  * every day, plus a slice of older material. Older material is reviewed on a
@@ -13,6 +13,11 @@
  * solidly after days away (see TIER_FACTOR). Whatever time is left goes to new
  * memorization. New work slows or pauses while too much of what is already
  * memorized needs repair.
+ *
+ * Older review is a **walk** through the mushaf: each day continues where the
+ * last review stopped and takes what follows, surah after surah, stepping over
+ * what is resting, until the day's minutes are used (see `walk`). Material the
+ * walk would reach too late is pulled forward as its own piece.
  *
  * Length is measured in lines of the Madinah print (`AYAH_LINES`), the unit the
  * speeds below were set in: a hidden measure only, so the same ayahs cost what
@@ -30,14 +35,14 @@ import {
   LINES_PER_PAGE,
   passageOfAyah,
   passageRange,
-  startsQuarter,
   surahOfAyah,
   surahRange,
   surahs,
+  TOTAL_AYAHS,
   TOTAL_PASSAGES,
 } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
-import { ayahsCount, describeRange, placeOf, sectionsCount, titleOf, titleOfRanges } from '@/lib/labels';
+import { ayahsCount, describeRange, mergeRanges, sectionsCount, titleOf, titleOfRanges } from '@/lib/labels';
 import type { Snapshot } from '@/lib/snapshot';
 import {
   AyahState,
@@ -52,10 +57,31 @@ import {
 
 export type TaskKind = 'new' | 'recent' | 'old' | 'rescue';
 
+/** Why set-aside material came back. */
+export type ReturnReason = 'time' | 'weak' | 'overdue' | 'goal' | 'brought-back';
+
+/**
+ * One piece of a review task. Old review is one `run` (the walk, in mushaf
+ * order) and may carry pieces pulled forward from elsewhere: `overdue` (strong
+ * material the walk would reach too late) or `returned` (set-aside material
+ * that came back early).
+ */
+export type TaskPiece = {
+  role: 'run' | 'overdue' | 'returned';
+  title: string;
+  ranges: AyahRange[];
+  minutes: number;
+  /** Ends part-way through a section: the rest follows next time, from the next ayah. */
+  continues?: boolean;
+  /** For `returned`: why it came back early. */
+  reason?: ReturnReason;
+};
+
 export type Task = {
   id: string;
   kind: TaskKind;
   title: string;
+  /** A count and a unit: "4 sections", "10 ayahs". */
   subtitle: string;
   ranges: AyahRange[];
   /** Full noor for a solid recitation. */
@@ -67,6 +93,18 @@ export type Task = {
   earned?: number;
   /** 'passage' for tasks built by the passage engine; absent on tasks saved by the older page engine. */
   unit?: 'passage';
+  /** Old review: the run and any pieces pulled forward, in that order. */
+  pieces?: TaskPiece[];
+  /** Old review: the ayah the walk continues from once this is recited. */
+  resume?: number;
+  /** Old review carries material pulled forward because the walk would reach it too late. */
+  overdue?: boolean;
+  /** Set-aside material in this task that came back early, and why. */
+  returnedEarly?: { title: string; reason: ReturnReason }[];
+  /** Consecutive active days before today this kind of task was skipped (flag from SKIP_FLAG_AFTER). */
+  skippedTimes?: number;
+  /** The task runs past what the day had room for by one ayah too long to divide. */
+  longAyah?: boolean;
 };
 
 export type Goal = 'all' | 'parts' | 'keep';
@@ -107,6 +145,45 @@ export const DEFAULT_SETTINGS: PlanSettings = {
   mushaf: DEFAULT_MUSHAF,
 };
 
+/** What the reciter can set aside: a whole unit of the mushaf, by number. */
+export type AsideUnit = 'surah' | 'quarter' | 'hizb' | 'juz' | 'passage';
+export type AsidePurpose = 'review' | 'memorize';
+
+/** Something set aside "not for now", for review or for new memorization. */
+export type Aside = {
+  id: string;
+  unit: AsideUnit;
+  n: number;
+  range: AyahRange;
+  purpose: AsidePurpose;
+  /** The day it was set aside (YYYY-MM-DD). */
+  from: string;
+  /** The day it comes back (YYYY-MM-DD), or null for "until I bring it back". */
+  until: string | null;
+  /** Memorize only: something else in the goal was still to learn when it was set aside (see `settleAgenda`). */
+  othersLeft: boolean;
+};
+
+/** Set-aside material that has come back, kept a while so the screens can say when and why. */
+export type Returned = Omit<Aside, 'until' | 'othersLeft'> & { day: string; reason: ReturnReason };
+
+/**
+ * Plan state beyond progress, saved in `settings` (see lib/agenda): where the
+ * review walk continues, today's skips, and what is set aside.
+ */
+export type Agenda = {
+  /** The ayah old review continues from; null before the first old review is recited. */
+  walk: number | null;
+  /** Tasks skipped today, as they were when skipped. Ignored once `day` is past. */
+  skipped: { day: string; tasks: Task[] };
+  /** Days each kind of task was skipped, newest last, for flagging repeated skips. */
+  skipDays: Partial<Record<TaskKind, string[]>>;
+  asides: Aside[];
+  returned: Returned[];
+};
+
+export const NO_AGENDA: Agenda = { walk: null, skipped: { day: '', tasks: [] }, skipDays: {}, asides: [], returned: [] };
+
 /** Assumed minutes to recite 15 lines that are known well, and 15 that are not. */
 const STRONG_PAGE_MINUTES = 1.5;
 const SHAKY_PAGE_MINUTES = 3;
@@ -114,13 +191,14 @@ const SHAKY_PAGE_MINUTES = 3;
 const NEW_LINE_MINUTES = 4;
 const RELEARN_LINE_MINUTES = 2;
 
-const RECENT_DAYS = 14;
+/** Material memorized within this many calendar days is in the recent block, recited daily. */
+export const RECENT_DAYS = 14;
 const CYCLE_MIN = 7;
 const CYCLE_MAX = 30;
 /** While there is still new material to learn, review aims to stay within this share of the day. */
 const REVIEW_SHARE = 0.5;
 /** A passage below this strength counts as needing repair. */
-const REPAIR_BELOW = 0.65;
+export const REPAIR_BELOW = 0.65;
 const HALVE_NEW_ABOVE = 0.3;
 const PAUSE_NEW_ABOVE = 0.5;
 const MAX_NEW_LINES = 45;
@@ -131,25 +209,50 @@ const RESCUE_BELOW = 0.45;
  * measured pace; its end then moves to the end of a ruku' when one falls
  * between 70% and 110% of that size (the nearest to it), so a day's lesson
  * closes on a natural stopping point. Short of one, it ends at the ayah that
- * reaches the size. It may fall short more than run over, because review time
- * is fixed and new work is what gives.
+ * reaches the size, or finishes a surah's last one or two ayahs. It may fall
+ * short more than run over, because review time is fixed and new work is what gives.
  */
 const NEW_END_UNDER = 0.3;
 const NEW_END_OVER = 0.1;
+/**
+ * However it ends, a portion never runs past 125% of its size, nor past what
+ * the day has left plus the day's allowance (see `dayAllowance`). The one
+ * exception is a single ayah that is by itself longer than that: it is taken
+ * alone, whole.
+ */
+export const NEW_OVER_MAX = 0.25;
+/**
+ * A day's planned minutes may exceed the reciter's budget by at most the larger
+ * of these, apart from a day whose excess is one ayah too long to divide
+ * (`Task.longAyah`).
+ */
+export const DAY_OVER_MINUTES = 3;
+export const DAY_OVER_SHARE = 0.1;
+
+export function dayAllowance(budget: number): number {
+  return Math.max(DAY_OVER_MINUTES, DAY_OVER_SHARE * budget);
+}
 
 /**
- * Review checkpoints. The day's older review is taken as checkpoints: runs of
- * consecutive passages in one surah, grown from the most overdue passage while
- * the day's review budget (at the reciter's measured pace) holds them. So a
- * reciter with little time or a slow pace is asked for one section, and a
- * faster one for a quarter or more. A neighbour joins a checkpoint if it is
- * due, or if it is at least GROUP_FROM through its interval and taking it early
- * leaves room for every passage that is due. A checkpoint never crosses into
- * the next surah, always ends at a ruku' end, and prefers to end where a
- * quarter (or the surah) ends: neighbours taken early past the last such end
- * are dropped again.
+ * Dividing a passage. When the next passage in the walk does not fit what is
+ * left of the day's review minutes, the walk takes as many whole ayahs from its
+ * start as fit and the rest is first in line next time. It does so only when
+ * that takes at least this share of the passage, or the passage is longer than
+ * a whole day's review: otherwise the day ends at the ruku' end before it.
  */
-const GROUP_FROM = 0.5;
+const SPLIT_FROM = 0.5;
+/**
+ * Rescue, and pieces pulled forward (overdue or back early from being set
+ * aside), may each take at most this share of the day's older review (rescue at
+ * least one ayah), so after an absence or a bad week the walk still moves on.
+ */
+const PULL_SHARE = 0.5;
+/**
+ * A due passage is pulled forward once the walk, at today's pace, would reach
+ * it only after its deadline; and only within this many days of that deadline,
+ * so a far-off estimate does not pull material out of the walk too soon.
+ */
+const LOOKAHEAD_DAYS = 14;
 
 /**
  * How often an older passage comes round, as a multiple of the cycle. A passage
@@ -157,7 +260,8 @@ const GROUP_FROM = 0.5;
  * away is firm and can wait twice as long; one that has also held after two
  * weeks away is settled and waits four times as long. This is what lets a juz
  * known for years (often the short surahs) rest while newer material gets the
- * attention.
+ * attention. The walk honours this two ways: the cycle sets the day's minutes,
+ * and firm and settled passages are stepped over until they are due.
  */
 const TIER_FACTOR: Record<OldTier, number> = { repair: 0.5, standard: 1, firm: 2, settled: 4 };
 /**
@@ -183,6 +287,9 @@ const FIRM_MAX_DAYS = 40;
  */
 const INTERVAL_SPREAD = 0.15;
 const BASE_NOOR: Record<TaskKind, number> = { new: 60, recent: 40, old: 80, rescue: 60 };
+/** A kind of task skipped this many active days running is flagged when it next appears. */
+export const SKIP_FLAG_AFTER = 3;
+const EPS = 1e-9;
 
 export function activeDays(settings: PlanSettings): number {
   return Math.max(1, settings.days.filter(Boolean).length);
@@ -206,10 +313,13 @@ type PassageInfo = {
   /** Strength as recorded at the last review, not decayed. */
   recorded: number;
   tier: ReviewTier;
+  /** The oldest review among its memorized ayahs: a passage recited in part is as due as its oldest ayah. */
   reviewedAt: number;
   recent: boolean;
   /** Minutes to recite the memorized part of this passage. */
   minutes: number;
+  /** Minutes a line of it takes at the reciter's pace. */
+  perLine: number;
   /** How much of the passage is memorized, 0 to 1. */
   share: number;
   /** The memorized part in lines over 15 (Madinah-page equivalents): the measure of length. */
@@ -223,14 +333,44 @@ type Survey = {
   relearnLines: number;
 };
 
+/** Ayahs set aside today: for review (memorized ayahs the review steps over) and for memorizing. */
+type Masks = { review: Uint8Array | null; memorize: Uint8Array | null };
+const NO_MASKS: Masks = { review: null, memorize: null };
+
+/** True while an aside holds on the day of `now`: from the day it was set until the day it comes back. */
+export function asideHolds(aside: Aside, now: number): boolean {
+  const today = dayKey(now);
+  return aside.until === null || today < aside.until;
+}
+
+function masksOf(agenda: Agenda, now: number): Masks {
+  if (agenda.asides.length === 0) return NO_MASKS;
+  let review: Uint8Array | null = null;
+  let memorize: Uint8Array | null = null;
+  for (const aside of agenda.asides) {
+    if (!asideHolds(aside, now)) continue;
+    const mask = aside.purpose === 'review' ? (review ??= new Uint8Array(TOTAL_AYAHS + 2)) : (memorize ??= new Uint8Array(TOTAL_AYAHS + 2));
+    mask.fill(1, Math.max(1, aside.range.start), Math.min(TOTAL_AYAHS, aside.range.end) + 1);
+  }
+  return { review, memorize };
+}
+
 function inGoal(settings: PlanSettings, juz: ReadonlySet<number>, id: number): boolean {
   if (settings.goal === 'all') return true;
   if (settings.goal === 'keep') return false;
   return juz.has(juzOfAyah(id));
 }
 
-/** One pass over the Quran, passage by passage: what is memorized, how strong, and what is left. */
-function survey(snapshot: Snapshot, settings: PlanSettings, now: number): Survey {
+/** True when the newest memorization was within the last RECENT_DAYS calendar days. */
+function isRecent(newest: number, now: number): boolean {
+  return newest > 0 && calendarDaysBetween(newest, now) < RECENT_DAYS;
+}
+
+const perLineOf = (strength: number, settings: PlanSettings) =>
+  ((strength >= 0.75 ? STRONG_PAGE_MINUTES : SHAKY_PAGE_MINUTES) * settings.speed.review) / LINES_PER_PAGE;
+
+/** One pass over the Quran, passage by passage: what is memorized, how strong, and what is left. Set-aside ayahs are left out. */
+function survey(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks = NO_MASKS): Survey {
   const goalJuz = new Set(settings.goalJuz);
   const passages: PassageInfo[] = [];
   let freshLines = 0;
@@ -246,6 +386,7 @@ function survey(snapshot: Snapshot, settings: PlanSettings, now: number): Survey
     for (let id = start; id <= end; id++) {
       const state = snapshot.state[id];
       if (state === AyahState.Memorized) {
+        if (masks.review?.[id]) continue;
         memorized++;
         lines += AYAH_LINES[id];
         const reviewed = snapshot.reviewedAt[id];
@@ -253,6 +394,8 @@ function survey(snapshot: Snapshot, settings: PlanSettings, now: number): Survey
         recordedSum += snapshot.strength[id];
         if (reviewed && (!oldest || reviewed < oldest)) oldest = reviewed;
         if (snapshot.memorizedAt[id] > newest) newest = snapshot.memorizedAt[id];
+      } else if (masks.memorize?.[id]) {
+        continue;
       } else if (state === AyahState.Memorizing) {
         relearnLines += AYAH_LINES[id];
       } else if (inGoal(settings, goalJuz, id)) {
@@ -263,7 +406,8 @@ function survey(snapshot: Snapshot, settings: PlanSettings, now: number): Survey
     const strength = strengthSum / memorized;
     const recorded = recordedSum / memorized;
     const size = lines / LINES_PER_PAGE;
-    const recent = now - newest < RECENT_DAYS * DAY_MS;
+    const recent = isRecent(newest, now);
+    const perLine = perLineOf(strength, settings);
     passages.push({
       passage,
       strength,
@@ -273,7 +417,8 @@ function survey(snapshot: Snapshot, settings: PlanSettings, now: number): Survey
       recent,
       share: memorized / (end - start + 1),
       size,
-      minutes: (strength >= 0.75 ? STRONG_PAGE_MINUTES : SHAKY_PAGE_MINUTES) * size * settings.speed.review,
+      perLine,
+      minutes: perLine * lines,
     });
   }
   return { passages, freshLines, relearnLines };
@@ -289,6 +434,20 @@ function tierOf(recent: boolean, strength: number, recorded: number): ReviewTier
 }
 
 const capOf = (tier: OldTier) => (tier === 'firm' ? FIRM_MAX_DAYS : MAX_INTERVAL_DAYS);
+
+/**
+ * The most calendar days a passage of this tier may go unreviewed: past it, the
+ * engine pulls the passage forward out of the walk. Firm and settled passages
+ * rest until their interval (at most 40 and 60 days) and are then taken when the
+ * walk reaches them, so their deadline leaves the walk time to arrive: 50 days
+ * for firm (0.95 decays to about 0.77, still solid) and 90 for settled (1.0
+ * decays to about 0.77). Everything else: 60 days.
+ */
+const DEADLINE_DAYS: Record<ReviewTier, number> = { recent: 1, repair: MAX_INTERVAL_DAYS, standard: MAX_INTERVAL_DAYS, firm: 50, settled: 90 };
+
+export function deadlineDays(tier: ReviewTier): number {
+  return DEADLINE_DAYS[tier];
+}
 
 /** Typical days between reviews in this tier, at this cycle, for costing the load. Recent passages come every day. */
 function intervalDays(tier: ReviewTier, cycle: number): number {
@@ -426,22 +585,45 @@ function endsPassage(id: number): boolean {
 }
 
 /**
- * The next ayahs to learn, about `lines` long (see NEW_END_UNDER). Forgotten
- * material is relearned before anything new. The end moves to a ruku' end when
- * one is within reach; otherwise a short surah is finished rather than left
- * with a tail of one or two ayahs. Always whole ayahs, however long one is.
+ * How a new portion ended: at a ruku' end within reach ('section'), at the ayah
+ * that reached its size or the last that fits before its ceiling ('reach'),
+ * finishing a surah's last one or two ayahs ('surah'), or with everything left
+ * to learn ('rest').
  */
-function nextPortion(snapshot: Snapshot, settings: PlanSettings, lines: number, relearning: boolean): AyahRange[] {
+export type PortionEnd = 'section' | 'reach' | 'surah' | 'rest';
+
+/** True when ayah `id` is one the reciter still has to memorize (or relearn), and is not set aside. */
+function wantedFor(snapshot: Snapshot, settings: PlanSettings, relearning: boolean, mask: Uint8Array | null) {
   const goalJuz = new Set(settings.goalJuz);
-  const wanted = (id: number) =>
-    relearning
+  return (id: number) =>
+    !mask?.[id] &&
+    (relearning
       ? snapshot.state[id] === AyahState.Memorizing
-      : snapshot.state[id] === AyahState.NotStarted && inGoal(settings, goalJuz, id);
+      : snapshot.state[id] === AyahState.NotStarted && inGoal(settings, goalJuz, id));
+}
+
+/**
+ * The next ayahs to learn, about `lines` long (see NEW_END_UNDER) and never
+ * past `ceiling` lines (see NEW_OVER_MAX). Forgotten material is relearned
+ * before anything new. The end moves to a ruku' end when one is within reach;
+ * otherwise a short surah is finished rather than left with a tail of one or
+ * two ayahs. Always whole ayahs: a first ayah longer than the ceiling is taken alone.
+ */
+function nextPortion(
+  snapshot: Snapshot,
+  settings: PlanSettings,
+  lines: number,
+  ceiling: number,
+  relearning: boolean,
+  mask: Uint8Array | null,
+): { ranges: AyahRange[]; end: PortionEnd; long: boolean } {
+  const wanted = wantedFor(snapshot, settings, relearning, mask);
   const order = settings.direction === 'end' ? [...surahs].reverse() : surahs;
   // Wanted ayahs in learning order, with the running size after each, as far as the latest end allowed.
   const taken: { id: number; amount: number }[] = [];
   let amount = 0;
   let plainEnd = -1;
+  let tailTaken = false;
   scan: for (const surah of order) {
     const { start, end } = surahRange(surah.n);
     for (let id = start; id <= end; id++) {
@@ -450,35 +632,47 @@ function nextPortion(snapshot: Snapshot, settings: PlanSettings, lines: number, 
         // Where the size alone would stop, finishing a tail of one or two ayahs that closes the surah.
         plainEnd = taken.length - 1;
         let tail = 0;
-        for (let rest = id; rest <= end && wanted(rest); rest++) tail++;
+        let tailLines = 0;
+        for (let rest = id; rest <= end && wanted(rest); rest++) {
+          tail++;
+          tailLines += AYAH_LINES[rest];
+        }
         const closes = id + tail > end;
         const touching = id > start && taken[plainEnd].id === id - 1;
-        if (touching && closes && tail <= 2) {
+        if (touching && closes && tail <= 2 && amount + tailLines <= ceiling + EPS) {
           for (let rest = id; rest <= end; rest++) {
             amount += AYAH_LINES[rest];
             taken.push({ id: rest, amount });
           }
           plainEnd = taken.length - 1;
-          break;
+          tailTaken = true;
+          break scan;
         }
       }
       if (amount >= lines * (1 + NEW_END_OVER)) break scan;
+      // Never past the ceiling, unless this is the first ayah: then it is taken whole, alone.
+      if (taken.length > 0 && amount + AYAH_LINES[id] > ceiling + EPS) {
+        if (plainEnd < 0) plainEnd = taken.length - 1;
+        break scan;
+      }
       amount += AYAH_LINES[id];
       taken.push({ id, amount });
     }
   }
-  if (taken.length === 0) return [];
+  if (taken.length === 0) return { ranges: [], end: 'rest', long: false };
+  const reached = plainEnd >= 0;
   if (plainEnd < 0) plainEnd = taken.length - 1;
 
   // A ruku' end within reach, nearest the size, wins over the plain end.
   let best = -1;
   for (let i = 0; i < taken.length; i++) {
     const { id, amount: at } = taken[i];
-    if (at < lines * (1 - NEW_END_UNDER) || at > lines * (1 + NEW_END_OVER)) continue;
+    if (at < lines * (1 - NEW_END_UNDER) || at > lines * (1 + NEW_END_OVER) || at > ceiling + EPS) continue;
     if (!endsPassage(id)) continue;
     if (best < 0 || Math.abs(at - lines) < Math.abs(taken[best].amount - lines)) best = i;
   }
   const cut = best >= 0 ? best : plainEnd;
+  const how: PortionEnd = best >= 0 ? 'section' : !reached ? 'rest' : tailTaken && cut === taken.length - 1 ? 'surah' : 'reach';
 
   const ranges: AyahRange[] = [];
   for (const { id } of taken.slice(0, cut + 1)) {
@@ -486,7 +680,7 @@ function nextPortion(snapshot: Snapshot, settings: PlanSettings, lines: number, 
     if (last && last.end === id - 1 && surahOfAyah(id).n === surahOfAyah(last.start).n) last.end = id;
     else ranges.push({ start: id, end: id });
   }
-  return ranges;
+  return { ranges, end: how, long: taken[cut].amount > ceiling + EPS };
 }
 
 /** Size of the ranges in lines. */
@@ -504,6 +698,42 @@ function portionTitle(ranges: AyahRange[]): string {
   const last = ayahRef(ranges[ranges.length - 1].end).surah.en;
   return `${first} to ${last}`;
 }
+
+/**
+ * Why a passage is in the day's old review: next in the walk ('walk'), pulled
+ * forward because the walk would reach it too late ('overdue'), or back early
+ * from being set aside ('returned'). The older values are kept for reasons
+ * read from plans saved before the walk.
+ */
+export type Chosen = 'walk' | 'overdue' | 'returned' | 'due' | 'neighbour' | 'early';
+
+/** What `compose` decided and why, for `explainPlan`. Filled only when asked for. */
+export type PlanTrace = {
+  old?: {
+    /** Each chosen passage and why. */
+    chosen: Map<number, Chosen>;
+    /** The day's minutes for older review, at the reciter's pace. */
+    limit: number;
+    minutes: number;
+    /** Where today's walk began, and whether that continues a review already recited (a saved walk position). */
+    begin: number;
+    resumed: boolean;
+    /** Passages inside the run's stretch that it stepped over: resting, or set aside. */
+    stepped: number[];
+    /** The run ends part-way through a passage; the rest comes next time. */
+    continues: boolean;
+  };
+  new?: {
+    /** Lines the day leaves for new work, and minutes a line at the reciter's pace. */
+    lines: number;
+    perLine: number;
+    end: PortionEnd;
+    relearning: boolean;
+  };
+  slowed: Slowed;
+  /** Share (0 to 1) of what is memorized that needs repair. */
+  weakShare: number;
+};
 
 type Scheduled = PassageInfo & {
   /** Calendar days between reviews. */
@@ -523,8 +753,8 @@ function nextActiveDayAfter(settings: PlanSettings, time: number): string {
 }
 
 /** Survey, split the day, and give every memorized passage its interval and due time. */
-function scheduleOf(snapshot: Snapshot, settings: PlanSettings, now: number): Schedule {
-  const found = survey(snapshot, settings, now);
+function scheduleOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks = NO_MASKS): Schedule {
+  const found = survey(snapshot, settings, now, masks);
   const load = loadOf(found);
   const split = allocate(load, settings);
   const passages = found.passages.map((p): Scheduled => {
@@ -535,7 +765,7 @@ function scheduleOf(snapshot: Snapshot, settings: PlanSettings, now: number): Sc
   return { found, load, split, passages };
 }
 
-/** Firm and settled passages rest until they are due; everything else may come early to spread the load. */
+/** Firm and settled passages rest until they are due; the walk steps over them. */
 function resting(p: Scheduled, now: number): boolean {
   return (p.tier === 'firm' || p.tier === 'settled') && !isDueOn(p.dueDay, now);
 }
@@ -559,9 +789,9 @@ export type PassageOutlook = {
   dueAt: number;
 };
 
-/** Every memorized passage with how it is being reviewed and when it comes back, as the plan sees it. */
-export function passageOutlook(snapshot: Snapshot, settings: PlanSettings, now: number): PassageOutlook[] {
-  return scheduleOf(snapshot, settings, now).passages.map((p) => ({
+/** Every memorized passage with how it is being reviewed and when it comes back, as the plan sees it. Set-aside ayahs are left out. */
+export function passageOutlook(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): PassageOutlook[] {
+  return scheduleOf(snapshot, settings, now, masksOf(agenda, now)).passages.map((p) => ({
     passage: p.passage,
     range: passageRange(p.passage),
     strength: p.strength,
@@ -572,173 +802,509 @@ export function passageOutlook(snapshot: Snapshot, settings: PlanSettings, now: 
   }));
 }
 
-const NO_KINDS: ReadonlySet<TaskKind> = new Set();
-const NO_PASSAGES: ReadonlySet<number> = new Set();
-
-export function buildPlan(snapshot: Snapshot, settings: PlanSettings, now: number): Task[] {
-  return compose(snapshot, settings, now, NO_KINDS, NO_PASSAGES);
-}
-
-/** True when the passage ends where a quarter or its surah ends: the preferred end of a checkpoint. */
-function endsAtMarker(passage: number): boolean {
-  const { end } = passageRange(passage);
-  return end === surahRange(surahOfAyah(end).n).end || startsQuarter(end + 1);
-}
-
 /**
- * The day's older review as checkpoints (see GROUP_FROM): most overdue first,
- * each grown forward through its surah. Returns the passages chosen and their minutes.
+ * How set-aside material is holding, for deciding whether it comes back early:
+ * mean effective strength of its memorized ayahs (null if none), and whether
+ * any of its passages has gone more than twice its interval unreviewed.
  */
-function checkpoints(queue: Scheduled[], limit: number, now: number): { chosen: Scheduled[]; minutes: number } {
-  const order = [...queue].sort((a, b) => dueness(b, now) - dueness(a, now) || a.passage - b.passage);
-  const byNumber = new Map(queue.map((p) => [p.passage, p]));
-  const due = (p: Scheduled) => isDueOn(p.dueDay, now);
-  const taken = new Set<number>();
-  const chosen: Scheduled[] = [];
-  let minutes = 0;
-  // Minutes of due passages not yet taken: room that early neighbours may not use.
-  let dueLeft = 0;
-  for (const p of queue) if (due(p)) dueLeft += p.minutes;
-  const take = (p: Scheduled) => {
-    taken.add(p.passage);
-    chosen.push(p);
-    minutes += p.minutes;
-    if (due(p)) dueLeft -= p.minutes;
-  };
-  const drop = (p: Scheduled) => {
-    taken.delete(p.passage);
-    chosen.splice(chosen.indexOf(p), 1);
-    minutes -= p.minutes;
-  };
-  const fits = (p: Scheduled) => chosen.length === 0 || minutes + p.minutes / 2 <= limit;
-
-  for (const seed of order) {
-    if (taken.has(seed.passage)) continue;
-    if (!fits(seed)) break;
-    take(seed);
-    const run = [seed];
-    const surah = surahOfAyah(passageRange(seed.passage).start).n;
-    for (let n = seed.passage + 1; ; n++) {
-      const next = byNumber.get(n);
-      if (!next || taken.has(n) || surahOfAyah(passageRange(n).start).n !== surah) break;
-      // A neighbour must fit whole; only a checkpoint's first passage may run half over, as a page could.
-      if (minutes + next.minutes > limit) break;
-      if (!due(next) && (dueness(next, now) < GROUP_FROM || minutes + next.minutes + dueLeft > limit)) break;
-      take(next);
-      run.push(next);
-    }
-    // Prefer to end at a quarter or the surah's end: drop early neighbours past the last such end.
-    let keep = run.length - 1;
-    while (keep > 0 && !endsAtMarker(run[keep].passage) && !due(run[keep])) keep--;
-    if (keep > 0 && endsAtMarker(run[keep].passage)) for (const p of run.slice(keep + 1)) if (!due(p)) drop(p);
-  }
-  return { chosen, minutes };
-}
-
-/**
- * Builds the tasks for a day. `skip` names kinds that are not built (already
- * done today) and `exclude` the passages that old, recent and rescue must leave
- * out (already recited today). Time is still split from the full load.
- */
-function compose(
+export function rangeHealth(
   snapshot: Snapshot,
   settings: PlanSettings,
   now: number,
-  skip: ReadonlySet<TaskKind>,
-  exclude: ReadonlySet<number>,
-): Task[] {
+  range: AyahRange,
+): { strength: number | null; overdue: boolean } {
+  const { split } = scheduleOf(snapshot, settings, now);
+  let sum = 0;
+  let count = 0;
+  let overdue = false;
+  for (let p = passageOfAyah(range.start); p <= passageOfAyah(range.end); p++) {
+    const r = passageRange(p);
+    let n = 0;
+    let s = 0;
+    let rec = 0;
+    let oldest = 0;
+    let newest = 0;
+    for (let id = Math.max(r.start, range.start); id <= Math.min(r.end, range.end); id++) {
+      if (snapshot.state[id] !== AyahState.Memorized) continue;
+      n++;
+      const at = snapshot.reviewedAt[id];
+      s += effectiveStrength(snapshot.strength[id], at, now);
+      rec += snapshot.strength[id];
+      if (at && (!oldest || at < oldest)) oldest = at;
+      newest = Math.max(newest, snapshot.memorizedAt[id]);
+    }
+    if (!n) continue;
+    sum += s;
+    count += n;
+    const tier = tierOf(isRecent(newest, now), s / n, rec / n);
+    if (oldest && calendarDaysBetween(oldest, now) > 2 * passageInterval(tier, split.cycle, p)) overdue = true;
+  }
+  return { strength: count ? sum / count : null, overdue };
+}
+
+/** True when there is anything left to memorize or relearn in the goal outside `mask`. */
+export function anythingToLearn(snapshot: Snapshot, settings: PlanSettings, mask: Uint8Array | null): boolean {
+  const fresh = wantedFor(snapshot, settings, false, mask);
+  const relearn = wantedFor(snapshot, settings, true, mask);
+  for (let id = 1; id <= TOTAL_AYAHS; id++) if (fresh(id) || relearn(id)) return true;
+  return false;
+}
+
+export function buildPlan(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): Task[] {
+  return compose(snapshot, settings, now, [], agenda);
+}
+
+/** Ayahs taken from one passage. */
+type Take = { passage: number; ids: number[]; minutes: number; partial: boolean };
+
+/** Ayahs as contiguous ranges, in order. */
+function rangesOf(ids: number[]): AyahRange[] {
+  const sorted = [...ids].sort((a, b) => a - b);
+  const out: AyahRange[] = [];
+  for (const id of sorted) {
+    const last = out[out.length - 1];
+    if (last && last.end === id - 1) last.end = id;
+    else if (!last || last.end < id) out.push({ start: id, end: id });
+  }
+  return out;
+}
+
+const idsIn = (takes: Take[]) => takes.flatMap((t) => t.ids);
+const minutesIn = (takes: Take[]) => takes.reduce((sum, t) => sum + t.minutes, 0);
+
+/** Whole ayahs from the start of `ids` that fit in `room` minutes; at least one when `atLeastOne`. */
+function prefix(ids: number[], perLine: number, room: number, atLeastOne: boolean): { ids: number[]; minutes: number } {
+  const out: number[] = [];
+  let minutes = 0;
+  for (const id of ids) {
+    const cost = AYAH_LINES[id] * perLine;
+    if (minutes + cost > room + EPS && !(atLeastOne && out.length === 0)) break;
+    out.push(id);
+    minutes += cost;
+  }
+  return { ids: out, minutes };
+}
+
+type Walk = { takes: Take[]; minutes: number; resume: number; stepped: number[]; long: boolean };
+
+/**
+ * The walk: from ayah `start`, through the passages that follow in mushaf
+ * order, into the next surah when one ends, until `limit` minutes are used or
+ * the last memorized passage is passed (the next day then begins again from
+ * the first). Passages `eligible` refuses are stepped over and the run goes on
+ * after them. A passage that does not fit is divided (see SPLIT_FROM); the
+ * first ayah is always taken. `resume` is where the next walk begins.
+ */
+function walk(
+  byNumber: ReadonlyMap<number, Scheduled>,
+  ayahsOf: (p: number, from: number) => number[],
+  eligible: (p: Scheduled) => boolean,
+  start: number,
+  limit: number,
+): Walk {
+  const none: Walk = { takes: [], minutes: 0, resume: start, stepped: [], long: false };
+  if (limit <= EPS) return none;
+  // Where the walk picks up: the first eligible ayah at or after `start`, else from the beginning.
+  const findFrom = (from: number): { passage: number; from: number } | null => {
+    for (let p = passageOfAyah(from); p <= TOTAL_PASSAGES; p++) {
+      const info = byNumber.get(p);
+      if (info && eligible(info) && ayahsOf(p, from).length) return { passage: p, from };
+    }
+    return null;
+  };
+  const first = findFrom(Math.min(Math.max(1, start), TOTAL_AYAHS)) ?? findFrom(1);
+  if (!first) return none;
+  const takes: Take[] = [];
+  const stepped: number[] = [];
+  let minutes = 0;
+  let resume = first.from;
+  let long = false;
+  for (let p = first.passage; p <= TOTAL_PASSAGES; p++) {
+    const info = byNumber.get(p);
+    if (!info) continue;
+    if (!eligible(info)) {
+      stepped.push(p);
+      continue;
+    }
+    const ids = ayahsOf(p, p === first.passage ? first.from : 0);
+    if (!ids.length) continue;
+    const cost = ids.reduce((sum, id) => sum + AYAH_LINES[id] * info.perLine, 0);
+    if (minutes + cost <= limit + EPS) {
+      takes.push({ passage: p, ids, minutes: cost, partial: false });
+      minutes += cost;
+      resume = ids[ids.length - 1] + 1;
+      continue;
+    }
+    const fit = prefix(ids, info.perLine, limit - minutes, takes.length === 0);
+    const worth = takes.length === 0 || fit.minutes >= SPLIT_FROM * cost - EPS || cost > limit;
+    if (fit.ids.length && worth) {
+      takes.push({ passage: p, ids: fit.ids, minutes: fit.minutes, partial: fit.ids.length < ids.length });
+      minutes += fit.minutes;
+      if (minutes > limit + EPS) long = true;
+      resume = fit.ids[fit.ids.length - 1] + 1;
+    } else resume = ids[0];
+    break;
+  }
+  // Steps over after the run's last passage are not part of it.
+  const last = takes.length ? takes[takes.length - 1].passage : 0;
+  return { takes, minutes, resume: resume > TOTAL_AYAHS ? 1 : resume, stepped: stepped.filter((p) => p < last), long };
+}
+
+/** "Al-Mujaadila 1 to Al-Hashr 10": a run named from its first ayah to its last. */
+function runTitle(ranges: AyahRange[]): string {
+  if (!ranges.length) return '';
+  const span = { start: ranges[0].start, end: ranges[ranges.length - 1].end };
+  // When the walk passes the last memorized passage it stops, so a run never wraps; a span is exact.
+  return titleOf(span);
+}
+
+/** Consecutive active days before today on which `kind` was skipped; rest days are passed over. */
+export function skippedRun(agenda: Agenda, kind: TaskKind, settings: PlanSettings, now: number): number {
+  const days = new Set(agenda.skipDays[kind] ?? []);
+  if (!days.size) return 0;
+  let key = shiftDay(dayKey(now), -1);
+  let count = 0;
+  for (let step = 0; step < 60; step++) {
+    if (days.has(key)) count++;
+    else if (settings.days[weekdayOf(key)] !== false) break;
+    key = shiftDay(key, -1);
+  }
+  return count;
+}
+
+/** The passages a set of tasks touches. */
+function passagesTouched(tasks: Task[]): Set<number> {
+  const out = new Set<number>();
+  for (const { ranges } of tasks) {
+    for (const { start, end } of ranges) {
+      for (let passage = passageOfAyah(start); passage <= passageOfAyah(end); passage++) out.add(passage);
+    }
+  }
+  return out;
+}
+
+const sum = (tasks: Task[], pick: (t: Task) => boolean) => tasks.filter(pick).reduce((s, t) => s + (t.minutes ?? 0), 0);
+
+/**
+ * Builds the tasks for a day. `closed` are the tasks already done today (frozen)
+ * and `agenda` says what was skipped today and what is set aside: kinds done or
+ * skipped are not built again, their passages are left out of the rest, and
+ * their minutes count as spent. Time is still split from the full load.
+ */
+function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen: Task[], agenda: Agenda, trace?: PlanTrace): Task[] {
   if (!isActiveDay(settings, now)) return [];
-  const { load, split, passages } = scheduleOf(snapshot, settings, now);
+  const today = dayKey(now);
+  const masks = masksOf(agenda, now);
+  const { load, split, passages } = scheduleOf(snapshot, settings, now, masks);
+  if (trace) {
+    trace.slowed = split.slowed;
+    trace.weakShare = load.weakShare;
+  }
+  const skipped = agenda.skipped.day === today ? agenda.skipped.tasks : [];
+  const closed = [...frozen, ...skipped];
+  const skip = new Set(closed.map((t) => t.kind));
+  const exclude = passagesTouched(closed);
+  const budget = settings.minutes;
+  const spentReview = sum(closed, (t) => t.kind !== 'new');
+  const spentRecent = sum(closed, (t) => t.kind === 'recent');
+  const spentOld = sum(closed, (t) => t.kind === 'old' || t.kind === 'rescue');
+  const flags = (kind: TaskKind): Partial<Task> => {
+    const times = skippedRun(agenda, kind, settings, now);
+    return times > 0 ? { skippedTimes: times } : {};
+  };
+  const byNumber = new Map(passages.map((p) => [p.passage, p]));
+  // Memorized ayahs of passage `p` from ayah `from`, less what is set aside and what is already taken today.
+  const blocked = new Uint8Array(TOTAL_AYAHS + 2);
+  const ayahsOf = (p: number, from: number) => {
+    const { start, end } = passageRange(p);
+    const out: number[] = [];
+    for (let id = Math.max(start, from); id <= end; id++) {
+      if (snapshot.state[id] === AyahState.Memorized && !masks.review?.[id] && !blocked[id]) out.push(id);
+    }
+    return out;
+  };
   const tasks: Task[] = [];
 
-  const recent = passages.filter((p) => p.recent && !exclude.has(p.passage));
-  const old = passages.filter((p) => !p.recent && !exclude.has(p.passage));
+  // The recent block, every day, stalest first when the day cannot hold it all; listed in mushaf order.
+  const recentTakes: Take[] = [];
+  let recentLong = false;
+  if (!skip.has('recent')) {
+    const order = passages
+      .filter((p) => p.recent && !exclude.has(p.passage))
+      .sort((a, b) => (dayKey(a.reviewedAt) < dayKey(b.reviewedAt) ? -1 : dayKey(a.reviewedAt) > dayKey(b.reviewedAt) ? 1 : a.passage - b.passage));
+    const room = Math.max(0, budget - spentReview);
+    let used = 0;
+    for (const p of order) {
+      const ids = ayahsOf(p.passage, 0);
+      const fit = prefix(ids, p.perLine, room - used, recentTakes.length === 0);
+      if (!fit.ids.length) break;
+      recentTakes.push({ passage: p.passage, ids: fit.ids, minutes: fit.minutes, partial: fit.ids.length < ids.length });
+      used += fit.minutes;
+      if (used > room + EPS) recentLong = true;
+      if (fit.ids.length < ids.length) break;
+    }
+  }
+  const recentTaken = minutesIn(recentTakes);
 
-  // Review first: older material, then the recent block, then anything new.
-  let chosen: Scheduled[] = [];
-  const queue = old.filter((p) => !resting(p, now));
-  // Minutes of review the day has taken; the recent block counts in full.
-  let reviewed = load.recentMinutes + (skip.has('old') ? split.oldMinutes : 0);
-  if (queue.length > 0 && !skip.has('old')) {
-    // A backlog of passages already due may take more than the day's usual share,
-    // up to the review cap, so a cohort that came due together clears quickly.
-    let backlog = 0;
-    for (const p of queue) if (isDueOn(p.dueDay, now)) backlog += p.minutes;
-    const room = Math.max(0, reviewCap(load, settings) - load.recentMinutes);
-    const limit = Math.max(split.oldMinutes, Math.min(backlog, room));
-    const picked = checkpoints(queue, limit, now);
-    chosen = picked.chosen;
-    reviewed += picked.minutes;
-    const ranges = chosen.map((p) => p.passage).sort((a, b) => a - b).map(passageRange);
+  // Older review: the day's minutes, from the cycle, or more while a backlog is due (up to the review cap).
+  const old = passages.filter((p) => !p.recent && !exclude.has(p.passage));
+  const eligible = (p: Scheduled) => !p.recent && !exclude.has(p.passage) && !resting(p, now);
+  let backlog = 0;
+  for (const p of old) if (!resting(p, now) && isDueOn(p.dueDay, now)) backlog += p.minutes;
+  // While anything is already past its deadline, review comes before new work: older review may use the whole day.
+  const behind = old.some((p) => p.reviewedAt && !resting(p, now) && calendarDaysBetween(p.reviewedAt, now) > deadlineDays(p.tier));
+  const room = Math.max(0, (behind ? budget : reviewCap(load, settings)) - recentTaken - spentRecent);
+  const oldDay = Math.max(split.oldMinutes, Math.min(backlog, room));
+  const oldLeft = Math.max(0, Math.min(oldDay - spentOld, budget - spentReview - recentTaken));
+
+  // Where the walk begins: where the last recited old review left off, or (before there is one) the material reviewed longest ago.
+  let begin = agenda.walk ?? 0;
+  if (!begin) {
+    let best: Scheduled | null = null;
+    for (const p of old) {
+      if (!eligible(p)) continue;
+      if (!best || dayKey(p.reviewedAt) < dayKey(best.reviewedAt)) best = p;
+    }
+    if (best) {
+      const ids = ayahsOf(best.passage, 0);
+      const oldestDay = ids.reduce((m, id) => (dayKey(snapshot.reviewedAt[id]) < m ? dayKey(snapshot.reviewedAt[id]) : m), '9999');
+      begin = ids.find((id) => dayKey(snapshot.reviewedAt[id]) === oldestDay) ?? passageRange(best.passage).start;
+    } else begin = 1;
+  }
+
+  // First pass: where the walk alone would go today. What it reaches needs no separate piece.
+  const reach = !skip.has('old') ? walk(byNumber, ayahsOf, eligible, begin, oldLeft) : null;
+  const inReach = new Set(reach?.takes.map((t) => t.passage) ?? []);
+  const block = (takes: Take[]) => {
+    for (const t of takes) for (const id of t.ids) blocked[id] = 1;
+  };
+
+  // Rescue: the weakest slipping passage the walk does not reach, paid from the day's older review.
+  let rescue: { take: Take; info: Scheduled } | null = null;
+  if (!skip.has('rescue')) {
+    const slipping = old
+      .filter((p) => !inReach.has(p.passage) && p.strength < RESCUE_BELOW)
+      .sort((a, b) => a.strength - b.strength || a.passage - b.passage)[0];
+    if (slipping && oldLeft > EPS) {
+      const ids = ayahsOf(slipping.passage, 0);
+      // At most PULL_SHARE of the day, so the walk keeps moving; the rest of a long passage comes next time.
+      const fit = prefix(ids, slipping.perLine, oldLeft * PULL_SHARE, true);
+      if (fit.ids.length) {
+        rescue = { take: { passage: slipping.passage, ids: fit.ids, minutes: fit.minutes, partial: fit.ids.length < ids.length }, info: slipping };
+        block([rescue.take]);
+      }
+    }
+  }
+  const afterRescue = Math.max(0, oldLeft - (rescue?.take.minutes ?? 0));
+
+  // Pieces pulled forward: set-aside material back early, then what has waited past its deadline, longest first.
+  type Pull = { take: Take; role: 'overdue' | 'returned'; reason?: ReturnReason };
+  const pulls: Pull[] = [];
+  if (!skip.has('old')) {
+    const candidates: { p: Scheduled; role: 'overdue' | 'returned'; reason?: ReturnReason; ids: number[]; late: number }[] = [];
+    const seen = new Set<number>();
+    for (const back of agenda.returned) {
+      if (back.purpose !== 'review' || (back.reason !== 'weak' && back.reason !== 'overdue')) continue;
+      const since = startOf(back.day);
+      for (let n = passageOfAyah(back.range.start); n <= passageOfAyah(back.range.end); n++) {
+        const p = byNumber.get(n);
+        if (!p || p.recent || exclude.has(n) || inReach.has(n) || seen.has(n)) continue;
+        const ids = ayahsOf(n, back.range.start).filter((id) => id <= back.range.end && snapshot.reviewedAt[id] < since);
+        if (!ids.length) continue;
+        seen.add(n);
+        candidates.push({ p, role: 'returned', reason: back.reason, ids, late: Infinity });
+      }
+    }
+    // When the walk would reach each passage: minutes of eligible material ahead of it, at today's pace.
+    const ahead = new Map<number, number>();
+    {
+      let minutes = 0;
+      const from = passageOfAyah(Math.min(Math.max(1, begin), TOTAL_AYAHS));
+      for (let i = 0; i < TOTAL_PASSAGES; i++) {
+        const n = ((from - 1 + i) % TOTAL_PASSAGES) + 1;
+        const p = byNumber.get(n);
+        if (!p || !eligible(p)) continue;
+        ahead.set(n, minutes);
+        minutes += p.minutes;
+      }
+    }
+    const perWeek = oldLeft * activeDays(settings);
+    for (const p of old) {
+      if (inReach.has(p.passage) || seen.has(p.passage) || !p.reviewedAt || resting(p, now)) continue;
+      const deadline = deadlineDays(p.tier);
+      const age = calendarDaysBetween(p.reviewedAt, now);
+      // Calendar days until the walk gets there; a passage it cannot reach at all counts as far off.
+      const wait = perWeek > EPS ? Math.floor(((ahead.get(p.passage) ?? Infinity) / perWeek) * 7) : Infinity;
+      const late = age + wait - deadline;
+      if (late <= 0 || age < deadline - LOOKAHEAD_DAYS) continue;
+      const ids = ayahsOf(p.passage, 0).filter((id) => calendarDaysBetween(snapshot.reviewedAt[id], now) >= age - 1);
+      if (ids.length) candidates.push({ p, role: 'overdue', ids, late: age - deadline });
+    }
+    candidates.sort((a, b) => (a.role === b.role ? b.late - a.late || a.p.passage - b.p.passage : a.role === 'returned' ? -1 : 1));
+    const pullRoom = afterRescue * PULL_SHARE;
+    let used = 0;
+    // Back early from being set aside: each its own piece.
+    for (const c of candidates.filter((x) => x.role === 'returned')) {
+      const fit = prefix(c.ids, c.p.perLine, pullRoom - used, pulls.length === 0 && afterRescue >= AYAH_LINES[c.ids[0]] * c.p.perLine);
+      if (!fit.ids.length) break;
+      pulls.push({ take: { passage: c.p.passage, ids: fit.ids, minutes: fit.minutes, partial: fit.ids.length < c.ids.length }, role: c.role, reason: c.reason });
+      used += fit.minutes;
+      block([pulls[pulls.length - 1].take]);
+      if (fit.ids.length < c.ids.length) break;
+    }
+    // Overdue: one piece a day, read in order like the run: from the passage that has waited
+    // longest, on through what follows it, outside today's run.
+    const late = candidates.find((x) => x.role === 'overdue');
+    if (late) {
+      const first = AYAH_LINES[late.ids[0]] * late.p.perLine;
+      const room = pullRoom - used >= first - EPS ? pullRoom - used : pulls.length === 0 && afterRescue >= first - EPS ? first : 0;
+      const piece = walk(byNumber, ayahsOf, (p) => eligible(p) && !inReach.has(p.passage) && isDueOn(p.dueDay, now), late.ids[0], room);
+      for (const take of piece.takes) pulls.push({ take, role: 'overdue' });
+      block(piece.takes);
+    }
+  }
+  const pulled = pulls.reduce((s, x) => s + x.take.minutes, 0);
+
+  // Second pass: the run, with what is left.
+  const run = !skip.has('old') ? walk(byNumber, ayahsOf, eligible, begin, Math.max(0, afterRescue - pulled)) : null;
+  const runIds = run ? idsIn(run.takes) : [];
+  let oldMinutes = 0;
+  if (run && (run.takes.length || pulls.length)) {
+    const runRanges = rangesOf(runIds);
+    const pieces: TaskPiece[] = [];
+    if (run.takes.length) {
+      pieces.push({
+        role: 'run',
+        title: runTitle(runRanges),
+        ranges: runRanges,
+        minutes: run.minutes,
+        ...(run.takes[run.takes.length - 1].partial ? { continues: true } : {}),
+      });
+    }
+    for (const x of pulls.filter((y) => y.role === 'returned')) {
+      const ranges = rangesOf(x.take.ids);
+      pieces.push({
+        role: x.role,
+        title: titleOfRanges(ranges),
+        ranges,
+        minutes: x.take.minutes,
+        ...(x.take.partial ? { continues: true } : {}),
+        ...(x.reason ? { reason: x.reason } : {}),
+      });
+    }
+    const overdueTakes = pulls.filter((y) => y.role === 'overdue').map((y) => y.take);
+    if (overdueTakes.length) {
+      const ranges = rangesOf(idsIn(overdueTakes));
+      pieces.push({
+        role: 'overdue',
+        title: runTitle(ranges),
+        ranges,
+        minutes: minutesIn(overdueTakes),
+        ...(overdueTakes[overdueTakes.length - 1].partial ? { continues: true } : {}),
+      });
+    }
+    oldMinutes = run.minutes + pulled;
+    const ranges = mergeRanges(pieces.flatMap((p) => p.ranges));
+    const sections = new Set([...run.takes, ...pulls.map((x) => x.take)].map((t) => t.passage)).size;
+    const returned = pieces.filter((p) => p.role === 'returned');
     tasks.push({
       id: 'old',
       kind: 'old',
-      title: titleOfRanges(ranges),
-      subtitle: `Old review, ${sectionsCount(ranges.length)}`,
+      title: run.takes.length ? pieces[0].title : titleOfRanges(ranges),
+      subtitle: sectionsCount(sections),
       ranges,
       noor: BASE_NOOR.old,
-      minutes: picked.minutes,
+      minutes: oldMinutes,
       done: false,
       unit: 'passage',
+      pieces,
+      resume: run.takes.length ? run.resume : begin,
+      ...(pulls.some((x) => x.role === 'overdue') ? { overdue: true } : {}),
+      ...(returned.length ? { returnedEarly: returned.map((p) => ({ title: p.title, reason: p.reason! })) } : {}),
+      ...(run.long ? { longAyah: true } : {}),
+      ...flags('old'),
     });
-  }
-
-  if (recent.length > 0 && !skip.has('recent')) {
-    const ranges = recent.map((p) => passageRange(p.passage));
-    tasks.push({
-      id: 'recent',
-      kind: 'recent',
-      title: titleOfRanges(ranges),
-      subtitle: `Recent review, ${sectionsCount(ranges.length)}`,
-      ranges,
-      noor: BASE_NOOR.recent,
-      minutes: recent.reduce((sum, p) => sum + p.minutes, 0),
-      done: false,
-      unit: 'passage',
-    });
+    if (trace) {
+      const chosen = new Map<number, Chosen>();
+      for (const t of run.takes) chosen.set(t.passage, 'walk');
+      for (const x of pulls) chosen.set(x.take.passage, x.role);
+      trace.old = {
+        chosen,
+        limit: oldLeft,
+        minutes: oldMinutes,
+        begin: run.takes.length ? run.takes[0].ids[0] : begin,
+        resumed: agenda.walk !== null && agenda.walk > 0,
+        stepped: run.stepped,
+        continues: run.takes.length > 0 && run.takes[run.takes.length - 1].partial,
+      };
+    }
   }
 
   // New work gets what review left today, so a day with little old review due
   // gives the time to new work rather than losing it.
+  const reviewAll = spentReview + recentTaken + oldMinutes + (rescue?.take.minutes ?? 0);
   const perLine = lineMinutes(settings, load.relearning);
-  const lines = Math.min(MAX_NEW_LINES, newMinutesAfter(load, settings, reviewed) / perLine);
+  const lines = Math.min(MAX_NEW_LINES, newMinutesAfter(load, settings, reviewAll) / perLine);
   if (lines >= 1 && !skip.has('new')) {
-    const portion = nextPortion(snapshot, settings, lines, load.relearning);
+    const ceiling = Math.min(lines * (1 + NEW_OVER_MAX), (budget - reviewAll + dayAllowance(budget)) / perLine);
+    const found = nextPortion(snapshot, settings, lines, ceiling, load.relearning, masks.memorize);
+    const portion = found.ranges;
+    if (trace) trace.new = { lines, perLine, end: found.end, relearning: load.relearning };
     if (portion.length > 0) {
       tasks.push({
         id: 'new',
         kind: 'new',
         title: portionTitle(portion),
-        subtitle: `${load.relearning ? 'Relearn' : 'New'}, ${ayahsCount(portion)}`,
+        subtitle: ayahsCount(portion),
         ranges: portion,
         noor: BASE_NOOR.new,
         minutes: linesIn(portion) * perLine,
         done: false,
         unit: 'passage',
+        ...(found.long ? { longAyah: true } : {}),
+        ...flags('new'),
       });
     }
   }
 
-  const inPlan = new Set(chosen.map((p) => p.passage));
-  const slipping = old
-    .filter((p) => !inPlan.has(p.passage) && p.strength < RESCUE_BELOW)
-    .sort((a, b) => a.strength - b.strength)[0];
-  if (slipping && !skip.has('rescue')) {
-    const range = passageRange(slipping.passage);
+  // A passage being learned today keeps its memorized ayahs in the recent block: clipped, so no
+  // ayah is in both tasks. Leaving the whole passage out left a slow learner's earlier ayahs in it
+  // unreviewed for as long as the passage took to learn (12 days in the 180-day runs).
+  if (recentTakes.length) {
+    const ranges = rangesOf(idsIn(recentTakes));
     tasks.push({
-      id: 'rescue',
-      kind: 'rescue',
-      title: `Rescue ${titleOf(range)}`,
-      subtitle: `Slipping, ${placeOf(range.start)}`,
-      ranges: [range],
-      noor: BASE_NOOR.rescue,
-      minutes: slipping.minutes,
+      id: 'recent',
+      kind: 'recent',
+      title: titleOfRanges(ranges),
+      subtitle: sectionsCount(recentTakes.length),
+      ranges,
+      noor: BASE_NOOR.recent,
+      minutes: minutesIn(recentTakes),
       done: false,
       unit: 'passage',
+      ...(recentLong ? { longAyah: true } : {}),
+      ...flags('recent'),
     });
   }
 
-  return tasks;
+  if (rescue) {
+    const ranges = rangesOf(rescue.take.ids);
+    tasks.push({
+      id: 'rescue',
+      kind: 'rescue',
+      title: titleOfRanges(ranges),
+      subtitle: sectionsCount(1),
+      ranges,
+      noor: BASE_NOOR.rescue,
+      minutes: rescue.take.minutes,
+      done: false,
+      unit: 'passage',
+      ...(rescue.take.minutes > oldLeft + EPS ? { longAyah: true } : {}),
+      ...flags('rescue'),
+    });
+  }
+
+  return KIND_ORDER.flatMap((kind) => tasks.filter((task) => task.kind === kind));
 }
 
 /**
@@ -772,24 +1338,52 @@ const KIND_ORDER: TaskKind[] = ['old', 'recent', 'new', 'rescue'];
 
 /**
  * Today's plan after progress changed. Completed tasks are frozen as they were
- * recited; a completed kind is not built again; passages already recited today
- * are not asked for again. Everything still pending is rebuilt from the snapshot.
- * With nothing completed this is exactly `buildPlan`.
+ * recited; a completed or skipped kind is not built again; passages already
+ * recited (or skipped) today are not asked for again. Everything still pending
+ * is rebuilt from the snapshot. With nothing completed this is exactly `buildPlan`.
  */
-export function rebuildPlan(snapshot: Snapshot, settings: PlanSettings, now: number, previous: Task[]): Task[] {
-  const frozen = previous.filter((task) => task.done);
-  if (frozen.length === 0) return buildPlan(snapshot, settings, now);
+export function rebuildPlan(snapshot: Snapshot, settings: PlanSettings, now: number, previous: Task[], agenda: Agenda = NO_AGENDA): Task[] {
+  return planWithTrace(snapshot, settings, now, previous, agenda);
+}
 
-  // Any passage touched by a completed task (also one saved by the older page engine) is left out.
-  const exclude = new Set<number>();
-  for (const { ranges } of frozen) {
-    for (const { start, end } of ranges) {
-      for (let passage = passageOfAyah(start); passage <= passageOfAyah(end); passage++) exclude.add(passage);
-    }
-  }
-  const pending = compose(snapshot, settings, now, new Set(frozen.map((task) => task.kind)), exclude);
+function planWithTrace(snapshot: Snapshot, settings: PlanSettings, now: number, previous: Task[], agenda: Agenda, trace?: PlanTrace): Task[] {
+  const frozen = previous.filter((task) => task.done);
+  const pending = compose(snapshot, settings, now, frozen, agenda, trace);
   const all = [...frozen, ...pending];
   return KIND_ORDER.flatMap((kind) => all.filter((task) => task.kind === kind));
+}
+
+/**
+ * Today's plan exactly as `rebuildPlan` makes it from `today` (or `buildPlan`
+ * with nothing done), with the decisions behind it, and every memorized
+ * passage as the plan sees it. For `whyOf`; it decides nothing of its own.
+ */
+export function explainPlan(
+  snapshot: Snapshot,
+  settings: PlanSettings,
+  now: number,
+  today: Task[] = [],
+  agenda: Agenda = NO_AGENDA,
+): { tasks: Task[]; trace: PlanTrace; outlook: Map<number, PassageOutlook & { recordedAt: number; dueness: number }> } {
+  const trace: PlanTrace = { slowed: 'none', weakShare: 0 };
+  const tasks = planWithTrace(snapshot, settings, now, today, agenda, trace);
+  const outlook = new Map(
+    scheduleOf(snapshot, settings, now, masksOf(agenda, now)).passages.map((p) => [
+      p.passage,
+      {
+        passage: p.passage,
+        range: passageRange(p.passage),
+        strength: p.strength,
+        tier: p.tier,
+        intervalDays: p.interval,
+        dueDay: p.dueDay,
+        dueAt: startOf(p.dueDay),
+        recordedAt: p.reviewedAt,
+        dueness: dueness(p, now),
+      },
+    ]),
+  );
+  return { tasks, trace, outlook };
 }
 
 /** True when a saved plan still has pending tasks from the older page engine: rebuild it with `rebuildPlan`. */
@@ -891,8 +1485,8 @@ export type PlanSummary = {
 };
 
 /** The plan in plain figures, for the summary shown to the reciter. */
-export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: number): PlanSummary {
-  const found = survey(snapshot, settings, now);
+export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): PlanSummary {
+  const found = survey(snapshot, settings, now, masksOf(agenda, now));
   const load = loadOf(found);
   const split = allocate(load, settings);
   const lines = Math.min(MAX_NEW_LINES, split.newMinutes / lineMinutes(settings, load.relearning));
@@ -955,9 +1549,10 @@ export function projectCurve(
   snapshot: Snapshot,
   settings: PlanSettings,
   now: number,
+  agenda: Agenda = NO_AGENDA,
 ): { juz: number[]; pages: number[]; finishAt: number | null } {
   const trace: number[] = [];
-  const finishAt = projectFinish(survey(snapshot, settings, now), settings, now, trace);
+  const finishAt = projectFinish(survey(snapshot, settings, now, masksOf(agenda, now)), settings, now, trace);
   const pages = trace.slice(0, 521);
   return { juz: pages.map((p) => (p * LINES_PER_PAGE) / LINES_PER_JUZ), pages, finishAt };
 }

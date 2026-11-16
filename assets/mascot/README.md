@@ -70,3 +70,15 @@ No Qur'anic text is printed on the bird or treated as decoration. Keep companion
 | `lantern.png` | Hudhud beside the Lock in lantern (lantern included in the image) |
 
 The pack's notes: the wing frame was drawn as an in-between but independently, so align it to the same anchors as the other two and test the motion on a device.
+
+## Level 2 animation frames (owner's "Hudhud Level 2" pack)
+
+| Animation | Files | Suggested order |
+| --- | --- | --- |
+| Blink | `blink_half.png` | idle → blink_half → blink → blink_half → idle |
+| Flight | `fly_mid.png` | fly_up → fly_mid → fly_down → fly_mid |
+| Wave | `wave_low.png`, `wave_mid.png`, `wave_high.png` | low → mid → wave → high → wave → mid → low |
+| Jump | `crouch.png`, `jump.png` | idle → crouch → jump → crouch → idle |
+| Looking | `look_left.png`, `look_right.png`, `look_up.png` | idle → look → idle |
+
+From the pack's notes: the frames were drawn with the originals as reference but are not pixel-locked, so check each sequence frame by frame on a device before shipping. Measured on the 1254 px source canvas, feet bottoms sit at about y=1044–1046 (flight), 1049–1051 (blink) and 1054–1057 (wave). The crouch's feet end at about y=1003: shift it down by 46 px of source canvas (46 × renderedWidth / 1254 points) to share the idle baseline. The jump is airborne on purpose and does not share the baseline.
