@@ -28,12 +28,10 @@ export default function BeginScreen() {
   const square = width - margin.screen * 2;
   const size = tasks.length === 1 ? square * 0.62 : square * 0.5;
   const spots = SPOTS[Math.max(0, tasks.length - 1)];
-  const pieces = tasks.reduce((sum, task) => sum + task.ranges.length, 0);
 
   const choose = (id: string) => {
     feel.commit();
-    // With several pages on offer the field shows them all; with one there is nothing to look over.
-    router.replace(pieces > 1 ? { pathname: '/field', params: { task: id } } : { pathname: '/recite', params: { task: id } });
+    router.replace({ pathname: '/recite', params: { task: id } });
   };
 
   return (

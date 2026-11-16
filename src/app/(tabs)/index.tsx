@@ -22,10 +22,10 @@ import { Txt } from '@/ui/type';
 const KIND_LABEL: Record<TaskKind, string> = { new: 'New lines', recent: 'Recent review', old: 'Old review', rescue: 'Rescue' };
 const RATING_WORD = { solid: 'solid', shaky: 'shaky', weak: 'forgotten' } as const;
 
-/** Where a task leads: the field when it has several pieces to look over, otherwise straight to reciting. */
+/** Start leads straight into the recitation, which lists everything the task covers. */
 function start(task: Task) {
   feel.commit();
-  router.push(task.ranges.length > 1 ? { pathname: '/field', params: { task: task.id } } : { pathname: '/recite', params: { task: task.id } });
+  router.push({ pathname: '/recite', params: { task: task.id } });
 }
 
 type Page =
