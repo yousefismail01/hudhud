@@ -1,7 +1,6 @@
 import { TOTAL_AYAHS } from '@/data/quran';
 import {
   agoText,
-  type Backup,
   BACKUP_VERSION,
   bytesOf,
   dayText,
