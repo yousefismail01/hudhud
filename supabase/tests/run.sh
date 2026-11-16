@@ -42,4 +42,9 @@ for f in 20261116190000_public_groups 20261116200000_announcements 2026111619000
   psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/$f.sql 2>&1 | grep -v NOTICE || true
 done
 psql -q -d $DB -t -A -f supabase/tests/community_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
+# Apple tokens and report alerts, twice each, then their attacks.
+for f in 20261116210000_apple_tokens 20261116220000_report_alerts 20261116210000_apple_tokens 20261116220000_report_alerts; do
+  psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/$f.sql 2>&1 | grep -v NOTICE || true
+done
+psql -q -d $DB -t -A -f supabase/tests/server_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
 psql -q -d postgres -c "drop database if exists $DB" >/dev/null
