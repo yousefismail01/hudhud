@@ -994,7 +994,7 @@ function Flow() {
       <RemindStep
         time={readTimeOfDay(settings.timeOfDay)}
         // "Build a daily habit": reminders are the suggested answer (still only through the system prompt).
-        recommended={wantsReminders(settings)}
+        recommended={wantsReminders(chosen)}
         progress={progress}
         onBack={back}
         onSkip={() => {
