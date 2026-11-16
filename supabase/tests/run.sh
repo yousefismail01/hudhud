@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs the SQL attack tests against a throwaway local Postgres (never the hosted
+# project). Needs a running server; PGHOST/PGPORT/PGUSER as usual, e.g.
+#   PGHOST=127.0.0.1 PGPORT=54329 PGUSER=postgres supabase/tests/run.sh
+set -e
+cd "$(dirname "$0")/../.."
+DB=hudhud_social_test
+psql -q -d postgres -c "drop database if exists $DB" -c "create database $DB" >/dev/null
+psql -q -d $DB -v ON_ERROR_STOP=1 \
+  -f supabase/tests/auth_stub.sql \
+  -f supabase/migrations/20261116000000_profiles.sql \
+  -f supabase/migrations/20261116120000_social.sql 2>&1 | grep -v NOTICE || true
+# Run the social migration twice: it must be safe to run again.
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116120000_social.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -t -A -f supabase/tests/social_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
+psql -q -d postgres -c "drop database if exists $DB" >/dev/null
