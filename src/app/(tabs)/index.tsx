@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useMemo, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
@@ -146,17 +146,22 @@ function Today() {
           <Animated.ScrollView
             horizontal
             scrollEventThrottle={16}
-            onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: true })}
+            onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
+              useNativeDriver: true,
+              // The dots, the card and the colour follow the finger: the page changes the moment the swipe passes halfway, not when it comes to rest.
+              listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+                const next = Math.max(0, Math.min(pages.length - 1, Math.round(event.nativeEvent.contentOffset.x / pageWidth)));
+                if (next !== index) {
+                  feel.select();
+                  setIndex(next);
+                }
+              },
+            })}
             snapToInterval={pageWidth}
             decelerationRate="fast"
             disableIntervalMomentum
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: side }}
-            onMomentumScrollEnd={(event) => {
-              const next = Math.round(event.nativeEvent.contentOffset.x / pageWidth);
-              if (next !== index) feel.select();
-              setIndex(next);
-            }}>
+            contentContainerStyle={{ paddingHorizontal: side }}>
             {pages.map((p, i) => (
               <View key={p.type === 'task' || p.type === 'skipped' ? `${p.type}-${p.task.id}` : p.type} style={{ width: pageWidth }}>
                 <Hero
