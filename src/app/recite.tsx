@@ -8,12 +8,14 @@ import { Pop, PressScale, Rise } from '@/components/motion';
 import { StreakGoal } from '@/components/streak-celebration';
 import { juzOfAyah, pageOfAyah, pageRange } from '@/data/quran';
 import { describeRange } from '@/lib/plan';
+import { watchFor } from '@/lib/similar';
 import type { Confidence } from '@/lib/strength';
 import { type TaskResult, useStore } from '@/state/store';
 import { Button, feel, IconButton } from '@/ui/core';
 import { HomeRing } from '@/ui/data';
 import { StreakMoment } from '@/ui/moments';
 import { kindForm, Shape } from '@/ui/shapes';
+import { ResemblanceRow } from '@/ui/similar';
 import { color, hue, type HueName, kindHue, margin, radius, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -68,9 +70,11 @@ function Chip({
 
 export default function ReciteScreen() {
   const { task: taskId, started, reps } = useLocalSearchParams<{ task: string; started?: string; reps?: string }>();
-  const { plan, completeTask, settings, updateSettings } = useStore();
+  const { plan, completeTask, settings, updateSettings, snapshot } = useStore();
   // Captured once, so a rollover or rebuild while this screen is open cannot swap or remove it.
   const [task] = useState(() => plan.find((t) => t.id === taskId));
+  // Read once as the screen opens, against what the reciter knew before this recitation.
+  const [watch] = useState(() => (task ? watchFor(task.ranges, snapshot) : null));
   const [choice, setChoice] = useState<Confidence | null>(null);
   const [rated, setRated] = useState<{ rating: Confidence; result: TaskResult } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -226,6 +230,26 @@ export default function ReciteScreen() {
             ))}
           </View>
         </Rise>
+        {watch && watch.known.length + watch.unknown.length > 0 ? (
+          <Rise delay={370} style={styles.section}>
+            <Txt variant="body">Similar verses to watch</Txt>
+            <Txt variant="caption">
+              {task.kind === 'new' && watch.known.length > 0
+                ? 'Part of what you are learning today resembles verses you have already memorized. Notice where they differ as you learn it.'
+                : 'These verses are easily mixed up with verses elsewhere. Tap one to open its juz.'}
+            </Txt>
+            <View>
+              {[...watch.known, ...watch.unknown].map((item) => (
+                <ResemblanceRow key={`${item.verse.start}-${item.verse.end}>${item.like.start}-${item.like.end}`} item={item} />
+              ))}
+            </View>
+            {watch.hidden > 0 ? (
+              <Txt variant="caption">
+                {watch.hidden} more {watch.hidden === 1 ? 'resemblance' : 'resemblances'} in this passage are not listed.
+              </Txt>
+            ) : null}
+          </Rise>
+        ) : null}
         <Rise delay={400} style={styles.section}>
           <Txt variant="body">How did it go?</Txt>
           <Txt variant="caption">Recite from memory with your mushaf closed, check yourself, then be honest.</Txt>

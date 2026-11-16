@@ -12,6 +12,7 @@ import { useStore } from '@/state/store';
 import { Button, feel, IconButton, Panel } from '@/ui/core';
 import { LegendChips, PressablePill } from '@/ui/filters';
 import { Choice, Sheet } from '@/ui/sheet';
+import { SimilarOnPage } from '@/ui/similar';
 import { color, hue, margin, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -60,6 +61,8 @@ type Target = {
   message: string;
   range: AyahRange;
   current?: Level;
+  /** A single page: the sheet also says which of its verses resemble verses elsewhere. */
+  page?: boolean;
 };
 
 /** One juz, page by page: a disc per page coloured by how firmly it is kept. Tap a page to change it. */
@@ -211,6 +214,7 @@ export default function JuzScreen() {
                             .join(', '),
                           range: pageRange(page),
                           current: share === 1 || level === 'none' ? level : undefined,
+                          page: true,
                         });
                       }}
                       style={[styles.cellInner, dimmed && styles.dimmed]}>
@@ -285,6 +289,7 @@ export default function JuzScreen() {
       </View>
 
       <Sheet visible={open} title={target?.title ?? ''} message={problem ?? target?.message} onClose={() => !busy && setOpen(false)}>
+        {target?.page ? <SimilarOnPage key={target.title} range={target.range} snapshot={snapshot} onLeave={() => setOpen(false)} /> : null}
         {CHOICES.map((choice) => (
           <Choice
             key={choice.key}
