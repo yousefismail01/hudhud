@@ -20,7 +20,7 @@ export const NODE_WORD: Record<PathNodeState, string> = {
   juzComplete: 'juz complete',
 };
 
-type Tiered = Pick<PassageOutlook, 'tier'>;
+type Tiered = Pick<PassageOutlook, 'tier'> & { byHeart?: true };
 
 function rangeNode(snapshot: Snapshot, range: AyahRange, now: number, outlook?: Tiered): PathNodeState {
   const found = summarize(snapshot, range, now);

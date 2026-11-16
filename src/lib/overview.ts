@@ -1,6 +1,6 @@
 import { AYAH_LINES, LINES_PER_PAGE, passageRange, TOTAL_AYAHS, TOTAL_PASSAGES } from '@/data/quran';
-import { AyahState, confidenceOf, effectiveStrength } from '@/lib/strength';
-import type { Snapshot } from '@/lib/snapshot';
+import { AyahState, confidenceOf } from '@/lib/strength';
+import { type Snapshot, strengthNow } from '@/lib/snapshot';
 
 /** The reciter's hifz as a whole. Amounts are lengths, never page numbers. */
 export type Overview = {
@@ -39,7 +39,7 @@ export function overview(snapshot: Snapshot, now: number): Overview {
     for (let id = start; id <= end; id++) {
       if (snapshot.state[id] !== AyahState.Memorized) continue;
       kept += AYAH_LINES[id];
-      sum += effectiveStrength(snapshot.strength[id], snapshot.reviewedAt[id], now);
+      sum += strengthNow(snapshot, id, now);
       count++;
     }
     if (count === 0) continue;
