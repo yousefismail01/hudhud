@@ -43,6 +43,7 @@ import {
 } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import { ayahsCount, describeRange, mergeRanges, sectionsCount, titleOf, titleOfRanges } from '@/lib/labels';
+import { leversOf } from '@/lib/motives';
 import type { Snapshot } from '@/lib/snapshot';
 import {
   AyahState,
@@ -165,7 +166,10 @@ export type PlanSettings = {
   minutes: number;
   /** When they hope to finish, or 0 for no target. */
   targetAt: number;
-  /** Why they are here, as chosen during setup. */
+  /**
+   * What matters to them, as chosen in setup or Settings (lib/motives). Three
+   * of them adjust the allocation a notch (`leversOf`); none means the plain plan.
+   */
   motives: string[];
   /** The streak length they committed to, or 0 if they have not chosen one. */
   streakGoal: number;
@@ -255,7 +259,12 @@ const STRONG_FROM = 0.75;
 export const RECENT_DAYS = 14;
 const CYCLE_MIN = 7;
 const CYCLE_MAX = 30;
-/** While there is still new material to learn, review aims to stay within this share of the day. */
+/**
+ * While there is still new material to learn, review aims to stay within this
+ * share of the day. "Stop forgetting old parts" and "Fix my weak spots" let
+ * review take a little more (lib/motives, `leversOf`; see `reviewCap`); the
+ * cycle is always chosen against this share.
+ */
 const REVIEW_SHARE = 0.5;
 /** A passage below this strength counts as needing repair. */
 export const REPAIR_BELOW = 0.65;
@@ -618,10 +627,14 @@ type Allocation = {
 /**
  * The most a day's review may take: half the day while there is still something
  * to learn, else all of it. While new work is paused for repair, all of it too:
- * the time new work would have had goes to review, not to nothing.
+ * the time new work would have had goes to review, not to nothing. "Stop
+ * forgetting old parts" and "Fix my weak spots" let review lean further (`reviewShare`, lib/motives);
+ * the cycle is still chosen against the `plain` share, so the preference never
+ * shortens an interval or a deadline (and so never makes material late).
  */
-function reviewCap(load: Load, settings: PlanSettings): number {
-  return load.learning && slowedOf(load) !== 'paused' ? settings.minutes * REVIEW_SHARE : settings.minutes;
+function reviewCap(load: Load, settings: PlanSettings, plain = false): number {
+  const share = plain ? REVIEW_SHARE : (leversOf(settings.motives).reviewShare ?? REVIEW_SHARE);
+  return load.learning && slowedOf(load) !== 'paused' ? settings.minutes * share : settings.minutes;
 }
 
 function slowedOf(load: Load): Slowed {
@@ -634,10 +647,15 @@ function slowedOf(load: Load): Slowed {
   return 'none';
 }
 
-/** Minutes for new work once review has taken `reviewMinutes`, slowed while too much needs repair. */
+/**
+ * Minutes for new work once review has taken `reviewMinutes`, slowed while too
+ * much needs repair, and a notch smaller for "Go at a pace I can keep"
+ * (`newShare`, lib/motives). The daily build and the projection both size new
+ * work here.
+ */
 function newMinutesAfter(load: Load, settings: PlanSettings, reviewMinutes: number): number {
   if (!load.learning) return 0;
-  const left = Math.max(0, settings.minutes - reviewMinutes);
+  const left = Math.max(0, settings.minutes - reviewMinutes) * leversOf(settings.motives).newShare;
   const slowed = slowedOf(load);
   return slowed === 'paused' ? 0 : slowed === 'halved' ? left / 2 : left;
 }
@@ -646,7 +664,7 @@ function newMinutesAfter(load: Load, settings: PlanSettings, reviewMinutes: numb
 function allocate(load: Load, settings: PlanSettings): Allocation {
   const days = activeDays(settings);
   const budget = settings.minutes;
-  const cap = reviewCap(load, settings);
+  const cap = reviewCap(load, settings, true);
   // Each passage's share of a cycle is its minutes over its interval in cycles, so
   // settled material costs a quarter of what it would on the plain cycle.
   const perCycle = (cycle: number) =>
@@ -654,7 +672,13 @@ function allocate(load: Load, settings: PlanSettings): Allocation {
   const perDay = (cycle: number) => perCycle(cycle) / Math.max(1, Math.round((cycle * days) / 7));
   let cycle = CYCLE_MIN;
   while (cycle < CYCLE_MAX && load.recentMinutes + perDay(cycle) > cap) cycle++;
-  const oldMinutes = perDay(cycle);
+  // "Stop forgetting old parts": while there is new work, older review a notch longer each day
+  // (`oldBoost`), up to the motive's share of the day. Intervals stay as they are: the walk simply
+  // comes round sooner. The projection allocates here too, so the finish date moves with it.
+  const { oldBoost } = leversOf(settings.motives);
+  const plainOld = perDay(cycle);
+  const oldMinutes =
+    load.learning && oldBoost > 1 ? Math.max(plainOld, Math.min(plainOld * oldBoost, reviewCap(load, settings) - load.recentMinutes)) : plainOld;
   const reviewMinutes = load.recentMinutes + oldMinutes;
   const newMinutes = newMinutesAfter(load, settings, reviewMinutes);
   return { cycle, oldMinutes, reviewMinutes, newMinutes, slowed: slowedOf(load), overloaded: reviewMinutes > budget + OVERLOAD_SLACK };
@@ -1485,12 +1509,15 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       }
     }
     const perWeek = oldLeft * activeDays(settings);
+    // "Fix my weak spots" (lib/motives): material needing repair comes forward from this share of its interval, not only once due.
+    const repairFrom = leversOf(settings.motives).repairFrom;
     for (const p of old) {
       if (inReach.has(p.passage) || seen.has(p.passage) || rescue?.take.passage === p.passage || !p.reviewedAt || resting(p, now)) continue;
       const deadline = deadlineOf(p);
       const age = ageOf(p);
-      // Material needing repair is never left to the lap: once due, it comes forward.
-      const repairDue = p.tier === 'repair' && isDueOn(p.dueDay, now);
+      // Material needing repair is never left to the lap: once due (or, for "Fix my weak spots",
+      // part-way there), it comes forward. Sorted after anything later than it, as all early pieces are.
+      const repairDue = p.tier === 'repair' && (isDueOn(p.dueDay, now) || (repairFrom !== null && age >= Math.ceil(p.interval * repairFrom)));
       // Calendar days until the walk gets there; a passage it cannot reach at all counts as far off.
       const wait = perWeek > EPS ? Math.floor(((ahead.get(p.passage) ?? Infinity) / perWeek) * 7) : Infinity;
       const late = age + wait - deadline;
@@ -1783,6 +1810,10 @@ export type PlanStatus = {
   repairPercent: number;
   /** Forgotten material is being relearned: it takes new work's time, at the relearning pace. */
   relearning: boolean;
+  /** A target date is set and the projection misses it (the same answer `summarizePlan` gives); `neededMinutes` is then the target's figure. */
+  targetMissed: boolean;
+  /** The projected finish (as `summarizePlan().finishAt`), or null when nothing is left to learn or it is never reached at this budget. */
+  finishAt: number | null;
 };
 
 /**
@@ -1858,7 +1889,8 @@ export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: numb
   const { found, load, passages } = scheduleOf(snapshot, settings, now, masksOf(agenda, now));
   const keep = keepMinutes(load, settings);
   const finishAt = load.learning ? projectFinish(found, settings, now) : null;
-  const needed = minutesNeeded(found, load, settings, now, finishAt).minutes;
+  const need = minutesNeeded(found, load, settings, now, finishAt);
+  const needed = need.minutes;
   let behind = 0;
   for (const p of passages) {
     if (p.recent || !p.reviewedAt) continue;
@@ -1871,6 +1903,8 @@ export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: numb
     slowed: slowedOf(load),
     repairPercent: Math.round(load.weakShare * 100),
     relearning: load.relearning,
+    targetMissed: need.targetMissed,
+    finishAt,
   };
 }
 

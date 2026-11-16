@@ -264,3 +264,28 @@ describeLong('the reviewer’s cases over a year', () => {
 
   afterAll(() => console.log(results.join('\n')));
 });
+
+describeLong('motives (lib/motives) keep every guarantee', () => {
+  const MOTIVE_SETS = [['forgetting'], ['weak'], ['steady'], ['forgetting', 'weak', 'steady']];
+  const RECITERS: Record<string, () => Snapshot> = {
+    nothing: () => emptySnapshot(),
+    'three juz': () => mixedStart(28, 30),
+    'ten juz': () => mixedStart(21, 30),
+  };
+  const cases: [string, string, number][] = [];
+  for (const motives of MOTIVE_SETS) for (const name of Object.keys(RECITERS)) for (const minutes of [10, 30, 45]) cases.push([motives.join('+'), name, minutes]);
+
+  const plain = new Map<string, Report>();
+  const results: string[] = [];
+  test.each(cases)('%s, %s at %i minutes for 180 days, mixed: in order, within budget, no later than without', (motives, name, minutes) => {
+    const key = `${name} ${minutes}`;
+    if (!plain.has(key)) plain.set(key, check({ name, start: RECITERS[name], settings: { ...DEFAULT_SETTINGS, minutes }, days: 180, pattern: 'mixed' }));
+    const without = plain.get(key)!;
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes, motives: motives.split('+') };
+    const report = check({ name, start: RECITERS[name], settings, days: 180, pattern: 'mixed' });
+    results.push(`${motives}, ${key}: most days late ${report.maxLate} (without ${without.maxLate})`);
+    expect(report.problems.filter((p) => !deadlineProblem(p))).toEqual([]);
+    expect(report.maxLate).toBeLessThanOrEqual(Math.max(TOLERANCE_DAYS, without.maxLate));
+  });
+  afterAll(() => console.log(results.join('\n')));
+});
