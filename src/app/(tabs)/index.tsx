@@ -254,13 +254,15 @@ function Hero({ page, first, width, onWhy, newPaused }: { page: Page; first: boo
     const then = thenLine(task);
     // The engine's flags, under the line of why; each opens the Why sheet. The art gives up their room.
     const marks = task.done || page.type === 'skipped' ? [] : marksOf(task, { newPaused });
-    const size = art - (then ? 24 : 0) - (marks.length ? 40 : 0);
+    // Each extra line gives up at least its own height, so no page is taller than a plain one and the card never meets the tab pill.
+    const cut = (then ? 24 : 0) + (marks.length ? 48 : 0);
+    const size = art - cut;
     return (
       <View style={styles.hero}>
         <Txt variant="display" center accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
           {look.label}
         </Txt>
-        <Txt variant="micro" tone={look.tone} center numberOfLines={2} style={styles.level}>
+        <Txt variant="micro" tone={look.tone} center numberOfLines={1} adjustsFontSizeToFit style={styles.level}>
           {line}
         </Txt>
         {then ? (
@@ -272,7 +274,7 @@ function Hero({ page, first, width, onWhy, newPaused }: { page: Page; first: boo
           {[short, label.pageRef].filter(Boolean).join(' · ') || ' '}
         </Txt>
         {marks.length ? <Marks marks={marks} onPress={() => onWhy(task)} /> : null}
-        <View style={[styles.art, { height: 250 - (then ? 22 : 0) - (marks.length ? 40 : 0) }, (task.done || page.type === 'skipped') && { opacity: 0.5 }]}>
+        <View style={[styles.art, { height: 250 - cut }, (task.done || page.type === 'skipped') && { opacity: 0.5 }]}>
           {first ? (
             <Rise distance={10}>
               <Art name={look.art} size={size} />
