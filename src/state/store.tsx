@@ -75,6 +75,7 @@ import { levelFor, longestStreak, streakFor, type Level } from '@/lib/game';
 import { type KnownPart, rowsForParts } from '@/lib/parts';
 import { type Holds, reconcileHolds } from '@/emblems/tiers';
 import { parseJson } from '@/lib/json';
+import { DEFAULT_FEEDBACK, FEEDBACK_KEY, type Feedback, readFeedback } from '@/lib/feedback';
 import { withRecitation } from '@/lib/forecast';
 import { addSample, NO_PACE, PACE_KEY, type PaceState, type PaceView, paceView, readPace, readSampleOf, readSpeedOf, speedOf, speedsFrom } from '@/lib/pace';
 import { type Queue, serialQueue } from '@/lib/queue';
@@ -249,6 +250,9 @@ type Store = {
    * is nothing to record (no khatm, or `to` before the position).
    */
   logReading: (to: number, startedAt?: number, seconds?: number | null) => Promise<ReadResult | null>;
+  /** The Sounds and Haptics switches (lib/feedback), both on by default. */
+  feedback: Feedback;
+  setFeedback: (next: Feedback) => Promise<void>;
 };
 
 export type Profile = { id: string; name: string; share: Share };
@@ -338,6 +342,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // The khatm (reading), beside the plan: settled each day with it, saved with its own rows.
   const [khatmState, setKhatmState] = useState<KhatmState>(NO_KHATM);
   const latestKhatm = useRef<KhatmState>(NO_KHATM);
+  const [feedback, setFeedbackState] = useState<Feedback>(DEFAULT_FEEDBACK);
 
   /**
    * Settles streak freezes up to `time`: covers missed active days found once a day
@@ -457,7 +462,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const [savedProfile, savedFriends] = await Promise.all([getSetting(db, 'profile'), getSetting(db, 'friends')]).catch(
           () => [null, null] as const,
         );
+        // A preference that cannot be read leaves sounds and haptics on.
+        const savedFeedback = await getSetting(db, FEEDBACK_KEY).catch(() => null);
         if (cancelled) return;
+        setFeedbackState(readFeedback(savedFeedback));
         const loaded = withRows(emptySnapshot(), rows);
         const saved = readSettings(savedSettings, direction);
         // Before any timed recitation the reciter's existing speeds are the prior, so nothing they had is lost.
@@ -955,6 +963,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     // And the streak freezes (their refs were reset inside the queue, with the wipe).
     setFreezeState(NO_FREEZES);
     setFreezeSeen(null);
+    setFeedbackState(DEFAULT_FEEDBACK);
     setOnboarded(false);
   }), [db]);
 
@@ -1103,6 +1112,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [db],
   );
 
+  /** Saves the Sounds and Haptics switches. Not on the plan queue: they never touch the plan. */
+  const setFeedback = useCallback(
+    async (next: Feedback) => {
+      await setSetting(db, FEEDBACK_KEY, JSON.stringify(next));
+      setFeedbackState(next);
+    },
+    [db],
+  );
+
   const value = useMemo<Store>(
     () => ({
       ready,
@@ -1156,6 +1174,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setReadingPace,
       stopReading,
       logReading,
+      feedback,
+      setFeedback,
     }),
     [
       ready,
@@ -1207,6 +1227,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setReadingPace,
       stopReading,
       logReading,
+      feedback,
+      setFeedback,
     ],
   );
 

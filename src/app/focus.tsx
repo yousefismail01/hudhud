@@ -235,7 +235,7 @@ function Focus() {
     const next = count + 1;
     setCount(next);
     if (haptics) {
-      if (next === target) feel.success();
+      if (next === target) feel.reached();
       else feel.select();
     }
     if (next === target) AccessibilityInfo.announceForAccessibility('Target reached');
@@ -248,13 +248,13 @@ function Focus() {
   };
 
   const togglePause = () => {
-    if (haptics) feel.select();
+    if (haptics) (paused ? feel.start : feel.pause)();
     if (paused) timer.start();
     else timer.pause();
   };
 
   const finish = () => {
-    if (haptics) feel.commit();
+    if (haptics) feel.done();
     disablePrevention();
     // The session's active time goes on to the rating, where it is the recitation's measured pace.
     router.replace({ pathname: '/recite', params: { task: task.id, started: String(timer.clock.started), active: String(Math.round(timer.read())), reps: String(count) } });
@@ -312,7 +312,7 @@ function Focus() {
           </Rise>
         </View>
         <View style={styles.footer}>
-          <Button label="Begin" night onPress={begin} />
+          <Button label="Begin" night onPress={begin} feedback={feel.start} />
         </View>
 
         <Sheet visible={sheet} title="Repetitions" message="How many times will you recite it?" onClose={() => setSheet(false)}>
@@ -421,6 +421,8 @@ function Focus() {
             night
             kind={reached ? 'primary' : 'outline'}
             onPress={finish}
+            // `finish` gives its own feedback (the session's Done), so the press adds none.
+            feedback={() => {}}
             style={styles.finish}
           />
         </View>
