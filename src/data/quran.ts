@@ -1,14 +1,19 @@
 /**
- * Quran structure (Hafs numbering).
+ * Quran structure (Hafs 'an 'Asim numbering, 6236 ayahs).
  *
  * Every ayah has a global id from 1 to 6236 (Al-Fatiha 1 is id 1, An-Nas 6 is
- * id 6236). Surahs, pages and juz are all contiguous ranges of ayah ids, which
- * keeps every lookup a simple range check.
+ * id 6236). Surahs, juz, hizb, quarters (rub' al-hizb), ruku' sections and
+ * manzils are all contiguous ranges of ayah ids, which keeps every lookup a
+ * binary search or a range check. The markers come from Tanzil (MARKERS.md).
  *
- * The page functions here are the Madinah layout only, the engine's reference
- * (`REFERENCE` in mushafs.ts). Anything that shows pages to the reciter or cuts
- * their work into pages uses the layout they chose: `mushafOf(settings.mushaf)`.
+ * The ruku' is the app's unit of work, a "passage": a natural stopping point,
+ * always inside one surah.
+ *
+ * The page functions are the printed Madinah mushaf (604 pages of 15 lines).
+ * They are a hidden measure of length (lines per ayah, for costing minutes) and
+ * the source of an optional page reference; never a unit of work or a title.
  */
+import markers from './quran-markers.json';
 import meta from './quran-meta.json';
 
 export type Surah = {
@@ -26,11 +31,22 @@ export type AyahRange = { start: number; end: number };
 
 export const TOTAL_AYAHS: number = meta.totalAyahs;
 export const TOTAL_JUZ = 30;
+export const TOTAL_HIZB = 60;
+export const TOTAL_QUARTERS = 240;
 export const surahs: Surah[] = meta.surahs;
+
+const quarterStarts: number[] = markers.quarterStarts;
+const rukuStarts: number[] = markers.rukuStarts;
+const manzilStarts: number[] = markers.manzilStarts;
+/** Passages (ruku' sections). */
+export const TOTAL_PASSAGES = rukuStarts.length;
+export const TOTAL_MANZILS = manzilStarts.length;
+/** The ayahs of prostration, as Tanzil lists them (15; schools differ on some, notably 22:77). */
+export const SAJDA_AYAHS: readonly number[] = markers.sajdas;
 
 const pageStarts: number[] = meta.pageStarts;
 const juzStarts: number[] = meta.juzStarts;
-/** Pages in the Madinah (reference) layout. Other prints have their own count: `Layout.totalPages`. */
+/** Pages in the Madinah print. */
 export const TOTAL_PAGES = pageStarts.length;
 
 function rangeFromStarts(starts: number[], index: number): AyahRange {
@@ -107,3 +123,60 @@ export function surahsOnPage(page: number): Surah[] {
   const last = surahOfAyah(end).n;
   return surahs.slice(first - 1, last);
 }
+
+/** The ayahs of hizb `n` (1–60). */
+export function hizbRange(n: number): AyahRange {
+  return { start: quarterStarts[(n - 1) * 4], end: n < TOTAL_HIZB ? quarterStarts[n * 4] - 1 : TOTAL_AYAHS };
+}
+
+/** The ayahs of quarter `n` (1–240): quarter 1 of hizb h is quarter 4h-3. */
+export function quarterRange(n: number): AyahRange {
+  return rangeFromStarts(quarterStarts, n - 1);
+}
+
+/** The ayahs of passage (ruku') `n`, 1–556. */
+export function passageRange(n: number): AyahRange {
+  return rangeFromStarts(rukuStarts, n - 1);
+}
+
+export function manzilRange(n: number): AyahRange {
+  return rangeFromStarts(manzilStarts, n - 1);
+}
+
+export function quarterOfAyah(id: number): number {
+  return findContaining(quarterStarts, id) + 1;
+}
+
+export function hizbOfAyah(id: number): number {
+  return Math.ceil(quarterOfAyah(id) / 4);
+}
+
+export function passageOfAyah(id: number): number {
+  return findContaining(rukuStarts, id) + 1;
+}
+
+export function manzilOfAyah(id: number): number {
+  return findContaining(manzilStarts, id) + 1;
+}
+
+/** True if `id` is the first ayah of a quarter (and so also of any hizb or juz starting there). */
+export function startsQuarter(id: number): boolean {
+  return quarterStarts[findContaining(quarterStarts, id)] === id;
+}
+
+/** Lines on a page of the Madinah print: with `AYAH_LINES`, the hidden measure of length. */
+export const LINES_PER_PAGE = 15;
+
+/**
+ * How long each ayah is, in lines of the Madinah print (its page's 15 lines
+ * shared evenly by the ayahs on it), by id; index 0 unused. The plan engine
+ * costs minutes with this and nothing else from the page table.
+ */
+export const AYAH_LINES: Float64Array = (() => {
+  const out = new Float64Array(TOTAL_AYAHS + 1);
+  for (let page = 1; page <= TOTAL_PAGES; page++) {
+    const { start, end } = pageRange(page);
+    out.fill(LINES_PER_PAGE / (end - start + 1), start, end + 1);
+  }
+  return out;
+})();

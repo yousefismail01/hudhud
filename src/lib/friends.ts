@@ -5,10 +5,7 @@
  * so it is validated field by field and never trusted.
  */
 import type { LogRow } from '@/lib/db';
-import { REFERENCE } from '@/data/mushafs';
-
-/** Pages in an update are reference (Madinah) pages, so friends reciting from different prints compare. */
-const TOTAL_PAGES = REFERENCE.totalPages;
+import { TOTAL_PAGES } from '@/data/quran';
 
 export type Share = 'summary' | 'full';
 export type TodayItem = { kind: string; title: string; rating: string };
@@ -19,7 +16,6 @@ export type FriendUpdate = {
   name: string;
   at: number;
   streak: number;
-  /** Pages kept, in reference (Madinah) pages: `overview(snapshot, now).pages` with the default layout. */
   pages: number;
   level: number;
   share: Share;
