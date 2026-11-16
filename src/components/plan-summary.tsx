@@ -1,12 +1,6 @@
-import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import type { SFSymbol } from 'expo-symbols';
 
-import { Button, Card, T } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-import { type PlanSettings, type PlanSummary, summarizePlan } from '@/lib/plan';
-import type { Snapshot } from '@/lib/snapshot';
+import type { PlanSummary } from '@/lib/plan';
 import { DAY_MS } from '@/lib/strength';
 
 export const MIN_MINUTES = 10;
@@ -78,94 +72,3 @@ export function planRows(plan: PlanSummary, now: number): PlanRow[] {
   if (finish) rows.push({ symbol: 'flag.fill', ...finish, warn: plan.finishAt === null });
   return rows;
 }
-
-type Props = {
-  snapshot: Snapshot;
-  settings: PlanSettings;
-  now: number;
-  /** Called when the reciter adjusts their minutes here. */
-  onChange: (settings: PlanSettings) => void;
-};
-
-/** The plan in words: when, how long, how much new, how often review, and when it ends. */
-export function PlanSummaryCard({ snapshot, settings, now, onChange }: Props) {
-  const theme = useTheme();
-  const plan = useMemo(() => summarizePlan(snapshot, settings, now), [snapshot, settings, now]);
-  const setMinutes = (minutes: number) =>
-    onChange({ ...settings, minutes: Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, minutes)) });
-
-  const rows = planRows(plan, now);
-
-  return (
-    <View style={styles.wrap}>
-      <Card style={styles.minutes}>
-        <SymbolView name="clock.fill" size={22} tintColor={theme.accent} />
-        <View style={styles.flex}>
-          <T type="headline">{settings.minutes} minutes a day</T>
-          <T type="caption">Change this and the plan below updates.</T>
-        </View>
-        {[-STEP, STEP].map((delta) => (
-          <Pressable
-            key={delta}
-            accessibilityRole="button"
-            accessibilityLabel={delta < 0 ? 'Fewer minutes' : 'More minutes'}
-            onPress={() => setMinutes(settings.minutes + delta)}
-            hitSlop={6}
-            style={[styles.step, { backgroundColor: theme.accentSoft }]}>
-            <SymbolView name={delta < 0 ? 'minus' : 'plus'} size={16} tintColor={theme.accent} />
-          </Pressable>
-        ))}
-      </Card>
-
-      <Card style={styles.rows}>
-        {rows.map((row, index) => (
-          <View
-            key={row.symbol}
-            style={[styles.row, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.line }]}>
-            <SymbolView name={row.symbol} size={20} tintColor={row.warn ? theme.warn : theme.accent} style={styles.rowIcon} />
-            <View style={styles.flex}>
-              <T bold>{row.title}</T>
-              <T type="caption">{row.detail}</T>
-            </View>
-          </View>
-        ))}
-      </Card>
-
-      {!plan.targetMissed && plan.minimumMinutes !== null && (
-        <Button
-          small
-          variant="tinted"
-          label={`Use ${plan.minimumMinutes} minutes`}
-          onPress={() => setMinutes(plan.minimumMinutes ?? settings.minutes)}
-        />
-      )}
-
-      {plan.targetMissed && (
-        <Card style={[styles.target, { backgroundColor: theme.warnSoft }]}>
-          <T bold>Your target of {monthYear(settings.targetAt)} needs more time</T>
-          <T type="caption" color="text">
-            {plan.neededMinutes
-              ? `About ${plan.neededMinutes} minutes a day would get you there.`
-              : 'Even several hours a day would not reach it. A later date would be kinder.'}
-          </T>
-          {plan.neededMinutes ? (
-            <Button small label={`Use ${plan.neededMinutes} minutes`} onPress={() => setMinutes(plan.neededMinutes ?? settings.minutes)} />
-          ) : (
-            <Button small variant="tinted" label="Drop the target date" onPress={() => onChange({ ...settings, targetAt: 0 })} />
-          )}
-        </Card>
-      )}
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  wrap: { gap: Spacing.three },
-  flex: { flex: 1 },
-  minutes: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  step: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  rows: { paddingVertical: 0 },
-  row: { flexDirection: 'row', gap: Spacing.three, paddingVertical: Spacing.three },
-  rowIcon: { marginTop: 2 },
-  target: { gap: Spacing.two },
-});
