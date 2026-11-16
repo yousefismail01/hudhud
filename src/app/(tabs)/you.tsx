@@ -89,6 +89,7 @@ function You() {
           </View>
         </Rise>
 
+        <Group title="Account" rows={[{ icon: 'person.crop.circle.fill', label: account ? account.displayName || 'Account' : 'Sign in', detail: account ? `@${account.handle}` : undefined, to: '/account' }]} />
         <Group title="Progress" rows={progress} />
         <Group title="Rewards and friends" rows={rewards} />
         {asides.length ? (
@@ -115,7 +116,6 @@ function You() {
         <Group
           title="App"
           rows={[
-            { icon: 'person.crop.circle.fill', label: 'Account', detail: account ? `@${account.handle}` : undefined, to: '/account' },
             { icon: 'settings', label: 'Settings', to: '/settings' },
           ]}
         />
