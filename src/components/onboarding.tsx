@@ -29,11 +29,13 @@ import { DEFAULT_SETTINGS, type Goal, type PlanSettings, projectCurve } from '@/
 import { measureRanges } from '@/lib/ranges';
 import { emptySnapshot, withRows } from '@/lib/snapshot';
 import { type Confidence, DAY_MS } from '@/lib/strength';
+import { useAccount } from '@/state/account';
 import { useStore } from '@/state/store';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button, feel, Wash } from '@/ui/core';
 import { Front, Hello } from '@/ui/intro';
 import { goalArt, motiveArt, OnboardingArt, type OnboardingArtName, orderArt, startArt } from '@/ui/onboarding-art';
+import { SignInButtons } from '@/ui/sign-in';
 import { color, hue, type HueName, margin, motion, radius, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -62,6 +64,7 @@ type Step =
   | 'mushaf'
   | 'schedule'
   | 'target'
+  | 'account'
   | 'building'
   | 'summary';
 type Start = 'none' | 'some' | 'most';
@@ -174,6 +177,7 @@ export function Onboarding() {
 function Flow() {
   const { width, height } = useWindowDimensions();
   const { finishOnboarding } = useStore();
+  const account = useAccount();
   const [now] = useState(() => Date.now());
   const [step, setStep] = useState<Step>('front');
   const [forwards, setForwards] = useState(true);
@@ -278,6 +282,8 @@ function Flow() {
     'mushaf',
     'schedule',
     ...(keeping ? [] : (['target'] as Step[])),
+    // A free profile, offered once the questions are done and before the plan is shown (reference: sign-up). Optional.
+    ...(account.configured ? (['account'] as Step[]) : []),
     'building',
     'summary',
   ];
@@ -865,6 +871,27 @@ function Flow() {
     );
   }
 
+  if (step === 'account') {
+    const signedIn = !!account.session;
+    return (
+      <SafeAreaView style={styles.screen}>
+        <TopBar onBack={back} />
+        <Slide id={step} forward={forwards}>
+          <View style={styles.accountStep}>
+            <Txt variant="display" center accessibilityRole="header" style={styles.accountTitle}>
+              {signedIn ? "You're signed in" : 'Create a free profile'}
+            </Txt>
+            <Txt variant="body" tone="muted" center>
+              {signedIn ? 'Your plan is next.' : 'For friends and groups. Optional.'}
+            </Txt>
+            {signedIn ? null : <SignInButtons />}
+          </View>
+          <View style={styles.footer}>{signedIn ? <Button label="Continue" onPress={next} /> : <Button label="Not now" kind="text" onPress={next} />}</View>
+        </Slide>
+      </SafeAreaView>
+    );
+  }
+
   if (step === 'building') {
     return (
       <SafeAreaView style={[styles.screen, styles.centreScreen]}>
@@ -922,6 +949,8 @@ function Flow() {
 }
 
 const styles = StyleSheet.create({
+  accountStep: { flex: 1, justifyContent: 'center', gap: space.l, paddingHorizontal: margin.screen },
+  accountTitle: { marginBottom: -space.s },
   screen: { flex: 1, backgroundColor: color.canvas, paddingHorizontal: margin.screen },
   centreScreen: { justifyContent: 'center' },
   flex: { flex: 1, gap: space.l },
