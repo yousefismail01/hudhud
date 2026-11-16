@@ -76,7 +76,17 @@ export function afterDay(snapshot: Snapshot, settings: PlanSettings, tasks: Task
   return afterDayWith(snapshot, settings, tasks, time, NO_AGENDA).snapshot;
 }
 
-/** As `afterDay`, also moving the review walk on as reciting the old review would. */
+/** The agenda after a recitation: the walk moved on, a long ayah's parts counted. Unchanged when neither applies. */
+export function withRecitation(agenda: Agenda, done: { walk: number | null; longAyah: Agenda['longAyah'] | undefined }): Agenda {
+  if (done.walk === null && done.longAyah === undefined) return agenda;
+  return {
+    ...agenda,
+    ...(done.walk !== null ? { walk: done.walk } : {}),
+    ...(done.longAyah !== undefined ? { longAyah: done.longAyah } : {}),
+  };
+}
+
+/** As `afterDay`, also moving the review walk on (and a long ayah's parts) as reciting would. */
 export function afterDayWith(
   snapshot: Snapshot,
   settings: PlanSettings,
@@ -85,16 +95,16 @@ export function afterDayWith(
   agenda: Agenda,
 ): { snapshot: Snapshot; agenda: Agenda } {
   let current = snapshot;
-  let walk = agenda.walk;
+  let next = agenda;
   const day = dayKey(time);
   for (const task of tasks) {
     if (task.done) continue;
     const rating = expectedRating(current, task, time);
     const done = applyRecitation({ snapshot: current, task, rating, time, startedAt: 0, day, settings, log: [] });
     current = done.after;
-    if (done.walk !== null) walk = done.walk;
+    next = withRecitation(next, done);
   }
-  return { snapshot: current, agenda: walk === agenda.walk ? agenda : { ...agenda, walk } };
+  return { snapshot: current, agenda: next };
 }
 
 const minutesOf = (tasks: Task[]) => tasks.reduce((sum, task) => sum + (task.minutes ?? 0), 0);

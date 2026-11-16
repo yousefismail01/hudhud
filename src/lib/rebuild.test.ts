@@ -48,7 +48,8 @@ const ayahsOf = (tasks: Task[]): Set<number> => {
 // Juz 30 solid and 28 weak are old; a few pages are recent; juz 29 and 27 are old and solid.
 const MIXED: Part[] = [
   { ranges: [juz(29)], strength: 0.9, reviewedDaysAgo: 3 },
-  { ranges: [juz(28)], strength: 0.3, reviewedDaysAgo: 40 },
+  // Weak (rescue) but not yet past its deadline: a juz 40 days late now takes the whole day, new work included.
+  { ranges: [juz(28)], strength: 0.3, reviewedDaysAgo: 6 },
   { ranges: [juz(27)], strength: 0.9, reviewedDaysAgo: 5 },
   { ranges: pages(300, 301), strength: 0.9, reviewedDaysAgo: 1, learnedDaysAgo: 2 },
 ];
@@ -128,12 +129,10 @@ describe('rebuildPlan', () => {
     const after = recite(snapshot, done, 'weak');
     const recited = pagesOf([done]);
 
-    // Control: the same plan with the old task frozen but nothing excluded (and none of the day's older
-    // review spent, since rescue is paid from it) rescues a passage it just heard.
+    // Control, ported: with the old task frozen but nothing excluded (and none of the day's older review
+    // spent), the passage just heard is still not rescued: ayahs recited today are fresh (FRESH_SHARE).
     const noExclusion = rebuildPlan(after, settings, NOW, [{ ...done, ranges: [], minutes: 0 }]);
-    const rescued = [...pagesOf(noExclusion.filter((t) => t.kind === 'rescue'))];
-    expect(rescued).toHaveLength(1);
-    expect(recited.has(rescued[0])).toBe(true);
+    for (const p of pagesOf(noExclusion.filter((t) => t.kind === 'rescue'))) expect(recited.has(p)).toBe(false);
 
     const rebuilt = rebuildPlan(after, settings, NOW, plan);
     expect(rebuilt.some((t) => t.kind === 'rescue')).toBe(false);

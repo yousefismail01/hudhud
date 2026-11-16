@@ -91,6 +91,14 @@ export type Why = Common &
         pieces: Piece[];
         /** "Al-Hashr 10": where the last recited review ended, when today's continues from it. */
         continuesFrom: string | null;
+        /** "An-Naba 1": where today's run begins, when it is not the very next ayah (resting, set-aside or unlearned material between). */
+        picksUpAt: string | null;
+        /** Today's run begins a new round from the start of what is memorized. */
+        newRound: boolean;
+        /** Today's run reaches the end of what is memorized and goes on from the start. */
+        wrapsToday: boolean;
+        /** Whole minutes of the task pulled forward rather than walked. */
+        pulledMinutes: number;
         /** "Al-Baqara 150–152": the rest of a passage divided today, which comes next time. */
         restNextTime: string | null;
         /** Passages inside the run it stepped over, resting or set aside. */
@@ -118,7 +126,10 @@ export type Why = Common &
         repairPercent: number;
       }
     | { kind: 'rescue'; passage: PassageWhy }
-  );
+  ) & {
+    /** New work only: one day's part of a long ayah, as "day `index` of `of`". */
+    part?: { index: number; of: number };
+  };
 
 function passagesOf(task: Task): number[] {
   const out = new Set<number>();
@@ -219,8 +230,14 @@ export function whyOf(
     }));
     const run = builtPieces.find((p) => p.role === 'run') ?? null;
     const begin = traced?.old?.begin ?? run?.ranges[0]?.start ?? null;
-    const resumed = Boolean(traced?.old?.resumed && begin && begin > 1 && run);
-    const continuesFrom = resumed && begin ? refOf(begin - 1) : null;
+    // Where the last recited review stopped is the saved walk position, not the ayah before today's start:
+    // the walk may have stepped over resting, set-aside or unlearned material, or begun a new round.
+    const from = traced ? traced.old?.from ?? null : agenda.walk;
+    const newRound = Boolean(run && begin && from && begin < from);
+    const continuesFrom = run && begin && from && from > 1 && !newRound ? refOf(from - 1) : null;
+    const picksUpAt = run && begin && from && !newRound && begin > from ? refOf(begin) : null;
+    const wrapsToday = Boolean(traced?.old?.wrapped);
+    const pulledMinutes = Math.round(traced?.old?.pulledMinutes ?? builtPieces.filter((p) => p.role !== 'run').reduce((m, p) => m + p.minutes, 0));
     let restNextTime: string | null = null;
     if (run?.continues) {
       const last = run.ranges[run.ranges.length - 1].end;
@@ -248,11 +265,14 @@ export function whyOf(
     } else if (!run && overdue.length) {
       summary = `Brought forward: it has waited ${overdue[0].waitedDays} days.`;
       short = 'Waited too long';
-    } else if (continuesFrom && begin) {
-      summary = `Continues from ${continuesFrom}, where your last review stopped.`;
-      short = `Continues ${surahWord(begin)}`;
+    } else if (run && begin && from) {
+      // One clause for where it begins; a second only for material brought forward.
+      const lead = newRound ? `New round from ${refOf(begin)}` : picksUpAt ? `Picks up at ${picksUpAt}` : `Continues after ${continuesFrom}`;
+      const tail = overdue.length ? ', plus some that waited too long.' : newRound ? ', after a full round.' : picksUpAt ? ', the next due after your last stop.' : ', where your last review stopped.';
+      summary = `${lead}${tail}`;
+      short = newRound ? 'Starts a new round' : `Continues ${surahWord(begin)}`;
     } else {
-      summary = 'Starts with what has waited longest.';
+      summary = overdue.length ? 'Longest waiting first, plus some that waited too long.' : 'Starts with what has waited longest.';
       short = 'Due for review';
     }
     const minutes = Math.round(task.minutes ?? 0);
@@ -265,6 +285,10 @@ export function whyOf(
       passages,
       pieces,
       continuesFrom,
+      picksUpAt,
+      newRound,
+      wrapsToday,
+      pulledMinutes,
       restNextTime,
       stepsOver,
       overdue,
@@ -303,6 +327,9 @@ export function whyOf(
     if (skipFlag) {
       summary = skipLine;
       short = skipShort;
+    } else if (task.part) {
+      summary = `One long ayah, learned over ${task.part.of} days; this is day ${task.part.index}.`;
+      short = `Long ayah, day ${task.part.index}`;
     } else if (relearning) {
       summary = `Relearns what slipped, from ${begins}.`;
       short = 'Relearn what slipped';
@@ -313,7 +340,20 @@ export function whyOf(
       summary = `Begins ${begins}.`;
       short = `Begins ${ref.surah.en}`;
     }
-    return { kind: 'new', summary, short, skippedTimes, continuesFrom, begins, minutes, end, relearning, slowed, repairPercent };
+    return {
+      kind: 'new',
+      summary,
+      short,
+      skippedTimes,
+      continuesFrom,
+      begins,
+      minutes,
+      end,
+      relearning,
+      slowed,
+      repairPercent,
+      ...(task.part ? { part: { index: task.part.index, of: task.part.of } } : {}),
+    };
   }
 
   const passage = passageWhy(numbers[0] ?? 1);

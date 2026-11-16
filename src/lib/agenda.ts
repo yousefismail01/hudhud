@@ -33,6 +33,7 @@ import {
   NO_AGENDA,
   type PlanSettings,
   rangeHealth,
+  readTask,
   REPAIR_BELOW,
   type Returned,
   type ReturnReason,
@@ -40,11 +41,19 @@ import {
   type TaskKind,
 } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
-import { dayKey, shiftDay } from '@/lib/strength';
+import { AyahState, dayKey, shiftDay } from '@/lib/strength';
 
 export const WALK_KEY = 'review_walk';
 export const SKIPS_KEY = 'skips';
 export const ASIDE_KEY = 'set_aside';
+/** An ayah longer than a day's new work, being learned over several days: `{ ayah, parts, done }`. */
+export const LONG_AYAH_KEY = 'long_ayah';
+/**
+ * A set-aside holds at least this many days, however its material is doing:
+ * the early-return rules (and the suggestion to bring back) apply only after.
+ * Setting aside material that is already slipping is warned of instead (`asideWarning`).
+ */
+export const ASIDE_MIN_DAYS = 3;
 
 /** The lengths offered for setting something aside, in days; null is "until I bring it back". */
 export const ASIDE_LENGTHS = [7, 14, 30, null] as const;
@@ -68,43 +77,63 @@ export function rangeOfTarget({ unit, n }: AsideTarget): AyahRange | null {
   return of(n);
 }
 
-function readRange(v: unknown): AyahRange | null {
-  if (!v || typeof v !== 'object') return null;
-  const { start, end } = v as AyahRange;
-  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end > TOTAL_AYAHS || start > end) return null;
-  return { start, end };
-}
-
 function readBase(v: unknown): Omit<Aside, 'until' | 'othersLeft'> | null {
   if (!v || typeof v !== 'object') return null;
   const a = v as Partial<Aside>;
-  const range = readRange(a.range);
-  if (typeof a.id !== 'string' || !UNITS.includes(a.unit as AsideUnit) || typeof a.n !== 'number' || !range || !isDay(a.from)) return null;
+  if (typeof a.id !== 'string' || !UNITS.includes(a.unit as AsideUnit) || !Number.isInteger(a.n) || !isDay(a.from)) return null;
   if (a.purpose !== 'review' && a.purpose !== 'memorize') return null;
-  return { id: a.id, unit: a.unit as AsideUnit, n: a.n, range, purpose: a.purpose, from: a.from };
+  // The range is the unit's own, worked out again rather than trusted.
+  const range = rangeOfTarget({ unit: a.unit as AsideUnit, n: a.n as number });
+  if (!range) return null;
+  return { id: a.id, unit: a.unit as AsideUnit, n: a.n as number, range, purpose: a.purpose, from: a.from };
 }
 
-/** Reads the three saved keys; anything missing or unreadable reads as nothing. */
-export function readAgenda(walkText: string | null, skipsText: string | null, asideText: string | null): Agenda {
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+function readLongAyah(v: unknown): Agenda['longAyah'] {
+  if (!isObject(v)) return null;
+  const { ayah, parts, done } = v as { ayah: unknown; parts: unknown; done: unknown };
+  if (!Number.isInteger(ayah) || !Number.isInteger(parts) || !Number.isInteger(done)) return null;
+  const [a, p, d] = [ayah as number, parts as number, done as number];
+  if (a < 1 || a > TOTAL_AYAHS || p < 2 || p > 365 || d < 1 || d >= p) return null;
+  return { ayah: a, parts: p, done: d };
+}
+
+/**
+ * Reads the saved keys. Every field of everything is checked: anything missing,
+ * unreadable or malformed is dropped (a bad entry, not the whole key where the
+ * rest is good). Never throws.
+ */
+export function readAgenda(walkText: string | null, skipsText: string | null, asideText: string | null, longText: string | null = null): Agenda {
   const walk = parseJson<unknown>(walkText, null);
-  const skips = parseJson<unknown>(skipsText, null) as { day?: unknown; tasks?: unknown; days?: unknown } | null;
-  const aside = parseJson<unknown>(asideText, null) as { asides?: unknown; returned?: unknown } | null;
+  const rawSkips = parseJson<unknown>(skipsText, null);
+  const rawAside = parseJson<unknown>(asideText, null);
+  const skips = isObject(rawSkips) ? (rawSkips as { day?: unknown; tasks?: unknown; days?: unknown }) : null;
+  const aside = isObject(rawAside) ? (rawAside as { asides?: unknown; returned?: unknown }) : null;
   const skipDays: Agenda['skipDays'] = {};
-  const days = skips && typeof skips === 'object' ? (skips.days as Record<string, unknown>) : null;
-  if (days && typeof days === 'object') {
+  const days = skips && isObject(skips.days) ? skips.days : null;
+  if (days) {
     for (const kind of KINDS) {
       const list = days[kind];
       if (Array.isArray(list)) skipDays[kind] = [...new Set(list.filter(isDay))].sort();
     }
   }
-  const tasks = skips && Array.isArray(skips.tasks) ? (skips.tasks as Task[]).filter((t) => t && KINDS.includes(t.kind) && Array.isArray(t.ranges)) : [];
+  // One skipped task per kind, each rebuilt from its valid fields; never a completed one.
+  const tasks: Task[] = [];
+  for (const v of skips && Array.isArray(skips.tasks) ? skips.tasks : []) {
+    const task = readTask(v);
+    if (task && !task.done && !tasks.some((t) => t.kind === task.kind)) tasks.push(task);
+  }
   const asides: Aside[] = [];
   const returned: Returned[] = [];
   if (aside && typeof aside === 'object') {
     for (const v of Array.isArray(aside.asides) ? aside.asides : []) {
       const base = readBase(v);
+      if (!base) continue;
       const until = (v as Aside).until;
-      if (base && (until === null || isDay(until))) asides.push({ ...base, until, othersLeft: (v as Aside).othersLeft !== false });
+      if (base && (until === null || (isDay(until) && until > base.from)) && !asides.some((a) => a.id === base.id)) {
+        asides.push({ ...base, until, othersLeft: (v as Aside).othersLeft !== false });
+      }
     }
     for (const v of Array.isArray(aside.returned) ? aside.returned : []) {
       const base = readBase(v);
@@ -118,6 +147,7 @@ export function readAgenda(walkText: string | null, skipsText: string | null, as
     skipDays,
     asides,
     returned,
+    longAyah: readLongAyah(parseJson<unknown>(longText, null)),
   };
 }
 
@@ -129,6 +159,7 @@ export function agendaRows(before: Agenda, after: Agenda): { key: string; value:
   if (skips(before) !== skips(after)) rows.push({ key: SKIPS_KEY, value: skips(after) });
   const aside = (a: Agenda) => JSON.stringify({ asides: a.asides, returned: a.returned });
   if (aside(before) !== aside(after)) rows.push({ key: ASIDE_KEY, value: aside(after) });
+  if (JSON.stringify(before.longAyah) !== JSON.stringify(after.longAyah)) rows.push({ key: LONG_AYAH_KEY, value: JSON.stringify(after.longAyah) });
   return rows;
 }
 
@@ -182,7 +213,7 @@ export function settleAgenda(
       came.push(back(a, a.until, 'time'));
       continue;
     }
-    if (a.purpose === 'review' && a.until !== null) {
+    if (a.purpose === 'review' && a.until !== null && today >= shiftDay(a.from, ASIDE_MIN_DAYS)) {
       const reason = earlyReason(snapshot, settings, now, a.range);
       if (reason) {
         came.push(back(a, today, reason));
@@ -210,6 +241,8 @@ export function settleAgenda(
     skipDays,
     asides: holding,
     returned: [...agenda.returned.filter((r) => r.day >= floor), ...came],
+    // An ayah being learned over several days is dropped once it is memorized some other way.
+    longAyah: agenda.longAyah && snapshot.state[agenda.longAyah.ayah] === AyahState.Memorized ? null : agenda.longAyah,
   };
   const changed = agendaRows(agenda, next).length > 0;
   return { agenda: changed ? next : agenda, changed, returned: came };
@@ -284,6 +317,26 @@ export function addAside(
   return { ...agenda, asides: [...others, aside] };
 }
 
+/** What `setAside` returns: done, and whether the material was already slipping when it was set aside. */
+export type AsideResult = { ok: true; warning: 'weak' | 'overdue' | null };
+
+/**
+ * Whether setting this aside for review would put away material that is
+ * already slipping (below repair strength, or twice its interval unreviewed):
+ * for the UI to say so at the moment of setting it aside. Null for memorizing.
+ */
+export function asideWarning(
+  snapshot: Snapshot,
+  settings: PlanSettings,
+  now: number,
+  target: AsideTarget,
+  purpose: AsidePurpose = 'review',
+): 'weak' | 'overdue' | null {
+  const range = rangeOfTarget(target);
+  if (!range || purpose !== 'review') return null;
+  return earlyReason(snapshot, settings, now, range);
+}
+
 /** Brings set-aside material back now. Null when there is no such aside. */
 export function bringBack(agenda: Agenda, id: string, now: number): Agenda | null {
   const aside = agenda.asides.find((a) => a.id === id);
@@ -319,7 +372,7 @@ export function asideViews(agenda: Agenda, snapshot: Snapshot, settings: PlanSet
     purpose: a.purpose,
     since: a.from,
     returnsOn: a.until,
-    suggest: a.until === null && a.purpose === 'review' ? earlyReason(snapshot, settings, now, a.range) : null,
+    suggest: a.until === null && a.purpose === 'review' && dayKey(now) >= shiftDay(a.from, ASIDE_MIN_DAYS) ? earlyReason(snapshot, settings, now, a.range) : null,
   }));
 }
 

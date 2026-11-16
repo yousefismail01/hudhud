@@ -83,7 +83,8 @@ describe('tasksFromLog', () => {
     const kinds = [...new Set(fresh.map((t) => t.kind))];
     expect(kinds.length).toBeGreaterThan(0);
     const rebuilt = rebuildPlan(snapshot, DEFAULT_SETTINGS, NOW, tasksFromLog(kinds.map((k) => row(k))));
-    expect(rebuilt).toHaveLength(kinds.length);
-    expect(rebuilt.every((t) => t.done && t.ranges.length === 0)).toBe(true);
+    // Ported: the log keeps no minutes, so the rebuilt day's time is counted afresh and a kind that had no
+    // room before (new work, behind late review) may now be built. What must hold: no completed kind again.
+    for (const kind of kinds) expect(rebuilt.filter((t) => t.kind === kind)).toEqual([expect.objectContaining({ done: true, ranges: [] })]);
   });
 });

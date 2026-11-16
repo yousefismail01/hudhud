@@ -1,4 +1,4 @@
-import { passageRange } from '@/data/quran';
+import { passageRange, surahs } from '@/data/quran';
 import { afterDayWith } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, explainPlan, isDueOn, NO_AGENDA, noorFor, type PlanSettings, rebuildPlan } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
@@ -13,7 +13,8 @@ const noonOf = (key: string) => {
 const THREE_JUZ: Part[] = [
   { ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 5 },
   { ranges: [juz(29)], strength: 0.85, reviewedDaysAgo: 12 },
-  { ranges: [juz(28)], strength: 0.6, reviewedDaysAgo: 25 },
+  // Shaky but not yet late: juz 28 25 days unreviewed would now be paid first, ahead of new work.
+  { ranges: [juz(28)], strength: 0.6, reviewedDaysAgo: 6 },
 ];
 
 /** Every string and number in a reason, however deep. */
@@ -40,7 +41,7 @@ describe('reasons agree with what the engine did, over a simulated month', () =>
     for (let day = 0; day < 30; day++) {
       const time = noonOf(key);
       const plan = buildPlan(snapshot, s, time, agenda);
-      const { outlook } = explainPlan(snapshot, s, time, [], agenda);
+      const { outlook, trace } = explainPlan(snapshot, s, time, [], agenda);
       for (const task of plan) {
         const why: Why = whyOf(task, snapshot, s, time, [], agenda);
         if (why.kind === 'old' && why.continuesFrom) resumed++;
@@ -68,19 +69,24 @@ describe('reasons agree with what the engine did, over a simulated month', () =>
           for (const p of why.passages) {
             const o = outlook.get(p.passage)!;
             expect(['walk', 'overdue', 'returned']).toContain(p.chosen);
-            if (o.tier === 'firm' || o.tier === 'settled') expect(isDueOn(o.dueDay, time)).toBe(true);
+            // A firm or settled passage is taken only once due, or as the walk passes it when it falls due before the walk is back.
+            if (o.tier === 'firm' || o.tier === 'settled') expect(isDueOn(o.dueDay, time) || o.dueDay <= shiftDay(dayKey(time), trace.old?.lap ?? 0)).toBe(true);
             const piece = task.pieces!.find((x) => x.ranges.some((r) => r.start <= passageRange(p.passage).end && r.end >= passageRange(p.passage).start))!;
             expect(p.chosen).toBe(piece.role === 'run' ? 'walk' : piece.role);
           }
           // Pieces are the engine's, the run first; a run that continues from yesterday says where.
           expect(why.pieces.map((x) => x.role)).toEqual(task.pieces!.map((x) => x.role));
           expect(why.pieces.flatMap((piece) => piece.passages).sort((x, y) => x - y)).toEqual(why.passages.map((p) => p.passage));
-          if (why.continuesFrom) expect(why.summary).toContain(why.continuesFrom);
+          // The first words say truly where it begins.
+          if (why.newRound) expect(why.summary).toMatch(/^New round from /);
+          else if (why.picksUpAt) expect(why.summary).toContain(why.picksUpAt);
+          else if (why.continuesFrom) expect(why.summary).toContain(why.continuesFrom);
+          if (why.pieces.some((x) => x.role === 'overdue') && !why.skippedTimes) expect(why.summary).toMatch(/waited too long/);
           expect(why.minutes).toBeLessThanOrEqual(why.dayMinutes + 3);
         }
         if (why.kind === 'new') {
           expect(why.end).not.toBeNull();
-          expect(why.summary).toMatch(/^(Relearns what slipped|Continues from|Begins) /);
+          expect(why.summary).toMatch(/^(Relearns what slipped|Continues from|Begins|One long ayah)\b/);
         }
         if (why.kind === 'rescue') expect(why.summary).toMatch(/last recited/);
         if (task.skippedTimes) expect(why.skippedTimes).toBe(task.skippedTimes);
@@ -114,8 +120,8 @@ test('examples from the three-juz reciter', () => {
   const plan = buildPlan(snapshot, s, NOW);
   const old = whyOf(plan.find((t) => t.kind === 'old')!, snapshot, s, NOW);
   const fresh = whyOf(plan.find((t) => t.kind === 'new')!, snapshot, s, NOW);
-  // No walk recited yet: it starts with what has waited longest.
-  expect(old.summary).toBe('Starts with what has waited longest.');
+  // No walk recited yet: it starts with what has waited longest; juz 28 needs repair, so some comes forward too.
+  expect(old.summary).toBe('Longest waiting first, plus some that waited too long.');
   expect(old.short).toBe('Due for review');
   expect(fresh.summary).toBe('Begins Al-Hadid.');
   expect(fresh.short).toBe('Begins Al-Hadid');
@@ -132,7 +138,7 @@ test('the second day of the walk continues from where the first ended', () => {
   expect(why.kind).toBe('old');
   if (why.kind !== 'old') return;
   expect(why.continuesFrom).not.toBeNull();
-  expect(why.summary).toBe(`Continues from ${why.continuesFrom}, where your last review stopped.`);
+  expect(why.summary).toMatch(new RegExp(`^Continues after ${why.continuesFrom}, (where your last review stopped|plus some that waited too long)\\.$`));
   expect(why.short).toMatch(/^Continues \S+$/);
 });
 
@@ -146,4 +152,66 @@ test('a kind skipped three days running says so', () => {
   const why = whyOf(fresh, snapshot, s, NOW, [], agenda);
   expect(why.short).toBe('Skipped 3 times');
   expect(why.summary.split(/\s+/).length).toBeLessThanOrEqual(SUMMARY_WORDS);
+});
+
+describe('the old-review reason says truly where the run begins', () => {
+  const keep = { ...DEFAULT_SETTINGS, minutes: 20, goal: 'keep' as const };
+  const oldWhy = (parts: Part[], walk: number) => {
+    const snapshot = snapshotOf(parts);
+    const agenda = { ...NO_AGENDA, walk };
+    const task = buildPlan(snapshot, keep, NOW, agenda).find((t) => t.kind === 'old')!;
+    const why = whyOf(task, snapshot, keep, NOW, [], agenda);
+    if (why.kind !== 'old') throw new Error('not old');
+    expect(why.summary.split(/\s+/).length).toBeLessThanOrEqual(SUMMARY_WORDS);
+    expect(why.short.split(/\s+/).length).toBeLessThanOrEqual(SHORT_WORDS);
+    return { task, why };
+  };
+
+  test('after stepping over resting material: where it picks up, not the ayah before it', () => {
+    // Juz 29 just recited and settled (resting); the walk stood at its start; juz 30 is due.
+    const { task, why } = oldWhy(
+      [
+        { ranges: [juz(29)], strength: 1, reviewedDaysAgo: 1 },
+        { ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 10 },
+      ],
+      juz(29).start,
+    );
+    expect(task.pieces![0].ranges[0].start).toBe(juz(30).start);
+    expect(why.picksUpAt).toBe('An-Naba 1');
+    expect(why.summary).toBe('Picks up at An-Naba 1, the next due after your last stop.');
+    expect(why.short).toBe('Continues An-Naba');
+  });
+
+  test('with nothing left after the saved position: a new round from the start', () => {
+    const { why } = oldWhy(
+      [
+        { ranges: [juz(1)], strength: 0.9, reviewedDaysAgo: 10 },
+        { ranges: [juz(30)], strength: 1, reviewedDaysAgo: 1 },
+      ],
+      juz(30).start + 10,
+    );
+    expect(why.newRound).toBe(true);
+    expect(why.summary).toBe('New round from Al-Faatiha 1, after a full round.');
+    expect(why.short).toBe('Starts a new round');
+  });
+
+  test('a piece brought forward is mentioned beside the run', () => {
+    const { task, why } = oldWhy(
+      [
+        { ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 8 },
+        { ranges: [juz(1)], strength: 0.9, reviewedDaysAgo: 50 },
+      ],
+      juz(30).start,
+    );
+    expect(task.pieces!.map((p) => p.role)).toEqual(['run', 'overdue']);
+    expect(why.pulledMinutes).toBeGreaterThan(0);
+    expect(why.summary).toBe(`Continues after ${why.continuesFrom}, plus some that waited too long.`);
+  });
+
+  test('every surah name keeps the lines within their word limits', () => {
+    // The longest English surah name, in words, in the longest sentence shape.
+    const longest = Math.max(...surahs.map((s) => s.en.split(/\s+/).length));
+    expect(`New round from ${'x '.repeat(longest)}1, plus some that waited too long.`.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(SUMMARY_WORDS);
+    expect(`Continues ${'x '.repeat(longest)}`.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(SHORT_WORDS);
+  });
 });

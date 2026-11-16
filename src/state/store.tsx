@@ -20,11 +20,14 @@ import {
   addAside,
   agendaRows,
   ASIDE_KEY,
+  type AsideResult,
   type AsideTarget,
   type AsideView,
   asideViews,
+  asideWarning as asideWarningOf,
   bringBack as bringBackAside,
   DEFAULT_ASIDE_DAYS,
+  LONG_AYAH_KEY,
   readAgenda,
   type ReturnedView,
   returnedViews,
@@ -52,6 +55,8 @@ import { levelFor, longestStreak, streakFor, type Level } from '@/lib/game';
 import { type KnownPart, rowsForParts } from '@/lib/parts';
 import { type Holds, reconcileHolds } from '@/emblems/tiers';
 import { parseJson } from '@/lib/json';
+import { withRecitation } from '@/lib/forecast';
+import { type Queue, serialQueue } from '@/lib/queue';
 import {
   type Agenda,
   type AsidePurpose,
@@ -60,6 +65,9 @@ import {
   isStalePlan,
   NO_AGENDA,
   type PlanSettings,
+  type PlanStatus,
+  planStatus,
+  readPlan,
   rebuildPlan,
   type Task,
   tasksFromLog,
@@ -151,7 +159,19 @@ type Store = {
    * memorizing, for `days` days (default 7; null until brought back). Today's
    * plan is rebuilt; completed tasks stay as they were.
    */
-  setAside: (target: AsideTarget, purpose: AsidePurpose, days?: number | null) => Promise<boolean>;
+  setAside: (target: AsideTarget, purpose: AsidePurpose, days?: number | null) => Promise<AsideResult | false>;
+  /**
+   * Whether setting this aside would put away material that is already slipping ('weak': below
+   * repair strength; 'overdue': twice its interval unreviewed), to say so before confirming. Null if not.
+   * A set-aside always holds at least ASIDE_MIN_DAYS whatever its state.
+   */
+  asideWarning: (target: AsideTarget, purpose?: AsidePurpose) => 'weak' | 'overdue' | null;
+  /**
+   * Whether the daily minutes can keep everything memorized within its deadlines: `overloaded`,
+   * the fewest minutes a day that would (`neededMinutes`), and how many passages are already
+   * late (`behind`). For Today: never fall behind silently.
+   */
+  status: PlanStatus;
   /** Brings set-aside material back now (an `asides[].id`). */
   bringBack: (id: string) => Promise<boolean>;
   /** What is set aside, with when each comes back, and a suggestion to bring back open-ended ones that are slipping. */
@@ -282,18 +302,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  // Every action that changes the plan or the agenda runs here, one at a time, in the order
+  // asked; each reads the `latest*` refs inside its job, so none builds on stale state.
+  const planQueue = useRef<Queue>(serialQueue());
+
   /**
    * Loads today's saved plan, or builds and saves one. With `previous`, a rebuild
    * keeps the tasks already completed in it instead of starting them over.
+   * Unqueued: call it only from inside a `planQueue` job; elsewhere use `ensurePlan`.
    */
-  const ensurePlan = useCallback(
+  const planNow = useCallback(
     async (current: Snapshot, currentSettings: PlanSettings, time: number, rebuild = false, previous?: Task[]) => {
       const day = dayKey(time);
       // The agenda as it stands today: asides whose time is up (or that must come back early) return, yesterday's skips clear.
       const before = latestAgenda.current;
       const { agenda: settled, changed } = settleAgenda(before, current, currentSettings, time);
       const text = rebuild ? null : await loadPlan(db, day);
-      const saved = parseJson<Task[] | null>(text, null);
+      // Read task by task: a damaged entry is dropped, never thrown on.
+      const saved = readPlan(text);
       // A plan saved by the older page engine keeps its completed tasks; the pending ones are rebuilt as passages.
       // So does one saved before something came back today: it is rebuilt with it.
       const readable = Array.isArray(saved) && !isStalePlan(saved) && !changed ? saved : null;
@@ -318,11 +344,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [db],
   );
 
+  /** `planNow` as its own job on the plan queue, for the launch, the foreground and midnight. */
+  const ensurePlan = useCallback(
+    (current: Snapshot | null, currentSettings: PlanSettings | null, time: number) =>
+      planQueue.current(() => planNow(current ?? latest.current, currentSettings ?? latestSettings.current, time)),
+    [planNow],
+  );
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const [rows, logRows, flag, savedSettings, direction, savedHolds, savedFreezes, savedSeen, savedWalk, savedSkips, savedAside] = await Promise.all([
+        const [rows, logRows, flag, savedSettings, direction, savedHolds, savedFreezes, savedSeen, savedWalk, savedSkips, savedAside, savedLong] = await Promise.all([
           loadProgress(db),
           loadLog(db),
           getSetting(db, 'onboarded'),
@@ -334,6 +367,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           getSetting(db, WALK_KEY),
           getSetting(db, SKIPS_KEY),
           getSetting(db, ASIDE_KEY),
+          getSetting(db, LONG_AYAH_KEY),
         ]);
         // Friends are a side feature: if they cannot be read, the app still opens without them.
         const [savedProfile, savedFriends] = await Promise.all([getSetting(db, 'profile'), getSetting(db, 'friends')]).catch(
@@ -359,7 +393,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setFreezeState(latestFreezes.current);
         latestFreezeSeen.current = savedSeen;
         setFreezeSeen(savedSeen);
-        latestAgenda.current = readAgenda(savedWalk, savedSkips, savedAside);
+        latestAgenda.current = readAgenda(savedWalk, savedSkips, savedAside, savedLong);
         setAgenda(latestAgenda.current);
         // Days missed while the app was closed are settled before anything shows the streak.
         // If that save fails the app still opens; the next foreground or midnight tries again.
@@ -393,10 +427,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setNow(time);
       if (!onboarded) return;
       syncFreezes(time).catch(() => {});
-      ensurePlan(snapshot, settings, time).catch(() => {});
+      // The newest progress and settings, read when the job runs.
+      ensurePlan(null, null, time).catch(() => {});
     });
     return () => subscription.remove();
-  }, [onboarded, snapshot, settings, ensurePlan, syncFreezes]);
+  }, [onboarded, ensurePlan, syncFreezes]);
 
   // While the app is active, one timer for the next local midnight: refresh the clock and
   // build the new day's plan, then wait for the one after. Returning from the background
@@ -416,7 +451,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setNow(time);
         // Yesterday is over: a freeze may cover it.
         syncFreezes(time).catch(() => {});
-        ensurePlan(latest.current, latestSettings.current, time)
+        ensurePlan(null, null, time)
           .catch(() => {})
           .finally(arm);
       }, Math.max(1000, nextMidnight(Date.now()) - Date.now()));
@@ -430,7 +465,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [onboarded, ensurePlan, syncFreezes]);
 
   const markRanges = useCallback(
-    async (ranges: AyahRange[], state: AyahStateValue, confidence: Confidence = 'solid') => {
+    (ranges: AyahRange[], state: AyahStateValue, confidence: Confidence = 'solid') => planQueue.current(async () => {
       const time = Date.now();
       const memorized = state === AyahState.Memorized;
       const base = latest.current;
@@ -449,13 +484,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setSnapshot(next);
       setNow(time);
       await syncHolds(next, time);
-      if (onboarded) await ensurePlan(next, settings, time, true, planFor(time));
-    },
-    [db, onboarded, settings, ensurePlan, planFor, syncHolds],
+      if (onboarded) await planNow(next, latestSettings.current, time, true, planFor(time));
+    }),
+    [db, onboarded, planNow, planFor, syncHolds],
   );
 
   const markParts = useCallback(
-    async (parts: KnownPart[]) => {
+    (parts: KnownPart[]) => planQueue.current(async () => {
       const time = Date.now();
       const rows = rowsForParts(parts, time);
       await saveProgress(db, rows);
@@ -464,13 +499,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setSnapshot(next);
       setNow(time);
       await syncHolds(next, time);
-      if (onboarded) await ensurePlan(next, settings, time, true, planFor(time));
-    },
-    [db, onboarded, settings, ensurePlan, planFor, syncHolds],
+      if (onboarded) await planNow(next, latestSettings.current, time, true, planFor(time));
+    }),
+    [db, onboarded, planNow, planFor, syncHolds],
   );
 
   const finishOnboarding = useCallback(
-    async (chosen: PlanSettings, parts: KnownPart[] = []) => {
+    (chosen: PlanSettings, parts: KnownPart[] = []) => planQueue.current(async () => {
       const time = Date.now();
       const rows = rowsForParts(parts, time);
       // One transaction: if this throws, nothing was saved and setup can simply be retried.
@@ -483,14 +518,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setSettings(chosen);
       try {
         await syncHolds(next, time);
-        await ensurePlan(next, chosen, time, true);
+        await planNow(next, chosen, time, true);
       } catch {
         // Setup is already saved. Holds and today's plan are both rebuilt from
         // saved progress the next time the app opens or returns to the foreground.
       }
       setOnboarded(true);
-    },
-    [db, ensurePlan, syncHolds],
+    }),
+    [db, planNow, syncHolds],
   );
 
   const noor = useMemo(() => log.reduce((sum, row) => sum + row.noor, 0), [log]);
@@ -503,9 +538,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const completeTask = useCallback(
     async (taskId: string, rating: Confidence, startedAt = 0): Promise<TaskResult | null> => {
+      // A second tap while one is being saved is ignored; anything else waits its turn on the plan queue.
       if (completing.current) return null;
       completing.current = true;
-      try {
+      return planQueue.current(async () => { try {
         // A freeze settlement already under way finishes first, so this one builds on it.
         await freezeQueue.current;
         const time = Date.now();
@@ -514,14 +550,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const today = dayKey(time);
         let dayPlan: Task[] | null = inMemory ? latestPlan.current : null;
         if (!dayPlan) {
-          const saved = parseJson<Task[] | null>(await loadPlan(db, day), null);
+          const saved = readPlan(await loadPlan(db, day));
           dayPlan = Array.isArray(saved) ? saved : null;
         }
         const task = dayPlan?.find((t) => t.id === taskId);
         if (!dayPlan || !task || task.done) {
           // Nothing to credit. Make sure the screens show today's plan, and write nothing.
           if (planDay.current !== today && onboarded) {
-            await ensurePlan(latest.current, latestSettings.current, time).catch(() => {});
+            await planNow(latest.current, latestSettings.current, time).catch(() => {});
           }
           return null;
         }
@@ -532,7 +568,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const noor = log.reduce((sum, row) => sum + row.noor, 0);
 
         // Compute: nothing is written or published yet.
-        const { rows, entry, doneTask, after, newEmblems, tunedSettings, walk } = applyRecitation({
+        const recitation = applyRecitation({
           snapshot,
           task,
           rating,
@@ -542,9 +578,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           settings,
           log,
         });
+        const { rows, entry, doneTask, after, newEmblems, tunedSettings } = recitation;
         const donePlan = dayPlan.map((t) => (t.id === taskId ? doneTask : t));
-        // Reciting the old review moves the walk on to where it stopped.
-        const nextAgenda = walk !== null ? { ...agendaBefore, walk } : agendaBefore;
+        // Reciting the old review moves the walk on to where it stopped; a long ayah's part counts a day.
+        const nextAgenda = withRecitation(agendaBefore, recitation);
         // The plan in memory afterwards, and every row to save: the credited day's plan,
         // plus today's rebuilt from the new snapshot when that is a different day.
         let nextPlan = donePlan;
@@ -552,7 +589,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (day !== today) {
           let carried: Task[] = [];
           if (planDay.current === today) carried = latestPlan.current;
-          else carried = parseJson<Task[]>(await loadPlan(db, today), []);
+          else carried = readPlan(await loadPlan(db, today)) ?? [];
           nextPlan = rebuildPlan(after, settings, time, Array.isArray(carried) ? carried : [], nextAgenda);
           plans.push({ day: today, json: JSON.stringify(nextPlan) });
         }
@@ -623,9 +660,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           freezeSyncPending.current = false;
           syncFreezes(Date.now()).catch(() => {});
         }
-      }
+      } });
     },
-    [db, ensurePlan, onboarded, syncFreezes],
+    [db, planNow, onboarded, syncFreezes],
   );
 
   const markFreezeSeen = useCallback(async () => {
@@ -637,17 +674,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [db]);
 
   const updateSettings = useCallback(
-    async (chosen: PlanSettings) => {
+    (chosen: PlanSettings) => planQueue.current(async () => {
       await setSetting(db, 'plan_settings', JSON.stringify(chosen));
       latestSettings.current = chosen;
       setSettings(chosen);
       // Replan today only if nothing has been recited yet; otherwise it applies tomorrow.
-      if (plan.every((task) => !task.done)) await ensurePlan(latest.current, chosen, Date.now(), true);
-    },
-    [db, plan, ensurePlan],
+      if (latestPlan.current.every((task) => !task.done)) await planNow(latest.current, chosen, Date.now(), true);
+    }),
+    [db, planNow],
   );
 
-  const startOver = useCallback(async () => {
+  const startOver = useCallback(() => planQueue.current(async () => {
     // The wipe joins the freeze queue: a settlement already writing finishes first, one
     // queued before now is dropped (generation), and one queued after runs on the reset state.
     freezeGeneration.current++;
@@ -680,7 +717,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setFreezeState(NO_FREEZES);
     setFreezeSeen(null);
     setOnboarded(false);
-  }, [db]);
+  }), [db]);
 
   /**
    * Today's plan under a changed agenda (rebuilt unless given; completed tasks stay as
@@ -703,72 +740,80 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [db, planFor],
   );
 
-  /** Today's plan in memory, loaded (and the agenda settled) first if the one in memory is for another day. */
+  /** Today's plan in memory, loaded (and the agenda settled) first if the one in memory is for another day. Inside a queue job only. */
   const todayPlan = useCallback(
     async (time: number): Promise<Task[]> => {
-      if (planDay.current !== dayKey(time)) await ensurePlan(latest.current, latestSettings.current, time);
+      if (planDay.current !== dayKey(time)) await planNow(latest.current, latestSettings.current, time);
       return latestPlan.current;
     },
-    [ensurePlan],
+    [planNow],
   );
 
   const skipTask = useCallback(
-    async (taskId: string): Promise<boolean> => {
-      if (completing.current) return false;
-      const time = Date.now();
-      const current = await todayPlan(time);
-      const next = skipPlanTask(latestAgenda.current, current, taskId, time);
-      if (!next) return false;
-      await commitAgenda(next.agenda, time, next.plan);
-      return true;
-    },
+    (taskId: string): Promise<boolean> =>
+      planQueue.current(async () => {
+        const time = Date.now();
+        const current = await todayPlan(time);
+        const next = skipPlanTask(latestAgenda.current, current, taskId, time);
+        if (!next) return false;
+        await commitAgenda(next.agenda, time, next.plan);
+        return true;
+      }),
     [commitAgenda, todayPlan],
   );
 
   const undoSkip = useCallback(
-    async (taskId: string): Promise<boolean> => {
-      if (completing.current) return false;
-      const time = Date.now();
-      await todayPlan(time);
-      const skipped = latestAgenda.current.skipped.tasks.find((t) => t.id === taskId);
-      const next = skipped ? unskip(latestAgenda.current, skipped.kind, time) : null;
-      if (!next) return false;
-      await commitAgenda(next, time);
-      return true;
-    },
+    (taskId: string): Promise<boolean> =>
+      planQueue.current(async () => {
+        const time = Date.now();
+        await todayPlan(time);
+        const skipped = latestAgenda.current.skipped.tasks.find((t) => t.id === taskId);
+        const next = skipped ? unskip(latestAgenda.current, skipped.kind, time) : null;
+        if (!next) return false;
+        await commitAgenda(next, time);
+        return true;
+      }),
     [commitAgenda, todayPlan],
   );
 
   const setAside = useCallback(
-    async (target: AsideTarget, purpose: AsidePurpose, days: number | null = DEFAULT_ASIDE_DAYS): Promise<boolean> => {
-      if (completing.current) return false;
-      const time = Date.now();
-      await todayPlan(time);
-      const next = addAside(latestAgenda.current, target, purpose, days, latest.current, latestSettings.current, time);
-      if (!next) return false;
-      await commitAgenda(next, time);
-      return true;
-    },
+    (target: AsideTarget, purpose: AsidePurpose, days: number | null = DEFAULT_ASIDE_DAYS): Promise<AsideResult | false> =>
+      planQueue.current(async () => {
+        const time = Date.now();
+        await todayPlan(time);
+        const warning = asideWarningOf(latest.current, latestSettings.current, time, target, purpose);
+        const next = addAside(latestAgenda.current, target, purpose, days, latest.current, latestSettings.current, time);
+        if (!next) return false;
+        await commitAgenda(next, time);
+        return { ok: true, warning };
+      }),
     [commitAgenda, todayPlan],
   );
 
   const bringBack = useCallback(
-    async (id: string): Promise<boolean> => {
-      if (completing.current) return false;
-      const time = Date.now();
-      await todayPlan(time);
-      const next = bringBackAside(latestAgenda.current, id, time);
-      if (!next) return false;
-      await commitAgenda(next, time);
-      return true;
-    },
+    (id: string): Promise<boolean> =>
+      planQueue.current(async () => {
+        const time = Date.now();
+        await todayPlan(time);
+        const next = bringBackAside(latestAgenda.current, id, time);
+        if (!next) return false;
+        await commitAgenda(next, time);
+        return true;
+      }),
     [commitAgenda, todayPlan],
+  );
+
+  const asideWarning = useCallback(
+    (target: AsideTarget, purpose: AsidePurpose = 'review') =>
+      asideWarningOf(latest.current, latestSettings.current, Date.now(), target, purpose),
+    [],
   );
 
   const skippedToday = useMemo(() => (agenda.skipped.day === dayKey(now) ? agenda.skipped.tasks : []), [agenda, now]);
   const skipMissesDay = useCallback((taskId: string) => missesDay(latestPlan.current, taskId), []);
   const asides = useMemo(() => asideViews(agenda, snapshot, settings, now), [agenda, snapshot, settings, now]);
   const returned = useMemo(() => returnedViews(agenda), [agenda]);
+  const status = useMemo(() => planStatus(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
 
   const setProfile = useCallback(
     async (name: string, share: Share) => {
@@ -845,6 +890,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       bringBack,
       asides,
       returned,
+      asideWarning,
+      status,
       profile,
       friends,
       setProfile,
@@ -885,6 +932,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       bringBack,
       asides,
       returned,
+      asideWarning,
+      status,
       profile,
       friends,
       setProfile,
