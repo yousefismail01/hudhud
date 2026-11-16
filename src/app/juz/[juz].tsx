@@ -5,9 +5,10 @@ import { PixelRatio, Pressable, ScrollView, StyleSheet, useWindowDimensions, Vie
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
-import { type AyahRange, ayahRef, juzRange, surahOfAyah, surahRange, surahs } from '@/data/quran';
+import { type AyahRange, ayahRef, juzRange, passageOfAyah, surahOfAyah, surahRange, surahs } from '@/data/quran';
 import { mushafOf } from '@/data/mushafs';
 import { type AsideTarget, rangeOfTarget } from '@/lib/agenda';
+import { heartPassages, type HeartTarget } from '@/lib/heart';
 import { pageRefOf } from '@/lib/labels';
 import { countWord, juzCounts, juzOutline, type PassageEntry } from '@/lib/outline';
 import { type AsidePurpose, passageOutlook, type Task } from '@/lib/plan';
@@ -90,9 +91,9 @@ function Juz() {
   const { width } = useWindowDimensions();
   const { juz: param } = useLocalSearchParams<{ juz: string }>();
   const juz = Math.min(30, Math.max(1, Number(param) || 1));
-  const { snapshot, settings, now, markRanges, plan, streak, log, agenda, setAside, asides, bringBack, asideWarning, khatm } = useStore();
+  const { snapshot, settings, now, markRanges, plan, streak, log, agenda, setAside, asides, bringBack, asideWarning, khatm, markByHeart, reviewAgain } = useStore();
   const [target, setTarget] = useState<Target | null>(null);
-  const [mode, setMode] = useState<'set' | 'aside' | null>(null);
+  const [mode, setMode] = useState<'set' | 'aside' | 'heart' | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const within = juzRange(juz);
@@ -148,10 +149,18 @@ function Juz() {
   const asideRanges = useMemo(() => asides.map((a) => ({ aside: a, range: rangeOfTarget(a) })).filter((a) => a.range), [asides]);
   const asideOf = (range: AyahRange) => asideRanges.find((a) => a.range && a.range.start <= range.end && a.range.end >= range.start)?.aside;
   const selectedAside = asideOf(selectedNode.range);
+  // Known by heart (lib/heart): out of review, a check once a year; drawn with its own mark.
+  const heart = useMemo(() => heartPassages(agenda.byHeart), [agenda.byHeart]);
+  const passagesIn = (range: AyahRange) => {
+    const out: number[] = [];
+    for (let p = passageOfAyah(range.start); p <= passageOfAyah(range.end); p++) out.push(p);
+    return out;
+  };
+  const heartIn = (range: AyahRange) => passagesIn(range).filter((p) => heart.has(p));
   const backWord = (day: string | null) =>
     day ? `Back ${new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'Set aside';
 
-  const open = (next: Target, as: 'set' | 'aside') => {
+  const open = (next: Target, as: 'set' | 'aside' | 'heart') => {
     setProblem(null);
     setTarget(next);
     setMode(as);
@@ -182,6 +191,30 @@ function Juz() {
         setMode(null);
       } else setProblem('Not saved. Try again.');
     } catch {
+      setProblem('Not saved. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  // By heart is for a surah or a passage with something memorized; returning it is for one that has some by heart.
+  const heartTarget = (t: Target | null): HeartTarget | null => (t && (t.aside.unit === 'surah' || t.aside.unit === 'passage') ? { unit: t.aside.unit, n: t.aside.n } : null);
+  const knownIn = (range: AyahRange) => {
+    for (let id = range.start; id <= range.end; id++) if (snapshot.state[id] === AyahState.Memorized) return true;
+    return false;
+  };
+  const byHeartNow = !!target && heartIn(target.range).length > 0;
+  const heartTo = async (next: HeartTarget | 'again') => {
+    if (!target) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const ok = next === 'again' ? await reviewAgain(heartIn(target.range)) : await markByHeart(next);
+      if (ok) {
+        feel.commit();
+        setMode(null);
+      } else setProblem('Not saved. Try again.');
+    } catch {
+      feel.error();
       setProblem('Not saved. Try again.');
     } finally {
       setBusy(false);
@@ -291,7 +324,7 @@ function Juz() {
               }>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${ayahsWord(range)}, ${STATE_WORD[state]}${entry.sajdas.length ? ', has a sajda' : ''}${isCurrent ? ', on today’s plan' : ''}`}
+                accessibilityLabel={`${ayahsWord(range)}, ${heart.has(entry.passage) ? 'known by heart' : STATE_WORD[state]}${entry.sajdas.length ? ', has a sajda' : ''}${isCurrent ? ', on today’s plan' : ''}`}
                 accessibilityState={{ selected: on }}
                 onPress={() => {
                   feel.select();
@@ -312,6 +345,7 @@ function Juz() {
                       size={on ? nodeSize + grow : nodeSize}
                       style={[on && { margin: -grow / 2 }, pressed && { transform: [{ scale: 0.94 }] }]}
                     />
+                    {heart.has(entry.passage) ? <HeartBadge size={Math.round(nodeSize * 0.3)} node={on ? nodeSize + grow : nodeSize} /> : null}
                   </>
                 )}
               </Pressable>
@@ -320,7 +354,7 @@ function Juz() {
                   {ayahsWord(range)}
                 </Txt>
                 <Txt variant="caption">
-                  {asideOf(range) ? backWord(asideOf(range)?.returnsOn ?? null) : STATE_WORD[state]}
+                  {asideOf(range) ? backWord(asideOf(range)?.returnsOn ?? null) : heart.has(entry.passage) ? 'By heart' : STATE_WORD[state]}
                   {entry.sajdas.length ? ' · Sajda' : ''}
                 </Txt>
                 {readingAt && readingAt >= range.start && readingAt <= range.end ? (
@@ -359,6 +393,13 @@ function Juz() {
             {selectedTask ? (
               <RoundButton symbol="slider.horizontal.3" label="How well I know it" onPress={() => open(passageTarget(selectedNode, true), 'set')} />
             ) : null}
+            {heart.has(selected) || knownIn(selectedNode.range) ? (
+              <RoundButton
+                symbol={heart.has(selected) ? 'star.fill' : 'star'}
+                label={heart.has(selected) ? 'Known by heart. Review this again' : 'I know this by heart'}
+                onPress={() => open(passageTarget(selectedNode), 'heart')}
+              />
+            ) : null}
             {selectedAside ? (
               <Button kind="outline" label="Bring back" onPress={() => void bringBack(selectedAside.id)} />
             ) : (
@@ -374,6 +415,29 @@ function Juz() {
           <Choice key={choice.key} label={choice.label} danger={choice.key === 'none'} disabled={busy} onPress={() => void choose(choice)} />
         ))}
         {target ? <Button kind="text" label="Set aside instead" onPress={() => setMode('aside')} /> : null}
+        {target && heartTarget(target) && (byHeartNow || knownIn(target.range)) ? (
+          <Button kind="text" label={byHeartNow ? 'Review it again' : 'I know it by heart'} onPress={() => setMode('heart')} />
+        ) : null}
+      </Sheet>
+      <Sheet
+        visible={mode === 'heart'}
+        title={byHeartNow ? `Review ${target?.title ?? ''} again?` : `Know ${target?.title ?? ''} by heart?`}
+        message={problem ?? (byHeartNow ? 'Back in your regular review.' : 'No review. One check a year.')}
+        onClose={close}>
+        {byHeartNow ? (
+          <Choice label="Review this again" disabled={busy} onPress={() => void heartTo('again')} />
+        ) : (
+          <>
+            {heartTarget(target) ? <Choice label="I know this by heart" disabled={busy} onPress={() => void heartTo(heartTarget(target)!)} /> : null}
+            {target?.aside.unit === 'passage' && passagesIn(surahRange(surahOfAyah(target.range.start).n)).length > 1 ? (
+              <Choice
+                label={`All of ${surahs[surahOfAyah(target.range.start).n - 1].en}`}
+                disabled={busy}
+                onPress={() => void heartTo({ unit: 'surah', n: surahOfAyah(target.range.start).n })}
+              />
+            ) : null}
+          </>
+        )}
       </Sheet>
       <Sheet visible={mode === 'aside'} title={`Set aside ${target?.title ?? ''}`} message={problem ?? (target && asideWarning(target.aside, purposeOf(target)) ? 'This is already slipping.' : undefined)} onClose={close}>
         {ASIDE_DAYS.map((option) => (
@@ -384,7 +448,20 @@ function Juz() {
   );
 }
 
-function RoundButton({ symbol, label, onPress }: { symbol: 'slider.horizontal.3' | 'moon.zzz'; label: string; onPress: () => void }) {
+/**
+ * The by-heart mark on a node: a gold star on a white disc at the platform's
+ * shoulder, drawn in code until the owner supplies a by-heart platform.
+ */
+function HeartBadge({ size, node }: { size: number; node: number }) {
+  // Measured from the platform's foot, so Hudhud standing on it never covers the mark.
+  return (
+    <View pointerEvents="none" style={[styles.badge, { width: size, height: size, borderRadius: size / 2, bottom: node * 0.5, right: 0 }]}>
+      <SymbolView accessible={false} name="star.fill" size={Math.round(size * 0.6)} tintColor={hue.gold.base} />
+    </View>
+  );
+}
+
+function RoundButton({ symbol, label, onPress }: { symbol: 'slider.horizontal.3' | 'moon.zzz' | 'star' | 'star.fill'; label: string; onPress: () => void }) {
   return (
     <Lipped
       accessibilityRole="button"
@@ -441,5 +518,13 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
   },
   dockActions: { flexDirection: 'row', alignItems: 'center', gap: space.m, marginTop: space.m },
+  badge: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: color.raised,
+    borderWidth: outline,
+    borderColor: hue.gold.deep,
+  },
   round: { width: 48, height: 48, borderRadius: 24, borderWidth: outline, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
 });

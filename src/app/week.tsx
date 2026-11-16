@@ -45,7 +45,7 @@ export default function WeekScreen() {
   const reads = useMemo(() => (days.length ? readingAhead(khatm, days[0].day, settings.days, readSpeed, days.length) : []), [khatm, days, settings.days, readSpeed]);
   const hifz = settings.hifz !== false;
   const weak = useMemo(() => weakSpots(snapshot, now, SHOWN), [snapshot, now]);
-  const resting = useMemo(() => restingWell(snapshot, settings, now, SHOWN), [snapshot, settings, now]);
+  const resting = useMemo(() => restingWell(snapshot, settings, now, SHOWN, agenda), [snapshot, settings, now, agenda]);
   const [chosen, setChosen] = useState(0);
   const [info, setInfo] = useState(false);
   const day = days[chosen];

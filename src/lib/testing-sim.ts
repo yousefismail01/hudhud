@@ -14,7 +14,8 @@ import {
   type Task,
 } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
-import { type Snapshot } from '@/lib/snapshot';
+import { heartMask } from '@/lib/heart';
+import { type Snapshot, withHeart } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, dayKey, shiftDay } from '@/lib/strength';
 import { NOW, snapshotOf } from '@/lib/testing';
 
@@ -119,7 +120,7 @@ export function simulate(opts: {
       const h = hash(i * 7 + k);
       const rating: Confidence =
         opts.pattern === 'expected'
-          ? expectedRating(snapshot, task, time)
+          ? expectedRating(withHeart(snapshot, heartMask(agenda.byHeart)), task, time)
           : opts.pattern === 'solid' || task.kind === 'new'
             ? 'solid'
             : h < 0.7
@@ -129,17 +130,18 @@ export function simulate(opts: {
                 : 'weak';
       const done = applyRecitation({ snapshot, task, rating, time, startedAt: 0, day: key, settings: opts.settings, log: [] });
       snapshot = done.after;
-      agenda = withRecitation(agenda, done);
+      agenda = withRecitation(agenda, { ...done, time });
     }
   }
   return { snapshot, agenda };
 }
 
-/** Review ayahs set aside on the day of `time`. */
+/** Review ayahs set aside on the day of `time`, and (for review) those known by heart: neither is in ordinary review. */
 export function asideMask(agenda: Agenda, time: number, purpose: 'review' | 'memorize' = 'review'): Uint8Array {
   const mask = new Uint8Array(TOTAL_AYAHS + 2);
   const today = dayKey(time);
   for (const a of agenda.asides) if (a.purpose === purpose && (a.until === null || today < a.until)) mask.fill(1, a.range.start, a.range.end + 1);
+  if (purpose === 'review') for (const item of agenda.byHeart?.items ?? []) for (const r of item.ranges) mask.fill(1, r.start, r.end + 1);
   return mask;
 }
 

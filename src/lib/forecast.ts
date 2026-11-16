@@ -22,8 +22,9 @@ import {
   type Task,
 } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
-import type { Snapshot } from '@/lib/snapshot';
-import { AyahState, type Confidence, confidenceOf, dayKey, effectiveStrength, shiftDay } from '@/lib/strength';
+import { heartMask, settleHeart } from '@/lib/heart';
+import { type Snapshot, strengthNow, withHeart } from '@/lib/snapshot';
+import { AyahState, type Confidence, confidenceOf, dayKey, shiftDay } from '@/lib/strength';
 
 export type ForecastDay = {
   /** Local day, YYYY-MM-DD. */
@@ -51,7 +52,7 @@ function strengthOf(snapshot: Snapshot, ranges: AyahRange[], now: number): numbe
   for (const { start, end } of ranges) {
     for (let id = start; id <= end; id++) {
       if (snapshot.state[id] !== AyahState.Memorized) continue;
-      sum += effectiveStrength(snapshot.strength[id], snapshot.reviewedAt[id], now);
+      sum += strengthNow(snapshot, id, now);
       count++;
     }
   }
@@ -76,13 +77,23 @@ export function afterDay(snapshot: Snapshot, settings: PlanSettings, tasks: Task
   return afterDayWith(snapshot, settings, tasks, time, NO_AGENDA).snapshot;
 }
 
-/** The agenda after a recitation: the walk moved on, a long ayah's parts counted. Unchanged when neither applies. */
-export function withRecitation(agenda: Agenda, done: { walk: number | null; longAyah: Agenda['longAyah'] | undefined }): Agenda {
-  if (done.walk === null && done.longAyah === undefined) return agenda;
+/**
+ * The agenda after a recitation: the walk moved on, a long ayah's parts counted,
+ * and anything by heart that the recitation rated below solid back in ordinary
+ * review (lib/heart). Unchanged when none applies.
+ */
+export function withRecitation(
+  agenda: Agenda,
+  done: { walk: number | null; longAyah: Agenda['longAyah'] | undefined; after?: Snapshot; time?: number },
+): Agenda {
+  const heart = agenda.byHeart?.items.length && done.after ? settleHeart(agenda.byHeart, done.after, done.time ?? 0) : null;
+  const dropped = heart && heart.left.length ? { ...agenda.byHeart!, items: agenda.byHeart!.items.filter((i) => !heart.left.includes(i)) } : null;
+  if (done.walk === null && done.longAyah === undefined && !dropped) return agenda;
   return {
     ...agenda,
     ...(done.walk !== null ? { walk: done.walk } : {}),
     ...(done.longAyah !== undefined ? { longAyah: done.longAyah } : {}),
+    ...(dropped ? { byHeart: dropped } : {}),
   };
 }
 
@@ -99,10 +110,11 @@ export function afterDayWith(
   const day = dayKey(time);
   for (const task of tasks) {
     if (task.done) continue;
-    const rating = expectedRating(current, task, time);
+    // By heart is held as known, not decayed, in judging how a check will go.
+    const rating = expectedRating(withHeart(current, heartMask(next.byHeart)), task, time);
     const done = applyRecitation({ snapshot: current, task, rating, time, startedAt: 0, day, settings, log: [] });
     current = done.after;
-    next = withRecitation(next, done);
+    next = withRecitation(next, { ...done, time });
   }
   return { snapshot: current, agenda: next };
 }
@@ -179,7 +191,7 @@ function surahPassages(snapshot: Snapshot, now: number, surah: number): PassageS
     const stat: PassageStat = { passage, sum: 0, count: 0 };
     for (let id = range.start; id <= range.end; id++) {
       if (snapshot.state[id] !== AyahState.Memorized) continue;
-      stat.sum += effectiveStrength(snapshot.strength[id], snapshot.reviewedAt[id], now);
+      stat.sum += strengthNow(snapshot, id, now);
       stat.count++;
     }
     out.push(stat);
@@ -240,13 +252,14 @@ export function weakSpots(snapshot: Snapshot, now: number, limit: number): WeakS
     .map(({ key: _key, ...spot }) => spot);
 }
 
-/** Firm and settled material, in runs of passages within a surah, with when it next comes back, soonest first. */
-export function restingWell(snapshot: Snapshot, settings: PlanSettings, now: number, limit: number): RestingStretch[] {
-  const byPassage = new Map<number, { tier: ReviewTier; dueDay: string; dueAt: number }>();
-  for (const p of passageOutlook(snapshot, settings, now)) byPassage.set(p.passage, p);
+/** Firm and settled material (not what is by heart), in runs of passages within a surah, with when it next comes back, soonest first. */
+export function restingWell(snapshot: Snapshot, settings: PlanSettings, now: number, limit: number, agenda: Agenda = NO_AGENDA): RestingStretch[] {
+  const byPassage = new Map<number, { tier: ReviewTier; dueDay: string; dueAt: number; byHeart?: true }>();
+  for (const p of passageOutlook(snapshot, settings, now, agenda)) byPassage.set(p.passage, p);
+  // Known by heart is not resting between reviews: it has none (see lib/heart).
   const tierOf = (passage: number) => {
-    const tier = byPassage.get(passage)?.tier;
-    return tier === 'firm' || tier === 'settled' ? tier : null;
+    const o = byPassage.get(passage);
+    return o && !o.byHeart && (o.tier === 'firm' || o.tier === 'settled') ? o.tier : null;
   };
   return runs(snapshot, now, tierOf)
     .map(({ key, ...run }) => {

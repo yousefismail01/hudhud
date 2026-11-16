@@ -6,12 +6,15 @@
  * run with `npm run test:long`.
  */
 import { passageOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
+import { markHeart } from '@/lib/heart';
 import {
+  type Agenda,
   dayAllowance,
   DEFAULT_SETTINGS,
   deadlineDays,
   explainPlan,
   isDueOn,
+  NO_AGENDA,
   type PlanSettings,
   planStatus,
   RECENT_DAYS,
@@ -19,7 +22,7 @@ import {
 } from '@/lib/plan';
 import { emptySnapshot, type Snapshot } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, shiftDay } from '@/lib/strength';
-import { snapshotOf } from '@/lib/testing';
+import { NOW, snapshotOf } from '@/lib/testing';
 import { asideMask, describeLong, mixedStart, type Pattern, type SimDay, simulate, spread, walkMaySkip } from '@/lib/testing-sim';
 
 const WEEKDAYS = [false, true, true, true, true, true, false];
@@ -49,7 +52,7 @@ type Report = {
   settledLow: number;
 };
 
-type Case = { name: string; start: () => Snapshot; settings: PlanSettings; days: number; pattern: Pattern; away?: [number, number] };
+type Case = { name: string; start: () => Snapshot; settings: PlanSettings; days: number; pattern: Pattern; away?: [number, number]; agenda?: (start: Snapshot) => Agenda };
 
 /** Runs one case and checks every day it is opened. */
 function check(c: Case): Report {
@@ -61,12 +64,14 @@ function check(c: Case): Report {
   // passage had since the ayah was last reviewed (a passage re-rated weak becomes "repair" at once).
   const deadlines = new Map<number, { day: number; days: number }[]>();
   const settings = c.settings;
+  const start = c.start();
   simulate({
-    start: c.start(),
+    start,
     settings,
     days: c.days,
     pattern: c.pattern,
     away: c.away,
+    agenda: c.agenda?.(start),
     onDay: (d) => {
       for (const o of d.outlook.values()) {
         const list = deadlines.get(o.passage) ?? [];
@@ -197,6 +202,20 @@ test('three juz at 30 minutes for 75 days, mixed ratings: in order, on time, wit
   const report = check({ name: 'three juz', start: () => mixedStart(28, 30), settings: { ...DEFAULT_SETTINGS, minutes: 30 }, days: 75, pattern: 'mixed' });
   expect(report.problems).toEqual([]);
   expect(report.days).toBe(75);
+});
+
+test('a third of three juz by heart, 180 days at 20 minutes: what is left is walked in order, on time and within budget', () => {
+  // Juz 30 (a third of what is memorized) known by heart from the first day: it is masked like
+  // set-aside review in these checks, so any task naming it, any late ayah outside it, and any day
+  // over the ceiling is a problem. No yearly check falls inside 180 days.
+  const byHeart = (start: Snapshot): Agenda => {
+    let h = markHeart(undefined, { unit: 'surah', n: 78 }, start, NOW)!;
+    for (let n = 79; n <= 114; n++) h = markHeart(h, { unit: 'surah', n }, start, NOW)!;
+    return { ...NO_AGENDA, byHeart: h };
+  };
+  const report = check({ name: 'three juz, juz 30 by heart', start: () => mixedStart(28, 30), settings: { ...DEFAULT_SETTINGS, minutes: 20 }, days: 180, pattern: 'mixed', agenda: byHeart });
+  expect(report.problems).toEqual([]);
+  expect(report.days).toBe(180);
 });
 
 describeLong('A4: a day never runs past its budget by more than max(3 minutes, 10%)', () => {

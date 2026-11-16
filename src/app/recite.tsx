@@ -265,6 +265,15 @@ function Recite() {
               </Txt>
             </View>
           </Rise>
+          {result.leftByHeart.length ? (
+            // Known by heart, not Solid this time: back in ordinary review, said in one line.
+            <Rise delay={320}>
+              <Txt variant="label" tone="muted" center>
+                {result.leftByHeart[0]}
+                {result.leftByHeart.length > 1 ? ` and ${result.leftByHeart.length - 1} more` : ''} is back in review.
+              </Txt>
+            </Rise>
+          ) : null}
         </View>
         <View style={styles.footer}>
           <Button label="Continue" onPress={proceed} />

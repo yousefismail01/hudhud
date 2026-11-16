@@ -19,8 +19,9 @@ export function dateWord(time: number): string {
   return new Date(time).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
 }
 
-/** "Settled. Back around 3 January." for a memorized passage. */
-export function outlookLine(p: Pick<PassageOutlook, 'tier' | 'dueDay' | 'dueAt'>, now: number): string {
+/** "Settled. Back around 3 January." for a memorized passage; "By heart. Check around 3 March." for one known by heart. */
+export function outlookLine(p: Pick<PassageOutlook, 'tier' | 'dueDay' | 'dueAt' | 'byHeart'>, now: number): string {
+  if (p.byHeart) return isDueOn(p.dueDay, now) ? 'By heart. Yearly check due.' : `By heart. Check around ${dateWord(p.dueAt)}.`;
   if (p.tier === 'recent') return 'Newly learned. Daily for now.';
   const word = TIER_WORD[p.tier];
   if (isDueOn(p.dueDay, now)) return `${word}. Due for review now.`;
