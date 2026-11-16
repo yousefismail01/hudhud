@@ -202,10 +202,11 @@ function Today() {
           </View>
 
           <View style={styles.cardWrap}>
-            {page.type !== 'rest' ? (
+            {/* The finished page says it in its title and he stands on its podium (one bird per screen): no line here,
+                which would float beside an empty space. Only an Undo for a skip just made still shows. */}
+            {page.type !== 'rest' && (page.type !== 'finished' || undoable) ? (
               <View style={styles.cheer}>
-                {/* On the finished page he stands on the podium instead: one bird per screen. */}
-                {page.type === 'finished' ? <View style={{ width: bird, height: bird }} /> : <Bird mood={welcome ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />}
+                {page.type === 'finished' ? <View style={{ width: space.s, height: bird * 0.5 }} /> : <Bird mood={welcome ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />}
                 <Txt variant="voice" style={[styles.cheerText, { marginBottom: bird * 0.32 }]}>
                   {undoable ? 'Skipped' : welcome ? welcome : skippedToday.length && pending.length === 0 ? 'Skipped for today' : cheer(done.length + (readDone ? 1 : 0), plan.length + (reading?.portion ? 1 : 0))}
                 </Txt>

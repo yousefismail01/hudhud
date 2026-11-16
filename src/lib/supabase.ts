@@ -60,6 +60,9 @@ function readConfig(): SupabaseConfig | null {
 
 const config = readConfig();
 
+/** This app's own project (its URL and publishable key), or null when accounts are off. Profile photos are loaded from here and nowhere else. */
+export const project: SupabaseConfig | null = config;
+
 function create(): SupabaseClient | null {
   if (!config) return null;
   installCrypto();

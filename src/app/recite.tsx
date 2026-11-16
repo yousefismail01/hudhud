@@ -16,11 +16,11 @@ import { watchFor } from '@/lib/similar';
 import type { Ask } from '@/lib/asks';
 import { type Confidence, dayKey } from '@/lib/strength';
 import { type TaskResult, useStore } from '@/state/store';
-import { Art, Bolt, FinishArt, Sparkle } from '@/ui/art';
+import { Art, Bolt } from '@/ui/art';
 import { Bird, BirdStage, useBird, useBirdEvent, useBirdQuiet } from '@/ui/bird';
 import { DoMore } from '@/ui/do-more';
-import { Confetti } from '@/ui/confetti';
-import { Button, feel, IconButton, KeyChip, Lipped, Tile, Wash } from '@/ui/core';
+import { CompletionMoment } from '@/ui/completion';
+import { Button, feel, IconButton, KeyChip, Lipped, Tile } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
 import { PathNode, type PathNodeState } from '@/ui/path-node';
@@ -224,57 +224,21 @@ function Recite() {
           : finish(next, false);
     const lvl = result.levelAfter;
     return (
-      <SafeAreaView style={styles.screen}>
-        {/* The day's last task, recited and not forgotten: confetti over the finish. */}
-        {dayFinish && rated?.rating !== 'weak' ? <Confetti /> : null}
-        <View style={styles.finish}>
-          <Rise>
-            <FinishArt size={300} tone={tone} />
-          </Rise>
-          <Rise delay={140}>
-            <Txt variant="display" center accessibilityRole="header" style={styles.finishTitle}>
-              {notYet ? 'Good effort!' : 'Recitation\ncomplete!'}
-            </Txt>
-          </Rise>
-          <Rise delay={240} style={styles.stats}>
-            <View style={[styles.stat, { borderColor: hue.emerald.wash }]} accessible accessibilityLabel={`${result.earned} noor earned`}>
-              <Wash from={color.raised} to={hue.emerald.wash} />
-              <View style={styles.statRow}>
-                <Txt variant="numeral" style={styles.statValue}>
-                  {result.earned}
-                </Txt>
-                <Sparkle size={22} color={hue.emerald.base} />
-              </View>
-              <Txt variant="micro" tone="muted">
-                Noor
-              </Txt>
-            </View>
-            <View style={[styles.stat, { borderColor: hue.gold.wash }]} accessible accessibilityLabel={`Level ${lvl.level}, ${lvl.into} of ${lvl.needed}`}>
-              <Wash from={color.raised} to={hue.gold.wash} />
-              <Txt variant="numeral" style={styles.statValue}>
-                {lvl.level}
-              </Txt>
-              <Txt variant="micro" tone="muted">
-                Level · {lvl.into}/{lvl.needed}
-              </Txt>
-            </View>
-          </Rise>
-          {result.leftByHeart.length ? (
-            // Known by heart, not Solid this time: back in ordinary review, said in one line.
-            <Rise delay={320}>
-              <Txt variant="label" tone="muted" center>
-                {result.leftByHeart[0]}
-                {result.leftByHeart.length > 1 ? ` and ${result.leftByHeart.length - 1} more` : ''} is back in review.
-              </Txt>
-            </Rise>
-          ) : null}
-        </View>
-        <View style={styles.footer}>
-          <Button label="Continue" onPress={() => proceed()} />
-          {/* The day's last task: one more for today (lib/extra), after the moments; nothing when none can be added. */}
-          {lastOfDay ? <DoMore kind="text" onAdded={(id) => proceed(id)} /> : null}
-        </View>
-      </SafeAreaView>
+      <CompletionMoment
+        title={notYet ? 'Good effort!' : dayFinish ? 'Done for today!' : 'Recitation complete!'}
+        line={notYet ? 'Back tomorrow to learn.' : mainTitle(task)}
+        earned={result.earned}
+        level={lvl}
+        confetti={dayFinish && rated?.rating !== 'weak'}
+        note={
+          result.leftByHeart.length
+            ? `${result.leftByHeart[0]}${result.leftByHeart.length > 1 ? ` and ${result.leftByHeart.length - 1} more` : ''} is back in review.`
+            : null
+        }>
+        <Button label="Continue" onPress={() => proceed()} />
+        {/* The day's last task: one more for today (lib/extra), after the moments; nothing when none can be added. */}
+        {lastOfDay ? <DoMore kind="text" onAdded={(id) => proceed(id)} /> : null}
+      </CompletionMoment>
     );
   }
 

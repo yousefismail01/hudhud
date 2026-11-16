@@ -3,6 +3,7 @@ import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TabInset } from '@/constants/theme';
+import { photoOf } from '@/lib/photo';
 import { BOARD_TITLE, friendsBoard } from '@/lib/social/board';
 import type { FriendsView, GroupBrief, GroupExtraBrief } from '@/lib/social/decode';
 import type { Board } from '@/lib/social/types';
@@ -195,7 +196,7 @@ function Friends({ view, board, setBoard, screen, act, reload }: { view: Friends
                 lead={
                   <View style={styles.lead}>
                     <Rank n={row.rank} />
-                    <Avatar avatar={row.profile.avatar} size={40} />
+                    <Avatar avatar={row.profile.avatar} photo={photoOf(row.profile)} size={40} />
                   </View>
                 }
                 title={row.you ? 'You' : nameOf(row.profile)}

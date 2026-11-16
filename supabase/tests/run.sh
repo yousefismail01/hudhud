@@ -28,6 +28,11 @@ psql -q -d $DB -t -A -f supabase/tests/backup_test.sql 2>&1 | grep -E 'passed|FA
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116160000_group_khatm.sql 2>&1 | grep -v NOTICE || true
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116160000_group_khatm.sql 2>&1 | grep -v NOTICE || true
 psql -q -d $DB -t -A -f supabase/tests/group_khatm_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
+# Profile photos: the storage stub, the migration twice, then its attacks.
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/tests/storage_stub.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116170000_profile_photos.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116170000_profile_photos.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -t -A -f supabase/tests/photo_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
 # The language filter, twice, then what it must catch and leave alone.
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116180000_language_filter.sql 2>&1 | grep -v NOTICE || true
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116180000_language_filter.sql 2>&1 | grep -v NOTICE || true

@@ -33,9 +33,9 @@ describe('reactions', () => {
     expect(reactionFor('welcome')[0].mood).toBe('wave');
   });
 
-  it('ends the day asleep, and idle clears everything', () => {
+  it('ends the day proud, never asleep on the podium, and idle clears everything', () => {
     const day = reactionFor('dayDone');
-    expect(day[day.length - 1]).toEqual({ mood: 'sleep', ms: null });
+    expect(day[day.length - 1]).toEqual({ mood: 'proud', ms: null });
     expect(reactionFor('idle')).toEqual([]);
   });
 
@@ -57,11 +57,12 @@ describe('reactions', () => {
 });
 
 describe('restingMood', () => {
-  it('sleeps at night, on a rest day and once the day is done', () => {
+  it('sleeps at night and on a rest day; a finished day is proud', () => {
     expect(restingMood({ now: at(23) })).toBe('sleep');
     expect(restingMood({ now: at(2) })).toBe('sleep');
     expect(restingMood({ now: at(10), restDay: true })).toBe('sleep');
-    expect(restingMood({ now: at(10), dayDone: true, rescueWaiting: true })).toBe('sleep');
+    expect(restingMood({ now: at(10), dayDone: true, rescueWaiting: true })).toBe('proud');
+    expect(restingMood({ now: at(23), dayDone: true })).toBe('sleep');
   });
 
   it('is determined when a rescue waits, else the screen’s own mood', () => {
