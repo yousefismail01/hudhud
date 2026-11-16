@@ -6,52 +6,31 @@ exports[`buildPlan characterization a few juz solid full output 1`] = `
     "done": false,
     "id": "old",
     "kind": "old",
-    "minutes": 11.035173012105863,
+    "minutes": 11.43103448275862,
     "noor": 80,
-    "ranges": [
+    "pieces": [
       {
-        "end": 5304,
-        "start": 5272,
-      },
-      {
-        "end": 5323,
-        "start": 5305,
-      },
-      {
-        "end": 5419,
-        "start": 5411,
-      },
-      {
-        "end": 5447,
-        "start": 5440,
-      },
-      {
-        "end": 5494,
-        "start": 5476,
-      },
-      {
-        "end": 5495,
-        "start": 5495,
-      },
-      {
-        "end": 5526,
-        "start": 5496,
-      },
-      {
-        "end": 5551,
-        "start": 5527,
-      },
-      {
-        "end": 5591,
-        "start": 5582,
-      },
-      {
-        "end": 5622,
-        "start": 5614,
+        "continues": true,
+        "minutes": 11.43103448275862,
+        "ranges": [
+          {
+            "end": 5403,
+            "start": 5242,
+          },
+        ],
+        "role": "run",
+        "title": "Al-Mulk 1 to Al-Ma'aarij 28",
       },
     ],
-    "subtitle": "Old review, 10 sections",
-    "title": "Al-Qalam and 5 more",
+    "ranges": [
+      {
+        "end": 5403,
+        "start": 5242,
+      },
+    ],
+    "resume": 5404,
+    "subtitle": "7 sections",
+    "title": "Al-Mulk 1 to Al-Ma'aarij 28",
     "unit": "passage",
   },
   {
@@ -62,19 +41,11 @@ exports[`buildPlan characterization a few juz solid full output 1`] = `
     "noor": 40,
     "ranges": [
       {
-        "end": 5702,
+        "end": 5738,
         "start": 5673,
       },
-      {
-        "end": 5712,
-        "start": 5703,
-      },
-      {
-        "end": 5738,
-        "start": 5713,
-      },
     ],
-    "subtitle": "Recent review, 3 sections",
+    "subtitle": "3 sections",
     "title": "An-Naba 1 to An-Naazi'aat 26",
     "unit": "passage",
   },
@@ -90,7 +61,7 @@ exports[`buildPlan characterization a few juz solid full output 1`] = `
         "start": 5230,
       },
     ],
-    "subtitle": "New, 2 ayahs",
+    "subtitle": "2 ayahs",
     "title": "At-Tahrim 1–2",
     "unit": "passage",
   },
@@ -111,7 +82,7 @@ exports[`buildPlan characterization beginner full output 1`] = `
         "start": 6231,
       },
     ],
-    "subtitle": "New, 6 ayahs",
+    "subtitle": "6 ayahs",
     "title": "An-Naas",
     "unit": "passage",
   },
@@ -126,35 +97,54 @@ exports[`buildPlan characterization weak old pages, rescue full output 1`] = `
     "done": false,
     "id": "old",
     "kind": "old",
-    "minutes": 9.539297658862875,
+    "minutes": 6.275919732441472,
     "noor": 80,
-    "ranges": [
+    "overdue": true,
+    "pieces": [
       {
-        "end": 4721,
-        "start": 4699,
+        "continues": true,
+        "minutes": 3.391304347826087,
+        "ranges": [
+          {
+            "end": 4729,
+            "start": 4706,
+          },
+        ],
+        "role": "run",
+        "title": "Adh-Dhaariyat 31–54",
       },
       {
-        "end": 4735,
-        "start": 4722,
-      },
-      {
-        "end": 4816,
-        "start": 4810,
-      },
-      {
-        "end": 4846,
-        "start": 4817,
+        "minutes": 2.884615384615385,
+        "ranges": [
+          {
+            "end": 4809,
+            "start": 4785,
+          },
+        ],
+        "role": "overdue",
+        "title": "An-Najm 1–25",
       },
     ],
-    "subtitle": "Old review, 4 sections",
-    "title": "Adh-Dhaariyat 24–60 and 1 more",
+    "ranges": [
+      {
+        "end": 4729,
+        "start": 4706,
+      },
+      {
+        "end": 4809,
+        "start": 4785,
+      },
+    ],
+    "resume": 4730,
+    "subtitle": "3 sections",
+    "title": "Adh-Dhaariyat 31–54",
     "unit": "passage",
   },
   {
     "done": false,
     "id": "rescue",
     "kind": "rescue",
-    "minutes": 3.666666666666667,
+    "minutes": 3.666666666666668,
     "noor": 60,
     "ranges": [
       {
@@ -162,8 +152,8 @@ exports[`buildPlan characterization weak old pages, rescue full output 1`] = `
         "start": 4947,
       },
     ],
-    "subtitle": "Slipping, Juz 27, Hizb 54, first quarter",
-    "title": "Rescue Ar-Rahmaan 46–78",
+    "subtitle": "1 section",
+    "title": "Ar-Rahmaan 46–78",
     "unit": "passage",
   },
 ]

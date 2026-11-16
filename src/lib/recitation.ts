@@ -37,6 +37,8 @@ export type Recitation = {
   newEmblems: number[];
   /** Plan settings with the speeds nudged towards this recitation's pace, or null for no change. */
   tunedSettings: PlanSettings | null;
+  /** Old review only: the ayah the review walk continues from now (save it as the agenda's `walk`); else null. */
+  walk: number | null;
 };
 
 /**
@@ -91,7 +93,8 @@ export function applyRecitation(input: {
     };
   }
 
-  return { rows, entry, doneTask, after, newEmblems, tunedSettings };
+  const walk = task.kind === 'old' && task.resume ? task.resume : null;
+  return { rows, entry, doneTask, after, newEmblems, tunedSettings, walk };
 }
 
 /**

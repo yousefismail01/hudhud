@@ -9,7 +9,18 @@
  * material that has earned a rest.
  */
 import { type AyahRange, juzOfAyah, passageOfAyah, passageRange, surahRange, surahs } from '@/data/quran';
-import { buildPlan, isActiveDay, passageOutlook, type PlanSettings, type ReviewTier, type Task } from '@/lib/plan';
+import { settleAgenda } from '@/lib/agenda';
+import {
+  type Agenda,
+  buildPlan,
+  isActiveDay,
+  NO_AGENDA,
+  passageOutlook,
+  type PlanSettings,
+  type Returned,
+  type ReviewTier,
+  type Task,
+} from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, type Confidence, confidenceOf, dayKey, effectiveStrength, shiftDay } from '@/lib/strength';
@@ -21,6 +32,10 @@ export type ForecastDay = {
   tasks: Task[];
   /** Planned minutes for the day's tasks, done and pending. */
   minutes: number;
+  /** Tasks skipped that day (today only: later days assume nothing is skipped). */
+  skipped: Task[];
+  /** Set-aside material that comes back that day, with why. */
+  returning: Returned[];
 };
 
 /** Local noon on a YYYY-MM-DD day: where each later day is planned from. */
@@ -58,21 +73,37 @@ export function expectedRating(snapshot: Snapshot, task: Task, now: number): Con
 
 /** Progress after every pending task in `tasks` is recited at `time`, in plan order. */
 export function afterDay(snapshot: Snapshot, settings: PlanSettings, tasks: Task[], time: number): Snapshot {
+  return afterDayWith(snapshot, settings, tasks, time, NO_AGENDA).snapshot;
+}
+
+/** As `afterDay`, also moving the review walk on as reciting the old review would. */
+export function afterDayWith(
+  snapshot: Snapshot,
+  settings: PlanSettings,
+  tasks: Task[],
+  time: number,
+  agenda: Agenda,
+): { snapshot: Snapshot; agenda: Agenda } {
   let current = snapshot;
+  let walk = agenda.walk;
   const day = dayKey(time);
   for (const task of tasks) {
     if (task.done) continue;
     const rating = expectedRating(current, task, time);
-    current = applyRecitation({ snapshot: current, task, rating, time, startedAt: 0, day, settings, log: [] }).after;
+    const done = applyRecitation({ snapshot: current, task, rating, time, startedAt: 0, day, settings, log: [] });
+    current = done.after;
+    if (done.walk !== null) walk = done.walk;
   }
-  return current;
+  return { snapshot: current, agenda: walk === agenda.walk ? agenda : { ...agenda, walk } };
 }
 
 const minutesOf = (tasks: Task[]) => tasks.reduce((sum, task) => sum + (task.minutes ?? 0), 0);
 
 /**
- * One entry per calendar day from today. Today is `todayPlan` as given; each
- * later day is `buildPlan` at local noon after the day before went to plan.
+ * One entry per calendar day from today. Today is `todayPlan` as given (with
+ * today's skips); each later day is planned at local noon exactly as the store
+ * plans it, after the day before went to plan: the agenda is settled for that
+ * day (asides coming back), then `buildPlan` with it, and the walk moves on.
  */
 export function forecast(
   snapshot: Snapshot,
@@ -80,19 +111,28 @@ export function forecast(
   now: number,
   todayPlan: Task[],
   days = 7,
+  agenda: Agenda = NO_AGENDA,
 ): ForecastDay[] {
   const today = dayKey(now);
   const out: ForecastDay[] = [
-    { day: today, rest: !isActiveDay(settings, now), tasks: todayPlan, minutes: minutesOf(todayPlan) },
+    {
+      day: today,
+      rest: !isActiveDay(settings, now),
+      tasks: todayPlan,
+      minutes: minutesOf(todayPlan),
+      skipped: agenda.skipped.day === today ? agenda.skipped.tasks : [],
+      returning: agenda.returned.filter((r) => r.day === today),
+    },
   ];
-  let current = afterDay(snapshot, settings, todayPlan, now);
+  let state = afterDayWith(snapshot, settings, todayPlan, now, agenda);
   for (let i = 1; i < days; i++) {
     const day = shiftDay(today, i);
     const noon = noonOf(day);
+    const settled = settleAgenda(state.agenda, state.snapshot, settings, noon);
     const rest = !isActiveDay(settings, noon);
-    const tasks = rest ? [] : buildPlan(current, settings, noon);
-    out.push({ day, rest, tasks, minutes: minutesOf(tasks) });
-    if (i + 1 < days) current = afterDay(current, settings, tasks, noon);
+    const tasks = rest ? [] : buildPlan(state.snapshot, settings, noon, settled.agenda);
+    out.push({ day, rest, tasks, minutes: minutesOf(tasks), skipped: [], returning: settled.returned });
+    if (i + 1 < days) state = afterDayWith(state.snapshot, settings, tasks, noon, settled.agenda);
   }
   return out;
 }
