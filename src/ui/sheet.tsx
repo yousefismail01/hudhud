@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { Animated, Easing, Modal, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
+import { Animated, Easing, Keyboard, Modal, Platform, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { feel, IconButton, Lipped } from '@/ui/core';
@@ -11,6 +11,8 @@ type SheetProps = {
   title: string;
   message?: string;
   onClose: () => void;
+  /** The sheet holds a text field: it rides up with the keyboard. */
+  keyboard?: boolean;
   children: ReactNode;
 };
 
@@ -18,12 +20,28 @@ type SheetProps = {
  * A sheet that rises over the dimmed screen: a title, a line, the choices, and
  * an "×" to close. Tapping the dimmed screen closes it too.
  */
-export function Sheet({ visible, title, message, onClose, children }: SheetProps) {
+export function Sheet({ visible, title, message, onClose, keyboard, children }: SheetProps) {
   const insets = useSafeAreaInsets();
   const rise = useAnimatedValue(0);
   // Stay mounted while sliding away, so closing animates instead of vanishing.
   const [mounted, setMounted] = useState(visible);
   if (visible && !mounted) setMounted(true);
+
+  // How far the keyboard pushes the sheet up (it covers the sheet's own bottom inset first).
+  const lift = useAnimatedValue(0);
+  useEffect(() => {
+    if (!keyboard || !mounted) return;
+    const ios = Platform.OS === 'ios';
+    const to = (height: number, duration: number) =>
+      Animated.timing(lift, { toValue: -Math.max(0, height - insets.bottom), duration: duration || 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => to(e.endCoordinates.height, e.duration));
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', (e) => to(0, e.duration));
+    return () => {
+      show.remove();
+      hide.remove();
+      lift.setValue(0);
+    };
+  }, [keyboard, mounted, lift, insets.bottom]);
 
   useEffect(() => {
     if (!mounted) return;
@@ -47,7 +65,7 @@ export function Sheet({ visible, title, message, onClose, children }: SheetProps
         style={[
           styles.sheet,
           { paddingBottom: Math.max(insets.bottom, space.l) + space.s },
-          { transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [520, 0] }) }] },
+          { transform: [{ translateY: Animated.add(rise.interpolate({ inputRange: [0, 1], outputRange: [520, 0] }), lift) }] },
         ]}>
         <View style={styles.grabber} />
         <View style={styles.head}>
