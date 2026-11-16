@@ -7,24 +7,27 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { FriendSetup } from '@/components/friend-setup';
 import { PressScale } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
+import { AVATAR_COUNT } from '@/lib/account';
 import { ago, encodeUpdate, type Friend, hueIndex, isQuiet, makeUpdate, type Share as ShareLevel } from '@/lib/friends';
 import type { LogRow } from '@/lib/db';
 import { overview } from '@/lib/overview';
 import type { Snapshot } from '@/lib/snapshot';
 import { dayKey } from '@/lib/strength';
+import { useAccount } from '@/state/account';
 import { type Profile, useStore } from '@/state/store';
+import { Avatar } from '@/ui/avatar';
 import { Button, feel, NavBar } from '@/ui/core';
 import { Scene, Shield, type ShieldTier } from '@/ui/catalogue-art';
 import { Choice, Sheet } from '@/ui/sheet';
-import { color, hue, type HueName, margin, radius, space } from '@/ui/tokens';
+import { color, margin, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-const TONES: HueName[] = ['emerald', 'gold', 'blue', 'coral', 'sand'];
 const KIND_WORD: Record<string, string> = { new: 'New', relearn: 'Relearn', recent: 'Recent review', old: 'Old review', rescue: 'Rescue', read: 'Reading' };
 const RATING_WORD: Record<string, string> = { solid: 'solid', shaky: 'shaky', weak: 'forgotten' };
 const SHARE_WORD: Record<ShareLevel, string> = { summary: 'Summary', full: 'Everything' };
 
-const toneOf = (friend: Friend) => TONES[hueIndex(friend.id, TONES.length)];
+/** A friend's avatar: link-shared friends choose none, so one is picked from their id, the same on every phone. */
+const avatarOf = (id: string) => hueIndex(id, AVATAR_COUNT);
 /** The update carries a size in Madinah pages; it is shown as the juz it comes to. */
 const pagesText = (pages: number) => {
   const juz = pages / (604 / 30);
@@ -64,6 +67,8 @@ function buildLink(p: Profile, data: { snapshot: Snapshot; log: LogRow[]; streak
  */
 export default function FriendsScreen() {
   const { friends, profile, setProfile, removeFriend, snapshot, now, log, streak, level } = useStore();
+  const accountProfile = useAccount().profile;
+  const ownAvatar = accountProfile ? accountProfile.avatar : avatarOf(profile?.id ?? '');
   const [setup, setSetup] = useState<null | 'send' | 'edit'>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   // A send waiting for the setup sheet to finish sliding away: iOS will not present the share sheet over it.
@@ -138,11 +143,7 @@ export default function FriendsScreen() {
                 entry.you ? (
                   <View key="you" style={[styles.row, styles.rowYou]} accessible accessibilityLabel={`${i + 1}. You, ${streak} day streak, ${tierOf(streak).word}`}>
                     <Rank n={i + 1} />
-                    <View style={[styles.avatar, { backgroundColor: hue.emerald.solid }]}>
-                      <Txt variant="label" style={styles.avatarText}>
-                        {(profile?.name ?? 'You').slice(0, 1).toUpperCase()}
-                      </Txt>
-                    </View>
+                    <Avatar avatar={ownAvatar} size={44} />
                     <View style={styles.rowText}>
                       <Txt variant="label" style={styles.rowName}>
                         You
@@ -259,9 +260,8 @@ function Standing({ streak }: { streak: number }) {
   );
 }
 
-/** One friend as a leaderboard row (#105): rank, initial, name and when they last sent, their standing. */
+/** One friend as a leaderboard row (#105): rank, avatar, name and when they last sent, their standing. */
 function FriendRow({ rank, friend, now, onOpen, onNudge }: { rank: number; friend: Friend; now: number; onOpen: () => void; onNudge: () => void }) {
-  const tone = toneOf(friend);
   const quiet = isQuiet(friend, now);
   return (
     <PressScale
@@ -273,11 +273,7 @@ function FriendRow({ rank, friend, now, onOpen, onNudge }: { rank: number; frien
       }}
       style={[styles.row, quiet && styles.rowQuiet]}>
       <Rank n={rank} />
-      <View style={[styles.avatar, { backgroundColor: hue[tone].solid }]}>
-        <Txt variant="label" style={[styles.avatarText, { color: hue[tone].ink }]}>
-          {friend.name.slice(0, 1).toUpperCase()}
-        </Txt>
-      </View>
+      <Avatar avatar={avatarOf(friend.id)} size={44} />
       <View style={styles.rowText}>
         <Txt variant="label" style={styles.rowName} numberOfLines={1}>
           {friend.name}
@@ -305,8 +301,6 @@ const styles = StyleSheet.create({
   rowQuiet: { opacity: 0.75 },
   rank: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   rankText: { fontFamily: 'HankenGrotesk_700Bold' },
-  avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#FFFFFF', fontFamily: 'HankenGrotesk_700Bold', fontSize: 18 },
   rowText: { flex: 1, gap: 2, alignItems: 'flex-start' },
   rowName: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
   nudge: { minHeight: 28, paddingHorizontal: 0 },

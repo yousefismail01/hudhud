@@ -5,27 +5,23 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   type AccountProfile,
-  AVATAR_COUNT,
   type AuthResult,
   cleanName,
   HANDLE_MAX,
-  initialOf,
   MESSAGES,
   NAME_MAX,
   normalizeHandle,
   OK,
 } from '@/lib/account';
 import { type HandleCheck, useAccount } from '@/state/account';
+import { Avatar, AVATARS } from '@/ui/avatar';
 import { Bird, BirdStage } from '@/ui/bird';
-import { Button, Card, feel, Lipped, NavBar } from '@/ui/core';
+import { Button, Card, feel, NavBar } from '@/ui/core';
 import { Choice, Sheet } from '@/ui/sheet';
 import { SignInButtons } from '@/ui/sign-in';
-import { color, hue, type HueName, margin, outline, radius, space } from '@/ui/tokens';
+import { color, margin, outline, radius, space } from '@/ui/tokens';
 import { Txt, useType } from '@/ui/type';
 
-/** The avatar choices: a colour each, in the app's own hues. */
-const AVATAR_TONES: HueName[] = ['emerald', 'gold', 'blue', 'coral', 'sand'];
-const toneOf = (avatar: number): HueName => AVATAR_TONES[avatar % AVATAR_COUNT] ?? 'emerald';
 const BUTTON_HEIGHT = 50;
 
 type Account = ReturnType<typeof useAccount>;
@@ -128,11 +124,14 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
   const [confirm, setConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // The avatar just tapped, shown at once while it saves.
+  const [picked, setPicked] = useState<number | null>(null);
 
   // A new profile from the server (after a save) resets the fields to it.
   const [seen, setSeen] = useState(profile);
   if (seen !== profile) {
     setSeen(profile);
+    setPicked(null);
     setName(profile.displayName);
     setHandle(profile.handle);
     setCheck({ status: 'mine' });
@@ -179,23 +178,25 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
     }
   };
 
-  const pickAvatar = async (avatar: number) => {
-    if (avatar === profile.avatar) return;
+  const avatar = picked ?? profile.avatar;
+  const pickAvatar = async (next: number) => {
+    if (next === avatar) return;
     feel.select();
-    const result = await account.updateProfile({ avatar });
-    if (result.status === 'error') setNote({ tone: 'coral', text: result.message });
+    setPicked(next);
+    const result = await account.updateProfile({ avatar: next });
+    if (result.status === 'error') {
+      setPicked(null);
+      setNote({ tone: 'coral', text: result.message });
+    }
   };
 
-  const tone = toneOf(profile.avatar);
   const shownName = profile.displayName || profile.handle;
 
   return (
     <>
       <View style={styles.hero}>
-        <View style={[styles.avatar, { backgroundColor: hue[tone].solid }]} accessible accessibilityLabel={`${shownName}, @${profile.handle}`}>
-          <Txt variant="display" style={[styles.avatarText, { color: hue[tone].ink }]}>
-            {initialOf(profile.displayName, profile.handle)}
-          </Txt>
+        <View style={styles.avatar} accessible accessibilityLabel={`${shownName}, @${profile.handle}`}>
+          <Avatar avatar={avatar} size={96} />
         </View>
         <Txt variant="title" center numberOfLines={1}>
           {shownName}
@@ -203,22 +204,20 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
         <Txt variant="body" tone="muted" center>
           @{profile.handle}
         </Txt>
-        <View style={styles.swatches} accessibilityRole="radiogroup" accessibilityLabel="Colour">
-          {AVATAR_TONES.map((t, i) => {
-            const on = i === profile.avatar;
+        <View style={styles.swatches} accessibilityLabel="Avatar">
+          {AVATARS.map((a, i) => {
+            const on = i === avatar;
             return (
-              <Lipped
-                key={t}
-                accessibilityRole="radio"
-                accessibilityLabel={`Colour ${i + 1}`}
+              <Pressable
+                key={a.name}
+                accessibilityRole="button"
+                accessibilityLabel={`Avatar: ${a.name}`}
                 accessibilityState={{ selected: on }}
+                hitSlop={4}
                 onPress={() => void pickAvatar(i)}
-                face={hue[t].solid}
-                edge={hue[t].deep}
-                depth={3}
-                faceStyle={[styles.swatch, on && styles.swatchOn]}>
-                <View />
-              </Lipped>
+                style={({ pressed }) => [styles.swatch, on && styles.swatchOn, pressed && styles.dim]}>
+                <Avatar avatar={i} size={40} />
+              </Pressable>
             );
           })}
         </View>
@@ -417,11 +416,10 @@ const styles = StyleSheet.create({
   },
   googleRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   googleLabel: { fontSize: 17, fontFamily: 'HankenGrotesk_700Bold' },
-  avatar: { width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center', marginBottom: space.s },
-  avatarText: { fontSize: 38, lineHeight: 44 },
-  swatches: { flexDirection: 'row', gap: space.m, marginTop: space.m },
-  swatch: { width: 32, height: 32, borderRadius: radius.full },
-  swatchOn: { borderWidth: 3, borderColor: color.raised, outlineWidth: 2, outlineColor: color.text },
+  avatar: { marginBottom: space.s },
+  swatches: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.s, marginTop: space.m },
+  swatch: { width: 50, height: 50, borderRadius: radius.full, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  swatchOn: { borderColor: color.text },
   form: { gap: space.s },
   input: { fontSize: 20, lineHeight: 26, color: color.text, paddingVertical: space.s, minHeight: 44 },
   handleRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },

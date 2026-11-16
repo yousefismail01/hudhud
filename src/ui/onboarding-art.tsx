@@ -11,6 +11,8 @@ const TILES = {
   goalAll: require('../../assets/onboarding/goal_whole_quran.png'),
   goalParts: require('../../assets/onboarding/goal_certain_juz.png'),
   goalKeep: require('../../assets/onboarding/goal_keep_memorized.png'),
+  /** "Read it through": reading's own hero, the open mushaf on its rehal. */
+  goalRead: require('../../assets/art/reading_hero.png'),
   motiveHabit: require('../../assets/onboarding/motive_build_habit.png'),
   motiveForgetting: require('../../assets/onboarding/motive_stop_forgetting.png'),
   motiveTeacher: require('../../assets/onboarding/motive_keep_up_teacher.png'),
@@ -30,6 +32,14 @@ const TILES = {
   timeEvening: require('../../assets/onboarding/time_evening.png'),
   timeNight: require('../../assets/onboarding/time_night.png'),
   buildingPlan: require('../../assets/onboarding/building_plan.png'),
+  orderStart: require('../../assets/onboarding/order_from_beginning.png'),
+  orderEnd: require('../../assets/onboarding/order_from_end.png'),
+  // The later time-of-day set and the reminders primer, for screens on another branch: unused for now.
+  whenFajr: require('../../assets/onboarding/time_after_fajr.png'),
+  whenMidday: require('../../assets/onboarding/time_midday.png'),
+  whenEvening: require('../../assets/onboarding/time_evening_moon.png'),
+  whenAnother: require('../../assets/onboarding/time_another.png'),
+  reminders: require('../../assets/onboarding/reminders_primer.png'),
 } as const;
 
 /** The supplied art's palette, sampled from the PNGs, for the few pieces still drawn here. */
@@ -94,37 +104,12 @@ const DRAWN: Record<string, () => ReactElement> = {
       <Rect x={14} y={72} width={72} height={8} rx={4} fill={P.tealMid} />
     </G>
   ),
-  /** "From the end": a mushaf with an arrow turning back from its last pages. */
-  orderEnd: () => (
-    <G>
-      <Rect x={26} y={26} width={48} height={60} rx={6} fill={P.tealDeep} transform="translate(4 4)" />
-      <Rect x={26} y={26} width={48} height={60} rx={6} fill={P.teal} />
-      <Rect x={30} y={78} width={44} height={6} rx={2} fill={P.cream} />
-      <Path d="M50 40 l4 6 7 1 -5 5 1 7 -7 -3 -7 3 1 -7 -5 -5 7 -1 Z" fill={P.gold} />
-      <Path d="M82 34 Q94 54 80 72 Q66 88 44 84" stroke={P.goldDeep} strokeWidth={9} strokeLinecap="round" fill="none" transform="translate(1 2)" />
-      <Path d="M82 34 Q94 54 80 72 Q66 88 44 84" stroke={P.goldLit} strokeWidth={8} strokeLinecap="round" fill="none" />
-      <Path d="M46 74 L34 84 L47 93 Z" fill={P.gold} />
-    </G>
-  ),
-  /** "From the beginning": a mushaf with an arrow setting out from its first pages. */
-  orderStart: () => (
-    <G>
-      <Rect x={26} y={26} width={48} height={60} rx={6} fill={P.tealDeep} transform="translate(4 4)" />
-      <Rect x={26} y={26} width={48} height={60} rx={6} fill={P.teal} />
-      <Rect x={30} y={78} width={44} height={6} rx={2} fill={P.cream} />
-      <Path d="M50 40 l4 6 7 1 -5 5 1 7 -7 -3 -7 3 1 -7 -5 -5 7 -1 Z" fill={P.gold} />
-      <Rect x={60} y={20} width={6} height={16} fill={P.coral} />
-      <Path d="M14 62 H76" stroke={P.goldDeep} strokeWidth={9} strokeLinecap="round" transform="translate(1 2)" />
-      <Path d="M14 62 H76" stroke={P.goldLit} strokeWidth={8} strokeLinecap="round" />
-      <Path d="M74 51 L90 62 L74 73 Z" fill={P.gold} />
-    </G>
-  ),
 };
 
-export type OnboardingArtName = keyof typeof TILES | 'motiveWeak' | 'motiveSteady' | 'orderEnd' | 'orderStart';
+export type OnboardingArtName = keyof typeof TILES | 'motiveWeak' | 'motiveSteady';
 
 /** Tile art by the answer's stored value. */
-export const goalArt = { all: 'goalAll', parts: 'goalParts', keep: 'goalKeep' } as const satisfies Record<string, OnboardingArtName>;
+export const goalArt = { all: 'goalAll', parts: 'goalParts', keep: 'goalKeep', read: 'goalRead' } as const satisfies Record<string, OnboardingArtName>;
 export const motiveArt = {
   habit: 'motiveHabit',
   forgetting: 'motiveForgetting',
@@ -136,6 +121,10 @@ export const motiveArt = {
 } as const satisfies Record<string, OnboardingArtName>;
 export const startArt = { none: 'startNone', some: 'startSome', most: 'startMost' } as const satisfies Record<string, OnboardingArtName>;
 export const orderArt = { end: 'orderEnd', start: 'orderStart' } as const satisfies Record<string, OnboardingArtName>;
+/** When in the day to recite: after Fajr, midday, evening, or another time. */
+export const timeArt = { fajr: 'whenFajr', midday: 'whenMidday', evening: 'whenEvening', another: 'whenAnother' } as const satisfies Record<string, OnboardingArtName>;
+/** Hudhud with a bell: the page that asks to switch reminders on. */
+export const remindersArt: OnboardingArtName = 'reminders';
 
 /** Always decorative: the tile's own label names the answer. Use one size for every tile in a grid. */
 export function OnboardingArt({ name, size = 96, style }: { name: OnboardingArtName; size?: number; style?: StyleProp<ImageStyle> }) {

@@ -73,8 +73,8 @@ export function enabledProviders(settings: unknown): Set<Provider> {
 export const HANDLE_MIN = 3;
 export const HANDLE_MAX = 20;
 export const NAME_MAX = 40;
-/** Avatar choices are colours, 0 to AVATAR_COUNT − 1: there are no photo uploads. */
-export const AVATAR_COUNT = 5;
+/** Avatar choices are the six drawn avatars (`AVATARS` in src/ui/avatar.tsx), 0 to AVATAR_COUNT − 1: there are no photo uploads. */
+export const AVATAR_COUNT = 6;
 
 /**
  * Handles nobody may take: they would pass for the app, its staff or a route.

@@ -5,13 +5,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { PressScale } from '@/components/motion';
 import type { Share } from '@/lib/friends';
 import { Button, feel, IconButton } from '@/ui/core';
-import { Shape } from '@/ui/shapes';
+import { Art, type ArtName } from '@/ui/art';
 import { color, hue, margin, radius, space } from '@/ui/tokens';
 import { Txt, useType } from '@/ui/type';
 
-const LEVELS: { value: Share; title: string; detail: string; form: number }[] = [
-  { value: 'summary', title: 'Summary', detail: 'Your streak, pages kept and level.', form: 0 },
-  { value: 'full', title: 'Everything', detail: 'Also what you recited today and how it went.', form: 6 },
+const LEVELS: { value: Share; title: string; detail: string; art: ArtName }[] = [
+  { value: 'summary', title: 'Summary', detail: 'Your streak, pages kept and level.', art: 'streakLit' },
+  { value: 'full', title: 'Everything', detail: 'Also what you recited today and how it went.', art: 'readingHero' },
 ];
 
 type Props = {
@@ -104,7 +104,7 @@ export function FriendSetup({ visible, initialName, initialShare, doneLabel, onC
                         setShare(level.value);
                       }}
                       style={[styles.card, on && styles.cardOn]}>
-                      <Shape form={level.form} tone={on ? 'gold' : 'sand'} size={64} />
+                      <Art name={level.art} size={64} style={!on && styles.artOff} />
                       <View style={styles.cardText}>
                         <Txt variant="title" tone={on ? 'gold' : 'text'}>
                           {level.title}
@@ -139,6 +139,7 @@ export function FriendSetup({ visible, initialName, initialShare, doneLabel, onC
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   fill: { flex: 1 },
+  artOff: { opacity: 0.5 },
   nav: { height: 64, paddingHorizontal: margin.screen, flexDirection: 'row', alignItems: 'center' },
   next: { marginTop: space.l },
   body: { flexGrow: 1, paddingHorizontal: margin.screen, paddingBottom: space.l, gap: space.l },

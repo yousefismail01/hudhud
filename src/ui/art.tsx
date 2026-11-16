@@ -29,6 +29,12 @@ const ART = {
   /** Fills the square share card; the count, title and Hudhud go on top. */
   streakCardBackground: require('../../assets/art/streak_card_background.png'),
   levelUpBadge: require('../../assets/art/level_up_badge.png'),
+  /** An open blank-page mushaf on a rehal: reading (a khatm). */
+  readingHero: require('../../assets/art/reading_hero.png'),
+  /** A closed mushaf on a podium in a burst of confetti: a khatm complete. */
+  khatmComplete: require('../../assets/art/khatm_complete.png'),
+  /** The feather-spark large, in its ring and ribbon: the Streak screen's hero. */
+  streakScreen: require('../../assets/art/streak_screen.png'),
 } as const;
 
 export type ArtName = keyof typeof ART;
@@ -39,11 +45,20 @@ export const workArt = { new: 'newMemorization', recent: 'recentReview', old: 'o
   ArtName
 >;
 
-/**
- * Reading (a khatm). The owner has drawn no reading piece yet, so the lantern stands in:
- * reading by its light, as in Ramadan nights. Replace it here when one is supplied.
- */
-export const readArt: ArtName = 'lockIn';
+/** Reading (a khatm): the open mushaf on its rehal. */
+export const readArt: ArtName = 'readingHero';
+
+const WORDMARK = {
+  dark: { source: require('../../assets/images/wordmark.png'), aspect: 900 / 264 },
+  /** Cream lettering beside the bird, for a dark canvas. */
+  light: { source: require('../../assets/images/wordmark-light.png'), aspect: 600 / 224 },
+} as const;
+
+/** The owner's wordmark, the name alone. `light` is the cream lockup for a dark canvas. */
+export function Wordmark({ light = false, width = 116 }: { light?: boolean; width?: number }) {
+  const { source, aspect } = light ? WORDMARK.light : WORDMARK.dark;
+  return <Image source={source} accessibilityRole="image" accessibilityLabel="Hudhud" resizeMode="contain" style={{ width, height: width / aspect }} />;
+}
 
 /** Decorative unless given a label. */
 export function Art({ name, size = 200, label, style }: { name: ArtName; size?: number; label?: string; style?: StyleProp<ImageStyle> }) {

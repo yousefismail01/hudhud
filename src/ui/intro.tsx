@@ -1,8 +1,9 @@
-import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { TopBar } from '@/components/onboarding-parts';
+import { Wordmark } from '@/ui/art';
 import { Bird, useBirdEvent } from '@/ui/bird';
 import { Button, Wash } from '@/ui/core';
 import { OnboardingArt } from '@/ui/onboarding-art';
@@ -25,7 +26,10 @@ export function Front({ onStart }: { onStart: () => void }) {
   return (
     <SafeAreaView style={styles.front}>
       {/* The owner's wordmark, the name alone: Hudhud himself is already in the frame below. */}
-      <Image source={require('../../assets/images/wordmark.png')} accessibilityRole="image" accessibilityLabel="Hudhud" resizeMode="contain" style={styles.wordmark} />
+      <View style={styles.wordmark}>
+        {/* Light theme for now: dark mode will pass `light` from the colour scheme. */}
+        <Wordmark width={116} />
+      </View>
       {/* Rise, not Pop: a scaled parent hides where Hudhud stands from the stage that flies him in. */}
       <Rise style={[styles.frame, { height: frameHeight }]}>
         <Wash from="#E4F8F1" to="#BDEFE0" angle="diagonal" round={22} />
@@ -74,7 +78,7 @@ export function Hello({ onBack, onNext }: { onBack: () => void; onNext: () => vo
 }
 
 const styles = StyleSheet.create({
-  wordmark: { alignSelf: 'center', width: 116, height: 34, marginTop: space.s, marginBottom: -space.m },
+  wordmark: { alignSelf: 'center', marginTop: space.s, marginBottom: -space.m },
   front: { flex: 1, backgroundColor: WARM, paddingHorizontal: margin.screen, gap: space.xl },
   frame: { marginTop: space.l, borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden' },
   frameArt: { position: 'absolute', left: space.s, bottom: space.s },

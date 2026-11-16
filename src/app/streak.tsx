@@ -18,7 +18,7 @@ import { Art, StreakMark } from "@/ui/art";
 import { Bird, BirdStage } from "@/ui/bird";
 import { Card, feel, IconButton, NavBar, Panel } from "@/ui/core";
 import { Choice, Sheet } from "@/ui/sheet";
-import { Beads } from "@/ui/shapes";
+import { Beads } from "@/ui/beads";
 import { color, hue, margin, radius, space } from "@/ui/tokens";
 import { Txt } from "@/ui/type";
 
@@ -200,8 +200,13 @@ function Streak() {
                 size={card}
                 style={StyleSheet.absoluteFill}
               />
-              <View style={styles.cardTop}>
-                <StreakMark size={56} lit={streak > 0} />
+              {/* The owner's streak hero while the streak is alive; the muted mark when it is not. */}
+              <View style={[styles.cardTop, { height: card * 0.28 }]}>
+                {streak > 0 ? (
+                  <Art name="streakScreen" size={card * 0.28} />
+                ) : (
+                  <StreakMark size={card * 0.2} lit={false} />
+                )}
               </View>
               <Txt variant="numeral" center style={styles.cardCount}>
                 {streak}
@@ -540,7 +545,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingTop: space.xl,
   },
-  cardTop: { marginBottom: -space.s },
+  cardTop: { justifyContent: "center", marginTop: -space.s, marginBottom: -space.s },
   cardCount: { color: "#FFFFFF", fontSize: 110, lineHeight: 114 },
   cardWord: {
     color: "#E7FBF5",

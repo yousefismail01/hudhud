@@ -1,5 +1,5 @@
 /**
- * A khatm complete: the podium with Hudhud celebrating (FinishArt), the count
+ * A khatm complete: the closed mushaf on its podium in a burst of confetti, the count
  * kept for good, and the next khatm offered. The recitation's completion
  * screen, in reading's colour.
  */
@@ -8,7 +8,7 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
-import { FinishArt } from '@/ui/art';
+import { Art, Glow } from '@/ui/art';
 import { Button, feel, Wash } from '@/ui/core';
 import { color, hue, margin, outline, radius, readHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -29,7 +29,12 @@ export function KhatmMoment({ count, earned, onNext, onDone }: { count: number; 
     <SafeAreaView style={styles.screen}>
       <View style={styles.body}>
         <Rise>
-          <FinishArt size={300} glow={tone.wash} />
+          <View style={styles.art}>
+            <View style={styles.glow}>
+              <Glow size={330} color={tone.wash} strength={0.9} />
+            </View>
+            <Art name="khatmComplete" size={280} />
+          </View>
         </Rise>
         <Rise delay={140}>
           <Txt variant="display" center accessibilityRole="header" style={styles.title}>
@@ -73,6 +78,8 @@ export function KhatmMoment({ count, earned, onNext, onDone }: { count: number; 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   body: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: margin.screen, gap: space.m },
+  art: { width: 300, height: 300, alignItems: 'center', justifyContent: 'center' },
+  glow: { position: 'absolute', top: -15, left: -15 },
   title: { fontSize: 34, lineHeight: 40 },
   stats: { flexDirection: 'row', gap: space.m, alignSelf: 'stretch', marginTop: space.s },
   stat: { flex: 1, height: 140, borderRadius: radius.card, borderWidth: outline, alignItems: 'center', justifyContent: 'center', gap: space.s, overflow: 'hidden', backgroundColor: color.raised },

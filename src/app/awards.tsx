@@ -4,11 +4,11 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { DRAWN_SURAHS, Emblem } from '@/emblems/emblem';
 import { emblemState } from '@/emblems/tiers';
 import { type Award, awardsFor, recordsFor } from '@/lib/game';
 import { useStore } from '@/state/store';
 import { Art } from '@/ui/art';
+import { hasMedal, MedalArt, SurahMedal } from '@/ui/badges';
 import { Button, feel, NavBar } from '@/ui/core';
 import { Progress } from '@/ui/data';
 import { Sheet } from '@/ui/sheet';
@@ -23,7 +23,6 @@ import { Txt } from '@/ui/type';
 export default function AwardsScreen() {
   const { snapshot, log, now, level, streak, settings, holds, frozenDays } = useStore();
   const emblems = useMemo(() => Array.from({ length: 114 }, (_, i) => emblemState(snapshot, holds, i + 1, now)).filter((e) => e.earned), [snapshot, holds, now]);
-  const drawn = useMemo(() => new Set(DRAWN_SURAHS), []);
   const awards = useMemo(() => awardsFor(snapshot, log, now, settings.days, frozenDays), [snapshot, log, now, settings.days, frozenDays]);
   const records = useMemo(() => recordsFor(log, settings.days, frozenDays), [log, settings.days, frozenDays]);
   const earned = awards.filter((a) => a.earned).length;
@@ -91,7 +90,7 @@ export default function AwardsScreen() {
                 setOpen(award);
               }}
               style={({ pressed }) => [styles.badge, pressed && styles.pressed]}>
-              <Medal symbol={award.symbol} earned={award.earned} />
+              <Medal id={award.id} symbol={award.symbol} earned={award.earned} />
               <Txt variant="caption" center numberOfLines={2} style={[styles.badgeTitle, !award.earned && { color: color.muted }]}>
                 {award.title}
               </Txt>
@@ -111,9 +110,9 @@ export default function AwardsScreen() {
             <Txt variant="caption">{emblems.length ? `${emblems.length} emblems` : 'None yet'}</Txt>
           </View>
           <View style={styles.stack}>
-            {emblems.filter((e) => drawn.has(e.surah)).slice(-3).map((emblem, index) => (
+            {emblems.slice(-3).map((emblem, index) => (
               <View key={emblem.surah} style={index > 0 && styles.overlap}>
-                <Emblem surah={emblem.surah} size={48} tier={emblem.tier} dim={emblem.dim} />
+                <SurahMedal surah={emblem.surah} size={48} tier={emblem.tier} earned dim={emblem.dim} />
               </View>
             ))}
           </View>
@@ -124,7 +123,7 @@ export default function AwardsScreen() {
       <Sheet visible={!!open} title={open?.title ?? ''} message={open ? (open.earned ? open.detail : (open.progress ?? open.detail)) : undefined} onClose={() => setOpen(null)}>
         {open ? (
           <View style={styles.sheetMedal}>
-            <Medal symbol={open.symbol} earned={open.earned} size={112} />
+            <Medal id={open.id} symbol={open.symbol} earned={open.earned} size={112} />
           </View>
         ) : null}
         <Button label="Close" onPress={() => setOpen(null)} />
@@ -133,8 +132,9 @@ export default function AwardsScreen() {
   );
 }
 
-/** A medal: a gold hexagon when earned, a pale one waiting when not. The symbol inside names the award. */
-function Medal({ symbol, earned, size = 76 }: { symbol: string; earned: boolean; size?: number }) {
+/** A medal: the owner's drawn medal where the award has one; otherwise a gold disc when earned, a pale one waiting, with a symbol naming the award. */
+function Medal({ id, symbol, earned, size = 76 }: { id: string; symbol: string; earned: boolean; size?: number }) {
+  if (hasMedal(id)) return <MedalArt id={id} earned={earned} size={size} />;
   return (
     <View style={[styles.medal, { width: size, height: size, borderRadius: size / 2 }, earned ? styles.medalOn : styles.medalOff]}>
       <View style={[styles.medalInner, { width: size * 0.72, height: size * 0.72, borderRadius: size }, earned ? { backgroundColor: hue.gold.bright } : { backgroundColor: '#ECEBEE' }]}>

@@ -83,7 +83,7 @@ const GOALS: Answer<GoalAnswer>[] = [
   { value: 'parts', label: 'Memorize certain juz', hint: 'New or continuing', art: goalArt.parts },
   { value: 'keep', label: 'Keep what I know', hint: 'Review only', art: goalArt.keep },
   // A mushaf with an arrow setting out from its first pages: reading cover to cover.
-  { value: 'read', label: 'Read it through', hint: 'A khatm', art: orderArt.start },
+  { value: 'read', label: 'Read it through', hint: 'A khatm', art: goalArt.read },
 ];
 /** What each changes is in lib/motives. ('prayer' and 'teacher' are no longer asked: they need features not built yet.) */
 const MOTIVES: Answer<Motive>[] = MOTIVE_LIST.map((value) => ({ value, label: MOTIVE_LABEL[value], art: motiveArt[value] }));

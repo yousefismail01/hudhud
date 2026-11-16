@@ -4,10 +4,12 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
+import { AVATAR_COUNT } from '@/lib/account';
 import { decodeUpdate, type Friend, hueIndex } from '@/lib/friends';
 import { useStore } from '@/state/store';
 import { Button, feel, IconButton } from '@/ui/core';
-import { ConfettiDiscs, Shape } from '@/ui/shapes';
+import { Avatar } from '@/ui/avatar';
+import { ConfettiDiscs } from '@/ui/confetti';
 import { color, type HueName, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -91,7 +93,7 @@ export default function FriendLinkScreen() {
       </View>
       <View style={styles.middle}>
         <Rise style={styles.hero}>
-          <Shape form={hueIndex(friend.id, 8)} tone={tone} size={150} />
+          <Avatar avatar={hueIndex(friend.id, AVATAR_COUNT)} size={150} />
         </Rise>
         <Rise delay={120}>
           <Txt variant="voice" tone="muted">
