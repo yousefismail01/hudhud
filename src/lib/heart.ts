@@ -255,8 +255,7 @@ const sameDays = (a: Record<number, string>, b: Record<number, string>) => JSON.
  * cleared, and declines older than SUGGEST_DECLINE_DAYS are forgotten.
  * Returns the same object when nothing changed, and the passages that left.
  */
-export function settleHeart(h: ByHeart | undefined, snapshot: Snapshot, now: number): { heart: ByHeart | undefined; left: HeartItem[] } {
-  if (!h) return { heart: h, left: [] };
+export function settleHeart(h: ByHeart, snapshot: Snapshot, now: number): { heart: ByHeart; left: HeartItem[] } {
   const today = dayKey(now);
   const left = h.items.filter((i) => !stillHeld(i, snapshot));
   const settledSince: Record<number, string> = {};

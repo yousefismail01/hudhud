@@ -297,6 +297,16 @@ describe('the suggestion', () => {
     expect(heartSuggestion(accepted, s, later)).toBeNull();
   });
 
+  test('the clock starts as the agenda settles, with nothing by heart yet, and does not rebuild a saved plan', () => {
+    const s = settledOn(60);
+    const settled = settleAgenda(NO_AGENDA, s, settings, NOW);
+    expect(settled.agenda.byHeart?.settledSince[112]).toBe(dayKey(NOW));
+    expect(settled.changed).toBe(true);
+    expect(settled.replan).toBe(false);
+    // Nothing settled: the agenda is left exactly as it was.
+    expect(settleAgenda(NO_AGENDA, snapshotOf([{ ranges: [juzRange(30)], strength: 0.9, reviewedDaysAgo: 0 }]), settings, NOW).agenda).toBe(NO_AGENDA);
+  });
+
   test('not when settled but never recited again', () => {
     const s = settledOn(null);
     const h = settleHeart(NO_HEART, s, NOW).heart!;

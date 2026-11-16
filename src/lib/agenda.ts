@@ -21,7 +21,7 @@
  *   else in the goal is left to learn.
  */
 import { type AyahRange, hizbRange, juzRange, passageRange, quarterRange, surahRange, TOTAL_AYAHS } from '@/data/quran';
-import { BY_HEART_KEY, heartText, readByHeart, settleHeart } from '@/lib/heart';
+import { BY_HEART_KEY, heartText, NO_HEART, readByHeart, settleHeart } from '@/lib/heart';
 import { parseJson } from '@/lib/json';
 import { titleOf } from '@/lib/labels';
 import {
@@ -255,8 +255,9 @@ export function settleAgenda(
     longAyah: agenda.longAyah && snapshot.state[agenda.longAyah.ayah] === AyahState.Memorized ? null : agenda.longAyah,
   };
   // By heart that no longer holds (a Shaky or Forgot rating, an edit) goes back to ordinary review.
-  const heart = settleHeart(agenda.byHeart, snapshot, now);
-  if (heart.heart) next.byHeart = heart.heart;
+  // Settled every day even with nothing by heart: the suggestion's clocks start from the first day seen.
+  const heart = settleHeart(agenda.byHeart ?? NO_HEART, snapshot, now);
+  if (agenda.byHeart || heart.heart !== NO_HEART) next.byHeart = heart.heart;
   const changed = agendaRows(agenda, next).length > 0;
   // What the plan sees changed (not only the by-heart suggestion's clocks): a saved plan is rebuilt.
   const replan = changed && (heart.left.length > 0 || agendaRows(agenda, { ...next, byHeart: agenda.byHeart }).length > 0);
