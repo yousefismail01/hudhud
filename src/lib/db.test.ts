@@ -13,6 +13,7 @@ import {
   saveRecitation,
   setSetting,
 } from '@/lib/db';
+import { FREEZES_KEY, readFreezes, settleFreezes, settleRecitation } from '@/lib/freeze';
 import { createTestDb, openRaw } from '@/lib/testing-db';
 
 const row = (id: number, strength = 0.9): ProgressRow => ({
@@ -207,4 +208,62 @@ describe('the other writers still behave as before', () => {
     await addLog(db, entry);
     expect((await loadLog(db)).map((r) => r.title)).toEqual(['Juz 30', 'later']);
   });
+});
+
+describe('a recitation and the freeze it earns', () => {
+  // Six days recited, Tue 1 to Sun 6 Sep 2026; the seventh, on Mon 7 Sep, earns a freeze.
+  const days = Array.from({ length: 6 }, (_, i) => `2026-09-0${i + 1}`);
+  const seventh: LogRow = { day: '2026-09-07', kind: 'old', title: 'Juz 30', rating: 'solid', noor: 40, at: 7000 };
+
+  async function sixDaysIn(raw: ReturnType<typeof openRaw>) {
+    const { db } = createTestDb(raw);
+    await migrate(db);
+    for (const [i, day] of days.entries()) await addLog(db, { ...seventh, day, at: 1000 + i });
+    await setSetting(db, FREEZES_KEY, JSON.stringify({ held: 0, frozen: [], milestones: [], through: '2026-09-06' }));
+  }
+
+  /** What the store does: read the saved state and log, settle with the new day, and save it all together. */
+  async function recite(db: ReturnType<typeof createTestDb>['db']) {
+    const saved = readFreezes(await getSetting(db, FREEZES_KEY));
+    const recited = new Set([...(await loadLog(db)).map((r) => r.day), seventh.day]);
+    const change = settleRecitation(saved, recited, undefined, seventh.day, seventh.day);
+    await saveRecitation(db, {
+      rows: [row(1)],
+      entry: seventh,
+      plans: [{ day: seventh.day, json: '[]' }],
+      freezes: change.changed ? change.state : undefined,
+    });
+    return change;
+  }
+
+  it('commits both', async () => {
+    const raw = openRaw();
+    await sixDaysIn(raw);
+    const { db } = createTestDb(raw);
+    expect((await recite(db)).earned).toEqual(['2026-09-07']);
+    expect(await loadLog(db)).toHaveLength(7);
+    expect(readFreezes(await getSetting(db, FREEZES_KEY))).toMatchObject({ held: 1, through: '2026-09-07' });
+  });
+
+  for (const which of ['the log entry', 'the freeze state'] as const) {
+    it(`commits neither when ${which} fails to write, and a retry earns once`, async () => {
+      const raw = openRaw();
+      await sixDaysIn(raw);
+      const before = dump(raw);
+      const failing = createTestDb(raw, (sql, _n, params) =>
+        which === 'the log entry' ? sql.startsWith('INSERT INTO review_log') : params[0] === FREEZES_KEY,
+      );
+      await expect(recite(failing.db)).rejects.toThrow('forced failure');
+      expect(dump(raw)).toEqual(before);
+
+      const { db } = createTestDb(raw);
+      await recite(db);
+      // Settling again for the same day, as the next launch would, changes nothing.
+      const reloaded = readFreezes(await getSetting(db, FREEZES_KEY));
+      const recited = new Set((await loadLog(db)).map((r) => r.day));
+      expect(settleFreezes(reloaded, recited, undefined, seventh.day).changed).toBe(false);
+      expect(reloaded.held).toBe(1);
+      expect(await loadLog(db)).toHaveLength(7);
+    });
+  }
 });

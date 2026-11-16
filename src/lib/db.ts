@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { FREEZES_KEY, type FreezeState } from '@/lib/freeze';
 import type { AyahStateValue } from '@/lib/strength';
 
 export const DATABASE_NAME = 'hifz-app.db';
@@ -118,7 +119,8 @@ export async function saveOnboarding(db: SQLiteDatabase, rows: ProgressRow[], se
 
 /**
  * A finished recitation, saved as one unit: its progress, its log entry, the plan
- * that shows it done, and any settings it changed (emblem holds, pace tuning).
+ * that shows it done, any settings it changed (emblem holds, pace tuning), and the
+ * streak freeze state it settled (a freeze it earned, or one spent on a missed day).
  * All of it is written or none of it, so a failure or an app kill can never
  * leave progress and log saved while the plan still shows the task pending.
  */
@@ -129,6 +131,7 @@ export async function saveRecitation(
     entry: LogRow;
     plans: { day: string; json: string }[];
     settings?: { key: string; value: string }[];
+    freezes?: FreezeState;
   },
 ): Promise<void> {
   // Everything inside uses `txn`, never `db`, which would run outside the transaction.
@@ -138,6 +141,7 @@ export async function saveRecitation(
     await txn.runAsync(ADD_LOG, entry.day, entry.kind, entry.title, entry.rating, entry.noor, entry.at);
     for (const plan of write.plans) await txn.runAsync(SAVE_PLAN, plan.day, plan.json);
     for (const setting of write.settings ?? []) await txn.runAsync(SET_SETTING, setting.key, setting.value);
+    if (write.freezes) await txn.runAsync(SET_SETTING, FREEZES_KEY, JSON.stringify(write.freezes));
   });
 }
 
