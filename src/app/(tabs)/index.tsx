@@ -16,6 +16,7 @@ import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art, FinishArt } from '@/ui/art';
 import { Bird, BirdStage, useBirdEvent } from '@/ui/bird';
+import { MotiveNotes } from '@/ui/motive-notes';
 import { Button, Card, feel, Lipped, IconButton, Wash } from '@/ui/core';
 import { PagerDots, StreakPill } from '@/ui/data';
 import { PathNode } from '@/ui/path-node';
@@ -223,6 +224,8 @@ function Today() {
         </View>
 
         <View style={styles.below}>
+          {/* What matters to them (lib/motives): the finish date, weak spots, a gentler pace. Nothing without those motives. */}
+          <MotiveNotes onMinutes={() => setMinutesOpen(true)} />
           {hifz ? <TomorrowCard snapshot={snapshot} settings={settings} now={now} plan={plan} agenda={agenda} /> : null}
           <Rise>
             <Card style={styles.review}>
@@ -247,7 +250,7 @@ function Today() {
         </Sheet>
       ) : null}
       <WhySheet task={why} onClose={() => setWhy(null)} />
-      <Sheet visible={minutesOpen} title="Minutes a day" message={recitedToday ? 'Applies from tomorrow.' : `About ${status.neededMinutes} keeps everything.`} onClose={() => setMinutesOpen(false)}>
+      <Sheet visible={minutesOpen} title="Minutes a day" message={recitedToday ? 'Applies from tomorrow.' : status.targetMissed ? `About ${status.neededMinutes} meets your date.` : `About ${status.neededMinutes} keeps everything.`} onClose={() => setMinutesOpen(false)}>
         <Card style={styles.minutes}>
           <Txt variant="title" style={styles.grow}>
             {settings.minutes} min

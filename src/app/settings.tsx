@@ -9,6 +9,7 @@ import { PlanPreview } from '@/components/plan-preview';
 import { MUSHAFS, mushafOf } from '@/data/mushafs';
 import { surahs, TOTAL_JUZ } from '@/data/quran';
 import { paceWord } from '@/lib/khatm';
+import { hasMotive, knownMotives, MOTIVE_LABEL, MOTIVES, toggleMotive } from '@/lib/motives';
 import { type PaceCategory, perLineText } from '@/lib/pace';
 import type { Goal, PlanSettings } from '@/lib/plan';
 import { DAY_MS, dayKey } from '@/lib/strength';
@@ -27,7 +28,7 @@ const GOALS: { value: Goal; label: string }[] = [
 const TARGETS = [0, 1, 2, 3, 5, 10];
 const STREAK_GOALS = [7, 14, 30, 50];
 
-type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'pace' | 'hifz' | null;
+type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'pace' | 'hifz' | 'motives' | null;
 
 const PACE_LABEL: Record<PaceCategory, string> = { review: 'Review', fresh: 'New lines', relearn: 'Relearning', read: 'Reading' };
 
@@ -123,6 +124,8 @@ export default function SettingsScreen() {
             <Row symbol="flag" label="Finish date" detail={years ? `In ${years} ${years === 1 ? 'year' : 'years'}` : 'None'} onPress={() => setOpen('target')} />
           ) : null}
           <Row symbol="bolt" label="Streak goal" detail={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
+          {/* What matters to them (lib/motives); each toggle replans as other settings do. */}
+          <Row symbol="heart" label="What matters" detail={knownMotives(settings.motives).length ? `${knownMotives(settings.motives).length} chosen` : 'None'} onPress={() => setOpen('motives')} />
           <Row symbol="book.closed" label="Mushaf" detail={mushafOf(settings.mushaf).name} onPress={() => setOpen('mushaf')} />
           <Row symbol="speaker.wave.2" label="Sounds" detail={feedback.sounds ? 'On' : 'Off'} onPress={() => void setFeedback({ ...feedback, sounds: !feedback.sounds })} />
           <Row symbol="iphone.radiowaves.left.and.right" label="Haptics" detail={feedback.haptics ? 'On' : 'Off'} onPress={() => void setFeedback({ ...feedback, haptics: !feedback.haptics })} />
@@ -227,6 +230,13 @@ export default function SettingsScreen() {
           <Choice key={d} label={`${d}-day streak`} selected={settings.streakGoal === d} onPress={() => pick({ ...settings, streakGoal: d })} />
         ))}
         <Choice label="No goal" selected={!settings.streakGoal} onPress={() => pick({ ...settings, streakGoal: 0 })} />
+      </Sheet>
+
+      <Sheet visible={open === 'motives'} title="What matters" message={when} onClose={close}>
+        {MOTIVES.map((m) => (
+          <Choice key={m} label={MOTIVE_LABEL[m]} selected={hasMotive(settings.motives, m)} onPress={() => save({ ...settings, motives: toggleMotive(settings.motives, m) })} />
+        ))}
+        <Button label="Done" onPress={close} />
       </Sheet>
 
       <Sheet visible={open === 'mushaf'} title="Mushaf" message="Only for page numbers." onClose={close}>
