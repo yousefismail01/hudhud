@@ -248,6 +248,7 @@ export const MESSAGES = {
   notSetUp: 'Accounts aren’t set up yet.',
   offline: 'No connection. Try again.',
   appleUnavailable: 'Sign in with Apple isn’t available here.',
+  appleUnfinished: 'Apple sign-in didn’t finish. Try again.',
   providerOff: 'This sign-in isn’t switched on yet.',
   wrongApp: 'This app isn’t allowed to sign in yet.',
   noProfile: 'Your profile isn’t ready. Try again soon.',
@@ -278,6 +279,8 @@ export function authFailure(error: unknown): AuthResult {
   const name = typeof e.name === 'string' ? e.name : '';
 
   if (CANCEL_CODES.has(code)) return CANCELLED;
+  // Apple's "unknown" (1000): what iOS answers when no Apple Account is signed in and the prompt is closed.
+  if (code === 'ERR_REQUEST_UNKNOWN') return failed(MESSAGES.appleUnfinished);
   // Postgres, through PostgREST.
   if (code === '23505') return failed(MESSAGES.taken);
   if (code === '23514' || code === '22001') return failed(MESSAGES.invalidHandle);

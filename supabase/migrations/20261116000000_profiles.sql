@@ -141,6 +141,25 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
+-- Anyone who signed in before this file was run gets a profile now, one at a
+-- time so each default handle sees the ones made before it.
+do $$
+declare
+  u record;
+  name text;
+begin
+  for u in
+    select au.id, au.raw_user_meta_data from auth.users au
+    where not exists (select 1 from public.profiles p where p.id = au.id)
+  loop
+    name := left(btrim(coalesce(u.raw_user_meta_data ->> 'full_name', u.raw_user_meta_data ->> 'name', '')), 40);
+    insert into public.profiles (id, display_name, handle)
+    values (u.id, name, public.default_handle(name))
+    on conflict (id) do nothing;
+  end loop;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Is a handle free? Runs as the caller, so it sees only what they may see.
 

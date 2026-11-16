@@ -186,6 +186,7 @@ describe('failures in plain words', () => {
   it('treats a cancel as a cancel, never an error', () => {
     expect(authFailure({ code: 'ERR_REQUEST_CANCELED', message: 'The user canceled' })).toEqual({ status: 'cancelled' });
     expect(authFailure({ code: 'access_denied' })).toEqual({ status: 'cancelled' });
+    expect(authFailure({ code: 'ERR_REQUEST_UNKNOWN' })).toEqual({ status: 'error', message: MESSAGES.appleUnfinished });
   });
 
   it('maps database errors on a handle', () => {
