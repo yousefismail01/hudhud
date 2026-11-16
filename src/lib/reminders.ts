@@ -138,8 +138,9 @@ export function streakTime(daily: number): number | null {
 
 /**
  * Every reminder wanted from now over the window, in time order. Today's is
- * worded from today's plan; later days' from the daily minutes, since their
- * plans are built on the day (each reschedule rewords the next one).
+ * worded from today's plan, and left out when nothing in it is pending; later
+ * days' from the daily minutes, since their plans are built on the day (each
+ * reschedule rewords the next one).
  *
  * The streak reminder is planned only where the streak is known to be at
  * stake: today, while nothing is recited; tomorrow, when today keeps the
@@ -161,7 +162,8 @@ export function planReminders(input: ReminderInput): Reminder[] {
 
     const dailyAt = at(time.minutes);
     if (dailyAt > now) {
-      const line = d === 0 && today.length ? todayLine(today) : `Your plan is ready · ${minutes} min`;
+      // Today's plan is built at launch and midnight: nothing pending (all done, or skipped) means no reminder.
+      const line = d === 0 ? todayLine(today) : `Your plan is ready · ${minutes} min`;
       if (line) out.push({ id: `${REMINDER_PREFIX}daily:${id}`, at: dailyAt, kind: 'daily', title: 'Time to recite', body: line });
     }
 

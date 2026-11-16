@@ -30,8 +30,9 @@ const HEIGHT = 50;
  * system one (white, outlined, a capsule), and Google's is drawn to match with
  * its standard full-colour G on white, as Google's guidelines allow.
  */
-export function SignInButtons({ onDone }: { onDone?: () => void } = {}) {
-  const account = useAccount();
+export function SignInButtons({ onDone, account: given }: { onDone?: () => void; account?: ReturnType<typeof useAccount> } = {}) {
+  const real = useAccount();
+  const account = given ?? real;
   const [busy, setBusy] = useState<null | 'apple' | 'google'>(null);
   const [error, setError] = useState<string | null>(null);
   const running = useRef(false);

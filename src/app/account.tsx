@@ -58,7 +58,7 @@ export default function AccountScreen() {
                 <SignedIn account={account} />
               </>
             ) : (
-              <SignedOut scroll={scroll} />
+              <SignedOut account={account} scroll={scroll} />
             )}
           </ScrollView>
         </KeyboardAvoidingView>
@@ -81,7 +81,7 @@ function NotSetUp() {
   );
 }
 
-function SignedOut({ scroll }: { scroll: RefObject<ScrollViewInstance | null> }) {
+function SignedOut({ account, scroll }: { account: Account; scroll: RefObject<ScrollViewInstance | null> }) {
   return (
     <>
       <View style={styles.hero}>
@@ -90,7 +90,7 @@ function SignedOut({ scroll }: { scroll: RefObject<ScrollViewInstance | null> })
           For friends and groups, coming soon.
         </Txt>
       </View>
-      <AuthPanel titles={{ signUp: 'Create a free profile', signIn: 'Sign in' }} scroll={scroll} />
+      <AuthPanel account={account} titles={{ signUp: 'Create a free profile', signIn: 'Sign in' }} scroll={scroll} />
       <Txt variant="caption" center>
         The app works the same without one.
       </Txt>

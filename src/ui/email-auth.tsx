@@ -25,7 +25,11 @@ type Props = {
   /** The scroll view the panel sits in, so a focused field can be brought above the keyboard. */
   scroll?: RefObject<ScrollViewInstance | null>;
   initialMode?: EmailMode;
+  /** The account to act on; the Account screen's development preview passes a fake that sends nothing. */
+  account?: Account;
 };
+
+type Account = ReturnType<typeof useAccount>;
 
 /**
  * Sign up or sign in, as the reference lays it out (#21–#23, #130–#131): the
@@ -34,8 +38,9 @@ type Props = {
  * stays pale until it can be sent. Below: the terms line and the switch to the
  * other mode, on the same screen.
  */
-export function AuthPanel({ titles, onDone, pendingAction, scroll, initialMode = 'signUp' }: Props) {
-  const account = useAccount();
+export function AuthPanel({ titles, onDone, pendingAction, scroll, initialMode = 'signUp', account: given }: Props) {
+  const real = useAccount();
+  const account = given ?? real;
   const [mode, setMode] = useState<EmailMode>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -145,7 +150,7 @@ export function AuthPanel({ titles, onDone, pendingAction, scroll, initialMode =
       <Txt variant="display" center accessibilityRole="header" lineBreakStrategyIOS="push-out" style={styles.title}>
         {titles[mode]}
       </Txt>
-      <SignInButtons onDone={onDone} />
+      <SignInButtons onDone={onDone} account={account} />
       <Or />
       <Field
         value={email}

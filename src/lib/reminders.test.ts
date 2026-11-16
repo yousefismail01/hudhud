@@ -126,8 +126,8 @@ describe('planning reminders', () => {
     expect(late[0].id).toBe(`${REMINDER_PREFIX}daily:2026-11-17`);
   });
 
-  it('words today generically when its plan is not built yet', () => {
-    expect(planReminders({ ...base, today: [] })[0].body).toBe('Your plan is ready · 30 min');
+  it('plans nothing for today when nothing is pending (all skipped, or nothing due)', () => {
+    expect(planReminders({ ...base, today: [], reminders: { on: true, streak: false } })[0].id).toBe(`${REMINDER_PREFIX}daily:2026-11-17`);
   });
 
   it('protects a streak in the evening only while nothing is recited', () => {

@@ -108,7 +108,8 @@ const DRAWN: Record<string, () => ReactElement> = {
   ),
   /** "Another time": a clock in the time tiles' coin (gold rim, teal ring), until one is drawn. */
   timeOther: () => (
-    <G>
+    // Scaled to the supplied coins, which fill about three fifths of their box.
+    <G transform="translate(50 50) scale(0.74) translate(-50 -50)">
       <Circle cx={51} cy={53} r={40} fill={P.goldDeep} />
       <Circle cx={50} cy={50} r={40} fill={P.gold} />
       <Circle cx={50} cy={50} r={33} fill={P.tealDeep} />
