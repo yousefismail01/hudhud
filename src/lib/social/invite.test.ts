@@ -1,6 +1,3 @@
-import { readFileSync } from 'fs';
-import { join } from 'path';
-
 import { PREVIEW_FRIEND_CODE, PREVIEW_GROUP_CODE } from './fixtures';
 import {
   cleanCode,
@@ -20,7 +17,9 @@ import {
 } from './invite';
 import { CODE_ALPHABET, LIMITS } from './types';
 
-const root = join(__dirname, '..', '..', '..');
+const { readFileSync } = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs');
+const root = process.cwd();
+const join = (...parts: string[]) => parts.join('/');
 const sql = readFileSync(join(root, 'supabase', 'migrations', '20261116120000_social.sql'), 'utf8');
 const GROUP = PREVIEW_GROUP_CODE;
 const FRIEND = PREVIEW_FRIEND_CODE;

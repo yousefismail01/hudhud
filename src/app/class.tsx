@@ -7,6 +7,7 @@ import { GroupKhatm } from '@/components/group-khatm';
 import { leave, SocialGate } from '@/components/social-gate';
 import { type Assignment, assignedWork } from '@/lib/social/assignments';
 import { classGlance, lateCounts, STATUS_WORD } from '@/lib/social/glance';
+import { inviteMessage } from '@/lib/social/invite';
 import type { ReportReason } from '@/lib/social/types';
 import { assignmentKind, assignmentTitle, dateWord, dueWord, RATING_WORD, refusalOf, REPORT_REASONS, REPORT_WORD, roleWord, summaryLine } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
@@ -200,7 +201,7 @@ function Teacher({ data, screen, act, reload }: { data: ClassData; screen: Socia
       <CodeCard
         title="Class code"
         code={fresh ?? code.value ?? (code.ready || code.failure ? '' : null)}
-        message={(c) => `Join my class “${view.group.name}” on Hudhud with the code ${c}.`}
+        message={(c) => inviteMessage('join', c, { name: view.group.name, isClass: true })}
         hint={view.group.joiningOpen ? 'Students join with this.' : 'Joining is closed.'}
         busy={act.busy === 'rotate'}
         onNew={() => void act.run('rotate', () => ops.groupCode(id, true), { then: setFresh, said: 'New code. The old one stopped working.' })}
