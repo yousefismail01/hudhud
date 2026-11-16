@@ -61,10 +61,10 @@ describe('applyRecitation rows', () => {
         const third = byId.get(KAWTHAR.start + 2);
         if (kind === 'new') {
           expect(out.rows).toHaveLength(3);
-          // Rated Forgot, the new ayah is not memorized: it waits to be relearned.
+          // Rated Forgot, the new ayah is not memorized: it is still new, with the try kept.
           expect(third).toEqual(
             rating === 'weak'
-              ? { ayah_id: KAWTHAR.start + 2, state: AyahState.Memorizing, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: NOW }
+              ? { ayah_id: KAWTHAR.start + 2, state: AyahState.NotStarted, strength: 0, last_reviewed_at: NOW, memorized_at: 0, updated_at: NOW }
               : {
                   ayah_id: KAWTHAR.start + 2,
                   state: AyahState.Memorized,
@@ -121,11 +121,19 @@ describe('applyRecitation rows', () => {
     }
   });
 
-  it('new lines rated Forgot are not memorized: they wait to be relearned', () => {
+  it('new lines rated Forgot are not memorized: never learned, they stay new, with the try kept', () => {
+    // Before: they were filed Memorizing, the state of material once known and forgotten, so the
+    // next day called a beginner's first lesson "relearning" ("You knew this before").
     const out = run(emptySnapshot(), taskOf('new', [KAWTHAR]), 'weak');
     expect(out.rows).toHaveLength(KAWTHAR.end - KAWTHAR.start + 1);
-    expect(out.rows.every((r) => r.state === AyahState.Memorizing && r.strength === 0 && r.memorized_at === 0)).toBe(true);
+    expect(out.rows.every((r) => r.state === AyahState.NotStarted && r.strength === 0 && r.memorized_at === 0 && r.last_reviewed_at === NOW)).toBe(true);
     expect(out.entry.noor).toBeGreaterThan(0);
+  });
+
+  it('relearning rated Forgot still waits to be relearned: it was known once', () => {
+    const snapshot = withRows(emptySnapshot(), rowsFor([KAWTHAR], { state: AyahState.Memorizing, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: 1 }));
+    const out = run(snapshot, { ...taskOf('new', [KAWTHAR]), relearn: true }, 'weak');
+    expect(out.rows.every((r) => r.state === AyahState.Memorizing && r.last_reviewed_at === 0)).toBe(true);
   });
 
   it('overlapping ranges produce one row per ayah', () => {

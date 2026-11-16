@@ -120,7 +120,10 @@ export type Why = Common &
         begins: string;
         minutes: number;
         end: PortionEnd | null;
+        /** Material once known and marked forgotten, being learned again. */
         relearning: boolean;
+        /** Lines tried before and not learned: new lines, tried again (never "relearning"). */
+        retrying: boolean;
         slowed: Slowed;
         /** Whole percent of what is memorized that needs repair. */
         repairPercent: number;
@@ -319,6 +322,7 @@ export function whyOf(
     const begins = ref.ayah === 1 ? ref.surah.en : `${ref.surah.en} ${ref.ayah}`;
     const end = traced?.new?.end ?? null;
     const relearning = task.relearn === true || (traced?.new?.relearning ?? task.subtitle.startsWith('Relearn'));
+    const retrying = !relearning && (task.retry === true || traced?.new?.retry === true);
     const slowed = traced?.slowed ?? (task.slowed === 'halved' ? 'halved' : 'none');
     const repairPercent = Math.round((traced?.weakShare ?? 0) * 100);
     const minutes = Math.round(task.minutes ?? 0);
@@ -333,6 +337,9 @@ export function whyOf(
     } else if (relearning) {
       summary = `You knew this before; relearning goes faster than new.`;
       short = 'Once known, relearning';
+    } else if (retrying) {
+      summary = 'Not learned last time, so it comes first again.';
+      short = 'Trying again';
     } else if (slowed === 'halved') {
       summary = `Halved while ${repairPercent}% of what you know needs repair.`;
       short = 'Halved for repair';
@@ -353,6 +360,7 @@ export function whyOf(
       minutes,
       end,
       relearning,
+      retrying,
       slowed,
       repairPercent,
       ...(task.part ? { part: { index: task.part.index, of: task.part.of } } : {}),

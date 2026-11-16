@@ -112,10 +112,19 @@ export type Task = {
    */
   part?: { ayah: number; index: number; of: number };
   /**
-   * New work only: this relearns material the reciter once knew and marked (or
-   * rated) forgotten, costed at the relearning pace. Show it as relearning, not as new lines.
+   * New work only: this relearns material the reciter once knew and marked
+   * forgotten (state Memorizing, in setup or by hand), costed at the relearning
+   * pace. Show it as relearning, not as new lines.
    */
   relearn?: boolean;
+  /**
+   * New work only, not relearning: lines tried before and rated "Forgot". They
+   * were never learned, so they are new lines, at the new-lines pace; they come
+   * first because they are still the next lines to learn. Show it as trying
+   * again, never as relearning. (`applyRecitation` keeps the try in
+   * `last_reviewed_at` of the not-memorized ayah.)
+   */
+  retry?: boolean;
   /**
    * Relearning only: new lines that follow in the same task once everything
    * forgotten is relearned. `ranges` of the task hold both, relearning first;
@@ -819,6 +828,8 @@ export type PlanTrace = {
     perLine: number;
     end: PortionEnd;
     relearning: boolean;
+    /** The lines were tried before and not learned (see `Task.retry`). */
+    retry: boolean;
   };
   slowed: Slowed;
   /** Share (0 to 1) of what is memorized that needs repair. */
@@ -1183,6 +1194,7 @@ export function readTask(value: unknown): Task | null {
   if (typeof v.skippedTimes === 'number' && Number.isInteger(v.skippedTimes) && v.skippedTimes > 0) task.skippedTimes = v.skippedTimes;
   if (v.longAyah === true) task.longAyah = true;
   if (v.relearn === true) task.relearn = true;
+  if (v.retry === true) task.retry = true;
   if (v.slowed === 'halved') task.slowed = 'halved';
   if (v.catchUp === true) task.catchUp = true;
   if (v.holdsNew === true) task.holdsNew = true;
@@ -1560,7 +1572,13 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     const going = agenda.longAyah && wanted(agenda.longAyah.ayah) ? agenda.longAyah : null;
     const found = going ? null : nextPortion(snapshot, settings, lines, ceiling, load.relearning, masks.memorize);
     const single = found && found.long && found.ranges.length === 1 && found.ranges[0].start === found.ranges[0].end ? found.ranges[0].start : 0;
-    if (trace) trace.new = { lines, perLine, end: found?.end ?? 'reach', relearning: load.relearning };
+    // Lines tried before and not learned: new lines again, said so (see `Task.retry`).
+    const tried = (ranges: AyahRange[]) =>
+      !load.relearning && ranges.some(({ start, end }) => {
+        for (let id = start; id <= end; id++) if (snapshot.state[id] === AyahState.NotStarted && snapshot.reviewedAt[id] > 0) return true;
+        return false;
+      });
+    if (trace) trace.new = { lines, perLine, end: found?.end ?? 'reach', relearning: load.relearning, retry: false };
     if (going || single) {
       // Spread over as many days as it needs, each asking only for about the day's new minutes.
       const ayah = going ? going.ayah : single;
@@ -1583,8 +1601,10 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         unit: 'passage',
         part: { ayah, index, of },
         ...(load.relearning ? { relearn: true } : {}),
+        ...(tried([{ start: ayah, end: ayah }]) ? { retry: true } : {}),
         ...flags('new'),
       });
+      if (trace?.new) trace.new.retry = tried([{ start: ayah, end: ayah }]);
     } else if (found && found.ranges.length > 0) {
       const portion = found.ranges;
       const portionMinutes = linesIn(portion) * perLine;
@@ -1616,10 +1636,12 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         unit: 'passage',
         ...(found.long ? { longAyah: true } : {}),
         ...(load.relearning ? { relearn: true } : {}),
+        ...(tried(portion) ? { retry: true } : {}),
         ...(then ? { then } : {}),
         ...(split.slowed === 'halved' && !load.relearning ? { slowed: 'halved' as const } : {}),
         ...flags('new'),
       });
+      if (trace?.new) trace.new.retry = tried(portion);
     }
   }
 

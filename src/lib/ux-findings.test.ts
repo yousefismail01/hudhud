@@ -25,6 +25,7 @@ import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, type Confidence, DAY_MS, dayKey, shiftDay } from '@/lib/strength';
 import { NOW, snapshotOf } from '@/lib/testing';
 import { noonOf, simulate } from '@/lib/testing-sim';
+import { whyOf } from '@/lib/why';
 
 const WEEKDAYS = [false, true, true, true, true, true, false];
 const minutesOf = (tasks: Task[]) => tasks.reduce((sum, t) => sum + (t.minutes ?? 0), 0);
@@ -92,21 +93,54 @@ describe('1. forgotten material is relearned, and says so (findings 56, 57, 63)'
 });
 
 describe('2. one "Forgot" does not stop everything (findings 11, 32)', () => {
-  test('new lines rated Forgot come back the next day to relearn, with new lines after them', () => {
+  test('new lines rated Forgot come back the next day first, as new lines tried again', () => {
     // Before: the forgotten lines were filed as memorized at strength 0.3; with nothing else
     // memorized that was 100% needing repair, so new work paused and the next days held only a
-    // 1-minute review on a 30-minute budget, with the reason only in Settings.
+    // 1-minute review on a 30-minute budget, with the reason only in Settings. Then they came
+    // back as relearning ("Once known, relearning"), which they never were.
     const settings = beginner(30);
     const day1 = buildPlan(emptySnapshot(), settings, NOW);
     const after = recite(emptySnapshot(), day1, 'weak', NOW, settings);
     const tomorrow = NOW + DAY_MS;
     const plan = buildPlan(after, settings, tomorrow);
     const task = plan.find((t) => t.kind === 'new')!;
-    expect(task.relearn).toBe(true);
+    expect(task.relearn).toBeUndefined();
+    expect(task.retry).toBe(true);
     expect(task.ranges[0].start).toBe(day1[0].ranges[0].start);
-    expect(task.then).toBeDefined();
+    // At the new-lines pace: the same lesson again, sized to the day.
+    expect(task.ranges).toEqual(day1[0].ranges);
     expect(minutesOf(plan)).toBeGreaterThan(settings.minutes * 0.75);
     expect(minutesOf(plan)).toBeLessThanOrEqual(settings.minutes + dayAllowance(settings.minutes));
+    expect(planStatus(after, settings, tomorrow).relearning).toBe(false);
+  });
+
+  test('a beginner who rates An-Naas "Forgot" is told it is a retry, not relearning', () => {
+    const settings = beginner(30);
+    const naas = { start: surahRange(114).start, end: surahRange(114).end };
+    const lesson: Task = { id: 'new', kind: 'new', title: 'An-Naas', subtitle: '6 ayahs', ranges: [naas], noor: 60, minutes: 5, done: false, unit: 'passage' };
+    const after = recite(emptySnapshot(), [lesson], 'weak', NOW, settings);
+    const tomorrow = NOW + DAY_MS;
+    const task = buildPlan(after, settings, tomorrow).find((t) => t.kind === 'new')!;
+    expect(task.ranges[0].start).toBe(naas.start);
+    expect(task.relearn).toBeUndefined();
+    expect(task.retry).toBe(true);
+    const why = whyOf(task, after, settings, tomorrow);
+    expect(why).toMatchObject({ kind: 'new', relearning: false, retrying: true, short: 'Trying again' });
+    expect(why.summary).not.toMatch(/knew|relearn/i);
+    // Learned the day after, it is new lines from then on: the next lesson is not a retry.
+    const learned = recite(after, [task], 'solid', tomorrow, settings);
+    expect(buildPlan(learned, settings, tomorrow + DAY_MS).find((t) => t.kind === 'new')?.retry).toBeUndefined();
+  });
+
+  test('material marked forgotten in setup is still relearning, and stays so when rated Forgot again', () => {
+    const settings = { ...beginner(30), goal: 'keep' as const };
+    const start = setUp([{ surahs: [114], confidence: 'weak', reviewedAt: NOW - 100 * DAY_MS }]);
+    const task = buildPlan(start, settings, NOW).find((t) => t.kind === 'new')!;
+    expect(task.relearn).toBe(true);
+    expect(task.retry).toBeUndefined();
+    expect(whyOf(task, start, settings, NOW)).toMatchObject({ relearning: true, retrying: false, short: 'Once known, relearning' });
+    const again = recite(start, [task], 'weak', NOW, settings);
+    expect(buildPlan(again, settings, NOW + DAY_MS).find((t) => t.kind === 'new')?.relearn).toBe(true);
   });
 
   test('below SLOW_FROM_PAGES memorized, review rated Forgot does not halve or pause new work', () => {

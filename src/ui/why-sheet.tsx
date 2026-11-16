@@ -62,6 +62,7 @@ export function WhySheet({ task, onClose }: { task: Task | null; onClose: () => 
             <Fact label="New lines" value={`Paused: ${status.repairPercent}% needs repair`} tone="sand" />
           ) : null}
           {why.kind === 'new' && why.relearning ? <Fact label="Relearn" value="You knew this before" tone="coral" /> : null}
+          {why.kind === 'new' && why.retrying ? <Fact label="Again" value="Not learned last time" tone="gold" /> : null}
           {why.kind === 'new' && task?.then ? <Fact label="Then new" value={`${task.then.title} · ${Math.max(1, Math.round(task.then.minutes))} min`} tone="gold" /> : null}
           {why.part ? <Fact label="Long ayah" value={`Day ${why.part.index} of ${why.part.of}`} /> : null}
           {why.skippedTimes >= SKIP_FLAG_AFTER ? <Fact label="Skipped" value={`${why.skippedTimes} days running`} tone="coral" /> : null}

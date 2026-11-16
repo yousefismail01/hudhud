@@ -67,10 +67,15 @@ export function applyRecitation(input: {
   const rows = inPart ? [] : rowsFor(task.ranges, (id) => {
     const known = snapshot.state[id] === AyahState.Memorized;
     if (task.kind !== 'new' && !known) return null;
-    // New lines rated "Forgot" were not learned: they wait to be relearned (state
-    // Memorizing), first in line the next day, rather than counted memorized and weak.
+    // Lines rated "Forgot" were not learned, so they are not counted memorized and weak.
     if (task.kind === 'new' && !known && rating === 'weak') {
-      return { ayah_id: id, state: AyahState.Memorizing, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: time };
+      // Material once known (marked forgotten: Memorizing, never tried since) still waits to be relearned.
+      if (snapshot.state[id] === AyahState.Memorizing && !snapshot.reviewedAt[id]) {
+        return { ayah_id: id, state: AyahState.Memorizing, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: time };
+      }
+      // Never learned: still new, with the try kept in `last_reviewed_at` (see `Task.retry`). The
+      // next new lesson begins with them again, as they are the first lines still to learn.
+      return { ayah_id: id, state: AyahState.NotStarted, strength: 0, last_reviewed_at: time, memorized_at: 0, updated_at: time };
     }
     return {
       ayah_id: id,
