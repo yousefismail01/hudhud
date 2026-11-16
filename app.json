@@ -9,7 +9,7 @@
     "userInterfaceStyle": "light",
     "ios": {
       "icon": "./assets/images/icon.png",
-      "bundleIdentifier": "com.hifzapp.ios",
+      "bundleIdentifier": "com.hudhudapp.ios",
       "config": {
         "usesNonExemptEncryption": false
       }
@@ -22,7 +22,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.hifzapp.android"
+      "package": "com.hudhudapp.android"
     },
     "web": {
       "output": "server",
