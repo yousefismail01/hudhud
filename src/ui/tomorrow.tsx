@@ -2,12 +2,11 @@ import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { PressScale } from '@/components/motion';
 import { forecast } from '@/lib/forecast';
 import type { PlanSettings, Task } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
-import { Card, feel } from '@/ui/core';
-import { color, kindHue, margin, radius, space } from '@/ui/tokens';
+import { Button, Card } from '@/ui/core';
+import { hue, kindHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 type Props = { snapshot: Snapshot; settings: PlanSettings; now: number; plan: Task[] };
@@ -23,38 +22,36 @@ export function TomorrowCard({ snapshot, settings, now, plan }: Props) {
       : `Tomorrow: about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
 
   return (
-    <PressScale
-      accessibilityRole="button"
-      accessibilityLabel={`${headline}. ${tomorrow.tasks.map((task) => task.title).join(', ')}. See the week ahead`}
-      onPress={() => {
-        feel.select();
-        router.push('/week');
-      }}>
-      <Card style={styles.card}>
-        <Txt variant="label">The week ahead</Txt>
-        <Txt variant="title" style={styles.headline}>
-          {headline}
-        </Txt>
-        {tomorrow.tasks.length > 0 ? (
-          <View style={styles.tasks}>
-            {tomorrow.tasks.map((task) => (
-              <Txt key={task.id} variant="caption" tone={kindHue[task.kind]}>
+    <Card style={styles.card}>
+      <Txt variant="micro" tone="muted">
+        The week ahead
+      </Txt>
+      <Txt variant="title" style={styles.headline}>
+        {headline}
+      </Txt>
+      {tomorrow.tasks.length > 0 ? (
+        <View style={styles.tasks}>
+          {tomorrow.tasks.map((task) => (
+            <View key={task.id} style={styles.task}>
+              <View style={[styles.dot, { backgroundColor: hue[kindHue[task.kind]].base }]} />
+              <Txt variant="caption" tone="text" style={styles.taskText}>
                 {task.title}
               </Txt>
-            ))}
-          </View>
-        ) : null}
-        <View style={styles.button}>
-          <Txt variant="label">See the week</Txt>
+            </View>
+          ))}
         </View>
-      </Card>
-    </PressScale>
+      ) : null}
+      <Button label="See the week" kind="outline" onPress={() => router.push('/week')} accessibilityHint={headline} style={styles.button} />
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { marginHorizontal: margin.panel, padding: space.xl, gap: space.m },
+  card: { padding: space.xl, gap: space.m },
   headline: { fontSize: 22, lineHeight: 28 },
-  tasks: { gap: 2 },
-  button: { height: 52, borderRadius: radius.full, backgroundColor: color.raised, alignItems: 'center', justifyContent: 'center', marginTop: space.s },
+  tasks: { gap: 6 },
+  task: { flexDirection: 'row', alignItems: 'center', gap: space.s },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  taskText: { flex: 1 },
+  button: { marginTop: space.s },
 });
