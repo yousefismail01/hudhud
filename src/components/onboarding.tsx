@@ -156,6 +156,8 @@ export function Onboarding() {
   const inner = Math.min(width, 480) - margin.screen * 2;
   const fit = (columns: number) => Math.floor((inner - gap * (columns - 1)) / columns);
   const juzSize = fit(JUZ_COLUMNS) >= MIN_TARGET ? fit(JUZ_COLUMNS) : fit(JUZ_COLUMNS - 1);
+  // The minute choices sit five across in one row, like the days above them.
+  const minuteSize = Math.min(80, fit(MINUTES.length));
   const keeping = settings.goal === 'keep';
   const knows = keeping || start !== 'none';
 
@@ -474,7 +476,8 @@ export function Onboarding() {
           )}
         </View>
       </>,
-      hasMemorized ? 'Next' : 'Nothing yet',
+      // When keeping, the button waits for a choice, so it says Next rather than offering a disabled "Nothing yet".
+      hasMemorized || keeping ? 'Next' : 'Nothing yet',
       keeping && !hasMemorized,
       hasMemorized
         ? `About ${Math.max(1, Math.round(size.pages))} pages selected`
@@ -555,6 +558,8 @@ export function Onboarding() {
                   accessibilityRole="checkbox"
                   accessibilityLabel={name}
                   accessibilityState={{ checked: on, disabled: on && count === 1 }}
+                  // The last day left cannot be turned off, so it takes no press at all rather than giving under the finger and doing nothing.
+                  disabled={on && count === 1}
                   onPress={() => {
                     feel.select();
                     toggleDay(index);
@@ -591,7 +596,7 @@ export function Onboarding() {
                   feel.select();
                   setSettings((current) => ({ ...current, minutes }));
                 }}
-                style={[styles.minute, on && { backgroundColor: hue.emerald.base, borderColor: hue.emerald.base }]}>
+                style={[styles.minute, { width: minuteSize, height: minuteSize }, on && { backgroundColor: hue.emerald.base, borderColor: hue.emerald.base }]}>
                 <Txt variant="title" style={on ? { color: hue.emerald.ink } : undefined}>
                   {minutes}
                 </Txt>
@@ -715,11 +720,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: color.hairline,
   },
-  minutes: { flexDirection: 'row', flexWrap: 'wrap', gap: space.m, justifyContent: 'center' },
+  minutes: { flexDirection: 'row', gap: space.s },
+  // Five across in one row, like the days above, rather than three and two.
   minute: {
-    minWidth: 84,
-    minHeight: 84,
-    padding: space.s,
     borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',

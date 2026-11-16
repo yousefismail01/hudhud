@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Rise } from '@/components/motion';
@@ -43,8 +43,10 @@ const PAGES = ['Memorize the Qur’an', 'Keep it for life', 'A plan that fits yo
 /** The way in: three pages, each one picture and one line, over a button that never moves. */
 export function Front({ onDone }: { onDone: () => void }) {
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [page, setPage] = useState(0);
-  const stage = height * 0.62;
+  // Whole points, so the fade covers the stage to its last pixel row.
+  const stage = Math.round(height * 0.62);
 
   // A sphere of dots for the third page: rings of points that thin towards the edge.
   const dots: { x: number; y: number; r: number }[] = [];
@@ -64,7 +66,8 @@ export function Front({ onDone }: { onDone: () => void }) {
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={(event) => setPage(Math.round(event.nativeEvent.contentOffset.x / width))}>
-        <View style={{ width, height: stage }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {/* Clipped, so the outer discs neither bleed onto the next page nor show below the fade. */}
+        <View style={{ width, height: stage, overflow: 'hidden' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {WALL.map((item) => (
             <View key={item.surah} style={{ position: 'absolute', left: item.x * width - item.size / 2, top: item.y * stage - item.size / 2 }}>
               <Disc tone={item.tone} size={item.size}>
@@ -85,7 +88,7 @@ export function Front({ onDone }: { onDone: () => void }) {
           </Svg>
         </View>
 
-        <View style={[styles.lines, { width, height: stage }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View style={[styles.lines, { width, height: stage, paddingTop: insets.top + space.xl }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {TRACK.map((mark, i) => (
             <View key={i} style={styles.line}>
               <Txt variant="micro">{'MTWTFSS'[i]}</Txt>
@@ -129,7 +132,7 @@ export function Front({ onDone }: { onDone: () => void }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   name: { paddingHorizontal: space.s, fontSize: 14 },
-  lines: { flexDirection: 'row', paddingHorizontal: margin.screen, paddingTop: space.xxxl },
+  lines: { flexDirection: 'row', paddingHorizontal: margin.screen },
   line: { flex: 1, alignItems: 'center' },
   rail: { flex: 1, width: StyleSheet.hairlineWidth, backgroundColor: color.hairline, marginTop: space.s },
   sphere: { alignItems: 'center', justifyContent: 'center' },

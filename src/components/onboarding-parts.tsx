@@ -215,8 +215,9 @@ export function WhyCards() {
   return (
     <View style={styles.reasons}>
       {REASONS.map((reason, index) => (
-        <Pop key={reason.text} delay={250 + index * 180} style={{ transform: [{ translateX: reason.shift }] }}>
-          <View style={[styles.reason, { backgroundColor: hue[reason.tone].base, transform: [{ rotate: reason.tilt }] }]}>
+        // Pop sets its own transform, so the sideways shift goes on the tile inside it.
+        <Pop key={reason.text} delay={250 + index * 180}>
+          <View style={[styles.reason, { backgroundColor: hue[reason.tone].base, transform: [{ translateX: reason.shift }, { rotate: reason.tilt }] }]}>
             <SymbolView name={reason.symbol} size={22} tintColor={hue[reason.tone].ink} />
             <Txt variant="label" inkOf={reason.tone} style={styles.reasonText}>
               {reason.text}
@@ -489,7 +490,7 @@ const styles = StyleSheet.create({
   corner: { width: 44, height: 44 },
   track: { flex: 1, height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: color.raised },
   fill: { height: 4, borderRadius: 2, backgroundColor: color.text },
-  question: { gap: space.m },
+  question: { gap: space.m, paddingTop: space.s },
   choice: {
     flexDirection: 'row',
     alignItems: 'center',
