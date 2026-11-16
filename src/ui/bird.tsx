@@ -298,10 +298,12 @@ export function BirdStage({
   const shown =
     drawn !== null && claims.some((c) => c.id === drawn) ? drawn : ownerClaim && !ownerClaim.arrive && !departed && drawn === null ? owner : null;
 
-  if (__DEV__ && claims.length > 1) {
-    // Not an error: the stage hides all but one. A hint for whoever adds the next bird.
-    console.debug(`BirdStage: ${claims.length} birds asked for the slot; only one is drawn.`);
-  }
+  const asking = claims.length;
+  useEffect(() => {
+    // Not an error: the stage hides all but one (a sheet taking him is fine).
+    // Said once each time the count rises past one, not on every render.
+    if (__DEV__ && asking > 1) console.debug(`BirdStage: ${asking} birds asked for the slot; only one is drawn.`);
+  }, [asking]);
   const value = useMemo(
     () => ({ owner, shown, drawn, preparing, ready: commit, claim, release, join, leave, handover, reaction, react, quiet, setQuiet, reduceMotion: reduced, night, slow: slowMotion, canFidget, look }),
     [owner, shown, drawn, preparing, commit, claim, release, join, leave, handover, reaction, react, quiet, reduced, night, slowMotion, canFidget],

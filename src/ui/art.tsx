@@ -121,7 +121,7 @@ export function Sparkle({ size, color: fill }: { size: number; color: string }) 
  * The finish: the podium in a soft glow, with Hudhud celebrating on its top
  * face. The bird takes the screen's one Hudhud slot ahead of any other.
  */
-export function FinishArt({ size, glow = '#D9F6EE' }: { size: number; tone?: HueName; glow?: string }) {
+export function FinishArt({ size, glow = '#D9F6EE', bird: withBird = true }: { size: number; tone?: HueName; glow?: string; /** False leaves the podium empty (a page out of view). */ bird?: boolean }) {
   const bird = size * 0.5;
   return (
     <View style={{ width: size, height: size, alignItems: 'center' }} accessible={false}>
@@ -133,7 +133,7 @@ export function FinishArt({ size, glow = '#D9F6EE' }: { size: number; tone?: Hue
       </View>
       {/* Feet on the podium's top face, a little below the middle of the art. */}
       <View style={{ position: 'absolute', bottom: size * 0.4 }}>
-        <Bird mood="celebrate" size={bird} priority={1} ground={false} />
+        {withBird ? <Bird mood="celebrate" size={bird} priority={1} ground={false} /> : <View style={{ width: bird, height: bird }} />}
       </View>
       <View style={{ position: 'absolute', top: size * 0.12, left: size * 0.14 }}>
         <Sparkle size={size * 0.07} color="#F5C33B" />

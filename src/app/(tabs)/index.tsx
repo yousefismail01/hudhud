@@ -136,7 +136,7 @@ function Today() {
             }}>
             {pages.map((p, i) => (
               <View key={p.type === 'task' || p.type === 'skipped' ? `${p.type}-${p.task.id}` : p.type} style={{ width: pageWidth, opacity: i === index ? 1 : 0.5 }}>
-                <Hero page={p} first={i === 0} width={pageWidth} onWhy={setWhy} newPaused={newPaused && p.type === 'task' && p.task === pending[0]} />
+                <Hero page={p} first={i === 0} current={i === index} width={pageWidth} onWhy={setWhy} newPaused={newPaused && p.type === 'task' && p.task === pending[0]} />
               </View>
             ))}
           </ScrollView>
@@ -148,7 +148,8 @@ function Today() {
           <View style={styles.cardWrap}>
             {page.type !== 'rest' ? (
               <View style={styles.cheer}>
-                <Bird mood={welcome ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />
+                {/* On the finished page he stands on the podium instead: one bird per screen. */}
+                {page.type === 'finished' ? <View style={{ width: bird, height: bird }} /> : <Bird mood={welcome ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />}
                 <Txt variant="voice" style={[styles.cheerText, { marginBottom: bird * 0.32 }]}>
                   {undoable ? 'Skipped' : welcome ? welcome : skippedToday.length && pending.length === 0 ? 'Skipped for today' : cheer(done.length, plan.length)}
                 </Txt>
@@ -241,7 +242,22 @@ function cheer(done: number, total: number) {
 }
 
 /** The top of a page: title, what it covers in its colour, a few words of why, and the art. */
-function Hero({ page, first, width, onWhy, newPaused }: { page: Page; first: boolean; width: number; onWhy: (task: Task) => void; newPaused: boolean }) {
+function Hero({
+  page,
+  first,
+  current,
+  width,
+  onWhy,
+  newPaused,
+}: {
+  page: Page;
+  first: boolean;
+  /** The page in view: only it may ask for Hudhud, or a page swiped away keeps him. */
+  current: boolean;
+  width: number;
+  onWhy: (task: Task) => void;
+  newPaused: boolean;
+}) {
   const { settings } = useStore();
   const { fontScale } = useWindowDimensions();
   const art = Math.round(Math.min(268, width * 0.92));
@@ -302,7 +318,7 @@ function Hero({ page, first, width, onWhy, newPaused }: { page: Page; first: boo
           {' '}
         </Txt>
         <View style={styles.art}>
-          <FinishArt size={art} tone="emerald" />
+          <FinishArt size={art} tone="emerald" bird={current} />
         </View>
       </View>
     );
