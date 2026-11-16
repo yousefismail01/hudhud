@@ -9,6 +9,7 @@ import { FOCUS_LABEL } from '@/lib/focus';
 import { hasMotive, suggestsFewerMinutes } from '@/lib/motives';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
+import { useHeartOffer } from '@/ui/heart-sheet';
 import { IconButton, PressCard } from '@/ui/core';
 import { color, hue, type HueName, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -34,29 +35,34 @@ export const MAX_NOTES = 2;
 /**
  * Today's one slot of quiet lines, at most MAX_NOTES of them, in this order:
  * 1. behind the finish date ("Finish by a certain date"): something to act on;
- * 2. the focus dial (lib/guidance): announced once when it is first offered, or
+ * 2. short surahs by heart, in the first week after setup (lib/asks `heartNudge`:
+ *    setup no longer asks), until taken or dismissed;
+ * 3. the focus dial (lib/guidance): announced once when it is first offered, or
  *    one suggestion to move it a step, which one tap takes;
- * 3. fewer minutes when days are being missed ("Go at a pace I can keep");
- * 4. how many weak spots there are ("Fix my weak spots");
- * 5. on track for the finish date.
+ * 4. fewer minutes when days are being missed ("Go at a pace I can keep");
+ * 5. how many weak spots there are ("Fix my weak spots");
+ * 6. on track for the finish date.
  * The suggestions are dismissible and remembered (`motive_hints`). Today's by-heart card counts
  * toward the two (`room`) and comes before the focus suggestion, which waits while it shows (`suggesting`). `onMinutes`
- * opens Today's minutes sheet, `onFocus` the Focus sheet.
+ * opens Today's minutes sheet, `onFocus` the Focus sheet, `onHeart` the by-heart sheet.
  */
 export function MotiveNotes({
   onMinutes,
   onFocus,
+  onHeart,
   room = MAX_NOTES,
   suggesting = false,
 }: {
   onMinutes: () => void;
   onFocus: () => void;
+  onHeart: () => void;
   /** Lines this slot may use: fewer while another surface on Today (the by-heart card) takes one. */
   room?: number;
   /** Another suggestion is showing (the by-heart card): the focus one waits, so only one asks at a time. */
   suggesting?: boolean;
 }) {
-  const { settings, status, snapshot, now, log, motiveHints, dismissPaceHint, guidance, dismissGuidance, setFocus } = useStore();
+  const { settings, status, snapshot, now, log, motiveHints, dismissPaceHint, guidance, dismissGuidance, setFocus, markAsked } = useStore();
+  const heart = useHeartOffer();
   const motives = settings.motives;
   const hifz = settings.hifz !== false;
   const wantsWeak = hifz && hasMotive(motives, 'weak');
@@ -76,6 +82,17 @@ export function MotiveNotes({
       symbol: 'flag',
       tone: 'coral',
       onPress: fix ? onMinutes : () => router.push('/settings'),
+    });
+  }
+  if (heart.nudge) {
+    all.push({
+      key: 'heart',
+      text: 'Know short surahs by heart?',
+      hint: 'Opens the short surahs you know',
+      symbol: 'star',
+      tone: 'gold',
+      onPress: onHeart,
+      onDismiss: () => void markAsked('heart'),
     });
   }
   if (hifz && guidance && !suggesting) {
