@@ -5,11 +5,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
-import { juzRange, surahOfAyah, TOTAL_JUZ, TOTAL_PAGES } from '@/data/quran';
-import { overview } from '@/lib/overview';
+import { juzRange, surahOfAyah, TOTAL_JUZ } from '@/data/quran';
 import { useStore } from '@/state/store';
 import { feel, Lipped, Wash } from '@/ui/core';
 import { juzNode, type JuzSummary, NODE_WORD } from '@/ui/nodes';
+import { JuzBadge } from '@/ui/catalogue-art';
 import { PathNode } from '@/ui/path-node';
 import { color, hue, margin, outline, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -35,7 +35,6 @@ export default function QuranScreen() {
   // Open on the section where the reciter is now: the first with a juz not yet complete.
   const [chosen, setChosen] = useState(() => Math.max(0, sections.findIndex((list) => list.some((j) => j.state !== 'juzComplete'))));
   const section = sections[chosen];
-  const pages = useMemo(() => Math.round(overview(snapshot, now).pages), [snapshot, now]);
   const complete = section.filter((j) => j.state === 'juzComplete').length;
   const first = section[0].juz;
   const last = section[section.length - 1].juz;
@@ -84,7 +83,7 @@ export default function QuranScreen() {
               Juz {first} to {last}
             </Txt>
             <Txt variant="body" tone="muted">
-              {complete} of {section.length} juz complete · {pages} of {TOTAL_PAGES} pages kept in all
+              {complete} of {section.length} complete
             </Txt>
           </View>
           <PathNode state={complete === section.length ? 'juzComplete' : (section.find((j) => j.state !== 'locked') ?? section[0]).state} size={96} />
@@ -109,7 +108,7 @@ function JuzCard({ item }: { item: JuzSummary }) {
   return (
     <Lipped
       accessibilityRole="button"
-      accessibilityLabel={`Juz ${item.juz}, from ${opens.en}. ${NODE_WORD[item.state]}, ${item.kept} of ${item.total} pages kept${item.slipping ? `, ${item.slipping} slipping` : ''}. Opens its path`}
+      accessibilityLabel={`Juz ${item.juz}, from ${opens.en}. ${NODE_WORD[item.state]}, ${item.kept} of ${item.total} sections kept${item.slipping ? `, ${item.slipping} slipping` : ''}. Opens its path`}
       onPress={() => {
         feel.select();
         router.push({ pathname: '/juz/[juz]', params: { juz: String(item.juz) } });
@@ -119,13 +118,13 @@ function JuzCard({ item }: { item: JuzSummary }) {
       depth={4}
       round={radius.card}
       faceStyle={styles.card}>
-      <PathNode state={item.state} size={item.state === 'juzComplete' ? 84 : 76} />
+      <JuzBadge juz={item.juz} size={68} />
       <View style={styles.cardText}>
         <Txt variant="label" style={styles.cardTitle}>
           Juz {item.juz}
         </Txt>
         <Txt variant="caption">
-          {opens.en} · {item.kept}/{item.total} pages
+          {opens.en} · {item.kept}/{item.total} sections
         </Txt>
         {item.kept > 0 ? (
           <View style={styles.line}>
