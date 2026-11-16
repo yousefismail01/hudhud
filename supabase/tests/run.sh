@@ -24,4 +24,8 @@ psql -q -d $DB -t -A -f supabase/tests/social_test.sql 2>&1 | grep -E 'passed|FA
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116150000_backup.sql 2>&1 | grep -v NOTICE || true
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116150000_backup.sql 2>&1 | grep -v NOTICE || true
 psql -q -d $DB -t -A -f supabase/tests/backup_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
+# Group khatm (and the banned-members list), twice as well, then its attacks.
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116160000_group_khatm.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116160000_group_khatm.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -t -A -f supabase/tests/group_khatm_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
 psql -q -d postgres -c "drop database if exists $DB" >/dev/null
