@@ -36,3 +36,15 @@
 ## Integration
 
 Use React Native `Image` with `resizeMode="contain"` for tile icons. Use a uniform image box across selectable answers so different silhouettes align. The plan illustration can occupy a larger view. Name to asset mapping must use static `require()` calls in Expo; do not interpolate file paths dynamically. For accessibility, expose option names using the surrounding button's `accessibilityLabel` and don't rely on color alone to identify the chosen answer.
+
+## Added from the owner's "Artwork Gaps Kit" (512 px tiles, 768 px primer)
+
+Mapped in `src/ui/onboarding-art.tsx`.
+
+| Asset | Used |
+| --- | --- |
+| `order_from_beginning.png`, `order_from_end.png` | The order question (`orderArt.start` / `.end`), replacing the drawn stand-ins |
+| `time_after_fajr.png`, `time_midday.png`, `time_evening_moon.png`, `time_another.png` | `timeArt.fajr` / `.midday` / `.evening` / `.another`, for the time-of-day question (not wired yet). The kit's `time_evening.png` is saved as `time_evening_moon.png` so the older `time_evening.png` above stays as it was |
+| `reminders_primer.png` | `remindersArt`, Hudhud holding a bell, for the reminders page (not wired yet). Hudhud is in the picture: that page shows no other bird |
+
+The "Read it through" goal tile uses `assets/art/reading_hero.png`.
