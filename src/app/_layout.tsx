@@ -11,6 +11,7 @@ import { Colors } from '@/constants/theme';
 import { applyAppearance, startAppearance } from '@/lib/appearance';
 import { DATABASE_NAME, migrate } from '@/lib/db';
 import { AccountProvider } from '@/state/account';
+import { SocialProvider } from '@/state/social';
 import { ReminderSync, useReminderTaps } from '@/state/reminders';
 import { StoreProvider, useStore } from '@/state/store';
 import { setFeel } from '@/ui/core';
@@ -69,7 +70,10 @@ export default function RootLayout() {
             <StoreProvider>
               {/* Beside the store, not in it: progress stays local whether or not anyone signs in. */}
               <AccountProvider>
-                <Gate />
+                {/* Reads the store, never writes it; uploads nothing until sharing is turned on. */}
+                <SocialProvider>
+                  <Gate />
+                </SocialProvider>
               </AccountProvider>
             </StoreProvider>
           </SQLiteProvider>

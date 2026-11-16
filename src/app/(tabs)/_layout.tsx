@@ -12,10 +12,11 @@ import { Txt } from '@/ui/type';
 const ICONS: Record<string, { symbol: SFSymbol; label: string }> = {
   index: { symbol: 'house', label: 'Today' },
   journey: { symbol: 'book.closed', label: 'Quran' },
+  community: { symbol: 'person.2', label: 'Community' },
   you: { symbol: 'person', label: 'You' },
 };
-// Three slots, as in the reference: a 284-pt pill.
-const SLOT = 90;
+// Four slots: a 342-pt pill, which leaves a 375-pt phone (iPhone SE) 16 pt each side; "Community" fits a slot at the label's size.
+const SLOT = 82;
 const PAD = 5;
 const HEIGHT = 56;
 
@@ -68,6 +69,7 @@ export default function TabsLayout() {
       screenOptions={{ headerShown: false, animation: 'fade', sceneStyle: { backgroundColor: color.canvas } }}>
       <Tabs.Screen name="index" />
       <Tabs.Screen name="journey" />
+      <Tabs.Screen name="community" />
       <Tabs.Screen name="you" />
     </Tabs>
   );
