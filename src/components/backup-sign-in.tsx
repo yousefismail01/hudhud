@@ -107,7 +107,7 @@ export function HaveAccount({ label = 'I have an account' }: { label?: string })
               <View style={styles.block} accessible accessibilityLabel="Looking for your backup">
                 <ActivityIndicator />
                 <Txt variant="body" tone="muted" center>
-                  Looking for your backup…
+                  Getting your progress…
                 </Txt>
               </View>
             )}

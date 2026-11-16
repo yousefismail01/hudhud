@@ -17,7 +17,7 @@ import { agoText } from '@/lib/backup';
 import { type BackupStatus, useBackup } from '@/state/backup';
 import { useStore } from '@/state/store';
 import { feel } from '@/ui/core';
-import { color, outline, radius, space, usePalette } from '@/ui/tokens';
+import { space, usePalette } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 /** Said once where the reciter signs out. */
@@ -48,7 +48,7 @@ export function backupLine(status: BackupStatus, lastBackupAt: number | null, er
     case 'error':
       return { line: error ?? 'Couldn’t back up.', action: 'Retry', bad: true };
     case 'idle':
-      return { line: 'Backs up by itself', action: null, bad: false };
+      return { line: 'On', action: null, bad: false };
   }
 }
 
@@ -113,13 +113,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.m,
     minHeight: 64,
+    // A plain status line like the rows around it, not a card: there is nothing to press while it is working.
     paddingHorizontal: space.l,
     paddingVertical: space.m,
-    borderRadius: radius.tile,
-    borderCurve: 'continuous',
-    borderWidth: outline,
-    borderColor: color.hairline,
-    backgroundColor: color.raised,
   },
   words: { flex: 1, gap: 2 },
   pressed: { opacity: 0.6 },

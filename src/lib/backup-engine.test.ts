@@ -158,20 +158,10 @@ describe('a fresh phone and a backup on the account', () => {
     return { server, old, fresh };
   }
 
-  it('offers the restore, with what the backup holds, and uploads nothing', async () => {
-    const { server, fresh } = await scene();
-    expect(fresh.engine.state).toMatchObject({
-      status: 'waiting',
-      open: true,
-      prompt: { kind: 'restore', remote: { sections: 40, streak: 3, lastDay: '2026-11-16' }, local: { sections: 0 }, rev: 1 },
-    });
-    expect(server.puts).toBe(1);
-  });
-
-  it('restores on yes: the phone holds the backup and follows it', async () => {
+  it('restores by itself: the phone holds the backup and follows it, with no question', async () => {
     const { server, old, fresh } = await scene();
-    expect(await fresh.engine.answer('account')).toEqual({ ok: true, value: true });
     expect(fresh.dump).toEqual(old.dump);
+    expect(fresh.restores).toBe(1);
     expect(fresh.engine.state).toMatchObject({ status: 'saved', prompt: null, open: false });
     fresh.engine.flush();
     await settle();
@@ -183,41 +173,25 @@ describe('a fresh phone and a backup on the account', () => {
     expect(server.rows.get('u1')).toMatchObject({ rev: 2, device: 'phone-bbbb' });
   });
 
-  it('just set up with nothing recited is still an offer', async () => {
-    const { fresh } = await scene(setUp(5, 0));
-    expect(fresh.engine.state.prompt).toMatchObject({ kind: 'restore' });
+  it('just set up with nothing recited is replaced by the backup too: there is nothing to lose', async () => {
+    const { old, fresh } = await scene(setUp(5, 0));
+    expect(fresh.dump).toEqual(old.dump);
+    expect(fresh.engine.state.prompt).toBeNull();
   });
 
-  it('"Not now" uploads nothing, is not raised again by itself, and becomes the two-way question once they recite', async () => {
-    const { server, fresh } = await scene(setUp(5, 0));
-    await fresh.engine.answer('later');
-    expect(fresh.engine.state).toMatchObject({ status: 'waiting', open: false });
-    fresh.engine.flush();
+  it('a restore that cannot be saved changes nothing, says so, and uploads nothing over the backup', async () => {
+    const server = fakeServer();
+    const old = phone(server, 'phone-aaaa', setUp(40, 3));
+    old.signIn('u1').flush();
     await settle();
-    expect(fresh.engine.state).toMatchObject({ status: 'waiting', open: false });
-    expect(server.puts).toBe(1);
-    // A new sign-in session on the same phone does not nag either.
+    const fresh = phone(server, 'phone-bbbb', FRESH);
+    fresh.failRestore = true;
     fresh.signIn('u1').flush();
     await settle();
-    expect(fresh.engine.state).toMatchObject({ status: 'waiting', open: false, prompt: { kind: 'restore' } });
-    // But it can be opened.
-    fresh.engine.review();
-    expect(fresh.engine.state.open).toBe(true);
-    await fresh.engine.answer('later');
-    fresh.recite();
-    fresh.engine.flush();
-    await settle();
-    expect(fresh.engine.state).toMatchObject({ status: 'waiting', open: true, prompt: { kind: 'conflict', why: 'different' } });
-    expect(server.puts).toBe(1);
-  });
-
-  it('a restore that cannot be saved changes nothing and says so', async () => {
-    const { fresh } = await scene();
-    fresh.failRestore = true;
-    expect(await fresh.engine.answer('account')).toEqual({ ok: false, offline: false, message: BACKUP_MESSAGES.restoreFailed });
     expect(fresh.dump).toEqual(FRESH);
     expect(fresh.kept.lineage).toBeNull();
-    expect(fresh.engine.state).toMatchObject({ status: 'waiting', open: true, prompt: { kind: 'restore' }, busy: false });
+    expect(fresh.engine.state).toMatchObject({ status: 'error', error: BACKUP_MESSAGES.restoreFailed, prompt: null });
+    expect(server.puts).toBe(1);
   });
 
   it('a backup from a newer version of the app is refused and the phone left alone', async () => {
@@ -298,7 +272,7 @@ describe('a phone with progress and a different backup', () => {
 });
 
 describe('two phones used in turn', () => {
-  it('each asks before overwriting what the other wrote, and follows after choosing', async () => {
+  it('the one with unsaved recitations asks before overwriting; the one with none follows by itself', async () => {
     const server = fakeServer();
     const a = phone(server, 'phone-aaaa', setUp(40, 3));
     a.signIn('u1').flush();
@@ -306,7 +280,8 @@ describe('two phones used in turn', () => {
     const b = phone(server, 'phone-bbbb', FRESH);
     b.signIn('u1').flush();
     await settle();
-    await b.engine.answer('account');
+    // The fresh phone took the backup by itself.
+    expect(b.restores).toBe(1);
     b.recite();
     b.engine.flush();
     await settle();
@@ -326,11 +301,13 @@ describe('two phones used in turn', () => {
     await settle();
     expect(server.rows.get('u1')).toMatchObject({ rev: 3, device: 'phone-aaaa' });
 
-    // And the second, which changed nothing meanwhile, still asks: nothing is replaced unasked.
+    // And the second, which changed nothing meanwhile, follows the first without a question when it next looks.
+    b.engine.poke();
     b.engine.flush();
     await settle();
-    expect(b.engine.state).toMatchObject({ status: 'waiting', prompt: { why: 'newer' } });
-    expect(b.restores).toBe(1);
+    expect(b.engine.state).toMatchObject({ status: 'saved', prompt: null });
+    expect(b.restores).toBe(2);
+    expect(b.kept.lineage).toMatchObject({ rev: 3 });
   });
 
   it('a write that loses a race is not forced through', async () => {

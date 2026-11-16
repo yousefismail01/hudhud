@@ -207,9 +207,15 @@ export function createEngine(deps: {
         follow(head!);
         set({ ...settled(), checked: true });
         return 'done';
-      case 'offer':
-        ask('restore', 'different', local.facts, head!);
-        return 'done';
+      case 'restore': {
+        // By itself: there is nothing on this phone to lose. A failure leaves the phone as it was and says so.
+        set({ status: 'saving', error: null });
+        const restored = await useAccount();
+        if (restored.ok) return 'done';
+        look = true;
+        set({ status: 'error', error: restored.message, checked: true });
+        return restored.message === BACKUP_MESSAGES.offline ? 'retry' : 'stop';
+      }
       case 'ask':
         ask('conflict', verdict.why, local.facts, head!);
         return 'done';
