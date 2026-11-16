@@ -67,6 +67,11 @@ export function applyRecitation(input: {
   const rows = inPart ? [] : rowsFor(task.ranges, (id) => {
     const known = snapshot.state[id] === AyahState.Memorized;
     if (task.kind !== 'new' && !known) return null;
+    // New lines rated "Forgot" were not learned: they wait to be relearned (state
+    // Memorizing), first in line the next day, rather than counted memorized and weak.
+    if (task.kind === 'new' && !known && rating === 'weak') {
+      return { ayah_id: id, state: AyahState.Memorizing, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: time };
+    }
     return {
       ayah_id: id,
       state: AyahState.Memorized,

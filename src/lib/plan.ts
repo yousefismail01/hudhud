@@ -111,6 +111,27 @@ export type Task = {
    * when part `of` is recited; the days between are kept in the agenda (`longAyah`).
    */
   part?: { ayah: number; index: number; of: number };
+  /**
+   * New work only: this relearns material the reciter once knew and marked (or
+   * rated) forgotten, costed at the relearning pace. Show it as relearning, not as new lines.
+   */
+  relearn?: boolean;
+  /**
+   * Relearning only: new lines that follow in the same task once everything
+   * forgotten is relearned. `ranges` of the task hold both, relearning first;
+   * these are the new part, at the new-lines pace. `minutes` of the task include them.
+   */
+  then?: { title: string; ranges: AyahRange[]; minutes: number };
+  /** New work only: halved today because much of what is memorized needs repair (see `PlanStatus.slowed`). */
+  slowed?: 'halved';
+  /** Old review carries material past its deadline: review is paid first today, and new work gets only what is left. */
+  catchUp?: boolean;
+  /**
+   * Old review only: late material did not all fit today, so new work is held
+   * (none today, though the reciter has something to learn) until review is
+   * within its deadlines again. Typically the first days back after an absence.
+   */
+  holdsNew?: boolean;
 };
 
 export type Goal = 'all' | 'parts' | 'keep';
@@ -209,6 +230,15 @@ const REVIEW_SHARE = 0.5;
 export const REPAIR_BELOW = 0.65;
 const HALVE_NEW_ABOVE = 0.3;
 const PAUSE_NEW_ABOVE = 0.5;
+/**
+ * New work is halved or paused for repair only once this much is memorized
+ * (in 15-line units: 10 is half a juz). Below it the repair share is a few
+ * lines, and one forgotten lesson would be most of it: a beginner who rated
+ * their first lines "Forgot" would otherwise get days of a few minutes'
+ * review. With so little memorized, review of the weak lines is cheap and
+ * fits beside new work.
+ */
+export const SLOW_FROM_PAGES = 10;
 const MAX_NEW_LINES = 45;
 const RESCUE_BELOW = 0.45;
 
@@ -533,6 +563,8 @@ type Load = {
   old: Record<OldTier, number>;
   /** Share of what is memorized that needs repair. */
   weakShare: number;
+  /** How much is memorized, in 15-line units. */
+  size: number;
   /** There is still something to memorize or relearn. */
   learning: boolean;
   relearning: boolean;
@@ -552,14 +584,20 @@ type Allocation = {
   overloaded: boolean;
 };
 
-/** The most a day's review may take: half the day while there is still something to learn, else all of it. */
+/**
+ * The most a day's review may take: half the day while there is still something
+ * to learn, else all of it. While new work is paused for repair, all of it too:
+ * the time new work would have had goes to review, not to nothing.
+ */
 function reviewCap(load: Load, settings: PlanSettings): number {
-  return load.learning ? settings.minutes * REVIEW_SHARE : settings.minutes;
+  return load.learning && slowedOf(load) !== 'paused' ? settings.minutes * REVIEW_SHARE : settings.minutes;
 }
 
 function slowedOf(load: Load): Slowed {
   // Relearning forgotten material is itself repair, so it is never held back.
   if (load.relearning) return 'none';
+  // A small base: a share of it is a handful of lines (see SLOW_FROM_PAGES).
+  if (load.size < SLOW_FROM_PAGES) return 'none';
   if (load.weakShare > PAUSE_NEW_ABOVE) return 'paused';
   if (load.weakShare > HALVE_NEW_ABOVE) return 'halved';
   return 'none';
@@ -606,6 +644,7 @@ function loadOf(found: Survey): Load {
     recentMinutes,
     old,
     weakShare: total ? weak / total : 0,
+    size: total,
     learning: found.freshLines + found.relearnLines > 0.01,
     relearning: found.relearnLines > 0.01,
   };
@@ -641,7 +680,10 @@ function wantedFor(snapshot: Snapshot, settings: PlanSettings, relearning: boole
 /**
  * The next ayahs to learn, about `lines` long (see NEW_END_UNDER) and never
  * past `ceiling` lines (see NEW_OVER_MAX). Forgotten material is relearned
- * before anything new. The end moves to a ruku' end when one is within reach;
+ * before anything new, and in mushaf order whatever the reciter's direction:
+ * it is material they once held, coming back in the order their review reads
+ * it, so a forgotten Juz 3 starts at Al-Baqara 253, not at Aal-i-Imraan 1
+ * (the direction orders whole surahs, and a juz may begin inside one). The end moves to a ruku' end when one is within reach;
  * otherwise a short surah is finished rather than left with a tail of one or
  * two ayahs. Always whole ayahs: a first ayah longer than the ceiling is taken alone.
  */
@@ -654,7 +696,7 @@ function nextPortion(
   mask: Uint8Array | null,
 ): { ranges: AyahRange[]; end: PortionEnd; long: boolean } {
   const wanted = wantedFor(snapshot, settings, relearning, mask);
-  const order = settings.direction === 'end' ? [...surahs].reverse() : surahs;
+  const order = settings.direction === 'end' && !relearning ? [...surahs].reverse() : surahs;
   // Wanted ayahs in learning order, with the running size after each, as far as the latest end allowed.
   const taken: { id: number; amount: number }[] = [];
   let amount = 0;
@@ -781,6 +823,8 @@ export type PlanTrace = {
   slowed: Slowed;
   /** Share (0 to 1) of what is memorized that needs repair. */
   weakShare: number;
+  /** New work had time today but was held: late review did not all fit. */
+  newHeld?: boolean;
 };
 
 type Scheduled = PassageInfo & {
@@ -1138,6 +1182,14 @@ export function readTask(value: unknown): Task | null {
   if (v.overdue === true) task.overdue = true;
   if (typeof v.skippedTimes === 'number' && Number.isInteger(v.skippedTimes) && v.skippedTimes > 0) task.skippedTimes = v.skippedTimes;
   if (v.longAyah === true) task.longAyah = true;
+  if (v.relearn === true) task.relearn = true;
+  if (v.slowed === 'halved') task.slowed = 'halved';
+  if (v.catchUp === true) task.catchUp = true;
+  if (v.holdsNew === true) task.holdsNew = true;
+  const then = v.then;
+  if (then && typeof then === 'object' && typeof then.title === 'string' && Array.isArray(then.ranges) && then.ranges.every(isAyahRange) && typeof then.minutes === 'number' && Number.isFinite(then.minutes)) {
+    task.then = { title: then.title, ranges: then.ranges.map(({ start, end }) => ({ start, end })), minutes: then.minutes };
+  }
   if (Array.isArray(v.returnedEarly)) {
     const back = v.returnedEarly.filter((r) => r && typeof r.title === 'string' && typeof r.reason === 'string');
     if (back.length) task.returnedEarly = back.map((r) => ({ title: r.title, reason: r.reason }));
@@ -1254,7 +1306,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   let backlog = 0;
   for (const p of old) if (!resting(p, now) && isDueOn(p.dueDay, now)) backlog += p.minutes;
   const room = Math.max(0, reviewCap(load, settings) - recentTaken - spentRecent);
-  const oldDay = Math.max(split.oldMinutes, Math.min(backlog, room));
+  // While new work is paused for repair, review may take the whole day: the walk goes on further.
+  const oldDay = split.slowed === 'paused' ? Math.max(split.oldMinutes, room) : Math.max(split.oldMinutes, Math.min(backlog, room));
   const free = Math.max(0, budget - spentReview - recentTaken);
   const baseLeft = Math.max(0, Math.min(oldDay - spentOld, free));
 
@@ -1408,6 +1461,21 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const run = !skip.has('old')
     ? walk(byNumber, ayahsOf, eligible, begin, Math.max(0, afterRescue - extra - Math.max(0, pulled - extra)), false, early, lateLeft, isLate)
     : null;
+  // Late material in today's review, and late material left out of it (the day had no room).
+  const wholeToday = new Set(
+    [...(run?.takes ?? []), ...pulls.flatMap((x) => x.takes), ...(rescue ? [rescue.take] : [])].filter((t) => !t.partial).map((t) => t.passage),
+  );
+  let lateIn = false;
+  let lateOut = false;
+  for (const p of old) {
+    if (!isLate(p)) continue;
+    if (wholeToday.has(p.passage)) lateIn = true;
+    else lateOut = true;
+  }
+  // Late material the day had no room for holds new work back until review is within its deadlines
+  // again (after an absence, the first days back are review). Not when old review was skipped or done.
+  // (While new work is paused for repair, that is the reason given, not this.)
+  const held = lateOut && !skip.has('old') && !skip.has('new') && load.learning && split.slowed !== 'paused';
   let oldMinutes = 0;
   if (run && (run.takes.length || pulls.length)) {
     const pieces: TaskPiece[] = [];
@@ -1449,6 +1517,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       pieces,
       resume: run.takes.length ? run.resume : begin,
       ...(pulls.some((x) => x.role === 'overdue') ? { overdue: true } : {}),
+      ...(lateIn ? { catchUp: true } : {}),
+      ...(held ? { holdsNew: true } : {}),
       ...(returned.length ? { returnedEarly: returned.map((p) => ({ title: p.title, reason: p.reason! })) } : {}),
       ...(run.long ? { longAyah: true } : {}),
       ...flags('old'),
@@ -1481,14 +1551,15 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // gives the time to new work rather than losing it.
   const reviewAll = spentReview + recentTaken + oldMinutes + (rescue?.take.minutes ?? 0);
   const perLine = lineMinutes(settings, load.relearning);
-  const lines = Math.min(MAX_NEW_LINES, newMinutesAfter(load, settings, reviewAll) / perLine);
+  const lines = held ? 0 : Math.min(MAX_NEW_LINES, newMinutesAfter(load, settings, reviewAll) / perLine);
+  if (trace) trace.newHeld = held && newMinutesAfter(load, settings, reviewAll) >= perLine;
   if (lines >= 1 && !skip.has('new')) {
     const ceiling = Math.min(lines * (1 + NEW_OVER_MAX), (budget - reviewAll + dayAllowance(budget)) / perLine);
-    const wanted = wantedFor(snapshot, settings, false, masks.memorize);
-    // An ayah longer than a day's new work, already begun, carries on before anything else.
-    const going = !load.relearning && agenda.longAyah && wanted(agenda.longAyah.ayah) ? agenda.longAyah : null;
+    const wanted = wantedFor(snapshot, settings, load.relearning, masks.memorize);
+    // An ayah longer than a day's new work, already begun, carries on before anything else (relearned the same way).
+    const going = agenda.longAyah && wanted(agenda.longAyah.ayah) ? agenda.longAyah : null;
     const found = going ? null : nextPortion(snapshot, settings, lines, ceiling, load.relearning, masks.memorize);
-    const single = found && found.long && !load.relearning && found.ranges.length === 1 && found.ranges[0].start === found.ranges[0].end ? found.ranges[0].start : 0;
+    const single = found && found.long && found.ranges.length === 1 && found.ranges[0].start === found.ranges[0].end ? found.ranges[0].start : 0;
     if (trace) trace.new = { lines, perLine, end: found?.end ?? 'reach', relearning: load.relearning };
     if (going || single) {
       // Spread over as many days as it needs, each asking only for about the day's new minutes.
@@ -1511,21 +1582,42 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         done: false,
         unit: 'passage',
         part: { ayah, index, of },
+        ...(load.relearning ? { relearn: true } : {}),
         ...flags('new'),
       });
     } else if (found && found.ranges.length > 0) {
       const portion = found.ranges;
+      const portionMinutes = linesIn(portion) * perLine;
+      // Everything forgotten fits today with time to spare: the rest of new work's time goes to new
+      // lines, in the same task, after the relearning (a beginner who forgot one short lesson
+      // otherwise gets a day of a few minutes).
+      let then: Task['then'];
+      if (load.relearning && found.end === 'rest' && !found.long) {
+        const freshSlowed = slowedOf({ ...load, relearning: false });
+        const freshPerLine = lineMinutes(settings, false);
+        const spare = lines * perLine - portionMinutes;
+        const freshLines = Math.min(MAX_NEW_LINES, (freshSlowed === 'paused' ? 0 : freshSlowed === 'halved' ? spare / 2 : spare) / freshPerLine);
+        if (freshLines >= 1) {
+          const freshCeiling = Math.min(freshLines * (1 + NEW_OVER_MAX), (budget - reviewAll - portionMinutes + dayAllowance(budget)) / freshPerLine);
+          const next = nextPortion(snapshot, settings, freshLines, freshCeiling, false, masks.memorize);
+          if (next.ranges.length && !next.long) then = { title: portionTitle(next.ranges), ranges: next.ranges, minutes: linesIn(next.ranges) * freshPerLine };
+        }
+      }
+      const all = then ? [...portion, ...then.ranges] : portion;
       tasks.push({
         id: 'new',
         kind: 'new',
-        title: portionTitle(portion),
-        subtitle: ayahsCount(portion),
-        ranges: portion,
+        title: then ? `${portionTitle(portion)}, then ${then.title}` : portionTitle(portion),
+        subtitle: ayahsCount(all),
+        ranges: all,
         noor: BASE_NOOR.new,
-        minutes: linesIn(portion) * perLine,
+        minutes: portionMinutes + (then?.minutes ?? 0),
         done: false,
         unit: 'passage',
         ...(found.long ? { longAyah: true } : {}),
+        ...(load.relearning ? { relearn: true } : {}),
+        ...(then ? { then } : {}),
+        ...(split.slowed === 'halved' && !load.relearning ? { slowed: 'halved' as const } : {}),
         ...flags('new'),
       });
     }
@@ -1574,28 +1666,100 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
 export type PlanStatus = {
   /** The daily minutes cannot keep everything memorized within its deadlines, even at the longest cycle. */
   overloaded: boolean;
-  /** The fewest whole minutes a day that would keep everything memorized within its deadlines (review only). */
+  /**
+   * The one "minutes a day needed" figure, the same number `summarizePlan` gives
+   * (see `minutesNeeded`): to meet the target date when it is missed, else to
+   * reach the end when the plan never does, else to keep everything memorized
+   * within its deadlines (review only).
+   */
   neededMinutes: number;
   /** Memorized passages (not set aside) already past their deadline today. */
   behind: number;
+  /** New memorization halved or paused because much of what is memorized needs repair; 'none' below SLOW_FROM_PAGES. */
+  slowed: Slowed;
+  /** Whole percent of what is memorized that needs repair (below repair strength now). */
+  repairPercent: number;
+  /** Forgotten material is being relearned: it takes new work's time, at the relearning pace. */
+  relearning: boolean;
 };
 
 /**
- * Whether the reciter's minutes can keep what they know: for Today, not only the
- * summary card. The minutes needed are the recent block plus every older
- * passage once per the longest interval its tier allows (the 30-day cycle:
- * standard 30, repair 15, firm 40, settled 60), on the reciter's active days.
+ * The fewest whole minutes a day that keep everything memorized within its
+ * deadlines: the recent block plus every older passage once per the longest
+ * interval its tier allows (the 30-day cycle: standard 30, repair 15, firm 40,
+ * settled 60), on the reciter's active days. This is also the review `allocate`
+ * gives at the longest cycle, so `overloaded` means the same everywhere.
+ */
+function keepMinutes(load: Load, settings: PlanSettings): number {
+  const perCycle = OLD_TIERS.reduce((s, tier) => s + (load.old[tier] * CYCLE_MAX) / intervalDays(tier, CYCLE_MAX), 0);
+  return load.recentMinutes + perCycle / Math.max(1, Math.round((CYCLE_MAX * activeDays(settings)) / 7));
+}
+
+/** The most minutes a day `minutesNeeded` searches up to, in steps of NEEDED_STEP. */
+const NEEDED_MAX = 300;
+const NEEDED_STEP = 5;
+
+/**
+ * The single "minutes a day needed" answer, for the summary and for Today alike.
+ * With a target date the projection misses: the fewest minutes (in steps of 5)
+ * that meet it, or null when none up to 300 would. Else, when the goal is never
+ * reached at this budget: the fewest that reach it. Else the minutes that keep
+ * what is memorized (`keepMinutes`), whether or not the budget covers them.
+ */
+function minutesNeeded(
+  found: Survey,
+  load: Load,
+  settings: PlanSettings,
+  now: number,
+  finishAt: number | null,
+): { minutes: number | null; targetMissed: boolean; reachesEnd: boolean } {
+  const keep = Math.max(0, Math.ceil(keepMinutes(load, settings) - 1e-9));
+  if (!load.learning) return { minutes: keep, targetMissed: false, reachesEnd: true };
+  const targetMissed = settings.targetAt > 0 && (finishAt === null || finishAt > settings.targetAt);
+  if (!targetMissed && finishAt !== null) return { minutes: keep, targetMissed: false, reachesEnd: true };
+  // More minutes never finish later, so the fewest that work are found by halving the range of
+  // steps; a target bounds each projection, so a miss is known without projecting to the end.
+  const works = (minutes: number) => {
+    const finish = projectFinish(found, { ...settings, minutes }, now, undefined, targetMissed ? settings.targetAt : undefined);
+    return finish !== null && (!targetMissed || finish <= settings.targetAt);
+  };
+  let low = 1;
+  let high = Math.floor((NEEDED_MAX - settings.minutes) / NEEDED_STEP);
+  if (high < 1 || !works(settings.minutes + high * NEEDED_STEP)) return { minutes: null, targetMissed, reachesEnd: finishAt !== null };
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (works(settings.minutes + mid * NEEDED_STEP)) high = mid;
+    else low = mid + 1;
+  }
+  return { minutes: settings.minutes + low * NEEDED_STEP, targetMissed, reachesEnd: finishAt !== null };
+}
+
+/**
+ * Whether the reciter's minutes can keep what they know, and whether new work
+ * is slowed and why: for Today, not only the summary card. `neededMinutes` is
+ * the summary's figure (`minutesNeeded`); when no budget up to 300 minutes
+ * reaches the goal it falls back to the minutes that keep what is memorized.
+ * It projects the plan forward (one projection, a few more while a target is
+ * missed or the end never reached), so memoise it as the store does.
  */
 export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): PlanStatus {
-  const { load, passages } = scheduleOf(snapshot, settings, now, masksOf(agenda, now));
-  const perCycle = OLD_TIERS.reduce((s, tier) => s + (load.old[tier] * CYCLE_MAX) / intervalDays(tier, CYCLE_MAX), 0);
-  const needed = load.recentMinutes + perCycle / Math.max(1, Math.round((CYCLE_MAX * activeDays(settings)) / 7));
+  const { found, load, passages } = scheduleOf(snapshot, settings, now, masksOf(agenda, now));
+  const keep = keepMinutes(load, settings);
+  const finishAt = load.learning ? projectFinish(found, settings, now) : null;
+  const needed = minutesNeeded(found, load, settings, now, finishAt).minutes;
   let behind = 0;
   for (const p of passages) {
     if (p.recent || !p.reviewedAt) continue;
     if (calendarDaysBetween(p.reviewedAt, now) > deadlineDays(p.tier, p.interval)) behind++;
   }
-  return { overloaded: needed > settings.minutes + 0.5, neededMinutes: Math.ceil(needed - 1e-9), behind };
+  return {
+    overloaded: keep > settings.minutes + 0.5,
+    neededMinutes: needed ?? Math.max(0, Math.ceil(keep - 1e-9)),
+    behind,
+    slowed: slowedOf(load),
+    repairPercent: Math.round(load.weakShare * 100),
+    relearning: load.relearning,
+  };
 }
 
 /**
@@ -1692,7 +1856,7 @@ const MAX_WEEKS = 52 * 60;
  * stays standard, so only what is already firm or settled costs less. Amounts
  * are in 15-line units (`size`).
  */
-function projectFinish(found: Survey, settings: PlanSettings, now: number, trace?: number[]): number | null {
+function projectFinish(found: Survey, settings: PlanSettings, now: number, trace?: number[], until?: number): number | null {
   const review = settings.speed.review;
   const held: Record<OldTier, number> = { repair: 0, standard: 0, firm: 0, settled: 0 };
   let recentSize = 0;
@@ -1711,6 +1875,8 @@ function projectFinish(found: Survey, settings: PlanSettings, now: number, trace
     const total = held.repair + held.standard + held.firm + held.settled + lastWeek + weekBefore;
     trace?.push(total);
     if (fresh + relearn <= 0.01) return now + week * WEEK_MS;
+    // Past `until` it is a miss whatever comes after: the caller only asks whether it is reached by then.
+    if (until !== undefined && now + week * WEEK_MS > until) return null;
     const split = allocate(
       {
         recentMinutes: (lastWeek + weekBefore) * STRONG_PAGE_MINUTES * review,
@@ -1721,6 +1887,7 @@ function projectFinish(found: Survey, settings: PlanSettings, now: number, trace
           settled: held.settled * STRONG_PAGE_MINUTES * review,
         },
         weakShare: total ? held.repair / total : 0,
+        size: total,
         learning: true,
         relearning: relearn > 0.01,
       },
@@ -1730,13 +1897,17 @@ function projectFinish(found: Survey, settings: PlanSettings, now: number, trace
 
     let minutes = split.newMinutes * days;
     let learned = 0;
+    let room = MAX_NEW_LINES * days;
     if (relearn > 0.01) {
-      const lines = Math.min(relearn, minutes / lineMinutes(settings, true), MAX_NEW_LINES * days);
+      const lines = Math.min(relearn, minutes / lineMinutes(settings, true), room);
       relearn -= lines;
       minutes -= lines * lineMinutes(settings, true);
+      room -= lines;
       learned += lines;
-    } else {
-      const lines = Math.min(fresh, minutes / lineMinutes(settings, false), MAX_NEW_LINES * days);
+    }
+    // Once everything forgotten is relearned, what is left of the week goes to new lines (see `Task.then`).
+    if (relearn <= 0.01 && minutes > EPS) {
+      const lines = Math.min(fresh, minutes / lineMinutes(settings, false), room);
       fresh -= lines;
       learned += lines;
     }
@@ -1768,10 +1939,19 @@ export type PlanSummary = {
   overloaded: boolean;
   /** Estimated finish, or null when the goal is never reached at this budget. */
   finishAt: number | null;
-  /** Set when a target date is missed: the minutes a day that would meet it, or null if none would. */
+  /** A target date is set and the projection misses it. */
   targetMissed: boolean;
+  /**
+   * Set when a target date is missed: the minutes a day that would meet it, or
+   * null if none would. Always the same number as `minimumMinutes` when both
+   * are set, and as `planStatus().neededMinutes`: one figure, never two.
+   */
   neededMinutes: number | null;
-  /** Set when there is no finish at this budget: the fewest minutes a day that do reach the end. */
+  /**
+   * Set when there is no finish at this budget: the minutes a day to show. With
+   * a missed target this is the target's figure (which also reaches the end),
+   * so the summary never shows two different "minutes needed".
+   */
   minimumMinutes: number | null;
 };
 
@@ -1782,29 +1962,10 @@ export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: n
   const split = allocate(load, settings);
   const lines = Math.min(MAX_NEW_LINES, split.newMinutes / lineMinutes(settings, load.relearning));
   const finishAt = load.learning ? projectFinish(found, settings, now) : null;
-
-  let targetMissed = false;
-  let neededMinutes: number | null = null;
-  if (load.learning && settings.targetAt && (finishAt === null || finishAt > settings.targetAt)) {
-    targetMissed = true;
-    for (let minutes = settings.minutes + 5; minutes <= 300; minutes += 5) {
-      const finish = projectFinish(found, { ...settings, minutes }, now);
-      if (finish !== null && finish <= settings.targetAt) {
-        neededMinutes = minutes;
-        break;
-      }
-    }
-  }
-
-  let minimumMinutes: number | null = null;
-  if (load.learning && finishAt === null) {
-    for (let minutes = settings.minutes + 5; minutes <= 300; minutes += 5) {
-      if (projectFinish(found, { ...settings, minutes }, now) !== null) {
-        minimumMinutes = minutes;
-        break;
-      }
-    }
-  }
+  const needed = minutesNeeded(found, load, settings, now, finishAt);
+  const targetMissed = needed.targetMissed;
+  const neededMinutes = targetMissed ? needed.minutes : null;
+  const minimumMinutes = load.learning && finishAt === null ? needed.minutes : null;
 
   return {
     days: activeDays(settings),

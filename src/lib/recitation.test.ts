@@ -61,14 +61,19 @@ describe('applyRecitation rows', () => {
         const third = byId.get(KAWTHAR.start + 2);
         if (kind === 'new') {
           expect(out.rows).toHaveLength(3);
-          expect(third).toEqual({
-            ayah_id: KAWTHAR.start + 2,
-            state: AyahState.Memorized,
-            strength: CONFIDENCE_STRENGTH[rating],
-            last_reviewed_at: NOW,
-            memorized_at: NOW,
-            updated_at: NOW,
-          });
+          // Rated Forgot, the new ayah is not memorized: it waits to be relearned.
+          expect(third).toEqual(
+            rating === 'weak'
+              ? { ayah_id: KAWTHAR.start + 2, state: AyahState.Memorizing, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: NOW }
+              : {
+                  ayah_id: KAWTHAR.start + 2,
+                  state: AyahState.Memorized,
+                  strength: CONFIDENCE_STRENGTH[rating],
+                  last_reviewed_at: NOW,
+                  memorized_at: NOW,
+                  updated_at: NOW,
+                },
+          );
         } else {
           expect(out.rows).toHaveLength(2);
           expect(third).toBeUndefined();
@@ -80,7 +85,7 @@ describe('applyRecitation rows', () => {
         // The after-snapshot carries the rows and the input is untouched.
         for (const row of out.rows) {
           expect(out.after.strength[row.ayah_id]).toBeCloseTo(row.strength, 6);
-          expect(out.after.state[row.ayah_id]).toBe(AyahState.Memorized);
+          expect(out.after.state[row.ayah_id]).toBe(row.state);
         }
         expect(snapshot.state[KAWTHAR.start + 2]).toBe(AyahState.NotStarted);
       });
@@ -105,13 +110,22 @@ describe('applyRecitation rows', () => {
     }
   });
 
-  it('a new task marks every ayah Memorized even when rated weak, including Memorizing ones', () => {
+  it('a new task marks every ayah Memorized when rated solid or shaky, including Memorizing ones', () => {
     const snapshot = withRows(emptySnapshot(), [
       { ayah_id: KAWTHAR.start, state: AyahState.Memorizing, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: 1 },
     ]);
-    const out = run(snapshot, taskOf('new', [KAWTHAR]), 'weak');
+    for (const rating of ['solid', 'shaky'] as const) {
+      const out = run(snapshot, taskOf('new', [KAWTHAR]), rating);
+      expect(out.rows).toHaveLength(KAWTHAR.end - KAWTHAR.start + 1);
+      expect(out.rows.every((r) => r.state === AyahState.Memorized && r.strength === CONFIDENCE_STRENGTH[rating] && r.memorized_at === NOW)).toBe(true);
+    }
+  });
+
+  it('new lines rated Forgot are not memorized: they wait to be relearned', () => {
+    const out = run(emptySnapshot(), taskOf('new', [KAWTHAR]), 'weak');
     expect(out.rows).toHaveLength(KAWTHAR.end - KAWTHAR.start + 1);
-    expect(out.rows.every((r) => r.state === AyahState.Memorized && r.strength === CONFIDENCE_STRENGTH.weak && r.memorized_at === NOW)).toBe(true);
+    expect(out.rows.every((r) => r.state === AyahState.Memorizing && r.strength === 0 && r.memorized_at === 0)).toBe(true);
+    expect(out.entry.noor).toBeGreaterThan(0);
   });
 
   it('overlapping ranges produce one row per ayah', () => {
@@ -128,7 +142,9 @@ describe('applyRecitation newEmblems', () => {
   });
 
   it('lists a surah completed from nothing by one new task', () => {
-    expect(run(emptySnapshot(), taskOf('new', [KAWTHAR]), 'weak').newEmblems).toEqual([108]);
+    expect(run(emptySnapshot(), taskOf('new', [KAWTHAR]), 'shaky').newEmblems).toEqual([108]);
+    // Forgotten lines are not memorized, so they earn no emblem yet.
+    expect(run(emptySnapshot(), taskOf('new', [KAWTHAR]), 'weak').newEmblems).toEqual([]);
   });
 
   it('does not list a surah that was already complete', () => {

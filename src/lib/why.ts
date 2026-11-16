@@ -318,8 +318,8 @@ export function whyOf(
     const continuesFrom = carries ? refOf(before) : null;
     const begins = ref.ayah === 1 ? ref.surah.en : `${ref.surah.en} ${ref.ayah}`;
     const end = traced?.new?.end ?? null;
-    const relearning = traced?.new?.relearning ?? task.subtitle.startsWith('Relearn');
-    const slowed = traced?.slowed ?? 'none';
+    const relearning = task.relearn === true || (traced?.new?.relearning ?? task.subtitle.startsWith('Relearn'));
+    const slowed = traced?.slowed ?? (task.slowed === 'halved' ? 'halved' : 'none');
     const repairPercent = Math.round((traced?.weakShare ?? 0) * 100);
     const minutes = Math.round(task.minutes ?? 0);
     let summary: string;
@@ -331,8 +331,11 @@ export function whyOf(
       summary = `One long ayah, learned over ${task.part.of} days; this is day ${task.part.index}.`;
       short = `Long ayah, day ${task.part.index}`;
     } else if (relearning) {
-      summary = `Relearns what slipped, from ${begins}.`;
-      short = 'Relearn what slipped';
+      summary = `You knew this before; relearning goes faster than new.`;
+      short = 'Once known, relearning';
+    } else if (slowed === 'halved') {
+      summary = `Halved while ${repairPercent}% of what you know needs repair.`;
+      short = 'Halved for repair';
     } else if (continuesFrom) {
       summary = `Continues from ${continuesFrom}.`;
       short = `Continues ${ref.surah.en}`;
