@@ -218,6 +218,7 @@ export function PillRow({
  */
 export function Cell({
   size,
+  height,
   label,
   sub,
   selected,
@@ -231,6 +232,8 @@ export function Cell({
   onAccessibilityAction,
 }: {
   size: number;
+  /** Taller than wide, for a narrow cell that must still hold its label and tick apart. */
+  height?: number;
   label: string;
   sub?: string;
   selected: boolean;
@@ -245,6 +248,7 @@ export function Cell({
   onAccessibilityAction?: () => void;
 }) {
   const part = !selected && share > 0;
+  const narrow = size < 56;
   return (
     <PressScale
       accessibilityRole={role}
@@ -258,7 +262,7 @@ export function Cell({
         feel.select();
         onPress();
       }}
-      style={[styles.cell, { width: size, height: size, borderRadius: Math.min(16, size * 0.28) }]}>
+      style={[styles.cell, { width: size, height: height ?? size, borderRadius: Math.min(16, size * 0.28) }, narrow && styles.cellNarrow]}>
       <Wash from={selected ? chosen.from : pale.from} to={selected ? chosen.to : pale.to} angle={selected ? 'diagonal' : 'down'} round={Math.min(16, size * 0.28)} />
       {part ? <View style={[styles.cellFill, { height: `${Math.min(1, Math.max(0.14, share)) * 100}%` }]} /> : null}
       <Txt variant="label" numberOfLines={1} adjustsFontSizeToFit style={[styles.cellLabel, (selected || part) && { color: hue.emerald.text }]}>
@@ -270,7 +274,7 @@ export function Cell({
         </Txt>
       ) : null}
       {selected || part ? (
-        <View style={styles.cellTick}>
+        <View style={narrow ? styles.cellTickBelow : styles.cellTick}>
           <Tick size={16} partial={part} />
         </View>
       ) : null}
@@ -452,9 +456,9 @@ export function Building({ onDone, art }: { onDone: () => void; art: number }) {
 
   return (
     <View style={styles.building}>
-      <View style={{ width: art * 1.25, height: art * 1.05 }}>
+      <View style={{ width: art * 1.5, height: art * 1.15 }}>
         <OnboardingArt name="buildingPlan" size={art} style={styles.buildingArt} />
-        <Bird mood="thinking" size={art * 0.56} style={styles.buildingBird} />
+        <Bird mood="thinking" size={art * 0.62} style={styles.buildingBird} />
       </View>
       <Txt variant="voice" center accessibilityRole="header" style={styles.buildingTitle}>
         Building your plan…
@@ -586,6 +590,8 @@ const styles = StyleSheet.create({
   cellLabel: { fontSize: 18, lineHeight: 22, fontFamily: 'HankenGrotesk_700Bold' },
   cellSub: { fontSize: 12, lineHeight: 15 },
   cellTick: { position: 'absolute', top: 4, right: 4 },
+  cellNarrow: { justifyContent: 'flex-start', paddingTop: space.m },
+  cellTickBelow: { position: 'absolute', bottom: 8, alignSelf: 'center' },
   segments: { flexDirection: 'row', borderRadius: radius.full, padding: 4, gap: 4, backgroundColor: pale.from },
   segment: {
     minHeight: 44,

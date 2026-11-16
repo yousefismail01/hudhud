@@ -42,7 +42,6 @@ export function PlanPreview({ snapshot, settings, now, onChange, path }: Preview
       <Card style={styles.minutes}>
         <View style={styles.grow}>
           <Txt variant="title">{settings.minutes} minutes a day</Txt>
-          <Txt variant="caption">Change this and the plan below updates.</Txt>
         </View>
         <IconButton symbol="minus" label={`Fewer minutes, now ${settings.minutes}`} onPress={() => setMinutes(settings.minutes - STEP)} />
         <IconButton symbol="plus" label={`More minutes, now ${settings.minutes}`} onPress={() => setMinutes(settings.minutes + STEP)} />
@@ -61,7 +60,6 @@ export function PlanPreview({ snapshot, settings, now, onChange, path }: Preview
                 <Txt variant="label" tone={row.warn ? 'coral' : 'text'} style={styles.pathTitle}>
                   {row.title}
                 </Txt>
-                <Txt variant="caption">{row.detail}</Txt>
               </View>
             </View>
           ))}

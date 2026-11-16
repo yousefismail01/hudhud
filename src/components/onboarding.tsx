@@ -20,7 +20,8 @@ import {
   TopBar,
   TrackChart,
 } from '@/components/onboarding-parts';
-import { LONG_SURAH_PAGES, PagePickerSheet, pagesOfRange } from '@/components/onboarding-pages';
+import { LONG_SURAH_SECTIONS, passagesOf, SectionPickerSheet } from '@/components/onboarding-pages';
+import { MUSHAFS } from '@/data/mushafs';
 import { PlanPreview } from '@/components/plan-preview';
 import { juzRange, type Surah, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
 import { type KnownPart, partRanges, rowsForParts } from '@/lib/parts';
@@ -58,6 +59,7 @@ type Step =
   | 'reviewed'
   | 'fact'
   | 'order'
+  | 'mushaf'
   | 'schedule'
   | 'target'
   | 'building'
@@ -85,11 +87,11 @@ const STARTS: Answer<Start>[] = [
   { value: 'most', label: 'I have memorized most or all', hint: 'I mainly need to keep it', art: startArt.most },
 ];
 const ORDERS: Answer<PlanSettings['direction']>[] = [
-  { value: 'end', label: 'From the end', hint: `Start at ${surahs[surahs.length - 1].en} and work backward. The usual way to begin.`, art: orderArt.end },
-  { value: 'start', label: 'From the beginning', hint: `Start at ${surahs[0].en} and work forward`, art: orderArt.start },
+  { value: 'end', label: 'From the end', hint: `Start at ${surahs[surahs.length - 1].en}`, art: orderArt.end },
+  { value: 'start', label: 'From the beginning', hint: `Start at ${surahs[0].en}`, art: orderArt.start },
 ];
 const TARGETS: { value: number; label: string; hint?: string }[] = [
-  { value: 0, label: 'No target date', hint: 'Show me when I would finish' },
+  { value: 0, label: 'No target date' },
   { value: 1, label: 'In 1 year', hint: 'Intensive' },
   { value: 2, label: 'In 2 years' },
   { value: 3, label: 'In 3 years' },
@@ -119,7 +121,7 @@ const MINUTES = [15, 30, 45, 60, 90];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const JUZ_COLUMNS = 5;
 /** The steps that count towards the progress bar, in order. */
-const QUESTIONS: Step[] = ['goal', 'goalJuz', 'motives', 'start', 'memorized', 'strength', 'reviewed', 'order', 'schedule', 'target'];
+const QUESTIONS: Step[] = ['goal', 'goalJuz', 'motives', 'start', 'memorized', 'strength', 'reviewed', 'order', 'mushaf', 'schedule', 'target'];
 
 function toggled<V>(set: ReadonlySet<V>, value: V): Set<V> {
   const next = new Set(set);
@@ -127,9 +129,15 @@ function toggled<V>(set: ReadonlySet<V>, value: V): Set<V> {
   return next;
 }
 
-/** "8 of 20 pages", or "1 page" when the whole is not worth saying. */
-function pagesWord(picked: number, total: number): string {
-  return `${picked} of ${total} ${total === 1 ? 'page' : 'pages'}`;
+/** "3 of 9 sections". */
+function sectionsWord(picked: number, total: number): string {
+  return `${picked} of ${total} ${total === 1 ? 'section' : 'sections'}`;
+}
+
+/** A Madinah-page measure of size, said in juz: the quantity, never a target. */
+function juzWord(pages: number): string {
+  const juz = pages / (604 / 30);
+  return juz < 0.95 ? `${Math.max(0.1, Math.round(juz * 10) / 10)} juz` : `${Math.round(juz * 10) / 10} juz`;
 }
 
 /** Each step slides in from the side it came from; under Reduce Motion it simply appears. */
@@ -177,10 +185,10 @@ function Flow() {
   const [mode, setMode] = useState<'juz' | 'surah'>('juz');
   const [juzSelected, setJuzSelected] = useState<ReadonlySet<number>>(new Set());
   const [surahsSelected, setSurahsSelected] = useState<ReadonlySet<number>>(new Set());
-  // Pages picked from a juz or a surah that is only partly known (a whole one lives in the sets above).
+  // Sections (passages) picked from a juz or a surah that is only partly known (a whole one lives in the sets above).
   const [juzPicks, setJuzPicks] = useState<Record<number, number[]>>({});
   const [surahPicks, setSurahPicks] = useState<Record<number, number[]>>({});
-  // While on, tapping a juz opens its pages instead of toggling all of it.
+  // While on, tapping a juz opens its sections instead of toggling all of it.
   const [detail, setDetail] = useState(false);
   const [opened, setOpened] = useState<{ kind: 'juz' | 'surah'; n: number } | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -202,6 +210,8 @@ function Flow() {
   const tileHeight = Math.max(150, Math.min(Math.round(tileWidth * 1.3), Math.floor(((bodyHeight || height * 0.5) - space.m) / 2)));
   /** Hudhud beside a question: about a third of the screen, never icon-sized. */
   const questionBird = Math.round(Math.min(width, 480) * 0.3);
+  /** Hudhud standing on a card on a pause page: a third of the screen and more. */
+  const perchBird = Math.round(Math.min(width, 480) * 0.38);
   const keeping = settings.goal === 'keep';
   const knows = keeping || (start !== null && start !== 'none');
 
@@ -212,14 +222,14 @@ function Flow() {
     const juz = [...juzSelected].sort((a, b) => a - b).map((n) => ({ key: `j${n}`, label: `Juz ${n}`, known: { juz: [n] } }));
     const someJuz = numbers(juzPicks).map((n) => ({
       key: `jp${n}`,
-      label: `Juz ${n}, ${pagesWord(juzPicks[n].length, pagesOfRange(juzRange(n)).length)}`,
-      known: { pages: [{ within: juzRange(n), pages: juzPicks[n] }] },
+      label: `Juz ${n}, ${sectionsWord(juzPicks[n].length, passagesOf(juzRange(n)).length)}`,
+      known: { sections: [{ within: juzRange(n), passages: juzPicks[n] }] },
     }));
     const whole = [...surahsSelected].sort((a, b) => a - b).map((n) => ({ key: `s${n}`, label: surahs[n - 1].en, known: { surahs: [n] } }));
     const someSurahs = numbers(surahPicks).map((n) => ({
       key: `sp${n}`,
-      label: `${surahs[n - 1].en}, ${pagesWord(surahPicks[n].length, pagesOfRange(surahRange(n)).length)}`,
-      known: { pages: [{ within: surahRange(n), pages: surahPicks[n] }] },
+      label: `${surahs[n - 1].en}, ${sectionsWord(surahPicks[n].length, passagesOf(surahRange(n)).length)}`,
+      known: { sections: [{ within: surahRange(n), passages: surahPicks[n] }] },
     }));
     return [...juz, ...someJuz, ...whole, ...someSurahs];
   }, [knows, juzSelected, surahsSelected, juzPicks, surahPicks]);
@@ -265,6 +275,7 @@ function Flow() {
     ...(kept.length > 0 ? (['reviewed'] as Step[]) : []),
     'fact',
     ...(keeping ? [] : (['order'] as Step[])),
+    'mushaf',
     'schedule',
     ...(keeping ? [] : (['target'] as Step[])),
     'building',
@@ -388,14 +399,14 @@ function Flow() {
   const juzGrid = (
     selected: ReadonlySet<number>,
     onToggle: (juz: number) => void,
-    /** Passing these lets a juz be opened to its pages. */
+    /** Passing these lets a juz be opened to its sections. */
     pages?: { picks: Record<number, number[]>; onOpen: (juz: number) => void },
   ): ReactNode => (
     <FadingScroll contentContainerStyle={[styles.juzGrid, { gap }]} showsVerticalScrollIndicator={false}>
       {Array.from({ length: TOTAL_JUZ }, (_, i) => i + 1).map((juz) => {
         const on = selected.has(juz);
         const some = pages?.picks[juz]?.length ?? 0;
-        const total = pages ? pagesOfRange(juzRange(juz)).length : 0;
+        const total = pages ? passagesOf(juzRange(juz)).length : 0;
         const part = !on && some > 0;
         return (
           <Cell
@@ -405,8 +416,8 @@ function Flow() {
             sub="juz"
             selected={on}
             share={part ? some / total : 0}
-            accessibilityLabel={part ? `Juz ${juz}, ${pagesWord(some, total)}` : `Juz ${juz}`}
-            accessibilityActions={pages ? [{ name: 'activate', label: 'Choose pages' }, { name: 'longpress', label: 'Choose pages' }] : undefined}
+            accessibilityLabel={part ? `Juz ${juz}, ${sectionsWord(some, total)}` : `Juz ${juz}`}
+            accessibilityActions={pages ? [{ name: 'activate', label: 'Choose sections' }, { name: 'longpress', label: 'Choose sections' }] : undefined}
             onAccessibilityAction={pages ? () => pages.onOpen(juz) : undefined}
             onLongPress={
               pages
@@ -423,9 +434,9 @@ function Flow() {
     </FadingScroll>
   );
 
-  /** Pick pages of a juz or surah: all of them is the whole, none is nothing, anything between is a part. */
-  const setPages = (kind: 'juz' | 'surah', n: number, pages: ReadonlySet<number>, every: number) => {
-    const whole = pages.size === every;
+  /** Pick sections of a juz or surah: all of them is the whole, none is nothing, anything between is a part. */
+  const setSections = (kind: 'juz' | 'surah', n: number, chosen: ReadonlySet<number>, every: number) => {
+    const whole = chosen.size === every;
     (kind === 'juz' ? setJuzSelected : setSurahsSelected)((set) => {
       const next = new Set(set);
       if (whole) next.add(n);
@@ -435,7 +446,7 @@ function Flow() {
     (kind === 'juz' ? setJuzPicks : setSurahPicks)((record) => {
       const next = { ...record };
       delete next[n];
-      if (!whole && pages.size > 0) next[n] = [...pages].sort((a, b) => a - b);
+      if (!whole && chosen.size > 0) next[n] = [...chosen].sort((a, b) => a - b);
       return next;
     });
   };
@@ -480,7 +491,7 @@ function Flow() {
   if (step === 'goalJuz') {
     return question(
       'Which juz do you want?',
-      'Choose as many as you like.',
+      undefined,
       juzGrid(goalJuz, (juz) => setGoalJuz((set) => toggled(set, juz))),
       'Continue',
       goalJuz.size === 0,
@@ -490,8 +501,8 @@ function Flow() {
 
   if (step === 'motives') {
     return question(
-      'Anything else you want from this?',
-      'Choose any that fit.',
+      'Anything else you want?',
+      undefined,
       grid(MOTIVES, (value) => motives.has(value), (value) => setMotives((set) => toggled(set, value)), true),
       motives.size === 0 ? 'Nothing else' : 'Continue',
     );
@@ -501,13 +512,12 @@ function Flow() {
     return pause(
       'Review is what keeps you on track',
       <Rise delay={250} style={styles.perchWrap}>
-        <View style={{ paddingTop: questionBird * 0.62 }}>
+        <View style={{ paddingTop: perchBird * 0.9 }}>
           <TrackChart />
         </View>
-        <Bird mood="encourage" size={questionBird} style={styles.perch} />
+        <Bird mood="encourage" size={perchBird} style={styles.perch} />
       </Rise>,
       'Continue',
-      'What you review stays with you. What you leave alone fades.',
     );
   }
 
@@ -571,15 +581,15 @@ function Flow() {
     };
     const renderSurah = ({ item }: { item: Surah }) => {
       const selected = surahsSelected.has(item.n);
-      const total = pagesOfRange(surahRange(item.n)).length;
-      const long = total > LONG_SURAH_PAGES;
+      const total = passagesOf(surahRange(item.n)).length;
+      const long = total > LONG_SURAH_SECTIONS;
       const some = surahPicks[item.n]?.length ?? 0;
       const part = !selected && some > 0;
       return (
         <View style={styles.surahItem}>
           <PressScale
             accessibilityRole="checkbox"
-            accessibilityLabel={part ? `${item.en}, part, ${pagesWord(some, total)}` : `${item.en}, ${item.ayahs} ayahs`}
+            accessibilityLabel={part ? `${item.en}, part, ${sectionsWord(some, total)}` : `${item.en}, ${item.ayahs} ayahs`}
             accessibilityState={{ checked: part ? 'mixed' : selected }}
             onPress={() => {
               feel.select();
@@ -597,7 +607,7 @@ function Flow() {
                 {item.en}
               </Txt>
               <Txt variant="caption" style={selected ? { color: color.text } : undefined}>
-                {part ? `Part, ${pagesWord(some, total)}` : `${item.ayahs} ayahs`}
+                {part ? `Part, ${sectionsWord(some, total)}` : `${item.ayahs} ayahs`}
               </Txt>
             </View>
             <Txt variant="arabic" style={styles.surahArabic}>
@@ -612,14 +622,14 @@ function Flow() {
           {long ? (
             <PressScale
               accessibilityRole="button"
-              accessibilityLabel={`Choose pages of ${item.en}`}
+              accessibilityLabel={`Choose sections of ${item.en}`}
               onPress={() => {
                 feel.select();
                 open('surah', item.n);
               }}
-              style={styles.pagesButton}>
-              <Txt variant="caption" tone="emerald" style={styles.pagesLabel}>
-                Pages
+              style={styles.sectionsButton}>
+              <Txt variant="caption" tone="emerald" style={styles.sectionsLabel}>
+                Sections
               </Txt>
               <SymbolView name="chevron.right" size={11} weight="semibold" tintColor={hue.emerald.text} />
             </PressScale>
@@ -628,15 +638,15 @@ function Flow() {
       );
     };
     const within = opened ? (opened.kind === 'juz' ? juzRange(opened.n) : surahRange(opened.n)) : null;
-    const openedPages = within ? pagesOfRange(within) : [];
+    const openedPassages = within ? passagesOf(within) : [];
     const openedPicked: ReadonlySet<number> = !opened
       ? new Set()
       : (opened.kind === 'juz' ? juzSelected : surahsSelected).has(opened.n)
-        ? new Set(openedPages)
+        ? new Set(openedPassages)
         : new Set((opened.kind === 'juz' ? juzPicks : surahPicks)[opened.n] ?? []);
     return question(
       'What have you memorized?',
-      'Include parts you have forgotten.',
+      'Include what you have forgotten.',
       <>
         <Segmented
           options={[
@@ -665,19 +675,20 @@ function Flow() {
         {mode === 'juz' ? (
           <PillRow
             role="checkbox"
-            label={detail ? 'Tap a juz to choose its pages' : 'Part of a juz?'}
-            hint={detail ? 'Done' : 'Choose pages'}
+            label={detail ? 'Tap a juz to choose its sections' : 'Part of a juz?'}
+            hint={detail ? 'Done' : 'Choose sections'}
             selected={detail}
             onPress={() => setDetail((on) => !on)}
           />
         ) : null}
-        <PagePickerSheet
+        <SectionPickerSheet
           visible={sheetOpen}
           title={opened ? (opened.kind === 'juz' ? `Juz ${opened.n}` : surahs[opened.n - 1].en) : ''}
           within={within ?? { start: 1, end: 1 }}
-          pages={openedPages}
+          passages={openedPassages}
+          mushaf={settings.mushaf}
           selected={openedPicked}
-          onChange={(next) => opened && setPages(opened.kind, opened.n, next, openedPages.length)}
+          onChange={(next) => opened && setSections(opened.kind, opened.n, next, openedPassages.length)}
           onClose={() => setSheetOpen(false)}
         />
       </>,
@@ -685,9 +696,9 @@ function Flow() {
       hasMemorized || keeping ? 'Continue' : 'Nothing yet',
       keeping && !hasMemorized,
       hasMemorized
-        ? `About ${Math.max(1, Math.round(size.pages))} ${Math.round(size.pages) <= 1 ? 'page' : 'pages'} selected`
+        ? `About ${juzWord(size.pages)} chosen`
         : keeping
-          ? 'Choose what you know, or go back and pick a goal to memorize.'
+          ? 'Choose what you know'
           : undefined,
     );
   }
@@ -695,7 +706,7 @@ function Flow() {
   if (step === 'strength') {
     return question(
       'How well do you know it?',
-      'Be honest. The plan repairs what is shaky and brings back what is forgotten.',
+      undefined,
       ratings(
         picked,
         STRENGTHS,
@@ -709,7 +720,7 @@ function Flow() {
   if (step === 'reviewed') {
     return question(
       'When did you last review it?',
-      'What has waited longest comes up first.',
+      undefined,
       ratings(
         kept,
         REVIEWS,
@@ -730,9 +741,6 @@ function Flow() {
         </Ring>
       </Rise>,
       'Set up my days',
-      hasMemorized
-        ? 'Everything you know comes round on a cycle, and weaker pages come round twice as often.'
-        : 'A few lines a day, reviewed before anything new, is how the whole Quran gets memorized.',
     );
   }
 
@@ -753,6 +761,26 @@ function Flow() {
     );
   }
 
+  if (step === 'mushaf') {
+    return question(
+      'Which mushaf do you use?',
+      undefined,
+      <View style={styles.pills} accessibilityRole="radiogroup">
+        {MUSHAFS.map((m, index) => (
+          <Rise key={m.id} delay={60 + index * 50}>
+            <PillRow
+              label={m.name}
+              hint={m.layout ? `${m.layout.lines} lines` : 'No page numbers'}
+              selected={settings.mushaf === m.id}
+              dim={settings.mushaf !== m.id}
+              onPress={() => setSettings((current) => ({ ...current, mushaf: m.id }))}
+            />
+          </Rise>
+        ))}
+      </View>,
+    );
+  }
+
   if (step === 'schedule') {
     const count = settings.days.filter(Boolean).length;
     const toggleDay = (index: number) =>
@@ -764,7 +792,7 @@ function Flow() {
     const minute = fit(MINUTES.length);
     return question(
       'When will you recite?',
-      'Less, kept daily, beats more that slips.',
+      undefined,
       <ScrollView contentContainerStyle={styles.schedule} showsVerticalScrollIndicator={false}>
         <Txt variant="label" style={styles.sectionTitle}>
           Days
@@ -776,6 +804,7 @@ function Flow() {
               <Cell
                 key={name}
                 size={day}
+                height={Math.round(day * 1.5)}
                 label={name.slice(0, 2)}
                 selected={on}
                 accessibilityLabel={name}
@@ -787,7 +816,7 @@ function Flow() {
           })}
         </View>
         <Txt variant="caption">
-          {count === 7 ? 'Every day' : count === 1 ? '1 day a week. The plan needs at least one day.' : `${count} days a week. The others are rest days.`}
+          {count === 7 ? 'Every day' : count === 1 ? '1 day a week' : `${count} days a week`}
         </Txt>
         <Txt variant="label" style={[styles.sectionTitle, styles.sectionGap]}>
           Minutes on those days
@@ -812,8 +841,8 @@ function Flow() {
 
   if (step === 'target') {
     return question(
-      'Do you have a finish date in mind?',
-      'We will tell you plainly whether your minutes can reach it.',
+      'A finish date in mind?',
+      undefined,
       <FadingScroll contentContainerStyle={styles.pills} showsVerticalScrollIndicator={false} accessibilityRole="radiogroup">
         {TARGETS.map((t, index) => (
           <Rise key={t.value} delay={60 + index * 40}>
@@ -866,11 +895,11 @@ function Flow() {
           <Rise delay={200}>
             <ProgressChart
               pages={curve.pages}
-              startLabel={`Today, ${Math.round(curve.pages[0])} pages`}
+              startLabel={`Today, ${juzWord(curve.pages[0])}`}
               endLabel={
                 finishLabel
-                  ? `${finishLabel}, ${Math.round(curve.pages[curve.pages.length - 1])} pages`
-                  : `${Math.round(curve.pages[curve.pages.length - 1])} pages in 10 years`
+                  ? `${finishLabel}, ${juzWord(curve.pages[curve.pages.length - 1])}`
+                  : `${juzWord(curve.pages[curve.pages.length - 1])} in 10 years`
               }
             />
           </Rise>
@@ -927,8 +956,8 @@ const styles = StyleSheet.create({
   surahNumberText: { fontFamily: 'HankenGrotesk_700Bold', color: color.text, fontSize: 13 },
   surahName: { fontFamily: 'HankenGrotesk_700Bold' },
   surahArabic: { color: color.muted },
-  pagesButton: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, minWidth: 44, paddingLeft: space.xs },
-  pagesLabel: { fontFamily: 'HankenGrotesk_700Bold' },
+  sectionsButton: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, minWidth: 44, paddingLeft: space.xs },
+  sectionsLabel: { fontFamily: 'HankenGrotesk_700Bold' },
   ratings: { gap: space.m, paddingBottom: space.l },
   rating: { gap: space.s, padding: space.m, borderRadius: 18, backgroundColor: '#FAFAFB' },
   ratingAll: { backgroundColor: hue.emerald.wash },
@@ -938,6 +967,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
   sectionGap: { marginTop: space.l },
   pills: { gap: space.s, paddingBottom: space.l },
+  pillNote: { paddingHorizontal: space.xl, paddingTop: space.xs, paddingBottom: space.s },
   summary: { gap: space.l, paddingBottom: space.l },
   summaryHead: {
     flexDirection: 'row',

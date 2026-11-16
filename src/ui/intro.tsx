@@ -22,7 +22,7 @@ export function Front({ onStart, onKeep }: { onStart: () => void; onKeep: () => 
   const { width, height } = useWindowDimensions();
   const frame = width - margin.screen * 2;
   const frameHeight = Math.min(frame * 0.86, height * 0.4);
-  const bird = Math.round(width * 0.38);
+  const bird = Math.round(width * 0.44);
   return (
     <SafeAreaView style={styles.front}>
       <Pop style={[styles.frame, { height: frameHeight }]}>
@@ -35,14 +35,14 @@ export function Front({ onStart, onKeep }: { onStart: () => void; onKeep: () => 
           Memorize the Quran, and keep it for life
         </Txt>
         <Txt variant="body" tone="muted" center style={styles.copy}>
-          A daily plan that puts review first and fits the minutes you have.
+          Review first. New ayahs after.
         </Txt>
       </Rise>
       <Rise delay={300} style={styles.actions}>
         <Button kind="go" label="I’m starting to memorize" onPress={onStart} />
-        <Button kind="outline" label="I want to keep what I know" onPress={onKeep} />
+        <Button kind="outline" label="I’m keeping what I know" onPress={onKeep} />
         <Txt variant="caption" center>
-          Everything stays on this phone. No account is needed.
+          No account. Stays on this phone.
         </Txt>
       </Rise>
     </SafeAreaView>
