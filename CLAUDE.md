@@ -27,7 +27,7 @@ Progress lives in two parallel forms:
 - **SQLite** (`src/lib/db.ts`) is the durable store — `ayah_progress`, `review_log`, `daily_plan`, `settings`. Schema changes go through `migrate()` using `PRAGMA user_version`: append a new `if (version < N)` block, never edit an existing one.
 - **`Snapshot`** (`src/lib/snapshot.ts`) is the in-memory read model: four typed arrays indexed by ayah id (`state`, `strength`, `reviewedAt`, `memorizedAt`), index 0 unused. It is immutable — `withRows()` copies and applies `ProgressRow[]`. Plan building and every progress view scan these arrays, so keep them cheap.
 
-`src/lib/strength.ts` defines the memory model: `strength` (0–1) is what was recorded at the last review; what the UI shows is `effectiveStrength()`, which decays exponentially with a half-life of 20–100 days depending on how strong it was. Never compare raw `strength` — always decay it against `now`.
+`src/lib/strength.ts` defines the memory model: `strength` (0–1) is what was recorded at the last review; what the UI shows is `effectiveStrength()`, which decays exponentially with a half-life of 20 + 80·s days up to s = 0.9 (92 days), then rising steeply to 240 days at 1.0 so settled material holds through its long interval. Never compare raw `strength` — always decay it against `now`.
 
 ## The store is the only writer
 
@@ -42,9 +42,12 @@ Completing a recitation is the strict form of this, in three stages: **compute**
 `src/lib/plan.ts` is the heart of the app and the file most likely to need care. It costs everything in **minutes** against the reciter's daily budget:
 
 1. `survey()` walks all 604 pages once, producing per-page strength, share memorized, and the lines still to learn or relearn.
-2. `allocate()` pays review first — the recent block (last 14 days) every day, plus a slice of older material sized so everything comes round within a 7–30 day cycle — then gives what's left to new memorization. New work halves or pauses when too much of the existing material needs repair.
+2. `allocate()` pays review first — the recent block (last 14 days) every day, plus a slice of older material sized so everything comes round at its own interval — then gives what's left to new memorization. New work halves or pauses when too much of the existing material needs repair.
+   - **Tiers.** The base is a 7–30 day `cycle`; each older page's interval is the cycle × `TIER_FACTOR`: *repair* (effective strength < 0.65) 0.5, *standard* 1, *firm* (recorded strength ≥ 0.93, two solid in a row) 2, *settled* (recorded ≥ 0.99, three or more) 4, capped at 60 days (40 for firm, so it is still solid when it comes due). Repair goes by decayed strength; firm/settled by the raw recorded strength. A page contributes `minutes × cycle / interval` to the cycle's load, so settled material frees minutes for new work. Firm and settled pages *rest* — old review never takes them before they are due; repair and standard pages may come early to spread the load.
+   - `scheduleOf()` is the one place tiers, intervals and due times are worked out; `compose()` and the exported `pageOutlook()` both use it, so what the UI says comes back on a date is what the plan does. Keep it that way.
 3. `buildPlan()` emits up to four `Task`s with ids `old`, `recent`, `new`, `rescue`. Task ids are stable per day and are what `/recite?task=<id>` resolves against.
-4. `projectFinish()` / `summarizePlan()` / `projectCurve()` simulate the plan forward a week at a time for the onboarding summary and finish-date estimate.
+4. `projectFinish()` / `summarizePlan()` / `projectCurve()` simulate the plan forward a week at a time for the onboarding summary and finish-date estimate. They assume reviews go solid: weak pages are repaired, and each tier's share that comes round in a week moves up one tier.
+5. `src/lib/forecast.ts` is the read-only look ahead for `/week`: `forecast()` returns today's plan as given, then each later day as `buildPlan` at local noon (stepped with `shiftDay`) after assuming every pending task of the day before was recited at the confidence its material holds now (`applyRecitation`, so the strength rules are not duplicated). `weakSpots()` and `restingWell()` group weak and firm/settled material into page runs within a surah. It costs one survey per day, so screens memoise it rather than run it per render.
 
 Today's plan is **persisted** in `daily_plan` keyed by local day (`dayKey()`), so completion state survives restarts. `ensurePlan(..., rebuild = true)` forces a fresh build after progress or settings change; settings changes only replan today if nothing has been recited yet.
 

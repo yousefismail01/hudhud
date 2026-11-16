@@ -2,8 +2,10 @@
  * Builds the day's plan from what the reciter knows and the time they have.
  *
  * Everything is costed in minutes. Review is paid for first: the recent block
- * every day, plus a slice of older material sized so that all of it comes
- * round within a cycle of 7 to 30 days. Whatever time is left goes to new
+ * every day, plus a slice of older material. Older material is reviewed on a
+ * cycle of 7 to 30 days, and each page comes round at its own interval: the
+ * cycle shortened for pages needing repair, lengthened for pages recited
+ * solidly again and again (see TIER_FACTOR). Whatever time is left goes to new
  * memorization, measured in lines (15 to a mushaf page). New work slows or
  * pauses while too much of what is already memorized needs repair.
  *
@@ -21,7 +23,7 @@ import {
 } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import type { Snapshot } from '@/lib/snapshot';
-import { AyahState, type Confidence, DAY_MS, effectiveStrength } from '@/lib/strength';
+import { AyahState, type Confidence, DAY_MS, effectiveStrength, nextMidnight } from '@/lib/strength';
 
 export type TaskKind = 'new' | 'recent' | 'old' | 'rescue';
 
@@ -94,6 +96,30 @@ const HALVE_NEW_ABOVE = 0.3;
 const PAUSE_NEW_ABOVE = 0.5;
 const MAX_NEW_LINES = 45;
 const RESCUE_BELOW = 0.45;
+
+/**
+ * How often an older page comes round, as a multiple of the cycle. A page that
+ * needs repair comes twice as often. A page recited solidly two times running
+ * is firm and can wait twice as long; three or more times running, settled,
+ * four times as long. This is what lets a juz known for years (often the short
+ * surahs) rest while newer material gets the attention.
+ */
+const TIER_FACTOR: Record<OldTier, number> = { repair: 0.5, standard: 1, firm: 2, settled: 4 };
+/**
+ * Recorded strength (at the last review, not decayed) that marks a page firm or
+ * settled. Solid recitations climb 0.87 or 0.9, then 0.94 or 0.97, then 1.0
+ * (see `strengthAfter`), so 0.93 is two solid in a row and 0.99 three.
+ */
+const FIRM_FROM = 0.93;
+const SETTLED_FROM = 0.99;
+/** No page waits longer than this, however long the cycle. */
+const MAX_INTERVAL_DAYS = 60;
+/**
+ * A firm page waits at most this long. At the firm threshold (0.93, half-life
+ * about 136 days) 40 days still leaves it solid, 0.76; 60 days would let it
+ * drift to shaky, 0.69, before it came round.
+ */
+const FIRM_MAX_DAYS = 40;
 const BASE_NOOR: Record<TaskKind, number> = { new: 60, recent: 40, old: 80, rescue: 60 };
 
 export function activeDays(settings: PlanSettings): number {
@@ -130,9 +156,18 @@ function linesLabel(lines: number): string {
   return rounded === 1 ? '1 line' : `${rounded} lines`;
 }
 
+/** How a memorized page is reviewed: daily while recent, then at an interval set by how well it is held. */
+export type ReviewTier = 'recent' | 'repair' | 'standard' | 'firm' | 'settled';
+type OldTier = Exclude<ReviewTier, 'recent'>;
+const OLD_TIERS: OldTier[] = ['repair', 'standard', 'firm', 'settled'];
+
 type PageInfo = {
   page: number;
+  /** Effective strength now: decayed since the last review. */
   strength: number;
+  /** Strength as recorded at the last review, not decayed. */
+  recorded: number;
+  tier: ReviewTier;
   reviewedAt: number;
   recent: boolean;
   /** Minutes to recite the memorized part of this page. */
@@ -165,6 +200,7 @@ function survey(snapshot: Snapshot, settings: PlanSettings, now: number): Survey
     const lineShare = LINES_PER_PAGE / (end - start + 1);
     let memorized = 0;
     let strengthSum = 0;
+    let recordedSum = 0;
     let oldest = 0;
     let newest = 0;
     for (let id = start; id <= end; id++) {
@@ -173,6 +209,7 @@ function survey(snapshot: Snapshot, settings: PlanSettings, now: number): Survey
         memorized++;
         const reviewed = snapshot.reviewedAt[id];
         strengthSum += effectiveStrength(snapshot.strength[id], reviewed, now);
+        recordedSum += snapshot.strength[id];
         if (reviewed && (!oldest || reviewed < oldest)) oldest = reviewed;
         if (snapshot.memorizedAt[id] > newest) newest = snapshot.memorizedAt[id];
       } else if (state === AyahState.Memorizing) {
@@ -183,12 +220,16 @@ function survey(snapshot: Snapshot, settings: PlanSettings, now: number): Survey
     }
     if (memorized === 0) continue;
     const strength = strengthSum / memorized;
+    const recorded = recordedSum / memorized;
     const share = memorized / (end - start + 1);
+    const recent = now - newest < RECENT_DAYS * DAY_MS;
     pages.push({
       page,
       strength,
+      recorded,
+      tier: tierOf(recent, strength, recorded),
       reviewedAt: oldest,
-      recent: now - newest < RECENT_DAYS * DAY_MS,
+      recent,
       share,
       minutes: (strength >= 0.75 ? STRONG_PAGE_MINUTES : SHAKY_PAGE_MINUTES) * share * settings.speed.review,
     });
@@ -196,11 +237,27 @@ function survey(snapshot: Snapshot, settings: PlanSettings, now: number): Survey
   return { pages, freshLines, relearnLines };
 }
 
+/** Repair goes by how the page holds now; firm and settled by how it was last recited. */
+function tierOf(recent: boolean, strength: number, recorded: number): ReviewTier {
+  if (recent) return 'recent';
+  if (strength < REPAIR_BELOW) return 'repair';
+  if (recorded >= SETTLED_FROM) return 'settled';
+  if (recorded >= FIRM_FROM) return 'firm';
+  return 'standard';
+}
+
+/** Calendar days between reviews of a page in this tier, at this cycle. Recent pages come every day. */
+function intervalDays(tier: ReviewTier, cycle: number): number {
+  if (tier === 'recent') return 1;
+  const days = cycle * TIER_FACTOR[tier];
+  return Math.min(days, tier === 'firm' ? FIRM_MAX_DAYS : MAX_INTERVAL_DAYS);
+}
+
 type Load = {
   /** Minutes to recite the whole recent block, which is done every day. */
   recentMinutes: number;
-  /** Minutes to recite all the older material once. */
-  oldMinutes: number;
+  /** Minutes to recite the older material once, by tier. */
+  old: Record<OldTier, number>;
   /** Share of what is memorized that needs repair. */
   weakShare: number;
   /** There is still something to memorize or relearn. */
@@ -227,7 +284,11 @@ function allocate(load: Load, settings: PlanSettings): Allocation {
   const days = activeDays(settings);
   const budget = settings.minutes;
   const cap = load.learning ? budget * REVIEW_SHARE : budget;
-  const perDay = (cycle: number) => load.oldMinutes / Math.max(1, Math.round((cycle * days) / 7));
+  // Each page's share of a cycle is its minutes over its interval in cycles, so
+  // settled material costs a quarter of what it would on the plain cycle.
+  const perCycle = (cycle: number) =>
+    OLD_TIERS.reduce((sum, tier) => sum + (load.old[tier] * cycle) / intervalDays(tier, cycle), 0);
+  const perDay = (cycle: number) => perCycle(cycle) / Math.max(1, Math.round((cycle * days) / 7));
   let cycle = CYCLE_MIN;
   while (cycle < CYCLE_MAX && load.recentMinutes + perDay(cycle) > cap) cycle++;
   const oldMinutes = perDay(cycle);
@@ -247,18 +308,18 @@ function allocate(load: Load, settings: PlanSettings): Allocation {
 
 function loadOf(found: Survey): Load {
   let recentMinutes = 0;
-  let oldMinutes = 0;
+  const old: Record<OldTier, number> = { repair: 0, standard: 0, firm: 0, settled: 0 };
   let total = 0;
   let weak = 0;
   for (const page of found.pages) {
-    if (page.recent) recentMinutes += page.minutes;
-    else oldMinutes += page.minutes;
+    if (page.tier === 'recent') recentMinutes += page.minutes;
+    else old[page.tier] += page.minutes;
     total += page.share;
     if (page.strength < REPAIR_BELOW) weak += page.share;
   }
   return {
     recentMinutes,
-    oldMinutes,
+    old,
     weakShare: total ? weak / total : 0,
     learning: found.freshLines + found.relearnLines > 0.01,
     relearning: found.relearnLines > 0.01,
@@ -343,6 +404,64 @@ function portionTitle(ranges: AyahRange[]): string {
   return `${first} to ${last}`;
 }
 
+type Scheduled = PageInfo & {
+  /** Calendar days between reviews. */
+  interval: number;
+  /** When the page next comes due. */
+  dueAt: number;
+};
+
+type Schedule = { found: Survey; load: Load; split: Allocation; pages: Scheduled[] };
+
+/** The start of the first active day after the day of `time`, or `time` itself when it is 0. */
+function nextActiveDayAfter(settings: PlanSettings, time: number): number {
+  if (!time) return 0;
+  let next = nextMidnight(time);
+  for (let i = 0; i < 7 && !isActiveDay(settings, next); i++) next = nextMidnight(next);
+  return next;
+}
+
+/** Survey, split the day, and give every memorized page its interval and due time. */
+function scheduleOf(snapshot: Snapshot, settings: PlanSettings, now: number): Schedule {
+  const found = survey(snapshot, settings, now);
+  const load = loadOf(found);
+  const split = allocate(load, settings);
+  const pages = found.pages.map((page): Scheduled => {
+    const interval = intervalDays(page.tier, split.cycle);
+    const dueAt =
+      page.tier === 'recent' ? nextActiveDayAfter(settings, page.reviewedAt) : page.reviewedAt + interval * DAY_MS;
+    return { ...page, interval, dueAt };
+  });
+  return { found, load, split, pages };
+}
+
+/** Firm and settled pages rest until they are due; everything else may come early to spread the load. */
+function resting(page: Scheduled, now: number): boolean {
+  return (page.tier === 'firm' || page.tier === 'settled') && now < page.dueAt;
+}
+
+export type PageOutlook = {
+  page: number;
+  /** Effective strength now. */
+  strength: number;
+  tier: ReviewTier;
+  /** Calendar days between reviews; 1 for recent pages. */
+  intervalDays: number;
+  /** When the page next comes due. Recent pages are due at the start of each active day. */
+  dueAt: number;
+};
+
+/** Every memorized page with how it is being reviewed and when it comes back, as the plan sees it. */
+export function pageOutlook(snapshot: Snapshot, settings: PlanSettings, now: number): PageOutlook[] {
+  return scheduleOf(snapshot, settings, now).pages.map((p) => ({
+    page: p.page,
+    strength: p.strength,
+    tier: p.tier,
+    intervalDays: p.interval,
+    dueAt: p.dueAt,
+  }));
+}
+
 const NO_KINDS: ReadonlySet<TaskKind> = new Set();
 const NO_PAGES: ReadonlySet<number> = new Set();
 
@@ -363,21 +482,19 @@ function compose(
   exclude: ReadonlySet<number>,
 ): Task[] {
   if (!isActiveDay(settings, now)) return [];
-  const found = survey(snapshot, settings, now);
-  const load = loadOf(found);
-  const split = allocate(load, settings);
+  const { load, split, pages } = scheduleOf(snapshot, settings, now);
   const tasks: Task[] = [];
 
-  const recent = found.pages.filter((p) => p.recent && !exclude.has(p.page));
-  const old = found.pages.filter((p) => !p.recent && !exclude.has(p.page));
+  const recent = pages.filter((p) => p.recent && !exclude.has(p.page));
+  const old = pages.filter((p) => !p.recent && !exclude.has(p.page));
 
   // Review first: older material, then the recent block, then anything new.
-  let chosen: PageInfo[] = [];
-  if (old.length > 0 && !skip.has('old')) {
-    // Pages needing repair come round twice as often as strong ones.
-    const due = (p: PageInfo) =>
-      (now - p.reviewedAt) / DAY_MS / (p.strength < REPAIR_BELOW ? split.cycle / 2 : split.cycle);
-    const queue = [...old].sort((a, b) => due(b) - due(a) || a.page - b.page);
+  const chosen: Scheduled[] = [];
+  const queue = old.filter((p) => !resting(p, now));
+  if (queue.length > 0 && !skip.has('old')) {
+    // Most overdue first, each page measured against its own interval.
+    const due = (p: Scheduled) => (now - p.reviewedAt) / DAY_MS / p.interval;
+    queue.sort((a, b) => due(b) - due(a) || a.page - b.page);
     let minutes = 0;
     for (const page of queue) {
       if (chosen.length > 0 && minutes + page.minutes / 2 > split.oldMinutes) break;
@@ -507,17 +624,18 @@ const MAX_WEEKS = 52 * 60;
 /**
  * Walks the plan forward a week at a time, letting review grow as more is
  * memorized, and returns when the goal would be reached. Null means never at
- * this budget.
+ * this budget. Reviews are assumed to go solid, as the week ahead assumes: a
+ * weak page is repaired by its review, and a page reviewed solidly moves up a
+ * tier (standard to firm to settled), so long-held material costs less.
  */
 function projectFinish(found: Survey, settings: PlanSettings, now: number, trace?: number[]): number | null {
   const review = settings.speed.review;
-  let strong = 0;
-  let weak = 0;
+  // Pages (by share) in each older tier.
+  const held: Record<OldTier, number> = { repair: 0, standard: 0, firm: 0, settled: 0 };
   let recentPages = 0;
   for (const page of found.pages) {
-    if (page.recent) recentPages += page.share;
-    else if (page.strength < REPAIR_BELOW) weak += page.share;
-    else strong += page.share;
+    if (page.tier === 'recent') recentPages += page.share;
+    else held[page.tier] += page.share;
   }
   let fresh = found.freshLines;
   let relearn = found.relearnLines;
@@ -527,20 +645,25 @@ function projectFinish(found: Survey, settings: PlanSettings, now: number, trace
   const days = activeDays(settings);
 
   for (let week = 0; week < MAX_WEEKS; week++) {
-    trace?.push(strong + weak + lastWeek + weekBefore);
+    const total = held.repair + held.standard + held.firm + held.settled + lastWeek + weekBefore;
+    trace?.push(total);
     if (fresh + relearn <= 0.01) return now + week * WEEK_MS;
-    const total = strong + weak + lastWeek + weekBefore;
     const split = allocate(
       {
         recentMinutes: (lastWeek + weekBefore) * STRONG_PAGE_MINUTES * review,
-        oldMinutes: (strong * STRONG_PAGE_MINUTES + weak * SHAKY_PAGE_MINUTES) * review,
-        weakShare: total ? weak / total : 0,
+        old: {
+          repair: held.repair * SHAKY_PAGE_MINUTES * review,
+          standard: held.standard * STRONG_PAGE_MINUTES * review,
+          firm: held.firm * STRONG_PAGE_MINUTES * review,
+          settled: held.settled * STRONG_PAGE_MINUTES * review,
+        },
+        weakShare: total ? held.repair / total : 0,
         learning: true,
         relearning: relearn > 0.01,
       },
       settings,
     );
-    if (split.newMinutes <= 0 && weak < 0.5) return null;
+    if (split.newMinutes <= 0 && held.repair < 0.5) return null;
 
     let minutes = split.newMinutes * days;
     let learned = 0;
@@ -555,10 +678,15 @@ function projectFinish(found: Survey, settings: PlanSettings, now: number, trace
       learned += lines;
     }
 
-    // Weak pages are seen twice a cycle; a review repairs them.
-    const repaired = weak * Math.min(1, 14 / split.cycle);
-    weak -= repaired;
-    strong += repaired + weekBefore;
+    // The share of each tier that came round this week moves up one.
+    const reviewed = (tier: OldTier) => held[tier] * Math.min(1, 7 / intervalDays(tier, split.cycle));
+    const repaired = reviewed('repair');
+    const firmed = reviewed('standard');
+    const settled = reviewed('firm');
+    held.repair -= repaired;
+    held.standard += repaired + weekBefore - firmed;
+    held.firm += firmed - settled;
+    held.settled += settled;
     weekBefore = lastWeek;
     lastWeek = learned / LINES_PER_PAGE;
   }
