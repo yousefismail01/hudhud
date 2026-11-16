@@ -1,4 +1,4 @@
-import { type ComponentRef, createContext, type ReactNode, type RefObject, use, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, createContext, type ReactNode, type RefObject, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Keyboard, type StyleProp, View, type ViewStyle } from 'react-native';
 
 import { type BirdEvent, type BirdGesture, reactionFor, shouldGreet } from '@/lib/bird-director';
@@ -47,6 +47,9 @@ type Stage = {
   shown: string | null;
   /** The Bird that has been handed the slot (a flight may still be landing). */
   drawn: string | null;
+  /** The Bird drawing him out of sight until his first frame has loaded. */
+  preparing: string | null;
+  ready: (id: string) => void;
   claim: (id: string, priority: number, arrive: boolean) => void;
   release: (id: string) => void;
   join: (id: string, member: Member) => void;
@@ -58,6 +61,7 @@ type Stage = {
   setQuiet: (on: boolean) => void;
   reduceMotion: boolean;
   night: boolean;
+  slow: number;
   canFidget: () => boolean;
   look: RefObject<Host | null>;
 };
@@ -81,7 +85,7 @@ function moveTrip(from: Rect, to: Rect): Trip | null {
     kind: 'move',
     dx,
     dy,
-    arc: Math.min(150, 36 + distance * 0.22),
+    arc: Math.min(110, 24 + distance * 0.15),
     scale: to.width ? from.width / to.width : 1,
     mirror: dx > 0,
     ms: Math.round(Math.min(950, Math.max(520, 420 + distance * 0.6))),
@@ -104,8 +108,11 @@ export function BirdStage({
   quiet: quietProp = false,
   night = false,
   reduceMotion,
+  slowMotion = 1,
 }: {
   children: ReactNode;
+  /** Stretch every movement by this factor (the review bench uses it). */
+  slowMotion?: number;
   /** A recitation or Lock in session is in progress: he keeps still, and reacts only after. */
   quiet?: boolean;
   /** The dark Lock in canvas: his shadow is tuned for it. */
@@ -118,8 +125,15 @@ export function BirdStage({
   const [claims, setClaims] = useState<Claim[]>([]);
   const [drawn, setDrawn] = useState<string | null>(null);
   const [departed, setDeparted] = useState<{ rect: Rect } | null>(null);
+  const [preparing, setPreparing] = useState<string | null>(null);
   const members = useRef(new Map<string, Member>());
-  const live = useRef({ claims: [] as Claim[], drawn: null as string | null, departed: null as { rect: Rect } | null, reduced });
+  const live = useRef({
+    claims: [] as Claim[],
+    drawn: null as string | null,
+    preparing: null as string | null,
+    departed: null as { rect: Rect } | null,
+    reduced,
+  });
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const busy = useRef({ touching: false, lastTouch: 0, keyboard: false });
   const look = useRef<Host | null>(null);
@@ -168,19 +182,34 @@ export function BirdStage({
   const join = useCallback((id: string, member: Member) => void members.current.set(id, member), []);
   const leave = useCallback((id: string) => void members.current.delete(id), []);
 
+  const commit = useCallback((id: string) => {
+    if (live.current.drawn === id || ownerOf(live.current.claims) !== id || !members.current.has(id)) return;
+    live.current.drawn = id;
+    live.current.departed = null;
+    live.current.preparing = null;
+    setDrawn(id);
+    setDeparted(null);
+    setPreparing(null);
+  }, []);
+
   const handover = useCallback((id: string, rect: Rect, arrive: boolean, from: 'above' | 'left' | 'right') => {
     const me = members.current.get(id);
-    if (!me || ownerOf(live.current.claims) !== id || live.current.drawn === id) return;
+    if (!me || ownerOf(live.current.claims) !== id || live.current.drawn === id || live.current.preparing === id) return;
     me.rect = rect;
+    const prevId = live.current.drawn;
     const finish = (trip: Trip | null) => {
       if (ownerOf(live.current.claims) !== id || !members.current.has(id)) return;
       me.launch(trip);
-      live.current.drawn = id;
-      live.current.departed = null;
-      setDrawn(id);
-      setDeparted(null);
+      if (trip || (prevId && members.current.has(prevId))) {
+        // A fresh image draws nothing until it has loaded: the old Bird keeps
+        // him on screen while this one loads out of sight, then they swap.
+        live.current.preparing = id;
+        setPreparing(id);
+        timers.current.push(setTimeout(() => commit(id), 300));
+      } else {
+        commit(id);
+      }
     };
-    const prevId = live.current.drawn;
     const prev = prevId ? members.current.get(prevId) : undefined;
     const departedFrom = live.current.departed;
     if (live.current.reduced) {
@@ -195,7 +224,7 @@ export function BirdStage({
     } else {
       finish(null);
     }
-  }, []);
+  }, [commit]);
 
   // The director.
   const [reaction, setReaction] = useState<Reaction | null>(null);
@@ -260,8 +289,8 @@ export function BirdStage({
     console.debug(`BirdStage: ${claims.length} birds asked for the slot; only one is drawn.`);
   }
   const value = useMemo(
-    () => ({ owner, shown, drawn, claim, release, join, leave, handover, reaction, react, quiet, setQuiet, reduceMotion: reduced, night, canFidget, look }),
-    [owner, shown, drawn, claim, release, join, leave, handover, reaction, react, quiet, reduced, night, canFidget],
+    () => ({ owner, shown, drawn, preparing, ready: commit, claim, release, join, leave, handover, reaction, react, quiet, setQuiet, reduceMotion: reduced, night, slow: slowMotion, canFidget, look }),
+    [owner, shown, drawn, preparing, commit, claim, release, join, leave, handover, reaction, react, quiet, reduced, night, slowMotion, canFidget],
   );
   return (
     <StageContext value={value}>
@@ -366,7 +395,14 @@ export function Bird({
   const release = stage?.release;
   const join = stage?.join;
   const leave = stage?.leave;
-  useEffect(() => {
+  // Layout effects, all of them: the slot changes hands before the next paint,
+  // so there is never a frame with no bird. The claim comes first so that on
+  // unmount `release` still finds this Bird's last position.
+  useLayoutEffect(() => {
+    claim?.(id, priority, arrive);
+    return () => release?.(id);
+  }, [claim, release, id, priority, arrive]);
+  useLayoutEffect(() => {
     if (!join || !leave) return;
     const member: Member = {
       size,
@@ -385,26 +421,16 @@ export function Bird({
     });
     return () => leave(id);
   }, [join, leave, id, size, flight]);
-  useEffect(() => {
-    claim?.(id, priority, arrive);
-    return () => release?.(id);
-  }, [claim, release, id, priority, arrive]);
 
   const isOwner = stage?.owner === id;
   const isDrawn = stage?.drawn === id;
   const handover = stage?.handover;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!handover || !isOwner || isDrawn) return;
-    let live = true;
-    const frame = requestAnimationFrame(() =>
-      measureView(view.current, (rect) => {
-        if (live && rect) handover(id, rect, arrive, from);
-      }),
-    );
-    return () => {
-      live = false;
-      cancelAnimationFrame(frame);
-    };
+    // Fabric measures synchronously, so the handover commits before paint.
+    measureView(view.current, (rect) => {
+      if (rect) handover(id, rect, arrive, from);
+    });
   }, [handover, isOwner, isDrawn, id, arrive, from]);
 
   // Without a stage (a stray Bird) the old entrance still works on its own.
@@ -417,12 +443,13 @@ export function Bird({
     return () => animation.stop();
   }, [stage, solo, flight]);
 
+  const slow = stage?.slow ?? 1;
   useEffect(() => {
-    if (!trip) return;
+    if (!trip || !isDrawn) return;
     flight.setValue(0);
     const animation = Animated.timing(flight, {
       toValue: 1,
-      duration: trip.ms,
+      duration: trip.ms * slow,
       easing: trip.kind === 'enter' ? Easing.out(Easing.cubic) : trip.kind === 'fade' ? Easing.linear : Easing.inOut(Easing.sin),
       useNativeDriver: true,
     });
@@ -432,7 +459,7 @@ export function Bird({
       setTrip((current) => (current?.key === trip.key ? null : current));
     });
     return () => animation.stop();
-  }, [trip, flight]);
+  }, [trip, flight, slow, isDrawn]);
 
   const react = stage?.react;
   useEffect(() => {
@@ -463,6 +490,8 @@ export function Bird({
 
   if (__DEV__ && !stage) console.warn('Bird rendered outside a BirdStage: wrap the screen so Hudhud stays in one place.');
   const drawnHere = stage ? stage.shown === id : true;
+  const preparingHere = !!stage && stage.preparing === id && !drawnHere;
+  const ready = stage?.ready;
 
   const shadowTone = ground === false ? false : ground === 'dark' || (ground === true && stage?.night) ? 'dark' : 'light';
   const shownMood: HudhudMood = (flying || soloFlying) && !reduced ? 'fly' : (stage?.reaction?.mood ?? mood ?? 'idle');
@@ -478,7 +507,7 @@ export function Bird({
         { translateX: flight.interpolate({ inputRange: [0, 1], outputRange: [trip.dx, 0] }) },
         { translateY: flight.interpolate({ inputRange: steps, outputRange: steps.map((p) => trip.dy * (1 - p) - trip.arc * 4 * p * (1 - p)) }) },
         { scale: flight.interpolate({ inputRange: [0, 1], outputRange: [trip.scale, 1] }) },
-        { scaleX: trip.mirror ? flight.interpolate({ inputRange: [0, 0.86, 1], outputRange: [-1, -1, 1] }) : 1 },
+        { scaleX: trip.mirror ? flight.interpolate({ inputRange: [0, 0.999, 1], outputRange: [-1, -1, 1] }) : 1 },
       ],
       opacity: trip.kind === 'enter' ? flight.interpolate({ inputRange: [0, 0.08, 1], outputRange: [0, 1, 1] }) : 1,
     };
@@ -508,8 +537,8 @@ export function Bird({
         });
       }}
       style={[{ width: size, height: size, zIndex: trip ? 10 : undefined }, style]}>
-      {drawnHere ? (
-        <Animated.View pointerEvents="box-none" style={motionStyle}>
+      {drawnHere || preparingHere ? (
+        <Animated.View pointerEvents="box-none" style={[motionStyle, preparingHere && { opacity: 0 }]}>
           <Hudhud
             mood={shownMood}
             size={size}
@@ -523,6 +552,8 @@ export function Bird({
             ground={shadowTone}
             lift={lift}
             cue={stage?.reaction?.cue ?? null}
+            slow={stage?.slow ?? 1}
+            onReady={ready ? () => ready(id) : undefined}
           />
         </Animated.View>
       ) : null}
