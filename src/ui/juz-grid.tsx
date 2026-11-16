@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { JuzPosition } from '@/lib/social/decode';
 import { feel, Lipped } from '@/ui/core';
-import { color, hue, outline, radius, space } from '@/ui/tokens';
+import { color, hue, outline, space } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 /**
@@ -51,5 +51,4 @@ const styles = StyleSheet.create({
   here: { borderColor: hue.emerald.base },
   fill: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: hue.emerald.wash, borderTopWidth: outline, borderTopColor: hue.emerald.bright },
   number: { fontFamily: face.bold, fontSize: 16 },
-  round: { borderRadius: radius.tile },
 });
