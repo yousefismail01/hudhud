@@ -1,7 +1,10 @@
 import {
   authFailure,
+  cleanEmail,
   cleanName,
+  emailLooksRight,
   enabledProviders,
+  formProblem,
   handleProblem,
   HANDLE_PROBLEM_TEXT,
   initialOf,
@@ -9,10 +12,12 @@ import {
   MESSAGES,
   nameFromParts,
   normalizeHandle,
+  PASSWORD_MIN,
   readProfile,
   readRedirect,
   redirectFailure,
   RESERVED_HANDLES,
+  signUpOutcome,
   supabaseConfig,
 } from '@/lib/account';
 
@@ -216,5 +221,63 @@ describe('failures in plain words', () => {
     expect(authFailure(null)).toEqual({ status: 'error', message: MESSAGES.generic });
     expect(authFailure('boom')).toEqual({ status: 'error', message: MESSAGES.generic });
     expect(authFailure({ code: 'weird', message: 'stack trace here' })).toEqual({ status: 'error', message: MESSAGES.generic });
+  });
+});
+
+describe('email and password', () => {
+  const error = (message: string) => ({ status: 'error', message });
+
+  it('maps the email errors Supabase sends', () => {
+    expect(authFailure({ code: 'user_already_exists', message: 'User already registered', status: 422 })).toEqual(error(MESSAGES.registered));
+    expect(authFailure({ code: 'email_exists', status: 422 })).toEqual(error(MESSAGES.registered));
+    expect(authFailure({ code: 'weak_password', message: 'Password should be at least 8 characters.', status: 422 })).toEqual(error(MESSAGES.weakPassword));
+    expect(authFailure({ code: 'invalid_credentials', message: 'Invalid login credentials', status: 400 })).toEqual(error(MESSAGES.wrongPassword));
+    expect(authFailure({ code: 'email_not_confirmed', status: 400 })).toEqual(error(MESSAGES.notConfirmed));
+    expect(authFailure({ code: 'email_address_invalid', message: 'Email address "x@example" is invalid', status: 400 })).toEqual(error(MESSAGES.badEmail));
+    expect(authFailure({ code: 'signup_disabled', status: 422 })).toEqual(error(MESSAGES.signupsOff));
+    expect(authFailure({ code: 'otp_expired', status: 403 })).toEqual(error(MESSAGES.linkExpired));
+  });
+
+  it('says when there were too many tries', () => {
+    expect(authFailure({ code: 'over_email_send_rate_limit', message: 'email rate limit exceeded', status: 429 })).toEqual(error(MESSAGES.rateLimited));
+    expect(authFailure({ code: 'over_request_rate_limit', status: 429 })).toEqual(error(MESSAGES.rateLimited));
+    expect(authFailure({ message: 'Too Many Requests', status: 429 })).toEqual(error(MESSAGES.rateLimited));
+  });
+
+  it('reads older servers by their words', () => {
+    expect(authFailure({ message: 'User already registered' })).toEqual(error(MESSAGES.registered));
+    expect(authFailure({ message: 'Invalid login credentials' })).toEqual(error(MESSAGES.wrongPassword));
+    expect(authFailure({ message: 'Password should be at least 6 characters' })).toEqual(error(MESSAGES.weakPassword));
+    expect(authFailure({ message: 'Unable to validate email address: invalid format' })).toEqual(error(MESSAGES.badEmail));
+  });
+
+  it('says offline for a request that never left', () => {
+    expect(authFailure({ name: 'AuthRetryableFetchError', message: 'Network request failed', status: 0 })).toEqual(error(MESSAGES.offline));
+  });
+
+  it('checks an address only loosely', () => {
+    expect(emailLooksRight(' Maryam@Example.org ')).toBe(true);
+    expect(emailLooksRight('a.b+c@mail.co.uk')).toBe(true);
+    for (const bad of ['', 'maryam', 'maryam@', '@example.org', 'maryam@example', 'mar yam@example.org', 'maryam@example.o']) expect(emailLooksRight(bad)).toBe(false);
+    expect(cleanEmail('  A@B.COM ')).toBe('a@b.com');
+  });
+
+  it('keeps Sign up pale until the form can be sent', () => {
+    const form = { email: 'a@b.org', password: 'x'.repeat(PASSWORD_MIN), name: 'Maryam' };
+    expect(formProblem('signUp', form)).toBeNull();
+    expect(formProblem('signUp', { ...form, email: 'a@b' })).toBe('email');
+    expect(formProblem('signUp', { ...form, password: 'x'.repeat(PASSWORD_MIN - 1) })).toBe('password');
+    expect(formProblem('signUp', { ...form, name: '   ' })).toBe('name');
+    // Signing in asks no name and takes an old, shorter password.
+    expect(formProblem('signIn', { ...form, password: 'abc', name: '' })).toBeNull();
+    expect(formProblem('signIn', { ...form, password: '' })).toBe('password');
+  });
+
+  it('tells a sign-up that signed in from one waiting for confirmation', () => {
+    expect(signUpOutcome({ session: { access_token: 't' }, user: { identities: [{}] } }, 'a@b.org')).toEqual({ status: 'ok' });
+    expect(signUpOutcome({ session: null, user: { identities: [{}] } }, ' A@B.org ')).toEqual({ status: 'confirm', email: 'a@b.org' });
+    // Confirmation on and the address already registered: Supabase sends nothing and returns no identities.
+    expect(signUpOutcome({ session: null, user: { identities: [] } }, 'a@b.org')).toEqual(error(MESSAGES.registered));
+    expect(signUpOutcome({ session: null, user: null }, 'a@b.org')).toEqual(error(MESSAGES.generic));
   });
 });

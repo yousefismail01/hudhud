@@ -43,6 +43,7 @@ import {
 } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import { ayahsCount, describeRange, mergeRanges, sectionsCount, titleOf, titleOfRanges } from '@/lib/labels';
+import type { ReminderSettings, TimeOfDay } from '@/lib/reminders';
 import type { Snapshot } from '@/lib/snapshot';
 import {
   AyahState,
@@ -177,6 +178,13 @@ export type PlanSettings = {
   speed: { review: number; fresh: number; relearn?: number };
   /** The print page references come from (an id in `MUSHAFS`). Only labels read it; the plan never does. */
   mushaf: string;
+  /**
+   * When the reciter means to recite (lib/reminders): a part of the day and a clock time.
+   * Absent until chosen. Reminders read it; `buildPlan` does not (yet). Read it with `readTimeOfDay`.
+   */
+  timeOfDay?: TimeOfDay;
+  /** Reminders on or off, with the evening streak reminder. Absent means off. Read it with `readReminders`. */
+  reminders?: ReminderSettings;
 };
 
 export const DEFAULT_SETTINGS: PlanSettings = {

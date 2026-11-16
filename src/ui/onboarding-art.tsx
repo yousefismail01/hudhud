@@ -24,7 +24,7 @@ const TILES = {
   startSome: require('../../assets/onboarding/start_some.png'),
   startMost: require('../../assets/onboarding/start_most.png'),
   startAll: require('../../assets/onboarding/start_all.png'),
-  // Supplied for a time-of-day question the app does not ask yet.
+  // The time-of-day question (timeNight is spare).
   timeMorning: require('../../assets/onboarding/time_morning.png'),
   timeAfternoon: require('../../assets/onboarding/time_afternoon.png'),
   timeEvening: require('../../assets/onboarding/time_evening.png'),
@@ -106,6 +106,21 @@ const DRAWN: Record<string, () => ReactElement> = {
       <Path d="M46 74 L34 84 L47 93 Z" fill={P.gold} />
     </G>
   ),
+  /** "Another time": a clock in the time tiles' coin (gold rim, teal ring), until one is drawn. */
+  timeOther: () => (
+    <G>
+      <Circle cx={51} cy={53} r={40} fill={P.goldDeep} />
+      <Circle cx={50} cy={50} r={40} fill={P.gold} />
+      <Circle cx={50} cy={50} r={33} fill={P.tealDeep} />
+      <Circle cx={50} cy={50} r={28} fill={P.cream} />
+      {[0, 90, 180, 270].map((deg) => (
+        <Rect key={deg} x={48.5} y={25} width={3} height={6} rx={1.5} fill={P.tealMid} transform={`rotate(${deg} 50 50)`} />
+      ))}
+      <Path d="M50 50 V33" stroke={P.tealDeep} strokeWidth={5} strokeLinecap="round" />
+      <Path d="M50 50 L62 57" stroke={P.coral} strokeWidth={5} strokeLinecap="round" />
+      <Circle cx={50} cy={50} r={4.5} fill={P.goldLit} />
+    </G>
+  ),
   /** "From the beginning": a mushaf with an arrow setting out from its first pages. */
   orderStart: () => (
     <G>
@@ -121,7 +136,7 @@ const DRAWN: Record<string, () => ReactElement> = {
   ),
 };
 
-export type OnboardingArtName = keyof typeof TILES | 'motiveWeak' | 'motiveSteady' | 'orderEnd' | 'orderStart';
+export type OnboardingArtName = keyof typeof TILES | 'motiveWeak' | 'motiveSteady' | 'orderEnd' | 'orderStart' | 'timeOther';
 
 /** Tile art by the answer's stored value. */
 export const goalArt = { all: 'goalAll', parts: 'goalParts', keep: 'goalKeep' } as const satisfies Record<string, OnboardingArtName>;
@@ -136,6 +151,8 @@ export const motiveArt = {
 } as const satisfies Record<string, OnboardingArtName>;
 export const startArt = { none: 'startNone', some: 'startSome', most: 'startMost' } as const satisfies Record<string, OnboardingArtName>;
 export const orderArt = { end: 'orderEnd', start: 'orderStart' } as const satisfies Record<string, OnboardingArtName>;
+/** The time-of-day answers (lib/reminders `DayPart`): sunrise, high sun, sunset, and a drawn clock. */
+export const timeArt = { fajr: 'timeMorning', midday: 'timeAfternoon', evening: 'timeEvening', other: 'timeOther' } as const satisfies Record<string, OnboardingArtName>;
 
 /** Always decorative: the tile's own label names the answer. Use one size for every tile in a grid. */
 export function OnboardingArt({ name, size = 96, style }: { name: OnboardingArtName; size?: number; style?: StyleProp<ImageStyle> }) {

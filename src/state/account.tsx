@@ -21,6 +21,7 @@ import {
   authFailure,
   type AuthResult,
   CANCELLED,
+  cleanEmail,
   cleanName,
   clampAvatar,
   enabledProviders,
@@ -36,6 +37,8 @@ import {
   readProfile,
   readRedirect,
   redirectFailure,
+  signUpOutcome,
+  type SignUpResult,
 } from '@/lib/account';
 import { fetchAuthSettings, supabase } from '@/lib/supabase';
 
@@ -59,6 +62,17 @@ type AccountValue = {
   appleAvailable: boolean;
   signInWithApple: () => Promise<AuthResult>;
   signInWithGoogle: () => Promise<AuthResult>;
+  /** A new account by email: signed in at once, or `confirm` when the project asks for the email to be confirmed first. */
+  signUpWithEmail: (email: string, password: string, name: string) => Promise<SignUpResult>;
+  signInWithEmail: (email: string, password: string) => Promise<AuthResult>;
+  /** Emails a reset link; it comes back to the app signed in, with `recovering` set until a new password is saved. */
+  resetPassword: (email: string) => Promise<AuthResult>;
+  /** Saves a new password for the signed-in user (after a reset link). */
+  setPassword: (password: string) => Promise<AuthResult>;
+  /** Signed in by a reset link: the Account screen asks for a new password. */
+  recovering: boolean;
+  /** An emailed link that came back with an error (expired, used), in plain words; null otherwise. */
+  linkError: string | null;
   signOut: () => Promise<AuthResult>;
   updateProfile: (edit: ProfileEdit) => Promise<AuthResult>;
   /** Whether a handle may be taken: the rules first, then the database. */
@@ -79,6 +93,12 @@ const UNCONFIGURED: AccountValue = {
   appleAvailable: false,
   signInWithApple: notSetUp,
   signInWithGoogle: notSetUp,
+  signUpWithEmail: notSetUp,
+  signInWithEmail: notSetUp,
+  resetPassword: notSetUp,
+  setPassword: notSetUp,
+  recovering: false,
+  linkError: null,
   signOut: notSetUp,
   updateProfile: notSetUp,
   checkHandle: async () => ({ status: 'bad', message: MESSAGES.notSetUp }),
@@ -122,6 +142,8 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<AccountProfile | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [appleAvailable, setAppleAvailable] = useState(false);
+  const [recovering, setRecovering] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
   // The signed-in user's id, kept current outside render: a late profile answer for someone who signed out is dropped.
   const current = useRef<string | null>(null);
 
@@ -156,7 +178,10 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // The first event is the saved session (INITIAL_SESSION), so this also reads it at launch.
-    const { data } = client.auth.onAuthStateChange((_event, next) => {
+    const { data } = client.auth.onAuthStateChange((event, next) => {
+      // A reset link exchanged (PKCE remembers it was a recovery): ask for a new password.
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true);
+      if (event === 'SIGNED_OUT') setRecovering(false);
       const id = next?.user.id ?? null;
       const changed = id !== current.current;
       current.current = id;
@@ -172,6 +197,36 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
     });
     return () => data.subscription.unsubscribe();
   }, [client, loadProfile]);
+
+  // An emailed link (confirmation, password reset) opens the app at auth/callback with a PKCE code.
+  // The browser sign-in catches its own redirect; this is for links opened from Mail.
+  useEffect(() => {
+    const handled = new Set<string>();
+    const take = async (url: string | null) => {
+      if (!url || !url.includes(REDIRECT_PATH)) return;
+      const back = readRedirect(url);
+      const problem = redirectFailure(back);
+      if (problem) {
+        if (problem.status === 'error') setLinkError(problem.message);
+        return;
+      }
+      if (!back.code || handled.has(back.code)) return;
+      handled.add(back.code);
+      const { error } = await client.auth.exchangeCodeForSession(back.code);
+      if (!error) {
+        setLinkError(null);
+        return;
+      }
+      // Already exchanged elsewhere (the browser sign-in) and signed in: nothing to say.
+      if ((await client.auth.getSession()).data.session) return;
+      const result = authFailure(error);
+      // A link opened on another device has no code verifier here: the email is confirmed all the same.
+      setLinkError(result.status === 'error' ? (/code verifier/i.test(error.message) ? 'Email confirmed. Sign in below.' : result.message) : null);
+    };
+    void Linking.getInitialURL().then(take).catch(() => {});
+    const subscription = Linking.addEventListener('url', ({ url }) => void take(url).catch(() => {}));
+    return () => subscription.remove();
+  }, [client]);
 
   const reloadProfile = useCallback(async () => {
     if (current.current) await loadProfile(current.current);
@@ -242,6 +297,72 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       return authFailure(error);
     }
   }, [client, loadProfile]);
+
+  const signUpWithEmail = useCallback(
+    async (email: string, password: string, name: string): Promise<SignUpResult> => {
+      try {
+        const { data, error } = await client.auth.signUp({
+          email: cleanEmail(email),
+          password,
+          // full_name is what the profiles trigger reads for the display name.
+          options: { data: { full_name: cleanName(name) }, emailRedirectTo: Linking.createURL(REDIRECT_PATH) },
+        });
+        if (error) return authFailure(error);
+        const outcome = signUpOutcome(data, email);
+        if (outcome.status === 'ok' && data.user) {
+          current.current = data.user.id;
+          await loadProfile(data.user.id);
+        }
+        return outcome;
+      } catch (error) {
+        return authFailure(error);
+      }
+    },
+    [client, loadProfile],
+  );
+
+  const signInWithEmail = useCallback(
+    async (email: string, password: string): Promise<AuthResult> => {
+      try {
+        const { data, error } = await client.auth.signInWithPassword({ email: cleanEmail(email), password });
+        if (error) return authFailure(error);
+        if (data.user) {
+          current.current = data.user.id;
+          await loadProfile(data.user.id);
+        }
+        return OK;
+      } catch (error) {
+        return authFailure(error);
+      }
+    },
+    [client, loadProfile],
+  );
+
+  const resetPassword = useCallback(
+    async (email: string): Promise<AuthResult> => {
+      try {
+        const { error } = await client.auth.resetPasswordForEmail(cleanEmail(email), { redirectTo: Linking.createURL(REDIRECT_PATH) });
+        return error ? authFailure(error) : OK;
+      } catch (error) {
+        return authFailure(error);
+      }
+    },
+    [client],
+  );
+
+  const setPassword = useCallback(
+    async (password: string): Promise<AuthResult> => {
+      try {
+        const { error } = await client.auth.updateUser({ password });
+        if (error) return authFailure(error);
+        setRecovering(false);
+        return OK;
+      } catch (error) {
+        return authFailure(error);
+      }
+    },
+    [client],
+  );
 
   const signOut = useCallback(async (): Promise<AuthResult> => {
     try {
@@ -326,13 +447,38 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       appleAvailable,
       signInWithApple,
       signInWithGoogle,
+      signUpWithEmail,
+      signInWithEmail,
+      resetPassword,
+      setPassword,
+      recovering,
+      linkError,
       signOut,
       updateProfile,
       checkHandle,
       deleteAccount,
       reloadProfile,
     }),
-    [ready, session, profile, profileError, appleAvailable, signInWithApple, signInWithGoogle, signOut, updateProfile, checkHandle, deleteAccount, reloadProfile],
+    [
+      ready,
+      session,
+      profile,
+      profileError,
+      appleAvailable,
+      signInWithApple,
+      signInWithGoogle,
+      signUpWithEmail,
+      signInWithEmail,
+      resetPassword,
+      setPassword,
+      recovering,
+      linkError,
+      signOut,
+      updateProfile,
+      checkHandle,
+      deleteAccount,
+      reloadProfile,
+    ],
   );
   return <AccountContext value={value}>{children}</AccountContext>;
 }

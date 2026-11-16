@@ -6,11 +6,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Cell } from '@/components/onboarding-parts';
 import { PlanPreview } from '@/components/plan-preview';
+import { RemindersSheet } from '@/components/reminders-sheet';
 import { MUSHAFS, mushafOf } from '@/data/mushafs';
 import { surahs, TOTAL_JUZ } from '@/data/quran';
 import { type PaceKind, perLineText } from '@/lib/pace';
 import type { Goal, PlanSettings } from '@/lib/plan';
 import { DAY_MS, dayKey } from '@/lib/strength';
+import { clockText, readReminders, readTimeOfDay } from '@/lib/reminders';
+import { useNotificationPermission } from '@/state/reminders';
 import { useStore } from '@/state/store';
 import { Button, feel, NavBar } from '@/ui/core';
 import { Choice, Sheet } from '@/ui/sheet';
@@ -26,7 +29,7 @@ const GOALS: { value: Goal; label: string }[] = [
 const TARGETS = [0, 1, 2, 3, 5, 10];
 const STREAK_GOALS = [7, 14, 30, 50];
 
-type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'pace' | null;
+type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'pace' | 'reminders' | null;
 
 const PACE_LABEL: Record<PaceKind, string> = { review: 'Review', fresh: 'New lines', relearn: 'Relearning' };
 
@@ -59,6 +62,7 @@ export default function SettingsScreen() {
   const { width } = useWindowDimensions();
   const { snapshot, settings, now, updateSettings, startOver, log, pace, resetPace } = useStore();
   const [open, setOpen] = useState<Open>(null);
+  const permission = useNotificationPermission();
   const recitedToday = log.some((r) => r.day === dayKey(now));
   // Today's plan is only rebuilt while nothing has been recited: say so where a change is made.
   const when = recitedToday ? 'Applies from tomorrow.' : undefined;
@@ -82,6 +86,9 @@ export default function SettingsScreen() {
       },
     ]);
 
+  const reminders = readReminders(settings.reminders);
+  const timeOfDay = readTimeOfDay(settings.timeOfDay);
+  const remindersDetail = !reminders.on ? 'Off' : permission.status === 'denied' ? 'Blocked' : timeOfDay ? clockText(timeOfDay.minutes) : 'On';
   const days = settings.days.filter(Boolean).length;
   // Relearning is shown once it has been timed; until then it follows new lines. New lines are not shown to a reciter only keeping.
   const paceKinds: PaceKind[] = ['review', ...(settings.goal !== 'keep' || pace.fresh.samples ? (['fresh'] as const) : []), ...(pace.relearn.samples ? (['relearn'] as const) : [])];
@@ -108,6 +115,7 @@ export default function SettingsScreen() {
           {settings.goal !== 'keep' ? (
             <Row symbol="flag" label="Finish date" detail={years ? `In ${years} ${years === 1 ? 'year' : 'years'}` : 'None'} onPress={() => setOpen('target')} />
           ) : null}
+          <Row symbol="bell" label="Reminders" detail={remindersDetail} onPress={() => setOpen('reminders')} />
           <Row symbol="bolt" label="Streak goal" detail={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
           <Row symbol="book.closed" label="Mushaf" detail={mushafOf(settings.mushaf).name} onPress={() => setOpen('mushaf')} />
           <Row symbol="timer" label="Your pace" detail={paceSure ? 'Learned' : 'Still learning'} onPress={() => setOpen('pace')} />
@@ -208,6 +216,7 @@ export default function SettingsScreen() {
           <Choice key={m.id} label={m.name} hint={m.layout ? `${m.layout.lines} lines` : 'No page numbers'} selected={settings.mushaf === m.id} onPress={() => pick({ ...settings, mushaf: m.id })} />
         ))}
       </Sheet>
+      <RemindersSheet visible={open === 'reminders'} permission={permission} onClose={close} />
       <Sheet visible={open === 'pace'} title="Your pace" message={paceSure ? 'From your timer.' : 'Still learning. Time a few more.'} onClose={close}>
         <View>
           {paceKinds.map((k) => (

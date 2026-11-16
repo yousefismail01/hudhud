@@ -257,6 +257,16 @@ export const MESSAGES = {
   invalidHandle: 'That handle isn’t allowed.',
   signedOut: 'You’re signed out. Sign in again.',
   generic: 'Something went wrong. Try again.',
+  // Email and password.
+  registered: 'That email has an account. Sign in instead.',
+  weakPassword: 'Choose a stronger password.',
+  wrongPassword: 'Wrong email or password.',
+  rateLimited: 'Too many tries. Wait a few minutes.',
+  notConfirmed: 'Confirm your email first. Check your inbox.',
+  badEmail: 'Check your email address.',
+  signupsOff: 'Email sign-up isn’t switched on yet.',
+  samePassword: 'Choose a password you haven’t used.',
+  linkExpired: 'That link has expired. Ask for a new one.',
 } as const;
 
 /** Codes that mean the reciter backed out: never shown as an error. */
@@ -287,6 +297,16 @@ export function authFailure(error: unknown): AuthResult {
   if (code === 'PGRST116') return failed(MESSAGES.noProfile);
   // The tables or functions are not there: the migration has not been run.
   if (code === 'PGRST205' || code === 'PGRST202' || code === '42P01' || code === '42883') return failed(MESSAGES.notReady);
+  // Supabase Auth, email and password (codes from supabase.com/docs/guides/auth/debugging/error-codes).
+  if (code === 'user_already_exists' || code === 'email_exists' || code === 'identity_already_exists') return failed(MESSAGES.registered);
+  if (code === 'weak_password') return failed(MESSAGES.weakPassword);
+  if (code === 'invalid_credentials') return failed(MESSAGES.wrongPassword);
+  if (code === 'email_not_confirmed') return failed(MESSAGES.notConfirmed);
+  if (code === 'email_address_invalid' || code === 'email_address_not_authorized') return failed(MESSAGES.badEmail);
+  if (code === 'signup_disabled' || code === 'email_provider_disabled') return failed(MESSAGES.signupsOff);
+  if (code === 'same_password') return failed(MESSAGES.samePassword);
+  if (code === 'otp_expired' || code === 'flow_state_expired' || code === 'flow_state_not_found') return failed(MESSAGES.linkExpired);
+  if (code.startsWith('over_') || e.status === 429) return failed(MESSAGES.rateLimited);
   // Supabase Auth.
   if (code === 'provider_disabled' || code === 'oauth_provider_not_supported') return failed(MESSAGES.providerOff);
   if (code === 'unexpected_audience') return failed(MESSAGES.wrongApp);
@@ -296,6 +316,13 @@ export function authFailure(error: unknown): AuthResult {
     return failed(MESSAGES.offline);
   if (/unsupported provider|provider is not enabled/i.test(message)) return failed(MESSAGES.providerOff);
   if (/audience/i.test(message)) return failed(MESSAGES.wrongApp);
+  // Older servers send no code: their messages, as Supabase words them.
+  if (/already (been )?registered|already exists/i.test(message)) return failed(MESSAGES.registered);
+  if (/invalid login credentials/i.test(message)) return failed(MESSAGES.wrongPassword);
+  if (/password should|weak password/i.test(message)) return failed(MESSAGES.weakPassword);
+  if (/email not confirmed/i.test(message)) return failed(MESSAGES.notConfirmed);
+  if (/rate limit|too many/i.test(message)) return failed(MESSAGES.rateLimited);
+  if (/email address .*invalid|invalid email|unable to validate email/i.test(message)) return failed(MESSAGES.badEmail);
   return failed(MESSAGES.generic);
 }
 
@@ -303,4 +330,50 @@ export function authFailure(error: unknown): AuthResult {
 export function redirectFailure(r: RedirectResult): AuthResult | null {
   if (!r.error && !r.errorCode) return null;
   return authFailure({ code: r.error === 'access_denied' ? 'access_denied' : (r.errorCode ?? r.error), message: r.errorDescription ?? '' });
+}
+
+// ---------------------------------------------------------------------------
+// Email and password
+
+/** The least a new password may be. Supabase's own default is 6: set 8 in the dashboard to match. */
+export const PASSWORD_MIN = 8;
+
+/** An address as it is sent: no spaces at the ends, lower case. */
+export function cleanEmail(input: string): string {
+  return input.trim().toLowerCase();
+}
+
+/** Looks like an address (something @ a domain with a dot, no spaces). Only to keep Sign up pale: the server has the last word. */
+export function emailLooksRight(input: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(cleanEmail(input));
+}
+
+export type EmailForm = { email: string; password: string; name: string };
+export type EmailMode = 'signUp' | 'signIn';
+
+/** What still stops the form, or null when it can be sent. Sign-in asks no name and no length: old passwords stand. */
+export function formProblem(mode: EmailMode, form: EmailForm): 'email' | 'password' | 'name' | null {
+  if (!emailLooksRight(form.email)) return 'email';
+  if (mode === 'signIn') return form.password.length > 0 ? null : 'password';
+  if (form.password.length < PASSWORD_MIN) return 'password';
+  if (!cleanName(form.name)) return 'name';
+  return null;
+}
+
+/** A sign-up: signed in at once, a confirmation email on its way, or a failure. */
+export type SignUpResult = AuthResult | { status: 'confirm'; email: string };
+
+/**
+ * What `auth.signUp` answered. A session means signed in at once (confirmation
+ * off). No session means a confirmation email was sent, unless the user has no
+ * identities: with confirmation on, Supabase answers an address that already
+ * has an account that way rather than with an error, so that nobody learns who
+ * is registered. Nothing is sent then, so the person is told to sign in.
+ */
+export function signUpOutcome(data: { session?: unknown; user?: { identities?: unknown[] | null } | null } | null, email: string): SignUpResult {
+  if (data?.session) return OK;
+  const user = data?.user;
+  if (!user) return failed(MESSAGES.generic);
+  if (Array.isArray(user.identities) && user.identities.length === 0) return failed(MESSAGES.registered);
+  return { status: 'confirm', email: cleanEmail(email) };
 }
