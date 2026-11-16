@@ -78,10 +78,10 @@ export function MotiveNotes({
       key: 'date',
       text: fix ? `Behind · ${status.neededMinutes} min a day meets it` : 'Behind your finish date',
       spoken: fix ? `Behind your finish date. ${status.neededMinutes} minutes a day would meet it.` : 'Behind your finish date',
-      hint: fix ? 'Opens your daily minutes' : 'Opens Settings',
+      hint: fix ? 'Opens your daily minutes' : 'Opens your plan',
       symbol: 'flag',
       tone: 'coral',
-      onPress: fix ? onMinutes : () => router.push('/settings'),
+      onPress: fix ? onMinutes : () => router.push('/plan'),
     });
   }
   if (heart.nudge) {

@@ -19,6 +19,7 @@ import { type TaskResult, useStore } from '@/state/store';
 import { Art, Bolt, FinishArt, Sparkle } from '@/ui/art';
 import { Bird, BirdStage, useBird, useBirdEvent, useBirdQuiet } from '@/ui/bird';
 import { DoMore } from '@/ui/do-more';
+import { Confetti } from '@/ui/confetti';
 import { Button, feel, IconButton, KeyChip, Lipped, Tile, Wash } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
@@ -224,6 +225,8 @@ function Recite() {
     const lvl = result.levelAfter;
     return (
       <SafeAreaView style={styles.screen}>
+        {/* The day's last task, recited and not forgotten: confetti over the finish. */}
+        {dayFinish && rated?.rating !== 'weak' ? <Confetti /> : null}
         <View style={styles.finish}>
           <Rise>
             <FinishArt size={300} tone={tone} />

@@ -22,8 +22,11 @@ import {
   stopKhatm,
   withPace,
 } from '@/lib/khatm';
+import { type Backup, type Dump, dumpOf, isLocalKey } from '@/lib/backup';
 import {
+  exportAll,
   getSetting,
+  importAll,
   loadLog,
   loadPlan,
   loadProgress,
@@ -329,6 +332,12 @@ type Store = {
   /** The Sounds and Haptics switches (lib/feedback), both on by default. */
   feedback: Feedback;
   setFeedback: (next: Feedback) => Promise<void>;
+  /** Everything saved on this phone, read only: what a backup is made from (lib/backup `snapshotOf`). */
+  exportData: () => Promise<Dump>;
+  /** Replaces everything on this phone with a backup. Rejects, with nothing changed, if it cannot be saved. */
+  restoreFrom: (backup: Backup) => Promise<void>;
+  /** A new token whenever anything saved may have changed; the backup layer watches it. */
+  saved: object;
 };
 
 export type Profile = { id: string; name: string; share: Share };
@@ -525,10 +534,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [planNow],
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
+  /**
+   * Reads everything saved and publishes it to the refs and to React, then settles freezes and
+   * holds and loads (or builds) today's plan: the launch, and again after a backup is restored.
+   * `queued`: already inside a plan queue job, so the plan is built here, not queued behind it.
+   * `live` false after the reads: superseded, publish nothing.
+   */
+  const hydrate = useCallback(
+    async (live: () => boolean, queued: boolean) => {
         const [rows, logRows, flag, savedSettings, direction, savedHolds, savedFreezes, savedSeen, savedWalk, savedSkips, savedAside, savedLong, savedPace, savedKhatm, savedHeart] = await Promise.all([
           loadProgress(db),
           loadLog(db),
@@ -552,7 +565,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         );
         // A preference that cannot be read leaves sounds and haptics on.
         const savedFeedback = await getSetting(db, FEEDBACK_KEY).catch(() => null);
-        if (cancelled) return;
+        if (!live()) return;
         setFeedbackState(readFeedback(savedFeedback));
         const loaded = withRows(emptySnapshot(), rows);
         const saved = readSettings(savedSettings, direction);
@@ -567,7 +580,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setLog(logRows);
         latestSettings.current = loadedSettings;
         setSettings(loadedSettings);
-        setOnboarded(flag === '1');
         const parsedHolds = parseJson<Holds>(savedHolds, {});
         latestHolds.current = typeof parsedHolds === 'object' ? parsedHolds : {};
         setHolds(latestHolds.current);
@@ -587,8 +599,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // If that save fails the app still opens; the next foreground or midnight tries again.
         if (flag === '1') await syncFreezes(Date.now()).catch(() => {});
         await syncHolds(loaded, Date.now());
-        if (flag === '1') await ensurePlan(loaded, loadedSettings, Date.now());
+        if (flag === '1') await (queued ? planNow(loaded, loadedSettings, Date.now()) : ensurePlan(loaded, loadedSettings, Date.now()));
+        // Last, so the screens never show a set-up app before its plan is there.
+        setOnboarded(flag === '1');
         setReady(true);
+    },
+    [db, ensurePlan, planNow, syncHolds, syncFreezes],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        await hydrate(() => !cancelled, false);
       } catch (error) {
         if (cancelled) return;
         failed.current = true;
@@ -598,7 +621,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [db, ensurePlan, syncHolds, syncFreezes, attempt]);
+  }, [hydrate, attempt]);
 
   const retry = useCallback(() => {
     if (!failed.current) return;
@@ -1133,6 +1156,42 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setOnboarded(false);
   }), [db]);
 
+  /** Everything saved, read only, for a backup (lib/backup). Queued, so nothing is half written while it reads. */
+  const exportData = useCallback(() => planQueue.current(() => exportAll(db)), [db]);
+
+  /**
+   * Replaces everything on this phone with a backup (lib/backup), as a start over followed by
+   * a launch: one transaction, then everything is read back and published and today's plan
+   * loaded or built. If the write fails, nothing was saved and nothing in memory changes. The
+   * phone's own settings (the theme) stay.
+   */
+  const restoreFrom = useCallback(
+    (backup: Backup) =>
+      planQueue.current(async () => {
+        // As a start over: a freeze settlement already writing finishes first, one queued before now is dropped.
+        freezeGeneration.current++;
+        const written = freezeQueue.current.then(() => importAll(db, dumpOf(backup), isLocalKey));
+        freezeQueue.current = written.catch(() => {});
+        await written;
+        freezeSyncPending.current = false;
+        latestPlan.current = [];
+        planDay.current = null;
+        try {
+          await hydrate(() => true, true);
+          const hints = readHints(await getSetting(db, MOTIVE_HINTS_KEY).catch(() => null));
+          latestHints.current = hints;
+          setMotiveHints(hints);
+          setNow(Date.now());
+        } catch (error) {
+          // Saved, but not read back: memory is the old data. Stop here; Retry loads what is saved.
+          failed.current = true;
+          setFailure(error instanceof Error ? error : new Error(String(error)));
+          throw error;
+        }
+      }),
+    [db, hydrate],
+  );
+
   /**
    * Today's plan under a changed agenda (rebuilt unless given; completed tasks stay as
    * they were), saved together with the agenda in one transaction, then published.
@@ -1417,6 +1476,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [db],
   );
 
+  // Everything that is saved shows up in one of these; a change to any gives a new token for the backup layer to watch.
+  const saved = useMemo<object>(
+    () => ({}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [snapshot, settings, plan, agenda, log, holds, freezeState, freezeSeen, motiveHints, paceState, khatmState, feedback, profile, friends, onboarded],
+  );
+
   const value = useMemo<Store>(
     () => ({
       ready,
@@ -1493,6 +1559,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       logReading,
       feedback,
       setFeedback,
+      exportData,
+      restoreFrom,
+      saved,
     }),
     [
       ready,
@@ -1567,6 +1636,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       logReading,
       feedback,
       setFeedback,
+      exportData,
+      restoreFrom,
+      saved,
     ],
   );
 

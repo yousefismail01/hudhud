@@ -19,23 +19,30 @@ import {
   type PassageStrengthState,
   type Role,
   type SharedGoal,
+  SHOW_ALL,
   type TodayStatus,
 } from './types';
 
 export type Card = { id: string; displayName: string; handle: string; avatar: number };
 
-/** A summary as one audience may see it: hidden fields are absent (undefined), not zero. */
+/**
+ * A summary as one audience may see it: hidden fields are absent (undefined),
+ * not zero. With everything hidden only `day` and `show` are left.
+ */
 export type SharedSummary = {
   day: string;
-  noor: number;
-  level: number;
-  sectionsKept: number;
-  juzComplete: number;
-  goal: SharedGoal;
-  goalJuz: number[];
-  lastActive: string | null;
   /** The owner's bits for this audience. */
   show: number;
+  /** With the noor bit. */
+  noor?: number;
+  level?: number;
+  /** With the kept bit: how much is memorized, and the goal. */
+  sectionsKept?: number;
+  juzComplete?: number;
+  goal?: SharedGoal;
+  goalJuz?: number[];
+  /** With the streak bit. */
+  lastActive: string | null;
   juzKept?: number[];
   /** 556 states, index 0 = passage 1. */
   passages?: Uint8Array;
@@ -79,28 +86,32 @@ function juzList(v: unknown): number[] | null {
 
 export function readSummary(v: unknown): SharedSummary | null {
   if (!isObject(v) || !isDay(v.day)) return null;
-  const noor = count(v.noor, 100_000_000);
-  const sectionsKept = count(v.sections_kept, TOTAL_PASSAGES);
-  const juzComplete = count(v.juz_complete, TOTAL_JUZ);
-  const show = count(v.show, 31);
-  const goal = GOALS.find((g) => g === v.goal);
-  const goalJuz = v.goal_juz === undefined ? [] : juzList(v.goal_juz);
-  if (noor === undefined || sectionsKept === undefined || juzComplete === undefined || show === undefined || !goal || !goalJuz) return null;
-  const out: SharedSummary = {
-    day: v.day,
-    noor,
-    level: Math.floor(noor / 500) + 1,
-    sectionsKept,
-    juzComplete,
-    goal,
-    goalJuz,
-    lastActive: isDay(v.last_active) ? v.last_active : null,
-    show,
-  };
-  if (Array.isArray(v.juz_kept) && v.juz_kept.length === TOTAL_JUZ && v.juz_kept.every((n, j) => count(n, JUZ_SECTIONS[j]) !== undefined)) {
+  const show = count(v.show, SHOW_ALL);
+  if (show === undefined) return null;
+  // A field that is there must be right; one that is absent is hidden.
+  const noor = v.noor === undefined ? undefined : count(v.noor, 100_000_000);
+  const sectionsKept = v.sections_kept === undefined ? undefined : count(v.sections_kept, TOTAL_PASSAGES);
+  const juzComplete = v.juz_complete === undefined ? undefined : count(v.juz_complete, TOTAL_JUZ);
+  if ((v.noor !== undefined && noor === undefined) || (v.sections_kept !== undefined && sectionsKept === undefined) || (v.juz_complete !== undefined && juzComplete === undefined)) return null;
+  const out: SharedSummary = { day: v.day, show, lastActive: isDay(v.last_active) ? v.last_active : null };
+  if (noor !== undefined) {
+    out.noor = noor;
+    out.level = Math.floor(noor / 500) + 1;
+  }
+  // Totals come together or not at all.
+  if (sectionsKept !== undefined && juzComplete !== undefined) {
+    out.sectionsKept = sectionsKept;
+    out.juzComplete = juzComplete;
+    const goal = GOALS.find((g) => g === v.goal);
+    if (goal) {
+      out.goal = goal;
+      out.goalJuz = (v.goal_juz === undefined ? [] : juzList(v.goal_juz)) ?? [];
+    }
+  }
+  if (out.sectionsKept !== undefined && Array.isArray(v.juz_kept) && v.juz_kept.length === TOTAL_JUZ && v.juz_kept.every((n, j) => count(n, JUZ_SECTIONS[j]) !== undefined)) {
     out.juzKept = v.juz_kept as number[];
   }
-  const states = unpackStates(v.passages);
+  const states = out.sectionsKept !== undefined ? unpackStates(v.passages) : null;
   if (states) out.passages = states;
   const streak = count(v.streak, 20000);
   const best = count(v.best_streak, 20000);

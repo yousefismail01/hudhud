@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { Art, Glow } from '@/ui/art';
+import { Confetti } from '@/ui/confetti';
 import { Button, feel, Wash } from '@/ui/core';
 import { color, hue, margin, outline, radius, readHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -27,6 +28,7 @@ export function KhatmMoment({ count, earned, onNext, onDone }: { count: number; 
   }, []);
   return (
     <SafeAreaView style={styles.screen}>
+      <Confetti />
       <View style={styles.body}>
         <Rise>
           <View style={styles.art}>

@@ -54,6 +54,39 @@ function juzPassage(j: number): number {
   return 0;
 }
 
+describe('a summary with things kept private', () => {
+  it('reads with only a day and the bits', () => {
+    const s = readSummary({ day: TODAY, show: 0 })!;
+    expect(s).toEqual({ day: TODAY, show: 0, lastActive: null });
+    expect(juzPositions(s)).toBeNull();
+    expect(currentJuz(s)).toBeNull();
+  });
+
+  it('never takes a map without the totals that go with it', () => {
+    const full = asServer(127);
+    const { sections_kept: _kept, juz_complete: _complete, goal: _goal, ...rest } = full as Record<string, unknown>;
+    const s = readSummary(rest)!;
+    expect(s.passages).toBeUndefined();
+    expect(s.juzKept).toBeUndefined();
+    expect(s.sectionsKept).toBeUndefined();
+    expect(s.goal).toBeUndefined();
+    expect(s.streak).toBe(4);
+  });
+
+  it('reads noor and level only when sent', () => {
+    const { noor: _noor, level: _level, ...rest } = asServer(127) as Record<string, unknown>;
+    const s = readSummary(rest)!;
+    expect(s.noor).toBeUndefined();
+    expect(s.level).toBeUndefined();
+    expect(s.sectionsKept).toBe(39 + 4);
+  });
+
+  it('accepts the seven bits and no more', () => {
+    expect(readSummary({ day: TODAY, show: 127 })).not.toBeNull();
+    expect(readSummary({ day: TODAY, show: 128 })).toBeNull();
+  });
+});
+
 describe('readSummary', () => {
   it('reads everything shown', () => {
     const s = readSummary(asServer(31))!;

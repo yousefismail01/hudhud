@@ -1,23 +1,31 @@
 /**
  * Shared words for the social layer (friends, groups, classes). Mirrors
- * supabase/migrations/20261116120000_social.sql: change both together.
+ * supabase/migrations/20261116120000_social.sql and
+ * 20261116140000_private_progress.sql (the `kept` and `noor` bits): change them together.
  */
 
 /** What each audience may see, as bits (the database's friends_show / groups_show / classes_show). */
 export const SHOW = {
-  /** Per-juz kept sections and the passage map: where they are on the Quran tab and a juz's path. */
+  /** Per-juz kept sections and the passage map: where they are on the Quran tab and a juz's path. Needs `kept` as well. */
   map: 1,
+  /** Streak, best streak, last active day, the days board. */
   streak: 2,
   /** Done / started / not yet today. */
   today: 4,
   minutes: 8,
   khatm: 16,
+  /** Sections kept, juz complete, goal, the sections board. The map (bit 1) is shown only with this on too. */
+  kept: 32,
+  /** Noor, level, the noor board. */
+  noor: 64,
 } as const;
 export type ShowKey = keyof typeof SHOW;
-export const SHOW_ALL = 31;
+export const SHOW_ALL = 127;
+/** "What I've memorized": the map and the totals go on and off together. */
+export const SHOW_MEMORIZED = SHOW.map | SHOW.kept;
 
-/** Defaults when sharing is first turned on: friends see everything, groups all but minutes, classmates map and streak. */
-export const DEFAULT_SHOW = { friends: 31, groups: 23, classes: 3 } as const;
+/** Defaults when sharing is first turned on: friends see everything, groups all but minutes, classmates what is memorized, noor and streak. */
+export const DEFAULT_SHOW = { friends: 127, groups: 119, classes: 99 } as const;
 
 export type Audience = 'friends' | 'groups' | 'classes';
 export type Visibility = Record<Audience, number>;
@@ -28,6 +36,16 @@ export function shows(mask: number, key: ShowKey): boolean {
 
 export function withShow(mask: number, key: ShowKey, on: boolean): number {
   return on ? mask | SHOW[key] : mask & ~SHOW[key] & SHOW_ALL;
+}
+
+/** Every one of `bits` is on. */
+export function showsAll(mask: number, bits: number): boolean {
+  return (mask & bits) === bits;
+}
+
+/** Several bits on or off together. */
+export function withBits(mask: number, bits: number, on: boolean): number {
+  return (on ? mask | bits : mask & ~bits) & SHOW_ALL;
 }
 
 /** What a group's board ranks by. Weeks are the last 7 days, months the last 30. */

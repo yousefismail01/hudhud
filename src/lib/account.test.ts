@@ -2,6 +2,7 @@ import {
   authFailure,
   cleanEmail,
   cleanName,
+  emailLogin,
   emailLooksRight,
   enabledProviders,
   formProblem,
@@ -280,6 +281,22 @@ describe('email and password', () => {
     // Confirmation on and the address already registered: Supabase sends nothing and returns no identities.
     expect(signUpOutcome({ session: null, user: { identities: [] } }, 'a@b.org')).toEqual(error(MESSAGES.registered));
     expect(signUpOutcome({ session: null, user: null }, 'a@b.org')).toEqual(error(MESSAGES.generic));
+  });
+});
+
+describe('emailLogin', () => {
+  it('is the address of someone who signs in by email', () => {
+    expect(emailLogin({ email: 'a@b.org', app_metadata: { provider: 'email', providers: ['email'] } })).toBe('a@b.org');
+    expect(emailLogin({ email: 'a@b.org', app_metadata: { provider: 'google', providers: ['google', 'email'] } })).toBe('a@b.org');
+    expect(emailLogin({ email: 'a@b.org', identities: [{ provider: 'email' }] })).toBe('a@b.org');
+  });
+
+  it('is null for Apple or Google alone, and with no user or address', () => {
+    expect(emailLogin({ email: 'x@privaterelay.appleid.com', app_metadata: { provider: 'apple', providers: ['apple'] }, identities: [{ provider: 'apple' }] })).toBeNull();
+    expect(emailLogin({ email: 'a@gmail.com', app_metadata: { provider: 'google' } })).toBeNull();
+    expect(emailLogin({ email: null, app_metadata: { provider: 'email' } })).toBeNull();
+    expect(emailLogin(null)).toBeNull();
+    expect(emailLogin({ email: 'a@b.org' })).toBeNull();
   });
 });
 

@@ -1,0 +1,202 @@
+/**
+ * What every social screen starts from: where the reciter stands (no accounts,
+ * signed out, sharing off, ready), who they are to others, and the social
+ * layer to call. In development `?preview=<state>` swaps in made-up people
+ * (lib/social/fixtures) so each state can be seen without a server:
+ *
+ *   off · out · consent · loading · offline · error · empty · member · full
+ *
+ * A preview never reaches the network and never exists in a release build.
+ */
+import { router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
+
+import { MESSAGES } from '@/lib/account';
+import type { Failure, Result } from '@/lib/social/api';
+import type { Card } from '@/lib/social/decode';
+import {
+  PREVIEW_FOUND,
+  PREVIEW_FRIEND_CODE,
+  PREVIEW_GROUP_CODE,
+  PREVIEW_IDS,
+  PREVIEW_ME,
+  previewFriends,
+  previewGroups,
+  previewGroupView,
+  previewWork,
+} from '@/lib/social/fixtures';
+import { DEFAULT_SHOW, type Visibility } from '@/lib/social/types';
+import { dayKey } from '@/lib/strength';
+import { useAccount } from '@/state/account';
+import { type SocialOps, type SocialValue, useSocial } from '@/state/social';
+import { useStore } from '@/state/store';
+
+export type Stage =
+  /** No Supabase keys: accounts are not set up. */
+  | 'off'
+  /** Not signed in (or signed in with no profile yet). */
+  | 'out'
+  /** The session or the sharing state is still being read. */
+  | 'loading'
+  /** The sharing state could not be read. */
+  | 'failed'
+  /** Signed in, sharing off. */
+  | 'consent'
+  | 'ready';
+
+export type SocialScreen = {
+  stage: Stage;
+  social: SocialValue;
+  /** The reciter as others see them; null until signed in. */
+  me: Card | null;
+  failure: Failure | null;
+  retry: () => void;
+  now: number;
+  today: string;
+  /** The preview state being shown, in development; null otherwise. */
+  preview: string | null;
+  /** Opens a screen, carrying the preview along so a previewed flow stays in its fixtures. */
+  open: (pathname: SocialRoute, params?: Record<string, string>) => void;
+  replace: (pathname: SocialRoute, params?: Record<string, string>) => void;
+};
+
+export type SocialRoute =
+  | '/community'
+  | '/sharing'
+  | '/friend'
+  | '/friend-add'
+  | '/friend-juz'
+  | '/group'
+  | '/group-new'
+  | '/group-settings'
+  | '/class'
+  | '/student'
+  | '/assign'
+  | '/check'
+  | '/account';
+
+const wait = <T,>(value: T, ms = 350) => new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
+const never = <T,>() => new Promise<T>(() => {});
+const OFFLINE: Failure = { ok: false, offline: true, message: MESSAGES.offline };
+const BROKEN: Failure = { ok: false, offline: false, message: MESSAGES.generic };
+
+/** The made-up social layer for a preview state. */
+function usePreview(state: string | null, today: string): SocialValue | null {
+  const [on, setOn] = useState(state !== 'consent');
+  const [show, setShow] = useState<Visibility>({ ...DEFAULT_SHOW });
+  return useMemo(() => {
+    if (!state) return null;
+    const fail = state === 'offline' ? OFFLINE : state === 'error' ? BROKEN : null;
+    const empty = state === 'empty';
+    const answer = <T,>(value: T): Promise<Result<T>> => (state === 'loading' ? never() : wait(fail ?? { ok: true, value }));
+    const work = previewWork(today);
+    const said = <T,>(value: T) => () => answer(value);
+    const ops: SocialOps = {
+      findProfile: said({ status: 'ok', profile: PREVIEW_FOUND, relation: 'none' }),
+      sendFriendRequest: said('sent'),
+      respondFriendRequest: (_from, accept) => answer(accept ? 'accepted' : 'declined'),
+      cancelFriendRequest: said('ok'),
+      removeFriend: said('ok'),
+      blockUser: said('ok'),
+      unblockUser: said('ok'),
+      myFriendCode: said(PREVIEW_FRIEND_CODE),
+      redeemFriendCode: said({ status: 'sent', profile: PREVIEW_FOUND }),
+      createGroup: (group) => answer({ status: 'ok', id: group.kind === 'class' ? PREVIEW_IDS.teaching : PREVIEW_IDS.group, code: PREVIEW_GROUP_CODE }),
+      joinGroup: said({ status: 'joined', id: PREVIEW_IDS.group, kind: 'group', name: 'Fajr circle' }),
+      groupCode: said(PREVIEW_GROUP_CODE),
+      updateGroup: said('ok'),
+      setGroupGoal: said('ok'),
+      leaveGroup: said('ok'),
+      deleteGroup: said('ok'),
+      removeMember: said('ok'),
+      unbanMember: said('ok'),
+      setMemberRole: said('ok'),
+      transferOwnership: said('ok'),
+      createAssignment: said({ status: 'ok', id: PREVIEW_IDS.group }),
+      deleteAssignment: said('ok'),
+      setAssignmentDone: said('ok'),
+      recordCheck: said({ status: 'ok', id: PREVIEW_IDS.group }),
+      deleteCheck: said('ok'),
+      markCheckApplied: said('ok'),
+      assignments: (classId) => answer(empty ? [] : work.assignments.filter((a) => !classId || a.classId === classId)),
+      assignmentsDone: () => answer(empty ? [] : work.done),
+      checks: (classId) => answer(empty ? [] : work.checks.filter((c) => !classId || c.classId === classId)),
+      report: said('ok'),
+    };
+    const value: SocialValue = {
+      available: state !== 'off' && state !== 'out',
+      sharing: { on, show, since: on ? `${today}T08:00:00Z` : null },
+      sharingFailure: null,
+      refreshSharing: async () => {},
+      startSharing: async (next = {}) => {
+        const result = await answer<true>(true);
+        if (result.ok) {
+          setShow((s) => ({ ...s, ...next }));
+          setOn(true);
+        }
+        return result;
+      },
+      setVisibility: async (next) => {
+        const result = await answer<true>(true);
+        if (result.ok) setShow((s) => ({ ...s, ...next }));
+        return result;
+      },
+      stopSharing: async () => {
+        const result = await answer<true>(true);
+        if (result.ok) setOn(false);
+        return result;
+      },
+      groups: previewGroups(empty || state === 'loading' || !!fail),
+      friendsView: (board = 'noor_week') => answer(previewFriends(today, board, empty)),
+      groupView: (id) => answer(previewGroupView(id, today, state === 'member')),
+      refreshGroups: () => answer(previewGroups(empty)),
+      syncNow: () => {},
+      ops,
+    };
+    return value;
+  }, [state, today, on, show]);
+}
+
+export function useSocialScreen(): SocialScreen {
+  const params = useLocalSearchParams<{ preview?: string }>();
+  const preview = __DEV__ && typeof params.preview === 'string' && params.preview ? params.preview : null;
+  const account = useAccount();
+  const real = useSocial();
+  const { now } = useStore();
+  const today = dayKey(now);
+  const fake = usePreview(preview, today);
+
+  const go = useCallback(
+    (how: 'push' | 'replace', pathname: SocialRoute, extra: Record<string, string> = {}) => {
+      const next = { pathname, params: preview ? { ...extra, preview } : extra };
+      if (how === 'push') router.push(next);
+      else router.replace(next);
+    },
+    [preview],
+  );
+  const open = useCallback((pathname: SocialRoute, extra?: Record<string, string>) => go('push', pathname, extra), [go]);
+  const replace = useCallback((pathname: SocialRoute, extra?: Record<string, string>) => go('replace', pathname, extra), [go]);
+
+  const base = { now, today, preview, open, replace };
+  if (fake && preview) {
+    const stage: Stage = preview === 'off' ? 'off' : preview === 'out' ? 'out' : fake.sharing?.on ? 'ready' : 'consent';
+    return { ...base, stage, social: fake, me: stage === 'off' || stage === 'out' ? null : PREVIEW_ME, failure: null, retry: () => {} };
+  }
+
+  const profile = account.profile;
+  const me: Card | null = profile ? { id: profile.id, displayName: profile.displayName, handle: profile.handle, avatar: profile.avatar } : null;
+  const stage: Stage = !account.configured
+    ? 'off'
+    : !account.ready
+      ? 'loading'
+      : !account.user || !me || !real.available
+        ? 'out'
+        : real.sharing
+          ? real.sharing.on
+            ? 'ready'
+            : 'consent'
+          : real.sharingFailure
+            ? 'failed'
+            : 'loading';
+  return { ...base, stage, social: real, me, failure: real.sharingFailure, retry: () => void real.refreshSharing() };
+}

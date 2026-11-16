@@ -38,7 +38,7 @@ export default function YouScreen() {
 }
 
 function You() {
-  const { level, noor, streak, snapshot, now, log, friends, asides, bringBack, khatm, settings, readSpeed } = useStore();
+  const { level, noor, streak, snapshot, now, log, asides, bringBack, khatm, settings, readSpeed } = useStore();
   const hifz = settings.hifz !== false;
   // The khatm going: how far, and how many are done.
   const outlook = useMemo(() => khatmOutlook(khatm, dayKey(now), settings.days, readSpeed), [khatm, now, settings.days, readSpeed]);
@@ -66,7 +66,6 @@ function You() {
     { icon: 'bolt.fill', label: 'Streak', detail: `${streak} ${streak === 1 ? 'day' : 'days'}`, to: '/streak' },
     { icon: 'awards', label: 'Milestones', to: '/awards' },
     { icon: 'collection', label: 'Collection', to: '/collection' },
-    { icon: 'friends', label: 'Friends', detail: friends.length ? `${friends.length}` : undefined, to: '/friends' },
   ];
 
   return (
@@ -109,7 +108,7 @@ function You() {
         <Group title="Account" rows={[{ icon: 'person.crop.circle.fill', label: account ? account.displayName || 'Account' : 'Sign in', detail: account ? `@${account.handle}` : undefined, to: '/account' }]} />
         <Group title="Reading" rows={reading} />
         <Group title="Progress" rows={progress} />
-        <Group title="Rewards and friends" rows={rewards} />
+        <Group title="Rewards" rows={rewards} />
         {asides.length ? (
           <View style={styles.group}>
             <Txt variant="micro" tone="muted" style={styles.groupTitle}>

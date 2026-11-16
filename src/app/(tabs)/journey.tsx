@@ -8,11 +8,16 @@ import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
 import { juzOfAyah, juzRange, surahOfAyah, TOTAL_JUZ } from '@/data/quran';
 import { juzCounts } from '@/lib/outline';
+import type { Card as Person } from '@/lib/social/decode';
+import { byJuz, hereWord } from '@/lib/social/places';
+import { useSocialScreen } from '@/state/social-screen';
 import { useStore } from '@/state/store';
 import { feel, Lipped, Wash } from '@/ui/core';
 import { juzNode, type JuzSummary, NODE_WORD } from '@/ui/nodes';
 import { JuzBadge } from '@/ui/catalogue-art';
 import { PathNode } from '@/ui/path-node';
+import { AvatarStack } from '@/ui/social';
+import { useFriendPlaces } from '@/ui/social-hooks';
 import { color, hue, margin, outline, radius, readHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -27,6 +32,9 @@ export default function QuranScreen() {
   const { snapshot, now, settings, khatm } = useStore();
   // Where the khatm going stands: a reading mark on its juz, never a memorized state.
   const readingJuz = khatm.current ? juzOfAyah(khatm.current.position) : null;
+  // Friends who share their place, by the juz they are working in (lib/social/places).
+  const places = useFriendPlaces(useSocialScreen().social);
+  const friendsIn = useMemo(() => byJuz(places), [places]);
   const order = useMemo(
     () => Array.from({ length: TOTAL_JUZ }, (_, i) => (settings.direction === 'end' ? TOTAL_JUZ - i : i + 1)),
     [settings.direction],
@@ -112,7 +120,7 @@ export default function QuranScreen() {
           {section.map((item, i) => (
             <Rise key={item.juz} delay={i * 40}>
               {i > 0 ? <View style={styles.connector} /> : null}
-              <JuzCard item={item} reading={item.juz === readingJuz} />
+              <JuzCard item={item} reading={item.juz === readingJuz} friends={friendsIn.get(item.juz) ?? NO_ONE} />
             </Rise>
           ))}
         </View>
@@ -121,13 +129,15 @@ export default function QuranScreen() {
   );
 }
 
-function JuzCard({ item, reading }: { item: JuzSummary; reading: boolean }) {
+const NO_ONE: Person[] = [];
+
+function JuzCard({ item, reading, friends }: { item: JuzSummary; reading: boolean; friends: Person[] }) {
   const opens = surahOfAyah(juzRange(item.juz).start);
   const share = item.total ? item.kept / item.total : 0;
   return (
     <Lipped
       accessibilityRole="button"
-      accessibilityLabel={`Juz ${item.juz}, from ${opens.en}. ${NODE_WORD[item.state]}, ${item.kept} of ${item.total} sections kept${item.slipping ? `, ${item.slipping} slipping` : ''}${reading ? '. Your khatm is here' : ''}. Opens its path`}
+      accessibilityLabel={`Juz ${item.juz}, from ${opens.en}. ${NODE_WORD[item.state]}, ${item.kept} of ${item.total} sections kept${item.slipping ? `, ${item.slipping} slipping` : ''}${reading ? '. Your khatm is here' : ''}${friends.length ? `. ${hereWord(friends)}` : ''}. Opens its path`}
       onPress={() => {
         feel.select();
         router.push({ pathname: '/juz/[juz]', params: { juz: String(item.juz) } });
@@ -161,6 +171,8 @@ function JuzCard({ item, reading }: { item: JuzSummary; reading: boolean }) {
           </View>
         ) : null}
       </View>
+      {/* Small and at the edge: who else is in this juz, never more than three faces. */}
+      <AvatarStack people={friends} size={26} />
     </Lipped>
   );
 }
