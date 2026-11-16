@@ -50,7 +50,7 @@ export default function TodayScreen() {
 function Today() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { plan, streak, settings, now, snapshot, log, freezeNotice, markFreezeSeen, freezes, maxFreezes } = useStore();
+  const { plan, streak, settings, now, snapshot, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda } = useStore();
   const resting = !isActiveDay(settings, now);
   const pending = plan.filter((task) => !task.done);
   const done = plan.filter((task) => task.done);
@@ -123,7 +123,7 @@ function Today() {
         ) : null}
 
         <View style={styles.below}>
-          <TomorrowCard snapshot={snapshot} settings={settings} now={now} plan={plan} />
+          <TomorrowCard snapshot={snapshot} settings={settings} now={now} plan={plan} agenda={agenda} />
           <Rise>
             <Card style={styles.review}>
               <Txt variant="micro" tone="muted">
