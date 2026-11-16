@@ -222,13 +222,14 @@ describe('the board among friends', () => {
       const view = ok(await api.friendsView(me.social, kind));
       expect(view.board).toBe(kind);
       const rows = ranked([{ name: 'me', metric: view.me }, ...view.friends.map((f) => ({ name: f.profile.displayName, metric: f.metric }))]);
-      return rows.map((r) => `${r.rank ?? '-'} ${r.name} ${r.metric ?? 'hidden'}`);
+      // Ties come in no promised order: by name, so the lists below are stable.
+      return rows.sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.name.localeCompare(b.name)).map((r) => `${r.rank ?? '-'} ${r.name} ${r.metric ?? 'hidden'}`);
     };
 
     expect(await board('noor_week')).toEqual(['1 Board High 500', '2 me 100', '3 Board Low 10', '4 Board Silent 0', '- Board Hidden hidden']);
     expect(await board('streak')).toEqual(['1 Board High 12', '2 me 4', '3 Board Low 1', '- Board Hidden hidden', '- Board Silent hidden']);
-    expect(await board('days_week')).toEqual(['1 me 2', '1 Board High 2', '3 Board Low 1', '4 Board Silent 0', '- Board Hidden hidden']);
-    expect((await board('sections_month')).sort()).toEqual(['1 Board Hidden 0', '1 Board High 0', '1 Board Low 0', '1 Board Silent 0', '1 me 0']);
+    expect(await board('days_week')).toEqual(['1 Board High 2', '1 me 2', '3 Board Low 1', '4 Board Silent 0', '- Board Hidden hidden']);
+    expect(await board('sections_month')).toEqual(['1 Board Hidden 0', '1 Board High 0', '1 Board Low 0', '1 Board Silent 0', '1 me 0']);
     // A board the app does not know falls back to noor.
     expect(ok(await api.friendsView(me.social, 'nonsense' as never)).board).toBe('noor_week');
   });

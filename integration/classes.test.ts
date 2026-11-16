@@ -6,7 +6,9 @@
 import * as api from '@/lib/social/api';
 import { assignedWork, checkAsRecitation, unappliedChecks } from '@/lib/social/assignments';
 import { PROBLEM_WORD } from '@/lib/social/filter';
+import { weekTotals } from '@/lib/social/report';
 import { LIMITS } from '@/lib/social/types';
+import { dayKey } from '@/lib/strength';
 
 import { admin, ok, people, type Person, person, serverDay } from './harness';
 import { share, shareAll, upload } from './scene';
@@ -217,6 +219,21 @@ describe('a class and its people', () => {
       expect(ok(await api.checks(amina.social, cls.id))).toEqual([]);
       expect(ok(await api.deleteCheck(assistant.social, check))).toBe('forbidden');
     });
+  });
+
+  it('the weekly report: each student’s uploaded days, for the class’s staff only', async () => {
+    await upload(amina, { recited: [60, 0, 30], over: { plan: [{ done: true, minutes: 20 }], forTeacher: true } });
+    const week = ok(await api.classWeek(teacher.social, cls.id));
+    expect(week?.today).toBe(serverDay());
+    expect([...week!.students.keys()].sort()).toEqual([amina.id, bilal.id].sort());
+    const today = dayKey(Date.now());
+    // Today's row with its minutes; the day three back was never the uploader's to send.
+    expect(week!.students.get(amina.id)).toEqual([{ day: today, recited: true, minutes: 20, sections: 0 }]);
+    expect(weekTotals(week!.students.get(amina.id)!, week!.today)).toEqual({ days: 1, minutes: 20, sections: 0 });
+    expect(ok(await api.classWeek(assistant.social, cls.id))?.students.size).toBe(2);
+    expect(ok(await api.classWeek(amina.social, cls.id))).toBeNull();
+    const outsider = await person('Week Outsider');
+    expect(ok(await api.classWeek(outsider.social, cls.id))).toBeNull();
   });
 
   it('a student who leaves takes their assignments, checks and teacher detail with them', async () => {

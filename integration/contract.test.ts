@@ -121,6 +121,7 @@ const SOCIAL: Record<string, (c: api.SocialClient) => unknown> = {
   assignments: (c) => api.assignments(c, ID),
   assignmentsDone: (c) => api.assignmentsDone(c, ID),
   checks: (c) => api.checks(c, ID),
+  classWeek: (c) => api.classWeek(c, ID),
   report: (c) => api.report(c, { user: ID }, 'spam'),
 };
 

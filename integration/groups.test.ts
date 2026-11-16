@@ -346,13 +346,15 @@ describe('the board and the goal', () => {
 
   const board = async (viewer: Person, kind: (typeof BOARDS)[number]) => {
     expect(ok(await api.updateGroup(owner.social, group.id, { board: kind }))).toBe('ok');
-    return ranked(ok(await api.groupView(viewer.social, group.id))!.members).map((m) => `${m.rank ?? '-'} ${m.profile.displayName.replace('Goal ', '')} ${m.metric ?? 'hidden'}`);
+    return ranked(ok(await api.groupView(viewer.social, group.id))!.members)
+      .sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.profile.displayName.localeCompare(b.profile.displayName))
+      .map((m) => `${m.rank ?? '-'} ${m.profile.displayName.replace('Goal ', '')} ${m.metric ?? 'hidden'}`);
   };
 
   it('each metric ranks the members, and a member who hides it is left off', async () => {
     expect(await board(modest, 'noor_week')).toEqual(['1 Hidden 1998', '2 Strong 500', '3 Owner 100', '4 Modest 20']);
     expect(await board(modest, 'streak')).toEqual(['1 Hidden 200', '2 Strong 30', '3 Owner 5', '4 Modest 1']);
-    expect((await board(modest, 'days_week')).sort()).toEqual(['1 Hidden 2', '1 Strong 2', '3 Modest 1', '3 Owner 1']);
+    expect(await board(modest, 'days_week')).toEqual(['1 Hidden 2', '1 Strong 2', '3 Modest 1', '3 Owner 1']);
     // Sections kept today by recitation: the uploader caps a day at 60.
     expect(await board(modest, 'sections_month')).toEqual([`1 Strong ${Math.min(60, JUZ_SECTIONS[29] + JUZ_SECTIONS[28])}`, `2 Owner ${JUZ_SECTIONS[29]}`, '3 Modest 0', '- Hidden hidden']);
     // One sees oneself in full on the board, whatever one hides from the group.
