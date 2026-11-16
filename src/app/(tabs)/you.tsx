@@ -6,8 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
-import { TOTAL_JUZ } from '@/data/quran';
-import { juzCounts } from '@/lib/outline';
+import { overview } from '@/lib/overview';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Bolt } from '@/ui/art';
@@ -38,8 +37,8 @@ export default function YouScreen() {
 
 function You() {
   const { level, noor, streak, snapshot, now, log, friends, asides, bringBack } = useStore();
-  // One unit everywhere: sections (passages) kept in full.
-  const sections = useMemo(() => Array.from({ length: TOTAL_JUZ }, (_, i) => juzCounts(snapshot, i + 1).passages.kept).reduce((a, b) => a + b, 0), [snapshot]);
+  // One unit everywhere: sections (passages) kept in full, the same count as each juz's.
+  const sections = useMemo(() => overview(snapshot, now).sections, [snapshot, now]);
   const recitedToday = log.some((row) => row.day === dayKey(now));
   const steady = streak >= 7;
 
@@ -168,9 +167,14 @@ function Group({ title, rows }: { title: string; rows: Row[] }) {
             faceStyle={[styles.row, i > 0 && styles.rowLine]}>
             {isSection(row.icon) ? (
               <SectionIcon name={row.icon} size={36} />
+            ) : row.icon === 'bolt.fill' ? (
+              // The owner's streak mark, the same one the streak pill and moments use.
+              <View style={styles.iconBox}>
+                <Bolt size={30} />
+              </View>
             ) : (
               <View style={styles.iconBox}>
-                <SymbolView accessible={false} name={row.icon} size={20} weight="semibold" tintColor={row.icon === 'bolt.fill' ? hue.gold.base : hue.blue.base} />
+                <SymbolView accessible={false} name={row.icon} size={20} weight="semibold" tintColor={hue.blue.base} />
               </View>
             )}
             <Txt variant="body" style={styles.flex}>

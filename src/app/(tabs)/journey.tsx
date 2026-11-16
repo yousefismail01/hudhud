@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
 import { juzRange, surahOfAyah, TOTAL_JUZ } from '@/data/quran';
+import { juzCounts } from '@/lib/outline';
 import { useStore } from '@/state/store';
 import { feel, Lipped, Wash } from '@/ui/core';
 import { juzNode, type JuzSummary, NODE_WORD } from '@/ui/nodes';
@@ -27,7 +28,17 @@ export default function QuranScreen() {
     () => Array.from({ length: TOTAL_JUZ }, (_, i) => (settings.direction === 'end' ? TOTAL_JUZ - i : i + 1)),
     [settings.direction],
   );
-  const all = useMemo(() => new Map(order.map((juz) => [juz, juzNode(snapshot, juz, now)])), [order, snapshot, now]);
+  // The counts are the juz screen's own (sections kept in full), so the two never disagree.
+  const all = useMemo(
+    () =>
+      new Map(
+        order.map((juz) => {
+          const { kept, total } = juzCounts(snapshot, juz).passages;
+          return [juz, { ...juzNode(snapshot, juz, now), kept, total }];
+        }),
+      ),
+    [order, snapshot, now],
+  );
   const sections = useMemo(
     () => Array.from({ length: TOTAL_JUZ / PER_SECTION }, (_, s) => order.slice(s * PER_SECTION, s * PER_SECTION + PER_SECTION).map((juz) => all.get(juz)!)),
     [order, all],
