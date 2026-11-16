@@ -1,20 +1,24 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useMemo } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { PressScale } from '@/components/motion';
 import { juzOfAyah } from '@/data/quran';
 import { type ForecastDay, forecast, restingWell, weakSpots } from '@/lib/forecast';
 import type { Task } from '@/lib/plan';
 import { weekdayOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
-import { feel, IconButton, Panel } from '@/ui/core';
-import { dateWord, rangeWord, TIER_WORD } from '@/ui/outlook';
-import { color, hue, kindHue, margin, ratingHue, space } from '@/ui/tokens';
+import { Art, workArt } from '@/ui/art';
+import { SectionIcon } from '@/ui/catalogue-art';
+import { Button, feel, IconButton, NavBar } from '@/ui/core';
+import { dateWord, rangeWord } from '@/ui/outlook';
+import { Sheet } from '@/ui/sheet';
+import { color, hue, kindHue, margin, radius, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
+import { useShortWhy } from '@/ui/why-sheet';
 
+const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const CONFIDENCE_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Slipping' } as const;
 const SHOWN = 5;
@@ -23,28 +27,143 @@ const noonOf = (key: string) => {
   const [year, month, day] = key.split('-').map(Number);
   return new Date(year, month - 1, day, 12).getTime();
 };
+const juzOfTask = (task: Task) => (task.ranges[0] ? juzOfAyah(task.ranges[0].start) : 1);
+const dayName = (index: number, key: string) => (index === 0 ? 'Today' : index === 1 ? 'Tomorrow' : WEEKDAYS[weekdayOf(key)]);
 
-const minutesWord = (minutes: number) => {
-  const rounded = Math.max(1, Math.round(minutes));
-  return rounded === 1 ? '1 minute' : `${rounded} minutes`;
-};
+/**
+ * The week ahead, from the reference's parts: a row of seven days as bars of
+ * minutes (its bar chart, #76, on its week row, #108), the chosen day's work
+ * as list cards with their art (#26), then what needs attention and what is
+ * resting. How later days are worked out sits behind the ⓘ.
+ */
+export default function WeekScreen() {
+  const { snapshot, settings, now, plan, agenda } = useStore();
+  const days = useMemo(() => forecast(snapshot, settings, now, plan, 7, agenda), [snapshot, settings, now, plan, agenda]);
+  const weak = useMemo(() => weakSpots(snapshot, now, SHOWN), [snapshot, now]);
+  const resting = useMemo(() => restingWell(snapshot, settings, now, SHOWN), [snapshot, settings, now]);
+  const [chosen, setChosen] = useState(0);
+  const [info, setInfo] = useState(false);
+  const day = days[chosen];
+  const top = Math.max(15, ...days.map((d) => d.minutes));
 
-/** The juz a task begins in, for opening it on the Journey. */
-function juzOfTask(task: Task): number {
-  const first = task.ranges[0];
-  return first ? juzOfAyah(first.start) : 1;
+  return (
+    <SafeAreaView style={styles.screen}>
+      <NavBar title="Week ahead" onBack={() => router.back()} close right={<IconButton symbol="info.circle" label="How later days are planned" onPress={() => setInfo(true)} />} />
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.card}>
+          <View style={styles.bars} accessibilityRole="tablist">
+            {days.map((d, i) => {
+              const on = i === chosen;
+              const h = d.rest || d.tasks.length === 0 ? 0 : Math.max(8, (d.minutes / top) * 110);
+              return (
+                <Pressable
+                  key={d.day}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`${dayName(i, d.day)}, ${d.rest ? 'rest day' : `${Math.round(d.minutes)} minutes`}`}
+                  onPress={() => {
+                    feel.select();
+                    setChosen(i);
+                  }}
+                  style={({ pressed }) => [styles.barCol, pressed && { opacity: 0.6 }]}>
+                  <Txt variant="caption" style={[styles.barValue, on && { color: color.text }]}>
+                    {d.rest ? '' : `${Math.round(d.minutes)}`}
+                  </Txt>
+                  <View style={styles.barTrack}>
+                    {h ? (
+                      <View style={[styles.bar, { height: h }, on ? { backgroundColor: hue.emerald.base } : { backgroundColor: hue.emerald.bright, opacity: 0.6 }]} />
+                    ) : (
+                      <View style={styles.restDash} />
+                    )}
+                  </View>
+                  <View style={[styles.letter, on && styles.letterOn]}>
+                    <Txt variant="label" style={[styles.letterText, on && { color: '#FFFFFF' }]}>
+                      {LETTERS[weekdayOf(d.day)]}
+                    </Txt>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Txt variant="caption" center>
+            Minutes a day
+          </Txt>
+        </View>
+
+        <View style={styles.dayHead}>
+          <Txt variant="title" accessibilityRole="header">
+            {dayName(chosen, day.day)}
+          </Txt>
+          <Txt variant="caption">{dateWord(noonOf(day.day))}</Txt>
+        </View>
+        <DayList day={day} today={chosen === 0} />
+
+        <Section title="Needs attention" icon="history">
+          {weak.length === 0 ? (
+            <Txt variant="body" tone="muted" style={styles.emptyLine}>
+              Nothing is slipping.
+            </Txt>
+          ) : (
+            weak.map((spot) => (
+              <StretchRow
+                key={`${spot.surah}-${spot.first}`}
+                title={rangeWord(spot.range)}
+                word={CONFIDENCE_WORD[spot.confidence]}
+                tone={ratingHue[spot.confidence]}
+                juz={spot.juz}
+              />
+            ))
+          )}
+        </Section>
+
+        <Section title="Resting well" icon="week">
+          {resting.length === 0 ? (
+            <Txt variant="body" tone="muted" style={styles.emptyLine}>
+              Nothing resting yet.
+            </Txt>
+          ) : (
+            resting.map((stretch) => (
+              <StretchRow key={`${stretch.surah}-${stretch.first}`} title={rangeWord(stretch.range)} word={`Back ${dateWord(stretch.dueAt)}`} tone="emerald" juz={stretch.juz} />
+            ))
+          )}
+        </Section>
+      </ScrollView>
+
+      <Sheet visible={info} title="How later days are planned" message="Each day assumes the one before went to plan. If it does not, the days after change." onClose={() => setInfo(false)}>
+        <Button label="Got it" onPress={() => setInfo(false)} />
+      </Sheet>
+    </SafeAreaView>
+  );
 }
 
-function dayName(index: number, key: string): string {
-  if (index === 0) return 'Today';
-  if (index === 1) return 'Tomorrow';
-  return WEEKDAYS[weekdayOf(key)];
+function DayList({ day, today }: { day: ForecastDay; today: boolean }) {
+  if (day.rest) {
+    return (
+      <View style={styles.empty}>
+        <Txt variant="label">Rest day</Txt>
+      </View>
+    );
+  }
+  if (day.tasks.length === 0) {
+    return (
+      <View style={styles.empty}>
+        <Txt variant="label">Nothing planned</Txt>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.list}>
+      {day.tasks.map((task) => (
+        <TaskCard key={task.id} task={task} day={day.day} today={today} />
+      ))}
+    </View>
+  );
 }
 
-function TaskRow({ task, day, today }: { task: Task; day: string; today: boolean }) {
+function TaskCard({ task, day, today }: { task: Task; day: string; today: boolean }) {
   const tone = kindHue[task.kind];
-  const minutes = task.minutes ? minutesWord(task.minutes) : null;
-  const action = task.done ? 'Done. Open in history' : today ? 'Recite now' : `Open juz ${juzOfTask(task)}`;
+  const why = useShortWhy(today && !task.done ? task : null);
+  const minutes = Math.max(1, Math.round(task.minutes ?? 0));
   const open = () => {
     feel.select();
     if (task.done) router.push({ pathname: '/history', params: { day } });
@@ -52,179 +171,98 @@ function TaskRow({ task, day, today }: { task: Task; day: string; today: boolean
     else router.push({ pathname: '/juz/[juz]', params: { juz: String(juzOfTask(task)) } });
   };
   return (
-    <PressScale
+    <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${task.title}. ${task.subtitle}.${minutes ? ` ${minutes}.` : ''} ${action}`}
+      accessibilityLabel={`${task.title}, ${task.subtitle}, ${minutes} minutes${task.done ? ', done' : ''}`}
       onPress={open}
-      style={styles.row}>
-      <View style={[styles.dot, { backgroundColor: hue[tone].base }, task.done && styles.doneDot]}>
-        {task.done ? <SymbolView name="checkmark" size={9} weight="bold" tintColor={hue[tone].ink} /> : null}
-      </View>
-      <View style={styles.rowText}>
-        <Txt variant="label" tone={task.done ? 'muted' : tone}>
+      style={({ pressed }) => [styles.task, pressed && { backgroundColor: color.surface }]}>
+      <Art name={workArt[task.kind]} size={56} style={task.done ? styles.faded : undefined} />
+      <View style={styles.grow}>
+        <Txt variant="label" style={[styles.taskTitle, { color: task.done ? color.muted : hue[tone].text }]} numberOfLines={1}>
           {task.title}
         </Txt>
-        <Txt variant="caption">{task.subtitle}</Txt>
+        <Txt variant="caption" numberOfLines={1}>
+          {[task.subtitle, `${minutes} min`, why].filter(Boolean).join(' · ')}
+        </Txt>
       </View>
-      <Txt variant="caption" tone={task.done ? tone : 'muted'}>
-        {task.done ? 'Done' : minutes}
-      </Txt>
-      <SymbolView name="arrow.right" size={15} weight="light" tintColor={color.muted} />
-    </PressScale>
+      {task.done ? <SymbolView name="checkmark.circle.fill" size={22} tintColor={hue[tone].base} /> : <SymbolView name="chevron.right" size={14} weight="semibold" tintColor={color.faint} />}
+    </Pressable>
   );
 }
 
-function DayPanel({ day, index }: { day: ForecastDay; index: number }) {
-  const name = dayName(index, day.day);
-  const date = dateWord(noonOf(day.day));
+function Section({ title, icon, children }: { title: string; icon: 'history' | 'week'; children: React.ReactNode }) {
   return (
-    <Panel style={styles.panel}>
-      <View style={styles.dayHead}>
-        <View style={styles.rowText}>
-          <Txt variant="title" accessibilityRole="header">
-            {name}
-          </Txt>
-          <Txt variant="caption">{date}</Txt>
-        </View>
-        {day.tasks.length > 0 ? <Txt variant="label">About {minutesWord(day.minutes)}</Txt> : null}
+    <View style={styles.section}>
+      <View style={styles.sectionHead}>
+        <SectionIcon name={icon} size={32} />
+        <Txt variant="label" style={styles.sectionTitle} accessibilityRole="header">
+          {title}
+        </Txt>
       </View>
-      {day.rest ? (
-        <Txt variant="body" tone="muted">
-          A rest day. Nothing to recite, and your streak is safe.
-        </Txt>
-      ) : day.tasks.length === 0 ? (
-        <Txt variant="body" tone="muted">
-          Nothing planned.
-        </Txt>
-      ) : (
-        <View>
-          {day.tasks.map((task) => (
-            <TaskRow key={task.id} task={task} day={day.day} today={index === 0} />
-          ))}
-        </View>
-      )}
-    </Panel>
+      <View style={styles.sectionCard}>{children}</View>
+    </View>
   );
 }
 
-function StretchRow({ title, line, tone, juz }: { title: string; line: string; tone: keyof typeof hue; juz: number }) {
+function StretchRow({ title, word, tone, juz }: { title: string; word: string; tone: keyof typeof hue; juz: number }) {
   return (
-    <PressScale
+    <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${title}. ${line} Open juz ${juz}`}
+      accessibilityLabel={`${title}, ${word}. Open juz ${juz}`}
       onPress={() => {
         feel.select();
         router.push({ pathname: '/juz/[juz]', params: { juz: String(juz) } });
       }}
-      style={styles.row}>
-      <View style={[styles.dot, { backgroundColor: hue[tone].base }]} />
-      <View style={styles.rowText}>
-        <Txt variant="label">{title}</Txt>
-        <Txt variant="caption">{line}</Txt>
+      style={({ pressed }) => [styles.stretch, pressed && { backgroundColor: color.surface }]}>
+      <Txt variant="label" style={styles.grow} numberOfLines={1}>
+        {title}
+      </Txt>
+      <View style={[styles.pill, { backgroundColor: hue[tone].wash }]}>
+        <Txt variant="caption" style={[styles.pillText, { color: hue[tone].text }]}>
+          {word}
+        </Txt>
       </View>
-      <SymbolView name="arrow.right" size={15} weight="light" tintColor={color.muted} />
-    </PressScale>
-  );
-}
-
-/** The week ahead: what each day asks for, what needs attention, and what is resting well. */
-export default function WeekScreen() {
-  const { snapshot, settings, now, plan, agenda } = useStore();
-  const days = useMemo(() => forecast(snapshot, settings, now, plan, 7, agenda), [snapshot, settings, now, plan, agenda]);
-  const weak = useMemo(() => weakSpots(snapshot, now, SHOWN), [snapshot, now]);
-  const resting = useMemo(() => restingWell(snapshot, settings, now, SHOWN), [snapshot, settings, now]);
-
-  return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <IconButton symbol="xmark" label="Close" onPress={() => router.back()} />
-      </View>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.head}>
-          <Txt variant="display" accessibilityRole="header">
-            The week ahead
-          </Txt>
-          <Txt variant="caption">
-            Later days assume each day before goes to plan, and that each review goes one step better: forgotten pages come back shaky, shaky ones solid. If a day goes differently, the days after it change.
-          </Txt>
-        </View>
-
-        {days.map((day, index) => (
-          <DayPanel key={day.day} day={day} index={index} />
-        ))}
-
-        <Panel style={styles.panel}>
-          <View>
-            <Txt variant="title" accessibilityRole="header">
-              Needs attention
-            </Txt>
-            <Txt variant="caption">The weakest of what you know, weakest first.</Txt>
-          </View>
-          {weak.length === 0 ? (
-            <Txt variant="body" tone="muted">
-              Nothing is slipping. Everything you know is solid.
-            </Txt>
-          ) : (
-            <View>
-              {weak.map((spot) => (
-                <StretchRow
-                  key={`${spot.surah}-${spot.first}`}
-                  title={spot.name}
-                  line={`${rangeWord(spot.range)}. ${CONFIDENCE_WORD[spot.confidence]}.`}
-                  tone={ratingHue[spot.confidence]}
-                  juz={spot.juz}
-                />
-              ))}
-            </View>
-          )}
-        </Panel>
-
-        <Panel style={styles.panel}>
-          <View>
-            <Txt variant="title" accessibilityRole="header">
-              Resting well
-            </Txt>
-            <Txt variant="caption">Pages that held solid after days away. They come back every few weeks.</Txt>
-          </View>
-          {resting.length === 0 ? (
-            <Txt variant="body" tone="muted">
-              Nothing yet. A page rests longer once it holds solid after five days away, and longer still after two weeks away.
-            </Txt>
-          ) : (
-            <View>
-              {resting.map((stretch) => (
-                <StretchRow
-                  key={`${stretch.surah}-${stretch.first}`}
-                  title={stretch.name}
-                  line={`${rangeWord(stretch.range)}. ${TIER_WORD[stretch.tier]}. Back on ${dateWord(stretch.dueAt)}.`}
-                  tone="emerald"
-                  juz={stretch.juz}
-                />
-              ))}
-            </View>
-          )}
-        </Panel>
-      </ScrollView>
-    </SafeAreaView>
+      <SymbolView name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  nav: { height: 52, paddingHorizontal: margin.screen, justifyContent: 'center', alignItems: 'flex-start' },
-  content: { paddingBottom: space.xxl, gap: space.s },
-  head: { paddingHorizontal: margin.screen, gap: space.xs, marginBottom: space.l },
-  panel: { marginHorizontal: margin.panel, gap: space.m },
-  dayHead: { flexDirection: 'row', alignItems: 'flex-start', gap: space.m },
-  row: {
+  content: { paddingHorizontal: margin.screen, paddingBottom: space.xxxl, gap: space.l },
+  grow: { flex: 1, gap: 2 },
+  card: { borderRadius: radius.card, borderWidth: 2, borderBottomWidth: 4, borderColor: color.hairline, padding: space.l, gap: space.s },
+  bars: { flexDirection: 'row', justifyContent: 'space-between' },
+  barCol: { flex: 1, alignItems: 'center', gap: 6, minHeight: 44 },
+  barValue: { fontSize: 12, lineHeight: 15, height: 15 },
+  barTrack: { height: 110, justifyContent: 'flex-end', alignItems: 'center' },
+  bar: { width: 22, borderTopLeftRadius: 6, borderTopRightRadius: 6 },
+  restDash: { width: 14, height: 3, borderRadius: 2, backgroundColor: color.faint, marginBottom: 4 },
+  letter: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
+  letterOn: { backgroundColor: hue.emerald.solid, borderColor: hue.emerald.solid },
+  letterText: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 14 },
+  dayHead: { gap: 2, marginTop: space.s },
+  list: { gap: space.s },
+  empty: { alignItems: 'center', paddingVertical: space.xl, borderRadius: radius.card, backgroundColor: '#F6F6F7' },
+  task: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.m,
-    minHeight: 56,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: color.hairline,
+    minHeight: 72,
+    padding: space.m,
+    borderRadius: radius.tile,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: color.hairline,
   },
-  rowText: { flex: 1, gap: 2 },
-  dot: { width: 14, height: 14, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
-  doneDot: { opacity: 0.8 },
+  faded: { opacity: 0.5 },
+  taskTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
+  section: { gap: space.s, marginTop: space.s },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.s },
+  sectionTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 18 },
+  sectionCard: { borderRadius: radius.card, borderWidth: 2, borderColor: color.hairline, overflow: 'hidden' },
+  emptyLine: { padding: space.l },
+  stretch: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 56, paddingHorizontal: space.l, borderTopWidth: 1, borderTopColor: '#F0EFF2', marginTop: -1 },
+  pill: { borderRadius: radius.full, paddingHorizontal: space.m, paddingVertical: 4 },
+  pillText: { fontFamily: 'HankenGrotesk_700Bold' },
 });
