@@ -210,7 +210,7 @@ export function createEngine(deps: {
       case 'restore': {
         // By itself: there is nothing on this phone to lose. A failure leaves the phone as it was and says so.
         set({ status: 'saving', error: null });
-        const restored = await useAccount();
+        const restored = await takeAccount();
         if (restored.ok) return 'done';
         look = true;
         set({ status: 'error', error: restored.message, checked: true });
@@ -257,7 +257,7 @@ export function createEngine(deps: {
     return fail(message);
   }
 
-  async function useAccount(): Promise<Result<true>> {
+  async function takeAccount(): Promise<Result<true>> {
     const got = await getBackup(client);
     if (!got.ok) return fail(got.offline ? BACKUP_MESSAGES.offline : BACKUP_MESSAGES.restoreFailed);
     if (!got.value) return fail(BACKUP_MESSAGES.none);
@@ -298,7 +298,7 @@ export function createEngine(deps: {
           return { ok: true, value: true };
         }
         set({ busy: true });
-        const result = answer === 'phone' ? await keepPhone(prompt) : await useAccount();
+        const result = answer === 'phone' ? await keepPhone(prompt) : await takeAccount();
         set({ busy: false });
         return result;
       }),
