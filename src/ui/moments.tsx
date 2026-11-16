@@ -7,6 +7,7 @@ import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art, Bolt, Glow, Sparkle } from '@/ui/art';
 import { Bird, useBirdEvent } from '@/ui/bird';
+import { Confetti } from '@/ui/confetti';
 import { Button, feel, Wash } from '@/ui/core';
 import { color, hue, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -47,6 +48,7 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
 
   return (
     <SafeAreaView style={styles.screen}>
+      <Confetti />
       <Wash from={hue.gold.chosen} to={color.canvas} style={styles.wash} />
       <View style={styles.art}>
         {/* The art pops in; Hudhud stands outside the scaled view, so the stage can measure where he lands. */}
@@ -129,6 +131,7 @@ export function FreezeMoment({ held, max, onDone }: { held: number; max: number;
   }, []);
   return (
     <SafeAreaView style={styles.screen}>
+      <Confetti />
       <Wash from={hue.emerald.wash} to={color.canvas} style={styles.wash} />
       <View style={styles.art}>
         <View style={styles.boltWrap}>
@@ -172,6 +175,7 @@ export function LevelUpMoment({ level, needed, onDone }: { level: number; needed
   }, []);
   return (
     <SafeAreaView style={styles.screen}>
+      <Confetti />
       <Wash from={hue.gold.wash} to={color.canvas} style={styles.wash} />
       <View style={styles.art}>
         <View style={styles.boltWrap}>
