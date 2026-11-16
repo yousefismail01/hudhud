@@ -1,12 +1,12 @@
 import { Stack } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BIRD_EVENTS, BIRD_GESTURES, BIRD_MOODS, type BirdEvent } from '@/lib/bird-director';
 import { Pop, Rise } from '@/components/motion';
 import { Bird, BirdStage, useBird, useBirdLook } from '@/ui/bird';
-import { Hudhud, HUDHUD_FRAMES, type HudhudCue, type HudhudFrame, type HudhudMood } from '@/ui/hudhud';
+import { Hudhud, HUDHUD_FRAMES, type HudhudCue, type HudhudFlight, type HudhudFrame, type HudhudMood } from '@/ui/hudhud';
 import { color, hue, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -14,12 +14,13 @@ import { Txt } from '@/ui/type';
  * A review bench for Hudhud's motion, not linked from the app: open
  * /dev/bird. Every mood, every director event, every gesture on its own,
  * moves between places (A and B are close and one size, so he hops; the sheet
- * is another size, so he flies), an entrance from each edge, taps (tap him:
+ * is another size, so he flies; Far is far enough that he glides, and every
+ * flight puts its feet out before touchdown), an entrance from each edge, taps (tap him:
  * each tap differs, a third in a row startles him), fidgets on or off,
  * shadows on both canvases, Quiet and a Reduce Motion override. Tap Quiet or
  * leave the screen to check that his loops stop.
  */
-type Place = 'a' | 'b' | 'pop' | 'rise' | 'sheet';
+type Place = 'a' | 'b' | 'far' | 'pop' | 'rise' | 'sheet';
 type Motion = 'system' | 'reduced' | 'full';
 
 export default function BirdBench() {
@@ -110,6 +111,12 @@ function Bench({
         <View style={styles.placeB}>
           {place === 'b' ? <Bird mood={mood} size={112} ground={ground} tappable={tappable} alive={alive} label="Hudhud" /> : <View style={styles.marker} />}
         </View>
+        {/* Far from A: a flight long enough to glide. */}
+        {place === 'far' ? (
+          <View style={styles.placeFar}>
+            <Bird mood={mood} size={112} ground={ground} tappable={tappable} alive={alive} label="Hudhud" />
+          </View>
+        ) : null}
         {/* Slots inside entrance animations: measured only once they are at full size. */}
         {place === 'pop' ? (
           <Pop style={styles.placePop}>
@@ -148,6 +155,7 @@ function Bench({
         <Row title="Move to">
           <Chip label="Place A" on={place === 'a' && !sheet} onPress={() => (setSheet(false), setPlace('a'))} />
           <Chip label="Place B" on={place === 'b' && !sheet} onPress={() => (setSheet(false), setPlace('b'))} />
+          <Chip label="Far (glides)" on={place === 'far' && !sheet} onPress={() => (setSheet(false), setPlace('far'))} />
           <Chip label="In a Pop" on={place === 'pop' && !sheet} onPress={() => (setSheet(false), setPlace('pop'))} />
           <Chip label="In a Rise" on={place === 'rise' && !sheet} onPress={() => (setSheet(false), setPlace('rise'))} />
           <Chip label="Sheet" on={sheet} onPress={() => setSheet(!sheet)} />
@@ -191,12 +199,32 @@ const FRAME_NAMES = Object.keys(HUDHUD_FRAMES) as HudhudFrame[];
 /**
  * One bird outside the stage, for studying the frames: step through every
  * frame as drawn (with the component's registration applied), or play each
- * sequence, slowed down if you like.
+ * sequence, slowed down if you like: each pose's blink and looks (pick the
+ * mood, then blink / lookLeft / lookRight / lookUp), each pose's own hop
+ * (hop, jump, bounce in celebrate, proud or wave), the turn in the air
+ * through the back view (twirl), the feather ruffle (shake, in idle), and a
+ * flight in place with or without the glide, ending on the landing frame.
  */
 function FrameLab({ slow, reduced, night }: { slow: number; reduced?: boolean; night: boolean }) {
   const [frame, setFrame] = useState<HudhudFrame | null>(null);
   const [mood, setMood] = useState<HudhudMood>('idle');
   const [cue, setCue] = useState<{ gesture: HudhudCue; key: number } | null>(null);
+  // A flight in place, on its own clock, as the stage drives one: the beat, the glide, the landing frame.
+  const [progress] = useState(() => new Animated.Value(0));
+  const [flight, setFlight] = useState<HudhudFlight | null>(null);
+  const fly = (glide: boolean) => {
+    setFrame(null);
+    setMood('fly');
+    const plan: HudhudFlight = { progress, glide: glide ? [0.3, 0.68] : null, land: 0.88 };
+    setFlight(plan);
+    progress.setValue(0);
+    Animated.timing(progress, { toValue: 1, duration: (glide ? 1600 : 900) * slow, easing: Easing.linear, useNativeDriver: true }).start(() => {
+      setFlight((f) => (f === plan ? null : f));
+      // Touchdown: the landing transition, onto idle's crouch.
+      setMood('idle');
+    });
+  };
+  const pick = (m: HudhudMood) => (setFrame(null), setFlight(null), setMood(m));
   return (
     <View style={[styles.lab, { backgroundColor: night ? color.night : color.canvas }]}>
       <Hudhud
@@ -204,6 +232,7 @@ function FrameLab({ slow, reduced, night }: { slow: number; reduced?: boolean; n
         size={180}
         frame={frame ?? undefined}
         cue={cue}
+        flight={flight}
         slow={slow}
         reduceMotion={reduced}
         alive={false}
@@ -216,11 +245,14 @@ function FrameLab({ slow, reduced, night }: { slow: number; reduced?: boolean; n
           <Chip key={f} label={f} on={frame === f} onPress={() => setFrame(f)} />
         ))}
       </ScrollView>
+      <ScrollView horizontal contentContainerStyle={styles.chips} style={styles.labRow}>
+        {LAB_MOODS.map((m) => (
+          <Chip key={m} label={`mood: ${m}`} on={mood === m && !flight} onPress={() => pick(m)} />
+        ))}
+      </ScrollView>
       <View style={[styles.chips, styles.labRow]}>
-        <Chip label="mood: idle" on={mood === 'idle'} onPress={() => (setFrame(null), setMood('idle'))} />
-        <Chip label="mood: wave" on={mood === 'wave'} onPress={() => (setFrame(null), setMood('wave'))} />
-        <Chip label="mood: fly" on={mood === 'fly'} onPress={() => (setFrame(null), setMood('fly'))} />
-        <Chip label="mood: celebrate" on={mood === 'celebrate'} onPress={() => (setFrame(null), setMood('celebrate'))} />
+        <Chip label="flight: beat + land" onPress={() => fly(false)} />
+        <Chip label="flight: glide + land" onPress={() => fly(true)} />
         {CUES.map((c) => (
           <Chip key={c} label={c} onPress={() => (setFrame(null), setCue((p) => ({ gesture: c, key: (p?.key ?? 0) + 1 })))} />
         ))}
@@ -228,6 +260,9 @@ function FrameLab({ slow, reduced, night }: { slow: number; reduced?: boolean; n
     </View>
   );
 }
+
+/** The moods worth stepping through in the lab: every pose with its own blink, looks, crouch or jump, and the flight. */
+const LAB_MOODS: HudhudMood[] = ['idle', 'guide', 'proud', 'thinking', 'listening', 'wave', 'celebrate', 'fly', 'surprised'];
 
 function Row({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -259,6 +294,7 @@ const styles = StyleSheet.create({
   scene: { height: 340, overflow: 'hidden' },
   placeA: { position: 'absolute', left: 28, top: 24 },
   placeB: { position: 'absolute', right: 36, top: 120 },
+  placeFar: { position: 'absolute', right: 8, bottom: 6 },
   placePop: { position: 'absolute', left: 150, top: 40 },
   placeRise: { position: 'absolute', left: 150, top: 150 },
   marker: { width: 112, height: 112, borderRadius: 56, borderWidth: 2, borderStyle: 'dashed', borderColor: '#D9D6DE', opacity: 0.6 },
