@@ -6,6 +6,7 @@
  */
 import { juzOfAyah, passageRange, TOTAL_JUZ, TOTAL_PASSAGES } from '@/data/quran';
 import { AVATAR_COUNT } from '@/lib/account';
+import { readPhotoVersion } from '@/lib/photo';
 import { dayKey, shiftDay } from '@/lib/strength';
 
 import { JUZ_SECTIONS, unpackStates } from './summary';
@@ -23,7 +24,8 @@ import {
   type TodayStatus,
 } from './types';
 
-export type Card = { id: string; displayName: string; handle: string; avatar: number };
+/** `photo`: the version of their own photo (lib/photo), only where the server lets this viewer see it; never in a class. */
+export type Card = { id: string; displayName: string; handle: string; avatar: number; photo: number | null };
 
 /**
  * A summary as one audience may see it: hidden fields are absent (undefined),
@@ -72,7 +74,7 @@ export function readCard(v: unknown): Card | null {
   if (!isObject(v) || !isId(v.id)) return null;
   const handle = text(v.handle, 20);
   if (!handle || !/^[a-z][a-z0-9_]{1,18}[a-z0-9]$/.test(handle)) return null;
-  return { id: v.id, displayName: text(v.display_name, 40) ?? '', handle, avatar: count(v.avatar, AVATAR_COUNT - 1) ?? 0 };
+  return { id: v.id, displayName: text(v.display_name, 40) ?? '', handle, avatar: count(v.avatar, AVATAR_COUNT - 1) ?? 0, photo: readPhotoVersion(v.photo) };
 }
 
 const GOALS: readonly SharedGoal[] = ['all', 'parts', 'keep', 'read'];
@@ -354,7 +356,9 @@ export function readGroupView(v: unknown): GroupView | null {
   };
   const members = list(v.members, (item): MemberEntry | null => {
     if (!isObject(item)) return null;
-    const profile = readCard(item.profile);
+    const card = readCard(item.profile);
+    // A class shows the drawn avatar only. The server sends no photo there; this is the second lock.
+    const profile = card && kind === 'class' ? { ...card, photo: null } : card;
     const memberRole = ROLES.find((r) => r === item.role);
     if (!profile || !memberRole) return null;
     const entry: MemberEntry = {
@@ -455,4 +459,94 @@ export function readGroupKhatm(v: unknown): GroupKhatmView | null {
 /** A list of cards (a group's banned members, for its staff). */
 export function readCards(v: unknown): Card[] {
   return list(v, readCard);
+}
+
+// ---------------------------------------------------------------- public groups
+
+/** A public group as the directory lists it: never its members. */
+export type PublicGroup = {
+  id: string;
+  name: string;
+  emblem: number;
+  colour: number;
+  description: string | null;
+  board: Board;
+  members: number;
+  /** Joining is open and there is room. */
+  joinable: boolean;
+  full: boolean;
+  /** The viewer is already in it. */
+  member: boolean;
+};
+
+export type Directory = { groups: PublicGroup[]; more: boolean };
+
+export function readDirectory(v: unknown): Directory | null {
+  if (!isObject(v)) return null;
+  const groups = list(v.groups, (item): PublicGroup | null => {
+    if (!isObject(item) || !isId(item.id)) return null;
+    const name = text(item.name, 40);
+    if (!name) return null;
+    const full = item.full === true;
+    return {
+      id: item.id,
+      name,
+      emblem: count(item.emblem, 63) ?? 0,
+      colour: count(item.colour, 7) ?? 0,
+      description: text(item.description, 140) || null,
+      board: BOARDS.find((b) => b === item.board) ?? 'noor_week',
+      members: count(item.members, 1000) ?? 0,
+      joinable: item.open !== false && !full,
+      full,
+      member: item.member === true,
+    };
+  });
+  return { groups, more: v.more === true };
+}
+
+// ---------------------------------------------------------------- announcements
+
+/** One announcement: posted by a group's owner or admin (a class's teacher), read by its members. */
+export type Announcement = {
+  id: string;
+  /** Its place in the group's order: the cursor for older pages. */
+  seq: number;
+  body: string;
+  /** When it was posted, as a time. */
+  at: number;
+  /** Who posted it; null when their account is gone. */
+  author: Card | null;
+  mine: boolean;
+  canDelete: boolean;
+};
+
+export function readAnnouncement(item: unknown): Announcement | null {
+  if (!isObject(item) || !isId(item.id)) return null;
+  const seq = count(item.seq, Number.MAX_SAFE_INTEGER);
+  const body = typeof item.body === 'string' ? item.body.replace(/[\u0000-\u001f\u007f]/g, ' ').trim() : '';
+  const at = typeof item.at === 'string' ? Date.parse(item.at) : NaN;
+  if (!seq || !body || [...body].length > 500 || !Number.isFinite(at)) return null;
+  return { id: item.id, seq, body, at, author: readCard(item.author), mine: item.mine === true, canDelete: item.can_delete === true };
+}
+
+export type AnnouncementsPage = { items: Announcement[]; more: boolean; canPost: boolean; unread: number };
+
+export function readAnnouncements(v: unknown): AnnouncementsPage | null {
+  if (!isObject(v)) return null;
+  return { items: list(v.items, readAnnouncement), more: v.more === true, canPost: v.can_post === true, unread: count(v.unread, 1000) ?? 0 };
+}
+
+/** What a group's page needs beside its view: public or private, may the viewer post, what is unread, the latest two. */
+export type GroupExtras = { public: boolean; canPost: boolean; unread: number; latest: Announcement[] };
+
+export function readGroupExtras(v: unknown): GroupExtras | null {
+  if (!isObject(v)) return null;
+  return { public: v.public === true, canPost: v.can_post === true, unread: count(v.unread, 1000) ?? 0, latest: list(v.latest, readAnnouncement).slice(0, 2) };
+}
+
+/** For the hub, per group: public or private, and how many announcements are unread. */
+export type GroupExtraBrief = { id: string; public: boolean; unread: number };
+
+export function readGroupExtraBriefs(v: unknown): GroupExtraBrief[] {
+  return list(v, (item) => (isObject(item) && isId(item.id) ? { id: item.id, public: item.public === true, unread: count(item.unread, 1000) ?? 0 } : null));
 }

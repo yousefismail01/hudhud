@@ -147,6 +147,16 @@ export function goalWords(group: Pick<GroupInfo, 'goalJuz' | 'goalSections' | 'g
   return null;
 }
 
+/** When something was posted: "Today", "Yesterday", "Nov 3". */
+export function whenWord(at: number, now: number): string {
+  const day = (t: number) => {
+    const d = new Date(t);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const days = dayDiff(day(at), day(now));
+  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : shortDate(day(at));
+}
+
 export function roleWord(role: Role, kind: 'group' | 'class'): string {
   if (kind === 'class') return role === 'owner' ? 'Teacher' : role === 'admin' ? 'Assistant' : 'Student';
   return role === 'owner' ? 'Owner' : role === 'admin' ? 'Admin' : 'Member';
@@ -156,13 +166,14 @@ export const RATING_WORD: Record<Rating, string> = { solid: 'Solid', shaky: 'Sha
 
 export const REPORT_WORD: Record<ReportReason, string> = {
   name: 'Name or handle',
+  photo: 'Photo',
   harassment: 'Harassment',
   spam: 'Spam',
   impersonation: 'Pretending to be someone',
   child_safety: 'A child’s safety',
   other: 'Something else',
 };
-export const REPORT_REASONS: readonly ReportReason[] = ['name', 'harassment', 'spam', 'impersonation', 'child_safety', 'other'];
+export const REPORT_REASONS: readonly ReportReason[] = ['name', 'photo', 'harassment', 'spam', 'impersonation', 'child_safety', 'other'];
 
 export const AUDIENCE_WORD: Record<Audience, string> = { friends: 'Friends', groups: 'Groups', classes: 'Classmates' };
 export const AUDIENCES: readonly Audience[] = ['friends', 'groups', 'classes'];

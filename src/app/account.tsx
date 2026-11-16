@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BackupRow, DELETE_ACCOUNT_NOTE, SIGN_OUT_NOTE } from '@/components/backup-row';
 import { ExportRow } from '@/components/export-data';
+import { pickPhoto } from '@/components/photo-pick';
 import {
   type AccountProfile,
   type AuthResult,
@@ -17,6 +18,7 @@ import {
   OK,
   PASSWORD_MIN,
 } from '@/lib/account';
+import { type PhotoRef, photoOf } from '@/lib/photo';
 import { type HandleCheck, useAccount } from '@/state/account';
 import { Avatar, AVATARS } from '@/ui/avatar';
 import { Bird, BirdStage } from '@/ui/bird';
@@ -205,6 +207,9 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
   const [editing, setEditing] = useState<Editing>(null);
   const close = () => setEditing(null);
   const email = emailLogin(account.user);
+  // A photo just chosen is shown from the phone (and one just removed is gone) without waiting for the server's copy.
+  const [changed, setChanged] = useState<PhotoRef | null | undefined>(undefined);
+  const photo = changed === undefined ? photoOf(profile) : changed;
   return (
     <>
       <View>
@@ -212,7 +217,7 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
         <BackupRow />
         <Row label="Name" value={profile.displayName || 'Add'} onPress={() => setEditing('name')} />
         <Row label="Handle" value={`@${profile.handle}`} onPress={() => setEditing('handle')} />
-        <Row label="Avatar" right={<Avatar avatar={profile.avatar} size={32} />} accessibilityHint={AVATARS[profile.avatar]?.name} onPress={() => setEditing('avatar')} />
+        <Row label="Avatar" right={<Avatar avatar={profile.avatar} photo={photo} size={32} />} accessibilityHint={photo ? 'Your photo' : AVATARS[profile.avatar]?.name} onPress={() => setEditing('avatar')} />
         {email ? (
           <>
             <Rule />
@@ -231,8 +236,8 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
 
       <NameSheet visible={editing === 'name'} account={account} profile={profile} onClose={close} />
       <HandleSheet visible={editing === 'handle'} account={account} profile={profile} onClose={close} />
-      <AvatarSheet visible={editing === 'avatar'} account={account} profile={profile} onClose={close} />
-      {email ? <PasswordSheet visible={editing === 'password'} account={account} email={email} onClose={close} /> : null}
+      <AvatarSheet visible={editing === 'avatar'} account={account} profile={profile} photo={photo} onPhoto={setChanged} onClose={close} />
+      {email ? <PasswordSheet visible={editing === 'password'} account={account} onClose={close} /> : null}
       <DeleteSheet visible={editing === 'delete'} account={account} onClose={close} />
     </>
   );
@@ -404,9 +409,15 @@ function HandleSheet({ visible, account, profile, onClose }: EditProps) {
   );
 }
 
-function AvatarSheet({ visible, account, profile, onClose }: EditProps) {
+/**
+ * The six drawn avatars, and a photo of one's own beside them. The photo is what friends and
+ * groups see; the drawn avatar chosen stays underneath: it is what a class sees, and what
+ * "Remove photo" goes back to.
+ */
+function AvatarSheet({ visible, account, profile, photo, onPhoto, onClose }: EditProps & { photo: PhotoRef | null; onPhoto: (photo: PhotoRef | null) => void }) {
   // The avatar just tapped, shown at once while it saves.
   const [picked, setPicked] = useState<number | null>(null);
+  const [busy, setBusy] = useState<'photo' | 'remove' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [seen, setSeen] = useState(profile);
   if (seen !== profile) {
@@ -425,9 +436,54 @@ function AvatarSheet({ visible, account, profile, onClose }: EditProps) {
       setError(result.message);
     }
   };
+  const choose = async () => {
+    if (busy) return;
+    setError(null);
+    const chosen = await pickPhoto();
+    if (chosen.status === 'cancelled') return;
+    if (chosen.status === 'error') return setError(chosen.message);
+    // Shown at once from the phone while it uploads; put back if the upload fails.
+    const before = photo;
+    onPhoto({ uri: chosen.uri });
+    setBusy('photo');
+    const result = await account.setPhoto(chosen.uri);
+    setBusy(null);
+    if (result.status === 'error') {
+      feel.error();
+      onPhoto(before);
+      setError(result.message);
+    } else {
+      feel.success();
+    }
+  };
+  const remove = async () => {
+    if (busy) return;
+    setError(null);
+    setBusy('remove');
+    const result = await account.removePhoto();
+    setBusy(null);
+    if (result.status === 'error') {
+      feel.error();
+      setError(result.message);
+    } else {
+      onPhoto(null);
+    }
+  };
   return (
-    <Sheet visible={visible} title="Avatar" onClose={onClose}>
+    <Sheet visible={visible} title="Avatar" message={photo ? 'Friends and groups see your photo. Classes see the avatar.' : undefined} onClose={() => !busy && onClose()}>
       <View style={styles.swatches}>
+        {photo ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Your photo"
+            accessibilityHint="Chooses another"
+            accessibilityState={{ selected: true, busy: busy === 'photo' }}
+            disabled={!!busy}
+            onPress={() => void choose()}
+            style={({ pressed }) => [styles.swatch, styles.swatchOn, pressed && styles.dim]}>
+            <Avatar avatar={avatar} photo={photo} size={SWATCH - 12} />
+          </Pressable>
+        ) : null}
         {AVATARS.map((a, i) => {
           const on = i === avatar;
           return (
@@ -438,7 +494,7 @@ function AvatarSheet({ visible, account, profile, onClose }: EditProps) {
               accessibilityState={{ selected: on }}
               onPress={() => void pick(i)}
               style={({ pressed }) => [styles.swatch, on && styles.swatchOn, pressed && styles.dim]}>
-              <Avatar avatar={i} size={68} />
+              <Avatar avatar={i} size={SWATCH - 12} />
             </Pressable>
           );
         })}
@@ -448,15 +504,17 @@ function AvatarSheet({ visible, account, profile, onClose }: EditProps) {
           {error}
         </Txt>
       ) : null}
-      <Button label="Done" onPress={onClose} />
+      <Button kind="outline" symbol="photo" label={photo ? 'Change photo' : 'Choose a photo'} busy={busy === 'photo'} disabled={busy === 'remove'} onPress={() => void choose()} />
+      {photo ? <Button kind="text" label="Remove photo" busy={busy === 'remove'} disabled={busy === 'photo'} onPress={() => void remove()} /> : null}
+      <Button label="Done" disabled={!!busy} onPress={onClose} />
     </Sheet>
   );
 }
 
-/** A new password for someone signed in by email, or a reset link to their address. */
-function PasswordSheet({ visible, account, email, onClose }: { visible: boolean; account: Account; email: string; onClose: () => void }) {
+/** A new password for someone signed in by email. (Forgotten it? Log out, then "Forgot password?" emails a code.) */
+function PasswordSheet({ visible, account, onClose }: { visible: boolean; account: Account; onClose: () => void }) {
   const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState<'save' | 'link' | null>(null);
+  const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: 'coral' | 'emerald'; text: string } | null>(null);
   const [shown, setShown] = useState(visible);
   if (shown !== visible) {
@@ -469,10 +527,10 @@ function PasswordSheet({ visible, account, email, onClose }: { visible: boolean;
   const ready = password.length >= PASSWORD_MIN;
   const save = async () => {
     if (!ready || busy) return;
-    setBusy('save');
+    setBusy(true);
     setNote(null);
     const result = await account.setPassword(password);
-    setBusy(null);
+    setBusy(false);
     if (result.status === 'error') {
       feel.error();
       setNote({ tone: 'coral', text: result.message });
@@ -480,14 +538,6 @@ function PasswordSheet({ visible, account, email, onClose }: { visible: boolean;
       feel.success();
       onClose();
     }
-  };
-  const sendLink = async () => {
-    if (busy) return;
-    setBusy('link');
-    setNote(null);
-    const result = await account.resetPassword(email);
-    setBusy(null);
-    setNote(result.status === 'error' ? { tone: 'coral', text: result.message } : { tone: 'emerald', text: 'Check your email.' });
   };
   return (
     <Sheet keyboard visible={visible} title="New password" onClose={() => !busy && onClose()}>
@@ -512,8 +562,7 @@ function PasswordSheet({ visible, account, email, onClose }: { visible: boolean;
           {note.text}
         </Txt>
       ) : null}
-      <Button label="Save password" busy={busy === 'save'} disabled={!ready || busy === 'link'} onPress={() => void save()} />
-      <Button kind="text" label="Email a reset link" busy={busy === 'link'} disabled={busy === 'save'} onPress={() => void sendLink()} />
+      <Button label="Save password" busy={busy} disabled={!ready} onPress={() => void save()} />
     </Sheet>
   );
 }
@@ -583,7 +632,7 @@ function LogOutRow({ account }: { account: Account }) {
  */
 function previewOf(which: string, real: Account): Account {
   const wait = (result: AuthResult) => new Promise<AuthResult>((resolve) => setTimeout(() => resolve(result), 700));
-  const profile: AccountProfile = { id: 'preview', displayName: 'Maryam', handle: 'maryam_hifz', avatar: 0, createdAt: '' };
+  const profile: AccountProfile = { id: 'preview', displayName: 'Maryam', handle: 'maryam_hifz', avatar: 0, photo: null, createdAt: '' };
   const base: Account = {
     ...real,
     configured: which !== 'off',
@@ -600,9 +649,16 @@ function previewOf(which: string, real: Account): Account {
     signUpWithEmail: (email) => wait(OK).then(() => ({ status: 'confirm' as const, email })),
     signInWithEmail: () => wait({ status: 'error', message: MESSAGES.wrongPassword }),
     resetPassword: () => wait(OK),
+    // No email exists: any code of the right shape is accepted, except 000000, which is refused to show the error.
+    verifyEmailCode: (_email, code) => wait(code === '000000' ? { status: 'error', message: MESSAGES.badCode } : OK),
+    resendEmailCode: () => wait(OK),
+    resetWithCode: (_email, code) => wait(code === '000000' ? { status: 'error', message: MESSAGES.badCode } : OK),
     setPassword: () => wait(OK),
     signOut: () => wait(OK),
     updateProfile: () => wait(OK),
+    // The picker and the crop are real; nothing is uploaded.
+    setPhoto: () => wait(OK),
+    removePhoto: () => wait(OK),
     checkHandle: async (input) => (normalizeHandle(input) === 'taken' ? { status: 'bad', message: 'That one is taken.' } : { status: 'ok' }),
     deleteAccount: () => wait(OK),
     reloadProfile: async () => {},
@@ -612,7 +668,7 @@ function previewOf(which: string, real: Account): Account {
   return { ...base, user: { id: 'preview', email: 'maryam@example.com', app_metadata: { provider: 'email' } } as unknown as Account['user'], profile };
 }
 
-const SWATCH = 84;
+const SWATCH = 76;
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },

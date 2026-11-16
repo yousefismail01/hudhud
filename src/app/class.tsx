@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { AnnouncementsSection } from '@/components/announcements';
 import { GroupKhatm } from '@/components/group-khatm';
 import { leave, SocialGate } from '@/components/social-gate';
 import { type Assignment, assignedWork } from '@/lib/social/assignments';
@@ -129,6 +130,8 @@ function Teacher({ data, screen, act, reload }: { data: ClassData; screen: Socia
   const { groupCode } = ops;
   const code = useLoad(useCallback(() => groupCode(id, false), [groupCode, id]));
   const [fresh, setFresh] = useState<string | null>(null);
+  const { groupExtras } = ops;
+  const extras = useLoad(useCallback(() => groupExtras(id), [groupExtras, id]));
   const sorted = useMemo(() => [...data.assignments].sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || b.createdDay.localeCompare(a.createdDay)), [data.assignments]);
 
   const doneOf = (a: Assignment) => {
@@ -141,6 +144,7 @@ function Teacher({ data, screen, act, reload }: { data: ClassData; screen: Socia
     <>
       <Head data={data} />
 
+      <AnnouncementsSection screen={screen} group={view.group} extras={extras.value} />
       <GroupKhatm screen={screen} group={view.group} members={view.members} />
 
       {glance.students.length === 0 ? (
@@ -242,6 +246,9 @@ function Student({ data, screen, act, reload }: { data: ClassData; screen: Socia
   const checks = useMemo(() => data.checks.filter((c) => c.studentId === me).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 10), [data.checks, me]);
   const teachers = view.members.filter((m) => m.role !== 'member');
   const classmates = view.members.filter((m) => m.role === 'member' && m.profile.id !== me);
+  const { groupExtras } = ops;
+  const classId = view.group.id;
+  const extras = useLoad(useCallback(() => groupExtras(classId), [groupExtras, classId]));
 
   const mark = (a: Assignment, done: boolean) =>
     void act.run(`done:${a.id}`, () => ops.setAssignmentDone(a.id, done), { refuse: (status) => refusalOf(status, 'class'), then: reload });
@@ -250,6 +257,7 @@ function Student({ data, screen, act, reload }: { data: ClassData; screen: Socia
     <>
       <Head data={data} />
 
+      <AnnouncementsSection screen={screen} group={view.group} extras={extras.value} />
       <GroupKhatm screen={screen} group={view.group} members={view.members} />
 
       {work.open.length === 0 ? (

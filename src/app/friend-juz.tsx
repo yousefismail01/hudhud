@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { leave, SocialGate } from '@/components/social-gate';
 import { type AyahRange, ayahRef, juzRange, surahOfAyah } from '@/data/quran';
 import { juzOutline, type PassageEntry } from '@/lib/outline';
+import { photoOf } from '@/lib/photo';
 import { juzPositions, passageStateOf } from '@/lib/social/decode';
 import { placeOf } from '@/lib/social/places';
 import type { PassageShareState } from '@/lib/social/types';
@@ -122,7 +123,7 @@ function Path({ found, juz, refresh }: { found: Found; juz: number; refresh: Rea
           Juz {juz}
         </Txt>
         <View style={styles.who}>
-          <Avatar avatar={found.profile.avatar} size={28} />
+          <Avatar avatar={found.profile.avatar} photo={photoOf(found.profile)} size={28} />
           <Txt variant="label" tone="muted">
             {name}
             {counts ? ` · ${counts.kept} of ${counts.total} kept` : ''}
@@ -179,7 +180,7 @@ function Path({ found, juz, refresh }: { found: Found; juz: number; refresh: Rea
               {isHere ? (
                 // Their avatar stands on the platform's top face, as Hudhud does on the reciter's own path.
                 <View style={[styles.face, { width: face + 8, height: face + 8, borderRadius: (face + 8) / 2, marginBottom: -Math.round(nodeSize * 0.42) }]}>
-                  <Avatar avatar={found.profile.avatar} size={face} />
+                  <Avatar avatar={found.profile.avatar} photo={photoOf(found.profile)} size={face} />
                 </View>
               ) : null}
               <PathNode state={NODE[state]} size={nodeSize} />

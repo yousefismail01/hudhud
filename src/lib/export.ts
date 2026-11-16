@@ -1,18 +1,17 @@
 /**
- * "Export your data": the reciter's own local data as one JSON document.
- * Pure: built from the store's public values (the screens never read the
- * database), so what is exported is exactly what the app is showing.
+ * "Export your data": the reciter's own local data as one readable JSON
+ * document. Pure: built from the same read the backup uses (`Dump`, from the
+ * store's `exportData()`: one reader for both), laid out for a person to read
+ * rather than for the app to restore (that is lib/backup's document).
  * Nothing here is sent anywhere; the screen hands the file to the share sheet.
  */
 import { ayahRef, TOTAL_AYAHS } from '@/data/quran';
+import { type Dump, isLocalKey } from '@/lib/backup';
 import type { LogRow } from '@/lib/db';
-import type { KhatmState } from '@/lib/khatm';
-import type { PlanSettings } from '@/lib/plan';
-import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, dayKey } from '@/lib/strength';
 
-/** Raised when the shape of the file changes. */
-export const EXPORT_VERSION = 1;
+/** Raised when the shape of the file changes. 2: every saved setting by its key, from the backup's reader. */
+export const EXPORT_VERSION = 2;
 
 export type ExportedAyah = {
   /** The ayah's number in the whole Quran, 1 to 6236. */
@@ -35,57 +34,64 @@ export type DataExport = {
   /** ISO time of the export. */
   exportedAt: string;
   app: { version: string };
-  settings: PlanSettings;
   /** Every ayah with anything recorded; the rest are untouched. */
   progress: ExportedAyah[];
-  /** One row per recitation or reading, oldest first as stored. */
+  /** One row per recitation or reading, oldest first. */
   log: LogRow[];
-  khatm: KhatmState;
-};
-
-export type ExportSource = {
-  snapshot: Snapshot;
-  settings: PlanSettings;
-  log: readonly LogRow[];
-  khatm: KhatmState;
-  now: number;
-  appVersion: string;
+  /**
+   * Everything saved under Settings' table, by its key: the plan settings, the khatm, what is set
+   * aside or by heart, the pace, freezes and the rest. Each value as saved, read as JSON where it is JSON.
+   * What belongs to this phone rather than the reciter (the theme, the backup's own notes) is left out.
+   */
+  settings: Record<string, unknown>;
 };
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
 /** The ayahs with anything recorded, in mushaf order. */
-export function progressOf(snapshot: Snapshot): ExportedAyah[] {
+export function progressOf(rows: Dump['progress']): ExportedAyah[] {
   const out: ExportedAyah[] = [];
-  for (let id = 1; id <= TOTAL_AYAHS; id++) {
-    const state = snapshot.state[id];
-    const reviewedAt = snapshot.reviewedAt[id];
+  for (const row of [...rows].sort((a, b) => a.ayah_id - b.ayah_id)) {
+    const id = row.ayah_id;
+    if (!Number.isInteger(id) || id < 1 || id > TOTAL_AYAHS) continue;
     // Not started and never tried: nothing to say.
-    if (state === AyahState.NotStarted && !reviewedAt) continue;
+    if (row.state === AyahState.NotStarted && !row.last_reviewed_at) continue;
     const at = ayahRef(id);
     out.push({
       ayah: id,
       surah: at.surah.n,
       verse: at.ayah,
-      state: state === AyahState.Memorized ? 'memorized' : state === AyahState.Memorizing ? 'memorizing' : 'tried',
-      strength: round(snapshot.strength[id]),
-      lastReviewedAt: reviewedAt,
-      memorizedAt: snapshot.memorizedAt[id],
+      state: row.state === AyahState.Memorized ? 'memorized' : row.state === AyahState.Memorizing ? 'memorizing' : 'tried',
+      strength: round(row.strength),
+      lastReviewedAt: row.last_reviewed_at,
+      memorizedAt: row.memorized_at,
     });
   }
   return out;
 }
 
-export function buildExport(source: ExportSource): DataExport {
+/** A saved value as it reads: JSON where it parses, else the text itself. */
+function readValue(value: string): unknown {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+export function buildExport(dump: Dump, now: number, appVersion: string): DataExport {
+  const settings: Record<string, unknown> = {};
+  for (const { key, value } of [...dump.settings].sort((a, b) => a.key.localeCompare(b.key))) {
+    if (!isLocalKey(key)) settings[key] = readValue(value);
+  }
   return {
     format: 'hudhud-export',
     version: EXPORT_VERSION,
-    exportedAt: new Date(source.now).toISOString(),
-    app: { version: source.appVersion },
-    settings: source.settings,
-    progress: progressOf(source.snapshot),
-    log: [...source.log],
-    khatm: source.khatm,
+    exportedAt: new Date(now).toISOString(),
+    app: { version: appVersion },
+    progress: progressOf(dump.progress),
+    log: dump.log.map((row) => ({ day: row.day, kind: row.kind, title: row.title, rating: row.rating, noor: row.noor, at: row.at })),
+    settings,
   };
 }
 

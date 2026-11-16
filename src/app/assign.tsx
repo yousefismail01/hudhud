@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { RangePicker } from '@/components/range-picker';
 import { leave, SocialGate } from '@/components/social-gate';
 import type { AyahRange } from '@/data/quran';
+import { PROBLEM_WORD, textProblem } from '@/lib/social/filter';
 import { LIMITS } from '@/lib/social/types';
 import { refusalOf } from '@/lib/social/words';
 import { shiftDay } from '@/lib/strength';
@@ -49,6 +50,7 @@ function Assign({ screen }: { screen: SocialScreen }) {
   const [due, setDue] = useState<number>(7);
   const [note, setNote] = useState('');
   const act = useAct();
+  const noteProblem = textProblem(note, { contact: true });
 
   const save = () => {
     if (!range) return;
@@ -67,8 +69,8 @@ function Assign({ screen }: { screen: SocialScreen }) {
   };
 
   return (
-    <Page title="Assign" onBack={leave} close load={view} footer={<Button label="Assign" busy={act.busy === 'save'} disabled={!range || !view.value || view.value.role === 'member'} onPress={save} />}>
-      <Say notice={act.notice} />
+    <Page title="Assign" onBack={leave} close load={view} footer={<Button label="Assign" busy={act.busy === 'save'} disabled={!range || !view.value || view.value.role === 'member' || noteProblem !== null} onPress={save} />}>
+      <Say notice={act.notice ?? (noteProblem ? { text: PROBLEM_WORD[noteProblem], tone: 'coral' } : null)} />
       <Loaded load={view}>
         {(value) => {
           if (!value || value.role === 'member') return <Empty symbol="lock" title="Teachers only" line="Only a class’s teachers set work." />;

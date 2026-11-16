@@ -8,9 +8,10 @@
  * status. With no Supabase keys, `configured` is false and every action
  * resolves "not set up" without touching the network.
  */
-import type { Session, User } from '@supabase/supabase-js';
+import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
+import { File } from 'expo-file-system';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -21,8 +22,10 @@ import {
   authFailure,
   type AuthResult,
   CANCELLED,
+  cleanCode,
   cleanEmail,
   cleanName,
+  codeFailure,
   clampAvatar,
   enabledProviders,
   failed,
@@ -41,6 +44,7 @@ import {
   signUpOutcome,
   type SignUpResult,
 } from '@/lib/account';
+import { PHOTO_BUCKET, PHOTO_MAX_BYTES, PHOTO_TYPE, photoFailure, photoPath, readPhotoVersion } from '@/lib/photo';
 import { fetchAuthSettings, supabase } from '@/lib/supabase';
 
 /** Where the browser sign-in returns: hifzapp://auth/callback in a build, exp://…/--/auth/callback in Expo Go. */
@@ -66,7 +70,13 @@ type AccountValue = {
   /** A new account by email: signed in at once, or `confirm` when the project asks for the email to be confirmed first. */
   signUpWithEmail: (email: string, password: string, name: string) => Promise<SignUpResult>;
   signInWithEmail: (email: string, password: string) => Promise<AuthResult>;
-  /** Emails a reset link; it comes back to the app signed in, with `recovering` set until a new password is saved. */
+  /** The code from the sign-up email, typed into the app: confirms the address and signs in. */
+  verifyEmailCode: (email: string, code: string) => Promise<AuthResult>;
+  /** Sends the sign-up code again (Supabase allows one email a minute). */
+  resendEmailCode: (email: string) => Promise<AuthResult>;
+  /** The code from the reset email and a new password: signed in afterwards, with the new password saved. */
+  resetWithCode: (email: string, code: string, password: string) => Promise<AuthResult>;
+  /** Emails a reset code (and, on older templates, a link that comes back signed in with `recovering` set). */
   resetPassword: (email: string) => Promise<AuthResult>;
   /** Saves a new password for the signed-in user (after a reset link). */
   setPassword: (password: string) => Promise<AuthResult>;
@@ -78,6 +88,13 @@ type AccountValue = {
   updateProfile: (edit: ProfileEdit) => Promise<AuthResult>;
   /** Whether a handle may be taken: the rules first, then the database. */
   checkHandle: (input: string) => Promise<HandleCheck>;
+  /**
+   * Shows a photo of the person's own in place of the drawn avatar: `uri` is a small square JPEG on
+   * this phone (components/photo-pick makes it). Uploaded over any earlier one, then switched on.
+   */
+  setPhoto: (uri: string) => Promise<AuthResult>;
+  /** Back to the drawn avatar: the file is deleted. */
+  removePhoto: () => Promise<AuthResult>;
   deleteAccount: () => Promise<AuthResult>;
   reloadProfile: () => Promise<void>;
 };
@@ -96,6 +113,9 @@ const UNCONFIGURED: AccountValue = {
   signInWithGoogle: notSetUp,
   signUpWithEmail: notSetUp,
   signInWithEmail: notSetUp,
+  verifyEmailCode: notSetUp,
+  resendEmailCode: notSetUp,
+  resetWithCode: notSetUp,
   resetPassword: notSetUp,
   setPassword: notSetUp,
   recovering: false,
@@ -103,6 +123,8 @@ const UNCONFIGURED: AccountValue = {
   signOut: notSetUp,
   updateProfile: notSetUp,
   checkHandle: async () => ({ status: 'bad', message: MESSAGES.notSetUp }),
+  setPhoto: notSetUp,
+  removePhoto: notSetUp,
   deleteAccount: notSetUp,
   reloadProfile: async () => {},
 };
@@ -120,6 +142,22 @@ async function providerOn(provider: Provider): Promise<AuthResult> {
     return on.has(provider) ? OK : failed(MESSAGES.providerOff);
   } catch (error) {
     return (error as { status?: number }).status ? failed(MESSAGES.generic) : failed(MESSAGES.offline);
+  }
+}
+
+/** The Edge Function that keeps and revokes the Sign in with Apple token (supabase/functions/apple-token). */
+const APPLE_FUNCTION = 'apple-token';
+
+/**
+ * Asks the server to keep the Apple token (after a sign-in) or revoke it (before the account is
+ * deleted). Resolves whatever happens, within `ms`: a project without the function, Apple being
+ * down or no network must never fail a sign-in or stop a deletion.
+ */
+async function appleToken(client: SupabaseClient, body: { action: 'keep'; code: string } | { action: 'revoke' }, ms: number): Promise<void> {
+  try {
+    await client.functions.invoke(APPLE_FUNCTION, { body, timeout: ms });
+  } catch {
+    // Nothing to say: the server logs what it could not do.
   }
 }
 
@@ -166,7 +204,10 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
           return;
         }
         const row = readProfile(data);
-        setProfile(row);
+        // Their own photo, if any. A project without the photo tables yet answers an error: no photo.
+        const photo = row ? await client.from('profile_photos').select('version').eq('user_id', id).maybeSingle() : null;
+        if (current.current !== id) return;
+        setProfile(row ? { ...row, photo: readPhotoVersion((photo?.data as { version?: unknown } | null)?.version) } : null);
         setProfileError(row ? null : MESSAGES.noProfile);
       } catch (error) {
         if (current.current !== id) return;
@@ -209,6 +250,18 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       const problem = redirectFailure(back);
       if (problem) {
         if (problem.status === 'error') setLinkError(problem.message);
+        return;
+      }
+      // A password reset, handed on by our reset page: the token signs them in, and Account asks for the new password.
+      if (back.tokenHash) {
+        if (handled.has(back.tokenHash)) return;
+        handled.add(back.tokenHash);
+        const { error } = await client.auth.verifyOtp({ token_hash: back.tokenHash, type: 'recovery' });
+        if (error) setLinkError('That link has expired. Ask for a new one.');
+        else {
+          setLinkError(null);
+          setRecovering(true);
+        }
         return;
       }
       if (!back.code || handled.has(back.code)) return;
@@ -257,6 +310,9 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       if (!credential.identityToken) return failed(MESSAGES.generic);
       const { data, error } = await client.auth.signInWithIdToken({ provider: 'apple', token: credential.identityToken, nonce: nonce.raw });
       if (error) return authFailure(error);
+      // The one-time code becomes a refresh token on the server, so deleting the account can revoke it
+      // at Apple. Not awaited: it never delays the sign-in, and "not stored" is not the person's problem.
+      if (credential.authorizationCode) void appleToken(client, { action: 'keep', code: credential.authorizationCode }, 20000);
       // Apple gives the name only the very first time: keep it now or never.
       const name = nameFromParts(credential.fullName);
       if (data.user && name) await keepAppleName(data.user.id, name);
@@ -339,6 +395,62 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
     [client, loadProfile],
   );
 
+  const verifyEmailCode = useCallback(
+    async (email: string, code: string): Promise<AuthResult> => {
+      try {
+        const { data, error } = await client.auth.verifyOtp({ email: cleanEmail(email), token: cleanCode(code), type: 'signup' });
+        if (error) return codeFailure(error);
+        if (!data.session || !data.user) return failed(MESSAGES.badCode);
+        current.current = data.user.id;
+        await loadProfile(data.user.id);
+        return OK;
+      } catch (error) {
+        return codeFailure(error);
+      }
+    },
+    [client, loadProfile],
+  );
+
+  const resendEmailCode = useCallback(
+    async (email: string): Promise<AuthResult> => {
+      try {
+        const { error } = await client.auth.resend({ type: 'signup', email: cleanEmail(email), options: { emailRedirectTo: redirectFor(Linking.createURL(REDIRECT_PATH)) } });
+        return error ? codeFailure(error) : OK;
+      } catch (error) {
+        return codeFailure(error);
+      }
+    },
+    [client],
+  );
+
+  // The address whose reset code was accepted, while its new password is still to be saved: a code works
+  // once, so a second try (the password was refused, say) must not check it again.
+  const codeAccepted = useRef<string | null>(null);
+  const resetWithCode = useCallback(
+    async (email: string, code: string, password: string): Promise<AuthResult> => {
+      const address = cleanEmail(email);
+      try {
+        if (codeAccepted.current !== address) {
+          const { data, error } = await client.auth.verifyOtp({ email: address, token: cleanCode(code), type: 'recovery' });
+          if (error) return codeFailure(error);
+          if (!data.session || !data.user) return failed(MESSAGES.badCode);
+          codeAccepted.current = address;
+          current.current = data.user.id;
+        }
+        const { error } = await client.auth.updateUser({ password });
+        if (error) return codeFailure(error);
+        codeAccepted.current = null;
+        // Signed in by a recovery, with the password now saved: nothing more to ask.
+        setRecovering(false);
+        if (current.current) await loadProfile(current.current);
+        return OK;
+      } catch (error) {
+        return codeFailure(error);
+      }
+    },
+    [client, loadProfile],
+  );
+
   const resetPassword = useCallback(
     async (email: string): Promise<AuthResult> => {
       try {
@@ -414,7 +526,8 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
         const { data, error } = await client.from('profiles').update(patch).eq('id', id).select(PROFILE_COLUMNS).single();
         if (error) return authFailure(error);
         const row = readProfile(data);
-        if (row && current.current === id) setProfile(row);
+        // The row carries no photo: keep the one shown.
+        if (row && current.current === id) setProfile((shown) => ({ ...row, photo: shown?.photo ?? null }));
         return OK;
       } catch (error) {
         return authFailure(error);
@@ -423,8 +536,55 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
     [client],
   );
 
+  const setPhoto = useCallback(
+    async (uri: string): Promise<AuthResult> => {
+      const id = current.current;
+      const path = id ? photoPath(id) : null;
+      if (!id || !path) return failed(MESSAGES.signedOut);
+      try {
+        const bytes = await new File(uri).bytes();
+        if (bytes.byteLength === 0) return failed(MESSAGES.photo);
+        if (bytes.byteLength > PHOTO_MAX_BYTES) return failed(MESSAGES.photoTooBig);
+        // One object per person: a new photo replaces the old one at the same path.
+        const upload = await client.storage.from(PHOTO_BUCKET).upload(path, bytes, { upsert: true, contentType: PHOTO_TYPE, cacheControl: '3600' });
+        if (upload.error) return photoFailure(upload.error);
+        const { data, error } = await client.rpc('set_profile_photo');
+        if (error) return photoFailure(error);
+        const version = readPhotoVersion(data);
+        if (!version) return failed(MESSAGES.photo);
+        if (current.current === id) setProfile((shown) => (shown ? { ...shown, photo: version } : shown));
+        return OK;
+      } catch (error) {
+        return photoFailure(error);
+      }
+    },
+    [client],
+  );
+
+  const removePhoto = useCallback(async (): Promise<AuthResult> => {
+    const id = current.current;
+    const path = id ? photoPath(id) : null;
+    if (!id || !path) return failed(MESSAGES.signedOut);
+    try {
+      // The file first, through Storage (which deletes the bytes); then the row, which is what hides it.
+      await client.storage.from(PHOTO_BUCKET).remove([path]).catch(() => {});
+      const { error } = await client.rpc('remove_profile_photo');
+      if (error) return photoFailure(error);
+      if (current.current === id) setProfile((shown) => (shown ? { ...shown, photo: null } : shown));
+      return OK;
+    } catch (error) {
+      return photoFailure(error);
+    }
+  }, [client]);
+
   const deleteAccount = useCallback(async (): Promise<AuthResult> => {
     try {
+      // The photo's file goes through Storage first, so its bytes are deleted too; the server takes its row either way.
+      const path = current.current ? photoPath(current.current) : null;
+      if (path) await client.storage.from(PHOTO_BUCKET).remove([path]).catch(() => {});
+      // Sign in with Apple: take back what they authorised (Apple asks for this when an account is
+      // deleted). A no-op for other accounts, and the deletion goes ahead whatever Apple answers.
+      await appleToken(client, { action: 'revoke' }, 12000);
       const { error } = await client.rpc('delete_my_account');
       if (error) return authFailure(error);
       // The user is gone on the server; drop the session here. The server may answer 403 now, which is fine.
@@ -450,6 +610,9 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       signInWithGoogle,
       signUpWithEmail,
       signInWithEmail,
+      verifyEmailCode,
+      resendEmailCode,
+      resetWithCode,
       resetPassword,
       setPassword,
       recovering,
@@ -457,6 +620,8 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       signOut,
       updateProfile,
       checkHandle,
+      setPhoto,
+      removePhoto,
       deleteAccount,
       reloadProfile,
     }),
@@ -470,6 +635,9 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       signInWithGoogle,
       signUpWithEmail,
       signInWithEmail,
+      verifyEmailCode,
+      resendEmailCode,
+      resetWithCode,
       resetPassword,
       setPassword,
       recovering,
@@ -477,6 +645,8 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       signOut,
       updateProfile,
       checkHandle,
+      setPhoto,
+      removePhoto,
       deleteAccount,
       reloadProfile,
     ],

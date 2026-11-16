@@ -58,7 +58,7 @@ export type GroupKind = 'group' | 'class';
 /** In a class: owner = lead teacher, admin = teacher or assistant, member = student. */
 export type Role = 'owner' | 'admin' | 'member';
 export type Rating = 'solid' | 'shaky' | 'weak';
-export type ReportReason = 'name' | 'harassment' | 'spam' | 'impersonation' | 'child_safety' | 'other';
+export type ReportReason = 'name' | 'photo' | 'harassment' | 'spam' | 'impersonation' | 'child_safety' | 'other';
 
 /** A passage's state in a shared map (2 bits). */
 export const PassageShare = { none: 0, learning: 1, kept: 2, settled: 3 } as const;
@@ -76,6 +76,10 @@ export const LIMITS = {
   lookupsPerHour: 30,
   wrongCodesPerHour: 10,
   groupMembers: 50,
+  publicGroupMembers: 200,
+  announcementLength: 500,
+  announcementsPerDay: 10,
+  announcementsKept: 200,
   classMembers: 100,
   staff: 10,
   memberships: 30,

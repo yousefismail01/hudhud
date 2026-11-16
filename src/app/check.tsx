@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { RangePicker } from '@/components/range-picker';
 import { leave, SocialGate } from '@/components/social-gate';
 import type { AyahRange } from '@/data/quran';
+import { PROBLEM_WORD, textProblem } from '@/lib/social/filter';
 import { LIMITS, type Rating } from '@/lib/social/types';
 import { RATING_WORD, refusalOf } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
@@ -41,6 +42,7 @@ function CheckForm({ screen }: { screen: SocialScreen }) {
   const [rating, setRating] = useState<Rating | null>(null);
   const [note, setNote] = useState('');
   const act = useAct();
+  const noteProblem = textProblem(note, { contact: true });
   const student = view.value && view.value.role !== 'member' ? view.value.members.find((m) => m.profile.id === studentId && m.role === 'member') : undefined;
 
   const save = () => {
@@ -52,8 +54,8 @@ function CheckForm({ screen }: { screen: SocialScreen }) {
   };
 
   return (
-    <Page title="Check" onBack={leave} close load={view} footer={<Button label="Save check" busy={act.busy === 'save'} disabled={!range || !rating || !student} onPress={save} />}>
-      <Say notice={act.notice} />
+    <Page title="Check" onBack={leave} close load={view} footer={<Button label="Save check" busy={act.busy === 'save'} disabled={!range || !rating || !student || noteProblem !== null} onPress={save} />}>
+      <Say notice={act.notice ?? (noteProblem ? { text: PROBLEM_WORD[noteProblem], tone: 'coral' } : null)} />
       <Loaded load={view}>
         {() =>
           !student ? (

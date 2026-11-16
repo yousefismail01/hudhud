@@ -49,6 +49,17 @@ const OPS = {
   removeMember: api.removeMember,
   unbanMember: api.unbanMember,
   groupBans: api.groupBans,
+  publicGroups: api.publicGroups,
+  joinPublicGroup: api.joinPublicGroup,
+  setGroupVisibility: api.setGroupVisibility,
+  reportPublicGroup: api.reportPublicGroup,
+  groupExtras: api.groupExtras,
+  myGroupExtras: api.myGroupExtras,
+  postAnnouncement: api.postAnnouncement,
+  deleteAnnouncement: api.deleteAnnouncement,
+  announcements: api.announcements,
+  markAnnouncementsRead: api.markAnnouncementsRead,
+  reportAnnouncement: api.reportAnnouncement,
   startGroupKhatm: api.startGroupKhatm,
   endGroupKhatm: api.endGroupKhatm,
   claimKhatmJuz: api.claimKhatmJuz,
@@ -74,7 +85,7 @@ type Bound<F> = F extends (client: api.SocialClient, ...args: infer A) => infer 
 export type SocialOps = { [K in keyof typeof OPS]: Bound<(typeof OPS)[K]> };
 
 /** Reads and writes that change what a view shows clear the cache; plain reads do not. */
-const READS = new Set<keyof typeof OPS>(['findProfile', 'myFriendCode', 'groupCode', 'groupBans', 'assignments', 'assignmentsDone', 'checks']);
+const READS = new Set<keyof typeof OPS>(['findProfile', 'myFriendCode', 'groupCode', 'groupBans', 'publicGroups', 'groupExtras', 'myGroupExtras', 'announcements', 'markAnnouncementsRead', 'reportAnnouncement', 'reportPublicGroup', 'assignments', 'assignmentsDone', 'checks']);
 
 type SocialValue = {
   /** Signed in with Supabase set up: the social features can be offered. */
@@ -235,6 +246,8 @@ function SignedIn({ children }: { userId: string; children: ReactNode }) {
     async (show: Partial<Visibility> = {}) => {
       const result = await api.setSharing(client, show);
       if (result.ok) {
+        // Remembered on the account, so every phone knows it was a choice (see the default below).
+        void supabase?.auth.updateUser({ data: { sharing_off: false } }).catch(() => {});
         sent.current = NOTHING_SENT;
         uploader.current?.start();
         await loadSharing();
@@ -261,6 +274,8 @@ function SignedIn({ children }: { userId: string; children: ReactNode }) {
   const stopSharing = useCallback(async () => {
     const result = await api.stopSharing(client);
     if (result.ok) {
+      // Turning it off is a choice the default must never undo, on this phone or another.
+      void supabase?.auth.updateUser({ data: { sharing_off: true } }).catch(() => {});
       uploader.current?.stop();
       sharingOn.current = false;
       sent.current = NOTHING_SENT;
@@ -269,6 +284,22 @@ function SignedIn({ children }: { userId: string; children: ReactNode }) {
     }
     return result;
   }, [client, changed]);
+
+  // Community is on by default (the owner's choice): a signed-in reciter who has never turned sharing off has it
+  // turned on for them, with the default visibility; Settings → Sharing changes or stops it. "Off" on the server
+  // is the same row missing as "never chosen", so the choice itself is kept in the account's metadata.
+  const defaulted = useRef(false);
+  useEffect(() => {
+    if (defaulted.current || !ready || !onboarded || !sharing || sharing.on) return;
+    defaulted.current = true;
+    void supabase?.auth
+      .getSession()
+      .then(({ data }) => {
+        if (data.session?.user.user_metadata?.sharing_off === true) return;
+        return startSharing();
+      })
+      .catch(() => {});
+  }, [ready, onboarded, sharing, startSharing]);
 
   const cached = useCallback(
     async <T,>(key: string, fresh: boolean, fetch: () => Promise<api.Result<T>>): Promise<api.Result<T>> => {
@@ -297,7 +328,7 @@ function SignedIn({ children }: { userId: string; children: ReactNode }) {
         if (result.ok && !READS.has(name)) {
           changed();
           // Joining, leaving or a role change alters what the summary carries (teacher detail) and the group list.
-          if (['joinGroup', 'createGroup', 'leaveGroup', 'deleteGroup', 'removeMember', 'setMemberRole', 'transferOwnership'].includes(name)) {
+          if (['joinGroup', 'joinPublicGroup', 'createGroup', 'leaveGroup', 'deleteGroup', 'removeMember', 'setMemberRole', 'transferOwnership'].includes(name)) {
             void refreshGroups();
           }
         }
