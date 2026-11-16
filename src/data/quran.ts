@@ -1,9 +1,13 @@
 /**
- * Quran structure for the 604-page Madani mushaf.
+ * Quran structure (Hafs numbering).
  *
  * Every ayah has a global id from 1 to 6236 (Al-Fatiha 1 is id 1, An-Nas 6 is
  * id 6236). Surahs, pages and juz are all contiguous ranges of ayah ids, which
  * keeps every lookup a simple range check.
+ *
+ * The page functions here are the Madinah layout only, the engine's reference
+ * (`REFERENCE` in mushafs.ts). Anything that shows pages to the reciter or cuts
+ * their work into pages uses the layout they chose: `mushafOf(settings.mushaf)`.
  */
 import meta from './quran-meta.json';
 
@@ -21,12 +25,13 @@ export type Surah = {
 export type AyahRange = { start: number; end: number };
 
 export const TOTAL_AYAHS: number = meta.totalAyahs;
-export const TOTAL_PAGES = 604;
 export const TOTAL_JUZ = 30;
 export const surahs: Surah[] = meta.surahs;
 
 const pageStarts: number[] = meta.pageStarts;
 const juzStarts: number[] = meta.juzStarts;
+/** Pages in the Madinah (reference) layout. Other prints have their own count: `Layout.totalPages`. */
+export const TOTAL_PAGES = pageStarts.length;
 
 function rangeFromStarts(starts: number[], index: number): AyahRange {
   const next = index + 1 < starts.length ? starts[index + 1] : TOTAL_AYAHS + 1;
