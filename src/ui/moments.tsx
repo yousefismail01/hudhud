@@ -5,7 +5,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pop, Rise } from '@/components/motion';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
-import { Bolt, Sparkle } from '@/ui/art';
+import { SymbolView } from 'expo-symbols';
+
+import { Bolt, Glow, Sparkle } from '@/ui/art';
 import { Bird } from '@/ui/bird';
 import { Button, feel, Wash } from '@/ui/core';
 import { color, hue, margin, space } from '@/ui/tokens';
@@ -49,10 +51,12 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
       <View style={styles.art}>
         <Pop>
           <View style={styles.boltWrap}>
-            <View style={styles.glow} />
+            <View style={styles.glow}>
+              <Glow size={320} color="#FFFFFF" strength={0.85} />
+            </View>
             <Bolt size={230} />
             <View style={styles.bird}>
-              <Bird pose="triumph" size={96} arrive from="right" />
+              <Bird mood={streak >= 7 ? 'proud' : 'celebrate'} size={136} arrive from="right" />
             </View>
             <View style={styles.spark1}>
               <Sparkle size={22} color="#FFFFFF" />
@@ -75,7 +79,7 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
         {week.map((day, i) => (
           <View key={i} style={styles.day} accessible accessibilityLabel={`${day.initial}${day.lit && !day.ahead ? ', kept' : ''}`}>
             <View style={[styles.dot, day.lit && !day.ahead ? styles.dotLit : (day.ahead || day.rest) && styles.dotAhead]}>
-              {day.lit && !day.ahead ? <Bolt size={18} tone="gold" /> : null}
+              {day.lit && !day.ahead ? <SymbolView name="bolt.fill" size={17} tintColor={hue.gold.ink} /> : null}
             </View>
             <Txt variant="label" style={[styles.initial, (day.ahead || !day.lit) && { color: color.faint }]}>
               {day.initial}
@@ -95,15 +99,15 @@ const styles = StyleSheet.create({
   wash: { bottom: '45%' },
   art: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   boltWrap: { width: 280, height: 280, alignItems: 'center', justifyContent: 'center' },
-  glow: { position: 'absolute', width: 260, height: 260, borderRadius: 130, backgroundColor: '#FFFFFF', opacity: 0.5 },
-  bird: { position: 'absolute', right: -6, top: 4 },
+  glow: { position: 'absolute', left: -20, top: -20 },
+  bird: { position: 'absolute', right: -34, top: -26 },
   spark1: { position: 'absolute', left: 36, top: 44 },
   spark2: { position: 'absolute', left: 64, bottom: 30 },
   words: { gap: space.xs, paddingHorizontal: margin.screen },
   week: { flexDirection: 'row', justifyContent: 'center', gap: space.s, marginTop: space.xl, marginBottom: space.xxl },
   day: { alignItems: 'center', gap: 6 },
   dot: { width: 40, height: 40, borderRadius: 20, borderWidth: 2.5, borderColor: '#E4E2E7', alignItems: 'center', justifyContent: 'center' },
-  dotLit: { borderWidth: 0, backgroundColor: hue.gold.wash },
+  dotLit: { borderWidth: 0, backgroundColor: hue.gold.base },
   dotAhead: { borderColor: '#F0EFF2' },
   initial: { fontSize: 13, fontFamily: 'HankenGrotesk_700Bold' },
   footer: { paddingHorizontal: margin.screen, paddingBottom: space.s },

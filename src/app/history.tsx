@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -11,7 +11,7 @@ import { periodOf, rowsIn, type Span, stepPeriod } from '@/lib/history';
 import type { TaskKind } from '@/lib/plan';
 import { type Confidence, dayKey, shiftDay, weekdayOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
-import { Card, feel, IconButton, Panel } from '@/ui/core';
+import { Card, feel, IconButton, NavBar, Panel } from '@/ui/core';
 import { SplitPill } from '@/ui/data';
 import { kindForm, Shape } from '@/ui/shapes';
 import { color, hue, type HueName, kindHue, margin, radius, ratingHue, space } from '@/ui/tokens';
@@ -120,6 +120,7 @@ export default function HistoryScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
+      <NavBar onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {/* A title row like Friends and Milestones, which also keeps the controls out of the top-right corner. */}
         <Txt variant="display" accessibilityRole="header" style={styles.title}>

@@ -10,7 +10,7 @@ import { View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import type { TaskKind } from '@/lib/plan';
-import { Hudhud } from '@/ui/hudhud';
+import { Bird } from '@/ui/bird';
 import { hue, type HueName } from '@/ui/tokens';
 
 /** A unique, SVG-safe prefix for gradient ids, so two copies of a drawing never share them. */
@@ -39,7 +39,7 @@ export function Bolt({ size, lit = true, tone = 'gold' }: { size: number; lit?: 
       </Svg>
     );
   }
-  const depth = 8;
+  const depth = 18;
   return (
     <Svg width={size} height={size} viewBox="0 0 100 104" accessible={false}>
       <Defs>
@@ -49,11 +49,28 @@ export function Bolt({ size, lit = true, tone = 'gold' }: { size: number; lit?: 
         </LinearGradient>
       </Defs>
       {Array.from({ length: depth }, (_, i) => (
-        <Path key={i} d={BOLT} fill={ramp.deep} transform={`translate(${(depth - i) * 0.7} ${(depth - i) * 0.55})`} strokeLinejoin="round" />
+        <Path key={i} d={BOLT} fill={ramp.deep} transform={`translate(${(depth - i) * 0.34} ${(depth - i) * 0.27})`} strokeLinejoin="round" />
       ))}
       <Path d={BOLT} fill={`url(#${k}f)`} />
       <Path d="M44 30L58 30L50 44L36 44Z" fill="#FFFFFF" opacity={0.35} />
       <Path d="M48 60L66 60L56 72L44 72Z" fill="#FFFFFF" opacity={0.25} />
+    </Svg>
+  );
+}
+
+/** A soft round glow of light behind a celebrated object. */
+export function Glow({ size, color: fill, strength = 0.7 }: { size: number; color: string; strength?: number }) {
+  const k = useKey();
+  return (
+    <Svg width={size} height={size} viewBox="0 0 100 100" accessible={false}>
+      <Defs>
+        <RadialGradient id={`${k}g`} cx="50%" cy="50%" r="50%">
+          <Stop offset="0" stopColor={fill} stopOpacity={strength} />
+          <Stop offset="0.6" stopColor={fill} stopOpacity={strength * 0.6} />
+          <Stop offset="1" stopColor={fill} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Circle cx={50} cy={50} r={50} fill={`url(#${k}g)`} />
     </Svg>
   );
 }
@@ -173,7 +190,7 @@ export function FinishArt({ size, tone }: { size: number; tone: HueName }) {
         <Beam width={size * 0.62} tone={tone} />
       </View>
       <View style={{ position: 'absolute', top: size * 0.02 }}>
-        <Hudhud pose="triumph" size={size * 0.44} />
+        <Bird mood="celebrate" size={size * 0.44} priority={1} />
       </View>
       <View style={{ position: 'absolute', top: size * 0.24, left: size * 0.2 }}>
         <Sparkle size={size * 0.06} color="#FFFFFF" />

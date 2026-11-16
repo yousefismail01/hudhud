@@ -11,15 +11,13 @@ import { Txt } from '@/ui/type';
 
 const ICONS: Record<string, { symbol: SFSymbol; label: string }> = {
   index: { symbol: 'house', label: 'Today' },
-  history: { symbol: 'calendar', label: 'History' },
-  friends: { symbol: 'person.2', label: 'Friends' },
-  journey: { symbol: 'map', label: 'Journey' },
-  awards: { symbol: 'rosette', label: 'Awards' },
+  journey: { symbol: 'book.closed', label: 'Quran' },
+  you: { symbol: 'person', label: 'You' },
 };
-// Five slots of 64 plus padding make a 338-pt pill, inside a 393-pt screen with margin.
-const SLOT = 64;
+// Three slots, as in the reference: a 284-pt pill.
+const SLOT = 90;
 const PAD = 5;
-const HEIGHT = 54;
+const HEIGHT = 56;
 
 /** A small white pill floating above the content, icon over label; a pale capsule slides to the chosen tab. */
 function FloatingBar({ state, navigateToTab }: BottomTabBarProps) {
@@ -51,7 +49,7 @@ function FloatingBar({ state, navigateToTab }: BottomTabBarProps) {
                 navigateToTab(route.key);
               }}
               style={({ pressed }) => [styles.slot, { opacity: pressed ? 0.55 : 1 }]}>
-              <SymbolView name={icon.symbol} size={21} weight={focused ? 'semibold' : 'regular'} tintColor={color.text} />
+              <SymbolView name={icon.symbol} size={22} weight={focused ? 'semibold' : 'regular'} tintColor={color.text} />
               <Txt variant="caption" style={[styles.label, focused && styles.labelOn]}>
                 {icon.label}
               </Txt>
@@ -69,10 +67,8 @@ export default function TabsLayout() {
       tabBar={(props) => <FloatingBar {...props} />}
       screenOptions={{ headerShown: false, animation: 'fade', sceneStyle: { backgroundColor: color.canvas } }}>
       <Tabs.Screen name="index" />
-      <Tabs.Screen name="history" />
-      <Tabs.Screen name="friends" />
       <Tabs.Screen name="journey" />
-      <Tabs.Screen name="awards" />
+      <Tabs.Screen name="you" />
     </Tabs>
   );
 }
@@ -93,6 +89,6 @@ const styles = StyleSheet.create({
   },
   highlight: { position: 'absolute', left: PAD, top: PAD, width: SLOT, height: HEIGHT, borderRadius: HEIGHT / 2, backgroundColor: '#F0EEF3' },
   slot: { width: SLOT, height: HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  label: { fontSize: 11, lineHeight: 13, color: color.text, fontFamily: 'HankenGrotesk_500Medium' },
+  label: { fontSize: 12, lineHeight: 14, color: color.text, fontFamily: 'HankenGrotesk_500Medium' },
   labelOn: { fontFamily: 'HankenGrotesk_600SemiBold' },
 });

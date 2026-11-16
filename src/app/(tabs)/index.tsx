@@ -10,7 +10,7 @@ import { isActiveDay, type Task, type TaskKind } from '@/lib/plan';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { FinishArt, KindArt, Platform } from '@/ui/art';
-import { Bird } from '@/ui/bird';
+import { Bird, BirdStage } from '@/ui/bird';
 import { Button, Card, feel, IconButton, Lipped, Wash } from '@/ui/core';
 import { PagerDots, StreakPill } from '@/ui/data';
 import { color, hue, type HueName, kindHue, margin, outline, space } from '@/ui/tokens';
@@ -38,6 +38,14 @@ type Page =
  * week ahead and the weekly review.
  */
 export default function TodayScreen() {
+  return (
+    <BirdStage>
+      <Today />
+    </BirdStage>
+  );
+}
+
+function Today() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { plan, streak, settings, now, snapshot, log } = useStore();
@@ -91,7 +99,7 @@ export default function TodayScreen() {
 
           <View style={styles.cardWrap}>
             <View style={styles.cheer} accessible accessibilityLabel={cheer(done.length, plan.length)}>
-              <Bird pose={plan.length === 0 ? 'sleep' : 'cheer'} size={44} arrive />
+              {page.type === 'task' ? <Bird mood="idle" size={92} arrive /> : null}
               <Txt variant="label" style={styles.cheerText}>
                 {cheer(done.length, plan.length)}
               </Txt>
@@ -176,7 +184,7 @@ function Hero({ page, first }: { page: Page; first: boolean }) {
         {page.resting ? 'Your streak is safe' : 'Nothing is due'}
       </Txt>
       <View style={styles.art}>
-        <KindArt kind="new" size={art} />
+        <Bird mood="sleep" size={art * 0.8} />
       </View>
     </View>
   );
@@ -253,8 +261,8 @@ const styles = StyleSheet.create({
   art: { height: 272, justifyContent: 'center', marginTop: space.m },
   dots: { marginTop: space.s, marginBottom: space.l },
   cardWrap: { paddingHorizontal: margin.screen, marginTop: 'auto', marginBottom: TabInset + 14 },
-  cheer: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 4, marginBottom: -8, zIndex: 1 },
-  cheerText: { fontFamily: 'HankenGrotesk_700Bold', color: '#4A4650', marginBottom: 10 },
+  cheer: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, marginBottom: -22, marginLeft: space.s, zIndex: 1 },
+  cheerText: { fontFamily: 'HankenGrotesk_700Bold', color: '#4A4650', marginBottom: 30 },
   card: {
     backgroundColor: color.raised,
     borderRadius: 34,

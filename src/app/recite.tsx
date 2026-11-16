@@ -10,21 +10,24 @@ import { describeRange, type TaskKind } from '@/lib/plan';
 import { watchFor } from '@/lib/similar';
 import { type Confidence, dayKey } from '@/lib/strength';
 import { type TaskResult, useStore } from '@/state/store';
-import { Bolt, FinishArt, KindArt } from '@/ui/art';
-import { Bird } from '@/ui/bird';
-import { Button, feel, IconButton, KeyChip, Tile } from '@/ui/core';
-import { Progress } from '@/ui/data';
+import { Bolt, FinishArt, KindArt, Sparkle } from '@/ui/art';
+import { Bird, BirdStage } from '@/ui/bird';
+import { Button, feel, IconButton, KeyChip, Tile, Wash } from '@/ui/core';
+import { LessonBar } from '@/ui/data';
 import { StreakMoment } from '@/ui/moments';
 import { kindForm, Shape } from '@/ui/shapes';
 import { ResemblanceRow } from '@/ui/similar';
 import { color, hue, kindHue, margin, outline, radius, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-const RATINGS: { value: Confidence; label: string; form: number }[] = [
-  { value: 'solid', label: 'Solid', form: 6 },
-  { value: 'shaky', label: 'Shaky', form: 4 },
-  { value: 'weak', label: 'Forgot', form: 3 },
+const RATINGS: { value: Confidence; label: string; hint: string; form: number }[] = [
+  { value: 'solid', label: 'Solid', hint: 'Fluent, with no slips', form: 6 },
+  { value: 'shaky', label: 'Shaky', hint: 'A few hesitations or slips', form: 4 },
+  { value: 'weak', label: 'Forgot', hint: 'I needed to look', form: 3 },
 ];
+
+/** Arriving from a Lock in session the passage has already been recited, so the lesson opens on the question. */
+const fromFocusParam = (reps?: string) => reps !== undefined && Number.isFinite(Number(reps));
 const KIND_LABEL: Record<TaskKind, string> = { new: 'New lines', recent: 'Recent review', old: 'Old review', rescue: 'Rescue' };
 const KIND_LINE: Record<TaskKind, string> = {
   new: 'Learn it a line at a time until you can say it without looking, then recite it whole.',
@@ -46,6 +49,14 @@ const RESULT: Record<Confidence, { title: string; line: string }> = {
  * rating, then the completion screen, then the streak moment.
  */
 export default function ReciteScreen() {
+  return (
+    <BirdStage>
+      <Recite />
+    </BirdStage>
+  );
+}
+
+function Recite() {
   const { task: taskId, started, reps } = useLocalSearchParams<{ task: string; started?: string; reps?: string }>();
   const { plan, completeTask, settings, updateSettings, snapshot, log, now } = useStore();
   // Captured once, so a rollover or rebuild while this screen is open cannot swap or remove it.
@@ -53,6 +64,8 @@ export default function ReciteScreen() {
   // Read once as the screen opens, against what the reciter knew before this recitation.
   const [watch] = useState(() => (task ? watchFor(task.ranges, snapshot) : null));
   const [choice, setChoice] = useState<Confidence | null>(null);
+  // The lesson's two steps: the passage, then the question of how it went.
+  const [step, setStep] = useState<'read' | 'rate'>(fromFocusParam(reps) ? 'rate' : 'read');
   const [rated, setRated] = useState<{ rating: Confidence; result: TaskResult } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -73,7 +86,7 @@ export default function ReciteScreen() {
     return (
       <SafeAreaView style={styles.screen}>
         <View style={styles.centre}>
-          <Bird pose="think" size={120} />
+          <Bird mood="thinking" size={140} />
           <Txt variant="title" center>
             This task is no longer in the plan
           </Txt>
@@ -84,7 +97,6 @@ export default function ReciteScreen() {
   }
 
   const tone = kindHue[task.kind];
-  const doneCount = plan.filter((t) => t.done).length;
   const recitedToday = log.some((row) => row.day === dayKey(now));
 
   const complete = async () => {
@@ -140,16 +152,19 @@ export default function ReciteScreen() {
           </Rise>
           <Rise delay={240} style={styles.stats}>
             <View style={[styles.stat, { borderColor: hue.emerald.wash }]} accessible accessibilityLabel={`${result.earned} noor earned`}>
-              <View style={[StyleSheet.absoluteFill, styles.statWash, { backgroundColor: hue.emerald.wash }]} />
-              <Txt variant="numeral" style={styles.statValue}>
-                {result.earned}
-              </Txt>
+              <Wash from={color.raised} to={hue.emerald.wash} />
+              <View style={styles.statRow}>
+                <Txt variant="numeral" style={styles.statValue}>
+                  {result.earned}
+                </Txt>
+                <Sparkle size={22} color={hue.emerald.base} />
+              </View>
               <Txt variant="micro" tone="muted">
                 Noor
               </Txt>
             </View>
             <View style={[styles.stat, { borderColor: hue.gold.wash }]} accessible accessibilityLabel={`Level ${lvl.level}, ${lvl.into} of ${lvl.needed}`}>
-              <View style={[StyleSheet.absoluteFill, styles.statWash, { backgroundColor: hue.gold.wash }]} />
+              <Wash from={color.raised} to={hue.gold.wash} />
               <Txt variant="numeral" style={styles.statValue}>
                 {lvl.level}
               </Txt>
@@ -172,18 +187,25 @@ export default function ReciteScreen() {
   const minutes = Math.max(1, Math.round(task.minutes ?? 0));
   const time = new Date(openedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   const next = plan.find((t) => !t.done && t.id !== task.id && t.kind !== 'rescue');
-  const progress = plan.length === 0 ? 0 : (doneCount + (rated ? 0 : 0.15)) / plan.length;
+  const progress = rated ? 1 : step === 'rate' ? 0.6 : 0.25;
+  const others = plan.filter((t) => t.id !== task.id);
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.nav}>
-        <IconButton symbol="xmark" label="Close" onPress={() => router.back()} />
-        <Progress value={progress} segments={Math.max(plan.length, 1)} />
+        <IconButton
+          symbol={step === 'rate' && !rated ? 'chevron.left' : 'xmark'}
+          label={step === 'rate' && !rated ? 'Back to the passage' : 'Close'}
+          onPress={() => (step === 'rate' && !rated ? setStep('read') : router.back())}
+        />
+        <LessonBar value={progress} dots={others.map((t) => t.done)} />
         <View style={styles.bolt} accessible accessibilityLabel={recitedToday ? 'Streak kept today' : 'Streak not yet kept today'}>
           <Bolt size={24} lit={recitedToday || !!rated} />
         </View>
       </View>
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        {step === 'read' ? (
+          <>
         <Rise style={styles.hero}>
           <KindArt kind={task.kind} size={190} />
         </Rise>
@@ -229,7 +251,6 @@ export default function ReciteScreen() {
         {watch && watch.known.length + watch.unknown.length > 0 ? (
           <Rise delay={240} style={styles.section}>
             <View style={styles.watchHead}>
-              <Bird pose="think" size={52} />
               <View style={styles.flex}>
                 <Txt variant="label" style={styles.bold}>
                   Similar verses to watch
@@ -254,33 +275,46 @@ export default function ReciteScreen() {
           </Rise>
         ) : null}
 
-        <Rise delay={300} style={styles.section}>
-          <Txt variant="voice" accessibilityRole="header">
-            How did it go?
-          </Txt>
+          </>
+        ) : (
+        <View style={styles.question}>
+          <Rise style={styles.askRow}>
+            <Bird mood={choice ? 'guide' : 'listening'} size={132} arrive />
+            <Txt variant="title" center accessibilityRole="header">
+              How did it go?
+            </Txt>
+            <Txt variant="caption" center>
+              Check yourself against the mushaf, then be honest. It only changes when this comes round again.
+            </Txt>
+          </Rise>
           <View style={styles.tiles} accessibilityRole="radiogroup">
-            {RATINGS.map((option) => {
+            {RATINGS.map((option, index) => {
               const on = choice === option.value;
               const dim = choice !== null && !on;
               return (
-                <Tile
-                  key={option.value}
-                  label={option.label}
-                  selected={on}
-                  tone={ratingHue[option.value]}
-                  onPress={() => !rated && setChoice(option.value)}
-                  style={styles.flex}>
-                  <View style={[styles.tileBody, dim && { opacity: 0.45 }]}>
-                    <Shape form={option.form} tone={ratingHue[option.value]} size={44} />
-                    <Txt variant="label" style={styles.bold}>
-                      {option.label}
-                    </Txt>
-                  </View>
-                </Tile>
+                <Rise key={option.value} delay={80 + index * 60}>
+                  <Tile
+                    label={`${option.label}. ${option.hint}`}
+                    selected={on}
+                    tone={ratingHue[option.value]}
+                    onPress={() => !rated && setChoice(option.value)}
+                    style={styles.rateTile}>
+                    <View style={[styles.tileBody, dim && { opacity: 0.45 }]}>
+                      <Shape form={option.form} tone={ratingHue[option.value]} size={48} />
+                      <View style={styles.flex}>
+                        <Txt variant="label" style={styles.tileTitle}>
+                          {option.label}
+                        </Txt>
+                        <Txt variant="caption">{option.hint}</Txt>
+                      </View>
+                    </View>
+                  </Tile>
+                </Rise>
               );
             })}
           </View>
-        </Rise>
+        </View>
+        )}
       </ScrollView>
 
       {rated ? (
@@ -299,17 +333,22 @@ export default function ReciteScreen() {
               That did not save. Try again.
             </Txt>
           ) : null}
-          <View style={styles.actions}>
-            <Bird pose={choice ? 'cheer' : 'blink'} size={52} />
-            {fromFocus ? null : (
-              <Button
-                kind="outline"
-                label="Lock in"
-                onPress={() => router.replace({ pathname: '/focus', params: { task: task.id, from: 'recite' } })}
-              />
-            )}
-            <Button label="Complete" disabled={!choice} busy={busy} onPress={complete} style={styles.flex} />
-          </View>
+          {step === 'read' ? (
+            <View style={styles.actions}>
+              <Bird mood="thinking" size={68} style={styles.footBird} />
+              {fromFocus ? null : (
+                <Button
+                  kind="outline"
+                  label="Lock in"
+                  accessibilityHint="A focused session with a timer and repetitions"
+                  onPress={() => router.replace({ pathname: '/focus', params: { task: task.id, from: 'recite' } })}
+                />
+              )}
+              <Button label="I've recited it" onPress={() => setStep('rate')} style={styles.flex} />
+            </View>
+          ) : (
+            <Button label="Check" disabled={!choice} busy={busy} onPress={complete} />
+          )}
         </View>
       )}
     </SafeAreaView>
@@ -337,7 +376,7 @@ function ResultSheet({
   return (
     <Rise distance={60} style={[styles.sheet, { backgroundColor: ramp.wash, paddingBottom: bottom + space.s }]}>
       <View style={styles.sheetHead} accessible accessibilityRole="alert" accessibilityLabel={`${words.title} Plus ${earned} noor. ${words.line}`}>
-        <Bird pose={rating === 'solid' ? 'cheer' : 'think'} size={56} />
+        <Bird mood={rating === 'solid' ? 'celebrate' : rating === 'shaky' ? 'encourage' : 'comfort'} size={112} priority={1} arrive from="above" style={styles.sheetBird} />
         <View style={styles.flex}>
           <View style={styles.sheetTitleRow}>
             <Txt variant="title" style={{ color: ramp.text }}>
@@ -382,16 +421,22 @@ const styles = StyleSheet.create({
   pages: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingLeft: 26 },
   section: { gap: space.m, marginTop: space.s },
   watchHead: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-  tiles: { flexDirection: 'row', gap: space.s },
-  tileBody: { alignItems: 'center', gap: space.s },
+  tiles: { gap: space.m },
+  tileBody: { flexDirection: 'row', alignItems: 'center', gap: space.l, alignSelf: 'stretch' },
+  tileTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 18 },
+  rateTile: { minHeight: 88 },
+  question: { flex: 1, gap: space.xl, paddingTop: space.s },
+  askRow: { alignItems: 'center', gap: space.s, paddingHorizontal: space.l },
+  footBird: { marginVertical: -10 },
+  sheetBird: { marginTop: -64, marginBottom: -8 },
   footer: { paddingHorizontal: margin.screen, paddingBottom: space.m, paddingTop: space.s, gap: space.s },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: margin.screen, paddingTop: space.l, paddingBottom: space.xl, gap: space.l },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: space.m },
+  sheetHead: { flexDirection: 'row', alignItems: 'flex-end', gap: space.m },
   sheetTitleRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.s },
   finish: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: margin.screen, gap: space.l },
   finishTitle: { fontSize: 34, lineHeight: 40 },
   stats: { flexDirection: 'row', gap: space.m, alignSelf: 'stretch', marginTop: space.s },
   stat: { flex: 1, height: 150, borderRadius: radius.card, borderWidth: outline, alignItems: 'center', justifyContent: 'center', gap: space.s, overflow: 'hidden', backgroundColor: color.raised },
-  statWash: { top: '55%', opacity: 0.9 },
+  statRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   statValue: { fontSize: 44, lineHeight: 50, letterSpacing: -1 },
 });

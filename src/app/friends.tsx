@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useRef, useState } from 'react';
@@ -13,7 +14,7 @@ import { overview } from '@/lib/overview';
 import type { Snapshot } from '@/lib/snapshot';
 import { dayKey } from '@/lib/strength';
 import { type Profile, useStore } from '@/state/store';
-import { Button, feel } from '@/ui/core';
+import { Button, feel, NavBar } from '@/ui/core';
 import { Shape } from '@/ui/shapes';
 import { Choice, Sheet } from '@/ui/sheet';
 import { color, hue, type HueName, margin, radius, space } from '@/ui/tokens';
@@ -102,6 +103,7 @@ export default function FriendsScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
+      <NavBar onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.head}>
           <Txt variant="display" accessibilityRole="header" style={styles.title}>

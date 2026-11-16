@@ -313,6 +313,25 @@ export function Progress({ value, segments = 1, tone = 'emerald', night }: { val
   );
 }
 
+/**
+ * The lesson bar: one track for this recitation, then a dot for each other
+ * task today, green once it is done.
+ */
+export function LessonBar({ value, dots }: { value: number; dots: boolean[] }) {
+  return (
+    <View style={styles.lesson}>
+      <Progress value={value} />
+      {dots.length > 0 ? (
+        <View style={styles.lessonDots} accessible accessibilityLabel={`${dots.filter(Boolean).length} of ${dots.length} other tasks done today`}>
+          {dots.map((done, i) => (
+            <View key={i} style={[styles.lessonDot, done && { backgroundColor: hue.emerald.base }]} />
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /** The streak count in an outlined pill with the bolt, top right of Home. It opens Streak. */
 export function StreakPill({ days, lit, onPress }: { days: number; lit: boolean; onPress: () => void }) {
   return (
@@ -350,6 +369,9 @@ export function PagerDots({ count, index, tone = 'emerald' }: { count: number; i
 
 const styles = StyleSheet.create({
   progress: { flex: 1, flexDirection: 'row', gap: 5, alignItems: 'center' },
+  lesson: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  lessonDots: { flexDirection: 'row', gap: 6 },
+  lessonDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#ECEBEE' },
   track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: '#E7E7E9', overflow: 'hidden' },
   fill: { height: 8, borderRadius: 4, overflow: 'hidden' },
   shine: { position: 'absolute', left: 4, right: 4, top: 1.5, height: 2, borderRadius: 1, opacity: 0.7 },

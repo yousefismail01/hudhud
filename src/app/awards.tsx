@@ -1,4 +1,6 @@
 import { router } from 'expo-router';
+
+import { NavBar } from '@/ui/core';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useMemo } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -36,6 +38,7 @@ export default function AwardsScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={['top']}>
+      <NavBar onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <T type="largeTitle" style={styles.title}>
           Milestones

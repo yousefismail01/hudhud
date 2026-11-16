@@ -194,6 +194,28 @@ export function Button({ label, onPress, kind = 'primary', tone = 'emerald', nig
   );
 }
 
+/**
+ * The top of a pushed screen: a back chevron (or a close X) at the left and the
+ * title centred in bold, like the reference's settings pages.
+ */
+export function NavBar({ title, onBack, close, right }: { title?: string; onBack: () => void; close?: boolean; right?: ReactNode }) {
+  return (
+    <View style={styles.navBar}>
+      <View style={styles.navSide}>
+        <IconButton symbol={close ? 'xmark' : 'chevron.left'} label={close ? 'Close' : 'Back'} onPress={onBack} />
+      </View>
+      {title ? (
+        <Txt variant="label" style={styles.navTitle} accessibilityRole="header" numberOfLines={1}>
+          {title}
+        </Txt>
+      ) : (
+        <View style={styles.flexOne} />
+      )}
+      <View style={[styles.navSide, styles.navRight]}>{right}</View>
+    </View>
+  );
+}
+
 /** A 44-point glyph for the corners of a screen: close, back, settings. No body, like the reference's X. */
 export function IconButton({
   symbol,
@@ -419,6 +441,11 @@ export function StatChip({
 }
 
 const styles = StyleSheet.create({
+  navBar: { height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.s },
+  navSide: { width: 52, alignItems: 'flex-start' },
+  navRight: { alignItems: 'flex-end' },
+  navTitle: { flex: 1, textAlign: 'center', fontSize: 18, fontFamily: 'HankenGrotesk_700Bold' },
+  flexOne: { flex: 1 },
   button: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl },
   buttonRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   textButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.l },
