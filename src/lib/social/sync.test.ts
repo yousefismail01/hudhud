@@ -1,6 +1,6 @@
 import { NO_KHATM } from '@/lib/khatm';
 import { DEFAULT_SETTINGS } from '@/lib/plan';
-import { dayKey } from '@/lib/strength';
+import { dayKey, shiftDay } from '@/lib/strength';
 import { juz, NOW, snapshotOf } from '@/lib/testing';
 
 import type { SocialClient } from './api';
@@ -74,5 +74,23 @@ describe('syncOnce', () => {
     expect(result.outcome).toBe('retry');
     expect(result.sent.summary).not.toBeNull();
     expect(result.sent.activity).toEqual({});
+  });
+
+  it('an earlier day the server refuses does not stop today going up, and is not asked again', async () => {
+    // The first evening of sharing west of Greenwich: the phone's yesterday is before the server's "sharing began".
+    const yesterday = shiftDay(TODAY, -1);
+    const { c, calls } = client((fn) => ({ data: fn === 'record_activity' && calls.at(-1)?.args?.p_day === yesterday ? 'bad_day' : 'ok', error: null }));
+    const two = input({ log: [{ day: yesterday, kind: 'old', noor: 40 }, { day: TODAY, kind: 'old', noor: 80 }] });
+    const first = await syncOnce(c, two, NOTHING_SENT);
+    expect(first.outcome).toBe('done');
+    expect(calls.map((x) => [x.fn, x.args?.p_day])).toEqual([['put_summary', TODAY], ['record_activity', yesterday], ['record_activity', TODAY]]);
+    const again = await syncOnce(c, two, first.sent);
+    expect(again.outcome).toBe('done');
+    expect(calls).toHaveLength(3);
+  });
+
+  it('today refused as a bad day (the phone’s clock is wrong) still stops', async () => {
+    const { c } = client((fn) => ({ data: fn === 'record_activity' ? 'bad_day' : 'ok', error: null }));
+    expect((await syncOnce(c, input(), NOTHING_SENT)).outcome).toBe('stop');
   });
 });
