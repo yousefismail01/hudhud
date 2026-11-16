@@ -118,7 +118,7 @@ function Read() {
       const seconds = timer.clock.started ? timer.read() / 1000 : null;
       const result = await logReading(stop, timer.clock.started || openedAt, seconds);
       if (result) {
-        feel.success();
+        feel.task();
         bird.react('solid');
         setDone(result);
         setAfter('sheet');
@@ -286,9 +286,13 @@ function Read() {
                 accessibilityRole="button"
                 accessibilityLabel={timer.state === 'paused' ? 'Resume timer' : 'Pause timer'}
                 onPress={() => {
-                  feel.select();
-                  if (timer.state === 'paused') timer.start();
-                  else timer.pause();
+                  if (timer.state === 'paused') {
+                    feel.start();
+                    timer.start();
+                  } else {
+                    feel.pause();
+                    timer.pause();
+                  }
                 }}
                 face={color.raised}
                 edge={color.hairline}
@@ -310,6 +314,7 @@ function Read() {
                   timer.pause();
                   setStep('stop');
                 }}
+                feedback={feel.done}
                 style={styles.flex}
               />
             </View>
@@ -317,12 +322,12 @@ function Read() {
             <>
               <View style={styles.actions}>
                 <Bird mood="reading" size={Math.round(width * 0.24)} style={styles.footBird} />
-                <Button label="Start" symbol="play.fill" accessibilityHint="Starts the timer" onPress={timer.start} style={styles.flex} />
+                <Button label="Start" symbol="play.fill" accessibilityHint="Starts the timer" onPress={timer.start} feedback={feel.start} style={styles.flex} />
               </View>
               <Button kind="text" small label="Skip timer" accessibilityHint="Say where you stopped without timing" onPress={() => setStep('stop')} style={styles.skipTimer} />
             </>
           ) : (
-            <Button label="Save" busy={busy} disabled={!!done} onPress={save} />
+            <Button label="Save" busy={busy} disabled={!!done} onPress={save} feedback={feel.hush} />
           )}
         </View>
       )}

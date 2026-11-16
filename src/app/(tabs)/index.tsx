@@ -32,7 +32,6 @@ const PAGE_SHARE = 0.74;
 
 /** Start leads straight into the recitation, which lists everything the task covers. */
 function start(task: Task) {
-  feel.commit();
   router.push({ pathname: '/recite', params: { task: task.id } });
 }
 
@@ -152,7 +151,7 @@ function Today() {
               listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
                 const next = Math.max(0, Math.min(pages.length - 1, Math.round(event.nativeEvent.contentOffset.x / pageWidth)));
                 if (next !== index) {
-                  feel.select();
+                  feel.swipe();
                   setIndex(next);
                 }
               },
@@ -470,7 +469,7 @@ function TaskCard({ page, onWhy, onSkipped }: { page: Page; onWhy: (task: Task) 
         ) : (
           <>
             <View style={styles.actions}>
-              <Button label="Start" kind="go" tone={tone} onPress={() => start(task)} style={styles.grow} />
+              <Button label="Start" kind="go" tone={tone} onPress={() => start(task)} feedback={feel.commit} style={styles.grow} />
               <Lipped accessibilityRole="button" accessibilityLabel="Not today" accessibilityHint="Skips this for today" onPress={skip} face={color.raised} edge={color.hairline} depth={3} faceStyle={styles.round}>
                 <SymbolView accessible={false} name="forward.end.fill" size={17} tintColor={color.text} />
               </Lipped>
@@ -561,10 +560,8 @@ function ReadCard({ reading }: { reading: ReadingToday | null }) {
             label="Start"
             kind="go"
             tone={READING.tone}
-            onPress={() => {
-              feel.commit();
-              router.push('/read');
-            }}
+            feedback={feel.commit}
+            onPress={() => router.push('/read')}
             style={styles.grow}
           />
         )}

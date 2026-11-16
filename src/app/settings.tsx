@@ -58,7 +58,7 @@ function Row({ symbol, label, detail, danger, onPress }: { symbol: SFSymbol; lab
 /** Settings, as the reference's (#116): icon rows with chevrons, each opening a short sheet; then the plan. */
 export default function SettingsScreen() {
   const { width } = useWindowDimensions();
-  const { snapshot, settings, now, updateSettings, startOver, log, pace, resetPace, khatm } = useStore();
+  const { snapshot, settings, now, updateSettings, startOver, log, pace, resetPace, khatm, feedback, setFeedback } = useStore();
   // A reader who does no hifz sees no hifz settings, and can add memorization here.
   const hifz = settings.hifz !== false;
   const [open, setOpen] = useState<Open>(null);
@@ -124,6 +124,8 @@ export default function SettingsScreen() {
           ) : null}
           <Row symbol="bolt" label="Streak goal" detail={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
           <Row symbol="book.closed" label="Mushaf" detail={mushafOf(settings.mushaf).name} onPress={() => setOpen('mushaf')} />
+          <Row symbol="speaker.wave.2" label="Sounds" detail={feedback.sounds ? 'On' : 'Off'} onPress={() => void setFeedback({ ...feedback, sounds: !feedback.sounds })} />
+          <Row symbol="iphone.radiowaves.left.and.right" label="Haptics" detail={feedback.haptics ? 'On' : 'Off'} onPress={() => void setFeedback({ ...feedback, haptics: !feedback.haptics })} />
           {paceKinds.length ? <Row symbol="timer" label="Your pace" detail={paceSure ? 'Learned' : 'Still learning'} onPress={() => setOpen('pace')} /> : null}
         </View>
         {hifz ? (

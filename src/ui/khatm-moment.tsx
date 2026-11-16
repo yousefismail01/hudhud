@@ -3,12 +3,13 @@
  * kept for good, and the next khatm offered. The recitation's completion
  * screen, in reading's colour.
  */
+import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { FinishArt } from '@/ui/art';
-import { Button, Wash } from '@/ui/core';
+import { Button, feel, Wash } from '@/ui/core';
 import { color, hue, margin, outline, radius, readHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -21,6 +22,9 @@ export function ordinal(n: number): string {
 
 export function KhatmMoment({ count, earned, onNext, onDone }: { count: number; earned: number; onNext: () => void; onDone: () => void }) {
   const tone = hue[readHue];
+  useEffect(() => {
+    feel.khatm();
+  }, []);
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.body}>

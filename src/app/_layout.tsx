@@ -12,9 +12,13 @@ import { Colors } from '@/constants/theme';
 import { DATABASE_NAME, migrate } from '@/lib/db';
 import { AccountProvider } from '@/state/account';
 import { StoreProvider, useStore } from '@/state/store';
+import { setFeel } from '@/ui/core';
+import { preloadSounds } from '@/ui/sound';
 import { FONTS, TypeProvider } from '@/ui/type';
 
 SplashScreen.preventAutoHideAsync();
+// The interface sounds load once, now, so the first tap plays without delay.
+preloadSounds();
 // The app is light only; this also keeps native pieces such as alerts and sheets light.
 Appearance.setColorScheme('light');
 
@@ -73,7 +77,9 @@ export default function RootLayout() {
 
 /** Shows onboarding until the reciter has told the app what they know. */
 function Gate() {
-  const { ready, failure, retry, onboarded } = useStore();
+  const { ready, failure, retry, onboarded, feedback } = useStore();
+  // The Sounds and Haptics switches reach `feel` here, for every screen.
+  useEffect(() => setFeel(feedback), [feedback]);
   // Review galleries under /dev open in development even before onboarding.
   const pathname = usePathname();
   const dev = __DEV__ && pathname.startsWith('/dev');

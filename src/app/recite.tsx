@@ -140,6 +140,10 @@ function Recite() {
   // Read once, as the completion screen opens: was that the day's last task?
   const [lastOfDay] = useState(() => plan.filter((t) => !t.done).length <= 1);
   useBirdEvent(after?.step === 'complete' ? (lastOfDay ? 'dayDone' : 'taskDone') : null);
+  const completing = after?.step === 'complete';
+  useEffect(() => {
+    if (completing) (lastOfDay ? feel.day : feel.task)();
+  }, [completing, lastOfDay]);
   const [asking, setAsking] = useState(false);
 
   if (!task) {
@@ -176,7 +180,7 @@ function Recite() {
       const seconds = timer.clock.started ? timer.read() / 1000 : null;
       const result = await completeTask(task.id, choice, timer.clock.started || openedAt, seconds);
       if (result) {
-        feel.success();
+        feel.rated(choice);
         setRated({ rating: choice, result });
         bird.react(choice === 'weak' ? 'forgot' : choice);
       } else router.back();
@@ -447,9 +451,13 @@ function Recite() {
                 accessibilityRole="button"
                 accessibilityLabel={timer.state === 'paused' ? 'Resume timer' : 'Pause timer'}
                 onPress={() => {
-                  feel.select();
-                  if (timer.state === 'paused') timer.start();
-                  else timer.pause();
+                  if (timer.state === 'paused') {
+                    feel.start();
+                    timer.start();
+                  } else {
+                    feel.pause();
+                    timer.pause();
+                  }
                 }}
                 face={color.raised}
                 edge={color.hairline}
@@ -468,7 +476,7 @@ function Recite() {
                   {timer.state === 'paused' ? 'Paused' : `of ${minutes} min`}
                 </Txt>
               </View>
-              <Button label="Done" onPress={toRate} style={styles.flex} />
+              <Button label="Done" onPress={toRate} feedback={feel.done} style={styles.flex} />
             </View>
           ) : step === 'read' ? (
             <>
@@ -482,12 +490,12 @@ function Recite() {
                     onPress={() => router.replace({ pathname: '/focus', params: { task: task.id, from: 'recite' } })}
                   />
                 )}
-                <Button label="Start" symbol="play.fill" accessibilityHint="Starts the timer" onPress={timer.start} style={styles.flex} />
+                <Button label="Start" symbol="play.fill" accessibilityHint="Starts the timer" onPress={timer.start} feedback={feel.start} style={styles.flex} />
               </View>
               <Button kind="text" small label="Skip timer" accessibilityHint="Rate it without timing" onPress={toRate} style={styles.skipTimer} />
             </>
           ) : (
-            <Button label="Check" disabled={!choice} busy={busy} onPress={complete} />
+            <Button label="Check" disabled={!choice} busy={busy} onPress={complete} feedback={feel.hush} />
           )}
         </View>
       )}
