@@ -49,8 +49,9 @@ export function JuzBadge({ juz, size = 64 }: { juz: number; size?: number }) {
   return (
     <View style={{ width: size, height: size }} accessible={false}>
       <Image source={JUZ[(juz - 1) % JUZ.length]} resizeMode="contain" style={{ width: size, height: size }} />
-      <View style={styles.number} pointerEvents="none">
-        <Txt variant="label" style={{ fontSize: size * 0.3, lineHeight: size * 0.36 }}>
+      {/* The cream inset sits a little below and left of the image's centre (the tab takes the top). */}
+      <View style={[styles.number, { transform: [{ translateX: -size * 0.008 }, { translateY: size * 0.05 }] }]} pointerEvents="none">
+        <Txt variant="label" center style={{ fontSize: size * 0.3, lineHeight: size * 0.36, includeFontPadding: false }}>
           {juz}
         </Txt>
       </View>
