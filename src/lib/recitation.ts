@@ -2,7 +2,7 @@ import { type AyahRange, surahOfAyah, surahRange } from '@/data/quran';
 import type { LogRow, ProgressRow } from '@/lib/db';
 import { noorFor, type PlanSettings, type Task } from '@/lib/plan';
 import { type Snapshot, withRows } from '@/lib/snapshot';
-import { AyahState, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, dayKey, strengthAfter } from '@/lib/strength';
+import { AyahState, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, dayKey, shiftDay, strengthAfter } from '@/lib/strength';
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
@@ -103,6 +103,11 @@ export function resolveRecitationDay(input: { startedAt: number; time: number; p
   day: string;
   inMemory: boolean;
 } {
-  const day = dayKey(input.startedAt || input.time);
+  const today = dayKey(input.time);
+  const began = dayKey(input.startedAt || input.time);
+  // Only a recitation begun yesterday (one that ran past midnight) is credited to its start
+  // day. Anything older, or after now (a screen left open for days, a clock set back), counts
+  // for today: reaching further back would reopen days whose streak and freezes are settled.
+  const day = began === today || began === shiftDay(today, -1) ? began : today;
   return { day, inMemory: day === input.planDay };
 }

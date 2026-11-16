@@ -2,6 +2,7 @@ import type { LogRow } from '@/lib/db';
 import {
   daysToNextFreeze,
   type FreezeState,
+  type Settled,
   MAX_FREEZES,
   NO_FREEZES,
   readFreezes,
@@ -77,6 +78,33 @@ class Phone {
 
 const streaks = (rows: { streak: number }[]) => rows.map((r) => r.streak);
 const helds = (rows: { held: number }[]) => rows.map((r) => r.held);
+/** What settling decided, without the replay point (an internal checkpoint that may sit on a different day). */
+const settled = ({ held, frozen, milestones, through }: FreezeState): Settled => ({ held, frozen, milestones, through });
+
+/** Seeded so every run checks the same histories. */
+function rng(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A random history: schedule, freezes held at the start, and per day whether it is recited and whether the app is opened. */
+function history(random: () => number) {
+  const restful = random() < 0.4;
+  const active = Array.from({ length: 7 }, () => !restful || random() < 0.7);
+  const length = 8 + Math.floor(random() * 40);
+  const density = 0.55 + random() * 0.4;
+  const recite = Array.from({ length }, () => random() < density);
+  const opened = Array.from({ length }, () => random() < 0.6);
+  const start = shiftDay('2026-01-05', Math.floor(random() * 330));
+  const held = Math.floor(random() * (MAX_FREEZES + 1));
+  return { active, recite, opened, start, held, length };
+}
+
+const startingAt = (start: string, held: number): FreezeState => ({ ...NO_FREEZES, held, through: shiftDay(start, -1) });
 
 describe('a 30-day run with misses', () => {
   // Tue 1 Sep 2026, every day active.
@@ -191,14 +219,44 @@ describe('missed days', () => {
     expect(phone.state.frozen).toEqual([]);
   });
 
-  it('two misses with one freeze: the first is covered, the second ends the streak', () => {
+  it('two misses with one freeze: the first is covered, the second ends the streak and the freeze comes back', () => {
     const phone = new Phone();
     const days = phone.play('2026-09-01', 'RRRRRRR' + '..' + '.' + 'R');
     expect(streaks(days).slice(6)).toEqual([7, 7, 7, 0, 1]);
-    // Stated rule: oldest day first, so the freeze is spent on the first miss even
-    // though the second then ends the streak. It cannot be known at the first midnight.
-    expect(phone.state.frozen).toEqual(['2026-09-08']);
-    expect(phone.state.held).toBe(0);
+    // After the first midnight the first miss is covered...
+    expect(helds(days).slice(6, 9)).toEqual([1, 1, 0]);
+    // ...but the second ends the streak anyway, so a freeze is only used up if the
+    // streak survives the gap: it is given back and the first miss is no longer frozen.
+    expect(days[9].held).toBe(1);
+    expect(phone.state.frozen).toEqual([]);
+    expect(phone.state.held).toBe(1);
+  });
+
+  it('gives back the freezes on covered days before a break, across rest days, never above the cap', () => {
+    // Mon-Fri, but reciting weekends too: 14 days earn two. Thu 24 and Fri 25 Sep covered, Mon 28 missed too.
+    const phone = new Phone(WEEKDAYS);
+    phone.play('2026-09-07', 'R'.repeat(14) + 'RRR' + '..' + '..' + '.');
+    expect(phone.state.frozen).toEqual(['2026-09-24', '2026-09-25']);
+    expect(phone.open(at('2026-09-29', 9)).returned).toEqual(['2026-09-24', '2026-09-25']);
+    expect(phone.state).toMatchObject({ held: 2, frozen: [] });
+    expect(phone.streak(at('2026-09-29', 9))).toBe(0);
+  });
+
+  it('keeps the freezes before an earlier recited day when a later gap breaks', () => {
+    const phone = new Phone();
+    // 14 recited, a covered miss, one recited day, then two misses with one freeze left.
+    phone.play('2026-09-01', 'R'.repeat(14) + '.' + 'R' + '..' + '.');
+    // The first gap was survived: its freeze stays spent. The second gap's freeze comes back.
+    expect(phone.state.frozen).toEqual(['2026-09-15']);
+    expect(phone.state.held).toBe(1);
+  });
+
+  it('does not leave the spent notice on a day whose freeze was given back', () => {
+    const phone = new Phone();
+    phone.play('2026-09-01', 'RRRRRRR' + '..');
+    expect(unseenFreeze(phone.state, null)).toEqual({ day: '2026-09-08', count: 1 });
+    phone.open(at('2026-09-10', 9));
+    expect(unseenFreeze(phone.state, null)).toBeNull();
   });
 
   it('two misses with two freezes are both covered', () => {
@@ -222,14 +280,23 @@ describe('missed days', () => {
     // Closed for seven days, opened on the eighth.
     away.play('2026-09-15', '-------');
     const change = away.open(at('2026-09-22', 9));
-    expect(change.spent).toEqual(['2026-09-15', '2026-09-16']);
-    expect(away.state.held).toBe(0);
+    // Two days covered, the third ends the streak, so both freezes come back: nothing is spent.
+    expect(change.spent).toEqual([]);
+    expect(away.state).toMatchObject({ held: 2, frozen: [] });
     expect(away.streak(at('2026-09-22', 9))).toBe(0);
 
     // The same week with the app opened every day (but nothing recited) ends in the same state.
     const daily = new Phone();
     daily.play('2026-09-01', 'R'.repeat(14) + '.......' + '.');
-    expect(daily.state).toEqual(away.state);
+    expect(settled(daily.state)).toEqual(settled(away.state));
+  });
+
+  it('a covered weekend away keeps the freeze spent when the reciter comes back in time', () => {
+    const phone = new Phone();
+    phone.play('2026-09-01', 'R'.repeat(14) + '--');
+    phone.recite(at('2026-09-17', 20));
+    expect(phone.state).toMatchObject({ held: 0, frozen: ['2026-09-15', '2026-09-16'] });
+    expect(phone.streak(at('2026-09-17', 23))).toBe(15);
   });
 });
 
@@ -330,6 +397,74 @@ describe('settling is idempotent', () => {
   });
 });
 
+describe('path independence, over many random histories', () => {
+  it('settling one midnight at a time equals one catch-up pass after the app was closed', () => {
+    const random = rng(2026);
+    for (let trial = 0; trial < 1500; trial++) {
+      const h = history(random);
+      // Opened twice every day, around the recitation.
+      const daily = new Phone(h.active, startingAt(h.start, h.held));
+      // Opened only to recite (and on its random days); closed otherwise, so misses are found late.
+      const sparse = new Phone(h.active, startingAt(h.start, h.held));
+      for (let i = 0; i < h.length; i++) {
+        const day = shiftDay(h.start, i);
+        daily.open(at(day, 0, 1));
+        if (h.opened[i]) sparse.open(at(day, 9));
+        if (h.recite[i]) {
+          daily.recite(at(day, 20));
+          sparse.recite(at(day, 20));
+        }
+        daily.open(at(day, 23, 59));
+      }
+      const back = at(shiftDay(h.start, h.length + 3), 9);
+      daily.open(back);
+      sparse.open(back);
+      expect(settled(sparse.state)).toEqual(settled(daily.state));
+    }
+  });
+
+  it('a recitation begun yesterday and saved after midnight ends where reciting on time would have', () => {
+    const random = rng(7);
+    let reopened = 0;
+    for (let trial = 0; trial < 3000; trial++) {
+      const h = history(random);
+      const last = h.length - 1;
+      const late = new Phone(h.active, startingAt(h.start, h.held));
+      const onTime = new Phone(h.active, startingAt(h.start, h.held));
+      const midnight = random() < 0.7; // whether the app settled at midnight before the save
+      for (let i = 0; i < last; i++) {
+        const day = shiftDay(h.start, i);
+        for (const phone of [late, onTime]) {
+          if (h.opened[i]) phone.open(at(day, 9));
+          if (h.recite[i]) phone.recite(at(day, 20));
+        }
+      }
+      const lastDay = shiftDay(h.start, last);
+      const next = shiftDay(lastDay, 1);
+      // On time: begun at 23:40 and saved at 23:55. Late: begun at 23:50, saved at 00:05.
+      onTime.recite(at(lastDay, 23, 55), at(lastDay, 23, 40));
+      if (midnight) late.open(at(next, 0, 1));
+      if (late.state.through !== null && late.state.through >= lastDay) reopened++;
+      late.recite(at(next, 0, 5), at(lastDay, 23, 50));
+      onTime.open(at(next, 0, 10));
+      late.open(at(next, 0, 10));
+      expect(settled(late.state)).toEqual(settled(onTime.state));
+      // And they stay together afterwards.
+      for (let i = 1; i <= 10; i++) {
+        const day = shiftDay(next, i - 1);
+        const recites = random() < 0.7;
+        for (const phone of [late, onTime]) {
+          phone.open(at(day, 9));
+          if (recites) phone.recite(at(day, 20));
+        }
+      }
+      expect(settled(late.state)).toEqual(settled(onTime.state));
+    }
+    // The check only means something if the give-back path actually ran often.
+    expect(reopened).toBeGreaterThan(1500);
+  });
+});
+
 describe('clock changes', () => {
   it('settles a miss on the 23-hour day clocks go forward (Sun 8 March 2026)', () => {
     const phone = new Phone();
@@ -366,7 +501,7 @@ describe('saved state', () => {
     const state = readFreezes(
       JSON.stringify({ held: 1, frozen: ['2026-09-08', 'tuesday', 7, '2026-09-01', '2026-09-08'], milestones: 'x', through: '9 Sep' }),
     );
-    expect(state).toEqual({ held: 1, frozen: ['2026-09-01', '2026-09-08'], milestones: [], through: null });
+    expect(state).toEqual({ held: 1, frozen: ['2026-09-01', '2026-09-08'], milestones: [], through: null, base: null });
   });
 
   it('round-trips', () => {
@@ -378,12 +513,12 @@ describe('saved state', () => {
   it('starts afresh from corrupt state without granting or spending for the past', () => {
     const recited = new Set(Array.from({ length: 20 }, (_, i) => shiftDay('2026-09-01', i)));
     const change = settleFreezes(readFreezes('{oops'), recited, ALL, '2026-09-25');
-    expect(change.state).toEqual({ held: 0, frozen: [], milestones: [], through: '2026-09-24' });
+    expect(settled(change.state)).toEqual({ held: 0, frozen: [], milestones: [], through: '2026-09-24' });
   });
 
   it('settles at most a year back after a very long absence', () => {
     const recited = new Set(['2020-01-01']);
-    const state: FreezeState = { held: 2, frozen: [], milestones: [], through: '2020-01-01' };
+    const state: FreezeState = { held: 2, frozen: [], milestones: [], through: '2020-01-01', base: null };
     const change = settleFreezes(state, recited, ALL, '2026-09-25');
     expect(change.state.through).toBe('2026-09-24');
     expect(change.state.held).toBe(2);
@@ -392,7 +527,7 @@ describe('saved state', () => {
 
 describe('the spent-freeze notice', () => {
   it('names the newest unseen frozen day and how many there are', () => {
-    const state: FreezeState = { held: 0, frozen: ['2026-09-08', '2026-09-15', '2026-09-16'], milestones: [], through: '2026-09-16' };
+    const state: FreezeState = { held: 0, frozen: ['2026-09-08', '2026-09-15', '2026-09-16'], milestones: [], through: '2026-09-16', base: null };
     expect(unseenFreeze(state, null)).toEqual({ day: '2026-09-16', count: 3 });
     expect(unseenFreeze(state, '2026-09-08')).toEqual({ day: '2026-09-16', count: 2 });
     expect(unseenFreeze(state, '2026-09-16')).toBeNull();
