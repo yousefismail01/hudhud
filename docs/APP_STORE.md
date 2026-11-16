@@ -1,0 +1,346 @@
+# App Store submission
+
+Everything to paste or answer in App Store Connect for Hudhud 1.0.0 (`com.hudhudapp.ios`), written against the app as built on 16 November 2026. Lines marked **check** were not verified and need the owner's eye before they are relied on.
+
+Apple facts below were read from Apple's pages on 16 November 2026: [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/screenshot-specifications/), [age ratings](https://developer.apple.com/help/app-store-connect/reference/age-ratings-values-and-definitions), [app privacy details](https://developer.apple.com/app-store/app-privacy-details/), [review guidelines](https://developer.apple.com/app-store/review/guidelines/).
+
+## 0. What the audit changed and found
+
+Fixed in the repo:
+
+| What | Why |
+|---|---|
+| `expo-asset` installed | `expo-doctor` failed: a peer of `expo-audio`, "may crash outside Expo Go" without it. Doctor now passes 20/20. |
+| `ios.supportsTablet: false` | iPhone only for 1.0. No iPad screenshots are needed. Reviewers may still run it on an iPad in iPhone mode: **check** it once in TestFlight. |
+| `ios.privacyManifests` | Required-reason APIs used by the installed modules (their own `PrivacyInfo.xcprivacy` files): UserDefaults `CA92.1`; file timestamp `C617.1`, `0A2A.1`, `3B52.1`; disk space `E174.1`, `85F4.1`; boot time `35F9.1`. `NSPrivacyTracking` false. |
+| `NSPhotoLibraryAddUsageDescription` | The streak card is shared as an image; "Save Image" in the share sheet crashes an app without this string. |
+| `expo-router` `sitemap: false`, `src/app/+not-found.tsx` | The router's built-in `/_sitemap` page listed every route, and an unknown link showed its "Unmatched Route" page. Both now open Today. |
+| `src/app/dev/_layout.tsx` | `/dev/bird` and `/dev/arabic` had no release guard and could be opened by `hifzapp://dev/bird`. All of `/dev` now redirects to Today in a release build. |
+
+Confirmed, no change needed:
+
+- Icon is 1024 × 1024 with no alpha. Splash is set for light and dark.
+- `usesNonExemptEncryption: false` is right: the app only uses HTTPS and the system's SHA-256 (PKCE and the Apple nonce, `src/lib/supabase.ts`).
+- `usesAppleSignIn: true` gives the Sign in with Apple entitlement. No push entitlement, no background modes.
+- Generated Info.plist has two purpose strings (photo library read, photo library add), no camera or microphone, portrait only, ATS with arbitrary loads off, URL schemes `hifzapp` and `com.hudhudapp.ios`.
+- `eas.json`: `appVersionSource: remote` with `autoIncrement` on production. EAS keeps and raises the build number; the version shown to people stays `expo.version` in `app.json` (1.0.0). **check** this reading in the first build's output.
+- `?preview=` on the social routes and `/account` is behind `__DEV__` (`src/state/social-screen.tsx`, `src/app/account.tsx`).
+- `npx expo export --platform ios` succeeds. Typecheck, lint and tests pass.
+
+Still open, for the owner:
+
+1. **The build has no Supabase keys unless they are set on EAS.** `.env.local` is git-ignored, so EAS Build never sees it, and without the two variables the app runs with accounts off (`src/lib/supabase.ts`). Set them before the first build (section 7, step 3).
+2. **Sign in with Apple tokens are not revoked on account deletion.** `deleteAccount()` (`src/state/account.tsx`) deletes the Supabase user and all its data, which is what 5.1.1(v) requires. Apple's account deletion page adds that apps offering Sign in with Apple "should" revoke the user's Apple token through its REST API. Nothing in the app or `supabase/` does that. It needs a server function; not a blocker in most reviews, but known.
+3. **No age question at sign-up.** The terms say 13+; the app does not ask. See section 3.
+4. **The privacy policy mentions opt-in anonymous difficulty ratings.** Nothing in the app sends them yet. Harmless, but the policy describes a feature that does not exist.
+
+## 1. Listing text
+
+### Name and subtitle (30 characters each)
+
+"Hudhud" alone may be taken. Try in this order:
+
+| Name | Subtitle |
+|---|---|
+| Hudhud: Quran Hifz Planner | Memorize, review and read |
+| Hudhud Hifz: Memorize Quran | A daily plan that fits you |
+| Hudhud - Quran Hifz & Review | Plan, recite, keep it |
+
+### Promotional text (170)
+
+> Tell Hudhud what you know and how many minutes you have. It plans each day: what to review, what to learn next, and what to read. You recite from your own mushaf.
+
+### Description
+
+> Hudhud plans and tracks your Quran memorization, review and reading.
+>
+> Tell it what you have memorized, how well you hold it, and how many minutes you have on which days. Each day it gives you a short list: recent review, older review, and new lines. You recite from your own mushaf, then say how it went: solid, shaky or forgot. The plan adjusts.
+>
+> Hudhud does not show Quran text or play audio. It is a planner, not a mushaf, and it does not check your recitation.
+>
+> WHAT IT DOES
+>
+> • A daily plan sized to your minutes, with review paid first
+> • Review that comes round on a schedule: weak passages sooner, strong ones less often
+> • The whole Quran by juz, hizb and section, with what you keep and what is slipping
+> • Forgotten material relearned before anything new
+> • A reading plan (khatm) beside memorization, by finish date or daily amount
+> • A recitation timer that learns your pace
+> • Streaks, streak freezes, and an emblem for each surah you memorize
+> • The week ahead, your history and a weekly review
+> • Local reminders at the time you choose
+> • Light and dark themes
+>
+> WITH AN ACCOUNT (OPTIONAL)
+>
+> • Your progress is backed up and restored on a new phone
+> • Friends: add by handle or code, and see each other's progress if you both share
+> • Groups: private by code or public, with a leaderboard, announcements from the admins, and a shared khatm
+> • Classes: a teacher sets assignments and records checks for students
+>
+> The app works fully without an account, and then nothing leaves your phone. Sharing is off until you turn it on. There is no chat, no ads and no tracking. Accounts are for ages 13 and over.
+>
+> Quran structure data from Tanzil.net (CC BY 3.0).
+
+### Keywords (100 bytes)
+
+Do not repeat words that are in the chosen name. For the first name ("Hudhud: Quran Hifz Planner"):
+
+```
+memorize,memorization,review,murajaah,tahfiz,khatm,juz,surah,tracker,streak,islam,muslim,koran,hafiz
+```
+
+If the name does not contain "planner", swap `koran` for `planner`.
+
+### Other fields
+
+| Field | Value |
+|---|---|
+| Primary category | Education |
+| Secondary category | Reference (**check**: Lifestyle is the common alternative for Quran apps; Productivity also fits) |
+| Copyright | `2026 <owner's legal name>` (no © sign: Apple adds it) |
+| Support URL | https://hudhudhifz.com/support |
+| Marketing URL | https://hudhudhifz.com |
+| Privacy Policy URL | https://hudhudhifz.com/privacy |
+| Price | Free. No in-app purchases. |
+| Sign-in | Optional in the app. In App Review Information still tick "Sign-in required" so the demo account fields appear (section 5). |
+| Content rights | "Contains third-party content": Yes, with the rights to use it. Tanzil metadata (CC BY 3.0), surah name artwork (CC BY 4.0), similar-verse data (CC0), Lucide symbols (ISC), fonts (OFL), all credited at https://hudhudhifz.com/credits. |
+
+## 2. App Privacy answers
+
+**Do you or your third-party partners collect data from this app?** Yes.
+
+Apple's "collect" means data sent off the device and kept. Without an account nothing is sent. Everything below is collected only for signed-in people, is **linked to the user**, is **not used for tracking**, and has one purpose: **App Functionality**.
+
+| Apple data type | What it is here | Proof |
+|---|---|---|
+| Contact Info → Email Address | The sign-in email (typed, or from Apple or Google) | `src/state/account.tsx` (`signUpWithEmail`, `signInWithApple`, `signInWithGoogle`) |
+| Contact Info → Name | Display name on the profile | `src/state/account.tsx` (`updateProfile`), `supabase/migrations/20261116000000_profiles.sql` |
+| Identifiers → User ID | Account id and the chosen handle | same files (`checkHandle`, `profiles.handle`) |
+| User Content → Photos or Videos | A profile photo, if one is chosen (one 384 × 384 JPEG made on the phone) | `src/components/photo-pick.ts`, `src/state/account.tsx` (`setPhoto`), `…170000_profile_photos.sql` |
+| User Content → Other User Content | Group and class names and descriptions, announcements, teachers' assignment and check notes, reports sent to us | `src/lib/social/api.ts` (`createGroup`, `updateGroup`, `postAnnouncement`, `createAssignment`, `recordCheck`, `report`) |
+| Usage Data → Product Interaction | (a) The backup: what is memorized and how strong, the recitation and reading log, plan settings, reading position, pace. (b) If sharing is on: the progress summary and one activity row a day. (c) Which announcements were opened. | `src/lib/backup.ts`, `src/state/backup.tsx`; `src/lib/social/summary.ts`, `src/lib/social/uploader.ts`; `api.ts` (`markAnnouncementsRead`) |
+
+For each type App Store Connect asks the same three things. Answer: purpose **App Functionality** only; linked to identity **Yes**; tracking **No**.
+
+**check**, two judgement calls:
+
+- *Product Interaction* is the nearest Apple type for learning progress ("saved place in a game… or other information about how the user interacts with the app"). *Other Usage Data* would be the fallback. Apple gives no example for this kind of data.
+- *Device ID*: the backup carries a random id made by the app for each install (`newDevice()` in `src/state/backup.tsx`), so the app can tell which phone last wrote. It is not a device-level or advertising id and changes on reinstall. Recommended: do not declare Device ID. If in doubt, declaring it (linked, App Functionality, no tracking) costs nothing.
+
+Not collected (verified against `package.json`: no analytics, ads or crash-reporting package; the only network client is `@supabase/supabase-js`):
+
+- No Diagnostics (no crash SDK), no advertising data, no analytics.
+- No Location, Contacts, Health, Financial Info, Purchases, Browsing or Search History, Audio.
+- No Sensitive Info: the app never asks for or stores a statement of belief. (**check**: Apple lists "religious or philosophical beliefs" under Sensitive Info; using a Quran app is not that, and comparable apps do not declare it.)
+- No Customer Support data: "Report a problem" opens the phone's mail app (`src/lib/support.ts`); the app sends nothing itself.
+- Passwords go to Supabase Auth and are stored hashed; Apple has no data type for them.
+- Reminders are local notifications; there is no push token.
+
+**Tracking:** No. `NSPrivacyTracking` is false in the privacy manifest.
+
+## 3. Age rating
+
+Apple's current questionnaire (the 4+ / 9+ / 13+ / 16+ / 18+ system). Its exact answer labels were not visible on Apple's reference page: **check** them on screen.
+
+| Question | Answer |
+|---|---|
+| **In-app controls** | |
+| Parental Controls | No |
+| Age Assurance | No |
+| **Capabilities** | |
+| Unrestricted Web Access | No (links open only Hudhud's own pages) |
+| User-Generated Content | **Yes** (names, handles, profile photos, group names and descriptions, announcements) |
+| Social Media | No (no feed, likes, comments or shares) |
+| Messaging and Chat | No. Members cannot write to each other; only a group's admins and a class's teachers post announcements. **check**: Apple's definition includes "public posting". Answering Yes does not change the rating (both sit in 4+). |
+| Advertising | No |
+| **Mature themes** | |
+| Profanity or Crude Humor | None |
+| Horror/Fear Themes | None |
+| Alcohol, Tobacco, or Drug Use or References | None |
+| **Medical or wellness** | |
+| Medical or Treatment Information | None |
+| Health or Wellness Topics | No |
+| **Sexuality or nudity** | |
+| Mature or Suggestive Themes | None |
+| Sexual Content or Nudity | None |
+| Graphic Sexual Content and Nudity | None |
+| **Violence** | |
+| Cartoon or Fantasy Violence | None |
+| Realistic Violence | None |
+| Prolonged Graphic or Sadistic Realistic Violence | None |
+| Guns or Other Weapons | None |
+| **Chance-based activities** | |
+| Gambling | No |
+| Simulated Gambling | None |
+| Contests | Infrequent (friend and group leaderboards rank people by points or progress; no prizes). **check** |
+| Loot Boxes | No |
+
+**Expect 4+.** User-generated content and infrequent contests are both inside Apple's 4+ tier; moderation does not change the rating (it is guideline 1.2, not the questionnaire).
+
+**The app's own minimum.** The terms set 13+ for accounts, and the app does not ask for age when an account is made. Under "Age Categories and Override" Apple offers "Override to Higher Age Rating" for an app whose terms carry an age requirement. Recommended: **override to 13+**, because every feature with other people's content sits behind an account that is 13+ by the terms. The alternative is to leave it at 4+ on the ground that the app is fully usable without an account; then expect a reviewer to ask how under-13s are kept out of accounts. Either way the 13+ rule stays in the terms (`site/terms.html`, "Accounts") and the privacy policy ("Children").
+
+## 4. Review notes
+
+Paste into "Notes" (under 4000 bytes). Fill in the bracketed parts.
+
+```
+Hudhud plans and tracks Quran memorization, review and reading. It shows no
+Quran text and plays no audio: people recite from their own printed mushaf and
+then rate how it went. The app does not listen to or check recitation.
+
+NO ACCOUNT NEEDED
+All planning and tracking works without signing in, and then no data leaves
+the device. On first launch, answer the setup questions (any answers work) to
+reach the Today tab.
+
+SIGNING IN (optional)
+You tab > Sign in. Options: Sign in with Apple, Google, or email and password
+(guideline 4.8: Sign in with Apple is offered beside Google).
+
+Demo accounts (email and password):
+  Account A (teacher, group owner): [email A] / [password A]
+  Account B (friend, student):      [email B] / [password B]
+Signing in on a fresh install asks "Restore your progress?": tap Restore.
+
+WHAT AN ACCOUNT ADDS (Community tab)
+- Friends: Account B is A's friend. Tap them to see their progress.
+- Groups: "[private group name]" has an announcement and a shared khatm.
+  "[public group name]" is public: Community > Find a group lists it.
+- Classes: "[class name]". A is the teacher (New assignment, Record a check);
+  B is the student and sees the assignment under To do.
+- Backup: progress is saved to the account and restored on a new phone.
+Sharing progress with others is off until the person turns it on
+(Community > the eye icon, or Settings > Sharing).
+
+USER-GENERATED CONTENT (guideline 1.2)
+There is no chat. The only user content is names, handles, profile photos,
+group names and descriptions, and short announcements posted by a group's
+admins or a class's teachers.
+- Filter: names, group names, descriptions, notes and announcements are
+  checked for blocked words, links and contact details before they are saved,
+  on the device and again on the server.
+- Report: a person (their page > More > Report), a group or class (More >
+  Report group), a public group in Find a group, an announcement (tap it >
+  Report). Reports come to us and we act on them within 24 hours.
+- Block: a person's page > More > Block. Blocked people are listed under
+  Community > Blocked.
+- Group owners can remove and ban members.
+- Contact: support@hudhudhifz.com, https://hudhudhifz.com/support,
+  rules at https://hudhudhifz.com/rules.
+
+ACCOUNT DELETION (guideline 5.1.1(v))
+You tab > the account row > Delete account. It deletes the account, profile,
+photo, backup, and everything shared, at once.
+
+PERMISSIONS
+Notifications: asked only when the person chooses to turn reminders on. Reminders are
+local; there is no push.
+Photos: the system photo picker, only when choosing a profile photo.
+
+The app is iPhone only.
+```
+
+**check** before pasting: the "within 24 hours" promise is the owner's to make; and that the account still has a backup when the reviewer signs in.
+
+## 5. Demo accounts
+
+The owner makes these on the live project, in the TestFlight build, on one phone (sign out between accounts) or two. Use two addresses whose mail you can read; the sign-up code arrives by email.
+
+1. **Account A.** Finish setup with a few juz marked as memorized. You > Sign in > sign up by email. Enter the emailed code. Set a name and handle (You > account row).
+2. Recite one task on Today, so there is a streak and a history.
+3. Community > "Choose what to share" > turn sharing on.
+4. **Private group.** Community > New group > name it, leave it private > Create group. Open it; note the invite code.
+5. In the group: post an announcement (Announcements > new > Post). Start a khatm ("Start a khatm"), tap a juz > "I'll read it".
+6. **Public group.** Community > New group > name it, add a one-line description > Create group. Group settings > Public on.
+7. **Class.** Community > Start a class > name it > Start class. Note the class code.
+8. Community > Add a friend: note "Your code".
+9. Sign out (Settings > Log out). Progress stays on the phone, so before making B either use a second phone or Settings > Start over.
+10. **Account B.** Finish setup with different answers. Sign up with the second address. Turn sharing on.
+11. Community > Add a friend > "Their code" > A's code. Join the private group with its code (Join a group) and the class with its code (Join a class). Take a juz in the group's khatm.
+12. Sign back in as **A** ("Restore your progress?" > Restore). Accept the friend request if one is waiting. Open the class > New assignment > pick a range for B > Assign. Open B in the class > Record a check.
+13. Sign in once more as B and confirm the assignment shows under To do. Leave both accounts signed out.
+14. Put both emails and passwords in the review notes. Do not turn on two-factor or change the passwords during review.
+
+**check**: the exact button names in steps 5 and 6 (the group screen's khatm and announcement entry points) against the build; they were read from code, not tapped through.
+
+## 6. Screenshots
+
+Apple's current rules: 1 to 10 per size, PNG or JPEG, no alpha. For an iPhone-only app one set is enough if it is the large Dynamic Island class: **1320 × 2868** (iPhone 18 Pro Max and other 6.9-inch phones; 1290 × 2796 and 1260 × 2736 are also accepted). Apple scales it down for smaller phones. Apple's page contradicts itself on whether the medium class (1206 × 2622) is the required one: **check** what App Store Connect asks for when uploading; if it wants the medium size too, retake the same screens on an iPhone 18 Pro.
+
+No iPad set is needed while `supportsTablet` is false.
+
+Plan, in order, light theme, status bar at 9:41:
+
+| # | Screen | Caption |
+|---|---|---|
+| 1 | Today, with the day's tasks | Your day, planned for you |
+| 2 | Plan summary (finish date and curve) | A plan that fits your minutes |
+| 3 | Recite: the passage step with the timer | Recite from your own mushaf |
+| 4 | "How did it go?" ratings | Say how it went |
+| 5 | Quran tab: the 30 juz | See all you keep |
+| 6 | A juz path | Section by section |
+| 7 | Community: friends, groups and classes | Friends, groups and classes |
+| 8 | Streak or the completion moment | Keep your streak |
+
+Files are listed in `docs/app-store/screenshots/README.md` once captured. Screenshots taken in Expo Go are drafts: the final set should be retaken from the TestFlight build, with the demo accounts for the Community screen.
+
+## 7. Submission checklist
+
+Run commands from the repo root. Nothing here has been run yet.
+
+**EAS and the first build**
+
+- [ ] 1. `npx eas-cli@latest init` — asks which Expo account and whether to create the project `hifz-app`; writes `extra.eas.projectId` (and `owner`) into `app.json`. Commit that.
+- [ ] 2. Decide the display name is "Hudhud" (`expo.name`); the slug stays `hifz-app`.
+- [ ] 3. Give the build its Supabase keys (the publishable key only, never a secret key):
+  ```
+  npx eas-cli@latest env:set --name EXPO_PUBLIC_SUPABASE_URL --value <project url> --environment production --visibility plaintext
+  npx eas-cli@latest env:set --name EXPO_PUBLIC_SUPABASE_KEY --value <sb_publishable_…> --environment production --visibility plaintext
+  ```
+  Repeat with `--environment preview` and `development` if those profiles will be used. `npx eas-cli@latest env:list --environment production` shows them.
+- [ ] 4. `npx eas-cli@latest build --platform ios --profile production` — asks to sign in with the Apple ID, picks the team, and offers to create the distribution certificate and provisioning profile: accept. The Sign in with Apple capability is switched on for the app id from `usesAppleSignIn`. About 15–25 minutes.
+- [ ] 5. In the build log, confirm the version is 1.0.0 and the build number is 1 (or higher).
+
+**App Store Connect record**
+
+- [ ] 6. Create the app in App Store Connect (My Apps > +): platform iOS, name (section 1), primary language English, bundle id `com.hudhudapp.ios`, SKU of your choice (e.g. `hudhud-ios`). Or let step 7 create it.
+- [ ] 7. `npx eas-cli@latest submit --platform ios --latest` — asks for the Apple ID again, offers to create an App Store Connect API key (accept), and uploads the build. Afterwards put the app's Apple ID number in `eas.json` under `submit.production.ios.ascAppId` so it stops asking.
+- [ ] 8. Wait for the "build processed" email. If Apple emails about a missing privacy-manifest reason (ITMS-91053), add the reason it names to `ios.privacyManifests` in `app.json` and rebuild.
+- [ ] 9. Export compliance: nothing to answer if the build shows no warning (`ITSAppUsesNonExemptEncryption` is false). If asked: "None of the algorithms mentioned above".
+
+**Supabase, before any outside tester signs in**
+
+- [ ] 10. Auth > URL Configuration > Redirect URLs: `hifzapp://auth/callback` is present.
+- [ ] 11. Same list: remove `exp://**` (it is for Expo Go only).
+- [ ] 12. Auth > Providers > Apple: Client IDs include `com.hudhudapp.ios` (native sign-in uses the bundle id). Remove `host.exp.Exponent` if it was added for Expo Go.
+- [ ] 13. Auth > Providers > Google: on, with its client id and secret; the Google console lists the Supabase callback URL.
+- [ ] 14. Auth > SMTP: a real sender on the hudhudhifz.com domain (the built-in sender is rate-limited and for testing only).
+- [ ] 15. Auth > Email templates: the confirmation email carries the code; the reset email links to `https://hudhudhifz.com/reset`.
+- [ ] 16. All migrations in `supabase/migrations/` are applied to the live project, in order.
+- [ ] 17. The site is live: `/privacy`, `/terms`, `/rules`, `/support`, `/credits`, `/reset` all load.
+
+**TestFlight**
+
+- [ ] 18. Add yourself as an internal tester; install from TestFlight.
+- [ ] 19. On a real iPhone: setup, a timed recitation, a reading session, reminders on (the system prompt appears), a reminder arrives.
+- [ ] 20. Sign in with Apple, with Google, and by email (code arrives; reset link opens the app). Sign out.
+- [ ] 21. Profile photo: choose, see it, remove it. Streak > share the card > Save Image (must not crash).
+- [ ] 22. Backup: sign in on a second install and restore.
+- [ ] 23. Community: friend by code, group, announcement, report, block.
+- [ ] 24. Delete account: the account and its data are gone in the Supabase dashboard.
+- [ ] 25. Open `hifzapp://dev/bird` from Notes or Safari: it must land on Today.
+- [ ] 26. Run it once on an iPad (iPhone mode) to see nothing is cut off.
+- [ ] 27. Make the two demo accounts (section 5).
+
+**The listing**
+
+- [ ] 28. Name, subtitle, promotional text, description, keywords, URLs, copyright, categories (section 1).
+- [ ] 29. Screenshots from the TestFlight build (section 6).
+- [ ] 30. App Privacy answers (section 2); publish them.
+- [ ] 31. Age rating answers and the override decision (section 3).
+- [ ] 32. Content rights: third-party content, with rights (section 1).
+- [ ] 33. Pricing: free; availability: the countries you want.
+- [ ] 34. App Review Information: your name, phone in +international form, email; sign-in required: tick it and give Account A; paste the notes (section 4).
+- [ ] 35. Select the build. Release: manual, so nothing goes live before you say.
+- [ ] 36. Submit for review.
