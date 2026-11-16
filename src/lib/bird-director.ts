@@ -5,7 +5,7 @@
  * src/ui/bird.tsx plays these, this file only decides them.
  */
 
-/** Every pose the kit can show. `fly` is the two-frame wing beat. */
+/** Every pose the kit can show. `fly` is the wing beat (with its glide and landing frames). */
 export type BirdMood =
   | 'idle'
   | 'wave'
@@ -227,14 +227,38 @@ export const NEIGHBOURS: Record<BirdMood, readonly BirdMood[]> = {
 export type Fidget = 'tilt' | 'hop' | 'doubleBlink' | 'glance' | 'peek' | 'shake' | 'lookUp' | 'stretch';
 
 /**
+ * The poses with a drawn blink (the owner's level 2 and 3 frames). These blink
+ * on their own clock, as idle always has; the rest only breathe and sway.
+ */
+export const BLINKING_MOODS: ReadonlySet<BirdMood> = new Set<BirdMood>(['idle', 'guide', 'proud', 'thinking', 'listening']);
+
+/**
+ * The poses with drawn looks (left, right, up): a glance turns the head on the
+ * frames; elsewhere it leans the body. Proud is not here: its eye is closed in
+ * contentment, and its look frames open a small dark eye that reads as a
+ * different bird for a moment, so proud only blinks.
+ */
+export const LOOKING_MOODS: ReadonlySet<BirdMood> = new Set<BirdMood>(['idle', 'guide', 'thinking', 'listening']);
+
+/**
  * Which fidgets suit a mood. Excited and sleeping poses get none: he is
- * already moving, or should be left alone. Only idle has the drawn look and
- * blink frames; other calm poses glance with the body.
+ * already moving, or should be left alone. Poses with drawn blinks and looks
+ * also double-blink and look up; the others glance with the body.
  */
 export function fidgetsFor(mood: BirdMood): readonly Fidget[] {
   if (mood === 'idle') return ['tilt', 'hop', 'doubleBlink', 'glance', 'peek', 'shake', 'lookUp', 'stretch'];
   if (NEIGHBOURS[mood].length === 0) return [];
-  return ['tilt', 'glance', 'peek', 'hop', 'shake', 'stretch'];
+  const face: Fidget[] = [...(BLINKING_MOODS.has(mood) ? (['doubleBlink'] as const) : []), ...(LOOKING_MOODS.has(mood) ? (['lookUp'] as const) : [])];
+  return ['tilt', 'glance', 'peek', 'hop', 'shake', 'stretch', ...face];
+}
+
+/**
+ * A flight long enough to glide: past this many milliseconds the middle of the
+ * arc is flown on held wings rather than beaten ones.
+ */
+export const GLIDE_FROM_MS = 600;
+export function glides(plan: { ms: number }): boolean {
+  return plan.ms >= GLIDE_FROM_MS;
 }
 
 /**
