@@ -1,0 +1,282 @@
+/**
+ * The bird's director: what Hudhud does when something happens to the reciter.
+ * One table, following the owner's kit notes (assets/mascot/README.md), so every
+ * screen reacts the same way to the same moment. Pure: the stage in
+ * src/ui/bird.tsx plays these, this file only decides them.
+ */
+
+/** Every pose the kit can show. `fly` is the two-frame wing beat. */
+export type BirdMood =
+  | 'idle'
+  | 'wave'
+  | 'thinking'
+  | 'encourage'
+  | 'celebrate'
+  | 'sleep'
+  | 'fly'
+  | 'reciting'
+  | 'listening'
+  | 'surprised'
+  | 'determined'
+  | 'proud'
+  | 'comfort'
+  | 'guide'
+  | 'laugh'
+  | 'reading'
+  | 'lantern'
+  | 'onNode';
+
+/**
+ * Poses drawn with a prop in the same image: the mushaf on its rehal, the Lock
+ * in lantern, a journey node. They only breathe (a swing would swing the
+ * prop), have no blink frame, and need no ground shadow: the prop grounds him.
+ */
+export const PROP_MOODS: ReadonlySet<BirdMood> = new Set<BirdMood>(['reading', 'lantern', 'onNode']);
+
+export function isPropMood(mood: BirdMood): boolean {
+  return PROP_MOODS.has(mood);
+}
+
+export const BIRD_MOODS: readonly BirdMood[] = [
+  'idle',
+  'wave',
+  'thinking',
+  'encourage',
+  'celebrate',
+  'sleep',
+  'fly',
+  'reciting',
+  'listening',
+  'surprised',
+  'determined',
+  'proud',
+  'comfort',
+  'guide',
+  'laugh',
+  'reading',
+  'lantern',
+  'onNode',
+];
+
+/** Something that happened, as a screen tells the bird. */
+export type BirdEvent =
+  | 'ratingOpen'
+  | 'solid'
+  | 'shaky'
+  | 'forgot'
+  | 'taskDone'
+  | 'dayDone'
+  | 'streakUp'
+  | 'freezeEarned'
+  | 'freezeSpent'
+  | 'restDay'
+  | 'welcome'
+  | 'hint'
+  | 'idle';
+
+export const BIRD_EVENTS: readonly BirdEvent[] = [
+  'ratingOpen',
+  'solid',
+  'shaky',
+  'forgot',
+  'taskDone',
+  'dayDone',
+  'streakUp',
+  'freezeEarned',
+  'freezeSpent',
+  'restDay',
+  'welcome',
+  'hint',
+  'idle',
+];
+
+/**
+ * A body movement played on top of the mood change. `hop` is small, `jump` is
+ * joy, `nod` a short dip that reads as "yes, keep going". None of them plays
+ * under Reduce Motion.
+ */
+export type BirdGesture = 'hop' | 'jump' | 'nod';
+
+/**
+ * One beat of a reaction: hold `mood` for `ms`, or until the next event when
+ * `ms` is null (a sticky mood, such as sleep once the day is done).
+ */
+export type BirdBeat = { mood: BirdMood; ms: number | null; gesture?: BirdGesture };
+
+/**
+ * What each event does. A reaction is a short sequence of beats; once it has
+ * played, the bird goes back to the mood the screen gave it. `idle` clears
+ * anything sticky.
+ */
+export const REACTIONS: Record<BirdEvent, readonly BirdBeat[]> = {
+  // Listening before rating: he waits with the reciter, until they choose.
+  ratingOpen: [{ mood: 'listening', ms: null }],
+  // Memorization holds: celebrate, then quiet pride.
+  solid: [
+    { mood: 'celebrate', ms: 2200, gesture: 'jump' },
+    { mood: 'proud', ms: 1800 },
+  ],
+  // Shaky revision: encouragement, with a nod.
+  shaky: [{ mood: 'encourage', ms: 2600, gesture: 'nod' }],
+  // Revision needs work: reassurance, and no bouncing about it.
+  forgot: [{ mood: 'comfort', ms: 3200 }],
+  // Task completed.
+  taskDone: [{ mood: 'celebrate', ms: 2400, gesture: 'jump' }],
+  // The whole day's plan is done: a celebration, then he rests for the day.
+  dayDone: [
+    { mood: 'celebrate', ms: 2400, gesture: 'jump' },
+    { mood: 'sleep', ms: null },
+  ],
+  // Hard-earned consistency.
+  streakUp: [{ mood: 'proud', ms: 2800, gesture: 'hop' }],
+  // A surprise reward, then the pride of having earned it.
+  freezeEarned: [
+    { mood: 'surprised', ms: 1300, gesture: 'jump' },
+    { mood: 'proud', ms: 1800 },
+  ],
+  // A freeze kept the streak: reassurance, nothing was lost.
+  freezeSpent: [{ mood: 'comfort', ms: 2800, gesture: 'nod' }],
+  // A rest day: he rests too.
+  restDay: [{ mood: 'sleep', ms: null }],
+  // Greeting, returning to the app.
+  welcome: [{ mood: 'wave', ms: 2400, gesture: 'hop' }],
+  // Pointing toward the next lesson.
+  hint: [{ mood: 'guide', ms: 2600, gesture: 'nod' }],
+  // Back to whatever the screen asked for.
+  idle: [],
+};
+
+export function reactionFor(event: BirdEvent): readonly BirdBeat[] {
+  return REACTIONS[event];
+}
+
+/** Late enough that he would rather be asleep: 22:00 to 03:59, local time. */
+export function isNight(now: Date): boolean {
+  const hour = now.getHours();
+  return hour >= 22 || hour < 4;
+}
+
+/**
+ * The mood a screen should give him when nothing is happening, from the time
+ * and the reciter's day. In order: asleep at night, on a rest day or once the
+ * day's plan is done; determined when a rescue task is waiting; otherwise the
+ * screen's own choice (idle when it has none).
+ */
+export function restingMood({
+  now,
+  dayDone = false,
+  restDay = false,
+  rescueWaiting = false,
+  fallback = 'idle',
+}: {
+  now: Date;
+  dayDone?: boolean;
+  restDay?: boolean;
+  rescueWaiting?: boolean;
+  fallback?: BirdMood;
+}): BirdMood {
+  if (dayDone || restDay || isNight(now)) return 'sleep';
+  if (rescueWaiting) return 'determined';
+  return fallback;
+}
+
+/**
+ * Whether he should wave hello: the first time he is seen on a given local
+ * day. `lastGreeted` is the day key of the last wave, or null if never.
+ */
+export function shouldGreet(today: string, lastGreeted: string | null): boolean {
+  return today !== lastGreeted;
+}
+
+/**
+ * A pose close enough to `mood` that a brief swap to it and back reads as a
+ * thought crossing his mind rather than a change of state. Empty where any
+ * swap would mean something (celebrate, sleep, the flight).
+ */
+export const NEIGHBOURS: Record<BirdMood, readonly BirdMood[]> = {
+  idle: ['listening', 'thinking', 'proud'],
+  thinking: ['listening', 'idle'],
+  listening: ['thinking', 'idle'],
+  reciting: [],
+  proud: ['idle', 'guide'],
+  guide: ['determined', 'idle'],
+  determined: ['guide', 'proud'],
+  encourage: ['guide'],
+  comfort: ['listening'],
+  wave: [],
+  celebrate: [],
+  sleep: [],
+  fly: [],
+  surprised: [],
+  laugh: [],
+  reading: [],
+  lantern: [],
+  onNode: [],
+};
+
+/** The idle moments he can fill a quiet gap with. */
+export type Fidget = 'tilt' | 'hop' | 'doubleBlink' | 'glance' | 'peek';
+
+/**
+ * Which fidgets suit a mood. Excited and sleeping poses get none: he is
+ * already moving, or should be left alone.
+ */
+export function fidgetsFor(mood: BirdMood): readonly Fidget[] {
+  if (mood === 'idle') return ['tilt', 'hop', 'doubleBlink', 'glance', 'peek'];
+  if (NEIGHBOURS[mood].length === 0) return [];
+  return ['tilt', 'glance', 'peek', 'hop'];
+}
+
+/**
+ * Pick the next fidget and the wait before it, from a random source in [0, 1).
+ * Gaps are long and irregular (7 to 18 seconds) so nothing reads as a loop,
+ * and the same fidget never plays twice running.
+ */
+export function nextFidget(
+  mood: BirdMood,
+  last: Fidget | null,
+  random: () => number,
+): { fidget: Fidget; wait: number } | null {
+  const options = fidgetsFor(mood).filter((f) => f !== last);
+  if (options.length === 0) return null;
+  const fidget = options[Math.min(options.length - 1, Math.floor(random() * options.length))];
+  const wait = Math.round(7000 + random() * 11000);
+  return { fidget, wait };
+}
+
+/** Pick a neighbouring pose for a `peek`, or null when the mood has none. */
+export function peekFor(mood: BirdMood, random: () => number): BirdMood | null {
+  const options = NEIGHBOURS[mood];
+  if (options.length === 0) return null;
+  return options[Math.min(options.length - 1, Math.floor(random() * options.length))];
+}
+
+/**
+ * How a change of pose moves: the size of the squash before the swap, the
+ * stretch after it, how far he lifts, and the time each stage takes.
+ */
+export type BirdTransition = {
+  kind: 'fade' | 'calm' | 'lively' | 'big' | 'settle' | 'takeoff' | 'land';
+  squash: number;
+  stretch: number;
+  /** Fraction of his size he rises on the stretch. */
+  lift: number;
+  /** Anticipate, overshoot, settle back, come to rest. */
+  ms: readonly [number, number, number, number];
+};
+
+const CALM_SET = new Set<BirdMood>(['idle', 'thinking', 'listening', 'reciting', 'proud', 'comfort', 'guide', 'determined']);
+
+/** Reduce Motion, and any change while he is keeping still: a short cross-fade, no movement. */
+export const FADE: BirdTransition = { kind: 'fade', squash: 0, stretch: 0, lift: 0, ms: [60, 60, 60, 60] };
+
+export function transitionFor(from: BirdMood, to: BirdMood): BirdTransition {
+  // A prop must not squash with him: change in or out of one by a soft cross-fade.
+  if (isPropMood(from) || isPropMood(to)) return { ...FADE, ms: [70, 70, 70, 70] };
+  if (from === 'fly') return { kind: 'land', squash: 0.14, stretch: 0.07, lift: 0.07, ms: [90, 170, 170, 200] };
+  if (to === 'fly') return { kind: 'takeoff', squash: 0.1, stretch: 0.1, lift: 0.05, ms: [110, 160, 120, 120] };
+  if (to === 'celebrate' || to === 'surprised') return { kind: 'big', squash: 0.13, stretch: 0.12, lift: 0.13, ms: [120, 190, 170, 220] };
+  if (to === 'sleep' || to === 'comfort') return { kind: 'settle', squash: 0.05, stretch: 0.015, lift: 0, ms: [220, 260, 220, 260] };
+  if (CALM_SET.has(from) && CALM_SET.has(to)) return { kind: 'calm', squash: 0.04, stretch: 0.03, lift: 0.01, ms: [110, 150, 130, 160] };
+  return { kind: 'lively', squash: 0.08, stretch: 0.07, lift: 0.05, ms: [110, 170, 150, 190] };
+}

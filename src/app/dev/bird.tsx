@@ -1,0 +1,207 @@
+import { Stack } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { BIRD_EVENTS, BIRD_MOODS, type BirdEvent } from '@/lib/bird-director';
+import { Bird, BirdStage, useBird, useBirdLook } from '@/ui/bird';
+import type { HudhudMood } from '@/ui/hudhud';
+import { color, hue, radius, space } from '@/ui/tokens';
+import { Txt } from '@/ui/type';
+
+/**
+ * A review bench for Hudhud's motion, not linked from the app: open
+ * /dev/bird. Every mood, every director event, moves between three places
+ * (two on the page, one on a sheet that takes him with a higher priority),
+ * an entrance from each edge, taps, shadows on both canvases and a Reduce
+ * Motion override.
+ */
+type Place = 'a' | 'b' | 'sheet';
+type Motion = 'system' | 'reduced' | 'full';
+
+export default function BirdBench() {
+  const [motion, setMotion] = useState<Motion>('system');
+  const [night, setNight] = useState(false);
+  const [quiet, setQuiet] = useState(false);
+  const [entry, setEntry] = useState<{ key: number; from: 'above' | 'left' | 'right' | null }>({ key: 0, from: null });
+  return (
+    <BirdStage key={entry.key} night={night} quiet={quiet} reduceMotion={motion === 'system' ? undefined : motion === 'reduced'}>
+      <Stack.Screen options={{ title: 'Hudhud bench' }} />
+      <Bench
+        motion={motion}
+        setMotion={setMotion}
+        night={night}
+        setNight={setNight}
+        quiet={quiet}
+        setQuiet={setQuiet}
+        entry={entry.from}
+        enter={(from) => setEntry((e) => ({ key: e.key + 1, from }))}
+      />
+    </BirdStage>
+  );
+}
+
+function Bench({
+  motion,
+  setMotion,
+  night,
+  setNight,
+  quiet,
+  setQuiet,
+  entry,
+  enter,
+}: {
+  motion: Motion;
+  setMotion: (m: Motion) => void;
+  night: boolean;
+  setNight: (on: boolean) => void;
+  quiet: boolean;
+  setQuiet: (on: boolean) => void;
+  entry: 'above' | 'left' | 'right' | null;
+  enter: (from: 'above' | 'left' | 'right') => void;
+}) {
+  const bird = useBird();
+  const look = useBirdLook();
+  const [mood, setMood] = useState<HudhudMood>('idle');
+  const [place, setPlace] = useState<Exclude<Place, 'sheet'>>('a');
+  const [sheet, setSheet] = useState(false);
+  const [ground, setGround] = useState(true);
+  const [tappable, setTappable] = useState(true);
+  const [last, setLast] = useState<string>('');
+
+  const fire = (event: BirdEvent) => {
+    setLast(event);
+    bird.react(event);
+  };
+  const scene = night ? color.night : color.canvas;
+  const ink = night ? 'nightText' : 'text';
+
+  return (
+    <SafeAreaView edges={['bottom']} style={[styles.screen, { backgroundColor: night ? color.night : color.mist }]}>
+      <View style={[styles.scene, { backgroundColor: scene }]}>
+        {/* The page: he stands in one of two places. */}
+        <View style={styles.placeA}>
+          {place === 'a' ? (
+            <Bird mood={mood} size={112} arrive={entry !== null} from={entry ?? 'above'} ground={ground} tappable={tappable} label="Hudhud" />
+          ) : (
+            <View style={styles.marker} />
+          )}
+        </View>
+        <View style={styles.placeB}>
+          {place === 'b' ? <Bird mood={mood} size={112} ground={ground} tappable={tappable} label="Hudhud" /> : <View style={styles.marker} />}
+        </View>
+        {/* The glance target: the scene's primary action. */}
+        <View ref={look} style={[styles.target, { borderColor: night ? color.nightLine : color.hairline }]}>
+          <Txt variant="micro" tone={night ? 'nightMuted' : 'muted'}>
+            PRIMARY
+          </Txt>
+        </View>
+        {sheet ? (
+          <View style={[styles.sheet, { backgroundColor: night ? color.nightSurface : hue.emerald.wash }]}>
+            <Bird mood={mood} size={84} priority={1} ground={ground} tappable={tappable} label="Hudhud" />
+            <Txt variant="label" tone={ink} style={styles.flex}>
+              A sheet takes him with priority 1.
+            </Txt>
+          </View>
+        ) : null}
+      </View>
+
+      <ScrollView contentContainerStyle={styles.controls}>
+        <Row title="Move to">
+          <Chip label="Place A" on={place === 'a' && !sheet} onPress={() => (setSheet(false), setPlace('a'))} />
+          <Chip label="Place B" on={place === 'b' && !sheet} onPress={() => (setSheet(false), setPlace('b'))} />
+          <Chip label="Sheet" on={sheet} onPress={() => setSheet(!sheet)} />
+        </Row>
+        <Row title="Enter from">
+          <Chip label="Left" onPress={() => enter('left')} />
+          <Chip label="Right" onPress={() => enter('right')} />
+          <Chip label="Above" onPress={() => enter('above')} />
+        </Row>
+        <Row title={`Director${last ? ` (last: ${last})` : ''}`}>
+          {BIRD_EVENTS.map((e) => (
+            <Chip key={e} label={e} onPress={() => fire(e)} />
+          ))}
+        </Row>
+        <Row title="Mood">
+          {BIRD_MOODS.map((m) => (
+            <Chip key={m} label={m} on={mood === m} onPress={() => setMood(m)} />
+          ))}
+        </Row>
+        <Row title="Options">
+          <Chip label={`Motion: ${motion}`} onPress={() => setMotion(motion === 'system' ? 'reduced' : motion === 'reduced' ? 'full' : 'system')} />
+          <Chip label="Night canvas" on={night} onPress={() => setNight(!night)} />
+          <Chip label="Quiet" on={quiet} onPress={() => setQuiet(!quiet)} />
+          <Chip label="Shadow" on={ground} onPress={() => setGround(!ground)} />
+          <Chip label="Tappable" on={tappable} onPress={() => setTappable(!tappable)} />
+        </Row>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function Row({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <View style={styles.row}>
+      <Txt variant="micro" tone="muted">
+        {title.toUpperCase()}
+      </Txt>
+      <View style={styles.chips}>{children}</View>
+    </View>
+  );
+}
+
+function Chip({ label, on = false, onPress }: { label: string; on?: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      onPress={onPress}
+      style={[styles.chip, on && { backgroundColor: hue.emerald.wash, borderColor: hue.emerald.base }]}>
+      <Txt variant="caption" tone="text">
+        {label}
+      </Txt>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  scene: { height: 340, overflow: 'hidden' },
+  placeA: { position: 'absolute', left: 28, top: 24 },
+  placeB: { position: 'absolute', right: 36, top: 120 },
+  marker: { width: 112, height: 112, borderRadius: 56, borderWidth: 2, borderStyle: 'dashed', borderColor: '#D9D6DE', opacity: 0.6 },
+  target: {
+    position: 'absolute',
+    left: 40,
+    top: 180,
+    paddingHorizontal: space.m,
+    paddingVertical: space.s,
+    borderRadius: radius.full,
+    borderWidth: 2,
+  },
+  sheet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 110,
+    borderTopLeftRadius: radius.card,
+    borderTopRightRadius: radius.card,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: space.l,
+    gap: space.m,
+  },
+  flex: { flex: 1 },
+  controls: { padding: space.l, gap: space.l },
+  row: { gap: space.s },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
+  chip: {
+    paddingHorizontal: space.m,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    borderWidth: 2,
+    borderColor: color.hairline,
+    backgroundColor: color.raised,
+  },
+});
