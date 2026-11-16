@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Modal, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
@@ -76,6 +76,7 @@ export function GroupKhatm({ screen, group, members, isPublic = false }: Props) 
   const [sheet, setSheet] = useState<'start' | 'more' | 'give' | 'end' | null>(null);
   const [finish, setFinish] = useState<number>(0);
   const [seen, setSeen] = useState<string[]>(loadSeen);
+  const giveHeight = Math.round(useWindowDimensions().height * 0.5);
   const view = load.value;
   const isClass = group.kind === 'class';
   const open = view?.open ?? null;
@@ -176,12 +177,16 @@ export function GroupKhatm({ screen, group, members, isPublic = false }: Props) 
       </Sheet>
 
       <Sheet visible={sheet === 'give'} title={cell ? `Give Juz ${cell.juz} to` : ''} onClose={close}>
-        {open && cell
-          ? members
+        {open && cell ? (
+          // Every member, however many: the list scrolls inside the sheet.
+          <ScrollView style={{ maxHeight: giveHeight }} contentContainerStyle={styles.give} showsVerticalScrollIndicator>
+            {members
               .filter((m) => m.profile.id !== cell.who?.id)
-              .slice(0, 8)
-              .map((m) => <Choice key={m.profile.id} label={m.profile.id === screen.me?.id ? 'Me' : nameOf(m.profile)} onPress={() => run('assign', () => ops.assignKhatmJuz(open.id, cell.juz, m.profile.id))} />)
-          : null}
+              .map((m) => (
+                <Choice key={m.profile.id} label={m.profile.id === screen.me?.id ? 'Me' : nameOf(m.profile)} onPress={() => run('assign', () => ops.assignKhatmJuz(open.id, cell.juz, m.profile.id))} />
+              ))}
+          </ScrollView>
+        ) : null}
       </Sheet>
 
       <Sheet visible={sheet === 'more'} title={open?.title ?? 'Khatm'} onClose={close}>
@@ -304,6 +309,7 @@ function Moment({ name, isPublic, count, mine, canStart, onNext, onDone }: { nam
 
 const styles = StyleSheet.create({
   card: { gap: space.m },
+  give: { gap: space.s, paddingBottom: space.xs },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   headText: { flex: 1, gap: 2 },
   title: { fontFamily: face.bold, fontSize: 17 },

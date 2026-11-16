@@ -159,6 +159,9 @@ function Teacher({ data, screen, act, reload }: { data: ClassData; screen: Socia
               { value: String(glance.counts.absent), label: STATUS_WORD.absent },
             ]}
           />
+          <Group>
+            <Row lead={<Glyph symbol="chart.bar.fill" tone="blue" />} title="This week" sub="Each student, beside last week" onPress={() => screen.open('/class-report', { id })} />
+          </Group>
           <Group title="Students">
             {glance.students.map(({ member, glance: g }) => (
               <PersonRow
