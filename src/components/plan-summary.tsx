@@ -28,17 +28,22 @@ export function planRows(plan: PlanSummary, now: number): PlanRow[] {
     ? { title: 'Keeping what you know', detail: 'Nothing new to memorize in this plan.' }
     : plan.slowed === 'paused'
       ? { title: 'New memorization is paused', detail: 'Review what slipped first.' }
-      : plan.lines === 0
-        ? { title: 'No time left for new lines', detail: 'Add minutes to start.' }
-        : {
-            title: `About ${plan.lines} ${plan.relearning ? 'lines to relearn' : 'new lines'} a day`,
-            detail:
-              plan.slowed === 'halved'
-                ? 'Halved while some is shaky.'
-                : plan.relearning
-                  ? 'Forgotten lines come back first.'
-                  : 'A mushaf page has 15 lines.',
-          };
+      : plan.newLater
+        ? { title: 'New lines once review eases', detail: 'Review comes first for now.' }
+        : plan.weekLines === 0
+          ? { title: 'No time left for new lines', detail: 'Add minutes to start.' }
+          : {
+              title:
+                plan.lines === 0
+                  ? `About ${plan.weekLines} ${plan.relearning ? 'lines to relearn' : 'new lines'} a week`
+                  : `About ${plan.lines} ${plan.relearning ? 'lines to relearn' : 'new lines'} a day`,
+              detail:
+                plan.slowed === 'halved'
+                  ? 'Halved while some is shaky.'
+                  : plan.relearning
+                    ? 'Forgotten lines come back first.'
+                    : 'A mushaf page has 15 lines.',
+            };
 
   const finish = plan.maintaining
     ? null
@@ -57,7 +62,7 @@ export function planRows(plan: PlanSummary, now: number): PlanRow[] {
       title: plan.days === 7 ? 'Every day' : `${plan.days} ${plan.days === 1 ? 'day' : 'days'} a week`,
       detail: plan.days === 7 ? 'No rest days.' : 'Rest days never break your streak.',
     },
-    { symbol: 'leaf.fill', ...fresh, warn: plan.slowed === 'paused' || (!plan.maintaining && plan.lines === 0) },
+    { symbol: 'leaf.fill', ...fresh, warn: plan.slowed === 'paused' || (!plan.maintaining && plan.weekLines === 0 && !plan.newLater) },
   ];
   if (plan.hasReview) {
     rows.push({

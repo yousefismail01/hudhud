@@ -256,7 +256,7 @@ const PAUSE_NEW_ABOVE = 0.5;
  */
 export const SLOW_FROM_PAGES = 10;
 const MAX_NEW_LINES = 45;
-const RESCUE_BELOW = 0.45;
+export const RESCUE_BELOW = 0.45;
 
 /**
  * Where a new portion may end. Its size comes from the reciter's minutes and
@@ -642,7 +642,7 @@ function allocate(load: Load, settings: PlanSettings): Allocation {
   const oldMinutes = perDay(cycle);
   const reviewMinutes = load.recentMinutes + oldMinutes;
   const newMinutes = newMinutesAfter(load, settings, reviewMinutes);
-  return { cycle, oldMinutes, reviewMinutes, newMinutes, slowed: slowedOf(load), overloaded: reviewMinutes > budget + 0.5 };
+  return { cycle, oldMinutes, reviewMinutes, newMinutes, slowed: slowedOf(load), overloaded: reviewMinutes > budget + OVERLOAD_SLACK };
 }
 
 function loadOf(found: Survey): Load {
@@ -1726,9 +1726,17 @@ function keepMinutes(load: Load, settings: PlanSettings): number {
   return load.recentMinutes + perCycle / Math.max(1, Math.round((CYCLE_MAX * activeDays(settings)) / 7));
 }
 
+/** A day may be planned this far over the budget before it counts as overloaded (`overloaded`). */
+const OVERLOAD_SLACK = 0.5;
+
+/** The fewest whole minutes that `keep` does not overload: `overloaded` is false there and true a minute less. */
+function keepFigure(keep: number): number {
+  return Math.max(0, Math.ceil(keep - OVERLOAD_SLACK - 1e-9));
+}
+
 /** The most minutes a day `minutesNeeded` searches up to, in steps of NEEDED_STEP. */
 const NEEDED_MAX = 300;
-const NEEDED_STEP = 5;
+export const NEEDED_STEP = 5;
 
 /**
  * The single "minutes a day needed" answer, for the summary and for Today alike.
@@ -1744,7 +1752,7 @@ function minutesNeeded(
   now: number,
   finishAt: number | null,
 ): { minutes: number | null; targetMissed: boolean; reachesEnd: boolean } {
-  const keep = Math.max(0, Math.ceil(keepMinutes(load, settings) - 1e-9));
+  const keep = keepFigure(keepMinutes(load, settings));
   if (!load.learning) return { minutes: keep, targetMissed: false, reachesEnd: true };
   const targetMissed = settings.targetAt > 0 && (finishAt === null || finishAt > settings.targetAt);
   if (!targetMissed && finishAt !== null) return { minutes: keep, targetMissed: false, reachesEnd: true };
@@ -1762,7 +1770,9 @@ function minutesNeeded(
     if (works(settings.minutes + mid * NEEDED_STEP)) high = mid;
     else low = mid + 1;
   }
-  return { minutes: settings.minutes + low * NEEDED_STEP, targetMissed, reachesEnd: finishAt !== null };
+  // Never below what keeps what is memorized: adopted as the budget, the figure must clear
+  // `overloaded` too, or Today would ask for more again (40, then 49).
+  return { minutes: Math.max(keep, settings.minutes + low * NEEDED_STEP), targetMissed, reachesEnd: finishAt !== null };
 }
 
 /**
@@ -1784,8 +1794,8 @@ export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: numb
     if (calendarDaysBetween(p.reviewedAt, now) > deadlineDays(p.tier, p.interval)) behind++;
   }
   return {
-    overloaded: keep > settings.minutes + 0.5,
-    neededMinutes: needed ?? Math.max(0, Math.ceil(keep - 1e-9)),
+    overloaded: keep > settings.minutes + OVERLOAD_SLACK,
+    neededMinutes: needed ?? keepFigure(keep),
     behind,
     slowed: slowedOf(load),
     repairPercent: Math.round(load.weakShare * 100),
@@ -1901,23 +1911,49 @@ const MAX_WEEKS = 52 * 60;
 /**
  * Walks the plan forward a week at a time, letting review grow as more is
  * memorized, and returns when the goal would be reached. Null means never at
- * this budget. A weak passage is assumed repaired by its review; new material
- * stays standard, so only what is already firm or settled costs less. Amounts
- * are in 15-line units (`size`).
+ * this budget. The first week is costed exactly as today's plan is (`allocate`
+ * on the survey's own minutes), so the projection never promises new work that
+ * today's split does not give unless review gets lighter. It gets lighter only
+ * as a review would make it: a weak passage is repaired to standard, and a
+ * shaky one costs what a solid one does, once its review comes round. New
+ * material stays standard, and nothing is assumed to become firm or settled:
+ * only what is firm or settled today is costed lighter. Amounts are in 15-line
+ * units (`size`).
  */
-function projectFinish(found: Survey, settings: PlanSettings, now: number, trace?: number[], until?: number): number | null {
-  const review = settings.speed.review;
+function projectFinish(
+  found: Survey,
+  settings: PlanSettings,
+  now: number,
+  trace?: number[],
+  until?: number,
+  /** Filled with the first week (0 is this one) in which a whole new or relearned line is learned, if any. */
+  first?: { firstNew: number | null },
+): number | null {
+  const strong = STRONG_PAGE_MINUTES * settings.speed.review;
   const held: Record<OldTier, number> = { repair: 0, standard: 0, firm: 0, settled: 0 };
+  /** Minutes to recite each tier once, as the survey costs it today. */
+  const cost: Record<OldTier, number> = { repair: 0, standard: 0, firm: 0, settled: 0 };
   let recentSize = 0;
+  let recentMinutes = 0;
+  // Recent material needing repair counts toward the weak share this week, as it does in `loadOf`.
+  let recentWeak = 0;
   for (const p of found.passages) {
-    if (p.tier === 'recent') recentSize += p.size;
-    else held[p.tier] += p.size;
+    if (p.tier === 'recent') {
+      recentSize += p.size;
+      recentMinutes += p.minutes;
+      if (p.strength < REPAIR_BELOW) recentWeak += p.size;
+    } else {
+      held[p.tier] += p.size;
+      cost[p.tier] += p.minutes;
+    }
   }
   let fresh = found.freshLines;
   let relearn = found.relearnLines;
   // What was learned in the last two weeks sits in the daily recent block.
   let lastWeek = recentSize / 2;
   let weekBefore = recentSize / 2;
+  // The recent block above the solid pace this week (shaky recent material): recited daily, so solid after it.
+  let recentExtra = Math.max(0, recentMinutes - recentSize * strong);
   const days = activeDays(settings);
 
   for (let week = 0; week < MAX_WEEKS; week++) {
@@ -1928,21 +1964,18 @@ function projectFinish(found: Survey, settings: PlanSettings, now: number, trace
     if (until !== undefined && now + week * WEEK_MS > until) return null;
     const split = allocate(
       {
-        recentMinutes: (lastWeek + weekBefore) * STRONG_PAGE_MINUTES * review,
-        old: {
-          repair: held.repair * SHAKY_PAGE_MINUTES * review,
-          standard: held.standard * STRONG_PAGE_MINUTES * review,
-          firm: held.firm * STRONG_PAGE_MINUTES * review,
-          settled: held.settled * STRONG_PAGE_MINUTES * review,
-        },
-        weakShare: total ? held.repair / total : 0,
+        recentMinutes: (lastWeek + weekBefore) * strong + recentExtra,
+        old: { ...cost },
+        weakShare: total ? (held.repair + recentWeak) / total : 0,
         size: total,
         learning: true,
         relearning: relearn > 0.01,
       },
       settings,
     );
-    if (split.newMinutes <= 0 && held.repair < 0.5) return null;
+    // Nothing for new work, and nothing left that a review would make lighter: never at this budget.
+    const lighter = held.repair >= 0.5 || recentExtra > EPS || recentWeak > EPS || SOLID_TIERS.some((t) => cost[t] - held[t] * strong > 0.5);
+    if (split.newMinutes <= 0 && !lighter) return null;
 
     let minutes = split.newMinutes * days;
     let learned = 0;
@@ -1960,24 +1993,48 @@ function projectFinish(found: Survey, settings: PlanSettings, now: number, trace
       fresh -= lines;
       learned += lines;
     }
+    if (first && first.firstNew === null && learned >= 1) first.firstNew = week;
 
-    // Weak passages are seen twice a cycle; a review repairs them to standard.
-    // Nothing is assumed to rise further: only what is firm or settled today
-    // is costed lighter, so the estimate does not promise on the reciter's behalf.
-    const repaired = held.repair * Math.min(1, 7 / intervalDays('repair', split.cycle));
+    // A week of review: the share of each tier that came round is now held solid. Weak passages
+    // are seen twice a cycle and repaired to standard; shaky ones cost what solid ones do.
+    // Nothing is assumed to rise further: only what is firm or settled today is costed lighter,
+    // so the estimate does not promise on the reciter's behalf.
+    const seen = (tier: OldTier) => Math.min(1, 7 / intervalDays(tier, split.cycle));
+    const repaired = held.repair * seen('repair');
+    cost.repair -= cost.repair * seen('repair');
     held.repair -= repaired;
+    for (const tier of SOLID_TIERS) {
+      const extra = Math.max(0, cost[tier] - held[tier] * strong);
+      cost[tier] = held[tier] * strong + extra * (1 - seen(tier));
+    }
     held.standard += repaired + weekBefore;
+    cost.standard += (repaired + weekBefore) * strong;
+    recentExtra = 0;
+    recentWeak = 0;
     weekBefore = lastWeek;
     lastWeek = learned / LINES_PER_PAGE;
   }
   return null;
 }
 
+/** The older tiers not needing repair. */
+const SOLID_TIERS = ['standard', 'firm', 'settled'] as const;
+
 export type PlanSummary = {
   days: number;
   minutes: number;
   /** New lines (of a 15-line page's text) on an active day right now; 0 when there is no time or nothing left. */
   lines: number;
+  /**
+   * New lines in a week of active days right now (`lines` × days, rounded): for
+   * a plan with time for less than a line a day, which is still some each week.
+   */
+  weekLines: number;
+  /**
+   * Not a line a week today (`weekLines` 0, not paused), but new lines do start
+   * later: review gets lighter as what slipped is reviewed. Say so, not "no time".
+   */
+  newLater: boolean;
   relearning: boolean;
   /** Nothing left to learn: the plan is maintenance only. */
   maintaining: boolean;
@@ -2010,8 +2067,10 @@ export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: n
   const load = loadOf(found);
   const split = allocate(load, settings);
   const lines = Math.min(MAX_NEW_LINES, split.newMinutes / lineMinutes(settings, load.relearning));
-  const finishAt = load.learning ? projectFinish(found, settings, now) : null;
+  const seen = { firstNew: null as number | null };
+  const finishAt = load.learning ? projectFinish(found, settings, now, undefined, undefined, seen) : null;
   const needed = minutesNeeded(found, load, settings, now, finishAt);
+  const weekLines = lines * activeDays(settings) >= 1 ? Math.round(lines * activeDays(settings)) : 0;
   const targetMissed = needed.targetMissed;
   const neededMinutes = targetMissed ? needed.minutes : null;
   const minimumMinutes = load.learning && finishAt === null ? needed.minutes : null;
@@ -2020,6 +2079,8 @@ export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: n
     days: activeDays(settings),
     minutes: settings.minutes,
     lines: lines >= 1 ? Math.round(lines) : 0,
+    weekLines,
+    newLater: load.learning && weekLines === 0 && split.slowed !== 'paused' && seen.firstNew !== null,
     relearning: load.relearning,
     maintaining: !load.learning,
     hasReview: found.passages.length > 0,
