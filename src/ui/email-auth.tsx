@@ -483,7 +483,8 @@ function Field({ ref, secret, onFocusField, onFocus, onBlur, style, ...rest }: F
 const styles = StyleSheet.create({
   panel: { gap: space.m, alignSelf: 'stretch' },
   title: { marginBottom: space.s },
-  code: { fontSize: 26, letterSpacing: 6, textAlign: 'center', fontFamily: face.bold, fontVariant: ['tabular-nums'] },
+  // No letter spacing: iOS keeps a field's spacing on the next field shown in its place, so the email came out spaced too.
+  code: { fontSize: 26, textAlign: 'center', fontFamily: face.bold, fontVariant: ['tabular-nums'] },
   or: { flexDirection: 'row', alignItems: 'center', gap: space.m, marginVertical: space.xs },
   hairline: { flex: 1, height: 1, backgroundColor: color.hairline },
   field: {
