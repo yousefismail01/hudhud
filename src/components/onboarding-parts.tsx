@@ -1,6 +1,6 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, useAnimatedValue, View } from 'react-native';
+import { type ReactNode, useEffect, useState } from 'react';
+import { Animated, Easing, ScrollView, type ScrollViewProps, StyleSheet, useAnimatedValue, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { Pop, PressScale, Rise } from '@/components/motion';
@@ -38,11 +38,47 @@ export function TopBar({ onBack, progress }: { onBack?: () => void; progress?: n
   );
 }
 
+/**
+ * A vertical scroll view that fades out at the bottom while there is more
+ * below, so a list cut off by the footer reads as one that scrolls.
+ */
+export function FadingScroll({ children, ...rest }: ScrollViewProps & { children: ReactNode }) {
+  const [box, setBox] = useState(0);
+  const [content, setContent] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const more = content - box - offset > 4;
+  return (
+    <View style={styles.grow}>
+      <ScrollView
+        {...rest}
+        scrollEventThrottle={32}
+        onLayout={(event) => setBox(event.nativeEvent.layout.height)}
+        onContentSizeChange={(_, height) => setContent(height)}
+        onScroll={(event) => setOffset(event.nativeEvent.contentOffset.y)}>
+        {children}
+      </ScrollView>
+      {more ? (
+        <View pointerEvents="none" style={styles.fade}>
+          <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 10 10">
+            <Defs>
+              <LinearGradient id="scroll-fade" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={color.canvas} stopOpacity={0} />
+                <Stop offset="1" stopColor={color.canvas} stopOpacity={1} />
+              </LinearGradient>
+            </Defs>
+            <Rect width={10} height={10} fill="url(#scroll-fade)" />
+          </Svg>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /** A question, asked plainly: a large serif line at the top left, and a quieter line under it. */
 export function Question({ question, hint }: { question: string; hint?: string }) {
   return (
     <Rise style={styles.question}>
-      <Txt variant="display" accessibilityRole="header">
+      <Txt variant="display" accessibilityRole="header" lineBreakStrategyIOS="push-out">
         {question}
       </Txt>
       {hint ? (
@@ -416,6 +452,7 @@ export function ProgressChart({ pages, startLabel, endLabel }: CurveProps) {
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 40 },
   centre: { alignItems: 'center' },
   end: { textAlign: 'right' },
   top: { flexDirection: 'row', alignItems: 'center', minHeight: 52, gap: space.m },

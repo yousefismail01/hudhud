@@ -7,6 +7,7 @@ import { Pop, PressScale, Rise } from '@/components/motion';
 import {
   Building,
   Choice,
+  FadingScroll,
   Glow,
   KnownCluster,
   ProgressChart,
@@ -278,7 +279,7 @@ export function Onboarding() {
       <TopBar onBack={back} />
       <Slide id={step} forward={forwards}>
         <Rise style={styles.head}>
-          <Txt variant="display" center accessibilityRole="header">
+          <Txt variant="display" center accessibilityRole="header" lineBreakStrategyIOS="push-out">
             {title}
           </Txt>
           {text ? (
@@ -296,7 +297,7 @@ export function Onboarding() {
   );
   function choices<V extends string | number>(options: Option<V>[], isOn: (value: V) => boolean, pick: (value: V) => void, multiple = false) {
     return (
-      <ScrollView
+      <FadingScroll
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
         accessibilityRole={multiple ? undefined : 'radiogroup'}>
@@ -305,7 +306,7 @@ export function Onboarding() {
             <Choice label={o.label} hint={o.hint} symbol={o.symbol} tone={o.hue} selected={isOn(o.value)} multiple={multiple} onPress={() => pick(o.value)} />
           </Rise>
         ))}
-      </ScrollView>
+      </FadingScroll>
     );
   }
   /** One row per part, each with its own answer, and a row on top that sets them all. */
@@ -319,7 +320,7 @@ export function Onboarding() {
     const first = list.length ? valueOf(list[0].key) : null;
     const same = list.every((part) => valueOf(part.key) === first);
     return (
-      <ScrollView contentContainerStyle={styles.ratings} showsVerticalScrollIndicator={false}>
+      <FadingScroll contentContainerStyle={styles.ratings} showsVerticalScrollIndicator={false}>
         {list.length > 1 && (
           <View style={[styles.rating, styles.ratingAll]}>
             <Txt variant="title">All of it</Txt>
@@ -332,7 +333,7 @@ export function Onboarding() {
             <Segmented options={options} value={valueOf(part.key)} onPick={(value) => setOne(part.key, value)} label={part.label} />
           </View>
         ))}
-      </ScrollView>
+      </FadingScroll>
     );
   }
   const juzGrid = (selected: ReadonlySet<number>, onToggle: (juz: number) => void, tone: HueName): ReactNode => (
@@ -643,12 +644,12 @@ export function Onboarding() {
     <SafeAreaView style={styles.screen}>
       <Glow tone="emerald" />
       <TopBar onBack={saving ? undefined : back} />
-      <ScrollView contentContainerStyle={styles.summary} showsVerticalScrollIndicator={false}>
+      <FadingScroll contentContainerStyle={styles.summary} showsVerticalScrollIndicator={false}>
         <Rise style={styles.head}>
           <Txt variant="micro" tone="emerald" center>
             Your plan is ready
           </Txt>
-          <Txt variant="display" center accessibilityRole="header">
+          <Txt variant="display" center accessibilityRole="header" lineBreakStrategyIOS="push-out">
             {keeping ? 'Keep what you have, for life' : finishLabel ? `Finish around ${finishLabel}` : 'A plan you can grow into'}
           </Txt>
         </Rise>
@@ -668,7 +669,7 @@ export function Onboarding() {
         <Rise delay={350}>
           <PlanPreview snapshot={preview} settings={chosen} now={now} onChange={setSettings} />
         </Rise>
-      </ScrollView>
+      </FadingScroll>
       <Rise delay={500} style={styles.footer}>
         {failed && (
           <Txt variant="caption" tone="coral" center accessibilityRole="alert" accessibilityLiveRegion="polite">
