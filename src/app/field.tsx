@@ -61,10 +61,15 @@ export default function FieldScreen() {
 
   if (!task) {
     return (
-      <SafeAreaView style={styles.empty}>
-        <Txt variant="title" center>
-          Nothing left to recite today
-        </Txt>
+      <SafeAreaView style={styles.screen}>
+        <View style={styles.nav}>
+          <IconButton symbol="arrow.left" label="Back" onPress={() => router.back()} />
+        </View>
+        <View style={styles.empty}>
+          <Txt variant="title" center>
+            Nothing left to recite today
+          </Txt>
+        </View>
       </SafeAreaView>
     );
   }
@@ -114,8 +119,11 @@ export default function FieldScreen() {
             <Txt variant="label" tone={tone}>
               {KIND_LABEL[task.kind]}
             </Txt>
-            <Txt variant="body" numberOfLines={2}>
-              {task.title} · about {minutes} min · +{task.noor} noor
+            <Txt variant="body" numberOfLines={1}>
+              {task.title}
+            </Txt>
+            <Txt variant="caption" numberOfLines={1}>
+              About {minutes} min · +{task.noor} noor
             </Txt>
           </View>
           <PressScale
@@ -123,7 +131,7 @@ export default function FieldScreen() {
             accessibilityLabel={`Lock in on ${task.title}`}
             onPress={() => {
               feel.commit();
-              router.replace({ pathname: '/focus', params: { task: task.id } });
+              router.replace({ pathname: '/focus', params: { task: task.id, from: 'field' } });
             }}
             style={styles.lock}>
             <SymbolView name="scope" size={20} weight="medium" tintColor={color.text} />
@@ -146,7 +154,7 @@ export default function FieldScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  empty: { flex: 1, backgroundColor: color.canvas, alignItems: 'center', justifyContent: 'center' },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl },
   over: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, justifyContent: 'space-between' },
   nav: { height: 52, paddingHorizontal: margin.screen, justifyContent: 'center', alignItems: 'flex-start' },
   label: { paddingHorizontal: space.m, fontSize: 14, lineHeight: 17 },

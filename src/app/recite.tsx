@@ -35,7 +35,7 @@ function Chip({
   hint,
 }: {
   label: string;
-  symbol?: 'clock' | 'hourglass';
+  symbol?: 'clock' | 'hourglass' | 'repeat';
   tone?: HueName;
   on?: boolean;
   onPress?: () => void;
@@ -190,19 +190,6 @@ export default function ReciteScreen() {
     <SafeAreaView style={styles.screen}>
       <View style={styles.nav}>
         <IconButton symbol="arrow.left" label="Back" onPress={() => router.back()} />
-        {fromFocus ? null : (
-          <PressScale
-            accessibilityRole="button"
-            accessibilityLabel="Lock in first. Count your repetitions in a focus session"
-            onPress={() => {
-              feel.select();
-              router.replace({ pathname: '/focus', params: { task: task.id, from: 'recite' } });
-            }}
-            style={styles.lockIn}>
-            <SymbolView name="scope" size={13} tintColor={color.text} />
-            <Txt variant="label">Lock in first</Txt>
-          </PressScale>
-        )}
       </View>
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         <Pop style={styles.hero}>
@@ -219,7 +206,7 @@ export default function ReciteScreen() {
         <Rise delay={200} style={styles.meta}>
           <Chip symbol="clock" label={`Today, ${time}`} />
           <Chip symbol="hourglass" label={`About ${minutes} min`} />
-          {fromFocus ? <Chip label={`${repetitions} repetition${repetitions === 1 ? '' : 's'}`} /> : null}
+          {fromFocus ? <Chip symbol="repeat" label={`${repetitions} repetition${repetitions === 1 ? '' : 's'}`} /> : null}
         </Rise>
 
         <Rise delay={280} style={styles.section}>
@@ -263,7 +250,17 @@ export default function ReciteScreen() {
             That did not save. Try again.
           </Txt>
         ) : null}
-        <Button label="Complete recitation" disabled={!choice} busy={busy} onPress={complete} />
+        <View style={styles.actions}>
+          {/* Kept down here, beside the main action, rather than in the corner where it competes with Back. */}
+          {fromFocus ? null : (
+            <Button
+              kind="outline"
+              label="Lock in"
+              onPress={() => router.replace({ pathname: '/focus', params: { task: task.id, from: 'recite' } })}
+            />
+          )}
+          <Button label="Complete recitation" disabled={!choice} busy={busy} onPress={complete} style={styles.grow} />
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -272,22 +269,14 @@ export default function ReciteScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   nav: { height: 52, paddingHorizontal: margin.screen, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  lockIn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 44,
-    paddingHorizontal: space.l,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: color.faint,
-  },
+  actions: { flexDirection: 'row', gap: space.s },
+  grow: { flex: 1 },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl, gap: space.l },
   wide: { alignSelf: 'stretch' },
   body: { paddingHorizontal: margin.screen, paddingBottom: space.xl, gap: space.l },
   hero: { alignItems: 'center' },
   voice: { fontSize: 34, lineHeight: 38 },
-  meta: { flexDirection: 'row', justifyContent: 'center', gap: space.s },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.s },
   section: { gap: space.m, marginTop: space.s },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   chip: {

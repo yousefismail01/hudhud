@@ -91,7 +91,7 @@ function DotField({ size, tone, breathe, night = false }: { size: number; tone: 
         <DotLayer size={size} from={4} to={RINGS.length} tone={tone} night={night} />
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ scale: inner }] }]}>
-        <DotLayer size={size} from={night ? 2 : 0} to={4} tone={tone} night={night} />
+        <DotLayer size={size} from={night ? 3 : 0} to={4} tone={tone} night={night} />
       </Animated.View>
     </View>
   );
@@ -226,6 +226,7 @@ export default function FocusScreen() {
 
   const back = () => {
     if (from === 'recite') router.replace({ pathname: '/recite', params: { task: task.id } });
+    else if (from === 'field') router.replace({ pathname: '/field', params: { task: task.id } });
     else router.back();
   };
 
@@ -393,7 +394,7 @@ export default function FocusScreen() {
             {paused ? 'Paused' : reached ? 'Target reached' : count === 0 ? 'Begin' : 'Again'}
           </Txt>
           <Txt variant="caption" tone="faint" center>
-            {paused ? 'Resume to keep counting' : 'Tap anywhere to count'}
+            {paused ? 'Resume to keep counting' : reached ? 'Keep going, or finish when ready' : 'Tap anywhere to count'}
           </Txt>
         </Pressable>
 
