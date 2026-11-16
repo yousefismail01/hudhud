@@ -8,11 +8,13 @@ import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
 import { mushafOf } from '@/data/mushafs';
 import { labelOf } from '@/lib/labels';
+import { restingMood } from '@/lib/bird-director';
 import { isActiveDay, type Task, type TaskKind } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art, FinishArt, KindArt } from '@/ui/art';
 import { Bird, BirdStage } from '@/ui/bird';
+import { useBirdEvent } from '@/ui/bird-cues';
 import { Button, Card, feel, Lipped, IconButton, Wash } from '@/ui/core';
 import { PagerDots, StreakPill } from '@/ui/data';
 import { PathNode } from '@/ui/path-node';
@@ -24,8 +26,8 @@ import { useShortWhy, WhySheet } from '@/ui/why-sheet';
 
 const KIND_LABEL: Record<TaskKind, string> = { new: 'New ayahs', recent: 'Recent review', old: 'Old review', rescue: 'Rescue' };
 const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
-/** How much of the next page shows at the right edge, as the reference's carousel does (#65). */
-const PEEK = 28;
+/** Each page's share of the width: the next page shows at the right edge, as the reference's carousel does (#65). */
+const PAGE_SHARE = 0.74;
 
 /** Start leads straight into the recitation, which lists everything the task covers. */
 function start(task: Task) {
@@ -75,8 +77,11 @@ function Today() {
   }, [pending, done, skippedToday, resting]);
   const [index, setIndex] = useState(0);
   const page = pages[Math.min(index, pages.length - 1)];
+  useBirdEvent(page.type === 'rest' && page.resting ? 'restDay' : null);
+  const mood = restingMood({ now: new Date(now), dayDone: pending.length === 0 && done.length > 0, restDay: resting });
   const tone: HueName = page.type === 'task' || page.type === 'skipped' ? kindHue[page.task.kind] : 'emerald';
-  const pageWidth = pages.length > 1 ? width - PEEK : width;
+  const pageWidth = pages.length > 1 ? Math.round(width * PAGE_SHARE) : width;
+  const side = (width - pageWidth) / 2;
 
   // The carousel fills the first screen; the tab pill floats over its foot.
   const fold = height - insets.top;
@@ -98,7 +103,7 @@ function Today() {
             decelerationRate="fast"
             disableIntervalMomentum
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingRight: width - pageWidth }}
+            contentContainerStyle={{ paddingHorizontal: side }}
             onMomentumScrollEnd={(event) => {
               const next = Math.round(event.nativeEvent.contentOffset.x / pageWidth);
               if (next !== index) feel.select();
@@ -118,7 +123,7 @@ function Today() {
           <View style={styles.cardWrap}>
             {page.type !== 'rest' ? (
               <View style={styles.cheer} accessible accessibilityLabel={cheer(done.length, plan.length)}>
-                <Bird mood={page.type === 'finished' ? 'celebrate' : 'idle'} size={bird} arrive />
+                <Bird mood={mood} size={bird} arrive greet tappable label="Hudhud" />
                 <Txt variant="voice" style={[styles.cheerText, { marginBottom: bird * 0.32 }]}>
                   {cheer(done.length, plan.length)}
                 </Txt>
@@ -175,7 +180,7 @@ function cheer(done: number, total: number) {
 /** The top of a page: title, what it covers in its colour, a few words of why, and the art. */
 function Hero({ page, first, width }: { page: Page; first: boolean; width: number }) {
   const { settings } = useStore();
-  const art = Math.min(268, width * 0.7);
+  const art = Math.round(Math.min(268, width * 0.92));
   const task = page.type === 'task' || page.type === 'skipped' ? page.task : null;
   const short = useShortWhy(task && !task.done && page.type === 'task' ? task : null);
   if (task) {
@@ -266,6 +271,7 @@ function TaskCard({ page, onWhy }: { page: Page; onWhy: (task: Task) => void }) 
               {task.done ? `${RATING_WORD[task.rating ?? 'solid']} · +${task.earned ?? 0} noor` : `${minutes} min · ${task.noor} noor`}
             </Txt>
           </View>
+          {!task.done && !skipped ? <Button label="Not today" kind="text" small onPress={skip} /> : null}
         </View>
         {task.done ? (
           <Button label="See in History" kind="outline" onPress={() => router.push({ pathname: '/history', params: { day: dayKey(Date.now()) } })} />
@@ -289,7 +295,6 @@ function TaskCard({ page, onWhy }: { page: Page; onWhy: (task: Task) => void }) 
                 <SymbolView name="questionmark" size={19} weight="bold" tintColor={color.text} />
               </Lipped>
             </View>
-            <Button label="Not today" kind="text" onPress={skip} style={styles.notToday} />
           </>
         )}
         <Sheet visible={!!asking} title="Skip everything?" message="Nothing recited today counts as a missed day." onClose={() => setAsking(null)}>
@@ -331,10 +336,10 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   content: { paddingBottom: TabInset + space.xl },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: margin.screen, paddingTop: space.s, height: 60 },
-  hero: { alignItems: 'center', paddingHorizontal: margin.screen, paddingTop: space.l },
+  hero: { alignItems: 'center', paddingHorizontal: space.xs, paddingTop: space.s },
   level: { marginTop: space.m, fontSize: 15, lineHeight: 18 },
   why: { marginTop: space.xs },
-  art: { height: 250, justifyContent: 'center', marginTop: space.s },
+  art: { height: 250, justifyContent: 'center', marginTop: space.xs },
   dots: { marginTop: space.xs, marginBottom: space.s },
   cardWrap: { paddingHorizontal: margin.screen, marginTop: 'auto', marginBottom: TabInset + 14 },
   cheer: { flexDirection: 'row', alignItems: 'flex-end', gap: space.xs, marginBottom: -26, marginLeft: space.xs, zIndex: 1 },
@@ -358,7 +363,6 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   grow: { flex: 1 },
   round: { width: 48, height: 48, borderRadius: 24, borderWidth: outline, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
-  notToday: { marginTop: -space.s, alignSelf: 'center' },
   noticeArt: { alignItems: 'center', gap: space.s },
   below: { gap: space.l, paddingHorizontal: margin.screen, paddingTop: space.xl },
   review: { padding: space.xl, gap: space.l },

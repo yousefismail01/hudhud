@@ -133,7 +133,7 @@ export function FinishArt({ size, glow = '#D9F6EE' }: { size: number; tone?: Hue
       </View>
       {/* Feet on the podium's top face, a little below the middle of the art. */}
       <View style={{ position: 'absolute', bottom: size * 0.4 }}>
-        <Bird mood="celebrate" size={bird} priority={1} />
+        <Bird mood="celebrate" size={bird} priority={1} ground={false} />
       </View>
       <View style={{ position: 'absolute', top: size * 0.12, left: size * 0.14 }}>
         <Sparkle size={size * 0.07} color="#F5C33B" />

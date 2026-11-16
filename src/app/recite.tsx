@@ -1,11 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { StreakGoal } from '@/components/streak-celebration';
-import { type AyahRange, juzOfAyah, surahOfAyah, surahRange } from '@/data/quran';
+import { type AyahRange, ayahRef, juzOfAyah, passageOfAyah, passageRange, surahOfAyah, surahRange } from '@/data/quran';
 import { mushafOf } from '@/data/mushafs';
 import { labelOf, mergeRanges, titleOf } from '@/lib/labels';
 import type { TaskKind } from '@/lib/plan';
@@ -13,7 +14,8 @@ import { watchFor } from '@/lib/similar';
 import { type Confidence, dayKey } from '@/lib/strength';
 import { type TaskResult, useStore } from '@/state/store';
 import { Bolt, FinishArt, KindArt, Sparkle } from '@/ui/art';
-import { Bird, BirdStage } from '@/ui/bird';
+import { Bird, BirdStage, useBird } from '@/ui/bird';
+import { useBirdEvent, useBirdQuiet } from '@/ui/bird-cues';
 import { Button, feel, IconButton, KeyChip, Tile, Wash } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, StreakMoment } from '@/ui/moments';
@@ -30,6 +32,26 @@ const RATINGS: { value: Confidence; label: string; hint: string; form: number }[
   { value: 'shaky', label: 'Shaky', hint: 'A few slips', form: 4 },
   { value: 'weak', label: 'Forgot', hint: 'Needed to look', form: 3 },
 ];
+
+/** The sections (passages) a range covers, each clipped to it. */
+function sectionsIn(range: AyahRange): AyahRange[] {
+  const out: AyahRange[] = [];
+  for (let p = passageOfAyah(range.start); p <= passageOfAyah(range.end); p++) {
+    const r = passageRange(p);
+    out.push({ start: Math.max(r.start, range.start), end: Math.min(r.end, range.end) });
+  }
+  return out;
+}
+
+/** "Ayahs 1–10" of one surah: the surah is named by the heading above. */
+function ayahSpan({ start, end }: AyahRange): string {
+  const a = ayahRef(start).ayah;
+  const b = ayahRef(end).ayah;
+  return a === b ? `Ayah ${a}` : `Ayahs ${a}–${b}`;
+}
+
+/** Surah names keep their hyphen on one line ("At-Talaaq"), so a title never breaks inside a name. */
+const unbroken = (text: string) => text.replace(/-/g, '\u2011');
 
 /** Arriving from a Lock in session the passage has already been recited, so the lesson opens on the question. */
 const fromFocusParam = (reps?: string) => reps !== undefined && Number.isFinite(Number(reps));
@@ -83,6 +105,17 @@ function Recite() {
   const { width } = useWindowDimensions();
   const rateBird = Math.round(width * 0.36);
   const [whyOpen, setWhyOpen] = useState(false);
+  const bird = useBird();
+  const toRate = () => {
+    setStep('rate');
+    bird.react('ratingOpen');
+  };
+  const choose = (value: Confidence) => setChoice(value);
+  // While the passage is recited he keeps still; reactions wait until it is over.
+  useBirdQuiet(step === 'read' && !rated);
+  // Read once, as the completion screen opens: was that the day's last task?
+  const [lastOfDay] = useState(() => plan.filter((t) => !t.done).length <= 1);
+  useBirdEvent(after?.step === 'complete' ? (lastOfDay ? 'dayDone' : 'taskDone') : null);
   const [asking, setAsking] = useState(false);
 
   if (!task) {
@@ -116,6 +149,7 @@ function Recite() {
       if (result) {
         feel.success();
         setRated({ rating: choice, result });
+        bird.react(choice === 'weak' ? 'forgot' : choice);
       } else router.back();
     } catch {
       feel.error();
@@ -238,7 +272,7 @@ function Recite() {
             {KIND_LABEL[task.kind]}
           </Txt>
           <Txt variant="display" accessibilityRole="header">
-            {task.title}
+            {unbroken(task.title)}
           </Txt>
           <Txt variant="caption">
             {[label.place, label.pageRef].filter(Boolean).join(' · ')}
@@ -261,8 +295,14 @@ function Recite() {
             <View key={group.surah} style={styles.cardBody}>
               <SurahHeader surah={group.surah} tone={tone} details={false} />
               <View style={styles.chips}>
-                {group.ranges.map((range) => (
-                  <KeyChip key={`${range.start}-${range.end}`} tone={tone} label={titleOf(range)} hint="Opens its juz" onPress={() => openJuz(range.start)} />
+                {group.ranges.flatMap(sectionsIn).map((range) => (
+                  <KeyChip
+                    key={`${range.start}-${range.end}`}
+                    tone={tone}
+                    label={ayahSpan(range)}
+                    hint={`${titleOf(range)}. Opens its juz`}
+                    onPress={() => openJuz(range.start)}
+                  />
                 ))}
               </View>
             </View>
@@ -308,7 +348,7 @@ function Recite() {
                     label={option.label}
                     selected={on}
                     tone={ratingHue[option.value]}
-                    onPress={() => !rated && setChoice(option.value)}
+                    onPress={() => !rated && choose(option.value)}
                     style={styles.rateTile}>
                     <View style={[styles.tileBody, dim && { opacity: 0.45 }]}>
                       <Shape form={option.form} tone={ratingHue[option.value]} size={48} />
@@ -317,6 +357,7 @@ function Recite() {
                           {option.label}
                         </Txt>
                       </View>
+                      {on ? <SymbolView name="checkmark.circle.fill" size={26} tintColor={hue[ratingHue[option.value]].deep} /> : null}
                     </View>
                   </Tile>
                 </Rise>
@@ -346,7 +387,7 @@ function Recite() {
           ) : null}
           {step === 'read' ? (
             <View style={styles.actions}>
-              <Bird mood="thinking" size={Math.round(width * 0.22)} style={styles.footBird} />
+              <Bird mood="reading" size={Math.round(width * 0.24)} style={styles.footBird} />
               {fromFocus ? null : (
                 <Button
                   kind="outline"
@@ -355,7 +396,7 @@ function Recite() {
                   onPress={() => router.replace({ pathname: '/focus', params: { task: task.id, from: 'recite' } })}
                 />
               )}
-              <Button label="I've recited it" onPress={() => setStep('rate')} style={styles.flex} />
+              <Button label="Recited" onPress={toRate} style={styles.flex} />
             </View>
           ) : (
             <Button label="Check" disabled={!choice} busy={busy} onPress={complete} />

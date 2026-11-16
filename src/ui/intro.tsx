@@ -1,9 +1,10 @@
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Pop, Rise } from '@/components/motion';
+import { Rise } from '@/components/motion';
 import { TopBar } from '@/components/onboarding-parts';
 import { Bird } from '@/ui/bird';
+import { useBirdEvent } from '@/ui/bird-cues';
 import { Button, Wash } from '@/ui/core';
 import { OnboardingArt } from '@/ui/onboarding-art';
 import { margin, space } from '@/ui/tokens';
@@ -25,11 +26,12 @@ export function Front({ onStart, onKeep }: { onStart: () => void; onKeep: () => 
   const bird = Math.round(width * 0.44);
   return (
     <SafeAreaView style={styles.front}>
-      <Pop style={[styles.frame, { height: frameHeight }]}>
+      {/* Rise, not Pop: a scaled parent hides where Hudhud stands from the stage that flies him in. */}
+      <Rise style={[styles.frame, { height: frameHeight }]}>
         <Wash from="#E4F8F1" to="#BDEFE0" angle="diagonal" round={22} />
         <OnboardingArt name="buildingPlan" size={frameHeight * 0.86} style={styles.frameArt} />
         <Bird mood="wave" size={bird} arrive from="right" style={styles.frameBird} />
-      </Pop>
+      </Rise>
       <Rise delay={150} style={styles.words}>
         <Txt variant="display" center accessibilityRole="header" lineBreakStrategyIOS="push-out">
           Memorize the Quran, and keep it for life
@@ -52,6 +54,7 @@ export function Front({ onStart, onKeep }: { onStart: () => void; onKeep: () => 
 /** The helper's greeting (reference #3): Hudhud large in the middle and one line under him. */
 export function Hello({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
   const { width } = useWindowDimensions();
+  useBirdEvent('welcome');
   return (
     <SafeAreaView style={styles.hello}>
       <TopBar onBack={onBack} />
