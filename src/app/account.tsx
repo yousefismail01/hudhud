@@ -325,7 +325,9 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
           </Txt>
           <TextInput
             value={handle}
-            onChangeText={(text) => {
+            onChangeText={(input) => {
+              // Shown as it will be saved: lower case, no spaces.
+              const text = input.toLowerCase().replace(/\s+/g, '');
               setHandle(text);
               setNote(null);
               if (normalizeHandle(text) !== profile.handle) setCheck('checking');
