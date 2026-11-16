@@ -47,7 +47,7 @@ export function studentGlance(member: MemberEntry, today: string, late = 0): Stu
   if (awayDays === null && !recitedLately) return { ...base, status: 'absent', reason: 'Not started' };
   if (awayDays !== null && awayDays >= ABSENT_AFTER_DAYS) return { ...base, status: 'absent', reason: `Away ${awayDays} days` };
   if (late > 0) return { ...base, status: 'slipped', reason: late === 1 ? '1 assignment late' : `${late} assignments late` };
-  const kept = member.summary.sectionsKept;
+  const kept = member.summary.sectionsKept ?? 0;
   if (slipping >= SLIPPED_FROM_SECTIONS || (slipping > 0 && kept > 0 && slipping / kept >= SLIPPED_FROM_SHARE)) {
     return { ...base, status: 'slipped', reason: slipping === 1 ? '1 section slipping' : `${slipping} sections slipping` };
   }

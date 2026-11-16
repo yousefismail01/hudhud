@@ -76,19 +76,18 @@ function summary(shape: Shape, today: string): Record<string, unknown> {
   const juzKept = Array.from({ length: TOTAL_JUZ }, () => 0);
   for (let p = 1; p <= TOTAL_PASSAGES; p++) if (states[p - 1] >= PassageShare.kept) juzKept[juzOfPassage(p) - 1]++;
   const noor = shape.noor ?? 1200;
-  const out: Record<string, unknown> = {
-    day: shiftDay(today, -(shape.away ?? 0)),
-    noor,
-    level: Math.floor(noor / 500) + 1,
-    sections_kept: juzKept.reduce((a, b) => a + b, 0),
-    juz_complete: juzKept.filter((n, j) => n === JUZ_SECTIONS[j]).length,
-    goal: 'all',
-    goal_juz: [],
-    last_active: shiftDay(today, -(shape.away ?? 0)),
-    show: shape.show,
-  };
-  if (shape.show & 1) Object.assign(out, { juz_kept: juzKept, passages: packStates(states) });
-  if (shape.show & 2) Object.assign(out, { streak: shape.streak ?? 0, best_streak: Math.max(shape.streak ?? 0, 21) });
+  const out: Record<string, unknown> = { day: shiftDay(today, -(shape.away ?? 0)), show: shape.show };
+  if (shape.show & 64) Object.assign(out, { noor, level: Math.floor(noor / 500) + 1 });
+  if (shape.show & 32) {
+    Object.assign(out, {
+      sections_kept: juzKept.reduce((a, b) => a + b, 0),
+      juz_complete: juzKept.filter((n, j) => n === JUZ_SECTIONS[j]).length,
+      goal: 'all',
+      goal_juz: [],
+    });
+  }
+  if ((shape.show & 33) === 33) Object.assign(out, { juz_kept: juzKept, passages: packStates(states) });
+  if (shape.show & 2) Object.assign(out, { streak: shape.streak ?? 0, best_streak: Math.max(shape.streak ?? 0, 21), last_active: shiftDay(today, -(shape.away ?? 0)) });
   if (shape.show & 4) out.today = shape.today ?? 'none';
   if (shape.show & 8) out.today_minutes = shape.minutes ?? 0;
   if (shape.show & 16 && shape.khatm) Object.assign(out, { khatm_position: shape.khatm, khatm_count: 1 });
@@ -109,20 +108,21 @@ function strengths(shape: Shape, every: number): string {
 }
 
 const SHAPES: Record<string, Shape> = {
-  me: { kept: [30], part: { juz: 29, sections: 6 }, show: 31, streak: 9, noor: 2300, today: 'started', minutes: 12 },
-  maryam: { kept: [29, 30], settled: [30], part: { juz: 28, sections: 9 }, show: 31, streak: 12, noor: 5400, today: 'done', minutes: 25, khatm: 2400 },
-  yusuf: { part: { juz: 30, sections: 10 }, show: 31, streak: 3, noor: 800, today: 'started', minutes: 8 },
-  aisha: { kept: [1, 2, 3], settled: [1, 2], part: { juz: 4, sections: 5 }, show: 1 | 16, noor: 9100, khatm: 5100 },
-  bilal: { kept: [30], show: 2 | 4, streak: 40, noor: 3900, today: 'none', away: 1 },
-  omar: { part: { juz: 30, sections: 22 }, show: 31, streak: 0, noor: 450, today: 'none', away: 6 },
-  hamza: { part: { juz: 30, sections: 10 }, show: 31, streak: 5, noor: 700, today: 'rest' },
-  zayd: { part: { juz: 30, sections: 3 }, show: 31, streak: 1, noor: 150, today: 'done', minutes: 10 },
+  me: { kept: [30], part: { juz: 29, sections: 6 }, show: 127, streak: 9, noor: 2300, today: 'started', minutes: 12 },
+  maryam: { kept: [29, 30], settled: [30], part: { juz: 28, sections: 9 }, show: 127, streak: 12, noor: 5400, today: 'done', minutes: 25, khatm: 2400 },
+  yusuf: { part: { juz: 30, sections: 10 }, show: 127, streak: 3, noor: 800, today: 'started', minutes: 8 },
+  aisha: { kept: [1, 2, 3], settled: [1, 2], part: { juz: 4, sections: 5 }, show: 1 | 16 | 32 | 64, noor: 9100, khatm: 5100 },
+  // Keeps what he has memorized private: streak, today and noor only.
+  bilal: { kept: [30], show: 2 | 4 | 64, streak: 40, noor: 3900, today: 'none', away: 1 },
+  omar: { part: { juz: 30, sections: 22 }, show: 127, streak: 0, noor: 450, today: 'none', away: 6 },
+  hamza: { part: { juz: 30, sections: 10 }, show: 127, streak: 5, noor: 700, today: 'rest' },
+  zayd: { part: { juz: 30, sections: 3 }, show: 127, streak: 1, noor: 150, today: 'done', minutes: 10 },
 };
 
 const METRICS: Record<Board, Record<string, number | null>> = {
   noor_week: { me: 310, maryam: 420, yusuf: 180, aisha: 260, bilal: 310, omar: 0, hamza: 95, zayd: 60 },
   streak: { me: 9, maryam: 12, yusuf: 3, aisha: null, bilal: 40, omar: 0, hamza: 5, zayd: 1 },
-  sections_month: { me: 6, maryam: 9, yusuf: 10, aisha: 5, bilal: 0, omar: 2, hamza: 4, zayd: 3 },
+  sections_month: { me: 6, maryam: 9, yusuf: 10, aisha: 5, bilal: null, omar: 2, hamza: 4, zayd: 3 },
   days_week: { me: 6, maryam: 7, yusuf: 3, aisha: null, bilal: 6, omar: 0, hamza: 4, zayd: 2 },
 };
 
@@ -130,7 +130,7 @@ export function previewFriends(today: string, board: Board = 'noor_week', empty 
   const friend = (key: keyof typeof PEOPLE, since: number) => ({
     profile: PEOPLE[key],
     since: shiftDay(today, -since),
-    summary: SHAPES[key] ? summary(SHAPES[key], today) : null,
+    summary: key === 'khadija' ? { day: today, show: 0 } : SHAPES[key] ? summary(SHAPES[key], today) : null,
     metric: SHAPES[key] ? (METRICS[board][key] ?? null) : null,
   });
   const raw = empty

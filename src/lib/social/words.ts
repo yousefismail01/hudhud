@@ -9,7 +9,7 @@ import { titleOfRanges } from '@/lib/labels';
 import type { Assignment } from './assignments';
 import type { GoalProgress, GroupInfo, SharedSummary } from './decode';
 import { todayOf } from './decode';
-import { type Audience, LIMITS, type Rating, type ReportReason, type Role, type ShowKey, type TodayStatus } from './types';
+import { type Audience, LIMITS, type Rating, type ReportReason, type Role, SHOW, SHOW_MEMORIZED, type SharedGoal, type TodayStatus } from './types';
 
 /** A status word the server answered instead of doing the thing, as one short line. Null when it is not a refusal. */
 export function refusalOf(status: string, what: 'friend' | 'group' | 'class' | 'other' = 'other'): string | null {
@@ -71,10 +71,16 @@ export function activeWord(lastActive: string | null, today: string): string | n
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
-/** "43 sections · 1 juz": always shown, whatever else a person hides. */
+/** "43 sections · 1 juz"; empty when they keep what they have memorized private. */
 export function keptWord(summary: Pick<SharedSummary, 'sectionsKept' | 'juzComplete'>): string {
+  if (summary.sectionsKept === undefined) return '';
   const sections = count(summary.sectionsKept, 'section', 'sections');
-  return summary.juzComplete > 0 ? `${sections} · ${summary.juzComplete} juz` : sections;
+  return summary.juzComplete ? `${sections} · ${summary.juzComplete} juz` : sections;
+}
+
+/** A summary with nothing in it to show: every switch for this audience is off. */
+export function sharesNothing(summary: SharedSummary | null): boolean {
+  return !summary || summary.show === 0;
 }
 
 /**
@@ -87,11 +93,13 @@ export function summaryLine(summary: SharedSummary | null, now: number): string 
   if (summary.streak !== undefined) parts.push(`${summary.streak} day streak`);
   const today = todayOf(summary, now);
   if (today) parts.push(TODAY_WORD[today]);
-  parts.push(keptWord(summary));
+  const kept = keptWord(summary);
+  if (kept) parts.push(kept);
+  if (parts.length === 0 && summary.level !== undefined) parts.push(`Level ${summary.level}`);
   return parts.join(' · ');
 }
 
-export const GOAL_WORD: Record<SharedSummary['goal'], string> = {
+export const GOAL_WORD: Record<SharedGoal, string> = {
   all: 'The whole Quran',
   parts: 'Chosen juz',
   keep: 'Keeping what they know',
@@ -159,17 +167,24 @@ export const REPORT_REASONS: readonly ReportReason[] = ['name', 'harassment', 's
 export const AUDIENCE_WORD: Record<Audience, string> = { friends: 'Friends', groups: 'Groups', classes: 'Classmates' };
 export const AUDIENCES: readonly Audience[] = ['friends', 'groups', 'classes'];
 
-/** What each switch shares, in the order shown. */
-export const SHOW_ROWS: readonly { key: ShowKey; label: string; hint: string }[] = [
-  { key: 'map', label: 'Your place', hint: 'Sections kept, and where you are' },
-  { key: 'streak', label: 'Streak', hint: 'And days recited' },
-  { key: 'today', label: 'Today', hint: 'Done, started or not yet' },
-  { key: 'minutes', label: 'Minutes', hint: 'Recited today' },
-  { key: 'khatm', label: 'Reading', hint: 'Where your khatm is' },
+/**
+ * What each switch shares, in the order shown; `bits` go on and off together.
+ * "What I've memorized" is the map and the totals as one switch: off, nothing
+ * says how much or what is memorized (and they are left off a sections board).
+ */
+export const SHOW_ROWS: readonly { key: string; bits: number; label: string; hint: string }[] = [
+  { key: 'memorized', bits: SHOW_MEMORIZED, label: 'What I’ve memorized', hint: 'Sections, juz, goal, your place' },
+  { key: 'noor', bits: SHOW.noor, label: 'Noor and level', hint: 'And the noor board' },
+  { key: 'streak', bits: SHOW.streak, label: 'Streak', hint: 'And when you were last active' },
+  { key: 'today', bits: SHOW.today, label: 'Today', hint: 'Done, started or not yet' },
+  { key: 'minutes', bits: SHOW.minutes, label: 'Minutes', hint: 'Recited today' },
+  { key: 'khatm', bits: SHOW.khatm, label: 'Reading', hint: 'Where your khatm is' },
 ];
 
-/** What always goes with sharing on, whatever the switches say. */
-export const ALWAYS_SHARED = 'Your name, level, noor, totals kept, goal and last active day.';
+/** What is seen whatever the switches say. */
+export const ALWAYS_SHARED = 'Your name, handle and avatar.';
+/** The one exception to the switches, said wherever someone joins a class. */
+export const TEACHERS_SEE = 'A class’s teachers see your progress and weak sections, whatever you choose here.';
 /** What never leaves the phone. */
 export const NEVER_SHARED = 'Never your ratings, history or times of day.';
 /** What turning sharing off does. */

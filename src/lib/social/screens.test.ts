@@ -9,7 +9,8 @@ import { PREVIEW_IDS, PREVIEW_ME, previewAttending, previewFriends, previewGroup
 import { ABSENT_AFTER_DAYS, classGlance, lateCounts, studentGlance } from './glance';
 import { byJuz, byPassage, hereWord, placeOf, placesOf, stackOf } from './places';
 import { findSurahs, rangeOfPick, runsOf } from './range';
-import { activeWord, assignmentTitle, dueWord, goalWords, juzListWord, keptWord, refusalOf, requestWord, roleWord, summaryLine } from './words';
+import { activeWord, assignmentTitle, dueWord, goalWords, juzListWord, keptWord, refusalOf, requestWord, roleWord, SHOW_ROWS, sharesNothing, summaryLine } from './words';
+import { DEFAULT_SHOW, SHOW, SHOW_ALL, showsAll, withBits } from './types';
 
 const TODAY = dayKey(NOW);
 
@@ -20,8 +21,9 @@ describe('the preview fixtures', () => {
     expect(friends.incoming).toHaveLength(1);
     expect(friends.outgoing).toHaveLength(1);
     expect(friends.blocked).toHaveLength(1);
-    // Someone who shares nothing has no summary; everyone else's was accepted.
-    expect(friends.friends.filter((f) => !f.summary).map((f) => f.profile.displayName)).toEqual(['Khadija']);
+    // Everyone's summary was accepted; one keeps every switch off, so hers holds nothing.
+    expect(friends.friends.filter((f) => !f.summary)).toEqual([]);
+    expect(friends.friends.filter((f) => sharesNothing(f.summary)).map((f) => f.profile.displayName)).toEqual(['Khadija']);
     expect(previewFriends(TODAY, 'streak', true).friends).toHaveLength(0);
     expect(previewGroups()).toHaveLength(3);
     expect(previewGroup(TODAY).members).toHaveLength(5);
@@ -38,7 +40,24 @@ describe('the preview fixtures', () => {
     const friends = previewFriends(TODAY).friends;
     const bilal = friends.find((f) => f.profile.displayName === 'Bilal')!.summary!;
     expect(bilal.passages).toBeUndefined();
+    expect(bilal.juzKept).toBeUndefined();
+    expect(bilal.sectionsKept).toBeUndefined();
+    expect(bilal.juzComplete).toBeUndefined();
+    expect(bilal.goal).toBeUndefined();
+    expect(juzPositions(bilal)).toBeNull();
+    expect(currentJuz(bilal)).toBeNull();
+    expect(placeOf(bilal)).toBeNull();
+    expect(bilal.noor).toBe(3900);
     expect(bilal.streak).toBe(40);
+    // Left off the sections board, not shown as zero.
+    const board = friendsBoard(previewFriends(TODAY, 'sections_month'), PREVIEW_ME);
+    const row = board.find((r) => r.profile.displayName === 'Bilal')!;
+    expect(row.metric).toBeNull();
+    expect(row.rank).toBeNull();
+    expect(row.text).toBe('Private');
+    const khadija = friends.find((f) => f.profile.displayName === 'Khadija')!.summary!;
+    expect(Object.keys(khadija).sort()).toEqual(['day', 'lastActive', 'show']);
+    expect(khadija.lastActive).toBeNull();
     const aisha = friends.find((f) => f.profile.displayName === 'Aisha')!.summary!;
     expect(aisha.streak).toBeUndefined();
     expect(juzPositions(aisha)![0].complete).toBe(true);
@@ -53,7 +72,7 @@ describe('boards', () => {
     expect(metricText('noor_week', 1340)).toBe('1,340 noor');
     expect(metricText('sections_month', 1)).toBe('1 section');
     expect(metricText('days_week', 5)).toBe('5 of 7 days');
-    expect(metricText('days_week', null)).toBe('Hidden');
+    expect(metricText('days_week', null)).toBe('Private');
   });
 
   it('ranks highest first, ties sharing a rank, hidden last, and marks the viewer', () => {
@@ -69,7 +88,7 @@ describe('boards', () => {
     expect(rows.find((r) => r.you)!.profile.id).toBe(PREVIEW_ME.id);
     // Khadija shares nothing: last, with no rank.
     expect(rows[rows.length - 1].rank).toBeNull();
-    expect(rows[rows.length - 1].text).toBe('Hidden');
+    expect(rows[rows.length - 1].text).toBe('Private');
     expect(rows.find((r) => r.metric === 260)!.rank).toBe(4);
   });
 
@@ -204,7 +223,8 @@ describe('words', () => {
     const line = (name: string) => summaryLine(friends.find((f) => f.profile.displayName === name)!.summary, NOW);
     expect(line('Maryam')).toBe('12 day streak · Done today · 70 sections · 2 juz');
     expect(line('Aisha')).not.toMatch(/streak|today/i);
-    expect(line('Bilal')).toMatch(/^40 day streak · Not yet today · /);
+    // Bilal keeps what he has memorized private: no sections, no juz, in any line.
+    expect(line('Bilal')).toBe('40 day streak · Not yet today');
     expect(line('Khadija')).toBe('');
     expect(keptWord({ sectionsKept: 1, juzComplete: 0 })).toBe('1 section');
   });
@@ -240,6 +260,33 @@ describe('words', () => {
     expect(roleWord('admin', 'class')).toBe('Assistant');
     expect(roleWord('member', 'class')).toBe('Student');
     expect(roleWord('admin', 'group')).toBe('Admin');
+  });
+});
+
+describe('the sharing switches', () => {
+  it('cover every bit exactly once', () => {
+    expect(SHOW_ROWS.reduce((sum, row) => sum + row.bits, 0)).toBe(SHOW_ALL);
+    expect(SHOW_ROWS.reduce((mask, row) => mask | row.bits, 0)).toBe(SHOW_ALL);
+  });
+
+  it('turn what is memorized off as one: the map and the totals together', () => {
+    const memorized = SHOW_ROWS.find((row) => row.key === 'memorized')!;
+    expect(memorized.bits).toBe(SHOW.map | SHOW.kept);
+    const off = withBits(DEFAULT_SHOW.friends, memorized.bits, false);
+    expect(off & SHOW.map).toBe(0);
+    expect(off & SHOW.kept).toBe(0);
+    expect(off & SHOW.streak).toBe(SHOW.streak);
+    expect(showsAll(off, memorized.bits)).toBe(false);
+    // Half on (an old row with the map bit but not the totals) reads as off, and turning it on sets both.
+    expect(showsAll(SHOW.map, memorized.bits)).toBe(false);
+    expect(showsAll(withBits(SHOW.map, memorized.bits, true), memorized.bits)).toBe(true);
+    expect(withBits(SHOW_ALL, SHOW_ALL, false)).toBe(0);
+  });
+
+  it('default to friends seeing everything', () => {
+    expect(DEFAULT_SHOW.friends).toBe(SHOW_ALL);
+    expect(showsAll(DEFAULT_SHOW.groups, SHOW.map | SHOW.kept | SHOW.noor)).toBe(true);
+    expect(DEFAULT_SHOW.groups & SHOW.minutes).toBe(0);
   });
 });
 

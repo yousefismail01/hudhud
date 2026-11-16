@@ -5,6 +5,7 @@
 --   createdb t && psql -d t -f supabase/tests/auth_stub.sql \
 --     -f supabase/migrations/20261116000000_profiles.sql \
 --     -f supabase/migrations/20261116120000_social.sql \
+--     -f supabase/migrations/20261116140000_private_progress.sql \
 --     -f supabase/tests/social_test.sql
 --
 -- Each check prints PASS or FAIL; the last line counts them.
@@ -98,7 +99,11 @@ set role authenticated;
 select test.as_user('alice');
 select test.eq('put_summary needs sharing', test.val('select public.put_summary(' || test.summary_args(3) || ')'), 'sharing_off');
 select test.eq('record_activity needs sharing', test.val('select public.record_activity(current_date, 10, 100, 1, 0, true)'), 'sharing_off');
-select test.eq('set_sharing defaults', test.val('select (public.set_sharing()).friends_show::text'), '31');
+select test.eq('set_sharing defaults', test.val('select (public.set_sharing()).friends_show::text'), '127');
+select test.eq('set_sharing group default', test.val('select groups_show::text from public.share_settings'), '119');
+select test.eq('set_sharing class default', test.val('select classes_show::text from public.share_settings'), '99');
+select test.eq('eighth bit refused', test.try('select public.set_sharing(128)'), '22023');
+select test.eq('negative mask refused', test.try('select public.set_sharing(null, -1)'), '22023');
 select test.eq('put_summary ok', test.val('select public.put_summary(' || test.summary_args(3) || ')'), 'ok');
 select test.eq('sections derived', test.val('select sections_kept::text from public.summaries'), '3');
 select test.eq('kept above juz total refused', test.val('select public.put_summary(' || replace(test.summary_args(3), ',3}', ',40}') || ')'), 'bad');
@@ -186,8 +191,66 @@ select test.eq('hidden streak not shown', test.val($$select public.friends_view(
 select test.eq('hidden map not shown', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'passages'$$), null::text);
 select test.eq('hidden minutes not shown', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'today_minutes'$$), null::text);
 select test.eq('streak board hidden', test.val($$select public.friends_view('streak') -> 'friends' -> 0 ->> 'metric'$$), null::text);
+
+-- Keeping what is memorized private (20261116140000_private_progress.sql).
+-- Everything off: a friend gets a name, a handle and an avatar, and nothing else.
+select test.eq('all off: still a friend with a card', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'profile' ->> 'handle'$$), 'alice_h');
+select test.eq('all off: card is id, name, handle, avatar only', test.val($$select (select string_agg(k, ',' order by k) from jsonb_object_keys(public.friends_view() -> 'friends' -> 0 -> 'profile') k)$$), 'avatar,display_name,handle,id');
+select test.eq('all off: summary is day and show only', test.val($$select (select string_agg(k, ',' order by k) from jsonb_object_keys(public.friends_view() -> 'friends' -> 0 -> 'summary') k)$$), 'day,show');
+select test.eq('all off: no sections kept', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'sections_kept'$$), null::text);
+select test.eq('all off: no juz complete', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'juz_complete'$$), null::text);
+select test.eq('all off: no per-juz counts', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'juz_kept'$$), null::text);
+select test.eq('all off: no map', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'passages'$$), null::text);
+select test.eq('all off: no goal', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'goal'$$), null::text);
+select test.eq('all off: no noor', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'noor'$$), null::text);
+select test.eq('all off: no level', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'level'$$), null::text);
+select test.eq('all off: no last active', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'last_active'$$), null::text);
+select test.eq('all off: no figure on board noor_week', test.val($$select public.friends_view('noor_week') -> 'friends' -> 0 ->> 'metric'$$), null::text);
+select test.eq('all off: no figure on board sections_month', test.val($$select public.friends_view('sections_month') -> 'friends' -> 0 ->> 'metric'$$), null::text);
+select test.eq('all off: no figure on board days_week', test.val($$select public.friends_view('days_week') -> 'friends' -> 0 ->> 'metric'$$), null::text);
+select test.eq('all off: no figure on board streak', test.val($$select public.friends_view('streak') -> 'friends' -> 0 ->> 'metric'$$), null::text);
+select test.eq('all off: no figure on board sections_kept', test.val($$select public.friends_view('sections_kept') -> 'friends' -> 0 ->> 'metric'$$), null::text);
+select test.eq('all off: summary table still closed', test.val($$select count(*)::text from public.summaries where user_id = test.id('alice')$$), '0');
+select test.eq('all off: activity table still closed', test.val($$select count(*)::text from public.daily_activity where user_id = test.id('alice')$$), '0');
+select test.eq('all off: another person settings closed', test.val($$select count(*)::text from public.share_settings where user_id = test.id('alice')$$), '0');
+select test.eq('all off: internal summary not callable', test.try($$select public.social_summary(test.id('alice'), 127)$$), '42501');
+select test.eq('all off: internal metric not callable', test.try($$select public.social_metric(test.id('alice'), 'sections_month', 127)$$), '42501');
+select test.eq('set_sharing only ever writes the caller', test.val($$select ((public.set_sharing(127)).user_id = test.id('bob'))::text$$), 'true');
+select test.eq('all off: still hidden after the viewer sets their own bits', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'sections_kept'$$), null::text);
+-- The old five bits alone no longer show what is memorized: the map needs "kept" too.
 select test.as_user('alice');
 select public.set_sharing(31, null, null);
+select test.as_user('bob');
+select test.eq('kept off: map hidden though its bit is on', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'passages'$$), null::text);
+select test.eq('kept off: per-juz counts hidden', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'juz_kept'$$), null::text);
+select test.eq('kept off: totals hidden', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'sections_kept'$$), null::text);
+select test.eq('kept off: goal hidden', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'goal'$$), null::text);
+select test.eq('kept off: noor hidden', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'noor'$$), null::text);
+select test.eq('kept off: streak still shown', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'streak'$$), '12');
+select test.eq('kept off: last active goes with the streak', test.val($$select ((public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'last_active') is not null)::text$$), 'true');
+select test.eq('kept off: khatm still shown', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'khatm_position'$$), '100');
+select test.eq('kept off: sections board hidden', test.val($$select public.friends_view('sections_month') -> 'friends' -> 0 ->> 'metric'$$), null::text);
+select test.eq('kept off: streak board shown', test.val($$select public.friends_view('streak') -> 'friends' -> 0 ->> 'metric'$$), '12');
+-- Kept and noor on, the rest off.
+select test.as_user('alice');
+select public.set_sharing(96, null, null);
+select test.as_user('bob');
+select test.eq('kept on: totals shown', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'sections_kept'$$), '3');
+select test.eq('kept on: goal shown', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'goal'$$), 'all');
+select test.eq('kept on, map off: map hidden', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'passages'$$), null::text);
+select test.eq('noor on: noor shown', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'noor'$$), '2400');
+select test.eq('noor on: noor board shown', test.val($$select public.friends_view('noor_week') -> 'friends' -> 0 ->> 'metric'$$), '150');
+select test.eq('streak off: no last active', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'last_active'$$), null::text);
+-- Noor alone off.
+select test.as_user('alice');
+select public.set_sharing(63, null, null);
+select test.as_user('bob');
+select test.eq('noor off: noor hidden', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'noor'$$), null::text);
+select test.eq('noor off: level hidden', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'level'$$), null::text);
+select test.eq('noor off: map shown', test.val($$select length(public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'passages')::text$$), '278');
+select test.eq('own figure always there', test.val($$select ((public.friends_view('noor_week') ->> 'me') is not null)::text$$), 'true');
+select test.as_user('alice');
+select public.set_sharing(127, null, null);
 
 -- A viewer who does not share sees nobody.
 select test.as_user('gina');
@@ -246,6 +309,29 @@ select test.eq('join with code', test.val($$select public.join_group(lower((sele
 select test.eq('member sees owner summary', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('halaqa')) -> 'members') m where m -> 'profile' ->> 'handle' = 'alice_h') -> 'summary' ->> 'streak'$$), '12');
 select test.eq('group default hides minutes', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('halaqa')) -> 'members') m where m -> 'profile' ->> 'handle' = 'alice_h') -> 'summary' ->> 'today_minutes'$$), null::text);
 select test.eq('board metric', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('halaqa')) -> 'members') m where m -> 'profile' ->> 'handle' = 'alice_h') ->> 'metric'$$), '150');
+-- A member who keeps what they memorized private from groups (friends still see it).
+select test.eq('group default shows totals', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('halaqa')) -> 'members') m where m -> 'profile' ->> 'handle' = 'alice_h') -> 'summary' ->> 'sections_kept'$$), '3');
+select test.as_user('alice');
+select public.set_sharing(null, 2, null);
+select test.as_user('bob');
+select test.eq('group: totals hidden', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('halaqa')) -> 'members') m where m -> 'profile' ->> 'handle' = 'alice_h') -> 'summary' ->> 'sections_kept'$$), null::text);
+select test.eq('group: map hidden', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('halaqa')) -> 'members') m where m -> 'profile' ->> 'handle' = 'alice_h') -> 'summary' ->> 'passages'$$), null::text);
+select test.eq('group: per-juz counts hidden', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('halaqa')) -> 'members') m where m -> 'profile' ->> 'handle' = 'alice_h') -> 'summary' ->> 'juz_kept'$$), null::text);
+select test.eq('group: goal hidden', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('halaqa')) -> 'members') m where m -> 'profile' ->> 'handle' = 'alice_h') -> 'summary' ->> 'goal'$$), null::text);
+select test.eq('group: noor hidden', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('halaqa')) -> 'members') m where m -> 'profile' ->> 'handle' = 'alice_h') -> 'summary' ->> 'noor'$$), null::text);
+select test.eq('group: left off the noor board', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('halaqa')) -> 'members') m where m -> 'profile' ->> 'handle' = 'alice_h') ->> 'metric'$$), null::text);
+select test.eq('group: streak still shown', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('halaqa')) -> 'members') m where m -> 'profile' ->> 'handle' = 'alice_h') -> 'summary' ->> 'streak'$$), '12');
+select test.eq('group: still a member with a card', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('halaqa')) -> 'members') m where m -> 'profile' ->> 'handle' = 'alice_h') -> 'profile' ->> 'handle'$$), 'alice_h');
+select test.eq('friends audience unaffected', test.val($$select public.friends_view() -> 'friends' -> 0 -> 'summary' ->> 'sections_kept'$$), '3');
+select test.as_user('alice');
+select test.eq('goal set while private', test.val($$select public.set_group_goal(test.id('halaqa'), '{30}', null, null, current_date + 90)$$), 'ok');
+select test.eq('private member not counted in a juz goal', test.val($$select public.group_view(test.id('halaqa')) -> 'goal' ->> 'kept'$$), '0');
+select test.eq('sections goal set', test.val($$select public.set_group_goal(test.id('halaqa'), null, 100, current_date - 1, current_date + 90)$$), 'ok');
+select test.eq('private member not counted in a sections goal', test.val($$select public.group_view(test.id('halaqa')) -> 'goal' ->> 'kept'$$), '0');
+select public.set_sharing(null, 119, null);
+select test.eq('counted once shown', test.val($$select public.group_view(test.id('halaqa')) -> 'goal' ->> 'kept'$$), '1');
+select test.eq('goal cleared', test.val($$select public.set_group_goal(test.id('halaqa'), null, null, null, null)$$), 'ok');
+select test.as_user('bob');
 select test.eq('member cannot update group', test.val($$select public.update_group(test.id('halaqa'), '{"name":"Mine"}')$$), 'forbidden');
 select test.eq('member cannot promote self', test.val($$select public.set_member_role(test.id('halaqa'), auth.uid(), 'admin')$$), 'forbidden');
 select test.eq('member cannot remove owner', test.val($$select public.remove_member(test.id('halaqa'), test.id('alice'))$$), 'forbidden');
@@ -315,6 +401,9 @@ select test.eq('classmate detail hidden', test.val($$select count(*)::text from 
 
 select test.as_user('tina');
 select test.eq('teacher sees student summary in full', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('class')) -> 'members') m where m -> 'profile' ->> 'handle' = 'sam_h') -> 'summary' ->> 'streak'$$), '12');
+select test.eq('teacher sees totals though the student hides everything from classmates', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('class')) -> 'members') m where m -> 'profile' ->> 'handle' = 'sam_h') -> 'summary' ->> 'sections_kept'$$), '5');
+select test.eq('teacher sees the map regardless', test.val($$select length((select m from jsonb_array_elements(public.group_view(test.id('class')) -> 'members') m where m -> 'profile' ->> 'handle' = 'sam_h') -> 'summary' ->> 'passages')::text$$), '278');
+select test.eq('teacher sees noor regardless', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('class')) -> 'members') m where m -> 'profile' ->> 'handle' = 'sam_h') -> 'summary' ->> 'noor'$$), '2400');
 select test.eq('teacher sees strength', test.val($$select length((select m from jsonb_array_elements(public.group_view(test.id('class')) -> 'members') m where m -> 'profile' ->> 'handle' = 'sam_h') -> 'teacher' ->> 'strength')::text$$), '278');
 select test.eq('teacher sees days recited', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('class')) -> 'members') m where m -> 'profile' ->> 'handle' = 'sam_h') -> 'teacher' ->> 'days_7'$$), '1');
 select test.eq('teacher still cannot read detail table', test.val($$select count(*)::text from public.teacher_detail$$), '0');
@@ -367,6 +456,10 @@ select test.eq('peers visible on', test.val($$select public.update_group(test.id
 select test.as_user('sara');
 select test.eq('classmate visible when allowed', test.val($$select (select count(*) from jsonb_array_elements(public.group_view(test.id('class')) -> 'members') m where m -> 'profile' ->> 'handle' = 'sam_h')::text$$), '1');
 select test.eq('classmate summary under their class bits (0)', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('class')) -> 'members') m where m -> 'profile' ->> 'handle' = 'sam_h') -> 'summary' ->> 'streak'$$), null::text);
+select test.eq('classmate: totals hidden under class bits (0)', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('class')) -> 'members') m where m -> 'profile' ->> 'handle' = 'sam_h') -> 'summary' ->> 'sections_kept'$$), null::text);
+select test.eq('classmate: map hidden', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('class')) -> 'members') m where m -> 'profile' ->> 'handle' = 'sam_h') -> 'summary' ->> 'passages'$$), null::text);
+select test.eq('classmate: noor hidden', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('class')) -> 'members') m where m -> 'profile' ->> 'handle' = 'sam_h') -> 'summary' ->> 'noor'$$), null::text);
+select test.eq('classmate: no figure on the board', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('class')) -> 'members') m where m -> 'profile' ->> 'handle' = 'sam_h') ->> 'metric'$$), null::text);
 select test.eq('classmate never gets teacher detail', test.val($$select (select m from jsonb_array_elements(public.group_view(test.id('class')) -> 'members') m where m -> 'profile' ->> 'handle' = 'sam_h') ->> 'teacher'$$), null::text);
 select test.eq('classmate still cannot read checks', test.val($$select count(*)::text from public.checks$$), '0');
 select test.as_user('tina');
