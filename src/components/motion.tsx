@@ -55,9 +55,15 @@ function splitStyle(style: StyleProp<ViewStyle>): [ViewStyle, ViewStyle] {
       delete inner[key];
     }
   }
-  // Grow on both: the Pressable takes the share, the inner view fills it.
+  // The Pressable takes the share of the row or column. The inner view grows to
+  // fill it but keeps its content size as a basis (flex: 1 alone would give it a
+  // zero basis and collapse it whenever the Pressable is sized by its content).
   for (const key of ['flex', 'flexGrow', 'flexShrink'] as const) {
     if (inner[key] !== undefined) outer[key] = inner[key];
+  }
+  if (typeof inner.flex === 'number') {
+    if (inner.flex > 0 && inner.flexGrow === undefined) inner.flexGrow = inner.flex;
+    delete inner.flex;
   }
   // A percentage is of the parent, so it sizes the Pressable and the inner view fills it.
   for (const key of ['width', 'height'] as const) {
