@@ -21,6 +21,7 @@
  *   else in the goal is left to learn.
  */
 import { type AyahRange, hizbRange, juzRange, passageRange, quarterRange, surahRange, TOTAL_AYAHS } from '@/data/quran';
+import { BY_HEART_KEY, heartText, NO_HEART, readByHeart, settleHeart } from '@/lib/heart';
 import { parseJson } from '@/lib/json';
 import { titleOf } from '@/lib/labels';
 import {
@@ -104,7 +105,13 @@ function readLongAyah(v: unknown): Agenda['longAyah'] {
  * unreadable or malformed is dropped (a bad entry, not the whole key where the
  * rest is good). Never throws.
  */
-export function readAgenda(walkText: string | null, skipsText: string | null, asideText: string | null, longText: string | null = null): Agenda {
+export function readAgenda(
+  walkText: string | null,
+  skipsText: string | null,
+  asideText: string | null,
+  longText: string | null = null,
+  heartSaved: string | null = null,
+): Agenda {
   const walk = parseJson<unknown>(walkText, null);
   const rawSkips = parseJson<unknown>(skipsText, null);
   const rawAside = parseJson<unknown>(asideText, null);
@@ -148,6 +155,8 @@ export function readAgenda(walkText: string | null, skipsText: string | null, as
     asides,
     returned,
     longAyah: readLongAyah(parseJson<unknown>(longText, null)),
+    // Present only when something was saved, so an agenda without it reads as before.
+    ...(heartSaved !== null ? { byHeart: readByHeart(heartSaved) } : {}),
   };
 }
 
@@ -160,6 +169,7 @@ export function agendaRows(before: Agenda, after: Agenda): { key: string; value:
   const aside = (a: Agenda) => JSON.stringify({ asides: a.asides, returned: a.returned });
   if (aside(before) !== aside(after)) rows.push({ key: ASIDE_KEY, value: aside(after) });
   if (JSON.stringify(before.longAyah) !== JSON.stringify(after.longAyah)) rows.push({ key: LONG_AYAH_KEY, value: JSON.stringify(after.longAyah) });
+  if (heartText(before.byHeart) !== heartText(after.byHeart)) rows.push({ key: BY_HEART_KEY, value: heartText(after.byHeart) });
   return rows;
 }
 
@@ -203,7 +213,7 @@ export function settleAgenda(
   snapshot: Snapshot,
   settings: PlanSettings,
   now: number,
-): { agenda: Agenda; changed: boolean; returned: Returned[] } {
+): { agenda: Agenda; changed: boolean; returned: Returned[]; replan: boolean } {
   const today = dayKey(now);
   const floor = shiftDay(today, -KEEP_DAYS);
   const holding: Aside[] = [];
@@ -244,8 +254,14 @@ export function settleAgenda(
     // An ayah being learned over several days is dropped once it is memorized some other way.
     longAyah: agenda.longAyah && snapshot.state[agenda.longAyah.ayah] === AyahState.Memorized ? null : agenda.longAyah,
   };
+  // By heart that no longer holds (a Shaky or Forgot rating, an edit) goes back to ordinary review.
+  // Settled every day even with nothing by heart: the suggestion's clocks start from the first day seen.
+  const heart = settleHeart(agenda.byHeart ?? NO_HEART, snapshot, now);
+  if (agenda.byHeart || heart.heart !== NO_HEART) next.byHeart = heart.heart;
   const changed = agendaRows(agenda, next).length > 0;
-  return { agenda: changed ? next : agenda, changed, returned: came };
+  // What the plan sees changed (not only the by-heart suggestion's clocks): a saved plan is rebuilt.
+  const replan = changed && (heart.left.length > 0 || agendaRows(agenda, { ...next, byHeart: agenda.byHeart }).length > 0);
+  return { agenda: changed ? next : agenda, changed, returned: came, replan };
 }
 
 /**

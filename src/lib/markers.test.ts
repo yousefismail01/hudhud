@@ -128,7 +128,8 @@ describe('labels', () => {
   test('a passage reads by surah and ayah, several in a row as one range', () => {
     expect(titleOf(passageRange(18))).toBe('Al-Baqara 142–147');
     expect(titleOfRanges([passageRange(18), passageRange(19)])).toBe('Al-Baqara 142–152');
-    expect(titleOfRanges([passageRange(18), passageRange(20)])).toBe('Al-Baqara 142–147 and 1 more');
+    // Apart, in one surah: each stretch named, the surah once.
+    expect(titleOfRanges([passageRange(18), passageRange(20)])).toBe('Al-Baqara 142–147 and 153–163');
     expect(titleOf({ start: surahRange(113).start, end: surahRange(114).end })).toBe('Al-Falaq to An-Naas');
   });
 

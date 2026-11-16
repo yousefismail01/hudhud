@@ -6,12 +6,15 @@
  * run with `npm run test:long`.
  */
 import { passageOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
+import { markHeart } from '@/lib/heart';
 import {
+  type Agenda,
   dayAllowance,
   DEFAULT_SETTINGS,
   deadlineDays,
   explainPlan,
   isDueOn,
+  NO_AGENDA,
   type PlanSettings,
   planStatus,
   RECENT_DAYS,
@@ -19,7 +22,7 @@ import {
 } from '@/lib/plan';
 import { emptySnapshot, type Snapshot } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, shiftDay } from '@/lib/strength';
-import { snapshotOf } from '@/lib/testing';
+import { NOW, snapshotOf } from '@/lib/testing';
 import { asideMask, describeLong, mixedStart, type Pattern, type SimDay, simulate, spread, walkMaySkip } from '@/lib/testing-sim';
 
 const WEEKDAYS = [false, true, true, true, true, true, false];
@@ -49,7 +52,7 @@ type Report = {
   settledLow: number;
 };
 
-type Case = { name: string; start: () => Snapshot; settings: PlanSettings; days: number; pattern: Pattern; away?: [number, number] };
+type Case = { name: string; start: () => Snapshot; settings: PlanSettings; days: number; pattern: Pattern; away?: [number, number]; agenda?: (start: Snapshot) => Agenda };
 
 /** Runs one case and checks every day it is opened. */
 function check(c: Case): Report {
@@ -61,12 +64,14 @@ function check(c: Case): Report {
   // passage had since the ayah was last reviewed (a passage re-rated weak becomes "repair" at once).
   const deadlines = new Map<number, { day: number; days: number }[]>();
   const settings = c.settings;
+  const start = c.start();
   simulate({
-    start: c.start(),
+    start,
     settings,
     days: c.days,
     pattern: c.pattern,
     away: c.away,
+    agenda: c.agenda?.(start),
     onDay: (d) => {
       for (const o of d.outlook.values()) {
         const list = deadlines.get(o.passage) ?? [];
@@ -111,7 +116,9 @@ function check(c: Case): Report {
       const old = d.plan.find((t) => t.kind === 'old');
       const run = old?.pieces?.find((p) => p.role === 'run');
       if (old && run) {
-        const pulled = new Set(idsOf(old.pieces!.filter((p) => p.role !== 'run').flatMap((p) => p.ranges)));
+        // Material pulled forward: pieces of their own, and parts that ran on from the run and were read with it (`joined`).
+        const joined = new Set(idsOf((run.joined ?? []).flatMap((j) => j.ranges)));
+        const pulled = new Set([...idsOf(old.pieces!.filter((p) => p.role !== 'run').flatMap((p) => p.ranges)), ...joined]);
         for (const t of d.plan) if (t.kind === 'rescue') for (const id of idsOf(t.ranges)) pulled.add(id);
         // Firm and settled passages are taken only once due, or as the walk passes them when they fall due before it is back.
         for (const id of idsOf(run.ranges)) {
@@ -121,7 +128,16 @@ function check(c: Case): Report {
         }
         // The run reads in mushaf order, wrapping at most once past the end of what is memorized,
         // and leaves nothing out in its middle that the walk may not step over.
-        const ranges = run.ranges;
+        // The walk's own part of its piece, in reading order: what was joined to it was pulled forward.
+        const ranges: { start: number; end: number }[] = [];
+        for (const r of run.ranges) {
+          for (let id = r.start; id <= r.end; id++) {
+            if (joined.has(id)) continue;
+            const last = ranges[ranges.length - 1];
+            if (last && last.end === id - 1) last.end = id;
+            else ranges.push({ start: id, end: id });
+          }
+        }
         let wraps = 0;
         for (let i = 1; i < ranges.length; i++) {
           if (ranges[i].start <= ranges[i - 1].end) {
@@ -186,6 +202,20 @@ test('three juz at 30 minutes for 75 days, mixed ratings: in order, on time, wit
   const report = check({ name: 'three juz', start: () => mixedStart(28, 30), settings: { ...DEFAULT_SETTINGS, minutes: 30 }, days: 75, pattern: 'mixed' });
   expect(report.problems).toEqual([]);
   expect(report.days).toBe(75);
+});
+
+test('a third of three juz by heart, 180 days at 20 minutes: what is left is walked in order, on time and within budget', () => {
+  // Juz 30 (a third of what is memorized) known by heart from the first day: it is masked like
+  // set-aside review in these checks, so any task naming it, any late ayah outside it, and any day
+  // over the ceiling is a problem. No yearly check falls inside 180 days.
+  const byHeart = (start: Snapshot): Agenda => {
+    let h = markHeart(undefined, { unit: 'surah', n: 78 }, start, NOW)!;
+    for (let n = 79; n <= 114; n++) h = markHeart(h, { unit: 'surah', n }, start, NOW)!;
+    return { ...NO_AGENDA, byHeart: h };
+  };
+  const report = check({ name: 'three juz, juz 30 by heart', start: () => mixedStart(28, 30), settings: { ...DEFAULT_SETTINGS, minutes: 20 }, days: 180, pattern: 'mixed', agenda: byHeart });
+  expect(report.problems).toEqual([]);
+  expect(report.days).toBe(180);
 });
 
 describeLong('A4: a day never runs past its budget by more than max(3 minutes, 10%)', () => {
@@ -262,5 +292,30 @@ describeLong('the reviewer’s cases over a year', () => {
     expect(report.flagged).toBe(report.days);
   });
 
+  afterAll(() => console.log(results.join('\n')));
+});
+
+describeLong('motives (lib/motives) keep every guarantee', () => {
+  const MOTIVE_SETS = [['forgetting'], ['weak'], ['steady'], ['forgetting', 'weak', 'steady']];
+  const RECITERS: Record<string, () => Snapshot> = {
+    nothing: () => emptySnapshot(),
+    'three juz': () => mixedStart(28, 30),
+    'ten juz': () => mixedStart(21, 30),
+  };
+  const cases: [string, string, number][] = [];
+  for (const motives of MOTIVE_SETS) for (const name of Object.keys(RECITERS)) for (const minutes of [10, 30, 45]) cases.push([motives.join('+'), name, minutes]);
+
+  const plain = new Map<string, Report>();
+  const results: string[] = [];
+  test.each(cases)('%s, %s at %i minutes for 180 days, mixed: in order, within budget, no later than without', (motives, name, minutes) => {
+    const key = `${name} ${minutes}`;
+    if (!plain.has(key)) plain.set(key, check({ name, start: RECITERS[name], settings: { ...DEFAULT_SETTINGS, minutes }, days: 180, pattern: 'mixed' }));
+    const without = plain.get(key)!;
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes, motives: motives.split('+') };
+    const report = check({ name, start: RECITERS[name], settings, days: 180, pattern: 'mixed' });
+    results.push(`${motives}, ${key}: most days late ${report.maxLate} (without ${without.maxLate})`);
+    expect(report.problems.filter((p) => !deadlineProblem(p))).toEqual([]);
+    expect(report.maxLate).toBeLessThanOrEqual(Math.max(TOLERANCE_DAYS, without.maxLate));
+  });
   afterAll(() => console.log(results.join('\n')));
 });

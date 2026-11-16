@@ -39,6 +39,12 @@ export const workArt = { new: 'newMemorization', recent: 'recentReview', old: 'o
   ArtName
 >;
 
+/**
+ * Reading (a khatm). The owner has drawn no reading piece yet, so the lantern stands in:
+ * reading by its light, as in Ramadan nights. Replace it here when one is supplied.
+ */
+export const readArt: ArtName = 'lockIn';
+
 /** Decorative unless given a label. */
 export function Art({ name, size = 200, label, style }: { name: ArtName; size?: number; label?: string; style?: StyleProp<ImageStyle> }) {
   return (

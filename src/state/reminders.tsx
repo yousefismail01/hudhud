@@ -10,7 +10,7 @@ import { router, usePathname } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { diffReminders, planReminders, readReminders, readTimeOfDay, type Reminder, signatureOf, todayLine } from '@/lib/reminders';
+import { diffReminders, planReminders, readReminders, readTimeOfDay, type Reminder, REMINDER_PREFIX, signatureOf, todayLine } from '@/lib/reminders';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
 
@@ -136,12 +136,21 @@ export function useReminderTaps() {
   }, [pathname]);
   useEffect(() => {
     const open = (response: Notifications.NotificationResponse | null) => {
-      const url = response?.notification.request.content.data?.url;
-      if (typeof url !== 'string') return;
+      // Only a tap on the reminder itself (not a dismissal), and only on one of ours.
+      if (!response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+      const { identifier, content: shown } = response.notification.request;
+      const url = shown.data?.url;
+      if (typeof url !== 'string' || !(identifier.startsWith(REMINDER_PREFIX) || identifier.startsWith('test:'))) return;
+      // Handled once: a later launch must not replay it.
       Notifications.clearLastNotificationResponse();
       if (where.current.startsWith('/recite') || where.current.startsWith('/focus')) return;
-      router.navigate(url as '/');
+      try {
+        router.navigate(url as '/');
+      } catch {
+        // The navigator is not ready: the app opens on Today anyway at launch.
+      }
     };
+    // A cold start from a tap: the response that launched the app (expo-notifications SDK 58: getLastNotificationResponse).
     open(Notifications.getLastNotificationResponse());
     const subscription = Notifications.addNotificationResponseReceivedListener(open);
     return () => subscription.remove();

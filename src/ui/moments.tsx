@@ -42,7 +42,7 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
   }, [log, now, settings.days, frozenDays]);
 
   useEffect(() => {
-    feel.success();
+    feel.streak();
   }, []);
 
   return (
@@ -125,7 +125,7 @@ const styles = StyleSheet.create({
 export function FreezeMoment({ held, max, onDone }: { held: number; max: number; onDone: () => void }) {
   useBirdEvent('freezeEarned');
   useEffect(() => {
-    feel.success();
+    feel.freeze();
   }, []);
   return (
     <SafeAreaView style={styles.screen}>
@@ -168,7 +168,7 @@ export function FreezeMoment({ held, max, onDone }: { held: number; max: number;
 export function LevelUpMoment({ level, needed, onDone }: { level: number; needed: number; onDone: () => void }) {
   useBirdEvent('solid');
   useEffect(() => {
-    feel.success();
+    feel.level();
   }, []);
   return (
     <SafeAreaView style={styles.screen}>

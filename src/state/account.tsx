@@ -37,6 +37,7 @@ import {
   readProfile,
   readRedirect,
   redirectFailure,
+  redirectFor,
   signUpOutcome,
   type SignUpResult,
 } from '@/lib/account';
@@ -273,7 +274,7 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
     try {
       const on = await providerOn('google');
       if (on.status !== 'ok') return on;
-      const redirectTo = Linking.createURL(REDIRECT_PATH);
+      const redirectTo = redirectFor(Linking.createURL(REDIRECT_PATH));
       const { data, error } = await client.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
@@ -305,7 +306,7 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
           email: cleanEmail(email),
           password,
           // full_name is what the profiles trigger reads for the display name.
-          options: { data: { full_name: cleanName(name) }, emailRedirectTo: Linking.createURL(REDIRECT_PATH) },
+          options: { data: { full_name: cleanName(name) }, emailRedirectTo: redirectFor(Linking.createURL(REDIRECT_PATH)) },
         });
         if (error) return authFailure(error);
         const outcome = signUpOutcome(data, email);
@@ -341,7 +342,7 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
   const resetPassword = useCallback(
     async (email: string): Promise<AuthResult> => {
       try {
-        const { error } = await client.auth.resetPasswordForEmail(cleanEmail(email), { redirectTo: Linking.createURL(REDIRECT_PATH) });
+        const { error } = await client.auth.resetPasswordForEmail(cleanEmail(email), { redirectTo: redirectFor(Linking.createURL(REDIRECT_PATH)) });
         return error ? authFailure(error) : OK;
       } catch (error) {
         return authFailure(error);

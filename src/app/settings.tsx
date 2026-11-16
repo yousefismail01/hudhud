@@ -9,7 +9,9 @@ import { PlanPreview } from '@/components/plan-preview';
 import { RemindersSheet } from '@/components/reminders-sheet';
 import { MUSHAFS, mushafOf } from '@/data/mushafs';
 import { surahs, TOTAL_JUZ } from '@/data/quran';
-import { type PaceKind, perLineText } from '@/lib/pace';
+import { paceWord } from '@/lib/khatm';
+import { hasMotive, knownMotives, MOTIVE_LABEL, MOTIVES, toggleMotive } from '@/lib/motives';
+import { type PaceCategory, perLineText } from '@/lib/pace';
 import type { Goal, PlanSettings } from '@/lib/plan';
 import { DAY_MS, dayKey } from '@/lib/strength';
 import { clockText, readReminders, readTimeOfDay } from '@/lib/reminders';
@@ -29,9 +31,9 @@ const GOALS: { value: Goal; label: string }[] = [
 const TARGETS = [0, 1, 2, 3, 5, 10];
 const STREAK_GOALS = [7, 14, 30, 50];
 
-type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'pace' | 'reminders' | null;
+type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'pace' | 'hifz' | 'motives' | 'reminders' | null;
 
-const PACE_LABEL: Record<PaceKind, string> = { review: 'Review', fresh: 'New lines', relearn: 'Relearning' };
+const PACE_LABEL: Record<PaceCategory, string> = { review: 'Review', fresh: 'New lines', relearn: 'Relearning', read: 'Reading' };
 
 function Row({ symbol, label, detail, danger, onPress }: { symbol: SFSymbol; label: string; detail?: string; danger?: boolean; onPress: () => void }) {
   return (
@@ -60,7 +62,9 @@ function Row({ symbol, label, detail, danger, onPress }: { symbol: SFSymbol; lab
 /** Settings, as the reference's (#116): icon rows with chevrons, each opening a short sheet; then the plan. */
 export default function SettingsScreen() {
   const { width } = useWindowDimensions();
-  const { snapshot, settings, now, updateSettings, startOver, log, pace, resetPace } = useStore();
+  const { snapshot, settings, now, updateSettings, startOver, log, pace, resetPace, khatm, feedback, setFeedback, agenda, byHeart } = useStore();
+  // A reader who does no hifz sees no hifz settings, and can add memorization here.
+  const hifz = settings.hifz !== false;
   const [open, setOpen] = useState<Open>(null);
   const permission = useNotificationPermission();
   const recitedToday = log.some((r) => r.day === dayKey(now));
@@ -91,7 +95,13 @@ export default function SettingsScreen() {
   const remindersDetail = !reminders.on ? 'Off' : permission.status === 'denied' ? 'Blocked' : timeOfDay ? clockText(timeOfDay.minutes) : 'On';
   const days = settings.days.filter(Boolean).length;
   // Relearning is shown once it has been timed; until then it follows new lines. New lines are not shown to a reciter only keeping.
-  const paceKinds: PaceKind[] = ['review', ...(settings.goal !== 'keep' || pace.fresh.samples ? (['fresh'] as const) : []), ...(pace.relearn.samples ? (['relearn'] as const) : [])];
+  // Reading is shown while a khatm is going or once it has been timed.
+  const paceKinds: PaceCategory[] = [
+    ...(hifz ? (['review'] as const) : []),
+    ...(hifz && (settings.goal !== 'keep' || pace.fresh.samples) ? (['fresh'] as const) : []),
+    ...(pace.relearn.samples ? (['relearn'] as const) : []),
+    ...(khatm.current || pace.read.samples ? (['read'] as const) : []),
+  ];
   const paceSure = paceKinds.every((k) => pace[k].sure);
   const confirmResetPace = () =>
     Alert.alert('Reset pace?', 'Your timings are cleared.', [
@@ -108,22 +118,36 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View>
           <Row symbol="calendar" label="Days" detail={days === 7 ? 'Every day' : `${days} a week`} onPress={() => setOpen('days')} />
-          <Row symbol="scope" label="Goal" detail={GOALS.find((g) => g.value === settings.goal)?.label} onPress={() => setOpen('goal')} />
-          {settings.goal !== 'keep' ? (
+          {hifz ? (
+            <Row symbol="scope" label="Goal" detail={GOALS.find((g) => g.value === settings.goal)?.label} onPress={() => setOpen('goal')} />
+          ) : (
+            <Row symbol="scope" label="Memorization" detail="Off" onPress={() => setOpen('hifz')} />
+          )}
+          <Row symbol="book" label="Reading" detail={khatm.current ? paceWord(khatm.current.pace) : 'Off'} onPress={() => router.push('/khatm')} />
+          {hifz && settings.goal !== 'keep' ? (
             <Row symbol="arrow.up.arrow.down" label="Order" detail={settings.direction === 'end' ? 'From the end' : 'From the beginning'} onPress={() => setOpen('order')} />
           ) : null}
-          {settings.goal !== 'keep' ? (
+          {hifz && settings.goal !== 'keep' ? (
             <Row symbol="flag" label="Finish date" detail={years ? `In ${years} ${years === 1 ? 'year' : 'years'}` : 'None'} onPress={() => setOpen('target')} />
           ) : null}
           <Row symbol="bell" label="Reminders" detail={remindersDetail} onPress={() => setOpen('reminders')} />
           <Row symbol="bolt" label="Streak goal" detail={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
+          {/* What matters to them (lib/motives); each toggle replans as other settings do. */}
+          <Row symbol="heart" label="What matters" detail={knownMotives(settings.motives).length ? `${knownMotives(settings.motives).length} chosen` : 'None'} onPress={() => setOpen('motives')} />
           <Row symbol="book.closed" label="Mushaf" detail={mushafOf(settings.mushaf).name} onPress={() => setOpen('mushaf')} />
-          <Row symbol="timer" label="Your pace" detail={paceSure ? 'Learned' : 'Still learning'} onPress={() => setOpen('pace')} />
+          <Row symbol="speaker.wave.2" label="Sounds" detail={feedback.sounds ? 'On' : 'Off'} onPress={() => void setFeedback({ ...feedback, sounds: !feedback.sounds })} />
+          <Row symbol="iphone.radiowaves.left.and.right" label="Haptics" detail={feedback.haptics ? 'On' : 'Off'} onPress={() => void setFeedback({ ...feedback, haptics: !feedback.haptics })} />
+          {paceKinds.length ? <Row symbol="timer" label="Your pace" detail={paceSure ? 'Learned' : 'Still learning'} onPress={() => setOpen('pace')} /> : null}
+          {hifz && byHeart.length ? <Row symbol="star" label="By heart" detail={String(byHeart.length)} onPress={() => router.push('/by-heart')} /> : null}
         </View>
-        <Txt variant="micro" tone="muted" style={styles.heading}>
-          Your plan
-        </Txt>
-        <PlanPreview snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} />
+        {hifz ? (
+          <>
+            <Txt variant="micro" tone="muted" style={styles.heading}>
+              Your plan
+            </Txt>
+            <PlanPreview snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} agenda={agenda} />
+          </>
+        ) : null}
         {/* The reference keeps its one irreversible row apart, plain and grey, after a divider (#116). */}
         <View style={styles.divider} />
         <Pressable
@@ -188,6 +212,12 @@ export default function SettingsScreen() {
         ) : null}
       </Sheet>
 
+      <Sheet visible={open === 'hifz'} title="Add memorization" message="Mark what you know on the Quran tab." onClose={close}>
+        {GOALS.map((g) => (
+          <Choice key={g.value} label={g.label} onPress={() => pick({ ...settings, hifz: true, goal: g.value })} />
+        ))}
+      </Sheet>
+
       <Sheet visible={open === 'order'} title="Order" message={when} onClose={close}>
         <Choice label={`From the end (${surahs[surahs.length - 1].en})`} selected={settings.direction === 'end'} onPress={() => pick({ ...settings, direction: 'end' })} />
         <Choice label={`From the beginning (${surahs[0].en})`} selected={settings.direction === 'start'} onPress={() => pick({ ...settings, direction: 'start' })} />
@@ -209,6 +239,13 @@ export default function SettingsScreen() {
           <Choice key={d} label={`${d}-day streak`} selected={settings.streakGoal === d} onPress={() => pick({ ...settings, streakGoal: d })} />
         ))}
         <Choice label="No goal" selected={!settings.streakGoal} onPress={() => pick({ ...settings, streakGoal: 0 })} />
+      </Sheet>
+
+      <Sheet visible={open === 'motives'} title="What matters" message={when} onClose={close}>
+        {MOTIVES.map((m) => (
+          <Choice key={m} label={MOTIVE_LABEL[m]} selected={hasMotive(settings.motives, m)} onPress={() => save({ ...settings, motives: toggleMotive(settings.motives, m) })} />
+        ))}
+        <Button label="Done" onPress={close} />
       </Sheet>
 
       <Sheet visible={open === 'mushaf'} title="Mushaf" message="Only for page numbers." onClose={close}>

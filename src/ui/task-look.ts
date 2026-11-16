@@ -11,7 +11,9 @@
 import type { Task, TaskKind } from '@/lib/plan';
 import { SKIP_FLAG_AFTER } from '@/lib/plan';
 import type { ArtName } from '@/ui/art';
-import { type HueName, kindHue } from '@/ui/tokens';
+import { READ_LOG } from '@/lib/khatm';
+import { readArt } from '@/ui/art';
+import { type HueName, kindHue, readHue } from '@/ui/tokens';
 
 export type Look = { label: string; tone: HueName; art: ArtName };
 
@@ -22,6 +24,8 @@ const LOOK: Record<TaskKind, Look> = {
   rescue: { label: 'Rescue', tone: kindHue.rescue, art: 'rescue' },
 };
 export const RELEARN: Look = { label: 'Relearn', tone: 'coral', art: 'newMemorization' };
+/** Reading a khatm: its own label and colour, never a memorization one. */
+export const READING: Look = { label: 'Reading', tone: readHue, art: readArt };
 
 type Shown = Pick<Task, 'kind'> & Partial<Pick<Task, 'relearn'>>;
 
@@ -32,13 +36,19 @@ export function lookOf(task: Shown): Look {
 /** A logged recitation's look. Logs written as 'relearn' read as relearning; anything unknown as old review. */
 export function lookOfKind(kind: string): Look {
   if (kind === 'relearn') return RELEARN;
+  if (kind === READ_LOG) return READING;
   return (LOOK as Record<string, Look>)[kind] ?? LOOK.old;
 }
 
-/** The task's own title without the new lines that follow it ("Al-Mulk 1–5", not "Al-Mulk 1–5, then …"). */
+/**
+ * The task's own title without the new lines that follow it ("Al-Mulk 1–5", not
+ * "Al-Mulk 1–5, then …"; the tail may be the ayahs alone, "then 6–9", when they
+ * go on in the same surah).
+ */
 export function mainTitle(task: Pick<Task, 'title' | 'then'>): string {
-  const tail = task.then ? `, then ${task.then.title}` : '';
-  return tail && task.title.endsWith(tail) ? task.title.slice(0, -tail.length) : task.title;
+  if (!task.then) return task.title;
+  const cut = task.title.lastIndexOf(', then ');
+  return cut > 0 ? task.title.slice(0, cut) : task.title;
 }
 
 /** The task's own ranges without the new lines that follow (`then`), for its page reference and place. */

@@ -1,4 +1,4 @@
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
@@ -14,17 +14,18 @@ const WARM = '#F7F5F3';
 
 /**
  * The way in (reference #2): a framed illustration at the top, a bold
- * headline and a line of grey copy, then two stacked choices. Starting to
- * memorize and keeping what you know both lead on; the second answers the
- * first question for you.
+ * headline and a line of grey copy, then one way in. Who the person is
+ * (memorizing, keeping, reading) is the first question, not a choice here.
  */
-export function Front({ onStart, onKeep }: { onStart: () => void; onKeep: () => void }) {
+export function Front({ onStart }: { onStart: () => void }) {
   const { width, height } = useWindowDimensions();
   const frame = width - margin.screen * 2;
   const frameHeight = Math.min(frame * 0.86, height * 0.4);
   const bird = Math.round(width * 0.44);
   return (
     <SafeAreaView style={styles.front}>
+      {/* The owner's wordmark, the name alone: Hudhud himself is already in the frame below. */}
+      <Image source={require('../../assets/images/wordmark.png')} accessibilityRole="image" accessibilityLabel="Hudhud" resizeMode="contain" style={styles.wordmark} />
       {/* Rise, not Pop: a scaled parent hides where Hudhud stands from the stage that flies him in. */}
       <Rise style={[styles.frame, { height: frameHeight }]}>
         <Wash from="#E4F8F1" to="#BDEFE0" angle="diagonal" round={22} />
@@ -33,17 +34,17 @@ export function Front({ onStart, onKeep }: { onStart: () => void; onKeep: () => 
       </Rise>
       <Rise delay={150} style={styles.words}>
         <Txt variant="display" center accessibilityRole="header" lineBreakStrategyIOS="push-out">
-          Memorize the Quran, and keep it for life
+          Memorize, review and read the Quran
         </Txt>
         <Txt variant="body" tone="muted" center style={styles.copy}>
-          Review first. New ayahs after.
+          One plan for your day.
         </Txt>
       </Rise>
       <Rise delay={300} style={styles.actions}>
-        <Button kind="go" label="I’m starting to memorize" onPress={onStart} />
-        <Button kind="outline" label="I’m keeping what I know" onPress={onKeep} />
+        {/* One way in: who they are (memorizing, keeping, reading) is the first question, with every answer there. */}
+        <Button kind="go" label="Get started" onPress={onStart} />
         <Txt variant="caption" center>
-          No account. Stays on this phone.
+          Free. No account needed.
         </Txt>
       </Rise>
     </SafeAreaView>
@@ -73,6 +74,7 @@ export function Hello({ onBack, onNext }: { onBack: () => void; onNext: () => vo
 }
 
 const styles = StyleSheet.create({
+  wordmark: { alignSelf: 'center', width: 116, height: 34, marginTop: space.s, marginBottom: -space.m },
   front: { flex: 1, backgroundColor: WARM, paddingHorizontal: margin.screen, gap: space.xl },
   frame: { marginTop: space.l, borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden' },
   frameArt: { position: 'absolute', left: space.s, bottom: space.s },

@@ -19,6 +19,7 @@ import {
   RESERVED_HANDLES,
   signUpOutcome,
   supabaseConfig,
+  redirectFor,
 } from '@/lib/account';
 
 // Jest runs from the project root.
@@ -279,5 +280,13 @@ describe('email and password', () => {
     // Confirmation on and the address already registered: Supabase sends nothing and returns no identities.
     expect(signUpOutcome({ session: null, user: { identities: [] } }, 'a@b.org')).toEqual(error(MESSAGES.registered));
     expect(signUpOutcome({ session: null, user: null }, 'a@b.org')).toEqual(error(MESSAGES.generic));
+  });
+});
+
+describe('redirectFor', () => {
+  it('swaps a raw IP host in Expo Go for a named one, and leaves the rest alone', () => {
+    expect(redirectFor('exp://192.168.2.181:8081/--/auth/callback')).toBe('exp://expo-go.local:8081/--/auth/callback');
+    expect(redirectFor('exp://MacBook-Pro.local:8081/--/auth/callback')).toBe('exp://MacBook-Pro.local:8081/--/auth/callback');
+    expect(redirectFor('hifzapp://auth/callback')).toBe('hifzapp://auth/callback');
   });
 });

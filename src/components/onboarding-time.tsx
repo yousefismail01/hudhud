@@ -156,12 +156,15 @@ function StepButton({ symbol, onPress }: { symbol: 'minus' | 'plus'; onPress: ()
  */
 export function RemindStep({
   time,
+  recommended,
   progress,
   onBack,
   onAllow,
   onSkip,
 }: {
   time: TimeOfDay | null;
+  /** The reciter wants a daily habit: say reminders are the suggested answer. */
+  recommended?: boolean;
   progress?: number;
   onBack: () => void;
   onAllow: () => Promise<void>;
@@ -194,6 +197,11 @@ export function RemindStep({
           <Bird mood="encourage" size={bird} style={[styles.perch, { marginLeft: -bird / 2 }]} ground={false} />
         </Rise>
         <Rise delay={150} style={styles.words}>
+          {recommended ? (
+            <Txt variant="micro" tone="emerald" center>
+              Suggested for a daily habit
+            </Txt>
+          ) : null}
           <Txt variant="display" center accessibilityRole="header" lineBreakStrategyIOS="push-out">
             Keep your time with reminders
           </Txt>

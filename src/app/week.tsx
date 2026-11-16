@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { juzOfAyah } from '@/data/quran';
 import { type ForecastDay, forecast, restingWell, weakSpots } from '@/lib/forecast';
+import { amountWord, linesOf, type ReadingDay, readingAhead, readTitle } from '@/lib/khatm';
 import type { Task } from '@/lib/plan';
 import { weekdayOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -14,8 +15,8 @@ import { SectionIcon } from '@/ui/catalogue-art';
 import { Button, feel, IconButton, NavBar } from '@/ui/core';
 import { dateWord, rangeWord } from '@/ui/outlook';
 import { Sheet } from '@/ui/sheet';
-import { lookOf, mainTitle, marksOf, thenLine } from '@/ui/task-look';
-import { color, hue, margin, radius, ratingHue, space } from '@/ui/tokens';
+import { lookOf, mainTitle, marksOf, READING, thenLine } from '@/ui/task-look';
+import { color, hue, margin, radius, ratingHue, readHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 import { useShortWhy } from '@/ui/why-sheet';
 
@@ -38,14 +39,19 @@ const dayName = (index: number, key: string) => (index === 0 ? 'Today' : index =
  * resting. How later days are worked out sits behind the ⓘ.
  */
 export default function WeekScreen() {
-  const { snapshot, settings, now, plan, agenda } = useStore();
+  const { snapshot, settings, now, plan, agenda, khatm, readSpeed } = useStore();
   const days = useMemo(() => forecast(snapshot, settings, now, plan, 7, agenda), [snapshot, settings, now, plan, agenda]);
+  // Each day's reading for the khatm going, beside the hifz plan (lib/khatm).
+  const reads = useMemo(() => (days.length ? readingAhead(khatm, days[0].day, settings.days, readSpeed, days.length) : []), [khatm, days, settings.days, readSpeed]);
+  const hifz = settings.hifz !== false;
   const weak = useMemo(() => weakSpots(snapshot, now, SHOWN), [snapshot, now]);
-  const resting = useMemo(() => restingWell(snapshot, settings, now, SHOWN), [snapshot, settings, now]);
+  const resting = useMemo(() => restingWell(snapshot, settings, now, SHOWN, agenda), [snapshot, settings, now, agenda]);
   const [chosen, setChosen] = useState(0);
   const [info, setInfo] = useState(false);
   const day = days[chosen];
-  const top = Math.max(15, ...days.map((d) => d.minutes));
+  const readOf = (i: number): ReadingDay | null => (reads[i]?.range ? reads[i] : null);
+  const total = (i: number) => days[i].minutes + (readOf(i)?.minutes ?? 0);
+  const top = Math.max(15, ...days.map((_, i) => total(i)));
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -55,24 +61,30 @@ export default function WeekScreen() {
           <View style={styles.bars} accessibilityRole="tablist">
             {days.map((d, i) => {
               const on = i === chosen;
-              const h = d.rest || d.tasks.length === 0 ? 0 : Math.max(8, (d.minutes / top) * 110);
+              const read = readOf(i);
+              const minutes = total(i);
+              const h = d.rest || (d.tasks.length === 0 && !read) ? 0 : Math.max(8, (minutes / top) * 110);
+              // Reading's share of the bar, in its own colour, on top of hifz.
+              const readH = read && minutes > 0 ? (h * read.minutes) / minutes : 0;
               return (
                 <Pressable
                   key={d.day}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: on }}
-                  accessibilityLabel={`${dayName(i, d.day)}, ${d.rest ? 'rest day' : `${Math.round(d.minutes)} minutes`}`}
+                  accessibilityLabel={`${dayName(i, d.day)}, ${d.rest ? 'rest day' : `${Math.round(minutes)} minutes`}`}
                   onPress={() => {
                     feel.select();
                     setChosen(i);
                   }}
                   style={({ pressed }) => [styles.barCol, pressed && { opacity: 0.6 }]}>
                   <Txt variant="caption" style={[styles.barValue, on && { color: color.text }]}>
-                    {d.rest ? '' : `${Math.round(d.minutes)}`}
+                    {d.rest ? '' : `${Math.round(minutes)}`}
                   </Txt>
                   <View style={styles.barTrack}>
                     {h ? (
-                      <View style={[styles.bar, { height: h }, on ? { backgroundColor: hue.emerald.base } : { backgroundColor: hue.emerald.bright, opacity: 0.6 }]} />
+                      <View style={[styles.bar, { height: h }, on ? { backgroundColor: hue.emerald.base } : { backgroundColor: hue.emerald.bright, opacity: 0.6 }]}>
+                        {readH ? <View style={[styles.readPart, { height: readH, backgroundColor: on ? hue[readHue].base : hue[readHue].bright }]} /> : null}
+                      </View>
                     ) : (
                       <View style={styles.restDash} />
                     )}
@@ -97,8 +109,10 @@ export default function WeekScreen() {
           </Txt>
           <Txt variant="caption">{dateWord(noonOf(day.day))}</Txt>
         </View>
-        <DayList day={day} today={chosen === 0} />
+        <DayList day={day} today={chosen === 0} read={readOf(chosen)} />
 
+        {hifz ? (
+        <>
         <Section title="Needs attention" icon="history">
           {weak.length === 0 ? (
             <Txt variant="body" tone="muted" style={styles.emptyLine}>
@@ -128,6 +142,8 @@ export default function WeekScreen() {
             ))
           )}
         </Section>
+        </>
+        ) : null}
       </ScrollView>
 
       <Sheet visible={info} title="How later days are planned" message="Later days are a guess. They change as you go." onClose={() => setInfo(false)}>
@@ -137,15 +153,15 @@ export default function WeekScreen() {
   );
 }
 
-function DayList({ day, today }: { day: ForecastDay; today: boolean }) {
-  if (day.rest) {
+function DayList({ day, today, read }: { day: ForecastDay; today: boolean; read: ReadingDay | null }) {
+  if (day.rest && !read) {
     return (
       <View style={styles.empty}>
         <Txt variant="label">Rest day</Txt>
       </View>
     );
   }
-  if (day.tasks.length === 0) {
+  if (day.tasks.length === 0 && !read) {
     return (
       <View style={styles.empty}>
         <Txt variant="label">Nothing planned</Txt>
@@ -157,7 +173,39 @@ function DayList({ day, today }: { day: ForecastDay; today: boolean }) {
       {day.tasks.map((task) => (
         <TaskCard key={task.id} task={task} day={day.day} today={today} />
       ))}
+      {read ? <ReadRow read={read} today={today} /> : null}
     </View>
+  );
+}
+
+/** A day's reading for the khatm: where it goes to, about how much, its minutes. Today's opens the reading; later days the khatm. */
+function ReadRow({ read, today }: { read: ReadingDay; today: boolean }) {
+  const range = read.range!;
+  const minutes = Math.max(1, Math.round(read.minutes));
+  const amount = amountWord(linesOf(range.start, range.end));
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${READING.label}: ${readTitle(range)}, about ${amount}, ${minutes} minutes`}
+      onPress={() => {
+        feel.select();
+        router.push(today ? '/read' : '/khatm');
+      }}
+      style={({ pressed }) => [styles.task, pressed && { backgroundColor: color.surface }]}>
+      <Art name={READING.art} size={56} />
+      <View style={styles.grow}>
+        <Txt variant="micro" style={{ color: hue[readHue].text }}>
+          {READING.label}
+        </Txt>
+        <Txt variant="label" style={styles.taskTitle} numberOfLines={1}>
+          {readTitle(range)}
+        </Txt>
+        <Txt variant="caption" numberOfLines={1}>
+          {`About ${amount} · ${minutes} min`}
+        </Txt>
+      </View>
+      <SymbolView accessible={false} name="chevron.right" size={14} weight="semibold" tintColor={color.faint} />
+    </Pressable>
   );
 }
 
@@ -248,7 +296,8 @@ const styles = StyleSheet.create({
   barCol: { flex: 1, alignItems: 'center', gap: 6, minHeight: 44 },
   barValue: { fontSize: 12, lineHeight: 15, height: 15 },
   barTrack: { height: 110, justifyContent: 'flex-end', alignItems: 'center' },
-  bar: { width: 22, borderTopLeftRadius: 6, borderTopRightRadius: 6 },
+  bar: { width: 22, borderTopLeftRadius: 6, borderTopRightRadius: 6, overflow: 'hidden' },
+  readPart: { width: 22 },
   restDash: { width: 14, height: 3, borderRadius: 2, backgroundColor: color.faint, marginBottom: 4 },
   letter: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
   letterOn: { backgroundColor: hue.emerald.solid, borderColor: hue.emerald.solid },

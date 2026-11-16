@@ -43,6 +43,14 @@
       "expo-localization",
       "expo-apple-authentication",
       [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
         "expo-notifications",
         {
           "enableRemoteNotifications": false
