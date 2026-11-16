@@ -4,7 +4,7 @@
  * screen, in reading's colour.
  */
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
@@ -23,6 +23,9 @@ export function ordinal(n: number): string {
 
 export function KhatmMoment({ count, earned, onNext, onDone }: { count: number; earned: number; onNext: () => void; onDone: () => void }) {
   const tone = hue[readHue];
+  // As the recitation's completion screen: the art takes a share of the height, so on a short phone the figures and both buttons still fit.
+  const { width, height } = useWindowDimensions();
+  const art = Math.round(Math.min(300, width * 0.8, height * 0.36));
   useEffect(() => {
     feel.khatm();
   }, []);
@@ -31,11 +34,11 @@ export function KhatmMoment({ count, earned, onNext, onDone }: { count: number; 
       <Confetti />
       <View style={styles.body}>
         <Rise>
-          <View style={styles.art}>
-            <View style={styles.glow}>
-              <Glow size={330} color={tone.wash} strength={0.9} />
+          <View style={[styles.art, { width: art, height: art }]}>
+            <View style={[styles.glow, { top: -art * 0.05, left: -art * 0.05 }]}>
+              <Glow size={art * 1.1} color={tone.wash} strength={0.9} />
             </View>
-            <Art name="khatmComplete" size={280} />
+            <Art name="khatmComplete" size={Math.round(art * 0.93)} />
           </View>
         </Rise>
         <Rise delay={140}>
@@ -80,8 +83,8 @@ export function KhatmMoment({ count, earned, onNext, onDone }: { count: number; 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   body: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: margin.screen, gap: space.m },
-  art: { width: 300, height: 300, alignItems: 'center', justifyContent: 'center' },
-  glow: { position: 'absolute', top: -15, left: -15 },
+  art: { alignItems: 'center', justifyContent: 'center' },
+  glow: { position: 'absolute' },
   title: { fontSize: 34, lineHeight: 40 },
   stats: { flexDirection: 'row', gap: space.m, alignSelf: 'stretch', marginTop: space.s },
   stat: { flex: 1, height: 140, borderRadius: radius.card, borderWidth: outline, alignItems: 'center', justifyContent: 'center', gap: space.s, overflow: 'hidden', backgroundColor: color.raised },
