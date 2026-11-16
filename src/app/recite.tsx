@@ -22,7 +22,7 @@ import { Sheet } from '@/ui/sheet';
 import { SurahHeader } from '@/ui/surah';
 import { WhySheet } from '@/ui/why-sheet';
 import { ResemblanceRow } from '@/ui/similar';
-import { lookOf, mainTitle, thenLine } from '@/ui/task-look';
+import { inThen, lookOf, mainRanges, mainTitle, thenLine } from '@/ui/task-look';
 import { color, hue, margin, outline, radius, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -252,7 +252,7 @@ function Recite() {
 
   // The passages lead to their juz, where each section's strength can be seen and set.
   const openJuz = (ayah: number) => router.push({ pathname: '/juz/[juz]', params: { juz: String(juzOfAyah(ayah)) } });
-  const label = labelOf(task.ranges, mushafOf(settings.mushaf));
+  const label = labelOf(mainRanges(task), mushafOf(settings.mushaf));
   // The task's sections, grouped under the surah each lies in, for the mushaf-style headings.
   const bySurah: { surah: number; ranges: AyahRange[] }[] = [];
   for (const range of mergeRanges(task.ranges)) {
@@ -327,12 +327,12 @@ function Recite() {
         <Rise delay={180} style={styles.lessonCard}>
           {bySurah.map((group) => (
             <View key={group.surah} style={styles.cardBody}>
-              <SurahHeader surah={group.surah} tone={tone} details={false} />
+              <SurahHeader surah={group.surah} tone={inThen(task, group.ranges[0].start) ? 'gold' : tone} details={false} />
               <View style={styles.chips}>
                 {group.ranges.flatMap(sectionsIn).map((range) => (
                   <KeyChip
                     key={`${range.start}-${range.end}`}
-                    tone={tone}
+                    tone={inThen(task, range.start) ? 'gold' : tone}
                     label={ayahSpan(range)}
                     hint={`${titleOf(range)}. Opens its juz`}
                     onPress={() => openJuz(range.start)}

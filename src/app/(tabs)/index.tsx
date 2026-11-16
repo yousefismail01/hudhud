@@ -19,7 +19,7 @@ import { Button, Card, feel, Lipped, IconButton, Wash } from '@/ui/core';
 import { PagerDots, StreakPill } from '@/ui/data';
 import { PathNode } from '@/ui/path-node';
 import { Sheet } from '@/ui/sheet';
-import { lookOf, mainTitle, type Mark, marksOf, thenLine } from '@/ui/task-look';
+import { lookOf, mainRanges, mainTitle, type Mark, marksOf, thenLine } from '@/ui/task-look';
 import { color, hue, type HueName, margin, outline, radius, space } from '@/ui/tokens';
 import { TomorrowCard } from '@/ui/tomorrow';
 import { Txt } from '@/ui/type';
@@ -102,18 +102,25 @@ function Today() {
         <View style={{ minHeight: fold }}>
           <View style={styles.top}>
             <IconButton symbol="gearshape" label="Settings" onPress={() => router.push('/settings')} />
+            {status.overloaded ? (
+              // More to keep than the day's minutes allow: one compact line that opens the minutes.
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Needs about ${status.neededMinutes} minutes a day`}
+                accessibilityHint="Opens your daily minutes"
+                hitSlop={{ top: 8, bottom: 8 }}
+                onPress={() => {
+                  feel.select();
+                  setMinutesOpen(true);
+                }}
+                style={({ pressed }) => [styles.mark, styles.overloaded, pressed && { opacity: 0.6 }]}>
+                <Txt variant="caption" style={[styles.markText, { color: hue.coral.text }]}>
+                  Needs {status.neededMinutes} min a day
+                </Txt>
+              </Pressable>
+            ) : null}
             <StreakPill days={streak} lit={recitedToday} freezes={freezes} onPress={() => router.push('/streak')} />
           </View>
-          {status.overloaded ? (
-            <Button
-              kind="text"
-              small
-              label={`Needs about ${status.neededMinutes} min a day`}
-              accessibilityHint="Opens your daily minutes"
-              onPress={() => setMinutesOpen(true)}
-              style={styles.overloaded}
-            />
-          ) : null}
 
           <ScrollView
             horizontal
@@ -241,7 +248,7 @@ function Hero({ page, first, width, onWhy, newPaused }: { page: Page; first: boo
   const short = useShortWhy(task && !task.done && page.type === 'task' ? task : null);
   if (task) {
     const look = lookOf(task);
-    const label = labelOf(task.ranges, mushafOf(settings.mushaf));
+    const label = labelOf(mainRanges(task), mushafOf(settings.mushaf));
     const title = mainTitle(task);
     const line = page.type === 'skipped' ? `Not today · ${title}` : task.done ? `Recited · ${title}` : title;
     const then = thenLine(task);
@@ -436,7 +443,7 @@ const styles = StyleSheet.create({
   dots: { marginTop: space.xs, marginBottom: space.s },
   cardWrap: { paddingHorizontal: margin.screen, marginTop: 'auto', marginBottom: TabInset + 14 },
   cheer: { flexDirection: 'row', alignItems: 'flex-end', gap: space.xs, marginBottom: -26, marginLeft: space.xs, zIndex: 1 },
-  cheerText: { fontFamily: 'HankenGrotesk_700Bold', color: '#3F3B45' },
+  cheerText: { flexShrink: 1, fontFamily: 'HankenGrotesk_700Bold', color: '#3F3B45' },
   card: {
     backgroundColor: color.raised,
     borderRadius: 34,
@@ -457,7 +464,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   round: { width: 48, height: 48, borderRadius: 24, borderWidth: outline, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
   noticeArt: { alignItems: 'center', gap: space.s },
-  overloaded: { alignSelf: 'center', marginTop: -space.s },
+  overloaded: { backgroundColor: hue.coral.wash, minHeight: 32 },
   below: { gap: space.l, paddingHorizontal: margin.screen, paddingTop: space.xl },
   review: { padding: space.xl, gap: space.l },
   reviewLine: { fontSize: 22, lineHeight: 28 },

@@ -41,6 +41,19 @@ export function mainTitle(task: Pick<Task, 'title' | 'then'>): string {
   return tail && task.title.endsWith(tail) ? task.title.slice(0, -tail.length) : task.title;
 }
 
+/** The task's own ranges without the new lines that follow (`then`), for its page reference and place. */
+export function mainRanges(task: Pick<Task, 'ranges' | 'then'>): Task['ranges'] {
+  if (!task.then) return task.ranges;
+  const after = task.then.ranges;
+  const own = task.ranges.filter((r) => !after.some((t) => t.start <= r.end && t.end >= r.start));
+  return own.length ? own : task.ranges;
+}
+
+/** True when ayah `id` is in the new lines that follow a relearning. */
+export function inThen(task: Pick<Task, 'then'>, id: number): boolean {
+  return !!task.then?.ranges.some((r) => r.start <= id && r.end >= id);
+}
+
 /** "Then new: Al-Mulk 6–9 · 4 min", the second line of a relearning task that goes on into new lines. */
 export function thenLine(task: Pick<Task, 'then'>): string | null {
   if (!task.then) return null;
