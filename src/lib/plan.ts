@@ -6,22 +6,21 @@
  * cycle of 7 to 30 days, and each page comes round at its own interval: the
  * cycle shortened for pages needing repair, lengthened for pages recited
  * solidly after days away (see TIER_FACTOR). Whatever time is left goes to new
- * memorization, measured in lines (15 to a mushaf page). New work slows or
- * pauses while too much of what is already memorized needs repair.
+ * memorization, measured in lines. New work slows or pauses while too much of
+ * what is already memorized needs repair.
+ *
+ * Work is cut into the pages of the reciter's chosen print (`settings.mushaf`),
+ * but always measured in reference lines: the Madinah print's, 15 to a page,
+ * the unit the speeds below were set in. So the same ayahs cost the same minutes
+ * in any print, and a page of a 13-line print costs less than a Madinah page.
  *
  * The speeds and thresholds here are starting assumptions. They should be
  * reviewed by a hifz teacher, and the speeds adjust to the reciter's own pace.
  */
-import {
-  type AyahRange,
-  ayahRef,
-  juzOfAyah,
-  pageRange,
-  surahRange,
-  surahs,
-  TOTAL_PAGES,
-} from '@/data/quran';
+import { DEFAULT_MUSHAF, type Layout, type Mushaf, mushafOf, REFERENCE, REFERENCE_LINES } from '@/data/mushafs';
+import { type AyahRange, ayahRef, juzOfAyah, surahRange, surahs } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
+import { describePages, describeRange, linesCount, pageLabel, pagesCount } from '@/lib/labels';
 import type { Snapshot } from '@/lib/snapshot';
 import {
   AyahState,
@@ -72,6 +71,8 @@ export type PlanSettings = {
   streakGoal: number;
   /** Their measured pace against the assumed speeds; 1 means as assumed. */
   speed: { review: number; fresh: number };
+  /** The print they recite from, an id in `MUSHAFS`. Unknown ids fall back to the default. */
+  mushaf: string;
 };
 
 export const DEFAULT_SETTINGS: PlanSettings = {
@@ -84,9 +85,11 @@ export const DEFAULT_SETTINGS: PlanSettings = {
   motives: [],
   streakGoal: 0,
   speed: { review: 1, fresh: 1 },
+  mushaf: DEFAULT_MUSHAF,
 };
 
-export const LINES_PER_PAGE = 15;
+/** Lines on a reference page: the unit work is measured in, whatever the reciter's print. */
+export const LINES_PER_PAGE = REFERENCE.lines;
 /** Assumed minutes to recite a page that is known well, and one that is not. */
 const STRONG_PAGE_MINUTES = 1.5;
 const SHAKY_PAGE_MINUTES = 3;
@@ -147,30 +150,16 @@ export function isActiveDay(settings: PlanSettings, time: number): boolean {
   return settings.days[new Date(time).getDay()] !== false;
 }
 
-/** "Al-Mulk 1–5", or "An-Nas to Al-Falaq" when a range crosses surahs. */
-export function describeRange(range: AyahRange): string {
-  const a = ayahRef(range.start);
-  const b = ayahRef(range.end);
-  if (a.surah.n !== b.surah.n) return `${a.surah.en} ${a.ayah} to ${b.surah.en} ${b.ayah}`;
-  if (a.ayah === 1 && b.ayah === a.surah.ayahs) return a.surah.en;
-  return `${a.surah.en} ${a.ayah}–${b.ayah}`;
+export { describeRange };
+
+/** The reciter's chosen print. */
+export function mushafFor(settings: PlanSettings): Mushaf {
+  return mushafOf(settings.mushaf);
 }
 
-function describePages(pages: number[]): string {
-  if (pages.length === 1) return `Page ${pages[0]}`;
-  const contiguous = pages[pages.length - 1] - pages[0] === pages.length - 1;
-  return contiguous
-    ? `Pages ${pages[0]}–${pages[pages.length - 1]}`
-    : `${pages.length} pages from ${pages[0]}`;
-}
-
-function pagesLabel(count: number): string {
-  return count === 1 ? '1 page' : `${count} pages`;
-}
-
-function linesLabel(lines: number): string {
-  const rounded = Math.max(1, Math.round(lines));
-  return rounded === 1 ? '1 line' : `${rounded} lines`;
+/** The pages work is cut by under these settings. */
+export function layoutFor(settings: PlanSettings): Layout {
+  return mushafOf(settings.mushaf).layout;
 }
 
 /** How a memorized page is reviewed: daily while recent, then at an interval set by how well it is held. */
@@ -191,6 +180,8 @@ type PageInfo = {
   minutes: number;
   /** How much of the page is memorized, 0 to 1. */
   share: number;
+  /** The memorized part in reference pages: the same for the same ayahs in any print. */
+  size: number;
 };
 
 type Survey = {
@@ -210,12 +201,16 @@ function inGoal(settings: PlanSettings, juz: ReadonlySet<number>, id: number): b
 function survey(snapshot: Snapshot, settings: PlanSettings, now: number): Survey {
   const goalJuz = new Set(settings.goalJuz);
   const pages: PageInfo[] = [];
+  const layout = layoutFor(settings);
   let freshLines = 0;
   let relearnLines = 0;
-  for (let page = 1; page <= TOTAL_PAGES; page++) {
-    const { start, end } = pageRange(page);
-    const lineShare = LINES_PER_PAGE / (end - start + 1);
+  for (let page = 1; page <= layout.totalPages; page++) {
+    const { start, end } = layout.pageRange(page);
     let memorized = 0;
+    // The memorized share of each reference page this page overlaps, summed.
+    let size = 0;
+    let refPage = 0;
+    let refCount = 0;
     let strengthSum = 0;
     let recordedSum = 0;
     let oldest = 0;
@@ -224,18 +219,26 @@ function survey(snapshot: Snapshot, settings: PlanSettings, now: number): Survey
       const state = snapshot.state[id];
       if (state === AyahState.Memorized) {
         memorized++;
+        const ref = REFERENCE.pageOfAyah(id);
+        if (ref !== refPage) {
+          size += refShare(refPage, refCount);
+          refPage = ref;
+          refCount = 0;
+        }
+        refCount++;
         const reviewed = snapshot.reviewedAt[id];
         strengthSum += effectiveStrength(snapshot.strength[id], reviewed, now);
         recordedSum += snapshot.strength[id];
         if (reviewed && (!oldest || reviewed < oldest)) oldest = reviewed;
         if (snapshot.memorizedAt[id] > newest) newest = snapshot.memorizedAt[id];
       } else if (state === AyahState.Memorizing) {
-        relearnLines += lineShare;
+        relearnLines += REFERENCE_LINES[id];
       } else if (inGoal(settings, goalJuz, id)) {
-        freshLines += lineShare;
+        freshLines += REFERENCE_LINES[id];
       }
     }
     if (memorized === 0) continue;
+    size += refShare(refPage, refCount);
     const strength = strengthSum / memorized;
     const recorded = recordedSum / memorized;
     const share = memorized / (end - start + 1);
@@ -248,10 +251,18 @@ function survey(snapshot: Snapshot, settings: PlanSettings, now: number): Survey
       reviewedAt: oldest,
       recent,
       share,
-      minutes: (strength >= 0.75 ? STRONG_PAGE_MINUTES : SHAKY_PAGE_MINUTES) * share * settings.speed.review,
+      size,
+      minutes: (strength >= 0.75 ? STRONG_PAGE_MINUTES : SHAKY_PAGE_MINUTES) * size * settings.speed.review,
     });
   }
   return { pages, freshLines, relearnLines };
+}
+
+/** `count` ayahs of a reference page as a share of it; 0 for no page. */
+function refShare(page: number, count: number): number {
+  if (!page) return 0;
+  const { start, end } = REFERENCE.pageRange(page);
+  return count / (end - start + 1);
 }
 
 /** Repair goes by how the page holds now; firm and settled by how it was last recited. */
@@ -379,8 +390,8 @@ function loadOf(found: Survey): Load {
   for (const page of found.pages) {
     if (page.tier === 'recent') recentMinutes += page.minutes;
     else old[page.tier] += page.minutes;
-    total += page.share;
-    if (page.strength < REPAIR_BELOW) weak += page.share;
+    total += page.size;
+    if (page.strength < REPAIR_BELOW) weak += page.size;
   }
   return {
     recentMinutes,
@@ -429,39 +440,23 @@ function nextPortion(snapshot: Snapshot, settings: PlanSettings, lines: number, 
         run = { start: id, end: id };
         ranges.push(run);
       }
-      const page = pageRange(pageOfAyahCached(id));
-      amount += LINES_PER_PAGE / (page.end - page.start + 1);
+      amount += REFERENCE_LINES[id];
     }
     if (amount >= lines) return ranges;
   }
   return ranges;
 }
 
-// Page lookup by ayah, built once: the portion picker asks for it thousands of times.
-let pageByAyah: Uint16Array | null = null;
-function pageOfAyahCached(id: number): number {
-  if (!pageByAyah) {
-    const last = pageRange(TOTAL_PAGES).end;
-    pageByAyah = new Uint16Array(last + 1);
-    for (let page = 1; page <= TOTAL_PAGES; page++) {
-      const { start, end } = pageRange(page);
-      pageByAyah.fill(page, start, end + 1);
-    }
-  }
-  return pageByAyah[id];
-}
-
+/** Size of the ranges in reference lines. */
 function linesIn(ranges: AyahRange[]): number {
   let lines = 0;
   for (const { start, end } of ranges) {
-    for (let id = start; id <= end; id++) {
-      const page = pageRange(pageOfAyahCached(id));
-      lines += LINES_PER_PAGE / (page.end - page.start + 1);
-    }
+    for (let id = start; id <= end; id++) lines += REFERENCE_LINES[id];
   }
   return lines;
 }
 
+/** New work is named by surah in every print: it does not follow page boundaries. */
 function portionTitle(ranges: AyahRange[]): string {
   if (ranges.length === 1) return describeRange(ranges[0]);
   const first = ayahRef(ranges[0].start).surah.en;
@@ -555,6 +550,8 @@ function compose(
   exclude: ReadonlySet<number>,
 ): Task[] {
   if (!isActiveDay(settings, now)) return [];
+  const mushaf = mushafFor(settings);
+  const { layout } = mushaf;
   const { load, split, pages } = scheduleOf(snapshot, settings, now);
   const tasks: Task[] = [];
 
@@ -586,9 +583,9 @@ function compose(
     tasks.push({
       id: 'old',
       kind: 'old',
-      title: describePages(numbers),
-      subtitle: `Old review, ${pagesLabel(numbers.length)}`,
-      ranges: numbers.map(pageRange),
+      title: describePages(mushaf, numbers),
+      subtitle: `Old review, ${pagesCount(mushaf, numbers)}`,
+      ranges: numbers.map(layout.pageRange),
       noor: BASE_NOOR.old,
       minutes,
       done: false,
@@ -600,9 +597,9 @@ function compose(
     tasks.push({
       id: 'recent',
       kind: 'recent',
-      title: describePages(numbers),
-      subtitle: `Recent review, ${pagesLabel(numbers.length)}`,
-      ranges: numbers.map(pageRange),
+      title: describePages(mushaf, numbers),
+      subtitle: `Recent review, ${pagesCount(mushaf, numbers)}`,
+      ranges: numbers.map(layout.pageRange),
       noor: BASE_NOOR.recent,
       minutes: recent.reduce((sum, p) => sum + p.minutes, 0),
       done: false,
@@ -621,7 +618,7 @@ function compose(
         id: 'new',
         kind: 'new',
         title: portionTitle(portion),
-        subtitle: `${load.relearning ? 'Relearn' : 'New'}, ${linesLabel(size)}`,
+        subtitle: `${load.relearning ? 'Relearn' : 'New'}, ${linesCount(mushaf, portion)}`,
         ranges: portion,
         noor: BASE_NOOR.new,
         minutes: size * perLine,
@@ -635,11 +632,11 @@ function compose(
     .filter((p) => !inPlan.has(p.page) && p.strength < RESCUE_BELOW)
     .sort((a, b) => a.strength - b.strength)[0];
   if (slipping && !skip.has('rescue')) {
-    const range = pageRange(slipping.page);
+    const range = layout.pageRange(slipping.page);
     tasks.push({
       id: 'rescue',
       kind: 'rescue',
-      title: `Rescue page ${slipping.page}`,
+      title: mushaf.numbered ? `Rescue page ${slipping.page}` : `Rescue ${pageLabel(mushaf, slipping.page)}`,
       subtitle: `${ayahRef(range.start).surah.en}, slipping`,
       ranges: [range],
       noor: BASE_NOOR.rescue,
@@ -690,10 +687,12 @@ export function rebuildPlan(snapshot: Snapshot, settings: PlanSettings, now: num
   const frozen = previous.filter((task) => task.done);
   if (frozen.length === 0) return buildPlan(snapshot, settings, now);
 
+  // Pages of the current print: after a change of mushaf, any page overlapping what was recited is left out.
+  const { pageOfAyah } = layoutFor(settings);
   const exclude = new Set<number>();
   for (const { ranges } of frozen) {
     for (const { start, end } of ranges) {
-      for (let page = pageOfAyahCached(start); page <= pageOfAyahCached(end); page++) exclude.add(page);
+      for (let page = pageOfAyah(start); page <= pageOfAyah(end); page++) exclude.add(page);
     }
   }
   const pending = compose(snapshot, settings, now, new Set(frozen.map((task) => task.kind)), exclude);
@@ -712,12 +711,12 @@ const MAX_WEEKS = 52 * 60;
  */
 function projectFinish(found: Survey, settings: PlanSettings, now: number, trace?: number[]): number | null {
   const review = settings.speed.review;
-  // Pages (by share) in each older tier.
+  // Reference pages (by size) in each older tier.
   const held: Record<OldTier, number> = { repair: 0, standard: 0, firm: 0, settled: 0 };
   let recentPages = 0;
   for (const page of found.pages) {
-    if (page.tier === 'recent') recentPages += page.share;
-    else held[page.tier] += page.share;
+    if (page.tier === 'recent') recentPages += page.size;
+    else held[page.tier] += page.size;
   }
   let fresh = found.freshLines;
   let relearn = found.relearnLines;
@@ -775,8 +774,10 @@ function projectFinish(found: Survey, settings: PlanSettings, now: number, trace
 export type PlanSummary = {
   days: number;
   minutes: number;
-  /** New lines on an active day right now; 0 when there is no time or nothing left. */
+  /** New lines on an active day right now, in lines of the reciter's print; 0 when there is no time or nothing left. */
   lines: number;
+  /** Lines on a page of the reciter's print, or null when they go by surah and ayah. */
+  linesPerPage: number | null;
   relearning: boolean;
   /** Nothing left to learn: the plan is maintenance only. */
   maintaining: boolean;
@@ -793,6 +794,14 @@ export type PlanSummary = {
   /** Set when there is no finish at this budget: the fewest minutes a day that do reach the end. */
   minimumMinutes: number | null;
 };
+
+/**
+ * Reference lines to lines of this print, across the whole mushaf: a 13-line
+ * print spreads the same text over more lines. 1 for the reference itself.
+ */
+function printLineScale(layout: Layout): number {
+  return layout === REFERENCE ? 1 : (layout.lines * layout.totalPages) / (REFERENCE.lines * REFERENCE.totalPages);
+}
 
 /** The plan in plain figures, for the summary shown to the reciter. */
 export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: number): PlanSummary {
@@ -828,7 +837,8 @@ export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: n
   return {
     days: activeDays(settings),
     minutes: settings.minutes,
-    lines: lines >= 1 ? Math.round(lines) : 0,
+    lines: lines >= 1 ? Math.round(lines * printLineScale(layoutFor(settings))) : 0,
+    linesPerPage: mushafFor(settings).numbered ? layoutFor(settings).lines : null,
     relearning: load.relearning,
     maintaining: !load.learning,
     hasReview: found.pages.length > 0,
@@ -843,11 +853,18 @@ export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: n
   };
 }
 
-/** Pages memorized week by week under the plan, for the chart shown with it. At most ten years. */
+/**
+ * Pages memorized week by week under the plan, for the chart shown with it. At
+ * most ten years. In pages of the reciter's print, scaled from reference pages
+ * by the two prints' page counts (a chart, not a count to the ayah).
+ */
 export function projectCurve(snapshot: Snapshot, settings: PlanSettings, now: number): { pages: number[]; finishAt: number | null } {
   const trace: number[] = [];
   const finishAt = projectFinish(survey(snapshot, settings, now), settings, now, trace);
-  return { pages: trace.slice(0, 521), finishAt };
+  const layout = layoutFor(settings);
+  const pages = trace.slice(0, 521);
+  const scale = layout.totalPages / REFERENCE.totalPages;
+  return { pages: layout === REFERENCE ? pages : pages.map((p) => p * scale), finishAt };
 }
 
 const RATING_SHARE: Record<Confidence, number> = { solid: 1, shaky: 0.6, weak: 0.3 };

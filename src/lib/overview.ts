@@ -1,4 +1,4 @@
-import { pageRange, TOTAL_PAGES } from '@/data/quran';
+import { type Layout, REFERENCE } from '@/data/mushafs';
 import { type Snapshot, summarize } from '@/lib/snapshot';
 import { confidenceOf } from '@/lib/strength';
 
@@ -12,11 +12,11 @@ export type Overview = {
   weak: number;
 };
 
-/** One pass over the mushaf: how much is kept, and how firmly, as of `now`. */
-export function overview(snapshot: Snapshot, now: number): Overview {
+/** One pass over the mushaf: how much is kept, and how firmly, as of `now`, in pages of `layout`. */
+export function overview(snapshot: Snapshot, now: number, layout: Layout = REFERENCE): Overview {
   const total: Overview = { pages: 0, solid: 0, shaky: 0, weak: 0 };
-  for (let page = 1; page <= TOTAL_PAGES; page++) {
-    const found = summarize(snapshot, pageRange(page), now);
+  for (let page = 1; page <= layout.totalPages; page++) {
+    const found = summarize(snapshot, layout.pageRange(page), now);
     if (found.memorized === 0) continue;
     const share = found.memorized / found.total;
     total.pages += share;

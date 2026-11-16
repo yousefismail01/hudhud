@@ -8,8 +8,17 @@
  * `weakSpots` and `restingWell` name the material that needs attention and the
  * material that has earned a rest.
  */
-import { type AyahRange, juzOfAyah, pageOfAyah, pageRange, surahRange, surahs } from '@/data/quran';
-import { buildPlan, isActiveDay, pageOutlook, type PlanSettings, type ReviewTier, type Task } from '@/lib/plan';
+import { type Layout, REFERENCE } from '@/data/mushafs';
+import { type AyahRange, surahRange, surahs } from '@/data/quran';
+import {
+  buildPlan,
+  isActiveDay,
+  layoutFor,
+  pageOutlook,
+  type PlanSettings,
+  type ReviewTier,
+  type Task,
+} from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, type Confidence, confidenceOf, dayKey, effectiveStrength, shiftDay } from '@/lib/strength';
@@ -97,11 +106,12 @@ export function forecast(
   return out;
 }
 
+/** A run of pages within one surah. Name it with `stretchLabel` (lib/labels), never by its page numbers directly. */
 export type Stretch = {
   surah: number;
   /** English name of the surah. */
   name: string;
-  /** First and last page of the run. */
+  /** First and last page of the run, in the layout it was found with. */
   from: number;
   to: number;
   /** The juz to open for this run: the one its first page is listed under. */
@@ -114,18 +124,15 @@ export type Stretch = {
 export type WeakSpot = Stretch;
 export type RestingStretch = Stretch & { tier: 'firm' | 'settled'; dueDay: string; dueAt: number };
 
-/** The juz a page is listed under, matching `juzPages`. */
-const juzOfPage = (page: number) => juzOfAyah(pageRange(page).end);
-
 type PageStat = { page: number; sum: number; count: number };
 
 /** For each surah, its pages with the memorized ayahs of that surah on each. */
-function surahPages(snapshot: Snapshot, now: number, surah: number): PageStat[] {
+function surahPages(snapshot: Snapshot, now: number, surah: number, layout: Layout): PageStat[] {
   const { start, end } = surahRange(surah);
   const out: PageStat[] = [];
   let stat: PageStat | null = null;
   for (let id = start; id <= end; id++) {
-    const page = pageOfAyah(id);
+    const page = layout.pageOfAyah(id);
     if (!stat || stat.page !== page) {
       stat = { page, sum: 0, count: 0 };
       out.push(stat);
@@ -141,11 +148,11 @@ function surahPages(snapshot: Snapshot, now: number, surah: number): PageStat[] 
  * Contiguous runs of pages within each surah whose page `key` is equal and not
  * null. A page with nothing memorized of that surah breaks the run.
  */
-function runs<K>(snapshot: Snapshot, now: number, keyOf: (page: number, strength: number) => K | null) {
+function runs<K>(snapshot: Snapshot, now: number, layout: Layout, keyOf: (page: number, strength: number) => K | null) {
   const found: { surah: number; from: number; to: number; sum: number; count: number; key: K }[] = [];
   for (const { n } of surahs) {
     let run: (typeof found)[number] | null = null;
-    for (const stat of surahPages(snapshot, now, n)) {
+    for (const stat of surahPages(snapshot, now, n, layout)) {
       const key = stat.count ? keyOf(stat.page, stat.sum / stat.count) : null;
       if (key === null) {
         run = null;
@@ -168,7 +175,7 @@ function runs<K>(snapshot: Snapshot, now: number, keyOf: (page: number, strength
       name: surahs[run.surah - 1].en,
       from: run.from,
       to: run.to,
-      juz: juzOfPage(run.from),
+      juz: layout.juzOfPage(run.from),
       strength,
       confidence: confidenceOf(strength),
       key: run.key,
@@ -176,9 +183,13 @@ function runs<K>(snapshot: Snapshot, now: number, keyOf: (page: number, strength
   });
 }
 
-/** Memorized material that is no longer solid, in page runs within a surah, weakest first. */
-export function weakSpots(snapshot: Snapshot, now: number, limit: number): WeakSpot[] {
-  return runs(snapshot, now, (_page, strength) => {
+/**
+ * Memorized material that is no longer solid, in page runs within a surah,
+ * weakest first. Pass the reciter's layout (`layoutFor(settings)`); the
+ * reference default is for callers with no settings to hand.
+ */
+export function weakSpots(snapshot: Snapshot, now: number, limit: number, layout: Layout = REFERENCE): WeakSpot[] {
+  return runs(snapshot, now, layout, (_page, strength) => {
     const confidence = confidenceOf(strength);
     return confidence === 'solid' ? null : confidence;
   })
@@ -196,7 +207,7 @@ export function restingWell(snapshot: Snapshot, settings: PlanSettings, now: num
     const tier = byPage.get(page)?.tier;
     return tier === 'firm' || tier === 'settled' ? tier : null;
   };
-  return runs(snapshot, now, tierOf)
+  return runs(snapshot, now, layoutFor(settings), tierOf)
     .map(({ key, ...run }) => {
       // The run is back on the day its first page is.
       let first = byPage.get(run.from)!;

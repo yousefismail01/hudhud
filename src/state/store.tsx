@@ -553,13 +553,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const updateSettings = useCallback(
     async (chosen: PlanSettings) => {
+      const printChanged = chosen.mushaf !== latestSettings.current.mushaf;
       await setSetting(db, 'plan_settings', JSON.stringify(chosen));
       latestSettings.current = chosen;
       setSettings(chosen);
       // Replan today only if nothing has been recited yet; otherwise it applies tomorrow.
-      if (plan.every((task) => !task.done)) await ensurePlan(latest.current, chosen, Date.now(), true);
+      // A new print is the exception: pending tasks are recut into its pages now, and
+      // completed ones stay exactly as recited.
+      const time = Date.now();
+      if (plan.every((task) => !task.done)) await ensurePlan(latest.current, chosen, time, true);
+      else if (printChanged) await ensurePlan(latest.current, chosen, time, true, planFor(time));
     },
-    [db, plan, ensurePlan],
+    [db, plan, ensurePlan, planFor],
   );
 
   const startOver = useCallback(async () => {
