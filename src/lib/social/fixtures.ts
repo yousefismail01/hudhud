@@ -1,0 +1,329 @@
+/**
+ * Made-up people for the development previews of the social screens
+ * (`?preview=…`), so every state can be seen without a second account or a
+ * server. Written as the server would answer and read through the same
+ * decoders the real answers go through, so a preview cannot show a shape the
+ * app would not accept. Never used in a release build. Pure.
+ */
+import { juzOfAyah, juzRange, passageRange, surahRange, TOTAL_JUZ, TOTAL_PASSAGES } from '@/data/quran';
+import { shiftDay } from '@/lib/strength';
+
+import { type Assignment, type AssignmentDone, type Check, readAssignments, readChecks, readDone } from './assignments';
+import { type Card, type FriendsView, type GroupBrief, type GroupView, readFriendsView, readGroups, readGroupView } from './decode';
+import { JUZ_SECTIONS, packStates } from './summary';
+import { type Board, PassageShare, PassageStrength } from './types';
+
+const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+export const PREVIEW_ME: Card = { id: uid(1), displayName: 'Yousef', handle: 'yousef', avatar: 0 };
+export const PREVIEW_IDS = { group: uid(101), teaching: uid(102), attending: uid(103) } as const;
+export const PREVIEW_FRIEND_CODE = 'HUDHUD2345';
+export const PREVIEW_GROUP_CODE = 'QURAN234';
+
+const card = (n: number, display_name: string, handle: string, avatar: number) => ({ id: uid(n), display_name, handle, avatar });
+
+const PEOPLE = {
+  maryam: card(2, 'Maryam', 'maryam_h', 1),
+  yusuf: card(3, 'Yusuf', 'yusuf_k', 2),
+  aisha: card(4, 'Aisha', 'aisha', 3),
+  bilal: card(5, 'Bilal', 'bilal_r', 4),
+  khadija: card(6, 'Khadija', 'khadija', 5),
+  omar: card(7, 'Omar', 'omar_s', 0),
+  hamza: card(8, 'Hamza', 'hamza', 2),
+  zayd: card(9, 'Zayd', 'zayd_m', 1),
+  idris: card(10, 'Sheikh Idris', 'sh_idris', 4),
+  safiya: card(11, 'Safiya', 'safiya', 3),
+  nuh: card(12, 'Nuh', 'nuh_a', 5),
+};
+
+type Shape = {
+  /** Juz kept in full. */
+  kept?: number[];
+  /** Of those, held long enough to show as settled. */
+  settled?: number[];
+  /** A juz begun: this many of its sections kept, the next being learnt. */
+  part?: { juz: number; sections: number };
+  show: number;
+  streak?: number;
+  noor?: number;
+  today?: 'done' | 'started' | 'none' | 'rest';
+  minutes?: number;
+  /** Days since they last recited. */
+  away?: number;
+  khatm?: number;
+};
+
+const juzOfPassage = (p: number) => juzOfAyah(passageRange(p).start);
+
+function statesOf(shape: Shape): Uint8Array {
+  const states = new Uint8Array(TOTAL_PASSAGES);
+  let partSeen = 0;
+  for (let p = 1; p <= TOTAL_PASSAGES; p++) {
+    const juz = juzOfPassage(p);
+    if (shape.kept?.includes(juz)) states[p - 1] = shape.settled?.includes(juz) ? PassageShare.settled : PassageShare.kept;
+    else if (shape.part?.juz === juz) {
+      if (partSeen < shape.part.sections) states[p - 1] = PassageShare.kept;
+      else if (partSeen === shape.part.sections) states[p - 1] = PassageShare.learning;
+      partSeen++;
+    }
+  }
+  return states;
+}
+
+/** What social_summary() answers for a person under their `show` bits. */
+function summary(shape: Shape, today: string): Record<string, unknown> {
+  const states = statesOf(shape);
+  const juzKept = Array.from({ length: TOTAL_JUZ }, () => 0);
+  for (let p = 1; p <= TOTAL_PASSAGES; p++) if (states[p - 1] >= PassageShare.kept) juzKept[juzOfPassage(p) - 1]++;
+  const noor = shape.noor ?? 1200;
+  const out: Record<string, unknown> = {
+    day: shiftDay(today, -(shape.away ?? 0)),
+    noor,
+    level: Math.floor(noor / 500) + 1,
+    sections_kept: juzKept.reduce((a, b) => a + b, 0),
+    juz_complete: juzKept.filter((n, j) => n === JUZ_SECTIONS[j]).length,
+    goal: 'all',
+    goal_juz: [],
+    last_active: shiftDay(today, -(shape.away ?? 0)),
+    show: shape.show,
+  };
+  if (shape.show & 1) Object.assign(out, { juz_kept: juzKept, passages: packStates(states) });
+  if (shape.show & 2) Object.assign(out, { streak: shape.streak ?? 0, best_streak: Math.max(shape.streak ?? 0, 21) });
+  if (shape.show & 4) out.today = shape.today ?? 'none';
+  if (shape.show & 8) out.today_minutes = shape.minutes ?? 0;
+  if (shape.show & 16 && shape.khatm) Object.assign(out, { khatm_position: shape.khatm, khatm_count: 1 });
+  return out;
+}
+
+/** A student's coarse strengths: what is kept is solid, but for every `every`th kept section, which slips. */
+function strengths(shape: Shape, every: number): string {
+  const states = statesOf(shape);
+  const out = new Uint8Array(TOTAL_PASSAGES);
+  let seen = 0;
+  for (let p = 0; p < TOTAL_PASSAGES; p++) {
+    if (states[p] < PassageShare.kept) continue;
+    seen++;
+    out[p] = every > 0 && seen % every === 0 ? PassageStrength.slipping : seen % 5 === 0 ? PassageStrength.shaky : PassageStrength.solid;
+  }
+  return packStates(out);
+}
+
+const SHAPES: Record<string, Shape> = {
+  me: { kept: [30], part: { juz: 29, sections: 6 }, show: 31, streak: 9, noor: 2300, today: 'started', minutes: 12 },
+  maryam: { kept: [29, 30], settled: [30], part: { juz: 28, sections: 9 }, show: 31, streak: 12, noor: 5400, today: 'done', minutes: 25, khatm: 2400 },
+  yusuf: { part: { juz: 30, sections: 10 }, show: 31, streak: 3, noor: 800, today: 'started', minutes: 8 },
+  aisha: { kept: [1, 2, 3], settled: [1, 2], part: { juz: 4, sections: 5 }, show: 1 | 16, noor: 9100, khatm: 5100 },
+  bilal: { kept: [30], show: 2 | 4, streak: 40, noor: 3900, today: 'none', away: 1 },
+  omar: { part: { juz: 30, sections: 22 }, show: 31, streak: 0, noor: 450, today: 'none', away: 6 },
+  hamza: { part: { juz: 30, sections: 10 }, show: 31, streak: 5, noor: 700, today: 'rest' },
+  zayd: { part: { juz: 30, sections: 3 }, show: 31, streak: 1, noor: 150, today: 'done', minutes: 10 },
+};
+
+const METRICS: Record<Board, Record<string, number | null>> = {
+  noor_week: { me: 310, maryam: 420, yusuf: 180, aisha: 260, bilal: 310, omar: 0, hamza: 95, zayd: 60 },
+  streak: { me: 9, maryam: 12, yusuf: 3, aisha: null, bilal: 40, omar: 0, hamza: 5, zayd: 1 },
+  sections_month: { me: 6, maryam: 9, yusuf: 10, aisha: 5, bilal: 0, omar: 2, hamza: 4, zayd: 3 },
+  days_week: { me: 6, maryam: 7, yusuf: 3, aisha: null, bilal: 6, omar: 0, hamza: 4, zayd: 2 },
+};
+
+export function previewFriends(today: string, board: Board = 'noor_week', empty = false): FriendsView {
+  const friend = (key: keyof typeof PEOPLE, since: number) => ({
+    profile: PEOPLE[key],
+    since: shiftDay(today, -since),
+    summary: SHAPES[key] ? summary(SHAPES[key], today) : null,
+    metric: SHAPES[key] ? (METRICS[board][key] ?? null) : null,
+  });
+  const raw = empty
+    ? { sharing: true, board, me: METRICS[board].me, friends: [], incoming: [], outgoing: [], blocked: [] }
+    : {
+        sharing: true,
+        board,
+        me: METRICS[board].me,
+        friends: [friend('maryam', 200), friend('yusuf', 90), friend('aisha', 60), friend('bilal', 30), friend('khadija', 12), friend('omar', 8), friend('hamza', 5), friend('zayd', 2)],
+        incoming: [{ profile: PEOPLE.safiya, day: shiftDay(today, -1) }],
+        outgoing: [{ profile: PEOPLE.nuh, day: shiftDay(today, -3) }],
+        blocked: [card(13, 'Someone', 'someone_else', 0)],
+      };
+  return readFriendsView(raw)!;
+}
+
+export function previewGroups(empty = false): GroupBrief[] {
+  if (empty) return [];
+  return readGroups([
+    { id: PREVIEW_IDS.group, kind: 'group', name: 'Fajr circle', emblem: 3, colour: 1, role: 'owner', members: 5 },
+    { id: PREVIEW_IDS.teaching, kind: 'class', name: 'Sunday class', emblem: 1, colour: 2, role: 'owner', members: 6 },
+    { id: PREVIEW_IDS.attending, kind: 'class', name: 'Sheikh Idris’s class', emblem: 5, colour: 0, role: 'member', members: 14 },
+  ]);
+}
+
+const member = (key: keyof typeof PEOPLE | 'me', role: string, today: string, board: Board, extra: Record<string, unknown> = {}) => ({
+  profile: key === 'me' ? { id: PREVIEW_ME.id, display_name: PREVIEW_ME.displayName, handle: PREVIEW_ME.handle, avatar: PREVIEW_ME.avatar } : PEOPLE[key],
+  role,
+  joined_day: shiftDay(today, -40),
+  ...(SHAPES[key] ? { summary: summary(SHAPES[key], today), metric: METRICS[board][key] ?? undefined } : {}),
+  ...extra,
+});
+
+/** A group the viewer owns (or is a plain member of, with `asMember`). */
+export function previewGroup(today: string, asMember = false): GroupView {
+  const board: Board = 'noor_week';
+  return readGroupView({
+    group: {
+      id: PREVIEW_IDS.group,
+      kind: 'group',
+      name: 'Fajr circle',
+      emblem: 3,
+      colour: 1,
+      description: 'A little every morning.',
+      board,
+      peers_visible: true,
+      joining_open: true,
+      goal_juz: [30],
+      goal_sections: null,
+      goal_from: shiftDay(today, -20),
+      goal_date: shiftDay(today, 70),
+      created_day: shiftDay(today, -120),
+    },
+    role: asMember ? 'member' : 'owner',
+    sharing: true,
+    members: [
+      member(asMember ? 'maryam' : 'me', 'owner', today, board),
+      member(asMember ? 'me' : 'maryam', asMember ? 'member' : 'admin', today, board),
+      member('yusuf', 'member', today, board),
+      member('bilal', 'member', today, board),
+      member('khadija', 'member', today, board),
+    ],
+    goal: { kind: 'juz', needed: JUZ_SECTIONS[29], counted: 4, done: 2, kept: 39 + 39 + 10 + 39 },
+  })!;
+}
+
+/** A class the viewer teaches: students with their teacher detail. */
+export function previewTeaching(today: string): GroupView {
+  const board: Board = 'days_week';
+  const detail = (key: string, every: number, days7: number, assigned: number, done: number, lastCheck: number | null) => ({
+    teacher: {
+      strength: strengths(SHAPES[key], every),
+      days_7: days7,
+      days_30: Math.min(30, days7 * 4),
+      minutes_7: days7 * 14,
+      assigned,
+      done,
+      last_check: lastCheck === null ? undefined : shiftDay(today, -lastCheck),
+    },
+  });
+  return readGroupView({
+    group: {
+      id: PREVIEW_IDS.teaching,
+      kind: 'class',
+      name: 'Sunday class',
+      emblem: 1,
+      colour: 2,
+      description: 'Juz 30, Sundays after Asr.',
+      board,
+      peers_visible: false,
+      joining_open: true,
+      goal_juz: null,
+      goal_sections: null,
+      created_day: shiftDay(today, -90),
+    },
+    role: 'owner',
+    sharing: true,
+    members: [
+      member('me', 'owner', today, board),
+      member('maryam', 'admin', today, board),
+      member('yusuf', 'member', today, board, detail('yusuf', 0, 5, 3, 2, 7)),
+      member('hamza', 'member', today, board, detail('hamza', 3, 4, 3, 1, 7)),
+      member('omar', 'member', today, board, detail('omar', 0, 0, 3, 0, 21)),
+      member('zayd', 'member', today, board, detail('zayd', 0, 2, 2, 2, null)),
+      { profile: PEOPLE.khadija, role: 'member', joined_day: shiftDay(today, -3), teacher: { days_7: 0, days_30: 0, minutes_7: 0, assigned: 1, done: 0 } },
+    ],
+    goal: null,
+  })!;
+}
+
+/** A class the viewer attends: classmates hidden, so only the teachers and the viewer. */
+export function previewAttending(today: string): GroupView {
+  const board: Board = 'streak';
+  return readGroupView({
+    group: {
+      id: PREVIEW_IDS.attending,
+      kind: 'class',
+      name: 'Sheikh Idris’s class',
+      emblem: 5,
+      colour: 0,
+      description: null,
+      board,
+      peers_visible: false,
+      joining_open: false,
+      goal_juz: null,
+      goal_sections: null,
+      created_day: shiftDay(today, -200),
+    },
+    role: 'member',
+    sharing: true,
+    members: [{ profile: PEOPLE.idris, role: 'owner', joined_day: shiftDay(today, -200) }, member('me', 'member', today, board)],
+    goal: null,
+  })!;
+}
+
+export function previewGroupView(id: string, today: string, asMember = false): GroupView | null {
+  if (id === PREVIEW_IDS.group) return previewGroup(today, asMember);
+  if (id === PREVIEW_IDS.teaching) return previewTeaching(today);
+  if (id === PREVIEW_IDS.attending) return previewAttending(today);
+  return null;
+}
+
+/** Assignments, who has done them, and checks, for the two preview classes. */
+export function previewWork(today: string): { assignments: Assignment[]; done: AssignmentDone[]; checks: Check[] } {
+  const mulk = surahRange(67);
+  const naba = surahRange(78);
+  const juz30 = juzRange(30);
+  const row = (n: number, klass: string, student: string | null, memorize: [number, number] | null, review: [number, number] | null, due: number | null, note: string | null) => ({
+    id: uid(200 + n),
+    class_id: klass,
+    student_id: student,
+    memorize_from: memorize?.[0] ?? null,
+    memorize_to: memorize?.[1] ?? null,
+    review_from: review?.[0] ?? null,
+    review_to: review?.[1] ?? null,
+    due: due === null ? null : shiftDay(today, due),
+    note,
+    created_at: `${shiftDay(today, -9)}T10:00:00Z`,
+  });
+  const assignments = readAssignments([
+    row(1, PREVIEW_IDS.teaching, null, [naba.start, naba.end], null, 3, 'Slowly, with tajwid.'),
+    row(2, PREVIEW_IDS.teaching, PEOPLE.hamza.id, null, [naba.start + 10, naba.end], -2, null),
+    row(3, PREVIEW_IDS.teaching, PEOPLE.yusuf.id, [mulk.start, mulk.start + 14], null, null, null),
+    row(4, PREVIEW_IDS.attending, null, [mulk.start, mulk.start + 14], null, 2, 'Ayahs 1 to 15 by Sunday.'),
+    row(5, PREVIEW_IDS.attending, PREVIEW_ME.id, null, [juz30.start, naba.end], -1, null),
+    row(6, PREVIEW_IDS.attending, null, null, [naba.start, naba.end], -8, null),
+  ]);
+  const done = readDone([
+    { assignment_id: uid(201), student_id: PEOPLE.yusuf.id, done_on: shiftDay(today, -1) },
+    { assignment_id: uid(201), student_id: PEOPLE.zayd.id, done_on: shiftDay(today, -2) },
+    { assignment_id: uid(206), student_id: PREVIEW_ME.id, done_on: shiftDay(today, -9) },
+  ]);
+  const check = (n: number, klass: string, student: string, day: number, from: number, to: number, rating: string, note: string | null) => ({
+    id: uid(300 + n),
+    class_id: klass,
+    student_id: student,
+    teacher_id: klass === PREVIEW_IDS.teaching ? PREVIEW_ME.id : PEOPLE.idris.id,
+    day: shiftDay(today, -day),
+    ayah_from: from,
+    ayah_to: to,
+    rating,
+    note,
+    applied_on: null,
+  });
+  const checks = readChecks([
+    check(1, PREVIEW_IDS.teaching, PEOPLE.hamza.id, 7, naba.start, naba.end, 'shaky', 'Stops at ayah 21.'),
+    check(2, PREVIEW_IDS.teaching, PEOPLE.yusuf.id, 7, naba.start, naba.end, 'solid', null),
+    check(3, PREVIEW_IDS.teaching, PEOPLE.omar.id, 21, naba.start, naba.start + 15, 'weak', 'Start again from the top.'),
+    check(4, PREVIEW_IDS.attending, PREVIEW_ME.id, 6, naba.start, naba.end, 'solid', 'Well done. Mind the madd in 6.'),
+    check(5, PREVIEW_IDS.attending, PREVIEW_ME.id, 13, juz30.start + 40, juz30.start + 86, 'shaky', null),
+  ]);
+  return { assignments, done, checks };
+}
+
+/** Someone found by handle, for the add-a-friend preview. */
+export const PREVIEW_FOUND: Card = { id: uid(12), displayName: 'Nuh', handle: 'nuh_a', avatar: 5 };

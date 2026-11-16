@@ -1,0 +1,272 @@
+import { juzOfAyah, passageRange, surahRange, TOTAL_PASSAGES } from '@/data/quran';
+import { dayKey, shiftDay } from '@/lib/strength';
+import { NOW } from '@/lib/testing';
+
+import { assignedWork } from './assignments';
+import { boardRows, friendsBoard, metricText } from './board';
+import { currentJuz, juzPositions, type MemberEntry, slippingPassages } from './decode';
+import { PREVIEW_IDS, PREVIEW_ME, previewAttending, previewFriends, previewGroup, previewGroups, previewTeaching, previewWork } from './fixtures';
+import { ABSENT_AFTER_DAYS, classGlance, lateCounts, studentGlance } from './glance';
+import { byJuz, byPassage, hereWord, placeOf, placesOf, stackOf } from './places';
+import { findSurahs, rangeOfPick, runsOf } from './range';
+import { activeWord, assignmentTitle, dueWord, goalWords, juzListWord, keptWord, refusalOf, requestWord, roleWord, summaryLine } from './words';
+
+const TODAY = dayKey(NOW);
+
+describe('the preview fixtures', () => {
+  it('pass the same decoders as the server’s answers', () => {
+    const friends = previewFriends(TODAY);
+    expect(friends.friends).toHaveLength(8);
+    expect(friends.incoming).toHaveLength(1);
+    expect(friends.outgoing).toHaveLength(1);
+    expect(friends.blocked).toHaveLength(1);
+    // Someone who shares nothing has no summary; everyone else's was accepted.
+    expect(friends.friends.filter((f) => !f.summary).map((f) => f.profile.displayName)).toEqual(['Khadija']);
+    expect(previewFriends(TODAY, 'streak', true).friends).toHaveLength(0);
+    expect(previewGroups()).toHaveLength(3);
+    expect(previewGroup(TODAY).members).toHaveLength(5);
+    expect(previewGroup(TODAY, true).role).toBe('member');
+    expect(previewTeaching(TODAY).members.filter((m) => m.teacher)).toHaveLength(5);
+    expect(previewAttending(TODAY).members).toHaveLength(2);
+    const work = previewWork(TODAY);
+    expect(work.assignments).toHaveLength(6);
+    expect(work.done).toHaveLength(3);
+    expect(work.checks).toHaveLength(5);
+  });
+
+  it('hide what a person hides', () => {
+    const friends = previewFriends(TODAY).friends;
+    const bilal = friends.find((f) => f.profile.displayName === 'Bilal')!.summary!;
+    expect(bilal.passages).toBeUndefined();
+    expect(bilal.streak).toBe(40);
+    const aisha = friends.find((f) => f.profile.displayName === 'Aisha')!.summary!;
+    expect(aisha.streak).toBeUndefined();
+    expect(juzPositions(aisha)![0].complete).toBe(true);
+    expect(currentJuz(aisha)).toBe(4);
+  });
+});
+
+describe('boards', () => {
+  it('says each figure in words', () => {
+    expect(metricText('streak', 1)).toBe('1 day');
+    expect(metricText('streak', 12)).toBe('12 days');
+    expect(metricText('noor_week', 1340)).toBe('1,340 noor');
+    expect(metricText('sections_month', 1)).toBe('1 section');
+    expect(metricText('days_week', 5)).toBe('5 of 7 days');
+    expect(metricText('days_week', null)).toBe('Hidden');
+  });
+
+  it('ranks highest first, ties sharing a rank, hidden last, and marks the viewer', () => {
+    const view = previewFriends(TODAY, 'noor_week');
+    const rows = friendsBoard(view, PREVIEW_ME);
+    expect(rows[0].profile.displayName).toBe('Maryam');
+    expect(rows[0].rank).toBe(1);
+    // Bilal and the viewer both have 310: one rank, by name.
+    const tied = rows.filter((r) => r.metric === 310);
+    expect(tied.map((r) => r.rank)).toEqual([2, 2]);
+    expect(tied.map((r) => r.profile.displayName)).toEqual(['Bilal', 'Yousef']);
+    expect(rows.filter((r) => r.you)).toHaveLength(1);
+    expect(rows.find((r) => r.you)!.profile.id).toBe(PREVIEW_ME.id);
+    // Khadija shares nothing: last, with no rank.
+    expect(rows[rows.length - 1].rank).toBeNull();
+    expect(rows[rows.length - 1].text).toBe('Hidden');
+    expect(rows.find((r) => r.metric === 260)!.rank).toBe(4);
+  });
+
+  it('ranks a group by its own board', () => {
+    const view = previewGroup(TODAY);
+    const rows = boardRows(view.members, PREVIEW_ME.id, view.group.board);
+    expect(rows.map((r) => r.profile.displayName)).toEqual(['Maryam', 'Bilal', 'Yousef', 'Yusuf', 'Khadija']);
+    expect(rows[2].you).toBe(true);
+  });
+});
+
+describe('a class at a glance', () => {
+  const view = previewTeaching(TODAY);
+  const work = previewWork(TODAY);
+  const students = view.members.filter((m) => m.role === 'member');
+  const late = lateCounts(
+    work.assignments.filter((a) => a.classId === PREVIEW_IDS.teaching),
+    work.done,
+    students.map((s) => s.profile.id),
+    TODAY,
+  );
+  const glance = classGlance(view.members, TODAY, late);
+  const of = (name: string) => glance.students.find((s) => s.member.profile.displayName === name)!.glance;
+
+  it('sorts each student into on track, slipped, absent or waiting', () => {
+    expect(of('Yusuf').status).toBe('on_track');
+    expect(of('Yusuf').reason).toBe('5 of 7 days');
+    expect(of('Hamza').status).toBe('slipped');
+    expect(of('Hamza').reason).toBe('1 assignment late');
+    expect(of('Omar').status).toBe('absent');
+    expect(of('Omar').reason).toBe('Away 6 days');
+    expect(of('Zayd').status).toBe('on_track');
+    expect(of('Khadija').status).toBe('waiting');
+    expect(glance.counts).toEqual({ on_track: 2, slipped: 1, absent: 1, waiting: 1 });
+  });
+
+  it('lists those who need the teacher first, and never the teachers', () => {
+    expect(glance.students.map((s) => s.member.profile.displayName)).toEqual(['Omar', 'Hamza', 'Khadija', 'Yusuf', 'Zayd']);
+  });
+
+  it('calls a student slipped for weak sections alone, absent before slipped', () => {
+    const hamza = students.find((s) => s.profile.displayName === 'Hamza')!;
+    const alone = studentGlance(hamza, TODAY, 0);
+    expect(slippingPassages(hamza.teacher!).length).toBeGreaterThanOrEqual(3);
+    expect(alone.status).toBe('slipped');
+    expect(alone.reason).toMatch(/sections slipping$/);
+    const gone: MemberEntry = { ...hamza, summary: { ...hamza.summary!, lastActive: shiftDay(TODAY, -ABSENT_AFTER_DAYS) } };
+    expect(studentGlance(gone, TODAY, 2).status).toBe('absent');
+    const justUnder: MemberEntry = { ...hamza, summary: { ...hamza.summary!, lastActive: shiftDay(TODAY, -(ABSENT_AFTER_DAYS - 1)) } };
+    expect(studentGlance(justUnder, TODAY, 0).status).toBe('slipped');
+  });
+
+  it('names weak sections once per stretch', () => {
+    const runs = runsOf([1, 2, 3, 10]);
+    expect(runs).toHaveLength(2);
+    expect(runs[0]).toEqual({ start: passageRange(1).start, end: passageRange(3).end });
+  });
+});
+
+describe('a student’s work', () => {
+  it('is what is open for them, late first by due day', () => {
+    const work = previewWork(TODAY);
+    const mine = assignedWork(
+      work.assignments.filter((a) => a.classId === PREVIEW_IDS.attending),
+      work.done,
+      PREVIEW_ME.id,
+      TODAY,
+    );
+    expect(mine.open).toHaveLength(2);
+    expect(mine.late).toHaveLength(1);
+    expect(dueWord(mine.open[0].due, TODAY)).toMatch(/^Late since /);
+    expect(dueWord(mine.open[1].due, TODAY)).toMatch(/^Due /);
+    expect(assignmentTitle(mine.open[1])).toBe('Al-Mulk 1–15');
+  });
+});
+
+describe('where friends are', () => {
+  const friends = previewFriends(TODAY).friends;
+  const places = placesOf(friends);
+
+  it('places only those who show their map and have begun', () => {
+    expect(places.map((p) => p.profile.displayName).sort()).toEqual(['Aisha', 'Hamza', 'Maryam', 'Omar', 'Yusuf', 'Zayd']);
+    expect(placeOf(null)).toBeNull();
+  });
+
+  it('puts each on the section they are learning', () => {
+    const maryam = places.find((p) => p.profile.displayName === 'Maryam')!;
+    expect(maryam.juz).toBe(28);
+    expect(juzOfAyah(passageRange(maryam.passage).start)).toBe(28);
+    const perJuz = byJuz(places);
+    expect(perJuz.get(30)!.map((c) => c.displayName).sort()).toEqual(['Hamza', 'Omar', 'Yusuf', 'Zayd']);
+    // Yusuf and Hamza have kept the same ten sections: the same node.
+    const perPassage = byPassage(places);
+    const shared = [...perPassage.values()].find((cards) => cards.length === 2)!;
+    expect(shared.map((c) => c.displayName).sort()).toEqual(['Hamza', 'Yusuf']);
+  });
+
+  it('falls back to the first section not kept when nothing is being learnt', () => {
+    const maryam = friends.find((f) => f.profile.displayName === 'Maryam')!.summary!;
+    const passages = Uint8Array.from(maryam.passages!, (s) => (s === 1 ? 0 : s));
+    const place = placeOf({ ...maryam, passages })!;
+    expect(place.juz).toBe(28);
+    expect(passages[place.passage - 1]).toBe(0);
+    expect(place.passage).toBeLessThanOrEqual(TOTAL_PASSAGES);
+  });
+
+  it('shows three faces, then a count', () => {
+    expect(stackOf([1, 2, 3])).toEqual({ shown: [1, 2, 3], more: 0 });
+    expect(stackOf([1, 2, 3, 4])).toEqual({ shown: [1, 2, 3], more: 1 });
+    expect(stackOf([])).toEqual({ shown: [], more: 0 });
+    const cards = byJuz(places).get(30)!;
+    expect(hereWord(cards.slice(0, 1))).toMatch(/ is here$/);
+    expect(hereWord(cards.slice(0, 2))).toMatch(/ and .* are here$/);
+    expect(hereWord(cards)).toMatch(/ and 3 more are here$/);
+  });
+});
+
+describe('words', () => {
+  it('turns the server’s refusals into one short line', () => {
+    for (const status of ['limited', 'sharing_off', 'not_found', 'none', 'me', 'unavailable', 'full', 'closed', 'forbidden', 'bad', 'bad_day']) {
+      const said = refusalOf(status, 'friend')!;
+      expect(said).toBeTruthy();
+      expect(said.split(' ').length).toBeLessThanOrEqual(7);
+    }
+    for (const status of ['ok', 'sent', 'accepted', 'joined', 'member', 'pending', 'friends', 'declined']) expect(refusalOf(status)).toBeNull();
+    expect(requestWord('sent')).toBe('Request sent');
+    expect(requestWord('limited')).toBeNull();
+  });
+
+  it('says only what a person shares', () => {
+    const friends = previewFriends(TODAY).friends;
+    const line = (name: string) => summaryLine(friends.find((f) => f.profile.displayName === name)!.summary, NOW);
+    expect(line('Maryam')).toBe('12 day streak · Done today · 70 sections · 2 juz');
+    expect(line('Aisha')).not.toMatch(/streak|today/i);
+    expect(line('Bilal')).toMatch(/^40 day streak · Not yet today · /);
+    expect(line('Khadija')).toBe('');
+    expect(keptWord({ sectionsKept: 1, juzComplete: 0 })).toBe('1 section');
+  });
+
+  it('reads an old summary as nothing today', () => {
+    const omar = previewFriends(TODAY).friends.find((f) => f.profile.displayName === 'Omar')!.summary!;
+    expect(summaryLine({ ...omar, today: 'done' }, NOW)).toMatch(/Not yet today/);
+    expect(activeWord(omar.lastActive, TODAY)).toBe('Active 6 days ago');
+    expect(activeWord(TODAY, TODAY)).toBe('Active today');
+    expect(activeWord(shiftDay(TODAY, -1), TODAY)).toBe('Active yesterday');
+    expect(activeWord(null, TODAY)).toBeNull();
+  });
+
+  it('names a goal and how far along it is', () => {
+    const view = previewGroup(TODAY);
+    const goal = goalWords(view.group, view.goal)!;
+    expect(goal.title).toBe('Keep Juz 30');
+    expect(goal.detail).toBe('2 of 4 there');
+    expect(goal.share).toBeCloseTo(127 / 156);
+    expect(goal.by).toMatch(/^By /);
+    const together = goalWords({ goalJuz: null, goalSections: 200, goalDate: null }, { kind: 'sections', needed: 200, kept: 250 })!;
+    expect(together.title).toBe('200 sections together');
+    expect(together.share).toBe(1);
+    expect(goalWords({ goalJuz: null, goalSections: null, goalDate: null }, null)).toBeNull();
+    expect(juzListWord([30])).toBe('Juz 30');
+    expect(juzListWord([30, 29])).toBe('Juz 29–30');
+    expect(juzListWord([1, 29, 30])).toBe('Juz 1, 29, 30');
+    expect(juzListWord([1, 2, 29, 30])).toBe('4 juz');
+  });
+
+  it('names roles by the kind of group', () => {
+    expect(roleWord('owner', 'class')).toBe('Teacher');
+    expect(roleWord('admin', 'class')).toBe('Assistant');
+    expect(roleWord('member', 'class')).toBe('Student');
+    expect(roleWord('admin', 'group')).toBe('Admin');
+  });
+});
+
+describe('choosing a stretch', () => {
+  it('finds a surah by number or name', () => {
+    expect(findSurahs('67')[0].n).toBe(67);
+    expect(findSurahs('mulk')[0].n).toBe(67);
+    expect(findSurahs('al mulk')[0].n).toBe(67);
+    expect(findSurahs('Al-Baqara')[0].n).toBe(2);
+    expect(findSurahs('baq')[0].n).toBe(2);
+    expect(findSurahs('')).toEqual([]);
+    expect(findSurahs('zzzz')).toEqual([]);
+    expect(findSurahs('1').length).toBeGreaterThan(1);
+    expect(findSurahs('1')[0].n).toBe(1);
+  });
+
+  it('gives the whole surah or the ayahs asked for, and nothing for a stretch that is not one', () => {
+    const mulk = surahRange(67);
+    expect(rangeOfPick(67)).toEqual(mulk);
+    expect(rangeOfPick(67, '1', '15')).toEqual({ start: mulk.start, end: mulk.start + 14 });
+    expect(rangeOfPick(67, '16', '')).toEqual({ start: mulk.start + 15, end: mulk.end });
+    expect(rangeOfPick(67, '', '5')).toEqual({ start: mulk.start, end: mulk.start + 4 });
+    expect(rangeOfPick(67, '20', '10')).toBeNull();
+    expect(rangeOfPick(67, '0', '10')).toBeNull();
+    expect(rangeOfPick(67, '1', '31')).toBeNull();
+    expect(rangeOfPick(67, 'x', '3')).toBeNull();
+    expect(rangeOfPick(null)).toBeNull();
+    expect(rangeOfPick(115)).toBeNull();
+  });
+});
