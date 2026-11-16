@@ -64,7 +64,7 @@ export default function FriendLinkScreen() {
           </Txt>
           <Txt variant="body" tone="muted">
             {status === 'own'
-              ? 'Send it to a friend instead. When they open it in Hifz, you appear on their Friends screen.'
+              ? 'Send it to a friend instead. When they open it in Hudhud, you appear on their Friends screen.'
               : 'It may have been cut short when it was copied. Ask your friend to send a new update.'}
           </Txt>
         </View>

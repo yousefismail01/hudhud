@@ -162,6 +162,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // (that save settles freezes itself); one asked for meanwhile runs when the save ends.
   const freezeQueue = useRef<Promise<void>>(Promise.resolve());
   const freezeSyncPending = useRef(false);
+  // Bumped by start over; a settlement queued under an older generation does nothing.
+  const freezeGeneration = useRef(0);
 
   /** Starts or clears each surah's solid clock after progress changes. */
   const syncHolds = useCallback(
@@ -188,13 +190,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const completing = useRef(false);
 
   /**
-   * Settles streak freezes up to `time`: spends one on each missed active day it
-   * covers, found when a day has passed. Saved first, then published; a failed
+   * Settles streak freezes up to `time`: covers missed active days found once a day
+   * has passed, or gives freezes back when the streak ended anyway. Saved first, then published; a failed
    * save leaves memory as it was and the next launch, foreground or midnight retries.
    */
   const syncFreezes = useCallback(
     (time: number): Promise<void> => {
+      const generation = freezeGeneration.current;
       const job = freezeQueue.current.then(async () => {
+        // Asked for before a start over: its data is gone, so it must not write or publish.
+        if (generation !== freezeGeneration.current) return;
         if (completing.current) {
           freezeSyncPending.current = true;
           return;
@@ -568,7 +573,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const startOver = useCallback(async () => {
-    await wipe(db);
+    // The wipe joins the freeze queue: a settlement already writing finishes first, one
+    // queued before now is dropped (generation), and one queued after runs on the reset state.
+    freezeGeneration.current++;
+    const wiped = freezeQueue.current.then(async () => {
+      await wipe(db);
+      latestFreezes.current = NO_FREEZES;
+      latestFreezeSeen.current = null;
+      freezeSyncPending.current = false;
+    });
+    freezeQueue.current = wiped.catch(() => {});
+    await wiped;
     latest.current = emptySnapshot();
     setSnapshot(latest.current);
     latestLog.current = [];
@@ -584,12 +599,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setProfileState(null);
     latestFriends.current = [];
     setFriends([]);
-    // And the streak freezes, held and spent, and what the reciter was told about them.
-    latestFreezes.current = NO_FREEZES;
+    // And the streak freezes (their refs were reset inside the queue, with the wipe).
     setFreezeState(NO_FREEZES);
-    latestFreezeSeen.current = null;
     setFreezeSeen(null);
-    freezeSyncPending.current = false;
     setOnboarded(false);
   }, [db]);
 

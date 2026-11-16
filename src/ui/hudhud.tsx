@@ -124,7 +124,7 @@ export function Hudhud({
   mood = 'idle',
   size = 120,
   reduceMotion,
-  accessibilityLabel = 'Hudhud, your Hifz companion',
+  accessibilityLabel = 'Hudhud, your companion',
   style,
 }: HudhudProps) {
   // The second frame of a two-frame mood: the blink, or the down-beat of the wings.

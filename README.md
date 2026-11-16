@@ -1,8 +1,8 @@
-# Hifz
+# Hudhud
 
 An app that plans and tracks Quran memorization. The reciter says what they already know and how much time they have each day; the app builds a daily plan that protects what is memorized before adding anything new, and rewards consistency.
 
-Hifz is offline-only. Everything is stored on the device in SQLite. The app does not show or play the Quran: the reciter recites from memory with their own mushaf closed, then rates how it went.
+Hudhud is offline-only. Everything is stored on the device in SQLite. The app does not show or play the Quran: the reciter recites from memory with their own mushaf closed, then rates how it went.
 
 Built with Expo SDK 58, React Native, Expo Router and TypeScript. iOS is the primary platform.
 

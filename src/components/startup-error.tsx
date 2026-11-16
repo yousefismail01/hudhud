@@ -20,7 +20,7 @@ export function StartupError({ error, onRetry }: { error: Error; onRetry: () => 
     <SafeAreaView style={styles.screen}>
       <View style={styles.body}>
         <Txt variant="title" center>
-          Hifz could not open your progress
+          Hudhud could not open your progress
         </Txt>
         <Txt center tone="muted">
           Nothing has been deleted. Your progress is still saved on this device. Try again, and if this keeps happening,
