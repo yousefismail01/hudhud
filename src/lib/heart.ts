@@ -39,7 +39,7 @@ export const HEART_HOLD_FROM = 0.75;
 /** By-heart material is shown at its recorded strength, never decayed, and never under solid (0.9: `strengthNow` in lib/snapshot). */
 /** A short surah is one passage that fits on one page of the Madinah print (Al-Fatiha and most of Juz 30). */
 const SHORT_MAX_LINES = LINES_PER_PAGE + 0.05;
-/** Offered by heart in setup when memorized: Al-Fatiha and the last three surahs, recited in every prayer. */
+/** Chosen to begin with when by heart is offered (Today's first-week line, ui/heart-sheet), when memorized: Al-Fatiha and the last three surahs, recited in every prayer. */
 export const HEART_PRESELECT = [1, 112, 113, 114] as const;
 /**
  * The suggestion: a short surah held settled (every ayah at the top strength,
@@ -187,8 +187,8 @@ const wholly = (snapshot: Snapshot, n: number, test: (id: number) => boolean) =>
 };
 
 /**
- * Setup's question: the short surahs fully memorized (not marked forgotten), in
- * mushaf order. Empty means the question is not asked.
+ * What by heart can be offered for: the short surahs fully memorized (not marked
+ * forgotten), in mushaf order. Empty means nothing is offered.
  */
 export function heartChoices(snapshot: Snapshot): number[] {
   return SHORT_SURAHS.filter((n) => wholly(snapshot, n, () => true));

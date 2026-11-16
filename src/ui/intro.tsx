@@ -2,9 +2,8 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
-import { TopBar } from '@/components/onboarding-parts';
 import { Wordmark } from '@/ui/art';
-import { Bird, useBirdEvent } from '@/ui/bird';
+import { Bird } from '@/ui/bird';
 import { Button, Wash } from '@/ui/core';
 import { OnboardingArt } from '@/ui/onboarding-art';
 import { color, margin, space } from '@/ui/tokens';
@@ -54,28 +53,6 @@ export function Front({ onStart }: { onStart: () => void }) {
   );
 }
 
-/** The helper's greeting (reference #3): Hudhud large in the middle and one line under him. */
-export function Hello({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
-  const { width } = useWindowDimensions();
-  useBirdEvent('welcome');
-  return (
-    <SafeAreaView style={styles.hello}>
-      <TopBar onBack={onBack} />
-      <View style={styles.helloMiddle}>
-        <Bird mood="wave" size={Math.round(width * 0.5)} arrive />
-        <Rise delay={300}>
-          <Txt variant="voice" center accessibilityRole="header">
-            {'Assalamu alaikum! I’m Hudhud.\nI’ll help you keep every ayah you learn.'}
-          </Txt>
-        </Rise>
-      </View>
-      <View style={styles.helloFoot}>
-        <Button label="Continue" onPress={onNext} />
-      </View>
-    </SafeAreaView>
-  );
-}
-
 const styles = StyleSheet.create({
   wordmark: { alignSelf: 'center', marginTop: space.s, marginBottom: -space.m },
   front: { flex: 1, backgroundColor: WARM, paddingHorizontal: margin.screen, gap: space.xl },
@@ -85,7 +62,4 @@ const styles = StyleSheet.create({
   words: { flex: 1, justifyContent: 'center', gap: space.m },
   copy: { paddingHorizontal: space.l },
   actions: { gap: space.m, paddingBottom: space.s },
-  hello: { flex: 1, backgroundColor: color.canvas, paddingHorizontal: margin.screen },
-  helloMiddle: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.xl },
-  helloFoot: { paddingBottom: space.s },
 });

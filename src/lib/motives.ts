@@ -1,6 +1,6 @@
 /**
- * What the reciter said matters to them ("Anything else you want?" in setup,
- * "What matters" in Settings), turned into a few small, named adjustments to
+ * What the reciter said matters to them ("What matters" in Settings; setup no
+ * longer asks, so a new reciter has none), turned into a few small, named adjustments to
  * the plan. Pure. `plan.ts` reads them through `planLevers` (lib/focus),
  * together with the focus dial's, inside its one allocation, so the daily
  * build, the projection (`projectFinish`, `summarizePlan`) and
@@ -20,7 +20,7 @@ export type Motive = 'habit' | 'weak' | 'date' | 'steady';
 /** The motives the app acts on, in the order they are asked. */
 export const MOTIVES: readonly Motive[] = ['habit', 'weak', 'date', 'steady'];
 
-/** How each is asked, in setup and in Settings alike. */
+/** How each is worded in Settings. */
 export const MOTIVE_LABEL: Record<Motive, string> = {
   habit: 'Build a daily habit',
   weak: 'Fix my weak spots',
@@ -83,7 +83,7 @@ export function leversOf(motives: readonly string[] | undefined | null): Levers 
   };
 }
 
-/** "Build a daily habit": reminders should be on by default. (Reminders are wired elsewhere.) */
+/** "Build a daily habit": reminders are the suggested answer when they are asked about (components/asks). */
 export function wantsReminders(settings: Pick<PlanSettings, 'motives'>): boolean {
   return hasMotive(settings.motives, 'habit');
 }
