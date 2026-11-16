@@ -1,0 +1,127 @@
+import { useMemo } from 'react';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+
+import type { Task } from '@/lib/plan';
+import { type PassageWhy, type Why, whyOf } from '@/lib/why';
+import { useStore } from '@/state/store';
+import { Button } from '@/ui/core';
+import { Sheet } from '@/ui/sheet';
+import { color, hue, type HueName, radius, space } from '@/ui/tokens';
+import { Txt } from '@/ui/type';
+
+const CONFIDENCE_TONE: Record<PassageWhy['confidence'], HueName> = { solid: 'emerald', shaky: 'sand', slipping: 'coral' };
+const CONFIDENCE_WORD: Record<PassageWhy['confidence'], string> = { solid: 'Solid', shaky: 'Shaky', slipping: 'Slipping' };
+const END_WORD = { section: 'Ends with its section', reach: 'Ends where your minutes run out', surah: 'Ends with the surah', rest: 'The last of what is left' } as const;
+
+const ago = (days: number | null) => (days === null ? 'Not yet' : days === 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days} days ago`);
+
+/** The task's reasons in a few words, for a card: the engine's own short form. */
+export function useShortWhy(task: Task | null): string | null {
+  const { snapshot, settings, now, plan, agenda } = useStore();
+  return useMemo(() => {
+    if (!task) return null;
+    try {
+      return whyOf(task, snapshot, settings, now, plan, agenda).short;
+    } catch {
+      return null;
+    }
+  }, [task, snapshot, settings, now, plan, agenda]);
+}
+
+/**
+ * The reference's "Why?" (#33, #48): a sheet with the full reason. One line on
+ * top, then each piece of the task with when it was last recited, how often it
+ * comes round, and how it is held, in plain words and whole numbers.
+ */
+export function WhySheet({ task, onClose }: { task: Task | null; onClose: () => void }) {
+  const { height } = useWindowDimensions();
+  const { snapshot, settings, now, plan, agenda } = useStore();
+  let why: Why | null = null;
+  if (task) {
+    try {
+      why = whyOf(task, snapshot, settings, now, plan, agenda);
+    } catch {
+      why = null;
+    }
+  }
+  return (
+    <Sheet visible={!!task} title="Why this?" message={why?.summary} onClose={onClose}>
+      {why ? (
+        <ScrollView style={{ maxHeight: height * 0.45 }} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+          {why.kind === 'old' || why.kind === 'recent' ? (
+            why.passages.map((p) => <PassageRow key={p.passage} p={p} />)
+          ) : why.kind === 'rescue' ? (
+            <PassageRow p={why.passage} />
+          ) : (
+            <>
+              <Fact label="Begins" value={why.continuesFrom ? `After ${why.continuesFrom}` : why.begins} />
+              <Fact label="Length" value={`${why.minutes} min`} />
+              {why.end ? <Fact label="Stops" value={END_WORD[why.end]} /> : null}
+              {why.slowed !== 'none' ? (
+                <Fact label={why.slowed === 'paused' ? 'Paused' : 'Halved'} value={`${why.repairPercent}% needs repair first`} tone="coral" />
+              ) : null}
+            </>
+          )}
+          {why.kind === 'old' && why.overdue.length ? why.overdue.map((o) => <Fact key={o.title} label={o.title} value={`Waited ${o.waitedDays} days`} tone="coral" />) : null}
+          {why.kind === 'old' && why.continuesFrom ? <Fact label="Continues from" value={why.continuesFrom} /> : null}
+          {why.kind === 'old' && why.restNextTime ? <Fact label="Next time" value={why.restNextTime} /> : null}
+        </ScrollView>
+      ) : null}
+      <Button label="Got it" onPress={onClose} />
+    </Sheet>
+  );
+}
+
+function PassageRow({ p }: { p: PassageWhy }) {
+  const tone = CONFIDENCE_TONE[p.confidence];
+  return (
+    <View style={styles.row} accessible accessibilityLabel={`${p.title}. Last recited ${ago(p.lastRecitedDays)}. Every ${p.comesRoundDays} days. ${CONFIDENCE_WORD[p.confidence]}.`}>
+      <View style={styles.grow}>
+        <Txt variant="label" style={styles.title}>
+          {p.title}
+        </Txt>
+        <Txt variant="caption">
+          {ago(p.lastRecitedDays)} · every {p.comesRoundDays} days
+        </Txt>
+      </View>
+      <View style={[styles.pill, { backgroundColor: hue[tone].wash }]}>
+        <Txt variant="caption" style={[styles.pillText, { color: hue[tone].text }]}>
+          {CONFIDENCE_WORD[p.confidence]}
+        </Txt>
+      </View>
+    </View>
+  );
+}
+
+function Fact({ label, value, tone }: { label: string; value: string; tone?: HueName }) {
+  return (
+    <View style={styles.row}>
+      <Txt variant="caption" style={styles.factLabel}>
+        {label}
+      </Txt>
+      <Txt variant="label" style={[styles.factValue, tone && { color: hue[tone].text }]}>
+        {value}
+      </Txt>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  list: { gap: space.s },
+  grow: { flex: 1, gap: 2 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.m,
+    minHeight: 56,
+    paddingHorizontal: space.l,
+    paddingVertical: space.s,
+    borderRadius: radius.tile,
+    backgroundColor: '#F6F6F7',
+  },
+  title: { fontFamily: 'HankenGrotesk_700Bold' },
+  pill: { borderRadius: radius.full, paddingHorizontal: space.m, paddingVertical: 4 },
+  pillText: { fontFamily: 'HankenGrotesk_700Bold' },
+  factLabel: { width: 110, color: color.muted },
+  factValue: { flex: 1, fontFamily: 'HankenGrotesk_700Bold' },
+});

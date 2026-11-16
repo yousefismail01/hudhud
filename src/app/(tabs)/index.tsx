@@ -6,21 +6,26 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
+import { mushafOf } from '@/data/mushafs';
+import { labelOf } from '@/lib/labels';
 import { isActiveDay, type Task, type TaskKind } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art, FinishArt, KindArt } from '@/ui/art';
-import { PathNode } from '@/ui/path-node';
 import { Bird, BirdStage } from '@/ui/bird';
-import { Button, Card, feel, IconButton, Lipped, Wash } from '@/ui/core';
+import { Button, Card, feel, Lipped, IconButton, Wash } from '@/ui/core';
 import { PagerDots, StreakPill } from '@/ui/data';
-import { color, hue, type HueName, kindHue, margin, outline, space } from '@/ui/tokens';
+import { PathNode } from '@/ui/path-node';
 import { Sheet } from '@/ui/sheet';
+import { color, hue, type HueName, kindHue, margin, outline, space } from '@/ui/tokens';
 import { TomorrowCard } from '@/ui/tomorrow';
 import { Txt } from '@/ui/type';
+import { useShortWhy, WhySheet } from '@/ui/why-sheet';
 
-const KIND_LABEL: Record<TaskKind, string> = { new: 'New lines', recent: 'Recent review', old: 'Old review', rescue: 'Rescue' };
-const RATING_WORD = { solid: 'solid', shaky: 'shaky', weak: 'forgotten' } as const;
+const KIND_LABEL: Record<TaskKind, string> = { new: 'New ayahs', recent: 'Recent review', old: 'Old review', rescue: 'Rescue' };
+const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
+/** How much of the next page shows at the right edge, as the reference's carousel does (#65). */
+const PEEK = 28;
 
 /** Start leads straight into the recitation, which lists everything the task covers. */
 function start(task: Task) {
@@ -30,14 +35,15 @@ function start(task: Task) {
 
 type Page =
   | { type: 'task'; task: Task }
+  | { type: 'skipped'; task: Task }
   | { type: 'finished'; noor: number }
   | { type: 'rest'; resting: boolean };
 
 /**
- * Today: one task at a time as a carousel, the reference's home. Each page has
- * the kind of work, what it covers in the kind's colour, its illustration, and a
- * card with the minutes and a Start button in that colour. Below the fold: the
- * week ahead and the weekly review.
+ * Today: one task a page, as the reference's home carousel (#65–#67), with the
+ * next page peeking at the right edge. Each page: the kind of work, what it
+ * covers in its colour, a few words of why, its art; under it a card with
+ * Start, Why? and Not today. Hudhud stands on the card's edge.
  */
 export default function TodayScreen() {
   return (
@@ -50,24 +56,31 @@ export default function TodayScreen() {
 function Today() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { plan, streak, settings, now, snapshot, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda } = useStore();
+  const { plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday } = useStore();
   const resting = !isActiveDay(settings, now);
   const pending = plan.filter((task) => !task.done);
   const done = plan.filter((task) => task.done);
   const recitedToday = log.some((row) => row.day === dayKey(now));
+  const [why, setWhy] = useState<Task | null>(null);
 
   const pages: Page[] = useMemo(() => {
-    if (plan.length === 0) return [{ type: 'rest', resting }];
-    const list: Page[] = [...pending, ...done].map((task) => ({ type: 'task' as const, task }));
-    if (pending.length === 0) list.unshift({ type: 'finished', noor: done.reduce((sum, t) => sum + (t.earned ?? 0), 0) });
+    const list: Page[] = [
+      ...pending.map((task) => ({ type: 'task' as const, task })),
+      ...skippedToday.map((task) => ({ type: 'skipped' as const, task })),
+      ...done.map((task) => ({ type: 'task' as const, task })),
+    ];
+    if (list.length === 0) return [{ type: 'rest', resting }];
+    if (pending.length === 0 && done.length > 0) list.unshift({ type: 'finished', noor: done.reduce((sum, t) => sum + (t.earned ?? 0), 0) });
     return list;
-  }, [plan, pending, done, resting]);
+  }, [pending, done, skippedToday, resting]);
   const [index, setIndex] = useState(0);
   const page = pages[Math.min(index, pages.length - 1)];
-  const tone: HueName = page.type === 'task' ? kindHue[page.task.kind] : 'emerald';
+  const tone: HueName = page.type === 'task' || page.type === 'skipped' ? kindHue[page.task.kind] : 'emerald';
+  const pageWidth = pages.length > 1 ? width - PEEK : width;
 
   // The carousel fills the first screen; the tab pill floats over its foot.
   const fold = height - insets.top;
+  const bird = Math.round(width * 0.3);
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -81,16 +94,19 @@ function Today() {
 
           <ScrollView
             horizontal
-            pagingEnabled
+            snapToInterval={pageWidth}
+            decelerationRate="fast"
+            disableIntervalMomentum
             showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingRight: width - pageWidth }}
             onMomentumScrollEnd={(event) => {
-              const next = Math.round(event.nativeEvent.contentOffset.x / width);
+              const next = Math.round(event.nativeEvent.contentOffset.x / pageWidth);
               if (next !== index) feel.select();
               setIndex(next);
             }}>
             {pages.map((p, i) => (
-              <View key={p.type === 'task' ? p.task.id : p.type} style={{ width }}>
-                <Hero page={p} first={i === 0} />
+              <View key={p.type === 'task' || p.type === 'skipped' ? `${p.type}-${p.task.id}` : p.type} style={{ width: pageWidth, opacity: i === index ? 1 : 0.5 }}>
+                <Hero page={p} first={i === 0} width={pageWidth} />
               </View>
             ))}
           </ScrollView>
@@ -100,48 +116,48 @@ function Today() {
           </View>
 
           <View style={styles.cardWrap}>
-            <View style={styles.cheer} accessible accessibilityLabel={cheer(done.length, plan.length)}>
-              {page.type === 'task' ? <Bird mood="idle" size={92} arrive /> : null}
-              <Txt variant="label" style={styles.cheerText}>
-                {cheer(done.length, plan.length)}
-              </Txt>
-            </View>
-            <TaskCard page={page} />
+            {page.type !== 'rest' ? (
+              <View style={styles.cheer} accessible accessibilityLabel={cheer(done.length, plan.length)}>
+                <Bird mood={page.type === 'finished' ? 'celebrate' : 'idle'} size={bird} arrive />
+                <Txt variant="voice" style={[styles.cheerText, { marginBottom: bird * 0.32 }]}>
+                  {cheer(done.length, plan.length)}
+                </Txt>
+              </View>
+            ) : null}
+            <TaskCard page={page} onWhy={setWhy} />
           </View>
         </View>
-
-        {freezeNotice ? (
-          <Sheet visible title={coveredTitle(freezeNotice, now)} message="Your streak is safe. A covered day keeps the streak going without adding to it." onClose={() => void markFreezeSeen()}>
-            <View style={styles.noticeArt}>
-              <Art name="streakFreeze" size={120} />
-              <Txt variant="caption" center>
-                {freezes} of {maxFreezes} freezes left
-              </Txt>
-            </View>
-            <Button label="Continue" onPress={() => void markFreezeSeen()} />
-          </Sheet>
-        ) : null}
 
         <View style={styles.below}>
           <TomorrowCard snapshot={snapshot} settings={settings} now={now} plan={plan} agenda={agenda} />
           <Rise>
             <Card style={styles.review}>
-              <Txt variant="micro" tone="muted">
-                Weekly review
-              </Txt>
               <Txt variant="title" style={styles.reviewLine}>
-                Look back on what held and what slipped this week
+                Weekly review
               </Txt>
               <Button label="See insights" kind="outline" onPress={() => router.push('/review')} />
             </Card>
           </Rise>
         </View>
       </ScrollView>
+
+      {freezeNotice ? (
+        <Sheet visible title={coveredTitle(freezeNotice, now)} message="Your streak is safe." onClose={() => void markFreezeSeen()}>
+          <View style={styles.noticeArt}>
+            <Art name="streakFreeze" size={120} />
+            <Txt variant="caption" center>
+              {freezes} of {maxFreezes} freezes left
+            </Txt>
+          </View>
+          <Button label="Continue" onPress={() => void markFreezeSeen()} />
+        </Sheet>
+      ) : null}
+      <WhySheet task={why} onClose={() => setWhy(null)} />
     </SafeAreaView>
   );
 }
 
-/** "Yesterday was covered." in plain words, whichever day it was. */
+/** "Yesterday was covered", in plain words, whichever day it was. */
 function coveredTitle(notice: { day: string; count: number }, now: number) {
   if (notice.count > 1) return `${notice.count} days were covered`;
   const yesterday = shiftDay(dayKey(now), -1);
@@ -152,25 +168,32 @@ function coveredTitle(notice: { day: string; count: number }, now: number) {
 function cheer(done: number, total: number) {
   if (total === 0) return 'Rest well';
   if (done === 0) return 'Ready when you are';
-  if (done === total) return 'All done for today';
+  if (done === total) return 'All done today!';
   return 'Keep it going!';
 }
 
-/** The top of a page: title, the coloured line beneath it, and the illustration. */
-function Hero({ page, first }: { page: Page; first: boolean }) {
-  const art = 268;
-  if (page.type === 'task') {
-    const { task } = page;
+/** The top of a page: title, what it covers in its colour, a few words of why, and the art. */
+function Hero({ page, first, width }: { page: Page; first: boolean; width: number }) {
+  const { settings } = useStore();
+  const art = Math.min(268, width * 0.7);
+  const task = page.type === 'task' || page.type === 'skipped' ? page.task : null;
+  const short = useShortWhy(task && !task.done && page.type === 'task' ? task : null);
+  if (task) {
     const tone = kindHue[task.kind];
+    const label = labelOf(task.ranges, mushafOf(settings.mushaf));
+    const line = page.type === 'skipped' ? `Not today · ${task.title}` : task.done ? `Recited · ${task.title}` : task.title;
     return (
       <View style={styles.hero}>
         <Txt variant="display" center accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
           {KIND_LABEL[task.kind]}
         </Txt>
         <Txt variant="micro" tone={tone} center numberOfLines={1} style={styles.level}>
-          {task.done ? `Recited · ${task.title}` : task.title}
+          {line}
         </Txt>
-        <View style={[styles.art, task.done && { opacity: 0.55 }]}>
+        <Txt variant="caption" center numberOfLines={1} style={styles.why}>
+          {[short, label.pageRef].filter(Boolean).join(' · ') || ' '}
+        </Txt>
+        <View style={[styles.art, (task.done || page.type === 'skipped') && { opacity: 0.5 }]}>
           {first ? (
             <Rise distance={10}>
               <KindArt kind={task.kind} size={art} />
@@ -189,7 +212,10 @@ function Hero({ page, first }: { page: Page; first: boolean }) {
           Today is done
         </Txt>
         <Txt variant="micro" tone="emerald" center style={styles.level}>
-          +{page.noor} noor today
+          +{page.noor} noor
+        </Txt>
+        <Txt variant="caption" center style={styles.why}>
+          {' '}
         </Txt>
         <View style={styles.art}>
           <FinishArt size={art} tone="emerald" />
@@ -200,76 +226,103 @@ function Hero({ page, first }: { page: Page; first: boolean }) {
   return (
     <View style={styles.hero}>
       <Txt variant="display" center accessibilityRole="header">
-        {page.resting ? 'A rest day' : 'Nothing today'}
+        {page.type === 'rest' && page.resting ? 'Rest day' : 'Nothing today'}
       </Txt>
       <Txt variant="micro" tone="blue" center style={styles.level}>
-        {page.resting ? 'Your streak is safe' : 'Nothing is due'}
+        {page.type === 'rest' && page.resting ? 'Streak safe' : 'Nothing is due'}
       </Txt>
       <View style={styles.art}>
-        <Bird mood="sleep" size={art * 0.8} />
+        <Bird mood="sleep" size={art * 0.85} />
       </View>
     </View>
   );
 }
 
-/** The card under the carousel: what the page's task covers, its minutes, and the way in. */
-function TaskCard({ page }: { page: Page }) {
-  if (page.type === 'task') {
+/** The card under the carousel: what the task covers, its minutes, and the ways on. */
+function TaskCard({ page, onWhy }: { page: Page; onWhy: (task: Task) => void }) {
+  const { skipTask, undoSkip, skipMissesDay } = useStore();
+  const [asking, setAsking] = useState<Task | null>(null);
+  if (page.type === 'task' || page.type === 'skipped') {
     const { task } = page;
     const tone = kindHue[task.kind];
     const minutes = Math.max(1, Math.round(task.minutes ?? 0));
+    const skipped = page.type === 'skipped';
+    const skip = () => {
+      if (skipMissesDay(task.id)) setAsking(task);
+      else {
+        feel.select();
+        void skipTask(task.id);
+      }
+    };
     return (
       <View style={styles.card}>
         <View style={styles.row}>
-          <PathNode state={task.done ? 'solid' : 'current'} size={64} />
+          <PathNode state={task.done ? 'solid' : skipped ? 'locked' : 'current'} size={60} />
           <View style={styles.rowText}>
-            <Txt variant="body" numberOfLines={1} style={task.done && { color: color.muted }}>
+            <Txt variant="label" numberOfLines={1} style={[styles.rowTitle, (task.done || skipped) && { color: color.muted }]}>
               {task.subtitle || task.title}
             </Txt>
             <Txt variant="caption">
-              {task.done ? `${RATING_WORD[task.rating ?? 'solid']} · +${task.earned ?? 0} noor` : `About ${minutes} min · up to ${task.noor} noor`}
+              {task.done ? `${RATING_WORD[task.rating ?? 'solid']} · +${task.earned ?? 0} noor` : `${minutes} min · ${task.noor} noor`}
             </Txt>
           </View>
         </View>
         {task.done ? (
-          <Button label="See it in History" kind="outline" onPress={() => router.push({ pathname: '/history', params: { day: dayKey(Date.now()) } })} />
+          <Button label="See in History" kind="outline" onPress={() => router.push({ pathname: '/history', params: { day: dayKey(Date.now()) } })} />
+        ) : skipped ? (
+          <Button label="Bring back" kind="outline" onPress={() => void undoSkip(task.id)} />
         ) : (
-          <View style={styles.actions}>
-            <Button label="Start" kind="go" tone={tone} onPress={() => start(task)} style={styles.grow} />
-            <Lipped
-              accessibilityRole="button"
-              accessibilityLabel="See everything for today"
-              onPress={() => {
-                feel.select();
-                router.push('/begin');
-              }}
-              face={color.raised}
-              edge={color.hairline}
-              depth={3}
-              faceStyle={styles.round}>
-              <SymbolView name="square.grid.2x2" size={19} weight="semibold" tintColor={color.text} />
-            </Lipped>
-          </View>
+          <>
+            <View style={styles.actions}>
+              <Button label="Start" kind="go" tone={tone} onPress={() => start(task)} style={styles.grow} />
+              <Lipped
+                accessibilityRole="button"
+                accessibilityLabel="Why this?"
+                onPress={() => {
+                  feel.select();
+                  onWhy(task);
+                }}
+                face={color.raised}
+                edge={color.hairline}
+                depth={3}
+                faceStyle={styles.round}>
+                <SymbolView name="questionmark" size={19} weight="bold" tintColor={color.text} />
+              </Lipped>
+            </View>
+            <Button label="Not today" kind="text" onPress={skip} style={styles.notToday} />
+          </>
         )}
+        <Sheet visible={!!asking} title="Skip everything?" message="Nothing recited today counts as a missed day." onClose={() => setAsking(null)}>
+          <Button label="Keep it" onPress={() => setAsking(null)} />
+          <Button
+            label="Skip anyway"
+            kind="text"
+            onPress={() => {
+              const t = asking;
+              setAsking(null);
+              if (t) void skipTask(t.id);
+            }}
+          />
+        </Sheet>
       </View>
     );
   }
   if (page.type === 'finished') {
     return (
       <View style={styles.card}>
-        <Txt variant="body" center>
-          Everything planned for today is recited. Tomorrow is ready when you are.
+        <Txt variant="label" center style={styles.rowTitle}>
+          All done for today.
         </Txt>
-        <Button label="See the week ahead" onPress={() => router.push('/week')} />
+        <Button label="Week ahead" onPress={() => router.push('/week')} />
       </View>
     );
   }
   return (
     <View style={styles.card}>
-      <Txt variant="body" center>
-        {page.resting ? 'Rest days keep your streak. Your next recitation is on the week ahead.' : 'There is nothing to recite today.'}
+      <Txt variant="label" center style={styles.rowTitle}>
+        {page.resting ? 'Rest today.' : 'Nothing to recite.'}
       </Txt>
-      <Button label="See the week ahead" onPress={() => router.push('/week')} />
+      <Button label="Week ahead" onPress={() => router.push('/week')} />
     </View>
   );
 }
@@ -278,13 +331,14 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   content: { paddingBottom: TabInset + space.xl },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: margin.screen, paddingTop: space.s, height: 60 },
-  hero: { alignItems: 'center', paddingHorizontal: margin.screen, paddingTop: space.xl },
+  hero: { alignItems: 'center', paddingHorizontal: margin.screen, paddingTop: space.l },
   level: { marginTop: space.m, fontSize: 15, lineHeight: 18 },
-  art: { height: 272, justifyContent: 'center', marginTop: space.m },
-  dots: { marginTop: space.s, marginBottom: space.l },
+  why: { marginTop: space.xs },
+  art: { height: 250, justifyContent: 'center', marginTop: space.s },
+  dots: { marginTop: space.xs, marginBottom: space.s },
   cardWrap: { paddingHorizontal: margin.screen, marginTop: 'auto', marginBottom: TabInset + 14 },
-  cheer: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, marginBottom: -22, marginLeft: space.s, zIndex: 1 },
-  cheerText: { fontFamily: 'HankenGrotesk_700Bold', color: '#4A4650', marginBottom: 30 },
+  cheer: { flexDirection: 'row', alignItems: 'flex-end', gap: space.xs, marginBottom: -26, marginLeft: space.xs, zIndex: 1 },
+  cheerText: { fontFamily: 'HankenGrotesk_700Bold', color: '#3F3B45' },
   card: {
     backgroundColor: color.raised,
     borderRadius: 34,
@@ -292,7 +346,7 @@ const styles = StyleSheet.create({
     borderColor: color.hairline,
     padding: space.l,
     paddingTop: space.xl,
-    gap: space.l,
+    gap: space.m,
     shadowColor: '#6B5A8E',
     shadowOpacity: 0.08,
     shadowRadius: 18,
@@ -300,12 +354,13 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.xs },
   rowText: { flex: 1, gap: 2 },
+  rowTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   grow: { flex: 1 },
   round: { width: 48, height: 48, borderRadius: 24, borderWidth: outline, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
+  notToday: { marginTop: -space.s, alignSelf: 'center' },
   noticeArt: { alignItems: 'center', gap: space.s },
   below: { gap: space.l, paddingHorizontal: margin.screen, paddingTop: space.xl },
   review: { padding: space.xl, gap: space.l },
   reviewLine: { fontSize: 22, lineHeight: 28 },
 });
-

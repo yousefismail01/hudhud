@@ -365,13 +365,7 @@ function Juz() {
                 tone={kindHue[selectedTask.kind]}
                 label="Start"
                 accessibilityHint={selectedTask.title}
-                onPress={() =>
-                  router.push(
-                    selectedTask.ranges.length > 1
-                      ? { pathname: '/field', params: { task: selectedTask.id } }
-                      : { pathname: '/recite', params: { task: selectedTask.id } },
-                  )
-                }
+                onPress={() => router.push({ pathname: '/recite', params: { task: selectedTask.id } })}
                 style={styles.flex}
               />
             ) : (

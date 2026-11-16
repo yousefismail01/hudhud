@@ -240,7 +240,6 @@ function Focus() {
 
   const back = () => {
     if (from === 'recite') router.replace({ pathname: '/recite', params: { task: task.id } });
-    else if (from === 'field') router.replace({ pathname: '/field', params: { task: task.id } });
     else router.back();
   };
 
