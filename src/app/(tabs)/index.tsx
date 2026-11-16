@@ -19,6 +19,7 @@ import { Bird, BirdStage, useBirdEvent } from '@/ui/bird';
 import { MotiveNotes } from '@/ui/motive-notes';
 import { DoMore } from '@/ui/do-more';
 import { FocusSheet } from '@/ui/focus-picker';
+import { HeartSheet } from '@/ui/heart-sheet';
 import { TodayOnlyLine } from '@/ui/today-only';
 import { Button, Card, feel, Lipped, IconButton, Wash } from '@/ui/core';
 import { PagerDots, StreakPill } from '@/ui/data';
@@ -84,6 +85,7 @@ function Today() {
   const [lastSkip, setLastSkip] = useState<Task | null>(null);
   const [minutesOpen, setMinutesOpen] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
+  const [heartOpen, setHeartOpen] = useState(false);
   const undoable = !!lastSkip && skippedToday.some((t) => t.id === lastSkip.id);
 
   const pages: Page[] = useMemo(() => {
@@ -236,7 +238,7 @@ function Today() {
           {hifz ? <TodayOnlyLine /> : null}
           {/* Today's notes and suggestions: two at most in all, and one suggestion at a time. The by-heart card (below)
               counts as one of the two and, while it shows, the focus suggestion waits (it is the rarer, one-time question). */}
-          <MotiveNotes onMinutes={() => setMinutesOpen(true)} onFocus={() => setFocusOpen(true)} room={hifz && heartSuggestion ? 1 : 2} suggesting={hifz && !!heartSuggestion} />
+          <MotiveNotes onMinutes={() => setMinutesOpen(true)} onFocus={() => setFocusOpen(true)} onHeart={() => setHeartOpen(true)} room={hifz && heartSuggestion ? 1 : 2} suggesting={hifz && !!heartSuggestion} />
           {hifz && heartSuggestion ? (
             // Offered once, quietly: a short surah settled for months. Either answer puts it away.
             <Card style={styles.review}>
@@ -275,6 +277,7 @@ function Today() {
       ) : null}
       <WhySheet task={why} onClose={() => setWhy(null)} />
       <FocusSheet visible={focusOpen} onClose={() => setFocusOpen(false)} />
+      <HeartSheet visible={heartOpen} onClose={() => setHeartOpen(false)} />
       <Sheet visible={minutesOpen} title="Minutes a day" message={recitedToday ? 'Applies from tomorrow.' : status.targetMissed ? `About ${status.neededMinutes} meets your date.` : `About ${status.neededMinutes} keeps everything.`} onClose={() => setMinutesOpen(false)}>
         <Card style={styles.minutes}>
           <Txt variant="title" style={styles.grow}>

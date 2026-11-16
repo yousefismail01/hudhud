@@ -15,6 +15,7 @@ import {
   declineHeart,
   HEART_PRESELECT,
   heartChoices,
+  heartKnownBefore,
   heartMask,
   heartSuggestion,
   heartViews,
@@ -40,7 +41,7 @@ import {
   type Task,
 } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
-import { type Snapshot, summarize, withHeart, withRows } from '@/lib/snapshot';
+import { emptySnapshot, type Snapshot, summarize, withHeart, withRows } from '@/lib/snapshot';
 import { AyahState, type Confidence, DAY_MS, dayKey, shiftDay } from '@/lib/strength';
 import { memorizedRows, NOW, snapshotOf } from '@/lib/testing';
 import { describeLong, mixedStart, noonOf, simulate } from '@/lib/testing-sim';
@@ -97,6 +98,15 @@ describe('the setup question', () => {
     const forgot = withRows(juz30, idsOf([surahRange(112)]).map((id) => ({ ayah_id: id, state: AyahState.Memorizing, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: NOW })));
     expect(heartChoices(forgot)).not.toContain(112);
     expect(HEART_PRESELECT).toEqual([1, 112, 113, 114]);
+  });
+
+  test('Today offers by heart only what was known before the app, never a surah learned here', () => {
+    // Known from setup (memorized_at 0): Al-Ikhlaas. Learned in the app today: An-Naas.
+    const row = (id: number, at: number) => ({ ayah_id: id, state: AyahState.Memorized, strength: 0.9, last_reviewed_at: NOW, memorized_at: at, updated_at: NOW });
+    const s = withRows(emptySnapshot(), [...idsOf([surahRange(112)]).map((id) => row(id, 0)), ...idsOf([surahRange(114)]).map((id) => row(id, NOW))]);
+    expect(heartChoices(s)).toEqual([112, 114]);
+    expect(heartKnownBefore(s)).toEqual([112]);
+    expect(heartKnownBefore(emptySnapshot())).toEqual([]);
   });
 
   test('marking a surah marks each passage, with only the ayahs memorized', () => {

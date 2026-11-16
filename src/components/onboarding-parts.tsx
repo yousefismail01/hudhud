@@ -13,7 +13,6 @@ import { color, hue, type HueName, radius, space, usePalette } from '@/ui/tokens
 import { Txt } from '@/ui/type';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 /**
  * The reference's onboarding vocabulary, measured from its screens (#4, #5, #56, #57):
@@ -321,118 +320,6 @@ export function Segmented<V extends string>({
           </View>
         );
       })}
-    </View>
-  );
-}
-
-/** What is reviewed holds; what is left alone fades. Two lines draw themselves to show it. */
-export function TrackChart() {
-  const { color, hue } = usePalette();
-  const draw = useAnimatedValue(0);
-  const reduced = useReducedMotion();
-  useEffect(() => {
-    if (reduced) {
-      draw.setValue(1);
-      return;
-    }
-    Animated.timing(draw, { toValue: 1, duration: 1600, delay: 500, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
-  }, [draw, reduced]);
-  const offset = draw.interpolate({ inputRange: [0, 1], outputRange: [360, 0] });
-  return (
-    <Card style={styles.chart} accessible accessibilityLabel="A chart: with review, what you memorized stays high. Left alone, it falls away over time.">
-      <View style={styles.legend}>
-        <View style={styles.key}>
-          <View style={[styles.dot, { backgroundColor: hue.coral.base }]} />
-          <Txt variant="caption" tone="coral">
-            Left alone
-          </Txt>
-        </View>
-        <View style={styles.key}>
-          <View style={[styles.dot, { backgroundColor: hue.emerald.base }]} />
-          <Txt variant="caption" tone="emerald">
-            With review
-          </Txt>
-        </View>
-      </View>
-      <Svg width="100%" height={150} viewBox="0 0 300 150" preserveAspectRatio="none">
-        <Path d="M10 130H290" stroke={color.hairline} strokeWidth={1} />
-        <AnimatedPath
-          d="M10 40C80 44 120 92 180 108C220 118 260 122 290 124"
-          fill="none"
-          stroke={hue.coral.base}
-          strokeWidth={3}
-          strokeDasharray="6 7"
-          strokeLinecap="round"
-          opacity={draw}
-        />
-        <AnimatedPath
-          d="M10 40C70 36 110 30 160 28C210 26 250 24 290 22"
-          fill="none"
-          stroke={hue.emerald.base}
-          strokeWidth={4}
-          strokeLinecap="round"
-          strokeDasharray="360 360"
-          strokeDashoffset={offset}
-        />
-        <Circle cx={10} cy={40} r={5} fill={color.canvas} stroke={hue.emerald.base} strokeWidth={3} />
-      </Svg>
-      <View style={styles.legend}>
-        <Txt variant="caption">What you memorized</Txt>
-        <Txt variant="caption">Time</Txt>
-      </View>
-    </Card>
-  );
-}
-
-/** The daily ring drawing itself closed, over and over; still under Reduce Motion. */
-export function Ring({ size, children }: { size: number; children?: ReactNode }) {
-  const { color, hue } = usePalette();
-  const draw = useAnimatedValue(0);
-  const reduced = useReducedMotion();
-  useEffect(() => {
-    if (reduced) {
-      draw.setValue(1);
-      return;
-    }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(draw, { toValue: 1, duration: 2600, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }),
-        Animated.delay(900),
-        Animated.timing(draw, { toValue: 0, duration: 700, easing: Easing.in(Easing.cubic), useNativeDriver: false }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [draw, reduced]);
-  const stroke = 22;
-  const r = (size - stroke) / 2;
-  const around = 2 * Math.PI * r;
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={size} height={size} accessible={false} style={StyleSheet.absoluteFill}>
-        <Defs>
-          <LinearGradient id="onboarding-ring" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={hue.emerald.bright} />
-            <Stop offset="0.55" stopColor={hue.emerald.base} />
-            <Stop offset="1" stopColor={hue.gold.base} />
-          </LinearGradient>
-        </Defs>
-        <Circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color.paleFrom} strokeWidth={stroke} />
-        <AnimatedCircle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke="url(#onboarding-ring)"
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={`${around} ${around}`}
-          strokeDashoffset={draw.interpolate({ inputRange: [0, 1], outputRange: [around, 0] })}
-          rotation={-90}
-          origin={`${size / 2}, ${size / 2}`}
-        />
-      </Svg>
-      {children}
     </View>
   );
 }
