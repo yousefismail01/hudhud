@@ -5,8 +5,8 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PressScale, Rise } from '@/components/motion';
-import { pageOfAyah } from '@/data/quran';
-import { describeRange, type Task, type TaskKind } from '@/lib/plan';
+import { titleOf } from '@/lib/labels';
+import { type Task, type TaskKind } from '@/lib/plan';
 import { useStore } from '@/state/store';
 import { feel, IconButton } from '@/ui/core';
 import { Disc, kindForm, Shape } from '@/ui/shapes';
@@ -84,7 +84,7 @@ export default function FieldScreen() {
             {pieces.map((piece, index) => {
               const on = piece.task.id === task.id;
               const shade = kindHue[piece.task.kind];
-              const label = piece.task.kind === 'new' ? describeRange(piece.range) : `Page ${pageOfAyah(piece.range.start)}`;
+              const label = titleOf(piece.range);
               return (
                 <View key={piece.key} style={{ position: 'absolute', left: w / 2 + spots[index].x - DISC / 2, top: h / 2 + spots[index].y - DISC / 2 }}>
                   <PressScale
