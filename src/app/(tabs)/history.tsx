@@ -152,7 +152,8 @@ export default function HistoryScreen() {
               <SymbolView name="chevron.left" size={13} tintColor={span === 'all' ? color.faint : color.text} />
             </PressScale>
             <PressScale accessibilityRole="button" accessibilityLabel={`${period.label}. Go to today`} onPress={() => move({ anchor: today })} style={styles.periodLabel}>
-              <Txt variant="micro" tone="text">
+              {/* One line even for a week's range on a small phone. */}
+              <Txt variant="micro" tone="text" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 {period.label}
               </Txt>
             </PressScale>

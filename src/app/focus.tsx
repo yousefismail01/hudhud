@@ -166,7 +166,7 @@ function Step({ symbol, label, disabled, onPress }: { symbol: 'minus' | 'plus'; 
 export default function FocusScreen() {
   const { task: taskId, from } = useLocalSearchParams<{ task: string; from?: string }>();
   const { plan } = useStore();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   // Captured once, as on the recite screen, so a plan rebuild cannot swap it out mid-session.
   const [task] = useState(() => plan.find((t) => t.id === taskId));
@@ -280,7 +280,8 @@ export default function FocusScreen() {
   const close = () => router.back(); // The guard asks before letting it through.
 
   if (phase === 'intro') {
-    const figure = Math.min(width - margin.screen * 4, 300);
+    // Smaller on a short phone, so the target pill clears the Begin button.
+    const figure = Math.min(width - margin.screen * 4, 300, Math.round(height * 0.32));
     return (
       <SafeAreaView style={styles.screen}>
         <Stack.Screen options={{ gestureEnabled: true }} />
