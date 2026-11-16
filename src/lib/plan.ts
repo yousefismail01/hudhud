@@ -42,7 +42,7 @@ import {
   TOTAL_PASSAGES,
 } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
-import { type ByHeart, checkDayOf, checkIds, checkIntervalOf, type HeartItem } from '@/lib/heart';
+import { type ByHeart, checkDayOf, checkIds, checkIntervalOf, type HeartItem, SHORT_SURAHS } from '@/lib/heart';
 import { ayahsCount, describeRange, mergeRanges, sectionsCount, spanTitle, titleOf, titleOfRanges } from '@/lib/labels';
 import { BALANCED_CYCLE_MAX, type Focus, focusOf, planLevers, type PlanLevers } from '@/lib/focus';
 
@@ -426,6 +426,27 @@ const NEW_END_OVER = 0.1;
  * alone, whole.
  */
 export const NEW_OVER_MAX = 0.25;
+/**
+ * A short surah (lib/heart, SHORT_SURAHS: one passage, at most a page: Al-Fatiha
+ * and most of the last juz) is learned whole. When a portion's end would fall
+ * inside one, the day takes all of it if that stays within SHORT_OVER_MAX (150%)
+ * of the portion's size and within what the day has left plus its allowance
+ * (the budget guarantee, which nothing passes); else it stops at the end of the
+ * surah before, when that leaves at least SHORT_FLOOR (half) of its size and
+ * the surah would fit a day like this one whole (else it will be divided anyway,
+ * and stopping early only wastes the day). Only when neither can be (the surah
+ * alone is more than the day holds, or too little comes before it) is it
+ * divided, at the ayah the ordinary rules choose, and it goes on the next day.
+ * 150%: these surahs' last ayahs are a line or so, so the day's own limit is
+ * nearly always the tighter one; the bound only keeps a day whose new work was
+ * sized small on purpose (halved for repair, "a pace I can keep") from doubling.
+ * Half: below it, stopping early would leave a day mostly unused (a third was
+ * tried and gave a 30-minute beginner a 15-minute day, which ux-findings.test
+ * forbids), and dividing the surah wastes less of the reciter's time.
+ */
+export const SHORT_OVER_MAX = 0.5;
+export const SHORT_FLOOR = 0.5;
+const SHORT = new Set(SHORT_SURAHS);
 /**
  * A day's planned minutes may exceed the reciter's budget by at most the larger
  * of these, apart from a day whose excess is one ayah too long to divide
@@ -958,6 +979,9 @@ function endsPassage(id: number): boolean {
  */
 export type PortionEnd = 'section' | 'reach' | 'surah' | 'rest';
 
+/** What `nextPortion` chose. `cutShort`: it ends inside a short surah, which could be neither finished nor left for tomorrow (see SHORT_OVER_MAX). */
+type Portion = { ranges: AyahRange[]; end: PortionEnd; long: boolean; cutShort: boolean };
+
 /** True when ayah `id` is one the reciter still has to memorize (or relearn), and is not set aside. */
 function wantedFor(snapshot: Snapshot, settings: PlanSettings, relearning: boolean, mask: Uint8Array | null) {
   const goalJuz = new Set(settings.goalJuz);
@@ -976,7 +1000,8 @@ function wantedFor(snapshot: Snapshot, settings: PlanSettings, relearning: boole
  * it, so a forgotten Juz 3 starts at Al-Baqara 253, not at Aal-i-Imraan 1
  * (the direction orders whole surahs, and a juz may begin inside one). The end moves to a ruku' end when one is within reach;
  * otherwise a short surah is finished rather than left with a tail of one or
- * two ayahs. Always whole ayahs: a first ayah longer than the ceiling is taken alone.
+ * two ayahs, and a short surah is taken whole or not begun (SHORT_OVER_MAX; `room`
+ * is the most lines the day can hold). Always whole ayahs: a first ayah longer than the ceiling is taken alone.
  */
 function nextPortion(
   snapshot: Snapshot,
@@ -985,7 +1010,8 @@ function nextPortion(
   ceiling: number,
   relearning: boolean,
   mask: Uint8Array | null,
-): { ranges: AyahRange[]; end: PortionEnd; long: boolean } {
+  room: number = ceiling,
+): Portion {
   const wanted = wantedFor(snapshot, settings, relearning, mask);
   const order = settings.direction === 'end' && !relearning ? [...surahs].reverse() : surahs;
   // Wanted ayahs in learning order, with the running size after each, as far as the latest end allowed.
@@ -1028,7 +1054,7 @@ function nextPortion(
       taken.push({ id, amount });
     }
   }
-  if (taken.length === 0) return { ranges: [], end: 'rest', long: false };
+  if (taken.length === 0) return { ranges: [], end: 'rest', long: false, cutShort: false };
   const reached = plainEnd >= 0;
   if (plainEnd < 0) plainEnd = taken.length - 1;
 
@@ -1040,16 +1066,48 @@ function nextPortion(
     if (!endsPassage(id)) continue;
     if (best < 0 || Math.abs(at - lines) < Math.abs(taken[best].amount - lines)) best = i;
   }
-  const cut = best >= 0 ? best : plainEnd;
-  const how: PortionEnd = best >= 0 ? 'section' : !reached ? 'rest' : tailTaken && cut === taken.length - 1 ? 'surah' : 'reach';
+  let cut = best >= 0 ? best : plainEnd;
+  let how: PortionEnd = best >= 0 ? 'section' : !reached ? 'rest' : tailTaken && cut === taken.length - 1 ? 'surah' : 'reach';
+  let chosen = taken.slice(0, cut + 1);
+  let limit = ceiling;
+  let cutShort = false;
+
+  // A short surah is learned whole: finish it if the day can hold it, else stop before it, else (only then) divide it.
+  const lastSurah = surahOfAyah(taken[cut].id).n;
+  if (SHORT.has(lastSurah)) {
+    const { start, end } = surahRange(lastSurah);
+    const rest: { id: number; amount: number }[] = [];
+    let total = taken[cut].amount;
+    for (let id = taken[cut].id + 1; id <= end; id++) {
+      if (!wanted(id)) continue;
+      total += AYAH_LINES[id];
+      rest.push({ id, amount: total });
+    }
+    if (rest.length > 0) {
+      const most = Math.min(lines * (1 + SHORT_OVER_MAX), Math.max(room, ceiling));
+      let before = cut;
+      while (before >= 0 && taken[before].id >= start && taken[before].id <= end) before--;
+      if (total <= most + EPS) {
+        chosen = [...chosen, ...rest];
+        limit = Math.max(limit, most);
+        how = 'surah';
+      } else if (before >= 0 && taken[before].amount >= lines * SHORT_FLOOR - EPS && total - taken[before].amount <= most + EPS) {
+        cut = before;
+        chosen = taken.slice(0, cut + 1);
+        how = 'surah';
+      } else {
+        cutShort = true;
+      }
+    }
+  }
 
   const ranges: AyahRange[] = [];
-  for (const { id } of taken.slice(0, cut + 1)) {
+  for (const { id } of chosen) {
     const last = ranges[ranges.length - 1];
     if (last && last.end === id - 1 && surahOfAyah(id).n === surahOfAyah(last.start).n) last.end = id;
     else ranges.push({ start: id, end: id });
   }
-  return { ranges, end: how, long: taken[cut].amount > ceiling + EPS };
+  return { ranges, end: how, long: chosen[chosen.length - 1].amount > limit + EPS, cutShort };
 }
 
 /** Size of the ranges in lines. */
@@ -1138,6 +1196,10 @@ export type PlanTrace = {
     lines: number;
     perLine: number;
     end: PortionEnd;
+    /** The most lines the day could hold: what it has left plus its allowance. */
+    room: number;
+    /** The portion (or the new lines after a relearning) ends inside a short surah it could neither finish nor leave (SHORT_OVER_MAX). */
+    cutShort: boolean;
     relearning: boolean;
     /** The lines were tried before and not learned (see `Task.retry`). */
     retry: boolean;
@@ -2069,11 +2131,12 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const lines = held ? 0 : Math.min(MAX_NEW_LINES, newMinutesAfter(load, settings, reviewAll) / perLine);
   if (trace) trace.newHeld = held && newMinutesAfter(load, settings, reviewAll) >= perLine;
   if (lines >= 1 && !skip.has('new')) {
-    const ceiling = Math.min(lines * (1 + NEW_OVER_MAX), (budget - reviewAll + dayAllowance(budget)) / perLine);
+    const room = (budget - reviewAll + dayAllowance(budget)) / perLine;
+    const ceiling = Math.min(lines * (1 + NEW_OVER_MAX), room);
     const wanted = wantedFor(snapshot, settings, load.relearning, masks.memorize);
     // An ayah longer than a day's new work, already begun, carries on before anything else (relearned the same way).
     const going = agenda.longAyah && wanted(agenda.longAyah.ayah) ? agenda.longAyah : null;
-    const found = going ? null : nextPortion(snapshot, settings, lines, ceiling, load.relearning, masks.memorize);
+    const found = going ? null : nextPortion(snapshot, settings, lines, ceiling, load.relearning, masks.memorize, room);
     const single = found && found.long && found.ranges.length === 1 && found.ranges[0].start === found.ranges[0].end ? found.ranges[0].start : 0;
     // Lines tried before and not learned: new lines again, said so (see `Task.retry`).
     const tried = (ranges: AyahRange[]) =>
@@ -2081,7 +2144,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         for (let id = start; id <= end; id++) if (snapshot.state[id] === AyahState.NotStarted && snapshot.reviewedAt[id] > 0) return true;
         return false;
       });
-    if (trace) trace.new = { lines, perLine, end: found?.end ?? 'reach', relearning: load.relearning, retry: false };
+    if (trace) trace.new = { lines, perLine, end: found?.end ?? 'reach', room, cutShort: found?.cutShort ?? false, relearning: load.relearning, retry: false };
     if (going || single) {
       // Spread over as many days as it needs, each asking only for about the day's new minutes.
       const ayah = going ? going.ayah : single;
@@ -2121,9 +2184,13 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         const spare = lines * perLine - portionMinutes;
         const freshLines = Math.min(MAX_NEW_LINES, (freshSlowed === 'paused' ? 0 : freshSlowed === 'halved' ? spare / 2 : spare) / freshPerLine);
         if (freshLines >= 1) {
-          const freshCeiling = Math.min(freshLines * (1 + NEW_OVER_MAX), (budget - reviewAll - portionMinutes + dayAllowance(budget)) / freshPerLine);
-          const next = nextPortion(snapshot, settings, freshLines, freshCeiling, false, masks.memorize);
-          if (next.ranges.length && !next.long) then = { title: portionTitle(next.ranges), ranges: next.ranges, minutes: linesIn(next.ranges) * freshPerLine };
+          const freshRoom = (budget - reviewAll - portionMinutes + dayAllowance(budget)) / freshPerLine;
+          const freshCeiling = Math.min(freshLines * (1 + NEW_OVER_MAX), freshRoom);
+          const next = nextPortion(snapshot, settings, freshLines, freshCeiling, false, masks.memorize, freshRoom);
+          if (next.ranges.length && !next.long) {
+            then = { title: portionTitle(next.ranges), ranges: next.ranges, minutes: linesIn(next.ranges) * freshPerLine };
+            if (trace?.new && next.cutShort) trace.new.cutShort = true;
+          }
         }
       }
       const all = then ? [...portion, ...then.ranges] : portion;
