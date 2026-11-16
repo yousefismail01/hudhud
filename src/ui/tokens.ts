@@ -2,34 +2,147 @@
  * The design tokens. A white page, near-black words, chunky controls that sit
  * on a darker lip, and colour that always means the same thing.
  * Measured from the reference at 3 px per point: see docs/REFERENCE_BRILLIANT.md.
+ *
+ * Every colour has a light and a dark value. `color` and `hue` hold them as
+ * native dynamic colours (iOS), which follow the theme by themselves inside any
+ * style, static stylesheets included. Where a colour is read in JavaScript
+ * instead (SVG fills and gradient stops, SymbolView tints, Animated colour
+ * interpolation, string alpha), take the resolved strings from `usePalette()`.
+ * Android and web have no dynamic colours and stay on the light palette.
  */
+import { DynamicColorIOS, Platform, useColorScheme, type ColorValue } from 'react-native';
+
 import type { TaskKind } from '@/lib/plan';
 import type { Confidence } from '@/lib/strength';
 
-export const color = {
-  canvas: '#FFFFFF',
+export type Scheme = 'light' | 'dark';
+
+/** Neutrals, light then dark. */
+const neutrals = {
+  canvas: ['#FFFFFF', '#16131D'],
   /** A pale lilac-grey page, for settings-like screens and the bottom of flow screens. */
-  mist: '#F4F2F7',
+  mist: ['#F4F2F7', '#110F17'],
   /** Unselected option tiles and quiet fills. */
-  surface: '#F5F5F7',
+  surface: ['#F5F5F7', '#221F2B'],
   /** White cards that sit on a tinted page. */
-  raised: '#FFFFFF',
+  raised: ['#FFFFFF', '#1F1C28'],
   /** The 2-pt outline of cards, tiles and pills. */
-  hairline: '#E6E4E9',
+  hairline: ['#E6E4E9', '#332F3E'],
   /** The thicker bottom edge of an outlined card. */
-  ledge: '#D9D6DE',
-  text: '#121014',
-  muted: '#6B6870',
+  ledge: ['#D9D6DE', '#3B3647'],
+  text: ['#121014', '#F4F1F8'],
+  muted: ['#6B6870', '#A8A3B3'],
   /** Decorative and disabled only: not for reading. */
-  faint: '#B4B1B8',
-  /** The primary button: near-black on a black lip, white label. */
-  action: '#363436',
-  actionLip: '#050206',
-  onAction: '#FFFFFF',
+  faint: ['#B4B1B8', '#5D5868'],
+  /** The primary button: near-black on a black lip, white label; at night near-white on a grey lip. */
+  action: ['#363436', '#F4F1F8'],
+  actionLip: ['#050206', '#A39DB2'],
+  onAction: ['#FFFFFF', '#16131D'],
   /** A button that cannot be pressed yet. */
-  disabled: '#F1F0F2',
-  onDisabled: '#BAB8BD',
-  /** The deep canvas of a Lock in session: the same components, at night. */
+  disabled: ['#F1F0F2', '#26232F'],
+  onDisabled: ['#BAB8BD', '#625D6E'],
+  /** An inset quiet panel inside a card or sheet. */
+  well: ['#F6F6F7', '#26232F'],
+  /** A barely-there panel. */
+  wellSoft: ['#FAFAFB', '#221F2B'],
+  /** The lip of a borderless option tile. */
+  tileLip: ['#ECEBEE', '#0E0C13'],
+  /** The unlit face of a tile's gradient, top-left and bottom-right. */
+  tileFrom: ['#F2F2F4', '#24212D'],
+  tileTo: ['#F9F9FA', '#1E1B27'],
+  /** Onboarding's pale tiles and the start of a chosen pill row. */
+  paleFrom: ['#F2F2F3', '#24212D'],
+  pillChosen: ['#F3F3F5', '#24212D'],
+  /** The pale start of a chosen tile's gradient. */
+  tileChosen: ['#F4F4F6', '#24212D'],
+  /** The empty part of a progress bar. */
+  track: ['#E7E7E9', '#2E2A38'],
+  trackSoft: ['#EEEDF0', '#2A2634'],
+  /** A dot or ring still to come: lesson dots, pager dots, week dots, the days ahead. */
+  dot: ['#ECEBEE', '#3A3546'],
+  dotStrong: ['#E1DFE4', '#433E50'],
+  dotRing: ['#E4E2E7', '#3A3546'],
+  dotAhead: ['#F0EFF2', '#2A2634'],
+  /** A day still to come on a calendar. */
+  future: ['#F1F0F3', '#221F2B'],
+  /** A thin rule between rows inside a card. */
+  rule: ['#F0EFF2', '#2A2634'],
+  /** A short upright rule between two figures. */
+  divider: ['#E2E0E5', '#34303F'],
+  /** Chart grid lines. */
+  grid: ['#ECEBEF', '#2A2634'],
+  /** A milestone not reached yet. */
+  medalOff: ['#F4F3F6', '#221F2B'],
+  medalOffLine: ['#E2E0E6', '#34303F'],
+  /** An emblem not earned yet: a flat blank coin and its pressed symbol. */
+  blank: ['#EDEDF1', '#24212D'],
+  blankLine: ['#D4D4DA', '#3D384A'],
+  /** A medallion not earned yet. */
+  lockedRing: ['#E2E0E6', '#34303F'],
+  lockedFace: ['#F6F5F8', '#221F2B'],
+  lockedInk: ['#8A8790', '#827D8E'],
+  /** A sheet's grabber. */
+  grabber: ['#DCDAE0', '#4A4556'],
+  /** Behind a sheet. */
+  scrim: ['rgba(20,16,28,0.42)', 'rgba(5,4,8,0.62)'],
+  /** The floating tab pill and its sliding highlight. */
+  pill: ['#FFFFFF', '#221F2B'],
+  pillLine: ['#E9E7EC', '#34303F'],
+  pillOn: ['#F0EEF3', '#34303F'],
+  /** The face of the streak pill. */
+  pillFace: ['#FAFAFA', '#1F1C28'],
+  /** Soft drop shadows. Shadows hardly show on a dark page, so dark gives them black. */
+  shadow: ['#5A4A7A', '#000000'],
+  shadowSoft: ['#6B5A8E', '#000000'],
+  /** The soft shadow under Hudhud's feet: plum on light, black on a dark canvas. */
+  birdShadow: ['#2A2140', '#000000'],
+  /** A white mark on a coloured shape (a check, a sparkle, a count), the same in both. */
+  white: ['#FFFFFF', '#FFFFFF'],
+  /** A glow behind art on a coloured wash: white on light, a soft light in the dark. */
+  glow: ['#FFFFFF', '#3A3448'],
+  /** The glow behind the finish podium. */
+  finishGlow: ['#D9F6EE', '#1C4A41'],
+  /** The sparkles of a celebration: art colours, the same in both. */
+  sparkGold: ['#F5C33B', '#F5C33B'],
+  sparkTeal: ['#2CC9B0', '#2CC9B0'],
+  /** An empty number badge. */
+  badge: ['#E6E5E8', '#2E2A38'],
+  /** Dimmed words in a part-chosen row. */
+  dimmed: ['#77747C', '#8E8999'],
+  /** The pale teal page wash behind the Quran tab and onboarding's hello. */
+  mint: ['#F1F7F5', '#16131D'],
+  mintCard: ['#EAF8F3', '#15302B'],
+  /** A soft teal gradient, from and to: the welcome card, the summary card. */
+  mintFrom: ['#E4F8F1', '#173A33'],
+  mintTo: ['#BDEFE0', '#11302B'],
+  mintSoftFrom: ['#EFFBF7', '#173A33'],
+  mintSoftTo: ['#C3F0E3', '#11302B'],
+  /** A pale teal fill: the first card of the path preview, a known cell. */
+  mintFill: ['#E3F7F1', '#15302B'],
+  mintCell: ['#BDEBDD', '#1C5A4C'],
+  /** The far end of a chosen onboarding row. */
+  mintChosen: ['#9FE2D1', '#155E50'],
+  mintChosenFrom: ['#FBFDFD', '#24212D'],
+  /** The warm off-white of the welcome page. */
+  warm: ['#F7F5F3', '#1A1720'],
+  /** Your own row on a leaderboard. */
+  you: ['#D8F7E1', '#173A2C'],
+  /** The cool header of the collection. */
+  cool: ['#F4F7FB', '#1B1E2A'],
+  /** Ranks on a leaderboard: gold, silver, bronze. */
+  rankGold: ['#FFD75E', '#F7CC55'],
+  rankSilver: ['#DCDDE3', '#9EA2B0'],
+  rankBronze: ['#F2B98A', '#D9996A'],
+  /** The pale teal of words on the streak card. */
+  onStreak: ['#E7FBF5', '#E7FBF5'],
+  /** Hudhud's cheer above Today's card. */
+  cheer: ['#3F3B45', '#D6D2DE'],
+  /** The lip of a quiet stat tile. */
+  statLip: ['#E6E5E9', '#0E0C13'],
+} as const satisfies Record<string, readonly [string, string]>;
+
+/** The deep canvas of a Lock in session: the same components, at night. The same in both themes. */
+const night = {
   night: '#130D24',
   nightSurface: '#211A36',
   nightLine: '#342B50',
@@ -37,33 +150,131 @@ export const color = {
   nightMuted: '#ABA5C0',
   /** The dots of the Lock in field at rest. */
   nightDot: '#3D3463',
+  /** The primary button at night: white on a lilac lip. */
+  nightAction: '#FFFFFF',
+  nightActionLip: '#B7B0CC',
+  nightOnAction: '#121014',
 } as const;
 
 export type HueName = 'emerald' | 'gold' | 'blue' | 'coral' | 'sand';
+type Role = 'bright' | 'base' | 'solid' | 'deep' | 'wash' | 'ink' | 'text' | 'chosen';
 
 /**
  * Tuned to Hudhud, the helper: teal body and deep teal wing (emerald), amber
  * crest (gold), coral beak (coral).
  * bright → base is the lit face of a shape, deep its shadow and a button's lip.
  * solid is a button's body, with ink as its label (at least 3:1, bold and large).
- * wash tints a selected tile or a result sheet; text is the hue as readable words (4.5:1 on white).
+ * wash tints a selected tile or a result sheet; text is the hue as readable words
+ * (4.5:1 on the canvas and on raised cards, in both themes).
+ * chosen is the far end of a chosen tile's gradient: bright on light, a deep tint on dark
+ * (where the tile's words are light).
  */
-export type HueRamp = { bright: string; base: string; solid: string; deep: string; wash: string; ink: string; text: string };
-
-export const hue: Record<HueName, HueRamp> = {
-  emerald: { bright: '#6EE6C4', base: '#17C79E', solid: '#0E9C82', deep: '#0A6E70', wash: '#DFF7F0', ink: '#FFFFFF', text: '#0A6E64' },
-  gold: { bright: '#FFD75E', base: '#FFB612', solid: '#FFB612', deep: '#C77F00', wash: '#FFF4D6', ink: '#3A2600', text: '#8A5A00' },
-  blue: { bright: '#8EA6FF', base: '#4469F6', solid: '#3D63F5', deep: '#2340B8', wash: '#E7ECFF', ink: '#FFFFFF', text: '#2F55E0' },
-  coral: { bright: '#FF9F92', base: '#F26B5E', solid: '#E04E40', deep: '#A8352B', wash: '#FFE9E5', ink: '#FFFFFF', text: '#B8442F' },
-  sand: { bright: '#EEDFCC', base: '#D9C2A6', solid: '#DCC4A6', deep: '#A08A72', wash: '#F7F0E7', ink: '#3B2A0C', text: '#76603F' },
+const hues: Record<HueName, Record<Role, readonly [string, string]>> = {
+  emerald: {
+    bright: ['#6EE6C4', '#5BD9B5'],
+    base: ['#17C79E', '#17BF98'],
+    solid: ['#0E9C82', '#0E9C82'],
+    deep: ['#0A6E70', '#05504A'],
+    wash: ['#DFF7F0', '#11302B'],
+    ink: ['#FFFFFF', '#FFFFFF'],
+    text: ['#0A6E64', '#4FD9B5'],
+    chosen: ['#6EE6C4', '#176352'],
+  },
+  gold: {
+    bright: ['#FFD75E', '#F7CC55'],
+    base: ['#FFB612', '#F5AE14'],
+    solid: ['#FFB612', '#F2AD16'],
+    deep: ['#C77F00', '#8F5C06'],
+    wash: ['#FFF4D6', '#33280F'],
+    ink: ['#3A2600', '#3A2600'],
+    text: ['#8A5A00', '#F5C04D'],
+    chosen: ['#FFD75E', '#6A4D0E'],
+  },
+  blue: {
+    bright: ['#8EA6FF', '#8299F7'],
+    base: ['#4469F6', '#5274F3'],
+    solid: ['#3D63F5', '#3D63F0'],
+    deep: ['#2340B8', '#1D3290'],
+    wash: ['#E7ECFF', '#1A2045'],
+    ink: ['#FFFFFF', '#FFFFFF'],
+    text: ['#2F55E0', '#9AACFF'],
+    chosen: ['#8EA6FF', '#2B3C8E'],
+  },
+  coral: {
+    bright: ['#FF9F92', '#F59486'],
+    base: ['#F26B5E', '#EC6A5C'],
+    solid: ['#E04E40', '#D94D40'],
+    deep: ['#A8352B', '#80271E'],
+    wash: ['#FFE9E5', '#3A1C1D'],
+    ink: ['#FFFFFF', '#FFFFFF'],
+    text: ['#B8442F', '#FF9384'],
+    chosen: ['#FF9F92', '#7A2E27'],
+  },
+  sand: {
+    bright: ['#EEDFCC', '#D9C6AC'],
+    base: ['#D9C2A6', '#C9AF8E'],
+    solid: ['#DCC4A6', '#D3BA98'],
+    deep: ['#A08A72', '#7C6851'],
+    wash: ['#F7F0E7', '#2D2720'],
+    ink: ['#3B2A0C', '#3B2A0C'],
+    text: ['#76603F', '#DCC5A3'],
+    chosen: ['#EEDFCC', '#5E4F3C'],
+  },
 };
 
-/** Colour carries meaning, the same meaning on every screen. */
+/** Light and dark kept beside each dynamic colour, so JavaScript can resolve one. */
+const pairs = new WeakMap<object, readonly [string, string]>();
+const dynamic = Platform.OS === 'ios';
+
+/** A colour that follows the theme natively (iOS); elsewhere, its light value. */
+function themed(pair: readonly [string, string]): ColorValue {
+  if (!dynamic) return pair[0];
+  const value = DynamicColorIOS({ light: pair[0], dark: pair[1] });
+  pairs.set(value as object, pair);
+  return value;
+}
+
+/** A colour as a plain string in the given theme: a token, or a string passed straight through. */
+export function resolve(value: ColorValue, scheme: Scheme): string {
+  if (typeof value === 'string') return value;
+  const pair = pairs.get(value as object);
+  return pair ? pair[scheme === 'dark' ? 1 : 0] : String(value);
+}
+
+const mapValues = <K extends string, A, B>(record: Record<K, A>, fn: (value: A) => B) =>
+  Object.fromEntries(Object.entries(record).map(([key, value]) => [key, fn(value as A)])) as Record<K, B>;
+
+type NeutralName = keyof typeof neutrals;
+type NightName = keyof typeof night;
+export type ColorName = NeutralName | NightName;
+export type HueRamp = Record<Role, ColorValue>;
+export type Palette = { color: Record<ColorName, string>; hue: Record<HueName, Record<Role, string>> };
+
+/** The tokens as native dynamic colours: use them in styles. */
+export const color: Record<ColorName, ColorValue> = { ...mapValues(neutrals, themed), ...night };
+export const hue: Record<HueName, HueRamp> = mapValues(hues, (ramp) => mapValues(ramp, themed));
+
+const paletteOf = (index: 0 | 1): Palette => ({
+  color: { ...mapValues(neutrals, (pair) => pair[index]), ...night },
+  hue: mapValues(hues, (ramp) => mapValues(ramp, (pair) => pair[index])),
+});
+/** The tokens as plain strings, per theme. */
+export const palettes: Record<Scheme, Palette> = { light: paletteOf(0), dark: paletteOf(1) };
+
+/** The theme being drawn: dark only where dynamic colours exist (iOS), so JS and native always agree. */
+export function useScheme(): Scheme {
+  const scheme = useColorScheme();
+  return dynamic && scheme === 'dark' ? 'dark' : 'light';
+}
+
+/** The tokens as plain strings in the current theme, for SVG, tints, gradients and animation. */
+export function usePalette(): Palette {
+  return palettes[useScheme()];
+}
+
+/** Colour carries meaning, the same meaning on every screen and in both themes. */
 export const kindHue: Record<TaskKind, HueName> = { old: 'blue', recent: 'emerald', new: 'gold', rescue: 'coral' };
 export const ratingHue: Record<Confidence, HueName> = { solid: 'emerald', shaky: 'sand', weak: 'coral' };
-
-/** Soft pastel washes for tiles that are not the reciter's own data, so they never compete with it. */
-export const library = ['#E9F3DD', '#FBEBD3', '#E3EAFB', '#F4E4F0', '#DFF1EF', '#F7E6DC'] as const;
 
 export const radius = { tile: 18, card: 28, panel: 36, full: 999 } as const;
 export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 24, xxl: 32, xxxl: 48 } as const;

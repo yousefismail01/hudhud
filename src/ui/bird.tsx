@@ -15,6 +15,7 @@ import {
 } from '@/lib/bird-director';
 import { dayKey } from '@/lib/strength';
 import { useReducedMotion } from '@/components/motion';
+import { useScheme } from '@/ui/tokens';
 import { type GlanceDirection, Hudhud, type HudhudMood } from '@/ui/hudhud';
 
 /**
@@ -556,7 +557,9 @@ export function Bird({
   const preparingHere = !!stage && stage.preparing === id && !drawnHere;
   const ready = stage?.ready;
 
-  const shadowTone = ground === false ? false : ground === 'dark' || (ground === true && stage?.night) ? 'dark' : 'light';
+  // On the dark theme, as at night, his shadow is the deeper one tuned for a dark canvas.
+  const dark = useScheme() === 'dark';
+  const shadowTone = ground === false ? false : ground === 'dark' || (ground === true && (stage?.night || dark)) ? 'dark' : 'light';
   const hopping = trip !== null && trip.kind === 'move' && !!trip.hop;
   const flying = trip !== null && trip.kind !== 'fade' && !hopping;
   // The solo flight is only for a Bird outside a stage: inside one it never ends, and he would fly in place for good.

@@ -6,11 +6,11 @@ import { TopBar } from '@/components/onboarding-parts';
 import { Bird, useBirdEvent } from '@/ui/bird';
 import { Button, Wash } from '@/ui/core';
 import { OnboardingArt } from '@/ui/onboarding-art';
-import { margin, space } from '@/ui/tokens';
+import { color, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 /** The front page's warm off-white, as in the reference's welcome (#2). */
-const WARM = '#F7F5F3';
+const WARM = color.warm;
 
 /**
  * The way in (reference #2): a framed illustration at the top, a bold
@@ -27,7 +27,7 @@ export function Front({ onStart, onKeep }: { onStart: () => void; onKeep: () => 
     <SafeAreaView style={styles.front}>
       {/* Rise, not Pop: a scaled parent hides where Hudhud stands from the stage that flies him in. */}
       <Rise style={[styles.frame, { height: frameHeight }]}>
-        <Wash from="#E4F8F1" to="#BDEFE0" angle="diagonal" round={22} />
+        <Wash from={color.mintFrom} to={color.mintTo} angle="diagonal" round={22} />
         <OnboardingArt name="buildingPlan" size={frameHeight * 0.86} style={styles.frameArt} />
         <Bird mood="wave" size={bird} arrive from="right" style={styles.frameBird} />
       </Rise>
@@ -80,7 +80,7 @@ const styles = StyleSheet.create({
   words: { flex: 1, justifyContent: 'center', gap: space.m },
   copy: { paddingHorizontal: space.l },
   actions: { gap: space.m, paddingBottom: space.s },
-  hello: { flex: 1, backgroundColor: '#FFFFFF', paddingHorizontal: margin.screen },
+  hello: { flex: 1, backgroundColor: color.canvas, paddingHorizontal: margin.screen },
   helloMiddle: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.xl },
   helloFoot: { paddingBottom: space.s },
 });

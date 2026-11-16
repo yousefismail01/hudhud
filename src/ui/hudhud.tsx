@@ -25,6 +25,7 @@ import {
   transitionFor,
 } from '@/lib/bird-director';
 import { feel } from '@/ui/core';
+import { palettes } from '@/ui/tokens';
 
 /**
  * Hudhud, the app's helper: a hoopoe, after the hudhud in Surah An-Naml. The
@@ -1018,7 +1019,7 @@ function Shadow({ size, tone, lift }: { size: number; tone: 'light' | 'dark'; li
   const w = size * 0.5;
   const h = size * 0.09;
   const id = tone === 'dark' ? 'hudhudShadowDark' : 'hudhudShadowLight';
-  const ink = tone === 'dark' ? '#000000' : '#2A2140';
+  const ink = palettes[tone].color.birdShadow;
   return (
     <Animated.View
       pointerEvents="none"
