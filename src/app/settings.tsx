@@ -8,6 +8,7 @@ import { Cell } from '@/components/onboarding-parts';
 import { PlanPreview } from '@/components/plan-preview';
 import { MUSHAFS, mushafOf } from '@/data/mushafs';
 import { surahs, TOTAL_JUZ } from '@/data/quran';
+import { type PaceKind, perLineText } from '@/lib/pace';
 import type { Goal, PlanSettings } from '@/lib/plan';
 import { DAY_MS, dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -25,7 +26,9 @@ const GOALS: { value: Goal; label: string }[] = [
 const TARGETS = [0, 1, 2, 3, 5, 10];
 const STREAK_GOALS = [7, 14, 30, 50];
 
-type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | null;
+type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'pace' | null;
+
+const PACE_LABEL: Record<PaceKind, string> = { review: 'Review', fresh: 'New lines', relearn: 'Relearning' };
 
 function Row({ symbol, label, detail, danger, onPress }: { symbol: SFSymbol; label: string; detail?: string; danger?: boolean; onPress: () => void }) {
   return (
@@ -54,7 +57,7 @@ function Row({ symbol, label, detail, danger, onPress }: { symbol: SFSymbol; lab
 /** Settings, as the reference's (#116): icon rows with chevrons, each opening a short sheet; then the plan. */
 export default function SettingsScreen() {
   const { width } = useWindowDimensions();
-  const { snapshot, settings, now, updateSettings, startOver, log } = useStore();
+  const { snapshot, settings, now, updateSettings, startOver, log, pace, resetPace } = useStore();
   const [open, setOpen] = useState<Open>(null);
   const recitedToday = log.some((r) => r.day === dayKey(now));
   // Today's plan is only rebuilt while nothing has been recited: say so where a change is made.
@@ -80,6 +83,14 @@ export default function SettingsScreen() {
     ]);
 
   const days = settings.days.filter(Boolean).length;
+  // Relearning is shown once it has been timed; until then it follows new lines. New lines are not shown to a reciter only keeping.
+  const paceKinds: PaceKind[] = ['review', ...(settings.goal !== 'keep' || pace.fresh.samples ? (['fresh'] as const) : []), ...(pace.relearn.samples ? (['relearn'] as const) : [])];
+  const paceSure = paceKinds.every((k) => pace[k].sure);
+  const confirmResetPace = () =>
+    Alert.alert('Reset pace?', 'Your timings are cleared.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Reset', style: 'destructive', onPress: () => void resetPace().then(close) },
+    ]);
   const years = settings.targetAt ? Math.max(1, Math.round((settings.targetAt - now) / (365 * DAY_MS))) : 0;
   const cell = Math.floor((Math.min(width, 480) - margin.screen * 2 - space.s * 6) / 7);
   const juzCell = Math.floor((Math.min(width, 480) - margin.screen * 2 - space.s * 5) / 6);
@@ -99,6 +110,7 @@ export default function SettingsScreen() {
           ) : null}
           <Row symbol="bolt" label="Streak goal" detail={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
           <Row symbol="book.closed" label="Mushaf" detail={mushafOf(settings.mushaf).name} onPress={() => setOpen('mushaf')} />
+          <Row symbol="timer" label="Your pace" detail={paceSure ? 'Learned' : 'Still learning'} onPress={() => setOpen('pace')} />
         </View>
         <Txt variant="micro" tone="muted" style={styles.heading}>
           Your plan
@@ -196,6 +208,23 @@ export default function SettingsScreen() {
           <Choice key={m.id} label={m.name} hint={m.layout ? `${m.layout.lines} lines` : 'No page numbers'} selected={settings.mushaf === m.id} onPress={() => pick({ ...settings, mushaf: m.id })} />
         ))}
       </Sheet>
+      <Sheet visible={open === 'pace'} title="Your pace" message={paceSure ? 'From your timer.' : 'Still learning. Time a few more.'} onClose={close}>
+        <View>
+          {paceKinds.map((k) => (
+            <View key={k} style={styles.paceRow} accessible accessibilityLabel={`${PACE_LABEL[k]}, ${pace[k].sure ? '' : 'about '}${perLineText(pace[k].secondsPerLine)} a line`}>
+              <Txt variant="body" style={styles.rowLabel}>
+                {PACE_LABEL[k]}
+              </Txt>
+              <Txt variant="label" style={styles.bold}>
+                {pace[k].sure ? '' : 'About '}
+                {perLineText(pace[k].secondsPerLine)} a line
+              </Txt>
+            </View>
+          ))}
+        </View>
+        <Button label="Done" onPress={close} />
+        {pace.atDefaults ? null : <Button kind="text" label="Reset to defaults" onPress={confirmResetPace} />}
+      </Sheet>
     </SafeAreaView>
   );
 }
@@ -206,6 +235,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 52, paddingHorizontal: space.xs, borderRadius: 12 },
   rowLabel: { flex: 1 },
   rowDetail: { maxWidth: '50%' },
+  bold: { fontFamily: 'HankenGrotesk_700Bold' },
+  paceRow: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 48, borderBottomWidth: 1, borderBottomColor: color.hairline },
   heading: { marginTop: space.l },
   divider: { height: 1, backgroundColor: color.hairline, marginTop: space.s },
   quiet: { minHeight: 48, justifyContent: 'center', paddingHorizontal: space.xs, borderRadius: 12 },
