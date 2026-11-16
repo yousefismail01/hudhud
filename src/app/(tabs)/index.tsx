@@ -17,6 +17,9 @@ import { useStore } from '@/state/store';
 import { Art, FinishArt } from '@/ui/art';
 import { Bird, BirdStage, useBirdEvent } from '@/ui/bird';
 import { MotiveNotes } from '@/ui/motive-notes';
+import { DoMore } from '@/ui/do-more';
+import { FocusSheet } from '@/ui/focus-picker';
+import { TodayOnlyLine } from '@/ui/today-only';
 import { Button, Card, feel, Lipped, IconButton, Wash } from '@/ui/core';
 import { PagerDots, StreakPill } from '@/ui/data';
 import { PathNode } from '@/ui/path-node';
@@ -28,8 +31,12 @@ import { Txt } from '@/ui/type';
 import { useShortWhy, WhySheet } from '@/ui/why-sheet';
 
 const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
-/** Each page's share of the width: the next page shows at the right edge, as the reference's carousel does (#65). */
-const PAGE_SHARE = 0.74;
+/** Each page fills the width: nothing of a neighbouring page shows until the reciter swipes (the owner did not want its art at the edges). */
+const PAGE_SHARE = 1;
+/** Hudhud's share of the width on Today. */
+const BIRD_SHARE = 0.4;
+/** Below this height (iPhone SE) the art and Hudhud are smaller, so Start stays above the tab pill. */
+const SHORT_SCREEN = 700;
 
 /** Start leads straight into the recitation, which lists everything the task covers. */
 function start(task: Task) {
@@ -76,6 +83,7 @@ function Today() {
   const [why, setWhy] = useState<Task | null>(null);
   const [lastSkip, setLastSkip] = useState<Task | null>(null);
   const [minutesOpen, setMinutesOpen] = useState(false);
+  const [focusOpen, setFocusOpen] = useState(false);
   const undoable = !!lastSkip && skippedToday.some((t) => t.id === lastSkip.id);
 
   const pages: Page[] = useMemo(() => {
@@ -114,7 +122,7 @@ function Today() {
 
   // The carousel fills the first screen; the tab pill floats over its foot.
   const fold = height - insets.top;
-  const bird = Math.round(width * 0.3);
+  const bird = Math.round(width * (height < SHORT_SCREEN ? 0.3 : BIRD_SHARE));
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -224,8 +232,11 @@ function Today() {
         </View>
 
         <View style={styles.below}>
-          {/* What matters to them (lib/motives): the finish date, weak spots, a gentler pace. Nothing without those motives. */}
-          <MotiveNotes onMinutes={() => setMinutesOpen(true)} />
+          {/* Only new work or only review, today (lib/agenda): one quiet line while both are pending. */}
+          {hifz ? <TodayOnlyLine /> : null}
+          {/* Today's notes and suggestions: two at most in all, and one suggestion at a time. The by-heart card (below)
+              counts as one of the two and, while it shows, the focus suggestion waits (it is the rarer, one-time question). */}
+          <MotiveNotes onMinutes={() => setMinutesOpen(true)} onFocus={() => setFocusOpen(true)} room={hifz && heartSuggestion ? 1 : 2} suggesting={hifz && !!heartSuggestion} />
           {hifz && heartSuggestion ? (
             // Offered once, quietly: a short surah settled for months. Either answer puts it away.
             <Card style={styles.review}>
@@ -263,6 +274,7 @@ function Today() {
         </Sheet>
       ) : null}
       <WhySheet task={why} onClose={() => setWhy(null)} />
+      <FocusSheet visible={focusOpen} onClose={() => setFocusOpen(false)} />
       <Sheet visible={minutesOpen} title="Minutes a day" message={recitedToday ? 'Applies from tomorrow.' : status.targetMissed ? `About ${status.neededMinutes} meets your date.` : `About ${status.neededMinutes} keeps everything.`} onClose={() => setMinutesOpen(false)}>
         <Card style={styles.minutes}>
           <Txt variant="title" style={styles.grow}>
@@ -328,8 +340,10 @@ type Fade = Animated.AnimatedInterpolation<number>;
 /** `current` is the page in view: only it may ask for Hudhud, or a page swiped away keeps him. */
 function Hero({ page, first, current, width, onWhy, newPaused, words, picture }: { page: Page; first: boolean; current: boolean; width: number; onWhy: (task: Task) => void; newPaused: boolean; words: Fade; picture: Fade }) {
   const { settings } = useStore();
-  const { fontScale } = useWindowDimensions();
-  const art = Math.round(Math.min(268, width * 0.92));
+  const { fontScale, height } = useWindowDimensions();
+  // On a short phone the art gives up room to Hudhud, so the card stays clear of the tab pill.
+  const art = Math.round(Math.min(268, width * 0.92, height * (height < SHORT_SCREEN ? 0.22 : 0.265)));
+  const box = Math.min(250, art);
   // Larger text takes room from the art, so the card and its Start stay clear of the tab pill.
   const textRoom = Math.round(Math.max(0, Math.min(fontScale, 1.6) - 1) * 170);
   const task = page.type === 'task' || page.type === 'skipped' ? page.task : null;
@@ -338,7 +352,7 @@ function Hero({ page, first, current, width, onWhy, newPaused, words, picture }:
     const look = lookOf(task);
     const label = labelOf(mainRanges(task), mushafOf(settings.mushaf));
     const title = mainTitle(task);
-    const line = page.type === 'skipped' ? `Not today · ${title}` : task.done ? `Recited · ${title}` : title;
+    const line = page.type === 'skipped' ? `Not today · ${title}` : task.done ? `Recited · ${title}` : task.extra ? `Extra · ${title}` : title;
     const then = thenLine(task);
     // The engine's flags, under the line of why; each opens the Why sheet. The art gives up their room.
     const marks = task.done || page.type === 'skipped' ? [] : marksOf(task, { newPaused });
@@ -365,7 +379,7 @@ function Hero({ page, first, current, width, onWhy, newPaused, words, picture }:
           {marks.length ? <Marks marks={marks} onPress={() => onWhy(task)} /> : null}
         </Animated.View>
         <Animated.View style={{ opacity: picture }}>
-          <View style={[styles.art, { height: 250 - cut }, (task.done || page.type === 'skipped') && { opacity: 0.5 }]}>
+          <View style={[styles.art, { height: box - cut }, (task.done || page.type === 'skipped') && { opacity: 0.5 }]}>
             {first ? (
               <Rise distance={10}>
                 <Art name={look.art} size={size} />
@@ -398,7 +412,7 @@ function Hero({ page, first, current, width, onWhy, newPaused, words, picture }:
           </Txt>
         </Animated.View>
         <Animated.View style={{ opacity: picture }}>
-          <View style={[styles.art, { height: 250 - textRoom }, r && (r.done || r.rest) && { opacity: 0.5 }]}>
+          <View style={[styles.art, { height: box - textRoom }, r && (r.done || r.rest) && { opacity: 0.5 }]}>
             <Art name={READING.art} size={art - textRoom} />
           </View>
         </Animated.View>
@@ -486,7 +500,7 @@ function TaskCard({ page, onWhy, onSkipped }: { page: Page; onWhy: (task: Task) 
           <>
             <View style={styles.actions}>
               <Button label="Start" kind="go" tone={tone} onPress={() => start(task)} feedback={feel.commit} style={styles.grow} />
-              <Lipped accessibilityRole="button" accessibilityLabel="Not today" accessibilityHint="Skips this for today" onPress={skip} face={color.raised} edge={color.hairline} depth={3} faceStyle={styles.round}>
+              <Lipped accessibilityRole="button" accessibilityLabel={task.extra ? 'Remove this extra' : 'Not today'} accessibilityHint={task.extra ? undefined : 'Skips this for today'} onPress={skip} face={color.raised} edge={color.hairline} depth={3} faceStyle={styles.round}>
                 <SymbolView accessible={false} name="forward.end.fill" size={17} tintColor={color.text} />
               </Lipped>
               <Lipped
@@ -527,6 +541,8 @@ function TaskCard({ page, onWhy, onSkipped }: { page: Page; onWhy: (task: Task) 
     return (
       <View style={styles.card}>
         <Button label="Week ahead" onPress={() => router.push('/week')} />
+        {/* Once the day is done, one more for today (lib/extra); nothing when none can be added. */}
+        <DoMore onAdded={(id) => router.push({ pathname: '/recite', params: { task: id } })} />
       </View>
     );
   }

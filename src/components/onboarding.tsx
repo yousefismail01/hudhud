@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { Animated, BackHandler, Easing, FlatList, ScrollView, StyleSheet, useAnimatedValue, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -30,7 +30,9 @@ import { amountWord, type KhatmPace, khatmOutlook, NO_KHATM, READ_SECONDS_PER_LI
 import { type Motive, MOTIVE_LABEL, MOTIVES as MOTIVE_LIST, wantsReminders } from '@/lib/motives';
 import { HEART_PRESELECT, heartChoices, markHeart, type ByHeart } from '@/lib/heart';
 import { type KnownPart, partRanges, rowsForParts } from '@/lib/parts';
-import { DEFAULT_SETTINGS, type Goal, NO_AGENDA, type PlanSettings, projectCurve } from '@/lib/plan';
+import { type Focus } from '@/lib/focus';
+import { FocusStep } from '@/components/onboarding-focus';
+import { DEFAULT_SETTINGS, focusOffered, type Goal, NO_AGENDA, type PlanSettings, projectCurve } from '@/lib/plan';
 import { measureRanges } from '@/lib/ranges';
 import { emptySnapshot, withRows } from '@/lib/snapshot';
 import { readTimeOfDay } from '@/lib/reminders';
@@ -73,6 +75,7 @@ type Step =
   | 'order'
   | 'mushaf'
   | 'schedule'
+  | 'focus'
   | 'timeOfDay'
   | 'remind'
   | 'target'
@@ -92,7 +95,10 @@ const GOALS: Answer<GoalAnswer>[] = [
   // A mushaf with an arrow setting out from its first pages: reading cover to cover.
   { value: 'read', label: 'Read it through', hint: 'A khatm', art: goalArt.read },
 ];
-/** What each changes is in lib/motives. ('prayer' and 'teacher' are no longer asked: they need features not built yet.) */
+/**
+ * What each changes is in lib/motives. ('prayer' and 'teacher' are no longer asked: they need features not built yet.
+ * 'forgetting' is the focus question's "Keep it strong" now: lib/focus.)
+ */
 const MOTIVES: Answer<Motive>[] = MOTIVE_LIST.map((value) => ({ value, label: MOTIVE_LABEL[value], art: motiveArt[value] }));
 /** Offered to "Build a daily habit" during setup; everyone else is asked after their first streak (recite). */
 const STREAK_GOALS: { value: number; label: string; hint?: string }[] = [
@@ -155,6 +161,7 @@ const QUESTIONS: Step[] = [
   'order',
   'mushaf',
   'schedule',
+  'focus',
   'timeOfDay',
   'remind',
   'streakGoal',
@@ -335,6 +342,9 @@ function Flow() {
     return byHeart ? { ...NO_AGENDA, byHeart } : NO_AGENDA;
   }, [heartOn, preview, now]);
   const curve = useMemo(() => projectCurve(preview, chosen, now, previewAgenda), [preview, chosen, now, previewAgenda]);
+  // "What matters more right now?" (lib/focus): only for someone memorizing with half a juz or more memorized.
+  const asksFocus = useMemo(() => !readingOnly && !keeping && focusOffered(preview, chosen, now, previewAgenda), [readingOnly, keeping, preview, chosen, now, previewAgenda]);
+  const pickFocus = useCallback((focus: Focus) => setSettings((current) => ({ ...current, focus })), []);
 
   const flow: Step[] = readingOnly
     ? ['front', 'hello', 'goal', 'khatmPace', 'mushaf', 'schedule', 'summary']
@@ -357,6 +367,7 @@ function Flow() {
     ...(keeping ? [] : (['order'] as Step[])),
     'mushaf',
     'schedule',
+    ...(asksFocus ? (['focus'] as Step[]) : []),
     'timeOfDay',
     // The reminder primer, unless notifications are already refused (it could not ask); kept once it has asked.
     ...(permission.status !== 'denied' || askedReminders ? (['remind'] as Step[]) : []),
@@ -973,6 +984,7 @@ function Flow() {
     );
   }
 
+  if (step === 'focus') return question('What matters more right now?', 'You can change it later.', <FocusStep snapshot={preview} settings={chosen} now={now} agenda={previewAgenda} onChange={pickFocus} />);
   if (step === 'timeOfDay') {
     return question(
       'How will reciting fit into your day?',

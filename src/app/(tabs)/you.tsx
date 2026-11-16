@@ -84,7 +84,7 @@ function You() {
         </View>
 
         <Rise style={styles.card}>
-          <Bird mood={steady ? 'proud' : 'idle'} size={150} arrive tappable label="Hudhud" />
+          <Bird mood={steady ? 'proud' : 'idle'} size={190} arrive tappable label="Hudhud" />
           <Txt variant="display" center>
             Level {level.level}
           </Txt>

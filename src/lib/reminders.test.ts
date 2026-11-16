@@ -95,6 +95,31 @@ describe("today's line", () => {
     expect(todayLine([task('old', { done: true }), task('new', { done: true })])).toBeNull();
     expect(todayLine([])).toBeNull();
   });
+
+  it('never reminds of an optional extra ("Do more"), and after "Today only" names only what is left', () => {
+    expect(todayLine([task('old', { done: true }), task('new', { done: true }), task('new', { id: 'extra-1', extra: true })])).toBeNull();
+    expect(todayLine([task('old', { done: true }), task('old', { id: 'extra-1', extra: true }), task('new')])).toBe('5 new ayahs · 10 min');
+    // "Only review today": new work was skipped out of the plan, so the line is review alone.
+    expect(todayLine([task('old'), task('recent')])).toBe('Review · 20 min');
+  });
+});
+
+describe('reading in the reminder', () => {
+  it("adds what is left of today's reading beside hifz, with its minutes", () => {
+    expect(todayLine([task('old', { minutes: 12 })], { minutes: 25 })).toBe('Old review and reading · 37 min');
+    expect(todayLine([task('old', { done: true })], { minutes: 25 })).toBe("Today's reading · 25 min");
+  });
+
+  it('reminds a reading-only reciter of the portion, and not once it is read', () => {
+    expect(todayLine([], { minutes: 25 })).toBe("Today's reading · 25 min");
+    expect(todayLine([], null)).toBeNull();
+    const pending = planReminders({ ...base, today: [], reading: { minutes: 25 }, readingOnly: true });
+    const daily = pending.filter((r) => r.kind === 'daily');
+    expect(daily[0].body).toBe("Today's reading · 25 min");
+    expect(daily[1].body).toBe("Today's reading is ready");
+    const read = planReminders({ ...base, today: [], reading: null, readingOnly: true, recitedToday: true });
+    expect(read.filter((r) => r.kind === 'daily').every((r) => local(r.at).day !== 16)).toBe(true);
+  });
 });
 
 describe('planning reminders', () => {

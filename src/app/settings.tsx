@@ -11,6 +11,7 @@ import { MUSHAFS, mushafOf } from '@/data/mushafs';
 import { APPEARANCES } from '@/lib/appearance';
 import { surahs, TOTAL_JUZ } from '@/data/quran';
 import { paceWord } from '@/lib/khatm';
+import { FOCUS_LABEL, focusOf } from '@/lib/focus';
 import { hasMotive, knownMotives, MOTIVE_LABEL, MOTIVES, toggleMotive } from '@/lib/motives';
 import { type PaceCategory, perLineText } from '@/lib/pace';
 import type { Goal, PlanSettings } from '@/lib/plan';
@@ -19,6 +20,7 @@ import { clockText, readReminders, readTimeOfDay } from '@/lib/reminders';
 import { useNotificationPermission } from '@/state/reminders';
 import { useStore } from '@/state/store';
 import { Button, feel, NavBar } from '@/ui/core';
+import { FocusSheet } from '@/ui/focus-picker';
 import { Choice, Sheet } from '@/ui/sheet';
 import { color, hue, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -63,11 +65,12 @@ function Row({ symbol, label, detail, danger, onPress }: { symbol: SFSymbol; lab
 /** Settings, as the reference's (#116): icon rows with chevrons, each opening a short sheet; then the plan. */
 export default function SettingsScreen() {
   const { width } = useWindowDimensions();
-  const { snapshot, settings, now, updateSettings, startOver, log, pace, resetPace, khatm, feedback, setFeedback, agenda, byHeart, appearance, setAppearance } = useStore();
+  const { snapshot, settings, now, updateSettings, startOver, log, pace, resetPace, khatm, feedback, setFeedback, agenda, byHeart, appearance, setAppearance, focusOffered } = useStore();
   // A reader who does no hifz sees no hifz settings, and can add memorization here.
   const hifz = settings.hifz !== false;
   const [open, setOpen] = useState<Open>(null);
   const permission = useNotificationPermission();
+  const [focusOpen, setFocusOpen] = useState(false);
   const recitedToday = log.some((r) => r.day === dayKey(now));
   // Today's plan is only rebuilt while nothing has been recited: say so where a change is made.
   const when = recitedToday ? 'Applies from tomorrow.' : undefined;
@@ -133,6 +136,8 @@ export default function SettingsScreen() {
           ) : null}
           <Row symbol="bell" label="Reminders" detail={remindersDetail} onPress={() => setOpen('reminders')} />
           <Row symbol="bolt" label="Streak goal" detail={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
+          {/* The focus dial (lib/focus), once it means something: hidden below half a juz, where it would change nothing. */}
+          {hifz && focusOffered ? <Row symbol="dial.medium" label="Focus" detail={FOCUS_LABEL[focusOf(settings)]} onPress={() => setFocusOpen(true)} /> : null}
           {/* What matters to them (lib/motives); each toggle replans as other settings do. */}
           <Row symbol="heart" label="What matters" detail={knownMotives(settings.motives).length ? `${knownMotives(settings.motives).length} chosen` : 'None'} onPress={() => setOpen('motives')} />
           <Row symbol="book.closed" label="Mushaf" detail={mushafOf(settings.mushaf).name} onPress={() => setOpen('mushaf')} />
@@ -252,6 +257,8 @@ export default function SettingsScreen() {
         ))}
         <Button label="Done" onPress={close} />
       </Sheet>
+
+      <FocusSheet visible={focusOpen} onClose={() => setFocusOpen(false)} />
 
       <Sheet visible={open === 'mushaf'} title="Mushaf" message="Only for page numbers." onClose={close}>
         {MUSHAFS.map((m) => (

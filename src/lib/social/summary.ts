@@ -108,7 +108,7 @@ export type SummaryInput = {
   snapshot: Snapshot;
   now: number;
   settings: Pick<PlanSettings, 'goal' | 'goalJuz' | 'days' | 'hifz'>;
-  plan: Pick<Task, 'done' | 'minutes'>[];
+  plan: Pick<Task, 'done' | 'minutes' | 'extra'>[];
   log: Pick<LogRow, 'day' | 'kind' | 'noor'>[];
   streak: number;
   bestStreak: number;
@@ -142,7 +142,8 @@ const whole = (n: number, max: number) => Math.min(max, Math.max(0, Math.round(N
 
 function todayOf(input: SummaryInput, today: string): { status: TodayStatus; minutes: number } {
   const hifz = input.settings.hifz !== false;
-  const tasks = hifz ? input.plan : [];
+  // An extra ("Do more") still pending is optional: it neither makes a finished day unfinished nor counts as started.
+  const tasks = hifz ? input.plan.filter((t) => t.done || !t.extra) : [];
   const reading = input.reading && !input.reading.rest ? input.reading : null;
   const items = tasks.length + (reading ? 1 : 0);
   const done = tasks.filter((t) => t.done).length + (reading?.done ? 1 : 0);

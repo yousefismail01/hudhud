@@ -85,9 +85,11 @@ function listed(items: string[]): string {
  * What is still waiting today, in a few words: "Old review and 5 new ayahs · 20 min".
  * Null when everything is done (or skipped away): no reminder then.
  */
-export function todayLine(tasks: Task[]): string | null {
-  const pending = tasks.filter((t) => !t.done);
-  if (!pending.length) return null;
+export function todayLine(tasks: Task[], reading: ReadingLeft | null = null): string | null {
+  // An extra ("Do more") is optional: never a reason to remind. What "Today only" skipped is out of the plan already.
+  const pending = tasks.filter((t) => !t.done && !t.extra);
+  const toRead = reading && reading.minutes > 0 ? reading : null;
+  if (!pending.length && !toRead) return null;
   const has = (kind: Task['kind']) => pending.some((t) => t.kind === kind);
   const items: string[] = [];
   if (has('old') && has('recent')) items.push('review');
@@ -100,11 +102,16 @@ export function todayLine(tasks: Task[]): string | null {
     else if (fresh.part) items.push('part of a long ayah');
     else items.push(`${plural(ayahsIn(fresh), 'new ayah')}`);
   }
+  // The khatm's portion still to read today: reading sits beside hifz, and is all a reading-only reciter has.
+  if (toRead) items.push(items.length ? 'reading' : "today's reading");
   const words = listed(items);
-  const minutes = Math.round(pending.reduce((sum, t) => sum + (t.minutes ?? 0), 0));
+  const minutes = Math.round(pending.reduce((sum, t) => sum + (t.minutes ?? 0), 0) + (toRead?.minutes ?? 0));
   const line = words.charAt(0).toUpperCase() + words.slice(1);
   return minutes > 0 ? `${line} · ${minutes} min` : line;
 }
+
+/** What is left of today's reading portion (the store's `reading`: `left` and its `minutes`), or null with none pending. */
+export type ReadingLeft = { minutes: number };
 
 export type Reminder = { id: string; at: number; title: string; body: string; kind: 'daily' | 'streak' };
 
@@ -122,6 +129,10 @@ export type ReminderInput = {
   streak: number;
   /** The daily minutes, for the days ahead whose plan is not built yet. */
   minutes: number;
+  /** What is left of today's reading portion; null or absent with no khatm, on a rest day or once read. */
+  reading?: ReadingLeft | null;
+  /** A reading-only reciter (`settings.hifz === false`) with a khatm going: the days ahead are worded for reading. */
+  readingOnly?: boolean;
 };
 
 /** "2026-11-16" for a local date. */
@@ -148,7 +159,7 @@ export function streakTime(daily: number): number | null {
  * next reschedule, which every launch, foreground and midnight brings.
  */
 export function planReminders(input: ReminderInput): Reminder[] {
-  const { now, days, time, reminders, today, recitedToday, streak, minutes } = input;
+  const { now, days, time, reminders, today, recitedToday, streak, minutes, reading = null, readingOnly = false } = input;
   if (!reminders.on) return [];
   const out: Reminder[] = [];
   const base = new Date(now);
@@ -163,7 +174,7 @@ export function planReminders(input: ReminderInput): Reminder[] {
     const dailyAt = at(time.minutes);
     if (dailyAt > now) {
       // Today's plan is built at launch and midnight: nothing pending (all done, or skipped) means no reminder.
-      const line = d === 0 ? todayLine(today) : `Your plan is ready · ${minutes} min`;
+      const line = d === 0 ? todayLine(today, reading) : readingOnly ? "Today's reading is ready" : `Your plan is ready · ${minutes} min`;
       if (line) out.push({ id: `${REMINDER_PREFIX}daily:${id}`, at: dailyAt, kind: 'daily', title: 'Time to recite', body: line });
     }
 
