@@ -277,7 +277,7 @@ describeLong('the reviewer’s cases over a year', () => {
 });
 
 describeLong('motives (lib/motives) keep every guarantee', () => {
-  const MOTIVE_SETS = [['forgetting'], ['weak'], ['steady'], ['forgetting', 'weak', 'steady']];
+  const MOTIVE_SETS = [['weak'], ['steady'], ['weak', 'steady']];
   const RECITERS: Record<string, () => Snapshot> = {
     nothing: () => emptySnapshot(),
     'three juz': () => mixedStart(28, 30),

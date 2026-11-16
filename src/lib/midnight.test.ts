@@ -66,10 +66,11 @@ describe('tasksFromLog', () => {
     expect(tasks.map((t) => t.id)).toEqual(['old', 'recent']);
     expect(tasks[0]).toMatchObject({ kind: 'old', title: 'old title', rating: 'shaky', earned: 70, done: true, ranges: [] });
   });
-  it('yields one task for a kind logged twice', () => {
+  it('yields one task for a kind logged twice, and the second as an extra (lib/extra) under its own id', () => {
     const tasks = tasksFromLog([row('old', 70), row('old', 10)]);
-    expect(tasks).toHaveLength(1);
-    expect(tasks[0].earned).toBe(70);
+    expect(tasks.filter((t) => !t.extra)).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({ id: 'old', earned: 70 });
+    expect(tasks[1]).toMatchObject({ id: 'extra-1', kind: 'old', extra: true, done: true, earned: 10 });
   });
   it('ignores unknown kinds', () => expect(tasksFromLog([row('mystery')])).toEqual([]));
   it('is empty for no rows', () => expect(tasksFromLog([])).toEqual([]));

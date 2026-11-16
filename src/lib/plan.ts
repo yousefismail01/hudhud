@@ -43,7 +43,7 @@ import {
 } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import { ayahsCount, describeRange, mergeRanges, sectionsCount, spanTitle, titleOf, titleOfRanges } from '@/lib/labels';
-import { leversOf } from '@/lib/motives';
+import { BALANCED_CYCLE_MAX, BALANCED_CYCLE_MIN, type Focus, focusOf, planLevers, type PlanLevers } from '@/lib/focus';
 import type { Snapshot } from '@/lib/snapshot';
 import {
   AyahState,
@@ -161,6 +161,23 @@ export type Task = {
    * (relearning is first in new work's time, so it is what late review holds).
    */
   holdsRelearn?: boolean;
+  /**
+   * An extra task asked for with "Do more" once the day's plan was done (lib/extra):
+   * beyond the day's budget, with an id of its own (`extra-1`, `extra-2`), built
+   * from what the next day would ask for first. Recited, rated and credited as any
+   * task of its kind; a rebuild keeps it as it is.
+   */
+  extra?: boolean;
+  /**
+   * Recent review only: the floor kept it on a day that drops review ("Only new
+   * today"): only the lines memorized in the last FLOOR_RECENT_DAYS days are in it.
+   */
+  floor?: boolean;
+  /**
+   * Old review only: material needing repair that is due is paid first today, out
+   * of new work's time, because the focus leans to new work (see REPAIR_FLOOR).
+   */
+  repairFirst?: boolean;
 };
 
 export type Goal = 'all' | 'parts' | 'keep';
@@ -179,10 +196,23 @@ export type PlanSettings = {
   /** When they hope to finish, or 0 for no target. */
   targetAt: number;
   /**
-   * What matters to them, as chosen in setup or Settings (lib/motives). Three
+   * What matters to them, as chosen in setup or Settings (lib/motives). Two
    * of them adjust the allocation a notch (`leversOf`); none means the plain plan.
    */
   motives: string[];
+  /**
+   * "What matters more right now?" (lib/focus): new work first, balanced, or
+   * keeping what is memorized strong. Absent reads as balanced, the plain plan;
+   * absent also means the reciter has not chosen yet (Today announces the dial once).
+   */
+  focus?: Focus;
+  /**
+   * Set when the focus moved to a shorter cycle: the cycle in effect on `day`.
+   * The cycle may then shorten by at most CYCLE_EASE_PER_DAY a day from it
+   * (`rampFloor`), so nothing becomes late the day the dial moves. Written by
+   * `withFocus`; never set by hand.
+   */
+  cycleFrom?: { cycle: number; day: string };
   /** The streak length they committed to, or 0 if they have not chosen one. */
   streakGoal: number;
   /**
@@ -250,7 +280,16 @@ export type Agenda = {
   returned: Returned[];
   /** An ayah longer than a day's new work, being learned over `parts` days; `done` of them recited. */
   longAyah: { ayah: number; parts: number; done: number } | null;
+  /**
+   * "Today only" (lib/agenda, `setTodayOnly`): on `day`, only new work (`keep:
+   * 'new'`) or only review (`'review'`). The kinds it dropped are in today's
+   * `skipped` (`kinds`), so they count as skipped; the floor still applies.
+   * Ignored once `day` is past. Absent is none.
+   */
+  only?: TodayOnly | null;
 };
+
+export type TodayOnly = { day: string; keep: 'new' | 'review'; kinds: TaskKind[] };
 
 export const NO_AGENDA: Agenda = { walk: null, skipped: { day: '', tasks: [] }, skipDays: {}, asides: [], returned: [], longAyah: null };
 
@@ -269,15 +308,48 @@ const STRONG_FROM = 0.75;
 
 /** Material memorized within this many calendar days is in the recent block, recited daily. */
 export const RECENT_DAYS = 14;
-const CYCLE_MIN = 7;
-const CYCLE_MAX = 30;
 /**
- * While there is still new material to learn, review aims to stay within this
- * share of the day. "Stop forgetting old parts" and "Fix my weak spots" let
- * review take a little more (lib/motives, `leversOf`; see `reviewCap`); the
- * cycle is always chosen against this share.
+ * The plain plan's cycle runs from 7 to 30 days and is chosen so review aims
+ * within half the day while there is still new material to learn. The focus
+ * dial moves the share and the range (lib/focus, `planLevers`); "Fix my weak
+ * spots" lets review flex further on a backlog day (see `reviewCap`).
  */
-const REVIEW_SHARE = 0.5;
+const CYCLE_MIN = BALANCED_CYCLE_MIN;
+const CYCLE_MAX = BALANCED_CYCLE_MAX;
+
+/**
+ * The floor: what no setting removes, whatever the focus, the motives or a
+ * "Today only" day.
+ *
+ * (a) FLOOR_RECENT_DAYS: lines memorized today or in the last this many
+ * calendar days are always reviewed. They go first in the recent block when it
+ * does not all fit, and they are the recent review kept on an "Only new today"
+ * day (`Task.floor`). (The rest of the 14-day block is the plan's, and may be
+ * set aside or skipped like any other review.)
+ *
+ * (b) Forgotten material (state Memorizing, or new lines rated Forgot) is
+ * relearned, or tried again, before any further new lines: `nextPortion` takes
+ * it first whatever the focus.
+ *
+ * (c) REPAIR_FLOOR: material needing repair that is due is never left waiting
+ * for new work's sake. Under the plain plan and "Keep it strong" it comes
+ * forward within the day's older review as it always has; under "New first",
+ * whose older review is smaller, what the day did not reach is paid first, on
+ * top of the older review and out of new work's time, as late material is
+ * (`Task.repairFirst`).
+ */
+export const FLOOR_RECENT_DAYS = 3;
+export const REPAIR_FLOOR = true;
+/**
+ * A cycle shortened by the focus dial (`withFocus`) comes down by at most this
+ * many days a day from the cycle in effect when the dial moved (`cycleFrom`),
+ * so intervals and deadlines shrink no faster than the walk, sped up with them,
+ * catches up. A quarter of a day a day: from 30 days to 20 takes 40 days. Worked
+ * from the walk reaching the oldest material first: a cycle falling from A at s
+ * a day leaves material at most s·A/2 days past its old pace, within the 7 days'
+ * slack for s up to 14/A (0.37 at 38 days); a quarter leaves room for the ±15% spread.
+ */
+export const CYCLE_EASE_PER_DAY = 0.25;
 /** A passage below this strength counts as needing repair. */
 export const REPAIR_BELOW = 0.65;
 const HALVE_NEW_ABOVE = 0.3;
@@ -551,7 +623,9 @@ function tierOf(recent: boolean, strength: number, recorded: number): ReviewTier
   return 'standard';
 }
 
-const capOf = (tier: OldTier) => (tier === 'firm' ? FIRM_MAX_DAYS : MAX_INTERVAL_DAYS);
+/** The longest interval of a tier; "New first" holds standard passages to its own (lib/focus, NEW_WAIT_MAX_DAYS). */
+const capOf = (tier: OldTier, lv?: Pick<PlanLevers, 'standardMax'>) =>
+  tier === 'firm' ? FIRM_MAX_DAYS : tier === 'standard' && lv ? Math.min(MAX_INTERVAL_DAYS, lv.standardMax) : MAX_INTERVAL_DAYS;
 
 /**
  * The most calendar days a passage may go unreviewed before it is late: its cap
@@ -567,10 +641,15 @@ export function deadlineDays(tier: ReviewTier, interval?: number): number {
   return (interval ?? MAX_INTERVAL_DAYS) + DEADLINE_SLACK_DAYS;
 }
 
-/** Typical days between reviews in this tier, at this cycle, for costing the load. Recent passages come every day. */
-function intervalDays(tier: ReviewTier, cycle: number): number {
+/**
+ * Typical days between reviews in this tier, at this cycle, for costing the load. Recent passages come every day.
+ * Material needing repair keeps the plain plan's interval however long the cycle (the floor, REPAIR_FLOOR):
+ * half of at most the plain plan's longest cycle.
+ */
+function intervalDays(tier: ReviewTier, cycle: number, lv?: Pick<PlanLevers, 'standardMax'>): number {
   if (tier === 'recent') return 1;
-  return Math.min(cycle * TIER_FACTOR[tier], capOf(tier));
+  const base = tier === 'repair' ? Math.min(cycle, CYCLE_MAX) : cycle;
+  return Math.min(base * TIER_FACTOR[tier], capOf(tier, lv));
 }
 
 /** A fixed number in [-1, 1] for each passage, well scattered between neighbours. */
@@ -583,11 +662,11 @@ function passageJitter(passage: number): number {
  * nudged by `passageJitter`, never above the tier's cap (a nudge past it is
  * mirrored below) and never under a day.
  */
-function passageInterval(tier: ReviewTier, cycle: number, passage: number): number {
+function passageInterval(tier: ReviewTier, cycle: number, passage: number, lv?: Pick<PlanLevers, 'standardMax'>): number {
   if (tier === 'recent') return 1;
-  const base = intervalDays(tier, cycle);
+  const base = intervalDays(tier, cycle, lv);
   const nudge = INTERVAL_SPREAD * passageJitter(passage);
-  const days = base * (1 + nudge) > capOf(tier) ? base * (1 - Math.abs(nudge)) : base * (1 + nudge);
+  const days = base * (1 + nudge) > capOf(tier, lv) ? base * (1 - Math.abs(nudge)) : base * (1 + nudge);
   return Math.max(1, Math.round(days));
 }
 
@@ -634,19 +713,43 @@ type Allocation = {
   slowed: Slowed;
   /** Review alone does not fit in the day, even at the longest cycle. */
   overloaded: boolean;
+  /** What the focus and the motives adjust, as this allocation read them. */
+  levers: PlanLevers;
 };
 
+/** The focus dial is offered (and read) once there is new work to weigh and at least SLOW_FROM_PAGES memorized. */
+function dialOffered(load: Pick<Load, 'learning' | 'size'>): boolean {
+  return load.learning && load.size >= SLOW_FROM_PAGES;
+}
+
+/** The focus's and the motives' levers for this load (lib/focus). */
+function leversFor(load: Pick<Load, 'learning' | 'size'>, settings: PlanSettings): PlanLevers {
+  return planLevers(settings, dialOffered(load));
+}
+
 /**
- * The most a day's review may take: half the day while there is still something
- * to learn, else all of it. While new work is paused for repair, all of it too:
- * the time new work would have had goes to review, not to nothing. "Stop
- * forgetting old parts" and "Fix my weak spots" let review lean further (`reviewShare`, lib/motives);
- * the cycle is still chosen against the `plain` share, so the preference never
- * shortens an interval or a deadline (and so never makes material late).
+ * The most a day's review may take: the focus's share of the day while there is
+ * still something to learn (half for the plain plan), else all of it. While new
+ * work is paused for repair, all of it too: the time new work would have had
+ * goes to review, not to nothing. With `plain` this is the share the cycle is
+ * chosen against; without, the share review may flex to on a backlog day, which
+ * "Fix my weak spots" may raise (`flexShare`, lib/focus) without moving the cycle.
  */
 function reviewCap(load: Load, settings: PlanSettings, plain = false): number {
-  const share = plain ? REVIEW_SHARE : (leversOf(settings.motives).reviewShare ?? REVIEW_SHARE);
+  const lv = leversFor(load, settings);
+  const share = plain ? lv.cycleShare : lv.flexShare;
   return load.learning && slowedOf(load) !== 'paused' ? settings.minutes * share : settings.minutes;
+}
+
+/**
+ * The shortest cycle allowed on the day of `now` while a shorter cycle chosen
+ * with the dial is phased in (`cycleFrom`, CYCLE_EASE_PER_DAY); 0 when none is.
+ */
+export function rampFloor(settings: Pick<PlanSettings, 'cycleFrom'>, now: number): number {
+  const from = settings.cycleFrom;
+  if (!from || typeof from !== 'object' || !Number.isFinite(from.cycle) || typeof from.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(from.day)) return 0;
+  const days = Math.max(0, calendarDaysBetween(startOf(from.day) + DAY_MS / 2, now));
+  return Math.max(0, Math.ceil(from.cycle - CYCLE_EASE_PER_DAY * days - 1e-9));
 }
 
 function slowedOf(load: Load): Slowed {
@@ -667,33 +770,39 @@ function slowedOf(load: Load): Slowed {
  */
 function newMinutesAfter(load: Load, settings: PlanSettings, reviewMinutes: number): number {
   if (!load.learning) return 0;
-  const left = Math.max(0, settings.minutes - reviewMinutes) * leversOf(settings.motives).newShare;
+  const left = Math.max(0, settings.minutes - reviewMinutes) * leversFor(load, settings).newShare;
   const slowed = slowedOf(load);
   return slowed === 'paused' ? 0 : slowed === 'halved' ? left / 2 : left;
 }
 
-/** Splits the day's minutes: review first, then whatever is left for new work. */
-function allocate(load: Load, settings: PlanSettings): Allocation {
+/**
+ * Splits the day's minutes: review first, then whatever is left for new work.
+ * The cycle is the shortest in the focus's range (7 to 30 days for the plain
+ * plan) that keeps review within its share, and never shorter than `floorCycle`
+ * (a shorter cycle being phased in, `rampFloor`).
+ */
+function allocate(load: Load, settings: PlanSettings, floorCycle = 0): Allocation {
   const days = activeDays(settings);
   const budget = settings.minutes;
+  const levers = leversFor(load, settings);
   const cap = reviewCap(load, settings, true);
   // Each passage's share of a cycle is its minutes over its interval in cycles, so
   // settled material costs a quarter of what it would on the plain cycle.
   const perCycle = (cycle: number) =>
-    OLD_TIERS.reduce((sum, tier) => sum + (load.old[tier] * cycle) / intervalDays(tier, cycle), 0);
+    OLD_TIERS.reduce((sum, tier) => sum + (load.old[tier] * cycle) / intervalDays(tier, cycle, levers), 0);
   const perDay = (cycle: number) => perCycle(cycle) / Math.max(1, Math.round((cycle * days) / 7));
-  let cycle = CYCLE_MIN;
-  while (cycle < CYCLE_MAX && load.recentMinutes + perDay(cycle) > cap) cycle++;
-  // "Stop forgetting old parts": while there is new work, older review a notch longer each day
-  // (`oldBoost`), up to the motive's share of the day. Intervals stay as they are: the walk simply
-  // comes round sooner. The projection allocates here too, so the finish date moves with it.
-  const { oldBoost } = leversOf(settings.motives);
+  let cycle = levers.cycleMin;
+  while (cycle < levers.cycleMax && load.recentMinutes + perDay(cycle) > cap) cycle++;
+  cycle = Math.max(cycle, Math.round(floorCycle));
+  // "Keep it strong": while there is new work, older review a notch longer each day (`oldBoost`), up
+  // to the focus's share of the day. The walk simply comes round sooner than its intervals need. The
+  // projection allocates here too, so the finish date moves with it.
   const plainOld = perDay(cycle);
   const oldMinutes =
-    load.learning && oldBoost > 1 ? Math.max(plainOld, Math.min(plainOld * oldBoost, reviewCap(load, settings) - load.recentMinutes)) : plainOld;
+    load.learning && levers.oldBoost > 1 ? Math.max(plainOld, Math.min(plainOld * levers.oldBoost, reviewCap(load, settings) - load.recentMinutes)) : plainOld;
   const reviewMinutes = load.recentMinutes + oldMinutes;
   const newMinutes = newMinutesAfter(load, settings, reviewMinutes);
-  return { cycle, oldMinutes, reviewMinutes, newMinutes, slowed: slowedOf(load), overloaded: reviewMinutes > budget + OVERLOAD_SLACK };
+  return { cycle, oldMinutes, reviewMinutes, newMinutes, slowed: slowedOf(load), overloaded: reviewMinutes > budget + OVERLOAD_SLACK, levers };
 }
 
 function loadOf(found: Survey): Load {
@@ -1002,9 +1111,9 @@ function nextActiveDayAfter(settings: PlanSettings, time: number): string {
 function scheduleOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks = NO_MASKS): Schedule {
   const found = survey(snapshot, settings, now, masks);
   const load = loadOf(found);
-  const split = allocate(load, settings);
+  const split = allocate(load, settings, rampFloor(settings, now));
   const passages = found.passages.map((p): Scheduled => {
-    const interval = passageInterval(p.tier, split.cycle, p.passage);
+    const interval = passageInterval(p.tier, split.cycle, p.passage, split.levers);
     const dueDay = p.tier === 'recent' ? nextActiveDayAfter(settings, p.reviewedAt) : dueDayOf(p.reviewedAt, interval);
     return { ...p, interval, dueDay };
   });
@@ -1083,7 +1192,7 @@ export function rangeHealth(
     sum += s;
     count += n;
     const tier = tierOf(isRecent(newest, now), s / n, rec / n);
-    if (oldest && calendarDaysBetween(oldest, now) > 2 * passageInterval(tier, split.cycle, p)) overdue = true;
+    if (oldest && calendarDaysBetween(oldest, now) > 2 * passageInterval(tier, split.cycle, p, split.levers)) overdue = true;
   }
   return { strength: count ? sum / count : null, overdue };
 }
@@ -1421,6 +1530,9 @@ export function readTask(value: unknown): Task | null {
   if (then && typeof then === 'object' && typeof then.title === 'string' && Array.isArray(then.ranges) && then.ranges.every(isAyahRange) && typeof then.minutes === 'number' && Number.isFinite(then.minutes)) {
     task.then = { title: then.title, ranges: then.ranges.map(({ start, end }) => ({ start, end })), minutes: then.minutes };
   }
+  if (v.extra === true) task.extra = true;
+  if (v.floor === true) task.floor = true;
+  if (v.repairFirst === true) task.repairFirst = true;
   if (Array.isArray(v.returnedEarly)) {
     const back = v.returnedEarly.filter((r) => r && typeof r.title === 'string' && typeof r.reason === 'string');
     if (back.length) task.returnedEarly = back.map((r) => ({ title: r.title, reason: r.reason }));
@@ -1467,7 +1579,7 @@ function lapDays(passages: Scheduled[], perDay: number, settings: PlanSettings, 
  * skipped are not built again, their passages are left out of the rest, and
  * their minutes count as spent. Time is still split from the full load.
  */
-function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen: Task[], agenda: Agenda, trace?: PlanTrace): Task[] {
+function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen: Task[], agenda: Agenda, trace?: PlanTrace, extras: Task[] = []): Task[] {
   if (!isActiveDay(settings, now)) return [];
   const today = dayKey(now);
   const masks = masksOf(agenda, now);
@@ -1478,8 +1590,16 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   }
   const skipped = agenda.skipped.day === today ? agenda.skipped.tasks : [];
   const closed = [...frozen, ...skipped];
-  const skip = new Set(closed.map((t) => t.kind));
-  const exclude = passagesTouched(closed);
+  // "Today only" keeps the other kinds out, as a skip does; the floor's recent review stays (below).
+  const only = agenda.only && agenda.only.day === today ? agenda.only.keep : null;
+  const skip = new Set<TaskKind>([
+    ...closed.map((t) => t.kind),
+    // A kind recited as an extra is not built again today either (extras come only once the day is done).
+    ...extras.filter((t) => t.done).map((t) => t.kind),
+    ...(only === 'new' ? (['old', 'rescue'] as const) : only === 'review' ? (['new'] as const) : []),
+  ]);
+  // Extras are beyond the day: their passages are left out, but their minutes are not the day's.
+  const exclude = passagesTouched([...closed, ...extras]);
   const budget = settings.minutes;
   const spentReview = sum(closed, (t) => t.kind !== 'new');
   const spentRecent = sum(closed, (t) => t.kind === 'recent');
@@ -1510,16 +1630,26 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const tasks: Task[] = [];
 
   // The recent block, every day, stalest first when the day cannot hold it all; listed in mushaf order.
+  // When it cannot all fit, the floor's lines (memorized in the last FLOOR_RECENT_DAYS days) go first.
   const recentTakes: Take[] = [];
   let recentLong = false;
+  // On an "Only new today" day the recent review is the floor's lines only; the rest counts as skipped.
+  let recentDropped = 0;
+  const inFloor = (id: number) => snapshot.memorizedAt[id] > 0 && calendarDaysBetween(snapshot.memorizedAt[id], now) <= FLOOR_RECENT_DAYS;
   if (!skip.has('recent')) {
-    const order = passages
-      .filter((p) => p.recent && !exclude.has(p.passage))
-      .sort((a, b) => (dayKey(a.reviewedAt) < dayKey(b.reviewedAt) ? -1 : dayKey(a.reviewedAt) > dayKey(b.reviewedAt) ? 1 : a.passage - b.passage));
+    const stalest = (a: Scheduled, b: Scheduled) =>
+      dayKey(a.reviewedAt) < dayKey(b.reviewedAt) ? -1 : dayKey(a.reviewedAt) > dayKey(b.reviewedAt) ? 1 : a.passage - b.passage;
+    const recent = passages.filter((p) => p.recent && !exclude.has(p.passage));
     const room = Math.max(0, budget - spentReview);
+    const all = recent.reduce((s, p) => s + ayahsOf(p.passage, 0).reduce((m, id) => m + AYAH_LINES[id] * p.perLine, 0), 0);
+    const floorFirst = (p: Scheduled) => (ayahsOf(p.passage, 0).some(inFloor) ? 0 : 1);
+    const order = [...recent].sort((a, b) => (all > room + EPS ? floorFirst(a) - floorFirst(b) : 0) || stalest(a, b));
     let used = 0;
     for (const p of order) {
-      const ids = ayahsOf(p.passage, 0);
+      const every = ayahsOf(p.passage, 0);
+      const ids = only === 'new' ? every.filter(inFloor) : every;
+      if (only === 'new') for (const id of every) if (!inFloor(id)) recentDropped += AYAH_LINES[id] * p.perLine;
+      if (!ids.length) continue;
       const fit = prefix(ids, p.perLine, room - used, recentTakes.length === 0);
       if (!fit.ids.length) break;
       recentTakes.push({ passage: p.passage, ids: fit.ids, minutes: fit.minutes, partial: fit.ids.length < ids.length });
@@ -1528,7 +1658,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       if (fit.ids.length < ids.length) break;
     }
   }
-  const recentTaken = minutesIn(recentTakes);
+  // What the floor kept off an "Only new" day counts as spent, as a skip's minutes do: new work does not grow by it.
+  const recentTaken = minutesIn(recentTakes) + Math.min(recentDropped, Math.max(0, budget - spentReview - minutesIn(recentTakes)));
 
   // Older review: the day's minutes, from the cycle, or more while a backlog is due (up to the review cap).
   const old = passages.filter((p) => !p.recent && !exclude.has(p.passage));
@@ -1571,7 +1702,13 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   let pastDue = 0;
   const wholeInReach = new Set(reach?.takes.filter((t) => !t.partial).map((t) => t.passage) ?? []);
   for (const p of old) if (!wholeInReach.has(p.passage) && p.reviewedAt && ageOf(p) > deadlineOf(p)) pastDue += p.minutes;
-  const extra = !skip.has('old') ? Math.max(0, Math.min(pastDue, free - baseLeft)) : 0;
+  // The floor (REPAIR_FLOOR): under "New first", whose older review is smaller, due repair the walk
+  // does not reach is paid first in the same way, so it never waits for new work's sake.
+  const repairFloor = REPAIR_FLOOR && split.levers.focus === 'new';
+  const floorDue = (p: Scheduled) => repairFloor && p.tier === 'repair' && p.reviewedAt > 0 && isDueOn(p.dueDay, now) && ageOf(p) <= deadlineOf(p);
+  let repairOwed = 0;
+  for (const p of old) if (!wholeInReach.has(p.passage) && floorDue(p)) repairOwed += p.minutes;
+  const extra = !skip.has('old') ? Math.max(0, Math.min(pastDue + repairOwed, free - baseLeft)) : 0;
   const oldLeft = baseLeft + extra;
 
   // Rescue: the weakest slipping passage the walk does not reach, paid from the day's older review.
@@ -1626,7 +1763,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     }
     const perWeek = oldLeft * activeDays(settings);
     // "Fix my weak spots" (lib/motives): material needing repair comes forward from this share of its interval, not only once due.
-    const repairFrom = leversOf(settings.motives).repairFrom;
+    const repairFrom = split.levers.repairFrom;
     for (const p of old) {
       if (inReach.has(p.passage) || seen.has(p.passage) || rescue?.take.passage === p.passage || !p.reviewedAt || resting(p, now)) continue;
       const deadline = deadlineOf(p);
@@ -1668,8 +1805,9 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       (pullable.has(p.passage) || (!resting(p, now) && isDueOn(p.dueDay, now)));
     let overduePieces = 0;
     for (const late of candidates.filter((x) => x.role === 'overdue')) {
-      // Material already past its deadline is paid first, in as many pieces as it takes; the cap is for the rest.
-      if (late.late <= 0 && overduePieces >= MAX_OVERDUE_PIECES) continue;
+      // Material already past its deadline is paid first, in as many pieces as it takes; the cap is for the rest
+      // (and does not hold the floor's due repair either).
+      if (late.late <= 0 && !floorDue(late.p) && overduePieces >= MAX_OVERDUE_PIECES) continue;
       if (pulledPassages.has(late.p.passage)) continue;
       const ids = ayahsOf(late.p.passage, 0);
       if (!ids.length) continue;
@@ -1753,6 +1891,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       ...(held && load.relearning ? { holdsRelearn: true } : {}),
       ...(returnedEarly.length ? { returnedEarly } : {}),
       ...(run.long ? { longAyah: true } : {}),
+      ...(repairOwed > EPS && pulls.some((x) => x.takes.some((t) => byNumber.get(t.passage)?.tier === 'repair')) ? { repairFirst: true } : {}),
       ...flags('old'),
     });
     if (trace) {
@@ -1884,6 +2023,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       done: false,
       unit: 'passage',
       ...(recentLong ? { longAyah: true } : {}),
+      ...(only === 'new' ? { floor: true } : {}),
       ...flags('recent'),
     });
   }
@@ -1940,8 +2080,11 @@ export type PlanStatus = {
  * gives at the longest cycle, so `overloaded` means the same everywhere.
  */
 function keepMinutes(load: Load, settings: PlanSettings): number {
-  const perCycle = OLD_TIERS.reduce((s, tier) => s + (load.old[tier] * CYCLE_MAX) / intervalDays(tier, CYCLE_MAX), 0);
-  return load.recentMinutes + perCycle / Math.max(1, Math.round((CYCLE_MAX * activeDays(settings)) / 7));
+  // At the focus's longest cycle ("New first": 38 days, standard passages held to it), as `allocate` gives there.
+  const lv = leversFor(load, settings);
+  const longest = lv.cycleMax;
+  const perCycle = OLD_TIERS.reduce((s, tier) => s + (load.old[tier] * longest) / intervalDays(tier, longest, lv), 0);
+  return load.recentMinutes + perCycle / Math.max(1, Math.round((longest * activeDays(settings)) / 7));
 }
 
 /** A day may be planned this far over the budget before it counts as overloaded (`overloaded`). */
@@ -2025,6 +2168,36 @@ export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: numb
 }
 
 /**
+ * True when the focus dial means something for this reciter, and so is shown:
+ * memorizing (not only keeping, not only reading), with something still to
+ * learn, and at least SLOW_FROM_PAGES (half a juz) memorized. Below that the
+ * plan is new work with the recent review whatever the focus says.
+ */
+export function focusOffered(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): boolean {
+  if (settings.hifz === false || settings.goal === 'keep') return false;
+  return dialOffered(loadOf(survey(snapshot, settings, now, masksOf(agenda, now))));
+}
+
+/** The cycle (days for older material to come round) the plan uses on the day of `now`. */
+export function cycleOn(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): number {
+  return scheduleOf(snapshot, settings, now, masksOf(agenda, now)).split.cycle;
+}
+
+/**
+ * `settings` with the focus moved to `focus`. When that shortens the cycle,
+ * the cycle in effect today is kept as `cycleFrom`, so the shorter one is
+ * phased in (`rampFloor`, CYCLE_EASE_PER_DAY) and nothing becomes late the day
+ * the dial moves; a longer cycle applies at once (it only makes material less due).
+ */
+export function withFocus(snapshot: Snapshot, settings: PlanSettings, focus: Focus, now: number, agenda: Agenda = NO_AGENDA): PlanSettings {
+  const { cycleFrom: _ramp, ...rest } = settings;
+  const next: PlanSettings = { ...rest, focus };
+  const before = cycleOn(snapshot, settings, now, agenda);
+  const after = cycleOn(snapshot, next, now, agenda);
+  return after < before ? { ...next, cycleFrom: { cycle: before, day: dayKey(now) } } : next;
+}
+
+/**
  * The `review_log` kind of a recitation: the task's kind, except that relearning
  * is logged as 'relearn' (it is a new-work task, but History tells them apart).
  * The column is free text, so this needs no schema change.
@@ -2044,17 +2217,20 @@ export function kindOfLog(kind: string): TaskKind | null {
 /**
  * Completed tasks rebuilt from a day's `review_log` rows, for when the saved plan
  * cannot be read. Ranges are empty (the log does not store them). One task per
- * kind, the first logged, even if old data logged a kind twice.
+ * kind, the first logged; a kind logged again that day was an extra ("Do more",
+ * lib/extra) and comes back as one, after the day's own tasks, in the order recited.
  */
 export function tasksFromLog(rows: LogRow[]): Task[] {
   const seen = new Set<string>();
   const tasks: Task[] = [];
+  const extras: Task[] = [];
   for (const row of rows) {
     const kind = kindOfLog(row.kind);
-    if (!kind || seen.has(kind)) continue;
+    if (!kind) continue;
+    const again = seen.has(kind);
     seen.add(kind);
-    tasks.push({
-      id: kind,
+    (again ? extras : tasks).push({
+      id: again ? `${EXTRA_PREFIX}${extras.length + 1}` : kind,
       kind,
       title: row.title,
       subtitle: '',
@@ -2064,10 +2240,14 @@ export function tasksFromLog(rows: LogRow[]): Task[] {
       rating: row.rating as Confidence,
       earned: row.noor,
       ...(row.kind === RELEARN_LOG ? { relearn: true } : {}),
+      ...(again ? { extra: true } : {}),
     });
   }
-  return KIND_ORDER.flatMap((kind) => tasks.filter((task) => task.kind === kind));
+  return [...KIND_ORDER.flatMap((kind) => tasks.filter((task) => task.kind === kind)), ...extras];
 }
+
+/** Extra tasks' ids are this and a number from 1 ("extra-1"): never one of the four kinds. */
+export const EXTRA_PREFIX = 'extra-';
 
 const KIND_ORDER: TaskKind[] = ['old', 'recent', 'new', 'rescue'];
 
@@ -2076,16 +2256,19 @@ const KIND_ORDER: TaskKind[] = ['old', 'recent', 'new', 'rescue'];
  * recited; a completed or skipped kind is not built again; passages already
  * recited (or skipped) today are not asked for again. Everything still pending
  * is rebuilt from the snapshot. With nothing completed this is exactly `buildPlan`.
+ * Extras ("Do more", lib/extra) are kept exactly as they are, done or not, after
+ * the day's own tasks: they were asked for, and are beyond the day's plan.
  */
 export function rebuildPlan(snapshot: Snapshot, settings: PlanSettings, now: number, previous: Task[], agenda: Agenda = NO_AGENDA): Task[] {
   return planWithTrace(snapshot, settings, now, previous, agenda);
 }
 
 function planWithTrace(snapshot: Snapshot, settings: PlanSettings, now: number, previous: Task[], agenda: Agenda, trace?: PlanTrace): Task[] {
-  const frozen = previous.filter((task) => task.done);
-  const pending = compose(snapshot, settings, now, frozen, agenda, trace);
+  const extras = previous.filter((task) => task.extra);
+  const frozen = previous.filter((task) => task.done && !task.extra);
+  const pending = compose(snapshot, settings, now, frozen, agenda, trace, extras);
   const all = [...frozen, ...pending];
-  return KIND_ORDER.flatMap((kind) => all.filter((task) => task.kind === kind));
+  return [...KIND_ORDER.flatMap((kind) => all.filter((task) => task.kind === kind)), ...extras];
 }
 
 /**
@@ -2193,6 +2376,7 @@ function projectFinish(
         relearning: relearn > 0.01,
       },
       settings,
+      rampFloor(settings, now + week * WEEK_MS),
     );
     // Nothing for new work, and nothing left that a review would make lighter: never at this budget.
     const lighter = held.repair >= 0.5 || recentExtra > EPS || recentWeak > EPS || SOLID_TIERS.some((t) => cost[t] - held[t] * strong > 0.5);
@@ -2220,7 +2404,7 @@ function projectFinish(
     // are seen twice a cycle and repaired to standard; shaky ones cost what solid ones do.
     // Nothing is assumed to rise further: only what is firm or settled today is costed lighter,
     // so the estimate does not promise on the reciter's behalf.
-    const seen = (tier: OldTier) => Math.min(1, 7 / intervalDays(tier, split.cycle));
+    const seen = (tier: OldTier) => Math.min(1, 7 / intervalDays(tier, split.cycle, split.levers));
     const repaired = held.repair * seen('repair');
     cost.repair -= cost.repair * seen('repair');
     held.repair -= repaired;
@@ -2286,7 +2470,7 @@ export type PlanSummary = {
 export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): PlanSummary {
   const found = survey(snapshot, settings, now, masksOf(agenda, now));
   const load = loadOf(found);
-  const split = allocate(load, settings);
+  const split = allocate(load, settings, rampFloor(settings, now));
   const lines = Math.min(MAX_NEW_LINES, split.newMinutes / lineMinutes(settings, load.relearning));
   const seen = { firstNew: null as number | null };
   const finishAt = load.learning ? projectFinish(found, settings, now, undefined, undefined, seen) : null;

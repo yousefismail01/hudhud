@@ -1,47 +1,33 @@
 /**
  * What the reciter said matters to them ("Anything else you want?" in setup,
  * "What matters" in Settings), turned into a few small, named adjustments to
- * the plan. Pure. `plan.ts` reads `leversOf(settings.motives)` inside its one
- * allocation, so the daily build, the projection (`projectFinish`,
- * `summarizePlan`) and `minutesNeeded()` all cost the plan the same way.
+ * the plan. Pure. `plan.ts` reads them through `planLevers` (lib/focus),
+ * together with the focus dial's, inside its one allocation, so the daily
+ * build, the projection (`projectFinish`, `summarizePlan`) and
+ * `minutesNeeded()` all cost the plan the same way.
  *
  * With no motives every lever is neutral and the plan is exactly what it was.
  * Values saved by older setups ('prayer', 'teacher') are kept but read as
- * nothing: they asked for features the app does not have yet.
+ * nothing: they asked for features the app does not have yet. 'forgetting'
+ * ("Stop forgetting old parts") is the focus dial's "Keep it strong" now:
+ * settings that have it are moved over as they are read (`migrateFocus`, lib/focus).
  */
 import type { PlanSettings } from '@/lib/plan';
 import { shiftDay, weekdayOf } from '@/lib/strength';
 
-export type Motive = 'habit' | 'forgetting' | 'weak' | 'date' | 'steady';
+export type Motive = 'habit' | 'weak' | 'date' | 'steady';
 
 /** The motives the app acts on, in the order they are asked. */
-export const MOTIVES: readonly Motive[] = ['habit', 'forgetting', 'weak', 'date', 'steady'];
+export const MOTIVES: readonly Motive[] = ['habit', 'weak', 'date', 'steady'];
 
 /** How each is asked, in setup and in Settings alike. */
 export const MOTIVE_LABEL: Record<Motive, string> = {
   habit: 'Build a daily habit',
-  forgetting: 'Stop forgetting old parts',
   weak: 'Fix my weak spots',
   date: 'Finish by a certain date',
   steady: 'Go at a pace I can keep',
 };
 
-/**
- * "Stop forgetting old parts": while there is new work to compete with it,
- * review may take this share of the day instead of half (`REVIEW_SHARE`, 0.5),
- * so older review can take more before new work gets the rest (see
- * FORGETTING_OLD_BOOST). New work still has at least the other 35% of the day.
- * The cycle, and so every interval and deadline, is still chosen against half.
- */
-export const FORGETTING_REVIEW_SHARE = 0.65;
-/**
- * "Stop forgetting old parts": older review a day is this many times what the
- * cycle asks (within FORGETTING_REVIEW_SHARE of the day), while there is new
- * work. The walk comes round sooner; intervals, deadlines and the minutes that
- * keep everything (`keepMinutes`) are unchanged, so turning it on never makes
- * anything late or holds new work back.
- */
-export const FORGETTING_OLD_BOOST = 1.25;
 /**
  * "Fix my weak spots": material needing repair (below 0.65 now) is pulled
  * forward once this share of its interval has passed, rather than only once it
@@ -54,11 +40,11 @@ export const FORGETTING_OLD_BOOST = 1.25;
  */
 export const WEAK_REPAIR_FROM = 0.5;
 /**
- * "Fix my weak spots": the same larger share of the day for review as
- * FORGETTING_REVIEW_SHARE, but here it is used only on days when more is due
- * than the cycle's usual older review (the backlog flex in `compose`), which is
- * where weak material waits: repairing a shaky juz takes minutes, not order.
- * On other days the plan is unchanged; new work keeps at least 35% of the day.
+ * "Fix my weak spots": review may take this share of the day, but only on days
+ * when more is due than the cycle's usual older review (the backlog flex in
+ * `compose`), which is where weak material waits: repairing a shaky juz takes
+ * minutes, not order. On other days the plan is unchanged; new work keeps at
+ * least 35% of the day. The cycle is chosen without it.
  */
 export const WEAK_REVIEW_SHARE = 0.65;
 /**
@@ -69,17 +55,15 @@ export const WEAK_REVIEW_SHARE = 0.65;
 export const STEADY_NEW_SHARE = 0.85;
 
 export type Levers = {
-  /** Share of the day review may take while learning, in place of REVIEW_SHARE; null keeps it. */
+  /** Share of the day review may take on a backlog day while learning, in place of the dial's; null keeps it. */
   reviewShare: number | null;
-  /** Older review a day as a multiple of what the cycle asks, while learning; 1 is as asked. */
-  oldBoost: number;
   /** Share of its interval after which material needing repair is pulled forward; null is once due. */
   repairFrom: number | null;
   /** Share of new work's minutes the new portion is sized from; 1 is all of it. */
   newShare: number;
 };
 
-export const NO_LEVERS: Levers = { reviewShare: null, oldBoost: 1, repairFrom: null, newShare: 1 };
+export const NO_LEVERS: Levers = { reviewShare: null, repairFrom: null, newShare: 1 };
 
 /** True when `motives` (as saved) includes `motive`. Tolerates anything. */
 export function hasMotive(motives: readonly string[] | undefined | null, motive: Motive): boolean {
@@ -89,13 +73,11 @@ export function hasMotive(motives: readonly string[] | undefined | null, motive:
 /** The plan's adjustments for these motives. Cheap: the projection calls it every simulated week. */
 export function leversOf(motives: readonly string[] | undefined | null): Levers {
   if (!Array.isArray(motives) || motives.length === 0) return NO_LEVERS;
-  const forgetting = motives.includes('forgetting');
   const weak = motives.includes('weak');
   const steady = motives.includes('steady');
-  if (!forgetting && !weak && !steady) return NO_LEVERS;
+  if (!weak && !steady) return NO_LEVERS;
   return {
-    reviewShare: forgetting ? FORGETTING_REVIEW_SHARE : weak ? WEAK_REVIEW_SHARE : null,
-    oldBoost: forgetting ? FORGETTING_OLD_BOOST : 1,
+    reviewShare: weak ? WEAK_REVIEW_SHARE : null,
     repairFrom: weak ? WEAK_REPAIR_FROM : null,
     newShare: steady ? STEADY_NEW_SHARE : 1,
   };
@@ -148,19 +130,42 @@ export function missedActiveDays(recitedDays: ReadonlySet<string>, today: string
   return missed;
 }
 
-/** The `settings` key the motive hints are saved under, as JSON (no schema change). */
+/** The `settings` key Today's hints are saved under, as JSON (no schema change): the motives' and the focus guidance's (lib/guidance). */
 export const MOTIVE_HINTS_KEY = 'motive_hints';
-/** What is kept of the motive hints on Today (the `motive_hints` setting, JSON). */
-export type MotiveHints = { paceDismissed: string | null };
-export const NO_HINTS: MotiveHints = { paceDismissed: null };
+/** A kind of focus suggestion (lib/guidance). */
+export type FocusHintKind = 'more-review' | 'more-new';
+/** What is kept of Today's hints (the `motive_hints` setting, JSON). Every day is YYYY-MM-DD, or null. */
+export type MotiveHints = {
+  paceDismissed: string | null;
+  /** When each focus suggestion was last dismissed (lib/guidance). */
+  focusDismissed: Record<FocusHintKind, string | null>;
+  /** When the focus was last changed, by any means: guidance stays quiet a while after. */
+  focusChanged: string | null;
+  /** "You can now choose your focus" was dismissed, or the focus chosen from it. */
+  focusAnnounced: boolean;
+};
+export const NO_HINTS: MotiveHints = {
+  paceDismissed: null,
+  focusDismissed: { 'more-review': null, 'more-new': null },
+  focusChanged: null,
+  focusAnnounced: false,
+};
+
+const dayOrNull = (v: unknown): string | null => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 
 /** The saved hints, read tolerantly: anything unreadable is no dismissal. */
 export function readHints(text: string | null): MotiveHints {
   if (!text) return NO_HINTS;
   try {
-    const value = JSON.parse(text) as Partial<MotiveHints> | null;
-    const day = value && typeof value === 'object' ? value.paceDismissed : null;
-    return { paceDismissed: typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null };
+    const value = JSON.parse(text) as Partial<Record<keyof MotiveHints, unknown>> | null;
+    if (!value || typeof value !== 'object') return NO_HINTS;
+    const dismissed = value.focusDismissed && typeof value.focusDismissed === 'object' ? (value.focusDismissed as Record<string, unknown>) : {};
+    return {
+      paceDismissed: dayOrNull(value.paceDismissed),
+      focusDismissed: { 'more-review': dayOrNull(dismissed['more-review']), 'more-new': dayOrNull(dismissed['more-new']) },
+      focusChanged: dayOrNull(value.focusChanged),
+      focusAnnounced: value.focusAnnounced === true,
+    };
   } catch {
     return NO_HINTS;
   }

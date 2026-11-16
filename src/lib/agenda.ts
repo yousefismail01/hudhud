@@ -39,6 +39,7 @@ import {
   type ReturnReason,
   type Task,
   type TaskKind,
+  type TodayOnly,
 } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, dayKey, shiftDay } from '@/lib/strength';
@@ -108,7 +109,7 @@ export function readAgenda(walkText: string | null, skipsText: string | null, as
   const walk = parseJson<unknown>(walkText, null);
   const rawSkips = parseJson<unknown>(skipsText, null);
   const rawAside = parseJson<unknown>(asideText, null);
-  const skips = isObject(rawSkips) ? (rawSkips as { day?: unknown; tasks?: unknown; days?: unknown }) : null;
+  const skips = isObject(rawSkips) ? (rawSkips as { day?: unknown; tasks?: unknown; days?: unknown; only?: unknown }) : null;
   const aside = isObject(rawAside) ? (rawAside as { asides?: unknown; returned?: unknown }) : null;
   const skipDays: Agenda['skipDays'] = {};
   const days = skips && isObject(skips.days) ? skips.days : null;
@@ -126,6 +127,7 @@ export function readAgenda(walkText: string | null, skipsText: string | null, as
   }
   const asides: Aside[] = [];
   const returned: Returned[] = [];
+  const only = skips && isDay(skips.day) ? readOnly(skips.only) : null;
   if (aside && typeof aside === 'object') {
     for (const v of Array.isArray(aside.asides) ? aside.asides : []) {
       const base = readBase(v);
@@ -148,14 +150,24 @@ export function readAgenda(walkText: string | null, skipsText: string | null, as
     asides,
     returned,
     longAyah: readLongAyah(parseJson<unknown>(longText, null)),
+    ...(only ? { only } : {}),
   };
+}
+
+/** "Today only", read tolerantly: anything malformed is none. */
+function readOnly(v: unknown): TodayOnly | null {
+  if (!isObject(v)) return null;
+  const { day, keep, kinds } = v as { day: unknown; keep: unknown; kinds: unknown };
+  if (!isDay(day) || (keep !== 'new' && keep !== 'review')) return null;
+  return { day, keep, kinds: Array.isArray(kinds) ? KINDS.filter((k) => kinds.includes(k)) : [] };
 }
 
 /** The `settings` rows for whatever differs between two agendas. */
 export function agendaRows(before: Agenda, after: Agenda): { key: string; value: string }[] {
   const rows: { key: string; value: string }[] = [];
   if (before.walk !== after.walk) rows.push({ key: WALK_KEY, value: JSON.stringify(after.walk) });
-  const skips = (a: Agenda) => JSON.stringify({ day: a.skipped.day, tasks: a.skipped.tasks, days: a.skipDays });
+  // "Today only" lives with today's skips, in the same key: it is a day's skips by another name.
+  const skips = (a: Agenda) => JSON.stringify({ day: a.skipped.day, tasks: a.skipped.tasks, days: a.skipDays, ...(a.only ? { only: a.only } : {}) });
   if (skips(before) !== skips(after)) rows.push({ key: SKIPS_KEY, value: skips(after) });
   const aside = (a: Agenda) => JSON.stringify({ asides: a.asides, returned: a.returned });
   if (aside(before) !== aside(after)) rows.push({ key: ASIDE_KEY, value: aside(after) });
@@ -243,6 +255,8 @@ export function settleAgenda(
     returned: [...agenda.returned.filter((r) => r.day >= floor), ...came],
     // An ayah being learned over several days is dropped once it is memorized some other way.
     longAyah: agenda.longAyah && snapshot.state[agenda.longAyah.ayah] === AyahState.Memorized ? null : agenda.longAyah,
+    // "Today only" lasts the day it was set, as a skip does.
+    ...(agenda.only && agenda.only.day === today ? { only: agenda.only } : {}),
   };
   const changed = agendaRows(agenda, next).length > 0;
   return { agenda: changed ? next : agenda, changed, returned: came };
@@ -278,6 +292,50 @@ export function unskip(agenda: Agenda, kind: TaskKind, now: number): Agenda | nu
     skipped: { day: today, tasks: agenda.skipped.tasks.filter((t) => t.kind !== kind) },
     skipDays: { ...agenda.skipDays, [kind]: (agenda.skipDays[kind] ?? []).filter((d) => d !== today) },
   };
+}
+
+/** The kinds "Today only" drops: review for "only new" (the floor's recent lines stay), new work for "only review". */
+export const ONLY_DROPS: Record<TodayOnly['keep'], TaskKind[]> = { new: ['old', 'rescue'], review: ['new'] };
+
+/**
+ * Whether "Today only" can be offered on this plan: a new task and a review
+ * task both still pending (else it would change nothing), and none set yet.
+ */
+export function todayOnlyOffered(agenda: Agenda, plan: Task[], now: number): boolean {
+  if (agenda.only && agenda.only.day === dayKey(now)) return false;
+  const pending = plan.filter((t) => !t.done && !t.extra);
+  return pending.some((t) => t.kind === 'new') && pending.some((t) => t.kind !== 'new');
+}
+
+/**
+ * "Only new today" or "Only review today": the pending tasks of the kinds it
+ * drops are skipped, exactly as "Not today" skips them (they count as skipped,
+ * their minutes as spent, and they are first in line tomorrow), and the agenda
+ * remembers it for the day so a rebuild does not bring them back. On an "only
+ * new" day the recent review keeps the floor's lines (`Task.floor`): the caller
+ * rebuilds the plan with the agenda returned. Null when it changes nothing.
+ */
+export function setTodayOnly(agenda: Agenda, plan: Task[], keep: TodayOnly['keep'], now: number): { agenda: Agenda; plan: Task[] } | null {
+  if (!todayOnlyOffered(agenda, plan, now)) return null;
+  const drops = ONLY_DROPS[keep];
+  let next = { agenda, plan };
+  const kinds: TaskKind[] = [];
+  for (const task of plan) {
+    if (task.done || task.extra || !drops.includes(task.kind)) continue;
+    const skipped = skipTask(next.agenda, next.plan, task.id, now);
+    if (!skipped) continue;
+    next = skipped;
+    kinds.push(task.kind);
+  }
+  return { agenda: { ...next.agenda, only: { day: dayKey(now), keep, kinds } }, plan: next.plan };
+}
+
+/** Undoes today's "Today only": what it skipped comes back (rebuilt by the caller). Null when none is set today. */
+export function clearTodayOnly(agenda: Agenda, now: number): Agenda | null {
+  if (!agenda.only || agenda.only.day !== dayKey(now)) return null;
+  let next: Agenda = { ...agenda, only: null };
+  for (const kind of agenda.only.kinds) next = unskip(next, kind, now) ?? next;
+  return next;
 }
 
 /**

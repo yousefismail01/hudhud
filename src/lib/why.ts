@@ -218,9 +218,18 @@ export function whyOf(
   today: Task[] = [],
   agenda: Agenda = NO_AGENDA,
 ): Why {
+  const why = reasonsOf(task, snapshot, settings, now, today, agenda);
+  // An extra, and the floor where it overrode a setting, say so first: in a few words.
+  if (task.extra) return { ...why, summary: 'An extra, beyond today’s plan.', short: 'Extra today' };
+  if (task.floor) return { ...why, summary: 'Yesterday’s lines are always reviewed, even on new-only days.', short: 'Yesterday’s lines' };
+  if (task.repairFirst) return { ...why, summary: 'Slipping parts come first, even on New first.', short: 'Repair comes first' };
+  return why;
+}
+
+function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: number, today: Task[], agenda: Agenda): Why {
   const { tasks, trace, outlook } = explainPlan(snapshot, settings, now, today, agenda);
-  // The trace speaks for the task only when it is the engine's own pending decision.
-  const live = !task.done && tasks.some((t) => !t.done && same(t, task));
+  // The trace speaks for the task only when it is the engine's own pending decision (never an extra's).
+  const live = !task.done && !task.extra && tasks.some((t) => !t.done && same(t, task));
   const traced: PlanTrace | null = live ? trace : null;
   const numbers = passagesOf(task);
   const skippedTimes = task.skippedTimes ?? 0;
