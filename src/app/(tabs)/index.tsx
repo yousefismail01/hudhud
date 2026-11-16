@@ -7,14 +7,15 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
 import { isActiveDay, type Task, type TaskKind } from '@/lib/plan';
-import { dayKey } from '@/lib/strength';
+import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
-import { FinishArt, KindArt } from '@/ui/art';
+import { Art, FinishArt, KindArt } from '@/ui/art';
 import { PathNode } from '@/ui/path-node';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button, Card, feel, IconButton, Lipped, Wash } from '@/ui/core';
 import { PagerDots, StreakPill } from '@/ui/data';
 import { color, hue, type HueName, kindHue, margin, outline, space } from '@/ui/tokens';
+import { Sheet } from '@/ui/sheet';
 import { TomorrowCard } from '@/ui/tomorrow';
 import { Txt } from '@/ui/type';
 
@@ -49,7 +50,7 @@ export default function TodayScreen() {
 function Today() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { plan, streak, settings, now, snapshot, log } = useStore();
+  const { plan, streak, settings, now, snapshot, log, freezeNotice, markFreezeSeen, freezes, maxFreezes } = useStore();
   const resting = !isActiveDay(settings, now);
   const pending = plan.filter((task) => !task.done);
   const done = plan.filter((task) => task.done);
@@ -75,7 +76,7 @@ function Today() {
         <View style={{ minHeight: fold }}>
           <View style={styles.top}>
             <IconButton symbol="gearshape" label="Settings" onPress={() => router.push('/settings')} />
-            <StreakPill days={streak} lit={recitedToday} onPress={() => router.push('/streak')} />
+            <StreakPill days={streak} lit={recitedToday} freezes={freezes} onPress={() => router.push('/streak')} />
           </View>
 
           <ScrollView
@@ -109,6 +110,18 @@ function Today() {
           </View>
         </View>
 
+        {freezeNotice ? (
+          <Sheet visible title={coveredTitle(freezeNotice, now)} message="Your streak is safe. A covered day keeps the streak going without adding to it." onClose={() => void markFreezeSeen()}>
+            <View style={styles.noticeArt}>
+              <Art name="streakFreeze" size={120} />
+              <Txt variant="caption" center>
+                {freezes} of {maxFreezes} freezes left
+              </Txt>
+            </View>
+            <Button label="Continue" onPress={() => void markFreezeSeen()} />
+          </Sheet>
+        ) : null}
+
         <View style={styles.below}>
           <TomorrowCard snapshot={snapshot} settings={settings} now={now} plan={plan} />
           <Rise>
@@ -126,6 +139,14 @@ function Today() {
       </ScrollView>
     </SafeAreaView>
   );
+}
+
+/** "Yesterday was covered." in plain words, whichever day it was. */
+function coveredTitle(notice: { day: string; count: number }, now: number) {
+  if (notice.count > 1) return `${notice.count} days were covered`;
+  const yesterday = shiftDay(dayKey(now), -1);
+  if (notice.day === yesterday) return 'Yesterday was covered';
+  return `${new Date(`${notice.day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long' })} was covered`;
 }
 
 function cheer(done: number, total: number) {
@@ -282,6 +303,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   grow: { flex: 1 },
   round: { width: 48, height: 48, borderRadius: 24, borderWidth: outline, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
+  noticeArt: { alignItems: 'center', gap: space.s },
   below: { gap: space.l, paddingHorizontal: margin.screen, paddingTop: space.xl },
   review: { padding: space.xl, gap: space.l },
   reviewLine: { fontSize: 22, lineHeight: 28 },

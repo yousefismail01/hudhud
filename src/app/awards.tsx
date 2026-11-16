@@ -14,21 +14,21 @@ import { Serif, Spacing, TabInset } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { DRAWN_SURAHS, Emblem } from '@/emblems/emblem';
 import { emblemState } from '@/emblems/tiers';
-import { awardsFor, longestStreak, recordsFor } from '@/lib/game';
+import { awardsFor, recordsFor } from '@/lib/game';
 import { useStore } from '@/state/store';
 
 /** Milestones: the streak and badges up top, then records, the badge wall, and the plan. */
 export default function AwardsScreen() {
   const theme = useTheme();
-  const { snapshot, log, now, level, streak, settings, holds, updateSettings, startOver } = useStore();
+  const { snapshot, log, now, level, streak, settings, holds, updateSettings, startOver, frozenDays, bestStreak } = useStore();
   const emblems = useMemo(
     () => DRAWN_SURAHS.map((surah) => emblemState(snapshot, holds, surah, now)).filter((e) => e.earned),
     [snapshot, holds, now],
   );
-  const awards = useMemo(() => awardsFor(snapshot, log, now, settings.days), [snapshot, log, now, settings.days]);
-  const records = useMemo(() => recordsFor(log, settings.days), [log, settings.days]);
+  const awards = useMemo(() => awardsFor(snapshot, log, now, settings.days, frozenDays), [snapshot, log, now, settings.days, frozenDays]);
+  const records = useMemo(() => recordsFor(log, settings.days, frozenDays), [log, settings.days, frozenDays]);
   const earned = awards.filter((a) => a.earned).length;
-  const best = useMemo(() => longestStreak(new Set(log.map((row) => row.day)), settings.days), [log, settings.days]);
+  const best = bestStreak;
 
   const confirmStartOver = () =>
     Alert.alert('Start over', 'This clears all your progress, noor and awards. It cannot be undone.', [

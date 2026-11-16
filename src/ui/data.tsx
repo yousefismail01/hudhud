@@ -4,7 +4,7 @@ import { Animated, Easing, StyleSheet, useAnimatedValue, View } from 'react-nati
 import Svg, { Circle, Defs, G, LinearGradient, Stop } from 'react-native-svg';
 
 import { PressScale } from '@/components/motion';
-import { Bolt } from '@/ui/art';
+import { Art, Bolt } from '@/ui/art';
 import { feel, Lipped } from '@/ui/core';
 import { color, hue, type HueName, motion, outline, radius } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -333,11 +333,11 @@ export function LessonBar({ value, dots }: { value: number; dots: boolean[] }) {
 }
 
 /** The streak count in an outlined pill with the bolt, top right of Home. It opens Streak. */
-export function StreakPill({ days, lit, onPress }: { days: number; lit: boolean; onPress: () => void }) {
+export function StreakPill({ days, lit, freezes = 0, onPress }: { days: number; lit: boolean; freezes?: number; onPress: () => void }) {
   return (
     <Lipped
       accessibilityRole="button"
-      accessibilityLabel={`${days} day streak`}
+      accessibilityLabel={`${days} day streak${freezes ? `, ${freezes} ${freezes === 1 ? 'freeze' : 'freezes'} held` : ''}`}
       accessibilityHint="Opens your streak"
       onPress={() => {
         feel.select();
@@ -350,7 +350,14 @@ export function StreakPill({ days, lit, onPress }: { days: number; lit: boolean;
       <Txt variant="label" style={styles.streakCount}>
         {days}
       </Txt>
-      <Bolt size={22} lit={lit} />
+      <Bolt size={24} lit={lit} />
+      {freezes > 0 ? (
+        <View style={styles.pillFreezes}>
+          {Array.from({ length: freezes }, (_, i) => (
+            <Art key={i} name="streakFreeze" size={18} style={i > 0 ? styles.pillFreezeOverlap : undefined} />
+          ))}
+        </View>
+      ) : null}
     </Lipped>
   );
 }
@@ -386,6 +393,8 @@ const styles = StyleSheet.create({
     borderColor: color.hairline,
     backgroundColor: '#FAFAFA',
   },
+  pillFreezes: { flexDirection: 'row', marginLeft: 2 },
+  pillFreezeOverlap: { marginLeft: -6 },
   streakCount: { fontSize: 18, fontFamily: 'HankenGrotesk_700Bold' },
   dots: { flexDirection: 'row', gap: 7, justifyContent: 'center' },
   pagerDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#E1DFE4' },

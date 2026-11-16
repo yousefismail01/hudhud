@@ -14,7 +14,7 @@ import { Bolt, FinishArt, KindArt, Sparkle } from '@/ui/art';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button, feel, IconButton, KeyChip, Tile, Wash } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
-import { StreakMoment } from '@/ui/moments';
+import { FreezeMoment, StreakMoment } from '@/ui/moments';
 import { kindForm, Shape } from '@/ui/shapes';
 import { ResemblanceRow } from '@/ui/similar';
 import { color, hue, kindHue, margin, outline, radius, ratingHue, space } from '@/ui/tokens';
@@ -58,7 +58,7 @@ export default function ReciteScreen() {
 
 function Recite() {
   const { task: taskId, started, reps } = useLocalSearchParams<{ task: string; started?: string; reps?: string }>();
-  const { plan, completeTask, settings, updateSettings, snapshot, log, now } = useStore();
+  const { plan, completeTask, settings, updateSettings, snapshot, log, now, freezes, maxFreezes } = useStore();
   // Captured once, so a rollover or rebuild while this screen is open cannot swap or remove it.
   const [task] = useState(() => plan.find((t) => t.id === taskId));
   // Read once as the screen opens, against what the reciter knew before this recitation.
@@ -70,7 +70,7 @@ function Recite() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   // What follows the result sheet, one screen at a time, and where to go afterwards.
-  const [after, setAfter] = useState<{ step: 'complete' | 'streak' | 'goal'; next: string | null } | null>(null);
+  const [after, setAfter] = useState<{ step: 'complete' | 'streak' | 'freeze' | 'goal'; next: string | null } | null>(null);
   // Arriving from a Lock in session, the recitation began when the session did.
   const [openedAt] = useState(() => {
     const from = Number(started);
@@ -124,7 +124,12 @@ function Recite() {
   if (rated && after) {
     const { result } = rated;
     if (after.step === 'streak') {
-      return <StreakMoment streak={result.streak} onDone={() => (settings.streakGoal ? leave(after.next) : setAfter({ step: 'goal', next: after.next }))} />;
+      const afterStreak = () =>
+        result.freezeEarned ? setAfter({ step: 'freeze', next: after.next }) : settings.streakGoal ? leave(after.next) : setAfter({ step: 'goal', next: after.next });
+      return <StreakMoment streak={result.streak} onDone={afterStreak} />;
+    }
+    if (after.step === 'freeze') {
+      return <FreezeMoment held={freezes} max={maxFreezes} onDone={() => (settings.streakGoal ? leave(after.next) : setAfter({ step: 'goal', next: after.next }))} />;
     }
     if (after.step === 'goal') {
       return (

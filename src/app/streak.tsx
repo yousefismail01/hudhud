@@ -5,7 +5,6 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PressScale, Rise } from '@/components/motion';
-import { longestStreak } from '@/lib/game';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art, StreakMark } from '@/ui/art';
@@ -61,12 +60,12 @@ export default function StreakScreen() {
 
 function Streak() {
   const { width } = useWindowDimensions();
-  const { streak, log, now, settings, updateSettings } = useStore();
+  const { streak, log, now, settings, updateSettings, bestStreak, freezes, maxFreezes, frozenDays, daysToNextFreeze } = useStore();
   const [offset, setOffset] = useState(0);
   const [goalOpen, setGoalOpen] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const recited = useMemo(() => new Set(log.map((row) => row.day)), [log]);
-  const best = useMemo(() => longestStreak(recited, settings.days), [recited, settings.days]);
+  const best = bestStreak;
   const { title, line } = words(streak);
   const goal = settings.streakGoal;
   const card = Math.min(width - margin.screen * 2, 340);
@@ -79,11 +78,12 @@ function Streak() {
         initial,
         name: new Date(`${key}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long' }),
         kept: recited.has(key),
+        frozen: frozenDays.has(key),
         ahead: i > todayIndex,
         rest: settings.days[i] === false,
       };
     });
-  }, [now, recited, settings.days]);
+  }, [now, recited, settings.days, frozenDays]);
 
   const month = useMemo(() => {
     const today = new Date(now);
@@ -167,9 +167,9 @@ function Streak() {
 
         <Rise delay={140} style={styles.week}>
           {week.map((day, i) => (
-            <View key={i} style={styles.weekDay} accessible accessibilityLabel={`${day.name}, ${day.kept ? 'kept' : day.ahead ? 'still to come' : day.rest ? 'rest day' : 'not recited'}`}>
-              <View style={[styles.weekDot, day.kept && styles.weekDotLit, (day.ahead || day.rest) && !day.kept && styles.weekDotAhead]}>
-                {day.kept ? <StreakMark size={26} /> : null}
+            <View key={i} style={styles.weekDay} accessible accessibilityLabel={`${day.name}, ${day.kept ? 'kept' : day.frozen ? 'covered by a freeze' : day.ahead ? 'still to come' : day.rest ? 'rest day' : 'not recited'}`}>
+              <View style={[styles.weekDot, (day.kept || day.frozen) && styles.weekDotLit, day.frozen && styles.weekDotFrozen, (day.ahead || day.rest) && !day.kept && styles.weekDotAhead]}>
+                {day.kept ? <StreakMark size={26} /> : day.frozen ? <Art name="streakFreeze" size={26} /> : null}
               </View>
               <Txt variant="label" style={[styles.weekInitial, !day.kept && { color: color.faint }]}>
                 {day.initial}
@@ -187,6 +187,26 @@ function Streak() {
           <View style={styles.statHalf} accessible accessibilityLabel={`${month.done} days recited in ${month.name}`}>
             <Txt variant="title">{month.done}</Txt>
             <Txt variant="caption">Days in {month.name}</Txt>
+          </View>
+        </Rise>
+
+        <Rise delay={190} style={styles.freezeCard}>
+          <View style={styles.freezeShields} accessible accessibilityLabel={`${freezes} of ${maxFreezes} streak freezes held`}>
+            {Array.from({ length: maxFreezes }, (_, i) => (
+              <View key={i} style={i < freezes ? undefined : styles.shieldEmpty}>
+                <Art name="streakFreeze" size={52} />
+              </View>
+            ))}
+          </View>
+          <View style={styles.freezeText}>
+            <Txt variant="label" style={styles.freezeTitle}>
+              {freezes} of {maxFreezes} freezes held
+            </Txt>
+            <Txt variant="caption">
+              {freezes >= maxFreezes
+                ? 'You hold the most you can. A freeze covers a planned day you miss: the streak holds, but that day does not add to it.'
+                : `${daysToNextFreeze} more ${daysToNextFreeze === 1 ? 'day' : 'days'} of reciting earns the next. A freeze covers a planned day you miss: the streak holds, but that day does not add to it.`}
+            </Txt>
           </View>
         </Rise>
 
@@ -274,7 +294,7 @@ function Streak() {
                   <View key={cell.key} style={styles.cell}>
                     <PressScale
                       accessibilityRole="button"
-                      accessibilityLabel={`${new Date(`${cell.key}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}, ${cell.recited ? 'recited' : cell.rest ? 'rest day' : 'not recited'}. Open in History`}
+                      accessibilityLabel={`${new Date(`${cell.key}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}, ${cell.recited ? 'recited' : frozenDays.has(cell.key) ? 'covered by a freeze' : cell.rest ? 'rest day' : 'not recited'}. Open in History`}
                       accessibilityState={{ disabled: cell.future }}
                       disabled={cell.future}
                       onPress={() => openDay(cell.key)}
@@ -285,6 +305,8 @@ function Streak() {
                         <View style={[styles.day, cell.recited && styles.dayRecited, cell.today && !cell.recited && styles.dayToday, cell.future && styles.dayAhead]}>
                           {cell.recited ? (
                             <StreakMark size={22} />
+                          ) : frozenDays.has(cell.key) ? (
+                            <Art name="streakFreeze" size={22} />
                           ) : cell.rest && !cell.future ? (
                             <SymbolView name="moon" size={12} tintColor={color.faint} />
                           ) : null}
@@ -345,6 +367,12 @@ const styles = StyleSheet.create({
   weekDot: { width: 42, height: 42, borderRadius: 21, borderWidth: 2.5, borderColor: '#E4E2E7', alignItems: 'center', justifyContent: 'center' },
   weekDotLit: { borderWidth: 0, backgroundColor: hue.gold.wash },
   weekDotAhead: { borderColor: '#F0EFF2' },
+  weekDotFrozen: { backgroundColor: hue.emerald.wash },
+  freezeCard: { flexDirection: 'row', alignItems: 'center', gap: space.m, marginHorizontal: margin.screen, marginBottom: space.l, padding: space.l, borderRadius: radius.card, borderWidth: 2, borderColor: color.hairline },
+  freezeShields: { flexDirection: 'row', gap: 2 },
+  shieldEmpty: { opacity: 0.25 },
+  freezeText: { flex: 1, gap: 2 },
+  freezeTitle: { fontFamily: 'HankenGrotesk_700Bold' },
   weekInitial: { fontSize: 13, fontFamily: 'HankenGrotesk_700Bold' },
   statHalf: { flex: 1, alignItems: 'center', paddingVertical: space.l, gap: 2 },
   statRule: { width: 1, alignSelf: 'stretch', marginVertical: space.m, backgroundColor: '#E2E0E5' },

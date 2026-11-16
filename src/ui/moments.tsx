@@ -5,9 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pop, Rise } from '@/components/motion';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
-import { SymbolView } from 'expo-symbols';
-
-import { Bolt, Glow, Sparkle } from '@/ui/art';
+import { Art, Bolt, Glow, Sparkle } from '@/ui/art';
 import { Bird } from '@/ui/bird';
 import { Button, feel, Wash } from '@/ui/core';
 import { color, hue, margin, space } from '@/ui/tokens';
@@ -27,7 +25,7 @@ const INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
  * warm wash; the count; and this week as a row of bolt circles.
  */
 export function StreakMoment({ streak, onDone }: { streak: number; onDone: () => void }) {
-  const { log, now, settings } = useStore();
+  const { log, now, settings, frozenDays } = useStore();
   const week = useMemo(() => {
     const recited = new Set(log.map((row) => row.day));
     const today = new Date(now).getDay();
@@ -38,8 +36,9 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
       ahead: i > today,
       rest: settings.days[i] === false,
       lit: recited.has(shiftDay(key, i - today)) || i === today,
+      frozen: frozenDays.has(shiftDay(key, i - today)),
     }));
-  }, [log, now, settings.days]);
+  }, [log, now, settings.days, frozenDays]);
 
   useEffect(() => {
     feel.success();
@@ -54,7 +53,7 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
             <View style={styles.glow}>
               <Glow size={320} color="#FFFFFF" strength={0.85} />
             </View>
-            <Bolt size={230} />
+            <Bolt size={240} />
             <View style={styles.bird}>
               <Bird mood={streak >= 7 ? 'proud' : 'celebrate'} size={136} arrive from="right" />
             </View>
@@ -77,9 +76,9 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
       </Rise>
       <Rise delay={320} style={styles.week}>
         {week.map((day, i) => (
-          <View key={i} style={styles.day} accessible accessibilityLabel={`${day.initial}${day.lit && !day.ahead ? ', kept' : ''}`}>
+          <View key={i} style={styles.day} accessible accessibilityLabel={`${day.initial}${day.lit && !day.ahead ? ', kept' : day.frozen ? ', covered by a freeze' : ''}`}>
             <View style={[styles.dot, day.lit && !day.ahead ? styles.dotLit : (day.ahead || day.rest) && styles.dotAhead]}>
-              {day.lit && !day.ahead ? <SymbolView name="bolt.fill" size={17} tintColor={hue.gold.ink} /> : null}
+              {day.lit && !day.ahead ? <Bolt size={26} /> : day.frozen ? <Art name="streakFreeze" size={26} /> : null}
             </View>
             <Txt variant="label" style={[styles.initial, (day.ahead || !day.lit) && { color: color.faint }]}>
               {day.initial}
@@ -107,8 +106,47 @@ const styles = StyleSheet.create({
   week: { flexDirection: 'row', justifyContent: 'center', gap: space.s, marginTop: space.xl, marginBottom: space.xxl },
   day: { alignItems: 'center', gap: 6 },
   dot: { width: 40, height: 40, borderRadius: 20, borderWidth: 2.5, borderColor: '#E4E2E7', alignItems: 'center', justifyContent: 'center' },
-  dotLit: { borderWidth: 0, backgroundColor: hue.gold.base },
+  dotLit: { borderWidth: 0, backgroundColor: hue.gold.wash },
   dotAhead: { borderColor: '#F0EFF2' },
   initial: { fontSize: 13, fontFamily: 'HankenGrotesk_700Bold' },
   footer: { paddingHorizontal: margin.screen, paddingBottom: space.s },
 });
+
+/**
+ * After the streak moment, when this recitation earned a streak freeze: the
+ * shield large in a soft teal light, Hudhud proud beside it, and what it does.
+ */
+export function FreezeMoment({ held, max, onDone }: { held: number; max: number; onDone: () => void }) {
+  useEffect(() => {
+    feel.success();
+  }, []);
+  return (
+    <SafeAreaView style={styles.screen}>
+      <Wash from={hue.emerald.wash} to={color.canvas} style={styles.wash} />
+      <View style={styles.art}>
+        <Pop>
+          <View style={styles.boltWrap}>
+            <View style={styles.glow}>
+              <Glow size={320} color="#FFFFFF" strength={0.85} />
+            </View>
+            <Art name="streakFreeze" size={220} />
+            <View style={styles.bird}>
+              <Bird mood="proud" size={130} arrive from="right" />
+            </View>
+          </View>
+        </Pop>
+      </View>
+      <Rise delay={200} style={styles.words}>
+        <Txt variant="title" center accessibilityRole="header">
+          You earned a streak freeze!
+        </Txt>
+        <Txt variant="body" tone="muted" center>
+          If you miss a planned day, a freeze covers it and your streak holds. You have {held} of {max}.
+        </Txt>
+      </Rise>
+      <View style={[styles.footer, { marginTop: space.xxl }]}>
+        <Button label="Continue" onPress={onDone} />
+      </View>
+    </SafeAreaView>
+  );
+}
