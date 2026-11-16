@@ -6,9 +6,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PressScale, Rise } from '@/components/motion';
 import { longestStreak } from '@/lib/game';
-import { dayKey } from '@/lib/strength';
+import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
-import { Card, feel, IconButton, Panel, StatChip } from '@/ui/core';
+import { Art, StreakMark } from '@/ui/art';
+import { Bird, BirdStage } from '@/ui/bird';
+import { Card, feel, NavBar, Panel } from '@/ui/core';
 import { Choice, Sheet } from '@/ui/sheet';
 import { Beads } from '@/ui/shapes';
 import { color, hue, margin, radius, space } from '@/ui/tokens';
@@ -50,6 +52,14 @@ type Cell = {
 
 /** The streak in full: the count, a month of recited days, the record and the goal. */
 export default function StreakScreen() {
+  return (
+    <BirdStage>
+      <Streak />
+    </BirdStage>
+  );
+}
+
+function Streak() {
   const { width } = useWindowDimensions();
   const { streak, log, now, settings, updateSettings } = useStore();
   const [offset, setOffset] = useState(0);
@@ -59,6 +69,21 @@ export default function StreakScreen() {
   const best = useMemo(() => longestStreak(recited, settings.days), [recited, settings.days]);
   const { title, line } = words(streak);
   const goal = settings.streakGoal;
+  const card = Math.min(width - margin.screen * 2, 340);
+  const week = useMemo(() => {
+    const todayIndex = new Date(now).getDay();
+    const todayKey = dayKey(now);
+    return INITIALS.map((initial, i) => {
+      const key = shiftDay(todayKey, i - todayIndex);
+      return {
+        initial,
+        name: new Date(`${key}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long' }),
+        kept: recited.has(key),
+        ahead: i > todayIndex,
+        rest: settings.days[i] === false,
+      };
+    });
+  }, [now, recited, settings.days]);
 
   const month = useMemo(() => {
     const today = new Date(now);
@@ -112,27 +137,57 @@ export default function StreakScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <IconButton symbol="xmark" label="Close" onPress={() => router.back()} />
-      </View>
+      <NavBar close title="Streak" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Rise style={styles.head}>
-          <Txt variant="title" style={styles.title} accessibilityRole="header">
+        <Rise style={styles.cardWrap}>
+          <View style={[styles.streakCard, { width: card, height: card }]} accessible accessibilityLabel={`${streak} day streak. ${title}`}>
+            <Art name="streakCardBackground" size={card} style={StyleSheet.absoluteFill} />
+            <View style={styles.cardTop}>
+              <StreakMark size={56} lit={streak > 0} />
+            </View>
+            <Txt variant="numeral" center style={styles.cardCount}>
+              {streak}
+            </Txt>
+            <Txt variant="label" center style={styles.cardWord}>
+              day streak
+            </Txt>
+            <View style={styles.cardBird}>
+              <Bird mood={streak >= 7 ? 'proud' : 'celebrate'} size={card * 0.34} />
+            </View>
+          </View>
+        </Rise>
+        <Rise delay={100} style={styles.headText}>
+          <Txt variant="title" center accessibilityRole="header">
             {title}
           </Txt>
-          <Txt variant="numeral" tone={streak > 0 ? 'text' : 'muted'} accessibilityLabel={`${streak} day streak`}>
-            {streak}
-          </Txt>
-        </Rise>
-        <Rise delay={100}>
-          <Txt variant="body" style={styles.line}>
+          <Txt variant="body" tone="muted" center>
             {line}
           </Txt>
         </Rise>
 
+        <Rise delay={140} style={styles.week}>
+          {week.map((day, i) => (
+            <View key={i} style={styles.weekDay} accessible accessibilityLabel={`${day.name}, ${day.kept ? 'kept' : day.ahead ? 'still to come' : day.rest ? 'rest day' : 'not recited'}`}>
+              <View style={[styles.weekDot, day.kept && styles.weekDotLit, (day.ahead || day.rest) && !day.kept && styles.weekDotAhead]}>
+                {day.kept ? <StreakMark size={26} /> : null}
+              </View>
+              <Txt variant="label" style={[styles.weekInitial, !day.kept && { color: color.faint }]}>
+                {day.initial}
+              </Txt>
+            </View>
+          ))}
+        </Rise>
+
         <Rise delay={160} style={styles.stats}>
-          <StatChip value={String(month.done)} label={`days in ${month.name}`} tone="emerald" />
-          <StatChip value={String(best)} label="longest streak" tone="gold" />
+          <View style={styles.statHalf} accessible accessibilityLabel={`${best} days, your longest streak`}>
+            <Txt variant="title">{best}</Txt>
+            <Txt variant="caption">Longest streak</Txt>
+          </View>
+          <View style={styles.statRule} />
+          <View style={styles.statHalf} accessible accessibilityLabel={`${month.done} days recited in ${month.name}`}>
+            <Txt variant="title">{month.done}</Txt>
+            <Txt variant="caption">Days in {month.name}</Txt>
+          </View>
         </Rise>
 
         <Rise delay={220}>
@@ -229,7 +284,7 @@ export default function StreakScreen() {
                         {joinRight ? <View style={[styles.link, styles.linkRight]} /> : null}
                         <View style={[styles.day, cell.recited && styles.dayRecited, cell.today && !cell.recited && styles.dayToday, cell.future && styles.dayAhead]}>
                           {cell.recited ? (
-                            <SymbolView name="checkmark" size={13} weight="bold" tintColor={hue.emerald.ink} />
+                            <StreakMark size={22} />
                           ) : cell.rest && !cell.future ? (
                             <SymbolView name="moon" size={12} tintColor={color.faint} />
                           ) : null}
@@ -278,35 +333,29 @@ export default function StreakScreen() {
 }
 
 const styles = StyleSheet.create({
+  cardWrap: { alignItems: 'center', marginTop: space.s },
+  streakCard: { borderRadius: 28, overflow: 'hidden', alignItems: 'center', paddingTop: space.xl },
+  cardTop: { marginBottom: -space.s },
+  cardCount: { color: '#FFFFFF', fontSize: 110, lineHeight: 114 },
+  cardWord: { color: '#E7FBF5', fontFamily: 'HankenGrotesk_700Bold', fontSize: 18, marginTop: -space.s },
+  cardBird: { position: 'absolute', right: space.l, bottom: space.m },
+  headText: { gap: space.xs, paddingHorizontal: margin.screen + space.l, marginTop: space.l },
+  week: { flexDirection: 'row', justifyContent: 'center', gap: space.s, marginTop: space.l },
+  weekDay: { alignItems: 'center', gap: 6 },
+  weekDot: { width: 42, height: 42, borderRadius: 21, borderWidth: 2.5, borderColor: '#E4E2E7', alignItems: 'center', justifyContent: 'center' },
+  weekDotLit: { borderWidth: 0, backgroundColor: hue.gold.wash },
+  weekDotAhead: { borderColor: '#F0EFF2' },
+  weekInitial: { fontSize: 13, fontFamily: 'HankenGrotesk_700Bold' },
+  statHalf: { flex: 1, alignItems: 'center', paddingVertical: space.l, gap: 2 },
+  statRule: { width: 1, alignSelf: 'stretch', marginVertical: space.m, backgroundColor: '#E2E0E5' },
   screen: { flex: 1, backgroundColor: color.canvas },
-  nav: {
-    height: 52,
-    paddingHorizontal: margin.screen,
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-  },
   content: { paddingBottom: space.xxl, gap: space.s },
-  head: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    marginHorizontal: margin.screen,
-    paddingBottom: space.s,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: color.muted,
-  },
-  title: { flex: 1, marginBottom: 14 },
-  line: {
-    marginHorizontal: margin.screen,
-    marginTop: space.xs,
-    marginBottom: space.l,
-    maxWidth: 300,
-  },
   stats: {
     flexDirection: 'row',
-    gap: space.s,
-    paddingHorizontal: margin.panel,
-    marginBottom: space.xs,
+    marginHorizontal: margin.screen,
+    marginVertical: space.l,
+    borderRadius: radius.card,
+    backgroundColor: color.surface,
   },
   goal: { marginHorizontal: margin.panel, padding: space.xl, gap: space.l },
   goalHead: { flexDirection: 'row', alignItems: 'center', gap: space.m },
