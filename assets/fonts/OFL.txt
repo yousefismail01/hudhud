@@ -1,4 +1,10 @@
-Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader)
+Fonts in this folder, each licensed under the SIL Open Font License 1.1 below:
+
+Hanken Grotesk (HankenGrotesk_*.ttf)
+Copyright 2021 The Hanken Grotesk Project Authors (https://github.com/marcologous/hanken-grotesk)
+
+Amiri (Amiri_*.ttf)
+Copyright 2010-2022 The Amiri Project Authors (https://github.com/aliftype/amiri)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

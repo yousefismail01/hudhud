@@ -8,7 +8,7 @@ import { PlanPreview } from '@/components/plan-preview';
 import { useStore } from '@/state/store';
 import { feel, IconButton } from '@/ui/core';
 import { color, margin, space } from '@/ui/tokens';
-import { Txt, useType } from '@/ui/type';
+import { Txt } from '@/ui/type';
 
 function Row({ symbol, label, detail, danger, onPress }: { symbol: SFSymbol; label: string; detail?: string; danger?: boolean; onPress: () => void }) {
   return (
@@ -33,7 +33,6 @@ function Row({ symbol, label, detail, danger, onPress }: { symbol: SFSymbol; lab
 /** Settings: the plan, how the app looks, and starting over. */
 export default function SettingsScreen() {
   const { snapshot, settings, now, updateSettings, startOver } = useStore();
-  const type = useType();
   const confirmStartOver = () =>
     Alert.alert('Start over', 'This clears all your progress, noor and awards. It cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
@@ -57,7 +56,6 @@ export default function SettingsScreen() {
           Settings
         </Txt>
         <View>
-          <Row symbol="textformat" label="Typeface" detail={type.pair === 'A' ? 'Newsreader' : 'Source Serif'} onPress={type.toggle} />
           <Row symbol="flame" label="Streak" onPress={() => router.push('/streak')} />
           <Row symbol="arrow.counterclockwise" label="Start over" danger onPress={confirmStartOver} />
         </View>

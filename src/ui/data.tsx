@@ -4,8 +4,9 @@ import { Animated, Easing, StyleSheet, useAnimatedValue, View } from 'react-nati
 import Svg, { Circle, Defs, G, LinearGradient, Stop } from 'react-native-svg';
 
 import { PressScale } from '@/components/motion';
-import { feel } from '@/ui/core';
-import { color, hue, type HueName, motion, radius } from '@/ui/tokens';
+import { Bolt } from '@/ui/art';
+import { feel, Lipped } from '@/ui/core';
+import { color, hue, type HueName, motion, outline, radius } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -283,7 +284,89 @@ export function SplitPill({ parts, height = 14 }: { parts: { tone: HueName; shar
   );
 }
 
+/**
+ * The lesson bar: a green fill on a grey track with a lighter line along its
+ * top. With `segments`, the track splits into that many pieces, each filled in turn.
+ */
+export function Progress({ value, segments = 1, tone = 'emerald', night }: { value: number; segments?: number; tone?: HueName; night?: boolean }) {
+  const ramp = hue[tone];
+  const clamped = Math.max(0, Math.min(1, value));
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}
+      style={styles.progress}>
+      {Array.from({ length: segments }, (_, i) => {
+        const share = Math.max(0, Math.min(1, clamped * segments - i));
+        return (
+          <View key={i} style={[styles.track, night && { backgroundColor: color.nightLine }]}>
+            {share > 0 ? (
+              <View style={[styles.fill, { width: `${share * 100}%`, backgroundColor: ramp.base }]}>
+                <View style={[styles.shine, { backgroundColor: ramp.bright }]} />
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The streak count in an outlined pill with the bolt, top right of Home. It opens Streak. */
+export function StreakPill({ days, lit, onPress }: { days: number; lit: boolean; onPress: () => void }) {
+  return (
+    <Lipped
+      accessibilityRole="button"
+      accessibilityLabel={`${days} day streak`}
+      accessibilityHint="Opens your streak"
+      onPress={() => {
+        feel.select();
+        onPress();
+      }}
+      face={color.raised}
+      edge={color.hairline}
+      depth={3}
+      faceStyle={styles.streak}>
+      <Txt variant="label" style={styles.streakCount}>
+        {days}
+      </Txt>
+      <Bolt size={22} lit={lit} />
+    </Lipped>
+  );
+}
+
+/** Pager dots under a carousel: the current page a longer coloured dot. */
+export function PagerDots({ count, index, tone = 'emerald' }: { count: number; index: number; tone?: HueName }) {
+  if (count < 2) return null;
+  return (
+    <View style={styles.dots} accessible={false}>
+      {Array.from({ length: count }, (_, i) => (
+        <View key={i} style={[styles.pagerDot, i === index && { backgroundColor: hue[tone].base }]} />
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  progress: { flex: 1, flexDirection: 'row', gap: 5, alignItems: 'center' },
+  track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: '#E7E7E9', overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 4, overflow: 'hidden' },
+  shine: { position: 'absolute', left: 4, right: 4, top: 1.5, height: 2, borderRadius: 1, opacity: 0.7 },
+  streak: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 44,
+    paddingLeft: 16,
+    paddingRight: 12,
+    borderWidth: outline,
+    borderColor: color.hairline,
+    backgroundColor: '#FAFAFA',
+  },
+  streakCount: { fontSize: 18, fontFamily: 'HankenGrotesk_700Bold' },
+  dots: { flexDirection: 'row', gap: 7, justifyContent: 'center' },
+  pagerDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#E1DFE4' },
   home: { width: HOME, height: HOME, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
   ring: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
   centre: { alignItems: 'center', gap: 10 },

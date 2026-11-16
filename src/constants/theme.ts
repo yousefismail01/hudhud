@@ -1,37 +1,37 @@
 /**
- * The app is dark only: black canvas, near-black cards, white pill actions.
- * Colour is kept for meaning and lives mostly in glowing shapes: emerald for
- * progress, gold for rewards (streak, level, noor), amber for what is slipping.
+ * The app is light only: a white canvas, near-black words, chunky pill actions.
+ * Colour is kept for meaning: emerald for progress, gold for rewards (streak,
+ * level, noor), coral for what is slipping. The full token set is src/ui/tokens.ts.
  */
 import { Platform } from 'react-native';
 
 const palette = {
-  background: '#000000',
-  card: '#161618',
-  text: '#F5F5F7',
-  textSecondary: '#9A9AA2',
-  line: '#2C2C2F',
-  fill: '#1F1F22',
-  accent: '#34D3A6',
-  accentBright: '#8FF0D2',
-  accentSoft: '#0F3329',
-  onAccent: '#03241B',
-  gold: '#E8C66A',
-  goldSoft: '#3A2F12',
-  flame: '#F0CF7A',
-  warn: '#FFB454',
-  warnSoft: '#3B2A10',
-  shaky: '#1D7A62',
-  /** The one white action on a screen, and the text on it. */
-  pill: '#FFFFFF',
-  onPill: '#000000',
+  background: '#FFFFFF',
+  card: '#FFFFFF',
+  text: '#121014',
+  textSecondary: '#6B6870',
+  line: '#E6E4E9',
+  fill: '#F5F5F7',
+  accent: '#1EA94A',
+  accentBright: '#2ECB5A',
+  accentSoft: '#E2F8E8',
+  onAccent: '#FFFFFF',
+  gold: '#8A5A00',
+  goldSoft: '#FFF4D4',
+  flame: '#F7B500',
+  warn: '#C03A1F',
+  warnSoft: '#FFE9E3',
+  shaky: '#7F6129',
+  /** The primary action, and the text on it. */
+  pill: '#363436',
+  onPill: '#FFFFFF',
 } as const;
 
-/** Both keys hold the same palette so nothing can render light. */
+/** Both keys hold the same palette so nothing can render dark. */
 export const Colors = { light: palette, dark: palette } as const;
 
-/** Headlines use Apple's serif, New York; everything else is the system face. */
-export const Serif = Platform.select({ ios: 'ui-serif', default: 'serif' });
+/** Headlines are the bold grotesk; the old serif name is kept so older screens keep compiling. */
+export const Serif = 'HankenGrotesk_700Bold';
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 export type Theme = (typeof Colors)['light'] | (typeof Colors)['dark'];

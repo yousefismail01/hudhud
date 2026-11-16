@@ -1,5 +1,5 @@
 import { useFonts } from 'expo-font';
-import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
@@ -14,12 +14,12 @@ import { StoreProvider, useStore } from '@/state/store';
 import { FONTS, TypeProvider } from '@/ui/type';
 
 SplashScreen.preventAutoHideAsync();
-// The app is dark only; this also darkens native pieces such as the tab bar and alerts.
-Appearance.setColorScheme('dark');
+// The app is light only; this also keeps native pieces such as alerts and sheets light.
+Appearance.setColorScheme('light');
 
 export default function RootLayout() {
-  const base = DarkTheme;
-  const colors = Colors.dark;
+  const base = DefaultTheme;
+  const colors = Colors.light;
   const theme = {
     ...base,
     colors: {
@@ -51,7 +51,7 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={theme}>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <TypeProvider>
         {dbError ? (
           <StartupError error={dbError} onRetry={retryDb} />

@@ -1,13 +1,56 @@
-import { type ReactNode, useEffect } from 'react';
-import { Animated, Easing, Pressable, type PressableProps, type StyleProp, StyleSheet, useAnimatedValue, type ViewStyle } from 'react-native';
+import { type ReactNode, useEffect, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Animated,
+  Easing,
+  Pressable,
+  type PressableProps,
+  type StyleProp,
+  StyleSheet,
+  useAnimatedValue,
+  type ViewStyle,
+} from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, RadialGradient, Stop } from 'react-native-svg';
+
+let reduceMotionNow = false;
+AccessibilityInfo.isReduceMotionEnabled()
+  .then((on) => (reduceMotionNow = on))
+  .catch(() => {});
+
+/** Whether the reciter has asked iOS to Reduce Motion. Entrances and loops are skipped when it is on. */
+export function useReducedMotion() {
+  const [reduced, setReduced] = useState(reduceMotionNow);
+  useEffect(() => {
+    let live = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((on) => {
+        reduceMotionNow = on;
+        if (live) setReduced(on);
+      })
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (on) => {
+      reduceMotionNow = on;
+      setReduced(on);
+    });
+    return () => {
+      live = false;
+      sub.remove();
+    };
+  }, []);
+  return reduced;
+}
 
 /** Content that fades and rises into place when it first appears. Stagger with `delay`. */
 export function Rise({ delay = 0, distance = 18, style, children }: { delay?: number; distance?: number; style?: StyleProp<ViewStyle>; children: ReactNode }) {
-  const value = useAnimatedValue(0);
+  const reduced = useReducedMotion();
+  const value = useAnimatedValue(reduceMotionNow ? 1 : 0);
   useEffect(() => {
+    if (reduced) {
+      value.setValue(1);
+      return;
+    }
     Animated.timing(value, { toValue: 1, duration: 520, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [value, delay]);
+  }, [value, delay, reduced]);
   return (
     <Animated.View
       style={[
@@ -21,10 +64,15 @@ export function Rise({ delay = 0, distance = 18, style, children }: { delay?: nu
 
 /** Content that springs up from nothing, for the one large shape on a screen. */
 export function Pop({ delay = 0, style, children }: { delay?: number; style?: StyleProp<ViewStyle>; children: ReactNode }) {
-  const value = useAnimatedValue(0);
+  const reduced = useReducedMotion();
+  const value = useAnimatedValue(reduceMotionNow ? 1 : 0);
   useEffect(() => {
+    if (reduced) {
+      value.setValue(1);
+      return;
+    }
     Animated.spring(value, { toValue: 1, delay, friction: 6, tension: 60, useNativeDriver: true }).start();
-  }, [value, delay]);
+  }, [value, delay, reduced]);
   return (
     <Animated.View
       style={[style, { opacity: value.interpolate({ inputRange: [0, 0.4], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ scale: value }] }]}>
