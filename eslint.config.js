@@ -6,6 +6,7 @@ module.exports = defineConfig([
   expoConfig,
   {
     // images/ is the owner's inbox of original artwork and kits; the app uses the processed copies in assets/.
-    ignores: ['dist/*', 'images/*', '.claude/*'],
+    // The Edge Functions' Deno entry files import by `npm:` specifier; their logic (_shared/apple.ts, reports.ts) is linted.
+    ignores: ['dist/*', 'images/*', '.claude/*', 'supabase/functions/*/index.ts', 'supabase/functions/_shared/deno.ts'],
   },
 ]);
