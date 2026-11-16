@@ -1,4 +1,4 @@
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
@@ -25,6 +25,8 @@ export function Front({ onStart, onKeep, onRead }: { onStart: () => void; onKeep
   const bird = Math.round(width * 0.44);
   return (
     <SafeAreaView style={styles.front}>
+      {/* The owner's wordmark, the name alone: Hudhud himself is already in the frame below. */}
+      <Image source={require('../../assets/images/wordmark.png')} accessibilityRole="image" accessibilityLabel="Hudhud" resizeMode="contain" style={styles.wordmark} />
       {/* Rise, not Pop: a scaled parent hides where Hudhud stands from the stage that flies him in. */}
       <Rise style={[styles.frame, { height: frameHeight }]}>
         <Wash from="#E4F8F1" to="#BDEFE0" angle="diagonal" round={22} />
@@ -45,7 +47,7 @@ export function Front({ onStart, onKeep, onRead }: { onStart: () => void; onKeep
         {/* Reading the whole Quran (a khatm), with no hifz: it answers the first question too. */}
         {onRead ? <Button kind="text" label="I just want to read it" onPress={onRead} /> : null}
         <Txt variant="caption" center>
-          No account. Stays on this phone.
+          Free. No account needed.
         </Txt>
       </Rise>
     </SafeAreaView>
@@ -75,6 +77,7 @@ export function Hello({ onBack, onNext }: { onBack: () => void; onNext: () => vo
 }
 
 const styles = StyleSheet.create({
+  wordmark: { alignSelf: 'center', width: 116, height: 34, marginTop: space.s, marginBottom: -space.m },
   front: { flex: 1, backgroundColor: WARM, paddingHorizontal: margin.screen, gap: space.xl },
   frame: { marginTop: space.l, borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden' },
   frameArt: { position: 'absolute', left: space.s, bottom: space.s },
