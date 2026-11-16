@@ -4,7 +4,7 @@ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PressScale } from '@/components/motion';
-import { PlanSummaryCard } from '@/components/plan-summary';
+import { PlanPreview } from '@/components/plan-preview';
 import { useStore } from '@/state/store';
 import { feel, IconButton } from '@/ui/core';
 import { color, margin, space } from '@/ui/tokens';
@@ -64,7 +64,7 @@ export default function SettingsScreen() {
         <Txt variant="caption" style={styles.heading}>
           Your plan
         </Txt>
-        <PlanSummaryCard snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} />
+        <PlanPreview snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} />
       </ScrollView>
     </SafeAreaView>
   );

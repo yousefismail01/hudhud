@@ -1,13 +1,10 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, useAnimatedValue, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { Pop, PressScale, Rise } from '@/components/motion';
-import { MAX_MINUTES, MIN_MINUTES, monthYear, planRows, STEP } from '@/components/plan-summary';
-import { type PlanSettings, summarizePlan } from '@/lib/plan';
-import type { Snapshot } from '@/lib/snapshot';
-import { Button, Card, feel, IconButton } from '@/ui/core';
+import { Card, feel, IconButton } from '@/ui/core';
 import { Arch, Token } from '@/ui/shapes';
 import { color, hue, type HueName, motion, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -417,71 +414,6 @@ export function ProgressChart({ pages, startLabel, endLabel }: CurveProps) {
   );
 }
 
-type PreviewProps = {
-  snapshot: Snapshot;
-  settings: PlanSettings;
-  now: number;
-  /** Called when the reciter adjusts their minutes or drops the target here. */
-  onChange: (settings: PlanSettings) => void;
-};
-
-/**
- * The plan in words, on the new look: a minutes stepper, then hairline rows.
- * Says exactly what the plan card in Settings says, from the same rows.
- */
-export function PlanPreview({ snapshot, settings, now, onChange }: PreviewProps) {
-  const plan = useMemo(() => summarizePlan(snapshot, settings, now), [snapshot, settings, now]);
-  const rows = planRows(plan, now);
-  const setMinutes = (minutes: number) => onChange({ ...settings, minutes: Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, minutes)) });
-
-  return (
-    <View style={styles.preview}>
-      <Card style={styles.minutes}>
-        <View style={styles.grow}>
-          <Txt variant="title">{settings.minutes} minutes a day</Txt>
-          <Txt variant="caption">Change this and the plan below updates.</Txt>
-        </View>
-        <IconButton symbol="minus" label={`Fewer minutes, now ${settings.minutes}`} onPress={() => setMinutes(settings.minutes - STEP)} />
-        <IconButton symbol="plus" label={`More minutes, now ${settings.minutes}`} onPress={() => setMinutes(settings.minutes + STEP)} />
-      </Card>
-
-      <View>
-        {rows.map((row) => (
-          <View key={row.symbol} style={styles.row} accessible accessibilityLabel={`${row.title}. ${row.detail}`}>
-            <SymbolView name={row.symbol} size={18} weight="light" tintColor={row.warn ? hue.coral.base : hue.emerald.base} style={styles.rowIcon} />
-            <View style={styles.grow}>
-              <Txt variant="label" tone={row.warn ? 'coral' : 'text'}>
-                {row.title}
-              </Txt>
-              <Txt variant="caption">{row.detail}</Txt>
-            </View>
-          </View>
-        ))}
-      </View>
-
-      {!plan.targetMissed && plan.minimumMinutes !== null && (
-        <Button kind="outline" label={`Use ${plan.minimumMinutes} minutes`} onPress={() => setMinutes(plan.minimumMinutes ?? settings.minutes)} />
-      )}
-
-      {plan.targetMissed && (
-        <Card tint="coral" style={styles.target}>
-          <Txt variant="label">Your target of {monthYear(settings.targetAt)} needs more time</Txt>
-          <Txt variant="caption" tone="text">
-            {plan.neededMinutes
-              ? `About ${plan.neededMinutes} minutes a day would get you there.`
-              : 'Even several hours a day would not reach it. A later date would be kinder.'}
-          </Txt>
-          {plan.neededMinutes ? (
-            <Button kind="outline" label={`Use ${plan.neededMinutes} minutes`} onPress={() => setMinutes(plan.neededMinutes ?? settings.minutes)} />
-          ) : (
-            <Button kind="outline" label="Drop the target date" onPress={() => onChange({ ...settings, targetAt: 0 })} />
-          )}
-        </Card>
-      )}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   grow: { flex: 1 },
   centre: { alignItems: 'center' },
@@ -521,9 +453,4 @@ const styles = StyleSheet.create({
   stage: { gap: space.s },
   stageRow: { flexDirection: 'row', alignItems: 'center', minHeight: 24, gap: space.s },
   stageTrack: { height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: color.raised },
-  preview: { gap: space.l },
-  minutes: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-  row: { flexDirection: 'row', gap: space.m, paddingVertical: space.m, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.hairline },
-  rowIcon: { marginTop: 2 },
-  target: { gap: space.s },
 });

@@ -9,7 +9,6 @@ import {
   Choice,
   Glow,
   KnownCluster,
-  PlanPreview,
   ProgressChart,
   Question,
   Ring,
@@ -18,6 +17,7 @@ import {
   TrackChart,
   WhyCards,
 } from '@/components/onboarding-parts';
+import { PlanPreview } from '@/components/plan-preview';
 import { type AyahRange, juzRange, type Surah, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
 import { type KnownPart, rowsForParts } from '@/lib/parts';
 import { DEFAULT_SETTINGS, type Goal, type PlanSettings, projectCurve } from '@/lib/plan';
