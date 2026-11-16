@@ -4,9 +4,12 @@ import { Animated, Easing, ScrollView, type ScrollViewProps, StyleSheet, useAnim
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { Pop, PressScale, Rise } from '@/components/motion';
-import { Card, feel, IconButton } from '@/ui/core';
-import { Arch, Token } from '@/ui/shapes';
-import { color, hue, type HueName, motion, radius, space } from '@/ui/tokens';
+import { Bird } from '@/ui/bird';
+import { Card, feel, IconButton, Lipped, Wash } from '@/ui/core';
+import { Progress } from '@/ui/data';
+import type { HudhudMood } from '@/ui/hudhud';
+import { Token } from '@/ui/shapes';
+import { color, hue, type HueName, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -14,22 +17,11 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 /** The bar across the top of every screen: a round way back, and on a question, how far along you are. */
 export function TopBar({ onBack, progress }: { onBack?: () => void; progress?: number }) {
-  const fill = useAnimatedValue(progress ?? 0);
-  useEffect(() => {
-    Animated.timing(fill, { toValue: progress ?? 0, duration: motion.step, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
-  }, [fill, progress]);
   return (
     <View style={styles.top}>
-      {onBack ? <IconButton symbol="arrow.left" label="Back" onPress={onBack} /> : <View style={styles.corner} />}
+      {onBack ? <IconButton symbol="chevron.left" label="Back" onPress={onBack} /> : <View style={styles.corner} />}
       {progress !== undefined ? (
-        <View
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityLabel="Setup progress"
-          accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}
-          style={styles.track}>
-          <Animated.View style={[styles.fill, { width: fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
-        </View>
+        <Progress value={progress} segments={3} />
       ) : (
         <View style={styles.grow} />
       )}
@@ -75,17 +67,20 @@ export function FadingScroll({ children, ...rest }: ScrollViewProps & { children
 }
 
 /** A question, asked plainly: a large serif line at the top left, and a quieter line under it. */
-export function Question({ question, hint }: { question: string; hint?: string }) {
+export function Question({ question, hint, mood = 'thinking' }: { question: string; hint?: string; mood?: HudhudMood }) {
   return (
     <Rise style={styles.question}>
-      <Txt variant="display" accessibilityRole="header" lineBreakStrategyIOS="push-out">
-        {question}
-      </Txt>
-      {hint ? (
-        <Txt variant="body" tone="muted">
-          {hint}
+      <Bird mood={mood} size={104} style={styles.questionBird} />
+      <View style={styles.grow}>
+        <Txt variant="title" accessibilityRole="header" lineBreakStrategyIOS="push-out" style={styles.questionText}>
+          {question}
         </Txt>
-      ) : null}
+        {hint ? (
+          <Txt variant="caption" style={styles.questionHint}>
+            {hint}
+          </Txt>
+        ) : null}
+      </View>
     </Rise>
   );
 }
@@ -105,7 +100,7 @@ type ChoiceProps = {
 export function Choice({ label, hint, symbol, tone, selected, multiple, onPress }: ChoiceProps) {
   const ramp = hue[tone];
   return (
-    <PressScale
+    <Lipped
       accessibilityRole={multiple ? 'checkbox' : 'radio'}
       accessibilityState={multiple ? { checked: selected } : { selected }}
       accessibilityLabel={hint ? `${label}. ${hint}` : label}
@@ -113,9 +108,14 @@ export function Choice({ label, hint, symbol, tone, selected, multiple, onPress 
         feel.select();
         onPress();
       }}
-      style={[styles.choice, selected && { backgroundColor: ramp.wash, borderColor: ramp.base }]}>
-      <View style={[styles.choiceMark, { backgroundColor: selected ? ramp.base : ramp.wash }]}>
-        <SymbolView name={symbol} size={16} tintColor={selected ? ramp.ink : ramp.base} />
+      face={color.surface}
+      edge={selected ? ramp.bright : '#ECEBEE'}
+      depth={2}
+      round={radius.tile}
+      faceStyle={styles.choice}>
+      <Wash from={selected ? '#F4F4F6' : '#F2F2F4'} to={selected ? ramp.bright : '#F8F8F9'} angle={selected ? 'diagonal' : 'down'} />
+      <View style={[styles.choiceMark, { backgroundColor: selected ? '#FFFFFF' : ramp.wash }]}>
+        <SymbolView name={symbol} size={18} weight="semibold" tintColor={ramp.deep} />
       </View>
       <View style={styles.grow}>
         <Txt variant="label" style={styles.choiceLabel}>
@@ -123,8 +123,10 @@ export function Choice({ label, hint, symbol, tone, selected, multiple, onPress 
         </Txt>
         {hint ? <Txt variant="caption">{hint}</Txt> : null}
       </View>
-      <SymbolView name={selected ? 'checkmark.circle.fill' : 'circle'} size={22} tintColor={selected ? ramp.base : color.faint} />
-    </PressScale>
+      {multiple ? (
+        <SymbolView name={selected ? 'checkmark.square.fill' : 'square'} size={22} tintColor={selected ? ramp.deep : color.faint} />
+      ) : null}
+    </Lipped>
   );
 }
 
@@ -353,7 +355,7 @@ export function Building({ onDone }: { onDone: () => void }) {
   return (
     <View style={styles.building}>
       <Pop style={styles.centre}>
-        <Arch tone="emerald" size={132} breathe />
+        <Bird mood="thinking" size={150} />
       </Pop>
       <Rise>
         <Txt variant="display" center accessibilityRole="header">
@@ -459,24 +461,22 @@ const styles = StyleSheet.create({
   corner: { width: 44, height: 44 },
   track: { flex: 1, height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: color.raised },
   fill: { height: 4, borderRadius: 2, backgroundColor: color.text },
-  question: { gap: space.m, paddingTop: space.s },
+  question: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingTop: space.s },
+  questionBird: { marginLeft: -space.s },
+  questionText: { fontSize: 22, lineHeight: 28 },
+  questionHint: { marginTop: space.xs },
   choice: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.m,
-    minHeight: 64,
+    minHeight: 68,
     paddingVertical: space.m,
     paddingLeft: space.m,
     paddingRight: space.l,
-    borderRadius: radius.card,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: color.hairline,
-    backgroundColor: color.surface,
   },
   choiceMark: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  choiceLabel: { fontSize: 16, lineHeight: 21 },
-  segments: { flexDirection: 'row', borderRadius: radius.full, padding: space.xs, gap: space.xs, backgroundColor: color.surface },
+  choiceLabel: { fontSize: 17, lineHeight: 22, fontFamily: 'HankenGrotesk_700Bold' },
+  segments: { flexDirection: 'row', borderRadius: radius.tile, padding: space.xs, gap: space.xs, backgroundColor: color.surface },
   segment: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, paddingHorizontal: space.s, paddingVertical: space.xs },
   chart: { gap: space.s, alignSelf: 'stretch' },
   legend: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.m },
@@ -489,5 +489,5 @@ const styles = StyleSheet.create({
   stages: { alignSelf: 'stretch', gap: space.l },
   stage: { gap: space.s },
   stageRow: { flexDirection: 'row', alignItems: 'center', minHeight: 24, gap: space.s },
-  stageTrack: { height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: color.raised },
+  stageTrack: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: '#E7E7E9' },
 });

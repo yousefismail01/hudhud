@@ -5,9 +5,11 @@ import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
 import { Rise } from '@/components/motion';
 import { surahs } from '@/data/quran';
+import { Bird } from '@/ui/bird';
 import { Button } from '@/ui/core';
 import { Disc, Shape } from '@/ui/shapes';
 import { color, hue, type HueName, margin, space } from '@/ui/tokens';
+import { PagerDots } from '@/ui/data';
 import { Txt } from '@/ui/type';
 
 /** Surahs many reciters begin with, to fill the wall on the first page. */
@@ -110,15 +112,14 @@ export function Front({ onDone }: { onDone: () => void }) {
       </ScrollView>
 
       <SafeAreaView edges={['bottom']} style={styles.foot}>
+        <Bird mood="wave" size={150} arrive style={styles.bird} />
         <Rise key={page}>
           <Txt variant="display" center accessibilityRole="header">
             {PAGES[page]}
           </Txt>
         </Rise>
-        <View style={styles.dots} accessible accessibilityLabel={`Page ${page + 1} of ${PAGES.length}`}>
-          {PAGES.map((_, i) => (
-            <View key={i} style={[styles.dot, page === i && styles.dotOn]} />
-          ))}
+        <View accessible accessibilityLabel={`Page ${page + 1} of ${PAGES.length}`}>
+          <PagerDots count={PAGES.length} index={page} />
         </View>
         <Button label="Get started" onPress={onDone} />
         <Txt variant="caption" center>
@@ -137,7 +138,5 @@ const styles = StyleSheet.create({
   rail: { flex: 1, width: StyleSheet.hairlineWidth, backgroundColor: color.hairline, marginTop: space.s },
   sphere: { alignItems: 'center', justifyContent: 'center' },
   foot: { paddingHorizontal: margin.screen, gap: space.l, paddingBottom: space.s },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
-  dot: { width: 6, height: 4, borderRadius: 2, backgroundColor: color.faint },
-  dotOn: { width: 22, backgroundColor: color.text },
+  bird: { alignSelf: 'center', marginTop: -130 },
 });

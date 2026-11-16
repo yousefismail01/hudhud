@@ -27,6 +27,7 @@ import { measureRanges } from '@/lib/ranges';
 import { emptySnapshot, withRows } from '@/lib/snapshot';
 import { type Confidence, DAY_MS } from '@/lib/strength';
 import { useStore } from '@/state/store';
+import { Bird, BirdStage } from '@/ui/bird';
 import { Button, feel } from '@/ui/core';
 import { Front } from '@/ui/intro';
 import { color, hue, type HueName, margin, motion, radius, ratingHue, space } from '@/ui/tokens';
@@ -141,6 +142,14 @@ function Slide({ id, forward, children }: { id: string; forward: boolean; childr
 }
 
 export function Onboarding() {
+  return (
+    <BirdStage>
+      <Flow />
+    </BirdStage>
+  );
+}
+
+function Flow() {
   const { width } = useWindowDimensions();
   const { finishOnboarding } = useStore();
   const [now] = useState(() => Date.now());
@@ -301,6 +310,7 @@ export function Onboarding() {
       <TopBar onBack={back} />
       <Slide id={step} forward={forwards}>
         <Rise style={styles.head}>
+          <Bird mood="encourage" size={128} />
           <Txt variant="display" center accessibilityRole="header" lineBreakStrategyIOS="push-out">
             {title}
           </Txt>
