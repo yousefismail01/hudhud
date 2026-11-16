@@ -73,6 +73,10 @@ type SocialValue = {
   available: boolean;
   /** The server's sharing state, or null before it is known (or signed out). */
   sharing: api.Sharing | null;
+  /** Why the sharing state could not be read (offline, say), while it is still unknown; null otherwise. */
+  sharingFailure: api.Failure | null;
+  /** Reads the sharing state again (a screen's Retry). */
+  refreshSharing: () => Promise<void>;
   /** Turns sharing on (with optional visibility); the first upload follows. */
   startSharing: (show?: Partial<Visibility>) => Promise<api.Result<true>>;
   /** Changes what friends, groups or classmates see. */
@@ -84,7 +88,8 @@ type SocialValue = {
   /** Fetches (or reuses within VIEW_CACHE_MS) the friends view with a board. `fresh` skips the cache. */
   friendsView: (board?: Board, fresh?: boolean) => Promise<api.Result<FriendsView>>;
   groupView: (id: string, fresh?: boolean) => Promise<api.Result<GroupView | null>>;
-  refreshGroups: () => Promise<void>;
+  /** Reads the list again; resolves it (or why not), so a screen can show loading and failure. */
+  refreshGroups: () => Promise<api.Result<GroupBrief[]>>;
   /** Uploads now if sharing is on (after a recitation, say). Never blocks. */
   syncNow: () => void;
   ops: SocialOps;
@@ -97,18 +102,22 @@ const UNAVAILABLE_OPS = Object.fromEntries(Object.keys(OPS).map((k) => [k, offli
 const UNAVAILABLE: SocialValue = {
   available: false,
   sharing: null,
+  sharingFailure: null,
+  refreshSharing: async () => {},
   startSharing: offline,
   setVisibility: offline,
   stopSharing: offline,
   groups: [],
   friendsView: offline,
   groupView: offline,
-  refreshGroups: async () => {},
+  refreshGroups: offline,
   syncNow: () => {},
   ops: UNAVAILABLE_OPS,
 };
 
 const SocialContext = createContext<SocialValue>(UNAVAILABLE);
+
+export type { SocialValue };
 
 export function useSocial(): SocialValue {
   return use(SocialContext);
@@ -130,6 +139,7 @@ function SignedIn({ children }: { userId: string; children: ReactNode }) {
   const client = supabase as unknown as api.SocialClient;
   const store = useStore();
   const [sharing, setSharingState] = useState<api.Sharing | null>(null);
+  const [sharingFailure, setSharingFailure] = useState<api.Failure | null>(null);
   const [groups, setGroups] = useState<GroupBrief[]>([]);
   const cache = useRef(new Map<string, { at: number; value: unknown }>());
   const sent = useRef<Sent>(NOTHING_SENT);
@@ -147,6 +157,7 @@ function SignedIn({ children }: { userId: string; children: ReactNode }) {
   }, [ready, onboarded, snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, isStudent]);
 
   const applySharing = useCallback((result: api.Result<api.Sharing>) => {
+    setSharingFailure(result.ok ? null : result);
     if (!result.ok) return;
     // Turned on (here or on another device, where turning it off deleted the rows): send everything again.
     if (result.value.on !== sharingOn.current) sent.current = NOTHING_SENT;
@@ -158,6 +169,7 @@ function SignedIn({ children }: { userId: string; children: ReactNode }) {
   const refreshGroups = useCallback(async () => {
     const result = await api.myGroups(client);
     if (result.ok) setGroups(result.value);
+    return result;
   }, [client]);
 
   // Made once per sign-in, in an effect, so nothing reads the refs while rendering.
@@ -286,6 +298,8 @@ function SignedIn({ children }: { userId: string; children: ReactNode }) {
     () => ({
       available: true,
       sharing,
+      sharingFailure: sharing ? null : sharingFailure,
+      refreshSharing: loadSharing,
       startSharing,
       setVisibility,
       stopSharing,
@@ -298,7 +312,7 @@ function SignedIn({ children }: { userId: string; children: ReactNode }) {
       },
       ops,
     }),
-    [sharing, startSharing, setVisibility, stopSharing, groups, friendsView, groupView, refreshGroups, ops],
+    [sharing, sharingFailure, loadSharing, startSharing, setVisibility, stopSharing, groups, friendsView, groupView, refreshGroups, ops],
   );
   return <SocialContext value={value}>{children}</SocialContext>;
 }

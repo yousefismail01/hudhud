@@ -12,6 +12,8 @@ import { heartPassages, type HeartTarget } from '@/lib/heart';
 import { pageRefOf } from '@/lib/labels';
 import { countWord, juzCounts, juzOutline, type PassageEntry } from '@/lib/outline';
 import { type AsidePurpose, passageOutlook, type Task } from '@/lib/plan';
+import { byPassage, hereWord } from '@/lib/social/places';
+import { useSocialScreen } from '@/state/social-screen';
 import { AyahState, type AyahStateValue, type Confidence, dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Bird, BirdStage } from '@/ui/bird';
@@ -23,6 +25,8 @@ import { outlookLine } from '@/ui/outlook';
 import { PathNode, type PathNodeState } from '@/ui/path-node';
 import { Choice, Sheet } from '@/ui/sheet';
 import { SimilarOnPage } from '@/ui/similar';
+import { AvatarStack } from '@/ui/social';
+import { useFriendPlaces } from '@/ui/social-hooks';
 import { SurahHeader } from '@/ui/surah';
 import { lookOf } from '@/ui/task-look';
 import { color, hue, margin, outline, radius, space } from '@/ui/tokens';
@@ -100,6 +104,9 @@ function Juz() {
   // Where the khatm going stands, when it is in this juz: a reading mark, never a memorized state.
   const readingAt = khatm.current && khatm.current.position >= within.start && khatm.current.position <= within.end ? khatm.current.position : null;
   const print = mushafOf(settings.mushaf);
+  // Friends who share their place, by the section they are on: small avatars beside its label.
+  const places = useFriendPlaces(useSocialScreen().social);
+  const friendsAt = useMemo(() => byPassage(places), [places]);
 
   const outline = useMemo(() => juzOutline(juz), [juz]);
   const counts = useMemo(() => juzCounts(snapshot, juz), [snapshot, juz]);
@@ -324,7 +331,7 @@ function Juz() {
               }>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${ayahsWord(range)}, ${heart.has(entry.passage) ? 'known by heart' : STATE_WORD[state]}${entry.sajdas.length ? ', has a sajda' : ''}${isCurrent ? ', on today’s plan' : ''}`}
+                accessibilityLabel={`${ayahsWord(range)}, ${heart.has(entry.passage) ? 'known by heart' : STATE_WORD[state]}${entry.sajdas.length ? ', has a sajda' : ''}${isCurrent ? ', on today’s plan' : ''}${friendsAt.has(entry.passage) ? `. ${hereWord(friendsAt.get(entry.passage)!)}` : ''}`}
                 accessibilityState={{ selected: on }}
                 onPress={() => {
                   feel.select();
@@ -361,6 +368,11 @@ function Juz() {
                   <Txt variant="caption" tone="violet" style={styles.readingLine}>
                     Reading here
                   </Txt>
+                ) : null}
+                {friendsAt.has(entry.passage) ? (
+                  <View style={styles.friendsHere}>
+                    <AvatarStack people={friendsAt.get(entry.passage)!} size={22} />
+                  </View>
                 ) : null}
               </View>
             </View>
@@ -503,6 +515,7 @@ const styles = StyleSheet.create({
   nodeLabelLeft: { left: undefined, right: '50%', marginLeft: 0, alignItems: 'flex-end' },
   nodeText: { fontFamily: 'HankenGrotesk_700Bold' },
   readingLine: { fontFamily: 'HankenGrotesk_700Bold' },
+  friendsHere: { marginTop: 2 },
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: margin.screen, paddingBottom: space.xxl },
   dockCard: {
     backgroundColor: color.raised,

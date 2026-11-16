@@ -13,6 +13,7 @@ import { applyAppearance, startAppearance } from '@/lib/appearance';
 import { DATABASE_NAME, migrate } from '@/lib/db';
 import { AccountProvider } from '@/state/account';
 import { BackupProvider } from '@/state/backup';
+import { SocialProvider } from '@/state/social';
 import { ReminderSync, useReminderTaps } from '@/state/reminders';
 import { StoreProvider, useStore } from '@/state/store';
 import { setFeel } from '@/ui/core';
@@ -71,9 +72,12 @@ export default function RootLayout() {
             <StoreProvider>
               {/* Beside the store, not in it: the store is the only writer of what is on the phone. */}
               <AccountProvider>
-                {/* Signed in, the reciter's own data is backed up to their account (state/backup). */}
+                {/* Signed in, the reciter's own data is backed up to their account, private to them (state/backup). */}
                 <BackupProvider>
-                  <Gate />
+                  {/* Reads the store, never writes it; shows nothing to anyone until sharing is turned on. */}
+                  <SocialProvider>
+                    <Gate />
+                  </SocialProvider>
                   {/* The restore offer and the which-to-keep question, over whatever screen is up. */}
                   <BackupPrompts />
                 </BackupProvider>

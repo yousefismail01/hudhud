@@ -22,7 +22,7 @@ import {
 } from './assignments';
 import { type Card, type FriendsView, type GroupBrief, type GroupView, readCard, readFriendsView, readGroups, readGroupView } from './decode';
 import { activityArgs, type Activity, type Summary, summaryArgs } from './summary';
-import type { Board, GroupKind, Rating, ReportReason, Visibility } from './types';
+import { type Board, DEFAULT_SHOW, type GroupKind, type Rating, type ReportReason, SHOW_ALL, type Visibility } from './types';
 
 /** The parts of a Supabase client used here. */
 export type SocialClient = {
@@ -83,10 +83,10 @@ export type Sharing = { on: boolean; show: Visibility; since: string | null };
 export function getSharing(client: SocialClient): Promise<Result<Sharing>> {
   return select(client, 'share_settings', 'friends_show, groups_show, classes_show, since', (rows) => {
     const row = Array.isArray(rows) ? objectOf(rows[0]) : null;
-    if (!row) return { on: false, show: { friends: 31, groups: 23, classes: 3 }, since: null };
+    if (!row) return { on: false, show: { ...DEFAULT_SHOW }, since: null };
     return {
       on: true,
-      show: { friends: Number(row.friends_show) & 31, groups: Number(row.groups_show) & 31, classes: Number(row.classes_show) & 31 },
+      show: { friends: Number(row.friends_show) & SHOW_ALL, groups: Number(row.groups_show) & SHOW_ALL, classes: Number(row.classes_show) & SHOW_ALL },
       since: typeof row.since === 'string' ? row.since : null,
     };
   });

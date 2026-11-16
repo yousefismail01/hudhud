@@ -12,9 +12,16 @@ psql -q -d $DB -v ON_ERROR_STOP=1 \
   -f supabase/migrations/20261116120000_social.sql 2>&1 | grep -v NOTICE || true
 # Run the social migration twice: it must be safe to run again.
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116120000_social.sql 2>&1 | grep -v NOTICE || true
+# People who shared before "keep what is memorized private": their rows must mean what they meant.
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/tests/upgrade_before.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116140000_private_progress.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -t -A -f supabase/tests/upgrade_after.sql 2>&1 | grep -E 'passed|FAIL|ERROR' || true
+# And again: it must be safe to run twice, and must not turn back on what was turned off since.
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116140000_private_progress.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -t -A -f supabase/tests/upgrade_again.sql 2>&1 | grep -E 'passed|FAIL|ERROR' || true
 psql -q -d $DB -t -A -f supabase/tests/social_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
 # The backup migration, twice as well, then its attacks.
-psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116140000_backup.sql 2>&1 | grep -v NOTICE || true
-psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116140000_backup.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116150000_backup.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116150000_backup.sql 2>&1 | grep -v NOTICE || true
 psql -q -d $DB -t -A -f supabase/tests/backup_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
 psql -q -d postgres -c "drop database if exists $DB" >/dev/null
