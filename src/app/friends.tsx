@@ -99,7 +99,7 @@ export default function FriendsScreen() {
   };
 
   const confirmRemove = (friend: Friend) =>
-    Alert.alert(`Remove ${friend.name}?`, 'Their card leaves this phone. If they send you a new link, they come back.', [
+    Alert.alert(`Remove ${friend.name}?`, 'A new link from them brings them back.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove',

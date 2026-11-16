@@ -90,7 +90,7 @@ export function PlanPreview({ snapshot, settings, now, onChange, path }: Preview
           <Txt variant="caption" tone="text">
             {plan.neededMinutes
               ? `About ${plan.neededMinutes} minutes a day would get you there.`
-              : 'Even several hours a day would not reach it. A later date would be kinder.'}
+              : 'A later date would be kinder.'}
           </Txt>
           {plan.neededMinutes ? (
             <Button kind="outline" label={`Use ${plan.neededMinutes} minutes`} onPress={() => setMinutes(plan.neededMinutes ?? settings.minutes)} />

@@ -156,7 +156,7 @@ function Streak() {
       setGoalOpen(false);
     } catch {
       feel.error();
-      setProblem("That could not be saved. Please try again.");
+      setProblem("Not saved. Try again.");
     }
   };
 
@@ -380,6 +380,7 @@ function Streak() {
                 style={styles.arrow}
               >
                 <SymbolView
+                  accessible={false}
                   name="chevron.left"
                   size={13}
                   tintColor={color.text}
@@ -409,6 +410,7 @@ function Streak() {
                 style={styles.arrow}
               >
                 <SymbolView
+                  accessible={false}
                   name="chevron.right"
                   size={13}
                   tintColor={offset >= 0 ? color.faint : color.text}
@@ -462,6 +464,7 @@ function Streak() {
                             <Art name="streakFreeze" size={22} />
                           ) : cell.rest && !cell.future ? (
                             <SymbolView
+                              accessible={false}
                               name="moon"
                               size={12}
                               tintColor={color.faint}

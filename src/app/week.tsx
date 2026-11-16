@@ -130,7 +130,7 @@ export default function WeekScreen() {
         </Section>
       </ScrollView>
 
-      <Sheet visible={info} title="How later days are planned" message="Each day assumes the one before went to plan. If it does not, the days after change." onClose={() => setInfo(false)}>
+      <Sheet visible={info} title="How later days are planned" message="Later days are a guess. They change as you go." onClose={() => setInfo(false)}>
         <Button label="Got it" onPress={() => setInfo(false)} />
       </Sheet>
     </SafeAreaView>

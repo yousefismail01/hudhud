@@ -21,7 +21,7 @@ export function dateWord(time: number): string {
 
 /** "Settled. Back around 3 January." for a memorized passage. */
 export function outlookLine(p: Pick<PassageOutlook, 'tier' | 'dueDay' | 'dueAt'>, now: number): string {
-  if (p.tier === 'recent') return 'Newly learned. Comes every day for now.';
+  if (p.tier === 'recent') return 'Newly learned. Daily for now.';
   const word = TIER_WORD[p.tier];
   if (isDueOn(p.dueDay, now)) return `${word}. Due for review now.`;
   return `${word}. Back around ${dateWord(p.dueAt)}.`;

@@ -614,6 +614,7 @@ function Flow() {
               {item.ar}
             </Txt>
             <SymbolView
+              accessible={false}
               name={selected ? 'checkmark.circle.fill' : part ? 'circle.lefthalf.filled' : 'circle'}
               size={24}
               tintColor={selected || part ? hue.emerald.solid : color.faint}
@@ -911,7 +912,7 @@ function Flow() {
       <Rise delay={500} style={styles.footer}>
         {failed && (
           <Txt variant="caption" tone="coral" center accessibilityRole="alert" accessibilityLiveRegion="polite">
-            Your plan did not save. Your answers are still here, so try again.
+            Your plan did not save. Try again.
           </Txt>
         )}
         <Button label={failed ? 'Try again' : 'Commit to my plan'} busy={saving} onPress={finish} />

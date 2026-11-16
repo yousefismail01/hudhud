@@ -78,7 +78,7 @@ export function FriendSetup({ visible, initialName, initialShare, doneLabel, onC
                 onSubmitEditing={() => ready && setStep('share')}
                 style={[styles.input, { fontFamily: faces.serif }]}
               />
-              <Txt variant="caption">It goes only into the update links you send. You can change it any time.</Txt>
+              <Txt variant="caption">Only in links you send.</Txt>
               {/* Directly under the field, as in the reference, so the keyboard can never cover it. */}
               <Button label="Next" disabled={!ready} onPress={() => setStep('share')} style={styles.next} />
             </View>
@@ -88,7 +88,7 @@ export function FriendSetup({ visible, initialName, initialShare, doneLabel, onC
                 What do you want to share?
               </Txt>
               <Txt variant="body" tone="muted">
-                Each update link carries this, and only to the people you send it to.
+                Sent only in links you share.
               </Txt>
               <View style={styles.cards} accessibilityRole="radiogroup">
                 {LEVELS.map((level) => {

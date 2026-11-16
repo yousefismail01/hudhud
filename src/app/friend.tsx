@@ -12,6 +12,11 @@ import { color, type HueName, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const TONES: HueName[] = ['emerald', 'gold', 'blue', 'coral', 'sand'];
+/** The update carries a size in Madinah pages; it is shown as the juz it comes to, as on Friends. */
+const juzText = (pages: number) => {
+  const juz = pages / (604 / 30);
+  return `${juz >= 10 ? Math.round(juz) : Math.round(juz * 10) / 10} juz`;
+};
 
 type Saved = { friend: Friend; result: 'added' | 'updated' | 'same' } | 'failed';
 
@@ -64,8 +69,8 @@ export default function FriendLinkScreen() {
           </Txt>
           <Txt variant="body" tone="muted">
             {status === 'own'
-              ? 'Send it to a friend instead. When they open it in Hudhud, you appear on their Friends screen.'
-              : 'It may have been cut short when it was copied. Ask your friend to send a new update.'}
+              ? 'Send it to a friend instead.'
+              : 'Ask your friend for a new link.'}
           </Txt>
         </View>
         <View style={styles.foot}>
@@ -98,10 +103,10 @@ export default function FriendLinkScreen() {
         </Rise>
         <Rise delay={240} style={styles.copy}>
           <Txt variant="title" tone={tone}>
-            {friend.streak} day streak · {Math.round(friend.pages)} pages kept
+            {friend.streak} day streak · {juzText(friend.pages)} kept
           </Txt>
           <Txt variant="body" tone="muted" style={styles.said}>
-            {said}. Their card changes again only when they send you a new link.
+            {said}.
           </Txt>
         </Rise>
       </View>
