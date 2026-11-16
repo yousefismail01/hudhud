@@ -177,13 +177,17 @@ describe('names and profiles', () => {
 describe('the sign-in redirect', () => {
   it('finds the PKCE code in a build and in Expo Go', () => {
     expect(readRedirect('hifzapp://auth/callback?code=abc-123').code).toBe('abc-123');
+    // A reset handed on by the site's page carries the email's token, and only as a recovery.
+    expect(readRedirect('hifzapp://auth/callback?token_hash=t0k&type=recovery').tokenHash).toBe('t0k');
+    expect(readRedirect('hifzapp://auth/callback?token_hash=t0k&type=signup').tokenHash).toBeNull();
+    expect(readRedirect('hifzapp://auth/callback?code=abc-123').tokenHash).toBeNull();
     expect(readRedirect('exp://127.0.0.1:8085/--/auth/callback?code=abc').code).toBe('abc');
     expect(readRedirect('exp://192.168.1.4:8081/--/auth/callback?code=x%2By&sb_flow_id=f').code).toBe('x+y');
   });
 
   it('finds an error in the query or the fragment', () => {
     const q = readRedirect('hifzapp://auth/callback?error=server_error&error_code=unexpected_failure&error_description=Database+error+saving+new+user');
-    expect(q).toEqual({ code: null, error: 'server_error', errorCode: 'unexpected_failure', errorDescription: 'Database error saving new user' });
+    expect(q).toEqual({ code: null, tokenHash: null, error: 'server_error', errorCode: 'unexpected_failure', errorDescription: 'Database error saving new user' });
     const h = readRedirect('hifzapp://auth/callback#error=access_denied&error_description=denied');
     expect(h.error).toBe('access_denied');
     expect(redirectFailure(h)).toEqual({ status: 'cancelled' });

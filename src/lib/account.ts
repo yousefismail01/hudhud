@@ -204,7 +204,14 @@ export function readProfile(row: unknown): AccountProfile | null {
 // ---------------------------------------------------------------------------
 // The browser sign-in's return
 
-export type RedirectResult = { code: string | null; error: string | null; errorCode: string | null; errorDescription: string | null };
+export type RedirectResult = {
+  code: string | null;
+  /** A password reset opened from our own page (hudhudhifz.com/reset → the app): the email's one-time token. */
+  tokenHash: string | null;
+  error: string | null;
+  errorCode: string | null;
+  errorDescription: string | null;
+};
 
 /**
  * What a sign-in redirect carries, from its query and its fragment (an error
@@ -227,7 +234,13 @@ export function readRedirect(url: string): RedirectResult {
   if (query >= 0) take(beforeHash.slice(query + 1));
   if (hash >= 0) take(url.slice(hash + 1));
   const get = (name: string) => params.get(name) || null;
-  return { code: get('code'), error: get('error'), errorCode: get('error_code'), errorDescription: get('error_description') };
+  return {
+    code: get('code'),
+    tokenHash: get('type') === 'recovery' ? get('token_hash') : null,
+    error: get('error'),
+    errorCode: get('error_code'),
+    errorDescription: get('error_description'),
+  };
 }
 
 function decode(text: string): string {

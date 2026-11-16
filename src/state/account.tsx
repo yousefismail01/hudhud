@@ -236,6 +236,18 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
         if (problem.status === 'error') setLinkError(problem.message);
         return;
       }
+      // A password reset, handed on by our reset page: the token signs them in, and Account asks for the new password.
+      if (back.tokenHash) {
+        if (handled.has(back.tokenHash)) return;
+        handled.add(back.tokenHash);
+        const { error } = await client.auth.verifyOtp({ token_hash: back.tokenHash, type: 'recovery' });
+        if (error) setLinkError('That link has expired. Ask for a new one.');
+        else {
+          setLinkError(null);
+          setRecovering(true);
+        }
+        return;
+      }
       if (!back.code || handled.has(back.code)) return;
       handled.add(back.code);
       const { error } = await client.auth.exchangeCodeForSession(back.code);

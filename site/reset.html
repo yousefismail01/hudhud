@@ -19,6 +19,8 @@ input { width: 100%; box-sizing: border-box; font: inherit; padding: 14px 16px; 
 input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 button { margin-top: 24px; width: 100%; font: inherit; font-weight: 700; padding: 15px 20px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; cursor: pointer; }
 button[disabled] { opacity: 0.5; cursor: default; }
+a.open { display: block; max-width: 420px; box-sizing: border-box; margin-top: 24px; text-align: center; text-decoration: none; font-weight: 700; padding: 15px 20px; border-radius: 999px; background: var(--ink); color: #fff; }
+button.link { margin-top: 12px; width: auto; padding: 0; background: none; color: var(--teal); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; border-radius: 4px; }
 .msg { margin-top: 16px; font-weight: 600; }
 .bad { color: #b3402a; }
 </style>
@@ -33,7 +35,12 @@ button[disabled] { opacity: 0.5; cursor: default; }
 <h1 id="title">New password</h1>
 <p class="lede" id="lede">Choose a new password for your Hudhud account.</p>
 
-<form id="form" novalidate>
+<div id="app" hidden>
+<a class="open" id="open" href="#">Open Hudhud</a>
+<p><button type="button" class="link" id="here">Hudhud isn't on this device</button></p>
+</div>
+
+<form id="form" novalidate hidden>
 <label for="p1">New password</label>
 <input id="p1" type="password" autocomplete="new-password" minlength="8" required>
 <label for="p2">Again</label>
@@ -64,6 +71,8 @@ button[disabled] { opacity: 0.5; cursor: default; }
     title.textContent = heading;
     lede.textContent = line;
     form.hidden = true;
+    var appBox = document.getElementById('app');
+    if (appBox) appBox.hidden = true;
   }
   if (!token) {
     finish('Link not valid', 'Open the newest reset email, or ask for a new one in the app: Forgot password?');
@@ -72,6 +81,22 @@ button[disabled] { opacity: 0.5; cursor: default; }
   if (!window.supabase) {
     finish('Something went wrong', 'This page could not load. Check your connection and open the link again.');
     return;
+  }
+  // The app first: it takes the token and asks for the new password there. The form below is for a device
+  // without the app (a computer, another phone). Opening the app does not use the token; saving here does.
+  var box = document.getElementById('app');
+  var open = document.getElementById('open');
+  var deep = 'hifzapp://auth/callback?type=recovery&token_hash=' + encodeURIComponent(token);
+  open.href = deep;
+  box.hidden = false;
+  document.getElementById('here').addEventListener('click', function () {
+    box.hidden = true;
+    form.hidden = false;
+    document.getElementById('p1').focus();
+  });
+  // Phones only: try the app straight away; if nothing takes the link the page simply stays.
+  if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+    setTimeout(function () { location.href = deep; }, 300);
   }
   var client = window.supabase.createClient('https://xcgdjsevycmouuqeehxq.supabase.co', 'sb_publishable_HldaQYHcSBIuTAmjuxLirA_8Y_xf5L9', {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
