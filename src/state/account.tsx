@@ -8,7 +8,7 @@
  * status. With no Supabase keys, `configured` is false and every action
  * resolves "not set up" without touching the network.
  */
-import type { Session, User } from '@supabase/supabase-js';
+import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import { File } from 'expo-file-system';
@@ -136,6 +136,22 @@ async function providerOn(provider: Provider): Promise<AuthResult> {
     return on.has(provider) ? OK : failed(MESSAGES.providerOff);
   } catch (error) {
     return (error as { status?: number }).status ? failed(MESSAGES.generic) : failed(MESSAGES.offline);
+  }
+}
+
+/** The Edge Function that keeps and revokes the Sign in with Apple token (supabase/functions/apple-token). */
+const APPLE_FUNCTION = 'apple-token';
+
+/**
+ * Asks the server to keep the Apple token (after a sign-in) or revoke it (before the account is
+ * deleted). Resolves whatever happens, within `ms`: a project without the function, Apple being
+ * down or no network must never fail a sign-in or stop a deletion.
+ */
+async function appleToken(client: SupabaseClient, body: { action: 'keep'; code: string } | { action: 'revoke' }, ms: number): Promise<void> {
+  try {
+    await client.functions.invoke(APPLE_FUNCTION, { body, timeout: ms });
+  } catch {
+    // Nothing to say: the server logs what it could not do.
   }
 }
 
@@ -278,6 +294,9 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       if (!credential.identityToken) return failed(MESSAGES.generic);
       const { data, error } = await client.auth.signInWithIdToken({ provider: 'apple', token: credential.identityToken, nonce: nonce.raw });
       if (error) return authFailure(error);
+      // The one-time code becomes a refresh token on the server, so deleting the account can revoke it
+      // at Apple. Not awaited: it never delays the sign-in, and "not stored" is not the person's problem.
+      if (credential.authorizationCode) void appleToken(client, { action: 'keep', code: credential.authorizationCode }, 20000);
       // Apple gives the name only the very first time: keep it now or never.
       const name = nameFromParts(credential.fullName);
       if (data.user && name) await keepAppleName(data.user.id, name);
@@ -513,6 +532,9 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       // The photo's file goes through Storage first, so its bytes are deleted too; the server takes its row either way.
       const path = current.current ? photoPath(current.current) : null;
       if (path) await client.storage.from(PHOTO_BUCKET).remove([path]).catch(() => {});
+      // Sign in with Apple: take back what they authorised (Apple asks for this when an account is
+      // deleted). A no-op for other accounts, and the deletion goes ahead whatever Apple answers.
+      await appleToken(client, { action: 'revoke' }, 12000);
       const deleted = await deleteAccountRow(client);
       if (deleted.status !== 'ok') return deleted;
       // The user is gone on the server; drop the session here. The server may answer 403 now, which is fine.

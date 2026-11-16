@@ -42,6 +42,7 @@ import {
   readGroupView,
 } from './decode';
 import { FILTER_CODES, PROBLEM_WORD } from './filter';
+import { type ClassWeek, readClassWeek } from './report';
 import { activityArgs, type Activity, type Summary, summaryArgs } from './summary';
 import { type Board, DEFAULT_SHOW, type GroupKind, type Rating, type ReportReason, SHOW_ALL, type Visibility } from './types';
 
@@ -474,6 +475,11 @@ export function assignmentsDone(client: SocialClient, classId?: string): Promise
 
 export function checks(client: SocialClient, classId?: string): Promise<Result<Check[]>> {
   return select(client, 'checks', CHECK_COLUMNS, readChecks, classId ? ['class_id', classId] : undefined);
+}
+
+/** A class's last 14 days of activity per student, for its teachers' weekly report. Null for anyone else. */
+export function classWeek(client: SocialClient, classId: string): Promise<Result<ClassWeek | null>> {
+  return call(client, 'class_week', { p_class: classId }, (d) => ({ week: d === null ? null : readClassWeek(d) })).then((r) => (r.ok ? ok(r.value.week) : r));
 }
 
 // ---------------------------------------------------------------- reports

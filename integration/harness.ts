@@ -17,26 +17,23 @@
  * never for an assertion about what a person may see or do.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { execFileSync } from 'child_process';
-import { createHmac, randomUUID } from 'crypto';
 
 import type { AccountProfile } from '@/lib/account';
 import { fetchProfile } from '@/lib/account-api';
 import type { BackupClient } from '@/lib/backup-api';
 import type { SocialClient } from '@/lib/social/api';
 
+import { base64url, createHmac, execFileSync, randomUUID } from './node';
+
 const API = process.env.HUDHUD_IT_API ?? '';
 const SECRET = process.env.HUDHUD_IT_JWT_SECRET ?? '';
 const DB = process.env.HUDHUD_IT_DB ?? '';
 
-const b64 = (value: string | Buffer) => Buffer.from(value).toString('base64url');
-
 /** A token as Supabase Auth signs them: HS256, `sub` the user, `role` the database role PostgREST switches to. */
 export function tokenFor(claims: Record<string, unknown>): string {
-  const head = b64(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const body = b64(JSON.stringify({ aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, ...claims }));
-  const sign = createHmac('sha256', SECRET).update(`${head}.${body}`).digest();
-  return `${head}.${body}.${b64(sign)}`;
+  const head = base64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const body = base64url(JSON.stringify({ aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, ...claims }));
+  return `${head}.${body}.${createHmac('sha256', SECRET).update(`${head}.${body}`).digest('base64url')}`;
 }
 
 /** Every request the clients have sent, by function or table: for counting round trips. */
@@ -73,7 +70,7 @@ export function clientFor(userId: string): SupabaseClient {
 
 /** Runs SQL as the database's owner and returns what it printed (unaligned, tuples only). */
 export function admin(sql: string): string {
-  return execFileSync('psql', ['-q', '-t', '-A', '-X', '-d', DB, '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  return execFileSync('psql', ['-q', '-t', '-A', '-X', '-d', DB, '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }).trim();
 }
 
 export type Person = {
