@@ -55,6 +55,7 @@ what most apps and websites number by.
     an independent transcription of the printed lines:
     `node scripts/build-mushafs.mjs madinah-15 quran_text_old_madinah.ts`
     reports all 604 page starts identical.
+  - quran-ios (Apache-2.0, <https://github.com/quran/quran-ios>, `Model/QuranKit/Sources/ReadingInfo/`, read 16 November 2026 for checking only): its `Madani1405` table agrees on all 604 page starts.
 - **Anchors** (in `mushafs.test.ts`): Al-Fatiha page 1; Al-Baqara 2; Juz 2
   (2:142) 22; Aal-Imran 50; Al-Kahf on 293; Ya-Sin on 440; Al-Mulk 562; Juz 30
   (78:1) 582; At-Takwir at the top of 586; Al-Ikhlas to An-Nas on 604.
@@ -95,8 +96,11 @@ mid-page".
   Aal-Imran 50; Al-Kahf on 293; Ya-Sin on 440; Al-Mulk 562; Juz 30 582; last
   page 604 from Al-Ikhlas; and where it parts from the 1405 print: page 121
   begins 5:78, 145 6:131, 532 55:19, 586 80:41, 592 87:11, 600 100:6.
-- **Not settled:** whether the Complex's 1441 AH print (QUL's "V4 layout")
-  keeps these breaks. No licensed table for it was found.
+  And in full against quran-ios (Apache-2.0, as above): its `Madani1440`
+  table agrees on all 604 page starts.
+- **Later prints:** quran-ios reads its 1421, 1439, 1440 and 1441 AH prints
+  from that one table (`Reading.swift`), so this choice is offered for the
+  newer prints together. Not checked against a 1441 copy page by page.
 
 ### `indopak-15`: Indo-Pak, 15 lines, printed pages 2–611
 
@@ -136,6 +140,10 @@ has 610 pages and the layout numbers them from 2 (`makeLayout(…, 2)`).
     Al-Fatiha 2; Al-Baqara 3; Aal-Imran 51; Al-Kahf 294; Ya-Sin 441; Ar-Rahman
     532; Al-Mulk 563 (its index misprints 562); Juz 30 587; last page 611.
 
+  - quran-ios (Apache-2.0, as above): its `IndoPak` table has 611 entries,
+    the first a page before the text; the other 610 agree with this table on
+    every page start.
+
   Every anchor read agrees with the table plus one. No printed copy numbered
   1–610 was found (that count is the digital table without the title page), so
   none is offered.
@@ -159,11 +167,11 @@ by size.
 
 | Layout | Where it exists | Why it is not bundled |
 | --- | --- | --- |
-| Indo-Pak 16 lines, 548 pages (Taj Company) | QUL layout 11; Quran Foundation API mushaf 7 | QUL's licence tab says "We don't have copyright information for this resource". Quran Foundation's developer terms (updated 11 October 2026): the storage exception "does not itself authorize distributing a prepackaged database or build-time bundle of QF Content". Wanted, no usable source. |
-| Indo-Pak 13 lines, 847 / 849 pages (Taj; Qudratullah) | QUL layouts 313 and 236 | No copyright information on QUL. Wanted, no usable source. |
+| Indo-Pak 16 lines, 548 pages (Taj Company) | QUL layout 11; Quran Foundation API mushaf 7; Waqar144/quran_memorization_helper | QUL's licence tab says "We don't have copyright information for this resource". Quran Foundation's developer terms (updated 11 October 2026): the storage exception "does not itself authorize distributing a prepackaged database or build-time bundle of QF Content". **Candidate:** <https://github.com/Waqar144/quran_memorization_helper> is MIT ("Copyright (c) 2023 Waqar Ahmed") and holds `lib/quran_data/sixteen_line_indopak_layout.dart` (548 pages, line by line; its 15-line tables agree with ours on every page). Not bundled: where its layout came from is not stated, it was corrected by hand, 448 of its 548 pages begin mid-ayah, and no anchors were checked against a printed copy. **Unverified.** |
+| Indo-Pak 13 lines, 847 pages (Taj) / 849 (Qudratullah) | QUL layouts 313 and 236; the same repository, `thirteen_line_indopak_layout.dart` (847 pages) | As above: QUL states no licence; the MIT candidate is of unstated origin, 692 of its 847 pages begin mid-ayah, no anchors checked. **Unverified.** Nothing licensed for the 849-page print. |
 | Indo-Pak 15 lines numbered 1–610; KFGQPC Nastaleeq 15 lines | QUL layouts 12 and 8 | Same breaks as `indopak-15` by QUL's page counts, but no printed copy numbered that way was confirmed. |
-| Madinah 1441 AH print ("V4") | QUL layout 19 | No licensed table; not known to differ from the 1421 print. |
-| Turkish "Ayet Berkenar", 604 pages | Diyanet prints | No licensed table found, and "the same as the Madinah print" cannot be assumed: the two Madinah prints themselves differ on 25 pages. Unverified, not offered. |
+| Turkish "Ayet Berkenar", 604 pages | Diyanet | No licensed table: Diyanet's open-source Quran site says its content is not shared with third parties for bulk transfer or republication; acikkuran-api is CC BY-NC-SA. And "the same as the Madinah print" cannot be assumed: the two Madinah prints themselves differ on 25 pages. Unverified, not offered. |
+| Shamarly, 522 pages; Indonesian standard (Kemenag) | GPL or unlicensed repositories only | No usable licence found. |
 | Mushaf Qatar; Indo-Pak 9 lines | QUL layouts 570 and 571 | No copyright information on QUL. |
 
 Copies of the QUL tables in other GitHub repositories (quranwise, hafiz13,
