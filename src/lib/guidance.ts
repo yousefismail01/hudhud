@@ -28,6 +28,7 @@
  */
 import { passageRange, TOTAL_PASSAGES } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
+import type { HeartItem } from '@/lib/heart';
 import { type Focus, focusOf, stepFocus } from '@/lib/focus';
 import { type FocusHintKind, type MotiveHints } from '@/lib/motives';
 import { REPAIR_BELOW } from '@/lib/plan';
@@ -50,8 +51,15 @@ export type Guidance =
   | { kind: FocusHintKind; to: Focus; count: number }
   | { kind: 'available' };
 
-/** Passages slipping this month, and memorized passages below the repair line at all, out of those memorized. */
-export function slipping(snapshot: Snapshot, now: number): { slipped: number; weak: number; memorized: number } {
+/**
+ * Passages slipping this month, and memorized passages below the repair line at all, out of those
+ * memorized. Ayahs known by heart (lib/heart) are left out: they are not reviewed and do not decay
+ * for the plan, so they say nothing about whether review is enough. A passage that has just left
+ * by heart (rated Shaky or Forgot at its check) is ordinary again and counts, once, like any other.
+ */
+export function slipping(snapshot: Snapshot, now: number, heart: readonly HeartItem[] = []): { slipped: number; weak: number; memorized: number } {
+  const known = new Set<number>();
+  for (const item of heart) for (const r of item.ranges) for (let id = r.start; id <= r.end; id++) known.add(id);
   let slipped = 0;
   let weak = 0;
   let memorized = 0;
@@ -61,7 +69,7 @@ export function slipping(snapshot: Snapshot, now: number): { slipped: number; we
     let sum = 0;
     let newest = 0;
     for (let id = start; id <= end; id++) {
-      if (snapshot.state[id] !== AyahState.Memorized) continue;
+      if (snapshot.state[id] !== AyahState.Memorized || known.has(id)) continue;
       n++;
       sum += effectiveStrength(snapshot.strength[id], snapshot.reviewedAt[id], now);
       newest = Math.max(newest, snapshot.reviewedAt[id]);
@@ -88,8 +96,10 @@ export function guidanceOf(opts: {
   hints: MotiveHints;
   offered: boolean;
   newGoing: boolean;
+  /** What is known by heart (`agenda.byHeart.items`): left out of every count. */
+  heart?: readonly HeartItem[];
 }): Guidance | null {
-  const { snapshot, settings, log, now, hints, offered, newGoing } = opts;
+  const { snapshot, settings, log, now, hints, offered, newGoing, heart = [] } = opts;
   if (!offered) return null;
   const today = dayKey(now);
   // Never chosen: say once that it can be.
@@ -103,7 +113,7 @@ export function guidanceOf(opts: {
     return !!day && today < shiftDay(day, QUIET_DAYS);
   };
   const focus = focusOf(settings);
-  const state = slipping(snapshot, now);
+  const state = slipping(snapshot, now, heart);
 
   const towardsKeep = stepFocus(focus, 'keep');
   if (towardsKeep && focus !== 'keep' && !quiet('more-review')) {

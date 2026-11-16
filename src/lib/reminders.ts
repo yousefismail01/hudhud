@@ -86,7 +86,8 @@ function listed(items: string[]): string {
  * Null when everything is done (or skipped away): no reminder then.
  */
 export function todayLine(tasks: Task[]): string | null {
-  const pending = tasks.filter((t) => !t.done);
+  // An extra ("Do more") is optional: never a reason to remind. What "Today only" skipped is out of the plan already.
+  const pending = tasks.filter((t) => !t.done && !t.extra);
   if (!pending.length) return null;
   const has = (kind: Task['kind']) => pending.some((t) => t.kind === kind);
   const items: string[] = [];

@@ -140,11 +140,13 @@ function Recite() {
   useBirdQuiet(step === 'read' && !rated);
   // Read once, as the completion screen opens: was that the day's last task?
   const [lastOfDay] = useState(() => plan.filter((t) => !t.done).length <= 1);
-  useBirdEvent(after?.step === 'complete' ? (lastOfDay ? 'dayDone' : 'taskDone') : null);
+  // An extra ("Do more") comes after the day was already done: it is a task's finish, never the day's again.
+  const dayFinish = lastOfDay && !task?.extra;
+  useBirdEvent(after?.step === 'complete' ? (dayFinish ? 'dayDone' : 'taskDone') : null);
   const completing = after?.step === 'complete';
   useEffect(() => {
-    if (completing) (lastOfDay ? feel.day : feel.task)();
-  }, [completing, lastOfDay]);
+    if (completing) (dayFinish ? feel.day : feel.task)();
+  }, [completing, dayFinish]);
   const [asking, setAsking] = useState(false);
 
   if (!task) {

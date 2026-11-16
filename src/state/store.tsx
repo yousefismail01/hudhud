@@ -1317,8 +1317,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const status = useMemo<StoreStatus>(() => ({ ...planState, away }), [planState, away]);
   const offered = useMemo(() => focusOffered(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
   const guidance = useMemo(
-    () => guidanceOf({ snapshot, settings, log, now, hints: motiveHints, offered, newGoing: planState.slowed !== 'paused' && !planState.relearning }),
-    [snapshot, settings, log, now, motiveHints, offered, planState.slowed, planState.relearning],
+    () => guidanceOf({ snapshot, settings, log, now, hints: motiveHints, offered, newGoing: planState.slowed !== 'paused' && !planState.relearning, heart: agenda.byHeart?.items }),
+    [snapshot, settings, log, now, motiveHints, offered, planState.slowed, planState.relearning, agenda.byHeart],
   );
   // One survey once the day is done (and nothing while it is not): what "Do more" can add.
   const extras = useMemo(() => extraChoices(snapshot, settings, now, plan, agenda), [snapshot, settings, now, plan, agenda]);
