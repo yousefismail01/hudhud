@@ -388,7 +388,6 @@ export function Bird({
   const memberRef = useRef<Member | null>(null);
   const [flight] = useState(() => new Animated.Value(1));
   const [trip, setTrip] = useState<Trip | null>(null);
-  const [flying, setFlying] = useState(false);
   const [solo] = useState(() => ({ arrive: arrive && !reduced }));
 
   const claim = stage?.claim;
@@ -411,7 +410,6 @@ export function Bird({
       launch: (next) => {
         flight.setValue(next ? 0 : 1);
         setTrip(next);
-        setFlying(next !== null && next.kind !== 'fade');
       },
     };
     memberRef.current = member;
@@ -453,11 +451,8 @@ export function Bird({
       easing: trip.kind === 'enter' ? Easing.out(Easing.cubic) : trip.kind === 'fade' ? Easing.linear : Easing.inOut(Easing.sin),
       useNativeDriver: true,
     });
-    animation.start(({ finished }) => {
-      if (!finished) return;
-      setFlying(false);
-      setTrip((current) => (current?.key === trip.key ? null : current));
-    });
+    // Finished or cut short, a flight always ends with him landed in place.
+    animation.start(() => setTrip((current) => (current?.key === trip.key ? null : current)));
     return () => animation.stop();
   }, [trip, flight, slow, isDrawn]);
 
@@ -494,6 +489,7 @@ export function Bird({
   const ready = stage?.ready;
 
   const shadowTone = ground === false ? false : ground === 'dark' || (ground === true && stage?.night) ? 'dark' : 'light';
+  const flying = trip !== null && trip.kind !== 'fade';
   const shownMood: HudhudMood = (flying || soloFlying) && !reduced ? 'fly' : (stage?.reaction?.mood ?? mood ?? 'idle');
 
   let motionStyle: Animated.WithAnimatedValue<ViewStyle> | undefined;
@@ -507,7 +503,8 @@ export function Bird({
         { translateX: flight.interpolate({ inputRange: [0, 1], outputRange: [trip.dx, 0] }) },
         { translateY: flight.interpolate({ inputRange: steps, outputRange: steps.map((p) => trip.dy * (1 - p) - trip.arc * 4 * p * (1 - p)) }) },
         { scale: flight.interpolate({ inputRange: [0, 1], outputRange: [trip.scale, 1] }) },
-        { scaleX: trip.mirror ? flight.interpolate({ inputRange: [0, 0.999, 1], outputRange: [-1, -1, 1] }) : 1 },
+        // Facing his way while he flies; he turns back at touchdown, in the same commit as the landing.
+        { scaleX: trip.mirror ? -1 : 1 },
       ],
       opacity: trip.kind === 'enter' ? flight.interpolate({ inputRange: [0, 0.08, 1], outputRange: [0, 1, 1] }) : 1,
     };

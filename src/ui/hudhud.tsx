@@ -667,7 +667,8 @@ export function Hudhud({
           height: size,
           opacity: opacity as number,
           transformOrigin: FEET,
-          transform: n ? [{ translateX: n.x * size }, { translateY: n.y * size }, { scale: n.scale }] : undefined,
+          // Always three entries: a transform that disappears on a frame swap is diffed to null.
+          transform: [{ translateX: (n?.x ?? 0) * size }, { translateY: (n?.y ?? 0) * size }, { scale: n?.scale ?? 1 }],
         }}
       />
     );

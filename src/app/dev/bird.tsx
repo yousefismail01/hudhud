@@ -174,7 +174,7 @@ function FrameLab({ slow, reduced, night }: { slow: number; reduced?: boolean; n
   const [mood, setMood] = useState<HudhudMood>('idle');
   const [cue, setCue] = useState<{ gesture: HudhudCue; key: number } | null>(null);
   return (
-    <View style={[styles.scene, styles.lab, { backgroundColor: night ? color.night : color.canvas }]}>
+    <View style={[styles.lab, { backgroundColor: night ? color.night : color.canvas }]}>
       <Hudhud
         mood={mood}
         size={180}
@@ -192,7 +192,7 @@ function FrameLab({ slow, reduced, night }: { slow: number; reduced?: boolean; n
           <Chip key={f} label={f} on={frame === f} onPress={() => setFrame(f)} />
         ))}
       </ScrollView>
-      <ScrollView horizontal contentContainerStyle={styles.chips} style={styles.labRow}>
+      <View style={[styles.chips, styles.labRow]}>
         <Chip label="mood: idle" on={mood === 'idle'} onPress={() => (setFrame(null), setMood('idle'))} />
         <Chip label="mood: wave" on={mood === 'wave'} onPress={() => (setFrame(null), setMood('wave'))} />
         <Chip label="mood: fly" on={mood === 'fly'} onPress={() => (setFrame(null), setMood('fly'))} />
@@ -200,7 +200,7 @@ function FrameLab({ slow, reduced, night }: { slow: number; reduced?: boolean; n
         {CUES.map((c) => (
           <Chip key={c} label={c} onPress={() => (setFrame(null), setCue((p) => ({ gesture: c, key: (p?.key ?? 0) + 1 })))} />
         ))}
-      </ScrollView>
+      </View>
     </View>
   );
 }
@@ -259,7 +259,7 @@ const styles = StyleSheet.create({
     gap: space.m,
   },
   flex: { flex: 1 },
-  lab: { alignItems: 'center', justifyContent: 'flex-end', paddingBottom: space.s, gap: space.xs },
+  lab: { alignItems: 'center', paddingTop: space.l, paddingBottom: space.s, gap: space.xs },
   labRow: { flexGrow: 0, alignSelf: 'stretch', paddingHorizontal: space.s },
   controls: { padding: space.l, gap: space.l },
   row: { gap: space.s },
