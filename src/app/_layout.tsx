@@ -11,6 +11,7 @@ import { StartupError } from '@/components/startup-error';
 import { Colors } from '@/constants/theme';
 import { DATABASE_NAME, migrate } from '@/lib/db';
 import { AccountProvider } from '@/state/account';
+import { ReminderSync, useReminderTaps } from '@/state/reminders';
 import { StoreProvider, useStore } from '@/state/store';
 import { setFeel } from '@/ui/core';
 import { preloadSounds } from '@/ui/sound';
@@ -90,7 +91,30 @@ function Gate() {
 
   if (failure) return <StartupError error={failure} onRetry={retry} />;
   if (!ready) return null;
-  if (!onboarded && !dev) return <Onboarding />;
+  if (!onboarded && !dev)
+    return (
+      <>
+        <ReminderSync />
+        <Onboarding />
+      </>
+    );
+  return (
+    <>
+      <ReminderSync />
+      <Screens />
+      {/* After the screens, so the navigator is mounted before a cold-start tap navigates. */}
+      <ReminderTaps />
+    </>
+  );
+}
+
+/** Tapping a reminder opens Today. */
+function ReminderTaps() {
+  useReminderTaps();
+  return null;
+}
+
+function Screens() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
