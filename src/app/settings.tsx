@@ -58,7 +58,7 @@ function Row({ symbol, label, detail, danger, onPress }: { symbol: SFSymbol; lab
 /** Settings, as the reference's (#116): icon rows with chevrons, each opening a short sheet; then the plan. */
 export default function SettingsScreen() {
   const { width } = useWindowDimensions();
-  const { snapshot, settings, now, updateSettings, startOver, log, pace, resetPace, khatm } = useStore();
+  const { snapshot, settings, now, updateSettings, startOver, log, pace, resetPace, khatm, agenda, byHeart } = useStore();
   // A reader who does no hifz sees no hifz settings, and can add memorization here.
   const hifz = settings.hifz !== false;
   const [open, setOpen] = useState<Open>(null);
@@ -125,13 +125,14 @@ export default function SettingsScreen() {
           <Row symbol="bolt" label="Streak goal" detail={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
           <Row symbol="book.closed" label="Mushaf" detail={mushafOf(settings.mushaf).name} onPress={() => setOpen('mushaf')} />
           {paceKinds.length ? <Row symbol="timer" label="Your pace" detail={paceSure ? 'Learned' : 'Still learning'} onPress={() => setOpen('pace')} /> : null}
+          {hifz && byHeart.length ? <Row symbol="star" label="By heart" detail={String(byHeart.length)} onPress={() => router.push('/by-heart')} /> : null}
         </View>
         {hifz ? (
           <>
             <Txt variant="micro" tone="muted" style={styles.heading}>
               Your plan
             </Txt>
-            <PlanPreview snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} />
+            <PlanPreview snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} agenda={agenda} />
           </>
         ) : null}
         {/* The reference keeps its one irreversible row apart, plain and grey, after a divider (#116). */}

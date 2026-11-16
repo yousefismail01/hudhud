@@ -25,8 +25,9 @@ import { MUSHAFS } from '@/data/mushafs';
 import { PlanPreview } from '@/components/plan-preview';
 import { juzRange, type Surah, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
 import { amountWord, type KhatmPace, khatmOutlook, NO_KHATM, READ_SECONDS_PER_LINE, shortDate, startKhatm } from '@/lib/khatm';
+import { HEART_PRESELECT, heartChoices, markHeart, type ByHeart } from '@/lib/heart';
 import { type KnownPart, partRanges, rowsForParts } from '@/lib/parts';
-import { DEFAULT_SETTINGS, type Goal, type PlanSettings, projectCurve } from '@/lib/plan';
+import { DEFAULT_SETTINGS, type Goal, NO_AGENDA, type PlanSettings, projectCurve } from '@/lib/plan';
 import { measureRanges } from '@/lib/ranges';
 import { emptySnapshot, withRows } from '@/lib/snapshot';
 import { type Confidence, DAY_MS, dayKey } from '@/lib/strength';
@@ -63,6 +64,7 @@ type Step =
   | 'memorized'
   | 'strength'
   | 'reviewed'
+  | 'byHeart'
   | 'fact'
   | 'order'
   | 'mushaf'
@@ -132,7 +134,7 @@ const MINUTES = [15, 30, 45, 60, 90];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const JUZ_COLUMNS = 5;
 /** The steps that count towards the progress bar, in order. */
-const QUESTIONS: Step[] = ['goal', 'goalJuz', 'motives', 'khatmAsk', 'start', 'memorized', 'strength', 'reviewed', 'order', 'mushaf', 'schedule', 'target', 'khatmPace'];
+const QUESTIONS: Step[] = ['goal', 'goalJuz', 'motives', 'khatmAsk', 'start', 'memorized', 'strength', 'reviewed', 'byHeart', 'order', 'mushaf', 'schedule', 'target', 'khatmPace'];
 
 function toggled<V>(set: ReadonlySet<V>, value: V): Set<V> {
   const next = new Set(set);
@@ -289,7 +291,21 @@ function Flow() {
     [settings, goalJuz, motives, readingOnly],
   );
   const preview = useMemo(() => withRows(emptySnapshot(), rowsForParts(parts, now)), [parts, now]);
-  const curve = useMemo(() => projectCurve(preview, chosen, now), [preview, chosen, now]);
+  // Short surahs they know (Al-Fatiha, most of Juz 30): offered as known by heart, only to those who have any.
+  const heartOffer = useMemo(() => (readingOnly ? [] : heartChoices(preview)), [preview, readingOnly]);
+  // Until answered, Al-Fatiha and the last three surahs (recited in every prayer) are chosen.
+  const [heartPicked, setHeartPicked] = useState<ReadonlySet<number> | null>(null);
+  const heartOn = useMemo(
+    () => new Set([...(heartPicked ?? HEART_PRESELECT)].filter((n) => heartOffer.includes(n))),
+    [heartPicked, heartOffer],
+  );
+  // The plan previewed with them, so its figures are the plan's own.
+  const previewAgenda = useMemo(() => {
+    let byHeart: ByHeart | undefined;
+    for (const n of heartOn) byHeart = markHeart(byHeart, { unit: 'surah', n }, preview, now) ?? byHeart;
+    return byHeart ? { ...NO_AGENDA, byHeart } : NO_AGENDA;
+  }, [heartOn, preview, now]);
+  const curve = useMemo(() => projectCurve(preview, chosen, now, previewAgenda), [preview, chosen, now, previewAgenda]);
 
   const flow: Step[] = readingOnly
     ? ['front', 'hello', 'goal', 'khatmPace', 'mushaf', 'schedule', 'summary']
@@ -307,6 +323,7 @@ function Flow() {
     ...(knows ? (['memorized'] as Step[]) : []),
     ...(hasMemorized ? (['strength'] as Step[]) : []),
     ...(kept.length > 0 ? (['reviewed'] as Step[]) : []),
+    ...(heartOffer.length > 0 ? (['byHeart'] as Step[]) : []),
     'fact',
     ...(keeping ? [] : (['order'] as Step[])),
     'mushaf',
@@ -349,7 +366,7 @@ function Flow() {
     setFailed(false);
     try {
       // What they know and their settings are saved together, so a failure leaves nothing half done.
-      await finishOnboarding(chosen, readingOnly ? [] : parts, reads ? khatmPace : null);
+      await finishOnboarding(chosen, readingOnly ? [] : parts, reads ? khatmPace : null, [...heartOn]);
     } catch {
       setSaving(false);
       setFailed(true);
@@ -795,6 +812,21 @@ function Flow() {
     );
   }
 
+  if (step === 'byHeart') {
+    const all = heartOn.size === heartOffer.length;
+    return question(
+      'Recite any of these by heart?',
+      'No review needed. One check a year.',
+      <FadingScroll contentContainerStyle={styles.pills} showsVerticalScrollIndicator={false}>
+        <PillRow role="checkbox" label="Select all" selected={all} onPress={() => setHeartPicked(all ? new Set() : new Set(heartOffer))} />
+        {heartOffer.map((n) => (
+          <PillRow key={n} role="checkbox" label={surahs[n - 1].en} selected={heartOn.has(n)} onPress={() => setHeartPicked(toggled(heartOn, n))} />
+        ))}
+      </FadingScroll>,
+      heartOn.size === 0 ? 'None' : 'Continue',
+    );
+  }
+
   if (step === 'fact') {
     const ring = Math.round(Math.min(width - 120, 260));
     return pause(
@@ -1018,7 +1050,7 @@ function Flow() {
         )}
         {readingOnly ? null : (
           <Rise delay={350}>
-            <PlanPreview snapshot={preview} settings={chosen} now={now} onChange={setSettings} path />
+            <PlanPreview snapshot={preview} settings={chosen} now={now} onChange={setSettings} path agenda={previewAgenda} />
           </Rise>
         )}
       </FadingScroll>

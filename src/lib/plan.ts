@@ -1009,7 +1009,13 @@ function scheduleOf(snapshot: Snapshot, settings: PlanSettings, now: number, mas
   const checks = heart.map((item): HeartScheduled => {
     let sum = 0;
     let count = 0;
-    for (const r of item.ranges) for (let id = r.start; id <= r.end; id++) if (snapshot.state[id] === AyahState.Memorized) (sum += snapshot.strength[id]), count++;
+    for (const r of item.ranges) {
+      for (let id = r.start; id <= r.end; id++) {
+        if (snapshot.state[id] !== AyahState.Memorized) continue;
+        sum += snapshot.strength[id];
+        count++;
+      }
+    }
     // Held as known: costed at the pace of material known well.
     return { item, passage: item.passage, dueDay: checkDayOf(item, snapshot), interval: checkIntervalOf(item.passage), recorded: count ? sum / count : 0, perLine: perLineOf(1, settings) };
   });

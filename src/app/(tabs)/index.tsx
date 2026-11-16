@@ -63,7 +63,7 @@ export default function TodayScreen() {
 function Today() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday, status, undoSkip, updateSettings, reading } = useStore();
+  const { plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday, status, undoSkip, updateSettings, reading, heartSuggestion, answerHeartSuggestion } = useStore();
   const resting = !isActiveDay(settings, now);
   const pending = plan.filter((task) => !task.done);
   const done = plan.filter((task) => task.done);
@@ -224,6 +224,19 @@ function Today() {
         </View>
 
         <View style={styles.below}>
+          {hifz && heartSuggestion ? (
+            // Offered once, quietly: a short surah settled for months. Either answer puts it away.
+            <Card style={styles.review}>
+              <Txt variant="title" style={styles.reviewLine}>
+                {heartSuggestion.title} has been solid for {heartSuggestion.months} months. Stop reviewing it?
+              </Txt>
+              <Txt variant="caption">By heart: one check a year.</Txt>
+              <View style={styles.heartActions}>
+                <Button label="By heart" kind="go" tone="gold" small onPress={() => void answerHeartSuggestion(heartSuggestion.surah, true)} style={styles.grow} />
+                <Button label="Keep reviewing" kind="outline" small onPress={() => void answerHeartSuggestion(heartSuggestion.surah, false)} style={styles.grow} />
+              </View>
+            </Card>
+          ) : null}
           {hifz ? <TomorrowCard snapshot={snapshot} settings={settings} now={now} plan={plan} agenda={agenda} /> : null}
           <Rise>
             <Card style={styles.review}>
@@ -703,4 +716,5 @@ const styles = StyleSheet.create({
   },
   review: { padding: space.xl, gap: space.l },
   reviewLine: { fontSize: 22, lineHeight: 28 },
+  heartActions: { flexDirection: 'row', gap: space.m },
 });

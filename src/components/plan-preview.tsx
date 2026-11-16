@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { MAX_MINUTES, MIN_MINUTES, monthYear, planRows, STEP } from '@/components/plan-summary';
-import { type PlanSettings, summarizePlan } from '@/lib/plan';
+import { type Agenda, type PlanSettings, summarizePlan } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { Button, Card, IconButton } from '@/ui/core';
 import { color, hue, space } from '@/ui/tokens';
@@ -18,6 +18,8 @@ type PreviewProps = {
   onChange: (settings: PlanSettings) => void;
   /** Lay the rows out as the reference's lesson list (#26): platform nodes joined by a line. */
   path?: boolean;
+  /** What the plan plans with (set aside, known by heart), so the figures are the plan's own. */
+  agenda?: Agenda;
 };
 
 /** Which platform stands beside each row of the plan, by what the row says. */
@@ -32,8 +34,8 @@ const NODE_FOR: Record<string, PathNodeState> = {
  * Used by the onboarding summary and Settings; built on the same `planRows()`
  * as the older `PlanSummaryCard` that Awards still shows, so all three say the same thing.
  */
-export function PlanPreview({ snapshot, settings, now, onChange, path }: PreviewProps) {
-  const plan = useMemo(() => summarizePlan(snapshot, settings, now), [snapshot, settings, now]);
+export function PlanPreview({ snapshot, settings, now, onChange, path, agenda }: PreviewProps) {
+  const plan = useMemo(() => summarizePlan(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
   const rows = planRows(plan, now);
   const setMinutes = (minutes: number) => onChange({ ...settings, minutes: Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, minutes)) });
 
