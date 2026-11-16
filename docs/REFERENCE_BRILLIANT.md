@@ -387,3 +387,12 @@ All values below were measured with Pillow `getpixel` at 1180 px wide.
 - **Leaderboard**: the user's row is highlighted mint `#D8F7E1`. Rank chips are gold/silver/bronze rounded squares. Avatars are saturated coloured initial circles.
 - **Path nodes**: 3D platform discs tinted per course (purple, orange or blue; grey when locked). Done nodes show a check, the current node carries the mascot, and labels sit to the right of each node. The level header is a white card with a 2px coloured outline plus a thicker bottom lip in the course colour. Popover cards are white rounded cards with a coloured lip Start button (or grey "Jump here" / disabled "Jump ahead").
 - **Mascot ("Koji")**: green-to-lime blob with a white rounded-square face and a black square eye. It appears beside the question in onboarding, bottom-left beside Check/Continue in lessons, and on top of the current path node.
+
+### Still to do (as of 34c6de7)
+
+- Startup error screen: not rebuilt.
+- Final sweep not run as a whole: 44-pt targets, 4.5:1 body contrast and Reduce Motion were handled screen by screen, not audited across the app; `components/ui.tsx` is used only by the parked `src/garden/`.
+- Settings, Week ahead, weekly review and Friends side-by-sides exist except Settings.
+- Streak goal prompt has no "Not now"; You's Streak row still uses a bolt symbol.
+- The iOS share sheet for the streak image was not seen in the simulator (the capture was).
+- Task flags (overdue, back early, skipped 3×) are not drawn on Today yet.
