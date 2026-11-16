@@ -1,6 +1,7 @@
 import { surahRange } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import { DEFAULT_SETTINGS, kindOfLog, noorFor, type PlanSettings, type Task, type TaskKind, tasksFromLog } from '@/lib/plan';
+import { NO_PACE } from '@/lib/pace';
 import { applyRecitation } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, dayKey, strengthAfter } from '@/lib/strength';
@@ -179,58 +180,47 @@ describe('applyRecitation newEmblems', () => {
   });
 });
 
-describe('applyRecitation pace tuning', () => {
-  const task = taskOf('old', [KAWTHAR], { minutes: 10 });
-  const snapshot = withRows(emptySnapshot(), memorizedRows({ ranges: [KAWTHAR], strength: 0.9, reviewedDaysAgo: 1 }));
-  const took = (seconds: number) => NOW - seconds * 1000;
+describe('applyRecitation pace samples', () => {
+  // Al-Mulk: about two and a half pages, long enough for a plausible timed review.
+  const MULK = surahRange(67);
+  const task = taskOf('old', [MULK], { minutes: 4 });
+  const snapshot = withRows(emptySnapshot(), memorizedRows({ ranges: [MULK], strength: 0.9, reviewedDaysAgo: 1 }));
+  const timed = (seconds: number | null, over: Partial<Parameters<typeof applyRecitation>[0]> = {}) =>
+    applyRecitation({ snapshot, task, rating: 'solid', time: NOW, startedAt: NOW - 600_000, day: DAY, settings, log: [], seconds, pace: NO_PACE, ...over });
 
-  it('is null under 20 seconds', () => {
-    expect(run(snapshot, task, 'solid', { startedAt: took(19) }).tunedSettings).toBeNull();
+  it('gives no sample when the reciter did not time it, whenever it began', () => {
+    const out = timed(null);
+    expect(out.sample).toBeNull();
+    expect(out.pace).toBeNull();
+    expect(out.tunedSettings).toBeNull();
   });
 
-  it('is null when startedAt is 0', () => {
-    expect(run(snapshot, task, 'solid', { startedAt: 0 }).tunedSettings).toBeNull();
+  it('gives no sample under 20 seconds, or without a pace model', () => {
+    expect(timed(19).sample).toBeNull();
+    expect(timed(300, { pace: null }).sample).toBeNull();
   });
 
-  it('is null when the task has no minutes', () => {
-    expect(run(snapshot, { ...task, minutes: undefined }, 'solid', { startedAt: took(300) }).tunedSettings).toBeNull();
-    expect(run(snapshot, { ...task, minutes: 0 }, 'solid', { startedAt: took(300) }).tunedSettings).toBeNull();
+  it('records a timed review as a review sample and moves the review speed most', () => {
+    const out = timed(600);
+    expect(out.sample).toMatchObject({ kind: 'review', seconds: 600, rating: 'solid', at: NOW });
+    expect(out.pace!.samples).toHaveLength(1);
+    const { speed } = out.tunedSettings!;
+    expect(speed.review).toBeGreaterThan(1);
+    // New lines only borrow from review, at lower weight.
+    expect(speed.fresh).toBeGreaterThanOrEqual(1);
+    expect(speed.fresh).toBeLessThan(speed.review);
+    expect(out.tunedSettings!.minutes).toBe(settings.minutes);
   });
 
-  it('applies at exactly 20 seconds, moving the review speed only', () => {
-    // 20s of a 10 minute task: ratio clamps to 0.5, so speed = 1 * (0.7 + 0.15).
-    const tuned = run(snapshot, task, 'solid', { startedAt: took(20) }).tunedSettings!;
-    expect(tuned.speed.review).toBeCloseTo(0.85, 10);
-    expect(tuned.speed.fresh).toBe(1);
-    expect(tuned.minutes).toBe(settings.minutes);
-  });
-
-  it('clamps the ratio at 2 and the speed at 2.5', () => {
-    // Ten times as long as planned: ratio 2, factor 1.3.
-    expect(run(snapshot, task, 'solid', { startedAt: took(6000) }).tunedSettings!.speed.review).toBeCloseTo(1.3, 10);
-    const fast = { ...settings, speed: { review: 2.4, fresh: 1 } };
-    expect(run(snapshot, task, 'solid', { startedAt: took(6000), settings: fast }).tunedSettings!.speed.review).toBe(2.5);
-  });
-
-  it('clamps the speed at 0.5', () => {
-    const slow = { ...settings, speed: { review: 0.5, fresh: 1 } };
-    expect(run(snapshot, task, 'solid', { startedAt: took(20), settings: slow }).tunedSettings!.speed.review).toBe(0.5);
-  });
-
-  it('tunes the fresh speed for new tasks and the review speed for the rest', () => {
-    const fresh = run(emptySnapshot(), taskOf('new', [KAWTHAR], { minutes: 10 }), 'solid', { startedAt: took(300) }).tunedSettings!;
-    expect(fresh.speed.fresh).toBeCloseTo(0.7 + 0.3 * 0.5, 10);
-    expect(fresh.speed.review).toBe(1);
-    for (const kind of ['recent', 'old', 'rescue'] as const) {
-      const out = run(snapshot, taskOf(kind, [KAWTHAR], { minutes: 10 }), 'solid', { startedAt: took(300) }).tunedSettings!;
-      expect(out.speed.fresh).toBe(1);
-      expect(out.speed.review).toBeCloseTo(0.85, 10);
-    }
+  it('records new lines as a new-lines sample', () => {
+    const out = applyRecitation({ snapshot: emptySnapshot(), task: taskOf('new', [{ start: MULK.start, end: MULK.start + 4 }]), rating: 'solid', time: NOW, startedAt: 0, day: DAY, settings, log: [], seconds: 3000, pace: NO_PACE });
+    expect(out.sample?.kind).toBe('fresh');
+    expect(out.tunedSettings!.speed.fresh).toBeGreaterThan(1);
   });
 
   it('does not mutate the settings it was given', () => {
     const before = JSON.stringify(settings);
-    run(snapshot, task, 'solid', { startedAt: took(300) });
+    timed(600);
     expect(JSON.stringify(settings)).toBe(before);
   });
 });

@@ -169,8 +169,12 @@ export type PlanSettings = {
   motives: string[];
   /** The streak length they committed to, or 0 if they have not chosen one. */
   streakGoal: number;
-  /** Their measured pace against the assumed speeds; 1 means as assumed. */
-  speed: { review: number; fresh: number };
+  /**
+   * Their pace against the assumed speeds; 1 means as assumed, 2 twice as long.
+   * Derived from the pace model (`speedOf` in lib/pace) by the store: never set by hand.
+   * `relearn` is relearning forgotten lines; absent, it follows `fresh`.
+   */
+  speed: { review: number; fresh: number; relearn?: number };
   /** The print page references come from (an id in `MUSHAFS`). Only labels read it; the plan never does. */
   mushaf: string;
 };
@@ -229,12 +233,18 @@ export type Agenda = {
 
 export const NO_AGENDA: Agenda = { walk: null, skipped: { day: '', tasks: [] }, skipDays: {}, asides: [], returned: [], longAyah: null };
 
-/** Assumed minutes to recite 15 lines that are known well, and 15 that are not. */
+/**
+ * Assumed minutes to recite 15 lines that are known well, and 15 that are not.
+ * Starting assumptions only: each reciter's own pace (lib/pace) scales them
+ * through `settings.speed`.
+ */
 const STRONG_PAGE_MINUTES = 1.5;
 const SHAKY_PAGE_MINUTES = 3;
 /** Assumed minutes to memorize a new line, and to relearn a forgotten one. */
 const NEW_LINE_MINUTES = 4;
 const RELEARN_LINE_MINUTES = 2;
+/** Review is costed as strong at or above this passage strength, else as shaky. */
+const STRONG_FROM = 0.75;
 
 /** Material memorized within this many calendar days is in the recent block, recited daily. */
 export const RECENT_DAYS = 14;
@@ -449,7 +459,7 @@ function isRecent(newest: number, now: number): boolean {
 }
 
 const perLineOf = (strength: number, settings: PlanSettings) =>
-  ((strength >= 0.75 ? STRONG_PAGE_MINUTES : SHAKY_PAGE_MINUTES) * settings.speed.review) / LINES_PER_PAGE;
+  ((strength >= STRONG_FROM ? STRONG_PAGE_MINUTES : SHAKY_PAGE_MINUTES) * settings.speed.review) / LINES_PER_PAGE;
 
 /** One pass over the Quran, passage by passage: what is memorized, how strong, and what is left. Set-aside ayahs are left out. */
 function survey(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks = NO_MASKS): Survey {
@@ -667,7 +677,63 @@ function loadOf(found: Survey): Load {
 }
 
 function lineMinutes(settings: PlanSettings, relearning: boolean): number {
-  return (relearning ? RELEARN_LINE_MINUTES : NEW_LINE_MINUTES) * settings.speed.fresh;
+  return relearning ? RELEARN_LINE_MINUTES * (settings.speed.relearn ?? settings.speed.fresh) : NEW_LINE_MINUTES * settings.speed.fresh;
+}
+
+/** What a recitation is measured against, by kind of work: review, new lines, relearning. */
+export type PaceKind = 'review' | 'fresh' | 'relearn';
+
+/**
+ * What a task asks for at the assumed speeds (speed 1): its lines and minutes
+ * of review, new lines and relearning, costed as the plan costs them (review
+ * by each passage's strength now, a long ayah's part as its share of the ayah).
+ * The pace model compares a timed recitation with this, so a measured pace is
+ * always against the same assumptions the plan multiplies.
+ */
+export function assumedCost(task: Task, snapshot: Snapshot, now: number): Record<PaceKind, { lines: number; minutes: number }> {
+  const out: Record<PaceKind, { lines: number; minutes: number }> = {
+    review: { lines: 0, minutes: 0 },
+    fresh: { lines: 0, minutes: 0 },
+    relearn: { lines: 0, minutes: 0 },
+  };
+  if (task.kind === 'new') {
+    const share = task.part ? 1 / Math.max(1, task.part.of) : 1;
+    const thenIds = new Set<number>();
+    for (const r of task.then?.ranges ?? []) for (let id = r.start; id <= r.end; id++) thenIds.add(id);
+    for (const r of mergeRanges(task.ranges)) {
+      for (let id = r.start; id <= r.end; id++) {
+        const relearn = !!task.relearn && !thenIds.has(id);
+        out[relearn ? 'relearn' : 'fresh'].lines += AYAH_LINES[id] * share;
+      }
+    }
+    out.fresh.minutes = out.fresh.lines * NEW_LINE_MINUTES;
+    out.relearn.minutes = out.relearn.lines * RELEARN_LINE_MINUTES;
+    return out;
+  }
+  // Review: each passage costed by its strength as the survey reckons it (memorized ayahs, decayed to now).
+  const strengthOf = new Map<number, number>();
+  for (const r of mergeRanges(task.ranges)) {
+    for (let id = r.start; id <= r.end; id++) {
+      if (snapshot.state[id] !== AyahState.Memorized) continue;
+      const passage = passageOfAyah(id);
+      let strength = strengthOf.get(passage);
+      if (strength === undefined) {
+        const { start, end } = passageRange(passage);
+        let sum = 0;
+        let count = 0;
+        for (let a = start; a <= end; a++) {
+          if (snapshot.state[a] !== AyahState.Memorized) continue;
+          sum += effectiveStrength(snapshot.strength[a], snapshot.reviewedAt[a], now);
+          count++;
+        }
+        strength = count ? sum / count : 0;
+        strengthOf.set(passage, strength);
+      }
+      out.review.lines += AYAH_LINES[id];
+      out.review.minutes += (AYAH_LINES[id] * (strength >= STRONG_FROM ? STRONG_PAGE_MINUTES : SHAKY_PAGE_MINUTES)) / LINES_PER_PAGE;
+    }
+  }
+  return out;
 }
 
 /** True when `id` is the last ayah of a ruku' (and so also when it ends a surah). */

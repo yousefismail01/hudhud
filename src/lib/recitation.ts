@@ -1,10 +1,9 @@
 import { type AyahRange, surahOfAyah, surahRange } from '@/data/quran';
 import type { LogRow, ProgressRow } from '@/lib/db';
 import { type Agenda, logKindOf, noorFor, type PlanSettings, type Task } from '@/lib/plan';
+import { addSample, type PaceSample, type PaceState, sameSpeed, sampleOf, speedOf } from '@/lib/pace';
 import { type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, dayKey, shiftDay, strengthAfter } from '@/lib/strength';
-
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 /** One row per distinct ayah in the ranges, for each one `change` returns a row for. */
 export function rowsFor(ranges: AyahRange[], change: (id: number) => ProgressRow | null): ProgressRow[] {
@@ -35,7 +34,11 @@ export type Recitation = {
   after: Snapshot;
   /** Surahs this recitation completed, whose emblems are now earned. */
   newEmblems: number[];
-  /** Plan settings with the speeds nudged towards this recitation's pace, or null for no change. */
+  /** The pace sample this timed recitation gave, or null (untimed, or rejected as implausible: see lib/pace). */
+  sample: PaceSample | null;
+  /** The pace model with that sample, or null when there is none. Save it as the `pace` setting. */
+  pace: PaceState | null;
+  /** Plan settings with the speeds the new pace model gives, or null when they do not change. */
   tunedSettings: PlanSettings | null;
   /** Old review only: the ayah the review walk continues from now (save it as the agenda's `walk`); else null. */
   walk: number | null;
@@ -48,7 +51,10 @@ export type Recitation = {
 
 /**
  * Everything a finished recitation changes, worked out without touching storage
- * or state. `time` is when it finished and `startedAt` when it began (0 if unknown).
+ * or state. `time` is when it finished and `startedAt` when it began (0 if
+ * unknown; it decides the day only). `seconds` is the active time the reciter
+ * timed (pauses and time away left out), or null when they chose not to time
+ * it: only a timed recitation teaches the pace model.
  */
 export function applyRecitation(input: {
   snapshot: Snapshot;
@@ -59,8 +65,10 @@ export function applyRecitation(input: {
   day: string;
   settings: PlanSettings;
   log: LogRow[];
+  seconds?: number | null;
+  pace?: PaceState | null;
 }): Recitation {
-  const { snapshot, task, rating, time, startedAt, day, settings } = input;
+  const { snapshot, task, rating, time, day, settings } = input;
 
   // A part of a long ayah before its last: recited, credited and logged, but not yet memorized.
   const inPart = task.kind === 'new' && task.part !== undefined && task.part.index < task.part.of;
@@ -97,23 +105,16 @@ export function applyRecitation(input: {
   const touched = new Set(rows.map((row) => surahOfAyah(row.ayah_id).n));
   const newEmblems = [...touched].filter((surah) => isComplete(after, surah) && !isComplete(snapshot, surah));
 
-  // Nudge the assumed speeds towards how long this really took. Very short
-  // times are taps without a recitation, so they are ignored.
-  let tunedSettings: PlanSettings | null = null;
-  const seconds = startedAt ? (time - startedAt) / 1000 : 0;
-  if (task.minutes && seconds >= 20) {
-    const ratio = clamp(seconds / 60 / task.minutes, 0.5, 2);
-    const key = task.kind === 'new' ? 'fresh' : 'review';
-    tunedSettings = {
-      ...settings,
-      speed: { ...settings.speed, [key]: clamp(settings.speed[key] * (0.7 + 0.3 * ratio), 0.5, 2.5) },
-    };
-  }
+  // A timed recitation is a pace sample; the plan's speeds follow the model from the next build.
+  const sample = input.pace ? sampleOf({ task, snapshot, now: time, seconds: input.seconds ?? null, rating }) : null;
+  const pace = sample && input.pace ? addSample(input.pace, sample) : null;
+  const speed = pace ? speedOf(pace) : null;
+  const tunedSettings = speed && !sameSpeed(speed, settings.speed) ? { ...settings, speed } : null;
 
   const walk = task.kind === 'old' && task.resume ? task.resume : null;
   const longAyah: Agenda['longAyah'] | undefined =
     task.kind !== 'new' || !task.part ? undefined : inPart ? { ayah: task.part.ayah, parts: task.part.of, done: task.part.index } : null;
-  return { rows, entry, doneTask, after, newEmblems, tunedSettings, walk, longAyah };
+  return { rows, entry, doneTask, after, newEmblems, sample, pace, tunedSettings, walk, longAyah };
 }
 
 /**
