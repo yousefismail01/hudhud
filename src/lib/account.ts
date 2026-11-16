@@ -304,3 +304,12 @@ export function redirectFailure(r: RedirectResult): AuthResult | null {
   if (!r.error && !r.errorCode) return null;
   return authFailure({ code: r.error === 'access_denied' ? 'access_denied' : (r.errorCode ?? r.error), message: r.errorDescription ?? '' });
 }
+
+/**
+ * Supabase refuses to return to an address whose host is a raw IP (it falls back to its Site URL,
+ * localhost), and Expo Go's own address is usually one (exp://192.168.x.x:8081). The sign-in sheet
+ * hands the app whatever comes back on its scheme, so a named host does as well: swap an IP for one.
+ */
+export function redirectFor(url: string): string {
+  return url.replace(/^(exp:\/\/)(\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-fA-F:]+\])(?=[:/]|$)/, '$1expo-go.local');
+}

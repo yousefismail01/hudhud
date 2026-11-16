@@ -14,6 +14,7 @@ import {
   redirectFailure,
   RESERVED_HANDLES,
   supabaseConfig,
+  redirectFor,
 } from '@/lib/account';
 
 // Jest runs from the project root.
@@ -216,5 +217,13 @@ describe('failures in plain words', () => {
     expect(authFailure(null)).toEqual({ status: 'error', message: MESSAGES.generic });
     expect(authFailure('boom')).toEqual({ status: 'error', message: MESSAGES.generic });
     expect(authFailure({ code: 'weird', message: 'stack trace here' })).toEqual({ status: 'error', message: MESSAGES.generic });
+  });
+});
+
+describe('redirectFor', () => {
+  it('swaps a raw IP host in Expo Go for a named one, and leaves the rest alone', () => {
+    expect(redirectFor('exp://192.168.2.181:8081/--/auth/callback')).toBe('exp://expo-go.local:8081/--/auth/callback');
+    expect(redirectFor('exp://MacBook-Pro.local:8081/--/auth/callback')).toBe('exp://MacBook-Pro.local:8081/--/auth/callback');
+    expect(redirectFor('hifzapp://auth/callback')).toBe('hifzapp://auth/callback');
   });
 });

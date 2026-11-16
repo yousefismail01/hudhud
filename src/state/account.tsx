@@ -36,6 +36,7 @@ import {
   readProfile,
   readRedirect,
   redirectFailure,
+  redirectFor,
 } from '@/lib/account';
 import { fetchAuthSettings, supabase } from '@/lib/supabase';
 
@@ -218,7 +219,7 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
     try {
       const on = await providerOn('google');
       if (on.status !== 'ok') return on;
-      const redirectTo = Linking.createURL(REDIRECT_PATH);
+      const redirectTo = redirectFor(Linking.createURL(REDIRECT_PATH));
       const { data, error } = await client.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
