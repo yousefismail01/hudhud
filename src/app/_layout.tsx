@@ -121,7 +121,8 @@ function Gate() {
       <Screens />
       {/* After the screens, so the navigator is mounted before a cold-start tap navigates. */}
       <ReminderTaps />
-      <PendingInvite />
+      {/* Not on a /dev bench before setup: opening it there would leave the bench for onboarding. */}
+      {onboarded ? <PendingInvite /> : null}
     </>
   );
 }
