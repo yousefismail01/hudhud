@@ -3,6 +3,7 @@ import { afterDay, afterDayWith } from '@/lib/forecast';
 import {
   buildPlan,
   DEFAULT_SETTINGS,
+  explainPlan,
   isDueOn,
   NO_AGENDA,
   passageOutlook,
@@ -336,14 +337,16 @@ describe('passageOutlook agrees with buildPlan', () => {
     for (let day = 0; day < 30; day++) {
       const time = noonOf(key);
       const outlook = passageOutlook(snapshot, settings, time);
-      const plan = buildPlan(snapshot, settings, time);
+      const { tasks: plan, trace } = explainPlan(snapshot, settings, time);
       const old = new Set(passagesIn(plan.find((t) => t.kind === 'old')));
       const recent = new Set(passagesIn(plan.find((t) => t.kind === 'recent')));
       const byPassage = new Map(outlook.map((p) => [p.passage, p]));
 
       expect([...recent].sort((a, b) => a - b)).toEqual(outlook.filter((p) => p.tier === 'recent').map((p) => p.passage));
 
-      const resting = (p: (typeof outlook)[number]) => (p.tier === 'firm' || p.tier === 'settled') && !isDueOn(p.dueDay, time);
+      // Resting means not due, and not coming due before the walk is back round (its lap): those it takes as it passes.
+      const lapEnd = shiftDay(dayKey(time), trace.old?.lap ?? 0);
+      const resting = (p: (typeof outlook)[number]) => (p.tier === 'firm' || p.tier === 'settled') && !isDueOn(p.dueDay, time) && p.dueDay > lapEnd;
       for (const passage of old) {
         const p = byPassage.get(passage)!;
         expect(p.tier).not.toBe('recent');

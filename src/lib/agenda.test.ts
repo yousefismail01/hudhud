@@ -19,7 +19,7 @@ import {
   WALK_KEY,
 } from '@/lib/agenda';
 import { getSetting, loadPlan, migrate, saveDay, wipe } from '@/lib/db';
-import { afterDayWith, forecast } from '@/lib/forecast';
+import { afterDayWith, forecast, withRecitation } from '@/lib/forecast';
 import { settleFreezes, NO_FREEZES } from '@/lib/freeze';
 import { streakFor } from '@/lib/game';
 import {
@@ -38,7 +38,7 @@ import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, dayKey, shiftDay } from '@/lib/strength';
 import { juz, memorizedRows, NOW, rowsFor, snapshotOf } from '@/lib/testing';
 import { createTestDb } from '@/lib/testing-db';
-import { asideMask, noonOf, simulate, spread } from '@/lib/testing-sim';
+import { asideMask, describeLong, noonOf, simulate, spread } from '@/lib/testing-sim';
 import { whyOf } from '@/lib/why';
 
 const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 30 };
@@ -51,13 +51,13 @@ const review = (t: Task) => t.kind !== 'new';
 /** Recites every pending task in `tasks` solidly at `time`; returns progress and agenda after. */
 function reciteAll(snapshot: Snapshot, s: PlanSettings, tasks: Task[], time: number, agenda: Agenda) {
   let current = snapshot;
-  let walk = agenda.walk;
+  let next = agenda;
   for (const task of tasks.filter((t) => !t.done)) {
     const done = applyRecitation({ snapshot: current, task, rating: 'solid', time, startedAt: 0, day: dayKey(time), settings: s, log: [] });
     current = done.after;
-    if (done.walk !== null) walk = done.walk;
+    next = withRecitation(next, done);
   }
-  return { snapshot: current, agenda: walk === agenda.walk ? agenda : { ...agenda, walk } };
+  return { snapshot: current, agenda: next };
 }
 
 /** The plan the store would show on day `n`: agenda settled, then built. */
@@ -386,7 +386,8 @@ describe('set aside', () => {
 
 test('back early and out of the walk’s reach: its own piece, flagged with why, until it is recited', () => {
   const keep: PlanSettings = { ...settings, goal: 'keep', minutes: 10 };
-  const snapshot = spread(29, 30, 0.85, 4);
+  // Both juz due; the walk stands at juz 29, Abasa (juz 30) out of a 10-minute day's reach.
+  const snapshot = snapshotOf([{ ranges: [juzRange(29), juzRange(30)], strength: 0.85, reviewedDaysAgo: 8 }]);
   const abasa = surahRange(80);
   const agenda: Agenda = {
     ...NO_AGENDA,
@@ -411,7 +412,7 @@ test('back early and out of the walk’s reach: its own piece, flagged with why,
   expect(buildPlan(after.snapshot, keep, dayAt(1), after.agenda).find((t) => t.kind === 'old')?.returnedEarly).toBeUndefined();
 });
 
-describe('over 180 days of skips and set-asides', () => {
+describeLong('over 180 days of skips and set-asides', () => {
   test('nothing set aside is scheduled before it returns, and nothing stays set aside past its return rules', () => {
     const s: PlanSettings = { ...settings, minutes: 30 };
     const problems: string[] = [];

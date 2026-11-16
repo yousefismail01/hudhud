@@ -1,5 +1,6 @@
-import { expectedRating, forecast, restingWell, weakSpots } from '@/lib/forecast';
-import { buildPlan, DEFAULT_SETTINGS, noorFor, passageOutlook, type PlanSettings, type Task } from '@/lib/plan';
+import { settleAgenda } from '@/lib/agenda';
+import { afterDayWith, expectedRating, forecast, restingWell, weakSpots } from '@/lib/forecast';
+import { buildPlan, DEFAULT_SETTINGS, NO_AGENDA, noorFor, passageOutlook, type PlanSettings, type Task } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, summarize } from '@/lib/snapshot';
 import { type Confidence, confidenceOf, dayKey, shiftDay } from '@/lib/strength';
@@ -88,14 +89,17 @@ describe('forecast', () => {
     ['every day', settings],
     ['with rest days', restful],
   ])('each later day is what buildPlan gives after really reciting the day before (%s)', (_name, s) => {
+    // Ported for the walk: the day after is planned from where the walk stopped, as the store does,
+    // so the check carries the agenda (and settles it each day) alongside progress.
     const today = buildPlan(snapshot, s, NOW);
     const days = forecast(snapshot, s, NOW, today, 10);
-    let current = reciteAll(snapshot, s, today, NOW);
+    let state = afterDayWith(snapshot, s, today, NOW, NO_AGENDA);
     for (let i = 1; i < days.length; i++) {
       const time = noonOf(days[i].day);
-      const expected = days[i].rest ? [] : buildPlan(current, s, time);
+      const agenda = settleAgenda(state.agenda, state.snapshot, s, time).agenda;
+      const expected = days[i].rest ? [] : buildPlan(state.snapshot, s, time, agenda);
       expect(days[i].tasks).toEqual(expected);
-      current = reciteAll(current, s, expected, time);
+      state = afterDayWith(state.snapshot, s, expected, time, agenda);
     }
   });
 
