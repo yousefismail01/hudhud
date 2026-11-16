@@ -1,20 +1,23 @@
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useActiveClock } from '@/components/active-clock';
 import { Rise } from '@/components/motion';
 import { StreakGoal } from '@/components/streak-celebration';
 import { type AyahRange, ayahRef, juzOfAyah, passageOfAyah, passageRange, surahOfAyah, surahRange } from '@/data/quran';
 import { mushafOf } from '@/data/mushafs';
+import { clockText, heldClock, IDLE_CLOCK, spokenClock } from '@/lib/clock';
 import { labelOf, mergeRanges, titleOf } from '@/lib/labels';
 import { watchFor } from '@/lib/similar';
 import { type Confidence, dayKey } from '@/lib/strength';
 import { type TaskResult, useStore } from '@/state/store';
 import { Art, Bolt, FinishArt, Sparkle } from '@/ui/art';
 import { Bird, BirdStage, useBird, useBirdEvent, useBirdQuiet } from '@/ui/bird';
-import { Button, feel, IconButton, KeyChip, Tile, Wash } from '@/ui/core';
+import { Button, feel, IconButton, KeyChip, Lipped, Tile, Wash } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
 import { Shape } from '@/ui/shapes';
@@ -59,6 +62,8 @@ const unbroken = (text: string) => text.replace(/-/g, '\u2011');
 let goalDeclined = false;
 const asksGoal = (streakGoal: number) => !streakGoal && !goalDeclined;
 
+const KEEP_AWAKE_TAG = 'hifz-recite-timer';
+
 /** Arriving from a Lock in session the passage has already been recited, so the lesson opens on the question. */
 const fromFocusParam = (reps?: string) => reps !== undefined && Number.isFinite(Number(reps));
 /** What the result sheet says, by rating. Warm whichever way it went. */
@@ -85,7 +90,7 @@ export default function ReciteScreen() {
 }
 
 function Recite() {
-  const { task: taskId, started, reps } = useLocalSearchParams<{ task: string; started?: string; reps?: string }>();
+  const { task: taskId, started, reps, active } = useLocalSearchParams<{ task: string; started?: string; reps?: string; active?: string }>();
   const { plan, completeTask, settings, updateSettings, snapshot, log, now, freezes, maxFreezes, skipTask, skipMissesDay } = useStore();
   // Captured once, so a rollover or rebuild while this screen is open cannot swap or remove it.
   const [task] = useState(() => plan.find((t) => t.id === taskId));
@@ -104,6 +109,20 @@ function Recite() {
     const from = Number(started);
     return Number.isFinite(from) && from > 0 && from <= Date.now() ? from : Date.now();
   });
+  // The recitation timer: the reciter starts it on purpose; it counts active time only. A Lock in
+  // session hands on its own active time, paused, so the rating reads the same measurement.
+  const timer = useActiveClock(fromFocusParam(reps) ? heldClock(openedAt, Number(active) || 0) : IDLE_CLOCK);
+  const timing = timer.state !== 'idle';
+  // Reciting from the mushaf, the phone sits untouched: keep the screen on while the timer runs,
+  // or it would lock, send the app to the background and pause the timer.
+  const keepAwake = timer.state === 'running';
+  useEffect(() => {
+    if (!keepAwake) return;
+    activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
+    return () => {
+      deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
+    };
+  }, [keepAwake]);
   const repetitions = Number(reps);
   const fromFocus = reps !== undefined && Number.isFinite(repetitions);
   // A second tap can arrive before `busy` re-renders the button as disabled.
@@ -114,6 +133,7 @@ function Recite() {
   const [whyOpen, setWhyOpen] = useState(false);
   const bird = useBird();
   const toRate = () => {
+    timer.pause();
     setStep('rate');
     bird.react('ratingOpen');
   };
@@ -155,7 +175,9 @@ function Recite() {
     setBusy(true);
     setFailed(false);
     try {
-      const result = await completeTask(task.id, choice, openedAt);
+      // Timed: its active seconds are a pace sample. Not timed: recorded as usual, no sample.
+      const seconds = timer.clock.started ? timer.read() / 1000 : null;
+      const result = await completeTask(task.id, choice, timer.clock.started || openedAt, seconds);
       if (result) {
         feel.success();
         setRated({ rating: choice, result });
@@ -420,19 +442,51 @@ function Recite() {
               That did not save. Try again.
             </Txt>
           ) : null}
-          {step === 'read' ? (
+          {step === 'read' && timing ? (
             <View style={styles.actions}>
-              <Bird mood="reading" size={Math.round(width * 0.24)} style={styles.footBird} />
-              {fromFocus ? null : (
-                <Button
-                  kind="outline"
-                  label="Lock in"
-                  accessibilityHint="A focused session with a timer and repetitions"
-                  onPress={() => router.replace({ pathname: '/focus', params: { task: task.id, from: 'recite' } })}
-                />
-              )}
-              <Button label="Recited" onPress={toRate} style={styles.flex} />
+              <Lipped
+                accessibilityRole="button"
+                accessibilityLabel={timer.state === 'paused' ? 'Resume timer' : 'Pause timer'}
+                onPress={() => {
+                  feel.select();
+                  if (timer.state === 'paused') timer.start();
+                  else timer.pause();
+                }}
+                face={color.raised}
+                edge={color.hairline}
+                depth={3}
+                faceStyle={styles.control}>
+                <SymbolView accessible={false} name={timer.state === 'paused' ? 'play.fill' : 'pause.fill'} size={18} weight="semibold" tintColor={color.text} />
+              </Lipped>
+              <View
+                style={styles.clockBox}
+                accessible
+                accessibilityLabel={`${spokenClock(timer.elapsed)}${timer.state === 'paused' ? ', paused' : ''}`}>
+                <Txt variant="numeral" style={styles.clock}>
+                  {clockText(timer.elapsed)}
+                </Txt>
+                <Txt variant="micro" tone={timer.state === 'paused' ? tone : 'muted'}>
+                  {timer.state === 'paused' ? 'Paused' : `of ${minutes} min`}
+                </Txt>
+              </View>
+              <Button label="Done" onPress={toRate} style={styles.flex} />
             </View>
+          ) : step === 'read' ? (
+            <>
+              <View style={styles.actions}>
+                <Bird mood="reading" size={Math.round(width * 0.24)} style={styles.footBird} />
+                {fromFocus ? null : (
+                  <Button
+                    kind="outline"
+                    label="Lock in"
+                    accessibilityHint="A focused session with a timer and repetitions"
+                    onPress={() => router.replace({ pathname: '/focus', params: { task: task.id, from: 'recite' } })}
+                  />
+                )}
+                <Button label="Start" symbol="play.fill" accessibilityHint="Starts the timer" onPress={timer.start} style={styles.flex} />
+              </View>
+              <Button kind="text" small label="Skip timer" accessibilityHint="Rate it without timing" onPress={toRate} style={styles.skipTimer} />
+            </>
           ) : (
             <Button label="Check" disabled={!choice} busy={busy} onPress={complete} />
           )}
@@ -530,6 +584,10 @@ const styles = StyleSheet.create({
   question: { flex: 1, gap: space.xl, paddingTop: space.s },
   askRow: { alignItems: 'center', gap: space.s, paddingHorizontal: space.l },
   footBird: { marginVertical: -10 },
+  skipTimer: { alignSelf: 'center' },
+  control: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.hairline },
+  clockBox: { minWidth: 92, alignItems: 'center' },
+  clock: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
   sheetBird: { marginBottom: -8 },
   footer: { paddingHorizontal: margin.screen, paddingBottom: space.m, paddingTop: space.s, gap: space.s },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: margin.screen, paddingTop: space.l, paddingBottom: space.xl, gap: space.l },

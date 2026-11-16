@@ -57,6 +57,7 @@ import { type KnownPart, rowsForParts } from '@/lib/parts';
 import { type Holds, reconcileHolds } from '@/emblems/tiers';
 import { parseJson } from '@/lib/json';
 import { withRecitation } from '@/lib/forecast';
+import { NO_PACE, PACE_KEY, type PaceState, type PaceView, paceView, readPace, speedOf, speedsFrom } from '@/lib/pace';
 import { type Queue, serialQueue } from '@/lib/queue';
 import {
   type Agenda,
@@ -137,8 +138,16 @@ type Store = {
   markParts: (parts: KnownPart[]) => Promise<void>;
   /** Ends setup: saves what the reciter already knows and their plan settings together, then builds the first plan. */
   finishOnboarding: (settings: PlanSettings, parts?: KnownPart[]) => Promise<void>;
-  /** `startedAt` is when the recitation began; the time taken tunes the plan to the reciter's pace. */
-  completeTask: (taskId: string, rating: Confidence, startedAt?: number) => Promise<TaskResult | null>;
+  /**
+   * `startedAt` is when the recitation began (it decides the day). `seconds` is the active time the
+   * reciter timed, pauses and time away left out, or null when they did not time it: only a timed
+   * recitation teaches the pace model (lib/pace), and the plan follows it from its next build.
+   */
+  completeTask: (taskId: string, rating: Confidence, startedAt?: number, seconds?: number | null) => Promise<TaskResult | null>;
+  /** The reciter's pace as the model has it: each kind's time a line and how sure it is. */
+  pace: PaceView;
+  /** Forgets every timed recitation and goes back to the default assumptions. Today's plan is re-costed only if nothing is recited yet. */
+  resetPace: () => Promise<void>;
   updateSettings: (settings: PlanSettings) => Promise<void>;
   startOver: () => Promise<void>;
   /**
@@ -271,6 +280,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // The log and plan settings in memory, so a recitation is computed from current data, not a render's.
   const latestLog = useRef<LogRow[]>([]);
   const latestSettings = useRef<PlanSettings>(DEFAULT_SETTINGS);
+  // The pace model; `settings.speed` is always what it gives (`speedOf`).
+  const [paceState, setPaceState] = useState<PaceState>(NO_PACE);
+  const latestPace = useRef<PaceState>(NO_PACE);
   // True while a recitation is being saved; a second one started meanwhile is ignored.
   const completing = useRef(false);
 
@@ -361,7 +373,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const [rows, logRows, flag, savedSettings, direction, savedHolds, savedFreezes, savedSeen, savedWalk, savedSkips, savedAside, savedLong] = await Promise.all([
+        const [rows, logRows, flag, savedSettings, direction, savedHolds, savedFreezes, savedSeen, savedWalk, savedSkips, savedAside, savedLong, savedPace] = await Promise.all([
           loadProgress(db),
           loadLog(db),
           getSetting(db, 'onboarded'),
@@ -374,6 +386,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           getSetting(db, SKIPS_KEY),
           getSetting(db, ASIDE_KEY),
           getSetting(db, LONG_AYAH_KEY),
+          getSetting(db, PACE_KEY),
         ]);
         // Friends are a side feature: if they cannot be read, the app still opens without them.
         const [savedProfile, savedFriends] = await Promise.all([getSetting(db, 'profile'), getSetting(db, 'friends')]).catch(
@@ -381,7 +394,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         );
         if (cancelled) return;
         const loaded = withRows(emptySnapshot(), rows);
-        const loadedSettings = readSettings(savedSettings, direction);
+        const saved = readSettings(savedSettings, direction);
+        // Before any timed recitation the reciter's existing speeds are the prior, so nothing they had is lost.
+        const loadedPace = readPace(savedPace, speedsFrom(saved.speed));
+        const loadedSettings: PlanSettings = { ...saved, speed: speedOf(loadedPace) };
+        latestPace.current = loadedPace;
+        setPaceState(loadedPace);
         latest.current = loaded;
         setSnapshot(loaded);
         latestLog.current = logRows;
@@ -522,6 +540,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setNow(time);
       latestSettings.current = chosen;
       setSettings(chosen);
+      latestPace.current = { prior: speedsFrom(chosen.speed), samples: [] };
+      setPaceState(latestPace.current);
       try {
         await syncHolds(next, time);
         await planNow(next, chosen, time, true);
@@ -543,7 +563,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const freezeNotice = useMemo(() => unseenFreeze(freezeState, freezeSeen), [freezeState, freezeSeen]);
 
   const completeTask = useCallback(
-    async (taskId: string, rating: Confidence, startedAt = 0): Promise<TaskResult | null> => {
+    async (taskId: string, rating: Confidence, startedAt = 0, seconds: number | null = null): Promise<TaskResult | null> => {
       // A second tap while one is being saved is ignored; anything else waits its turn on the plan queue.
       if (completing.current) return null;
       completing.current = true;
@@ -583,8 +603,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           day,
           settings,
           log,
+          seconds,
+          pace: latestPace.current,
         });
-        const { rows, entry, doneTask, after, newEmblems, tunedSettings } = recitation;
+        const { rows, entry, doneTask, after, newEmblems, tunedSettings, pace: nextPace } = recitation;
         const donePlan = dayPlan.map((t) => (t.id === taskId ? doneTask : t));
         // Reciting the old review moves the walk on to where it stopped; a long ayah's part counts a day.
         const nextAgenda = withRecitation(agendaBefore, recitation);
@@ -602,6 +624,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const nextHolds = reconcileHolds(after, latestHolds.current, time);
         const extra: { key: string; value: string }[] = agendaRows(agendaBefore, nextAgenda);
         if (nextHolds) extra.push({ key: 'holds', value: JSON.stringify(nextHolds) });
+        if (nextPace) extra.push({ key: PACE_KEY, value: JSON.stringify(nextPace) });
         if (tunedSettings) extra.push({ key: 'plan_settings', value: JSON.stringify(tunedSettings) });
         // Freezes settle with the recitation in it: one earned now, or spent on days missed since the last settlement.
         const nextLog = [...log, entry];
@@ -636,6 +659,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         latestLog.current = nextLog;
         if (nextHolds) latestHolds.current = nextHolds;
         if (tunedSettings) latestSettings.current = tunedSettings;
+        if (nextPace) latestPace.current = nextPace;
         if (nextAgenda !== agendaBefore) {
           latestAgenda.current = nextAgenda;
           setAgenda(nextAgenda);
@@ -649,6 +673,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setLog(nextLog);
         setPlan(nextPlan);
         if (tunedSettings) setSettings(tunedSettings);
+        if (nextPace) setPaceState(nextPace);
         setNow(time);
 
         return {
@@ -680,11 +705,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [db]);
 
   const updateSettings = useCallback(
-    (chosen: PlanSettings) => planQueue.current(async () => {
+    (given: PlanSettings) => planQueue.current(async () => {
+      // The speeds are the pace model's, whatever a screen passed along.
+      const chosen: PlanSettings = { ...given, speed: speedOf(latestPace.current) };
       await setSetting(db, 'plan_settings', JSON.stringify(chosen));
       latestSettings.current = chosen;
       setSettings(chosen);
       // Replan today only if nothing has been recited yet; otherwise it applies tomorrow.
+      if (latestPlan.current.every((task) => !task.done)) await planNow(latest.current, chosen, Date.now(), true);
+    }),
+    [db, planNow],
+  );
+
+  const resetPace = useCallback(
+    () => planQueue.current(async () => {
+      const next = NO_PACE;
+      const chosen: PlanSettings = { ...latestSettings.current, speed: speedOf(next) };
+      // The model and the speeds it gives are saved together.
+      await saveDay(db, {
+        plans: [],
+        settings: [
+          { key: PACE_KEY, value: JSON.stringify(next) },
+          { key: 'plan_settings', value: JSON.stringify(chosen) },
+        ],
+      });
+      latestPace.current = next;
+      setPaceState(next);
+      latestSettings.current = chosen;
+      setSettings(chosen);
+      // As any settings change: re-costed today only while nothing is recited.
       if (latestPlan.current.every((task) => !task.done)) await planNow(latest.current, chosen, Date.now(), true);
     }),
     [db, planNow],
@@ -715,6 +764,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setAgenda(NO_AGENDA);
     latestSettings.current = DEFAULT_SETTINGS;
     setSettings(DEFAULT_SETTINGS);
+    latestPace.current = NO_PACE;
+    setPaceState(NO_PACE);
     // `wipe` cleared the settings table, which holds the profile and friends too.
     setProfileState(null);
     latestFriends.current = [];
@@ -823,6 +874,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const planState = useMemo(() => planStatus(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
   const away = useMemo(() => awayOf(days, now, settings.days, plan), [days, now, settings.days, plan]);
   const status = useMemo<StoreStatus>(() => ({ ...planState, away }), [planState, away]);
+  const pace = useMemo(() => paceView(paceState), [paceState]);
 
   const setProfile = useCallback(
     async (name: string, share: Share) => {
@@ -888,6 +940,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       markParts,
       finishOnboarding,
       completeTask,
+      pace,
+      resetPace,
       updateSettings,
       startOver,
       agenda,
@@ -930,6 +984,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       markParts,
       finishOnboarding,
       completeTask,
+      pace,
+      resetPace,
       updateSettings,
       startOver,
       agenda,
