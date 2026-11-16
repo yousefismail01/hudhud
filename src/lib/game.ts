@@ -15,18 +15,27 @@ export function levelFor(noor: number): Level {
   };
 }
 
+const NONE: ReadonlySet<string> = new Set();
+
 /**
  * Consecutive active days with at least one recitation, ending today or, if
  * today has none yet, the last active day (so the streak is not shown as lost
  * mid-day). Rest days, where `active` is false for that weekday, never break it.
+ * Nor do `frozen` days (missed days a streak freeze covered, see `freeze.ts`),
+ * which, like rest days, are passed over without being counted.
  */
-export function streakFor(days: ReadonlySet<string>, now: number, active?: boolean[]): number {
+export function streakFor(
+  days: ReadonlySet<string>,
+  now: number,
+  active?: boolean[],
+  frozen: ReadonlySet<string> = NONE,
+): number {
   let key = dayKey(now);
   let count = 0;
   for (let step = 0; step < 4000; step++) {
     if (days.has(key)) count++;
-    else if (active?.[weekdayOf(key)] === false) {
-      // A rest day: skip it.
+    else if (active?.[weekdayOf(key)] === false || frozen.has(key)) {
+      // A rest day or a frozen day: skip it.
     } else if (step > 0) break;
     const before = shiftDay(key, -1);
     // A date the local calendar skipped (a date-line change) would otherwise be counted over and over.
@@ -38,28 +47,33 @@ export function streakFor(days: ReadonlySet<string>, now: number, active?: boole
 
 /**
  * The longest run of recited days. Two recited days are in the same run when
- * every day strictly between them is a rest day under `active`; the run's length
- * is its number of recited days, as in `streakFor`. Without `active` every day
- * is active, so only calendar-consecutive days join.
+ * every day strictly between them is a rest day under `active` or a `frozen`
+ * day; the run's length is its number of recited days, as in `streakFor`.
+ * Without `active` every day is active, so only calendar-consecutive days
+ * (or ones joined by frozen days) join.
  */
-export function longestStreak(days: ReadonlySet<string>, active?: boolean[]): number {
+export function longestStreak(
+  days: ReadonlySet<string>,
+  active?: boolean[],
+  frozen: ReadonlySet<string> = NONE,
+): number {
   const sorted = [...days].sort();
   let best = 0;
   let run = 0;
   let previous = '';
   for (const day of sorted) {
-    run = previous && onlyRestBetween(previous, day, active) ? run + 1 : 1;
+    run = previous && onlyRestBetween(previous, day, active, frozen) ? run + 1 : 1;
     best = Math.max(best, run);
     previous = day;
   }
   return best;
 }
 
-/** True when every calendar day strictly between `from` and `to` is a rest day. */
-function onlyRestBetween(from: string, to: string, active?: boolean[]): boolean {
+/** True when every calendar day strictly between `from` and `to` is a rest day or a frozen day. */
+function onlyRestBetween(from: string, to: string, active: boolean[] | undefined, frozen: ReadonlySet<string>): boolean {
   let key = shiftDay(from, 1);
   while (key < to) {
-    if (active?.[weekdayOf(key)] !== false) return false;
+    if (active?.[weekdayOf(key)] !== false && !frozen.has(key)) return false;
     const next = shiftDay(key, 1);
     // Never loop on a key that does not advance (a malformed day or a skipped date).
     if (next <= key) return false;
@@ -80,9 +94,16 @@ export type Award = {
   progress?: string;
 };
 
-export function awardsFor(snapshot: Snapshot, log: LogRow[], now: number, active?: boolean[]): Award[] {
+/** `frozen` are the days streak freezes covered: they join a run without counting toward it. */
+export function awardsFor(
+  snapshot: Snapshot,
+  log: LogRow[],
+  now: number,
+  active?: boolean[],
+  frozen: ReadonlySet<string> = NONE,
+): Award[] {
   const days = new Set(log.map((row) => row.day));
-  const best = longestStreak(days, active);
+  const best = longestStreak(days, active, frozen);
   let juzComplete = 0;
   let juzSolid = 0;
   for (let juz = 1; juz <= TOTAL_JUZ; juz++) {
@@ -122,15 +143,15 @@ export function awardsFor(snapshot: Snapshot, log: LogRow[], now: number, active
 
 export type PersonalRecord = { id: string; title: string; value: string; symbol: string };
 
-/** The reciter's bests so far. */
-export function recordsFor(log: LogRow[], active?: boolean[]): PersonalRecord[] {
+/** The reciter's bests so far. Frozen days join a streak but are not days recited. */
+export function recordsFor(log: LogRow[], active?: boolean[], frozen: ReadonlySet<string> = NONE): PersonalRecord[] {
   const noorByDay = new Map<string, number>();
   const countByDay = new Map<string, number>();
   for (const row of log) {
     noorByDay.set(row.day, (noorByDay.get(row.day) ?? 0) + row.noor);
     countByDay.set(row.day, (countByDay.get(row.day) ?? 0) + 1);
   }
-  const best = longestStreak(new Set(noorByDay.keys()), active);
+  const best = longestStreak(new Set(noorByDay.keys()), active, frozen);
   const most = (map: Map<string, number>) => Math.max(0, ...map.values());
   return [
     { id: 'streak', title: 'Longest streak', value: String(best), symbol: 'flame.fill' },

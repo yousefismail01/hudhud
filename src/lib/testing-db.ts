@@ -24,10 +24,13 @@ export function openRaw(): Raw {
 }
 
 /**
- * `failOn` is called with the SQL and a 1-based count of `runAsync` calls so far;
- * return true to make that statement throw before it runs.
+ * `failOn` is called with the SQL, a 1-based count of `runAsync` calls so far and
+ * the statement's parameters; return true to make that statement throw before it runs.
  */
-export function createTestDb(raw: Raw = openRaw(), failOn?: (sql: string, n: number) => boolean): TestDb {
+export function createTestDb(
+  raw: Raw = openRaw(),
+  failOn?: (sql: string, n: number, params: unknown[]) => boolean,
+): TestDb {
   const statements: string[] = [];
   // expo-sqlite takes either variadic parameters or one array.
   const params = (p: unknown[]) => (p.length === 1 && Array.isArray(p[0]) ? p[0] : p);
@@ -43,7 +46,7 @@ export function createTestDb(raw: Raw = openRaw(), failOn?: (sql: string, n: num
     runAsync: async (sql: string, ...p: unknown[]) => {
       if (open && !inTransaction) throw new Error('database is locked');
       statements.push(sql);
-      if (failOn?.(sql, statements.length)) throw new Error('forced failure');
+      if (failOn?.(sql, statements.length, params(p))) throw new Error('forced failure');
       raw.prepare(sql).run(...params(p));
     },
     getFirstAsync: async (sql: string, ...p: unknown[]) => raw.prepare(sql).get(...params(p)) ?? null,
