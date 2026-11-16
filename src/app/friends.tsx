@@ -38,7 +38,7 @@ function tierOf(streak: number): { tier: ShieldTier; word: string } {
   if (streak >= 7) return { tier: 'bronze', word: 'Bronze' };
   return { tier: 'seed', word: 'Seed' };
 }
-const RANK = ['#FFD75E', '#DCDDE3', '#F2B98A'];
+const RANK = [color.rankGold, color.rankSilver, color.rankBronze];
 const longDate = (at: number) => new Date(at).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
 
 
@@ -300,12 +300,12 @@ const styles = StyleSheet.create({
   stretch: { alignSelf: 'stretch' },
   board: { gap: space.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 68, paddingHorizontal: space.m, borderRadius: radius.tile },
-  rowYou: { backgroundColor: '#D8F7E1' },
+  rowYou: { backgroundColor: color.you },
   rowQuiet: { opacity: 0.75 },
   rank: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   rankText: { fontFamily: 'HankenGrotesk_700Bold' },
   avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#FFFFFF', fontFamily: 'HankenGrotesk_700Bold', fontSize: 18 },
+  avatarText: { color: color.white, fontFamily: 'HankenGrotesk_700Bold', fontSize: 18 },
   rowText: { flex: 1, gap: 2, alignItems: 'flex-start' },
   rowName: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
   nudge: { minHeight: 28, paddingHorizontal: 0 },

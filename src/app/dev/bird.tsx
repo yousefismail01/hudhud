@@ -261,7 +261,7 @@ const styles = StyleSheet.create({
   placeB: { position: 'absolute', right: 36, top: 120 },
   placePop: { position: 'absolute', left: 150, top: 40 },
   placeRise: { position: 'absolute', left: 150, top: 150 },
-  marker: { width: 112, height: 112, borderRadius: 56, borderWidth: 2, borderStyle: 'dashed', borderColor: '#D9D6DE', opacity: 0.6 },
+  marker: { width: 112, height: 112, borderRadius: 56, borderWidth: 2, borderStyle: 'dashed', borderColor: color.ledge, opacity: 0.6 },
   target: {
     position: 'absolute',
     left: 40,

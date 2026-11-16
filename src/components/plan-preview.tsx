@@ -115,7 +115,7 @@ const styles = StyleSheet.create({
   pathLine: { position: 'absolute', width: 3, backgroundColor: color.hairline, left: 30.5 },
   pathLineTop: { top: 0, height: '50%' },
   pathLineBottom: { bottom: 0, height: '50%' },
-  pathCard: { flex: 1, gap: 2, marginVertical: space.xs, padding: space.m, borderRadius: 16, backgroundColor: '#F6F6F7' },
-  pathCardFirst: { backgroundColor: '#E3F7F1' },
+  pathCard: { flex: 1, gap: 2, marginVertical: space.xs, padding: space.m, borderRadius: 16, backgroundColor: color.well },
+  pathCardFirst: { backgroundColor: color.mintFill },
   pathTitle: { fontFamily: 'HankenGrotesk_700Bold' },
 });

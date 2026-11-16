@@ -572,7 +572,7 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   lineNo: { width: 14, textAlign: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  mushaf: { flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m, borderRadius: radius.tile, backgroundColor: '#F6F6F7' },
+  mushaf: { flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m, borderRadius: radius.tile, backgroundColor: color.well },
   mushafText: { flex: 1, fontFamily: 'HankenGrotesk_700Bold' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   section: { gap: space.m, marginTop: space.s },

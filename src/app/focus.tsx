@@ -16,7 +16,7 @@ import { Bird, BirdStage } from '@/ui/bird';
 import { Button, feel, IconButton, Lipped } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
 import { lookOf, mainTitle } from '@/ui/task-look';
-import { color, hue, type HueName, margin, motion, radius, space } from '@/ui/tokens';
+import { color, hue, type HueName, margin, motion, radius, space, usePalette } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const MIN = 1;
@@ -57,6 +57,7 @@ function ringDots(size: number, from: number, to: number): Dot[] {
 
 function DotLayer({ size, from, to, tone, night }: { size: number; from: number; to: number; tone: HueName; night: boolean }) {
   const dots = useMemo(() => ringDots(size, from, to), [size, from, to]);
+  const { hue } = usePalette();
   return (
     <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
       {dots.map((dot, i) => (

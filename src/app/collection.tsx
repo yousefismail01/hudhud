@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { type ColorValue, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { surahs } from '@/data/quran';
@@ -110,7 +110,8 @@ export default function CollectionScreen() {
 }
 
 const DRAWN = new Set(DRAWN_SURAHS);
-const TIER_RING: Record<Tier, { ring: string; face: string; ink: string }> = {
+/** The metals of a plain medallion: art colours, the same in both themes. */
+const TIER_RING: Record<Tier, { ring: ColorValue; face: ColorValue; ink: ColorValue }> = {
   seed: { ring: '#17C79E', face: '#DFF7F0', ink: '#0A6E64' },
   bronze: { ring: '#C8823F', face: '#F7E6D6', ink: '#7A4A1C' },
   silver: { ring: '#9EA8BA', face: '#EEF1F6', ink: '#4A5466' },
@@ -125,7 +126,7 @@ const TIER_RING: Record<Tier, { ring: string; face: string; ink: string }> = {
  */
 function Medallion({ surah, size, tier, earned, dim }: { surah: number; size: number; tier: Tier; earned: boolean; dim: boolean }) {
   if (DRAWN.has(surah)) return <Emblem surah={surah} size={size} tier={tier} locked={!earned} dim={dim} />;
-  const c = earned ? TIER_RING[tier] : { ring: '#E2E0E6', face: '#F6F5F8', ink: '#8A8790' };
+  const c = earned ? TIER_RING[tier] : { ring: color.lockedRing, face: color.lockedFace, ink: color.lockedInk };
   return (
     <View
       style={{
@@ -150,7 +151,7 @@ function Medallion({ surah, size, tier, earned, dim }: { surah: number; size: nu
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxxl, gap: space.l },
-  header: { alignItems: 'center', gap: space.xs, paddingVertical: space.xl, borderRadius: radius.card, backgroundColor: '#F4F7FB' },
+  header: { alignItems: 'center', gap: space.xs, paddingVertical: space.xl, borderRadius: radius.card, backgroundColor: color.cool },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.s, marginTop: space.s },
   tierChip: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.m, paddingVertical: 4, borderRadius: radius.full, backgroundColor: hue.gold.wash, marginTop: space.xs },
   tierText: { fontFamily: 'HankenGrotesk_700Bold', color: hue.gold.text },

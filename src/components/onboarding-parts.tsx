@@ -9,7 +9,7 @@ import { Card, feel, IconButton, Wash } from '@/ui/core';
 import { Progress } from '@/ui/data';
 import type { HudhudMood } from '@/ui/hudhud';
 import { OnboardingArt } from '@/ui/onboarding-art';
-import { color, hue, type HueName, radius, space } from '@/ui/tokens';
+import { color, hue, type HueName, radius, space, usePalette } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -20,11 +20,11 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
  * borderless pale tiles that take a white-to-tint diagonal when chosen, and
  * the same treatment as a horizontal wash on full-width pill rows.
  */
-export const pale = { from: '#F2F2F3', to: '#F9F9FA' };
+export const pale = { from: color.paleFrom, to: color.tileTo };
 /** The chosen wash: near white at the top left, Hudhud's mint at the bottom right. */
-export const chosen = { from: '#FBFDFD', to: '#9FE2D1' };
+export const chosen = { from: color.mintChosenFrom, to: color.mintChosen };
 /** Labels of the tiles not chosen grey out once one is (reference #5). */
-const dimmed = '#77747C';
+const dimmed = color.dimmed;
 
 /** The bar across the top of every screen: a way back, and on a question, how far along you are. */
 export function TopBar({ onBack, progress }: { onBack?: () => void; progress?: number }) {
@@ -42,6 +42,7 @@ export function TopBar({ onBack, progress }: { onBack?: () => void; progress?: n
  * below, so a list cut off by the footer reads as one that scrolls.
  */
 export function FadingScroll({ children, ...rest }: ScrollViewProps & { children: ReactNode }) {
+  const { color } = usePalette();
   const [box, setBox] = useState(0);
   const [content, setContent] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -96,7 +97,7 @@ export function Question({ question, hint, mood = 'thinking', bird }: { question
 function Tick({ size = 22, partial }: { size?: number; partial?: boolean }) {
   return (
     <View style={[styles.tick, { width: size, height: size, borderRadius: size / 2 }]}>
-      <SymbolView accessible={false} name={partial ? 'circle.lefthalf.filled' : 'checkmark'} size={size * 0.55} weight="bold" tintColor="#FFFFFF" />
+      <SymbolView accessible={false} name={partial ? 'circle.lefthalf.filled' : 'checkmark'} size={size * 0.55} weight="bold" tintColor={color.white} />
     </View>
   );
 }
@@ -197,7 +198,7 @@ export function PillRow({
         onPress();
       }}
       style={styles.pill}>
-      <Wash from={selected ? '#F3F3F5' : pale.from} to={selected ? chosen.to : pale.from} angle="across" round={30} />
+      <Wash from={selected ? color.pillChosen : pale.from} to={selected ? chosen.to : pale.from} angle="across" round={30} />
       <Txt variant="label" style={[styles.pillLabel, dim && { color: dimmed }]}>
         {label}
       </Txt>
@@ -312,7 +313,7 @@ export function Segmented<V extends string>({
                 onPick(o.value);
               }}
               style={({ pressed }) => [styles.segment, on && styles.segmentOn, on && ramp && { borderColor: ramp.base }, pressed && { opacity: 0.7 }]}>
-              {on ? <Wash from="#FFFFFF" to={ramp ? ramp.wash : '#E3F7F1'} angle="diagonal" round={22} /> : null}
+              {on ? <Wash from={color.raised} to={ramp ? ramp.wash : color.mintFill} angle="diagonal" round={22} /> : null}
               <Txt variant="label" center style={[styles.segmentLabel, on && { color: ramp ? ramp.text : color.text }]}>
                 {o.label}
               </Txt>
@@ -326,6 +327,7 @@ export function Segmented<V extends string>({
 
 /** What is reviewed holds; what is left alone fades. Two lines draw themselves to show it. */
 export function TrackChart() {
+  const { color, hue } = usePalette();
   const draw = useAnimatedValue(0);
   const reduced = useReducedMotion();
   useEffect(() => {
@@ -384,6 +386,7 @@ export function TrackChart() {
 
 /** The daily ring drawing itself closed, over and over; still under Reduce Motion. */
 export function Ring({ size, children }: { size: number; children?: ReactNode }) {
+  const { color, hue } = usePalette();
   const draw = useAnimatedValue(0);
   const reduced = useReducedMotion();
   useEffect(() => {
@@ -414,7 +417,7 @@ export function Ring({ size, children }: { size: number; children?: ReactNode })
             <Stop offset="1" stopColor={hue.gold.base} />
           </LinearGradient>
         </Defs>
-        <Circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={pale.from} strokeWidth={stroke} />
+        <Circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color.paleFrom} strokeWidth={stroke} />
         <AnimatedCircle
           cx={size / 2}
           cy={size / 2}
@@ -490,6 +493,7 @@ type CurveProps = {
 
 /** The plan as a rising line: pages memorized from today to the finish. */
 export function ProgressChart({ pages, startLabel, endLabel }: CurveProps) {
+  const { color, hue } = usePalette();
   const draw = useAnimatedValue(0);
   const reduced = useReducedMotion();
   useEffect(() => {
@@ -587,7 +591,7 @@ const styles = StyleSheet.create({
   pillLabel: { flex: 1, fontSize: 17, lineHeight: 22, fontFamily: 'HankenGrotesk_700Bold' },
   pillHint: { flexShrink: 1, textAlign: 'right' },
   cell: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderCurve: 'continuous' },
-  cellFill: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#BDEBDD' },
+  cellFill: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: color.mintCell },
   cellLabel: { fontSize: 18, lineHeight: 22, fontFamily: 'HankenGrotesk_700Bold' },
   cellSub: { fontSize: 12, lineHeight: 15 },
   cellTick: { position: 'absolute', top: 4, right: 4 },
@@ -604,7 +608,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: 'transparent',
   },
-  segmentOn: { borderColor: hue.emerald.base, backgroundColor: '#FFFFFF' },
+  segmentOn: { borderColor: hue.emerald.base, backgroundColor: color.raised },
   segmentLabel: { fontFamily: 'HankenGrotesk_700Bold', color: color.muted },
   chart: { gap: space.s, alignSelf: 'stretch' },
   legend: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.m },
@@ -615,6 +619,6 @@ const styles = StyleSheet.create({
   buildingBird: { position: 'absolute', right: 0, top: 0 },
   buildingTitle: { marginTop: space.l },
   buildingStage: { alignSelf: 'stretch', gap: space.m, paddingHorizontal: space.xl },
-  stageTrack: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: '#E7E7E9' },
+  stageTrack: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: color.track },
   stageFill: { height: 8, borderRadius: 4, backgroundColor: hue.emerald.base },
 });

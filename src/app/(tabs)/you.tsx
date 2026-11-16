@@ -126,7 +126,7 @@ function Stat({ value, label, icon, onPress }: { value: string; label: string; i
         onPress();
       }}
       face={color.surface}
-      edge="#E6E5E9"
+      edge={color.statLip}
       depth={3}
       round={radius.tile}
       style={styles.flex}
@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: margin.screen, paddingBottom: TabInset + space.xl, gap: space.xl },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.m, height: 64 },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: hue.emerald.solid, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#FFFFFF', fontSize: 20 },
+  avatarText: { color: color.white, fontSize: 20 },
   name: { flex: 1, fontSize: 22 },
   card: {
     alignItems: 'center',
@@ -217,7 +217,7 @@ const styles = StyleSheet.create({
   groupTitle: { marginLeft: space.xs },
   list: { borderRadius: radius.card, borderWidth: outline, borderColor: color.hairline, overflow: 'hidden', backgroundColor: color.raised },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 56, paddingHorizontal: space.l },
-  rowLine: { borderTopWidth: 1, borderTopColor: '#F0EFF2' },
+  rowLine: { borderTopWidth: 1, borderTopColor: color.rule },
   rowIcon: { width: 24, height: 24 },
   iconBox: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
 });

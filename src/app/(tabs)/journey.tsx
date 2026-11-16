@@ -70,7 +70,7 @@ export default function QuranScreen() {
                       feel.select();
                       setChosen(i);
                     }}
-                    face={on ? '#EAF8F3' : color.raised}
+                    face={on ? color.mintCard : color.raised}
                     edge={on ? hue.emerald.base : color.hairline}
                     depth={0}
                     round={20}
@@ -88,7 +88,7 @@ export default function QuranScreen() {
         </View>
 
         <View style={styles.header}>
-          <Wash from="#F1F7F5" to={color.canvas} />
+          <Wash from={color.mint} to={color.canvas} />
           <View style={styles.headerText}>
             <Txt variant="title" accessibilityRole="header">
               Juz {first} to {last}
@@ -164,6 +164,6 @@ const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.m, paddingRight: space.l, minHeight: 100, borderWidth: outline, borderColor: color.hairline },
   cardText: { flex: 1, gap: 4 },
   cardTitle: { fontSize: 17, fontFamily: 'HankenGrotesk_600SemiBold' },
-  line: { height: 4, borderRadius: 2, backgroundColor: '#EEEDF0', marginTop: 6, width: '80%', overflow: 'hidden' },
+  line: { height: 4, borderRadius: 2, backgroundColor: color.trackSoft, marginTop: 6, width: '80%', overflow: 'hidden' },
   lineFill: { height: 4, borderRadius: 2 },
 });
