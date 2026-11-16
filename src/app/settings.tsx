@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Cell } from '@/components/onboarding-parts';
 import { PlanPreview } from '@/components/plan-preview';
 import { MUSHAFS, mushafOf } from '@/data/mushafs';
+import { APPEARANCES } from '@/lib/appearance';
 import { surahs, TOTAL_JUZ } from '@/data/quran';
 import { type PaceKind, perLineText } from '@/lib/pace';
 import type { Goal, PlanSettings } from '@/lib/plan';
@@ -26,7 +27,7 @@ const GOALS: { value: Goal; label: string }[] = [
 const TARGETS = [0, 1, 2, 3, 5, 10];
 const STREAK_GOALS = [7, 14, 30, 50];
 
-type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'pace' | null;
+type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'pace' | 'appearance' | null;
 
 const PACE_LABEL: Record<PaceKind, string> = { review: 'Review', fresh: 'New lines', relearn: 'Relearning' };
 
@@ -57,7 +58,7 @@ function Row({ symbol, label, detail, danger, onPress }: { symbol: SFSymbol; lab
 /** Settings, as the reference's (#116): icon rows with chevrons, each opening a short sheet; then the plan. */
 export default function SettingsScreen() {
   const { width } = useWindowDimensions();
-  const { snapshot, settings, now, updateSettings, startOver, log, pace, resetPace } = useStore();
+  const { snapshot, settings, now, updateSettings, startOver, log, pace, resetPace, appearance, setAppearance } = useStore();
   const [open, setOpen] = useState<Open>(null);
   const recitedToday = log.some((r) => r.day === dayKey(now));
   // Today's plan is only rebuilt while nothing has been recited: say so where a change is made.
@@ -111,6 +112,10 @@ export default function SettingsScreen() {
           <Row symbol="bolt" label="Streak goal" detail={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
           <Row symbol="book.closed" label="Mushaf" detail={mushafOf(settings.mushaf).name} onPress={() => setOpen('mushaf')} />
           <Row symbol="timer" label="Your pace" detail={paceSure ? 'Learned' : 'Still learning'} onPress={() => setOpen('pace')} />
+          {/* Only iOS has the dark theme. */}
+          {Platform.OS === 'ios' ? (
+            <Row symbol="circle.lefthalf.filled" label="Appearance" detail={APPEARANCES.find((a) => a.value === appearance)?.label} onPress={() => setOpen('appearance')} />
+          ) : null}
         </View>
         <Txt variant="micro" tone="muted" style={styles.heading}>
           Your plan
@@ -206,6 +211,19 @@ export default function SettingsScreen() {
       <Sheet visible={open === 'mushaf'} title="Mushaf" message="Only for page numbers." onClose={close}>
         {MUSHAFS.map((m) => (
           <Choice key={m.id} label={m.name} hint={m.layout ? `${m.layout.lines} lines` : 'No page numbers'} selected={settings.mushaf === m.id} onPress={() => pick({ ...settings, mushaf: m.id })} />
+        ))}
+      </Sheet>
+      <Sheet visible={open === 'appearance'} title="Appearance" onClose={close}>
+        {APPEARANCES.map((a) => (
+          <Choice
+            key={a.value}
+            label={a.label}
+            selected={appearance === a.value}
+            onPress={() => {
+              void setAppearance(a.value);
+              close();
+            }}
+          />
         ))}
       </Sheet>
       <Sheet visible={open === 'pace'} title="Your pace" message={paceSure ? 'From your timer.' : 'Still learning. Time a few more.'} onClose={close}>

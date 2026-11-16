@@ -57,6 +57,7 @@ import { type KnownPart, rowsForParts } from '@/lib/parts';
 import { type Holds, reconcileHolds } from '@/emblems/tiers';
 import { parseJson } from '@/lib/json';
 import { withRecitation } from '@/lib/forecast';
+import { APPEARANCE_KEY, type AppearanceChoice, applyAppearance, readAppearance } from '@/lib/appearance';
 import { NO_PACE, PACE_KEY, type PaceState, type PaceView, paceView, readPace, speedOf, speedsFrom } from '@/lib/pace';
 import { type Queue, serialQueue } from '@/lib/queue';
 import {
@@ -199,6 +200,10 @@ type Store = {
   /** Reads an update link's payload, adds or refreshes that friend, and returns them; null if unreadable. */
   receiveUpdate: (encoded: string) => Promise<Friend | null>;
   removeFriend: (id: string) => Promise<void>;
+  /** The theme: System, Light or Dark. Applied before the first screen shows. */
+  appearance: AppearanceChoice;
+  /** Saves and applies a theme at once. */
+  setAppearance: (choice: AppearanceChoice) => Promise<void>;
 };
 
 export type Profile = { id: string; name: string; share: Share };
@@ -252,6 +257,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const latestFreezes = useRef<FreezeState>(NO_FREEZES);
   const [freezeSeen, setFreezeSeen] = useState<string | null>(null);
   const latestFreezeSeen = useRef<string | null>(null);
+  const [appearance, setAppearanceState] = useState<AppearanceChoice>('system');
+  const latestAppearance = useRef<AppearanceChoice>('system');
   // Freeze settlements run one at a time, and never while a recitation is being saved
   // (that save settles freezes itself); one asked for meanwhile runs when the save ends.
   const freezeQueue = useRef<Promise<void>>(Promise.resolve());
@@ -392,7 +399,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const [savedProfile, savedFriends] = await Promise.all([getSetting(db, 'profile'), getSetting(db, 'friends')]).catch(
           () => [null, null] as const,
         );
+        // The theme is applied while the splash is still up, so the first screen shows in it.
+        // A display preference: if it cannot be read the app follows the phone.
+        const savedAppearance = readAppearance(await getSetting(db, APPEARANCE_KEY).catch(() => null));
         if (cancelled) return;
+        latestAppearance.current = savedAppearance;
+        setAppearanceState(savedAppearance);
+        applyAppearance(savedAppearance);
         const loaded = withRows(emptySnapshot(), rows);
         const saved = readSettings(savedSettings, direction);
         // Before any timed recitation the reciter's existing speeds are the prior, so nothing they had is lost.
@@ -751,6 +764,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     freezeQueue.current = wiped.catch(() => {});
     await wiped;
+    // The theme is a choice about the phone, not progress: it outlives starting over.
+    if (latestAppearance.current !== 'system') await setSetting(db, APPEARANCE_KEY, latestAppearance.current).catch(() => {});
     latest.current = emptySnapshot();
     setSnapshot(latest.current);
     latestLog.current = [];
@@ -914,6 +929,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [db],
   );
 
+  const setAppearance = useCallback(
+    async (choice: AppearanceChoice) => {
+      applyAppearance(choice);
+      latestAppearance.current = choice;
+      setAppearanceState(choice);
+      await setSetting(db, APPEARANCE_KEY, choice);
+    },
+    [db],
+  );
+
   const value = useMemo<Store>(
     () => ({
       ready,
@@ -960,6 +985,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setProfile,
       receiveUpdate,
       removeFriend,
+      appearance,
+      setAppearance,
     }),
     [
       ready,
@@ -1004,6 +1031,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setProfile,
       receiveUpdate,
       removeFriend,
+      appearance,
+      setAppearance,
     ],
   );
 

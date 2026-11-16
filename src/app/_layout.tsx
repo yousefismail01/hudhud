@@ -1,25 +1,28 @@
 import { useFonts } from 'expo-font';
-import { DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { Appearance } from 'react-native';
 
 import { Onboarding } from '@/components/onboarding';
 import { StartupError } from '@/components/startup-error';
 import { Colors } from '@/constants/theme';
+import { applyAppearance } from '@/lib/appearance';
 import { DATABASE_NAME, migrate } from '@/lib/db';
 import { StoreProvider, useStore } from '@/state/store';
+import { useScheme } from '@/ui/tokens';
 import { FONTS, TypeProvider } from '@/ui/type';
 
 SplashScreen.preventAutoHideAsync();
-// The app is light only; this also keeps native pieces such as alerts and sheets light.
-Appearance.setColorScheme('light');
+// Until the saved theme is read (the store applies it before the splash lifts), follow the phone.
+// Android has only the light theme, and this keeps its native pieces light too.
+applyAppearance('system');
 
 export default function RootLayout() {
-  const base = DefaultTheme;
-  const colors = Colors.light;
+  const scheme = useScheme();
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const colors = Colors[scheme];
   const theme = {
     ...base,
     colors: {
@@ -51,7 +54,7 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={theme}>
-      <StatusBar style="dark" />
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <TypeProvider>
         {dbError ? (
           <StartupError error={dbError} onRetry={retryDb} />
