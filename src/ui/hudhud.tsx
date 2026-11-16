@@ -348,8 +348,9 @@ export function Hudhud({
     lookL: new Animated.Value(0),
     lookR: new Animated.Value(0),
     lookU: new Animated.Value(0),
-    wingOn: new Animated.Value(mood === 'fly' ? 1 : 0),
-    waveOn: new Animated.Value(mood === 'wave' ? 1 : 0),
+    wingOn: new Animated.Value(mood === 'fly' ? 1 : 0), // the pose is the flight
+    waveOn: new Animated.Value(mood === 'wave' ? 1 : 0), // the pose is the wave
+    cycles: new Animated.Value(1), // 0 while a crouch or jump frame covers the cycling frames
     crouch: new Animated.Value(0),
     jump: new Animated.Value(0),
   }));
@@ -394,12 +395,12 @@ export function Hudhud({
     Animated.spring(value, { toValue, tension: tension / (slow * slow), friction: friction / slow, velocity, useNativeDriver: true });
   /** The face, wing and wave frames off: a crouch or jump frame is about to cover him. */
   const clearOverlays = () =>
-    Animated.parallel([set(v.blink, 0), set(v.lookL, 0), set(v.lookR, 0), set(v.lookU, 0), set(v.wingOn, 0), set(v.waveOn, 0)]);
+    Animated.parallel([set(v.blink, 0), set(v.lookL, 0), set(v.lookR, 0), set(v.lookU, 0), set(v.cycles, 0)]);
   /** The current pose's own cycling frames back on. */
-  const restoreOverlays = () => {
-    const m = live.current.now;
-    return Animated.parallel([set(v.wingOn, m === 'fly' ? 1 : 0), set(v.waveOn, m === 'wave' ? 1 : 0)]);
-  };
+  const restoreOverlays = () => set(v.cycles, 1);
+  /** Which cycling frames a pose shows. Set by each change of pose itself, never by a movement, so a
+   *  movement that began in one pose cannot bring its frames back after the pose has changed. */
+  const poseOverlays = (m: HudhudMood) => Animated.parallel([set(v.wingOn, m === 'fly' ? 1 : 0), set(v.waveOn, m === 'wave' ? 1 : 0)]);
   /** Everything a movement touches, back to rest, springing. */
   const settle = () =>
     Animated.parallel([
@@ -495,7 +496,7 @@ export function Hudhud({
 
   // One movement at a time: a new one cuts the last short, and a movement cut short with nothing after it settles.
   const current = useRef<Running | null>(null);
-  const perform = (animation: Animated.CompositeAnimation, kind: Running['kind'] = 'gesture') => {
+  const perform = (animation: Animated.CompositeAnimation, kind: Running['kind'] = 'gesture', then?: () => void) => {
     current.current?.animation.stop();
     const run: Running = { animation, kind };
     current.current = run;
@@ -503,8 +504,11 @@ export function Hudhud({
       if (current.current !== run) return;
       current.current = null;
       if (!finished) settle().start();
+      else then?.();
     });
   };
+  // A gesture asked for in flight waits for the landing.
+  const pendingCue = useRef<BirdGesture | null>(null);
   const gesture = (g: BirdGesture) => {
     if (live.current.still || isPropMood(live.current.now)) return;
     perform(gestures[g]());
@@ -542,16 +546,16 @@ export function Hudhud({
     let fade: Animated.CompositeAnimation;
     let body: Animated.CompositeAnimation | null = null;
     if (tr.kind === 'fade') {
-      fade = Animated.parallel([to(xf, 1, 220), restoreOverlays()]);
+      fade = Animated.parallel([to(xf, 1, 220), poseOverlays(layers.now), restoreOverlays()]);
     } else if (busy) {
-      fade = Animated.parallel([to(xf, 1, 110), restoreOverlays()]);
+      fade = Animated.parallel([to(xf, 1, 110), poseOverlays(layers.now)]);
     } else if (tr.kind === 'big') {
       // Joy is a real jump; the new pose is in place under the crouch frame before he leaves the ground.
-      fade = Animated.sequence([Animated.delay(d(80)), set(xf, 1)]);
+      fade = Animated.sequence([Animated.delay(d(80)), Animated.parallel([set(xf, 1), poseOverlays(layers.now)])]);
       body = hop(0.2);
     } else if (tr.kind === 'land') {
       // Touchdown on the crouch frame, squashed hard, then up through an overshoot.
-      fade = set(xf, 1);
+      fade = Animated.parallel([set(xf, 1), poseOverlays(layers.now)]);
       body = Animated.sequence([
         clearOverlays(),
         Animated.parallel([set(v.crouch, 1), set(v.sq, 0.13), set(v.posY, 0)]),
@@ -562,7 +566,7 @@ export function Hudhud({
       const h = tr.lift * size;
       const settling = tr.kind === 'settle';
       // Anticipate; swap at the lowest point, already springing back past rest into a stretch.
-      fade = Animated.sequence([Animated.delay(d(tr.ms[0] * 0.8)), Animated.parallel([to(xf, 1, 60), restoreOverlays()])]);
+      fade = Animated.sequence([Animated.delay(d(tr.ms[0] * 0.8)), Animated.parallel([to(xf, 1, 60), poseOverlays(layers.now), restoreOverlays()])]);
       body = Animated.sequence([
         to(v.sq, tr.squash, tr.ms[0], Easing.inOut(Easing.quad)),
         Animated.parallel([
@@ -574,7 +578,13 @@ export function Hudhud({
     fade.start(({ finished }) => {
       if (finished) done();
     });
-    if (body) perform(body, 'transition');
+    if (body) {
+      perform(body, 'transition', () => {
+        const g = pendingCue.current;
+        pendingCue.current = null;
+        if (g) gesture(g);
+      });
+    }
     // Should the fade be stopped, the old layer still goes.
     later(done, 1200);
     // The transition is fixed per layers.key.
@@ -694,6 +704,8 @@ export function Hudhud({
       if (live.current.now === 'idle' && !live.current.reduced) blinkOnce().start();
     } else if (g === 'lookLeft' || g === 'lookRight' || g === 'lookUp') {
       if (live.current.now === 'idle' && !live.current.reduced) perform(look(g === 'lookLeft' ? 'left' : g === 'lookRight' ? 'right' : 'up', 1300));
+    } else if (live.current.now === 'fly') {
+      pendingCue.current = g;
     } else if (layers.before !== null && transition.kind !== 'fade' && transition.kind !== 'big' && transition.kind !== 'land') {
       // Let the change of pose anticipate and swap first; the gesture takes over from its spring.
       later(() => gesture(g), transition.ms[0] + transition.ms[1] * 0.6);
@@ -841,7 +853,7 @@ export function Hudhud({
   const sqSx = useMemo(() => v.sq.interpolate({ inputRange: [-1, 1], outputRange: [0.4, 1.6] }), [v]);
   // The flight hovers in time with the wing beat: lifted by the downstroke.
   const hover = useMemo(
-    () => Animated.multiply(v.wingOn, v.wing.interpolate({ inputRange: [0, 1, 2, 3, 4], outputRange: [size * 0.02, 0, -size * 0.03, 0, size * 0.02] })),
+    () => Animated.multiply(Animated.multiply(v.wingOn, v.cycles), v.wing.interpolate({ inputRange: [0, 1, 2, 3, 4], outputRange: [size * 0.02, 0, -size * 0.03, 0, size * 0.02] })),
     [v, size],
   );
 
@@ -854,8 +866,10 @@ export function Hudhud({
   );
 
   const overlay: Record<Overlay, Interpolable | Animated.AnimatedMultiplication> = useMemo(() => {
-    const wingAt = (spans: [number, number][]) => Animated.multiply(v.wingOn, steps(v.wing, spans, [0, 4]));
-    const waveAt = (spans: [number, number][]) => Animated.multiply(v.waveOn, steps(v.wave, spans, [0, 6]));
+    const wing = Animated.multiply(v.wingOn, v.cycles);
+    const wave = Animated.multiply(v.waveOn, v.cycles);
+    const wingAt = (spans: [number, number][]) => Animated.multiply(wing, steps(v.wing, spans, [0, 4]));
+    const waveAt = (spans: [number, number][]) => Animated.multiply(wave, steps(v.wave, spans, [0, 6]));
     return {
       blink_half: steps(v.blink, [[0.5, 1.5]], [0, 2]),
       blink: steps(v.blink, [[1.5, 2.5]], [0, 2]),
