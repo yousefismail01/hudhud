@@ -16,6 +16,7 @@ import {
   setSetting,
   wipe,
 } from '@/lib/db';
+import { type Friend, mergeFriend, newProfileId, readFriends, removeFriend as dropFriend, decodeUpdate, type Share } from '@/lib/friends';
 import { levelFor, streakFor, type Level } from '@/lib/game';
 import { type KnownPart, rowsForParts } from '@/lib/parts';
 import { type Holds, reconcileHolds } from '@/emblems/tiers';
@@ -64,7 +65,27 @@ type Store = {
   completeTask: (taskId: string, rating: Confidence, startedAt?: number) => Promise<TaskResult | null>;
   updateSettings: (settings: PlanSettings) => Promise<void>;
   startOver: () => Promise<void>;
+  /** Who the reciter is to friends: set the first time they send an update. */
+  profile: Profile | null;
+  /** Friends whose update links have been opened, newest first. */
+  friends: Friend[];
+  /** Saves the name friends see and how much is shared; creates the profile id the first time. */
+  setProfile: (name: string, share: Share) => Promise<Profile | null>;
+  /** Reads an update link's payload, adds or refreshes that friend, and returns them; null if unreadable. */
+  receiveUpdate: (encoded: string) => Promise<Friend | null>;
+  removeFriend: (id: string) => Promise<void>;
 };
+
+export type Profile = { id: string; name: string; share: Share };
+
+function readProfile(text: string | null): Profile | null {
+  const value = parseJson<Partial<Profile> | null>(text, null);
+  if (!value || typeof value !== 'object') return null;
+  if (typeof value.id !== 'string' || !/^[0-9a-f]{16}$/.test(value.id)) return null;
+  const name = typeof value.name === 'string' ? value.name.trim().slice(0, 40) : '';
+  if (!name) return null;
+  return { id: value.id, name, share: value.share === 'full' ? 'full' : 'summary' };
+}
 
 const StoreContext = createContext<Store | null>(null);
 
@@ -92,6 +113,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [log, setLog] = useState<LogRow[]>([]);
   const [holds, setHolds] = useState<Holds>({});
   const latestHolds = useRef<Holds>({});
+  const [profile, setProfileState] = useState<Profile | null>(null);
+  const [friends, setFriends] = useState<Friend[]>([]);
+  // The newest friends list, so two links opened back to back both land.
+  const latestFriends = useRef<Friend[]>([]);
 
   /** Starts or clears each surah's solid clock after progress changes. */
   const syncHolds = useCallback(
@@ -162,6 +187,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           getSetting(db, 'direction'),
           getSetting(db, 'holds'),
         ]);
+        // Friends are a side feature: if they cannot be read, the app still opens without them.
+        const [savedProfile, savedFriends] = await Promise.all([getSetting(db, 'profile'), getSetting(db, 'friends')]).catch(
+          () => [null, null] as const,
+        );
         if (cancelled) return;
         const loaded = withRows(emptySnapshot(), rows);
         const loadedSettings = readSettings(savedSettings, direction);
@@ -175,6 +204,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const parsedHolds = parseJson<Holds>(savedHolds, {});
         latestHolds.current = typeof parsedHolds === 'object' ? parsedHolds : {};
         setHolds(latestHolds.current);
+        setProfileState(readProfile(savedProfile));
+        latestFriends.current = readFriends(parseJson<unknown>(savedFriends, []));
+        setFriends(latestFriends.current);
         await syncHolds(loaded, Date.now());
         if (flag === '1') await ensurePlan(loaded, loadedSettings, Date.now());
         setReady(true);
@@ -434,8 +466,50 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setPlan([]);
     latestSettings.current = DEFAULT_SETTINGS;
     setSettings(DEFAULT_SETTINGS);
+    // `wipe` cleared the settings table, which holds the profile and friends too.
+    setProfileState(null);
+    latestFriends.current = [];
+    setFriends([]);
     setOnboarded(false);
   }, [db]);
+
+  const setProfile = useCallback(
+    async (name: string, share: Share) => {
+      const trimmed = name.trim().slice(0, 40);
+      if (!trimmed) return null;
+      const next: Profile = { id: profile?.id ?? newProfileId(), name: trimmed, share };
+      await setSetting(db, 'profile', JSON.stringify(next));
+      setProfileState(next);
+      return next;
+    },
+    [db, profile],
+  );
+
+  const receiveUpdate = useCallback(
+    async (encoded: string): Promise<Friend | null> => {
+      const update = decodeUpdate(encoded);
+      if (!update) return null;
+      const before = latestFriends.current;
+      const next = mergeFriend(before, update, Date.now());
+      if (next !== before) {
+        await setSetting(db, 'friends', JSON.stringify(next));
+        latestFriends.current = next;
+        setFriends(next);
+      }
+      return next.find((f) => f.id === update.id) ?? null;
+    },
+    [db],
+  );
+
+  const removeFriend = useCallback(
+    async (id: string) => {
+      const next = dropFriend(latestFriends.current, id);
+      await setSetting(db, 'friends', JSON.stringify(next));
+      latestFriends.current = next;
+      setFriends(next);
+    },
+    [db],
+  );
 
   const value = useMemo<Store>(
     () => ({
@@ -458,6 +532,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       completeTask,
       updateSettings,
       startOver,
+      profile,
+      friends,
+      setProfile,
+      receiveUpdate,
+      removeFriend,
     }),
     [
       ready,
@@ -479,6 +558,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       completeTask,
       updateSettings,
       startOver,
+      profile,
+      friends,
+      setProfile,
+      receiveUpdate,
+      removeFriend,
     ],
   );
 

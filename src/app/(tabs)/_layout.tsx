@@ -11,10 +11,12 @@ import { color, hue } from '@/ui/tokens';
 const ICONS: Record<string, { symbol: SFSymbol; label: string }> = {
   index: { symbol: 'plus', label: 'Today' },
   history: { symbol: 'calendar', label: 'History' },
+  friends: { symbol: 'person.2', label: 'Friends' },
   journey: { symbol: 'point.bottomleft.forward.to.point.topright.scurvepath', label: 'Journey' },
   awards: { symbol: 'rosette', label: 'Awards' },
 };
-const SLOT = 72;
+// Five slots: 5 × 64 + padding = 330pt, inside a 393pt screen with margin; each slot stays above 44pt.
+const SLOT = 64;
 const PAD = 5;
 
 /** A dark pill that floats above the content. A lighter pill slides to the chosen tab. */
@@ -71,6 +73,7 @@ export default function TabsLayout() {
       screenOptions={{ headerShown: false, animation: 'fade', sceneStyle: { backgroundColor: color.canvas } }}>
       <Tabs.Screen name="index" />
       <Tabs.Screen name="history" />
+      <Tabs.Screen name="friends" />
       <Tabs.Screen name="journey" />
       <Tabs.Screen name="awards" />
     </Tabs>
