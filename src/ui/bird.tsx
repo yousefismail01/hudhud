@@ -1,8 +1,10 @@
-import { createContext, type ReactNode, use, useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { Animated, Easing, type StyleProp, useAnimatedValue, View, type ViewStyle } from 'react-native';
+import { type ComponentRef, createContext, type ReactNode, type RefObject, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Dimensions, Easing, Keyboard, type StyleProp, View, type ViewStyle } from 'react-native';
 
+import { type BirdEvent, type BirdGesture, reactionFor, shouldGreet } from '@/lib/bird-director';
+import { dayKey } from '@/lib/strength';
 import { useReducedMotion } from '@/components/motion';
-import { Hudhud, type HudhudMood } from '@/ui/hudhud';
+import { type GlanceDirection, Hudhud, type HudhudMood } from '@/ui/hudhud';
 
 /**
  * Hudhud lives in exactly one place on a screen. Each screen wraps its content
@@ -10,36 +12,341 @@ import { Hudhud, type HudhudMood } from '@/ui/hudhud';
  * highest-priority request is drawn (the latest wins a tie), so a sheet that
  * needs him takes him from the page behind it, and a second bird can never be
  * drawn by accident. The others keep their space empty.
+ *
+ * When the slot changes hands he flies there: the new Bird measures both
+ * places, and in one commit the old one empties while the new one draws him
+ * at the old spot and flies him home along an arc. There is exactly one bird
+ * on every frame. The stage is also his director: `useBird().react(event)`
+ * plays the kit's reaction for a moment (src/lib/bird-director.ts) on
+ * whichever Bird holds the slot.
  */
+type Host = ComponentRef<typeof View>;
+type Rect = { x: number; y: number; width: number; height: number };
+type Trip = {
+  kind: 'move' | 'enter' | 'fade';
+  dx: number;
+  dy: number;
+  arc: number;
+  scale: number;
+  mirror: boolean;
+  ms: number;
+  key: number;
+};
+type Member = {
+  size: number;
+  rect: Rect | null;
+  measure: (done: (rect: Rect | null) => void) => void;
+  launch: (trip: Trip | null) => void;
+};
+type Claim = { id: string; priority: number; at: number; arrive: boolean };
+type Reaction = { mood: HudhudMood; cue: { gesture: BirdGesture; key: number } | null };
+
 type Stage = {
   owner: string | null;
-  claim: (id: string, priority: number) => void;
+  /** The Bird that draws him now. */
+  shown: string | null;
+  /** The Bird that has been handed the slot (a flight may still be landing). */
+  drawn: string | null;
+  /** The Bird drawing him out of sight until his first frame has loaded. */
+  preparing: string | null;
+  ready: (id: string) => void;
+  claim: (id: string, priority: number, arrive: boolean) => void;
   release: (id: string) => void;
+  join: (id: string, member: Member) => void;
+  leave: (id: string) => void;
+  handover: (id: string, rect: Rect, arrive: boolean, from: 'above' | 'left' | 'right') => void;
+  reaction: Reaction | null;
+  react: (event: BirdEvent) => void;
+  quiet: boolean;
+  setQuiet: (on: boolean) => void;
+  reduceMotion: boolean;
+  night: boolean;
+  slow: number;
+  canFidget: () => boolean;
+  look: RefObject<Host | null>;
 };
 const StageContext = createContext<Stage | null>(null);
 
-export function BirdStage({ children }: { children: ReactNode }) {
-  const [claims, setClaims] = useState<{ id: string; priority: number; at: number }[]>([]);
-  const claim = useCallback((id: string, priority: number) => {
-    setClaims((list) => [...list.filter((c) => c.id !== id), { id, priority, at: Date.now() + list.length / 1000 }]);
+const RECENT_MS = 700;
+let lastGreeted: string | null = null;
+
+const measureView = (view: Host | null, done: (rect: Rect | null) => void) => {
+  if (!view) return done(null);
+  view.measureInWindow((x, y, width, height) => done(width || height ? { x, y, width, height } : null));
+};
+
+let tripKey = 0;
+function moveTrip(from: Rect, to: Rect): Trip | null {
+  const dx = from.x + from.width / 2 - (to.x + to.width / 2);
+  const dy = from.y + from.height - (to.y + to.height);
+  const distance = Math.hypot(dx, dy);
+  if (distance < 24) return null;
+  return {
+    kind: 'move',
+    dx,
+    dy,
+    arc: Math.min(110, 24 + distance * 0.15),
+    scale: to.width ? from.width / to.width : 1,
+    mirror: dx > 0,
+    ms: Math.round(Math.min(950, Math.max(520, 420 + distance * 0.6))),
+    key: ++tripKey,
+  };
+}
+function enterTrip(from: 'above' | 'left' | 'right', to: Rect): Trip {
+  const { width } = Dimensions.get('window');
+  const [dx, dy] =
+    from === 'left'
+      ? [-(to.x + to.width) - 16, -to.height * 0.9]
+      : from === 'right'
+        ? [width - to.x + 16, -to.height * 0.9]
+        : [to.width * 0.7, -(to.y + to.height) - 16];
+  return { kind: 'enter', dx, dy, arc: from === 'above' ? 0 : 28, scale: 1, mirror: dx > 0, ms: from === 'above' ? 820 : 900, key: ++tripKey };
+}
+
+export function BirdStage({
+  children,
+  quiet: quietProp = false,
+  night = false,
+  reduceMotion,
+  slowMotion = 1,
+}: {
+  children: ReactNode;
+  /** Stretch every movement by this factor (the review bench uses it). */
+  slowMotion?: number;
+  /** A recitation or Lock in session is in progress: he keeps still, and reacts only after. */
+  quiet?: boolean;
+  /** The dark Lock in canvas: his shadow is tuned for it. */
+  night?: boolean;
+  /** Override iOS Reduce Motion for every Bird here (the demo route uses it). */
+  reduceMotion?: boolean;
+}) {
+  const systemReduced = useReducedMotion();
+  const reduced = reduceMotion ?? systemReduced;
+  const [claims, setClaims] = useState<Claim[]>([]);
+  const [drawn, setDrawn] = useState<string | null>(null);
+  const [departed, setDeparted] = useState<{ rect: Rect } | null>(null);
+  const [preparing, setPreparing] = useState<string | null>(null);
+  const members = useRef(new Map<string, Member>());
+  const live = useRef({
+    claims: [] as Claim[],
+    drawn: null as string | null,
+    preparing: null as string | null,
+    departed: null as { rect: Rect } | null,
+    reduced,
+  });
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const busy = useRef({ touching: false, lastTouch: 0, keyboard: false });
+  const look = useRef<Host | null>(null);
+
+  useEffect(() => {
+    live.current.reduced = reduced;
+  }, [reduced]);
+
+  const ownerOf = (list: Claim[]) => (list.length === 0 ? null : [...list].sort((a, b) => b.priority - a.priority || b.at - a.at)[0].id);
+
+  const claim = useCallback((id: string, priority: number, arrive: boolean) => {
+    setClaims((list) => {
+      const next = [...list.filter((c) => c.id !== id), { id, priority, arrive, at: Date.now() + list.length / 1000 }];
+      live.current.claims = next;
+      return next;
+    });
   }, []);
-  const release = useCallback((id: string) => setClaims((list) => list.filter((c) => c.id !== id)), []);
-  const owner = useMemo(() => {
-    if (claims.length === 0) return null;
-    return [...claims].sort((a, b) => b.priority - a.priority || b.at - a.at)[0].id;
-  }, [claims]);
+
+  const release = useCallback((id: string) => {
+    setClaims((list) => {
+      const next = list.filter((c) => c.id !== id);
+      live.current.claims = next;
+      return next;
+    });
+    if (live.current.drawn === id) {
+      // He leaves from here: whoever takes the slot next flies from this spot.
+      const rect = members.current.get(id)?.rect ?? null;
+      live.current.drawn = null;
+      setDrawn(null);
+      if (rect) {
+        const left = { rect };
+        live.current.departed = left;
+        setDeparted(left);
+        timers.current.push(
+          setTimeout(() => {
+            if (live.current.departed === left) {
+              live.current.departed = null;
+              setDeparted(null);
+            }
+          }, RECENT_MS),
+        );
+      }
+    }
+  }, []);
+
+  const join = useCallback((id: string, member: Member) => void members.current.set(id, member), []);
+  const leave = useCallback((id: string) => void members.current.delete(id), []);
+
+  const commit = useCallback((id: string) => {
+    if (live.current.drawn === id || ownerOf(live.current.claims) !== id || !members.current.has(id)) return;
+    live.current.drawn = id;
+    live.current.departed = null;
+    live.current.preparing = null;
+    setDrawn(id);
+    setDeparted(null);
+    setPreparing(null);
+  }, []);
+
+  const handover = useCallback((id: string, rect: Rect, arrive: boolean, from: 'above' | 'left' | 'right') => {
+    const me = members.current.get(id);
+    if (!me || ownerOf(live.current.claims) !== id || live.current.drawn === id || live.current.preparing === id) return;
+    me.rect = rect;
+    const prevId = live.current.drawn;
+    const finish = (trip: Trip | null) => {
+      if (ownerOf(live.current.claims) !== id || !members.current.has(id)) return;
+      me.launch(trip);
+      if (trip || (prevId && members.current.has(prevId))) {
+        // A fresh image draws nothing until it has loaded: the old Bird keeps
+        // him on screen while this one loads out of sight, then they swap.
+        live.current.preparing = id;
+        setPreparing(id);
+        timers.current.push(setTimeout(() => commit(id), 300));
+      } else {
+        commit(id);
+      }
+    };
+    const prev = prevId ? members.current.get(prevId) : undefined;
+    const departedFrom = live.current.departed;
+    if (live.current.reduced) {
+      // No flight: he appears in the new place, softly.
+      finish(prev || departedFrom ? { kind: 'fade', dx: 0, dy: 0, arc: 0, scale: 1, mirror: false, ms: 220, key: ++tripKey } : null);
+    } else if (prev) {
+      prev.measure((old) => finish(old ? moveTrip(old, rect) : null));
+    } else if (departedFrom) {
+      finish(moveTrip(departedFrom.rect, rect));
+    } else if (arrive) {
+      finish(enterTrip(from, rect));
+    } else {
+      finish(null);
+    }
+  }, [commit]);
+
+  // The director.
+  const [reaction, setReaction] = useState<Reaction | null>(null);
+  const [quietState, setQuiet] = useState(false);
+  const quiet = quietProp || quietState;
+  const quietRef = useRef(quiet);
+  const pending = useRef<BirdEvent | null>(null);
+  const beatTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cueKey = useRef(0);
+  const react = useCallback((event: BirdEvent) => {
+    if (quietRef.current) {
+      // Never during a recitation: he keeps the latest news for afterwards.
+      pending.current = event;
+      return;
+    }
+    clearTimeout(beatTimer.current);
+    const beats = reactionFor(event);
+    const play = (i: number) => {
+      if (i >= beats.length) {
+        setReaction(null);
+        return;
+      }
+      const beat = beats[i];
+      setReaction({ mood: beat.mood, cue: beat.gesture ? { gesture: beat.gesture, key: ++cueKey.current } : null });
+      if (beat.ms !== null) beatTimer.current = setTimeout(() => play(i + 1), beat.ms);
+    };
+    play(0);
+  }, []);
+  useEffect(() => {
+    quietRef.current = quiet;
+    if (!quiet && pending.current) {
+      const event = pending.current;
+      pending.current = null;
+      react(event);
+    }
+  }, [quiet, react]);
+
+  useEffect(() => {
+    const k = busy.current;
+    const show = Keyboard.addListener('keyboardWillShow', () => (k.keyboard = true));
+    const hide = Keyboard.addListener('keyboardWillHide', () => (k.keyboard = false));
+    const pendingTimers = timers.current;
+    return () => {
+      show.remove();
+      hide.remove();
+      pendingTimers.forEach(clearTimeout);
+      clearTimeout(beatTimer.current);
+    };
+  }, []);
+  const canFidget = useCallback(() => {
+    const k = busy.current;
+    return !k.touching && !k.keyboard && Date.now() - k.lastTouch > 2500;
+  }, []);
+
+  const owner = useMemo(() => ownerOf(claims), [claims]);
+  const ownerClaim = claims.find((c) => c.id === owner);
+  const shown =
+    drawn !== null && claims.some((c) => c.id === drawn) ? drawn : ownerClaim && !ownerClaim.arrive && !departed && drawn === null ? owner : null;
+
   if (__DEV__ && claims.length > 1) {
     // Not an error: the stage hides all but one. A hint for whoever adds the next bird.
     console.debug(`BirdStage: ${claims.length} birds asked for the slot; only one is drawn.`);
   }
-  const value = useMemo(() => ({ owner, claim, release }), [owner, claim, release]);
-  return <StageContext value={value}>{children}</StageContext>;
+  const value = useMemo(
+    () => ({ owner, shown, drawn, preparing, ready: commit, claim, release, join, leave, handover, reaction, react, quiet, setQuiet, reduceMotion: reduced, night, slow: slowMotion, canFidget, look }),
+    [owner, shown, drawn, preparing, commit, claim, release, join, leave, handover, reaction, react, quiet, reduced, night, slowMotion, canFidget],
+  );
+  return (
+    <StageContext value={value}>
+      {/* Takes no space: it only notices touches so he never fidgets under the reciter's finger. */}
+      <View
+        style={{ display: 'contents' }}
+        onTouchStart={() => {
+          busy.current.touching = true;
+          busy.current.lastTouch = Date.now();
+        }}
+        onTouchEnd={() => {
+          busy.current.touching = false;
+          busy.current.lastTouch = Date.now();
+        }}
+        onTouchCancel={() => {
+          busy.current.touching = false;
+        }}>
+        {children}
+      </View>
+    </StageContext>
+  );
 }
 
 /**
- * Hudhud, placed: with `arrive` he flies in on his wing beat before settling
- * into his mood. With Reduce Motion on he simply appears in the mood (the kit
- * also stills its own bobbing). Decorative unless given a label.
+ * The director, for screens: tell him what happened and he reacts.
+ *
+ *   const bird = useBird();
+ *   bird.react('solid');      // celebrate, then quiet pride
+ *   bird.setQuiet(true);      // a recitation began: keep still
+ *
+ * Reactions sent while quiet are held and played when quiet ends.
+ */
+export function useBird() {
+  const stage = use(StageContext);
+  return useMemo(
+    () => ({
+      react: (event: BirdEvent) => stage?.react(event),
+      setQuiet: (on: boolean) => stage?.setQuiet(on),
+      quiet: stage?.quiet ?? false,
+    }),
+    [stage],
+  );
+}
+
+/** Attach to the screen's primary action: when he glances around, he looks there. */
+export function useBirdLook(): RefObject<Host | null> {
+  const stage = use(StageContext);
+  const fallback = useRef<Host | null>(null);
+  return stage?.look ?? fallback;
+}
+
+/**
+ * Hudhud, placed: with `arrive` he flies in from an edge on his wing beat and
+ * lands with a bounce. If he is already on the screen, he flies here from
+ * where he was instead. With Reduce Motion on he simply appears. Decorative
+ * unless given a label.
  */
 export function Bird({
   mood,
@@ -49,8 +356,13 @@ export function Bird({
   priority = 0,
   style,
   label,
+  ground = true,
+  tappable = false,
+  greet = false,
+  alive = true,
 }: {
-  mood: HudhudMood;
+  /** The screen's mood for him. A director reaction plays over it for a moment. */
+  mood?: HudhudMood;
   size: number;
   arrive?: boolean;
   /** Where the flight starts. */
@@ -59,46 +371,189 @@ export function Bird({
   priority?: number;
   style?: StyleProp<ViewStyle>;
   label?: string;
+  /** The soft shadow under his feet. False where he stands on artwork that grounds him (a path node, the podium). */
+  ground?: boolean | 'light' | 'dark';
+  /** Let the reciter tap him. Needs `label`-worthy context: leave off where he only decorates. */
+  tappable?: boolean;
+  /** Wave hello the first time he is seen today. */
+  greet?: boolean;
+  /** Fidget now and then. */
+  alive?: boolean;
 }) {
   const stage = use(StageContext);
   const id = useId();
-  const reduced = useReducedMotion();
-  const [flying, setFlying] = useState(arrive);
-  const flight = useAnimatedValue(arrive && !reduced ? 0 : 1);
+  const systemReduced = useReducedMotion();
+  const reduced = stage?.reduceMotion ?? systemReduced;
+  const view = useRef<Host | null>(null);
+  const memberRef = useRef<Member | null>(null);
+  const [flight] = useState(() => new Animated.Value(1));
+  const [trip, setTrip] = useState<Trip | null>(null);
+  const [solo] = useState(() => ({ arrive: arrive && !reduced }));
 
   const claim = stage?.claim;
   const release = stage?.release;
-  useEffect(() => {
-    claim?.(id, priority);
+  const join = stage?.join;
+  const leave = stage?.leave;
+  // Layout effects, all of them: the slot changes hands before the next paint,
+  // so there is never a frame with no bird. The claim comes first so that on
+  // unmount `release` still finds this Bird's last position.
+  useLayoutEffect(() => {
+    claim?.(id, priority, arrive);
     return () => release?.(id);
-  }, [claim, release, id, priority]);
+  }, [claim, release, id, priority, arrive]);
+  useLayoutEffect(() => {
+    if (!join || !leave) return;
+    const member: Member = {
+      size,
+      rect: null,
+      measure: (done) => measureView(view.current, done),
+      launch: (next) => {
+        flight.setValue(next ? 0 : 1);
+        setTrip(next);
+      },
+    };
+    memberRef.current = member;
+    join(id, member);
+    measureView(view.current, (rect) => {
+      if (rect) member.rect = rect;
+    });
+    return () => leave(id);
+  }, [join, leave, id, size, flight]);
 
+  const isOwner = stage?.owner === id;
+  const isDrawn = stage?.drawn === id;
+  const handover = stage?.handover;
+  useLayoutEffect(() => {
+    if (!handover || !isOwner || isDrawn) return;
+    // Fabric measures synchronously, so the handover commits before paint.
+    measureView(view.current, (rect) => {
+      if (rect) handover(id, rect, arrive, from);
+    });
+  }, [handover, isOwner, isDrawn, id, arrive, from]);
+
+  // Without a stage (a stray Bird) the old entrance still works on its own.
+  const [soloFlying, setSoloFlying] = useState(solo.arrive);
   useEffect(() => {
-    if (!arrive || reduced) {
-      flight.setValue(1);
-      return;
+    if (stage || !solo.arrive) return;
+    flight.setValue(0);
+    const animation = Animated.timing(flight, { toValue: 1, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    animation.start(() => setSoloFlying(false));
+    return () => animation.stop();
+  }, [stage, solo, flight]);
+
+  const slow = stage?.slow ?? 1;
+  useEffect(() => {
+    if (!trip || !isDrawn) return;
+    flight.setValue(0);
+    const animation = Animated.timing(flight, {
+      toValue: 1,
+      duration: trip.ms * slow,
+      easing: trip.kind === 'enter' ? Easing.out(Easing.cubic) : trip.kind === 'fade' ? Easing.linear : Easing.inOut(Easing.sin),
+      useNativeDriver: true,
+    });
+    // Finished or cut short, a flight always ends with him landed in place.
+    animation.start(() => setTrip((current) => (current?.key === trip.key ? null : current)));
+    return () => animation.stop();
+  }, [trip, flight, slow, isDrawn]);
+
+  const react = stage?.react;
+  useEffect(() => {
+    if (!greet || !react) return;
+    const today = dayKey(Date.now());
+    if (shouldGreet(today, lastGreeted)) {
+      lastGreeted = today;
+      react('welcome');
     }
-    Animated.timing(flight, { toValue: 1, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(() => setFlying(false));
-  }, [arrive, reduced, flight]);
+  }, [greet, react]);
+
+  const glance = useCallback(
+    () =>
+      new Promise<GlanceDirection | null>((resolve) => {
+        const target = stage?.look.current ?? null;
+        if (!target) return resolve(null);
+        measureView(view.current, (me) =>
+          measureView(target, (there) => {
+            if (!me || !there) return resolve(null);
+            const dx = there.x + there.width / 2 - (me.x + me.width / 2);
+            const dy = there.y + there.height / 2 - (me.y + me.height / 2);
+            resolve(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up');
+          }),
+        );
+      }),
+    [stage],
+  );
 
   if (__DEV__ && !stage) console.warn('Bird rendered outside a BirdStage: wrap the screen so Hudhud stays in one place.');
-  // Another bird holds the slot: keep the space, draw nothing.
-  if (stage && stage.owner !== id) return <View style={[{ width: size, height: size }, style]} />;
+  const drawnHere = stage ? stage.shown === id : true;
+  const preparingHere = !!stage && stage.preparing === id && !drawnHere;
+  const ready = stage?.ready;
 
-  const [dx, dy] = from === 'left' ? [-size * 2, -size * 0.6] : from === 'right' ? [size * 2, -size * 0.6] : [size * 0.4, -size * 1.6];
+  const shadowTone = ground === false ? false : ground === 'dark' || (ground === true && stage?.night) ? 'dark' : 'light';
+  const flying = trip !== null && trip.kind !== 'fade';
+  const shownMood: HudhudMood = (flying || soloFlying) && !reduced ? 'fly' : (stage?.reaction?.mood ?? mood ?? 'idle');
+
+  let motionStyle: Animated.WithAnimatedValue<ViewStyle> | undefined;
+  let lift: Animated.AnimatedInterpolation<number> | undefined;
+  if (trip && trip.kind === 'fade') {
+    motionStyle = { opacity: flight };
+  } else if (trip) {
+    const steps = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
+    motionStyle = {
+      transform: [
+        { translateX: flight.interpolate({ inputRange: [0, 1], outputRange: [trip.dx, 0] }) },
+        { translateY: flight.interpolate({ inputRange: steps, outputRange: steps.map((p) => trip.dy * (1 - p) - trip.arc * 4 * p * (1 - p)) }) },
+        { scale: flight.interpolate({ inputRange: [0, 1], outputRange: [trip.scale, 1] }) },
+        // Facing his way while he flies; he turns back at touchdown, in the same commit as the landing.
+        { scaleX: trip.mirror ? -1 : 1 },
+      ],
+      opacity: trip.kind === 'enter' ? flight.interpolate({ inputRange: [0, 0.08, 1], outputRange: [0, 1, 1] }) : 1,
+    };
+    lift =
+      trip.kind === 'enter'
+        ? flight.interpolate({ inputRange: [0, 0.8, 1], outputRange: [-size * 0.5, -size * 0.5, 0] })
+        : flight.interpolate({ inputRange: [0, 0.2, 0.8, 1], outputRange: [0, -size * 0.5, -size * 0.5, 0] });
+  } else if (!stage && solo.arrive) {
+    const [dx, dy] = from === 'left' ? [-size * 2, -size * 0.6] : from === 'right' ? [size * 2, -size * 0.6] : [size * 0.4, -size * 1.6];
+    motionStyle = {
+      transform: [
+        { translateX: flight.interpolate({ inputRange: [0, 1], outputRange: [dx, 0] }) },
+        { translateY: flight.interpolate({ inputRange: [0, 1], outputRange: [dy, 0] }) },
+      ],
+      opacity: flight.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 1, 1] }),
+    };
+  }
+
   return (
-    <Animated.View
-      style={[
-        {
-          transform: [
-            { translateX: flight.interpolate({ inputRange: [0, 1], outputRange: [dx, 0] }) },
-            { translateY: flight.interpolate({ inputRange: [0, 1], outputRange: [dy, 0] }) },
-          ],
-          opacity: flight.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 1, 1] }),
-        },
-        style,
-      ]}>
-      <Hudhud mood={flying && !reduced ? 'fly' : mood} size={size} accessibilityLabel={label ?? null} />
-    </Animated.View>
+    <View
+      ref={view}
+      pointerEvents="box-none"
+      onLayout={() => {
+        // Remember where he stands, so the next Bird can fly from here after this one is gone.
+        measureView(view.current, (rect) => {
+          if (rect && memberRef.current) memberRef.current.rect = rect;
+        });
+      }}
+      style={[{ width: size, height: size, zIndex: trip ? 10 : undefined }, style]}>
+      {drawnHere || preparingHere ? (
+        <Animated.View pointerEvents="box-none" style={[motionStyle, preparingHere && { opacity: 0 }]}>
+          <Hudhud
+            mood={shownMood}
+            size={size}
+            reduceMotion={reduced}
+            accessibilityLabel={label ?? null}
+            quiet={stage?.quiet ?? false}
+            alive={alive}
+            canFidget={stage?.canFidget}
+            glance={glance}
+            tappable={tappable && !flying}
+            ground={shadowTone}
+            lift={lift}
+            cue={stage?.reaction?.cue ?? null}
+            slow={stage?.slow ?? 1}
+            onReady={ready ? () => ready(id) : undefined}
+          />
+        </Animated.View>
+      ) : null}
+    </View>
   );
 }
