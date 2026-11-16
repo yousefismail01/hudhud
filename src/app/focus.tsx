@@ -7,7 +7,9 @@ import { AccessibilityInfo, Alert, Animated, Easing, Pressable, StyleSheet, Swit
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
+import { useActiveClock } from '@/components/active-clock';
 import { Rise } from '@/components/motion';
+import { clockText as clock, spokenClock } from '@/lib/clock';
 import { useStore } from '@/state/store';
 import { Glow } from '@/ui/art';
 import { Bird, BirdStage } from '@/ui/bird';
@@ -127,20 +129,6 @@ function KeepAwake() {
   return null;
 }
 
-function clock(ms: number) {
-  const total = Math.floor(ms / 1000);
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function spokenClock(ms: number) {
-  const total = Math.floor(ms / 1000);
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m} minute${m === 1 ? '' : 's'} ${s} second${s === 1 ? '' : 's'}`;
-}
-
 const reps = (n: number) => `${n} repetition${n === 1 ? '' : 's'}`;
 
 /** A round − or + beside the big numeral. */
@@ -191,22 +179,14 @@ function Focus() {
   const [sheet, setSheet] = useState(false);
   const [phase, setPhase] = useState<'intro' | 'session'>('intro');
   const [count, setCount] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [startedAt, setStartedAt] = useState(0);
-  // Elapsed time is what was banked before the last pause plus the current run.
-  const [banked, setBanked] = useState(0);
-  const [runFrom, setRunFrom] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
+  // Active time only: pauses and time with the app in the background do not count (it pauses itself).
+  const timer = useActiveClock();
+  const paused = timer.state === 'paused';
   // Set once the reciter confirms ending, so the guard lets that navigation through.
   const [ended, setEnded] = useState(false);
 
-  const running = phase === 'session' && !paused;
-  useEffect(() => {
-    if (!running) return;
-    const id = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(id);
-  }, [running]);
-  const elapsed = banked + (running ? Math.max(0, now - runFrom) : 0);
+  const running = phase === 'session' && timer.state === 'running';
+  const elapsed = timer.elapsed;
 
   // Back gestures, the Android back button and the close button all ask first during a session.
   const disablePrevention = usePreventRemove(phase === 'session' && !ended, ({ repeat }) => {
@@ -245,13 +225,8 @@ function Focus() {
   };
 
   const begin = () => {
-    const t = Date.now();
-    setStartedAt(t);
-    setRunFrom(t);
-    setNow(t);
-    setBanked(0);
+    timer.start();
     setCount(0);
-    setPaused(false);
     setPhase('session');
   };
 
@@ -273,22 +248,16 @@ function Focus() {
   };
 
   const togglePause = () => {
-    const t = Date.now();
     if (haptics) feel.select();
-    if (paused) {
-      setRunFrom(t);
-      setNow(t);
-      setPaused(false);
-    } else {
-      setBanked(banked + Math.max(0, t - runFrom));
-      setPaused(true);
-    }
+    if (paused) timer.start();
+    else timer.pause();
   };
 
   const finish = () => {
     if (haptics) feel.commit();
     disablePrevention();
-    router.replace({ pathname: '/recite', params: { task: task.id, started: String(startedAt), reps: String(count) } });
+    // The session's active time goes on to the rating, where it is the recitation's measured pace.
+    router.replace({ pathname: '/recite', params: { task: task.id, started: String(timer.clock.started), active: String(Math.round(timer.read())), reps: String(count) } });
   };
 
   const close = () => router.back(); // The guard asks before letting it through.
