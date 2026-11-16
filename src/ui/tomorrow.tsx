@@ -3,8 +3,7 @@ import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { forecast } from '@/lib/forecast';
-import type { Agenda } from '@/lib/plan';
-import type { PlanSettings, Task } from '@/lib/plan';
+import type { Agenda, PlanSettings, Task } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { Button, Card } from '@/ui/core';
 import { hue, kindHue, space } from '@/ui/tokens';
