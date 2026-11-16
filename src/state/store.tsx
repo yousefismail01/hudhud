@@ -89,6 +89,7 @@ import {
 } from '@/lib/heart';
 import { levelFor, longestStreak, streakFor, type Level } from '@/lib/game';
 import { MOTIVE_HINTS_KEY, type MotiveHints, NO_HINTS, readHints } from '@/lib/motives';
+import { type Asked, ASKED_BEFORE, type Asks, ASKS_KEY, newAsks, readAsks, withAsked } from '@/lib/asks';
 import { addExtra, type ExtraChoices, extraChoices, type ExtraKind } from '@/lib/extra';
 import { type Focus, migrateFocus } from '@/lib/focus';
 import { dismissGuidance as dismissedHints, focusMoved, type Guidance, guidanceOf } from '@/lib/guidance';
@@ -216,11 +217,15 @@ type Store = {
   markRanges: (ranges: AyahRange[], state: AyahStateValue, confidence?: Confidence) => Promise<void>;
   /** Records everything the reciter already knows, each part with its own strength and last review. */
   markParts: (parts: KnownPart[]) => Promise<void>;
+  /** What has been asked outside setup, and when (lib/asks): the questions after a recitation and Today's by-heart line. */
+  asks: Asks;
+  /** Records a question as answered or dismissed today and resolves the new state. Saved, so each is asked once. */
+  markAsked: (kind: Asked) => Promise<Asks>;
   /**
-   * Ends setup: saves what the reciter already knows, their plan settings, any khatm and the
-   * surahs they know by heart (`heart`, surah numbers) together, then builds the first plan.
+   * Ends setup: saves what the reciter already knows, their plan settings and any khatm
+   * together (and that nothing has been asked since: lib/asks), then builds the first plan.
    */
-  finishOnboarding: (settings: PlanSettings, parts?: KnownPart[], reading?: KhatmPace | null, heart?: number[]) => Promise<void>;
+  finishOnboarding: (settings: PlanSettings, parts?: KnownPart[], reading?: KhatmPace | null) => Promise<void>;
   /**
    * `startedAt` is when the recitation began (it decides the day). `seconds` is the active time the
    * reciter timed, pauses and time away left out, or null when they did not time it: only a timed
@@ -380,6 +385,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [motiveHints, setMotiveHints] = useState<MotiveHints>(NO_HINTS);
   // The newest hints, so a dismissal and a focus move back to back both land.
   const latestHints = useRef<MotiveHints>(NO_HINTS);
+  // Until read, nothing is asked: the same as a reciter set up before the asks existed.
+  const [asks, setAsks] = useState<Asks>(ASKED_BEFORE);
+  const latestAsks = useRef<Asks>(ASKED_BEFORE);
   const latestFreezeSeen = useRef<string | null>(null);
   // The theme was read and applied as the app opened (lib/appearance), before any style was made.
   const [appearance, setAppearanceState] = useState<AppearanceChoice>(startAppearance);
@@ -685,25 +693,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const finishOnboarding = useCallback(
-    (chosen: PlanSettings, parts: KnownPart[] = [], reading: KhatmPace | null = null, heart: number[] = []) => planQueue.current(async () => {
+    (chosen: PlanSettings, parts: KnownPart[] = [], reading: KhatmPace | null = null) => planQueue.current(async () => {
       const time = Date.now();
       const rows = rowsForParts(parts, time);
       const khatm = reading ? startKhatm(latestKhatm.current, reading, dayKey(time), chosen.days) : null;
       const next = withRows(latest.current, rows);
-      // The short surahs they recite by heart, from what they just said they know.
-      let byHeart = latestAgenda.current.byHeart;
-      for (const n of heart) byHeart = markHeart(byHeart, { unit: 'surah', n }, next, time) ?? byHeart;
-      const extra = khatm ? [{ key: KHATM_KEY, value: JSON.stringify(khatm) }] : [];
-      if (byHeart !== latestAgenda.current.byHeart) extra.push({ key: BY_HEART_KEY, value: JSON.stringify(byHeart) });
+      // What setup left for later (reminders, a profile, by heart) starts unasked from today.
+      const fresh = newAsks(dayKey(time));
+      const extra = [{ key: ASKS_KEY, value: JSON.stringify(fresh) }, ...(khatm ? [{ key: KHATM_KEY, value: JSON.stringify(khatm) }] : [])];
       // One transaction: if this throws, nothing was saved and setup can simply be retried.
       await saveOnboarding(db, rows, JSON.stringify(chosen), extra);
+      latestAsks.current = fresh;
+      setAsks(fresh);
       if (khatm) {
         latestKhatm.current = khatm;
         setKhatmState(khatm);
-      }
-      if (byHeart !== latestAgenda.current.byHeart) {
-        latestAgenda.current = { ...latestAgenda.current, byHeart };
-        setAgenda(latestAgenda.current);
       }
       latest.current = next;
       setSnapshot(next);
@@ -985,6 +989,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   }, [db, ready]);
 
+  // What has been asked outside setup: read on its own. Missing or unreadable is "asked before", so nothing is asked.
+  useEffect(() => {
+    if (!ready) return;
+    getSetting(db, ASKS_KEY)
+      .then((text) => {
+        // Setup finished in this session has already published its own.
+        if (latestAsks.current !== ASKED_BEFORE) return;
+        latestAsks.current = readAsks(text);
+        setAsks(latestAsks.current);
+      })
+      .catch(() => {});
+  }, [db, ready]);
+
+  const markAsked = useCallback(
+    async (kind: Asked): Promise<Asks> => {
+      const next = withAsked(latestAsks.current, kind, dayKey(Date.now()));
+      latestAsks.current = next;
+      setAsks(next);
+      // A failed save only means it may be asked once more.
+      await setSetting(db, ASKS_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    },
+    [db],
+  );
+
   /** Publishes and saves Today's hints; a failed save only means the hint may show again. */
   const saveHints = useCallback(
     async (next: MotiveHints) => {
@@ -1099,6 +1128,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setFeedbackState(DEFAULT_FEEDBACK);
     latestHints.current = NO_HINTS;
     setMotiveHints(NO_HINTS);
+    latestAsks.current = ASKED_BEFORE;
+    setAsks(ASKED_BEFORE);
     setOnboarded(false);
   }), [db]);
 
@@ -1410,6 +1441,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       markFreezeSeen,
       motiveHints,
       dismissPaceHint,
+      asks,
+      markAsked,
       focusOffered: offered,
       guidance,
       dismissGuidance,
@@ -1482,6 +1515,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       markFreezeSeen,
       motiveHints,
       dismissPaceHint,
+      asks,
+      markAsked,
       offered,
       guidance,
       dismissGuidance,
