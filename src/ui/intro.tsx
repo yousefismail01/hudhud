@@ -3,8 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { TopBar } from '@/components/onboarding-parts';
-import { Bird } from '@/ui/bird';
-import { useBirdEvent } from '@/ui/bird-cues';
+import { Bird, useBirdEvent } from '@/ui/bird';
 import { Button, Wash } from '@/ui/core';
 import { OnboardingArt } from '@/ui/onboarding-art';
 import { margin, space } from '@/ui/tokens';
