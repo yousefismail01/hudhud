@@ -342,7 +342,7 @@ function Hero({ page, first, current, width, onWhy, newPaused, words, picture }:
   const { settings } = useStore();
   const { fontScale, height } = useWindowDimensions();
   // On a short phone the art gives up room to Hudhud, so the card stays clear of the tab pill.
-  const art = Math.round(Math.min(268, width * 0.92, height * (height < SHORT_SCREEN ? 0.22 : 0.33)));
+  const art = Math.round(Math.min(268, width * 0.92, height * (height < SHORT_SCREEN ? 0.22 : 0.265)));
   const box = Math.min(250, art);
   // Larger text takes room from the art, so the card and its Start stay clear of the tab pill.
   const textRoom = Math.round(Math.max(0, Math.min(fontScale, 1.6) - 1) * 170);
