@@ -1,192 +1,366 @@
 import { router } from 'expo-router';
-import { type ComponentRef, useMemo, useRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-import { T } from '@/components/ui';
-import { Spacing, TabInset } from '@/constants/theme';
-import { juzPages, juzRange, pageRange, TOTAL_JUZ } from '@/data/quran';
-import { useTheme } from '@/hooks/use-theme';
+import { PressScale, Rise } from '@/components/motion';
+import { TabInset } from '@/constants/theme';
+import { juzPages, pageRange, TOTAL_JUZ, TOTAL_PAGES } from '@/data/quran';
+import { overview } from '@/lib/overview';
 import { summarize } from '@/lib/snapshot';
+import { type Confidence, confidenceOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
+import { feel, Panel } from '@/ui/core';
+import { LegendChips, PressablePill } from '@/ui/filters';
+import { Disc } from '@/ui/shapes';
+import { color, hue, type HueName, margin, radius, ratingHue, space } from '@/ui/tokens';
+import { Txt } from '@/ui/type';
 
-const STEP = 104;
-const NODE = 60;
-
+type Status = 'done' | 'progress' | 'ahead';
+type Pick = Confidence | Status;
 type Stop = {
   juz: number;
-  status: 'done' | 'current' | 'ahead';
-  pagesDone: number;
-  pagesTotal: number;
-  slipping: number;
+  status: Status;
+  kept: number;
+  total: number;
+  levels: Record<Confidence, number>;
 };
 
-export default function JourneyScreen() {
-  const theme = useTheme();
-  const { width } = useWindowDimensions();
-  const { snapshot, now, settings, plan } = useStore();
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+const STATUS_TONE: Record<Status, HueName | undefined> = {
+  done: 'emerald',
+  progress: 'gold',
+  ahead: undefined,
+};
+const STATUS_WORD: Record<Status, string> = {
+  done: 'Complete',
+  progress: 'In progress',
+  ahead: 'Not started',
+};
+const LEVEL_WORD: Record<Confidence, string> = {
+  solid: 'Solid',
+  shaky: 'Shaky',
+  weak: 'Slipping',
+};
+const VIEWS = [
+  { value: 'grid', label: 'Grid' },
+  { value: 'path', label: 'Path' },
+] as const;
+const ROW = 84;
 
-  /** Stops in travel order: the first juz memorized comes first. */
+/** Whether a juz answers to the colour or status the reciter picked. */
+function matches(stop: Stop, pick: Pick | undefined): boolean {
+  if (!pick) return true;
+  if (pick === 'done' || pick === 'progress' || pick === 'ahead') return stop.status === pick;
+  return stop.levels[pick] > 0;
+}
+
+/** The thirty juz, in the order the reciter travels them, each coloured by how far it is kept. */
+export default function JourneyScreen() {
+  const { width } = useWindowDimensions();
+  const { snapshot, now, settings } = useStore();
+  const [view, setView] = useState<'grid' | 'path'>('grid');
+  const [pick, setPick] = useState<Pick | undefined>();
+
+  /** In travel order: the first juz memorized comes first. */
   const stops = useMemo<Stop[]>(() => {
     const order = Array.from({ length: TOTAL_JUZ }, (_, i) => (settings.direction === 'end' ? TOTAL_JUZ - i : i + 1));
-    let currentFound = false;
     return order.map((juz) => {
-      const summary = summarize(snapshot, juzRange(juz), now);
-      const pages = juzPages[juz - 1];
-      let pagesDone = 0;
-      let slipping = 0;
-      for (const page of pages) {
-        const p = summarize(snapshot, pageRange(page), now);
-        if (p.memorized === p.total) pagesDone++;
-        if (p.memorized > 0 && p.strength < 0.45) slipping++;
+      const levels: Record<Confidence, number> = {
+        solid: 0,
+        shaky: 0,
+        weak: 0,
+      };
+      let kept = 0;
+      let full = 0;
+      for (const page of juzPages[juz - 1]) {
+        const found = summarize(snapshot, pageRange(page), now);
+        if (found.memorized === 0) continue;
+        kept++;
+        if (found.memorized === found.total) full++;
+        levels[confidenceOf(found.strength)]++;
       }
-      let status: Stop['status'] = 'ahead';
-      if (summary.memorized === summary.total) status = 'done';
-      else if (!currentFound) {
-        status = 'current';
-        currentFound = true;
-      }
-      return { juz, status, pagesDone, pagesTotal: pages.length, slipping };
+      const total = juzPages[juz - 1].length;
+      const status: Status = full === total ? 'done' : kept > 0 ? 'progress' : 'ahead';
+      return { juz, status, kept, total, levels };
     });
   }, [snapshot, now, settings.direction]);
+  const whole = useMemo(() => overview(snapshot, now), [snapshot, now]);
+  const statusCount = (status: Status) => stops.filter((s) => s.status === status).length;
+  const here = stops.findIndex((s) => s.status !== 'done');
 
-  const totals = useMemo(() => {
-    let pages = 0;
-    let solid = 0;
-    let known = 0;
-    for (let page = 1; page <= 604; page++) {
-      const p = summarize(snapshot, pageRange(page), now);
-      if (p.memorized === 0) continue;
-      pages += p.memorized / p.total;
-      known++;
-      if (p.strength >= 0.75) solid++;
-    }
-    return { pages, solid: known ? Math.round((solid / known) * 100) : 0 };
-  }, [snapshot, now]);
-
-  // The path is drawn bottom to top: the start of the journey is at the bottom.
-  const height = stops.length * STEP + 40;
-  const centre = width / 2;
-  const swing = Math.min(110, width / 2 - 70);
-  const point = (index: number) => ({
-    x: centre + Math.sin(index * 1.15) * swing,
-    y: height - 60 - index * STEP,
-  });
-  const pathThrough = (count: number) => {
-    let d = '';
-    for (let i = 0; i < count; i++) {
-      const p = point(i);
-      if (i === 0) d = `M${p.x} ${p.y}`;
-      else {
-        const q = point(i - 1);
-        d += ` C${q.x} ${q.y - STEP / 2} ${p.x} ${p.y + STEP / 2} ${p.x} ${p.y}`;
-      }
-    }
-    return d;
+  const open = (juz: number) => {
+    feel.select();
+    router.push({ pathname: '/juz/[juz]', params: { juz: String(juz) } });
   };
-  const currentIndex = stops.findIndex((s) => s.status === 'current');
-  const reached = currentIndex === -1 ? stops.length : currentIndex + 1;
-  const done = stops.filter((s) => s.status === 'done').length;
-  const nextTask = plan.find((t) => !t.done && t.kind !== 'rescue');
+  const label = (stop: Stop) =>
+    `Juz ${stop.juz}, ${STATUS_WORD[stop.status].toLowerCase()}, ${stop.kept} of ${stop.total} pages kept${stop.levels.weak > 0 ? `, ${stop.levels.weak} slipping` : ''}. Open its pages`;
+
+  const disc = (stop: Stop, size: number) => {
+    const tone = STATUS_TONE[stop.status];
+    const lit = matches(stop, pick);
+    return (
+      <View style={{ width: size, height: size, opacity: lit ? 1 : 0.22 }}>
+        {tone ? (
+          <Disc tone={tone} size={size}>
+            <Txt variant="title" inkOf={tone} style={styles.discNumber}>
+              {stop.juz}
+            </Txt>
+          </Disc>
+        ) : (
+          <View style={[styles.blank, { width: size, height: size, borderRadius: size / 2 }]}>
+            <Txt variant="title" tone="faint" style={styles.discNumber}>
+              {stop.juz}
+            </Txt>
+          </View>
+        )}
+        {stop.levels.weak > 0 ? <View style={styles.slip} accessible={false} /> : null}
+      </View>
+    );
+  };
+
+  // The path winds down the panel: the start of the journey is at the top.
+  const field = width - margin.panel * 2 - space.xl * 2;
+  const swing = field / 2 - 56;
+  const point = (i: number) => ({
+    x: field / 2 + Math.sin(i * 1.1) * swing,
+    y: ROW / 2 + i * ROW,
+  });
+  const trail = (count: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const p = point(i);
+      if (i === 0) return `M${p.x} ${p.y}`;
+      const q = point(i - 1);
+      return `C${q.x} ${q.y + ROW / 2} ${p.x} ${p.y - ROW / 2} ${p.x} ${p.y}`;
+    }).join(' ');
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={['top']}>
-      <View style={styles.header}>
-        <T type="largeTitle" style={styles.title}>
-          Journey
-        </T>
-        <T type="caption" style={styles.title}>
-          {done === 0
-            ? 'Your path through the thirty juz starts here.'
-            : `${done} of 30 juz complete. ${totals.solid >= 50 ? 'Most of it is solid.' : 'Keep reviewing to make it solid.'}`}
-        </T>
-      </View>
+    <SafeAreaView style={styles.screen} edges={['top']}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.controls}>
+          <View style={styles.pill} accessibilityRole="radiogroup">
+            {VIEWS.map((option) => (
+              <PressScale
+                key={option.value}
+                accessibilityRole="radio"
+                accessibilityLabel={`${option.label} view`}
+                accessibilityState={{ selected: view === option.value }}
+                onPress={() => {
+                  feel.select();
+                  setView(option.value);
+                }}
+                style={[styles.segment, view === option.value && styles.segmentOn]}>
+                <Txt variant="micro" tone={view === option.value ? 'text' : 'faint'}>
+                  {option.label}
+                </Txt>
+              </PressScale>
+            ))}
+          </View>
+        </View>
 
-      <ScrollView
-        ref={scroll}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ height: height + TabInset }}
-        onContentSizeChange={() => {
-          const focus = point(Math.max(0, reached - 1)).y;
-          scroll.current?.scrollTo({ y: Math.max(0, focus - 320), animated: false });
-        }}>
-        <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
-          <Path d={pathThrough(stops.length)} fill="none" stroke={theme.line} strokeWidth={5} strokeLinecap="round" />
-          {reached > 1 && (
-            <Path d={pathThrough(reached)} fill="none" stroke={theme.accent} strokeWidth={5} strokeLinecap="round" />
-          )}
-        </Svg>
-        {stops.map((stop, index) => {
-          const p = point(index);
-          const left = p.x < centre;
-          const isCurrent = stop.status === 'current';
-          const size = isCurrent ? NODE + 8 : stop.status === 'done' ? NODE : NODE - 12;
-          return (
-            <View key={stop.juz}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Juz ${stop.juz}, ${stop.status === 'done' ? 'complete' : isCurrent ? 'in progress' : 'not started'}`}
-                accessibilityHint={isCurrent && nextTask ? 'Continues your recitation' : 'Opens the pages of this juz'}
-                onPress={() =>
-                  isCurrent && nextTask
-                    ? router.push({ pathname: '/recite', params: { task: nextTask.id } })
-                    : router.push({ pathname: '/juz/[juz]', params: { juz: String(stop.juz) } })
-                }
-                style={[
-                  styles.node,
-                  {
-                    left: p.x - size / 2,
-                    top: p.y - size / 2,
-                    width: size,
-                    height: size,
-                    borderRadius: size / 2,
-                    backgroundColor: stop.status === 'done' ? theme.accent : isCurrent ? theme.card : theme.fill,
-                    borderWidth: isCurrent ? 4 : 0,
-                    borderColor: theme.accent,
-                  },
-                ]}>
-                <T
-                  type="headline"
-                  style={{
-                    color: stop.status === 'done' ? theme.onAccent : isCurrent ? theme.accent : theme.textSecondary,
-                  }}>
-                  {stop.juz}
-                </T>
-                {stop.slipping > 0 && (
-                  <View style={[styles.badge, { backgroundColor: theme.warn, borderColor: theme.background }]} />
-                )}
-              </Pressable>
-              <View
-                style={[
-                  styles.label,
-                  { top: p.y - 20 },
-                  left ? { left: p.x + size / 2 + 12 } : { right: width - p.x + size / 2 + 12, alignItems: 'flex-end' },
-                ]}>
-                <T bold={stop.status !== 'ahead'} color={stop.status === 'ahead' ? 'textSecondary' : 'text'}>
-                  Juz {stop.juz}
-                </T>
-                {isCurrent && <T type="caption">You are here</T>}
-                {stop.status === 'done' && (
-                  <T type="caption" color={stop.slipping > 0 ? 'warn' : 'accent'}>
-                    {stop.slipping > 0 ? 'Needs review' : 'Complete'}
-                  </T>
-                )}
-              </View>
+        <Rise style={styles.head}>
+          <Txt variant="display" accessibilityRole="header">
+            Journey
+          </Txt>
+          <Txt variant="caption">
+            {statusCount('done')} of 30 juz complete · {settings.direction === 'end' ? 'from An-Nas toward Al-Fatihah' : 'from Al-Fatihah toward An-Nas'}
+          </Txt>
+        </Rise>
+
+        <Rise delay={80}>
+          <Panel style={styles.panel}>
+            <View style={styles.summary}>
+              <Txt variant="title" style={styles.big}>
+                {Math.round(whole.pages)}
+              </Txt>
+              <Txt variant="micro" style={styles.summaryLabel}>
+                of {TOTAL_PAGES}
+                {'\n'}pages kept
+              </Txt>
             </View>
-          );
-        })}
+            <PressablePill
+              unit="pages"
+              picked={pick === 'solid' || pick === 'shaky' || pick === 'weak' ? pick : undefined}
+              onPick={setPick}
+              parts={[
+                {
+                  key: 'solid',
+                  tone: ratingHue.solid,
+                  share: whole.solid,
+                  label: 'Solid',
+                },
+                {
+                  key: 'shaky',
+                  tone: ratingHue.shaky,
+                  share: whole.shaky,
+                  label: 'Shaky',
+                },
+                {
+                  key: 'weak',
+                  tone: ratingHue.weak,
+                  share: whole.weak,
+                  label: 'Slipping',
+                },
+              ]}
+            />
+            <LegendChips
+              unit="pages"
+              picked={pick}
+              onPick={setPick}
+              items={(['solid', 'shaky', 'weak'] as Confidence[]).map((level) => ({
+                key: level,
+                tone: ratingHue[level],
+                label: LEVEL_WORD[level],
+                count: Math.round(whole[level]),
+              }))}
+            />
+            <Txt variant="caption">Tap a colour to light the juz that hold it.</Txt>
+          </Panel>
+        </Rise>
+
+        <Rise delay={140}>
+          <Panel style={styles.panel}>
+            <View>
+              <Txt variant="title">{view === 'grid' ? 'The thirty juz' : 'Your path'}</Txt>
+              <Txt variant="caption">Tap a juz to see its pages.</Txt>
+            </View>
+            <LegendChips
+              unit="juz"
+              picked={pick}
+              onPick={setPick}
+              items={(['done', 'progress', 'ahead'] as Status[]).map((status) => ({
+                key: status,
+                tone: STATUS_TONE[status],
+                label: STATUS_WORD[status],
+                count: statusCount(status),
+              }))}
+            />
+            {view === 'grid' ? (
+              <View style={styles.grid}>
+                {stops.map((stop) => (
+                  <View key={stop.juz} style={styles.cell}>
+                    <PressScale accessibilityRole="button" accessibilityLabel={label(stop)} onPress={() => open(stop.juz)} style={styles.cellInner}>
+                      {disc(stop, 52)}
+                      <Txt variant="micro" tone={stop.levels.weak > 0 ? 'coral' : 'muted'}>
+                        {stop.status === 'ahead' ? '—' : `${stop.kept}/${stop.total}`}
+                      </Txt>
+                    </PressScale>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <View style={{ width: field, height: stops.length * ROW }}>
+                <Svg width={field} height={stops.length * ROW} style={StyleSheet.absoluteFill} accessible={false}>
+                  <Path d={trail(stops.length)} fill="none" stroke={color.hairline} strokeWidth={4} strokeLinecap="round" />
+                  {here !== 0 ? (
+                    <Path d={trail(here === -1 ? stops.length : here + 1)} fill="none" stroke={hue.emerald.deep} strokeWidth={4} strokeLinecap="round" />
+                  ) : null}
+                </Svg>
+                {stops.map((stop, i) => {
+                  const p = point(i);
+                  const left = p.x < field / 2;
+                  return (
+                    <View
+                      key={stop.juz}
+                      style={[styles.stopSpot, { top: p.y - 26, left: left ? p.x - 26 : undefined, right: left ? undefined : field - p.x - 26 }]}>
+                      <PressScale
+                        accessibilityRole="button"
+                        accessibilityLabel={label(stop)}
+                        onPress={() => open(stop.juz)}
+                        style={[styles.stop, { flexDirection: left ? 'row' : 'row-reverse' }]}>
+                        {disc(stop, 52)}
+                        <View style={[styles.stopText, !left && styles.alignEnd]}>
+                          <Txt variant="label" tone={stop.status === 'ahead' ? 'muted' : 'text'}>
+                            Juz {stop.juz}
+                          </Txt>
+                          <Txt variant="micro" tone={i === here ? 'gold' : stop.levels.weak > 0 ? 'coral' : 'muted'}>
+                            {i === here ? 'You are here' : stop.levels.weak > 0 ? `${stop.levels.weak} slipping` : STATUS_WORD[stop.status]}
+                          </Txt>
+                        </View>
+                      </PressScale>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+            <View style={styles.note} accessible accessibilityLabel="A coral dot marks a juz with pages slipping">
+              <View style={[styles.slip, styles.noteDot]} />
+              <Txt variant="caption">A coral dot marks a juz with pages slipping.</Txt>
+            </View>
+          </Panel>
+        </Rise>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  header: { paddingHorizontal: Spacing.four, paddingTop: Spacing.four, paddingBottom: Spacing.two, gap: Spacing.one },
-  title: { paddingHorizontal: Spacing.one },
-  node: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
-  badge: { position: 'absolute', top: -2, right: -2, width: 16, height: 16, borderRadius: 8, borderWidth: 2 },
-  label: { position: 'absolute' },
+  screen: { flex: 1, backgroundColor: color.canvas },
+  content: {
+    paddingTop: space.s,
+    paddingBottom: TabInset + space.xl,
+    gap: space.s,
+  },
+  controls: {
+    flexDirection: 'row',
+    paddingHorizontal: margin.screen,
+    marginBottom: space.l,
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 48,
+    padding: 4,
+    borderRadius: radius.full,
+    backgroundColor: color.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.hairline,
+  },
+  segment: {
+    width: 72,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentOn: { backgroundColor: color.raised },
+  head: {
+    paddingHorizontal: margin.screen,
+    gap: space.xs,
+    marginBottom: space.l,
+  },
+  panel: { marginHorizontal: margin.panel, gap: space.l },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: space.m },
+  big: { fontSize: 44, lineHeight: 48 },
+  summaryLabel: { lineHeight: 15 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.l },
+  cell: { width: '20%', alignItems: 'center' },
+  cellInner: { alignItems: 'center', gap: 6, minWidth: 56 },
+  blank: {
+    backgroundColor: color.raised,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  discNumber: { fontSize: 20, lineHeight: 24 },
+  slip: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: hue.coral.base,
+    borderWidth: 2,
+    borderColor: color.surface,
+  },
+  stopSpot: { position: 'absolute' },
+  stop: {
+    alignItems: 'center',
+    gap: space.m,
+    minHeight: 52,
+  },
+  stopText: { gap: 2 },
+  alignEnd: { alignItems: 'flex-end' },
+  note: { flexDirection: 'row', alignItems: 'center', gap: space.s },
+  noteDot: { position: 'relative' },
 });

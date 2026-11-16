@@ -2,12 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Pop, PressScale, Rise } from '@/components/motion';
+import { Pop, Rise } from '@/components/motion';
 import { Flame, WeekStrip } from '@/components/streak-art';
-import { Button, T } from '@/components/ui';
+import { Button as OldButton, T } from '@/components/ui';
 import { Serif, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useStore } from '@/state/store';
+import { Button } from '@/ui/core';
+import { Choice } from '@/ui/sheet';
+import { color, margin, space } from '@/ui/tokens';
+import { Txt } from '@/ui/type';
 
 function message(streak: number): string {
   if (streak === 1) return 'A streak is lit. Recite on your next day to make it grow.';
@@ -64,7 +68,7 @@ export function StreakCelebration({ streak, onDone }: { streak: number; onDone: 
         </Rise>
       </View>
       <Rise delay={700} style={styles.footer}>
-        <Button label="Continue" onPress={onDone} />
+        <OldButton label="Continue" onPress={onDone} />
       </Rise>
     </SafeAreaView>
   );
@@ -72,53 +76,46 @@ export function StreakCelebration({ streak, onDone }: { streak: number; onDone: 
 
 const GOALS: { days: number; word: string }[] = [
   { days: 7, word: 'A good start' },
-  { days: 14, word: 'Great' },
-  { days: 30, word: 'Strong' },
+  { days: 14, word: 'Two steady weeks' },
+  { days: 30, word: 'A whole month' },
   { days: 50, word: 'Steadfast' },
 ];
 
-/** Asked once, after the first streak: how long a run will they commit to? */
+/** Asked once, after the first streak: how long a run will they commit to? A question screen with one answer chosen. */
 export function StreakGoal({ onDone }: { onDone: (days: number) => void }) {
-  const theme = useTheme();
-  const [days, setDays] = useState(14);
+  const [days, setDays] = useState<number | null>(null);
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
-      <View style={styles.goalBody}>
-        <Rise>
-          <T style={styles.goalTitle}>Commit to building a lasting habit</T>
-        </Rise>
-        <View style={styles.goals}>
-          {GOALS.map((goal, index) => {
-            const on = days === goal.days;
-            return (
-              <Rise key={goal.days} delay={150 + index * 80}>
-                <PressScale
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: on }}
-                  accessibilityLabel={`${goal.days} day streak`}
-                  onPress={() => setDays(goal.days)}
-                  style={[styles.goal, { backgroundColor: theme.card, borderColor: on ? theme.flame : 'transparent' }]}>
-                  <T bold>{goal.days} day streak</T>
-                  <T type="caption" bold style={{ color: on ? theme.flame : theme.textSecondary }}>
-                    {goal.word}
-                  </T>
-                </PressScale>
-              </Rise>
-            );
-          })}
-        </View>
-        <Rise delay={550}>
-          <T color="textSecondary" style={styles.message}>
-            A goal you chose yourself is easier to keep than one you were given.
-          </T>
-        </Rise>
-      </View>
-      <Rise delay={650} style={styles.footer}>
-        <Button label="Commit to this goal" onPress={() => onDone(days)} />
+    <SafeAreaView style={goal.screen}>
+      <View style={goal.nav} />
+      <Rise style={goal.head}>
+        <Txt variant="display" accessibilityRole="header">
+          How long a streak will you commit to?
+        </Txt>
+        <Txt variant="body" tone="muted">
+          A goal you choose yourself is easier to keep. Rest days never break it.
+        </Txt>
       </Rise>
+      <View style={goal.answers} accessibilityRole="radiogroup">
+        {GOALS.map((option, index) => (
+          <Rise key={option.days} delay={120 + index * 60}>
+            <Choice label={`${option.days} days · ${option.word}`} selected={days === option.days} onPress={() => setDays(option.days)} />
+          </Rise>
+        ))}
+      </View>
+      <View style={goal.footer}>
+        <Button label="Commit to this goal" disabled={days === null} onPress={() => days !== null && onDone(days)} />
+      </View>
     </SafeAreaView>
   );
 }
+
+const goal = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: color.canvas },
+  nav: { height: 52 },
+  head: { paddingHorizontal: margin.screen, gap: space.m },
+  answers: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: margin.screen, gap: space.s, paddingBottom: space.xl },
+  footer: { paddingHorizontal: margin.screen, paddingBottom: space.s },
+});
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
@@ -128,8 +125,4 @@ const styles = StyleSheet.create({
   week: { alignSelf: 'stretch', marginTop: Spacing.five },
   message: { textAlign: 'center', marginTop: Spacing.four, paddingHorizontal: Spacing.four },
   footer: { padding: Spacing.four },
-  goalBody: { flex: 1, justifyContent: 'center', paddingHorizontal: Spacing.five, gap: Spacing.five },
-  goalTitle: { fontFamily: Serif, fontSize: 34, lineHeight: 40, fontWeight: '500', letterSpacing: -0.5, textAlign: 'center' },
-  goals: { gap: Spacing.three },
-  goal: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: Spacing.four, borderRadius: 20, borderWidth: 2 },
 });
