@@ -378,7 +378,8 @@ function CodeStep({ kind, email, account, onDone, onBack, onFocusField }: CodeSt
         onFocusField={onFocusField}
         style={styles.code}
       />
-      {reset ? (
+      {/* The new password is asked for once the code is in: with both on screen from the start, iOS takes the pair for a sign-up form and offers a strong password over the code. */}
+      {reset && codeLooksRight(digits) ? (
         <Field
           value={password}
           onChangeText={(text) => {
