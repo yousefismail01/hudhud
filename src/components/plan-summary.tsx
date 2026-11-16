@@ -5,15 +5,15 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, Card, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { type PlanSettings, summarizePlan } from '@/lib/plan';
+import { type PlanSettings, type PlanSummary, summarizePlan } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { DAY_MS } from '@/lib/strength';
 
-const MIN_MINUTES = 10;
-const MAX_MINUTES = 300;
-const STEP = 5;
+export const MIN_MINUTES = 10;
+export const MAX_MINUTES = 300;
+export const STEP = 5;
 
-function monthYear(time: number): string {
+export function monthYear(time: number): string {
   return new Date(time).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 }
 
@@ -26,21 +26,10 @@ function howLong(from: number, to: number): string {
   return `about ${years} years`;
 }
 
-type Props = {
-  snapshot: Snapshot;
-  settings: PlanSettings;
-  now: number;
-  /** Called when the reciter adjusts their minutes here. */
-  onChange: (settings: PlanSettings) => void;
-};
+export type PlanRow = { symbol: SFSymbol; title: string; detail: string; warn?: boolean };
 
-/** The plan in words: when, how long, how much new, how often review, and when it ends. */
-export function PlanSummaryCard({ snapshot, settings, now, onChange }: Props) {
-  const theme = useTheme();
-  const plan = useMemo(() => summarizePlan(snapshot, settings, now), [snapshot, settings, now]);
-  const setMinutes = (minutes: number) =>
-    onChange({ ...settings, minutes: Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, minutes)) });
-
+/** The plan in words, one row per fact, shared by every view of the plan so they always say the same thing. */
+export function planRows(plan: PlanSummary, now: number): PlanRow[] {
   const fresh = plan.maintaining
     ? { title: 'Keeping what you know', detail: 'Nothing new to memorize in this plan.' }
     : plan.slowed === 'paused'
@@ -68,7 +57,7 @@ export function PlanSummaryCard({ snapshot, settings, now, onChange }: Props) {
         }
       : { title: `Finish around ${monthYear(plan.finishAt)}`, detail: `That is ${howLong(now, plan.finishAt)} from now, if you keep to the plan.` };
 
-  const rows: { symbol: SFSymbol; title: string; detail: string; warn?: boolean }[] = [
+  const rows: PlanRow[] = [
     {
       symbol: 'calendar',
       title: plan.days === 7 ? 'Every day' : `${plan.days} ${plan.days === 1 ? 'day' : 'days'} a week`,
@@ -87,6 +76,25 @@ export function PlanSummaryCard({ snapshot, settings, now, onChange }: Props) {
     });
   }
   if (finish) rows.push({ symbol: 'flag.fill', ...finish, warn: plan.finishAt === null });
+  return rows;
+}
+
+type Props = {
+  snapshot: Snapshot;
+  settings: PlanSettings;
+  now: number;
+  /** Called when the reciter adjusts their minutes here. */
+  onChange: (settings: PlanSettings) => void;
+};
+
+/** The plan in words: when, how long, how much new, how often review, and when it ends. */
+export function PlanSummaryCard({ snapshot, settings, now, onChange }: Props) {
+  const theme = useTheme();
+  const plan = useMemo(() => summarizePlan(snapshot, settings, now), [snapshot, settings, now]);
+  const setMinutes = (minutes: number) =>
+    onChange({ ...settings, minutes: Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, minutes)) });
+
+  const rows = planRows(plan, now);
 
   return (
     <View style={styles.wrap}>
