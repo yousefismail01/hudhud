@@ -8,6 +8,7 @@ import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
 import { overview } from '@/lib/overview';
 import { dayKey } from '@/lib/strength';
+import { useAccount } from '@/state/account';
 import { useStore } from '@/state/store';
 import { Bolt } from '@/ui/art';
 import { Bird, BirdStage } from '@/ui/bird';
@@ -39,6 +40,7 @@ function You() {
   const { level, noor, streak, snapshot, now, log, friends, asides, bringBack } = useStore();
   // One unit everywhere: sections (passages) kept in full, the same count as each juz's.
   const sections = useMemo(() => overview(snapshot, now).sections, [snapshot, now]);
+  const { profile: account } = useAccount();
   const recitedToday = log.some((row) => row.day === dayKey(now));
   const steady = streak >= 7;
 
@@ -110,7 +112,13 @@ function You() {
             </View>
           </View>
         ) : null}
-        <Group title="App" rows={[{ icon: 'settings', label: 'Settings', to: '/settings' }]} />
+        <Group
+          title="App"
+          rows={[
+            { icon: 'person.crop.circle.fill', label: 'Account', detail: account ? `@${account.handle}` : undefined, to: '/account' },
+            { icon: 'settings', label: 'Settings', to: '/settings' },
+          ]}
+        />
       </ScrollView>
     </SafeAreaView>
   );
