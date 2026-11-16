@@ -51,9 +51,12 @@ import {
   type ReturnedView,
   returnedViews,
   settleAgenda,
+  clearTodayOnly as clearOnly,
+  setTodayOnly as setOnly,
   skipMissesDay as missesDay,
   skipTask as skipPlanTask,
   SKIPS_KEY,
+  todayOnlyOffered,
   unskip,
   WALK_KEY,
 } from '@/lib/agenda';
@@ -86,6 +89,9 @@ import {
 } from '@/lib/heart';
 import { levelFor, longestStreak, streakFor, type Level } from '@/lib/game';
 import { MOTIVE_HINTS_KEY, type MotiveHints, NO_HINTS, readHints } from '@/lib/motives';
+import { addExtra, type ExtraChoices, extraChoices, type ExtraKind } from '@/lib/extra';
+import { type Focus, migrateFocus } from '@/lib/focus';
+import { dismissGuidance as dismissedHints, focusMoved, type Guidance, guidanceOf } from '@/lib/guidance';
 import { type KnownPart, rowsForParts } from '@/lib/parts';
 import { type Holds, reconcileHolds } from '@/emblems/tiers';
 import { parseJson } from '@/lib/json';
@@ -99,6 +105,7 @@ import {
   type AsidePurpose,
   buildPlan,
   DEFAULT_SETTINGS,
+  focusOffered,
   isStalePlan,
   NO_AGENDA,
   type PlanSettings,
@@ -108,6 +115,8 @@ import {
   rebuildPlan,
   type Task,
   tasksFromLog,
+  type TodayOnly,
+  withFocus,
 } from '@/lib/plan';
 import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapshot';
@@ -183,6 +192,26 @@ type Store = {
   motiveHints: MotiveHints;
   /** Dismisses the fewer-minutes hint today; it stays away PACE_HINT_QUIET_DAYS. Saved in settings. */
   dismissPaceHint: () => Promise<void>;
+  /** The focus dial means something for this reciter (lib/focus): memorizing, something left to learn, half a juz memorized. */
+  focusOffered: boolean;
+  /** At most one suggestion about the focus, for Today's notes (lib/guidance), or null. */
+  guidance: Guidance | null;
+  /** Dismisses the focus suggestion (or the one-time "You can now choose your focus") for its quiet period. Saved in settings. */
+  dismissGuidance: (kind: Guidance['kind']) => Promise<void>;
+  /** Moves the focus dial. A shorter cycle is phased in (`withFocus`); replans as any setting does. */
+  setFocus: (focus: Focus) => Promise<void>;
+  /** What "Do more" can add once the day's plan is done (lib/extra). */
+  extras: ExtraChoices;
+  /** Adds one extra task for today from what tomorrow would ask for first; resolves its id, or null when not offered. */
+  doMore: (kind: ExtraKind) => Promise<string | null>;
+  /** Today's "Today only", or null (lib/agenda). */
+  todayOnly: TodayOnly | null;
+  /** "Today only" can be offered now: a new task and a review task are both pending, and none is set. */
+  todayOnlyOffered: boolean;
+  /** Only new work, or only review, today: the other kinds are skipped as "Not today" skips them; the floor stays. */
+  setTodayOnly: (keep: TodayOnly['keep']) => Promise<boolean>;
+  /** Takes back today's "Today only": what it skipped comes back. */
+  clearTodayOnly: () => Promise<boolean>;
   /** Set every ayah in the ranges to a state. Confidence applies to Memorized only. */
   markRanges: (ranges: AyahRange[], state: AyahStateValue, confidence?: Confidence) => Promise<void>;
   /** Records everything the reciter already knows, each part with its own strength and last review. */
@@ -318,7 +347,8 @@ function readSettings(saved: string | null, oldDirection: string | null): PlanSe
   if (!saved) return base;
   try {
     const parsed = JSON.parse(saved) as Partial<PlanSettings>;
-    return { ...base, ...parsed, speed: { ...base.speed, ...parsed.speed } };
+    // "Stop forgetting old parts" is the focus dial's Keep it strong now (lib/focus).
+    return migrateFocus({ ...base, ...parsed, speed: { ...base.speed, ...parsed.speed } });
   } catch {
     return base;
   }
@@ -348,6 +378,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const latestFreezes = useRef<FreezeState>(NO_FREEZES);
   const [freezeSeen, setFreezeSeen] = useState<string | null>(null);
   const [motiveHints, setMotiveHints] = useState<MotiveHints>(NO_HINTS);
+  // The newest hints, so a dismissal and a focus move back to back both land.
+  const latestHints = useRef<MotiveHints>(NO_HINTS);
   const latestFreezeSeen = useRef<string | null>(null);
   // The theme was read and applied as the app opened (lib/appearance), before any style was made.
   const [appearance, setAppearanceState] = useState<AppearanceChoice>(startAppearance);
@@ -946,30 +978,54 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!ready) return;
     getSetting(db, MOTIVE_HINTS_KEY)
-      .then((text) => setMotiveHints(readHints(text)))
+      .then((text) => {
+        latestHints.current = readHints(text);
+        setMotiveHints(latestHints.current);
+      })
       .catch(() => {});
   }, [db, ready]);
 
-  const dismissPaceHint = useCallback(async () => {
-    const next: MotiveHints = { ...motiveHints, paceDismissed: dayKey(Date.now()) };
-    setMotiveHints(next);
-    await setSetting(db, MOTIVE_HINTS_KEY, JSON.stringify(next)).catch(() => {});
-  }, [db, motiveHints]);
+  /** Publishes and saves Today's hints; a failed save only means the hint may show again. */
+  const saveHints = useCallback(
+    async (next: MotiveHints) => {
+      latestHints.current = next;
+      setMotiveHints(next);
+      await setSetting(db, MOTIVE_HINTS_KEY, JSON.stringify(next)).catch(() => {});
+    },
+    [db],
+  );
+
+  const dismissPaceHint = useCallback(() => saveHints({ ...latestHints.current, paceDismissed: dayKey(Date.now()) }), [saveHints]);
+
+  const dismissGuidance = useCallback((kind: Guidance['kind']) => saveHints(dismissedHints(latestHints.current, kind, Date.now())), [saveHints]);
 
   const updateSettings = useCallback(
     (given: PlanSettings) => planQueue.current(async () => {
+      const time = Date.now();
       // The speeds are the pace model's, whatever a screen passed along.
-      const chosen: PlanSettings = { ...given, speed: speedOf(latestPace.current) };
+      let chosen: PlanSettings = { ...given, speed: speedOf(latestPace.current) };
+      // A move of the focus dial phases a shorter cycle in from today's (lib/focus); guidance waits a while after it.
+      const moved = given.focus !== latestSettings.current.focus;
+      if (moved && given.focus) chosen = withFocus(latest.current, { ...chosen, focus: latestSettings.current.focus }, given.focus, time, latestAgenda.current);
+      const hints = moved ? focusMoved(latestHints.current, time) : null;
       // Changed reading days re-fix today's reading portion; saved with the settings.
       const k = latestKhatm.current;
       const daysChanged = chosen.days.some((on, i) => on !== latestSettings.current.days[i]);
-      const khatm = k.current && daysChanged ? withPace(k, k.current.pace, dayKey(Date.now()), chosen.days, readSpeedOf(latestPace.current)) : null;
+      const khatm = k.current && daysChanged ? withPace(k, k.current.pace, dayKey(time), chosen.days, readSpeedOf(latestPace.current)) : null;
       await saveDay(db, {
         plans: [],
-        settings: [{ key: 'plan_settings', value: JSON.stringify(chosen) }, ...(khatm ? [{ key: KHATM_KEY, value: JSON.stringify(khatm) }] : [])],
+        settings: [
+          { key: 'plan_settings', value: JSON.stringify(chosen) },
+          ...(khatm ? [{ key: KHATM_KEY, value: JSON.stringify(khatm) }] : []),
+          ...(hints ? [{ key: MOTIVE_HINTS_KEY, value: JSON.stringify(hints) }] : []),
+        ],
       });
       latestSettings.current = chosen;
       setSettings(chosen);
+      if (hints) {
+        latestHints.current = hints;
+        setMotiveHints(hints);
+      }
       if (khatm) {
         latestKhatm.current = khatm;
         setKhatmState(khatm);
@@ -1041,6 +1097,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setFreezeState(NO_FREEZES);
     setFreezeSeen(null);
     setFeedbackState(DEFAULT_FEEDBACK);
+    latestHints.current = NO_HINTS;
     setMotiveHints(NO_HINTS);
     setOnboarded(false);
   }), [db]);
@@ -1080,6 +1137,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       planQueue.current(async () => {
         const time = Date.now();
         const current = await todayPlan(time);
+        // An extra not wanted after all simply leaves the plan: it was beyond the day, so it is no skip.
+        const extra = current.find((t) => t.id === taskId && t.extra && !t.done);
+        if (extra) {
+          await commitAgenda(latestAgenda.current, time, current.filter((t) => t !== extra));
+          return true;
+        }
         const next = skipPlanTask(latestAgenda.current, current, taskId, time);
         if (!next) return false;
         await commitAgenda(next.agenda, time, next.plan);
@@ -1093,14 +1156,59 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       planQueue.current(async () => {
         const time = Date.now();
         await todayPlan(time);
-        const skipped = latestAgenda.current.skipped.tasks.find((t) => t.id === taskId);
-        const next = skipped ? unskip(latestAgenda.current, skipped.kind, time) : null;
+        const agendaNow = latestAgenda.current;
+        const skipped = agendaNow.skipped.tasks.find((t) => t.id === taskId);
+        // A kind "Today only" dropped comes back by taking back the whole of "Today only".
+        const byOnly = !!skipped && !!agendaNow.only && agendaNow.only.day === dayKey(time) && agendaNow.only.kinds.includes(skipped.kind);
+        const next = !skipped ? null : byOnly ? clearOnly(agendaNow, time) : unskip(agendaNow, skipped.kind, time);
         if (!next) return false;
         await commitAgenda(next, time);
         return true;
       }),
     [commitAgenda, todayPlan],
   );
+
+  const setTodayOnly = useCallback(
+    (keep: TodayOnly['keep']): Promise<boolean> =>
+      planQueue.current(async () => {
+        const time = Date.now();
+        const current = await todayPlan(time);
+        const next = setOnly(latestAgenda.current, current, keep, time);
+        if (!next) return false;
+        // Rebuilt, so an "only new" day's recent review keeps just the floor's lines.
+        await commitAgenda(next.agenda, time);
+        return true;
+      }),
+    [commitAgenda, todayPlan],
+  );
+
+  const clearTodayOnly = useCallback(
+    (): Promise<boolean> =>
+      planQueue.current(async () => {
+        const time = Date.now();
+        await todayPlan(time);
+        const next = clearOnly(latestAgenda.current, time);
+        if (!next) return false;
+        await commitAgenda(next, time);
+        return true;
+      }),
+    [commitAgenda, todayPlan],
+  );
+
+  const doMore = useCallback(
+    (kind: ExtraKind): Promise<string | null> =>
+      planQueue.current(async () => {
+        const time = Date.now();
+        const current = await todayPlan(time);
+        const added = addExtra(latest.current, latestSettings.current, time, current, latestAgenda.current, kind);
+        if (!added) return null;
+        await commitAgenda(latestAgenda.current, time, added.plan);
+        return added.task.id;
+      }),
+    [commitAgenda, todayPlan],
+  );
+
+  const setFocus = useCallback((focus: Focus) => updateSettings({ ...latestSettings.current, focus }), [updateSettings]);
 
   const setAside = useCallback(
     (target: AsideTarget, purpose: AsidePurpose, days: number | null = DEFAULT_ASIDE_DAYS): Promise<AsideResult | false> =>
@@ -1207,6 +1315,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const planState = useMemo(() => planStatus(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
   const away = useMemo(() => awayOf(days, now, settings.days, plan), [days, now, settings.days, plan]);
   const status = useMemo<StoreStatus>(() => ({ ...planState, away }), [planState, away]);
+  const offered = useMemo(() => focusOffered(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
+  const guidance = useMemo(
+    () => guidanceOf({ snapshot, settings, log, now, hints: motiveHints, offered, newGoing: planState.slowed !== 'paused' && !planState.relearning, heart: agenda.byHeart?.items }),
+    [snapshot, settings, log, now, motiveHints, offered, planState.slowed, planState.relearning, agenda.byHeart],
+  );
+  // One survey once the day is done (and nothing while it is not): what "Do more" can add.
+  const extras = useMemo(() => extraChoices(snapshot, settings, now, plan, agenda), [snapshot, settings, now, plan, agenda]);
+  const todayOnly = useMemo(() => (agenda.only && agenda.only.day === dayKey(now) ? agenda.only : null), [agenda, now]);
+  const onlyOffered = useMemo(() => settings.hifz !== false && todayOnlyOffered(agenda, plan, now), [settings.hifz, agenda, plan, now]);
   const pace = useMemo(() => paceView(paceState), [paceState]);
   const readSpeed = useMemo(() => readSpeedOf(paceState), [paceState]);
   const reading = useMemo(() => readingToday(khatmState, dayKey(now), settings.days, readSpeed), [khatmState, now, settings.days, readSpeed]);
@@ -1293,6 +1410,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       markFreezeSeen,
       motiveHints,
       dismissPaceHint,
+      focusOffered: offered,
+      guidance,
+      dismissGuidance,
+      setFocus,
+      extras,
+      doMore,
+      todayOnly,
+      todayOnlyOffered: onlyOffered,
+      setTodayOnly,
+      clearTodayOnly,
       markRanges,
       markParts,
       finishOnboarding,
@@ -1355,6 +1482,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       markFreezeSeen,
       motiveHints,
       dismissPaceHint,
+      offered,
+      guidance,
+      dismissGuidance,
+      setFocus,
+      extras,
+      doMore,
+      todayOnly,
+      onlyOffered,
+      setTodayOnly,
+      clearTodayOnly,
       markRanges,
       markParts,
       finishOnboarding,

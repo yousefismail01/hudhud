@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { MIN_MINUTES } from '@/components/plan-summary';
 import { weakSpots } from '@/lib/forecast';
+import { FOCUS_LABEL } from '@/lib/focus';
 import { hasMotive, suggestsFewerMinutes } from '@/lib/motives';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -27,15 +28,35 @@ type Note = {
   onDismiss?: () => void;
 };
 
+/** Today shows at most this many lines of notes, so they never stack into a wall of nags. */
+export const MAX_NOTES = 2;
+
 /**
- * One compact line each for what the reciter said matters to them (lib/motives),
- * on Today: whether the finish date holds ("Finish by a certain date"), how many
- * weak spots there are ("Fix my weak spots"), and a quiet, dismissible nudge
- * towards fewer minutes when days are being missed ("Go at a pace I can keep").
- * Nothing for a reciter without these motives. `onMinutes` opens Today's minutes sheet.
+ * Today's one slot of quiet lines, at most MAX_NOTES of them, in this order:
+ * 1. behind the finish date ("Finish by a certain date"): something to act on;
+ * 2. the focus dial (lib/guidance): announced once when it is first offered, or
+ *    one suggestion to move it a step, which one tap takes;
+ * 3. fewer minutes when days are being missed ("Go at a pace I can keep");
+ * 4. how many weak spots there are ("Fix my weak spots");
+ * 5. on track for the finish date.
+ * The suggestions are dismissible and remembered (`motive_hints`). Today's by-heart card counts
+ * toward the two (`room`) and comes before the focus suggestion, which waits while it shows (`suggesting`). `onMinutes`
+ * opens Today's minutes sheet, `onFocus` the Focus sheet.
  */
-export function MotiveNotes({ onMinutes }: { onMinutes: () => void }) {
-  const { settings, status, snapshot, now, log, motiveHints, dismissPaceHint } = useStore();
+export function MotiveNotes({
+  onMinutes,
+  onFocus,
+  room = MAX_NOTES,
+  suggesting = false,
+}: {
+  onMinutes: () => void;
+  onFocus: () => void;
+  /** Lines this slot may use: fewer while another surface on Today (the by-heart card) takes one. */
+  room?: number;
+  /** Another suggestion is showing (the by-heart card): the focus one waits, so only one asks at a time. */
+  suggesting?: boolean;
+}) {
+  const { settings, status, snapshot, now, log, motiveHints, dismissPaceHint, guidance, dismissGuidance, setFocus } = useStore();
   const motives = settings.motives;
   const hifz = settings.hifz !== false;
   const wantsWeak = hifz && hasMotive(motives, 'weak');
@@ -43,36 +64,47 @@ export function MotiveNotes({ onMinutes }: { onMinutes: () => void }) {
   const recitedDays = useMemo(() => new Set(log.map((row) => row.day)), [log]);
   const today = dayKey(now);
 
-  const notes: Note[] = [];
-  if (hifz && hasMotive(motives, 'date') && settings.targetAt > 0 && settings.goal !== 'keep') {
-    if (status.targetMissed) {
-      const fix = status.neededMinutes > settings.minutes;
-      notes.push({
-        key: 'date',
-        text: fix ? `Behind · ${status.neededMinutes} min a day meets it` : 'Behind your finish date',
-        spoken: fix ? `Behind your finish date. ${status.neededMinutes} minutes a day would meet it.` : 'Behind your finish date',
-        hint: fix ? 'Opens your daily minutes' : 'Opens Settings',
-        symbol: 'flag',
-        tone: 'coral',
-        onPress: fix ? onMinutes : () => router.push('/settings'),
-      });
-    } else if (status.finishAt !== null) {
-      const date = new Date(settings.targetAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
-      notes.push({ key: 'date', text: `On track for ${date}`, symbol: 'flag', tone: 'emerald' });
-    }
-  }
-  if (weak > 0) {
-    notes.push({
-      key: 'weak',
-      text: `${weak} weak ${weak === 1 ? 'spot' : 'spots'}`,
-      hint: 'Opens the week ahead',
-      symbol: 'bandage',
-      tone: 'sand',
-      onPress: () => router.push('/week'),
+  const all: Note[] = [];
+  const dated = hifz && hasMotive(motives, 'date') && settings.targetAt > 0 && settings.goal !== 'keep';
+  if (dated && status.targetMissed) {
+    const fix = status.neededMinutes > settings.minutes;
+    all.push({
+      key: 'date',
+      text: fix ? `Behind · ${status.neededMinutes} min a day meets it` : 'Behind your finish date',
+      spoken: fix ? `Behind your finish date. ${status.neededMinutes} minutes a day would meet it.` : 'Behind your finish date',
+      hint: fix ? 'Opens your daily minutes' : 'Opens Settings',
+      symbol: 'flag',
+      tone: 'coral',
+      onPress: fix ? onMinutes : () => router.push('/settings'),
     });
   }
+  if (hifz && guidance && !suggesting) {
+    if (guidance.kind === 'available') {
+      all.push({
+        key: 'focus',
+        text: 'You can now choose your focus',
+        hint: 'Opens Focus',
+        symbol: 'dial.medium',
+        tone: 'emerald',
+        onPress: onFocus,
+        onDismiss: () => void dismissGuidance('available'),
+      });
+    } else {
+      const review = guidance.kind === 'more-review';
+      all.push({
+        key: 'focus',
+        text: review ? `${guidance.count} sections slipped · Review more?` : 'Holding well · More new lines?',
+        spoken: review ? `${guidance.count} sections slipped this month. Review a little more?` : 'You’re holding well. Room for more new lines?',
+        hint: `Changes your focus to ${FOCUS_LABEL[guidance.to]}`,
+        symbol: review ? 'arrow.triangle.2.circlepath' : 'leaf',
+        tone: review ? 'blue' : 'gold',
+        onPress: () => void setFocus(guidance.to),
+        onDismiss: () => void dismissGuidance(guidance.kind),
+      });
+    }
+  }
   if (hifz && suggestsFewerMinutes({ settings, recitedDays, today, hints: motiveHints, minMinutes: MIN_MINUTES })) {
-    notes.push({
+    all.push({
       key: 'pace',
       text: 'Missed days? Try fewer minutes',
       hint: 'Opens your daily minutes',
@@ -82,6 +114,21 @@ export function MotiveNotes({ onMinutes }: { onMinutes: () => void }) {
       onDismiss: () => void dismissPaceHint(),
     });
   }
+  if (weak > 0) {
+    all.push({
+      key: 'weak',
+      text: `${weak} weak ${weak === 1 ? 'spot' : 'spots'}`,
+      hint: 'Opens the week ahead',
+      symbol: 'bandage',
+      tone: 'sand',
+      onPress: () => router.push('/week'),
+    });
+  }
+  if (dated && !status.targetMissed && status.finishAt !== null) {
+    const date = new Date(settings.targetAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+    all.push({ key: 'date', text: `On track for ${date}`, symbol: 'flag', tone: 'emerald' });
+  }
+  const notes = all.slice(0, Math.max(0, Math.min(MAX_NOTES, room)));
   if (!notes.length) return null;
 
   return (

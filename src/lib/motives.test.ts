@@ -1,8 +1,6 @@
 import { AYAH_LINES, surahRange, TOTAL_AYAHS } from '@/data/quran';
 import { afterDay } from '@/lib/forecast';
 import {
-  FORGETTING_OLD_BOOST,
-  FORGETTING_REVIEW_SHARE,
   hasMotive,
   knownMotives,
   leversOf,
@@ -106,13 +104,12 @@ describe('leversOf', () => {
   });
 
   test('each motive moves its own lever, the way it says', () => {
-    expect(FORGETTING_REVIEW_SHARE).toBeGreaterThan(0.5);
-    expect(FORGETTING_OLD_BOOST).toBeGreaterThan(1);
     expect(WEAK_REPAIR_FROM).toBeGreaterThan(0);
     expect(WEAK_REPAIR_FROM).toBeLessThan(1);
     expect(WEAK_REVIEW_SHARE).toBeGreaterThan(0.5);
     expect(STEADY_NEW_SHARE).toBeLessThan(1);
-    expect(leversOf(['forgetting'])).toEqual({ ...NO_LEVERS, reviewShare: FORGETTING_REVIEW_SHARE, oldBoost: FORGETTING_OLD_BOOST });
+    // "Stop forgetting old parts" is the focus dial's "Keep it strong" now (lib/focus): as a motive it is nothing.
+    expect(leversOf(['forgetting'])).toBe(NO_LEVERS);
     expect(leversOf(['weak'])).toEqual({ ...NO_LEVERS, repairFrom: WEAK_REPAIR_FROM, reviewShare: WEAK_REVIEW_SHARE });
     expect(leversOf(['steady'])).toEqual({ ...NO_LEVERS, newShare: STEADY_NEW_SHARE });
   });
@@ -148,7 +145,7 @@ describe('each motive moves what it claims, over a month', () => {
     const start = RECITERS[name];
     const base: PlanSettings = { ...DEFAULT_SETTINGS, minutes: MONTH_MINUTES[name] };
     const plain = month(start, base);
-    const forgetting = month(start, { ...base, motives: ['forgetting'] });
+    const forgetting = month(start, { ...base, focus: 'keep' }); // "Stop forgetting old parts" is focus: 'keep' now (lib/focus)
     // Weak material recited one step better than it holds (as the forecast assumes): under the mixed
     // draw every extra recitation is itself a 30% chance of a new shaky or forgotten rating.
     const weakPlain = month(WEAK_START[name], base, 'expected');
@@ -156,14 +153,14 @@ describe('each motive moves what it claims, over a month', () => {
     const steady = month(start, { ...base, motives: ['steady'] });
     // How long old material has waited, with every recitation solid so the ratings' draw does not blur it.
     const agePlain = month(start, base, 'solid').age;
-    const ageForgetting = month(start, { ...base, motives: ['forgetting'] }, 'solid').age;
+    const ageForgetting = month(start, { ...base, focus: 'keep' }, 'solid').age;
     const f = (n: number) => n.toFixed(1);
     figures.push(
-      `${name} at ${base.minutes} min: older review ${f(plain.older)} → ${f(forgetting.older)} min a day, old material last reviewed ${f(agePlain)} → ${f(ageForgetting)} days ago on average, new lines ${f(plain.newLines)} → ${f(forgetting.newLines)} with "forgetting"; ` +
+      `${name} at ${base.minutes} min: older review ${f(plain.older)} → ${f(forgetting.older)} min a day, old material last reviewed ${f(agePlain)} → ${f(ageForgetting)} days ago on average, new lines ${f(plain.newLines)} → ${f(forgetting.newLines)} with focus keep; ` +
         `weak passage-days ${weakPlain.weakDays} → ${weak.weakDays}, review ${f(weakPlain.review)} → ${f(weak.review)} min a day with "weak"; ` +
         `new ${f(plain.fresh)} → ${f(steady.fresh)} min a day, ${f(plain.newLines)} → ${f(steady.newLines)} lines with "steady"`,
     );
-    // Stop forgetting: more review, and new work still goes on.
+    // Keep it strong (once "Stop forgetting"): more review, and new work still goes on.
     expect(forgetting.older).toBeGreaterThan(plain.older);
     expect(ageForgetting).toBeLessThanOrEqual(agePlain + 1e-6);
     expect(forgetting.newLines).toBeGreaterThan(0);
@@ -176,7 +173,7 @@ describe('each motive moves what it claims, over a month', () => {
 });
 
 describe('guarantees hold with every motive', () => {
-  const ALL = ['forgetting', 'weak', 'steady'];
+  const ALL = ['weak', 'steady'];
   test.each([5, 15, 30, 60])('%i minutes: never over budget, new work never starved by the preference', (minutes) => {
     for (const name of Object.keys(RECITERS)) {
       const snapshot = RECITERS[name]();
@@ -193,7 +190,7 @@ describe('guarantees hold with every motive', () => {
 
   test('the needed minutes stay one figure, and the projection costs the motives as the day does', () => {
     const snapshot = mixedStart(26, 30);
-    for (const motives of [['forgetting'], ['steady'], ['forgetting', 'steady']]) {
+    for (const motives of [['weak'], ['steady'], ['weak', 'steady']]) {
       const settings = { ...base, motives, targetAt: NOW + 365 * 86400000 };
       const summary = summarizePlan(snapshot, settings, NOW);
       const status = planStatus(snapshot, settings, NOW);
@@ -203,14 +200,14 @@ describe('guarantees hold with every motive', () => {
     }
     // Leaning to review, or a gentler pace, finishes later than the plain plan.
     const plain = summarizePlan(snapshot, base, NOW).finishAt!;
-    expect(summarizePlan(snapshot, { ...base, motives: ['forgetting'] }, NOW).finishAt!).toBeGreaterThan(plain);
+    expect(summarizePlan(snapshot, { ...base, focus: 'keep' }, NOW).finishAt!).toBeGreaterThan(plain);
     expect(summarizePlan(snapshot, { ...base, motives: ['steady'] }, NOW).finishAt!).toBeGreaterThan(plain);
   });
 
   test('no motive moves an interval, a deadline or the minutes that keep everything', () => {
     for (const name of Object.keys(RECITERS)) {
       const snapshot = RECITERS[name]();
-      const all = { ...base, motives: ['forgetting', 'weak', 'steady'] };
+      const all = { ...base, motives: ['weak', 'steady'] };
       expect(passageOutlook(snapshot, all, NOW)).toEqual(passageOutlook(snapshot, base, NOW));
       const plain = planStatus(snapshot, base, NOW);
       const leaning = planStatus(snapshot, all, NOW);
@@ -248,20 +245,20 @@ describe('the pace hint', () => {
     expect(ask(base, missing)).toBe(false);
     expect(ask(settings, recited([1, 4]))).toBe(false);
     expect(ask({ ...settings, minutes: 5 }, missing)).toBe(false);
-    expect(ask(settings, missing, { paceDismissed: shiftDay(today, -10) })).toBe(false);
-    expect(ask(settings, missing, { paceDismissed: shiftDay(today, -30) })).toBe(true);
+    expect(ask(settings, missing, { ...NO_HINTS, paceDismissed: shiftDay(today, -10) })).toBe(false);
+    expect(ask(settings, missing, { ...NO_HINTS, paceDismissed: shiftDay(today, -30) })).toBe(true);
   });
 
   test('saved hints are read tolerantly', () => {
     expect(readHints(null)).toEqual(NO_HINTS);
     expect(readHints('{bad')).toEqual(NO_HINTS);
     expect(readHints('{"paceDismissed": 3}')).toEqual(NO_HINTS);
-    expect(readHints('{"paceDismissed": "2026-11-01"}')).toEqual({ paceDismissed: '2026-11-01' });
+    expect(readHints('{"paceDismissed": "2026-11-01"}')).toEqual({ ...NO_HINTS, paceDismissed: '2026-11-01' });
   });
 });
 
 describe('the finish estimate still does not promise more than the plan does', () => {
-  test.each([['forgetting'], ['steady'], ['forgetting', 'weak', 'steady']])('juz 30 from nothing with %s: the projection is no more than 7 days earlier than a day-by-day run', (...motives) => {
+  test.each([['weak'], ['steady'], ['weak', 'steady']])('juz 30 from nothing with %s: the projection is no more than 7 days earlier than a day-by-day run', (...motives) => {
     const s: PlanSettings = { ...base, goal: 'parts', goalJuz: [30], motives };
     let snapshot = emptySnapshot();
     const projected = summarizePlan(snapshot, s, NOW).finishAt!;

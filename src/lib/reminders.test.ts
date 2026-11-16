@@ -95,6 +95,13 @@ describe("today's line", () => {
     expect(todayLine([task('old', { done: true }), task('new', { done: true })])).toBeNull();
     expect(todayLine([])).toBeNull();
   });
+
+  it('never reminds of an optional extra ("Do more"), and after "Today only" names only what is left', () => {
+    expect(todayLine([task('old', { done: true }), task('new', { done: true }), task('new', { id: 'extra-1', extra: true })])).toBeNull();
+    expect(todayLine([task('old', { done: true }), task('old', { id: 'extra-1', extra: true }), task('new')])).toBe('5 new ayahs · 10 min');
+    // "Only review today": new work was skipped out of the plan, so the line is review alone.
+    expect(todayLine([task('old'), task('recent')])).toBe('Review · 20 min');
+  });
 });
 
 describe('planning reminders', () => {

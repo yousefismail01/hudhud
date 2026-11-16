@@ -17,6 +17,7 @@ import { type Confidence, dayKey } from '@/lib/strength';
 import { type TaskResult, useStore } from '@/state/store';
 import { Art, Bolt, FinishArt, Sparkle } from '@/ui/art';
 import { Bird, BirdStage, useBird, useBirdEvent, useBirdQuiet } from '@/ui/bird';
+import { DoMore } from '@/ui/do-more';
 import { Button, feel, IconButton, KeyChip, Lipped, Tile, Wash } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
@@ -139,11 +140,13 @@ function Recite() {
   useBirdQuiet(step === 'read' && !rated);
   // Read once, as the completion screen opens: was that the day's last task?
   const [lastOfDay] = useState(() => plan.filter((t) => !t.done).length <= 1);
-  useBirdEvent(after?.step === 'complete' ? (lastOfDay ? 'dayDone' : 'taskDone') : null);
+  // An extra ("Do more") comes after the day was already done: it is a task's finish, never the day's again.
+  const dayFinish = lastOfDay && !task?.extra;
+  useBirdEvent(after?.step === 'complete' ? (dayFinish ? 'dayDone' : 'taskDone') : null);
   const completing = after?.step === 'complete';
   useEffect(() => {
-    if (completing) (lastOfDay ? feel.day : feel.task)();
-  }, [completing, lastOfDay]);
+    if (completing) (dayFinish ? feel.day : feel.task)();
+  }, [completing, dayFinish]);
   const [asking, setAsking] = useState(false);
 
   if (!task) {
@@ -224,12 +227,13 @@ function Recite() {
       );
     }
     // The completion screen. The day's first recitation then gets the streak moment.
-    const proceed = () =>
+    // `next` is where to go after the moments: the next task, an extra just added ("Do more"), or back.
+    const proceed = (next: string | null = after.next) =>
       result.levelAfter.level > result.levelBefore.level
-        ? setAfter({ step: 'level', next: after.next })
+        ? setAfter({ step: 'level', next })
         : result.streakGrew
-          ? setAfter({ step: 'streak', next: after.next })
-          : leave(after.next);
+          ? setAfter({ step: 'streak', next })
+          : leave(next);
     const lvl = result.levelAfter;
     return (
       <SafeAreaView style={styles.screen}>
@@ -276,7 +280,9 @@ function Recite() {
           ) : null}
         </View>
         <View style={styles.footer}>
-          <Button label="Continue" onPress={proceed} />
+          <Button label="Continue" onPress={() => proceed()} />
+          {/* The day's last task: one more for today (lib/extra), after the moments; nothing when none can be added. */}
+          {lastOfDay ? <DoMore kind="text" onAdded={(id) => proceed(id)} /> : null}
         </View>
       </SafeAreaView>
     );

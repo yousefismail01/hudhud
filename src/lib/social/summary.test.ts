@@ -256,3 +256,13 @@ describe('activity', () => {
     expect(Object.keys(activityArgs(days[0])).every((k) => SQL.includes(k))).toBe(true);
   });
 });
+
+describe("today's status with an extra (Do more)", () => {
+  const log = [{ day: TODAY, kind: 'old', noor: 80 }];
+  const t = (done: boolean, extra = false) => ({ done, minutes: 10, ...(extra ? { extra: true } : {}) });
+  it('a day done stays done while an optional extra is pending, and a done extra adds its minutes', () => {
+    expect(buildSummary(input({ log, plan: [t(true), t(false, true)] })).today).toBe('done');
+    expect(buildSummary(input({ log, plan: [t(true), t(true, true)] }))).toMatchObject({ today: 'done', todayMinutes: 20 });
+    expect(buildSummary(input({ log, plan: [t(true), t(false)] })).today).toBe('started');
+  });
+});

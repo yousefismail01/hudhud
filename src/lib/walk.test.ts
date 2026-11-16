@@ -296,7 +296,7 @@ describeLong('the reviewer’s cases over a year', () => {
 });
 
 describeLong('motives (lib/motives) keep every guarantee', () => {
-  const MOTIVE_SETS = [['forgetting'], ['weak'], ['steady'], ['forgetting', 'weak', 'steady']];
+  const MOTIVE_SETS = [['weak'], ['steady'], ['weak', 'steady']];
   const RECITERS: Record<string, () => Snapshot> = {
     nothing: () => emptySnapshot(),
     'three juz': () => mixedStart(28, 30),
@@ -316,6 +316,34 @@ describeLong('motives (lib/motives) keep every guarantee', () => {
     results.push(`${motives}, ${key}: most days late ${report.maxLate} (without ${without.maxLate})`);
     expect(report.problems.filter((p) => !deadlineProblem(p))).toEqual([]);
     expect(report.maxLate).toBeLessThanOrEqual(Math.max(TOLERANCE_DAYS, without.maxLate));
+  });
+  afterAll(() => console.log(results.join('\n')));
+});
+
+describeLong('the focus dial (lib/focus) keeps every guarantee', () => {
+  const RECITERS: Record<string, () => Snapshot> = {
+    nothing: () => emptySnapshot(),
+    'three juz': () => mixedStart(28, 30),
+    'ten juz': () => mixedStart(21, 30),
+  };
+  const cases: [string, string, number][] = [];
+  for (const focus of ['new', 'keep']) for (const name of Object.keys(RECITERS)) for (const minutes of [10, 30, 45, 60]) cases.push([focus, name, minutes]);
+
+  const plain = new Map<string, Report>();
+  const results: string[] = [];
+  test.each(cases)('%s, %s at %i minutes for 180 days, mixed: in order, within budget, on time as the plain plan is', (focus, name, minutes) => {
+    const key = `${name} ${minutes}`;
+    if (!plain.has(key)) plain.set(key, check({ name, start: RECITERS[name], settings: { ...DEFAULT_SETTINGS, minutes }, days: 180, pattern: 'mixed' }));
+    const without = plain.get(key)!;
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes, focus: focus as 'new' | 'keep' };
+    const report = check({ name, start: RECITERS[name], settings, days: 180, pattern: 'mixed' });
+    results.push(`${focus}, ${key}: most days late ${report.maxLate} (balanced ${without.maxLate})`);
+    // Budget, order, nothing twice, only memorized ayahs: always. Deadlines (each focus's own): no later than the plain plan's.
+    expect(report.problems.filter((p) => !deadlineProblem(p))).toEqual([]);
+    // Where the minutes cannot keep everything even on the plain plan (ten juz at 10 minutes, overloaded and
+    // said so every day), no plan meets the deadlines: there, within a week of the plain plan.
+    const hopeless = without.maxLate > 2 * TOLERANCE_DAYS;
+    expect(report.maxLate).toBeLessThanOrEqual(hopeless ? without.maxLate + 7 : Math.max(TOLERANCE_DAYS, without.maxLate));
   });
   afterAll(() => console.log(results.join('\n')));
 });
