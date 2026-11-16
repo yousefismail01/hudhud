@@ -5,11 +5,12 @@ The owner's brief: "change everything to be like this". The reference is 132 scr
 screen against screen. We match the design language — layout, type, controls, shapes, colour logic,
 the chunky lit-from-above artwork — never its artwork, branding, copy or mascot. Brilliant's green tutor
 creature has no equivalent here: where it appears we use our own abstract, faceless mark (an
-eight-point star with an arch window, `Mark` in `src/ui/art.tsx`) or nothing.
+eight-point star) — since replaced by the owner's Hudhud kit.
 
 Tone: one light design language everywhere; the deep-focus memorization moment (Lock in, `focus.tsx`)
 is a dark variant of the same components on a deep canvas, like the reference's purple screen (#58);
-streaks, completion, awards and the collection are the playful, colourful end.
+streaks, completion, awards and the collection are the playful, colourful end. The helper character is
+Hudhud, the owner's hoopoe (`src/ui/hudhud.tsx`), in the role the reference gives its tutor.
 
 ## Tokens (as built, `src/ui/tokens.ts`)
 
@@ -62,16 +63,88 @@ Brilliant's lime streak bolt becomes our gold (reward).
 | Settings | 116, 117, 127 | X + centred title, icon rows with chevrons and switches |
 | Startup error | 54, 84 | white sheet-like message with one dark button |
 
+## Route map (old → new)
+
+| Screen | Before | Now |
+|---|---|---|
+| Today | tab 1 | tab **Today** (carousel) |
+| Journey | tab 4 (grid/path of juz) | tab **Quran** (catalogue of juz in sections of six) |
+| Juz | pushed from Journey | pushed from Quran; now the path of page nodes |
+| History | tab 2 | pushed from **You** (`/history`, same URL) |
+| Friends | tab 3 | pushed from **You** (`/friends`, same URL) |
+| Awards (Milestones) | tab 5 | pushed from **You** (`/awards`, same URL) |
+| You | — | new tab: level, noor, streak, and rows to History, Weekly review, The week ahead, Streak, Milestones, Collection, Friends, Settings |
+| Streak, Collection, Week, Weekly review, Settings, Lock in, Recite, Field, Begin, Friend | stack routes | unchanged routes; reached from You, Today and the flows |
+
+Every deep link that worked before still resolves: the moved tabs kept their paths.
+
+## Hudhud placement
+
+One Hudhud per screen, enforced by `BirdStage` (`src/ui/bird.tsx`): every `Bird` asks the screen's stage for the
+single slot; the highest priority wins and the rest keep their space empty.
+
+| Screen | Where | Mood |
+|---|---|---|
+| Onboarding front | above the title, flies in | `wave` |
+| Onboarding questions | beside the question, 104 pt | `thinking` |
+| Onboarding interstitials | above the line, 128 pt | `encourage` |
+| Building your plan | centre, 150 pt | `thinking` |
+| Today | on the next-item card's top edge, 92 pt, flies in | `idle`; `sleep` as the hero on a rest day |
+| Today, day finished | on the podium | `celebrate` |
+| Recite, passage step | beside the bottom buttons | `thinking` |
+| Recite, rating step | centred above the question, 132 pt | `listening` → `guide` once chosen |
+| Result sheet | rises with the sheet (takes the slot) | `celebrate` / `encourage` / `comfort` |
+| Completion | standing on the podium | `celebrate` |
+| Streak moment | on the streak mark | `celebrate`, `proud` from 7 days |
+| Freeze earned | beside the shield | `proud` |
+| Streak goal | above the question, 140 pt | `guide` |
+| Lock in intro | beside the lantern | `determined` (none during the session: recitation comes first) |
+| Juz path | standing on the current node | `guide` |
+| Streak screen | on the streak card | `celebrate`, `proud` from 7 days |
+| You | in the level card, 150 pt | `idle`, `proud` from 7 days |
+
 ## Tracker
 
-Status is only "done" once the screen has been seen rendered on the iPhone 15 simulator, its interactions
-tried, and a side-by-side saved in `docs/reference-build/b-<screen>.jpg`.
+"Done" means seen rendered on the iPhone 15 simulator with its interactions tried, and a side-by-side saved.
 
-| Screen | Status | Reference used | Side-by-side | Still different |
+| Screen | Status | Reference | Side-by-side | Still different |
 |---|---|---|---|---|
-| Foundation (tokens, type, controls, tab pill, light mode) | done | 4, 5, 65, 89 | — | — |
+| Foundation (tokens, type, lipped controls, tab pill, light mode) | done | 4, 5, 65, 89 | — | — |
+| Today (carousel) | done | 65–67, 107 | `b-home.jpg` | no peek of the next page at the right edge |
+| Recite: passage + rating | done | 29, 30, 56 | `b-recite.jpg` | similar-verses list is long on some passages (a plain list, not a card) |
+| Result sheet + completion | done | 33, 38, 39 | `b-result.jpg` | no "Why?" counterpart (nothing to explain) |
+| Streak moment | done | 40 | `b-streak-moment.jpg` | — |
+| Freeze earned / covered-day notice | built, typechecked; not seen on device (the sample data has no freeze) | 104 | — | verify once a freeze is earned |
+| Streak goal | built; seen only in code | 56, 57 | — | not reached on device (the sample has a goal set) |
+| Quran (catalogue) | done | 111–113 | `b-quran.jpg` | sections are juz ranges, not subjects |
+| Juz (path) | done | 64, 68–71 | `b-juz.jpg` | header shows a node, not a course illustration; no soft wash behind the dock |
+| You | done | 114, 115 | `b-you.jpg` | no league/leaderboard (Friends holds that) |
+| Streak screen | done | 108, 109 | `b-streak.jpg` | the card is not shareable as an image (no capture library) |
+| Lock in (dark) | done | 58, 29 | `b-lockin.jpg` | — |
+| Settings | done | 116 | `b-settings.jpg` | plan editor keeps its own layout |
+| Onboarding (front, questions, interstitials, building) | partly verified (front and first question) | 3–5, 24, 27 | `b-onboarding.jpg` | answers are rows, not the 2×2 tile grid; later steps (pickers, plan preview) only restyled through shared parts |
+| History | light, back bar added; not rebuilt | 108, 116 | — | old layout (pill filters, bubble chart) |
+| Weekly review | light via tokens; not rebuilt | — | — | old layout |
+| Week ahead | light via tokens; not rebuilt | — | — | old layout |
+| Friends, Friend | light, back bar; not rebuilt | 105, 115 | — | should become leaderboard rows |
+| Milestones (Awards), Collection | light, back bar; not rebuilt | 105, 114, 63 | — | still uses the old drawn flame and `components/ui.tsx` |
+| Begin, Field | light via tokens; not rebuilt | 64 | — | Begin is now reached from the grid button on Today's card |
+| Startup error | light via tokens; not rebuilt | 84 | — | — |
 
-Missing artwork: none drawn yet beyond the set listed above.
+## Artwork
+
+Supplied by the owner and in use: Hudhud kit (`assets/mascot/`), path nodes (`assets/path/`), work heroes,
+completion podium, streak marks, streak card background, freeze shield (`assets/art/`). `levelUpBadge` is
+not used yet (no level-up moment exists).
+
+Still drawn by me, behind named components, and better supplied:
+- Onboarding answer icons (SF Symbols in `Choice`), and the onboarding interstitial art (`TrackChart`, `WhyCards`, `KnownCluster` in `components/onboarding-parts.tsx`).
+- The front screen's surah bubbles (`Front` in `ui/intro.tsx`).
+- Juz section icons on the Quran tab (currently path-node sprites).
+- Milestone badges and the flame (`components/streak-art.tsx`), and league shields for Friends.
+- Empty-state scenes (rest day uses Hudhud asleep).
+- App icon and splash (the splash is the existing mark recoloured on white).
+- The streak-goal beads (`Beads` in `ui/shapes.tsx`).
 
 ## Screenshot inventory
 
