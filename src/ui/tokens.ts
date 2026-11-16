@@ -55,7 +55,7 @@ export const hue: Record<HueName, HueRamp> = {
   gold: { bright: '#FFD75E', base: '#FFB612', solid: '#FFB612', deep: '#C77F00', wash: '#FFF4D6', ink: '#3A2600', text: '#8A5A00' },
   blue: { bright: '#8EA6FF', base: '#4469F6', solid: '#3D63F5', deep: '#2340B8', wash: '#E7ECFF', ink: '#FFFFFF', text: '#2F55E0' },
   coral: { bright: '#FF9F92', base: '#F26B5E', solid: '#E04E40', deep: '#A8352B', wash: '#FFE9E5', ink: '#FFFFFF', text: '#B8442F' },
-  sand: { bright: '#F5E0B0', base: '#E2C07C', solid: '#E5C27F', deep: '#AE8640', wash: '#FBF2DF', ink: '#3B2A0C', text: '#7F6129' },
+  sand: { bright: '#EEDFCC', base: '#D9C2A6', solid: '#DCC4A6', deep: '#A08A72', wash: '#F7F0E7', ink: '#3B2A0C', text: '#76603F' },
 };
 
 /** Colour carries meaning, the same meaning on every screen. */
