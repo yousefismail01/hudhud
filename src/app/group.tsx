@@ -144,7 +144,7 @@ function Body({ view, screen, act }: { view: GroupView; screen: SocialScreen; ac
         </Group>
       ) : null}
 
-      <GroupKhatm screen={screen} group={group} members={view.members} />
+      <GroupKhatm screen={screen} group={group} members={view.members} isPublic={extras.value?.public === true} />
 
       <Group title={BOARD_TITLE[group.board]}>
         {rows.map((row) => (
