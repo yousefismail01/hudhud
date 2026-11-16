@@ -56,7 +56,7 @@ function figuresFor(snapshot: Snapshot, settings: PlanSettings, now: number, age
  * "What matters more right now?": the three choices as tiles, and under them
  * the plan the highlighted one gives. Each choice's figures are worked out once
  * and kept while the reciter moves between them (the projection is not free).
- * Shared by setup's question and the Focus sheet.
+ * Used by the Focus sheet (setup no longer asks: Balanced is the default).
  */
 export function FocusPicker({
   snapshot,

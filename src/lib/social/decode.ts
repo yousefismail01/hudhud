@@ -410,3 +410,53 @@ export function slippingPassages(detail: TeacherDetail): number[] {
   for (let p = 1; p <= TOTAL_PASSAGES; p++) if (detail.strength[p - 1] === PassageStrength.slipping) out.push(p);
   return out;
 }
+
+// ---------------------------------------------------------------- group khatm
+
+/** One juz of a group's khatm that someone has taken: read or not, by whom when the viewer may know. */
+export type KhatmJuz = { juz: number; done: boolean; mine: boolean; who: Card | null };
+
+export type OpenKhatm = { id: string; title: string | null; finishBy: string | null; startedDay: string | null; juz: KhatmJuz[] };
+
+export type GroupKhatmView = {
+  /** Khatms the group has completed. */
+  count: number;
+  /** The viewer may start, share out, reassign and end. */
+  staff: boolean;
+  open: OpenKhatm | null;
+  /** The last one completed, for the moment each member sees once; `mine` is how many juz the viewer read in it. */
+  last: { id: string; title: string | null; completedDay: string | null; mine: number } | null;
+};
+
+export function readGroupKhatm(v: unknown): GroupKhatmView | null {
+  if (!isObject(v)) return null;
+  let open: OpenKhatm | null = null;
+  if (isObject(v.open) && isId(v.open.id)) {
+    const seen = new Set<number>();
+    const juz = list(v.open.juz, (item): KhatmJuz | null => {
+      if (!isObject(item)) return null;
+      const n = count(item.juz, TOTAL_JUZ);
+      // A juz out of range, or listed twice, is dropped: one holder a juz.
+      if (!n || seen.has(n)) return null;
+      seen.add(n);
+      return { juz: n, done: item.done === true, mine: item.mine === true, who: readCard(item.who) };
+    });
+    open = {
+      id: v.open.id,
+      title: text(v.open.title, 40) || null,
+      finishBy: isDay(v.open.finish_by) ? v.open.finish_by : null,
+      startedDay: isDay(v.open.started_day) ? v.open.started_day : null,
+      juz,
+    };
+  }
+  const last =
+    isObject(v.last) && isId(v.last.id)
+      ? { id: v.last.id, title: text(v.last.title, 40) || null, completedDay: isDay(v.last.completed_day) ? v.last.completed_day : null, mine: count(v.last.mine, TOTAL_JUZ) ?? 0 }
+      : null;
+  return { count: count(v.count, 100000) ?? 0, staff: v.staff === true, open, last };
+}
+
+/** A list of cards (a group's banned members, for its staff). */
+export function readCards(v: unknown): Card[] {
+  return list(v, readCard);
+}

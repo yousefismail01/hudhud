@@ -7,19 +7,20 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useActiveClock } from '@/components/active-clock';
 import { Rise } from '@/components/motion';
-import { StreakGoal } from '@/components/streak-celebration';
+import { AskFlow, useNextAsk } from '@/components/asks';
 import { type AyahRange, ayahRef, juzOfAyah, surahOfAyah, surahRange } from '@/data/quran';
 import { mushafOf } from '@/data/mushafs';
 import { clockText, heldClock, IDLE_CLOCK, spokenClock } from '@/lib/clock';
 import { labelOf, mergeRanges, titleOf } from '@/lib/labels';
 import { watchFor } from '@/lib/similar';
+import type { Ask } from '@/lib/asks';
 import { type Confidence, dayKey } from '@/lib/strength';
 import { type TaskResult, useStore } from '@/state/store';
-import { Art, Bolt, FinishArt, Sparkle } from '@/ui/art';
+import { Art, Bolt } from '@/ui/art';
 import { Bird, BirdStage, useBird, useBirdEvent, useBirdQuiet } from '@/ui/bird';
 import { DoMore } from '@/ui/do-more';
-import { Confetti } from '@/ui/confetti';
-import { Button, feel, IconButton, KeyChip, Lipped, Tile, Wash } from '@/ui/core';
+import { CompletionMoment } from '@/ui/completion';
+import { Button, feel, IconButton, KeyChip, Lipped, Tile } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
 import { PathNode, type PathNodeState } from '@/ui/path-node';
@@ -54,13 +55,6 @@ function ayahSpan({ start, end }: AyahRange): string {
 /** Surah names keep their hyphen on one line ("At-Talaaq"), so a title never breaks inside a name. */
 const unbroken = (text: string) => text.replace(/-/g, '\u2011');
 
-/**
- * "Not now" on the streak goal: not asked again until the app is next opened.
- * Kept in memory only; the goal itself is a setting, and Settings can set it any time.
- */
-let goalDeclined = false;
-const asksGoal = (streakGoal: number) => !streakGoal && !goalDeclined;
-
 const KEEP_AWAKE_TAG = 'hifz-recite-timer';
 
 /** Arriving from a Lock in session the passage has already been recited, so the lesson opens on the question. */
@@ -78,7 +72,8 @@ const NOT_YET = { title: 'Not yet.', line: 'Back tomorrow to learn.' };
  * Reciting one task, in the reference's lesson form: close, the day's progress
  * and the bolt across the top; the passage as a lesson card; the three ratings
  * as tiles; Complete beside Hudhud. Then a result sheet rises tinted by the
- * rating, then the completion screen, then the streak moment.
+ * rating, then the completion screen, then the streak moment, then at most
+ * two questions a day (lib/asks): a streak goal, reminders, a free profile.
  */
 export default function ReciteScreen() {
   return (
@@ -90,7 +85,8 @@ export default function ReciteScreen() {
 
 function Recite() {
   const { task: taskId, started, reps, active } = useLocalSearchParams<{ task: string; started?: string; reps?: string; active?: string }>();
-  const { plan, completeTask, settings, updateSettings, snapshot, log, now, freezes, maxFreezes, skipTask, skipMissesDay } = useStore();
+  const { plan, completeTask, settings, snapshot, log, now, freezes, maxFreezes, skipTask, skipMissesDay } = useStore();
+  const nextAsk = useNextAsk();
   // Captured once, so a rollover or rebuild while this screen is open cannot swap or remove it.
   const [task] = useState(() => plan.find((t) => t.id === taskId));
   // Read once as the screen opens, against what the reciter knew before this recitation.
@@ -102,7 +98,7 @@ function Recite() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   // What follows the result sheet, one screen at a time, and where to go afterwards.
-  const [after, setAfter] = useState<{ step: 'complete' | 'level' | 'streak' | 'freeze' | 'goal'; next: string | null } | null>(null);
+  const [after, setAfter] = useState<{ step: 'complete' | 'level' | 'streak' | 'freeze'; next: string | null } | { step: 'ask'; ask: Ask; next: string | null } | null>(null);
   // Arriving from a Lock in session, the recitation began when the session did.
   const [openedAt] = useState(() => {
     const from = Number(started);
@@ -201,31 +197,22 @@ function Recite() {
 
   if (rated && after) {
     const { result } = rated;
+    // The moments are over: a question if the rule allows one now (lib/asks), else on.
+    const finish = (next: string | null, afterStreak: boolean) => {
+      const ask = nextAsk(afterStreak);
+      if (ask) setAfter({ step: 'ask', ask, next });
+      else leave(next);
+    };
+    if (after.step === 'ask') return <AskFlow first={after.ask} onDone={() => leave(after.next)} />;
     if (after.step === 'streak') {
-      const afterStreak = () =>
-        result.freezeEarned ? setAfter({ step: 'freeze', next: after.next }) : asksGoal(settings.streakGoal) ? setAfter({ step: 'goal', next: after.next }) : leave(after.next);
-      return <StreakMoment streak={result.streak} onDone={afterStreak} />;
+      return <StreakMoment streak={result.streak} onDone={() => (result.freezeEarned ? setAfter({ step: 'freeze', next: after.next }) : finish(after.next, true))} />;
     }
     if (after.step === 'level') {
-      const toStreak = () => (result.streakGrew ? setAfter({ step: 'streak', next: after.next }) : leave(after.next));
+      const toStreak = () => (result.streakGrew ? setAfter({ step: 'streak', next: after.next }) : finish(after.next, false));
       return <LevelUpMoment level={result.levelAfter.level} needed={result.levelAfter.needed - result.levelAfter.into} onDone={toStreak} />;
     }
     if (after.step === 'freeze') {
-      return <FreezeMoment held={freezes} max={maxFreezes} onDone={() => (asksGoal(settings.streakGoal) ? setAfter({ step: 'goal', next: after.next }) : leave(after.next))} />;
-    }
-    if (after.step === 'goal') {
-      return (
-        <StreakGoal
-          onDone={async (days) => {
-            await updateSettings({ ...settings, streakGoal: days });
-            leave(after.next);
-          }}
-          onSkip={() => {
-            goalDeclined = true;
-            leave(after.next);
-          }}
-        />
-      );
+      return <FreezeMoment held={freezes} max={maxFreezes} onDone={() => finish(after.next, true)} />;
     }
     // The completion screen. The day's first recitation then gets the streak moment.
     // `next` is where to go after the moments: the next task, an extra just added ("Do more"), or back.
@@ -234,60 +221,24 @@ function Recite() {
         ? setAfter({ step: 'level', next })
         : result.streakGrew
           ? setAfter({ step: 'streak', next })
-          : leave(next);
+          : finish(next, false);
     const lvl = result.levelAfter;
     return (
-      <SafeAreaView style={styles.screen}>
-        {/* The day's last task, recited and not forgotten: confetti over the finish. */}
-        {dayFinish && rated?.rating !== 'weak' ? <Confetti /> : null}
-        <View style={styles.finish}>
-          <Rise>
-            <FinishArt size={300} tone={tone} />
-          </Rise>
-          <Rise delay={140}>
-            <Txt variant="display" center accessibilityRole="header" style={styles.finishTitle}>
-              {notYet ? 'Good effort!' : 'Recitation\ncomplete!'}
-            </Txt>
-          </Rise>
-          <Rise delay={240} style={styles.stats}>
-            <View style={[styles.stat, { borderColor: hue.emerald.wash }]} accessible accessibilityLabel={`${result.earned} noor earned`}>
-              <Wash from={color.raised} to={hue.emerald.wash} />
-              <View style={styles.statRow}>
-                <Txt variant="numeral" style={styles.statValue}>
-                  {result.earned}
-                </Txt>
-                <Sparkle size={22} color={hue.emerald.base} />
-              </View>
-              <Txt variant="micro" tone="muted">
-                Noor
-              </Txt>
-            </View>
-            <View style={[styles.stat, { borderColor: hue.gold.wash }]} accessible accessibilityLabel={`Level ${lvl.level}, ${lvl.into} of ${lvl.needed}`}>
-              <Wash from={color.raised} to={hue.gold.wash} />
-              <Txt variant="numeral" style={styles.statValue}>
-                {lvl.level}
-              </Txt>
-              <Txt variant="micro" tone="muted">
-                Level · {lvl.into}/{lvl.needed}
-              </Txt>
-            </View>
-          </Rise>
-          {result.leftByHeart.length ? (
-            // Known by heart, not Solid this time: back in ordinary review, said in one line.
-            <Rise delay={320}>
-              <Txt variant="label" tone="muted" center>
-                {result.leftByHeart[0]}
-                {result.leftByHeart.length > 1 ? ` and ${result.leftByHeart.length - 1} more` : ''} is back in review.
-              </Txt>
-            </Rise>
-          ) : null}
-        </View>
-        <View style={styles.footer}>
-          <Button label="Continue" onPress={() => proceed()} />
-          {/* The day's last task: one more for today (lib/extra), after the moments; nothing when none can be added. */}
-          {lastOfDay ? <DoMore kind="text" onAdded={(id) => proceed(id)} /> : null}
-        </View>
-      </SafeAreaView>
+      <CompletionMoment
+        title={notYet ? 'Good effort!' : dayFinish ? 'Done for today!' : 'Recitation complete!'}
+        line={notYet ? 'Back tomorrow to learn.' : mainTitle(task)}
+        earned={result.earned}
+        level={lvl}
+        confetti={dayFinish && rated?.rating !== 'weak'}
+        note={
+          result.leftByHeart.length
+            ? `${result.leftByHeart[0]}${result.leftByHeart.length > 1 ? ` and ${result.leftByHeart.length - 1} more` : ''} is back in review.`
+            : null
+        }>
+        <Button label="Continue" onPress={() => proceed()} />
+        {/* The day's last task: one more for today (lib/extra), after the moments; nothing when none can be added. */}
+        {lastOfDay ? <DoMore kind="text" onAdded={(id) => proceed(id)} /> : null}
+      </CompletionMoment>
     );
   }
 

@@ -9,7 +9,7 @@ import { juzOfAyah, juzRange, passageRange, surahRange, TOTAL_JUZ, TOTAL_PASSAGE
 import { shiftDay } from '@/lib/strength';
 
 import { type Assignment, type AssignmentDone, type Check, readAssignments, readChecks, readDone } from './assignments';
-import { type Card, type FriendsView, type GroupBrief, type GroupView, readFriendsView, readGroups, readGroupView } from './decode';
+import { type Card, type FriendsView, type GroupBrief, type GroupKhatmView, type GroupView, readCards, readFriendsView, readGroupKhatm, readGroups, readGroupView } from './decode';
 import { JUZ_SECTIONS, packStates } from './summary';
 import { type Board, PassageShare, PassageStrength } from './types';
 
@@ -327,3 +327,64 @@ export function previewWork(today: string): { assignments: Assignment[]; done: A
 
 /** Someone found by handle, for the add-a-friend preview. */
 export const PREVIEW_FOUND: Card = { id: uid(12), displayName: 'Nuh', handle: 'nuh_a', avatar: 5, photo: null };
+
+/**
+ * A group's khatm board. The group: one going, twelve read, some taken, some
+ * open, two of the viewer's own. The class taught: none yet (a teacher may
+ * start one). The class attended: one going with classmates' names hidden.
+ * `finished`: the group's just completed, nothing open (the celebration).
+ */
+export function previewKhatm(id: string, today: string, options: { asMember?: boolean; finished?: boolean } = {}): GroupKhatmView | null {
+  const me = { id: PREVIEW_ME.id, display_name: PREVIEW_ME.displayName, handle: PREVIEW_ME.handle, avatar: PREVIEW_ME.avatar };
+  const cell = (juz: number, who: Record<string, unknown> | null, done: boolean) => ({ juz, done, mine: who === me, ...(who ? { who } : {}) });
+  if (id === PREVIEW_IDS.group) {
+    if (options.finished) {
+      return readGroupKhatm({ count: 3, staff: !options.asMember, last: { id: uid(402), title: 'Ramadan khatm', completed_day: today, mine: 6 } });
+    }
+    const readers = [PEOPLE.maryam, me, PEOPLE.yusuf, PEOPLE.bilal];
+    return readGroupKhatm({
+      count: 2,
+      staff: !options.asMember,
+      open: {
+        id: uid(401),
+        title: 'Ramadan khatm',
+        finish_by: shiftDay(today, 12),
+        started_day: shiftDay(today, -17),
+        juz: [
+          ...Array.from({ length: 12 }, (_, i) => cell(i + 1, readers[i % readers.length], true)),
+          cell(13, PEOPLE.maryam, false),
+          cell(14, me, false),
+          cell(15, PEOPLE.yusuf, false),
+          cell(16, PEOPLE.bilal, false),
+          cell(17, me, false),
+          // Read by someone who has since left: no name.
+          cell(18, null, true),
+          cell(21, PEOPLE.khadija, false),
+          cell(22, PEOPLE.maryam, false),
+        ],
+      },
+      last: { id: uid(400), title: null, completed_day: shiftDay(today, -40), mine: 8 },
+    });
+  }
+  if (id === PREVIEW_IDS.teaching) return readGroupKhatm({ count: 0, staff: true });
+  if (id === PREVIEW_IDS.attending) {
+    return readGroupKhatm({
+      count: 1,
+      staff: false,
+      open: {
+        id: uid(403),
+        title: null,
+        finish_by: null,
+        started_day: shiftDay(today, -6),
+        juz: [cell(1, null, true), cell(2, null, true), cell(3, null, false), cell(4, null, false), cell(7, me, false), cell(8, PEOPLE.idris, true)],
+      },
+      last: { id: uid(404), title: null, completed_day: shiftDay(today, -90), mine: 2 },
+    });
+  }
+  return null;
+}
+
+/** Someone banned from the preview group, for Settings. */
+export function previewBans(): Card[] {
+  return readCards([card(13, 'Someone', 'someone_else', 0)]);
+}

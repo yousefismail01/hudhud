@@ -18,6 +18,8 @@ import { Art, Bolt } from '@/ui/art';
 import { Bird, BirdStage, useBird, useBirdQuiet } from '@/ui/bird';
 import { Button, feel, IconButton, Lipped, Tile } from '@/ui/core';
 import { Progress } from '@/ui/data';
+import { AskFlow, useNextAsk } from '@/components/asks';
+import type { Ask } from '@/lib/asks';
 import { KhatmMoment } from '@/ui/khatm-moment';
 import { FreezeMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
 import { StopPicker } from '@/ui/stop-picker';
@@ -72,7 +74,17 @@ function Read() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [done, setDone] = useState<ReadResult | null>(null);
-  const [after, setAfter] = useState<'sheet' | 'khatm' | 'level' | 'streak' | 'freeze' | null>(null);
+  const [after, setAfter] = useState<'sheet' | 'khatm' | 'level' | 'streak' | 'freeze' | 'ask' | null>(null);
+  // What setup left for later (lib/asks): reminders and a profile, once each, after the session's moments.
+  const nextAsk = useNextAsk();
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const finish = () => {
+    // A streak goal is asked after hifz recitations only, as before.
+    const first = nextAsk(false);
+    if (!first) return router.back();
+    setAsk(first);
+    setAfter('ask');
+  };
   const timer = useActiveClock();
   const timing = timer.state !== 'idle';
   const lock = useRef(false);
@@ -133,7 +145,8 @@ function Read() {
   };
 
   if (done && after && after !== 'sheet') {
-    const toStreak = () => (done.streakGrew ? setAfter('streak') : router.back());
+    if (after === 'ask') return ask ? <AskFlow first={ask} onDone={() => router.back()} /> : null;
+    const toStreak = () => (done.streakGrew ? setAfter('streak') : finish());
     const toLevel = () => (done.levelAfter.level > done.levelBefore.level ? setAfter('level') : toStreak());
     if (after === 'khatm') {
       return (
@@ -149,8 +162,8 @@ function Read() {
       );
     }
     if (after === 'level') return <LevelUpMoment level={done.levelAfter.level} needed={done.levelAfter.needed - done.levelAfter.into} onDone={toStreak} />;
-    if (after === 'streak') return <StreakMoment streak={done.streak} onDone={() => (done.freezeEarned ? setAfter('freeze') : router.back())} />;
-    return <FreezeMoment held={freezes} max={maxFreezes} onDone={() => router.back()} />;
+    if (after === 'streak') return <StreakMoment streak={done.streak} onDone={() => (done.freezeEarned ? setAfter('freeze') : finish())} />;
+    return <FreezeMoment held={freezes} max={maxFreezes} onDone={finish} />;
   }
 
   const shown = stop ?? plan.end;
@@ -270,7 +283,7 @@ function Read() {
             kind="go"
             tone={readHue}
             label="Continue"
-            onPress={() => (done.finished ? setAfter('khatm') : done.levelAfter.level > done.levelBefore.level ? setAfter('level') : done.streakGrew ? setAfter('streak') : router.back())}
+            onPress={() => (done.finished ? setAfter('khatm') : done.levelAfter.level > done.levelBefore.level ? setAfter('level') : done.streakGrew ? setAfter('streak') : finish())}
           />
         </Rise>
       ) : (

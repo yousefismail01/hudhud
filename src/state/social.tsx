@@ -16,7 +16,7 @@ import { AppState } from 'react-native';
 
 import { MESSAGES } from '@/lib/account';
 import * as api from '@/lib/social/api';
-import type { FriendsView, GroupBrief, GroupView } from '@/lib/social/decode';
+import type { FriendsView, GroupBrief, GroupKhatmView, GroupView } from '@/lib/social/decode';
 import type { SummaryInput } from '@/lib/social/summary';
 import { NOTHING_SENT, type Sent, syncOnce } from '@/lib/social/sync';
 import type { Board, Visibility } from '@/lib/social/types';
@@ -48,6 +48,14 @@ const OPS = {
   deleteGroup: api.deleteGroup,
   removeMember: api.removeMember,
   unbanMember: api.unbanMember,
+  groupBans: api.groupBans,
+  startGroupKhatm: api.startGroupKhatm,
+  endGroupKhatm: api.endGroupKhatm,
+  claimKhatmJuz: api.claimKhatmJuz,
+  releaseKhatmJuz: api.releaseKhatmJuz,
+  assignKhatmJuz: api.assignKhatmJuz,
+  shareOutKhatm: api.shareOutKhatm,
+  setKhatmJuzDone: api.setKhatmJuzDone,
   setMemberRole: api.setMemberRole,
   transferOwnership: api.transferOwnership,
   createAssignment: api.createAssignment,
@@ -66,7 +74,7 @@ type Bound<F> = F extends (client: api.SocialClient, ...args: infer A) => infer 
 export type SocialOps = { [K in keyof typeof OPS]: Bound<(typeof OPS)[K]> };
 
 /** Reads and writes that change what a view shows clear the cache; plain reads do not. */
-const READS = new Set<keyof typeof OPS>(['findProfile', 'myFriendCode', 'groupCode', 'assignments', 'assignmentsDone', 'checks']);
+const READS = new Set<keyof typeof OPS>(['findProfile', 'myFriendCode', 'groupCode', 'groupBans', 'assignments', 'assignmentsDone', 'checks']);
 
 type SocialValue = {
   /** Signed in with Supabase set up: the social features can be offered. */
@@ -88,6 +96,8 @@ type SocialValue = {
   /** Fetches (or reuses within VIEW_CACHE_MS) the friends view with a board. `fresh` skips the cache. */
   friendsView: (board?: Board, fresh?: boolean) => Promise<api.Result<FriendsView>>;
   groupView: (id: string, fresh?: boolean) => Promise<api.Result<GroupView | null>>;
+  /** A group's khatm board, cached like the views; any write clears it. */
+  groupKhatm: (id: string, fresh?: boolean) => Promise<api.Result<GroupKhatmView | null>>;
   /** Reads the list again; resolves it (or why not), so a screen can show loading and failure. */
   refreshGroups: () => Promise<api.Result<GroupBrief[]>>;
   /** Uploads now if sharing is on (after a recitation, say). Never blocks. */
@@ -110,6 +120,7 @@ const UNAVAILABLE: SocialValue = {
   groups: [],
   friendsView: offline,
   groupView: offline,
+  groupKhatm: offline,
   refreshGroups: offline,
   syncNow: () => {},
   ops: UNAVAILABLE_OPS,
@@ -276,6 +287,8 @@ function SignedIn({ children }: { userId: string; children: ReactNode }) {
   );
   const groupView = useCallback((id: string, fresh = false) => cached(`group:${id}`, fresh, () => api.groupView(client, id)), [cached, client]);
 
+  const groupKhatm = useCallback((id: string, fresh = false) => cached(`khatm:${id}`, fresh, () => api.groupKhatmView(client, id)), [cached, client]);
+
   const ops = useMemo(() => {
     const out: Record<string, unknown> = {};
     for (const [name, fn] of Object.entries(OPS) as [keyof typeof OPS, (c: api.SocialClient, ...a: unknown[]) => Promise<api.Result<unknown>>][]) {
@@ -306,13 +319,14 @@ function SignedIn({ children }: { userId: string; children: ReactNode }) {
       groups,
       friendsView,
       groupView,
+      groupKhatm,
       refreshGroups,
       syncNow: () => {
         if (sharingOn.current) uploader.current?.flush();
       },
       ops,
     }),
-    [sharing, sharingFailure, loadSharing, startSharing, setVisibility, stopSharing, groups, friendsView, groupView, refreshGroups, ops],
+    [sharing, sharingFailure, loadSharing, startSharing, setVisibility, stopSharing, groups, friendsView, groupView, groupKhatm, refreshGroups, ops],
   );
   return <SocialContext value={value}>{children}</SocialContext>;
 }

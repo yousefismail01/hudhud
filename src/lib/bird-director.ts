@@ -128,10 +128,11 @@ export const REACTIONS: Record<BirdEvent, readonly BirdBeat[]> = {
   forgot: [{ mood: 'comfort', ms: 3200, gesture: 'droop' }],
   // Task completed: two happy hops.
   taskDone: [{ mood: 'celebrate', ms: 2400, gesture: 'bounce' }],
-  // The whole day's plan is done: a turn in the air, then he rests for the day.
+  // The whole day's plan is done: a turn in the air, then chest out. (He used to fall asleep on the podium,
+  // which read as boredom at the reciter's best moment.)
   dayDone: [
     { mood: 'celebrate', ms: 2400, gesture: 'twirl' },
-    { mood: 'sleep', ms: null },
+    { mood: 'proud', ms: null },
   ],
   // Hard-earned consistency: a hop, then chest out.
   streakUp: [
@@ -184,7 +185,9 @@ export function restingMood({
   rescueWaiting?: boolean;
   fallback?: BirdMood;
 }): BirdMood {
-  if (dayDone || restDay || isNight(now)) return 'sleep';
+  // Asleep on a rest day and at night; a finished day is something to be proud of, not tired from.
+  if (restDay || isNight(now)) return 'sleep';
+  if (dayDone) return 'proud';
   if (rescueWaiting) return 'determined';
   return fallback;
 }

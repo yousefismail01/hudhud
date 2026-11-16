@@ -336,8 +336,11 @@ export type Verdict =
   | { do: 'upload'; seen: number }
   /** The server already holds exactly this: remember it as ours. */
   | { do: 'adopt' }
-  /** Nothing recited on this phone and a backup on the account: offer to restore it. */
-  | { do: 'offer' }
+  /**
+   * Take the account's backup without asking, as any app with an account does: nothing was recited on this
+   * phone, or another phone wrote since and nothing here is unsaved. Nothing of the reciter's is lost either way.
+   */
+  | { do: 'restore' }
   /**
    * Both sides hold something and they differ: ask which to keep. `different`: this phone never
    * followed that backup (a first sign-in here, or someone else's phone). `newer`: another phone
@@ -369,7 +372,9 @@ export function decide(input: { user: string; device: string; local: Standing; h
     return local.hash === head.hash ? { do: 'nothing' } : { do: 'upload', seen: head.rev };
   }
   if (local.onboarded && local.hash === head.hash) return { do: 'adopt' };
-  if (!local.onboarded || !local.recited) return { do: 'offer' };
+  if (!local.onboarded || !local.recited) return { do: 'restore' };
+  // Another phone of theirs wrote since, and this one holds nothing it has not already backed up: follow it.
+  if (lineage && local.hash === lineage.hash) return { do: 'restore' };
   return { do: 'ask', why: lineage ? 'newer' : 'different' };
 }
 

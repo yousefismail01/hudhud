@@ -84,8 +84,9 @@ function Body({ view, screen, act, reload }: { view: GroupView; screen: SocialSc
   const [goalDays, setGoalDays] = useState<number>(90);
   const [picked, setPicked] = useState<MemberEntry | null>(null);
   const [confirm, setConfirm] = useState<'delete' | 'transfer' | null>(null);
-  // The server has no list of who is banned, so this is only who was banned on this visit.
-  const [banned, setBanned] = useState<Person[]>([]);
+  const { groupBans } = ops;
+  const bans = useLoad(useCallback(() => groupBans(group.id), [groupBans, group.id]));
+  const banned: Person[] = bans.value ?? [];
 
   const changed = name.trim() !== group.name || (description.trim() || null) !== group.description || look.emblem !== group.emblem || look.colour !== group.colour;
   const patch = (key: string, value: Parameters<typeof ops.updateGroup>[1], said?: string) =>
@@ -195,7 +196,7 @@ function Body({ view, screen, act, reload }: { view: GroupView; screen: SocialSc
       </Group>
       {others.length === 0 ? <Txt variant="caption">No one else has joined yet.</Txt> : null}
 
-      <Group title="Banned just now">
+      <Group title="Banned">
         {banned.map((person) => (
           <PersonRow
             key={person.id}
@@ -210,7 +211,7 @@ function Body({ view, screen, act, reload }: { view: GroupView; screen: SocialSc
                   void act.run(`unban:${person.id}`, () => ops.unbanMember(group.id, person.id), {
                     refuse: (status) => refusalOf(status, group.kind),
                     said: `${nameOf(person)} can join again.`,
-                    then: () => setBanned((list) => list.filter((p) => p.id !== person.id)),
+                    then: bans.reload,
                   })
                 }
               />
@@ -239,10 +240,7 @@ function Body({ view, screen, act, reload }: { view: GroupView; screen: SocialSc
             label="Remove and ban"
             danger
             hint="Can’t rejoin"
-            onPress={() => {
-              const person = picked.profile;
-              member('remove', () => ops.removeMember(group.id, person.id, true), 'Removed and banned.', () => setBanned((list) => [...list.filter((p) => p.id !== person.id), person]));
-            }}
+            onPress={() => member('remove', () => ops.removeMember(group.id, picked.profile.id, true), 'Removed and banned.', bans.reload)}
           />
         ) : null}
       </Sheet>

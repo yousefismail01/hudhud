@@ -19,6 +19,7 @@ import { Bird, BirdStage, useBirdEvent } from '@/ui/bird';
 import { MotiveNotes } from '@/ui/motive-notes';
 import { DoMore } from '@/ui/do-more';
 import { FocusSheet } from '@/ui/focus-picker';
+import { HeartSheet } from '@/ui/heart-sheet';
 import { TodayOnlyLine } from '@/ui/today-only';
 import { Button, Card, feel, Lipped, IconButton, Wash } from '@/ui/core';
 import { PagerDots, StreakPill } from '@/ui/data';
@@ -84,6 +85,7 @@ function Today() {
   const [lastSkip, setLastSkip] = useState<Task | null>(null);
   const [minutesOpen, setMinutesOpen] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
+  const [heartOpen, setHeartOpen] = useState(false);
   const undoable = !!lastSkip && skippedToday.some((t) => t.id === lastSkip.id);
 
   const pages: Page[] = useMemo(() => {
@@ -200,10 +202,11 @@ function Today() {
           </View>
 
           <View style={styles.cardWrap}>
-            {page.type !== 'rest' ? (
+            {/* The finished page says it in its title and he stands on its podium (one bird per screen): no line here,
+                which would float beside an empty space. Only an Undo for a skip just made still shows. */}
+            {page.type !== 'rest' && (page.type !== 'finished' || undoable) ? (
               <View style={styles.cheer}>
-                {/* On the finished page he stands on the podium instead: one bird per screen. */}
-                {page.type === 'finished' ? <View style={{ width: bird, height: bird }} /> : <Bird mood={welcome ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />}
+                {page.type === 'finished' ? <View style={{ width: space.s, height: bird * 0.5 }} /> : <Bird mood={welcome ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />}
                 <Txt variant="voice" style={[styles.cheerText, { marginBottom: bird * 0.32 }]}>
                   {undoable ? 'Skipped' : welcome ? welcome : skippedToday.length && pending.length === 0 ? 'Skipped for today' : cheer(done.length + (readDone ? 1 : 0), plan.length + (reading?.portion ? 1 : 0))}
                 </Txt>
@@ -236,7 +239,7 @@ function Today() {
           {hifz ? <TodayOnlyLine /> : null}
           {/* Today's notes and suggestions: two at most in all, and one suggestion at a time. The by-heart card (below)
               counts as one of the two and, while it shows, the focus suggestion waits (it is the rarer, one-time question). */}
-          <MotiveNotes onMinutes={() => setMinutesOpen(true)} onFocus={() => setFocusOpen(true)} room={hifz && heartSuggestion ? 1 : 2} suggesting={hifz && !!heartSuggestion} />
+          <MotiveNotes onMinutes={() => setMinutesOpen(true)} onFocus={() => setFocusOpen(true)} onHeart={() => setHeartOpen(true)} room={hifz && heartSuggestion ? 1 : 2} suggesting={hifz && !!heartSuggestion} />
           {hifz && heartSuggestion ? (
             // Offered once, quietly: a short surah settled for months. Either answer puts it away.
             <Card style={styles.review}>
@@ -275,6 +278,7 @@ function Today() {
       ) : null}
       <WhySheet task={why} onClose={() => setWhy(null)} />
       <FocusSheet visible={focusOpen} onClose={() => setFocusOpen(false)} />
+      <HeartSheet visible={heartOpen} onClose={() => setHeartOpen(false)} />
       <Sheet visible={minutesOpen} title="Minutes a day" message={recitedToday ? 'Applies from tomorrow.' : status.targetMissed ? `About ${status.neededMinutes} meets your date.` : `About ${status.neededMinutes} keeps everything.`} onClose={() => setMinutesOpen(false)}>
         <Card style={styles.minutes}>
           <Txt variant="title" style={styles.grow}>

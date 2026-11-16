@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { GroupKhatm } from '@/components/group-khatm';
 import { leave, SocialGate } from '@/components/social-gate';
 import { type Assignment, assignedWork } from '@/lib/social/assignments';
 import { classGlance, lateCounts, STATUS_WORD } from '@/lib/social/glance';
@@ -140,6 +141,8 @@ function Teacher({ data, screen, act, reload }: { data: ClassData; screen: Socia
     <>
       <Head data={data} />
 
+      <GroupKhatm screen={screen} group={view.group} members={view.members} />
+
       {glance.students.length === 0 ? (
         <Empty symbol="person.2" title="No students yet" line="Share the code below." />
       ) : (
@@ -246,6 +249,8 @@ function Student({ data, screen, act, reload }: { data: ClassData; screen: Socia
   return (
     <>
       <Head data={data} />
+
+      <GroupKhatm screen={screen} group={view.group} members={view.members} />
 
       {work.open.length === 0 ? (
         <Empty symbol="checkmark.circle" title="Nothing to do" line="Your teacher hasn’t set anything new." />

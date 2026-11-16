@@ -165,14 +165,15 @@ export function FinishArt({ size, glow = color.finishGlow, bird: withBird = true
   const bird = size * 0.5;
   return (
     <View style={{ width: size, height: size, alignItems: 'center' }} accessible={false}>
-      <View style={{ position: 'absolute', top: size * 0.04, left: -size * 0.1 }}>
-        <Glow size={size * 1.2} color={glow} strength={0.9} />
+      {/* The light stays inside the art's own square: a carousel page clips what spills out, and a cut-off glow shows as a box on the dark theme. */}
+      <View style={{ position: 'absolute', top: 0, left: 0 }}>
+        <Glow size={size} color={glow} strength={0.9} />
       </View>
       <View style={{ position: 'absolute', bottom: 0 }}>
         <Art name="recitationComplete" size={size * 0.86} />
       </View>
-      {/* Feet on the podium's top face, a little below the middle of the art. */}
-      <View style={{ position: 'absolute', bottom: size * 0.4 }}>
+      {/* A small jump off the podium's top face: close enough to read as his, not floating over it. */}
+      <View style={{ position: 'absolute', bottom: size * 0.29 }}>
         {withBird ? <Bird mood="celebrate" size={bird} priority={1} ground={false} /> : <View style={{ width: bird, height: bird }} />}
       </View>
       <View style={{ position: 'absolute', top: size * 0.12, left: size * 0.14 }}>

@@ -321,10 +321,10 @@ describe('decide', () => {
     expect(decide({ user, device, local: local(), head: null, lineage: lineage() })).toEqual({ do: 'upload', seen: 0 });
   });
 
-  it('a fresh phone and a backup: offers the restore', () => {
-    expect(decide({ user, device, local: fresh, head: head(), lineage: null })).toEqual({ do: 'offer' });
-    // Just set up, nothing recited: still an offer, not a question between two histories.
-    expect(decide({ user, device, local: local({ recited: false }), head: head(), lineage: null })).toEqual({ do: 'offer' });
+  it('a fresh phone and a backup: restores by itself', () => {
+    expect(decide({ user, device, local: fresh, head: head(), lineage: null })).toEqual({ do: 'restore' });
+    // Just set up, nothing recited: nothing to lose, so no question.
+    expect(decide({ user, device, local: local({ recited: false }), head: head(), lineage: null })).toEqual({ do: 'restore' });
   });
 
   it('a phone with progress and a different backup: asks, and sends nothing', () => {
@@ -347,6 +347,10 @@ describe('decide', () => {
 
   it('another phone wrote since this one last looked: asks before overwriting', () => {
     expect(decide({ user, device, local: local(), head: head({ rev: 5, hash: 'theirs' }), lineage: lineage() })).toEqual({ do: 'ask', why: 'newer' });
+  });
+
+  it('another phone wrote since, and nothing here is unsaved: follows it without asking', () => {
+    expect(decide({ user, device, local: local({ hash: 'remote' }), head: head({ rev: 5, hash: 'theirs' }), lineage: lineage() })).toEqual({ do: 'restore' });
   });
 
   it('the same revision number with other content is not ours', () => {
