@@ -1,7 +1,7 @@
 import * as Linking from 'expo-linking';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { useState } from 'react';
-import { Alert, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Alert, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FriendSetup } from '@/components/friend-setup';
@@ -13,7 +13,7 @@ import { overview } from '@/lib/overview';
 import type { Snapshot } from '@/lib/snapshot';
 import { dayKey } from '@/lib/strength';
 import { type Profile, useStore } from '@/state/store';
-import { Button, feel, IconButton } from '@/ui/core';
+import { Button, feel } from '@/ui/core';
 import { Shape } from '@/ui/shapes';
 import { Choice, Sheet } from '@/ui/sheet';
 import { color, hue, type HueName, margin, radius, space } from '@/ui/tokens';
@@ -61,6 +61,8 @@ export default function FriendsScreen() {
   const { friends, profile, setProfile, removeFriend, snapshot, now, log, streak, level } = useStore();
   const [setup, setSetup] = useState<null | 'send' | 'edit'>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  // A send waiting for the setup sheet to finish sliding away: iOS will not present the share sheet over it.
+  const pendingSend = useRef<Profile | null>(null);
   const open = friends.find((f) => f.id === openId) ?? null;
 
   const link = (p: Profile) => buildLink(p, { snapshot, log, streak, level: level.level });
@@ -105,8 +107,6 @@ export default function FriendsScreen() {
           <Txt variant="display" accessibilityRole="header" style={styles.title}>
             Friends
           </Txt>
-          {profile ? <IconButton symbol="person.crop.circle" label={`Your name and sharing: ${profile.name}, ${SHARE_WORD[profile.share]}`} onPress={() => setSetup('edit')} /> : null}
-          <IconButton symbol="plus" label="Add a friend by sending your update link" onPress={startSend} />
         </View>
 
         {friends.length === 0 ? (
@@ -149,28 +149,37 @@ export default function FriendsScreen() {
         </View>
 
         {friends.length > 0 ? <Button label="Send my update" onPress={startSend} /> : null}
+        {/* The top-right corner is left clear: the big plus above is the one way to add. */}
+        {profile ? (
+          <Button kind="text" label={`Sharing as ${profile.name} · ${SHARE_WORD[profile.share]}`} onPress={() => setSetup('edit')} />
+        ) : null}
         <Txt variant="caption" center>
           Updates travel only as links you send. Nothing is uploaded.
         </Txt>
       </ScrollView>
 
-      <Sheet visible={!!open} title={open?.name ?? ''} message={open ? `Friends since ${longDate(open.addedAt)}` : undefined} onClose={() => setOpenId(null)}>
+      <Sheet visible={!!open} title={open ? `Updated ${ago(open.at, now)}` : ''} onClose={() => setOpenId(null)}>
         {open ? (
           <View style={styles.detail}>
-            <View style={styles.detailRow}>
-              <Shape form={hueIndex(open.id, 8)} tone={toneOf(open)} size={56} />
-              <View style={styles.pointText}>
-                <Txt variant="body">
-                  Last update {ago(open.at, now)}, on {longDate(open.at)}.
-                </Txt>
-                <Txt variant="caption">
-                  {open.share === 'full' ? 'They share everything: their numbers and what they recited that day.' : 'They share a summary: streak, pages kept and level.'}
-                </Txt>
-              </View>
+            {/* As in the reference: the friend's mark and name large and centred, then what to do. */}
+            <View style={styles.detailHero} accessible accessibilityLabel={`${open.name}. Friends since ${longDate(open.addedAt)}`}>
+              <Shape form={hueIndex(open.id, 8)} tone={toneOf(open)} size={88} />
+              <Txt variant="display" center>
+                {open.name}
+              </Txt>
+              <Txt variant="caption" center>
+                Friends since {longDate(open.addedAt)}
+              </Txt>
             </View>
-            <Txt variant="body">
-              {open.streak} day streak · {pagesText(open.pages)} kept · level {open.level}
-            </Txt>
+            <View style={styles.detailStats}>
+              <Txt variant="body" center>
+                {open.streak} day streak · {pagesText(open.pages)} kept · level {open.level}
+              </Txt>
+              <Txt variant="caption" center>
+                {open.share === 'full' ? 'They share everything: their numbers and what they recited that day.' : 'They share a summary: streak, pages kept and level.'}{' '}
+                Last sent {longDate(open.at)}.
+              </Txt>
+            </View>
             <Choice label={`Nudge ${open.name}`} onPress={() => nudge(open)} />
             <Choice label="Remove friend" danger onPress={() => confirmRemove(open)} />
           </View>
@@ -183,13 +192,21 @@ export default function FriendsScreen() {
         initialShare={profile?.share ?? 'summary'}
         doneLabel={setup === 'send' ? 'Continue to send' : 'Save'}
         onClose={() => setSetup(null)}
+        onDismissed={() => {
+          const saved = pendingSend.current;
+          pendingSend.current = null;
+          if (saved) send(saved);
+        }}
         onDone={async (name, level) => {
           const mode = setup;
           try {
             const saved = await setProfile(name, level);
             setSetup(null);
-            // The share sheet opens once the setup sheet has slid away.
-            if (saved && mode === 'send') setTimeout(() => send(saved), 450);
+            // The share sheet opens once the setup sheet has slid away (onDismissed on iOS).
+            if (saved && mode === 'send') {
+              if (Platform.OS === 'ios') pendingSend.current = saved;
+              else setTimeout(() => send(saved), 450);
+            }
           } catch {
             Alert.alert('Could not save', 'Please try again.');
           }
@@ -275,5 +292,6 @@ const styles = StyleSheet.create({
   plus: { width: 72, height: 72, borderRadius: 36, backgroundColor: color.action, alignItems: 'center', justifyContent: 'center', marginBottom: space.s },
   addLine: { maxWidth: 280 },
   detail: { gap: space.l },
-  detailRow: { flexDirection: 'row', gap: space.l, alignItems: 'center' },
+  detailHero: { alignItems: 'center', gap: space.s, paddingBottom: space.l, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.hairline },
+  detailStats: { gap: space.xs, paddingBottom: space.s },
 });

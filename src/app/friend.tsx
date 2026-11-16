@@ -96,7 +96,7 @@ export default function FriendLinkScreen() {
             {friend.name}
           </Txt>
         </Rise>
-        <Rise delay={240}>
+        <Rise delay={240} style={styles.copy}>
           <Txt variant="title" tone={tone}>
             {friend.streak} day streak · {Math.round(friend.pages)} pages kept
           </Txt>
@@ -117,6 +117,8 @@ const styles = StyleSheet.create({
   nav: { height: 52, paddingHorizontal: margin.screen, justifyContent: 'center', alignItems: 'flex-start' },
   middle: { flex: 1, justifyContent: 'center', paddingHorizontal: margin.screen, gap: space.l },
   hero: { alignItems: 'flex-start', marginBottom: space.l },
+  // Kept clear of the confetti that settles along the right edge.
+  copy: { maxWidth: 322 },
   said: { marginTop: space.s },
   foot: { paddingHorizontal: margin.screen, paddingBottom: space.l },
 });

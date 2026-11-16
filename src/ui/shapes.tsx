@@ -198,13 +198,13 @@ export function ConfettiDiscs({ width, height }: { width: number; height: number
     Animated.timing(settle, { toValue: 1, duration: 1400, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [settle]);
   const discs: { x: number; y: number; r: number; tone: HueName; from: [number, number] }[] = [
-    { x: 0.1, y: 0.1, r: 34, tone: 'gold', from: [-90, -60] },
+    { x: 0.42, y: 0.12, r: 30, tone: 'gold', from: [-40, -90] },
     { x: 0.86, y: 0.06, r: 22, tone: 'emerald', from: [80, -70] },
     { x: 0.95, y: 0.24, r: 46, tone: 'emerald', from: [120, -20] },
     { x: 0.03, y: 0.36, r: 18, tone: 'blue', from: [-80, 10] },
     { x: 0.2, y: 0.27, r: 9, tone: 'coral', from: [-60, -40] },
     { x: 0.78, y: 0.4, r: 12, tone: 'gold', from: [90, 20] },
-    { x: 0.02, y: 0.72, r: 40, tone: 'coral', from: [-130, 40] },
+    { x: 0.9, y: 0.8, r: 30, tone: 'coral', from: [130, 40] },
     { x: 0.93, y: 0.68, r: 26, tone: 'blue', from: [110, 50] },
     { x: 0.16, y: 0.86, r: 14, tone: 'emerald', from: [-70, 80] },
     { x: 0.82, y: 0.86, r: 10, tone: 'gold', from: [70, 90] },

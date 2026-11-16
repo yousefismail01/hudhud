@@ -21,11 +21,13 @@ type Props = {
   /** Shown on the last step's button: "Continue" before a first send, "Save" when editing. */
   doneLabel: string;
   onClose: () => void;
+  /** Called once the sheet has fully slid away (iOS), the moment it is safe to present another sheet. */
+  onDismissed?: () => void;
   onDone: (name: string, share: Share) => void | Promise<void>;
 };
 
 /** Two questions, one at a time: the name friends see, then how much each update carries. */
-export function FriendSetup({ visible, initialName, initialShare, doneLabel, onClose, onDone }: Props) {
+export function FriendSetup({ visible, initialName, initialShare, doneLabel, onClose, onDismissed, onDone }: Props) {
   const { faces } = useType();
   const [step, setStep] = useState<'name' | 'share'>('name');
   const [name, setName] = useState(initialName);
@@ -44,12 +46,16 @@ export function FriendSetup({ visible, initialName, initialShare, doneLabel, onC
   const ready = name.trim().length > 0;
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} onDismiss={onDismissed}>
       <SafeAreaView style={styles.screen} edges={['bottom']}>
         <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.nav}>
-            {step === 'share' ? <IconButton symbol="chevron.left" label="Back to your name" onPress={() => setStep('name')} /> : <View />}
-            <IconButton symbol="xmark" label="Close" onPress={onClose} />
+            {/* Controls sit on the left; the sheet still closes with a swipe down from either step. */}
+            {step === 'share' ? (
+              <IconButton symbol="chevron.left" label="Back to your name" onPress={() => setStep('name')} />
+            ) : (
+              <IconButton symbol="xmark" label="Close" onPress={onClose} />
+            )}
           </View>
           {step === 'name' ? (
             <View style={styles.body}>
@@ -73,8 +79,8 @@ export function FriendSetup({ visible, initialName, initialShare, doneLabel, onC
                 style={[styles.input, { fontFamily: faces.serif }]}
               />
               <Txt variant="caption">It goes only into the update links you send. You can change it any time.</Txt>
-              <View style={styles.fill} />
-              <Button label="Next" disabled={!ready} onPress={() => setStep('share')} />
+              {/* Directly under the field, as in the reference, so the keyboard can never cover it. */}
+              <Button label="Next" disabled={!ready} onPress={() => setStep('share')} style={styles.next} />
             </View>
           ) : (
             <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
@@ -133,7 +139,8 @@ export function FriendSetup({ visible, initialName, initialShare, doneLabel, onC
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   fill: { flex: 1 },
-  nav: { height: 64, paddingHorizontal: margin.screen, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  nav: { height: 64, paddingHorizontal: margin.screen, flexDirection: 'row', alignItems: 'center' },
+  next: { marginTop: space.l },
   body: { flexGrow: 1, paddingHorizontal: margin.screen, paddingBottom: space.l, gap: space.l },
   input: { fontSize: 34, lineHeight: 40, color: color.text, paddingVertical: space.m, minHeight: 56 },
   cards: { gap: space.m, marginTop: space.s },
