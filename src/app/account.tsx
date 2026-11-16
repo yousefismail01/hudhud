@@ -237,7 +237,7 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
       <NameSheet visible={editing === 'name'} account={account} profile={profile} onClose={close} />
       <HandleSheet visible={editing === 'handle'} account={account} profile={profile} onClose={close} />
       <AvatarSheet visible={editing === 'avatar'} account={account} profile={profile} photo={photo} onPhoto={setChanged} onClose={close} />
-      {email ? <PasswordSheet visible={editing === 'password'} account={account} email={email} onClose={close} /> : null}
+      {email ? <PasswordSheet visible={editing === 'password'} account={account} onClose={close} /> : null}
       <DeleteSheet visible={editing === 'delete'} account={account} onClose={close} />
     </>
   );
@@ -511,10 +511,10 @@ function AvatarSheet({ visible, account, profile, photo, onPhoto, onClose }: Edi
   );
 }
 
-/** A new password for someone signed in by email, or a reset link to their address. */
-function PasswordSheet({ visible, account, email, onClose }: { visible: boolean; account: Account; email: string; onClose: () => void }) {
+/** A new password for someone signed in by email. (Forgotten it? Log out, then "Forgot password?" emails a code.) */
+function PasswordSheet({ visible, account, onClose }: { visible: boolean; account: Account; onClose: () => void }) {
   const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState<'save' | 'link' | null>(null);
+  const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: 'coral' | 'emerald'; text: string } | null>(null);
   const [shown, setShown] = useState(visible);
   if (shown !== visible) {
@@ -527,10 +527,10 @@ function PasswordSheet({ visible, account, email, onClose }: { visible: boolean;
   const ready = password.length >= PASSWORD_MIN;
   const save = async () => {
     if (!ready || busy) return;
-    setBusy('save');
+    setBusy(true);
     setNote(null);
     const result = await account.setPassword(password);
-    setBusy(null);
+    setBusy(false);
     if (result.status === 'error') {
       feel.error();
       setNote({ tone: 'coral', text: result.message });
@@ -538,14 +538,6 @@ function PasswordSheet({ visible, account, email, onClose }: { visible: boolean;
       feel.success();
       onClose();
     }
-  };
-  const sendLink = async () => {
-    if (busy) return;
-    setBusy('link');
-    setNote(null);
-    const result = await account.resetPassword(email);
-    setBusy(null);
-    setNote(result.status === 'error' ? { tone: 'coral', text: result.message } : { tone: 'emerald', text: 'Check your email.' });
   };
   return (
     <Sheet keyboard visible={visible} title="New password" onClose={() => !busy && onClose()}>
@@ -570,8 +562,7 @@ function PasswordSheet({ visible, account, email, onClose }: { visible: boolean;
           {note.text}
         </Txt>
       ) : null}
-      <Button label="Save password" busy={busy === 'save'} disabled={!ready || busy === 'link'} onPress={() => void save()} />
-      <Button kind="text" label="Email a reset link" busy={busy === 'link'} disabled={busy === 'save'} onPress={() => void sendLink()} />
+      <Button label="Save password" busy={busy} disabled={!ready} onPress={() => void save()} />
     </Sheet>
   );
 }
@@ -658,6 +649,10 @@ function previewOf(which: string, real: Account): Account {
     signUpWithEmail: (email) => wait(OK).then(() => ({ status: 'confirm' as const, email })),
     signInWithEmail: () => wait({ status: 'error', message: MESSAGES.wrongPassword }),
     resetPassword: () => wait(OK),
+    // No email exists: any code of the right shape is accepted, except 000000, which is refused to show the error.
+    verifyEmailCode: (_email, code) => wait(code === '000000' ? { status: 'error', message: MESSAGES.badCode } : OK),
+    resendEmailCode: () => wait(OK),
+    resetWithCode: (_email, code) => wait(code === '000000' ? { status: 'error', message: MESSAGES.badCode } : OK),
     setPassword: () => wait(OK),
     signOut: () => wait(OK),
     updateProfile: () => wait(OK),

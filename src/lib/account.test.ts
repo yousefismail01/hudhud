@@ -1,7 +1,11 @@
 import {
   authFailure,
   cleanEmail,
+  cleanCode,
   cleanName,
+  CODE_MAX,
+  codeFailure,
+  codeLooksRight,
   emailLogin,
   emailLooksRight,
   enabledProviders,
@@ -21,6 +25,9 @@ import {
   signUpOutcome,
   supabaseConfig,
   redirectFor,
+  RESEND_SECONDS,
+  resendLabel,
+  resendWait,
 } from '@/lib/account';
 
 // Jest runs from the project root.
@@ -307,5 +314,60 @@ describe('redirectFor', () => {
     expect(redirectFor('exp://192.168.2.181:8081/--/auth/callback')).toBe('exp://expo-go.local:8081/--/auth/callback');
     expect(redirectFor('exp://MacBook-Pro.local:8081/--/auth/callback')).toBe('exp://MacBook-Pro.local:8081/--/auth/callback');
     expect(redirectFor('hifzapp://auth/callback')).toBe('hifzapp://auth/callback');
+  });
+});
+
+describe('email codes', () => {
+  it('keeps the digits of what was typed or pasted', () => {
+    expect(cleanCode(' 123 456 ')).toBe('123456');
+    expect(cleanCode('123-456')).toBe('123456');
+    expect(cleanCode('Your code is 482913.')).toBe('482913');
+    expect(cleanCode('abc')).toBe('');
+    expect(cleanCode('1'.repeat(40))).toHaveLength(CODE_MAX);
+  });
+
+  it('takes six to ten digits, as a project may be set', () => {
+    expect(codeLooksRight('12345')).toBe(false);
+    expect(codeLooksRight('123456')).toBe(true);
+    expect(codeLooksRight('12345678')).toBe(true);
+    expect(codeLooksRight('1234567890')).toBe(true);
+    expect(codeLooksRight('')).toBe(false);
+    expect(codeLooksRight('12 34 56')).toBe(true);
+  });
+
+  it('counts down a minute before another may be sent', () => {
+    const sent = 1_000_000;
+    expect(resendWait(null, sent)).toBe(0);
+    expect(resendWait(sent, sent)).toBe(RESEND_SECONDS);
+    expect(resendWait(sent, sent + 1)).toBe(RESEND_SECONDS);
+    expect(resendWait(sent, sent + 18_000)).toBe(42);
+    expect(resendWait(sent, sent + 59_999)).toBe(1);
+    expect(resendWait(sent, sent + 60_000)).toBe(0);
+    expect(resendWait(sent, sent + 600_000)).toBe(0);
+    // A clock set back never waits longer than the minute.
+    expect(resendWait(sent, sent - 500_000)).toBe(RESEND_SECONDS);
+  });
+
+  it('words the resend control', () => {
+    expect(resendLabel(0)).toBe('Send again');
+    expect(resendLabel(42)).toBe('Send again in 42 s');
+  });
+
+  it('says a wrong or expired code, a resend too soon and too many tries apart', () => {
+    const said = (e: unknown) => {
+      const r = codeFailure(e);
+      return r.status === 'error' ? r.message : r.status;
+    };
+    expect(said({ code: 'otp_expired', message: 'Token has expired or is invalid', status: 403 })).toBe(MESSAGES.badCode);
+    expect(said({ message: 'Token has expired or is invalid' })).toBe(MESSAGES.badCode);
+    expect(said({ code: 'over_email_send_rate_limit', status: 429 })).toBe(MESSAGES.resendSoon);
+    expect(said({ message: 'For security purposes, you can only request this after 37 seconds.', status: 429 })).toBe(MESSAGES.resendSoon);
+    expect(said({ code: 'over_request_rate_limit', status: 429 })).toBe(MESSAGES.codeTries);
+    expect(said({ code: 'weak_password' })).toBe(MESSAGES.weakPassword);
+    expect(said({ code: 'same_password' })).toBe(MESSAGES.samePassword);
+    expect(said(new TypeError('Network request failed'))).toBe(MESSAGES.offline);
+    expect(said({ code: 'flow_state_expired' })).toBe(MESSAGES.badCode);
+    expect(said({ code: 'ERR_CANCELED' })).toBe(MESSAGES.generic);
+    expect(said(null)).toBe(MESSAGES.generic);
   });
 });

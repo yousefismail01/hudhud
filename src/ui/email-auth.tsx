@@ -1,15 +1,27 @@
 import * as WebBrowser from 'expo-web-browser';
 import { SymbolView } from 'expo-symbols';
-import { type RefObject, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { type HostInstance, Pressable, type ScrollViewInstance, StyleSheet, TextInput, type TextInputInstance, type TextInputProps, View } from 'react-native';
 
 import { Rise } from '@/components/motion';
 import { PRIVACY_URL, TERMS_URL } from '@/constants/links';
-import { type EmailMode, emailLooksRight, formProblem, NAME_MAX, PASSWORD_MIN } from '@/lib/account';
+import {
+  cleanCode,
+  CODE_MAX,
+  codeLooksRight,
+  type EmailMode,
+  emailLooksRight,
+  formProblem,
+  MESSAGES,
+  NAME_MAX,
+  PASSWORD_MIN,
+  resendLabel,
+  resendWait,
+} from '@/lib/account';
 import { useAccount } from '@/state/account';
 import { Button, feel } from '@/ui/core';
 import { SignInButtons } from '@/ui/sign-in';
-import { color, hue, outline, radius, space } from '@/ui/tokens';
+import { color, outline, radius, space } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 type Props = {
@@ -17,11 +29,6 @@ type Props = {
   titles: Record<EmailMode, string>;
   /** Signed in, by any of the ways offered. */
   onDone?: () => void;
-  /**
-   * Shown when a sign-up waits for its email to be confirmed: onboarding passes
-   * Continue, so the plan is not held up. Without it the panel offers Sign in.
-   */
-  pendingAction?: { label: string; onPress: () => void };
   /** The scroll view the panel sits in, so a focused field can be brought above the keyboard. */
   scroll?: RefObject<ScrollViewInstance | null>;
   initialMode?: EmailMode;
@@ -36,9 +43,11 @@ type Account = ReturnType<typeof useAccount>;
  * heading, Google and Apple, an "or" between hairlines, then email. Signing up,
  * the form grows once an email is typed (password, then name) and Sign up
  * stays pale until it can be sent. Below: the terms line and the switch to the
- * other mode, on the same screen.
+ * other mode, on the same screen. A sign-up that must confirm its email, and a
+ * forgotten password, go on to `CodeStep` in the same place: the email carries
+ * a code to type here, never a link.
  */
-export function AuthPanel({ titles, onDone, pendingAction, scroll, initialMode = 'signUp', account: given }: Props) {
+export function AuthPanel({ titles, onDone, scroll, initialMode = 'signUp', account: given }: Props) {
   const real = useAccount();
   const account = given ?? real;
   const [mode, setMode] = useState<EmailMode>(initialMode);
@@ -48,7 +57,8 @@ export function AuthPanel({ titles, onDone, pendingAction, scroll, initialMode =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [pending, setPending] = useState<string | null>(null);
+  // Waiting for the code an email carries: to confirm a new account, or to reset a password.
+  const [code, setCode] = useState<{ kind: 'confirm' | 'reset'; email: string } | null>(null);
   const passwordRef = useRef<TextInputInstance>(null);
   const nameRef = useRef<TextInputInstance>(null);
 
@@ -78,7 +88,7 @@ export function AuthPanel({ titles, onDone, pendingAction, scroll, initialMode =
       setBusy(false);
       if (result.status === 'confirm') {
         feel.success();
-        setPending(result.email);
+        setCode({ kind: 'confirm', email: result.email });
       } else if (result.status === 'ok') {
         feel.success();
         onDone?.();
@@ -89,6 +99,13 @@ export function AuthPanel({ titles, onDone, pendingAction, scroll, initialMode =
       return;
     }
     const result = await account.signInWithEmail(email, password);
+    if (result.status === 'error' && result.message === MESSAGES.notConfirmed) {
+      // Signed up earlier and never confirmed: send the code again and ask for it here.
+      await account.resendEmailCode(email);
+      setBusy(false);
+      setCode({ kind: 'confirm', email: email.trim() });
+      return;
+    }
     setBusy(false);
     if (result.status === 'ok') {
       feel.success();
@@ -110,7 +127,7 @@ export function AuthPanel({ titles, onDone, pendingAction, scroll, initialMode =
     const result = await account.resetPassword(email);
     setBusy(false);
     if (result.status === 'error') setError(result.message);
-    else setNote('Reset link sent. Check your inbox.');
+    else setCode({ kind: 'reset', email: email.trim() });
   };
 
   const switchMode = () => {
@@ -119,29 +136,25 @@ export function AuthPanel({ titles, onDone, pendingAction, scroll, initialMode =
     setNote(null);
   };
 
-  if (pending) {
+  if (code) {
     return (
-      <View style={styles.panel}>
-        <SymbolView accessible={false} name="envelope.badge" size={56} tintColor={hue.emerald.solid} style={styles.mail} />
-        <Txt variant="display" center accessibilityRole="header">
-          Check your email
-        </Txt>
-        <Txt variant="body" tone="muted" center accessibilityLiveRegion="polite">
-          Open the link we sent to {pending}, then sign in.
-        </Txt>
-        {pendingAction ? (
-          <Button label={pendingAction.label} onPress={pendingAction.onPress} />
-        ) : (
-          <Button
-            label="Sign in"
-            onPress={() => {
-              setPending(null);
-              setPassword('');
-              setMode('signIn');
-            }}
-          />
-        )}
-      </View>
+      <CodeStep
+        key={`${code.kind}:${code.email}`}
+        kind={code.kind}
+        email={code.email}
+        account={account}
+        onFocusField={bringIntoView}
+        onDone={() => {
+          setCode(null);
+          setPassword('');
+          onDone?.();
+        }}
+        onBack={() => {
+          setCode(null);
+          setError(null);
+          setNote(null);
+        }}
+      />
     );
   }
 
@@ -267,6 +280,142 @@ export function AuthPanel({ titles, onDone, pendingAction, scroll, initialMode =
   );
 }
 
+type CodeStepProps = {
+  /** confirm: a new account's address. reset: a forgotten password, with the new one asked for here. */
+  kind: 'confirm' | 'reset';
+  email: string;
+  account: Account;
+  onDone: () => void;
+  /** Back to the form, to change the address. */
+  onBack: () => void;
+  onFocusField?: (field: HostInstance | null) => void;
+};
+
+/**
+ * "Enter the code": the digits from the email (iOS offers them above the
+ * keyboard), Verify, Send again once a minute has passed, and a way back to
+ * change the address. Resetting a password asks for the new one here too.
+ */
+function CodeStep({ kind, email, account, onDone, onBack, onFocusField }: CodeStepProps) {
+  const [digits, setDigits] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState<'verify' | 'send' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  // When the last code was sent (the one that brought us here, at first), and a clock for the countdown.
+  const [sentAt, setSentAt] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  const wait = resendWait(sentAt, now);
+  const waiting = wait > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [waiting]);
+
+  const reset = kind === 'reset';
+  const ready = codeLooksRight(digits) && (!reset || password.length >= PASSWORD_MIN);
+
+  const verify = async () => {
+    if (!ready || busy) return;
+    setBusy('verify');
+    setError(null);
+    setNote(null);
+    const result = reset ? await account.resetWithCode(email, digits, password) : await account.verifyEmailCode(email, digits);
+    setBusy(null);
+    if (result.status === 'ok') {
+      feel.success();
+      onDone();
+    } else {
+      feel.error();
+      setError(result.status === 'error' ? result.message : MESSAGES.generic);
+    }
+  };
+
+  const again = async () => {
+    if (busy || waiting) return;
+    setBusy('send');
+    setError(null);
+    setNote(null);
+    const result = reset ? await account.resetPassword(email) : await account.resendEmailCode(email);
+    setBusy(null);
+    if (result.status === 'error') {
+      setError(result.message);
+      return;
+    }
+    setSentAt(Date.now());
+    setNow(Date.now());
+    setDigits('');
+    setNote('Sent. Use the newest code.');
+  };
+
+  return (
+    <View style={styles.panel}>
+      <Txt variant="display" center accessibilityRole="header" style={styles.title}>
+        Enter the code
+      </Txt>
+      <Txt variant="body" tone="muted" center>
+        We emailed it to {email}.
+      </Txt>
+      <Field
+        value={digits}
+        onChangeText={(text) => {
+          setDigits(cleanCode(text));
+          setError(null);
+        }}
+        placeholder="Code"
+        accessibilityLabel="Code"
+        accessibilityHint="The digits from the email"
+        keyboardType="number-pad"
+        inputMode="numeric"
+        // iOS offers a code from a new email above the keyboard.
+        textContentType="oneTimeCode"
+        autoComplete="one-time-code"
+        // Room for a pasted "123 456": only the digits are kept.
+        maxLength={CODE_MAX + 6}
+        autoCorrect={false}
+        autoFocus
+        onFocusField={onFocusField}
+        style={styles.code}
+      />
+      {reset ? (
+        <Field
+          value={password}
+          onChangeText={(text) => {
+            setPassword(text);
+            setError(null);
+          }}
+          placeholder={`New password, ${PASSWORD_MIN}+ characters`}
+          accessibilityLabel="New password"
+          secret
+          autoCapitalize="none"
+          autoCorrect={false}
+          spellCheck={false}
+          textContentType="newPassword"
+          autoComplete="new-password"
+          passwordRules={`minlength: ${PASSWORD_MIN};`}
+          returnKeyType="go"
+          submitBehavior="blurAndSubmit"
+          onSubmitEditing={() => void verify()}
+          onFocusField={onFocusField}
+        />
+      ) : null}
+      {error ? (
+        <Txt variant="caption" tone="coral" center accessibilityRole="alert" accessibilityLiveRegion="polite">
+          {error}
+        </Txt>
+      ) : note ? (
+        <Txt variant="caption" tone="emerald" center accessibilityLiveRegion="polite">
+          {note}
+        </Txt>
+      ) : null}
+      <Button label={reset ? 'Save password' : 'Verify'} disabled={!ready || busy === 'send'} busy={busy === 'verify'} onPress={() => void verify()} />
+      <Button kind="text" label={resendLabel(wait)} disabled={waiting || busy === 'verify'} busy={busy === 'send'} onPress={() => void again()} />
+      <Button kind="text" label="Change email" disabled={!!busy} onPress={onBack} />
+    </View>
+  );
+}
+
 /** "or" between two hairlines (reference #21). */
 function Or() {
   return (
@@ -331,7 +480,7 @@ function Field({ ref, secret, onFocusField, onFocus, onBlur, style, ...rest }: F
 const styles = StyleSheet.create({
   panel: { gap: space.m, alignSelf: 'stretch' },
   title: { marginBottom: space.s },
-  mail: { alignSelf: 'center', width: 56, height: 56 },
+  code: { fontSize: 26, letterSpacing: 6, textAlign: 'center', fontFamily: face.bold, fontVariant: ['tabular-nums'] },
   or: { flexDirection: 'row', alignItems: 'center', gap: space.m, marginVertical: space.xs },
   hairline: { flex: 1, height: 1, backgroundColor: color.hairline },
   field: {

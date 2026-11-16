@@ -22,8 +22,10 @@ import {
   authFailure,
   type AuthResult,
   CANCELLED,
+  cleanCode,
   cleanEmail,
   cleanName,
+  codeFailure,
   clampAvatar,
   enabledProviders,
   failed,
@@ -68,7 +70,13 @@ type AccountValue = {
   /** A new account by email: signed in at once, or `confirm` when the project asks for the email to be confirmed first. */
   signUpWithEmail: (email: string, password: string, name: string) => Promise<SignUpResult>;
   signInWithEmail: (email: string, password: string) => Promise<AuthResult>;
-  /** Emails a reset link; it comes back to the app signed in, with `recovering` set until a new password is saved. */
+  /** The code from the sign-up email, typed into the app: confirms the address and signs in. */
+  verifyEmailCode: (email: string, code: string) => Promise<AuthResult>;
+  /** Sends the sign-up code again (Supabase allows one email a minute). */
+  resendEmailCode: (email: string) => Promise<AuthResult>;
+  /** The code from the reset email and a new password: signed in afterwards, with the new password saved. */
+  resetWithCode: (email: string, code: string, password: string) => Promise<AuthResult>;
+  /** Emails a reset code (and, on older templates, a link that comes back signed in with `recovering` set). */
   resetPassword: (email: string) => Promise<AuthResult>;
   /** Saves a new password for the signed-in user (after a reset link). */
   setPassword: (password: string) => Promise<AuthResult>;
@@ -105,6 +113,9 @@ const UNCONFIGURED: AccountValue = {
   signInWithGoogle: notSetUp,
   signUpWithEmail: notSetUp,
   signInWithEmail: notSetUp,
+  verifyEmailCode: notSetUp,
+  resendEmailCode: notSetUp,
+  resetWithCode: notSetUp,
   resetPassword: notSetUp,
   setPassword: notSetUp,
   recovering: false,
@@ -353,6 +364,62 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
     [client, loadProfile],
   );
 
+  const verifyEmailCode = useCallback(
+    async (email: string, code: string): Promise<AuthResult> => {
+      try {
+        const { data, error } = await client.auth.verifyOtp({ email: cleanEmail(email), token: cleanCode(code), type: 'signup' });
+        if (error) return codeFailure(error);
+        if (!data.session || !data.user) return failed(MESSAGES.badCode);
+        current.current = data.user.id;
+        await loadProfile(data.user.id);
+        return OK;
+      } catch (error) {
+        return codeFailure(error);
+      }
+    },
+    [client, loadProfile],
+  );
+
+  const resendEmailCode = useCallback(
+    async (email: string): Promise<AuthResult> => {
+      try {
+        const { error } = await client.auth.resend({ type: 'signup', email: cleanEmail(email), options: { emailRedirectTo: redirectFor(Linking.createURL(REDIRECT_PATH)) } });
+        return error ? codeFailure(error) : OK;
+      } catch (error) {
+        return codeFailure(error);
+      }
+    },
+    [client],
+  );
+
+  // The address whose reset code was accepted, while its new password is still to be saved: a code works
+  // once, so a second try (the password was refused, say) must not check it again.
+  const codeAccepted = useRef<string | null>(null);
+  const resetWithCode = useCallback(
+    async (email: string, code: string, password: string): Promise<AuthResult> => {
+      const address = cleanEmail(email);
+      try {
+        if (codeAccepted.current !== address) {
+          const { data, error } = await client.auth.verifyOtp({ email: address, token: cleanCode(code), type: 'recovery' });
+          if (error) return codeFailure(error);
+          if (!data.session || !data.user) return failed(MESSAGES.badCode);
+          codeAccepted.current = address;
+          current.current = data.user.id;
+        }
+        const { error } = await client.auth.updateUser({ password });
+        if (error) return codeFailure(error);
+        codeAccepted.current = null;
+        // Signed in by a recovery, with the password now saved: nothing more to ask.
+        setRecovering(false);
+        if (current.current) await loadProfile(current.current);
+        return OK;
+      } catch (error) {
+        return codeFailure(error);
+      }
+    },
+    [client, loadProfile],
+  );
+
   const resetPassword = useCallback(
     async (email: string): Promise<AuthResult> => {
       try {
@@ -509,6 +576,9 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       signInWithGoogle,
       signUpWithEmail,
       signInWithEmail,
+      verifyEmailCode,
+      resendEmailCode,
+      resetWithCode,
       resetPassword,
       setPassword,
       recovering,
@@ -531,6 +601,9 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       signInWithGoogle,
       signUpWithEmail,
       signInWithEmail,
+      verifyEmailCode,
+      resendEmailCode,
+      resetWithCode,
       resetPassword,
       setPassword,
       recovering,

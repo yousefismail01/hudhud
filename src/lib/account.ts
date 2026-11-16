@@ -270,6 +270,10 @@ export const MESSAGES = {
   signupsOff: 'Email sign-up isn’t switched on yet.',
   samePassword: 'Choose a password you haven’t used.',
   linkExpired: 'That link has expired. Ask for a new one.',
+  // The code an email carries (sign-up, reset).
+  badCode: 'That code is wrong or has expired.',
+  codeTries: 'Too many tries. Send a new code.',
+  resendSoon: 'Wait a minute, then send again.',
   // Profile photos.
   photo: 'Could not save the photo. Try again.',
   photoTooBig: 'That photo is too large.',
@@ -407,4 +411,59 @@ export function emailLogin(
  */
 export function redirectFor(url: string): string {
   return url.replace(/^(exp:\/\/)(\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-fA-F:]+\])(?=[:/]|$)/, '$1expo-go.local');
+}
+
+// ---------------------------------------------------------------------------
+// The code an email carries
+//
+// Sign-up and password reset are confirmed by a code typed into the app, not a
+// link: a link only comes back on the phone that asked (and in Expo Go only
+// while the dev server is up), mail scanners open links and use them up, and a
+// link on another domain with an app-scheme redirect inside it is what a
+// content filter refused. The templates (supabase/templates) show `{{ .Token }}`.
+
+/** Supabase issues six digits unless the project's "Email OTP length" says more (up to ten). */
+export const CODE_MIN = 6;
+export const CODE_MAX = 10;
+/** Supabase sends at most one email to an address a minute. */
+export const RESEND_SECONDS = 60;
+
+/** What was typed or pasted, as a code: its digits only (a pasted "123 456" or "123-456" is fine), at most `CODE_MAX`. */
+export function cleanCode(input: string): string {
+  return input.replace(/\D+/g, '').slice(0, CODE_MAX);
+}
+
+/** Long enough to try: the server decides whether it is right. */
+export function codeLooksRight(input: string): boolean {
+  const code = cleanCode(input);
+  return code.length >= CODE_MIN && code.length <= CODE_MAX;
+}
+
+/** Whole seconds until another code may be asked for; 0 when it may. */
+export function resendWait(sentAt: number | null, now: number): number {
+  if (!sentAt) return 0;
+  return Math.min(RESEND_SECONDS, Math.max(0, Math.ceil((sentAt + RESEND_SECONDS * 1000 - now) / 1000)));
+}
+
+/** The words on the resend control: "Send again", or "Send again in 42 s" while it waits. */
+export function resendLabel(wait: number): string {
+  return wait > 0 ? `Send again in ${wait} s` : 'Send again';
+}
+
+/**
+ * A failure while checking or sending a code, in words. Supabase answers a
+ * wrong code and an expired one alike (`otp_expired`), so they share a line;
+ * a send too soon after the last is told apart from too many tries.
+ */
+export function codeFailure(error: unknown): AuthResult {
+  const e = (error && typeof error === 'object' ? error : {}) as { code?: unknown; message?: unknown; status?: unknown };
+  const code = typeof e.code === 'string' ? e.code : '';
+  const message = typeof e.message === 'string' ? e.message : '';
+  if (code === 'otp_expired' || /token has expired or is invalid|invalid otp/i.test(message)) return failed(MESSAGES.badCode);
+  if (code === 'over_email_send_rate_limit' || /you can only request this after/i.test(message)) return failed(MESSAGES.resendSoon);
+  if (code === 'over_request_rate_limit') return failed(MESSAGES.codeTries);
+  const known = authFailure(error);
+  // A code is never "cancelled", and an expired link is the wrong word here.
+  if (known.status !== 'error') return failed(MESSAGES.generic);
+  return known.message === MESSAGES.linkExpired ? failed(MESSAGES.badCode) : known;
 }

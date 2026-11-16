@@ -9,7 +9,8 @@ import { color, margin, space } from '@/ui/tokens';
 /**
  * A free profile (reference #21–#23), offered once after a recitation (lib/asks),
  * never in setup. Optional: "Not now" stays in the corner, above the keyboard,
- * and signing in or up moves straight on, as does a sign-up waiting for its email.
+ * and signing in or up moves straight on. A sign-up that must confirm its email asks
+ * for the emailed code here ("Not now" is still there).
  * Account stays reachable from You.
  */
 export function AccountOffer({ onDone }: { onDone: () => void }) {
@@ -27,7 +28,7 @@ export function AccountOffer({ onDone }: { onDone: () => void }) {
         // iOS moves the content above the keyboard by itself; the panel scrolls a focused field into view.
         automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}>
-        <AuthPanel titles={{ signUp: 'Create a free profile', signIn: 'Sign in' }} onDone={onDone} pendingAction={{ label: 'Continue', onPress: onDone }} scroll={scroll} />
+        <AuthPanel titles={{ signUp: 'Create a free profile', signIn: 'Sign in' }} onDone={onDone} scroll={scroll} />
       </ScrollView>
     </SafeAreaView>
   );
