@@ -1,32 +1,31 @@
 import { router } from 'expo-router';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { PressScale } from '@/components/motion';
 import { PlanPreview } from '@/components/plan-preview';
 import { useStore } from '@/state/store';
-import { feel, IconButton } from '@/ui/core';
-import { color, margin, space } from '@/ui/tokens';
+import { feel, NavBar } from '@/ui/core';
+import { color, hue, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 function Row({ symbol, label, detail, danger, onPress }: { symbol: SFSymbol; label: string; detail?: string; danger?: boolean; onPress: () => void }) {
   return (
-    <PressScale
+    <Pressable
       accessibilityRole="button"
       accessibilityLabel={detail ? `${label}, ${detail}` : label}
       onPress={() => {
         feel.select();
         onPress();
       }}
-      style={styles.row}>
-      <SymbolView name={symbol} size={18} weight="light" tintColor={danger ? color.muted : color.text} />
-      <Txt variant="label" tone={danger ? 'coral' : 'text'} style={styles.rowLabel}>
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.surface }]}>
+      <SymbolView name={symbol} size={19} weight="medium" tintColor={danger ? hue.coral.text : color.text} />
+      <Txt variant="body" tone={danger ? 'coral' : 'text'} style={styles.rowLabel}>
         {label}
       </Txt>
       {detail ? <Txt variant="caption">{detail}</Txt> : null}
-      <SymbolView name="arrow.right" size={15} weight="light" tintColor={color.muted} />
-    </PressScale>
+      <SymbolView name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
+    </Pressable>
   );
 }
 
@@ -48,13 +47,8 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <IconButton symbol="xmark" label="Close" onPress={() => router.back()} />
-      </View>
+      <NavBar close title="Settings" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Txt variant="display" accessibilityRole="header">
-          Settings
-        </Txt>
         <View>
           <Row symbol="flame" label="Streak" onPress={() => router.push('/streak')} />
           <Row symbol="arrow.counterclockwise" label="Start over" danger onPress={confirmStartOver} />
@@ -70,9 +64,8 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  nav: { height: 52, paddingHorizontal: margin.screen, justifyContent: 'center', alignItems: 'flex-start' },
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxl, gap: space.l },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 56, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.hairline },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 52, paddingHorizontal: space.xs, borderRadius: 12 },
   rowLabel: { flex: 1 },
   heading: { marginTop: space.l },
 });
