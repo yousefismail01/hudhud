@@ -36,12 +36,12 @@ export function Wash({
 }: {
   from: string;
   to: string;
-  /** down: top to bottom. diagonal: top-left to bottom-right. */
-  angle?: 'down' | 'diagonal' | 'up';
+  /** down: top to bottom. diagonal: top-left to bottom-right. across: left to right. */
+  angle?: 'down' | 'diagonal' | 'up' | 'across';
   style?: StyleProp<ViewStyle>;
 }) {
   const id = `wash${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
-  const [x2, y1, y2] = angle === 'diagonal' ? ['1', '0', '1'] : angle === 'up' ? ['0', '1', '0'] : ['0', '0', '1'];
+  const [x2, y1, y2] = angle === 'diagonal' ? ['1', '0', '1'] : angle === 'up' ? ['0', '1', '0'] : angle === 'across' ? ['1', '0', '0'] : ['0', '0', '1'];
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
       <Svg width="100%" height="100%">
@@ -344,6 +344,32 @@ export function Tile({
   );
 }
 
+/**
+ * A chunky key-cap chip: white, outlined, standing on a grey lip, its label in
+ * the hue's colour. The reference's program blocks; here, passages and pages that open their juz.
+ */
+export function KeyChip({ label, onPress, hint, tone = 'blue' }: { label: string; onPress: () => void; hint?: string; tone?: HueName }) {
+  return (
+    <Lipped
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      onPress={() => {
+        feel.select();
+        onPress();
+      }}
+      face={color.raised}
+      edge={color.hairline}
+      depth={3}
+      round={10}
+      faceStyle={styles.keyChip}>
+      <Txt variant="label" style={[styles.keyLabel, { color: hue[tone].text }]}>
+        {label}
+      </Txt>
+    </Lipped>
+  );
+}
+
 /** A big figure beside a small label, in an outlined pill: "4 / day streak". */
 export function StatChip({
   value,
@@ -419,6 +445,8 @@ const styles = StyleSheet.create({
   tile: { minHeight: 96, padding: space.l, alignItems: 'center', justifyContent: 'center' },
   stat: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 52, paddingLeft: space.l, paddingRight: space.xl, borderRadius: radius.full },
   statFace: { backgroundColor: color.raised, borderWidth: outline, borderColor: color.hairline },
+  keyChip: { minHeight: 40, paddingHorizontal: space.m, justifyContent: 'center', borderWidth: outline, borderColor: color.hairline },
+  keyLabel: { fontFamily: 'HankenGrotesk_700Bold' },
   statValue: { fontSize: 24, lineHeight: 28 },
   statLabel: { maxWidth: 84 },
 });

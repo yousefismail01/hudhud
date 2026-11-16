@@ -1,37 +1,43 @@
-import { useEffect } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useEffect, useMemo } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 
-import { Rise } from '@/components/motion';
-import { feel, IconButton } from '@/ui/core';
-import { color, hue, type HueName, margin, space } from '@/ui/tokens';
+import { Pop, Rise } from '@/components/motion';
+import { dayKey, shiftDay } from '@/lib/strength';
+import { useStore } from '@/state/store';
+import { Bolt, Sparkle } from '@/ui/art';
+import { Bird } from '@/ui/bird';
+import { Button, feel, Wash } from '@/ui/core';
+import { color, hue, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-function words(streak: number): { title: string; line: string } {
-  if (streak <= 1) return { title: 'A streak begins', line: 'Come back on your next day and it grows.' };
-  if (streak < 7) return { title: 'You stayed with it!', line: 'Your streak is gaining momentum. Keep to your days and it will hold.' };
-  if (streak < 30) return { title: 'Great work!', line: 'You are steadily building a habit of reciting every day you planned to.' };
-  return { title: 'Steadfast', line: 'Few keep going this long. What you carry is safer for it.' };
+function title(streak: number): string {
+  if (streak <= 1) return 'You started a streak!';
+  if (streak < 7) return 'Your streak is growing!';
+  if (streak < 30) return 'A habit is taking hold!';
+  return 'Steadfast!';
 }
 
-const TONES: HueName[] = ['gold', 'emerald', 'blue', 'coral'];
+const INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-/** The day's first recitation: a large count, a warm line, and one linked ring for every day kept. */
+/**
+ * The day's first recitation: a big gold bolt with Hudhud, wings raised, in a
+ * warm wash; the count; and this week as a row of bolt circles.
+ */
 export function StreakMoment({ streak, onDone }: { streak: number; onDone: () => void }) {
-  const { width } = useWindowDimensions();
-  const { title, line } = words(streak);
-  const shown = Math.min(Math.max(streak, 1), 10);
-  const perRow = shown <= 2 ? 1 : Math.min(shown, 5);
-  const rows = Math.ceil(shown / perRow);
-  const inner = width - margin.screen * 2;
-  // Rings overlap their neighbours by a quarter, so a row of n spans n * 0.75 + 0.25 diameters.
-  const diameter = Math.min(inner / (perRow * 0.75 + 0.25), 300);
-  const stroke = Math.max(6, diameter * 0.045);
-  const stepX = diameter * 0.75;
-  const stepY = diameter * (perRow === 1 ? 0.92 : 0.75);
-  const rowWidth = stepX * (perRow - 1) + diameter;
-  const height = stepY * (rows - 1) + diameter;
+  const { log, now, settings } = useStore();
+  const week = useMemo(() => {
+    const recited = new Set(log.map((row) => row.day));
+    const today = new Date(now).getDay();
+    const key = dayKey(now);
+    return Array.from({ length: 7 }, (_, i) => ({
+      initial: INITIALS[i],
+      today: i === today,
+      ahead: i > today,
+      rest: settings.days[i] === false,
+      lit: recited.has(shiftDay(key, i - today)) || i === today,
+    }));
+  }, [log, now, settings.days]);
 
   useEffect(() => {
     feel.success();
@@ -39,62 +45,66 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
 
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <IconButton symbol="xmark" label="Continue" onPress={onDone} />
+      <Wash from={hue.gold.bright} to={color.canvas} style={styles.wash} />
+      <View style={styles.art}>
+        <Pop>
+          <View style={styles.boltWrap}>
+            <View style={styles.glow} />
+            <Bolt size={230} />
+            <View style={styles.bird}>
+              <Bird pose="triumph" size={96} arrive from="right" />
+            </View>
+            <View style={styles.spark1}>
+              <Sparkle size={22} color="#FFFFFF" />
+            </View>
+            <View style={styles.spark2}>
+              <Sparkle size={14} color={hue.gold.base} />
+            </View>
+          </View>
+        </Pop>
       </View>
-      <Rise style={styles.head}>
-        <Txt variant="title" style={styles.title} accessibilityRole="header">
-          {title}
-        </Txt>
-        <Txt variant="numeral" accessibilityLabel={`${streak} day streak`}>
+      <Rise delay={200} style={styles.words}>
+        <Txt variant="numeral" center accessibilityLabel={`${streak} day streak`}>
           {streak}
         </Txt>
-      </Rise>
-      <Rise delay={150}>
-        <Txt variant="body" style={styles.line}>
-          {line}
+        <Txt variant="title" center accessibilityRole="header">
+          {title(streak)}
         </Txt>
       </Rise>
-      <Rise delay={300} style={styles.rings}>
-        <Svg width={rowWidth} height={height} accessible={false}>
-          <Defs>
-            {TONES.map((tone, i) => (
-              <LinearGradient key={tone} id={`link-${i}`} x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0" stopColor={hue[tone].base} />
-                <Stop offset="1" stopColor={hue[TONES[(i + 1) % TONES.length]].base} />
-              </LinearGradient>
-            ))}
-          </Defs>
-          {Array.from({ length: shown }, (_, i) => (
-            <Circle
-              key={i}
-              cx={diameter / 2 + (i % perRow) * stepX}
-              cy={diameter / 2 + Math.floor(i / perRow) * stepY}
-              r={diameter / 2 - stroke / 2}
-              fill="none"
-              stroke={`url(#link-${i % TONES.length})`}
-              strokeWidth={stroke}
-            />
-          ))}
-        </Svg>
+      <Rise delay={320} style={styles.week}>
+        {week.map((day, i) => (
+          <View key={i} style={styles.day} accessible accessibilityLabel={`${day.initial}${day.lit && !day.ahead ? ', kept' : ''}`}>
+            <View style={[styles.dot, day.lit && !day.ahead ? styles.dotLit : (day.ahead || day.rest) && styles.dotAhead]}>
+              {day.lit && !day.ahead ? <Bolt size={18} tone="gold" /> : null}
+            </View>
+            <Txt variant="label" style={[styles.initial, (day.ahead || !day.lit) && { color: color.faint }]}>
+              {day.initial}
+            </Txt>
+          </View>
+        ))}
       </Rise>
+      <View style={styles.footer}>
+        <Button label="Continue" onPress={onDone} />
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  nav: { height: 52, paddingHorizontal: margin.screen, justifyContent: 'center', alignItems: 'flex-start' },
-  head: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    marginHorizontal: margin.screen,
-    paddingBottom: space.s,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: color.muted,
-  },
-  title: { flex: 1, marginBottom: 14 },
-  line: { marginHorizontal: margin.screen, marginTop: space.m, maxWidth: 300 },
-  rings: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  wash: { bottom: '45%' },
+  art: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  boltWrap: { width: 280, height: 280, alignItems: 'center', justifyContent: 'center' },
+  glow: { position: 'absolute', width: 260, height: 260, borderRadius: 130, backgroundColor: '#FFFFFF', opacity: 0.5 },
+  bird: { position: 'absolute', right: -6, top: 4 },
+  spark1: { position: 'absolute', left: 36, top: 44 },
+  spark2: { position: 'absolute', left: 64, bottom: 30 },
+  words: { gap: space.xs, paddingHorizontal: margin.screen },
+  week: { flexDirection: 'row', justifyContent: 'center', gap: space.s, marginTop: space.xl, marginBottom: space.xxl },
+  day: { alignItems: 'center', gap: 6 },
+  dot: { width: 40, height: 40, borderRadius: 20, borderWidth: 2.5, borderColor: '#E4E2E7', alignItems: 'center', justifyContent: 'center' },
+  dotLit: { borderWidth: 0, backgroundColor: hue.gold.wash },
+  dotAhead: { borderColor: '#F0EFF2' },
+  initial: { fontSize: 13, fontFamily: 'HankenGrotesk_700Bold' },
+  footer: { paddingHorizontal: margin.screen, paddingBottom: space.s },
 });
