@@ -59,7 +59,7 @@ Brilliant's lime streak bolt becomes our gold (reward).
 | Juz (`juz/[juz]`) | 111–113, 26 | catalogue-style list: header with art, rows with illustration + thin progress line |
 | Week (`week`), History, weekly review (`review`) | 108, 116, 26 | progress tracking: outlined cards, week rows of circles, plain list rows |
 | Awards, Collection | 105, 114–115, 63 | profile/league-style header, badge cards, emblem grid (emblem artwork untouched) |
-| Friends, Friend link | 105, 115 | leaderboard rows by streak; the link screen speaks in juz |
+| Community (`(tabs)/community`), friend, group, class | 105, 115 | everything social in one tab: friends as a leaderboard (your row in mint), groups and classes; a group's board and its khatm; detail pages are stack routes |
 | Settings (`settings`), Your plan (`plan`), About (`about`), Legal (`legal`) | 116 | plain rows (`ui/rows.tsx`): line icons, grey values, chevrons, switches, hairlines; the plan's rows one level down in Your plan, each a sheet; quiet grey Log out, Legal, Start over and the version at the foot |
 | Account (`account`) | 117, 121–124, 21–23, 130 | signed in: key-value rows, each a sheet (name, handle, avatar, email, password, export, delete with a confirming sheet); signed out: the sign-in panel |
 | Startup error | 84 | Hudhud comforting, "Could not open", one line, Try again, Details |
@@ -73,13 +73,15 @@ Brilliant's lime streak bolt becomes our gold (reward).
 | Journey | tab 4 (grid/path of juz) | tab **Quran** (catalogue of juz in sections of six) |
 | Juz | pushed from Journey | pushed from Quran; now the path of page nodes |
 | History | tab 2 | pushed from **You** (`/history`, same URL) |
-| Friends | tab 3 | pushed from **You** (`/friends`, same URL) |
+| Friends | tab 3 | tab **Community** (`/community`): friends, leaderboards, groups, classes. `/friends` redirects there |
 | Awards (Milestones) | tab 5 | pushed from **You** (`/awards`, same URL) |
-| You | — | new tab: level, noor, streak, and rows to History, Weekly review, The week ahead, Streak, Milestones, Collection, Friends, Settings |
+| You | — | new tab: level, noor, streak, and rows to History, Weekly review, The week ahead, Streak, Milestones, Collection, Settings |
 | Your plan | rows inside Settings | `/plan`, pushed from Settings (days, goal, order, finish date, focus, what matters, streak goal, mushaf, by heart, and the plan card with its minutes) |
 | About, Legal | — | new: `/about`, `/legal`, pushed from Settings; Help and Report a problem leave the app (site page, mail) |
 | Account | pushed from You | `/account`, from You and from Settings |
 | Streak, Collection, Week, Weekly review, Settings, Lock in, Recite, Field, Begin, Friend | stack routes | unchanged routes; reached from You, Today and the flows |
+
+Four tabs in the pill, in this order: **Today**, **Quran**, **Community**, **You** (the reference has three; the slot is 82 pt so four fit a 375-pt phone).
 
 Every deep link that worked before still resolves: the moved tabs kept their paths.
 
@@ -134,7 +136,7 @@ single slot; the highest priority wins and the rest keep their space empty.
 | History | done: rebuilt from nothing, seen on the iPhone 15 with seeded history (month, week, all; day and week deep links; filters; entry sheet) | 39, 76, 108, 26 | `b-history.jpg` | no minutes per week (the log does not record duration), so the chart counts recitations; the entry sheet cannot list passages for page-era rows (the log stores a title only) |
 | Weekly review | done: one recap screen (no auto-advancing story), seen with seeded history | 39, 108 | `b-review.jpg` | — |
 | Week ahead | done: seen on the iPhone 15 | 76, 26 | `b-week.jpg` | the per-task short why shows on today only (future tasks have no engine reason yet) |
-| Friends | done: leaderboard rows by streak with tier shields, empty-state scene, detail sheet; seen | 105, 115 | `b-friends.jpg` | `friend.tsx` (the link landing screen) restyled earlier, not rebuilt |
+| Community (friends, groups, classes, group khatm) | done: the tab, a friend, a group with its khatm board, a class as teacher and student seen on the iPhone 15 Plus from preview fixtures (`?preview=`); not seen signed in | 105, 115 | — | the old link-based Friends screen and `friend.tsx` landing are replaced |
 | Milestones, Collection | done: seen; every surah shown (drawn emblem or a plain tier-coloured medallion with its number) | 114, 111 | `b-awards.jpg` | medal art for badges is drawn (SF symbol in a gold disc) |
 | Begin, Field | removed: every task starts in Recite from the Today carousel or the Juz path | — | — | — |
 | Startup error | rebuilt, not seen on the device (it needs the database to fail to open) | 84 | — | — |
