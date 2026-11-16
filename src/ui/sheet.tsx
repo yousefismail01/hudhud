@@ -2,9 +2,8 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Animated, Easing, Modal, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PressScale } from '@/components/motion';
-import { feel, IconButton } from '@/ui/core';
-import { color, hue, margin, radius, space } from '@/ui/tokens';
+import { feel, IconButton, Lipped } from '@/ui/core';
+import { color, hue, margin, outline, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 type SheetProps = {
@@ -50,12 +49,17 @@ export function Sheet({ visible, title, message, onClose, children }: SheetProps
           { paddingBottom: Math.max(insets.bottom, space.l) + space.s },
           { transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [520, 0] }) }] },
         ]}>
+        <View style={styles.grabber} />
         <View style={styles.head}>
           <View style={styles.headText}>
-            <Txt variant="label" accessibilityRole="header" style={styles.title}>
+            <Txt variant="title" accessibilityRole="header" style={styles.title}>
               {title}
             </Txt>
-            {message ? <Txt variant="body">{message}</Txt> : null}
+            {message ? (
+              <Txt variant="body" tone="muted">
+                {message}
+              </Txt>
+            ) : null}
           </View>
           <IconButton symbol="xmark" label="Close" onPress={onClose} />
         </View>
@@ -79,7 +83,7 @@ type ChoiceProps = {
 /** One answer in a sheet or a question screen: a full-width outlined pill that turns white when chosen. */
 export function Choice({ label, onPress, selected, danger, disabled, hint }: ChoiceProps) {
   return (
-    <PressScale
+    <Lipped
       accessibilityRole="button"
       accessibilityLabel={hint ? `${label}. ${hint}` : label}
       accessibilityState={{ selected: !!selected, disabled }}
@@ -88,16 +92,27 @@ export function Choice({ label, onPress, selected, danger, disabled, hint }: Cho
         feel.select();
         onPress();
       }}
-      style={[styles.choice, selected && styles.chosen, danger && !selected && styles.danger, disabled && styles.off]}>
-      <Txt variant="label" tone={selected ? 'onAction' : danger ? 'coral' : 'text'} style={styles.choiceLabel}>
+      face={selected ? hue.emerald.wash : color.raised}
+      edge={selected ? hue.emerald.base : color.hairline}
+      depth={3}
+      round={radius.tile}
+      style={disabled && styles.off}
+      faceStyle={[styles.choice, selected && styles.chosen]}>
+      <Txt variant="label" tone={selected ? 'emerald' : danger ? 'coral' : 'text'} style={styles.choiceLabel}>
         {label}
       </Txt>
-    </PressScale>
+      {hint ? (
+        <Txt variant="caption" tone={selected ? 'emerald' : 'muted'}>
+          {hint}
+        </Txt>
+      ) : null}
+    </Lipped>
   );
 }
 
 const styles = StyleSheet.create({
-  dim: { backgroundColor: 'rgba(0,0,0,0.62)' },
+  dim: { backgroundColor: 'rgba(20,16,28,0.42)' },
+  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: '#DCDAE0', marginTop: -space.m },
   sheet: {
     position: 'absolute',
     left: 0,
@@ -107,27 +122,24 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radius.panel,
     borderTopRightRadius: radius.panel,
     borderCurve: 'continuous',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: color.hairline,
     paddingTop: space.xl,
     paddingHorizontal: margin.screen,
     gap: space.xl,
   },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.m },
   headText: { flex: 1, gap: space.xs, paddingTop: space.s },
-  title: { fontSize: 17, lineHeight: 22 },
+  title: { fontSize: 22, lineHeight: 28 },
   choices: { gap: space.s },
   choice: {
     minHeight: 52,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: color.faint,
+    borderWidth: outline,
+    borderColor: color.hairline,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: space.xl,
+    justifyContent: 'space-between',
+    paddingHorizontal: space.l,
   },
-  chosen: { backgroundColor: color.action, borderColor: color.action },
-  danger: { borderColor: hue.coral.base },
+  chosen: { borderColor: hue.emerald.base },
   off: { opacity: 0.35 },
-  choiceLabel: { fontSize: 16 },
+  choiceLabel: { fontSize: 16, fontFamily: 'HankenGrotesk_700Bold' },
 });

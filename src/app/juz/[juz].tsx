@@ -1,21 +1,24 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { type ComponentRef, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { PressScale, Rise } from '@/components/motion';
-import { type AyahRange, juzPages, juzRange, pageRange, surahs, surahsOnPage } from '@/data/quran';
-import { pageOutlook } from '@/lib/plan';
+import { Rise } from '@/components/motion';
+import { type AyahRange, juzPages, juzRange, pageOfAyah, pageRange, surahOfAyah, surahs, surahsOnPage } from '@/data/quran';
+import { pageOutlook, type Task } from '@/lib/plan';
 import { summarize } from '@/lib/snapshot';
-import { AyahState, type AyahStateValue, type Confidence, confidenceOf } from '@/lib/strength';
+import { AyahState, type AyahStateValue, type Confidence, confidenceOf, dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
-import { Button, feel, IconButton, Panel } from '@/ui/core';
-import { LegendChips, PressablePill } from '@/ui/filters';
+import { Bird, BirdStage } from '@/ui/bird';
+import { Button, feel, Lipped, NavBar } from '@/ui/core';
+import { StreakPill } from '@/ui/data';
+import { juzNode, NODE_WORD, pageNode } from '@/ui/nodes';
 import { outlookLine } from '@/ui/outlook';
+import { PathNode, type PathNodeState } from '@/ui/path-node';
 import { Choice, Sheet } from '@/ui/sheet';
 import { SimilarOnPage } from '@/ui/similar';
-import { color, hue, margin, ratingHue, space } from '@/ui/tokens';
+import { color, hue, kindHue, margin, outline, radius, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 type Level = Confidence | 'none';
@@ -24,11 +27,6 @@ const WORD: Record<Level, string> = {
   shaky: 'Shaky',
   weak: 'Slipping',
   none: 'Not yet',
-};
-const MARK: Record<Confidence, SFSymbol> = {
-  solid: 'checkmark',
-  shaky: 'minus',
-  weak: 'exclamationmark',
 };
 
 const CHOICES: {
@@ -69,10 +67,17 @@ type Target = {
 
 /** One juz, page by page: a disc per page coloured by how firmly it is kept. Tap a page to change it. */
 export default function JuzScreen() {
+  return (
+    <BirdStage>
+      <Juz />
+    </BirdStage>
+  );
+}
+
+function Juz() {
   const { juz: param } = useLocalSearchParams<{ juz: string }>();
   const juz = Math.min(30, Math.max(1, Number(param) || 1));
-  const { snapshot, settings, now, markRanges } = useStore();
-  const [picked, setPicked] = useState<Level | undefined>();
+  const { snapshot, settings, now, markRanges, plan, streak, log } = useStore();
   const [target, setTarget] = useState<Target | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -140,159 +145,256 @@ export default function JuzScreen() {
   const first = inJuz[0]?.surah.en ?? '';
   const last = inJuz[inJuz.length - 1]?.surah.en ?? '';
 
+  // Pages grouped under the surah each one opens with: the path's LEVEL banners.
+  const groups = useMemo(() => {
+    const list: { surah: (typeof surahs)[number]; through: number; pages: number[] }[] = [];
+    for (const page of numbers) {
+      const opens = surahOfAyah(pageRange(page).start);
+      const ends = surahOfAyah(pageRange(page).end);
+      const tail = list[list.length - 1];
+      if (tail && tail.surah.n === opens.n) {
+        tail.pages.push(page);
+        tail.through = ends.n;
+      } else list.push({ surah: opens, through: ends.n, pages: [page] });
+    }
+    return list;
+  }, [numbers]);
+  const states = useMemo(() => new Map(numbers.map((page) => [page, pageNode(snapshot, page, now, outlook.get(page))])), [numbers, snapshot, now, outlook]);
+  // The current node: the first page in this juz that today's plan still has to recite.
+  const due = useMemo(() => {
+    const map = new Map<number, Task>();
+    for (const task of plan.filter((t) => !t.done)) {
+      for (const range of task.ranges) {
+        for (let p = pageOfAyah(range.start); p <= pageOfAyah(range.end); p++) if (!map.has(p)) map.set(p, task);
+      }
+    }
+    return map;
+  }, [plan]);
+  const current = numbers.find((page) => due.has(page));
+  const [selected, setSelected] = useState<number>(() => current ?? numbers.find((p) => states.get(p) !== 'locked') ?? numbers[0]);
+  const selectedState: PathNodeState = selected === current ? 'current' : (states.get(selected) ?? 'locked');
+  const selectedTask = due.get(selected);
+  const juzState = juzNode(snapshot, juz, now).state;
+
+  const openPage = (page: number) => {
+    const level = pages.find((p) => p.page === page);
+    ask({
+      title: `Page ${page}`,
+      message: [surahsOnPage(page).map((s) => s.en).join(', '), ...(outlook.has(page) ? [outlookLine(outlook.get(page)!, now)] : [])].join('\n'),
+      range: pageRange(page),
+      current: level && (level.share === 1 || level.level === 'none') ? level.level : undefined,
+      page: true,
+    });
+  };
+
+  let step = 0;
+  // Open the path where the reciter is: scroll the current node into view once it is laid out.
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const where = useRef({ group: -1, row: -1, done: false });
+  const settle = () => {
+    const w = where.current;
+    if (w.done || w.group < 0 || w.row < 0) return;
+    w.done = true;
+    scroller.current?.scrollTo({ y: Math.max(0, w.group + w.row - 220), animated: true });
+  };
   return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
-        <IconButton symbol="chevron.left" label="Back to Journey" onPress={() => router.back()} />
-      </View>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <SafeAreaView style={styles.screen} edges={['top']}>
+      <NavBar onBack={() => router.back()} right={<StreakPill days={streak} lit={log.some((r) => r.day === dayKey(now))} onPress={() => router.push('/streak')} />} />
+      <ScrollView ref={scroller} contentContainerStyle={[styles.content, { paddingBottom: 260 }]} showsVerticalScrollIndicator={false}>
         <Rise style={styles.head}>
-          <Txt variant="display" accessibilityRole="header">
+          <PathNode state={juzState} size={110} />
+          <Txt variant="display" center accessibilityRole="header">
             Juz {juz}
           </Txt>
-          <Txt variant="caption">
-            {first === last ? first : `${first} to ${last}`} · pages {numbers[0]}–{numbers[numbers.length - 1]}
+          <Txt variant="body" tone="muted" center>
+            {first === last ? first : `${first} to ${last}`}
           </Txt>
+          <View style={styles.counts}>
+            <Txt variant="label">{kept}/{numbers.length} pages kept</Txt>
+            <Txt variant="label" tone="muted">·</Txt>
+            <Txt variant="label">{inJuz.length} {inJuz.length === 1 ? 'surah' : 'surahs'}</Txt>
+          </View>
+          <Button
+            kind="outline"
+            small
+            label="Set the whole juz"
+            onPress={() =>
+              ask({
+                title: `Juz ${juz}`,
+                message: `Applies to all ${numbers.length} pages.`,
+                range: juzRange(juz),
+                current: counts.solid === numbers.length ? 'solid' : counts.none === numbers.length ? 'none' : undefined,
+              })
+            }
+          />
         </Rise>
 
-        <Rise delay={80}>
-          <Panel style={styles.panel}>
-            <View style={styles.summary}>
-              <Txt variant="title" style={styles.big}>
-                {kept}
-                <Txt variant="title" tone="muted" style={styles.big}>
-                  /{numbers.length}
-                </Txt>
-              </Txt>
-              <Txt variant="micro" style={styles.summaryLabel}>
-                pages{'\n'}kept
-              </Txt>
-            </View>
-            <PressablePill
-              unit="pages"
-              rest={counts.none}
-              picked={picked === 'none' ? undefined : (picked as Confidence | undefined)}
-              onPick={setPicked}
-              parts={(['solid', 'shaky', 'weak'] as Confidence[]).map((level) => ({
-                key: level,
-                tone: ratingHue[level],
-                share: counts[level],
-                label: WORD[level],
-              }))}
-            />
-            <LegendChips
-              unit="pages"
-              picked={picked}
-              onPick={setPicked}
-              items={(['solid', 'shaky', 'weak', 'none'] as Level[]).map((level) => ({
-                key: level,
-                tone: level === 'none' ? undefined : ratingHue[level],
-                label: WORD[level],
-                count: counts[level],
-              }))}
-            />
-          </Panel>
-        </Rise>
-
-        <Rise delay={140}>
-          <Panel style={styles.panel}>
-            <View>
-              <Txt variant="title">Pages</Txt>
-              <Txt variant="caption">Tap a page to set how well you know it.</Txt>
-            </View>
-            <View style={styles.grid}>
-              {pages.map(({ page, level, share }) => {
-                const dimmed = picked !== undefined && picked !== level;
-                const tone = level === 'none' ? undefined : ratingHue[level];
-                return (
-                  <View key={page} style={styles.cell}>
-                    <PressScale
-                      accessibilityRole="button"
-                      accessibilityLabel={`Page ${page}, ${level === 'none' ? 'not memorized' : `${WORD[level].toLowerCase()}${share < 1 ? `, ${Math.round(share * 100)} percent memorized` : ''}`}. Change`}
-                      onPress={() => {
-                        feel.select();
-                        ask({
-                          title: `Page ${page}`,
-                          message: [
-                            surahsOnPage(page)
-                              .map((s) => s.en)
-                              .join(', '),
-                            ...(outlook.has(page) ? [outlookLine(outlook.get(page)!, now)] : []),
-                          ].join('\n'),
-                          range: pageRange(page),
-                          current: share === 1 || level === 'none' ? level : undefined,
-                          page: true,
-                        });
-                      }}
-                      style={[styles.cellInner, dimmed && styles.dimmed]}>
-                      <View style={[styles.disc, tone ? { backgroundColor: hue[tone].base } : styles.blank]}>
-                        {tone ? (
-                          <SymbolView name={MARK[level as Confidence]} size={15} weight="bold" tintColor={hue[tone].ink} />
-                        ) : (
-                          <SymbolView name="plus" size={13} weight="regular" tintColor={color.faint} />
-                        )}
-                        {tone && share < 1 ? <View style={styles.partial} /> : null}
-                      </View>
-                      <Txt variant="micro" tone={picked === level ? 'text' : 'muted'}>
-                        {page}
-                      </Txt>
-                    </PressScale>
-                  </View>
-                );
-              })}
-            </View>
-          </Panel>
-        </Rise>
-
-        <Rise delay={200} style={styles.list}>
-          <Txt variant="micro" style={styles.listHead}>
-            Surahs in this juz ({inJuz.length})
-          </Txt>
-          {inJuz.map((item) => (
-            <PressScale
-              key={item.surah.n}
+        {groups.map((group) => (
+          <View
+            key={group.surah.n}
+            style={styles.group}
+            onLayout={
+              current !== undefined && group.pages.includes(current)
+                ? (event) => {
+                    where.current.group = event.nativeEvent.layout.y;
+                    settle();
+                  }
+                : undefined
+            }>
+            <Lipped
               accessibilityRole="button"
-              accessibilityLabel={`${item.surah.en}, ayahs ${item.from} to ${item.to}, ${item.level === 'none' ? 'not memorized' : WORD[item.level].toLowerCase()}. Change`}
+              accessibilityLabel={`${group.surah.en}${group.through !== group.surah.n ? ` and on to surah ${group.through}` : ''}, pages ${group.pages[0]} to ${group.pages[group.pages.length - 1]}. Set these pages`}
               onPress={() => {
                 feel.select();
                 ask({
-                  title: item.surah.en,
-                  message: `Ayahs ${item.from}–${item.to} in juz ${juz}`,
-                  range: item.range,
-                  current: item.kept === 1 || item.level === 'none' ? item.level : undefined,
+                  title: group.surah.en,
+                  message: `Pages ${group.pages[0]}–${group.pages[group.pages.length - 1]} in juz ${juz}`,
+                  range: { start: pageRange(group.pages[0]).start, end: pageRange(group.pages[group.pages.length - 1]).end },
                 });
               }}
-              style={styles.row}>
-              <View style={[styles.dot, item.level === 'none' ? styles.hollow : { backgroundColor: hue[ratingHue[item.level]].base }]} />
-              <View style={styles.rowText}>
-                <Txt variant="label">
-                  {item.surah.n}. {item.surah.en}
-                </Txt>
-                <Txt variant="caption">
-                  Ayahs {item.from}–{item.to} · {WORD[item.level]}
-                </Txt>
-              </View>
-              <Txt variant="arabic" style={styles.arabic}>
-                {item.surah.ar}
+              face={color.raised}
+              edge={hue.emerald.base}
+              depth={4}
+              round={radius.card}
+              style={styles.banner}
+              faceStyle={styles.bannerFace}>
+              <Txt variant="micro" tone="emerald">
+                {group.through !== group.surah.n ? `Surahs ${group.surah.n}–${group.through}` : `Surah ${group.surah.n}`}
               </Txt>
-              <SymbolView name="arrow.right" size={15} weight="light" tintColor={color.muted} />
-            </PressScale>
-          ))}
-        </Rise>
+              <Txt variant="label" style={styles.bannerTitle}>
+                {group.surah.en}
+              </Txt>
+            </Lipped>
+            {group.pages.map((page) => {
+              const offset = ZIG[step++ % ZIG.length];
+              const isCurrent = page === current;
+              const state: PathNodeState = isCurrent ? 'current' : (states.get(page) ?? 'locked');
+              const on = page === selected;
+              return (
+                <View
+                  key={page}
+                  style={[styles.nodeRow, { transform: [{ translateX: offset }] }]}
+                  onLayout={
+                    isCurrent
+                      ? (event) => {
+                          where.current.row = event.nativeEvent.layout.y;
+                          settle();
+                        }
+                      : undefined
+                  }>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Page ${page}, ${NODE_WORD[state]}${isCurrent ? ', on today’s plan' : ''}`}
+                    accessibilityState={{ selected: on }}
+                    onPress={() => {
+                      feel.select();
+                      setSelected(page);
+                    }}
+                    style={({ pressed }) => [styles.node, { transform: [{ scale: pressed ? 0.94 : on ? 1.06 : 1 }] }]}>
+                    {isCurrent ? (
+                      <View style={styles.birdOnNode} pointerEvents="none">
+                        <Bird mood="guide" size={86} arrive />
+                      </View>
+                    ) : null}
+                    <PathNode state={state} size={NODE} />
+                  </Pressable>
+                  <View style={[styles.nodeLabel, offset > 40 && styles.nodeLabelLeft]}>
+                    <Txt variant="label" style={[styles.nodeText, state === 'locked' && { color: color.faint }]}>
+                      Page {page}
+                    </Txt>
+                    <Txt variant="caption" style={state === 'locked' ? { color: color.faint } : undefined}>
+                      {NODE_WORD[state]}
+                    </Txt>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ))}
+
+        <View style={styles.list}>
+          <Txt variant="micro" tone="muted" style={styles.listHead}>
+            Surahs in this juz ({inJuz.length})
+          </Txt>
+          <View style={styles.listCard}>
+            {inJuz.map((item, i) => (
+              <Pressable
+                key={item.surah.n}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.surah.en}, ayahs ${item.from} to ${item.to}, ${item.level === 'none' ? 'not memorized' : WORD[item.level].toLowerCase()}. Change`}
+                onPress={() => {
+                  feel.select();
+                  ask({
+                    title: item.surah.en,
+                    message: `Ayahs ${item.from}–${item.to} in juz ${juz}`,
+                    range: item.range,
+                    current: item.kept === 1 || item.level === 'none' ? item.level : undefined,
+                  });
+                }}
+                style={({ pressed }) => [styles.row, i > 0 && styles.rowLine, pressed && { backgroundColor: color.surface }]}>
+                <View style={[styles.dot, item.level === 'none' ? styles.hollow : { backgroundColor: hue[ratingHue[item.level]].base }]} />
+                <View style={styles.rowText}>
+                  <Txt variant="label">
+                    {item.surah.n}. {item.surah.en}
+                  </Txt>
+                  <Txt variant="caption">
+                    Ayahs {item.from}–{item.to} · {WORD[item.level]}
+                  </Txt>
+                </View>
+                <Txt variant="arabic" style={styles.arabic}>
+                  {item.surah.ar}
+                </Txt>
+                <SymbolView name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
+              </Pressable>
+            ))}
+          </View>
+        </View>
       </ScrollView>
 
-      <View style={styles.footer}>
-        <Button
-          label="Set the whole juz"
-          onPress={() =>
-            ask({
-              title: `Juz ${juz}`,
-              message: `Applies to all ${numbers.length} pages.`,
-              range: juzRange(juz),
-              current: counts[picked ?? 'solid'] === numbers.length ? picked : undefined,
-            })
-          }
-        />
+      <View style={styles.dock}>
+        <View style={styles.dockCard}>
+          <Txt variant="title" center>
+            Page {selected}
+          </Txt>
+          <Txt variant="caption" center>
+            {[surahsOnPage(selected).map((s) => s.en).join(', '), NODE_WORD[selectedState]].join(' · ')}
+          </Txt>
+          <View style={styles.dockActions}>
+            {selectedTask ? (
+              <Button
+                kind="go"
+                tone={kindHue[selectedTask.kind]}
+                label="Start"
+                accessibilityHint={selectedTask.title}
+                onPress={() =>
+                  router.push(
+                    selectedTask.ranges.length > 1
+                      ? { pathname: '/field', params: { task: selectedTask.id } }
+                      : { pathname: '/recite', params: { task: selectedTask.id } },
+                  )
+                }
+                style={styles.flex}
+              />
+            ) : (
+              <Button kind={selectedState === 'locked' ? 'outline' : 'go'} tone="emerald" label={selectedState === 'locked' ? 'Mark as memorized' : 'Set how well I know it'} onPress={() => openPage(selected)} style={styles.flex} />
+            )}
+            {selectedTask ? (
+              <Lipped
+                accessibilityRole="button"
+                accessibilityLabel="Set how well I know this page"
+                onPress={() => {
+                  feel.select();
+                  openPage(selected);
+                }}
+                face={color.raised}
+                edge={color.hairline}
+                depth={3}
+                faceStyle={styles.round}>
+                <SymbolView name="slider.horizontal.3" size={18} weight="semibold" tintColor={color.text} />
+              </Lipped>
+            ) : null}
+          </View>
+        </View>
       </View>
 
       <Sheet visible={open} title={target?.title ?? ''} message={problem ?? target?.message} onClose={() => !busy && setOpen(false)}>
@@ -313,64 +415,49 @@ export default function JuzScreen() {
   );
 }
 
+const NODE = 112;
+/** How far each node sits from the centre line, so the path winds like the reference's. */
+const ZIG = [-70, 0, 70, 0];
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  nav: {
-    height: 52,
-    paddingHorizontal: margin.screen,
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-  },
-  content: { paddingBottom: space.xl, gap: space.s },
-  head: {
-    paddingHorizontal: margin.screen,
-    gap: space.xs,
-    marginBottom: space.l,
-  },
-  panel: { marginHorizontal: margin.panel, gap: space.l },
-  summary: { flexDirection: 'row', alignItems: 'center', gap: space.m },
-  big: { fontSize: 44, lineHeight: 48 },
-  summaryLabel: { lineHeight: 15 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.m },
-  cell: { width: '20%', alignItems: 'center' },
-  cellInner: { alignItems: 'center', gap: 6, minWidth: 52 },
-  dimmed: { opacity: 0.25 },
-  disc: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  blank: { backgroundColor: color.raised },
-  partial: {
-    position: 'absolute',
-    right: 2,
-    bottom: 2,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: color.raised,
-    borderWidth: 2,
-    borderColor: color.surface,
-  },
-  list: { paddingHorizontal: margin.screen, marginTop: space.xl },
-  listHead: { marginBottom: space.s },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.m,
-    minHeight: 64,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: color.hairline,
-  },
+  flex: { flex: 1 },
+  content: { paddingHorizontal: margin.screen, gap: space.s },
+  head: { alignItems: 'center', gap: space.s, paddingHorizontal: space.l, marginBottom: space.xl },
+  counts: { flexDirection: 'row', gap: space.s, marginBottom: space.s },
+  group: { gap: space.xs, marginBottom: space.l },
+  banner: { marginBottom: space.l },
+  bannerFace: { alignItems: 'center', paddingVertical: space.m, gap: 2, borderWidth: outline, borderColor: hue.emerald.base },
+  bannerTitle: { fontSize: 18, fontFamily: 'HankenGrotesk_700Bold' },
+  nodeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: NODE * 0.8 },
+  node: { width: NODE, height: NODE, alignItems: 'center', justifyContent: 'center' },
+  birdOnNode: { position: 'absolute', top: -NODE * 0.27, zIndex: 2 },
+  nodeLabel: { position: 'absolute', left: '50%', marginLeft: NODE / 2 + 2, width: 130 },
+  nodeLabelLeft: { left: undefined, right: '50%', marginLeft: 0, marginRight: NODE / 2 + 2, alignItems: 'flex-end' },
+  nodeText: { fontFamily: 'HankenGrotesk_600SemiBold' },
+  list: { gap: space.s, marginTop: space.xl },
+  listHead: { marginLeft: space.xs },
+  listCard: { borderRadius: radius.card, borderWidth: outline, borderColor: color.hairline, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 60, paddingHorizontal: space.l },
+  rowLine: { borderTopWidth: 1, borderTopColor: '#F0EFF2' },
   rowText: { flex: 1, gap: 2 },
-  arabic: { fontSize: 18 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  hollow: { borderWidth: 1, borderColor: color.muted },
-  footer: {
-    paddingHorizontal: margin.screen,
-    paddingBottom: space.s,
-    paddingTop: space.m,
+  dot: { width: 12, height: 12, borderRadius: 6 },
+  hollow: { borderWidth: 1.5, borderColor: color.faint },
+  arabic: { fontSize: 18, lineHeight: 28 },
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: margin.screen, paddingBottom: space.xxl },
+  dockCard: {
+    backgroundColor: color.raised,
+    borderRadius: 34,
+    borderWidth: outline,
+    borderColor: color.hairline,
+    padding: space.l,
+    paddingTop: space.xl,
+    gap: space.xs,
+    shadowColor: '#6B5A8E',
+    shadowOpacity: 0.12,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 6 },
   },
+  dockActions: { flexDirection: 'row', alignItems: 'center', gap: space.m, marginTop: space.m },
+  round: { width: 48, height: 48, borderRadius: 24, borderWidth: outline, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
 });
