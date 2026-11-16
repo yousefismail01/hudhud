@@ -1,4 +1,4 @@
-import { juzRange, TOTAL_JUZ } from '@/data/quran';
+import { juzRange, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import { type Snapshot, summarize } from '@/lib/snapshot';
 import { dayKey, shiftDay, weekdayOf } from '@/lib/strength';
@@ -82,6 +82,30 @@ function onlyRestBetween(from: string, to: string, active: boolean[] | undefined
   return true;
 }
 
+/**
+ * True when some calendar week, Sunday to Saturday, has ended (today may be
+ * its Saturday) with every active day in it recited. Rest days under `active`
+ * are passed over; a week of rest days only does not count. Frozen days are
+ * not recited days, so they do not fill a week.
+ */
+export function hasPerfectWeek(days: ReadonlySet<string>, now: number, active?: boolean[]): boolean {
+  const today = dayKey(now);
+  const sundays = new Set<string>();
+  for (const day of days) sundays.add(shiftDay(day, -weekdayOf(day)));
+  for (const sunday of sundays) {
+    if (shiftDay(sunday, 6) > today) continue;
+    let any = false;
+    let all = true;
+    for (let i = 0; i < 7 && all; i++) {
+      if (active?.[i] === false) continue;
+      any = true;
+      if (!days.has(shiftDay(sunday, i))) all = false;
+    }
+    if (any && all) return true;
+  }
+  return false;
+}
+
 export type Award = {
   id: string;
   title: string;
@@ -113,6 +137,11 @@ export function awardsFor(
       if (summary.strength >= 0.75) juzSolid++;
     }
   }
+  let surahsComplete = 0;
+  for (let surah = 1; surah <= surahs.length; surah++) {
+    const summary = summarize(snapshot, surahRange(surah), now);
+    if (summary.memorized === summary.total) surahsComplete++;
+  }
   const rescues = log.filter((row) => row.kind === 'rescue').length;
   const solid = log.filter((row) => row.rating === 'solid').length;
 
@@ -128,10 +157,12 @@ export function awardsFor(
   return [
     count('Rookie', 'streak3', 'flame.fill', best, 3, '3 day streak'),
     count('Getting serious', 'streak7', 'flame.fill', best, 7, '7 day streak'),
+    count('Perfect week', 'week', 'calendar', hasPerfectWeek(days, now, active) ? 1 : 0, 1, 'Recite every day of a week'),
     count('Steadfast', 'streak40', 'flame.fill', best, 40, '40 day streak'),
     count('Locked in', 'streak100', 'flame.fill', best, 100, '100 day streak'),
     count('No days off', 'streak365', 'flame.fill', best, 365, '365 day streak'),
     count('First recitation', 'first', 'sparkles', log.length, 1, 'Recite once'),
+    count('First surah', 'surah1', 'book.fill', surahsComplete, 1, 'Memorize a surah'),
     count('First juz', 'juz1', 'book.closed.fill', juzComplete, 1, 'Memorize a juz'),
     count('Five juz', 'juz5', 'books.vertical.fill', juzComplete, 5, 'Memorize five juz'),
     count('Solid juz', 'solid1', 'star.fill', juzSolid, 1, 'Hold a juz solid'),

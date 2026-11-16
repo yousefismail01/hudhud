@@ -1,7 +1,9 @@
+import { surahRange } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
-import { awardsFor, longestStreak, streakFor } from '@/lib/game';
+import { awardsFor, hasPerfectWeek, longestStreak, streakFor } from '@/lib/game';
 import { emptySnapshot } from '@/lib/snapshot';
 import { dayKey, shiftDay } from '@/lib/strength';
+import { NOW, snapshotOf } from '@/lib/testing';
 
 const ALL = [true, true, true, true, true, true, true];
 /** Sunday first: Saturday and Sunday are rest days. */
@@ -129,5 +131,47 @@ describe('streak badges', () => {
     const without = awardsFor(emptySnapshot(), rows, FRIDAY);
     expect(earned(without, 'streak3')).toBe(true);
     expect(earned(without, 'streak7')).toBe(false);
+  });
+});
+
+describe('first surah and perfect week', () => {
+  const log = (days: Iterable<string>): LogRow[] =>
+    [...days].map((day) => ({ day, kind: 'old', title: '', rating: 'solid', noor: 10, at: 0 }));
+  const earned = (awards: ReturnType<typeof awardsFor>, id: string) => awards.find((a) => a.id === id)?.earned;
+
+  it('earns First surah once one surah is memorized in full', () => {
+    expect(earned(awardsFor(emptySnapshot(), [], NOW), 'surah1')).toBe(false);
+    const kawthar = surahRange(108);
+    expect(earned(awardsFor(snapshotOf([{ ranges: [kawthar], strength: 0.8, reviewedDaysAgo: 1 }]), [], NOW), 'surah1')).toBe(true);
+    // All but its last ayah is not the surah.
+    const most = { start: kawthar.start, end: kawthar.end - 1 };
+    expect(earned(awardsFor(snapshotOf([{ ranges: [most], strength: 0.8, reviewedDaysAgo: 1 }]), [], NOW), 'surah1')).toBe(false);
+  });
+
+  // Sun 13 Sep 2026 to Sat 19 Sep 2026 is one calendar week.
+  const week = run('2026-09-13', 7);
+
+  it('needs every active day of one calendar week, Sunday to Saturday', () => {
+    expect(hasPerfectWeek(set(...week), at(2026, 9, 19), ALL)).toBe(true);
+    expect(hasPerfectWeek(set(...week.filter((d) => d !== '2026-09-16')), at(2026, 9, 25), ALL)).toBe(false);
+    // Seven days in a row across two weeks (Wednesday to Tuesday) fill neither.
+    expect(hasPerfectWeek(set(...run('2026-09-16', 7)), at(2026, 9, 25), ALL)).toBe(false);
+  });
+
+  it('passes over rest days, but a week of rest days alone does not count', () => {
+    const weekdays = week.slice(1, 6);
+    expect(hasPerfectWeek(set(...weekdays), at(2026, 9, 25), WEEKDAYS)).toBe(true);
+    expect(hasPerfectWeek(set(...weekdays), at(2026, 9, 25), ALL)).toBe(false);
+    expect(hasPerfectWeek(set(...week), at(2026, 9, 25), ALL.map(() => false))).toBe(false);
+  });
+
+  it('waits for the week to reach its Saturday', () => {
+    expect(hasPerfectWeek(set(...week.slice(0, 6)), at(2026, 9, 18), ALL)).toBe(false);
+    expect(hasPerfectWeek(set(...week), at(2026, 9, 19, 8), ALL)).toBe(true);
+  });
+
+  it('is the Perfect week award', () => {
+    expect(earned(awardsFor(emptySnapshot(), log(week), at(2026, 9, 20), ALL), 'week')).toBe(true);
+    expect(earned(awardsFor(emptySnapshot(), log(week.slice(0, 6)), at(2026, 9, 20), ALL), 'week')).toBe(false);
   });
 });

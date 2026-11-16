@@ -13,6 +13,8 @@ const MEDALS = {
   /** Drawn as the 30-day medal; it stands for the 40-day award, the middle of the streak ladder. */
   streak40: require('../../assets/milestones/badge_streak_30.png'),
   streak100: require('../../assets/milestones/badge_streak_100.png'),
+  week: require('../../assets/milestones/badge_perfect_week.png'),
+  surah1: require('../../assets/milestones/badge_first_surah.png'),
   juz1: require('../../assets/milestones/badge_first_juz.png'),
   khatm: require('../../assets/milestones/badge_khatm.png'),
 } as const;
