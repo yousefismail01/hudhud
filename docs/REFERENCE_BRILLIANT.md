@@ -91,16 +91,16 @@ single slot; the highest priority wins and the rest keep their space empty.
 | Onboarding interstitials | standing on the chart card (38%), above the reasons (36%), centred (50%), inside the ring | `encourage`, `guide`, `proud` |
 | Building your plan | beside the plan art | `thinking` |
 | Plan summary | in the header wash | `proud` |
-| Today | on the next-item card's top edge, 92 pt, flies in | `idle`; `sleep` as the hero on a rest day |
+| Today | standing on the card's top edge, 30% of the width, greets once a day, tappable | `restingMood`; `sleep` as the hero on a rest day |
 | Today, day finished | on the podium | `celebrate` |
-| Recite, passage step | beside the bottom buttons | `thinking` |
-| Recite, rating step | centred above the question, 132 pt | `listening` → `guide` once chosen |
-| Result sheet | rises with the sheet (takes the slot) | `celebrate` / `encourage` / `comfort` |
+| Recite, passage step | beside the bottom buttons, 24% | `reading`, quiet while reciting |
+| Recite, rating step | centred above the question, 36%; not rendered once the sheet rises | `listening` → `guide` |
+| Result sheet | rises with the sheet, 32% | director `solid` / `shaky` / `forgot` |
 | Completion | standing on the podium | `celebrate` |
-| Streak moment | on the streak mark | `celebrate`, `proud` from 7 days |
+| Streak moment | done (Hudhud outside the popping art so the stage can place him) | 40 | `b-result.jpg` | — |
 | Freeze earned | beside the shield | `proud` |
 | Streak goal | above the question, 140 pt | `guide` |
-| Lock in intro | beside the lantern | `determined` (none during the session: recitation comes first) |
+| Lock in intro | the kit's lantern pose | `lantern` (none during the session) |
 | Juz path | standing on the current node | `guide` |
 | Streak screen | on the streak card | `celebrate`, `proud` from 7 days |
 | You | in the level card, 150 pt | `idle`, `proud` from 7 days |
@@ -112,17 +112,17 @@ single slot; the highest priority wins and the rest keep their space empty.
 | Screen | Status | Reference | Side-by-side | Still different |
 |---|---|---|---|---|
 | Foundation (tokens, type, lipped controls, tab pill, light mode) | done | 4, 5, 65, 89 | — | — |
-| Today (carousel) | done | 65–67, 107 | `b-home.jpg` | no peek of the next page at the right edge |
-| Recite: passage + rating | done | 29, 30, 56 | `b-recite.jpg` | similar-verses list is long on some passages (a plain list, not a card) |
-| Result sheet + completion | done | 33, 38, 39 | `b-result.jpg` | no "Why?" counterpart (nothing to explain) |
-| Streak moment | done | 40 | `b-streak-moment.jpg` | — |
+| Today (carousel) | done: seen on the iPhone 15 | 65–67, 41 | `b-home.jpg` | the Why? sheet stands in for the reference's tutor sheet (#41); flags for overdue / back early / skipped 3× not yet drawn |
+| Recite: passage + rating | done: one- and several-section tasks, Lock in from recite and back, seen | 29, 52, 33 | `b-recite.jpg` | sections are chips under mushaf-style surah headings; Not today and Why? on the passage step |
+| Result sheet + completion | done | 33, 39 | `b-result.jpg` | — |
+| Streak moment | done (Hudhud outside the popping art so the stage can place him) | 40 | `b-result.jpg` | — |
 | Freeze earned / covered-day notice | built, typechecked; not seen on device (the sample data has no freeze) | 104 | — | verify once a freeze is earned |
 | Streak goal | built; seen only in code | 56, 57 | — | not reached on device (the sample has a goal set) |
 | Quran (catalogue) | done | 111–113 | `b-quran.jpg` | sections are juz ranges, not subjects |
 | Juz (path) | done | 64, 68–71 | `b-juz.jpg` | header shows a node, not a course illustration; no soft wash behind the dock |
 | You | done | 114, 115 | `b-you.jpg` | no league/leaderboard (Friends holds that) |
 | Streak screen | done | 108, 109 | `b-streak.jpg` | the card is not shareable as an image (no capture library) |
-| Lock in (dark) | done | 58, 29 | `b-lockin.jpg` | — |
+| Lock in (dark) | done: intro uses the kit's lantern pose; the session finishes back into the rating | 58 | `b-result.jpg` | — |
 | Settings | done | 116 | `b-settings.jpg` | plan editor keeps its own layout |
 | Onboarding (every step) | done: rebuilt and walked on the iPhone 15 from the front page to the plan summary, back several steps, part-of-juz section picker | 2–5, 8, 13, 24, 26, 27, 57 | `b-onboarding.jpg`, `b-onboarding-2.jpg` | goal/motives/start/order are the 2×2 grid on the supplied art; juz, days and minutes are small pale cells; target and mushaf are the #57 pill rows; strength/review are pale segmented cards; summary is the #26 header + path rows. Interstitial art is still the chart/ring, not supplied art |
 | History | done: rebuilt from nothing, seen on the iPhone 15 with seeded history (month, week, all; day and week deep links; filters; entry sheet) | 39, 76, 108, 26 | `b-history.jpg` | no minutes per week (the log does not record duration), so the chart counts recitations; the entry sheet cannot list passages for page-era rows (the log stores a title only) |
@@ -130,7 +130,7 @@ single slot; the highest priority wins and the rest keep their space empty.
 | Week ahead | light via tokens; not rebuilt | — | — | old layout |
 | Friends, Friend | light, back bar; not rebuilt | 105, 115 | — | should become leaderboard rows |
 | Milestones (Awards), Collection | light, back bar; not rebuilt | 105, 114, 63 | — | still uses the old drawn flame and `components/ui.tsx` |
-| Begin, Field | light via tokens; not rebuilt | 64 | — | Begin is now reached from the grid button on Today's card |
+| Begin, Field | removed: every task starts in Recite from the Today carousel or the Juz path | — | — | — |
 | Startup error | light via tokens; not rebuilt | 84 | — | — |
 
 ## Artwork

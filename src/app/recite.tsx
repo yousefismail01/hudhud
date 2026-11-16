@@ -1,45 +1,66 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { StreakGoal } from '@/components/streak-celebration';
-import { juzOfAyah, pageOfAyah, pageRange } from '@/data/quran';
-import { describeRange, type TaskKind } from '@/lib/plan';
+import { type AyahRange, ayahRef, juzOfAyah, passageOfAyah, passageRange, surahOfAyah, surahRange } from '@/data/quran';
+import { mushafOf } from '@/data/mushafs';
+import { labelOf, mergeRanges, titleOf } from '@/lib/labels';
+import type { TaskKind } from '@/lib/plan';
 import { watchFor } from '@/lib/similar';
 import { type Confidence, dayKey } from '@/lib/strength';
 import { type TaskResult, useStore } from '@/state/store';
 import { Bolt, FinishArt, KindArt, Sparkle } from '@/ui/art';
-import { Bird, BirdStage } from '@/ui/bird';
+import { Bird, BirdStage, useBird } from '@/ui/bird';
+import { useBirdEvent, useBirdQuiet } from '@/ui/bird-cues';
 import { Button, feel, IconButton, KeyChip, Tile, Wash } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, StreakMoment } from '@/ui/moments';
-import { kindForm, Shape } from '@/ui/shapes';
+import { Shape } from '@/ui/shapes';
+import { Sheet } from '@/ui/sheet';
+import { SurahHeader } from '@/ui/surah';
+import { WhySheet } from '@/ui/why-sheet';
 import { ResemblanceRow } from '@/ui/similar';
 import { color, hue, kindHue, margin, outline, radius, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const RATINGS: { value: Confidence; label: string; hint: string; form: number }[] = [
-  { value: 'solid', label: 'Solid', hint: 'Fluent, with no slips', form: 6 },
-  { value: 'shaky', label: 'Shaky', hint: 'A few hesitations or slips', form: 4 },
-  { value: 'weak', label: 'Forgot', hint: 'I needed to look', form: 3 },
+  { value: 'solid', label: 'Solid', hint: 'No slips', form: 6 },
+  { value: 'shaky', label: 'Shaky', hint: 'A few slips', form: 4 },
+  { value: 'weak', label: 'Forgot', hint: 'Needed to look', form: 3 },
 ];
+
+/** The sections (passages) a range covers, each clipped to it. */
+function sectionsIn(range: AyahRange): AyahRange[] {
+  const out: AyahRange[] = [];
+  for (let p = passageOfAyah(range.start); p <= passageOfAyah(range.end); p++) {
+    const r = passageRange(p);
+    out.push({ start: Math.max(r.start, range.start), end: Math.min(r.end, range.end) });
+  }
+  return out;
+}
+
+/** "Ayahs 1–10" of one surah: the surah is named by the heading above. */
+function ayahSpan({ start, end }: AyahRange): string {
+  const a = ayahRef(start).ayah;
+  const b = ayahRef(end).ayah;
+  return a === b ? `Ayah ${a}` : `Ayahs ${a}–${b}`;
+}
+
+/** Surah names keep their hyphen on one line ("At-Talaaq"), so a title never breaks inside a name. */
+const unbroken = (text: string) => text.replace(/-/g, '\u2011');
 
 /** Arriving from a Lock in session the passage has already been recited, so the lesson opens on the question. */
 const fromFocusParam = (reps?: string) => reps !== undefined && Number.isFinite(Number(reps));
-const KIND_LABEL: Record<TaskKind, string> = { new: 'New lines', recent: 'Recent review', old: 'Old review', rescue: 'Rescue' };
-const KIND_LINE: Record<TaskKind, string> = {
-  new: 'Learn it a line at a time until you can say it without looking, then recite it whole.',
-  recent: 'Recite from memory with your mushaf closed, then open it and check yourself.',
-  old: 'Recite from memory with your mushaf closed, then open it and check yourself.',
-  rescue: 'This page has been slipping. Read it through once, then recite it from memory.',
-};
+const KIND_LABEL: Record<TaskKind, string> = { new: 'New ayahs', recent: 'Recent review', old: 'Old review', rescue: 'Rescue' };
 /** What the result sheet says, by rating. Warm whichever way it went. */
 const RESULT: Record<Confidence, { title: string; line: string }> = {
-  solid: { title: 'Solid!', line: 'That one is holding well.' },
-  shaky: { title: 'Kept.', line: 'A little shaky, so it will come round again soon.' },
-  weak: { title: 'Noted.', line: 'It will come back sooner, and it will get easier.' },
+  solid: { title: 'Solid!', line: 'Holding well.' },
+  shaky: { title: 'Kept.', line: 'Back again soon.' },
+  weak: { title: 'Noted.', line: 'Back sooner. It gets easier.' },
 };
 
 /**
@@ -58,7 +79,7 @@ export default function ReciteScreen() {
 
 function Recite() {
   const { task: taskId, started, reps } = useLocalSearchParams<{ task: string; started?: string; reps?: string }>();
-  const { plan, completeTask, settings, updateSettings, snapshot, log, now, freezes, maxFreezes } = useStore();
+  const { plan, completeTask, settings, updateSettings, snapshot, log, now, freezes, maxFreezes, skipTask, skipMissesDay } = useStore();
   // Captured once, so a rollover or rebuild while this screen is open cannot swap or remove it.
   const [task] = useState(() => plan.find((t) => t.id === taskId));
   // Read once as the screen opens, against what the reciter knew before this recitation.
@@ -81,6 +102,21 @@ function Recite() {
   // A second tap can arrive before `busy` re-renders the button as disabled.
   const lock = useRef(false);
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const rateBird = Math.round(width * 0.36);
+  const [whyOpen, setWhyOpen] = useState(false);
+  const bird = useBird();
+  const toRate = () => {
+    setStep('rate');
+    bird.react('ratingOpen');
+  };
+  const choose = (value: Confidence) => setChoice(value);
+  // While the passage is recited he keeps still; reactions wait until it is over.
+  useBirdQuiet(step === 'read' && !rated);
+  // Read once, as the completion screen opens: was that the day's last task?
+  const [lastOfDay] = useState(() => plan.filter((t) => !t.done).length <= 1);
+  useBirdEvent(after?.step === 'complete' ? (lastOfDay ? 'dayDone' : 'taskDone') : null);
+  const [asking, setAsking] = useState(false);
 
   if (!task) {
     return (
@@ -97,6 +133,10 @@ function Recite() {
   }
 
   const tone = kindHue[task.kind];
+  const skip = () => {
+    if (skipMissesDay(task.id)) setAsking(true);
+    else void skipTask(task.id).then(() => router.back());
+  };
   const recitedToday = log.some((row) => row.day === dayKey(now));
 
   const complete = async () => {
@@ -109,6 +149,7 @@ function Recite() {
       if (result) {
         feel.success();
         setRated({ rating: choice, result });
+        bird.react(choice === 'weak' ? 'forgot' : choice);
       } else router.back();
     } catch {
       feel.error();
@@ -186,9 +227,21 @@ function Recite() {
     );
   }
 
-  const pages = [...new Set(task.ranges.map((range) => pageOfAyah(range.start)))];
-  // The passages and pages lead to their juz, where each page's strength can be seen and set.
+  // The passages lead to their juz, where each section's strength can be seen and set.
   const openJuz = (ayah: number) => router.push({ pathname: '/juz/[juz]', params: { juz: String(juzOfAyah(ayah)) } });
+  const label = labelOf(task.ranges, mushafOf(settings.mushaf));
+  // The task's sections, grouped under the surah each lies in, for the mushaf-style headings.
+  const bySurah: { surah: number; ranges: AyahRange[] }[] = [];
+  for (const range of mergeRanges(task.ranges)) {
+    for (let id = range.start; id <= range.end; ) {
+      const surah = surahOfAyah(id);
+      const end = Math.min(range.end, surahRange(surah.n).end);
+      const last = bySurah[bySurah.length - 1];
+      if (last && last.surah === surah.n) last.ranges.push({ start: id, end });
+      else bySurah.push({ surah: surah.n, ranges: [{ start: id, end }] });
+      id = end + 1;
+    }
+  }
   const minutes = Math.max(1, Math.round(task.minutes ?? 0));
   const time = new Date(openedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   const next = plan.find((t) => !t.done && t.id !== task.id && t.kind !== 'rescue');
@@ -219,38 +272,41 @@ function Recite() {
             {KIND_LABEL[task.kind]}
           </Txt>
           <Txt variant="display" accessibilityRole="header">
-            {task.title}
-          </Txt>
-          <Txt variant="body" style={styles.lead}>
-            {KIND_LINE[task.kind]}
+            {unbroken(task.title)}
           </Txt>
           <Txt variant="caption">
-            Today, {time} · about {minutes} min{fromFocus ? ` · ${repetitions} repetition${repetitions === 1 ? '' : 's'}` : ''}
+            {[label.place, label.pageRef].filter(Boolean).join(' · ')}
           </Txt>
+          <View style={styles.metaRow}>
+            <Txt variant="caption" style={styles.flex}>
+              {time} · {minutes} min{fromFocus ? ` · ${repetitions}×` : ''}
+            </Txt>
+            {!rated ? (
+              <>
+                <Button kind="text" small label="Not today" onPress={skip} />
+                <Button kind="outline" small label="Why?" onPress={() => setWhyOpen(true)} />
+              </>
+            ) : null}
+          </View>
         </Rise>
 
         <Rise delay={180} style={styles.lessonCard}>
-          <View style={styles.cardHead}>
-            <Shape form={kindForm[task.kind]} tone={tone} size={20} />
-            <Txt variant="label" style={styles.cardHeadText}>
-              What you will recite
-            </Txt>
-          </View>
-          <View style={styles.cardBody}>
-            {task.ranges.map((range, i) => (
-              <View key={`${range.start}-${range.end}`} style={styles.line}>
-                <Txt variant="body" tone="muted" style={styles.lineNo}>
-                  {i + 1}
-                </Txt>
-                <KeyChip label={describeRange(range)} hint="Opens its juz" onPress={() => openJuz(range.start)} />
+          {bySurah.map((group) => (
+            <View key={group.surah} style={styles.cardBody}>
+              <SurahHeader surah={group.surah} tone={tone} details={false} />
+              <View style={styles.chips}>
+                {group.ranges.flatMap(sectionsIn).map((range) => (
+                  <KeyChip
+                    key={`${range.start}-${range.end}`}
+                    tone={tone}
+                    label={ayahSpan(range)}
+                    hint={`${titleOf(range)}. Opens its juz`}
+                    onPress={() => openJuz(range.start)}
+                  />
+                ))}
               </View>
-            ))}
-            <View style={styles.pages}>
-              {pages.map((page) => (
-                <KeyChip key={page} tone="emerald" label={`Page ${page}`} hint="Opens its juz" onPress={() => openJuz(pageRange(page).start)} />
-              ))}
             </View>
-          </View>
+          ))}
         </Rise>
 
         {watch && watch.known.length + watch.unknown.length > 0 ? (
@@ -260,11 +316,7 @@ function Recite() {
                 <Txt variant="label" style={styles.bold}>
                   Similar verses to watch
                 </Txt>
-                <Txt variant="caption">
-                  {task.kind === 'new' && watch.known.length > 0
-                    ? 'Part of this resembles verses you already know. Notice where they differ.'
-                    : 'Easily mixed up with verses elsewhere. Tap one to open its juz.'}
-                </Txt>
+
               </View>
             </View>
             <View>
@@ -272,11 +324,7 @@ function Recite() {
                 <ResemblanceRow key={`${item.verse.start}-${item.verse.end}>${item.like.start}-${item.like.end}`} item={item} />
               ))}
             </View>
-            {watch.hidden > 0 ? (
-              <Txt variant="caption">
-                {watch.hidden} more {watch.hidden === 1 ? 'resemblance' : 'resemblances'} in this passage are not listed.
-              </Txt>
-            ) : null}
+            {watch.hidden > 0 ? <Txt variant="caption">+{watch.hidden} more</Txt> : null}
           </Rise>
         ) : null}
 
@@ -284,12 +332,10 @@ function Recite() {
         ) : (
         <View style={styles.question}>
           <Rise style={styles.askRow}>
-            <Bird mood={choice ? 'guide' : 'listening'} size={132} arrive />
+            {/* Once the result sheet rises it takes Hudhud; nothing is drawn here then, so there is never a second bird. */}
+            {rated ? <View style={{ height: rateBird }} /> : <Bird mood={choice ? 'guide' : 'listening'} size={rateBird} arrive />}
             <Txt variant="title" center accessibilityRole="header">
               How did it go?
-            </Txt>
-            <Txt variant="caption" center>
-              Check yourself against the mushaf, then be honest. It only changes when this comes round again.
             </Txt>
           </Rise>
           <View style={styles.tiles} accessibilityRole="radiogroup">
@@ -299,10 +345,10 @@ function Recite() {
               return (
                 <Rise key={option.value} delay={80 + index * 60}>
                   <Tile
-                    label={`${option.label}. ${option.hint}`}
+                    label={option.label}
                     selected={on}
                     tone={ratingHue[option.value]}
-                    onPress={() => !rated && setChoice(option.value)}
+                    onPress={() => !rated && choose(option.value)}
                     style={styles.rateTile}>
                     <View style={[styles.tileBody, dim && { opacity: 0.45 }]}>
                       <Shape form={option.form} tone={ratingHue[option.value]} size={48} />
@@ -310,8 +356,8 @@ function Recite() {
                         <Txt variant="label" style={styles.tileTitle}>
                           {option.label}
                         </Txt>
-                        <Txt variant="caption">{option.hint}</Txt>
                       </View>
+                      {on ? <SymbolView name="checkmark.circle.fill" size={26} tintColor={hue[ratingHue[option.value]].deep} /> : null}
                     </View>
                   </Tile>
                 </Rise>
@@ -330,6 +376,7 @@ function Recite() {
           onNext={() => setAfter({ step: 'complete', next: next ? next.id : null })}
           onDone={() => setAfter({ step: 'complete', next: null })}
           bottom={insets.bottom}
+          bird={Math.round(width * 0.32)}
         />
       ) : (
         <View style={[styles.footer, { paddingBottom: insets.bottom + space.xs }]}>
@@ -340,7 +387,7 @@ function Recite() {
           ) : null}
           {step === 'read' ? (
             <View style={styles.actions}>
-              <Bird mood="thinking" size={68} style={styles.footBird} />
+              <Bird mood="reading" size={Math.round(width * 0.24)} style={styles.footBird} />
               {fromFocus ? null : (
                 <Button
                   kind="outline"
@@ -349,13 +396,25 @@ function Recite() {
                   onPress={() => router.replace({ pathname: '/focus', params: { task: task.id, from: 'recite' } })}
                 />
               )}
-              <Button label="I've recited it" onPress={() => setStep('rate')} style={styles.flex} />
+              <Button label="Recited" onPress={toRate} style={styles.flex} />
             </View>
           ) : (
             <Button label="Check" disabled={!choice} busy={busy} onPress={complete} />
           )}
         </View>
       )}
+      <WhySheet task={whyOpen ? task : null} onClose={() => setWhyOpen(false)} />
+      <Sheet visible={asking} title="Skip everything?" message="Nothing recited today counts as a missed day." onClose={() => setAsking(false)}>
+        <Button label="Keep it" onPress={() => setAsking(false)} />
+        <Button
+          label="Skip anyway"
+          kind="text"
+          onPress={() => {
+            setAsking(false);
+            void skipTask(task.id).then(() => router.back());
+          }}
+        />
+      </Sheet>
     </SafeAreaView>
   );
 }
@@ -368,7 +427,9 @@ function ResultSheet({
   onNext,
   onDone,
   bottom,
+  bird,
 }: {
+  bird: number;
   bottom: number;
   rating: Confidence;
   earned: number;
@@ -381,7 +442,7 @@ function ResultSheet({
   return (
     <Rise distance={60} style={[styles.sheet, { backgroundColor: ramp.wash, paddingBottom: bottom + space.s }]}>
       <View style={styles.sheetHead} accessible accessibilityRole="alert" accessibilityLabel={`${words.title} Plus ${earned} noor. ${words.line}`}>
-        <Bird mood={rating === 'solid' ? 'celebrate' : rating === 'shaky' ? 'encourage' : 'comfort'} size={112} priority={1} arrive from="above" style={styles.sheetBird} />
+        <Bird mood={rating === 'solid' ? 'celebrate' : rating === 'shaky' ? 'encourage' : 'comfort'} size={bird} priority={1} arrive from="above" style={[styles.sheetBird, { marginTop: -bird * 0.55 }]} />
         <View style={styles.flex}>
           <View style={styles.sheetTitleRow}>
             <Txt variant="title" style={{ color: ramp.text }}>
@@ -416,14 +477,12 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: margin.screen, paddingBottom: space.xl, gap: space.l },
   hero: { alignItems: 'flex-start', marginTop: space.s },
   headBlock: { gap: space.s },
-  lead: { marginTop: space.xs },
   lessonCard: { borderRadius: radius.tile, borderWidth: outline, borderColor: color.hairline, overflow: 'hidden', marginTop: space.s },
-  cardHead: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.l, height: 48, borderBottomWidth: outline, borderBottomColor: color.hairline },
-  cardHeadText: { fontFamily: 'HankenGrotesk_700Bold' },
   cardBody: { padding: space.l, gap: space.m },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   lineNo: { width: 14, textAlign: 'center' },
-  pages: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingLeft: 26 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   section: { gap: space.m, marginTop: space.s },
   watchHead: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   tiles: { gap: space.m },
@@ -433,7 +492,7 @@ const styles = StyleSheet.create({
   question: { flex: 1, gap: space.xl, paddingTop: space.s },
   askRow: { alignItems: 'center', gap: space.s, paddingHorizontal: space.l },
   footBird: { marginVertical: -10 },
-  sheetBird: { marginTop: -64, marginBottom: -8 },
+  sheetBird: { marginBottom: -8 },
   footer: { paddingHorizontal: margin.screen, paddingBottom: space.m, paddingTop: space.s, gap: space.s },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: margin.screen, paddingTop: space.l, paddingBottom: space.xl, gap: space.l },
   sheetHead: { flexDirection: 'row', alignItems: 'flex-end', gap: space.m },

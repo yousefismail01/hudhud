@@ -9,7 +9,7 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { Rise } from '@/components/motion';
 import { useStore } from '@/state/store';
-import { Art, Glow } from '@/ui/art';
+import { Glow } from '@/ui/art';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button, feel, IconButton, Lipped } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
@@ -171,7 +171,7 @@ function Step({ symbol, label, disabled, onPress }: { symbol: 'minus' | 'plus'; 
  */
 export default function FocusScreen() {
   return (
-    <BirdStage>
+    <BirdStage night>
       <Focus />
     </BirdStage>
   );
@@ -240,7 +240,6 @@ function Focus() {
 
   const back = () => {
     if (from === 'recite') router.replace({ pathname: '/recite', params: { task: task.id } });
-    else if (from === 'field') router.replace({ pathname: '/field', params: { task: task.id } });
     else router.back();
   };
 
@@ -308,10 +307,8 @@ function Focus() {
             <View style={styles.glow}>
               <Glow size={figure * 1.3} color={hue.gold.bright} strength={0.35} />
             </View>
-            <Art name="lockIn" size={figure * 0.82} />
-            <View style={styles.introBird}>
-              <Bird mood="determined" size={figure * 0.46} />
-            </View>
+            {/* Hudhud holding the lantern: one picture, the kit's composite pose. */}
+            <Bird mood="lantern" size={figure * 0.9} ground={false} />
           </Rise>
           <Rise delay={120} style={styles.introText}>
             <Txt variant="display" tone="nightText" center accessibilityRole="header">
@@ -321,7 +318,7 @@ function Focus() {
               {task.title}
             </Txt>
             <Txt variant="body" tone="nightMuted" center style={styles.introHelp}>
-              Recite it from memory, again and again. Tap the screen each time you finish a repetition.
+              Tap after each repetition.
             </Txt>
           </Rise>
           <Rise delay={200}>
@@ -477,7 +474,6 @@ const styles = StyleSheet.create({
   targetRow: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44, paddingHorizontal: space.l, borderWidth: 2, borderColor: color.nightLine },
   bold: { fontFamily: 'HankenGrotesk_700Bold' },
   glow: { position: 'absolute', top: '-15%', left: '-15%' },
-  introBird: { position: 'absolute', right: -24, bottom: -10 },
   footer: { paddingHorizontal: margin.screen, paddingBottom: space.m, paddingTop: space.s },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: space.m },
   sheetNumeral: { fontSize: 120, lineHeight: 124, minWidth: 160 },

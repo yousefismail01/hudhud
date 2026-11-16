@@ -7,6 +7,7 @@ import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art, Bolt, Glow, Sparkle } from '@/ui/art';
 import { Bird } from '@/ui/bird';
+import { useBirdEvent } from '@/ui/bird-cues';
 import { Button, feel, Wash } from '@/ui/core';
 import { color, hue, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -26,6 +27,7 @@ const INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
  */
 export function StreakMoment({ streak, onDone }: { streak: number; onDone: () => void }) {
   const { log, now, settings, frozenDays } = useStore();
+  useBirdEvent('streakUp');
   const week = useMemo(() => {
     const recited = new Set(log.map((row) => row.day));
     const today = new Date(now).getDay();
@@ -48,14 +50,14 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
     <SafeAreaView style={styles.screen}>
       <Wash from={hue.gold.bright} to={color.canvas} style={styles.wash} />
       <View style={styles.art}>
-        <Pop>
-          <View style={styles.boltWrap}>
+        {/* The art pops in; Hudhud stands outside the scaled view, so the stage can measure where he lands. */}
+        <View style={styles.boltWrap}>
+          <Pop style={styles.fill}>
             <View style={styles.glow}>
               <Glow size={320} color="#FFFFFF" strength={0.85} />
             </View>
-            <Bolt size={240} />
-            <View style={styles.bird}>
-              <Bird mood={streak >= 7 ? 'proud' : 'celebrate'} size={136} arrive from="right" />
+            <View style={styles.centre}>
+              <Bolt size={240} />
             </View>
             <View style={styles.spark1}>
               <Sparkle size={22} color="#FFFFFF" />
@@ -63,8 +65,11 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
             <View style={styles.spark2}>
               <Sparkle size={14} color={hue.gold.base} />
             </View>
+          </Pop>
+          <View style={styles.bird}>
+            <Bird mood={streak >= 7 ? 'proud' : 'celebrate'} size={150} arrive from="right" />
           </View>
-        </Pop>
+        </View>
       </View>
       <Rise delay={200} style={styles.words}>
         <Txt variant="numeral" center accessibilityLabel={`${streak} day streak`}>
@@ -99,7 +104,9 @@ const styles = StyleSheet.create({
   art: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   boltWrap: { width: 280, height: 280, alignItems: 'center', justifyContent: 'center' },
   glow: { position: 'absolute', left: -20, top: -20 },
-  bird: { position: 'absolute', right: -34, top: -26 },
+  bird: { position: 'absolute', right: -44, top: -40 },
+  fill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  centre: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
   spark1: { position: 'absolute', left: 36, top: 44 },
   spark2: { position: 'absolute', left: 64, bottom: 30 },
   words: { gap: space.xs, paddingHorizontal: margin.screen },
@@ -117,6 +124,7 @@ const styles = StyleSheet.create({
  * shield large in a soft teal light, Hudhud proud beside it, and what it does.
  */
 export function FreezeMoment({ held, max, onDone }: { held: number; max: number; onDone: () => void }) {
+  useBirdEvent('freezeEarned');
   useEffect(() => {
     feel.success();
   }, []);
@@ -124,24 +132,26 @@ export function FreezeMoment({ held, max, onDone }: { held: number; max: number;
     <SafeAreaView style={styles.screen}>
       <Wash from={hue.emerald.wash} to={color.canvas} style={styles.wash} />
       <View style={styles.art}>
-        <Pop>
-          <View style={styles.boltWrap}>
+        <View style={styles.boltWrap}>
+          <Pop style={styles.fill}>
             <View style={styles.glow}>
               <Glow size={320} color="#FFFFFF" strength={0.85} />
             </View>
-            <Art name="streakFreeze" size={220} />
-            <View style={styles.bird}>
-              <Bird mood="proud" size={130} arrive from="right" />
+            <View style={styles.centre}>
+              <Art name="streakFreeze" size={220} />
             </View>
+          </Pop>
+          <View style={styles.bird}>
+            <Bird mood="proud" size={150} arrive from="right" />
           </View>
-        </Pop>
+        </View>
       </View>
       <Rise delay={200} style={styles.words}>
         <Txt variant="title" center accessibilityRole="header">
-          You earned a streak freeze!
+          Streak freeze earned!
         </Txt>
         <Txt variant="body" tone="muted" center>
-          If you miss a planned day, a freeze covers it and your streak holds. You have {held} of {max}.
+          Covers a missed day. {held} of {max} held.
         </Txt>
       </Rise>
       <View style={[styles.footer, { marginTop: space.xxl }]}>
