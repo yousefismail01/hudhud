@@ -1,5 +1,5 @@
 import { type ComponentRef, createContext, type ReactNode, type RefObject, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Dimensions, Easing, Keyboard, type StyleProp, View, type ViewStyle } from 'react-native';
+import { Animated, Dimensions, Easing, Keyboard, PixelRatio, type StyleProp, View, type ViewStyle } from 'react-native';
 // The route's focus, read without throwing outside a route (onboarding, the startup error).
 import { IsFocusedContext } from 'expo-router/build/react-navigation/core/useIsFocused';
 
@@ -400,7 +400,7 @@ export function useBirdLook(): RefObject<Host | null> {
  */
 export function Bird({
   mood,
-  size,
+  size: asked,
   arrive = false,
   from = 'above',
   priority = 0,
@@ -430,6 +430,8 @@ export function Bird({
   /** Fidget now and then. */
   alive?: boolean;
 }) {
+  // Whole device pixels: a fractional size or offset resamples his bitmaps and softens him.
+  const size = PixelRatio.roundToNearestPixel(asked);
   const stage = use(StageContext);
   const id = useId();
   const systemReduced = useReducedMotion();
