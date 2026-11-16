@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New password: Hudhud</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+<style>
+form { max-width: 420px; margin-top: 24px; }
+label { display: block; font-weight: 600; margin: 18px 0 6px; }
+input { width: 100%; box-sizing: border-box; font: inherit; padding: 14px 16px; border: 2px solid var(--line); border-radius: 16px; background: #fff; color: var(--ink); }
+input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+button { margin-top: 24px; width: 100%; font: inherit; font-weight: 700; padding: 15px 20px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; cursor: pointer; }
+button[disabled] { opacity: 0.5; cursor: default; }
+.msg { margin-top: 16px; font-weight: 600; }
+.bad { color: #b3402a; }
+</style>
+</head>
+<body>
+<header class="bar">
+<a href="/" aria-label="Hudhud home"><img src="/logo.png" alt="Hudhud" width="132" height="44"></a>
+<nav><a href="/support">Support</a></nav>
+</header>
+<main>
+
+<h1 id="title">New password</h1>
+<p class="lede" id="lede">Choose a new password for your Hudhud account.</p>
+
+<form id="form" novalidate>
+<label for="p1">New password</label>
+<input id="p1" type="password" autocomplete="new-password" minlength="8" required>
+<label for="p2">Again</label>
+<input id="p2" type="password" autocomplete="new-password" minlength="8" required>
+<button id="go" type="submit">Save password</button>
+<p class="msg bad" id="msg" role="alert" aria-live="polite"></p>
+</form>
+
+</main>
+<footer><div>
+<a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a>
+<p>Hudhud. Contact: <a href="mailto:support@hudhudhifz.com">support@hudhudhifz.com</a></p>
+</div></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.min.js"></script>
+<script>
+// The emailed link carries a one-time token. Nothing is checked until Save is pressed, so a mail
+// scanner that opens the link does not use it up.
+(function () {
+  var form = document.getElementById('form');
+  var msg = document.getElementById('msg');
+  var go = document.getElementById('go');
+  var title = document.getElementById('title');
+  var lede = document.getElementById('lede');
+  var token = new URLSearchParams(location.search).get('token_hash');
+  // Keep the token out of the address bar and history.
+  if (token && history.replaceState) history.replaceState(null, '', location.pathname);
+  function finish(heading, line) {
+    title.textContent = heading;
+    lede.textContent = line;
+    form.hidden = true;
+  }
+  if (!token) {
+    finish('Link not valid', 'Open the newest reset email, or ask for a new one in the app: Forgot password?');
+    return;
+  }
+  if (!window.supabase) {
+    finish('Something went wrong', 'This page could not load. Check your connection and open the link again.');
+    return;
+  }
+  var client = window.supabase.createClient('https://xcgdjsevycmouuqeehxq.supabase.co', 'sb_publishable_HldaQYHcSBIuTAmjuxLirA_8Y_xf5L9', {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+  });
+  var verified = false;
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    msg.textContent = '';
+    var a = document.getElementById('p1').value;
+    var b = document.getElementById('p2').value;
+    if (a.length < 8) { msg.textContent = 'Use at least 8 characters.'; return; }
+    if (a !== b) { msg.textContent = 'The two passwords do not match.'; return; }
+    go.disabled = true;
+    go.textContent = 'Saving…';
+    // The token is used once; a second try after a refused password reuses the session it gave.
+    var step = verified ? Promise.resolve({ error: null }) : client.auth.verifyOtp({ token_hash: token, type: 'recovery' });
+    step.then(function (res) {
+      if (res.error) {
+        finish('Link expired', 'Ask for a new one in the app: Forgot password?');
+        return null;
+      }
+      verified = true;
+      return client.auth.updateUser({ password: a });
+    }).then(function (res) {
+      if (!res) return;
+      if (res.error) {
+        go.disabled = false;
+        go.textContent = 'Save password';
+        msg.textContent = res.error.message || 'That password was not accepted. Try another.';
+        return;
+      }
+      client.auth.signOut().catch(function () {});
+      finish('Password changed', 'Open Hudhud and sign in with your new password.');
+    }).catch(function () {
+      go.disabled = false;
+      go.textContent = 'Save password';
+      msg.textContent = 'Could not reach the server. Try again.';
+    });
+  });
+})();
+</script>
+</body>
+</html>

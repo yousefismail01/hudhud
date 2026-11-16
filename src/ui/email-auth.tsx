@@ -127,7 +127,9 @@ export function AuthPanel({ titles, onDone, scroll, initialMode = 'signUp', acco
     const result = await account.resetPassword(email);
     setBusy(false);
     if (result.status === 'error') setError(result.message);
-    else setCode({ kind: 'reset', email: email.trim() });
+    // The owner's choice: a reset is a link, not a code. The link is on our own domain (hudhudhifz.com/reset,
+    // `site/reset.html`), where the new password is chosen in the browser; then they sign in here.
+    else setNote('Reset link sent. Check your email.');
   };
 
   const switchMode = () => {

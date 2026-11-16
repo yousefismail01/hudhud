@@ -2,12 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <title>Your Hudhud code</title>
+    <title>Reset your Hudhud password</title>
   </head>
   <body>
-    <p>Your Hudhud code is:</p>
-    <p style="font-size:28px;font-weight:bold;letter-spacing:4px;">{{ .Token }}</p>
-    <p>Type it into the app to choose a new password. If you did not ask for this, you can ignore this email and your password stays as it is.</p>
+    <p>Open this link to choose a new password for your Hudhud account:</p>
+    <p><a href="https://hudhudhifz.com/reset?token_hash={{ .TokenHash }}">https://hudhudhifz.com/reset?token_hash={{ .TokenHash }}</a></p>
+    <p>If you did not ask for this, you can ignore this email and your password stays as it is.</p>
     <p>Hudhud<br>support@hudhudhifz.com</p>
   </body>
 </html>

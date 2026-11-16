@@ -1,8 +1,10 @@
 # Email templates
 
-The app confirms a new email account and resets a password with a **code typed
-into the app**. The emails carry the code and no link at all: nothing to tap,
-no button, no image, no address on another domain. (The first templates held a
+The app confirms a new email account with a **code typed into the app**: that
+email carries the code and no link at all. A password reset is a **link to our
+own site** (the owner's choice: no code for resets): `hudhudhifz.com/reset`
+(`site/reset.html`), where the new password is chosen in the browser, on any
+device; the link's domain is the sender's, so nothing mismatches. (The first templates held a
 button to a `…supabase.co` link with an app-scheme redirect inside it; the
 recipient's server refused the message for its content.)
 
@@ -13,9 +15,9 @@ Supabase → Authentication → Emails → Templates, replacing the whole body
 | File | Template to replace | Subject |
 |---|---|---|
 | `confirm.html` | **Confirm signup** | Your Hudhud sign-up code |
-| `reset.html` | **Reset password** | Your Hudhud password code |
+| `reset.html` | **Reset password** | Reset your Hudhud password |
 
-`{{ .Token }}` is the one-time code; Supabase fills it in. Leave every other
+`{{ .Token }}` is the one-time code and `{{ .TokenHash }}` the reset link's one-time token; Supabase fills them in. The reset page checks the token only when Save is pressed (`verifyOtp({ token_hash, type: 'recovery' })`, then `updateUser`), so a mail scanner opening the link does not use it up. Keep click tracking off in Resend: it would rewrite the link. Leave every other
 template as it is: the app sends no other email.
 
 ## Settings to check
