@@ -99,12 +99,26 @@ export default function SettingsScreen() {
           ) : null}
           <Row symbol="bolt" label="Streak goal" detail={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
           <Row symbol="book.closed" label="Mushaf" detail={mushafOf(settings.mushaf).name} onPress={() => setOpen('mushaf')} />
-          <Row symbol="arrow.counterclockwise" label="Start over" danger onPress={confirmStartOver} />
         </View>
         <Txt variant="micro" tone="muted" style={styles.heading}>
           Your plan
         </Txt>
         <PlanPreview snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} />
+        {/* The reference keeps its one irreversible row apart, plain and grey, after a divider (#116). */}
+        <View style={styles.divider} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Start over"
+          accessibilityHint="Clears all progress after asking"
+          onPress={() => {
+            feel.select();
+            confirmStartOver();
+          }}
+          style={({ pressed }) => [styles.quiet, pressed && { backgroundColor: color.surface }]}>
+          <Txt variant="body" tone="muted">
+            Start over
+          </Txt>
+        </Pressable>
       </ScrollView>
 
       <Sheet visible={open === 'days'} title="Days" message={when} onClose={close}>
@@ -193,5 +207,7 @@ const styles = StyleSheet.create({
   rowLabel: { flex: 1 },
   rowDetail: { maxWidth: '50%' },
   heading: { marginTop: space.l },
+  divider: { height: 1, backgroundColor: color.hairline, marginTop: space.s },
+  quiet: { minHeight: 48, justifyContent: 'center', paddingHorizontal: space.xs, borderRadius: 12 },
   cells: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
 });

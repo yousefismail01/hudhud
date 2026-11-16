@@ -27,16 +27,16 @@ export function planRows(plan: PlanSummary, now: number): PlanRow[] {
   const fresh = plan.maintaining
     ? { title: 'Keeping what you know', detail: 'Nothing new to memorize in this plan.' }
     : plan.slowed === 'paused'
-      ? { title: 'New memorization is paused', detail: 'More than half of what you know needs repair. Review it first; new lines start by themselves.' }
+      ? { title: 'New memorization is paused', detail: 'Review what slipped first.' }
       : plan.lines === 0
-        ? { title: 'No time left for new lines', detail: 'Review fills your minutes. Add minutes to start memorizing.' }
+        ? { title: 'No time left for new lines', detail: 'Add minutes to start.' }
         : {
             title: `About ${plan.lines} ${plan.relearning ? 'lines to relearn' : 'new lines'} a day`,
             detail:
               plan.slowed === 'halved'
-                ? 'Halved for now, because a good part of what you know is shaky.'
+                ? 'Halved while some is shaky.'
                 : plan.relearning
-                  ? 'What you have forgotten comes back first. It goes faster than new.'
+                  ? 'Forgotten lines come back first.'
                   : 'A mushaf page has 15 lines.',
           };
 
@@ -44,12 +44,12 @@ export function planRows(plan: PlanSummary, now: number): PlanRow[] {
     ? null
     : plan.finishAt === null
       ? {
-          title: 'Review will fill your day before you finish',
+          title: 'Review fills your day first',
           detail: plan.minimumMinutes
-            ? `The more you memorize, the more there is to keep. About ${plan.minimumMinutes} minutes a day reaches the end.`
-            : 'The more you memorize, the more there is to keep. Add minutes or more days.',
+            ? `About ${plan.minimumMinutes} min a day reaches the end.`
+            : 'Add minutes or days.',
         }
-      : { title: `Finish around ${monthYear(plan.finishAt)}`, detail: `That is ${howLong(now, plan.finishAt)} from now, if you keep to the plan.` };
+      : { title: `Finish around ${monthYear(plan.finishAt)}`, detail: `That is ${howLong(now, plan.finishAt)} from now.` };
 
   const rows: PlanRow[] = [
     {
@@ -64,8 +64,8 @@ export function planRows(plan: PlanSummary, now: number): PlanRow[] {
       symbol: 'arrow.triangle.2.circlepath',
       title: `Everything comes round every ${plan.cycle} days`,
       detail: plan.overloaded
-        ? 'Review does not fit in your minutes. Add minutes or some of it will slip.'
-        : 'Review comes first each day. Weaker pages come round twice as often. Pages you keep solid rest for longer.',
+        ? 'Add minutes, or some will slip.'
+        : 'Weaker ones come round sooner.',
       warn: plan.overloaded,
     });
   }
