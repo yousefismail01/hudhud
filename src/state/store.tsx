@@ -17,7 +17,19 @@ import {
   wipe,
 } from '@/lib/db';
 import { type Friend, mergeFriend, newProfileId, readFriends, removeFriend as dropFriend, decodeUpdate, type Share } from '@/lib/friends';
-import { levelFor, streakFor, type Level } from '@/lib/game';
+import {
+  daysToNextFreeze,
+  FREEZE_SEEN_KEY,
+  FREEZES_KEY,
+  type FreezeState,
+  MAX_FREEZES,
+  NO_FREEZES,
+  readFreezes,
+  settleFreezes,
+  settleRecitation,
+  unseenFreeze,
+} from '@/lib/freeze';
+import { levelFor, longestStreak, streakFor, type Level } from '@/lib/game';
 import { type KnownPart, rowsForParts } from '@/lib/parts';
 import { type Holds, reconcileHolds } from '@/emblems/tiers';
 import { parseJson } from '@/lib/json';
@@ -35,6 +47,16 @@ export type TaskResult = {
   streakGrew: boolean;
   /** Surahs completed by this recitation, whose emblems are now in the collection. */
   newEmblems: number[];
+  /** This recitation took the streak to a multiple of 7 and earned a streak freeze. */
+  freezeEarned: boolean;
+};
+
+/** A streak freeze spent while the reciter was away, not yet shown to them. */
+export type FreezeNotice = {
+  /** The newest day a freeze covered (YYYY-MM-DD). */
+  day: string;
+  /** How many covered days have not been shown yet, `day` included. */
+  count: number;
 };
 
 type Store = {
@@ -54,7 +76,22 @@ type Store = {
   holds: Holds;
   noor: number;
   level: Level;
+  /** The streak shown everywhere, friends updates included. Frozen days keep it alive without adding to it. */
   streak: number;
+  /** The longest streak so far, with frozen days joining runs as in `streak`. */
+  bestStreak: number;
+  /** Streak freezes held now, 0 to `maxFreezes`. */
+  freezes: number;
+  /** The most freezes that can be held. */
+  maxFreezes: number;
+  /** Missed days a freeze covered. Pass to `awardsFor` / `recordsFor` / `longestStreak` from `@/lib/game`. */
+  frozenDays: ReadonlySet<string>;
+  /** Recited days until the streak reaches the next multiple of 7; that earns a freeze only below `maxFreezes`. */
+  daysToNextFreeze: number;
+  /** The newest freeze spent that the reciter has not been told about, or null. */
+  freezeNotice: FreezeNotice | null;
+  /** Marks `freezeNotice` (and every frozen day before it) as shown. Saved, so it is shown once. */
+  markFreezeSeen: () => Promise<void>;
   /** Set every ayah in the ranges to a state. Confidence applies to Memorized only. */
   markRanges: (ranges: AyahRange[], state: AyahStateValue, confidence?: Confidence) => Promise<void>;
   /** Records everything the reciter already knows, each part with its own strength and last review. */
@@ -117,6 +154,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [friends, setFriends] = useState<Friend[]>([]);
   // The newest friends list, so two links opened back to back both land.
   const latestFriends = useRef<Friend[]>([]);
+  const [freezeState, setFreezeState] = useState<FreezeState>(NO_FREEZES);
+  const latestFreezes = useRef<FreezeState>(NO_FREEZES);
+  const [freezeSeen, setFreezeSeen] = useState<string | null>(null);
+  const latestFreezeSeen = useRef<string | null>(null);
+  // Freeze settlements run one at a time, and never while a recitation is being saved
+  // (that save settles freezes itself); one asked for meanwhile runs when the save ends.
+  const freezeQueue = useRef<Promise<void>>(Promise.resolve());
+  const freezeSyncPending = useRef(false);
 
   /** Starts or clears each surah's solid clock after progress changes. */
   const syncHolds = useCallback(
@@ -141,6 +186,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const latestSettings = useRef<PlanSettings>(DEFAULT_SETTINGS);
   // True while a recitation is being saved; a second one started meanwhile is ignored.
   const completing = useRef(false);
+
+  /**
+   * Settles streak freezes up to `time`: spends one on each missed active day it
+   * covers, found when a day has passed. Saved first, then published; a failed
+   * save leaves memory as it was and the next launch, foreground or midnight retries.
+   */
+  const syncFreezes = useCallback(
+    (time: number): Promise<void> => {
+      const job = freezeQueue.current.then(async () => {
+        if (completing.current) {
+          freezeSyncPending.current = true;
+          return;
+        }
+        const recited = new Set(latestLog.current.map((row) => row.day));
+        const change = settleFreezes(latestFreezes.current, recited, latestSettings.current.days, dayKey(time));
+        if (!change.changed) return;
+        await setSetting(db, FREEZES_KEY, JSON.stringify(change.state));
+        latestFreezes.current = change.state;
+        setFreezeState(change.state);
+      });
+      freezeQueue.current = job.catch(() => {});
+      return job;
+    },
+    [db],
+  );
 
   /** The plan to carry into a rebuild at `time`: today's, or nothing if the one in memory is for another day. */
   const planFor = useCallback(
@@ -179,13 +249,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const [rows, logRows, flag, savedSettings, direction, savedHolds] = await Promise.all([
+        const [rows, logRows, flag, savedSettings, direction, savedHolds, savedFreezes, savedSeen] = await Promise.all([
           loadProgress(db),
           loadLog(db),
           getSetting(db, 'onboarded'),
           getSetting(db, 'plan_settings'),
           getSetting(db, 'direction'),
           getSetting(db, 'holds'),
+          getSetting(db, FREEZES_KEY),
+          getSetting(db, FREEZE_SEEN_KEY),
         ]);
         // Friends are a side feature: if they cannot be read, the app still opens without them.
         const [savedProfile, savedFriends] = await Promise.all([getSetting(db, 'profile'), getSetting(db, 'friends')]).catch(
@@ -207,6 +279,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setProfileState(readProfile(savedProfile));
         latestFriends.current = readFriends(parseJson<unknown>(savedFriends, []));
         setFriends(latestFriends.current);
+        latestFreezes.current = readFreezes(savedFreezes);
+        setFreezeState(latestFreezes.current);
+        latestFreezeSeen.current = savedSeen;
+        setFreezeSeen(savedSeen);
+        // Days missed while the app was closed are settled before anything shows the streak.
+        // If that save fails the app still opens; the next foreground or midnight tries again.
+        if (flag === '1') await syncFreezes(Date.now()).catch(() => {});
         await syncHolds(loaded, Date.now());
         if (flag === '1') await ensurePlan(loaded, loadedSettings, Date.now());
         setReady(true);
@@ -219,7 +298,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [db, ensurePlan, syncHolds, attempt]);
+  }, [db, ensurePlan, syncHolds, syncFreezes, attempt]);
 
   const retry = useCallback(() => {
     if (!failed.current) return;
@@ -234,10 +313,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (status !== 'active') return;
       const time = Date.now();
       setNow(time);
-      if (onboarded) ensurePlan(snapshot, settings, time).catch(() => {});
+      if (!onboarded) return;
+      syncFreezes(time).catch(() => {});
+      ensurePlan(snapshot, settings, time).catch(() => {});
     });
     return () => subscription.remove();
-  }, [onboarded, snapshot, settings, ensurePlan]);
+  }, [onboarded, snapshot, settings, ensurePlan, syncFreezes]);
 
   // While the app is active, one timer for the next local midnight: refresh the clock and
   // build the new day's plan, then wait for the one after. Returning from the background
@@ -255,6 +336,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         timer = null;
         const time = Date.now();
         setNow(time);
+        // Yesterday is over: a freeze may cover it.
+        syncFreezes(time).catch(() => {});
         ensurePlan(latest.current, latestSettings.current, time)
           .catch(() => {})
           .finally(arm);
@@ -266,7 +349,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       clear();
       subscription.remove();
     };
-  }, [onboarded, ensurePlan]);
+  }, [onboarded, ensurePlan, syncFreezes]);
 
   const markRanges = useCallback(
     async (ranges: AyahRange[], state: AyahStateValue, confidence: Confidence = 'solid') => {
@@ -335,13 +418,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const noor = useMemo(() => log.reduce((sum, row) => sum + row.noor, 0), [log]);
   const days = useMemo(() => new Set(log.map((row) => row.day)), [log]);
   const level = useMemo(() => levelFor(noor), [noor]);
-  const streak = useMemo(() => streakFor(days, now, settings.days), [days, now, settings.days]);
+  const frozenDays = useMemo<ReadonlySet<string>>(() => new Set(freezeState.frozen), [freezeState]);
+  const streak = useMemo(() => streakFor(days, now, settings.days, frozenDays), [days, now, settings.days, frozenDays]);
+  const bestStreak = useMemo(() => longestStreak(days, settings.days, frozenDays), [days, settings.days, frozenDays]);
+  const freezeNotice = useMemo(() => unseenFreeze(freezeState, freezeSeen), [freezeState, freezeSeen]);
 
   const completeTask = useCallback(
     async (taskId: string, rating: Confidence, startedAt = 0): Promise<TaskResult | null> => {
       if (completing.current) return null;
       completing.current = true;
       try {
+        // A freeze settlement already under way finishes first, so this one builds on it.
+        await freezeQueue.current;
         const time = Date.now();
         // A recitation belongs to the day it began, which may not be the plan in memory's day.
         const { day, inMemory } = resolveRecitationDay({ startedAt, time, planDay: planDay.current });
@@ -391,6 +479,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const extra: { key: string; value: string }[] = [];
         if (nextHolds) extra.push({ key: 'holds', value: JSON.stringify(nextHolds) });
         if (tunedSettings) extra.push({ key: 'plan_settings', value: JSON.stringify(tunedSettings) });
+        // Freezes settle with the recitation in it: one earned now, or spent on days missed since the last settlement.
+        const nextLog = [...log, entry];
+        const recited = new Set(nextLog.map((row) => row.day));
+        const freezeChange = settleRecitation(latestFreezes.current, recited, settings.days, today, entry.day);
 
         // The one thing published early: the task counts as done in the plan from here,
         // so an edit arriving during the write cannot rebuild it as pending. Undone on failure.
@@ -404,6 +496,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             entry,
             plans,
             settings: extra,
+            freezes: freezeChange.changed ? freezeChange.state : undefined,
           });
         } catch (error) {
           latestPlan.current = planBefore.tasks;
@@ -412,7 +505,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
 
         // Publish: the data is saved, so memory and the screen can follow.
-        const nextLog = [...log, entry];
         // If an edit landed while the write was in flight, apply this recitation on top of it
         // rather than replacing it.
         const published = latest.current === snapshot ? after : withRows(latest.current, rows);
@@ -420,6 +512,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         latestLog.current = nextLog;
         if (nextHolds) latestHolds.current = nextHolds;
         if (tunedSettings) latestSettings.current = tunedSettings;
+        if (freezeChange.changed) {
+          latestFreezes.current = freezeChange.state;
+          setFreezeState(freezeChange.state);
+        }
         setSnapshot(published);
         if (nextHolds) setHolds(nextHolds);
         setLog(nextLog);
@@ -431,16 +527,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           earned: entry.noor,
           levelBefore: levelFor(noor),
           levelAfter: levelFor(noor + entry.noor),
-          streak: streakFor(new Set(nextLog.map((row) => row.day)), time, settings.days),
+          streak: streakFor(recited, time, settings.days, new Set(latestFreezes.current.frozen)),
           streakGrew: !log.some((row) => row.day === entry.day),
           newEmblems,
+          freezeEarned: freezeChange.earned.includes(entry.day),
         };
       } finally {
         completing.current = false;
+        if (freezeSyncPending.current) {
+          freezeSyncPending.current = false;
+          syncFreezes(Date.now()).catch(() => {});
+        }
       }
     },
-    [db, ensurePlan, onboarded],
+    [db, ensurePlan, onboarded, syncFreezes],
   );
+
+  const markFreezeSeen = useCallback(async () => {
+    const notice = unseenFreeze(latestFreezes.current, latestFreezeSeen.current);
+    if (!notice) return;
+    await setSetting(db, FREEZE_SEEN_KEY, notice.day);
+    latestFreezeSeen.current = notice.day;
+    setFreezeSeen(notice.day);
+  }, [db]);
 
   const updateSettings = useCallback(
     async (chosen: PlanSettings) => {
@@ -470,6 +579,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setProfileState(null);
     latestFriends.current = [];
     setFriends([]);
+    // And the streak freezes, held and spent, and what the reciter was told about them.
+    latestFreezes.current = NO_FREEZES;
+    setFreezeState(NO_FREEZES);
+    latestFreezeSeen.current = null;
+    setFreezeSeen(null);
+    freezeSyncPending.current = false;
     setOnboarded(false);
   }, [db]);
 
@@ -526,6 +641,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       noor,
       level,
       streak,
+      bestStreak,
+      freezes: freezeState.held,
+      maxFreezes: MAX_FREEZES,
+      frozenDays,
+      daysToNextFreeze: daysToNextFreeze(streak),
+      freezeNotice,
+      markFreezeSeen,
       markRanges,
       markParts,
       finishOnboarding,
@@ -552,6 +674,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       noor,
       level,
       streak,
+      bestStreak,
+      freezeState,
+      frozenDays,
+      freezeNotice,
+      markFreezeSeen,
       markRanges,
       markParts,
       finishOnboarding,
