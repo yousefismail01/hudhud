@@ -213,7 +213,7 @@ export default function SettingsScreen() {
           <Choice key={m.id} label={m.name} hint={m.layout ? `${m.layout.lines} lines` : 'No page numbers'} selected={settings.mushaf === m.id} onPress={() => pick({ ...settings, mushaf: m.id })} />
         ))}
       </Sheet>
-      <Sheet visible={open === 'appearance'} title="Appearance" onClose={close}>
+      <Sheet visible={open === 'appearance'} title="Appearance" message="The app reopens to change it." onClose={close}>
         {APPEARANCES.map((a) => (
           <Choice
             key={a.value}

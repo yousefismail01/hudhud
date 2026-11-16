@@ -3,15 +3,18 @@
  * on a darker lip, and colour that always means the same thing.
  * Measured from the reference at 3 px per point: see docs/REFERENCE_BRILLIANT.md.
  *
- * Every colour has a light and a dark value. `color` and `hue` hold them as
- * native dynamic colours (iOS), which follow the theme by themselves inside any
- * style, static stylesheets included. Where a colour is read in JavaScript
- * instead (SVG fills and gradient stops, SymbolView tints, Animated colour
- * interpolation, string alpha), take the resolved strings from `usePalette()`.
- * Android and web have no dynamic colours and stay on the light palette.
+ * Every colour has a light and a dark value. While the app follows the phone,
+ * `color` and `hue` hold them as native dynamic colours (iOS), which follow a
+ * change of appearance by themselves inside any style, static stylesheets
+ * included. When the reciter fixed Light or Dark, they are that theme's plain
+ * colours, fixed when the app opens (changing the choice reopens the app).
+ * Where a colour is read in JavaScript instead (SVG fills and gradient stops,
+ * Animated colour interpolation, string alpha), take plain strings from
+ * `usePalette()` or `resolve()`. Android and web stay on the light palette.
  */
-import { DynamicColorIOS, Platform, useColorScheme, type ColorValue } from 'react-native';
+import { DynamicColorIOS, useColorScheme, type ColorValue } from 'react-native';
 
+import { startAppearance, THEMED } from '@/lib/appearance';
 import type { TaskKind } from '@/lib/plan';
 import type { Confidence } from '@/lib/strength';
 
@@ -105,6 +108,8 @@ const neutrals = {
   /** The sparkles of a celebration: art colours, the same in both. */
   sparkGold: ['#F5C33B', '#F5C33B'],
   sparkTeal: ['#2CC9B0', '#2CC9B0'],
+  /** Words printed on the owner's art (the cream inset of a juz badge): dark in both themes. */
+  onArt: ['#121014', '#121014'],
   /** An empty number badge. */
   badge: ['#E6E5E8', '#2E2A38'],
   /** Dimmed words in a part-chosen row. */
@@ -224,11 +229,12 @@ const hues: Record<HueName, Record<Role, readonly [string, string]>> = {
 
 /** Light and dark kept beside each dynamic colour, so JavaScript can resolve one. */
 const pairs = new WeakMap<object, readonly [string, string]>();
-const dynamic = Platform.OS === 'ios';
+/** A theme fixed by the reciter (or by the platform), or null while the app follows the phone. */
+const fixed: Scheme | null = !THEMED ? 'light' : startAppearance === 'system' ? null : startAppearance;
 
-/** A colour that follows the theme natively (iOS); elsewhere, its light value. */
+/** A colour that follows the phone natively (iOS), or the fixed theme's value. */
 function themed(pair: readonly [string, string]): ColorValue {
-  if (!dynamic) return pair[0];
+  if (fixed) return pair[fixed === 'dark' ? 1 : 0];
   const value = DynamicColorIOS({ light: pair[0], dark: pair[1] });
   pairs.set(value as object, pair);
   return value;
@@ -261,10 +267,10 @@ const paletteOf = (index: 0 | 1): Palette => ({
 /** The tokens as plain strings, per theme. */
 export const palettes: Record<Scheme, Palette> = { light: paletteOf(0), dark: paletteOf(1) };
 
-/** The theme being drawn: dark only where dynamic colours exist (iOS), so JS and native always agree. */
+/** The theme being drawn: the fixed one, or the phone's; so JS and native always agree. */
 export function useScheme(): Scheme {
   const scheme = useColorScheme();
-  return dynamic && scheme === 'dark' ? 'dark' : 'light';
+  return fixed ?? (scheme === 'dark' ? 'dark' : 'light');
 }
 
 /** The tokens as plain strings in the current theme, for SVG, tints, gradients and animation. */

@@ -8,16 +8,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { Onboarding } from '@/components/onboarding';
 import { StartupError } from '@/components/startup-error';
 import { Colors } from '@/constants/theme';
-import { applyAppearance } from '@/lib/appearance';
+import { applyAppearance, startAppearance } from '@/lib/appearance';
 import { DATABASE_NAME, migrate } from '@/lib/db';
 import { StoreProvider, useStore } from '@/state/store';
 import { useScheme } from '@/ui/tokens';
 import { FONTS, TypeProvider } from '@/ui/type';
 
 SplashScreen.preventAutoHideAsync();
-// Until the saved theme is read (the store applies it before the splash lifts), follow the phone.
-// Android has only the light theme, and this keeps its native pieces light too.
-applyAppearance('system');
+// The saved theme, read as the app opens, for native pieces (alerts, sheets, the keyboard) too.
+// Android has only the light theme, and this keeps its native pieces light.
+applyAppearance(startAppearance);
 
 export default function RootLayout() {
   const scheme = useScheme();
