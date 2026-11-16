@@ -1,128 +1,182 @@
-import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
+import { SymbolView } from 'expo-symbols';
+import { Image, View } from 'react-native';
 
-import { FALLBACK, GLYPHS, type Ink } from '@/emblems/glyphs';
 import type { Tier } from '@/emblems/tiers';
-import { usePalette } from '@/ui/tokens';
+import { Shield } from '@/ui/catalogue-art';
+import { color } from '@/ui/tokens';
 
 /**
- * Each tier is a metal. The coin and its symbol are struck from that one
- * metal: a light raised tone, a dark engraved tone and the face between them.
+ * The owner's 114 surah emblems (see assets/emblems/README.md): one gold
+ * medallion, a different symbol at its heart for each surah, in mushaf order.
+ * The art carries no name or number: those stay as text beside it.
  */
-type Metal = {
-  rimLight: string;
-  rimDark: string;
-  faceLight: string;
-  face: string;
-  raised: string;
-  mid: string;
-  engraved: string;
-  highlight: string;
-};
-
-const METALS: Record<Tier, Metal> = {
-  seed: {
-    rimLight: '#A9B0BB', rimDark: '#4E5561', faceLight: '#8B93A0', face: '#6B7380',
-    raised: '#E4E7EC', mid: '#B7BDC7', engraved: '#3B414B', highlight: '#F4F5F7',
-  },
-  bronze: {
-    rimLight: '#D9A073', rimDark: '#6B3C1B', faceLight: '#B9784A', face: '#96582D',
-    raised: '#F4D8BD', mid: '#DCAA82', engraved: '#522C12', highlight: '#FBEADB',
-  },
-  silver: {
-    rimLight: '#EDEFF3', rimDark: '#6F7581', faceLight: '#BFC4CD', face: '#9BA1AC',
-    raised: '#FAFBFC', mid: '#D9DDE3', engraved: '#4E5460', highlight: '#FFFFFF',
-  },
-  gold: {
-    rimLight: '#F4D988', rimDark: '#876010', faceLight: '#D9AA3F', face: '#B88A24',
-    raised: '#FFF2CC', mid: '#EFD084', engraved: '#674809', highlight: '#FFF9E6',
-  },
-  radiant: {
-    rimLight: '#F4D988', rimDark: '#9A7016', faceLight: '#12755A', face: '#084A39',
-    raised: '#F3D582', mid: '#D9AA3F', engraved: '#C9982F', highlight: '#FFF2CC',
-  },
-};
-
-const BEADS = Array.from({ length: 24 }, (_, i) => {
-  const angle = (i / 24) * Math.PI * 2;
-  return { x: Math.cos(angle) * 31.5, y: Math.sin(angle) * 31.5 };
-});
+const EMBLEMS = [
+  require('../../assets/emblems/001.png'),
+  require('../../assets/emblems/002.png'),
+  require('../../assets/emblems/003.png'),
+  require('../../assets/emblems/004.png'),
+  require('../../assets/emblems/005.png'),
+  require('../../assets/emblems/006.png'),
+  require('../../assets/emblems/007.png'),
+  require('../../assets/emblems/008.png'),
+  require('../../assets/emblems/009.png'),
+  require('../../assets/emblems/010.png'),
+  require('../../assets/emblems/011.png'),
+  require('../../assets/emblems/012.png'),
+  require('../../assets/emblems/013.png'),
+  require('../../assets/emblems/014.png'),
+  require('../../assets/emblems/015.png'),
+  require('../../assets/emblems/016.png'),
+  require('../../assets/emblems/017.png'),
+  require('../../assets/emblems/018.png'),
+  require('../../assets/emblems/019.png'),
+  require('../../assets/emblems/020.png'),
+  require('../../assets/emblems/021.png'),
+  require('../../assets/emblems/022.png'),
+  require('../../assets/emblems/023.png'),
+  require('../../assets/emblems/024.png'),
+  require('../../assets/emblems/025.png'),
+  require('../../assets/emblems/026.png'),
+  require('../../assets/emblems/027.png'),
+  require('../../assets/emblems/028.png'),
+  require('../../assets/emblems/029.png'),
+  require('../../assets/emblems/030.png'),
+  require('../../assets/emblems/031.png'),
+  require('../../assets/emblems/032.png'),
+  require('../../assets/emblems/033.png'),
+  require('../../assets/emblems/034.png'),
+  require('../../assets/emblems/035.png'),
+  require('../../assets/emblems/036.png'),
+  require('../../assets/emblems/037.png'),
+  require('../../assets/emblems/038.png'),
+  require('../../assets/emblems/039.png'),
+  require('../../assets/emblems/040.png'),
+  require('../../assets/emblems/041.png'),
+  require('../../assets/emblems/042.png'),
+  require('../../assets/emblems/043.png'),
+  require('../../assets/emblems/044.png'),
+  require('../../assets/emblems/045.png'),
+  require('../../assets/emblems/046.png'),
+  require('../../assets/emblems/047.png'),
+  require('../../assets/emblems/048.png'),
+  require('../../assets/emblems/049.png'),
+  require('../../assets/emblems/050.png'),
+  require('../../assets/emblems/051.png'),
+  require('../../assets/emblems/052.png'),
+  require('../../assets/emblems/053.png'),
+  require('../../assets/emblems/054.png'),
+  require('../../assets/emblems/055.png'),
+  require('../../assets/emblems/056.png'),
+  require('../../assets/emblems/057.png'),
+  require('../../assets/emblems/058.png'),
+  require('../../assets/emblems/059.png'),
+  require('../../assets/emblems/060.png'),
+  require('../../assets/emblems/061.png'),
+  require('../../assets/emblems/062.png'),
+  require('../../assets/emblems/063.png'),
+  require('../../assets/emblems/064.png'),
+  require('../../assets/emblems/065.png'),
+  require('../../assets/emblems/066.png'),
+  require('../../assets/emblems/067.png'),
+  require('../../assets/emblems/068.png'),
+  require('../../assets/emblems/069.png'),
+  require('../../assets/emblems/070.png'),
+  require('../../assets/emblems/071.png'),
+  require('../../assets/emblems/072.png'),
+  require('../../assets/emblems/073.png'),
+  require('../../assets/emblems/074.png'),
+  require('../../assets/emblems/075.png'),
+  require('../../assets/emblems/076.png'),
+  require('../../assets/emblems/077.png'),
+  require('../../assets/emblems/078.png'),
+  require('../../assets/emblems/079.png'),
+  require('../../assets/emblems/080.png'),
+  require('../../assets/emblems/081.png'),
+  require('../../assets/emblems/082.png'),
+  require('../../assets/emblems/083.png'),
+  require('../../assets/emblems/084.png'),
+  require('../../assets/emblems/085.png'),
+  require('../../assets/emblems/086.png'),
+  require('../../assets/emblems/087.png'),
+  require('../../assets/emblems/088.png'),
+  require('../../assets/emblems/089.png'),
+  require('../../assets/emblems/090.png'),
+  require('../../assets/emblems/091.png'),
+  require('../../assets/emblems/092.png'),
+  require('../../assets/emblems/093.png'),
+  require('../../assets/emblems/094.png'),
+  require('../../assets/emblems/095.png'),
+  require('../../assets/emblems/096.png'),
+  require('../../assets/emblems/097.png'),
+  require('../../assets/emblems/098.png'),
+  require('../../assets/emblems/099.png'),
+  require('../../assets/emblems/100.png'),
+  require('../../assets/emblems/101.png'),
+  require('../../assets/emblems/102.png'),
+  require('../../assets/emblems/103.png'),
+  require('../../assets/emblems/104.png'),
+  require('../../assets/emblems/105.png'),
+  require('../../assets/emblems/106.png'),
+  require('../../assets/emblems/107.png'),
+  require('../../assets/emblems/108.png'),
+  require('../../assets/emblems/109.png'),
+  require('../../assets/emblems/110.png'),
+  require('../../assets/emblems/111.png'),
+  require('../../assets/emblems/112.png'),
+  require('../../assets/emblems/113.png'),
+  require('../../assets/emblems/114.png'),
+] as const;
 
 type EmblemProps = {
   surah: number;
   size: number;
   tier?: Tier;
-  /** Not earned yet: drawn as a flat grey blank. */
+  /** Not earned yet: a grey medal with the symbol faintly through it, and a lock. */
   locked?: boolean;
-  /** Slipping: drawn faded, keeping its metal. */
+  /** Slipping: faded, keeping its tier. */
   dim?: boolean;
 };
 
-/** A surah's medallion: its symbol struck on a coin whose metal shows its tier. */
+/**
+ * A surah's emblem. The art is all gold, so the tier (time held solid) is the
+ * league shield at its foot; a locked emblem is greyed with a lock there
+ * instead. Decorative: label the row or button around it.
+ */
 export function Emblem({ surah, size, tier = 'seed', locked, dim }: EmblemProps) {
-  const { color } = usePalette();
-  const glyph = GLYPHS[surah] ?? FALLBACK;
-
+  const source = EMBLEMS[surah - 1] ?? EMBLEMS[0];
+  const badge = Math.round(size * 0.36);
+  const foot = { position: 'absolute', right: -size * 0.02, bottom: 0 } as const;
   if (locked) {
-    const grey = color.blankLine;
-    const blank = color.blank;
-    const ink: Ink = { bg: blank, main: grey, deep: grey, soft: grey, gold: grey };
     return (
-      <Svg width={size} height={size} viewBox="-50 -50 100 100">
-        <Circle r={40} fill={blank} />
-        <Circle r={34.5} fill="none" stroke={grey} strokeWidth={1} />
-        <G scale={1.05}>{glyph.draw(ink)}</G>
-      </Svg>
+      <View accessible={false} style={{ width: size, height: size }}>
+        {/* The medal's shape in the locked grey, its symbol showing faintly through. */}
+        <Image source={source} resizeMode="contain" style={{ position: 'absolute', width: size, height: size, tintColor: color.lockedRing }} />
+        <Image source={source} resizeMode="contain" style={{ width: size, height: size, opacity: 0.22 }} />
+        <View
+          style={[
+            foot,
+            {
+              width: badge * 0.8,
+              height: badge * 0.8,
+              borderRadius: badge,
+              backgroundColor: color.lockedFace,
+              borderWidth: Math.max(1.5, size * 0.02),
+              borderColor: color.lockedRing,
+              alignItems: 'center',
+              justifyContent: 'center',
+            },
+          ]}>
+          <SymbolView accessible={false} name="lock.fill" size={badge * 0.4} weight="bold" tintColor={color.lockedInk} />
+        </View>
+      </View>
     );
   }
-
-  const m = METALS[tier];
-  const ink: Ink = { bg: m.face, main: m.raised, deep: m.engraved, soft: m.mid, gold: m.highlight };
-  const shadow: Ink = { bg: 'none', main: m.rimDark, deep: m.rimDark, soft: m.rimDark, gold: m.rimDark };
-
   return (
-    <Svg width={size} height={size} viewBox="-50 -50 100 100">
-      <Defs>
-        <LinearGradient id={`rim-${tier}`} x1="0.15" y1="0" x2="0.85" y2="1">
-          <Stop offset="0" stopColor={m.rimLight} />
-          <Stop offset="1" stopColor={m.rimDark} />
-        </LinearGradient>
-        <RadialGradient id={`face-${tier}`} cx="38%" cy="30%" r="80%">
-          <Stop offset="0" stopColor={m.faceLight} />
-          <Stop offset="1" stopColor={m.face} />
-        </RadialGradient>
-      </Defs>
-      <G opacity={dim ? 0.45 : 1}>
-        {tier === 'radiant' && (
-          <Path
-            d="M0 -44v-5M0 44v5M-44 0h-5M44 0h5M-31.100 -31.100l-3.500-3.500M31.100 31.100l3.500 3.500M-31.100 31.100l-3.500 3.500M31.100 -31.100l3.500-3.500M-16.800 -40.700l-1.500-3.700M16.800 40.700l1.500 3.700M-40.700 16.800l-3.700 1.500M40.700 -16.800l3.700-1.500M16.800 -40.700l1.500-3.700M-16.800 40.700l-1.500 3.700M-40.700 -16.800l-3.700-1.500M40.700 16.800l3.700 1.500"
-            stroke={m.mid}
-            strokeWidth={2.5}
-            strokeLinecap="round"
-          />
-        )}
-        <Circle r={40} fill={`url(#rim-${tier})`} />
-        <Circle r={35} fill={`url(#face-${tier})`} />
-        <Circle r={35} fill="none" stroke={m.rimDark} strokeWidth={1} opacity={0.55} />
-        {tier === 'silver' && <Circle r={31.5} fill="none" stroke={m.mid} strokeWidth={0.8} opacity={0.8} />}
-        {(tier === 'gold' || tier === 'radiant') && (
-          <G fill={m.mid}>
-            {BEADS.map((bead, index) => (
-              <Circle key={index} cx={bead.x} cy={bead.y} r={0.9} />
-            ))}
-          </G>
-        )}
-        <G scale={1.02} x={0.7} y={1} opacity={0.4}>
-          {glyph.draw(shadow)}
-        </G>
-        <G scale={1.02}>{glyph.draw(ink)}</G>
-      </G>
-    </Svg>
+    <View accessible={false} style={{ width: size, height: size, opacity: dim ? 0.5 : 1 }}>
+      <Image source={source} resizeMode="contain" style={{ width: size, height: size }} />
+      <View style={foot}>
+        <Shield tier={tier} size={badge} />
+      </View>
+    </View>
   );
 }
-
-export function symbolOf(surah: number): string {
-  return (GLYPHS[surah] ?? FALLBACK).symbol;
-}
-
-/** Surahs that have their own drawn symbol, in mushaf order. */
-export const DRAWN_SURAHS = Object.keys(GLYPHS).map(Number).sort((a, b) => a - b);

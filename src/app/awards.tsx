@@ -4,11 +4,12 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Emblem } from '@/emblems/emblem';
 import { emblemState } from '@/emblems/tiers';
 import { type Award, awardsFor, recordsFor } from '@/lib/game';
 import { useStore } from '@/state/store';
 import { Art } from '@/ui/art';
-import { hasMedal, MedalArt, SurahMedal } from '@/ui/badges';
+import { hasMedal, MedalArt } from '@/ui/badges';
 import { Button, feel, NavBar } from '@/ui/core';
 import { Progress } from '@/ui/data';
 import { Sheet } from '@/ui/sheet';
@@ -112,7 +113,7 @@ export default function AwardsScreen() {
           <View style={styles.stack}>
             {emblems.slice(-3).map((emblem, index) => (
               <View key={emblem.surah} style={index > 0 && styles.overlap}>
-                <SurahMedal surah={emblem.surah} size={48} tier={emblem.tier} earned dim={emblem.dim} />
+                <Emblem surah={emblem.surah} size={48} tier={emblem.tier} dim={emblem.dim} />
               </View>
             ))}
           </View>

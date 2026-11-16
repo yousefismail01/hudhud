@@ -11,6 +11,5 @@ From the owner's "Artwork Gaps Kit", 384 px (shown at 76 and 112 pt), transparen
 | `badge_first_surah.png` | `surah1` (First surah: one surah memorized in full) |
 | `badge_first_juz.png` | `juz1` |
 | `badge_khatm.png` | `khatm` (Whole Quran) |
-| `badge_surah_generic.png` | Collection and the Milestones shelf: the medal for a surah whose emblem is not drawn yet (`SurahMedal`), with the tier's shield at its foot once earned |
 
 An earned medal is shown full; one still waiting is faded. Awards without a drawing keep the gold disc with an SF Symbol: `streak3`, `streak365`, `first`, `juz5`, `solid1`, `rescue1`, `solid50`.

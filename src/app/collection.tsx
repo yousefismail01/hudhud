@@ -4,10 +4,9 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { surahs } from '@/data/quran';
-import { DRAWN_SURAHS, symbolOf } from '@/emblems/emblem';
+import { Emblem } from '@/emblems/emblem';
 import { emblemState, TIERS } from '@/emblems/tiers';
 import { useStore } from '@/state/store';
-import { SurahMedal } from '@/ui/badges';
 import { Shield } from '@/ui/catalogue-art';
 import { feel, NavBar } from '@/ui/core';
 import { SurahName } from '@/ui/surah';
@@ -17,12 +16,11 @@ import { Txt } from '@/ui/type';
 /**
  * The emblem collection, in the reference's catalogue form (#111, #63): the
  * chosen emblem large in a pale header with its tier's shield, the tiers as a
- * row of shields, then every emblem in a grid. The emblem artwork is unchanged.
+ * row of shields, then every emblem in a grid. The surah's number and name are text.
  */
 export default function CollectionScreen() {
   const { surah: param } = useLocalSearchParams<{ surah?: string }>();
   const { snapshot, holds, now, settings } = useStore();
-  // Every surah: those with drawn artwork as their emblem, the rest as the generic surah medal.
   const emblems = useMemo(() => {
     const all = Array.from({ length: 114 }, (_, i) => i + 1);
     const order = settings.direction === 'end' ? all.reverse() : all;
@@ -38,14 +36,14 @@ export default function CollectionScreen() {
       <NavBar title="Collection" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
-          <SurahMedal surah={current.surah} size={140} tier={current.tier} earned={current.earned} dim={current.dim} />
+          <Emblem surah={current.surah} size={120} tier={current.tier} locked={!current.earned} dim={current.dim} />
           <View style={styles.nameRow}>
             <Txt variant="title" accessibilityRole="header">
               {surah.en}
             </Txt>
             <SurahName surah={surah} size="title" tone="muted" />
           </View>
-          {DRAWN.has(current.surah) ? <Txt variant="caption">{symbolOf(current.surah)}</Txt> : null}
+          <Txt variant="caption">Surah {current.surah}</Txt>
           {current.earned ? (
             <View style={styles.tierChip}>
               <Shield tier={current.tier} size={28} />
@@ -97,7 +95,7 @@ export default function CollectionScreen() {
                   setSelected(emblem.surah);
                 }}
                 style={({ pressed }) => [styles.cell, on && styles.cellOn, pressed && { opacity: 0.7 }]}>
-                <SurahMedal surah={emblem.surah} size={64} tier={emblem.tier} earned={emblem.earned} dim={emblem.dim} />
+                <Emblem surah={emblem.surah} size={64} tier={emblem.tier} locked={!emblem.earned} dim={emblem.dim} />
                 <Txt variant="caption" numberOfLines={1} center style={[styles.cellName, !emblem.earned && { color: color.muted }]}>
                   {surahs[emblem.surah - 1].en}
                 </Txt>
@@ -110,7 +108,6 @@ export default function CollectionScreen() {
   );
 }
 
-const DRAWN = new Set(DRAWN_SURAHS);
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxxl, gap: space.l },

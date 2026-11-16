@@ -1,5 +1,7 @@
 # Surah emblem brief
 
+> **Supplied.** The owner delivered all 114 emblems (`assets/emblems/`, see its README); the hand-drawn glyphs this brief describes are retired. Kept for reference.
+
 A list of everything a designer needs to produce for the hifz app's collectible emblems.
 
 ## What to deliver
