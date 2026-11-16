@@ -710,9 +710,9 @@ function Flow() {
               toggleWhole('surah', item.n);
             }}
             style={styles.surahRow}>
-            <Wash from={selected ? '#F3F3F5' : pale.from} to={selected ? chosenWash.to : pale.from} angle="across" round={14} />
+            <Wash from={selected ? color.pillChosen : pale.from} to={selected ? chosenWash.to : pale.from} angle="across" round={14} />
             <View style={[styles.surahNumber, (selected || part) && { backgroundColor: hue.emerald.solid }]}>
-              <Txt variant="caption" style={[styles.surahNumberText, (selected || part) && { color: '#FFFFFF' }]}>
+              <Txt variant="caption" style={[styles.surahNumberText, (selected || part) && { color: hue.emerald.ink }]}>
                 {item.n}
               </Txt>
             </View>
@@ -1082,7 +1082,7 @@ function Flow() {
       <FadingScroll contentContainerStyle={styles.summary} showsVerticalScrollIndicator={false}>
         {/* The plan's header, as the reference's course-list header (#26): a mint wash, an eyebrow, the title, and Hudhud. */}
         <Rise style={styles.summaryHead}>
-          <Wash from="#EFFBF7" to="#C3F0E3" angle="diagonal" round={radius.card} />
+          <Wash from={color.mintSoftFrom} to={color.mintSoftTo} angle="diagonal" round={radius.card} />
           <View style={styles.summaryWords}>
             <Txt variant="micro" tone="emerald">
               Your plan is ready
@@ -1177,14 +1177,14 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: 'hidden',
   },
-  surahNumber: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E6E5E8' },
+  surahNumber: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: color.badge },
   surahNumberText: { fontFamily: 'HankenGrotesk_700Bold', color: color.text, fontSize: 13 },
   surahName: { fontFamily: 'HankenGrotesk_700Bold' },
   surahArabic: { color: color.muted },
   sectionsButton: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, minWidth: 44, paddingLeft: space.xs },
   sectionsLabel: { fontFamily: 'HankenGrotesk_700Bold' },
   ratings: { gap: space.m, paddingBottom: space.l },
-  rating: { gap: space.s, padding: space.m, borderRadius: 18, backgroundColor: '#FAFAFB' },
+  rating: { gap: space.s, padding: space.m, borderRadius: 18, backgroundColor: color.wellSoft },
   ratingAll: { backgroundColor: hue.emerald.wash },
   ratingTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17, paddingHorizontal: space.xs },
   schedule: { gap: space.s, paddingBottom: space.l },

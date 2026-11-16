@@ -482,7 +482,7 @@ const styles = StyleSheet.create({
   input: { fontSize: 20, lineHeight: 26, color: color.text, paddingVertical: space.s, minHeight: 44 },
   handleRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   at: { fontSize: 20, lineHeight: 26 },
-  rule: { height: 1, backgroundColor: '#F0EFF2', marginVertical: space.s },
+  rule: { height: 1, backgroundColor: color.rule, marginVertical: space.s },
   save: { marginTop: space.s },
   newTitle: { fontSize: 17 },
   deleteButton: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: space.l },

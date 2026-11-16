@@ -673,7 +673,7 @@ const styles = StyleSheet.create({
   cheerText: {
     flexShrink: 1,
     fontFamily: 'HankenGrotesk_700Bold',
-    color: '#3F3B45',
+    color: color.cheer,
   },
   card: {
     backgroundColor: color.raised,
@@ -683,7 +683,7 @@ const styles = StyleSheet.create({
     padding: space.l,
     paddingTop: space.xl,
     gap: space.m,
-    shadowColor: '#6B5A8E',
+    shadowColor: color.shadowSoft,
     shadowOpacity: 0.08,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 6 },

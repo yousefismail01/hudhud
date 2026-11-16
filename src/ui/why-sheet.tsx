@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.l,
     paddingVertical: space.s,
     borderRadius: radius.tile,
-    backgroundColor: '#F6F6F7',
+    backgroundColor: color.well,
   },
   title: { fontFamily: 'HankenGrotesk_700Bold' },
   pill: { borderRadius: radius.full, paddingHorizontal: space.m, paddingVertical: 4 },

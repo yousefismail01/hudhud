@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Cell } from '@/components/onboarding-parts';
 import { PlanPreview } from '@/components/plan-preview';
 import { RemindersSheet } from '@/components/reminders-sheet';
 import { MUSHAFS, mushafOf } from '@/data/mushafs';
+import { APPEARANCES } from '@/lib/appearance';
 import { surahs, TOTAL_JUZ } from '@/data/quran';
 import { paceWord } from '@/lib/khatm';
 import { hasMotive, knownMotives, MOTIVE_LABEL, MOTIVES, toggleMotive } from '@/lib/motives';
@@ -31,7 +32,7 @@ const GOALS: { value: Goal; label: string }[] = [
 const TARGETS = [0, 1, 2, 3, 5, 10];
 const STREAK_GOALS = [7, 14, 30, 50];
 
-type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'pace' | 'hifz' | 'motives' | 'reminders' | null;
+type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'pace' | 'hifz' | 'motives' | 'reminders' | 'appearance' | null;
 
 const PACE_LABEL: Record<PaceCategory, string> = { review: 'Review', fresh: 'New lines', relearn: 'Relearning', read: 'Reading' };
 
@@ -62,7 +63,7 @@ function Row({ symbol, label, detail, danger, onPress }: { symbol: SFSymbol; lab
 /** Settings, as the reference's (#116): icon rows with chevrons, each opening a short sheet; then the plan. */
 export default function SettingsScreen() {
   const { width } = useWindowDimensions();
-  const { snapshot, settings, now, updateSettings, startOver, log, pace, resetPace, khatm, feedback, setFeedback, agenda, byHeart } = useStore();
+  const { snapshot, settings, now, updateSettings, startOver, log, pace, resetPace, khatm, feedback, setFeedback, agenda, byHeart, appearance, setAppearance } = useStore();
   // A reader who does no hifz sees no hifz settings, and can add memorization here.
   const hifz = settings.hifz !== false;
   const [open, setOpen] = useState<Open>(null);
@@ -139,6 +140,10 @@ export default function SettingsScreen() {
           <Row symbol="iphone.radiowaves.left.and.right" label="Haptics" detail={feedback.haptics ? 'On' : 'Off'} onPress={() => void setFeedback({ ...feedback, haptics: !feedback.haptics })} />
           {paceKinds.length ? <Row symbol="timer" label="Your pace" detail={paceSure ? 'Learned' : 'Still learning'} onPress={() => setOpen('pace')} /> : null}
           {hifz && byHeart.length ? <Row symbol="star" label="By heart" detail={String(byHeart.length)} onPress={() => router.push('/by-heart')} /> : null}
+          {/* Only iOS has the dark theme. */}
+          {Platform.OS === 'ios' ? (
+            <Row symbol="circle.lefthalf.filled" label="Appearance" detail={APPEARANCES.find((a) => a.value === appearance)?.label} onPress={() => setOpen('appearance')} />
+          ) : null}
         </View>
         {hifz ? (
           <>
@@ -254,6 +259,19 @@ export default function SettingsScreen() {
         ))}
       </Sheet>
       <RemindersSheet visible={open === 'reminders'} permission={permission} onClose={close} />
+      <Sheet visible={open === 'appearance'} title="Appearance" message="The app reopens to change it." onClose={close}>
+        {APPEARANCES.map((a) => (
+          <Choice
+            key={a.value}
+            label={a.label}
+            selected={appearance === a.value}
+            onPress={() => {
+              void setAppearance(a.value);
+              close();
+            }}
+          />
+        ))}
+      </Sheet>
       <Sheet visible={open === 'pace'} title="Your pace" message={paceSure ? 'From your timer.' : 'Still learning. Time a few more.'} onClose={close}>
         <View>
           {paceKinds.map((k) => (

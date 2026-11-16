@@ -91,6 +91,7 @@ import { type Holds, reconcileHolds } from '@/emblems/tiers';
 import { parseJson } from '@/lib/json';
 import { DEFAULT_FEEDBACK, FEEDBACK_KEY, type Feedback, readFeedback } from '@/lib/feedback';
 import { withRecitation } from '@/lib/forecast';
+import { APPEARANCE_KEY, type AppearanceChoice, startAppearance, switchAppearance } from '@/lib/appearance';
 import { addSample, NO_PACE, PACE_KEY, type PaceState, type PaceView, paceView, readPace, readSampleOf, readSpeedOf, speedOf, speedsFrom } from '@/lib/pace';
 import { type Queue, serialQueue } from '@/lib/queue';
 import {
@@ -266,6 +267,10 @@ type Store = {
   /** Reads an update link's payload, adds or refreshes that friend, and returns them; null if unreadable. */
   receiveUpdate: (encoded: string) => Promise<Friend | null>;
   removeFriend: (id: string) => Promise<void>;
+  /** The theme: System, Light or Dark. Applied before the first screen shows. */
+  appearance: AppearanceChoice;
+  /** Saves a theme and applies it, reopening the app when the colours must change. */
+  setAppearance: (choice: AppearanceChoice) => Promise<void>;
   /**
    * Reading the Quran cover to cover (lib/khatm): the khatm going, if any, and how many are
    * done. Reading lives beside hifz: it never touches progress, the plan or its budget.
@@ -344,6 +349,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [freezeSeen, setFreezeSeen] = useState<string | null>(null);
   const [motiveHints, setMotiveHints] = useState<MotiveHints>(NO_HINTS);
   const latestFreezeSeen = useRef<string | null>(null);
+  // The theme was read and applied as the app opened (lib/appearance), before any style was made.
+  const [appearance, setAppearanceState] = useState<AppearanceChoice>(startAppearance);
+  const latestAppearance = useRef<AppearanceChoice>(startAppearance);
   // Freeze settlements run one at a time, and never while a recitation is being saved
   // (that save settles freezes itself); one asked for meanwhile runs when the save ends.
   const freezeQueue = useRef<Promise<void>>(Promise.resolve());
@@ -1006,6 +1014,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     freezeQueue.current = wiped.catch(() => {});
     await wiped;
+    // The theme is a choice about the phone, not progress: it outlives starting over.
+    if (latestAppearance.current !== 'system') await setSetting(db, APPEARANCE_KEY, latestAppearance.current).catch(() => {});
     latest.current = emptySnapshot();
     setSnapshot(latest.current);
     latestLog.current = [];
@@ -1239,6 +1249,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [db],
   );
 
+  const setAppearance = useCallback(
+    async (choice: AppearanceChoice) => {
+      // Saved first: a fixed theme takes effect by reopening the app, which reads it back.
+      await setSetting(db, APPEARANCE_KEY, choice);
+      latestAppearance.current = choice;
+      setAppearanceState(choice);
+      switchAppearance(choice);
+    },
+    [db],
+  );
+
   /** Saves the Sounds and Haptics switches. Not on the plan queue: they never touch the plan. */
   const setFeedback = useCallback(
     async (next: Feedback) => {
@@ -1301,6 +1322,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setProfile,
       receiveUpdate,
       removeFriend,
+      appearance,
+      setAppearance,
       khatm: khatmState,
       reading,
       readSpeed,
@@ -1361,6 +1384,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setProfile,
       receiveUpdate,
       removeFriend,
+      appearance,
+      setAppearance,
       khatmState,
       reading,
       readSpeed,

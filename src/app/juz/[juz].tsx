@@ -512,7 +512,7 @@ const styles = StyleSheet.create({
     padding: space.l,
     paddingTop: space.xl,
     gap: space.xs,
-    shadowColor: '#6B5A8E',
+    shadowColor: color.shadowSoft,
     shadowOpacity: 0.12,
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 6 },

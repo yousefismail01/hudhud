@@ -361,7 +361,7 @@ function TileBody({ title, detail, on }: { title: string; detail: string; on: bo
         </Txt>
         <Txt variant="caption">{detail}</Txt>
       </View>
-      {on ? <SymbolView accessible={false} name="checkmark.circle.fill" size={26} tintColor={hue[readHue].deep} /> : null}
+      {on ? <SymbolView accessible={false} name="checkmark.circle.fill" size={26} tintColor={hue[readHue].mark} /> : null}
     </View>
   );
 }
@@ -377,7 +377,7 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: margin.screen, paddingBottom: space.xl, gap: space.l },
   hero: { alignItems: 'flex-start', marginTop: space.s },
   headBlock: { gap: space.s },
-  mushaf: { flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m, borderRadius: radius.tile, backgroundColor: '#F6F6F7' },
+  mushaf: { flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m, borderRadius: radius.tile, backgroundColor: color.well },
   mushafText: { flex: 1, fontFamily: 'HankenGrotesk_700Bold' },
   card: { borderRadius: radius.tile, borderWidth: 2, borderColor: color.hairline, padding: space.l, gap: space.m },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: space.m },

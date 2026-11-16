@@ -1,31 +1,34 @@
 import { useFonts } from 'expo-font';
-import { DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { Appearance } from 'react-native';
 
 import { Onboarding } from '@/components/onboarding';
 import { StartupError } from '@/components/startup-error';
 import { Colors } from '@/constants/theme';
+import { applyAppearance, startAppearance } from '@/lib/appearance';
 import { DATABASE_NAME, migrate } from '@/lib/db';
 import { AccountProvider } from '@/state/account';
 import { ReminderSync, useReminderTaps } from '@/state/reminders';
 import { StoreProvider, useStore } from '@/state/store';
 import { setFeel } from '@/ui/core';
 import { preloadSounds } from '@/ui/sound';
+import { useScheme } from '@/ui/tokens';
 import { FONTS, TypeProvider } from '@/ui/type';
 
 SplashScreen.preventAutoHideAsync();
 // The interface sounds load once, now, so the first tap plays without delay.
 preloadSounds();
-// The app is light only; this also keeps native pieces such as alerts and sheets light.
-Appearance.setColorScheme('light');
+// The saved theme, read as the app opens, for native pieces (alerts, sheets, the keyboard) too.
+// Android has only the light theme, and this keeps its native pieces light.
+applyAppearance(startAppearance);
 
 export default function RootLayout() {
-  const base = DefaultTheme;
-  const colors = Colors.light;
+  const scheme = useScheme();
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const colors = Colors[scheme];
   const theme = {
     ...base,
     colors: {
@@ -57,7 +60,7 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={theme}>
-      <StatusBar style="dark" />
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <TypeProvider>
         {dbError ? (
           <StartupError error={dbError} onRetry={retryDb} />
