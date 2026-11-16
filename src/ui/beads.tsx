@@ -1,12 +1,13 @@
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 
-import { color, hue } from '@/ui/tokens';
+import { usePalette } from '@/ui/tokens';
 
 /**
  * A strand of beads, one for each day toward a goal. Kept days are lit; every
  * seventh is a larger gold bead; the days still ahead are open rings.
  */
 export function Beads({ kept, goal, width }: { kept: number; goal: number; width: number }) {
+  const { color, hue } = usePalette();
   const shown = Math.min(Math.max(goal, kept, 3), 33);
   const first = Math.max(0, kept - shown);
   const height = Math.round(width * 0.46);

@@ -137,7 +137,7 @@ function Medal({ id, symbol, earned, size = 76 }: { id: string; symbol: string; 
   if (hasMedal(id)) return <MedalArt id={id} earned={earned} size={size} />;
   return (
     <View style={[styles.medal, { width: size, height: size, borderRadius: size / 2 }, earned ? styles.medalOn : styles.medalOff]}>
-      <View style={[styles.medalInner, { width: size * 0.72, height: size * 0.72, borderRadius: size }, earned ? { backgroundColor: hue.gold.bright } : { backgroundColor: '#ECEBEE' }]}>
+      <View style={[styles.medalInner, { width: size * 0.72, height: size * 0.72, borderRadius: size }, earned ? { backgroundColor: hue.gold.bright } : { backgroundColor: color.dot }]}>
         <SymbolView accessible={false} name={symbol as SFSymbol} size={size * 0.34} weight="bold" tintColor={earned ? hue.gold.deep : color.faint} />
       </View>
     </View>
@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
   tileValue: { fontSize: 34, lineHeight: 40 },
   levelBar: { alignSelf: 'stretch', flexDirection: 'row', marginTop: space.s },
   records: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  record: { width: '48.5%', padding: space.m, borderRadius: radius.tile, backgroundColor: '#F6F6F7', gap: 2 },
+  record: { width: '48.5%', padding: space.m, borderRadius: radius.tile, backgroundColor: color.well, gap: 2 },
   recordValue: { fontSize: 24, lineHeight: 30 },
   sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: space.s },
   sectionTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 18 },
@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
   badgeTitle: { color: color.text, fontFamily: 'HankenGrotesk_600SemiBold' },
   medal: { alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderBottomWidth: 6 },
   medalOn: { backgroundColor: hue.gold.base, borderColor: hue.gold.deep },
-  medalOff: { backgroundColor: '#F4F3F6', borderColor: '#E2E0E6' },
+  medalOff: { backgroundColor: color.medalOff, borderColor: color.medalOffLine },
   medalInner: { alignItems: 'center', justifyContent: 'center' },
   shelf: { flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.l, borderRadius: radius.card, borderWidth: 2, borderBottomWidth: 4, borderColor: color.hairline, marginTop: space.s },
   stack: { flexDirection: 'row' },

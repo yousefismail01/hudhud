@@ -1,0 +1,69 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { isDueOn } from '@/lib/plan';
+import { useStore } from '@/state/store';
+import { Button, Card, feel, NavBar } from '@/ui/core';
+import { dateWord } from '@/ui/outlook';
+import { color, margin, space } from '@/ui/tokens';
+import { Txt } from '@/ui/type';
+
+/**
+ * What the reciter knows by heart (lib/heart), reached from Settings: each
+ * stretch with its next yearly check, and a way back to ordinary review.
+ */
+export default function ByHeartScreen() {
+  const { byHeart, reviewAgain, now } = useStore();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const back = async (passages: number[], key: string) => {
+    setBusy(key);
+    setFailed(false);
+    try {
+      if (await reviewAgain(passages)) feel.commit();
+      else setFailed(true);
+    } catch {
+      feel.error();
+      setFailed(true);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.screen}>
+      <NavBar close title="By heart" onBack={() => router.back()} />
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <Txt variant="body" tone="muted">
+          {failed ? 'Not saved. Try again.' : 'No review. One check a year.'}
+        </Txt>
+        {byHeart.length === 0 ? <Txt variant="label">Nothing by heart yet.</Txt> : null}
+        {byHeart.map((item) => {
+          const key = item.passages.join('-');
+          return (
+            <Card key={key} style={styles.row}>
+              <View style={styles.grow}>
+                <Txt variant="label" style={styles.title}>
+                  {item.title}
+                </Txt>
+                <Txt variant="caption">{isDueOn(item.checkDay, now) ? 'Check due' : `Check around ${dateWord(item.checkAt)}`}</Txt>
+              </View>
+              <Button kind="outline" small label="Review again" busy={busy === key} disabled={busy !== null} onPress={() => void back(item.passages, key)} />
+            </Card>
+          );
+        })}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: color.canvas },
+  content: { paddingHorizontal: margin.screen, paddingBottom: space.xxl, gap: space.m },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.l },
+  grow: { flex: 1, gap: 2 },
+  title: { fontFamily: 'HankenGrotesk_700Bold' },
+});

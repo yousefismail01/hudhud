@@ -47,19 +47,19 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
 
   return (
     <SafeAreaView style={styles.screen}>
-      <Wash from={hue.gold.bright} to={color.canvas} style={styles.wash} />
+      <Wash from={hue.gold.chosen} to={color.canvas} style={styles.wash} />
       <View style={styles.art}>
         {/* The art pops in; Hudhud stands outside the scaled view, so the stage can measure where he lands. */}
         <View style={styles.boltWrap}>
           <Pop style={styles.fill}>
             <View style={styles.glow}>
-              <Glow size={320} color="#FFFFFF" strength={0.85} />
+              <Glow size={320} color={color.glow} strength={0.85} />
             </View>
             <View style={styles.centre}>
               <Bolt size={240} />
             </View>
             <View style={styles.spark1}>
-              <Sparkle size={22} color="#FFFFFF" />
+              <Sparkle size={22} color={color.white} />
             </View>
             <View style={styles.spark2}>
               <Sparkle size={14} color={hue.gold.base} />
@@ -111,9 +111,9 @@ const styles = StyleSheet.create({
   words: { gap: space.xs, paddingHorizontal: margin.screen },
   week: { flexDirection: 'row', justifyContent: 'center', gap: space.s, marginTop: space.xl, marginBottom: space.xxl },
   day: { alignItems: 'center', gap: 6 },
-  dot: { width: 40, height: 40, borderRadius: 20, borderWidth: 2.5, borderColor: '#E4E2E7', alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 40, height: 40, borderRadius: 20, borderWidth: 2.5, borderColor: color.dotRing, alignItems: 'center', justifyContent: 'center' },
   dotLit: { borderWidth: 0, backgroundColor: hue.gold.wash },
-  dotAhead: { borderColor: '#F0EFF2' },
+  dotAhead: { borderColor: color.dotAhead },
   initial: { fontSize: 13, fontFamily: 'HankenGrotesk_700Bold' },
   footer: { paddingHorizontal: margin.screen, paddingBottom: space.s },
 });
@@ -134,7 +134,7 @@ export function FreezeMoment({ held, max, onDone }: { held: number; max: number;
         <View style={styles.boltWrap}>
           <Pop style={styles.fill}>
             <View style={styles.glow}>
-              <Glow size={320} color="#FFFFFF" strength={0.85} />
+              <Glow size={320} color={color.glow} strength={0.85} />
             </View>
             <View style={styles.centre}>
               <Art name="streakFreeze" size={220} />
@@ -177,7 +177,7 @@ export function LevelUpMoment({ level, needed, onDone }: { level: number; needed
         <View style={styles.boltWrap}>
           <Pop style={styles.fill}>
             <View style={styles.glow}>
-              <Glow size={320} color="#FFFFFF" strength={0.85} />
+              <Glow size={320} color={color.glow} strength={0.85} />
             </View>
             <View style={styles.centre}>
               <Art name="levelUpBadge" size={230} />

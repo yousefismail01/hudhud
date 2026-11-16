@@ -57,11 +57,11 @@ function Goal({ onDone, onSkip }: { onDone: (days: number) => void; onSkip: () =
                   setDays(option.days);
                 }}
                 face={color.surface}
-                edge={on ? hue.gold.bright : '#ECEBEE'}
+                edge={on ? hue.gold.bright : color.tileLip}
                 depth={2}
                 round={radius.tile}
                 faceStyle={styles.row}>
-                <Wash from={on ? '#F4F4F6' : '#F3F3F5'} to={on ? hue.gold.bright : '#F6F6F7'} angle="across" />
+                <Wash from={on ? color.tileChosen : color.pillChosen} to={on ? hue.gold.chosen : color.well} angle="across" />
                 <Txt variant="label" style={[styles.bold, dim && styles.dim]}>
                   {option.days}-day streak
                 </Txt>

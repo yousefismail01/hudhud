@@ -24,7 +24,7 @@ import Svg, { Circle, Defs, G, Line, Path, Pattern, Rect } from 'react-native-sv
 import { surahs, type Surah } from '@/data/quran';
 import { arabicDigits, surahTitle } from '@/lib/arabic';
 import { hasSurahNameArt, SURAH_NAME_GLYPHS, SURAH_NAMES_FONT, surahNameArtWidth } from '@/ui/surah-name-art';
-import { color, hue, type HueName } from '@/ui/tokens';
+import { color, type HueName, palettes, type Scheme, useScheme } from '@/ui/tokens';
 import { ARABIC, ARABIC_TITLE, face, Txt, type Variant } from '@/ui/type';
 
 type SurahRef = Surah | number;
@@ -84,7 +84,9 @@ export function SurahName({ surah, size = 'label', tone, prefix, style }: SurahN
 
 type Palette = { field: string; lattice: string; frame: string; rule: string; star: string; starFill: string; cartouche: string; ink: string };
 
-function palette(tone: HueName, night: boolean): Palette {
+function palette(tone: HueName, night: boolean, scheme: Scheme): Palette {
+  // SVG takes plain strings, so the heading is drawn from the theme's palette.
+  const { color, hue } = palettes[scheme];
   const h = hue[tone];
   if (night) {
     return {
@@ -98,7 +100,7 @@ function palette(tone: HueName, night: boolean): Palette {
       ink: color.nightText,
     };
   }
-  return {
+  const light: Palette = {
     field: h.wash,
     lattice: h.bright,
     frame: h.deep,
@@ -108,6 +110,11 @@ function palette(tone: HueName, night: boolean): Palette {
     cartouche: color.canvas,
     ink: h.deep,
   };
+  if (scheme === 'dark') {
+    // On a dark page the deep shade would vanish: the frame and star take the hue's lit face, the name its readable tint.
+    return { ...light, lattice: h.chosen, frame: h.base, star: h.base, ink: h.text };
+  }
+  return light;
 }
 
 /** A pointed cartouche: a long panel whose ends draw in to a point, like an arch laid on its side. */
@@ -236,7 +243,7 @@ export function SurahHeader({ surah, details = true, prefix = true, tone = 'emer
   const [measured, setPerPoint] = useState(0);
   // The glyph's width is known from the font's own tables.
   const perPoint = art ? surahNameArtWidth(s, 1) : measured;
-  const p = palette(tone, night);
+  const p = palette(tone, night, useScheme());
 
   const height = Math.round(Math.min(88, Math.max(60, width * 0.2)));
   const ch = height - 22;
@@ -351,7 +358,10 @@ function rosettePath(c: number, r: number, lobes: number, depth: number): string
 
 /** The rosette that holds an ayah number, after the medallions that end each ayah in a mushaf. */
 export function AyahMark({ n, digits = 'arabic', size = 30, tone = 'gold', night = false }: AyahMarkProps) {
+  const scheme = useScheme();
+  const { hue } = palettes[scheme];
   const h = hue[tone];
+  const line = scheme === 'dark' ? h.base : h.deep;
   const c = size / 2;
   const r = size / 2 - 1.5;
   const text = digits === 'arabic' ? arabicDigits(n) : String(n);
@@ -361,8 +371,8 @@ export function AyahMark({ n, digits = 'arabic', size = 30, tone = 'gold', night
   return (
     <View accessible accessibilityLabel={`Ayah ${n}`} style={{ width: size, height: size }}>
       <Svg width={size} height={size}>
-        <Path d={rosettePath(c, r, 12, 0.88)} fill={night ? color.nightSurface : h.wash} stroke={night ? hue.gold.base : h.deep} strokeWidth={1.25} />
-        <Circle cx={c} cy={c} r={r * 0.72} fill={night ? color.night : color.canvas} stroke={night ? hue.gold.base : h.deep} strokeWidth={1} />
+        <Path d={rosettePath(c, r, 12, 0.88)} fill={night ? color.nightSurface : h.wash} stroke={night ? hue.gold.base : line} strokeWidth={1.25} />
+        <Circle cx={c} cy={c} r={r * 0.72} fill={night ? color.night : palettes[scheme].color.canvas} stroke={night ? hue.gold.base : line} strokeWidth={1} />
       </Svg>
       <View style={[StyleSheet.absoluteFill, styles.center]}>
         <Text

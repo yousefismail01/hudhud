@@ -111,8 +111,8 @@ export function Choice({ label, onPress, selected, danger, disabled, hint }: Cho
 }
 
 const styles = StyleSheet.create({
-  dim: { backgroundColor: 'rgba(20,16,28,0.42)' },
-  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: '#DCDAE0', marginTop: -space.m },
+  dim: { backgroundColor: color.scrim },
+  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: color.grabber, marginTop: -space.m },
   sheet: {
     position: 'absolute',
     left: 0,

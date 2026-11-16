@@ -265,6 +265,15 @@ function Recite() {
               </Txt>
             </View>
           </Rise>
+          {result.leftByHeart.length ? (
+            // Known by heart, not Solid this time: back in ordinary review, said in one line.
+            <Rise delay={320}>
+              <Txt variant="label" tone="muted" center>
+                {result.leftByHeart[0]}
+                {result.leftByHeart.length > 1 ? ` and ${result.leftByHeart.length - 1} more` : ''} is back in review.
+              </Txt>
+            </Rise>
+          ) : null}
         </View>
         <View style={styles.footer}>
           <Button label="Continue" onPress={proceed} />
@@ -334,21 +343,13 @@ function Recite() {
             </Txt>
             {!rated ? (
               <>
-                <Button kind="text" small label="Not today" onPress={skip} />
+                <Button kind="outline" small label="Not today" onPress={skip} />
                 <Button kind="outline" small label="Why?" onPress={() => setWhyOpen(true)} />
               </>
             ) : null}
           </View>
         </Rise>
 
-        {/* The app shows no Quran text: the step says where to open the mushaf. */}
-        <Rise delay={150} style={styles.mushaf}>
-          <SymbolView accessible={false} name="book" size={18} weight="semibold" tintColor={hue[tone].text} />
-          <Txt variant="label" style={styles.mushafText}>
-            Open your mushaf at {mainTitle(task)}
-            {label.pageRef ? `, ${label.pageRef}` : ''}
-          </Txt>
-        </Rise>
         <Rise delay={180} style={styles.lessonCard}>
           {bySurah.map((group) => (
             <View key={group.surah} style={styles.cardBody}>
@@ -416,7 +417,7 @@ function Recite() {
                           {option.label}
                         </Txt>
                       </View>
-                      {on ? <SymbolView accessible={false} name="checkmark.circle.fill" size={26} tintColor={hue[ratingHue[option.value]].deep} /> : null}
+                      {on ? <SymbolView accessible={false} name="checkmark.circle.fill" size={26} tintColor={hue[ratingHue[option.value]].mark} /> : null}
                     </View>
                   </Tile>
                 </Rise>
@@ -579,8 +580,6 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   lineNo: { width: 14, textAlign: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  mushaf: { flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m, borderRadius: radius.tile, backgroundColor: '#F6F6F7' },
-  mushafText: { flex: 1, fontFamily: 'HankenGrotesk_700Bold' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   section: { gap: space.m, marginTop: space.s },
   watchHead: { flexDirection: 'row', alignItems: 'center', gap: space.s },

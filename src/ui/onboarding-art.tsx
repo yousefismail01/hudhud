@@ -26,19 +26,15 @@ const TILES = {
   startSome: require('../../assets/onboarding/start_some.png'),
   startMost: require('../../assets/onboarding/start_most.png'),
   startAll: require('../../assets/onboarding/start_all.png'),
-  // Supplied for a time-of-day question the app does not ask yet.
-  timeMorning: require('../../assets/onboarding/time_morning.png'),
-  timeAfternoon: require('../../assets/onboarding/time_afternoon.png'),
-  timeEvening: require('../../assets/onboarding/time_evening.png'),
-  timeNight: require('../../assets/onboarding/time_night.png'),
   buildingPlan: require('../../assets/onboarding/building_plan.png'),
   orderStart: require('../../assets/onboarding/order_from_beginning.png'),
   orderEnd: require('../../assets/onboarding/order_from_end.png'),
-  // The later time-of-day set and the reminders primer, for screens on another branch: unused for now.
-  whenFajr: require('../../assets/onboarding/time_after_fajr.png'),
-  whenMidday: require('../../assets/onboarding/time_midday.png'),
-  whenEvening: require('../../assets/onboarding/time_evening_moon.png'),
-  whenAnother: require('../../assets/onboarding/time_another.png'),
+  // The time-of-day question (lib/reminders `DayPart`) and the reminders primer.
+  timeFajr: require('../../assets/onboarding/time_after_fajr.png'),
+  timeMidday: require('../../assets/onboarding/time_midday.png'),
+  timeEvening: require('../../assets/onboarding/time_evening.png'),
+  timeOther: require('../../assets/onboarding/time_another.png'),
+  /** Hudhud holding a bell: he is in the picture, so the page shows no other bird. */
   reminders: require('../../assets/onboarding/reminders_primer.png'),
 } as const;
 
@@ -121,10 +117,10 @@ export const motiveArt = {
 } as const satisfies Record<string, OnboardingArtName>;
 export const startArt = { none: 'startNone', some: 'startSome', most: 'startMost' } as const satisfies Record<string, OnboardingArtName>;
 export const orderArt = { end: 'orderEnd', start: 'orderStart' } as const satisfies Record<string, OnboardingArtName>;
-/** When in the day to recite: after Fajr, midday, evening, or another time. */
-export const timeArt = { fajr: 'whenFajr', midday: 'whenMidday', evening: 'whenEvening', another: 'whenAnother' } as const satisfies Record<string, OnboardingArtName>;
+/** The time-of-day answers (lib/reminders `DayPart`): after Fajr, midday, evening, another time. */
+export const timeArt = { fajr: 'timeFajr', midday: 'timeMidday', evening: 'timeEvening', other: 'timeOther' } as const satisfies Record<string, OnboardingArtName>;
 /** Hudhud with a bell: the page that asks to switch reminders on. */
-export const remindersArt: OnboardingArtName = 'reminders';
+export const remindersArt = 'reminders' as const satisfies OnboardingArtName;
 
 /** Always decorative: the tile's own label names the answer. Use one size for every tile in a grid. */
 export function OnboardingArt({ name, size = 96, style }: { name: OnboardingArtName; size?: number; style?: StyleProp<ImageStyle> }) {

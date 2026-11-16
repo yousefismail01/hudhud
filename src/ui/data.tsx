@@ -6,7 +6,7 @@ import Svg, { Circle, Defs, G, LinearGradient, Stop } from 'react-native-svg';
 import { PressScale, useReducedMotion } from '@/components/motion';
 import { Art, Bolt } from '@/ui/art';
 import { feel, Lipped } from '@/ui/core';
-import { color, hue, type HueName, motion, outline, radius } from '@/ui/tokens';
+import { color, hue, type HueName, motion, outline, radius, usePalette } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -32,6 +32,8 @@ type RingProps = {
  * a dim trace of its colour; it lights when the task is recited.
  */
 export function DayRing({ parts: all, label, symbol, onPress, accessibilityLabel }: RingProps) {
+  // SVG strokes and stops take the theme's plain strings.
+  const { color, hue } = usePalette();
   const parts = all.slice(0, MAX);
   const count = Math.max(parts.length, 1);
   const sweep = count === 1 ? 360 : 360 / count - GAP;
@@ -147,6 +149,8 @@ const HOME_AROUND = 2 * Math.PI * HOME_R;
  * into the next.
  */
 export function HomeRing({ done, total, label, symbol, onPress, accessibilityLabel }: HomeRingProps) {
+  // SVG strokes and stops take the theme's plain strings.
+  const { color, hue } = usePalette();
   const parts = Math.max(total, 1);
   const length = HOME_AROUND / parts;
   const grow = useAnimatedValue(0);
@@ -234,6 +238,8 @@ type Day = {
 
 /** The week across the top: each recited day shows the colours of what was recited. */
 export function WeekDots({ days, onPress }: { days: Day[]; onPress?: (index: number) => void }) {
+  // SVG strokes and stops take the theme's plain strings.
+  const { hue } = usePalette();
   const recited = days.filter((d) => d.tones.length > 0).length;
   // Days still to come have nothing to open.
   const todayAt = days.findIndex((d) => d.today);
@@ -380,8 +386,8 @@ const styles = StyleSheet.create({
   progress: { flex: 1, flexDirection: 'row', gap: 5, alignItems: 'center' },
   lesson: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   lessonDots: { flexDirection: 'row', gap: 6 },
-  lessonDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#ECEBEE' },
-  track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: '#E7E7E9', overflow: 'hidden' },
+  lessonDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: color.dot },
+  track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: color.track, overflow: 'hidden' },
   fill: { height: 8, borderRadius: 4, overflow: 'hidden' },
   shine: { position: 'absolute', left: 4, right: 4, top: 1.5, height: 2, borderRadius: 1, opacity: 0.7 },
   streak: {
@@ -393,13 +399,13 @@ const styles = StyleSheet.create({
     paddingRight: 12,
     borderWidth: outline,
     borderColor: color.hairline,
-    backgroundColor: '#FAFAFA',
+    backgroundColor: color.pillFace,
   },
   pillFreezes: { flexDirection: 'row', marginLeft: 2 },
   pillFreezeOverlap: { marginLeft: -6 },
   streakCount: { fontSize: 18, fontFamily: 'HankenGrotesk_700Bold' },
   dots: { flexDirection: 'row', gap: 7, justifyContent: 'center' },
-  pagerDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#E1DFE4' },
+  pagerDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.dotStrong },
   home: { width: HOME, height: HOME, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
   ring: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
   centre: { alignItems: 'center', gap: 10 },

@@ -114,7 +114,7 @@ const DRAWN = new Set(DRAWN_SURAHS);
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxxl, gap: space.l },
-  header: { alignItems: 'center', gap: space.xs, paddingVertical: space.xl, borderRadius: radius.card, backgroundColor: '#F4F7FB' },
+  header: { alignItems: 'center', gap: space.xs, paddingVertical: space.xl, borderRadius: radius.card, backgroundColor: color.cool },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.s, marginTop: space.s },
   tierChip: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.m, paddingVertical: 4, borderRadius: radius.full, backgroundColor: hue.gold.wash, marginTop: space.xs },
   tierText: { fontFamily: 'HankenGrotesk_700Bold', color: hue.gold.text },

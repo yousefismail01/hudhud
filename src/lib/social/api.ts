@@ -1,0 +1,350 @@
+/**
+ * Every social operation as a typed call on a Supabase client. Each resolves a
+ * `Result` and never throws; what the database answers (a status word such as
+ * 'sent', 'limited', 'not_found') is the value. Other people's data comes back
+ * through the decoders in ./decode, never as raw rows.
+ *
+ * The client is passed in (the app's is `supabase` from lib/supabase), so this
+ * file has no React and no device code, and tests give it a fake.
+ */
+import { authFailure, MESSAGES } from '@/lib/account';
+
+import {
+  type Assignment,
+  ASSIGNMENT_COLUMNS,
+  type AssignmentDone,
+  type Check,
+  CHECK_COLUMNS,
+  DONE_COLUMNS,
+  readAssignments,
+  readChecks,
+  readDone,
+} from './assignments';
+import { type Card, type FriendsView, type GroupBrief, type GroupView, readCard, readFriendsView, readGroups, readGroupView } from './decode';
+import { activityArgs, type Activity, type Summary, summaryArgs } from './summary';
+import type { Board, GroupKind, Rating, ReportReason, Visibility } from './types';
+
+/** The parts of a Supabase client used here. */
+export type SocialClient = {
+  rpc: (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
+  from: (table: string) => {
+    select: (columns: string) => PromiseLike<{ data: unknown; error: unknown }> & {
+      eq: (column: string, value: unknown) => PromiseLike<{ data: unknown; error: unknown }>;
+    };
+  };
+};
+
+export type Failure = { ok: false; offline: boolean; message: string };
+export type Result<T> = { ok: true; value: T } | Failure;
+
+const ok = <T>(value: T): Result<T> => ({ ok: true, value });
+
+export function failure(error: unknown): Failure {
+  const result = authFailure(error);
+  const message = result.status === 'error' ? result.message : MESSAGES.generic;
+  return { ok: false, offline: message === MESSAGES.offline, message };
+}
+
+async function call<T>(client: SocialClient, fn: string, args: Record<string, unknown> | undefined, read: (data: unknown) => T | null): Promise<Result<T>> {
+  try {
+    const { data, error } = await client.rpc(fn, args);
+    if (error) return failure(error);
+    const value = read(data);
+    return value === null ? { ok: false, offline: false, message: MESSAGES.generic } : ok(value);
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+async function select<T>(client: SocialClient, table: string, columns: string, read: (rows: unknown) => T, filter?: [string, unknown]): Promise<Result<T>> {
+  try {
+    const query = client.from(table).select(columns);
+    const { data, error } = await (filter ? query.eq(filter[0], filter[1]) : query);
+    if (error) return failure(error);
+    return ok(read(data));
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+const word =
+  <W extends string>(...words: W[]) =>
+  (data: unknown): W | null =>
+    typeof data === 'string' && (words as string[]).includes(data) ? (data as W) : null;
+
+type Json = Record<string, unknown>;
+const objectOf = (data: unknown): Json | null => (data && typeof data === 'object' && !Array.isArray(data) ? (data as Json) : null);
+
+// ---------------------------------------------------------------- sharing
+
+export type Sharing = { on: boolean; show: Visibility; since: string | null };
+
+/** The caller's sharing: off when they have no row. */
+export function getSharing(client: SocialClient): Promise<Result<Sharing>> {
+  return select(client, 'share_settings', 'friends_show, groups_show, classes_show, since', (rows) => {
+    const row = Array.isArray(rows) ? objectOf(rows[0]) : null;
+    if (!row) return { on: false, show: { friends: 31, groups: 23, classes: 3 }, since: null };
+    return {
+      on: true,
+      show: { friends: Number(row.friends_show) & 31, groups: Number(row.groups_show) & 31, classes: Number(row.classes_show) & 31 },
+      since: typeof row.since === 'string' ? row.since : null,
+    };
+  });
+}
+
+/** Turns sharing on, or changes what an audience sees (omitted audiences keep theirs). */
+export function setSharing(client: SocialClient, show: Partial<Visibility> = {}): Promise<Result<true>> {
+  return call(client, 'set_sharing', { friends_show: show.friends ?? null, groups_show: show.groups ?? null, classes_show: show.classes ?? null }, (d) =>
+    d ? true : null,
+  );
+}
+
+/** Turns sharing off: the summary, teacher detail and activity are deleted on the server. */
+export function stopSharing(client: SocialClient): Promise<Result<true>> {
+  return call(client, 'stop_sharing', undefined, () => true);
+}
+
+export type PutStatus = 'ok' | 'sharing_off' | 'bad_day' | 'bad';
+
+export function putSummary(client: SocialClient, summary: Summary): Promise<Result<PutStatus>> {
+  return call(client, 'put_summary', summaryArgs(summary), word('ok', 'sharing_off', 'bad_day', 'bad'));
+}
+
+export function recordActivity(client: SocialClient, activity: Activity): Promise<Result<PutStatus>> {
+  return call(client, 'record_activity', activityArgs(activity), word('ok', 'sharing_off', 'bad_day', 'bad'));
+}
+
+// ---------------------------------------------------------------- friends
+
+export type Relation = 'friend' | 'sent' | 'received' | 'none';
+export type FindResult = { status: 'ok'; profile: Card; relation: Relation } | { status: 'none' | 'me' | 'limited' };
+
+export function findProfile(client: SocialClient, handle: string): Promise<Result<FindResult>> {
+  return call(client, 'find_profile', { p_handle: handle.trim().toLowerCase().replace(/^@/, '') }, (data) => {
+    const d = objectOf(data);
+    if (!d) return null;
+    if (d.status === 'none' || d.status === 'me' || d.status === 'limited') return { status: d.status };
+    const profile = readCard(d.profile);
+    const relation = word('friend', 'sent', 'received', 'none')(d.relation);
+    return d.status === 'ok' && profile && relation ? { status: 'ok', profile, relation } : null;
+  });
+}
+
+export type RequestStatus = 'sent' | 'accepted' | 'pending' | 'friends' | 'full' | 'limited' | 'sharing_off' | 'unavailable';
+const requestWord = word<RequestStatus>('sent', 'accepted', 'pending', 'friends', 'full', 'limited', 'sharing_off', 'unavailable');
+
+export function sendFriendRequest(client: SocialClient, to: string): Promise<Result<RequestStatus>> {
+  return call(client, 'send_friend_request', { p_to: to }, requestWord);
+}
+
+export function respondFriendRequest(client: SocialClient, from: string, accept: boolean) {
+  return call(client, 'respond_friend_request', { p_from: from, p_accept: accept }, word('accepted', 'declined', 'none', 'full', 'sharing_off'));
+}
+
+export function cancelFriendRequest(client: SocialClient, to: string) {
+  return call(client, 'cancel_friend_request', { p_to: to }, word('ok'));
+}
+
+export function removeFriend(client: SocialClient, who: string) {
+  return call(client, 'remove_friend', { p_who: who }, word('ok'));
+}
+
+export function blockUser(client: SocialClient, who: string) {
+  return call(client, 'block_user', { p_who: who }, word('ok', 'unavailable', 'limited'));
+}
+
+export function unblockUser(client: SocialClient, who: string) {
+  return call(client, 'unblock_user', { p_who: who }, word('ok'));
+}
+
+/** The caller's add-me code (made the first time); `rotate` replaces it, so old links stop working. */
+export function myFriendCode(client: SocialClient, rotate = false): Promise<Result<string>> {
+  return call(client, 'my_friend_code', { p_rotate: rotate }, (d) => (typeof d === 'string' && /^[A-Z2-9]{10}$/.test(d) ? d : null));
+}
+
+export type RedeemResult = { status: RequestStatus | 'not_found' | 'me'; profile: Card | null };
+
+export function redeemFriendCode(client: SocialClient, code: string): Promise<Result<RedeemResult>> {
+  return call(client, 'redeem_friend_code', { p_code: code }, (data) => {
+    const d = objectOf(data);
+    const status = d && (d.status === 'not_found' || d.status === 'me' ? d.status : requestWord(d.status));
+    return status ? { status, profile: readCard(d!.profile) } : null;
+  });
+}
+
+export function friendsView(client: SocialClient, board: Board = 'noor_week'): Promise<Result<FriendsView>> {
+  return call(client, 'friends_view', { p_board: board }, readFriendsView);
+}
+
+// ---------------------------------------------------------------- groups and classes
+
+export type CreateResult = { status: 'ok'; id: string; code: string } | { status: 'bad' | 'sharing_off' | 'limited' };
+
+export function createGroup(
+  client: SocialClient,
+  group: { kind: GroupKind; name: string; emblem?: number; colour?: number; description?: string | null },
+): Promise<Result<CreateResult>> {
+  return call(
+    client,
+    'create_group',
+    { p_kind: group.kind, p_name: group.name, p_emblem: group.emblem ?? 0, p_colour: group.colour ?? 0, p_description: group.description ?? null },
+    (data) => {
+      const d = objectOf(data);
+      if (!d) return null;
+      if (d.status === 'ok' && typeof d.id === 'string' && typeof d.code === 'string') return { status: 'ok', id: d.id, code: d.code };
+      return d.status === 'bad' || d.status === 'sharing_off' || d.status === 'limited' ? { status: d.status } : null;
+    },
+  );
+}
+
+export type JoinResult =
+  | { status: 'joined'; id: string; kind: GroupKind; name: string }
+  | { status: 'member'; id: string }
+  | { status: 'not_found' | 'limited' | 'closed' | 'full' | 'sharing_off' };
+
+export function joinGroup(client: SocialClient, code: string): Promise<Result<JoinResult>> {
+  return call(client, 'join_group', { p_code: code }, (data) => {
+    const d = objectOf(data);
+    if (!d) return null;
+    if (d.status === 'joined' && typeof d.id === 'string' && (d.kind === 'group' || d.kind === 'class') && typeof d.name === 'string')
+      return { status: 'joined', id: d.id, kind: d.kind, name: d.name };
+    if (d.status === 'member' && typeof d.id === 'string') return { status: 'member', id: d.id };
+    return d.status === 'not_found' || d.status === 'limited' || d.status === 'closed' || d.status === 'full' || d.status === 'sharing_off'
+      ? { status: d.status }
+      : null;
+  });
+}
+
+/** The join code, for those allowed to see it (any member of a group, staff of a class); null otherwise. */
+export function groupCode(client: SocialClient, group: string, rotate = false): Promise<Result<string | null>> {
+  return call(client, 'group_code', { p_group: group, p_rotate: rotate }, (d) => ({ code: typeof d === 'string' ? d : null })).then(
+    (r) => (r.ok ? ok(r.value.code) : r),
+  );
+}
+
+export type GroupPatch = Partial<{
+  name: string;
+  emblem: number;
+  colour: number;
+  description: string | null;
+  board: Board;
+  joining_open: boolean;
+  /** Classes only: may students see each other? */
+  peers_visible: boolean;
+}>;
+
+export function updateGroup(client: SocialClient, group: string, patch: GroupPatch) {
+  return call(client, 'update_group', { p_group: group, p_patch: patch }, word('ok', 'bad', 'forbidden'));
+}
+
+/** Every member to keep these juz by `until`, or the group together to keep `sections` new sections from `from` to `until`. Nulls clear it. */
+export function setGroupGoal(client: SocialClient, group: string, goal: { juz?: number[] | null; sections?: number | null; from?: string | null; until?: string | null }) {
+  return call(
+    client,
+    'set_group_goal',
+    { p_group: group, p_juz: goal.juz ?? null, p_sections: goal.sections ?? null, p_from: goal.from ?? null, p_until: goal.until ?? null },
+    word('ok', 'bad', 'forbidden'),
+  );
+}
+
+export const leaveGroup = (client: SocialClient, group: string) => call(client, 'leave_group', { p_group: group }, word('ok'));
+export const deleteGroup = (client: SocialClient, group: string) => call(client, 'delete_group', { p_group: group }, word('ok', 'forbidden'));
+export const removeMember = (client: SocialClient, group: string, who: string, ban = true) =>
+  call(client, 'remove_member', { p_group: group, p_who: who, p_ban: ban }, word('ok', 'none', 'forbidden'));
+export const unbanMember = (client: SocialClient, group: string, who: string) =>
+  call(client, 'unban_member', { p_group: group, p_who: who }, word('ok', 'forbidden'));
+/** Owner only: make a member an admin (a teacher, in a class) or back. */
+export const setMemberRole = (client: SocialClient, group: string, who: string, role: 'admin' | 'member') =>
+  call(client, 'set_member_role', { p_group: group, p_who: who, p_role: role }, word('ok', 'bad', 'full', 'forbidden'));
+export const transferOwnership = (client: SocialClient, group: string, who: string) =>
+  call(client, 'transfer_ownership', { p_group: group, p_who: who }, word('ok', 'bad', 'forbidden'));
+
+export function myGroups(client: SocialClient): Promise<Result<GroupBrief[]>> {
+  return call(client, 'my_groups', undefined, readGroups);
+}
+
+/** A group or class as the caller may see it; null value when they are not a member. */
+export function groupView(client: SocialClient, group: string): Promise<Result<GroupView | null>> {
+  return call(client, 'group_view', { p_group: group }, (d) => ({ view: d === null ? null : readGroupView(d) })).then((r) =>
+    r.ok ? ok(r.value.view) : r,
+  );
+}
+
+// ---------------------------------------------------------------- assignments and checks
+
+export type AssignmentInput = {
+  /** Null for the whole class. */
+  student: string | null;
+  memorize?: { start: number; end: number } | null;
+  review?: { start: number; end: number } | null;
+  due?: string | null;
+  note?: string | null;
+};
+
+export function createAssignment(client: SocialClient, classId: string, a: AssignmentInput) {
+  return call(
+    client,
+    'create_assignment',
+    {
+      p_class: classId,
+      p_student: a.student,
+      p_memorize_from: a.memorize?.start ?? null,
+      p_memorize_to: a.memorize?.end ?? null,
+      p_review_from: a.review?.start ?? null,
+      p_review_to: a.review?.end ?? null,
+      p_due: a.due ?? null,
+      p_note: a.note ?? null,
+    },
+    statusWithId,
+  );
+}
+
+function statusWithId(data: unknown): { status: 'ok'; id: string } | { status: 'bad' | 'forbidden' | 'limited' | 'bad_day' } | null {
+  const d = objectOf(data);
+  if (!d) return null;
+  if (d.status === 'ok' && typeof d.id === 'string') return { status: 'ok', id: d.id };
+  return d.status === 'bad' || d.status === 'forbidden' || d.status === 'limited' || d.status === 'bad_day' ? { status: d.status } : null;
+}
+
+export const deleteAssignment = (client: SocialClient, id: string) => call(client, 'delete_assignment', { p_id: id }, word('ok', 'forbidden'));
+
+/** The student marks an assignment done (on `day`, default today on the server) or not. */
+export const setAssignmentDone = (client: SocialClient, id: string, done: boolean, day: string | null = null) =>
+  call(client, 'set_assignment_done', { p_id: id, p_done: done, p_day: day }, word('ok', 'forbidden', 'bad_day'));
+
+export function recordCheck(client: SocialClient, classId: string, check: { student: string; day: string; start: number; end: number; rating: Rating; note?: string | null }) {
+  return call(
+    client,
+    'record_check',
+    { p_class: classId, p_student: check.student, p_day: check.day, p_ayah_from: check.start, p_ayah_to: check.end, p_rating: check.rating, p_note: check.note ?? null },
+    statusWithId,
+  );
+}
+
+export const deleteCheck = (client: SocialClient, id: string) => call(client, 'delete_check', { p_id: id }, word('ok', 'forbidden'));
+export const markCheckApplied = (client: SocialClient, id: string) => call(client, 'mark_check_applied', { p_id: id }, word('ok', 'forbidden'));
+
+/** Assignments the caller may see: a student's own and their classes' whole-class ones; a teacher's classes'. Optionally one class. */
+export function assignments(client: SocialClient, classId?: string): Promise<Result<Assignment[]>> {
+  return select(client, 'assignments', ASSIGNMENT_COLUMNS, readAssignments, classId ? ['class_id', classId] : undefined);
+}
+
+export function assignmentsDone(client: SocialClient, classId?: string): Promise<Result<AssignmentDone[]>> {
+  return select(client, 'assignment_done', `${DONE_COLUMNS}, class_id`, readDone, classId ? ['class_id', classId] : undefined);
+}
+
+export function checks(client: SocialClient, classId?: string): Promise<Result<Check[]>> {
+  return select(client, 'checks', CHECK_COLUMNS, readChecks, classId ? ['class_id', classId] : undefined);
+}
+
+// ---------------------------------------------------------------- reports
+
+/** Report a person (one the caller can see) or a group they are in. Read by the app's owner only. */
+export function report(client: SocialClient, target: { user: string } | { group: string }, reason: ReportReason, note: string | null = null) {
+  return call(
+    client,
+    'report',
+    { p_user: 'user' in target ? target.user : null, p_group: 'group' in target ? target.group : null, p_reason: reason, p_note: note },
+    word('ok', 'bad', 'forbidden', 'limited'),
+  );
+}

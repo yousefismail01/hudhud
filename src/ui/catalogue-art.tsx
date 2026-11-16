@@ -1,5 +1,6 @@
 import { Image, type ImageStyle, type StyleProp, StyleSheet, View } from 'react-native';
 
+import { color } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 /**
@@ -51,7 +52,7 @@ export function JuzBadge({ juz, size = 64 }: { juz: number; size?: number }) {
       <Image source={JUZ[(juz - 1) % JUZ.length]} resizeMode="contain" style={{ width: size, height: size }} />
       {/* The cream inset sits a little below and left of the image's centre (the tab takes the top). */}
       <View style={[styles.number, { transform: [{ translateX: -size * 0.008 }, { translateY: size * 0.05 }] }]} pointerEvents="none">
-        <Txt variant="label" center style={{ fontSize: size * 0.3, lineHeight: size * 0.36, includeFontPadding: false }}>
+        <Txt variant="label" center style={{ fontSize: size * 0.3, lineHeight: size * 0.36, includeFontPadding: false, color: color.onArt }}>
           {juz}
         </Txt>
       </View>

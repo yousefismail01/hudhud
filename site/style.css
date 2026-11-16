@@ -1,0 +1,28 @@
+:root { --ink: #121014; --muted: #5d5a63; --teal: #0a6e64; --deep: #063f3b; --wash: #dff7f0; --line: #e6e4e9; --canvas: #ffffff; --gold: #ffb612; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--canvas); color: var(--ink); font: 17px/1.6 "Hanken Grotesk", ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: var(--teal); text-underline-offset: 3px; }
+a:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 4px; }
+header.bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 760px; margin: 0 auto; padding: 20px 20px 0; }
+header.bar img { height: 44px; width: auto; display: block; }
+nav a { margin-left: 18px; font-weight: 600; text-decoration: none; }
+nav a:hover { text-decoration: underline; }
+main { max-width: 760px; margin: 0 auto; padding: 8px 20px 72px; }
+h1 { font-size: clamp(32px, 6vw, 46px); line-height: 1.1; letter-spacing: -0.01em; margin: 40px 0 8px; }
+h2 { font-size: 22px; line-height: 1.25; margin: 40px 0 8px; }
+p, li { max-width: 68ch; }
+.lede { font-size: 20px; color: var(--muted); margin-top: 0; }
+.updated { color: var(--muted); font-size: 15px; }
+.hero { background: var(--wash); border-radius: 28px; padding: 36px 28px; margin-top: 28px; }
+.hero h1 { margin-top: 0; color: var(--deep); }
+.hero p { color: var(--deep); font-size: 19px; margin-bottom: 0; }
+.short { border-left: 4px solid var(--teal); background: #f6fbf9; padding: 14px 18px; border-radius: 0 14px 14px 0; margin: 24px 0; }
+.short p { margin: 0; }
+table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 16px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); }
+th { font-weight: 700; }
+footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 15px; }
+footer div { max-width: 760px; margin: 0 auto; padding: 24px 20px 48px; }
+footer a { margin-right: 16px; }
+@media (max-width: 520px) { nav a { margin-left: 12px; font-size: 15px; } header.bar img { height: 36px; } table, thead, tbody, tr, th, td { display: block; } thead { display: none; } td { border: 0; padding: 2px 0; } tr { border-bottom: 1px solid var(--line); padding: 10px 0; } td:first-child { font-weight: 700; } }

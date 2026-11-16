@@ -2,10 +2,11 @@ import { useEffect } from 'react';
 import { Animated, Easing, StyleSheet, useAnimatedValue, View } from 'react-native';
 
 import { useReducedMotion } from '@/components/motion';
-import { hue, type HueName } from '@/ui/tokens';
+import { type HueName, usePalette } from '@/ui/tokens';
 
 /** Flat discs that drift in from the edges and settle: the app's way of saying well done. */
 export function ConfettiDiscs({ width, height }: { width: number; height: number }) {
+  const { hue } = usePalette();
   const settle = useAnimatedValue(0);
   const reduced = useReducedMotion();
   useEffect(() => {

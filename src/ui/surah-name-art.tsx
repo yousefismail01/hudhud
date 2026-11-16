@@ -16,7 +16,7 @@
  * middle of the line box, close enough to centre without an offset. Widths run
  * from 1.64 to 2.73 times the size (median 2.21): `surahNameArtWidth` gives it.
  */
-import { type StyleProp, StyleSheet, Text, type TextStyle } from 'react-native';
+import { type ColorValue, type StyleProp, StyleSheet, Text, type TextStyle } from 'react-native';
 
 import { surahs, type Surah } from '@/data/quran';
 import { surahTitle } from '@/lib/arabic';
@@ -67,7 +67,7 @@ type Props = {
   surah: SurahRef;
   /** Font size in points; the artwork is this tall and about 2.2 times as wide. */
   size: number;
-  color?: string;
+  color?: ColorValue;
   style?: StyleProp<TextStyle>;
 };
 
