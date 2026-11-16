@@ -8,8 +8,8 @@
     "scheme": "hifzapp",
     "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.hifzapp.ios",
+      "icon": "./assets/images/icon.png",
+      "bundleIdentifier": "com.hudhudapp.ios",
       "config": {
         "usesNonExemptEncryption": false
       }
@@ -22,7 +22,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.hifzapp.android"
+      "package": "com.hudhudapp.android"
     },
     "web": {
       "output": "server",
@@ -35,7 +35,7 @@
         {
           "backgroundColor": "#FFFFFF",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 220
         }
       ],
       "expo-sqlite",

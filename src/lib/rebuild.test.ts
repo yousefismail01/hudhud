@@ -1,4 +1,4 @@
-import { pageOfAyah } from '@/data/quran';
+import { passageOfAyah } from '@/data/quran';
 import { buildPlan, DEFAULT_SETTINGS, noorFor, rebuildPlan, type PlanSettings, type Task, type TaskKind } from '@/lib/plan';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, strengthAfter } from '@/lib/strength';
@@ -31,10 +31,11 @@ function finish(plan: Task[], kind: TaskKind, rating: Confidence): Task[] {
   return plan.map((t) => (t.kind === kind ? { ...t, done: true, rating, earned: noorFor(t, rating) } : t));
 }
 
+/** The passages the tasks touch. */
 const pagesOf = (tasks: Task[]): Set<number> => {
   const out = new Set<number>();
   for (const { ranges } of tasks) {
-    for (const { start, end } of ranges) for (let p = pageOfAyah(start); p <= pageOfAyah(end); p++) out.add(p);
+    for (const { start, end } of ranges) for (let p = passageOfAyah(start); p <= passageOfAyah(end); p++) out.add(p);
   }
   return out;
 };
@@ -69,9 +70,10 @@ describe('fixtures are meaningful', () => {
   test('mixed has all four kinds', () => {
     expect(buildPlan(fixtures.mixed.snapshot, settings, NOW).map((t) => t.kind)).toEqual(KINDS);
   });
-  test('few old has old review only for the weak page, and no rescue', () => {
+  test('few old has old review only for the weak material, and no rescue', () => {
     const plan = buildPlan(fixtures['few old'].snapshot, settings, NOW);
-    expect(plan.find((t) => t.kind === 'old')?.title).toBe('Page 600');
+    // Madinah page 600 (100:10 to 102:8) lies in three one-section surahs; review takes those passages.
+    expect(plan.find((t) => t.kind === 'old')?.title).toBe('Al-Aadiyaat to At-Takaathur');
     expect(plan.some((t) => t.kind === 'rescue')).toBe(false);
   });
 });
@@ -114,19 +116,21 @@ describe('rebuildPlan', () => {
     expect([...pagesOf([recent])].some((p) => fresh.has(p))).toBe(false);
     // Minutes follow the pages that remain.
     expect(recent.minutes).toBeLessThan(naive.minutes!);
-    expect(recent.subtitle).toBe(`Recent review, ${pagesOf([recent]).size} pages`);
+    expect(recent.subtitle).toBe(`Recent review, ${pagesOf([recent]).size} sections`);
   });
 
-  test('old completed as Forgot: no rescue for those pages', () => {
+  test('old completed as Forgot: no rescue for those passages', () => {
     const { snapshot } = fixtures['few old'];
     const plan = finish(buildPlan(snapshot, settings, NOW), 'old', 'weak');
     const done = plan.find((t) => t.kind === 'old')!;
     const after = recite(snapshot, done, 'weak');
     const recited = pagesOf([done]);
 
-    // Control: the same plan with the old task frozen but nothing excluded rescues the page it just heard.
+    // Control: the same plan with the old task frozen but nothing excluded rescues a passage it just heard.
     const noExclusion = rebuildPlan(after, settings, NOW, [{ ...done, ranges: [] }]);
-    expect(pagesOf(noExclusion.filter((t) => t.kind === 'rescue'))).toEqual(recited);
+    const rescued = [...pagesOf(noExclusion.filter((t) => t.kind === 'rescue'))];
+    expect(rescued).toHaveLength(1);
+    expect(recited.has(rescued[0])).toBe(true);
 
     const rebuilt = rebuildPlan(after, settings, NOW, plan);
     expect(rebuilt.some((t) => t.kind === 'rescue')).toBe(false);

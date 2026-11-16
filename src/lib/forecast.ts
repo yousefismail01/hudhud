@@ -8,8 +8,8 @@
  * `weakSpots` and `restingWell` name the material that needs attention and the
  * material that has earned a rest.
  */
-import { type AyahRange, juzOfAyah, pageOfAyah, pageRange, surahRange, surahs } from '@/data/quran';
-import { buildPlan, isActiveDay, pageOutlook, type PlanSettings, type ReviewTier, type Task } from '@/lib/plan';
+import { type AyahRange, juzOfAyah, passageOfAyah, passageRange, surahRange, surahs } from '@/data/quran';
+import { buildPlan, isActiveDay, passageOutlook, type PlanSettings, type ReviewTier, type Task } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, type Confidence, confidenceOf, dayKey, effectiveStrength, shiftDay } from '@/lib/strength';
@@ -97,14 +97,18 @@ export function forecast(
   return out;
 }
 
+/** A run of pages within one surah. Name it with `stretchLabel` (lib/labels), never by its page numbers directly. */
+/** A run of consecutive passages within one surah. Name it with `labelOf(stretch.range, mushaf)` (lib/labels). */
 export type Stretch = {
   surah: number;
   /** English name of the surah. */
   name: string;
-  /** First and last page of the run. */
-  from: number;
-  to: number;
-  /** The juz to open for this run: the one its first page is listed under. */
+  /** First and last passage (ruku') of the run. */
+  first: number;
+  last: number;
+  /** The ayahs the run covers: from its first passage's start to its last passage's end. */
+  range: AyahRange;
+  /** The juz the run begins in. */
   juz: number;
   /** Mean effective strength of the run's memorized ayahs. */
   strength: number;
@@ -114,61 +118,59 @@ export type Stretch = {
 export type WeakSpot = Stretch;
 export type RestingStretch = Stretch & { tier: 'firm' | 'settled'; dueDay: string; dueAt: number };
 
-/** The juz a page is listed under, matching `juzPages`. */
-const juzOfPage = (page: number) => juzOfAyah(pageRange(page).end);
+type PassageStat = { passage: number; sum: number; count: number };
 
-type PageStat = { page: number; sum: number; count: number };
-
-/** For each surah, its pages with the memorized ayahs of that surah on each. */
-function surahPages(snapshot: Snapshot, now: number, surah: number): PageStat[] {
+/** A surah's passages, with the strength of the memorized ayahs in each. */
+function surahPassages(snapshot: Snapshot, now: number, surah: number): PassageStat[] {
   const { start, end } = surahRange(surah);
-  const out: PageStat[] = [];
-  let stat: PageStat | null = null;
-  for (let id = start; id <= end; id++) {
-    const page = pageOfAyah(id);
-    if (!stat || stat.page !== page) {
-      stat = { page, sum: 0, count: 0 };
-      out.push(stat);
+  const out: PassageStat[] = [];
+  for (let passage = passageOfAyah(start); passage <= passageOfAyah(end); passage++) {
+    const range = passageRange(passage);
+    const stat: PassageStat = { passage, sum: 0, count: 0 };
+    for (let id = range.start; id <= range.end; id++) {
+      if (snapshot.state[id] !== AyahState.Memorized) continue;
+      stat.sum += effectiveStrength(snapshot.strength[id], snapshot.reviewedAt[id], now);
+      stat.count++;
     }
-    if (snapshot.state[id] !== AyahState.Memorized) continue;
-    stat.sum += effectiveStrength(snapshot.strength[id], snapshot.reviewedAt[id], now);
-    stat.count++;
+    out.push(stat);
   }
   return out;
 }
 
 /**
- * Contiguous runs of pages within each surah whose page `key` is equal and not
- * null. A page with nothing memorized of that surah breaks the run.
+ * Runs of consecutive passages within each surah whose `key` is equal and not
+ * null. A passage with nothing memorized breaks the run.
  */
-function runs<K>(snapshot: Snapshot, now: number, keyOf: (page: number, strength: number) => K | null) {
-  const found: { surah: number; from: number; to: number; sum: number; count: number; key: K }[] = [];
+function runs<K>(snapshot: Snapshot, now: number, keyOf: (passage: number, strength: number) => K | null) {
+  const found: { surah: number; first: number; last: number; sum: number; count: number; key: K }[] = [];
   for (const { n } of surahs) {
     let run: (typeof found)[number] | null = null;
-    for (const stat of surahPages(snapshot, now, n)) {
-      const key = stat.count ? keyOf(stat.page, stat.sum / stat.count) : null;
+    for (const stat of surahPassages(snapshot, now, n)) {
+      const key = stat.count ? keyOf(stat.passage, stat.sum / stat.count) : null;
       if (key === null) {
         run = null;
         continue;
       }
-      if (run && run.key === key && run.to === stat.page - 1) {
-        run.to = stat.page;
+      if (run && run.key === key && run.last === stat.passage - 1) {
+        run.last = stat.passage;
         run.sum += stat.sum;
         run.count += stat.count;
       } else {
-        run = { surah: n, from: stat.page, to: stat.page, sum: stat.sum, count: stat.count, key };
+        run = { surah: n, first: stat.passage, last: stat.passage, sum: stat.sum, count: stat.count, key };
         found.push(run);
       }
     }
   }
   return found.map((run) => {
     const strength = run.sum / run.count;
+    const range = { start: passageRange(run.first).start, end: passageRange(run.last).end };
     return {
       surah: run.surah,
       name: surahs[run.surah - 1].en,
-      from: run.from,
-      to: run.to,
-      juz: juzOfPage(run.from),
+      first: run.first,
+      last: run.last,
+      range,
+      juz: juzOfAyah(range.start),
       strength,
       confidence: confidenceOf(strength),
       key: run.key,
@@ -176,36 +178,36 @@ function runs<K>(snapshot: Snapshot, now: number, keyOf: (page: number, strength
   });
 }
 
-/** Memorized material that is no longer solid, in page runs within a surah, weakest first. */
+/** Memorized material that is no longer solid, in runs of passages within a surah, weakest first. */
 export function weakSpots(snapshot: Snapshot, now: number, limit: number): WeakSpot[] {
-  return runs(snapshot, now, (_page, strength) => {
+  return runs(snapshot, now, (_passage, strength) => {
     const confidence = confidenceOf(strength);
     return confidence === 'solid' ? null : confidence;
   })
     // Rounded so float noise in a mean does not reorder runs that are equally weak.
-    .sort((a, b) => Math.round(a.strength * 1000) - Math.round(b.strength * 1000) || a.from - b.from)
+    .sort((a, b) => Math.round(a.strength * 1000) - Math.round(b.strength * 1000) || a.first - b.first)
     .slice(0, limit)
     .map(({ key: _key, ...spot }) => spot);
 }
 
-/** Firm and settled material, in page runs within a surah, with when it next comes back, soonest first. */
+/** Firm and settled material, in runs of passages within a surah, with when it next comes back, soonest first. */
 export function restingWell(snapshot: Snapshot, settings: PlanSettings, now: number, limit: number): RestingStretch[] {
-  const byPage = new Map<number, { tier: ReviewTier; dueDay: string; dueAt: number }>();
-  for (const page of pageOutlook(snapshot, settings, now)) byPage.set(page.page, page);
-  const tierOf = (page: number) => {
-    const tier = byPage.get(page)?.tier;
+  const byPassage = new Map<number, { tier: ReviewTier; dueDay: string; dueAt: number }>();
+  for (const p of passageOutlook(snapshot, settings, now)) byPassage.set(p.passage, p);
+  const tierOf = (passage: number) => {
+    const tier = byPassage.get(passage)?.tier;
     return tier === 'firm' || tier === 'settled' ? tier : null;
   };
   return runs(snapshot, now, tierOf)
     .map(({ key, ...run }) => {
-      // The run is back on the day its first page is.
-      let first = byPage.get(run.from)!;
-      for (let page = run.from + 1; page <= run.to; page++) {
-        const next = byPage.get(page)!;
+      // The run is back on the day its soonest passage is.
+      let first = byPassage.get(run.first)!;
+      for (let passage = run.first + 1; passage <= run.last; passage++) {
+        const next = byPassage.get(passage)!;
         if (next.dueDay < first.dueDay) first = next;
       }
       return { ...run, tier: key, dueDay: first.dueDay, dueAt: first.dueAt };
     })
-    .sort((a, b) => (a.dueDay < b.dueDay ? -1 : a.dueDay > b.dueDay ? 1 : a.from - b.from))
+    .sort((a, b) => (a.dueDay < b.dueDay ? -1 : a.dueDay > b.dueDay ? 1 : a.first - b.first))
     .slice(0, limit);
 }

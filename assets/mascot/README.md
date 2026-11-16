@@ -59,3 +59,14 @@ The PNGs have the same square canvas dimensions to support easy swapping. Becaus
 - **Revision needs work:** `comfort`
 
 No Qur'anic text is printed on the bird or treated as decoration. Keep companion animations secondary to recitation and memorization content.
+
+## Added later (owner's "App Identity & Hudhud Poses" pack)
+
+| File | Use |
+| --- | --- |
+| `fly_mid.png` | Middle wing position, between `fly_up` and `fly_down` |
+| `reading_mushaf.png` | Hudhud reading a blank open mushaf on a rehal |
+| `on_node.png` | Hudhud standing on a current-state journey node (node included in the image) |
+| `lantern.png` | Hudhud beside the Lock in lantern (lantern included in the image) |
+
+The pack's notes: the wing frame was drawn as an in-between but independently, so align it to the same anchors as the other two and test the motion on a device.

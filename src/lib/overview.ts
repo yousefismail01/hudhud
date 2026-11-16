@@ -1,26 +1,48 @@
-import { pageRange, TOTAL_PAGES } from '@/data/quran';
-import { type Snapshot, summarize } from '@/lib/snapshot';
-import { confidenceOf } from '@/lib/strength';
+import { AYAH_LINES, LINES_PER_PAGE, passageRange, TOTAL_AYAHS, TOTAL_PASSAGES } from '@/data/quran';
+import { AyahState, confidenceOf, effectiveStrength } from '@/lib/strength';
+import type { Snapshot } from '@/lib/snapshot';
 
-/** The reciter's hifz as a whole, in mushaf pages. */
+/** The reciter's hifz as a whole. Amounts are lengths, never page numbers. */
 export type Overview = {
-  /** Pages memorized, counting part pages by their share. */
+  /** Ayahs memorized. */
+  ayahs: number;
+  /** How much that is in juz (by length: 30 is the whole Quran). */
+  juz: number;
+  /** The same amount in 15-line units (Madinah-page equivalents), for comparing with friends. */
   pages: number;
-  /** Of those pages, how many are solid, shaky and slipping right now. */
+  /** Of `pages`, how much is solid, shaky and slipping right now, judged passage by passage. */
   solid: number;
   shaky: number;
   weak: number;
 };
 
-/** One pass over the mushaf: how much is kept, and how firmly, as of `now`. */
+const TOTAL_LINES = (() => {
+  let total = 0;
+  for (let id = 1; id <= TOTAL_AYAHS; id++) total += AYAH_LINES[id];
+  return total;
+})();
+
+/** One pass over the Quran, passage by passage: how much is kept, and how firmly, as of `now`. */
 export function overview(snapshot: Snapshot, now: number): Overview {
-  const total: Overview = { pages: 0, solid: 0, shaky: 0, weak: 0 };
-  for (let page = 1; page <= TOTAL_PAGES; page++) {
-    const found = summarize(snapshot, pageRange(page), now);
-    if (found.memorized === 0) continue;
-    const share = found.memorized / found.total;
-    total.pages += share;
-    total[confidenceOf(found.strength)] += share;
+  const total: Overview = { ayahs: 0, juz: 0, pages: 0, solid: 0, shaky: 0, weak: 0 };
+  let lines = 0;
+  for (let passage = 1; passage <= TOTAL_PASSAGES; passage++) {
+    const { start, end } = passageRange(passage);
+    let kept = 0;
+    let sum = 0;
+    let count = 0;
+    for (let id = start; id <= end; id++) {
+      if (snapshot.state[id] !== AyahState.Memorized) continue;
+      kept += AYAH_LINES[id];
+      sum += effectiveStrength(snapshot.strength[id], snapshot.reviewedAt[id], now);
+      count++;
+    }
+    if (count === 0) continue;
+    lines += kept;
+    total.ayahs += count;
+    total[confidenceOf(sum / count)] += kept / LINES_PER_PAGE;
   }
+  total.pages = lines / LINES_PER_PAGE;
+  total.juz = (lines / TOTAL_LINES) * 30;
   return total;
 }

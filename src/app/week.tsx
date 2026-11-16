@@ -5,13 +5,13 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PressScale } from '@/components/motion';
-import { juzOfAyah, pageOfAyah, pageRange } from '@/data/quran';
+import { juzOfAyah } from '@/data/quran';
 import { type ForecastDay, forecast, restingWell, weakSpots } from '@/lib/forecast';
 import type { Task } from '@/lib/plan';
 import { weekdayOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { feel, IconButton, Panel } from '@/ui/core';
-import { dateWord, pagesWord, TIER_WORD } from '@/ui/outlook';
+import { dateWord, rangeWord, TIER_WORD } from '@/ui/outlook';
 import { color, hue, kindHue, margin, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -29,10 +29,10 @@ const minutesWord = (minutes: number) => {
   return rounded === 1 ? '1 minute' : `${rounded} minutes`;
 };
 
-/** The juz a task's first page is listed under, for opening it on the Journey. */
+/** The juz a task begins in, for opening it on the Journey. */
 function juzOfTask(task: Task): number {
   const first = task.ranges[0];
-  return first ? juzOfAyah(pageRange(pageOfAyah(first.start)).end) : 1;
+  return first ? juzOfAyah(first.start) : 1;
 }
 
 function dayName(index: number, key: string): string {
@@ -168,9 +168,9 @@ export default function WeekScreen() {
             <View>
               {weak.map((spot) => (
                 <StretchRow
-                  key={`${spot.surah}-${spot.from}`}
+                  key={`${spot.surah}-${spot.first}`}
                   title={spot.name}
-                  line={`${pagesWord(spot.from, spot.to)}. ${CONFIDENCE_WORD[spot.confidence]}.`}
+                  line={`${rangeWord(spot.range)}. ${CONFIDENCE_WORD[spot.confidence]}.`}
                   tone={ratingHue[spot.confidence]}
                   juz={spot.juz}
                 />
@@ -194,9 +194,9 @@ export default function WeekScreen() {
             <View>
               {resting.map((stretch) => (
                 <StretchRow
-                  key={`${stretch.surah}-${stretch.from}`}
+                  key={`${stretch.surah}-${stretch.first}`}
                   title={stretch.name}
-                  line={`${pagesWord(stretch.from, stretch.to)}. ${TIER_WORD[stretch.tier]}. Back on ${dateWord(stretch.dueAt)}.`}
+                  line={`${rangeWord(stretch.range)}. ${TIER_WORD[stretch.tier]}. Back on ${dateWord(stretch.dueAt)}.`}
                   tone="emerald"
                   juz={stretch.juz}
                 />
