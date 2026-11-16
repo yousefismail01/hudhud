@@ -43,7 +43,7 @@ import {
 } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import { ayahsCount, describeRange, mergeRanges, sectionsCount, spanTitle, titleOf, titleOfRanges } from '@/lib/labels';
-import { BALANCED_CYCLE_MAX, BALANCED_CYCLE_MIN, type Focus, focusOf, planLevers, type PlanLevers } from '@/lib/focus';
+import { BALANCED_CYCLE_MAX, type Focus, focusOf, planLevers, type PlanLevers } from '@/lib/focus';
 import type { Snapshot } from '@/lib/snapshot';
 import {
   AyahState,
@@ -314,8 +314,8 @@ export const RECENT_DAYS = 14;
  * within half the day while there is still new material to learn. The focus
  * dial moves the share and the range (lib/focus, `planLevers`); "Fix my weak
  * spots" lets review flex further on a backlog day (see `reviewCap`).
+ * CYCLE_MAX is the plain plan's longest, which repair intervals never pass.
  */
-const CYCLE_MIN = BALANCED_CYCLE_MIN;
 const CYCLE_MAX = BALANCED_CYCLE_MAX;
 
 /**

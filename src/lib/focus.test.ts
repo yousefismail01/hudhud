@@ -41,7 +41,7 @@ import {
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, DAY_MS, dayKey, shiftDay } from '@/lib/strength';
 import { juz, NOW, rowsFor, snapshotOf } from '@/lib/testing';
-import { describeLong, mixedStart, noonOf, simulate } from '@/lib/testing-sim';
+import { mixedStart, noonOf, simulate } from '@/lib/testing-sim';
 import { whyOf } from '@/lib/why';
 
 const minutesOf = (tasks: Task[], pick: (t: Task) => boolean = () => true) => tasks.filter(pick).reduce((s, t) => s + (t.minutes ?? 0), 0);
