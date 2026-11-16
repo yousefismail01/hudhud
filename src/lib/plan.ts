@@ -19,6 +19,7 @@ import {
   surahs,
   TOTAL_PAGES,
 } from '@/data/quran';
+import type { LogRow } from '@/lib/db';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, type Confidence, DAY_MS, effectiveStrength } from '@/lib/strength';
 
@@ -448,6 +449,33 @@ function compose(
   }
 
   return tasks;
+}
+
+/**
+ * Completed tasks rebuilt from a day's `review_log` rows, for when the saved plan
+ * cannot be read. Ranges are empty (the log does not store them). One task per
+ * kind, the first logged, even if old data logged a kind twice.
+ */
+export function tasksFromLog(rows: LogRow[]): Task[] {
+  const seen = new Set<string>();
+  const tasks: Task[] = [];
+  for (const row of rows) {
+    const kind = row.kind as TaskKind;
+    if (!(kind in BASE_NOOR) || seen.has(kind)) continue;
+    seen.add(kind);
+    tasks.push({
+      id: kind,
+      kind,
+      title: row.title,
+      subtitle: '',
+      ranges: [],
+      noor: BASE_NOOR[kind],
+      done: true,
+      rating: row.rating as Confidence,
+      earned: row.noor,
+    });
+  }
+  return KIND_ORDER.flatMap((kind) => tasks.filter((task) => task.kind === kind));
 }
 
 const KIND_ORDER: TaskKind[] = ['old', 'recent', 'new', 'rescue'];

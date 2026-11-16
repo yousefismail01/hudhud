@@ -2,7 +2,7 @@ import { type AyahRange, surahOfAyah, surahRange } from '@/data/quran';
 import type { LogRow, ProgressRow } from '@/lib/db';
 import { noorFor, type PlanSettings, type Task } from '@/lib/plan';
 import { type Snapshot, withRows } from '@/lib/snapshot';
-import { AyahState, type Confidence, CONFIDENCE_STRENGTH, strengthAfter } from '@/lib/strength';
+import { AyahState, type Confidence, CONFIDENCE_STRENGTH, dayKey, strengthAfter } from '@/lib/strength';
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
@@ -90,4 +90,17 @@ export function applyRecitation(input: {
   }
 
   return { rows, entry, doneTask, after, newEmblems, tunedSettings };
+}
+
+/**
+ * Which day a recitation belongs to: the day it began (or finished, if the start
+ * is unknown). `inMemory` is true when the plan in memory was built for that day,
+ * so it can be credited directly; otherwise that day's saved plan must be loaded.
+ */
+export function resolveRecitationDay(input: { startedAt: number; time: number; planDay: string | null }): {
+  day: string;
+  inMemory: boolean;
+} {
+  const day = dayKey(input.startedAt || input.time);
+  return { day, inMemory: day === input.planDay };
 }

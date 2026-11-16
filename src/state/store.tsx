@@ -19,10 +19,11 @@ import {
 import { levelFor, streakFor, type Level } from '@/lib/game';
 import { type KnownPart, rowsForParts } from '@/lib/parts';
 import { type Holds, reconcileHolds } from '@/emblems/tiers';
-import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, rebuildPlan, type Task } from '@/lib/plan';
-import { applyRecitation, rowsFor } from '@/lib/recitation';
+import { parseJson } from '@/lib/json';
+import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, rebuildPlan, type Task, tasksFromLog } from '@/lib/plan';
+import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
-import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey } from '@/lib/strength';
+import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight } from '@/lib/strength';
 
 export type TaskResult = {
   earned: number;
@@ -37,6 +38,10 @@ export type TaskResult = {
 
 type Store = {
   ready: boolean;
+  /** Set when loading the saved progress failed; `ready` stays false until `retry` succeeds. */
+  failure: Error | null;
+  /** Loads again after a failure. Does nothing when there is no failure. */
+  retry: () => void;
   onboarded: boolean;
   snapshot: Snapshot;
   /** The time strength decay is measured against; refreshed on changes and on return to the app. */
@@ -77,6 +82,9 @@ function readSettings(saved: string | null, oldDirection: string | null): PlanSe
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const db = useSQLiteContext();
   const [ready, setReady] = useState(false);
+  const [failure, setFailure] = useState<Error | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const failed = useRef(false);
   const [onboarded, setOnboarded] = useState(false);
   const [snapshot, setSnapshot] = useState<Snapshot>(emptySnapshot);
   const [settings, setSettings] = useState<PlanSettings>(DEFAULT_SETTINGS);
@@ -122,13 +130,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const ensurePlan = useCallback(
     async (current: Snapshot, currentSettings: PlanSettings, time: number, rebuild = false, previous?: Task[]) => {
       const day = dayKey(time);
-      const saved = rebuild ? null : await loadPlan(db, day);
-      const tasks = saved
-        ? (JSON.parse(saved) as Task[])
-        : previous
-          ? rebuildPlan(current, currentSettings, time, previous)
-          : buildPlan(current, currentSettings, time);
-      if (!saved) await savePlan(db, day, JSON.stringify(tasks));
+      const text = rebuild ? null : await loadPlan(db, day);
+      const saved = parseJson<Task[] | null>(text, null);
+      const readable = Array.isArray(saved) ? saved : null;
+      let tasks: Task[];
+      if (readable) tasks = readable;
+      else if (previous) tasks = rebuildPlan(current, currentSettings, time, previous);
+      else if (text) {
+        // The saved plan is unreadable. A blank plan would ask again for what was already
+        // recited today, so keep what the log says is done and rebuild the rest.
+        const today = latestLog.current.filter((row) => row.day === day);
+        tasks = rebuildPlan(current, currentSettings, time, tasksFromLog(today));
+      } else tasks = buildPlan(current, currentSettings, time);
+      if (!readable) await savePlan(db, day, JSON.stringify(tasks));
       latestPlan.current = tasks;
       planDay.current = day;
       setPlan(tasks);
@@ -139,34 +153,48 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [rows, logRows, flag, savedSettings, direction, savedHolds] = await Promise.all([
-        loadProgress(db),
-        loadLog(db),
-        getSetting(db, 'onboarded'),
-        getSetting(db, 'plan_settings'),
-        getSetting(db, 'direction'),
-        getSetting(db, 'holds'),
-      ]);
-      if (cancelled) return;
-      const loaded = withRows(emptySnapshot(), rows);
-      const loadedSettings = readSettings(savedSettings, direction);
-      latest.current = loaded;
-      setSnapshot(loaded);
-      latestLog.current = logRows;
-      setLog(logRows);
-      latestSettings.current = loadedSettings;
-      setSettings(loadedSettings);
-      setOnboarded(flag === '1');
-      latestHolds.current = savedHolds ? (JSON.parse(savedHolds) as Holds) : {};
-      setHolds(latestHolds.current);
-      await syncHolds(loaded, Date.now());
-      if (flag === '1') await ensurePlan(loaded, loadedSettings, Date.now());
-      setReady(true);
+      try {
+        const [rows, logRows, flag, savedSettings, direction, savedHolds] = await Promise.all([
+          loadProgress(db),
+          loadLog(db),
+          getSetting(db, 'onboarded'),
+          getSetting(db, 'plan_settings'),
+          getSetting(db, 'direction'),
+          getSetting(db, 'holds'),
+        ]);
+        if (cancelled) return;
+        const loaded = withRows(emptySnapshot(), rows);
+        const loadedSettings = readSettings(savedSettings, direction);
+        latest.current = loaded;
+        setSnapshot(loaded);
+        latestLog.current = logRows;
+        setLog(logRows);
+        latestSettings.current = loadedSettings;
+        setSettings(loadedSettings);
+        setOnboarded(flag === '1');
+        const parsedHolds = parseJson<Holds>(savedHolds, {});
+        latestHolds.current = typeof parsedHolds === 'object' ? parsedHolds : {};
+        setHolds(latestHolds.current);
+        await syncHolds(loaded, Date.now());
+        if (flag === '1') await ensurePlan(loaded, loadedSettings, Date.now());
+        setReady(true);
+      } catch (error) {
+        if (cancelled) return;
+        failed.current = true;
+        setFailure(error instanceof Error ? error : new Error(String(error)));
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [db, ensurePlan, syncHolds]);
+  }, [db, ensurePlan, syncHolds, attempt]);
+
+  const retry = useCallback(() => {
+    if (!failed.current) return;
+    failed.current = false;
+    setFailure(null);
+    setAttempt((n) => n + 1);
+  }, []);
 
   // Coming back to the app refreshes decay and, on a new day, the plan.
   useEffect(() => {
@@ -174,10 +202,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (status !== 'active') return;
       const time = Date.now();
       setNow(time);
-      if (onboarded) ensurePlan(snapshot, settings, time);
+      if (onboarded) ensurePlan(snapshot, settings, time).catch(() => {});
     });
     return () => subscription.remove();
   }, [onboarded, snapshot, settings, ensurePlan]);
+
+  // While the app is active, one timer for the next local midnight: refresh the clock and
+  // build the new day's plan, then wait for the one after. Returning from the background
+  // is covered by the handler above.
+  useEffect(() => {
+    if (!onboarded) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const clear = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+    };
+    const arm = () => {
+      clear();
+      timer = setTimeout(() => {
+        timer = null;
+        const time = Date.now();
+        setNow(time);
+        ensurePlan(latest.current, latestSettings.current, time)
+          .catch(() => {})
+          .finally(arm);
+      }, Math.max(1000, nextMidnight(Date.now()) - Date.now()));
+    };
+    if (AppState.currentState === 'active') arm();
+    const subscription = AppState.addEventListener('change', (status) => (status === 'active' ? arm() : clear()));
+    return () => {
+      clear();
+      subscription.remove();
+    };
+  }, [onboarded, ensurePlan]);
 
   const markRanges = useCallback(
     async (ranges: AyahRange[], state: AyahStateValue, confidence: Confidence = 'solid') => {
@@ -251,11 +308,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const completeTask = useCallback(
     async (taskId: string, rating: Confidence, startedAt = 0): Promise<TaskResult | null> => {
       if (completing.current) return null;
-      const task = latestPlan.current.find((t) => t.id === taskId);
-      if (!task || task.done) return null;
       completing.current = true;
       try {
         const time = Date.now();
+        // A recitation belongs to the day it began, which may not be the plan in memory's day.
+        const { day, inMemory } = resolveRecitationDay({ startedAt, time, planDay: planDay.current });
+        const today = dayKey(time);
+        let dayPlan: Task[] | null = inMemory ? latestPlan.current : null;
+        if (!dayPlan) {
+          const saved = parseJson<Task[] | null>(await loadPlan(db, day), null);
+          dayPlan = Array.isArray(saved) ? saved : null;
+        }
+        const task = dayPlan?.find((t) => t.id === taskId);
+        if (!dayPlan || !task || task.done) {
+          // Nothing to credit. Make sure the screens show today's plan, and write nothing.
+          if (planDay.current !== today && onboarded) {
+            await ensurePlan(latest.current, latestSettings.current, time).catch(() => {});
+          }
+          return null;
+        }
         const snapshot = latest.current;
         const log = latestLog.current;
         const settings = latestSettings.current;
@@ -268,11 +339,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           rating,
           time,
           startedAt,
-          day: dayKey(time),
+          day,
           settings,
           log,
         });
-        const nextPlan = latestPlan.current.map((t) => (t.id === taskId ? doneTask : t));
+        const donePlan = dayPlan.map((t) => (t.id === taskId ? doneTask : t));
+        // The plan in memory afterwards, and every row to save: the credited day's plan,
+        // plus today's rebuilt from the new snapshot when that is a different day.
+        let nextPlan = donePlan;
+        const plans = [{ day, json: JSON.stringify(donePlan) }];
+        if (day !== today) {
+          let carried: Task[] = [];
+          if (planDay.current === today) carried = latestPlan.current;
+          else carried = parseJson<Task[]>(await loadPlan(db, today), []);
+          nextPlan = rebuildPlan(after, settings, time, Array.isArray(carried) ? carried : []);
+          plans.push({ day: today, json: JSON.stringify(nextPlan) });
+        }
         const nextHolds = reconcileHolds(after, latestHolds.current, time);
         const extra: { key: string; value: string }[] = [];
         if (nextHolds) extra.push({ key: 'holds', value: JSON.stringify(nextHolds) });
@@ -282,13 +364,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // so an edit arriving during the write cannot rebuild it as pending. Undone on failure.
         const planBefore = { tasks: latestPlan.current, day: planDay.current };
         latestPlan.current = nextPlan;
-        planDay.current = entry.day;
+        planDay.current = day !== today ? today : day;
         try {
           // Commit: progress, log, plan and settings in one transaction.
           await saveRecitation(db, {
             rows,
             entry,
-            plans: [{ day: entry.day, json: JSON.stringify(nextPlan) }],
+            plans,
             settings: extra,
           });
         } catch (error) {
@@ -325,7 +407,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         completing.current = false;
       }
     },
-    [db],
+    [db, ensurePlan, onboarded],
   );
 
   const updateSettings = useCallback(
@@ -358,6 +440,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<Store>(
     () => ({
       ready,
+      failure,
+      retry,
       onboarded,
       snapshot,
       now,
@@ -377,6 +461,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       ready,
+      failure,
+      retry,
       onboarded,
       snapshot,
       now,

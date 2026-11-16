@@ -3,10 +3,11 @@ import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Appearance } from 'react-native';
 
 import { Onboarding } from '@/components/onboarding';
+import { StartupError } from '@/components/startup-error';
 import { Colors } from '@/constants/theme';
 import { DATABASE_NAME, migrate } from '@/lib/db';
 import { StoreProvider, useStore } from '@/state/store';
@@ -34,17 +35,33 @@ export default function RootLayout() {
   // The splash stays up until the typefaces are in, so text never appears in a fallback face.
   // If they fail to load the app still opens, in the system faces.
   const [fontsReady, fontsFailed] = useFonts(FONTS);
+  // A failure to open or migrate the database. The provider renders nothing after one,
+  // so this layout shows the error, and a changed key remounts the provider to try again.
+  const [dbError, setDbError] = useState<Error | null>(null);
+  const [dbAttempt, setDbAttempt] = useState(0);
+  // The provider calls this while rendering, so the state change is deferred.
+  const onDbError = useCallback((error: Error) => {
+    queueMicrotask(() => setDbError((previous) => previous ?? error));
+  }, []);
+  const retryDb = useCallback(() => {
+    setDbError(null);
+    setDbAttempt((n) => n + 1);
+  }, []);
   if (!fontsReady && !fontsFailed) return null;
 
   return (
     <ThemeProvider value={theme}>
       <StatusBar style="light" />
       <TypeProvider>
-        <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrate}>
-          <StoreProvider>
-            <Gate />
-          </StoreProvider>
-        </SQLiteProvider>
+        {dbError ? (
+          <StartupError error={dbError} onRetry={retryDb} />
+        ) : (
+          <SQLiteProvider key={dbAttempt} databaseName={DATABASE_NAME} onInit={migrate} onError={onDbError}>
+            <StoreProvider>
+              <Gate />
+            </StoreProvider>
+          </SQLiteProvider>
+        )}
       </TypeProvider>
     </ThemeProvider>
   );
@@ -52,12 +69,13 @@ export default function RootLayout() {
 
 /** Shows onboarding until the reciter has told the app what they know. */
 function Gate() {
-  const { ready, onboarded } = useStore();
+  const { ready, failure, retry, onboarded } = useStore();
 
   useEffect(() => {
-    if (ready) SplashScreen.hideAsync();
-  }, [ready]);
+    if (ready || failure) SplashScreen.hideAsync().catch(() => {});
+  }, [ready, failure]);
 
+  if (failure) return <StartupError error={failure} onRetry={retry} />;
   if (!ready) return null;
   if (!onboarded) return <Onboarding />;
   return (

@@ -68,7 +68,8 @@ function Chip({
 export default function ReciteScreen() {
   const { task: taskId } = useLocalSearchParams<{ task: string }>();
   const { plan, completeTask, settings, updateSettings } = useStore();
-  const task = plan.find((t) => t.id === taskId);
+  // Captured once, so a rollover or rebuild while this screen is open cannot swap or remove it.
+  const [task] = useState(() => plan.find((t) => t.id === taskId));
   const [choice, setChoice] = useState<Confidence | null>(null);
   const [rated, setRated] = useState<{ rating: Confidence; result: TaskResult } | null>(null);
   const [busy, setBusy] = useState(false);

@@ -79,3 +79,9 @@ export function shiftDay(key: string, days: number): string {
 export function weekdayOf(key: string): number {
   return noonOf(key).getDay();
 }
+
+/** The next local midnight after `time`. Built from the calendar, so clock-change days are 23 or 25 hours long. */
+export function nextMidnight(time: number): number {
+  const d = new Date(time);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+}
