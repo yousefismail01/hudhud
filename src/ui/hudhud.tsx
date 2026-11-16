@@ -570,7 +570,7 @@ export function Hudhud({
       to(v.lookR, 0, 90),
       to(v.lookU, 0, 90),
       restoreOverlays(),
-    ]);
+    ], { stopTogether: false });
 
   /**
    * A hop: crouch (the crouch frame steps in at the squash's deepest), spring
@@ -662,8 +662,26 @@ export function Hudhud({
 
   // One movement at a time: a new one cuts the last short, and a movement cut short with nothing after it settles.
   const current = useRef<Running | null>(null);
+  /**
+   * Every frame a movement can leave showing, off at once. A movement cut short (a second tap, a new gesture)
+   * stops with its crouch, jump, ruffle or glance frame part-way on, and the next one would draw over it: the
+   * frames stacked on each other. Set directly, so nothing waits on an animation that may itself be stopped.
+   */
+  const resetFrames = () => {
+    for (const value of hopOn.values()) value.setValue(0);
+    v.ruffle.setValue(0);
+    v.lookL.setValue(0);
+    v.lookR.setValue(0);
+    v.lookU.setValue(0);
+    v.blink.setValue(0);
+    v.flip.setValue(1);
+    v.cycles.setValue(1);
+  };
   const perform = (animation: Animated.CompositeAnimation, kind: Running['kind'] = 'gesture', then?: () => void) => {
-    current.current?.animation.stop();
+    if (current.current) {
+      current.current.animation.stop();
+      resetFrames();
+    }
     const run: Running = { animation, kind };
     current.current = run;
     animation.start(({ finished }) => {
@@ -988,7 +1006,9 @@ export function Hudhud({
     if (reduced) return;
     current.current?.animation.stop();
     current.current = null;
-    Animated.parallel([to(v.sq, 0.06, 70, Easing.out(Easing.quad)), spring(v.posY, 0), spring(v.rot, 0), spring(v.tilt, 0)]).start();
+    resetFrames();
+    // Each piece on its own: the tap's reaction takes some of these values over, and the rest must still come to rest.
+    Animated.parallel([to(v.sq, 0.06, 70, Easing.out(Easing.quad)), spring(v.posY, 0), spring(v.posX, 0), spring(v.rot, 0), spring(v.tilt, 0)], { stopTogether: false }).start();
   };
   const onPressOut = () => {
     // A press that does not become a tap (a scroll took it) springs back.
