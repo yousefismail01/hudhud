@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { type ComponentRef, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { PixelRatio, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
@@ -208,7 +208,11 @@ function Juz() {
   const scrolled = useRef(false);
   const nodeSize = Math.round(Math.min(width, 480) * 0.27);
   const bird = Math.round(Math.min(width, 480) * 0.24);
-  const zig = [-0.18, 0, 0.18, 0].map((f) => f * Math.min(width, 480));
+  // Whole device pixels: a fractional offset resamples the bird and the platform.
+  const zig = [-0.18, 0, 0.18, 0].map((f) => PixelRatio.roundToNearestPixel(f * Math.min(width, 480)));
+  // The chosen node is drawn larger rather than scaled: a scale transform on his
+  // parent made Hudhud's animated layers render soft (see CLAUDE.md, Hudhud).
+  const grow = Math.round(nodeSize * 0.06 / 2) * 2;
   let step = 0;
 
   return (
@@ -286,14 +290,23 @@ function Juz() {
                   feel.select();
                   setSelected(entry.passage);
                 }}
-                style={({ pressed }) => [styles.node, { width: nodeSize, transform: [{ scale: pressed ? 0.94 : on ? 1.06 : 1 }] }]}>
-                {isCurrent ? (
-                  // He stands on the platform's top face: his feet at the node's upper third.
-                  <View style={{ marginBottom: -nodeSize * 0.5, zIndex: 2 }} pointerEvents="none">
-                    <Bird mood="guide" size={bird} ground={false} />
-                  </View>
-                ) : null}
-                <PathNode state={state} size={nodeSize} />
+                style={[styles.node, { width: nodeSize }]}>
+                {({ pressed }) => (
+                  <>
+                    {isCurrent ? (
+                      // He stands on the platform's top face: his feet at the node's upper third.
+                      // Never inside a scaled view: he would render soft.
+                      <View style={{ marginBottom: -Math.round(nodeSize * 0.5), zIndex: 2 }} pointerEvents="none">
+                        <Bird mood="guide" size={bird} ground={false} />
+                      </View>
+                    ) : null}
+                    <PathNode
+                      state={state}
+                      size={on ? nodeSize + grow : nodeSize}
+                      style={[on && { margin: -grow / 2 }, pressed && { transform: [{ scale: 0.94 }] }]}
+                    />
+                  </>
+                )}
               </Pressable>
               <View style={[styles.nodeLabel, { marginLeft: nodeSize / 2 + 4 }, left && [styles.nodeLabelLeft, { marginRight: nodeSize / 2 + 4 }]]}>
                 <Txt variant="label" style={[styles.nodeText, state === 'locked' && { color: color.muted }]}>

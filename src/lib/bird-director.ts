@@ -91,11 +91,17 @@ export const BIRD_EVENTS: readonly BirdEvent[] = [
 ];
 
 /**
- * A body movement played on top of the mood change. `hop` is small, `jump` is
- * joy, `nod` a short dip that reads as "yes, keep going". None of them plays
- * under Reduce Motion.
+ * A body movement played on top of the mood change. None of them plays under
+ * Reduce Motion or while he keeps still.
+ * - `hop` small, `jump` joy: through the crouch and jump frames, on an arc;
+ * - `bounce` two quick hops; `twirl` a jump that turns round at the top;
+ * - `nod` a double dip that reads as "yes, keep going";
+ * - `shake` a feather shake; `puff` chest out, leaning back, proud;
+ * - `droop` a slow sink and recovery, for comfort; `lean` toward the next step.
  */
-export type BirdGesture = 'hop' | 'jump' | 'nod';
+export type BirdGesture = 'hop' | 'jump' | 'nod' | 'bounce' | 'twirl' | 'shake' | 'puff' | 'droop' | 'lean';
+
+export const BIRD_GESTURES: readonly BirdGesture[] = ['hop', 'jump', 'bounce', 'twirl', 'nod', 'shake', 'puff', 'droop', 'lean'];
 
 /**
  * One beat of a reaction: hold `mood` for `ms`, or until the next event when
@@ -114,25 +120,28 @@ export const REACTIONS: Record<BirdEvent, readonly BirdBeat[]> = {
   // Memorization holds: celebrate, then quiet pride.
   solid: [
     { mood: 'celebrate', ms: 2200, gesture: 'jump' },
-    { mood: 'proud', ms: 1800 },
+    { mood: 'proud', ms: 1800, gesture: 'puff' },
   ],
   // Shaky revision: encouragement, with a nod.
   shaky: [{ mood: 'encourage', ms: 2600, gesture: 'nod' }],
-  // Revision needs work: reassurance, and no bouncing about it.
-  forgot: [{ mood: 'comfort', ms: 3200 }],
-  // Task completed.
-  taskDone: [{ mood: 'celebrate', ms: 2400, gesture: 'jump' }],
-  // The whole day's plan is done: a celebration, then he rests for the day.
+  // Revision needs work: reassurance, a soft sink and recovery, no bouncing.
+  forgot: [{ mood: 'comfort', ms: 3200, gesture: 'droop' }],
+  // Task completed: two happy hops.
+  taskDone: [{ mood: 'celebrate', ms: 2400, gesture: 'bounce' }],
+  // The whole day's plan is done: a turn in the air, then he rests for the day.
   dayDone: [
-    { mood: 'celebrate', ms: 2400, gesture: 'jump' },
+    { mood: 'celebrate', ms: 2400, gesture: 'twirl' },
     { mood: 'sleep', ms: null },
   ],
-  // Hard-earned consistency.
-  streakUp: [{ mood: 'proud', ms: 2800, gesture: 'hop' }],
+  // Hard-earned consistency: a hop, then chest out.
+  streakUp: [
+    { mood: 'proud', ms: 900, gesture: 'hop' },
+    { mood: 'proud', ms: 1900, gesture: 'puff' },
+  ],
   // A surprise reward, then the pride of having earned it.
   freezeEarned: [
     { mood: 'surprised', ms: 1300, gesture: 'jump' },
-    { mood: 'proud', ms: 1800 },
+    { mood: 'proud', ms: 1800, gesture: 'puff' },
   ],
   // A freeze kept the streak: reassurance, nothing was lost.
   freezeSpent: [{ mood: 'comfort', ms: 2800, gesture: 'nod' }],
@@ -141,7 +150,7 @@ export const REACTIONS: Record<BirdEvent, readonly BirdBeat[]> = {
   // Greeting, returning to the app.
   welcome: [{ mood: 'wave', ms: 2400, gesture: 'hop' }],
   // Pointing toward the next lesson.
-  hint: [{ mood: 'guide', ms: 2600, gesture: 'nod' }],
+  hint: [{ mood: 'guide', ms: 2600, gesture: 'lean' }],
   // Back to whatever the screen asked for.
   idle: [],
 };
@@ -214,23 +223,25 @@ export const NEIGHBOURS: Record<BirdMood, readonly BirdMood[]> = {
   onNode: [],
 };
 
-/** The idle moments he can fill a quiet gap with. */
-export type Fidget = 'tilt' | 'hop' | 'doubleBlink' | 'glance' | 'peek';
+/** The idle moments he can fill a quiet gap with (blinks run on their own clock). */
+export type Fidget = 'tilt' | 'hop' | 'doubleBlink' | 'glance' | 'peek' | 'shake' | 'lookUp' | 'stretch';
 
 /**
  * Which fidgets suit a mood. Excited and sleeping poses get none: he is
- * already moving, or should be left alone.
+ * already moving, or should be left alone. Only idle has the drawn look and
+ * blink frames; other calm poses glance with the body.
  */
 export function fidgetsFor(mood: BirdMood): readonly Fidget[] {
-  if (mood === 'idle') return ['tilt', 'hop', 'doubleBlink', 'glance', 'peek'];
+  if (mood === 'idle') return ['tilt', 'hop', 'doubleBlink', 'glance', 'peek', 'shake', 'lookUp', 'stretch'];
   if (NEIGHBOURS[mood].length === 0) return [];
-  return ['tilt', 'glance', 'peek', 'hop'];
+  return ['tilt', 'glance', 'peek', 'hop', 'shake', 'stretch'];
 }
 
 /**
  * Pick the next fidget and the wait before it, from a random source in [0, 1).
- * Gaps are long and irregular (7 to 18 seconds) so nothing reads as a loop,
- * and the same fidget never plays twice running.
+ * Gaps are irregular (7 to 18 seconds) so nothing reads as a loop, and the
+ * same fidget never plays twice running. Between them he is never still: he
+ * breathes, sways and blinks on clocks of his own.
  */
 export function nextFidget(
   mood: BirdMood,
@@ -284,8 +295,12 @@ export function transitionFor(from: BirdMood, to: BirdMood): BirdTransition {
 /** A place on screen, in window points. */
 export type BirdRect = { x: number; y: number; width: number; height: number };
 
-/** How a flight goes: the offset he starts from (relative to where he lands), the arc and the time. */
-export type FlightPlan = { dx: number; dy: number; arc: number; scale: number; mirror: boolean; ms: number };
+/**
+ * How a flight goes: the offset he starts from (relative to where he lands),
+ * the arc and the time. `hop` when the places are close and the same size: he
+ * jumps there through the crouch and jump frames instead of flying.
+ */
+export type FlightPlan = { dx: number; dy: number; arc: number; scale: number; mirror: boolean; ms: number; hop?: boolean };
 
 /**
  * A slot is ready to be measured once it is drawn at (nearly) its full size.
@@ -305,6 +320,18 @@ export function planMove(from: BirdRect, to: BirdRect): FlightPlan | null {
   const dy = from.y + from.height - (to.y + to.height);
   const distance = Math.hypot(dx, dy);
   if (distance < 24) return null;
+  const size = Math.max(from.width, to.width);
+  if (distance <= size * HOP_REACH && Math.abs(from.width - to.width) <= size * 0.1) {
+    return {
+      dx,
+      dy,
+      arc: Math.round(Math.max(size * 0.35, distance * 0.3)),
+      scale: to.width ? from.width / to.width : 1,
+      mirror: dx > 0,
+      ms: Math.round(Math.min(720, 460 + distance * 0.6)),
+      hop: true,
+    };
+  }
   return {
     dx,
     dy,
@@ -315,6 +342,28 @@ export function planMove(from: BirdRect, to: BirdRect): FlightPlan | null {
   };
 }
 
+/** A move this short (in his sizes) between slots of one size is a hop, not a flight. */
+export const HOP_REACH = 2.4;
+
+/**
+ * What he does when tapped, varied so it never reads as a button: a reaction
+ * other than the last one, from a random source in [0, 1). A third tap in a
+ * row is always a startled jump.
+ */
+export type TapReaction = { gesture: BirdGesture; mood: BirdMood | null };
+const TAPS: readonly TapReaction[] = [
+  { gesture: 'hop', mood: 'laugh' },
+  { gesture: 'shake', mood: null },
+  { gesture: 'twirl', mood: 'laugh' },
+  { gesture: 'puff', mood: 'proud' },
+  { gesture: 'bounce', mood: 'laugh' },
+];
+export function tapReaction(count: number, last: BirdGesture | null, random: () => number): TapReaction {
+  if (count >= 3) return { gesture: 'jump', mood: 'surprised' };
+  const options = TAPS.filter((t) => t.gesture !== last);
+  return options[Math.min(options.length - 1, Math.floor(random() * options.length))];
+}
+
 /** An entrance from just beyond an edge of the window. */
 export function planEntry(from: 'above' | 'left' | 'right', to: BirdRect, windowWidth: number): FlightPlan {
   const [dx, dy] =
@@ -323,5 +372,5 @@ export function planEntry(from: 'above' | 'left' | 'right', to: BirdRect, window
       : from === 'right'
         ? [windowWidth - to.x + 16, -to.height * 0.9]
         : [to.width * 0.7, -(to.y + to.height) - 16];
-  return { dx, dy, arc: from === 'above' ? 0 : 28, scale: 1, mirror: dx > 0, ms: from === 'above' ? 820 : 900 };
+  return { dx, dy, arc: from === 'above' ? 36 : 44, scale: 1, mirror: dx > 0, ms: from === 'above' ? 900 : 980 };
 }

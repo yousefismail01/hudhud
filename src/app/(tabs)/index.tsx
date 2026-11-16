@@ -142,6 +142,7 @@ function Today() {
                 <Hero
                   page={p}
                   first={i === 0}
+                  current={i === index}
                   width={pageWidth}
                   onWhy={setWhy}
                   newPaused={newPaused && p.type === 'task' && p.task === pending[0]}
@@ -168,7 +169,8 @@ function Today() {
           <View style={styles.cardWrap}>
             {page.type !== 'rest' ? (
               <View style={styles.cheer}>
-                <Bird mood={welcome ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />
+                {/* On the finished page he stands on the podium instead: one bird per screen. */}
+                {page.type === 'finished' ? <View style={{ width: bird, height: bird }} /> : <Bird mood={welcome ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />}
                 <Txt variant="voice" style={[styles.cheerText, { marginBottom: bird * 0.32 }]}>
                   {undoable ? 'Skipped' : welcome ? welcome : skippedToday.length && pending.length === 0 ? 'Skipped for today' : cheer(done.length, plan.length)}
                 </Txt>
@@ -283,7 +285,8 @@ function cheer(done: number, total: number) {
 
 /** The top of a page: title, what it covers in its colour, a few words of why, and the art. */
 type Fade = Animated.AnimatedInterpolation<number>;
-function Hero({ page, first, width, onWhy, newPaused, words, picture }: { page: Page; first: boolean; width: number; onWhy: (task: Task) => void; newPaused: boolean; words: Fade; picture: Fade }) {
+/** `current` is the page in view: only it may ask for Hudhud, or a page swiped away keeps him. */
+function Hero({ page, first, current, width, onWhy, newPaused, words, picture }: { page: Page; first: boolean; current: boolean; width: number; onWhy: (task: Task) => void; newPaused: boolean; words: Fade; picture: Fade }) {
   const { settings } = useStore();
   const { fontScale } = useWindowDimensions();
   const art = Math.round(Math.min(268, width * 0.92));
@@ -350,7 +353,7 @@ function Hero({ page, first, width, onWhy, newPaused, words, picture }: { page: 
           </Txt>
         </Animated.View>
         <Animated.View style={[styles.art, { opacity: picture }]}>
-          <FinishArt size={art} tone="emerald" />
+          <FinishArt size={art} tone="emerald" bird={current} />
         </Animated.View>
       </View>
     );

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BIRD_EVENTS, BIRD_MOODS, type BirdEvent } from '@/lib/bird-director';
+import { BIRD_EVENTS, BIRD_GESTURES, BIRD_MOODS, type BirdEvent } from '@/lib/bird-director';
 import { Pop, Rise } from '@/components/motion';
 import { Bird, BirdStage, useBird, useBirdLook } from '@/ui/bird';
 import { Hudhud, HUDHUD_FRAMES, type HudhudCue, type HudhudFrame, type HudhudMood } from '@/ui/hudhud';
@@ -12,10 +12,12 @@ import { Txt } from '@/ui/type';
 
 /**
  * A review bench for Hudhud's motion, not linked from the app: open
- * /dev/bird. Every mood, every director event, moves between three places
- * (two on the page, one on a sheet that takes him with a higher priority),
- * an entrance from each edge, taps, shadows on both canvases and a Reduce
- * Motion override.
+ * /dev/bird. Every mood, every director event, every gesture on its own,
+ * moves between places (A and B are close and one size, so he hops; the sheet
+ * is another size, so he flies), an entrance from each edge, taps (tap him:
+ * each tap differs, a third in a row startles him), fidgets on or off,
+ * shadows on both canvases, Quiet and a Reduce Motion override. Tap Quiet or
+ * leave the screen to check that his loops stop.
  */
 type Place = 'a' | 'b' | 'pop' | 'rise' | 'sheet';
 type Motion = 'system' | 'reduced' | 'full';
@@ -80,6 +82,7 @@ function Bench({
   const [sheet, setSheet] = useState(false);
   const [ground, setGround] = useState(true);
   const [tappable, setTappable] = useState(true);
+  const [alive, setAlive] = useState(true);
   const [last, setLast] = useState<string>('');
   const [lab, setLab] = useState(false);
 
@@ -99,23 +102,23 @@ function Bench({
         {/* The page: he stands in one of two places. */}
         <View style={styles.placeA}>
           {place === 'a' ? (
-            <Bird mood={mood} size={112} arrive={entry !== null} from={entry ?? 'above'} ground={ground} tappable={tappable} label="Hudhud" />
+            <Bird mood={mood} size={112} arrive={entry !== null} from={entry ?? 'above'} ground={ground} tappable={tappable} alive={alive} label="Hudhud" />
           ) : (
             <View style={styles.marker} />
           )}
         </View>
         <View style={styles.placeB}>
-          {place === 'b' ? <Bird mood={mood} size={112} ground={ground} tappable={tappable} label="Hudhud" /> : <View style={styles.marker} />}
+          {place === 'b' ? <Bird mood={mood} size={112} ground={ground} tappable={tappable} alive={alive} label="Hudhud" /> : <View style={styles.marker} />}
         </View>
         {/* Slots inside entrance animations: measured only once they are at full size. */}
         {place === 'pop' ? (
           <Pop style={styles.placePop}>
-            <Bird mood={mood} size={96} ground={ground} tappable={tappable} label="Hudhud" />
+            <Bird mood={mood} size={96} ground={ground} tappable={tappable} alive={alive} label="Hudhud" />
           </Pop>
         ) : null}
         {place === 'rise' ? (
           <Rise distance={60} style={styles.placeRise}>
-            <Bird mood={mood} size={96} ground={ground} tappable={tappable} label="Hudhud" />
+            <Bird mood={mood} size={96} ground={ground} tappable={tappable} alive={alive} label="Hudhud" />
           </Rise>
         ) : null}
         {/* The glance target: the scene's primary action. */}
@@ -127,7 +130,7 @@ function Bench({
         {sheet ? (
           // The sheet opens (rises 60 pt) while he flies to it.
           <Rise distance={60} style={[styles.sheet, { backgroundColor: night ? color.nightSurface : hue.emerald.wash }]}>
-            <Bird mood={mood} size={84} priority={1} ground={ground} tappable={tappable} label="Hudhud" />
+            <Bird mood={mood} size={84} priority={1} ground={ground} tappable={tappable} alive={alive} label="Hudhud" />
             <Txt variant="label" tone={ink} style={styles.flex}>
               A sheet takes him with priority 1.
             </Txt>
@@ -159,6 +162,11 @@ function Bench({
             <Chip key={e} label={e} onPress={() => fire(e)} />
           ))}
         </Row>
+        <Row title="Gesture">
+          {BIRD_GESTURES.map((g) => (
+            <Chip key={g} label={g} onPress={() => (setLast(g), bird.gesture(g))} />
+          ))}
+        </Row>
         <Row title="Mood">
           {BIRD_MOODS.map((m) => (
             <Chip key={m} label={m} on={mood === m} onPress={() => setMood(m)} />
@@ -170,13 +178,14 @@ function Bench({
           <Chip label="Quiet" on={quiet} onPress={() => setQuiet(!quiet)} />
           <Chip label="Shadow" on={ground} onPress={() => setGround(!ground)} />
           <Chip label="Tappable" on={tappable} onPress={() => setTappable(!tappable)} />
+          <Chip label="Fidgets" on={alive} onPress={() => setAlive(!alive)} />
         </Row>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const CUES: HudhudCue[] = ['blink', 'hop', 'jump', 'nod', 'lookLeft', 'lookRight', 'lookUp'];
+const CUES: HudhudCue[] = ['blink', 'lookLeft', 'lookRight', 'lookUp', ...BIRD_GESTURES];
 const FRAME_NAMES = Object.keys(HUDHUD_FRAMES) as HudhudFrame[];
 
 /**

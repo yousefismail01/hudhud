@@ -1,5 +1,6 @@
 import {
   BIRD_EVENTS,
+  BIRD_GESTURES,
   BIRD_MOODS,
   fidgetsFor,
   isNight,
@@ -12,6 +13,7 @@ import {
   reactionFor,
   restingMood,
   shouldGreet,
+  tapReaction,
   transitionFor,
   usableRect,
 } from '@/lib/bird-director';
@@ -23,7 +25,7 @@ describe('reactions', () => {
     expect(reactionFor('ratingOpen')).toEqual([{ mood: 'listening', ms: null }]);
     expect(reactionFor('solid')[0]).toMatchObject({ mood: 'celebrate', gesture: 'jump' });
     expect(reactionFor('shaky')[0].mood).toBe('encourage');
-    expect(reactionFor('forgot')[0]).toEqual({ mood: 'comfort', ms: 3200 });
+    expect(reactionFor('forgot')[0]).toEqual({ mood: 'comfort', ms: 3200, gesture: 'droop' });
     expect(reactionFor('welcome')[0].mood).toBe('wave');
   });
 
@@ -124,6 +126,17 @@ describe('transitions', () => {
   });
 });
 
+describe('taps', () => {
+  it('never repeats the last reaction, and a third tap startles him', () => {
+    for (let r = 0; r < 1; r += 0.05) expect(tapReaction(1, 'hop', () => r).gesture).not.toBe('hop');
+    expect(tapReaction(3, null, () => 0.5)).toEqual({ gesture: 'jump', mood: 'surprised' });
+  });
+
+  it('only reacts with gestures the bird knows', () => {
+    for (let r = 0; r < 1; r += 0.05) expect(BIRD_GESTURES).toContain(tapReaction(1, null, () => r).gesture);
+  });
+});
+
 describe('measuring a slot', () => {
   it('waits for a slot to reach (nearly) full size', () => {
     expect(usableRect(null, 100)).toBe(false);
@@ -158,6 +171,14 @@ describe('flight plans', () => {
     expect(plan.ms).toBeGreaterThanOrEqual(520);
     expect(plan.ms).toBeLessThanOrEqual(950);
     expect(plan.arc).toBeLessThanOrEqual(110);
+  });
+
+  it('hops to a near slot of the same size, flies anywhere else', () => {
+    const near = planMove(page, { ...page, x: page.x + 150, y: page.y + 90 })!;
+    expect(near.hop).toBe(true);
+    expect(near.arc).toBeGreaterThan(0);
+    expect(planMove(page, sheet)!.hop).toBeFalsy();
+    expect(planMove(page, { ...page, y: page.y + 600 })!.hop).toBeFalsy();
   });
 
   it('does not fly a hop of a few points', () => {
