@@ -56,6 +56,7 @@ export function WhySheet({ task, onClose }: { task: Task | null; onClose: () => 
           {why.kind === 'old' && why.overdue.length ? why.overdue.map((o) => <Fact key={o.title} label={o.title} value={`Waited ${o.waitedDays} days`} tone="coral" />) : null}
           {why.kind === 'old' ? why.returnedEarly.map((r) => <Fact key={r.title} label={r.title} value={`Back early: ${RETURN_WORD[r.reason].toLowerCase()}`} tone="blue" />) : null}
           {why.kind === 'old' ? why.slipping.map((title) => <Fact key={`slip-${title}`} label={title} value="Slipping, read with it" tone="coral" />) : null}
+          {why.kind === 'old' ? why.checks.map((title) => <Fact key={`check-${title}`} label={title} value="Yearly check" tone="gold" />) : null}
           {why.kind === 'old' && why.continuesFrom ? <Fact label="Continues from" value={why.continuesFrom} /> : null}
           {why.kind === 'old' && why.restNextTime ? <Fact label="Next time" value={why.restNextTime} /> : null}
           {task?.holdsNew ? <Fact label={task.holdsRelearn ? 'Relearning' : 'New lines'} value={task.holdsRelearn ? 'Waits until review catches up' : 'Wait until review catches up'} tone="coral" /> : task?.catchUp ? <Fact label="Today" value="Late review comes first" tone="coral" /> : null}
@@ -92,13 +93,13 @@ function PassageRow({ p }: { p: PassageWhy & { comesRoundMax?: number } }) {
   const tone = CONFIDENCE_TONE[p.confidence];
   const every = p.comesRoundMax && p.comesRoundMax > p.comesRoundDays ? `${p.comesRoundDays}–${p.comesRoundMax}` : `${p.comesRoundDays}`;
   return (
-    <View style={styles.row} accessible accessibilityLabel={`${p.title}. Last recited ${ago(p.lastRecitedDays)}. Every ${every} days. ${CONFIDENCE_WORD[p.confidence]}.`}>
+    <View style={styles.row} accessible accessibilityLabel={`${p.title}. Last recited ${ago(p.lastRecitedDays)}. ${p.held === 'by heart' ? 'Once a year' : `Every ${every} days`}. ${CONFIDENCE_WORD[p.confidence]}.`}>
       <View style={styles.grow}>
         <Txt variant="label" style={styles.title}>
           {p.title}
         </Txt>
         <Txt variant="caption">
-          {ago(p.lastRecitedDays)} · every {every} days
+          {ago(p.lastRecitedDays)} · {p.held === 'by heart' ? 'once a year' : `every ${every} days`}
         </Txt>
       </View>
       <View style={[styles.pill, { backgroundColor: hue[tone].wash }]}>
@@ -134,7 +135,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.l,
     paddingVertical: space.s,
     borderRadius: radius.tile,
-    backgroundColor: '#F6F6F7',
+    backgroundColor: color.well,
   },
   title: { fontFamily: 'HankenGrotesk_700Bold' },
   pill: { borderRadius: radius.full, paddingHorizontal: space.m, paddingVertical: 4 },

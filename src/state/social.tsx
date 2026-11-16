@@ -1,0 +1,304 @@
+/**
+ * Friends, groups and classes for the screens: `SocialProvider` / `useSocial()`.
+ * Inside both `StoreProvider` and `AccountProvider`; it reads the store's
+ * public values only and never writes progress.
+ *
+ * Nothing about progress leaves the phone unless the reciter is signed in and
+ * has turned sharing on (the server's `share_settings` row). While it is on,
+ * the summary and the day's activity go up a few seconds after they change,
+ * on return to the foreground, and are retried quietly when offline.
+ *
+ * Reads of other people are fetched when a screen asks (on focus) and cached
+ * for a short while; any change made here clears the cache.
+ */
+import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+
+import { MESSAGES } from '@/lib/account';
+import * as api from '@/lib/social/api';
+import type { FriendsView, GroupBrief, GroupView } from '@/lib/social/decode';
+import type { SummaryInput } from '@/lib/social/summary';
+import { NOTHING_SENT, type Sent, syncOnce } from '@/lib/social/sync';
+import type { Board, Visibility } from '@/lib/social/types';
+import { createUploader, type Uploader } from '@/lib/social/uploader';
+import { supabase } from '@/lib/supabase';
+import { useAccount } from '@/state/account';
+import { useStore } from '@/state/store';
+
+/** How long a fetched view is reused before a screen's focus fetches it again. */
+export const VIEW_CACHE_MS = 30_000;
+
+/** Every operation, bound to the app's client: same arguments as in lib/social/api, without the client. */
+const OPS = {
+  findProfile: api.findProfile,
+  sendFriendRequest: api.sendFriendRequest,
+  respondFriendRequest: api.respondFriendRequest,
+  cancelFriendRequest: api.cancelFriendRequest,
+  removeFriend: api.removeFriend,
+  blockUser: api.blockUser,
+  unblockUser: api.unblockUser,
+  myFriendCode: api.myFriendCode,
+  redeemFriendCode: api.redeemFriendCode,
+  createGroup: api.createGroup,
+  joinGroup: api.joinGroup,
+  groupCode: api.groupCode,
+  updateGroup: api.updateGroup,
+  setGroupGoal: api.setGroupGoal,
+  leaveGroup: api.leaveGroup,
+  deleteGroup: api.deleteGroup,
+  removeMember: api.removeMember,
+  unbanMember: api.unbanMember,
+  setMemberRole: api.setMemberRole,
+  transferOwnership: api.transferOwnership,
+  createAssignment: api.createAssignment,
+  deleteAssignment: api.deleteAssignment,
+  setAssignmentDone: api.setAssignmentDone,
+  recordCheck: api.recordCheck,
+  deleteCheck: api.deleteCheck,
+  markCheckApplied: api.markCheckApplied,
+  assignments: api.assignments,
+  assignmentsDone: api.assignmentsDone,
+  checks: api.checks,
+  report: api.report,
+};
+
+type Bound<F> = F extends (client: api.SocialClient, ...args: infer A) => infer R ? (...args: A) => R : never;
+export type SocialOps = { [K in keyof typeof OPS]: Bound<(typeof OPS)[K]> };
+
+/** Reads and writes that change what a view shows clear the cache; plain reads do not. */
+const READS = new Set<keyof typeof OPS>(['findProfile', 'myFriendCode', 'groupCode', 'assignments', 'assignmentsDone', 'checks']);
+
+type SocialValue = {
+  /** Signed in with Supabase set up: the social features can be offered. */
+  available: boolean;
+  /** The server's sharing state, or null before it is known (or signed out). */
+  sharing: api.Sharing | null;
+  /** Turns sharing on (with optional visibility); the first upload follows. */
+  startSharing: (show?: Partial<Visibility>) => Promise<api.Result<true>>;
+  /** Changes what friends, groups or classmates see. */
+  setVisibility: (show: Partial<Visibility>) => Promise<api.Result<true>>;
+  /** Turns sharing off; the server deletes the summary, teacher detail and activity. */
+  stopSharing: () => Promise<api.Result<true>>;
+  /** The caller's groups and classes, kept current after joins and leaves. */
+  groups: GroupBrief[];
+  /** Fetches (or reuses within VIEW_CACHE_MS) the friends view with a board. `fresh` skips the cache. */
+  friendsView: (board?: Board, fresh?: boolean) => Promise<api.Result<FriendsView>>;
+  groupView: (id: string, fresh?: boolean) => Promise<api.Result<GroupView | null>>;
+  refreshGroups: () => Promise<void>;
+  /** Uploads now if sharing is on (after a recitation, say). Never blocks. */
+  syncNow: () => void;
+  ops: SocialOps;
+};
+
+const offline = async () => ({ ok: false, offline: false, message: MESSAGES.signedOut }) as api.Failure;
+
+const UNAVAILABLE_OPS = Object.fromEntries(Object.keys(OPS).map((k) => [k, offline])) as unknown as SocialOps;
+
+const UNAVAILABLE: SocialValue = {
+  available: false,
+  sharing: null,
+  startSharing: offline,
+  setVisibility: offline,
+  stopSharing: offline,
+  groups: [],
+  friendsView: offline,
+  groupView: offline,
+  refreshGroups: async () => {},
+  syncNow: () => {},
+  ops: UNAVAILABLE_OPS,
+};
+
+const SocialContext = createContext<SocialValue>(UNAVAILABLE);
+
+export function useSocial(): SocialValue {
+  return use(SocialContext);
+}
+
+export function SocialProvider({ children }: { children: ReactNode }) {
+  const account = useAccount();
+  const userId = account.user?.id ?? null;
+  if (!supabase || !userId) return <SocialContext value={UNAVAILABLE}>{children}</SocialContext>;
+  // Keyed by user: signing in as someone else starts from nothing.
+  return (
+    <SignedIn key={userId} userId={userId}>
+      {children}
+    </SignedIn>
+  );
+}
+
+function SignedIn({ children }: { userId: string; children: ReactNode }) {
+  const client = supabase as unknown as api.SocialClient;
+  const store = useStore();
+  const [sharing, setSharingState] = useState<api.Sharing | null>(null);
+  const [groups, setGroups] = useState<GroupBrief[]>([]);
+  const cache = useRef(new Map<string, { at: number; value: unknown }>());
+  const sent = useRef<Sent>(NOTHING_SENT);
+  const sharingOn = useRef(false);
+
+  // What the summary is built from, read when an upload runs (not on every render).
+  const isStudent = groups.some((g) => g.kind === 'class' && g.role === 'member');
+  const input = useRef<SummaryInput | null>(null);
+  const { ready, onboarded, snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading } = store;
+  useEffect(() => {
+    input.current =
+      ready && onboarded
+        ? { snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, forTeacher: isStudent }
+        : null;
+  }, [ready, onboarded, snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, isStudent]);
+
+  const applySharing = useCallback((result: api.Result<api.Sharing>) => {
+    if (!result.ok) return;
+    // Turned on (here or on another device, where turning it off deleted the rows): send everything again.
+    if (result.value.on !== sharingOn.current) sent.current = NOTHING_SENT;
+    sharingOn.current = result.value.on;
+    setSharingState(result.value);
+  }, []);
+  const loadSharing = useCallback(() => api.getSharing(client).then(applySharing), [client, applySharing]);
+
+  const refreshGroups = useCallback(async () => {
+    const result = await api.myGroups(client);
+    if (result.ok) setGroups(result.value);
+  }, [client]);
+
+  // Made once per sign-in, in an effect, so nothing reads the refs while rendering.
+  const uploader = useRef<Uploader | null>(null);
+  useEffect(() => {
+    let live = true;
+    const up = createUploader(async () => {
+      const current = input.current;
+      if (!sharingOn.current || !current) return 'done';
+      const { outcome, sent: next } = await syncOnce(client, current, sent.current);
+      sent.current = next;
+      // The server refused (sharing turned off on another device, say): find out for sure.
+      if (outcome === 'stop') void api.getSharing(client).then((r) => live && applySharing(r));
+      return outcome;
+    });
+    uploader.current = up;
+    api.getSharing(client).then((r) => {
+      if (!live) return;
+      applySharing(r);
+      if (sharingOn.current) up.flush();
+    });
+    api.myGroups(client).then((r) => {
+      if (live && r.ok) setGroups(r.value);
+    });
+    return () => {
+      live = false;
+      up.stop();
+      uploader.current = null;
+    };
+  }, [client, applySharing]);
+
+  // Something the summary is made of changed: upload a little later. (After the effect above that records it.)
+  const on = sharing?.on === true;
+  useEffect(() => {
+    if (on) uploader.current?.poke();
+  }, [on, snapshot, now, plan, log, streak, bestStreak, noor, khatm, reading, settings, isStudent]);
+
+  // Back in front: check sharing (it may have changed elsewhere) and upload now.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      void loadSharing().then(() => {
+        if (sharingOn.current) uploader.current?.flush();
+      });
+    });
+    return () => subscription.remove();
+  }, [loadSharing]);
+
+  const changed = useCallback(() => cache.current.clear(), []);
+
+  const startSharing = useCallback(
+    async (show: Partial<Visibility> = {}) => {
+      const result = await api.setSharing(client, show);
+      if (result.ok) {
+        sent.current = NOTHING_SENT;
+        uploader.current?.start();
+        await loadSharing();
+        changed();
+        uploader.current?.flush();
+      }
+      return result;
+    },
+    [client, loadSharing, changed],
+  );
+
+  const setVisibility = useCallback(
+    async (show: Partial<Visibility>) => {
+      const result = await api.setSharing(client, show);
+      if (result.ok) {
+        await loadSharing();
+        changed();
+      }
+      return result;
+    },
+    [client, loadSharing, changed],
+  );
+
+  const stopSharing = useCallback(async () => {
+    const result = await api.stopSharing(client);
+    if (result.ok) {
+      uploader.current?.stop();
+      sharingOn.current = false;
+      sent.current = NOTHING_SENT;
+      setSharingState((s) => (s ? { ...s, on: false } : s));
+      changed();
+    }
+    return result;
+  }, [client, changed]);
+
+  const cached = useCallback(
+    async <T,>(key: string, fresh: boolean, fetch: () => Promise<api.Result<T>>): Promise<api.Result<T>> => {
+      const hit = cache.current.get(key);
+      if (!fresh && hit && Date.now() - hit.at < VIEW_CACHE_MS) return { ok: true, value: hit.value as T };
+      const result = await fetch();
+      if (result.ok) cache.current.set(key, { at: Date.now(), value: result.value });
+      return result;
+    },
+    [],
+  );
+
+  const friendsView = useCallback(
+    (board: Board = 'noor_week', fresh = false) => cached(`friends:${board}`, fresh, () => api.friendsView(client, board)),
+    [cached, client],
+  );
+  const groupView = useCallback((id: string, fresh = false) => cached(`group:${id}`, fresh, () => api.groupView(client, id)), [cached, client]);
+
+  const ops = useMemo(() => {
+    const out: Record<string, unknown> = {};
+    for (const [name, fn] of Object.entries(OPS) as [keyof typeof OPS, (c: api.SocialClient, ...a: unknown[]) => Promise<api.Result<unknown>>][]) {
+      out[name] = async (...args: unknown[]) => {
+        const result = await fn(client, ...args);
+        if (result.ok && !READS.has(name)) {
+          changed();
+          // Joining, leaving or a role change alters what the summary carries (teacher detail) and the group list.
+          if (['joinGroup', 'createGroup', 'leaveGroup', 'deleteGroup', 'removeMember', 'setMemberRole', 'transferOwnership'].includes(name)) {
+            void refreshGroups();
+          }
+        }
+        return result;
+      };
+    }
+    return out as SocialOps;
+  }, [client, changed, refreshGroups]);
+
+  const value = useMemo<SocialValue>(
+    () => ({
+      available: true,
+      sharing,
+      startSharing,
+      setVisibility,
+      stopSharing,
+      groups,
+      friendsView,
+      groupView,
+      refreshGroups,
+      syncNow: () => {
+        if (sharingOn.current) uploader.current?.flush();
+      },
+      ops,
+    }),
+    [sharing, startSharing, setVisibility, stopSharing, groups, friendsView, groupView, refreshGroups, ops],
+  );
+  return <SocialContext value={value}>{children}</SocialContext>;
+}

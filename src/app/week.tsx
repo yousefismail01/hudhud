@@ -45,7 +45,7 @@ export default function WeekScreen() {
   const reads = useMemo(() => (days.length ? readingAhead(khatm, days[0].day, settings.days, readSpeed, days.length) : []), [khatm, days, settings.days, readSpeed]);
   const hifz = settings.hifz !== false;
   const weak = useMemo(() => weakSpots(snapshot, now, SHOWN), [snapshot, now]);
-  const resting = useMemo(() => restingWell(snapshot, settings, now, SHOWN), [snapshot, settings, now]);
+  const resting = useMemo(() => restingWell(snapshot, settings, now, SHOWN, agenda), [snapshot, settings, now, agenda]);
   const [chosen, setChosen] = useState(0);
   const [info, setInfo] = useState(false);
   const day = days[chosen];
@@ -90,7 +90,7 @@ export default function WeekScreen() {
                     )}
                   </View>
                   <View style={[styles.letter, on && styles.letterOn]}>
-                    <Txt variant="label" style={[styles.letterText, on && { color: '#FFFFFF' }]}>
+                    <Txt variant="label" style={[styles.letterText, on && { color: hue.emerald.ink }]}>
                       {LETTERS[weekdayOf(d.day)]}
                     </Txt>
                   </View>
@@ -304,7 +304,7 @@ const styles = StyleSheet.create({
   letterText: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 14 },
   dayHead: { gap: 2, marginTop: space.s },
   list: { gap: space.s },
-  empty: { alignItems: 'center', paddingVertical: space.xl, borderRadius: radius.card, backgroundColor: '#F6F6F7' },
+  empty: { alignItems: 'center', paddingVertical: space.xl, borderRadius: radius.card, backgroundColor: color.well },
   task: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 18 },
   sectionCard: { borderRadius: radius.card, borderWidth: 2, borderColor: color.hairline, overflow: 'hidden' },
   emptyLine: { padding: space.l },
-  stretch: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 56, paddingHorizontal: space.l, borderTopWidth: 1, borderTopColor: '#F0EFF2', marginTop: -1 },
+  stretch: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 56, paddingHorizontal: space.l, borderTopWidth: 1, borderTopColor: color.rule, marginTop: -1 },
   pill: { borderRadius: radius.full, paddingHorizontal: space.m, paddingVertical: 4 },
   pillText: { fontFamily: 'HankenGrotesk_700Bold' },
 });

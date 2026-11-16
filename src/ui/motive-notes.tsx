@@ -39,10 +39,23 @@ export const MAX_NOTES = 2;
  * 3. fewer minutes when days are being missed ("Go at a pace I can keep");
  * 4. how many weak spots there are ("Fix my weak spots");
  * 5. on track for the finish date.
- * The suggestions are dismissible and remembered (`motive_hints`). `onMinutes`
+ * The suggestions are dismissible and remembered (`motive_hints`). Today's by-heart card counts
+ * toward the two (`room`) and comes before the focus suggestion, which waits while it shows (`suggesting`). `onMinutes`
  * opens Today's minutes sheet, `onFocus` the Focus sheet.
  */
-export function MotiveNotes({ onMinutes, onFocus }: { onMinutes: () => void; onFocus: () => void }) {
+export function MotiveNotes({
+  onMinutes,
+  onFocus,
+  room = MAX_NOTES,
+  suggesting = false,
+}: {
+  onMinutes: () => void;
+  onFocus: () => void;
+  /** Lines this slot may use: fewer while another surface on Today (the by-heart card) takes one. */
+  room?: number;
+  /** Another suggestion is showing (the by-heart card): the focus one waits, so only one asks at a time. */
+  suggesting?: boolean;
+}) {
   const { settings, status, snapshot, now, log, motiveHints, dismissPaceHint, guidance, dismissGuidance, setFocus } = useStore();
   const motives = settings.motives;
   const hifz = settings.hifz !== false;
@@ -65,7 +78,7 @@ export function MotiveNotes({ onMinutes, onFocus }: { onMinutes: () => void; onF
       onPress: fix ? onMinutes : () => router.push('/settings'),
     });
   }
-  if (hifz && guidance) {
+  if (hifz && guidance && !suggesting) {
     if (guidance.kind === 'available') {
       all.push({
         key: 'focus',
@@ -115,7 +128,7 @@ export function MotiveNotes({ onMinutes, onFocus }: { onMinutes: () => void; onF
     const date = new Date(settings.targetAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
     all.push({ key: 'date', text: `On track for ${date}`, symbol: 'flag', tone: 'emerald' });
   }
-  const notes = all.slice(0, MAX_NOTES);
+  const notes = all.slice(0, Math.max(0, Math.min(MAX_NOTES, room)));
   if (!notes.length) return null;
 
   return (

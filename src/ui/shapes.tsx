@@ -5,7 +5,7 @@ import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-na
 import { useReducedMotion } from '@/components/motion';
 import { GLYPHS } from '@/emblems/glyphs';
 import type { Tier } from '@/emblems/tiers';
-import { color, hue, type HueName, motion } from '@/ui/tokens';
+import { type HueName, motion, usePalette } from '@/ui/tokens';
 
 const ARCH = 'M18 94V46C18 22 34 9 50 5C66 9 82 22 82 46V94z';
 
@@ -32,6 +32,7 @@ function useBreath(on: boolean) {
  * copy set a little down and to the side. Words go beside it, not on it.
  */
 export function Arch({ tone, size, breathe = false }: { tone: HueName; size: number; breathe?: boolean }) {
+  const { hue } = usePalette();
   const ramp = hue[tone];
   const scale = useBreath(breathe);
   return (
@@ -55,6 +56,7 @@ export function Arch({ tone, size, breathe = false }: { tone: HueName; size: num
  * register, so it looks cut by hand. Its label is printed on it in dark ink.
  */
 export function Disc({ tone, size, children }: { tone: HueName; size: number; children?: ReactNode }) {
+  const { hue } = usePalette();
   const ramp = hue[tone];
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
@@ -114,6 +116,7 @@ export const kindForm = { old: 4, recent: 6, new: 0, rescue: 2 } as const;
  * strip, a card or a calendar.
  */
 export function Shape({ form, tone, size }: { form: number; tone: HueName; size: number }) {
+  const { hue } = usePalette();
   const ramp = hue[tone];
   const id = `shape-${tone}`;
   return (
@@ -161,6 +164,7 @@ type TokenProps = {
  * from the shape family; surahs with a drawn symbol carry it in dark ink.
  */
 export function Token({ surah, size, tier = 'seed', locked, dim }: TokenProps) {
+  const { color } = usePalette();
   const draw = FAMILY[(surah * 5) % FAMILY.length];
   const paint = TIER[tier];
   const glyph = GLYPHS[surah];
@@ -195,6 +199,7 @@ export function Token({ surah, size, tier = 'seed', locked, dim }: TokenProps) {
 
 /** Flat discs that drift in from the edges and settle: the app's way of saying well done. */
 export function ConfettiDiscs({ width, height }: { width: number; height: number }) {
+  const { hue } = usePalette();
   const settle = useAnimatedValue(0);
   const reduced = useReducedMotion();
   useEffect(() => {
@@ -244,6 +249,7 @@ export function ConfettiDiscs({ width, height }: { width: number; height: number
  * seventh is a larger gold bead; the days still ahead are open rings.
  */
 export function Beads({ kept, goal, width }: { kept: number; goal: number; width: number }) {
+  const { color, hue } = usePalette();
   const shown = Math.min(Math.max(goal, kept, 3), 33);
   const first = Math.max(0, kept - shown);
   const height = Math.round(width * 0.46);

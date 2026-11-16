@@ -1,12 +1,14 @@
 import { router } from 'expo-router';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Cell } from '@/components/onboarding-parts';
 import { PlanPreview } from '@/components/plan-preview';
+import { RemindersSheet } from '@/components/reminders-sheet';
 import { MUSHAFS, mushafOf } from '@/data/mushafs';
+import { APPEARANCES } from '@/lib/appearance';
 import { surahs, TOTAL_JUZ } from '@/data/quran';
 import { paceWord } from '@/lib/khatm';
 import { FOCUS_LABEL, focusOf } from '@/lib/focus';
@@ -14,6 +16,8 @@ import { hasMotive, knownMotives, MOTIVE_LABEL, MOTIVES, toggleMotive } from '@/
 import { type PaceCategory, perLineText } from '@/lib/pace';
 import type { Goal, PlanSettings } from '@/lib/plan';
 import { DAY_MS, dayKey } from '@/lib/strength';
+import { clockText, readReminders, readTimeOfDay } from '@/lib/reminders';
+import { useNotificationPermission } from '@/state/reminders';
 import { useStore } from '@/state/store';
 import { Button, feel, NavBar } from '@/ui/core';
 import { FocusSheet } from '@/ui/focus-picker';
@@ -30,7 +34,7 @@ const GOALS: { value: Goal; label: string }[] = [
 const TARGETS = [0, 1, 2, 3, 5, 10];
 const STREAK_GOALS = [7, 14, 30, 50];
 
-type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'pace' | 'hifz' | 'motives' | null;
+type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'pace' | 'hifz' | 'motives' | 'reminders' | 'appearance' | null;
 
 const PACE_LABEL: Record<PaceCategory, string> = { review: 'Review', fresh: 'New lines', relearn: 'Relearning', read: 'Reading' };
 
@@ -61,10 +65,11 @@ function Row({ symbol, label, detail, danger, onPress }: { symbol: SFSymbol; lab
 /** Settings, as the reference's (#116): icon rows with chevrons, each opening a short sheet; then the plan. */
 export default function SettingsScreen() {
   const { width } = useWindowDimensions();
-  const { snapshot, settings, now, updateSettings, startOver, log, pace, resetPace, khatm, feedback, setFeedback, focusOffered } = useStore();
+  const { snapshot, settings, now, updateSettings, startOver, log, pace, resetPace, khatm, feedback, setFeedback, agenda, byHeart, appearance, setAppearance, focusOffered } = useStore();
   // A reader who does no hifz sees no hifz settings, and can add memorization here.
   const hifz = settings.hifz !== false;
   const [open, setOpen] = useState<Open>(null);
+  const permission = useNotificationPermission();
   const [focusOpen, setFocusOpen] = useState(false);
   const recitedToday = log.some((r) => r.day === dayKey(now));
   // Today's plan is only rebuilt while nothing has been recited: say so where a change is made.
@@ -89,6 +94,9 @@ export default function SettingsScreen() {
       },
     ]);
 
+  const reminders = readReminders(settings.reminders);
+  const timeOfDay = readTimeOfDay(settings.timeOfDay);
+  const remindersDetail = !reminders.on ? 'Off' : permission.status === 'denied' ? 'Blocked' : timeOfDay ? clockText(timeOfDay.minutes) : 'On';
   const days = settings.days.filter(Boolean).length;
   // Relearning is shown once it has been timed; until then it follows new lines. New lines are not shown to a reciter only keeping.
   // Reading is shown while a khatm is going or once it has been timed.
@@ -126,6 +134,7 @@ export default function SettingsScreen() {
           {hifz && settings.goal !== 'keep' ? (
             <Row symbol="flag" label="Finish date" detail={years ? `In ${years} ${years === 1 ? 'year' : 'years'}` : 'None'} onPress={() => setOpen('target')} />
           ) : null}
+          <Row symbol="bell" label="Reminders" detail={remindersDetail} onPress={() => setOpen('reminders')} />
           <Row symbol="bolt" label="Streak goal" detail={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
           {/* The focus dial (lib/focus), once it means something: hidden below half a juz, where it would change nothing. */}
           {hifz && focusOffered ? <Row symbol="dial.medium" label="Focus" detail={FOCUS_LABEL[focusOf(settings)]} onPress={() => setFocusOpen(true)} /> : null}
@@ -135,13 +144,18 @@ export default function SettingsScreen() {
           <Row symbol="speaker.wave.2" label="Sounds" detail={feedback.sounds ? 'On' : 'Off'} onPress={() => void setFeedback({ ...feedback, sounds: !feedback.sounds })} />
           <Row symbol="iphone.radiowaves.left.and.right" label="Haptics" detail={feedback.haptics ? 'On' : 'Off'} onPress={() => void setFeedback({ ...feedback, haptics: !feedback.haptics })} />
           {paceKinds.length ? <Row symbol="timer" label="Your pace" detail={paceSure ? 'Learned' : 'Still learning'} onPress={() => setOpen('pace')} /> : null}
+          {hifz && byHeart.length ? <Row symbol="star" label="By heart" detail={String(byHeart.length)} onPress={() => router.push('/by-heart')} /> : null}
+          {/* Only iOS has the dark theme. */}
+          {Platform.OS === 'ios' ? (
+            <Row symbol="circle.lefthalf.filled" label="Appearance" detail={APPEARANCES.find((a) => a.value === appearance)?.label} onPress={() => setOpen('appearance')} />
+          ) : null}
         </View>
         {hifz ? (
           <>
             <Txt variant="micro" tone="muted" style={styles.heading}>
               Your plan
             </Txt>
-            <PlanPreview snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} />
+            <PlanPreview snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} agenda={agenda} />
           </>
         ) : null}
         {/* The reference keeps its one irreversible row apart, plain and grey, after a divider (#116). */}
@@ -249,6 +263,20 @@ export default function SettingsScreen() {
       <Sheet visible={open === 'mushaf'} title="Mushaf" message="Only for page numbers." onClose={close}>
         {MUSHAFS.map((m) => (
           <Choice key={m.id} label={m.name} hint={m.layout ? `${m.layout.lines} lines` : 'No page numbers'} selected={settings.mushaf === m.id} onPress={() => pick({ ...settings, mushaf: m.id })} />
+        ))}
+      </Sheet>
+      <RemindersSheet visible={open === 'reminders'} permission={permission} onClose={close} />
+      <Sheet visible={open === 'appearance'} title="Appearance" message="The app reopens to change it." onClose={close}>
+        {APPEARANCES.map((a) => (
+          <Choice
+            key={a.value}
+            label={a.label}
+            selected={appearance === a.value}
+            onPress={() => {
+              void setAppearance(a.value);
+              close();
+            }}
+          />
         ))}
       </Sheet>
       <Sheet visible={open === 'pace'} title="Your pace" message={paceSure ? 'From your timer.' : 'Still learning. Time a few more.'} onClose={close}>

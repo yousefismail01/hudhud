@@ -187,7 +187,7 @@ const styles = StyleSheet.create({
   facts: { flexDirection: 'row', gap: space.m },
   fact: { flex: 1, gap: 2 },
   list: { borderRadius: radius.card, borderWidth: outline, borderColor: color.hairline, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 56, paddingHorizontal: space.l, borderBottomWidth: 1, borderBottomColor: '#F0EFF2' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 56, paddingHorizontal: space.l, borderBottomWidth: 1, borderBottomColor: color.rule },
   quiet: { minHeight: 48, justifyContent: 'center', paddingHorizontal: space.xs, borderRadius: 12 },
   sheetList: { maxHeight: 420 },
 });

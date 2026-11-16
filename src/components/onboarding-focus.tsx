@@ -3,7 +3,7 @@ import { StyleSheet } from 'react-native';
 
 import { FadingScroll } from '@/components/onboarding-parts';
 import { type Focus, focusOf } from '@/lib/focus';
-import type { PlanSettings } from '@/lib/plan';
+import type { Agenda, PlanSettings } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { FocusPicker } from '@/ui/focus-picker';
 import { space } from '@/ui/tokens';
@@ -15,7 +15,7 @@ import { space } from '@/ui/tokens';
  * they said they know. Balanced is highlighted to begin with, and saved as
  * chosen, so Today does not announce a dial they have already been asked about.
  */
-export function FocusStep({ snapshot, settings, now, onChange }: { snapshot: Snapshot; settings: PlanSettings; now: number; onChange: (focus: Focus) => void }) {
+export function FocusStep({ snapshot, settings, now, agenda, onChange }: { snapshot: Snapshot; settings: PlanSettings; now: number; agenda?: Agenda; onChange: (focus: Focus) => void }) {
   const value = focusOf(settings);
   const unset = settings.focus === undefined;
   useEffect(() => {
@@ -23,7 +23,7 @@ export function FocusStep({ snapshot, settings, now, onChange }: { snapshot: Sna
   }, [unset, value, onChange]);
   return (
     <FadingScroll contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-      <FocusPicker snapshot={snapshot} settings={settings} now={now} value={value} onChange={onChange} />
+      <FocusPicker snapshot={snapshot} settings={settings} now={now} agenda={agenda} value={value} onChange={onChange} />
     </FadingScroll>
   );
 }

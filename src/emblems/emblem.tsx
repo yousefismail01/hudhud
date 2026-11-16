@@ -1,8 +1,8 @@
-import { useColorScheme } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
 
 import { FALLBACK, GLYPHS, type Ink } from '@/emblems/glyphs';
 import type { Tier } from '@/emblems/tiers';
+import { usePalette } from '@/ui/tokens';
 
 /**
  * Each tier is a metal. The coin and its symbol are struck from that one
@@ -59,12 +59,12 @@ type EmblemProps = {
 
 /** A surah's medallion: its symbol struck on a coin whose metal shows its tier. */
 export function Emblem({ surah, size, tier = 'seed', locked, dim }: EmblemProps) {
-  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const { color } = usePalette();
   const glyph = GLYPHS[surah] ?? FALLBACK;
 
   if (locked) {
-    const grey = scheme === 'dark' ? '#3A3A3D' : '#D4D4DA';
-    const blank = scheme === 'dark' ? '#232326' : '#EDEDF1';
+    const grey = color.blankLine;
+    const blank = color.blank;
     const ink: Ink = { bg: blank, main: grey, deep: grey, soft: grey, gold: grey };
     return (
       <Svg width={size} height={size} viewBox="-50 -50 100 100">

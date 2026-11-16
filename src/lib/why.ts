@@ -34,7 +34,7 @@ import { AyahState, calendarDaysBetween, confidenceOf } from '@/lib/strength';
 export const SHORT_WORDS = 4;
 export const SUMMARY_WORDS = 12;
 
-export type HeldWord = 'newly learned' | 'needs repair' | 'steady' | 'firm' | 'settled';
+export type HeldWord = 'newly learned' | 'needs repair' | 'steady' | 'firm' | 'settled' | 'by heart';
 export type ConfidenceWord = 'solid' | 'shaky' | 'slipping';
 
 const HELD: Record<ReviewTier, HeldWord> = {
@@ -110,6 +110,8 @@ export type Why = Common &
         returnedEarly: { title: string; reason: ReturnReason }[];
         /** Slipping material read with the stretch it runs on from, rather than as a rescue of its own. */
         slipping: string[];
+        /** Material known by heart, here for its yearly check (lib/heart). */
+        checks: string[];
         /** Whole minutes this task takes, and the day's minutes for older review at the reciter's pace. */
         minutes: number;
         dayMinutes: number;
@@ -267,7 +269,7 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
       title: titleOf(range),
       lastRecitedDays: o.recordedAt ? calendarDaysBetween(o.recordedAt, now) : null,
       comesRoundDays: o.intervalDays,
-      held: HELD[o.tier],
+      held: o.byHeart ? 'by heart' : HELD[o.tier],
       overdueDays: Math.max(0, overdue),
       dueInDays: due || !o.dueDay ? 0 : Math.max(0, calendarDaysBetween(now, o.dueAt)),
       confidence: CONFIDENCE[confidenceOf(o.strength)],
@@ -316,11 +318,16 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
       ...joinedOf('returned').map((j) => ({ title: titleOfRanges(j.ranges), reason: j.reason ?? ('weak' as const) })),
     ];
     const slipping = joinedOf('rescue').map((j) => titleOfRanges(j.ranges));
+    const checks = [...builtPieces.filter((p) => p.role === 'check').map((p) => p.title), ...joinedOf('check').map((j) => titleOfRanges(j.ranges))];
     let summary: string;
     let short: string;
     if (skipFlag) {
       summary = skipLine;
       short = skipShort;
+    } else if (checks.length) {
+      // Once a year, so it is what the day is about.
+      summary = `${checks[0]} is known by heart: its yearly check.`;
+      short = 'Yearly check';
     } else if (returnedEarly.length) {
       summary = `Back early from set aside: ${RETURN_WORDS[returnedEarly[0].reason]}.`;
       short = 'Back from set aside';
@@ -356,6 +363,7 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
       overdue,
       returnedEarly,
       slipping,
+      checks,
       minutes,
       dayMinutes,
     };

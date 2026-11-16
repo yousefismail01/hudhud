@@ -74,6 +74,19 @@ import {
   unseenFreeze,
 } from '@/lib/freeze';
 import { type Away, awayOf } from '@/lib/away';
+import {
+  BY_HEART_KEY,
+  declineHeart,
+  heartMask,
+  heartSuggestion as suggestionOf,
+  type HeartSuggestion,
+  type HeartTarget,
+  type HeartView,
+  heartViews,
+  markHeart,
+  NO_HEART,
+  unmarkHeart,
+} from '@/lib/heart';
 import { levelFor, longestStreak, streakFor, type Level } from '@/lib/game';
 import { MOTIVE_HINTS_KEY, type MotiveHints, NO_HINTS, readHints } from '@/lib/motives';
 import { addExtra, type ExtraChoices, extraChoices, type ExtraKind } from '@/lib/extra';
@@ -84,6 +97,7 @@ import { type Holds, reconcileHolds } from '@/emblems/tiers';
 import { parseJson } from '@/lib/json';
 import { DEFAULT_FEEDBACK, FEEDBACK_KEY, type Feedback, readFeedback } from '@/lib/feedback';
 import { withRecitation } from '@/lib/forecast';
+import { APPEARANCE_KEY, type AppearanceChoice, startAppearance, switchAppearance } from '@/lib/appearance';
 import { addSample, NO_PACE, PACE_KEY, type PaceState, type PaceView, paceView, readPace, readSampleOf, readSpeedOf, speedOf, speedsFrom } from '@/lib/pace';
 import { type Queue, serialQueue } from '@/lib/queue';
 import {
@@ -105,7 +119,7 @@ import {
   withFocus,
 } from '@/lib/plan';
 import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
-import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
+import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapshot';
 import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight } from '@/lib/strength';
 
 export type TaskResult = {
@@ -119,10 +133,12 @@ export type TaskResult = {
   newEmblems: number[];
   /** This recitation took the streak to a multiple of 7 and earned a streak freeze. */
   freezeEarned: boolean;
+  /** What was known by heart and is back in ordinary review because this recitation was not Solid: say so in one line. */
+  leftByHeart: string[];
 };
 
 /** What a reading session gave, with whether it completed the khatm. */
-export type ReadResult = Omit<TaskResult, 'newEmblems'> & {
+export type ReadResult = Omit<TaskResult, 'newEmblems' | 'leftByHeart'> & {
   /** What was read. */
   range: AyahRange;
   /** This reading reached An-Nas 6: the khatm is complete. */
@@ -200,8 +216,11 @@ type Store = {
   markRanges: (ranges: AyahRange[], state: AyahStateValue, confidence?: Confidence) => Promise<void>;
   /** Records everything the reciter already knows, each part with its own strength and last review. */
   markParts: (parts: KnownPart[]) => Promise<void>;
-  /** Ends setup: saves what the reciter already knows, their plan settings and any khatm chosen together, then builds the first plan. */
-  finishOnboarding: (settings: PlanSettings, parts?: KnownPart[], reading?: KhatmPace | null) => Promise<void>;
+  /**
+   * Ends setup: saves what the reciter already knows, their plan settings, any khatm and the
+   * surahs they know by heart (`heart`, surah numbers) together, then builds the first plan.
+   */
+  finishOnboarding: (settings: PlanSettings, parts?: KnownPart[], reading?: KhatmPace | null, heart?: number[]) => Promise<void>;
   /**
    * `startedAt` is when the recitation began (it decides the day). `seconds` is the active time the
    * reciter timed, pauses and time away left out, or null when they did not time it: only a timed
@@ -254,6 +273,20 @@ type Store = {
   asides: AsideView[];
   /** What came back in the last few weeks, newest first, with why. */
   returned: ReturnedView[];
+  /**
+   * Marks a surah or passage known by heart (lib/heart): its memorized ayahs leave ordinary
+   * review and come up once a year as a check. Today's plan is rebuilt; completed tasks stay
+   * as they were. False when nothing in it is memorized.
+   */
+  markByHeart: (target: HeartTarget) => Promise<boolean>;
+  /** Returns by-heart passages to ordinary review. False when none was by heart. */
+  reviewAgain: (passages: number[]) => Promise<boolean>;
+  /** What is by heart, a row per stretch, with its next check. */
+  byHeart: HeartView[];
+  /** One short surah that has held settled long enough to offer by heart, or null. */
+  heartSuggestion: HeartSuggestion | null;
+  /** Answers the suggestion: by heart, or keep reviewing (not offered again for that surah for a year). */
+  answerHeartSuggestion: (surah: number, byHeart: boolean) => Promise<void>;
   /** Who the reciter is to friends: set the first time they send an update. */
   profile: Profile | null;
   /** Friends whose update links have been opened, newest first. */
@@ -263,6 +296,10 @@ type Store = {
   /** Reads an update link's payload, adds or refreshes that friend, and returns them; null if unreadable. */
   receiveUpdate: (encoded: string) => Promise<Friend | null>;
   removeFriend: (id: string) => Promise<void>;
+  /** The theme: System, Light or Dark. Applied before the first screen shows. */
+  appearance: AppearanceChoice;
+  /** Saves a theme and applies it, reopening the app when the colours must change. */
+  setAppearance: (choice: AppearanceChoice) => Promise<void>;
   /**
    * Reading the Quran cover to cover (lib/khatm): the khatm going, if any, and how many are
    * done. Reading lives beside hifz: it never touches progress, the plan or its budget.
@@ -344,6 +381,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // The newest hints, so a dismissal and a focus move back to back both land.
   const latestHints = useRef<MotiveHints>(NO_HINTS);
   const latestFreezeSeen = useRef<string | null>(null);
+  // The theme was read and applied as the app opened (lib/appearance), before any style was made.
+  const [appearance, setAppearanceState] = useState<AppearanceChoice>(startAppearance);
+  const latestAppearance = useRef<AppearanceChoice>(startAppearance);
   // Freeze settlements run one at a time, and never while a recitation is being saved
   // (that save settles freezes itself); one asked for meanwhile runs when the save ends.
   const freezeQueue = useRef<Promise<void>>(Promise.resolve());
@@ -354,7 +394,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   /** Starts or clears each surah's solid clock after progress changes. */
   const syncHolds = useCallback(
     async (current: Snapshot, time: number) => {
-      const next = reconcileHolds(current, latestHolds.current, time);
+      // By heart is held as known (never decayed), as the screens show it.
+      const next = reconcileHolds(withHeart(current, heartMask(latestAgenda.current.byHeart)), latestHolds.current, time);
       if (!next) return;
       latestHolds.current = next;
       setHolds(next);
@@ -430,7 +471,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const day = dayKey(time);
       // The agenda as it stands today: asides whose time is up (or that must come back early) return, yesterday's skips clear.
       const before = latestAgenda.current;
-      const { agenda: settled, changed } = settleAgenda(before, current, currentSettings, time);
+      const { agenda: settled, replan } = settleAgenda(before, current, currentSettings, time);
       // Today's reading portion is fixed as the day begins, beside the plan (lib/khatm).
       const khatmBefore = latestKhatm.current;
       const khatm = settleKhatm(khatmBefore, day, currentSettings.days, readSpeedOf(latestPace.current));
@@ -439,7 +480,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const saved = readPlan(text);
       // A plan saved by the older page engine keeps its completed tasks; the pending ones are rebuilt as passages.
       // So does one saved before something came back today: it is rebuilt with it.
-      const readable = Array.isArray(saved) && !isStalePlan(saved) && !changed ? saved : null;
+      const readable = Array.isArray(saved) && !isStalePlan(saved) && !replan ? saved : null;
       if (!readable && Array.isArray(saved) && !previous) previous = saved;
       let tasks: Task[];
       if (readable) tasks = readable;
@@ -480,7 +521,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const [rows, logRows, flag, savedSettings, direction, savedHolds, savedFreezes, savedSeen, savedWalk, savedSkips, savedAside, savedLong, savedPace, savedKhatm] = await Promise.all([
+        const [rows, logRows, flag, savedSettings, direction, savedHolds, savedFreezes, savedSeen, savedWalk, savedSkips, savedAside, savedLong, savedPace, savedKhatm, savedHeart] = await Promise.all([
           loadProgress(db),
           loadLog(db),
           getSetting(db, 'onboarded'),
@@ -495,6 +536,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           getSetting(db, LONG_AYAH_KEY),
           getSetting(db, PACE_KEY),
           getSetting(db, KHATM_KEY),
+          getSetting(db, BY_HEART_KEY),
         ]);
         // Friends are a side feature: if they cannot be read, the app still opens without them.
         const [savedProfile, savedFriends] = await Promise.all([getSetting(db, 'profile'), getSetting(db, 'friends')]).catch(
@@ -528,7 +570,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setFreezeState(latestFreezes.current);
         latestFreezeSeen.current = savedSeen;
         setFreezeSeen(savedSeen);
-        latestAgenda.current = readAgenda(savedWalk, savedSkips, savedAside, savedLong);
+        latestAgenda.current = readAgenda(savedWalk, savedSkips, savedAside, savedLong, savedHeart);
         setAgenda(latestAgenda.current);
         // Unreadable reads as no khatm, never a failure to open.
         latestKhatm.current = readKhatm(savedKhatm);
@@ -643,17 +685,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const finishOnboarding = useCallback(
-    (chosen: PlanSettings, parts: KnownPart[] = [], reading: KhatmPace | null = null) => planQueue.current(async () => {
+    (chosen: PlanSettings, parts: KnownPart[] = [], reading: KhatmPace | null = null, heart: number[] = []) => planQueue.current(async () => {
       const time = Date.now();
       const rows = rowsForParts(parts, time);
       const khatm = reading ? startKhatm(latestKhatm.current, reading, dayKey(time), chosen.days) : null;
+      const next = withRows(latest.current, rows);
+      // The short surahs they recite by heart, from what they just said they know.
+      let byHeart = latestAgenda.current.byHeart;
+      for (const n of heart) byHeart = markHeart(byHeart, { unit: 'surah', n }, next, time) ?? byHeart;
+      const extra = khatm ? [{ key: KHATM_KEY, value: JSON.stringify(khatm) }] : [];
+      if (byHeart !== latestAgenda.current.byHeart) extra.push({ key: BY_HEART_KEY, value: JSON.stringify(byHeart) });
       // One transaction: if this throws, nothing was saved and setup can simply be retried.
-      await saveOnboarding(db, rows, JSON.stringify(chosen), khatm ? [{ key: KHATM_KEY, value: JSON.stringify(khatm) }] : []);
+      await saveOnboarding(db, rows, JSON.stringify(chosen), extra);
       if (khatm) {
         latestKhatm.current = khatm;
         setKhatmState(khatm);
       }
-      const next = withRows(latest.current, rows);
+      if (byHeart !== latestAgenda.current.byHeart) {
+        latestAgenda.current = { ...latestAgenda.current, byHeart };
+        setAgenda(latestAgenda.current);
+      }
       latest.current = next;
       setSnapshot(next);
       setNow(time);
@@ -728,7 +779,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const { rows, entry, doneTask, after, newEmblems, tunedSettings, pace: nextPace } = recitation;
         const donePlan = dayPlan.map((t) => (t.id === taskId ? doneTask : t));
         // Reciting the old review moves the walk on to where it stopped; a long ayah's part counts a day.
-        const nextAgenda = withRecitation(agendaBefore, recitation);
+        const nextAgenda = withRecitation(agendaBefore, { ...recitation, time });
+        // By heart rated below Solid is back in ordinary review: named for the one-line notice.
+        const kept = new Set(nextAgenda.byHeart?.items ?? []);
+        const leftByHeart = heartViews({ ...NO_HEART, items: (agendaBefore.byHeart?.items ?? []).filter((i) => !kept.has(i)) }, after).map((v) => v.title);
         // The plan in memory afterwards, and every row to save: the credited day's plan,
         // plus today's rebuilt from the new snapshot when that is a different day.
         let nextPlan = donePlan;
@@ -740,7 +794,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           nextPlan = rebuildPlan(after, settings, time, Array.isArray(carried) ? carried : [], nextAgenda);
           plans.push({ day: today, json: JSON.stringify(nextPlan) });
         }
-        const nextHolds = reconcileHolds(after, latestHolds.current, time);
+        const nextHolds = reconcileHolds(withHeart(after, heartMask(nextAgenda.byHeart)), latestHolds.current, time);
         const extra: { key: string; value: string }[] = agendaRows(agendaBefore, nextAgenda);
         if (nextHolds) extra.push({ key: 'holds', value: JSON.stringify(nextHolds) });
         if (nextPace) extra.push({ key: PACE_KEY, value: JSON.stringify(nextPace) });
@@ -803,6 +857,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           streakGrew: !log.some((row) => row.day === entry.day),
           newEmblems,
           freezeEarned: freezeChange.earned.includes(entry.day),
+          leftByHeart,
         };
       } finally {
         completing.current = false;
@@ -1015,6 +1070,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     freezeQueue.current = wiped.catch(() => {});
     await wiped;
+    // The theme is a choice about the phone, not progress: it outlives starting over.
+    if (latestAppearance.current !== 'system') await setSetting(db, APPEARANCE_KEY, latestAppearance.current).catch(() => {});
     latest.current = emptySnapshot();
     setSnapshot(latest.current);
     latestLog.current = [];
@@ -1180,6 +1237,61 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [commitAgenda, todayPlan],
   );
 
+  /** By heart changed: saved with today's plan, rebuilt as for a set-aside (completed tasks stay as they were). */
+  const commitHeart = useCallback(
+    async (byHeart: Agenda['byHeart'], time: number) => {
+      await commitAgenda({ ...latestAgenda.current, byHeart }, time);
+      // Emblem holds read by heart as held: settle them with it.
+      await syncHolds(latest.current, time);
+    },
+    [commitAgenda, syncHolds],
+  );
+
+  const markByHeart = useCallback(
+    (target: HeartTarget): Promise<boolean> =>
+      planQueue.current(async () => {
+        const time = Date.now();
+        await todayPlan(time);
+        const next = markHeart(latestAgenda.current.byHeart, target, latest.current, time);
+        if (!next) return false;
+        await commitHeart(next, time);
+        return true;
+      }),
+    [commitHeart, todayPlan],
+  );
+
+  const reviewAgain = useCallback(
+    (passages: number[]): Promise<boolean> =>
+      planQueue.current(async () => {
+        const time = Date.now();
+        await todayPlan(time);
+        const next = unmarkHeart(latestAgenda.current.byHeart, passages);
+        if (!next) return false;
+        await commitHeart(next, time);
+        return true;
+      }),
+    [commitHeart, todayPlan],
+  );
+
+  const answerHeartSuggestion = useCallback(
+    (surah: number, byHeart: boolean): Promise<void> =>
+      planQueue.current(async () => {
+        const time = Date.now();
+        await todayPlan(time);
+        if (byHeart) {
+          const next = markHeart(latestAgenda.current.byHeart, { unit: 'surah', n: surah }, latest.current, time);
+          if (next) await commitHeart(next, time);
+          return;
+        }
+        // Declining changes nothing in the plan: saved alone.
+        const next = { ...latestAgenda.current, byHeart: declineHeart(latestAgenda.current.byHeart, surah, time) };
+        await saveDay(db, { plans: [], settings: agendaRows(latestAgenda.current, next) });
+        latestAgenda.current = next;
+        setAgenda(next);
+      }),
+    [commitHeart, db, todayPlan],
+  );
+
   const asideWarning = useCallback(
     (target: AsideTarget, purpose: AsidePurpose = 'review') =>
       asideWarningOf(latest.current, latestSettings.current, Date.now(), target, purpose),
@@ -1193,6 +1305,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       missesDay(latestPlan.current, taskId) && !readingToday(latestKhatm.current, dayKey(Date.now()), latestSettings.current.days, readSpeedOf(latestPace.current))?.left,
     [],
   );
+  // What the screens see: by heart held as known, never decayed (see `Snapshot.heart`).
+  const shown = useMemo(() => withHeart(snapshot, heartMask(agenda.byHeart)), [snapshot, agenda.byHeart]);
+  const byHeart = useMemo(() => heartViews(agenda.byHeart, snapshot), [agenda.byHeart, snapshot]);
+  const heartSuggestion = useMemo(() => suggestionOf(agenda.byHeart, snapshot, now), [agenda.byHeart, snapshot, now]);
   const asides = useMemo(() => asideViews(agenda, snapshot, settings, now), [agenda, snapshot, settings, now]);
   const returned = useMemo(() => returnedViews(agenda), [agenda]);
   // planStatus projects the plan forward, so it is kept apart from the cheap absence check.
@@ -1250,6 +1366,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [db],
   );
 
+  const setAppearance = useCallback(
+    async (choice: AppearanceChoice) => {
+      // Saved first: a fixed theme takes effect by reopening the app, which reads it back.
+      await setSetting(db, APPEARANCE_KEY, choice);
+      latestAppearance.current = choice;
+      setAppearanceState(choice);
+      switchAppearance(choice);
+    },
+    [db],
+  );
+
   /** Saves the Sounds and Haptics switches. Not on the plan queue: they never touch the plan. */
   const setFeedback = useCallback(
     async (next: Feedback) => {
@@ -1265,7 +1392,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       failure,
       retry,
       onboarded,
-      snapshot,
+      snapshot: shown,
       now,
       settings,
       plan,
@@ -1310,6 +1437,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       bringBack,
       asides,
       returned,
+      markByHeart,
+      reviewAgain,
+      byHeart,
+      heartSuggestion,
+      answerHeartSuggestion,
       asideWarning,
       status,
       profile,
@@ -1317,6 +1449,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setProfile,
       receiveUpdate,
       removeFriend,
+      appearance,
+      setAppearance,
       khatm: khatmState,
       reading,
       readSpeed,
@@ -1332,7 +1466,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       failure,
       retry,
       onboarded,
-      snapshot,
+      shown,
       now,
       settings,
       plan,
@@ -1375,6 +1509,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       bringBack,
       asides,
       returned,
+      markByHeart,
+      reviewAgain,
+      byHeart,
+      heartSuggestion,
+      answerHeartSuggestion,
       asideWarning,
       status,
       profile,
@@ -1382,6 +1521,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setProfile,
       receiveUpdate,
       removeFriend,
+      appearance,
+      setAppearance,
       khatmState,
       reading,
       readSpeed,

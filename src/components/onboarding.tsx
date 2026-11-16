@@ -4,6 +4,8 @@ import { Animated, BackHandler, Easing, FlatList, ScrollView, StyleSheet, useAni
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PressScale, Rise, useReducedMotion } from '@/components/motion';
+import { AccountStep } from '@/components/onboarding-account';
+import { RemindStep, TimeOfDayChoice } from '@/components/onboarding-time';
 import {
   type Answer,
   AnswerGrid,
@@ -25,22 +27,24 @@ import { MUSHAFS } from '@/data/mushafs';
 import { PlanPreview } from '@/components/plan-preview';
 import { juzRange, type Surah, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
 import { amountWord, type KhatmPace, khatmOutlook, NO_KHATM, READ_SECONDS_PER_LINE, shortDate, startKhatm } from '@/lib/khatm';
-import { type Motive, MOTIVE_LABEL, MOTIVES as MOTIVE_LIST } from '@/lib/motives';
+import { type Motive, MOTIVE_LABEL, MOTIVES as MOTIVE_LIST, wantsReminders } from '@/lib/motives';
+import { HEART_PRESELECT, heartChoices, markHeart, type ByHeart } from '@/lib/heart';
 import { type KnownPart, partRanges, rowsForParts } from '@/lib/parts';
-import { DEFAULT_SETTINGS, focusOffered, type Goal, type PlanSettings, projectCurve } from '@/lib/plan';
 import { type Focus } from '@/lib/focus';
 import { FocusStep } from '@/components/onboarding-focus';
+import { DEFAULT_SETTINGS, focusOffered, type Goal, NO_AGENDA, type PlanSettings, projectCurve } from '@/lib/plan';
 import { measureRanges } from '@/lib/ranges';
 import { emptySnapshot, withRows } from '@/lib/snapshot';
+import { readTimeOfDay } from '@/lib/reminders';
 import { type Confidence, DAY_MS, dayKey } from '@/lib/strength';
 import { useAccount } from '@/state/account';
+import { useNotificationPermission } from '@/state/reminders';
 import { useStore } from '@/state/store';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button, feel, Wash } from '@/ui/core';
 import { Front, Hello } from '@/ui/intro';
 import { PacePicker } from '@/ui/khatm-pace';
 import { goalArt, motiveArt, OnboardingArt, type OnboardingArtName, orderArt, startArt } from '@/ui/onboarding-art';
-import { SignInButtons } from '@/ui/sign-in';
 import { color, hue, type HueName, margin, motion, radius, ratingHue, readHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -66,11 +70,14 @@ type Step =
   | 'memorized'
   | 'strength'
   | 'reviewed'
+  | 'byHeart'
   | 'fact'
   | 'order'
   | 'mushaf'
   | 'schedule'
   | 'focus'
+  | 'timeOfDay'
+  | 'remind'
   | 'target'
   | 'streakGoal'
   | 'account'
@@ -141,7 +148,26 @@ const MINUTES = [15, 30, 45, 60, 90];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const JUZ_COLUMNS = 5;
 /** The steps that count towards the progress bar, in order. */
-const QUESTIONS: Step[] = ['goal', 'goalJuz', 'motives', 'khatmAsk', 'start', 'memorized', 'strength', 'reviewed', 'order', 'mushaf', 'schedule', 'focus', 'streakGoal', 'target', 'khatmPace'];
+const QUESTIONS: Step[] = [
+  'goal',
+  'goalJuz',
+  'motives',
+  'khatmAsk',
+  'start',
+  'memorized',
+  'strength',
+  'reviewed',
+  'byHeart',
+  'order',
+  'mushaf',
+  'schedule',
+  'focus',
+  'timeOfDay',
+  'remind',
+  'streakGoal',
+  'target',
+  'khatmPace',
+];
 
 function toggled<V>(set: ReadonlySet<V>, value: V): Set<V> {
   const next = new Set(set);
@@ -195,6 +221,8 @@ function Flow() {
   const { width, height } = useWindowDimensions();
   const { finishOnboarding } = useStore();
   const account = useAccount();
+  const permission = useNotificationPermission();
+  const [askedReminders, setAskedReminders] = useState(false);
   const [now] = useState(() => Date.now());
   const [step, setStep] = useState<Step>('front');
   const [forwards, setForwards] = useState(true);
@@ -299,9 +327,23 @@ function Flow() {
     [settings, goalJuz, motives, readingOnly],
   );
   const preview = useMemo(() => withRows(emptySnapshot(), rowsForParts(parts, now)), [parts, now]);
-  const curve = useMemo(() => projectCurve(preview, chosen, now), [preview, chosen, now]);
+  // Short surahs they know (Al-Fatiha, most of Juz 30): offered as known by heart, only to those who have any.
+  const heartOffer = useMemo(() => (readingOnly ? [] : heartChoices(preview)), [preview, readingOnly]);
+  // Until answered, Al-Fatiha and the last three surahs (recited in every prayer) are chosen.
+  const [heartPicked, setHeartPicked] = useState<ReadonlySet<number> | null>(null);
+  const heartOn = useMemo(
+    () => new Set([...(heartPicked ?? HEART_PRESELECT)].filter((n) => heartOffer.includes(n))),
+    [heartPicked, heartOffer],
+  );
+  // The plan previewed with them, so its figures are the plan's own.
+  const previewAgenda = useMemo(() => {
+    let byHeart: ByHeart | undefined;
+    for (const n of heartOn) byHeart = markHeart(byHeart, { unit: 'surah', n }, preview, now) ?? byHeart;
+    return byHeart ? { ...NO_AGENDA, byHeart } : NO_AGENDA;
+  }, [heartOn, preview, now]);
+  const curve = useMemo(() => projectCurve(preview, chosen, now, previewAgenda), [preview, chosen, now, previewAgenda]);
   // "What matters more right now?" (lib/focus): only for someone memorizing with half a juz or more memorized.
-  const asksFocus = useMemo(() => !readingOnly && !keeping && focusOffered(preview, chosen, now), [readingOnly, keeping, preview, chosen, now]);
+  const asksFocus = useMemo(() => !readingOnly && !keeping && focusOffered(preview, chosen, now, previewAgenda), [readingOnly, keeping, preview, chosen, now, previewAgenda]);
   const pickFocus = useCallback((focus: Focus) => setSettings((current) => ({ ...current, focus })), []);
 
   const flow: Step[] = readingOnly
@@ -320,11 +362,15 @@ function Flow() {
     ...(knows ? (['memorized'] as Step[]) : []),
     ...(hasMemorized ? (['strength'] as Step[]) : []),
     ...(kept.length > 0 ? (['reviewed'] as Step[]) : []),
+    ...(heartOffer.length > 0 ? (['byHeart'] as Step[]) : []),
     'fact',
     ...(keeping ? [] : (['order'] as Step[])),
     'mushaf',
     'schedule',
     ...(asksFocus ? (['focus'] as Step[]) : []),
+    'timeOfDay',
+    // The reminder primer, unless notifications are already refused (it could not ask); kept once it has asked.
+    ...(permission.status !== 'denied' || askedReminders ? (['remind'] as Step[]) : []),
     // "Build a daily habit": a streak goal now, before the target that ends the questions.
     ...(motives.has('habit') ? (['streakGoal'] as Step[]) : []),
     ...(keeping ? [] : (['target'] as Step[])),
@@ -365,7 +411,7 @@ function Flow() {
     setFailed(false);
     try {
       // What they know and their settings are saved together, so a failure leaves nothing half done.
-      await finishOnboarding(chosen, readingOnly ? [] : parts, reads ? khatmPace : null);
+      await finishOnboarding(chosen, readingOnly ? [] : parts, reads ? khatmPace : null, [...heartOn]);
     } catch {
       setSaving(false);
       setFailed(true);
@@ -675,9 +721,9 @@ function Flow() {
               toggleWhole('surah', item.n);
             }}
             style={styles.surahRow}>
-            <Wash from={selected ? '#F3F3F5' : pale.from} to={selected ? chosenWash.to : pale.from} angle="across" round={14} />
+            <Wash from={selected ? color.pillChosen : pale.from} to={selected ? chosenWash.to : pale.from} angle="across" round={14} />
             <View style={[styles.surahNumber, (selected || part) && { backgroundColor: hue.emerald.solid }]}>
-              <Txt variant="caption" style={[styles.surahNumberText, (selected || part) && { color: '#FFFFFF' }]}>
+              <Txt variant="caption" style={[styles.surahNumberText, (selected || part) && { color: hue.emerald.ink }]}>
                 {item.n}
               </Txt>
             </View>
@@ -811,6 +857,21 @@ function Flow() {
     );
   }
 
+  if (step === 'byHeart') {
+    const all = heartOn.size === heartOffer.length;
+    return question(
+      'Recite any of these by heart?',
+      'No review needed. One check a year.',
+      <FadingScroll contentContainerStyle={styles.pills} showsVerticalScrollIndicator={false}>
+        <PillRow role="checkbox" label="Select all" selected={all} onPress={() => setHeartPicked(all ? new Set() : new Set(heartOffer))} />
+        {heartOffer.map((n) => (
+          <PillRow key={n} role="checkbox" label={surahs[n - 1].en} selected={heartOn.has(n)} onPress={() => setHeartPicked(toggled(heartOn, n))} />
+        ))}
+      </FadingScroll>,
+      heartOn.size === 0 ? 'None' : 'Continue',
+    );
+  }
+
   if (step === 'fact') {
     const ring = Math.round(Math.min(width - 120, 260));
     return pause(
@@ -923,7 +984,45 @@ function Flow() {
     );
   }
 
-  if (step === 'focus') return question('What matters more right now?', 'You can change it later.', <FocusStep snapshot={preview} settings={chosen} now={now} onChange={pickFocus} />);
+  if (step === 'focus') return question('What matters more right now?', 'You can change it later.', <FocusStep snapshot={preview} settings={chosen} now={now} agenda={previewAgenda} onChange={pickFocus} />);
+  if (step === 'timeOfDay') {
+    return question(
+      'How will reciting fit into your day?',
+      undefined,
+      <TimeOfDayChoice
+        value={readTimeOfDay(settings.timeOfDay)}
+        onChange={(timeOfDay) => setSettings((current) => ({ ...current, timeOfDay }))}
+        width={inner}
+        height={Math.max(150, tileHeight - 30)}
+      />,
+      'Continue',
+      !settings.timeOfDay,
+    );
+  }
+
+  if (step === 'remind') {
+    const remind = (on: boolean) => setSettings((current) => ({ ...current, reminders: { on, streak: true } }));
+    return (
+      <RemindStep
+        time={readTimeOfDay(settings.timeOfDay)}
+        // "Build a daily habit": reminders are the suggested answer (still only through the system prompt).
+        recommended={wantsReminders(chosen)}
+        progress={progress}
+        onBack={back}
+        onSkip={() => {
+          remind(false);
+          next();
+        }}
+        onAllow={async () => {
+          // The system prompt only from here, and only while it has never been answered.
+          setAskedReminders(true);
+          const granted = permission.status === 'granted' || (permission.status !== 'denied' && (await permission.ask()) === 'granted');
+          remind(granted);
+          next();
+        }}
+      />
+    );
+  }
 
   if (step === 'target') {
     return question(
@@ -975,26 +1074,7 @@ function Flow() {
     );
   }
 
-  if (step === 'account') {
-    const signedIn = !!account.session;
-    return (
-      <SafeAreaView style={styles.screen}>
-        <TopBar onBack={back} />
-        <Slide id={step} forward={forwards}>
-          <View style={styles.accountStep}>
-            <Txt variant="display" center accessibilityRole="header" style={styles.accountTitle}>
-              {signedIn ? "You're signed in" : 'Create a free profile'}
-            </Txt>
-            <Txt variant="body" tone="muted" center>
-              {signedIn ? 'Your plan is next.' : 'For friends and groups. Optional.'}
-            </Txt>
-            {signedIn ? null : <SignInButtons />}
-          </View>
-          <View style={styles.footer}>{signedIn ? <Button label="Continue" onPress={next} /> : <Button label="Not now" kind="text" onPress={next} />}</View>
-        </Slide>
-      </SafeAreaView>
-    );
-  }
+  if (step === 'account') return <AccountStep onBack={back} onNext={next} />;
 
   if (step === 'building') {
     return (
@@ -1014,7 +1094,7 @@ function Flow() {
       <FadingScroll contentContainerStyle={styles.summary} showsVerticalScrollIndicator={false}>
         {/* The plan's header, as the reference's course-list header (#26): a mint wash, an eyebrow, the title, and Hudhud. */}
         <Rise style={styles.summaryHead}>
-          <Wash from="#EFFBF7" to="#C3F0E3" angle="diagonal" round={radius.card} />
+          <Wash from={color.mintSoftFrom} to={color.mintSoftTo} angle="diagonal" round={radius.card} />
           <View style={styles.summaryWords}>
             <Txt variant="micro" tone="emerald">
               Your plan is ready
@@ -1061,7 +1141,7 @@ function Flow() {
         )}
         {readingOnly ? null : (
           <Rise delay={350}>
-            <PlanPreview snapshot={preview} settings={chosen} now={now} onChange={setSettings} path />
+            <PlanPreview snapshot={preview} settings={chosen} now={now} onChange={setSettings} path agenda={previewAgenda} />
           </Rise>
         )}
       </FadingScroll>
@@ -1078,8 +1158,6 @@ function Flow() {
 }
 
 const styles = StyleSheet.create({
-  accountStep: { flex: 1, justifyContent: 'center', gap: space.l, paddingHorizontal: margin.screen },
-  accountTitle: { marginBottom: -space.s },
   screen: { flex: 1, backgroundColor: color.canvas, paddingHorizontal: margin.screen },
   centreScreen: { justifyContent: 'center' },
   flex: { flex: 1, gap: space.l },
@@ -1111,14 +1189,14 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: 'hidden',
   },
-  surahNumber: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E6E5E8' },
+  surahNumber: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: color.badge },
   surahNumberText: { fontFamily: 'HankenGrotesk_700Bold', color: color.text, fontSize: 13 },
   surahName: { fontFamily: 'HankenGrotesk_700Bold' },
   surahArabic: { color: color.muted },
   sectionsButton: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, minWidth: 44, paddingLeft: space.xs },
   sectionsLabel: { fontFamily: 'HankenGrotesk_700Bold' },
   ratings: { gap: space.m, paddingBottom: space.l },
-  rating: { gap: space.s, padding: space.m, borderRadius: 18, backgroundColor: '#FAFAFB' },
+  rating: { gap: space.s, padding: space.m, borderRadius: 18, backgroundColor: color.wellSoft },
   ratingAll: { backgroundColor: hue.emerald.wash },
   ratingTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17, paddingHorizontal: space.xs },
   schedule: { gap: space.s, paddingBottom: space.l },

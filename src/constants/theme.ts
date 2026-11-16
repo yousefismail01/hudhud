@@ -1,34 +1,38 @@
 /**
- * The app is light only: a white canvas, near-black words, chunky pill actions.
- * Colour is kept for meaning: emerald for progress, gold for rewards (streak,
- * level, noor), coral for what is slipping. The full token set is src/ui/tokens.ts.
+ * The older colour names, kept for the retired components/ui.tsx and the
+ * navigation theme. Both themes are drawn from the tokens (src/ui/tokens.ts),
+ * which are the source of truth: add colours there, not here.
  */
 import { Platform } from 'react-native';
 
-const palette = {
-  background: '#FFFFFF',
-  card: '#FFFFFF',
-  text: '#121014',
-  textSecondary: '#6B6870',
-  line: '#E6E4E9',
-  fill: '#F5F5F7',
-  accent: '#0E9C82',
-  accentBright: '#17C79E',
-  accentSoft: '#DFF7F0',
-  onAccent: '#FFFFFF',
-  gold: '#8A5A00',
-  goldSoft: '#FFF4D4',
-  flame: '#F7B500',
-  warn: '#C03A1F',
-  warnSoft: '#FFE9E3',
-  shaky: '#7F6129',
-  /** The primary action, and the text on it. */
-  pill: '#363436',
-  onPill: '#FFFFFF',
-} as const;
+import { palettes, type Scheme } from '@/ui/tokens';
 
-/** Both keys hold the same palette so nothing can render dark. */
-export const Colors = { light: palette, dark: palette } as const;
+const named = (scheme: Scheme) => {
+  const { color, hue } = palettes[scheme];
+  return {
+    background: color.canvas,
+    card: color.raised,
+    text: color.text,
+    textSecondary: color.muted,
+    line: color.hairline,
+    fill: color.surface,
+    accent: hue.emerald.solid,
+    accentBright: hue.emerald.base,
+    accentSoft: hue.emerald.wash,
+    onAccent: hue.emerald.ink,
+    gold: hue.gold.text,
+    goldSoft: hue.gold.wash,
+    flame: hue.gold.base,
+    warn: hue.coral.text,
+    warnSoft: hue.coral.wash,
+    shaky: hue.sand.text,
+    /** The primary action, and the text on it. */
+    pill: color.action,
+    onPill: color.onAction,
+  };
+};
+
+export const Colors = { light: named('light'), dark: named('dark') } as const;
 
 /** Headlines are the bold grotesk; the old serif name is kept so older screens keep compiling. */
 export const Serif = 'HankenGrotesk_700Bold';

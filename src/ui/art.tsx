@@ -6,13 +6,13 @@
  * here (KindArt, StreakMark, FinishArt), so supplied art replaces a drawing in one place.
  */
 import { useEffect, useId } from 'react';
-import { Animated, Image, type ImageStyle, type StyleProp, useAnimatedValue, View } from 'react-native';
+import { Animated, type ColorValue, Image, type ImageStyle, type StyleProp, useAnimatedValue, View } from 'react-native';
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 
 import { useReducedMotion } from '@/components/motion';
 import type { TaskKind } from '@/lib/plan';
 import { Bird } from '@/ui/bird';
-import type { HueName } from '@/ui/tokens';
+import { color, type HueName, resolve, useScheme } from '@/ui/tokens';
 
 const ART = {
   newMemorization: require('../../assets/art/new_memorization.png'),
@@ -98,8 +98,9 @@ function useKey() {
 }
 
 /** A soft round glow of light behind a celebrated object. */
-export function Glow({ size, color: fill, strength = 0.7 }: { size: number; color: string; strength?: number }) {
+export function Glow({ size, color: tint, strength = 0.7 }: { size: number; color: ColorValue; strength?: number }) {
   const k = useKey();
+  const fill = resolve(tint, useScheme());
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100" accessible={false}>
       <Defs>
@@ -115,7 +116,8 @@ export function Glow({ size, color: fill, strength = 0.7 }: { size: number; colo
 }
 
 /** A four-point sparkle, for the corners of a celebration. */
-export function Sparkle({ size, color: fill }: { size: number; color: string }) {
+export function Sparkle({ size, color: tint }: { size: number; color: ColorValue }) {
+  const fill = resolve(tint, useScheme());
   return (
     <Svg width={size} height={size} viewBox="0 0 20 20" accessible={false}>
       <Path d="M10 0C11 6 14 9 20 10C14 11 11 14 10 20C9 14 6 11 0 10C6 9 9 6 10 0Z" fill={fill} />
@@ -127,7 +129,7 @@ export function Sparkle({ size, color: fill }: { size: number; color: string }) 
  * The finish: the podium in a soft glow, with Hudhud celebrating on its top
  * face. The bird takes the screen's one Hudhud slot ahead of any other.
  */
-export function FinishArt({ size, glow = '#D9F6EE', bird: withBird = true }: { size: number; tone?: HueName; glow?: string; /** False leaves the podium empty (a page out of view). */ bird?: boolean }) {
+export function FinishArt({ size, glow = color.finishGlow, bird: withBird = true }: { size: number; tone?: HueName; glow?: ColorValue; /** False leaves the podium empty (a page out of view). */ bird?: boolean }) {
   const bird = size * 0.5;
   return (
     <View style={{ width: size, height: size, alignItems: 'center' }} accessible={false}>
@@ -142,10 +144,10 @@ export function FinishArt({ size, glow = '#D9F6EE', bird: withBird = true }: { s
         {withBird ? <Bird mood="celebrate" size={bird} priority={1} ground={false} /> : <View style={{ width: bird, height: bird }} />}
       </View>
       <View style={{ position: 'absolute', top: size * 0.12, left: size * 0.14 }}>
-        <Sparkle size={size * 0.07} color="#F5C33B" />
+        <Sparkle size={size * 0.07} color={color.sparkGold} />
       </View>
       <View style={{ position: 'absolute', top: size * 0.3, right: size * 0.12 }}>
-        <Sparkle size={size * 0.05} color="#2CC9B0" />
+        <Sparkle size={size * 0.05} color={color.sparkTeal} />
       </View>
     </View>
   );

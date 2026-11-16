@@ -9,6 +9,7 @@ import {
   StyleSheet,
   useAnimatedValue,
   View,
+  type ColorValue,
   type StyleProp,
   type ViewProps,
   type ViewStyle,
@@ -16,7 +17,7 @@ import {
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { playSound, setSoundsOn, type SoundName } from '@/ui/sound';
-import { color, hue, type HueName, lip, outline, radius, space } from '@/ui/tokens';
+import { color, hue, type HueName, lip, outline, radius, resolve, space, useScheme } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 let hapticsOn = true;
@@ -79,8 +80,8 @@ export function Wash({
   round = 0,
   style,
 }: {
-  from: string;
-  to: string;
+  from: ColorValue;
+  to: ColorValue;
   /** down: top to bottom. diagonal: top-left to bottom-right. across: left to right. */
   angle?: 'down' | 'diagonal' | 'up' | 'across';
   /** Corner radius drawn into the gradient itself, for parents whose clip misses an SVG child. */
@@ -88,14 +89,16 @@ export function Wash({
   style?: StyleProp<ViewStyle>;
 }) {
   const id = `wash${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  // SVG stops are drawn once, so they take the theme's plain strings and redraw when it changes.
+  const scheme = useScheme();
   const [x2, y1, y2] = angle === 'diagonal' ? ['1', '0', '1'] : angle === 'up' ? ['0', '1', '0'] : angle === 'across' ? ['1', '0', '0'] : ['0', '0', '1'];
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
       <Svg width="100%" height="100%">
         <Defs>
           <LinearGradient id={id} x1="0" y1={y1} x2={x2} y2={y2}>
-            <Stop offset="0" stopColor={from} />
-            <Stop offset="1" stopColor={to} />
+            <Stop offset="0" stopColor={resolve(from, scheme)} />
+            <Stop offset="1" stopColor={resolve(to, scheme)} />
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" rx={round} ry={round} fill={`url(#${id})`} />
@@ -105,9 +108,9 @@ export function Wash({
 }
 
 type LippedProps = Omit<PressableProps, 'style' | 'children'> & {
-  face: string;
+  face: ColorValue;
   /** The colour of the lip under the face. */
-  edge: string;
+  edge: ColorValue;
   /** How far the face stands above its lip. */
   depth?: number;
   round?: number;
@@ -206,7 +209,7 @@ export function Button({ label, onPress, kind = 'primary', tone = 'emerald', nig
           ? [color.night, color.nightLine, color.nightText]
           : [color.raised, color.hairline, color.text]
         : night
-          ? ['#FFFFFF', '#B7B0CC', color.text]
+          ? [color.nightAction, color.nightActionLip, color.nightOnAction]
           : [color.action, color.actionLip, color.onAction];
   return (
     <Lipped
@@ -404,12 +407,12 @@ export function Tile({
         onPress();
       }}
       face={color.surface}
-      edge={selected ? ramp.bright : '#ECEBEE'}
+      edge={selected ? ramp.bright : color.tileLip}
       depth={2}
       round={radius.tile}
       style={style}
       faceStyle={styles.tile}>
-      {selected ? <Wash from={'#F4F4F6'} to={ramp.bright} angle="diagonal" /> : <Wash from="#F2F2F4" to="#F9F9FA" />}
+      {selected ? <Wash from={color.tileChosen} to={ramp.chosen} angle="diagonal" /> : <Wash from={color.tileFrom} to={color.tileTo} />}
       {children}
     </Lipped>
   );

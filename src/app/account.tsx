@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { type RefObject, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -14,12 +14,13 @@ import {
   NAME_MAX,
   normalizeHandle,
   OK,
+  PASSWORD_MIN,
 } from '@/lib/account';
 import { type HandleCheck, useAccount } from '@/state/account';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button, Card, feel, Lipped, NavBar } from '@/ui/core';
 import { Choice, Sheet } from '@/ui/sheet';
-import { SignInButtons } from '@/ui/sign-in';
+import { AuthPanel } from '@/ui/email-auth';
 import { color, hue, type HueName, margin, outline, radius, space } from '@/ui/tokens';
 import { Txt, useType } from '@/ui/type';
 
@@ -40,20 +41,24 @@ export default function AccountScreen() {
   const params = useLocalSearchParams<{ preview?: string }>();
   // A development-only look at each state without keys or a sign-in: never in a release build.
   const account = __DEV__ && params.preview ? previewOf(params.preview, real) : real;
+  const scroll = useRef<ScrollViewInstance>(null);
   return (
     <BirdStage>
       <SafeAreaView style={styles.screen}>
         <NavBar title="Account" onBack={() => router.back()} />
         <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {!account.configured ? (
               <NotSetUp />
             ) : !account.ready ? (
               <ActivityIndicator style={styles.loading} color={color.muted} />
             ) : account.user ? (
-              <SignedIn account={account} />
+              <>
+                {account.recovering ? <NewPassword account={account} /> : null}
+                <SignedIn account={account} />
+              </>
             ) : (
-              <SignedOut />
+              <SignedOut account={account} scroll={scroll} />
             )}
           </ScrollView>
         </KeyboardAvoidingView>
@@ -76,23 +81,70 @@ function NotSetUp() {
   );
 }
 
-function SignedOut() {
+function SignedOut({ account, scroll }: { account: Account; scroll: RefObject<ScrollViewInstance | null> }) {
   return (
     <>
       <View style={styles.hero}>
-        <Bird mood="idle" size={150} arrive label="Hudhud" />
-        <Txt variant="title" center accessibilityRole="header">
-          Your account
-        </Txt>
+        <Bird mood="idle" size={120} arrive label="Hudhud" />
         <Txt variant="body" tone="muted" center>
           For friends and groups, coming soon.
         </Txt>
       </View>
-      <SignInButtons />
+      <AuthPanel account={account} titles={{ signUp: 'Create a free profile', signIn: 'Sign in' }} scroll={scroll} />
       <Txt variant="caption" center>
         The app works the same without one.
       </Txt>
     </>
+  );
+}
+
+/** Back from a reset link, signed in: a new password before anything else. */
+function NewPassword({ account }: { account: Account }) {
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Card style={styles.form}>
+      <Txt variant="label" accessibilityRole="header" style={styles.newTitle}>
+        Choose a new password
+      </Txt>
+      <TextInput
+        value={password}
+        onChangeText={(text) => {
+          setPassword(text);
+          setError(null);
+        }}
+        placeholder={`${PASSWORD_MIN}+ characters`}
+        placeholderTextColor={color.muted}
+        secureTextEntry
+        textContentType="newPassword"
+        autoComplete="new-password"
+        passwordRules={`minlength: ${PASSWORD_MIN};`}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="done"
+        accessibilityLabel="New password"
+        selectionColor={color.text}
+        style={styles.input}
+      />
+      {error ? (
+        <Txt variant="caption" tone="coral" accessibilityRole="alert">
+          {error}
+        </Txt>
+      ) : null}
+      <Button
+        label="Save password"
+        busy={busy}
+        disabled={password.length < PASSWORD_MIN}
+        onPress={async () => {
+          setBusy(true);
+          const result = await account.setPassword(password);
+          setBusy(false);
+          if (result.status === 'error') setError(result.message);
+          else feel.success();
+        }}
+      />
+    </Card>
   );
 }
 
@@ -388,6 +440,10 @@ function previewOf(which: string, real: Account): Account {
     appleAvailable: real.appleAvailable || which === 'out',
     signInWithApple: () => wait({ status: 'cancelled' }),
     signInWithGoogle: () => wait({ status: 'error', message: MESSAGES.providerOff }),
+    // Sends nothing: a sign-up waits for its (unsent) email, a sign-in is refused, a reset "goes".
+    signUpWithEmail: (email) => wait(OK).then(() => ({ status: 'confirm' as const, email })),
+    signInWithEmail: () => wait({ status: 'error', message: MESSAGES.wrongPassword }),
+    resetPassword: () => wait(OK),
     signOut: () => wait(OK),
     updateProfile: () => wait(OK),
     checkHandle: async (input) => (normalizeHandle(input) === 'taken' ? { status: 'bad', message: 'That one is taken.' } : { status: 'ok' }),
@@ -426,8 +482,9 @@ const styles = StyleSheet.create({
   input: { fontSize: 20, lineHeight: 26, color: color.text, paddingVertical: space.s, minHeight: 44 },
   handleRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   at: { fontSize: 20, lineHeight: 26 },
-  rule: { height: 1, backgroundColor: '#F0EFF2', marginVertical: space.s },
+  rule: { height: 1, backgroundColor: color.rule, marginVertical: space.s },
   save: { marginTop: space.s },
+  newTitle: { fontSize: 17 },
   deleteButton: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: space.l },
   deleteLabel: { fontSize: 17, fontFamily: 'HankenGrotesk_700Bold' },
 });
