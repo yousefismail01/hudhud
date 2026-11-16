@@ -10,6 +10,7 @@ import { View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import type { TaskKind } from '@/lib/plan';
+import { Hudhud } from '@/ui/hudhud';
 import { hue, type HueName } from '@/ui/tokens';
 
 /** A unique, SVG-safe prefix for gradient ids, so two copies of a drawing never share them. */
@@ -162,8 +163,8 @@ export function Beam({ width, tone }: { width: number; tone: HueName }) {
 }
 
 /**
- * The finish: a large lit platform with a beam rising from it and the mark
- * floating in the light. Shown when a recitation is complete.
+ * The finish: a large lit platform with a beam rising from it and Hudhud,
+ * wings raised, in the light. Shown when a recitation is complete.
  */
 export function FinishArt({ size, tone }: { size: number; tone: HueName }) {
   return (
@@ -171,8 +172,8 @@ export function FinishArt({ size, tone }: { size: number; tone: HueName }) {
       <View style={{ position: 'absolute', top: size * 0.06 }}>
         <Beam width={size * 0.62} tone={tone} />
       </View>
-      <View style={{ position: 'absolute', top: size * 0.08 }}>
-        <Mark size={size * 0.34} />
+      <View style={{ position: 'absolute', top: size * 0.02 }}>
+        <Hudhud pose="triumph" size={size * 0.44} />
       </View>
       <View style={{ position: 'absolute', top: size * 0.24, left: size * 0.2 }}>
         <Sparkle size={size * 0.06} color="#FFFFFF" />

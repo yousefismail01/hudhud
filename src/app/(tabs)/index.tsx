@@ -9,7 +9,8 @@ import { TabInset } from '@/constants/theme';
 import { isActiveDay, type Task, type TaskKind } from '@/lib/plan';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
-import { FinishArt, KindArt, Mark, Platform } from '@/ui/art';
+import { FinishArt, KindArt, Platform } from '@/ui/art';
+import { Bird } from '@/ui/bird';
 import { Button, Card, feel, IconButton, Lipped, Wash } from '@/ui/core';
 import { PagerDots, StreakPill } from '@/ui/data';
 import { color, hue, type HueName, kindHue, margin, outline, space } from '@/ui/tokens';
@@ -56,7 +57,7 @@ export default function TodayScreen() {
   const tone: HueName = page.type === 'task' ? kindHue[page.task.kind] : 'emerald';
 
   // The carousel fills the first screen; the tab pill floats over its foot.
-  const fold = height - insets.top - TabInset + 8;
+  const fold = height - insets.top;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -90,7 +91,7 @@ export default function TodayScreen() {
 
           <View style={styles.cardWrap}>
             <View style={styles.cheer} accessible accessibilityLabel={cheer(done.length, plan.length)}>
-              <Mark size={30} />
+              <Bird pose={plan.length === 0 ? 'sleep' : 'cheer'} size={44} arrive />
               <Txt variant="label" style={styles.cheerText}>
                 {cheer(done.length, plan.length)}
               </Txt>
@@ -127,7 +128,7 @@ function cheer(done: number, total: number) {
 
 /** The top of a page: title, the coloured line beneath it, and the illustration. */
 function Hero({ page, first }: { page: Page; first: boolean }) {
-  const art = 236;
+  const art = 268;
   if (page.type === 'task') {
     const { task } = page;
     const tone = kindHue[task.kind];
@@ -249,11 +250,11 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: margin.screen, paddingTop: space.s, height: 60 },
   hero: { alignItems: 'center', paddingHorizontal: margin.screen, paddingTop: space.xl },
   level: { marginTop: space.m, fontSize: 15, lineHeight: 18 },
-  art: { height: 260, justifyContent: 'center', marginTop: space.l },
+  art: { height: 272, justifyContent: 'center', marginTop: space.m },
   dots: { marginTop: space.s, marginBottom: space.l },
-  cardWrap: { paddingHorizontal: margin.screen, marginTop: 'auto', marginBottom: space.xl },
-  cheer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: -6, zIndex: 1 },
-  cheerText: { fontFamily: 'HankenGrotesk_700Bold', color: '#4A4650' },
+  cardWrap: { paddingHorizontal: margin.screen, marginTop: 'auto', marginBottom: TabInset + 14 },
+  cheer: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 4, marginBottom: -8, zIndex: 1 },
+  cheerText: { fontFamily: 'HankenGrotesk_700Bold', color: '#4A4650', marginBottom: 10 },
   card: {
     backgroundColor: color.raised,
     borderRadius: 34,

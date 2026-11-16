@@ -42,6 +42,8 @@ export const color = {
 export type HueName = 'emerald' | 'gold' | 'blue' | 'coral' | 'sand';
 
 /**
+ * Tuned to Hudhud, the helper: teal body and deep teal wing (emerald), amber
+ * crest (gold), coral beak (coral).
  * bright → base is the lit face of a shape, deep its shadow and a button's lip.
  * solid is a button's body, with ink as its label (at least 3:1, bold and large).
  * wash tints a selected tile or a result sheet; text is the hue as readable words (4.5:1 on white).
@@ -49,10 +51,10 @@ export type HueName = 'emerald' | 'gold' | 'blue' | 'coral' | 'sand';
 export type HueRamp = { bright: string; base: string; solid: string; deep: string; wash: string; ink: string; text: string };
 
 export const hue: Record<HueName, HueRamp> = {
-  emerald: { bright: '#7BEA9C', base: '#2ECB5A', solid: '#1EA94A', deep: '#137A34', wash: '#E2F8E8', ink: '#FFFFFF', text: '#137A34' },
-  gold: { bright: '#FFDB66', base: '#F7B500', solid: '#F7B500', deep: '#C47F00', wash: '#FFF4D4', ink: '#3A2600', text: '#8A5A00' },
+  emerald: { bright: '#6EE6C4', base: '#17C79E', solid: '#0E9C82', deep: '#0A6E70', wash: '#DFF7F0', ink: '#FFFFFF', text: '#0A6E64' },
+  gold: { bright: '#FFD75E', base: '#FFB612', solid: '#FFB612', deep: '#C77F00', wash: '#FFF4D6', ink: '#3A2600', text: '#8A5A00' },
   blue: { bright: '#8EA6FF', base: '#4469F6', solid: '#3D63F5', deep: '#2340B8', wash: '#E7ECFF', ink: '#FFFFFF', text: '#2F55E0' },
-  coral: { bright: '#FF9F88', base: '#F4694C', solid: '#E2492B', deep: '#A8321B', wash: '#FFE9E3', ink: '#FFFFFF', text: '#C03A1F' },
+  coral: { bright: '#FF9F92', base: '#F26B5E', solid: '#E04E40', deep: '#A8352B', wash: '#FFE9E5', ink: '#FFFFFF', text: '#B8442F' },
   sand: { bright: '#F5E0B0', base: '#E2C07C', solid: '#E5C27F', deep: '#AE8640', wash: '#FBF2DF', ink: '#3B2A0C', text: '#7F6129' },
 };
 
