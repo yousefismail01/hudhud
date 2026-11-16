@@ -39,7 +39,7 @@ export const color = {
   nightDot: '#3D3463',
 } as const;
 
-export type HueName = 'emerald' | 'gold' | 'blue' | 'coral' | 'sand';
+export type HueName = 'emerald' | 'gold' | 'blue' | 'coral' | 'sand' | 'violet';
 
 /**
  * Tuned to Hudhud, the helper: teal body and deep teal wing (emerald), amber
@@ -56,11 +56,15 @@ export const hue: Record<HueName, HueRamp> = {
   blue: { bright: '#8EA6FF', base: '#4469F6', solid: '#3D63F5', deep: '#2340B8', wash: '#E7ECFF', ink: '#FFFFFF', text: '#2F55E0' },
   coral: { bright: '#FF9F92', base: '#F26B5E', solid: '#E04E40', deep: '#A8352B', wash: '#FFE9E5', ink: '#FFFFFF', text: '#B8442F' },
   sand: { bright: '#EEDFCC', base: '#D9C2A6', solid: '#DCC4A6', deep: '#A08A72', wash: '#F7F0E7', ink: '#3B2A0C', text: '#76603F' },
+  /** Reading (a khatm): the mushaf read, not recalled. Never a memorization state. */
+  violet: { bright: '#C7A8FF', base: '#9B6BF2', solid: '#8A55EE', deep: '#5E2FC0', wash: '#F1EAFF', ink: '#FFFFFF', text: '#6A3BD6' },
 };
 
 /** Colour carries meaning, the same meaning on every screen. */
 export const kindHue: Record<TaskKind, HueName> = { old: 'blue', recent: 'emerald', new: 'gold', rescue: 'coral' };
 export const ratingHue: Record<Confidence, HueName> = { solid: 'emerald', shaky: 'sand', weak: 'coral' };
+/** Reading's one colour, wherever reading is shown. */
+export const readHue: HueName = 'violet';
 
 /** Soft pastel washes for tiles that are not the reciter's own data, so they never compete with it. */
 export const library = ['#E9F3DD', '#FBEBD3', '#E3EAFB', '#F4E4F0', '#DFF1EF', '#F7E6DC'] as const;

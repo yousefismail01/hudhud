@@ -18,7 +18,7 @@ const WARM = '#F7F5F3';
  * memorize and keeping what you know both lead on; the second answers the
  * first question for you.
  */
-export function Front({ onStart, onKeep }: { onStart: () => void; onKeep: () => void }) {
+export function Front({ onStart, onKeep, onRead }: { onStart: () => void; onKeep: () => void; onRead?: () => void }) {
   const { width, height } = useWindowDimensions();
   const frame = width - margin.screen * 2;
   const frameHeight = Math.min(frame * 0.86, height * 0.4);
@@ -42,6 +42,8 @@ export function Front({ onStart, onKeep }: { onStart: () => void; onKeep: () => 
       <Rise delay={300} style={styles.actions}>
         <Button kind="go" label="I’m starting to memorize" onPress={onStart} />
         <Button kind="outline" label="I’m keeping what I know" onPress={onKeep} />
+        {/* Reading the whole Quran (a khatm), with no hifz: it answers the first question too. */}
+        {onRead ? <Button kind="text" label="I just want to read it" onPress={onRead} /> : null}
         <Txt variant="caption" center>
           No account. Stays on this phone.
         </Txt>
