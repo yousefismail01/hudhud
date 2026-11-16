@@ -7,9 +7,11 @@ import { AccessibilityInfo, Alert, Animated, Easing, Pressable, StyleSheet, Swit
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
-import { PressScale, Rise } from '@/components/motion';
+import { Rise } from '@/components/motion';
 import { useStore } from '@/state/store';
-import { Button, feel, IconButton } from '@/ui/core';
+import { Art, Glow } from '@/ui/art';
+import { Bird, BirdStage } from '@/ui/bird';
+import { Button, feel, IconButton, Lipped } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
 import { color, hue, type HueName, kindHue, margin, motion, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -143,7 +145,7 @@ const reps = (n: number) => `${n} repetition${n === 1 ? '' : 's'}`;
 /** A round − or + beside the big numeral. */
 function Step({ symbol, label, disabled, onPress }: { symbol: 'minus' | 'plus'; label: string; disabled: boolean; onPress: () => void }) {
   return (
-    <PressScale
+    <Lipped
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
@@ -152,9 +154,13 @@ function Step({ symbol, label, disabled, onPress }: { symbol: 'minus' | 'plus'; 
         feel.select();
         onPress();
       }}
-      style={[styles.step, disabled && styles.off]}>
-      <SymbolView name={symbol} size={20} weight="medium" tintColor={color.text} />
-    </PressScale>
+      face={color.raised}
+      edge={color.hairline}
+      depth={3}
+      style={disabled && styles.off}
+      faceStyle={styles.step}>
+      <SymbolView name={symbol} size={20} weight="bold" tintColor={color.text} />
+    </Lipped>
   );
 }
 
@@ -164,6 +170,14 @@ function Step({ symbol, label, disabled, onPress }: { symbol: 'minus' | 'plus'; 
  * rate it on the recite screen.
  */
 export default function FocusScreen() {
+  return (
+    <BirdStage>
+      <Focus />
+    </BirdStage>
+  );
+}
+
+function Focus() {
   const { task: taskId, from } = useLocalSearchParams<{ task: string; from?: string }>();
   const { plan } = useStore();
   const { width, height } = useWindowDimensions();
@@ -283,43 +297,55 @@ export default function FocusScreen() {
     // Smaller on a short phone, so the target pill clears the Begin button.
     const figure = Math.min(width - margin.screen * 4, 300, Math.round(height * 0.32));
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={styles.night}>
         <Stack.Screen options={{ gestureEnabled: true }} />
+        <StatusBar style="light" />
         <View style={styles.nav}>
-          <IconButton symbol="arrow.left" label="Back" onPress={back} />
+          <IconButton symbol="chevron.left" label="Back" night onPress={back} />
         </View>
         <View style={styles.introBody}>
           <Rise style={styles.figure}>
-            <DotField size={figure} tone={tone} breathe={!reduceMotion} />
+            <View style={styles.glow}>
+              <Glow size={figure * 1.3} color={hue.gold.bright} strength={0.35} />
+            </View>
+            <Art name="lockIn" size={figure * 0.82} />
+            <View style={styles.introBird}>
+              <Bird mood="determined" size={figure * 0.46} />
+            </View>
           </Rise>
           <Rise delay={120} style={styles.introText}>
-            <Txt variant="display" center accessibilityRole="header">
+            <Txt variant="display" tone="nightText" center accessibilityRole="header">
               Lock in
             </Txt>
-            <Txt variant="voice" tone="muted" center style={styles.introLine}>
+            <Txt variant="voice" tone="nightText" center style={styles.introLine}>
               {task.title}
             </Txt>
-            <Txt variant="body" tone="muted" center style={styles.introHelp}>
+            <Txt variant="body" tone="nightMuted" center style={styles.introHelp}>
               Recite it from memory, again and again. Tap the screen each time you finish a repetition.
             </Txt>
           </Rise>
           <Rise delay={200}>
-            <PressScale
+            <Lipped
               accessibilityRole="button"
               accessibilityLabel={`Target: ${reps(target)}. Change`}
               onPress={() => {
                 feel.select();
                 setSheet(true);
               }}
-              style={styles.targetRow}>
-              <SymbolView name="repeat" size={14} tintColor={color.text} />
-              <Txt variant="label">{reps(target)}</Txt>
-              <SymbolView name="chevron.right" size={10} tintColor={color.muted} />
-            </PressScale>
+              face={color.nightSurface}
+              edge={color.nightLine}
+              depth={3}
+              faceStyle={styles.targetRow}>
+              <SymbolView name="repeat" size={14} weight="semibold" tintColor={color.nightText} />
+              <Txt variant="label" tone="nightText" style={styles.bold}>
+                {reps(target)}
+              </Txt>
+              <SymbolView name="chevron.right" size={11} weight="semibold" tintColor={color.nightMuted} />
+            </Lipped>
           </Rise>
         </View>
         <View style={styles.footer}>
-          <Button label="Begin" onPress={begin} />
+          <Button label="Begin" night onPress={begin} />
         </View>
 
         <Sheet visible={sheet} title="Repetitions" message="How many times will you recite it?" onClose={() => setSheet(false)}>
@@ -365,8 +391,8 @@ export default function FocusScreen() {
       <KeepAwake />
       <SafeAreaView style={styles.flex}>
         <View style={styles.sessionNav}>
-          <IconButton symbol="xmark" label="End session" onPress={close} />
-          <Txt variant="micro" accessibilityLabel={`Elapsed ${spokenClock(elapsed)}${paused ? ', paused' : ''}`}>
+          <IconButton symbol="xmark" label="End session" night onPress={close} />
+          <Txt variant="micro" tone="nightMuted" accessibilityLabel={`Elapsed ${spokenClock(elapsed)}${paused ? ', paused' : ''}`}>
             {paused ? `Paused · ${clock(elapsed)}` : clock(elapsed)}
           </Txt>
           <View style={styles.navSpacer} />
@@ -383,41 +409,49 @@ export default function FocusScreen() {
           <View style={[styles.fieldWrap, { width: field, height: field, opacity: paused ? 0.3 : 1 }]}>
             <DotField size={field} tone={tone} breathe={running && !reduceMotion} night />
             <View style={styles.countOver} pointerEvents="none">
-              <Txt variant="numeral" center style={styles.count}>
+              <Txt variant="numeral" tone="nightText" center style={styles.count}>
                 {count}
               </Txt>
-              <Txt variant="micro" center>
+              <Txt variant="micro" tone="nightMuted" center>
                 of {target}
               </Txt>
             </View>
           </View>
-          <Txt variant="voice" tone={reached ? tone : 'muted'} center style={styles.word}>
+          <Txt variant="voice" center style={[styles.word, { color: reached ? hue[tone].bright : color.nightText }]}>
             {paused ? 'Paused' : reached ? 'Target reached' : count === 0 ? 'Begin' : 'Again'}
           </Txt>
-          <Txt variant="caption" tone="faint" center>
+          <Txt variant="caption" tone="nightMuted" center>
             {paused ? 'Resume to keep counting' : reached ? 'Keep going, or finish when ready' : 'Tap anywhere to count'}
           </Txt>
         </Pressable>
 
         <View style={styles.controls}>
-          <PressScale
+          <Lipped
             accessibilityRole="button"
             accessibilityLabel="Undo last repetition"
             accessibilityState={{ disabled: count === 0 }}
             disabled={count === 0}
             onPress={undo}
-            style={[styles.control, count === 0 && styles.off]}>
-            <SymbolView name="arrow.uturn.backward" size={18} weight="medium" tintColor={color.text} />
-          </PressScale>
-          <PressScale
+            face={color.nightSurface}
+            edge={color.nightLine}
+            depth={3}
+            style={count === 0 && styles.off}
+            faceStyle={styles.control}>
+            <SymbolView name="arrow.uturn.backward" size={18} weight="semibold" tintColor={color.nightText} />
+          </Lipped>
+          <Lipped
             accessibilityRole="button"
             accessibilityLabel={paused ? 'Resume' : 'Pause'}
             onPress={togglePause}
-            style={styles.control}>
-            <SymbolView name={paused ? 'play.fill' : 'pause.fill'} size={18} weight="medium" tintColor={color.text} />
-          </PressScale>
+            face={color.nightSurface}
+            edge={color.nightLine}
+            depth={3}
+            faceStyle={styles.control}>
+            <SymbolView name={paused ? 'play.fill' : 'pause.fill'} size={18} weight="semibold" tintColor={color.nightText} />
+          </Lipped>
           <Button
             label="Finish"
+            night
             kind={reached ? 'primary' : 'outline'}
             onPress={finish}
             style={styles.finish}
@@ -440,27 +474,14 @@ const styles = StyleSheet.create({
   introText: { alignItems: 'center', gap: space.s },
   introLine: { maxWidth: 320 },
   introHelp: { maxWidth: 300, marginTop: space.xs },
-  targetRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.s,
-    minHeight: 44,
-    paddingHorizontal: space.l,
-    borderRadius: radius.full,
-    backgroundColor: color.surface,
-  },
+  targetRow: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44, paddingHorizontal: space.l, borderWidth: 2, borderColor: color.nightLine },
+  bold: { fontFamily: 'HankenGrotesk_700Bold' },
+  glow: { position: 'absolute', top: '-15%', left: '-15%' },
+  introBird: { position: 'absolute', right: -24, bottom: -10 },
   footer: { paddingHorizontal: margin.screen, paddingBottom: space.m, paddingTop: space.s },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: space.m },
   sheetNumeral: { fontSize: 120, lineHeight: 124, minWidth: 160 },
-  step: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: color.faint,
-  },
+  step: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.hairline },
   off: { opacity: 0.35 },
   switchRow: {
     flexDirection: 'row',
@@ -480,15 +501,6 @@ const styles = StyleSheet.create({
   count: { fontSize: 120, lineHeight: 124 },
   word: { marginTop: space.l },
   controls: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: margin.screen, paddingBottom: space.m, paddingTop: space.s },
-  control: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: color.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.hairline,
-  },
+  control: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.nightLine },
   finish: { flex: 1 },
 });
