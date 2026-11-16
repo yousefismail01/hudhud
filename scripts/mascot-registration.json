@@ -1,0 +1,194 @@
+{
+ "guide_blink": {
+  "base": "guide",
+  "method": "align",
+  "scale": 0.9978,
+  "dx": 0.05,
+  "dy": 0.21,
+  "lift": 0.0
+ },
+ "guide_look_left": {
+  "base": "guide",
+  "method": "align",
+  "scale": 0.9984,
+  "dx": 0.05,
+  "dy": 0.14,
+  "lift": 0.0
+ },
+ "guide_look_right": {
+  "base": "guide",
+  "method": "align",
+  "scale": 0.9992,
+  "dx": 0.01,
+  "dy": 0.02,
+  "lift": 0.0
+ },
+ "guide_look_up": {
+  "base": "guide",
+  "method": "align",
+  "scale": 0.9963,
+  "dx": 0.14,
+  "dy": 0.49,
+  "lift": 0.0
+ },
+ "proud_blink": {
+  "base": "proud",
+  "method": "align",
+  "scale": 0.9995,
+  "dx": 0.07,
+  "dy": 0.01,
+  "lift": 0.0
+ },
+ "thinking_blink": {
+  "base": "thinking",
+  "method": "align",
+  "scale": 0.9954,
+  "dx": 0.4,
+  "dy": 0.06,
+  "lift": 0.0
+ },
+ "thinking_look_left": {
+  "base": "thinking",
+  "method": "align",
+  "scale": 0.9962,
+  "dx": 0.21,
+  "dy": 0.3,
+  "lift": 0.0
+ },
+ "thinking_look_right": {
+  "base": "thinking",
+  "method": "align",
+  "scale": 0.9995,
+  "dx": 0.02,
+  "dy": 0.02,
+  "lift": 0.0
+ },
+ "thinking_look_up": {
+  "base": "thinking",
+  "method": "align",
+  "scale": 0.9984,
+  "dx": 0.12,
+  "dy": 0.24,
+  "lift": 0.0
+ },
+ "listening_blink": {
+  "base": "listening",
+  "method": "align",
+  "scale": 0.9987,
+  "dx": 1.06,
+  "dy": 0.05,
+  "lift": 0.0
+ },
+ "listening_look_left": {
+  "base": "listening",
+  "method": "align",
+  "scale": 0.9951,
+  "dx": 0.63,
+  "dy": 0.25,
+  "lift": 0.0
+ },
+ "listening_look_right": {
+  "base": "listening",
+  "method": "align",
+  "scale": 0.9993,
+  "dx": 0.11,
+  "dy": 0.05,
+  "lift": 0.0
+ },
+ "listening_look_up": {
+  "base": "listening",
+  "method": "align",
+  "scale": 0.9951,
+  "dx": 0.5,
+  "dy": 0.14,
+  "lift": 0.0
+ },
+ "fly_half_open": {
+  "base": "fly_up",
+  "method": "head",
+  "scale": 0.9948,
+  "dx": 0.31,
+  "dy": -0.02,
+  "lift": 0.0
+ },
+ "fly_glide": {
+  "base": "fly_mid",
+  "method": "head",
+  "scale": 0.9935,
+  "dx": 0.61,
+  "dy": 0.03,
+  "lift": 0.0
+ },
+ "fly_landing": {
+  "base": "fly_up",
+  "method": "head",
+  "scale": 0.9931,
+  "dx": 0.57,
+  "dy": -0.02,
+  "lift": 0.0
+ },
+ "feather_ruffle": {
+  "base": "idle",
+  "method": "body",
+  "scale": 0.994,
+  "dx": 0.31,
+  "dy": 0.76,
+  "lift": 0.0
+ },
+ "celebrate_crouch": {
+  "base": "celebrate",
+  "method": "ground",
+  "scale": 1.0,
+  "dx": 4.9,
+  "dy": 28.78,
+  "lift": 0.0
+ },
+ "celebrate_jump": {
+  "base": "celebrate",
+  "method": "air",
+  "scale": 1.0,
+  "dx": 4.59,
+  "dy": 0.0,
+  "lift": 33.07
+ },
+ "proud_crouch": {
+  "base": "proud",
+  "method": "ground",
+  "scale": 1.0,
+  "dx": -2.45,
+  "dy": 13.47,
+  "lift": 0.0
+ },
+ "proud_jump": {
+  "base": "proud",
+  "method": "air",
+  "scale": 1.0,
+  "dx": -3.67,
+  "dy": 0.0,
+  "lift": 16.54
+ },
+ "wave_crouch": {
+  "base": "wave",
+  "method": "ground",
+  "scale": 1.0,
+  "dx": -6.74,
+  "dy": 11.64,
+  "lift": 0.0
+ },
+ "wave_jump": {
+  "base": "wave",
+  "method": "air",
+  "scale": 1.0,
+  "dx": -1.22,
+  "dy": 0.0,
+  "lift": 2.45
+ },
+ "fly_back": {
+  "base": "fly_down",
+  "method": "centre",
+  "scale": 1.0,
+  "dx": 8.46,
+  "dy": -1.84,
+  "lift": 0.0
+ }
+}
