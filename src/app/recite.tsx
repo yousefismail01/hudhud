@@ -51,7 +51,8 @@ function Chip({
     </>
   );
   const look = [styles.chip, on && tone ? { backgroundColor: hue[tone].wash, borderColor: hue[tone].base } : null];
-  if (!onPress) return <View style={look}>{body}</View>;
+  // Information only: outlined rather than filled, so it does not read as one of the tappable pills.
+  if (!onPress) return <View style={[styles.chip, styles.info]}>{body}</View>;
   return (
     <PressScale
       accessibilityRole={hint ? 'button' : 'radio'}
@@ -290,6 +291,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: color.surface,
   },
+  info: { backgroundColor: 'transparent', borderColor: color.hairline, minHeight: 36 },
   footer: { paddingHorizontal: margin.screen, paddingBottom: space.m, paddingTop: space.s, gap: space.s },
   result: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.l, paddingHorizontal: space.xl },
   resultLine: { maxWidth: 300 },

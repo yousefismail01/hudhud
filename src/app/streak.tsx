@@ -227,7 +227,7 @@ export default function StreakScreen() {
                       <View style={styles.dayWrap}>
                         {joinLeft ? <View style={[styles.link, styles.linkLeft]} /> : null}
                         {joinRight ? <View style={[styles.link, styles.linkRight]} /> : null}
-                        <View style={[styles.day, cell.recited && styles.dayRecited, cell.today && !cell.recited && styles.dayToday]}>
+                        <View style={[styles.day, cell.recited && styles.dayRecited, cell.today && !cell.recited && styles.dayToday, cell.future && styles.dayAhead]}>
                           {cell.recited ? (
                             <SymbolView name="checkmark" size={13} weight="bold" tintColor={hue.emerald.ink} />
                           ) : cell.rest && !cell.future ? (
@@ -363,6 +363,7 @@ const styles = StyleSheet.create({
     borderColor: color.text,
     backgroundColor: color.canvas,
   },
+  dayAhead: { opacity: 0.4 },
   link: {
     position: 'absolute',
     height: 14,
