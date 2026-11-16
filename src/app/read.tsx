@@ -361,7 +361,7 @@ function TileBody({ title, detail, on }: { title: string; detail: string; on: bo
         </Txt>
         <Txt variant="caption">{detail}</Txt>
       </View>
-      {on ? <SymbolView accessible={false} name="checkmark.circle.fill" size={26} tintColor={hue[readHue].deep} /> : null}
+      {on ? <SymbolView accessible={false} name="checkmark.circle.fill" size={26} tintColor={hue[readHue].mark} /> : null}
     </View>
   );
 }

@@ -416,7 +416,7 @@ function Recite() {
                           {option.label}
                         </Txt>
                       </View>
-                      {on ? <SymbolView accessible={false} name="checkmark.circle.fill" size={26} tintColor={hue[ratingHue[option.value]].deep} /> : null}
+                      {on ? <SymbolView accessible={false} name="checkmark.circle.fill" size={26} tintColor={hue[ratingHue[option.value]].mark} /> : null}
                     </View>
                   </Tile>
                 </Rise>

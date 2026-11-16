@@ -162,7 +162,7 @@ const night = {
 } as const;
 
 export type HueName = 'emerald' | 'gold' | 'blue' | 'coral' | 'sand' | 'violet';
-type Role = 'bright' | 'base' | 'solid' | 'deep' | 'wash' | 'ink' | 'text' | 'chosen';
+type Role = 'bright' | 'base' | 'solid' | 'deep' | 'wash' | 'ink' | 'text' | 'chosen' | 'mark';
 
 /**
  * Tuned to Hudhud, the helper: teal body and deep teal wing (emerald), amber
@@ -173,6 +173,7 @@ type Role = 'bright' | 'base' | 'solid' | 'deep' | 'wash' | 'ink' | 'text' | 'ch
  * (4.5:1 on the canvas and on raised cards, in both themes).
  * chosen is the far end of a chosen tile's gradient: bright on light, a deep tint on dark
  * (where the tile's words are light).
+ * mark is the check on a chosen tile: deep on light, the readable tint on dark.
  */
 const hues: Record<HueName, Record<Role, readonly [string, string]>> = {
   emerald: {
@@ -183,6 +184,7 @@ const hues: Record<HueName, Record<Role, readonly [string, string]>> = {
     wash: ['#DFF7F0', '#11302B'],
     ink: ['#FFFFFF', '#FFFFFF'],
     text: ['#0A6E64', '#4FD9B5'],
+    mark: ['#0A6E70', '#4FD9B5'],
     chosen: ['#6EE6C4', '#176352'],
   },
   gold: {
@@ -193,6 +195,7 @@ const hues: Record<HueName, Record<Role, readonly [string, string]>> = {
     wash: ['#FFF4D6', '#33280F'],
     ink: ['#3A2600', '#3A2600'],
     text: ['#8A5A00', '#F5C04D'],
+    mark: ['#C77F00', '#F5C04D'],
     chosen: ['#FFD75E', '#6A4D0E'],
   },
   blue: {
@@ -203,6 +206,7 @@ const hues: Record<HueName, Record<Role, readonly [string, string]>> = {
     wash: ['#E7ECFF', '#1A2045'],
     ink: ['#FFFFFF', '#FFFFFF'],
     text: ['#2F55E0', '#9AACFF'],
+    mark: ['#2340B8', '#9AACFF'],
     chosen: ['#8EA6FF', '#2B3C8E'],
   },
   coral: {
@@ -213,6 +217,7 @@ const hues: Record<HueName, Record<Role, readonly [string, string]>> = {
     wash: ['#FFE9E5', '#3A1C1D'],
     ink: ['#FFFFFF', '#FFFFFF'],
     text: ['#B8442F', '#FF9384'],
+    mark: ['#A8352B', '#FF9384'],
     chosen: ['#FF9F92', '#7A2E27'],
   },
   sand: {
@@ -223,6 +228,7 @@ const hues: Record<HueName, Record<Role, readonly [string, string]>> = {
     wash: ['#F7F0E7', '#2D2720'],
     ink: ['#3B2A0C', '#3B2A0C'],
     text: ['#76603F', '#DCC5A3'],
+    mark: ['#A08A72', '#DCC5A3'],
     chosen: ['#EEDFCC', '#5E4F3C'],
   },
   /** Reading (a khatm): the mushaf read, not recalled. Never a memorization state. */
@@ -234,6 +240,7 @@ const hues: Record<HueName, Record<Role, readonly [string, string]>> = {
     wash: ['#F1EAFF', '#251B3D'],
     ink: ['#FFFFFF', '#FFFFFF'],
     text: ['#6A3BD6', '#C3A6FF'],
+    mark: ['#5E2FC0', '#C3A6FF'],
     chosen: ['#C7A8FF', '#4B3388'],
   },
 };
