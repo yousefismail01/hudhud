@@ -11,6 +11,8 @@ export const FONTS = {
   HankenGrotesk_700Bold: require('../../assets/fonts/HankenGrotesk_700Bold.ttf'),
   Amiri_400Regular: require('../../assets/fonts/Amiri_400Regular.ttf'),
   Amiri_700Bold: require('../../assets/fonts/Amiri_700Bold.ttf'),
+  // Surah names as a mushaf sets them: QUL's surah name header font, CC BY 4.0 (assets/surah-banners/SOURCES.md).
+  SurahNames: require('../../assets/surah-banners/header-surah-name.ttf'),
 };
 
 /** One geometric grotesk throughout, bold for headings. */
