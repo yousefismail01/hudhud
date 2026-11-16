@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { AnnouncementsSection } from '@/components/announcements';
 import { GroupKhatm } from '@/components/group-khatm';
 import { leave, SocialGate } from '@/components/social-gate';
 import { photoOf } from '@/lib/photo';
@@ -14,7 +15,7 @@ import { Avatar } from '@/ui/avatar';
 import { Card, IconButton } from '@/ui/core';
 import { Progress } from '@/ui/data';
 import { Choice, Sheet } from '@/ui/sheet';
-import { CodeCard, Empty, Glyph, Group, GroupMark, Loaded, nameOf, Page, Rank, Row, Say } from '@/ui/social';
+import { CodeCard, Empty, Glyph, Group, GroupMark, Loaded, nameOf, Page, Rank, Row, Say, Tag } from '@/ui/social';
 import { type Act, useAct, useLoad } from '@/ui/social-hooks';
 import { space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -103,6 +104,8 @@ function Body({ view, screen, act }: { view: GroupView; screen: SocialScreen; ac
   const { groupCode } = ops;
   const code = useLoad(useCallback(() => groupCode(group.id, false), [groupCode, group.id]));
   const [fresh, setFresh] = useState<string | null>(null);
+  const { groupExtras } = ops;
+  const extras = useLoad(useCallback(() => groupExtras(group.id), [groupExtras, group.id]));
 
   return (
     <>
@@ -114,7 +117,10 @@ function Body({ view, screen, act }: { view: GroupView; screen: SocialScreen; ac
         <Txt variant="body" tone="muted" center>
           {group.description ?? `${view.members.length} ${view.members.length === 1 ? 'member' : 'members'}`}
         </Txt>
+        {extras.value ? <Tag label={extras.value.public ? 'Public' : 'Private'} tone={extras.value.public ? 'blue' : 'sand'} /> : null}
       </View>
+
+      <AnnouncementsSection screen={screen} group={group} extras={extras.value} />
 
       {goal ? (
         <Card style={styles.goal} accessible accessibilityLabel={`Goal: ${goal.title}. ${goal.detail}${goal.by ? `. ${goal.by}` : ''}`}>
@@ -163,7 +169,7 @@ function Body({ view, screen, act }: { view: GroupView; screen: SocialScreen; ac
         title="Invite code"
         code={fresh ?? code.value ?? (code.ready || code.failure ? '' : null)}
         message={(c) => `Join “${group.name}” on Hudhud with the code ${c}.`}
-        hint={group.joiningOpen ? undefined : 'Joining is closed.'}
+        hint={!group.joiningOpen ? 'Joining is closed.' : extras.value?.public ? 'Public: anyone can also find it.' : undefined}
         busy={act.busy === 'rotate'}
         onNew={staff ? () => void act.run('rotate', () => ops.groupCode(group.id, true), { then: setFresh, said: 'New code. The old one stopped working.' }) : undefined}
       />

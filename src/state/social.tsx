@@ -49,6 +49,17 @@ const OPS = {
   removeMember: api.removeMember,
   unbanMember: api.unbanMember,
   groupBans: api.groupBans,
+  publicGroups: api.publicGroups,
+  joinPublicGroup: api.joinPublicGroup,
+  setGroupVisibility: api.setGroupVisibility,
+  reportPublicGroup: api.reportPublicGroup,
+  groupExtras: api.groupExtras,
+  myGroupExtras: api.myGroupExtras,
+  postAnnouncement: api.postAnnouncement,
+  deleteAnnouncement: api.deleteAnnouncement,
+  announcements: api.announcements,
+  markAnnouncementsRead: api.markAnnouncementsRead,
+  reportAnnouncement: api.reportAnnouncement,
   startGroupKhatm: api.startGroupKhatm,
   endGroupKhatm: api.endGroupKhatm,
   claimKhatmJuz: api.claimKhatmJuz,
@@ -74,7 +85,7 @@ type Bound<F> = F extends (client: api.SocialClient, ...args: infer A) => infer 
 export type SocialOps = { [K in keyof typeof OPS]: Bound<(typeof OPS)[K]> };
 
 /** Reads and writes that change what a view shows clear the cache; plain reads do not. */
-const READS = new Set<keyof typeof OPS>(['findProfile', 'myFriendCode', 'groupCode', 'groupBans', 'assignments', 'assignmentsDone', 'checks']);
+const READS = new Set<keyof typeof OPS>(['findProfile', 'myFriendCode', 'groupCode', 'groupBans', 'publicGroups', 'groupExtras', 'myGroupExtras', 'announcements', 'markAnnouncementsRead', 'reportAnnouncement', 'reportPublicGroup', 'assignments', 'assignmentsDone', 'checks']);
 
 type SocialValue = {
   /** Signed in with Supabase set up: the social features can be offered. */
@@ -297,7 +308,7 @@ function SignedIn({ children }: { userId: string; children: ReactNode }) {
         if (result.ok && !READS.has(name)) {
           changed();
           // Joining, leaving or a role change alters what the summary carries (teacher detail) and the group list.
-          if (['joinGroup', 'createGroup', 'leaveGroup', 'deleteGroup', 'removeMember', 'setMemberRole', 'transferOwnership'].includes(name)) {
+          if (['joinGroup', 'joinPublicGroup', 'createGroup', 'leaveGroup', 'deleteGroup', 'removeMember', 'setMemberRole', 'transferOwnership'].includes(name)) {
             void refreshGroups();
           }
         }

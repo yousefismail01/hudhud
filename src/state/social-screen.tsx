@@ -22,7 +22,11 @@ import {
   PREVIEW_ME,
   previewFriends,
   previewGroups,
+  previewAnnouncements,
   previewBans,
+  previewDirectory,
+  previewExtraBriefs,
+  previewExtras,
   previewGroupView,
   previewKhatm,
   previewWork,
@@ -75,6 +79,9 @@ export type SocialRoute =
   | '/student'
   | '/assign'
   | '/check'
+  | '/group-find'
+  | '/announcements'
+  | '/announce'
   | '/account';
 
 const wait = <T,>(value: T, ms = 350) => new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
@@ -113,6 +120,17 @@ function usePreview(state: string | null, today: string): SocialValue | null {
       removeMember: said('ok'),
       unbanMember: said('ok'),
       groupBans: () => answer(empty ? [] : previewBans()),
+      publicGroups: (query) => answer({ status: 'ok', directory: empty ? { groups: [], more: false } : previewDirectory(query) }),
+      joinPublicGroup: said({ status: 'joined', id: PREVIEW_IDS.group, kind: 'group', name: 'Fajr circle' }),
+      setGroupVisibility: said('ok'),
+      reportPublicGroup: said('ok'),
+      groupExtras: (id) => answer(empty ? { public: false, canPost: true, unread: 0, latest: [] } : previewExtras(id, today, state === 'member')),
+      myGroupExtras: () => answer(empty ? [] : previewExtraBriefs()),
+      postAnnouncement: said({ status: 'ok', id: PREVIEW_IDS.group }),
+      deleteAnnouncement: said('ok'),
+      announcements: (id) => answer(empty ? { items: [], more: false, canPost: true, unread: 0 } : previewAnnouncements(id, today, state === 'member')),
+      markAnnouncementsRead: said('ok'),
+      reportAnnouncement: said('ok'),
       startGroupKhatm: said({ status: 'ok', id: PREVIEW_IDS.group }),
       endGroupKhatm: said('ok'),
       claimKhatmJuz: said('ok'),

@@ -260,6 +260,9 @@ export const MESSAGES = {
   invalidHandle: 'That handle isn’t allowed.',
   signedOut: 'You’re signed out. Sign in again.',
   generic: 'Something went wrong. Try again.',
+  // The server's language filter (SQLSTATE HB001 / HB002 in 20261116180000_language_filter.sql).
+  language: 'Please use other words.',
+  contact: 'No links, emails or phone numbers.',
   // Email and password.
   registered: 'That email has an account. Sign in instead.',
   weakPassword: 'Choose a stronger password.',
@@ -300,6 +303,8 @@ export function authFailure(error: unknown): AuthResult {
   const name = typeof e.name === 'string' ? e.name : '';
 
   if (CANCEL_CODES.has(code)) return CANCELLED;
+  if (code === 'HB001') return failed(MESSAGES.language);
+  if (code === 'HB002') return failed(MESSAGES.contact);
   // Apple's "unknown" (1000): what iOS answers when no Apple Account is signed in and the prompt is closed.
   if (code === 'ERR_REQUEST_UNKNOWN') return failed(MESSAGES.appleUnfinished);
   // Postgres, through PostgREST.
