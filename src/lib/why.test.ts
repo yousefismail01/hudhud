@@ -86,7 +86,7 @@ describe('reasons agree with what the engine did, over a simulated month', () =>
         }
         if (why.kind === 'new') {
           expect(why.end).not.toBeNull();
-          expect(why.summary).toMatch(/^(Relearns what slipped|Continues from|Begins|One long ayah)\b/);
+          expect(why.summary).toMatch(/^(You knew this before|Halved while|Continues from|Begins|One long ayah)\b/);
         }
         if (why.kind === 'rescue') expect(why.summary).toMatch(/last recited/);
         if (task.skippedTimes) expect(why.skippedTimes).toBe(task.skippedTimes);
@@ -123,8 +123,10 @@ test('examples from the three-juz reciter', () => {
   // No walk recited yet: it starts with what has waited longest; juz 28 needs repair, so some comes forward too.
   expect(old.summary).toBe('Longest waiting first, plus some that waited too long.');
   expect(old.short).toBe('Due for review');
-  expect(fresh.summary).toBe('Begins Al-Hadid.');
-  expect(fresh.short).toBe('Begins Al-Hadid');
+  // A third of what is memorized needs repair, so new work is halved: that is the reason given.
+  expect(fresh.summary).toBe('Halved while 32% of what you know needs repair.');
+  expect(fresh.short).toBe('Halved for repair');
+  if (fresh.kind === 'new') expect(fresh.begins).toBe('Al-Hadid');
 });
 
 test('the second day of the walk continues from where the first ended', () => {

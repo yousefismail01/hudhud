@@ -51,6 +51,7 @@ import {
   settleRecitation,
   unseenFreeze,
 } from '@/lib/freeze';
+import { type Away, awayOf } from '@/lib/away';
 import { levelFor, longestStreak, streakFor, type Level } from '@/lib/game';
 import { type KnownPart, rowsForParts } from '@/lib/parts';
 import { type Holds, reconcileHolds } from '@/emblems/tiers';
@@ -168,10 +169,12 @@ type Store = {
   asideWarning: (target: AsideTarget, purpose?: AsidePurpose) => 'weak' | 'overdue' | null;
   /**
    * Whether the daily minutes can keep everything memorized within its deadlines: `overloaded`,
-   * the fewest minutes a day that would (`neededMinutes`), and how many passages are already
-   * late (`behind`). For Today: never fall behind silently.
+   * the one "minutes a day needed" figure (`neededMinutes`, the summary's), and how many passages
+   * are already late (`behind`). Why new work is slowed (`slowed`, `repairPercent`) or given to
+   * relearning (`relearning`). And `away`: the absence before today, when there was one (see
+   * lib/away). For Today: never fall behind, or change the day, silently.
    */
-  status: PlanStatus;
+  status: StoreStatus;
   /** Brings set-aside material back now (an `asides[].id`). */
   bringBack: (id: string) => Promise<boolean>;
   /** What is set aside, with when each comes back, and a suggestion to bring back open-ended ones that are slipping. */
@@ -190,6 +193,9 @@ type Store = {
 };
 
 export type Profile = { id: string; name: string; share: Share };
+
+/** `planStatus` plus the absence before today, if any. */
+export type StoreStatus = PlanStatus & { away: Away | null };
 
 function readProfile(text: string | null): Profile | null {
   const value = parseJson<Partial<Profile> | null>(text, null);
@@ -813,7 +819,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const skipMissesDay = useCallback((taskId: string) => missesDay(latestPlan.current, taskId), []);
   const asides = useMemo(() => asideViews(agenda, snapshot, settings, now), [agenda, snapshot, settings, now]);
   const returned = useMemo(() => returnedViews(agenda), [agenda]);
-  const status = useMemo(() => planStatus(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
+  // planStatus projects the plan forward, so it is kept apart from the cheap absence check.
+  const planState = useMemo(() => planStatus(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
+  const away = useMemo(() => awayOf(days, now, settings.days, frozenDays, plan), [days, now, settings.days, frozenDays, plan]);
+  const status = useMemo<StoreStatus>(() => ({ ...planState, away }), [planState, away]);
 
   const setProfile = useCallback(
     async (name: string, share: Share) => {

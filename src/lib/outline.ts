@@ -30,6 +30,12 @@ export type PassageEntry = {
   sajdas: number[];
   /** The manzil that begins with this passage, if one does. */
   manzil: number | null;
+  /**
+   * In a juz's outline: the passage began in the juz before and runs into this
+   * one. It is listed so nothing in the juz is missing, but counted with the
+   * juz it begins in (`juzCounts`), so no passage is counted twice.
+   */
+  carried?: boolean;
 };
 
 export type QuarterEntry = {
@@ -74,7 +80,8 @@ export function juzOutline(juz: number): HizbEntry[] {
       const passages: PassageEntry[] = [];
       for (let p = passageOfAyah(qr.start); p <= passageOfAyah(qr.end); p++) {
         const begins = passageRange(p).start >= qr.start;
-        if (begins || quarter === firstQuarter) passages.push(passageEntry(p));
+        if (begins) passages.push(passageEntry(p));
+        else if (quarter === firstQuarter) passages.push({ ...passageEntry(p), carried: passageRange(p).start < range.start });
       }
       quarters.push({ quarter, range: qr, name: quarterName(quarter), passages });
     }
@@ -90,11 +97,15 @@ const kept = (snapshot: Snapshot, { start, end }: AyahRange) => {
 
 export type Count = { kept: number; total: number };
 
-/** How much of a juz is kept, whole units only: "3 of 8 quarters kept". */
+/**
+ * How much of a juz is kept, whole units only: "3 of 8 quarters kept". Passages
+ * (sections) are counted in the juz they begin in, so the counts of all 30 juz
+ * add up to the Quran's 556, and their kept counts to `overview().sections`.
+ */
 export function juzCounts(snapshot: Snapshot, juz: number): { hizb: Count; quarters: Count; passages: Count } {
   const outline = juzOutline(juz);
   const quarters = outline.flatMap((h) => h.quarters);
-  const passages = quarters.flatMap((q) => q.passages);
+  const passages = quarters.flatMap((q) => q.passages).filter((p) => !p.carried);
   return {
     hizb: { kept: outline.filter((h) => kept(snapshot, h.range)).length, total: outline.length },
     quarters: { kept: quarters.filter((q) => kept(snapshot, q.range)).length, total: quarters.length },

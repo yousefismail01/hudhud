@@ -94,50 +94,67 @@ exports[`buildPlan characterization rest day full output 1`] = `[]`;
 exports[`buildPlan characterization weak old pages, rescue full output 1`] = `
 [
   {
+    "catchUp": true,
     "done": false,
     "id": "old",
     "kind": "old",
-    "minutes": 16.32487078139252,
+    "minutes": 16.172746548705625,
     "noor": 80,
     "overdue": true,
     "pieces": [
       {
         "continues": true,
-        "minutes": 3.391304347826087,
+        "minutes": 8.117647058823525,
         "ranges": [
           {
-            "end": 4729,
+            "end": 4761,
             "start": 4706,
           },
         ],
         "role": "run",
-        "title": "Adh-Dhaariyat 31–54",
+        "title": "Adh-Dhaariyat 31 to At-Tur 26",
       },
       {
-        "minutes": 12.933566433566432,
+        "minutes": 5.737373737373737,
         "ranges": [
           {
-            "end": 4901,
-            "start": 4810,
+            "end": 4946,
+            "start": 4902,
           },
         ],
         "role": "overdue",
-        "title": "An-Najm 26 to Al-Qamar 55",
+        "title": "Ar-Rahmaan 1–45",
+      },
+      {
+        "continues": true,
+        "minutes": 2.3177257525083608,
+        "ranges": [
+          {
+            "end": 5071,
+            "start": 5054,
+          },
+        ],
+        "role": "overdue",
+        "title": "Al-Waaqia 75–92",
       },
     ],
     "ranges": [
       {
-        "end": 4729,
+        "end": 4761,
         "start": 4706,
       },
       {
-        "end": 4901,
-        "start": 4810,
+        "end": 4946,
+        "start": 4902,
+      },
+      {
+        "end": 5071,
+        "start": 5054,
       },
     ],
-    "resume": 4730,
-    "subtitle": "7 sections",
-    "title": "Adh-Dhaariyat 31–54",
+    "resume": 4762,
+    "subtitle": "6 sections",
+    "title": "Adh-Dhaariyat 31 to At-Tur 26",
     "unit": "passage",
   },
   {
