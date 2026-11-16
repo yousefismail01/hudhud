@@ -34,25 +34,26 @@ import { type Board, PassageShare, PassageStrength } from './types';
 
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-export const PREVIEW_ME: Card = { id: uid(1), displayName: 'Yousef', handle: 'yousef', avatar: 0, photo: null };
+export const PREVIEW_ME: Card = { id: uid(1), displayName: 'Yousef', handle: 'yousef', avatar: 6, photo: null };
 export const PREVIEW_IDS = { group: uid(101), teaching: uid(102), attending: uid(103) } as const;
 export const PREVIEW_FRIEND_CODE = 'HUDHUD2345';
 export const PREVIEW_GROUP_CODE = 'QURAN234';
 
+// Avatars: mostly the default (an initial on a colour, 6 to 11), a few of the illustrated ones (0 to 5).
 const card = (n: number, display_name: string, handle: string, avatar: number) => ({ id: uid(n), display_name, handle, avatar });
 
 const PEOPLE = {
-  maryam: card(2, 'Maryam', 'maryam_h', 1),
-  yusuf: card(3, 'Yusuf', 'yusuf_k', 2),
-  aisha: card(4, 'Aisha', 'aisha', 3),
-  bilal: card(5, 'Bilal', 'bilal_r', 4),
-  khadija: card(6, 'Khadija', 'khadija', 5),
-  omar: card(7, 'Omar', 'omar_s', 0),
-  hamza: card(8, 'Hamza', 'hamza', 2),
-  zayd: card(9, 'Zayd', 'zayd_m', 1),
+  maryam: card(2, 'Maryam', 'maryam_h', 7),
+  yusuf: card(3, 'Yusuf', 'yusuf_k', 6),
+  aisha: card(4, 'Aisha', 'aisha', 8),
+  bilal: card(5, 'Bilal', 'bilal_r', 6),
+  khadija: card(6, 'Khadija', 'khadija', 3),
+  omar: card(7, 'Omar', 'omar_s', 9),
+  hamza: card(8, 'Hamza', 'hamza', 6),
+  zayd: card(9, 'Zayd', 'zayd_m', 10),
   idris: card(10, 'Sheikh Idris', 'sh_idris', 4),
-  safiya: card(11, 'Safiya', 'safiya', 3),
-  nuh: card(12, 'Nuh', 'nuh_a', 5),
+  safiya: card(11, 'Safiya', 'safiya', 11),
+  nuh: card(12, 'Nuh', 'nuh_a', 7),
 };
 
 type Shape = {
@@ -161,7 +162,7 @@ export function previewFriends(today: string, board: Board = 'noor_week', empty 
         friends: [friend('maryam', 200), friend('yusuf', 90), friend('aisha', 60), friend('bilal', 30), friend('khadija', 12), friend('omar', 8), friend('hamza', 5), friend('zayd', 2)],
         incoming: [{ profile: PEOPLE.safiya, day: shiftDay(today, -1) }],
         outgoing: [{ profile: PEOPLE.nuh, day: shiftDay(today, -3) }],
-        blocked: [card(13, 'Someone', 'someone_else', 0)],
+        blocked: [card(13, 'Someone', 'someone_else', 6)],
       };
   return readFriendsView(raw)!;
 }
@@ -345,7 +346,7 @@ export function previewWork(today: string): { assignments: Assignment[]; done: A
 }
 
 /** Someone found by handle, for the add-a-friend preview. */
-export const PREVIEW_FOUND: Card = { id: uid(12), displayName: 'Nuh', handle: 'nuh_a', avatar: 5, photo: null };
+export const PREVIEW_FOUND: Card = { id: uid(12), displayName: 'Nuh', handle: 'nuh_a', avatar: 7, photo: null };
 
 /**
  * A group's khatm board. The group: one going, twelve read, some taken, some
@@ -405,7 +406,7 @@ export function previewKhatm(id: string, today: string, options: { asMember?: bo
 
 /** Someone banned from the preview group, for Settings. */
 export function previewBans(): Card[] {
-  return readCards([card(13, 'Someone', 'someone_else', 0)]);
+  return readCards([card(13, 'Someone', 'someone_else', 6)]);
 }
 
 /** The directory of public groups: one the viewer is in, one full, one closed, the rest open. `query` filters by name. */
