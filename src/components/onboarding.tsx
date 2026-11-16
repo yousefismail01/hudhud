@@ -77,11 +77,11 @@ type Reviewed = 'week' | 'month' | 'longer';
 /** The goal question's answers: the hifz goals, and reading the whole Quran (a khatm) with no hifz. */
 type GoalAnswer = Goal | 'read';
 const GOALS: Answer<GoalAnswer>[] = [
-  { value: 'all', label: 'Memorize the whole Quran', art: goalArt.all },
-  { value: 'parts', label: 'Memorize certain juz', art: goalArt.parts },
-  { value: 'keep', label: 'Keep what I have memorized', art: goalArt.keep },
+  { value: 'all', label: 'Memorize the Quran', hint: 'New or continuing', art: goalArt.all },
+  { value: 'parts', label: 'Memorize certain juz', hint: 'New or continuing', art: goalArt.parts },
+  { value: 'keep', label: 'Keep what I know', hint: 'Review only', art: goalArt.keep },
   // A mushaf with an arrow setting out from its first pages: reading cover to cover.
-  { value: 'read', label: 'Read the whole Quran', hint: 'A khatm', art: orderArt.start },
+  { value: 'read', label: 'Read it through', hint: 'A khatm', art: orderArt.start },
 ];
 const MOTIVES: Answer<keyof typeof motiveArt>[] = [
   { value: 'habit', label: 'Build a daily habit', art: motiveArt.habit },
@@ -224,6 +224,17 @@ function Flow() {
   const gap = space.s;
   const fit = (columns: number) => Math.floor((inner - gap * (columns - 1)) / columns);
   const juzSize = fit(JUZ_COLUMNS);
+  // All thirty juz on one screen: five across where they fit the room, else six, else six made smaller.
+  const [juzRoom, setJuzRoom] = useState(0);
+  const juzFit = (() => {
+    const pad = space.xs * 2;
+    for (const columns of [JUZ_COLUMNS, 6]) {
+      const size = fit(columns);
+      const rows = Math.ceil(TOTAL_JUZ / columns);
+      if (juzRoom === 0 || rows * size + (rows - 1) * gap + pad <= juzRoom) return { columns, size: juzRoom === 0 ? juzSize : size };
+    }
+    return { columns: 6, size: Math.max(40, Math.floor((juzRoom - pad - 4 * gap) / 5)) };
+  })();
   const tileWidth = Math.floor((inner - space.m) / 2);
   const tileHeight = Math.max(150, Math.min(Math.round(tileWidth * 1.3), Math.floor(((bodyHeight || height * 0.5) - space.m) / 2)));
   /** Hudhud beside a question: about a third of the screen, never icon-sized. */
@@ -319,8 +330,9 @@ function Flow() {
     if (flow[to] === 'building') to -= 1;
     go(flow[to], false);
   };
-  const asked = flow.filter((s) => QUESTIONS.includes(s));
-  const progress = QUESTIONS.includes(step) ? (asked.indexOf(step) + 1) / (asked.length + 1) : undefined;
+  // The bar goes by the question's place among every question there is, not among those this
+  // reciter will be asked: an answer on the screen adds or removes later questions, and the bar must not move under the finger.
+  const progress = QUESTIONS.includes(step) ? (QUESTIONS.indexOf(step) + 1) / (QUESTIONS.length + 1) : undefined;
 
   // Android's back button walks the flow like the arrow does, and leaves the app only from the front screen.
   useEffect(() => {
@@ -428,7 +440,8 @@ function Flow() {
     /** Passing these lets a juz be opened to its sections. */
     pages?: { picks: Record<number, number[]>; onOpen: (juz: number) => void },
   ): ReactNode => (
-    <FadingScroll contentContainerStyle={[styles.juzGrid, { gap }]} showsVerticalScrollIndicator={false}>
+    <View style={styles.grow} onLayout={(event) => setJuzRoom(Math.floor(event.nativeEvent.layout.height))}>
+    <FadingScroll contentContainerStyle={[styles.juzGrid, { gap, width: juzFit.columns * juzFit.size + (juzFit.columns - 1) * gap }]} showsVerticalScrollIndicator={false}>
       {Array.from({ length: TOTAL_JUZ }, (_, i) => i + 1).map((juz) => {
         const on = selected.has(juz);
         const some = pages?.picks[juz]?.length ?? 0;
@@ -437,7 +450,7 @@ function Flow() {
         return (
           <Cell
             key={juz}
-            size={juzSize}
+            size={juzFit.size}
             label={String(juz)}
             sub="juz"
             selected={on}
@@ -458,6 +471,7 @@ function Flow() {
         );
       })}
     </FadingScroll>
+    </View>
   );
 
   /** Pick sections of a juz or surah: all of them is the whole, none is nothing, anything between is a part. */
@@ -483,21 +497,7 @@ function Flow() {
 
   if (step === 'front') {
     return (
-      <Front
-        onStart={next}
-        onKeep={() => {
-          // Keeping what you know answers the first question; it stays changeable there.
-          setSettings((current) => ({ ...current, goal: 'keep' }));
-          setGoalChosen(true);
-          next();
-        }}
-        onRead={() => {
-          // Reading only answers the first question; it stays changeable there.
-          setReader('only');
-          setGoalChosen(true);
-          next();
-        }}
-      />
+      <Front onStart={next} />
     );
   }
 
@@ -505,7 +505,7 @@ function Flow() {
 
   if (step === 'goal') {
     return question(
-      'What is your main goal?',
+      'What brings you here?',
       undefined,
       grid(
         GOALS,
@@ -1054,7 +1054,7 @@ const styles = StyleSheet.create({
   reasons: { alignSelf: 'stretch', gap: space.s },
   reason: { flexDirection: 'row', alignItems: 'center', gap: space.m, borderRadius: 14, overflow: 'hidden', padding: space.s, paddingRight: space.l },
   reasonText: { flex: 1, fontSize: 17, lineHeight: 22, fontFamily: 'HankenGrotesk_700Bold' },
-  juzGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingVertical: space.xs, paddingBottom: space.l },
+  juzGrid: { flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'center', paddingVertical: space.xs },
   surahList: { gap: space.s, paddingVertical: space.xs, paddingBottom: space.l },
   surahItem: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   surahRow: {

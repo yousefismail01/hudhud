@@ -14,11 +14,10 @@ const WARM = '#F7F5F3';
 
 /**
  * The way in (reference #2): a framed illustration at the top, a bold
- * headline and a line of grey copy, then two stacked choices. Starting to
- * memorize and keeping what you know both lead on; the second answers the
- * first question for you.
+ * headline and a line of grey copy, then one way in. Who the person is
+ * (memorizing, keeping, reading) is the first question, not a choice here.
  */
-export function Front({ onStart, onKeep, onRead }: { onStart: () => void; onKeep: () => void; onRead?: () => void }) {
+export function Front({ onStart }: { onStart: () => void }) {
   const { width, height } = useWindowDimensions();
   const frame = width - margin.screen * 2;
   const frameHeight = Math.min(frame * 0.86, height * 0.4);
@@ -35,17 +34,15 @@ export function Front({ onStart, onKeep, onRead }: { onStart: () => void; onKeep
       </Rise>
       <Rise delay={150} style={styles.words}>
         <Txt variant="display" center accessibilityRole="header" lineBreakStrategyIOS="push-out">
-          Memorize the Quran, and keep it for life
+          Memorize, review and read the Quran
         </Txt>
         <Txt variant="body" tone="muted" center style={styles.copy}>
-          Review first. New ayahs after.
+          One plan for your day.
         </Txt>
       </Rise>
       <Rise delay={300} style={styles.actions}>
-        <Button kind="go" label="I’m starting to memorize" onPress={onStart} />
-        <Button kind="outline" label="I’m keeping what I know" onPress={onKeep} />
-        {/* Reading the whole Quran (a khatm), with no hifz: it answers the first question too. */}
-        {onRead ? <Button kind="text" label="I just want to read it" onPress={onRead} /> : null}
+        {/* One way in: who they are (memorizing, keeping, reading) is the first question, with every answer there. */}
+        <Button kind="go" label="Get started" onPress={onStart} />
         <Txt variant="caption" center>
           Free. No account needed.
         </Txt>
