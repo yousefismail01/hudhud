@@ -129,8 +129,8 @@ function StretchRow({ title, line, tone, juz }: { title: string; line: string; t
 
 /** The week ahead: what each day asks for, what needs attention, and what is resting well. */
 export default function WeekScreen() {
-  const { snapshot, settings, now, plan } = useStore();
-  const days = useMemo(() => forecast(snapshot, settings, now, plan), [snapshot, settings, now, plan]);
+  const { snapshot, settings, now, plan, agenda } = useStore();
+  const days = useMemo(() => forecast(snapshot, settings, now, plan, 7, agenda), [snapshot, settings, now, plan, agenda]);
   const weak = useMemo(() => weakSpots(snapshot, now, SHOWN), [snapshot, now]);
   const resting = useMemo(() => restingWell(snapshot, settings, now, SHOWN), [snapshot, settings, now]);
 
