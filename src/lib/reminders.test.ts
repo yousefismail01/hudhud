@@ -104,6 +104,24 @@ describe("today's line", () => {
   });
 });
 
+describe('reading in the reminder', () => {
+  it("adds what is left of today's reading beside hifz, with its minutes", () => {
+    expect(todayLine([task('old', { minutes: 12 })], { minutes: 25 })).toBe('Old review and reading · 37 min');
+    expect(todayLine([task('old', { done: true })], { minutes: 25 })).toBe("Today's reading · 25 min");
+  });
+
+  it('reminds a reading-only reciter of the portion, and not once it is read', () => {
+    expect(todayLine([], { minutes: 25 })).toBe("Today's reading · 25 min");
+    expect(todayLine([], null)).toBeNull();
+    const pending = planReminders({ ...base, today: [], reading: { minutes: 25 }, readingOnly: true });
+    const daily = pending.filter((r) => r.kind === 'daily');
+    expect(daily[0].body).toBe("Today's reading · 25 min");
+    expect(daily[1].body).toBe("Today's reading is ready");
+    const read = planReminders({ ...base, today: [], reading: null, readingOnly: true, recitedToday: true });
+    expect(read.filter((r) => r.kind === 'daily').every((r) => local(r.at).day !== 16)).toBe(true);
+  });
+});
+
 describe('planning reminders', () => {
   it('plans nothing while reminders are off', () => {
     expect(planReminders({ ...base, reminders: { on: false, streak: true } })).toEqual([]);
