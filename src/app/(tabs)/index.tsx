@@ -31,8 +31,12 @@ import { Txt } from '@/ui/type';
 import { useShortWhy, WhySheet } from '@/ui/why-sheet';
 
 const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
-/** Each page's share of the width: the next page shows at the right edge, as the reference's carousel does (#65). */
-const PAGE_SHARE = 0.74;
+/** Each page fills the width: nothing of a neighbouring page shows until the reciter swipes (the owner did not want its art at the edges). */
+const PAGE_SHARE = 1;
+/** Hudhud's share of the width on Today. */
+const BIRD_SHARE = 0.4;
+/** Below this height (iPhone SE) the art and Hudhud are smaller, so Start stays above the tab pill. */
+const SHORT_SCREEN = 700;
 
 /** Start leads straight into the recitation, which lists everything the task covers. */
 function start(task: Task) {
@@ -118,7 +122,7 @@ function Today() {
 
   // The carousel fills the first screen; the tab pill floats over its foot.
   const fold = height - insets.top;
-  const bird = Math.round(width * 0.3);
+  const bird = Math.round(width * (height < SHORT_SCREEN ? 0.3 : BIRD_SHARE));
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -336,8 +340,10 @@ type Fade = Animated.AnimatedInterpolation<number>;
 /** `current` is the page in view: only it may ask for Hudhud, or a page swiped away keeps him. */
 function Hero({ page, first, current, width, onWhy, newPaused, words, picture }: { page: Page; first: boolean; current: boolean; width: number; onWhy: (task: Task) => void; newPaused: boolean; words: Fade; picture: Fade }) {
   const { settings } = useStore();
-  const { fontScale } = useWindowDimensions();
-  const art = Math.round(Math.min(268, width * 0.92));
+  const { fontScale, height } = useWindowDimensions();
+  // On a short phone the art gives up room to Hudhud, so the card stays clear of the tab pill.
+  const art = Math.round(Math.min(268, width * 0.92, height * (height < SHORT_SCREEN ? 0.22 : 0.265)));
+  const box = Math.min(250, art);
   // Larger text takes room from the art, so the card and its Start stay clear of the tab pill.
   const textRoom = Math.round(Math.max(0, Math.min(fontScale, 1.6) - 1) * 170);
   const task = page.type === 'task' || page.type === 'skipped' ? page.task : null;
@@ -373,7 +379,7 @@ function Hero({ page, first, current, width, onWhy, newPaused, words, picture }:
           {marks.length ? <Marks marks={marks} onPress={() => onWhy(task)} /> : null}
         </Animated.View>
         <Animated.View style={{ opacity: picture }}>
-          <View style={[styles.art, { height: 250 - cut }, (task.done || page.type === 'skipped') && { opacity: 0.5 }]}>
+          <View style={[styles.art, { height: box - cut }, (task.done || page.type === 'skipped') && { opacity: 0.5 }]}>
             {first ? (
               <Rise distance={10}>
                 <Art name={look.art} size={size} />
@@ -406,7 +412,7 @@ function Hero({ page, first, current, width, onWhy, newPaused, words, picture }:
           </Txt>
         </Animated.View>
         <Animated.View style={{ opacity: picture }}>
-          <View style={[styles.art, { height: 250 - textRoom }, r && (r.done || r.rest) && { opacity: 0.5 }]}>
+          <View style={[styles.art, { height: box - textRoom }, r && (r.done || r.rest) && { opacity: 0.5 }]}>
             <Art name={READING.art} size={art - textRoom} />
           </View>
         </Animated.View>

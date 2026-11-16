@@ -46,10 +46,12 @@ const pair = (haptic: () => void, sound: SoundName) => () => {
  * reciter's own taps sound while the timer runs, and the rating and rewards come after Done.
  */
 export const feel = {
-  select: pair(tick, 'select'),
-  press: pair(light, 'tap'),
-  commit: pair(medium, 'tap'),
-  toggle: pair(tick, 'toggle'),
+  // Moving around the app is felt, not heard (the owner's choice): tabs, rows, choices, switches and
+  // ordinary presses are the haptic alone. Sounds are kept for the recitation and its rewards.
+  select: tick,
+  press: light,
+  commit: medium,
+  toggle: tick,
   /** A press whose sound follows on its own (Check, whose rating sound comes once it is saved): the haptic only. */
   hush: light,
   /** A carousel settling on a new page: the tick only, since a page can also move by itself. */
