@@ -121,6 +121,10 @@ export default function HistoryScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {/* A title row like Friends and Milestones, which also keeps the controls out of the top-right corner. */}
+        <Txt variant="display" accessibilityRole="header" style={styles.title}>
+          History
+        </Txt>
         <View style={styles.controls}>
           <View style={styles.pill} accessibilityRole="radiogroup">
             {SPANS.map((option) => (
@@ -138,10 +142,16 @@ export default function HistoryScreen() {
             ))}
           </View>
           <View style={[styles.pill, styles.stepper]}>
-            <PressScale accessibilityRole="button" accessibilityLabel="Earlier" disabled={span === 'all'} hitSlop={12} onPress={() => move({ anchor: stepPeriod(span, anchor, -1) })}>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Earlier"
+              disabled={span === 'all'}
+              hitSlop={4}
+              onPress={() => move({ anchor: stepPeriod(span, anchor, -1) })}
+              style={styles.arrow}>
               <SymbolView name="chevron.left" size={13} tintColor={span === 'all' ? color.faint : color.text} />
             </PressScale>
-            <PressScale accessibilityRole="button" accessibilityLabel={`${period.label}. Go to today`} hitSlop={8} onPress={() => move({ anchor: today })}>
+            <PressScale accessibilityRole="button" accessibilityLabel={`${period.label}. Go to today`} onPress={() => move({ anchor: today })} style={styles.periodLabel}>
               <Txt variant="micro" tone="text">
                 {period.label}
               </Txt>
@@ -150,8 +160,9 @@ export default function HistoryScreen() {
               accessibilityRole="button"
               accessibilityLabel="Later"
               disabled={span === 'all' || period.end >= today}
-              hitSlop={12}
-              onPress={() => move({ anchor: stepPeriod(span, anchor, 1) })}>
+              hitSlop={4}
+              onPress={() => move({ anchor: stepPeriod(span, anchor, 1) })}
+              style={styles.arrow}>
               <SymbolView name="chevron.right" size={13} tintColor={span === 'all' || period.end >= today ? color.faint : color.text} />
             </PressScale>
           </View>
@@ -219,22 +230,24 @@ export default function HistoryScreen() {
                     );
                   })}
                 </Svg>
-                <View style={styles.axis}>
+                <View style={[styles.axis, { width: field }]}>
                   {trend.map((m) => {
                     const on = m.key === month.start;
+                    // PressScale styles its inner view, so the share of the row goes on a wrapper.
                     return (
-                      <PressScale
-                        key={m.key}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${m.label}, ${m.total} recitations. Open this month`}
-                        accessibilityState={{ selected: on }}
-                        onPress={() => move({ span: 'month', anchor: m.key })}
-                        style={[styles.axisItem, on && styles.axisOn]}>
-                        <Txt variant="micro" tone="text">
-                          {m.label}
-                        </Txt>
-                        <Txt variant="micro">({m.total})</Txt>
-                      </PressScale>
+                      <View key={m.key} style={styles.axisSlot}>
+                        <PressScale
+                          accessibilityRole="button"
+                          accessibilityLabel={`${m.label}, ${m.total} recitations. Open this month`}
+                          accessibilityState={{ selected: on }}
+                          onPress={() => move({ span: 'month', anchor: m.key })}
+                          style={[styles.axisItem, on && styles.axisOn]}>
+                          <Txt variant="micro" tone="text">
+                            {m.label}
+                          </Txt>
+                          <Txt variant="micro">({m.total})</Txt>
+                        </PressScale>
+                      </View>
                     );
                   })}
                 </View>
@@ -270,7 +283,7 @@ export default function HistoryScreen() {
                       disabled={future}
                       onPress={() => pickDay(key)}
                       style={styles.cell}>
-                      <View style={[styles.day, key === today && styles.dayToday, filter.day === key && styles.dayOn]}>
+                      <View style={[styles.day, key === today && styles.dayToday, filter.day === key && styles.dayOn, future && styles.faded]}>
                         {tones.slice(0, 3).map((tone, n) => (
                           <View key={n} style={[styles.speck, { backgroundColor: hue[tone].base }]} />
                         ))}
@@ -361,49 +374,48 @@ export default function HistoryScreen() {
             const tone = kindHue[kind] ?? 'sand';
             const expanded = open === row.at;
             return (
-              <PressScale
-                key={row.at}
-                accessibilityRole="button"
-                accessibilityLabel={`${KIND_LABEL[kind] ?? row.kind}, ${row.title}, ${RATING_WORD[row.rating] ?? row.rating}. ${expanded ? 'Close' : 'Open'}`}
-                accessibilityState={{ expanded }}
-                onPress={() => {
-                  feel.select();
-                  setOpen(expanded ? null : row.at);
-                }}>
-                <Card tint={tone} style={styles.entry}>
-                  <View style={styles.entryRow}>
-                    <View style={styles.entryText}>
-                      <Txt variant="label" tone={tone}>
-                        {KIND_LABEL[kind] ?? row.kind}{' '}
-                        <Txt variant="label" tone={ratingHue[row.rating as Confidence] ?? 'sand'}>
-                          · {RATING_WORD[row.rating] ?? row.rating}
-                        </Txt>
+              // Only the summary row toggles, so the actions inside stay separate buttons for VoiceOver.
+              <Card key={row.at} tint={tone} style={styles.entry}>
+                <PressScale
+                  accessibilityRole="button"
+                  accessibilityLabel={`${KIND_LABEL[kind] ?? row.kind}, ${row.title}, ${RATING_WORD[row.rating] ?? row.rating}. ${expanded ? 'Close' : 'Open'}`}
+                  accessibilityState={{ expanded }}
+                  onPress={() => {
+                    feel.select();
+                    setOpen(expanded ? null : row.at);
+                  }}
+                  style={styles.entryRow}>
+                  <View style={styles.entryText}>
+                    <Txt variant="label" tone={tone}>
+                      {KIND_LABEL[kind] ?? row.kind}{' '}
+                      <Txt variant="label" tone={ratingHue[row.rating as Confidence] ?? 'sand'}>
+                        · {RATING_WORD[row.rating] ?? row.rating}
                       </Txt>
-                      <Txt variant="label">{row.title}</Txt>
-                      <Txt variant="caption">
-                        {new Date(row.at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })},{' '}
-                        {new Date(row.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
-                      </Txt>
-                    </View>
-                    <Shape form={kindForm[kind] ?? 0} tone={tone} size={60} />
+                    </Txt>
+                    <Txt variant="label">{row.title}</Txt>
+                    <Txt variant="caption">
+                      {new Date(row.at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })},{' '}
+                      {new Date(row.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+                    </Txt>
                   </View>
-                  {expanded ? (
-                    <View style={styles.more}>
-                      <Txt variant="body">
-                        Earned {row.noor} noor. Rated {RATING_WORD[row.rating] ?? row.rating}.
-                      </Txt>
-                      <View style={styles.actions}>
-                        <PressScale accessibilityRole="button" accessibilityLabel={`Show only ${KIND_LABEL[kind] ?? row.kind}`} onPress={() => narrow({ kind })} style={styles.action}>
-                          <Txt variant="label">Only {(KIND_LABEL[kind] ?? row.kind).toLowerCase()}</Txt>
-                        </PressScale>
-                        <PressScale accessibilityRole="button" accessibilityLabel="Show only this day" onPress={() => pickDay(row.day)} style={styles.action}>
-                          <Txt variant="label">Only this day</Txt>
-                        </PressScale>
-                      </View>
+                  <Shape form={kindForm[kind] ?? 0} tone={tone} size={60} />
+                </PressScale>
+                {expanded ? (
+                  <View style={styles.more}>
+                    <Txt variant="body">
+                      Earned {row.noor} noor. Rated {RATING_WORD[row.rating] ?? row.rating}.
+                    </Txt>
+                    <View style={styles.actions}>
+                      <PressScale accessibilityRole="button" accessibilityLabel={`Show only ${KIND_LABEL[kind] ?? row.kind}`} onPress={() => narrow({ kind })} style={styles.action}>
+                        <Txt variant="label">Only {(KIND_LABEL[kind] ?? row.kind).toLowerCase()}</Txt>
+                      </PressScale>
+                      <PressScale accessibilityRole="button" accessibilityLabel="Show only this day" onPress={() => pickDay(row.day)} style={styles.action}>
+                        <Txt variant="label">Only this day</Txt>
+                      </PressScale>
                     </View>
-                  ) : null}
-                </Card>
-              </PressScale>
+                  </View>
+                ) : null}
+              </Card>
             );
           })}
         </View>
@@ -427,19 +439,23 @@ const styles = StyleSheet.create({
     borderColor: color.hairline,
   },
   span: { width: 46, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  spanOn: { backgroundColor: '#2C2C2C' },
-  stepper: { flex: 1, justifyContent: 'space-between', paddingHorizontal: space.l },
+  spanOn: { backgroundColor: color.hairline },
+  stepper: { flex: 1, justifyContent: 'space-between' },
+  arrow: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },
+  periodLabel: { flex: 1, height: 40, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 40, lineHeight: 44, paddingHorizontal: margin.screen, minHeight: 56, paddingTop: space.s },
   card: { minHeight: 500, gap: space.xl },
   share: { alignItems: 'center', justifyContent: 'center', gap: 2 },
   shareValue: { fontSize: 26, lineHeight: 30 },
   axis: { flexDirection: 'row', marginTop: space.s },
-  axisItem: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: space.s, borderRadius: 14 },
+  axisSlot: { flex: 1 },
+  axisItem: { alignItems: 'center', gap: 2, minHeight: 44, justifyContent: 'center', paddingVertical: space.s, borderRadius: 14 },
   axisOn: { backgroundColor: color.raised },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, alignItems: 'center', gap: 4, marginBottom: space.m },
   day: { width: 38, height: 38, borderRadius: 19, backgroundColor: color.raised, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 2 },
   dayToday: { borderWidth: 1.5, borderColor: color.muted },
-  dayOn: { backgroundColor: '#3A3A3A', borderWidth: 1.5, borderColor: color.text },
+  dayOn: { backgroundColor: color.hairline, borderWidth: 1.5, borderColor: color.text },
   speck: { width: 8, height: 8, borderRadius: 4 },
   bars: { gap: space.l },
   bar: { flexDirection: 'row', alignItems: 'center', gap: space.m },
