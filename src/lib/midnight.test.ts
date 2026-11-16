@@ -35,6 +35,14 @@ describe('resolveRecitationDay', () => {
   it('unknown start uses the finish time', () =>
     expect(resolveRecitationDay({ startedAt: 0, time: local(2026, 5, 11, 8), planDay })).toEqual({ day: '2026-05-11', inMemory: false }));
   it('no plan in memory', () => expect(resolveRecitationDay({ startedAt: 0, time: NOW, planDay: null }).inMemory).toBe(false));
+  it('a recitation begun two or more days ago counts for today', () => {
+    expect(resolveRecitationDay({ startedAt: local(2026, 5, 9, 23, 58), time: local(2026, 5, 11, 0, 2), planDay: null }).day).toBe('2026-05-11');
+    expect(resolveRecitationDay({ startedAt: local(2026, 5, 1, 9), time: local(2026, 5, 11, 8), planDay: null }).day).toBe('2026-05-11');
+  });
+  it('a start after now (the clock set back) counts for today', () =>
+    expect(resolveRecitationDay({ startedAt: local(2026, 5, 12, 9), time: local(2026, 5, 11, 8), planDay: null }).day).toBe('2026-05-11'));
+  it('yesterday across a clock change still counts for yesterday', () =>
+    expect(resolveRecitationDay({ startedAt: local(2026, 3, 7, 23, 50), time: local(2026, 3, 8, 3, 10), planDay: null }).day).toBe('2026-03-07'));
 });
 
 describe('applyRecitation across midnight', () => {
