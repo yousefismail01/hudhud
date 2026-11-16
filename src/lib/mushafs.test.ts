@@ -4,9 +4,6 @@
  * input, right at the anchors listed in MUSHAFS.md; one rule for a page
  * reference in every print; and no print changing anything the plan schedules.
  */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { DEFAULT_MUSHAF, type Layout, MADINAH, makeLayout, MUSHAFS, mushafOf, NO_PAGES } from '@/data/mushafs';
 import { type AyahRange, juzRange, passageRange, surahRange, TOTAL_AYAHS, TOTAL_PASSAGES } from '@/data/quran';
 import meta from '@/data/quran-meta.json';
@@ -18,7 +15,10 @@ import { juz, NOW, type Part, snapshotOf } from '@/lib/testing';
 import { mixedStart, noonOf } from '@/lib/testing-sim';
 
 const id = (surah: number, ayah: number) => meta.surahs[surah - 1].start + ayah - 1;
-const root = join(__dirname, '../..');
+const fs = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs');
+const readFileSync = fs.readFileSync;
+const join = (...parts: string[]) => parts.join('/');
+const root = process.cwd();
 const prints = MUSHAFS.filter((m) => m.layout);
 const layoutOf = (mushaf: string): Layout => mushafOf(mushaf).layout!;
 
