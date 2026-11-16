@@ -1,190 +1,179 @@
 import { router } from 'expo-router';
-
-import { NavBar } from '@/ui/core';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { useMemo } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Pop, PressScale, Rise } from '@/components/motion';
-import { PlanSummaryCard } from '@/components/plan-summary';
-import { Badge, Flame } from '@/components/streak-art';
-import { Button, Card, T } from '@/components/ui';
-import { Serif, Spacing, TabInset } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
 import { DRAWN_SURAHS, Emblem } from '@/emblems/emblem';
 import { emblemState } from '@/emblems/tiers';
-import { awardsFor, recordsFor } from '@/lib/game';
+import { type Award, awardsFor, recordsFor } from '@/lib/game';
 import { useStore } from '@/state/store';
+import { Art } from '@/ui/art';
+import { Button, feel, NavBar } from '@/ui/core';
+import { Progress } from '@/ui/data';
+import { Sheet } from '@/ui/sheet';
+import { color, hue, type HueName, margin, radius, space } from '@/ui/tokens';
+import { Txt } from '@/ui/type';
 
-/** Milestones: the streak and badges up top, then records, the badge wall, and the plan. */
+/**
+ * Milestones, in the reference's profile and completion parts (#39, #114):
+ * the streak and level as two tiles, records as small tiles, the badges as a
+ * grid of medals that open to say what earns them, and the emblem shelf.
+ */
 export default function AwardsScreen() {
-  const theme = useTheme();
-  const { snapshot, log, now, level, streak, settings, holds, updateSettings, startOver, frozenDays, bestStreak } = useStore();
-  const emblems = useMemo(
-    () => DRAWN_SURAHS.map((surah) => emblemState(snapshot, holds, surah, now)).filter((e) => e.earned),
-    [snapshot, holds, now],
-  );
+  const { snapshot, log, now, level, streak, settings, holds, frozenDays } = useStore();
+  const emblems = useMemo(() => DRAWN_SURAHS.map((surah) => emblemState(snapshot, holds, surah, now)).filter((e) => e.earned), [snapshot, holds, now]);
   const awards = useMemo(() => awardsFor(snapshot, log, now, settings.days, frozenDays), [snapshot, log, now, settings.days, frozenDays]);
   const records = useMemo(() => recordsFor(log, settings.days, frozenDays), [log, settings.days, frozenDays]);
   const earned = awards.filter((a) => a.earned).length;
-  const best = bestStreak;
-
-  const confirmStartOver = () =>
-    Alert.alert('Start over', 'This clears all your progress, noor and awards. It cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Start over', style: 'destructive', onPress: () => startOver() },
-    ]);
+  const [open, setOpen] = useState<Award | null>(null);
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={['top']}>
-      <NavBar onBack={() => router.back()} />
+    <SafeAreaView style={styles.screen} edges={['top']}>
+      <NavBar title="Milestones" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <T type="largeTitle" style={styles.title}>
-          Milestones
-        </T>
-
-        <View style={styles.heroes}>
-          <PressScale accessibilityRole="button" accessibilityLabel={`${streak} day streak. Open streak`} onPress={() => router.push('/streak')} style={styles.hero}>
-            <Pop>
-              <View style={styles.heroArt}>
-                <Flame size={112} lit={streak > 0} />
-                <T style={[styles.heroCount, styles.onFlame]}>{streak}</T>
-              </View>
-            </Pop>
-            <T type="headline">Day streak</T>
-          </PressScale>
-          <View style={styles.hero}>
-            <Pop delay={120}>
-              <View style={styles.heroArt}>
-                <Badge symbol="rosette" earned={earned > 0} size={104} />
-                <View style={[styles.heroTag, { backgroundColor: theme.background, borderColor: theme.line }]}>
-                  <T style={styles.heroCount}>{earned}</T>
-                </View>
-              </View>
-            </Pop>
-            <T type="headline">Badges earned</T>
+        <View style={styles.tiles}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${streak} day streak. Open streak`}
+            onPress={() => router.push('/streak')}
+            style={({ pressed }) => [styles.tile, { borderColor: hue.gold.bright, backgroundColor: hue.gold.wash }, pressed && styles.pressed]}>
+            <Art name={streak > 0 ? 'streakLit' : 'streakUnlit'} size={64} />
+            <Txt variant="title" style={styles.tileValue}>
+              {streak}
+            </Txt>
+            <Txt variant="micro" tone="muted">
+              Day streak
+            </Txt>
+          </Pressable>
+          <View style={[styles.tile, { borderColor: hue.emerald.bright, backgroundColor: hue.emerald.wash }]} accessible accessibilityLabel={`Level ${level.level}, ${level.into} of ${level.needed} noor`}>
+            <Art name="levelUpBadge" size={64} />
+            <Txt variant="title" style={styles.tileValue}>
+              {level.level}
+            </Txt>
+            <Txt variant="micro" tone="muted">
+              Level
+            </Txt>
+            <View style={styles.levelBar}>
+              <Progress value={level.needed ? level.into / level.needed : 0} tone="gold" />
+            </View>
           </View>
         </View>
 
-        <Rise delay={150} style={styles.pair}>
-          <Card style={styles.pairCard}>
-            <T bold>{best === 1 ? '1 day' : `${best} days`}</T>
-            <T type="caption">Longest streak</T>
-          </Card>
-          <Card style={styles.pairCard}>
-            <T bold>
-              {earned} of {awards.length} badges
-            </T>
-            <View style={[styles.track, { backgroundColor: theme.fill }]}>
-              <View style={[styles.fill, { backgroundColor: theme.text, width: `${(earned / awards.length) * 100}%` }]} />
-            </View>
-          </Card>
-        </Rise>
-
-        <Rise delay={250}>
-          <T type="title" style={styles.section}>
-            Personal records
-          </T>
-        </Rise>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.records} style={styles.bleed}>
-          {records.map((record, index) => (
-            <Rise key={record.id} delay={300 + index * 80}>
-              <Card style={styles.record}>
-                <SymbolView name={record.symbol as SFSymbol} size={22} tintColor={theme.flame} />
-                <T style={styles.recordValue}>{record.value}</T>
-                <T type="caption">{record.title}</T>
-              </Card>
-            </Rise>
-          ))}
-          <Rise delay={300 + records.length * 80}>
-            <Card style={styles.record}>
-              <SymbolView name="star.fill" size={22} tintColor={theme.flame} />
-              <T style={styles.recordValue}>{level.level}</T>
-              <T type="caption">Level, {level.needed - level.into} noor to next</T>
-            </Card>
-          </Rise>
-        </ScrollView>
-
-        <T type="title" style={styles.section}>
-          Badges
-        </T>
-        <View style={styles.badges}>
-          {awards.map((award) => (
-            <View key={award.id} style={styles.badge} accessible accessibilityLabel={`${award.title}, ${award.earned ? 'earned' : 'not yet earned'}`}>
-              <Badge symbol={award.symbol} earned={award.earned} />
-              <T bold color={award.earned ? 'text' : 'textSecondary'} style={styles.centered}>
-                {award.title}
-              </T>
-              <T type="caption" style={styles.centered}>
-                {award.earned ? award.detail : (award.progress ?? award.detail)}
-              </T>
-            </View>
+        <View style={styles.records}>
+          {records.slice(0, 4).map((record) => (
+            <Record key={record.id} value={record.value} label={record.title} tone="blue" />
           ))}
         </View>
 
-        <Pressable accessibilityRole="button" accessibilityLabel="Open your emblem collection" onPress={() => router.push('/collection')}>
-          <Card style={styles.collection}>
-            <View style={styles.flex}>
-              <T type="headline">Collection</T>
-              <T type="caption">{emblems.length === 0 ? 'Memorize a surah to earn its emblem' : 'Your surah emblems'}</T>
-            </View>
-            <View style={styles.stack}>
-              {emblems.slice(-3).map((emblem, index) => (
-                <View key={emblem.surah} style={index > 0 && styles.overlap}>
-                  <Emblem surah={emblem.surah} size={48} tier={emblem.tier} dim={emblem.dim} />
-                </View>
-              ))}
-            </View>
-            <SymbolView name="chevron.right" size={13} tintColor={theme.textSecondary} />
-          </Card>
+        <View style={styles.sectionHead}>
+          <Txt variant="label" style={styles.sectionTitle} accessibilityRole="header">
+            Badges
+          </Txt>
+          <Txt variant="caption">
+            {earned} of {awards.length}
+          </Txt>
+        </View>
+        <View style={styles.grid}>
+          {awards.map((award) => (
+            <Pressable
+              key={award.id}
+              accessibilityRole="button"
+              accessibilityLabel={`${award.title}, ${award.earned ? 'earned' : 'not yet earned'}`}
+              onPress={() => {
+                feel.select();
+                setOpen(award);
+              }}
+              style={({ pressed }) => [styles.badge, pressed && styles.pressed]}>
+              <Medal symbol={award.symbol} earned={award.earned} />
+              <Txt variant="caption" center numberOfLines={2} style={[styles.badgeTitle, !award.earned && { color: color.muted }]}>
+                {award.title}
+              </Txt>
+            </Pressable>
+          ))}
+        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Collection, ${emblems.length} emblems. Open`}
+          onPress={() => router.push('/collection')}
+          style={({ pressed }) => [styles.shelf, pressed && styles.pressed]}>
+          <View style={styles.grow}>
+            <Txt variant="label" style={styles.sectionTitle}>
+              Collection
+            </Txt>
+            <Txt variant="caption">{emblems.length ? `${emblems.length} emblems` : 'None yet'}</Txt>
+          </View>
+          <View style={styles.stack}>
+            {emblems.slice(-3).map((emblem, index) => (
+              <View key={emblem.surah} style={index > 0 && styles.overlap}>
+                <Emblem surah={emblem.surah} size={48} tier={emblem.tier} dim={emblem.dim} />
+              </View>
+            ))}
+          </View>
+          <SymbolView name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
         </Pressable>
-
-        <T type="title" style={styles.section}>
-          Your plan
-        </T>
-        <PlanSummaryCard snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} />
-
-        <Button label="Start over" variant="plain" onPress={confirmStartOver} />
       </ScrollView>
+
+      <Sheet visible={!!open} title={open?.title ?? ''} message={open ? (open.earned ? open.detail : (open.progress ?? open.detail)) : undefined} onClose={() => setOpen(null)}>
+        {open ? (
+          <View style={styles.sheetMedal}>
+            <Medal symbol={open.symbol} earned={open.earned} size={112} />
+          </View>
+        ) : null}
+        <Button label="Close" onPress={() => setOpen(null)} />
+      </Sheet>
     </SafeAreaView>
   );
 }
 
+/** A medal: a gold hexagon when earned, a pale one waiting when not. The symbol inside names the award. */
+function Medal({ symbol, earned, size = 76 }: { symbol: string; earned: boolean; size?: number }) {
+  return (
+    <View style={[styles.medal, { width: size, height: size, borderRadius: size / 2 }, earned ? styles.medalOn : styles.medalOff]}>
+      <View style={[styles.medalInner, { width: size * 0.72, height: size * 0.72, borderRadius: size }, earned ? { backgroundColor: hue.gold.bright } : { backgroundColor: '#ECEBEE' }]}>
+        <SymbolView name={symbol as SFSymbol} size={size * 0.34} weight="bold" tintColor={earned ? hue.gold.deep : color.faint} />
+      </View>
+    </View>
+  );
+}
+
+function Record({ value, label, tone }: { value: string; label: string; tone: HueName }) {
+  return (
+    <View style={styles.record} accessible accessibilityLabel={`${label}: ${value}`}>
+      <Txt variant="title" style={[styles.recordValue, { color: hue[tone].text }]} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Txt>
+      <Txt variant="caption" numberOfLines={2}>
+        {label}
+      </Txt>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  flex: { flex: 1, gap: 6 },
-  content: { padding: Spacing.four, paddingBottom: TabInset + Spacing.four, gap: Spacing.three },
-  title: { paddingHorizontal: Spacing.one },
-  section: { paddingHorizontal: Spacing.one, marginTop: Spacing.four },
-  centered: { textAlign: 'center' },
-  heroes: { flexDirection: 'row', marginTop: Spacing.two },
-  hero: { flex: 1, alignItems: 'center', gap: Spacing.two },
-  heroArt: { width: 120, height: 120, alignItems: 'center', justifyContent: 'center' },
-  heroCount: { fontFamily: Serif, fontSize: 26, lineHeight: 30, fontWeight: '600' },
-  onFlame: { position: 'absolute', bottom: 18, color: '#3B2600' },
-  heroTag: {
-    position: 'absolute',
-    bottom: 0,
-    minWidth: 40,
-    height: 34,
-    paddingHorizontal: 8,
-    borderRadius: 17,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pair: { flexDirection: 'row', gap: Spacing.three },
-  pairCard: { flex: 1, gap: 6, justifyContent: 'center' },
-  track: { height: 6, borderRadius: 3, overflow: 'hidden' },
-  fill: { height: 6, borderRadius: 3 },
-  bleed: { marginHorizontal: -Spacing.four },
-  records: { paddingHorizontal: Spacing.four, gap: Spacing.three },
-  record: { width: 156, height: 148, gap: 4 },
-  recordValue: { fontFamily: Serif, fontSize: 34, lineHeight: 40, fontWeight: '600' },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', rowGap: Spacing.five },
-  badge: { width: '33.33%', alignItems: 'center', gap: 2, paddingHorizontal: 4 },
-  collection: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, marginTop: Spacing.four },
+  screen: { flex: 1, backgroundColor: color.canvas },
+  content: { paddingHorizontal: margin.screen, paddingBottom: space.xxxl, gap: space.l },
+  grow: { flex: 1, gap: 2 },
+  pressed: { opacity: 0.7 },
+  tiles: { flexDirection: 'row', gap: space.m },
+  tile: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: space.l, paddingHorizontal: space.m, borderRadius: radius.card, borderWidth: 2, borderBottomWidth: 4 },
+  tileValue: { fontSize: 34, lineHeight: 40 },
+  levelBar: { alignSelf: 'stretch', flexDirection: 'row', marginTop: space.s },
+  records: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
+  record: { width: '48.5%', padding: space.m, borderRadius: radius.tile, backgroundColor: '#F6F6F7', gap: 2 },
+  recordValue: { fontSize: 24, lineHeight: 30 },
+  sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: space.s },
+  sectionTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 18 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.l },
+  badge: { width: '33.33%', alignItems: 'center', gap: space.xs, paddingHorizontal: 4, minHeight: 44 },
+  badgeTitle: { color: color.text, fontFamily: 'HankenGrotesk_600SemiBold' },
+  medal: { alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderBottomWidth: 6 },
+  medalOn: { backgroundColor: hue.gold.base, borderColor: hue.gold.deep },
+  medalOff: { backgroundColor: '#F4F3F6', borderColor: '#E2E0E6' },
+  medalInner: { alignItems: 'center', justifyContent: 'center' },
+  shelf: { flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.l, borderRadius: radius.card, borderWidth: 2, borderBottomWidth: 4, borderColor: color.hairline, marginTop: space.s },
   stack: { flexDirection: 'row' },
   overlap: { marginLeft: -14 },
+  sheetMedal: { alignItems: 'center' },
 });
