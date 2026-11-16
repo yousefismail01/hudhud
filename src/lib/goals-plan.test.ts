@@ -285,9 +285,8 @@ describe('beside the rest of the plan', () => {
   });
 
   test('the focus dial moves the landing day with new work', () => {
-    const lands = (focus: 'new' | 'strong') => noonOf(goalOf(start, { ...settings, focus }, agenda).landsOn!);
-    expect(lands('new')).toBeLessThanOrEqual(lands('strong'));
-    expect(lands('new')).toBeLessThan(lands('strong') + 1);
+    const lands = (focus: 'new' | 'keep') => noonOf(goalOf(start, { ...settings, focus }, agenda).landsOn!);
+    expect(lands('new')).toBeLessThan(lands('keep'));
   });
 
   test('forgotten material is relearned before the goal, as before anything new', () => {

@@ -8,6 +8,7 @@ import { PlanPreview } from '@/components/plan-preview';
 import { MUSHAFS, mushafOf } from '@/data/mushafs';
 import { surahs, TOTAL_JUZ } from '@/data/quran';
 import { FOCUS_LABEL, focusOf } from '@/lib/focus';
+import { daysWord, GOAL_WORD } from '@/lib/goals';
 import { hasMotive, knownMotives, MOTIVE_LABEL, MOTIVES, toggleMotive } from '@/lib/motives';
 import type { Goal, PlanSettings } from '@/lib/plan';
 import { DAY_MS, dayKey } from '@/lib/strength';
@@ -36,7 +37,7 @@ type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'hifz' 
  */
 export default function PlanScreen() {
   const { width } = useWindowDimensions();
-  const { snapshot, settings, now, updateSettings, log, agenda, byHeart, focusOffered } = useStore();
+  const { snapshot, settings, now, updateSettings, log, agenda, byHeart, focusOffered, goals } = useStore();
   // A reader who does no hifz sees no hifz settings, and can add memorization here.
   const hifz = settings.hifz !== false;
   const learning = hifz && settings.goal !== 'keep';
@@ -77,6 +78,21 @@ export default function PlanScreen() {
         )}
         {learning ? <Row symbol="arrow.up.arrow.down" label="Order" value={settings.direction === 'end' ? 'From the end' : 'From the beginning'} onPress={() => setOpen('order')} /> : null}
         {learning ? <Row symbol="flag" label="Finish date" value={years ? `In ${years} ${years === 1 ? 'year' : 'years'}` : 'None'} onPress={() => setOpen('target')} /> : null}
+        {/* Dated goals (lib/goals): each unmet one with how it stands, then the way to all of them and to a new one. */}
+        {hifz
+          ? goals
+              .filter((g) => g.status !== 'met')
+              .map((g) => (
+                <Row
+                  key={g.goal.id}
+                  symbol="target"
+                  label={g.title}
+                  value={g.status === 'on-track' || g.status === 'late' ? `${GOAL_WORD[g.status]} · ${daysWord(g.daysLeft)}` : GOAL_WORD[g.status]}
+                  onPress={() => router.push({ pathname: '/goals', params: { id: g.goal.id } })}
+                />
+              ))
+          : null}
+        {hifz ? <Row symbol="target" label="Goals" value={goals.some((g) => g.status !== 'met') ? undefined : 'Add one'} onPress={() => router.push('/goals')} /> : null}
         {/* The focus dial (lib/focus), once it means something: hidden below half a juz, where it would change nothing. */}
         {hifz && focusOffered ? <Row symbol="dial.medium" label="Focus" value={FOCUS_LABEL[focusOf(settings)]} onPress={() => setOpen('focus')} /> : null}
         {/* What matters to them (lib/motives); each toggle replans as other settings do. */}
