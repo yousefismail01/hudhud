@@ -49,6 +49,7 @@ import {
   asideWarning as asideWarningOf,
   bringBack as bringBackAside,
   DEFAULT_ASIDE_DAYS,
+  GOALS_KEY,
   LONG_AYAH_KEY,
   readAgenda,
   type ReturnedView,
@@ -122,9 +123,12 @@ import {
   type TodayOnly,
   withFocus,
 } from '@/lib/plan';
+import { addGoal as withGoal, type GoalOutlook, goalTitle, moveGoal, type NewGoal, removeGoal as withoutGoal } from '@/lib/goals';
 import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapshot';
 import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight } from '@/lib/strength';
+
+const NO_GOALS: GoalOutlook[] = [];
 
 export type TaskResult = {
   earned: number;
@@ -139,10 +143,12 @@ export type TaskResult = {
   freezeEarned: boolean;
   /** What was known by heart and is back in ordinary review because this recitation was not Solid: say so in one line. */
   leftByHeart: string[];
+  /** Dated goals this recitation completed (lib/goals), by name: each gets its moment, once. */
+  goalsMet: string[];
 };
 
 /** What a reading session gave, with whether it completed the khatm. */
-export type ReadResult = Omit<TaskResult, 'newEmblems' | 'leftByHeart'> & {
+export type ReadResult = Omit<TaskResult, 'newEmblems' | 'leftByHeart' | 'goalsMet'> & {
   /** What was read. */
   range: AyahRange;
   /** This reading reached An-Nas 6: the khatm is complete. */
@@ -295,6 +301,21 @@ type Store = {
   heartSuggestion: HeartSuggestion | null;
   /** Answers the suggestion: by heart, or keep reviewing (not offered again for that surah for a year). */
   answerHeartSuggestion: (surah: number, byHeart: boolean) => Promise<void>;
+  /**
+   * Dated goals (lib/goals) as they stand today: unmet ones the nearest day first, then the met.
+   * The same list as `status.goals`. Empty for a reader who does no hifz.
+   */
+  goals: GoalOutlook[];
+  /**
+   * Sets a dated goal: a surah, juz or hizb, or an amount more, to have memorized by `by`
+   * (YYYY-MM-DD, after today). False when it cannot be (three already unmet, the same one
+   * already set, a reader who does no hifz). Today is replanned only while nothing is recited.
+   */
+  addGoal: (wanted: NewGoal, by: string) => Promise<boolean>;
+  /** Moves a goal's day. False when there is no such unmet goal or the day is not after today. */
+  updateGoal: (id: string, by: string) => Promise<boolean>;
+  /** Removes a goal, met or not. */
+  removeGoal: (id: string) => Promise<boolean>;
   /** Who the reciter is to friends: set the first time they send an update. */
   profile: Profile | null;
   /** Friends whose update links have been opened, newest first. */
@@ -542,7 +563,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    */
   const hydrate = useCallback(
     async (live: () => boolean, queued: boolean) => {
-        const [rows, logRows, flag, savedSettings, direction, savedHolds, savedFreezes, savedSeen, savedWalk, savedSkips, savedAside, savedLong, savedPace, savedKhatm, savedHeart] = await Promise.all([
+        const [rows, logRows, flag, savedSettings, direction, savedHolds, savedFreezes, savedSeen, savedWalk, savedSkips, savedAside, savedLong, savedPace, savedKhatm, savedHeart, savedGoals] = await Promise.all([
           loadProgress(db),
           loadLog(db),
           getSetting(db, 'onboarded'),
@@ -558,6 +579,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           getSetting(db, PACE_KEY),
           getSetting(db, KHATM_KEY),
           getSetting(db, BY_HEART_KEY),
+          getSetting(db, GOALS_KEY),
         ]);
         // Friends are a side feature: if they cannot be read, the app still opens without them.
         const [savedProfile, savedFriends] = await Promise.all([getSetting(db, 'profile'), getSetting(db, 'friends')]).catch(
@@ -590,7 +612,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setFreezeState(latestFreezes.current);
         latestFreezeSeen.current = savedSeen;
         setFreezeSeen(savedSeen);
-        latestAgenda.current = readAgenda(savedWalk, savedSkips, savedAside, savedLong, savedHeart);
+        latestAgenda.current = readAgenda(savedWalk, savedSkips, savedAside, savedLong, savedHeart, savedGoals);
         setAgenda(latestAgenda.current);
         // Unreadable reads as no khatm, never a failure to open.
         latestKhatm.current = readKhatm(savedKhatm);
@@ -810,6 +832,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // By heart rated below Solid is back in ordinary review: named for the one-line notice.
         const kept = new Set(nextAgenda.byHeart?.items ?? []);
         const leftByHeart = heartViews({ ...NO_HEART, items: (agendaBefore.byHeart?.items ?? []).filter((i) => !kept.has(i)) }, after).map((v) => v.title);
+        // Dated goals this recitation completed: marked met in the same save, named for their moment.
+        const unmetBefore = new Set((agendaBefore.goals ?? []).filter((g) => !g.met).map((g) => g.id));
+        const goalsMet = (nextAgenda.goals ?? []).filter((g) => g.met && unmetBefore.has(g.id)).map((g) => goalTitle(g.target));
         // The plan in memory afterwards, and every row to save: the credited day's plan,
         // plus today's rebuilt from the new snapshot when that is a different day.
         let nextPlan = donePlan;
@@ -885,6 +910,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           newEmblems,
           freezeEarned: freezeChange.earned.includes(entry.day),
           leftByHeart,
+          goalsMet,
         };
       } finally {
         completing.current = false;
@@ -1340,6 +1366,69 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [commitAgenda, syncHolds],
   );
 
+  /**
+   * Dated goals changed: saved, then today replanned only while nothing has been recited (as a
+   * settings change is; otherwise it applies from tomorrow). Inside a plan queue job only.
+   */
+  const commitGoals = useCallback(
+    async (goals: Agenda['goals'], time: number) => {
+      const before = latestAgenda.current;
+      const next: Agenda = { ...before, goals };
+      if (latestPlan.current.every((task) => !task.done)) {
+        const tasks = rebuildPlan(latest.current, latestSettings.current, time, planFor(time), next);
+        const shown = latestSettings.current.hifz === false ? tasks.filter((task) => task.done) : tasks;
+        await commitAgenda(next, time, shown);
+        return;
+      }
+      await saveDay(db, { plans: [], settings: agendaRows(before, next) });
+      latestAgenda.current = next;
+      setAgenda(next);
+      setNow(time);
+    },
+    [db, commitAgenda, planFor],
+  );
+
+  const addGoal = useCallback(
+    (wanted: NewGoal, by: string): Promise<boolean> =>
+      planQueue.current(async () => {
+        // Goals are for memorizing: a reader who does no hifz has the khatm's finish day instead.
+        if (latestSettings.current.hifz === false) return false;
+        const time = Date.now();
+        await todayPlan(time);
+        const next = withGoal(latestAgenda.current.goals, wanted, by, latest.current, dayKey(time));
+        if (!next) return false;
+        await commitGoals(next, time);
+        return true;
+      }),
+    [commitGoals, todayPlan],
+  );
+
+  const updateGoal = useCallback(
+    (id: string, by: string): Promise<boolean> =>
+      planQueue.current(async () => {
+        const time = Date.now();
+        await todayPlan(time);
+        const next = moveGoal(latestAgenda.current.goals, id, by, dayKey(time));
+        if (!next) return false;
+        await commitGoals(next, time);
+        return true;
+      }),
+    [commitGoals, todayPlan],
+  );
+
+  const removeGoal = useCallback(
+    (id: string): Promise<boolean> =>
+      planQueue.current(async () => {
+        const time = Date.now();
+        await todayPlan(time);
+        const next = withoutGoal(latestAgenda.current.goals, id);
+        if (!next) return false;
+        await commitGoals(next, time);
+        return true;
+      }),
+    [commitGoals, todayPlan],
+  );
+
   const markByHeart = useCallback(
     (target: HeartTarget): Promise<boolean> =>
       planQueue.current(async () => {
@@ -1408,6 +1497,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const planState = useMemo(() => planStatus(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
   const away = useMemo(() => awayOf(days, now, settings.days, plan), [days, now, settings.days, plan]);
   const status = useMemo<StoreStatus>(() => ({ ...planState, away }), [planState, away]);
+  const goals = settings.hifz === false ? NO_GOALS : planState.goals;
   const offered = useMemo(() => focusOffered(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
   const guidance = useMemo(
     () => guidanceOf({ snapshot, settings, log, now, hints: motiveHints, offered, newGoing: planState.slowed !== 'paused' && !planState.relearning, heart: agenda.byHeart?.items }),
@@ -1544,6 +1634,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       byHeart,
       heartSuggestion,
       answerHeartSuggestion,
+      goals,
+      addGoal,
+      updateGoal,
+      removeGoal,
       asideWarning,
       status,
       profile,
@@ -1621,6 +1715,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       byHeart,
       heartSuggestion,
       answerHeartSuggestion,
+      goals,
+      addGoal,
+      updateGoal,
+      removeGoal,
       asideWarning,
       status,
       profile,

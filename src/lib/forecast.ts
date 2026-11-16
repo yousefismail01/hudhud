@@ -22,6 +22,7 @@ import {
   type Task,
 } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
+import { settleGoals } from '@/lib/goals';
 import { heartMask, settleHeart } from '@/lib/heart';
 import { type Snapshot, strengthNow, withHeart } from '@/lib/snapshot';
 import { AyahState, type Confidence, confidenceOf, dayKey, shiftDay } from '@/lib/strength';
@@ -88,9 +89,13 @@ export function withRecitation(
 ): Agenda {
   const heart = agenda.byHeart?.items.length && done.after ? settleHeart(agenda.byHeart, done.after, done.time ?? 0) : null;
   const dropped = heart && heart.left.length ? { ...agenda.byHeart!, items: agenda.byHeart!.items.filter((i) => !heart.left.includes(i)) } : null;
-  if (done.walk === null && done.longAyah === undefined && !dropped) return agenda;
+  // A dated goal this recitation completed is met, on the day it was recited (lib/goals).
+  const goals = agenda.goals?.length && done.after && done.time ? settleGoals(agenda.goals, done.after, dayKey(done.time)) : null;
+  const met = goals && goals.met.length ? goals.goals : null;
+  if (done.walk === null && done.longAyah === undefined && !dropped && !met) return agenda;
   return {
     ...agenda,
+    ...(met ? { goals: met } : {}),
     ...(done.walk !== null ? { walk: done.walk } : {}),
     ...(done.longAyah !== undefined ? { longAyah: done.longAyah } : {}),
     ...(dropped ? { byHeart: dropped } : {}),
