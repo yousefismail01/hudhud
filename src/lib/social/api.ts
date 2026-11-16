@@ -20,7 +20,19 @@ import {
   readChecks,
   readDone,
 } from './assignments';
-import { type Card, type FriendsView, type GroupBrief, type GroupView, readCard, readFriendsView, readGroups, readGroupView } from './decode';
+import {
+  type Card,
+  type FriendsView,
+  type GroupBrief,
+  type GroupKhatmView,
+  type GroupView,
+  readCard,
+  readCards,
+  readFriendsView,
+  readGroupKhatm,
+  readGroups,
+  readGroupView,
+} from './decode';
 import { activityArgs, type Activity, type Summary, summaryArgs } from './summary';
 import { type Board, DEFAULT_SHOW, type GroupKind, type Rating, type ReportReason, SHOW_ALL, type Visibility } from './types';
 
@@ -269,6 +281,49 @@ export function groupView(client: SocialClient, group: string): Promise<Result<G
     r.ok ? ok(r.value.view) : r,
   );
 }
+
+/** A group's banned members, for its owner and admins; null for anyone else. */
+export function groupBans(client: SocialClient, group: string): Promise<Result<Card[] | null>> {
+  return call(client, 'group_bans', { p_group: group }, (d) => ({ list: d === null ? null : readCards(d) })).then((r) => (r.ok ? ok(r.value.list) : r));
+}
+
+// ---------------------------------------------------------------- group khatm
+
+/** A group's khatm board as the caller may see it; null value when they are not a member. */
+export function groupKhatmView(client: SocialClient, group: string): Promise<Result<GroupKhatmView | null>> {
+  return call(client, 'group_khatm_view', { p_group: group }, (d) => ({ view: d === null ? null : readGroupKhatm(d) })).then((r) =>
+    r.ok ? ok(r.value.view) : r,
+  );
+}
+
+export type StartKhatmResult = { status: 'ok'; id: string } | { status: 'forbidden' | 'open' | 'bad' | 'limited' };
+
+/** Owner or admin starts the group's khatm: an optional short title and finish day. 'open' when one is already going. */
+export function startGroupKhatm(client: SocialClient, group: string, options: { title?: string | null; finish?: string | null } = {}): Promise<Result<StartKhatmResult>> {
+  return call(client, 'start_group_khatm', { p_group: group, p_title: options.title ?? null, p_finish: options.finish ?? null }, (data) => {
+    const d = objectOf(data);
+    if (!d) return null;
+    if (d.status === 'ok' && typeof d.id === 'string') return { status: 'ok', id: d.id };
+    return d.status === 'forbidden' || d.status === 'open' || d.status === 'bad' || d.status === 'limited' ? { status: d.status } : null;
+  });
+}
+
+/** Owner or admin ends an open khatm without finishing it. */
+export const endGroupKhatm = (client: SocialClient, khatm: string) => call(client, 'end_group_khatm', { p_khatm: khatm }, word('ok', 'forbidden'));
+/** Take an open juz: 'taken' when someone got there first. */
+export const claimKhatmJuz = (client: SocialClient, khatm: string, juz: number) =>
+  call(client, 'claim_khatm_juz', { p_khatm: khatm, p_juz: juz }, word('ok', 'taken', 'forbidden', 'bad', 'limited'));
+/** Hand back a juz of one's own that is not read yet. */
+export const releaseKhatmJuz = (client: SocialClient, khatm: string, juz: number) =>
+  call(client, 'release_khatm_juz', { p_khatm: khatm, p_juz: juz }, word('ok', 'none', 'forbidden'));
+/** Owner or admin gives an unread juz to a member, or reopens it (`who` null). */
+export const assignKhatmJuz = (client: SocialClient, khatm: string, juz: number, who: string | null) =>
+  call(client, 'assign_khatm_juz', { p_khatm: khatm, p_juz: juz, p_who: who }, word('ok', 'forbidden', 'bad', 'done'));
+/** Owner or admin shares out every open juz evenly. */
+export const shareOutKhatm = (client: SocialClient, khatm: string) => call(client, 'share_out_khatm', { p_khatm: khatm }, word('ok', 'forbidden'));
+/** Mark one's own juz read, or not read again; 'complete' when it was the thirtieth. */
+export const setKhatmJuzDone = (client: SocialClient, khatm: string, juz: number, done: boolean) =>
+  call(client, 'set_khatm_juz_done', { p_khatm: khatm, p_juz: juz, p_done: done }, word('ok', 'complete', 'none', 'forbidden'));
 
 // ---------------------------------------------------------------- assignments and checks
 

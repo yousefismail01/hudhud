@@ -1,0 +1,314 @@
+import { SymbolView } from 'expo-symbols';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Modal, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Rise } from '@/components/motion';
+import type { Result } from '@/lib/social/api';
+import type { MemberEntry } from '@/lib/social/decode';
+import { cellWord, countWord, type KhatmCell, khatmCells, khatmCount, khatmToCelebrate, khatmWords, mineWord, readSeen, withSeen } from '@/lib/social/khatm-board';
+import { dateWord, refusalOf } from '@/lib/social/words';
+import { shiftDay } from '@/lib/strength';
+import type { SocialScreen } from '@/state/social-screen';
+import { Art, Glow } from '@/ui/art';
+import { Avatar } from '@/ui/avatar';
+import { Confetti } from '@/ui/confetti';
+import { Button, Card, feel, IconButton, Lipped } from '@/ui/core';
+import { Progress } from '@/ui/data';
+import { ordinal } from '@/ui/khatm-moment';
+import { Choice, Sheet } from '@/ui/sheet';
+import { Chips, Glyph, nameOf, Say } from '@/ui/social';
+import { useAct, useLoad } from '@/ui/social-hooks';
+import { color, hue, margin, outline, readHue, space } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
+
+const SEEN_KEY = 'hudhud.groupKhatmSeen';
+const FINISH = [
+  { key: 0, label: 'No date' },
+  { key: 29, label: '29 days' },
+  { key: 60, label: '2 months' },
+  { key: 90, label: '3 months' },
+] as const;
+
+/** Finished khatms already celebrated on this phone (the session's key-value store; quiet when it is not there). */
+function loadSeen(): string[] {
+  try {
+    return readSeen(globalThis.localStorage?.getItem(SEEN_KEY));
+  } catch {
+    return [];
+  }
+}
+function saveSeen(seen: string[]) {
+  try {
+    globalThis.localStorage?.setItem(SEEN_KEY, JSON.stringify(seen));
+  } catch {
+    // Not saved: the moment may show once more.
+  }
+}
+
+/** What the server said instead of doing it, for the khatm's own answers; the rest are the usual words. */
+const refused = (status: string, kind: 'group' | 'class') =>
+  status === 'taken' ? 'Someone just took it.' : status === 'done' ? 'It’s already read.' : status === 'open' ? 'One is already going.' : status === 'none' ? 'That juz isn’t yours.' : refusalOf(status, kind);
+
+type Props = {
+  screen: SocialScreen;
+  group: { id: string; name: string; kind: 'group' | 'class' };
+  /** The members the viewer can see: who a juz can be given to. */
+  members: MemberEntry[];
+};
+
+/**
+ * A group's khatm: the 30 juz shared out among its members, each marking
+ * their own read. The board shows read / taken (with the reader's avatar) /
+ * open, and the count. Owners and admins start it, share out, give a stuck
+ * juz to someone else, and may end it. It is the group's own: nothing here
+ * moves the reciter's own khatm or their log.
+ */
+export function GroupKhatm({ screen, group, members }: Props) {
+  const { social, today } = screen;
+  const { groupKhatm, ops } = social;
+  const load = useLoad(useCallback((fresh: boolean) => groupKhatm(group.id, fresh), [groupKhatm, group.id]));
+  const act = useAct();
+  const [picked, setPicked] = useState<number | null>(null);
+  const [sheet, setSheet] = useState<'start' | 'more' | 'give' | 'end' | null>(null);
+  const [finish, setFinish] = useState<number>(0);
+  const [seen, setSeen] = useState<string[]>(loadSeen);
+  const view = load.value;
+  const isClass = group.kind === 'class';
+  const open = view?.open ?? null;
+  const cells = useMemo(() => (open ? khatmCells(open) : []), [open]);
+  const cell = picked ? (cells[picked - 1] ?? null) : null;
+  const celebrate = view ? khatmToCelebrate(view, seen, today) : null;
+
+  const close = () => {
+    setPicked(null);
+    setSheet(null);
+  };
+  const markSeen = (id: string) => {
+    const next = withSeen(seen, id);
+    setSeen(next);
+    saveSeen(next);
+  };
+  const run = (key: string, call: () => Promise<Result<string>>, said?: string) => {
+    close();
+    void act.run(key, call, { refuse: (status) => refused(status, group.kind), said, then: load.reload });
+  };
+
+  if (!load.ready || !view) return load.failure ? <Say notice={{ text: load.failure.message, tone: 'coral' }} /> : null;
+
+  return (
+    <>
+      <Card style={styles.card}>
+        <View style={styles.head}>
+          <Glyph symbol="book.fill" tone={readHue} />
+          <View style={styles.headText}>
+            <Txt variant="label" style={styles.title} numberOfLines={1} accessibilityRole="header">
+              {open ? (open.title ?? (isClass ? 'Class khatm' : 'Group khatm')) : 'Read it together'}
+            </Txt>
+            <Txt variant="caption" numberOfLines={1}>
+              {open
+                ? [`${khatmWords(open, today).count} read`, khatmWords(open, today).left ?? (open.finishBy ? `By ${dateWord(open.finishBy)}` : null)].filter(Boolean).join(' · ')
+                : view.count
+                  ? countWord(view.count)
+                  : 'Share out the 30 juz'}
+            </Txt>
+          </View>
+          {open && view.staff ? <IconButton symbol="ellipsis" label="Khatm options" onPress={() => setSheet('more')} /> : null}
+        </View>
+
+        <Say notice={act.notice} />
+
+        {open ? (
+          <>
+            <View style={styles.bar}>
+              <Progress value={khatmCount(open).share} tone={readHue} />
+            </View>
+            <View style={styles.grid}>
+              {cells.map((c) => (
+                <View key={c.juz} style={styles.cellWrap}>
+                  <Cell cell={c} onPress={() => setPicked(c.juz)} />
+                </View>
+              ))}
+            </View>
+            {mineWord(open) ? (
+              <Txt variant="label" tone={readHue} style={styles.mine}>
+                {mineWord(open)}
+              </Txt>
+            ) : null}
+            <Txt variant="caption">Separate from your own khatm.</Txt>
+          </>
+        ) : view.staff ? (
+          <Button kind="go" tone={readHue} label={view.count ? 'Start the next' : 'Start a khatm'} onPress={() => setSheet('start')} />
+        ) : (
+          <Txt variant="caption">{isClass ? 'A teacher can start one.' : 'An admin can start one.'}</Txt>
+        )}
+      </Card>
+
+      {/* One juz: what the viewer may do with it. */}
+      <Sheet
+        visible={!!cell && sheet === null}
+        title={cell ? `Juz ${cell.juz}` : ''}
+        message={
+          !cell
+            ? undefined
+            : cell.state === 'open'
+              ? 'The group sees who has each juz.'
+              : cell.mine
+                ? cell.state === 'read'
+                  ? 'You read this.'
+                  : 'Yours to read.'
+                : `${cell.who ? nameOf(cell.who) : 'Someone'} ${cell.state === 'read' ? 'read this.' : 'is reading this.'}`
+        }
+        onClose={close}>
+        {cell && open && cell.state === 'open' ? <Choice label="I’ll read it" onPress={() => run('claim', () => ops.claimKhatmJuz(open.id, cell.juz))} /> : null}
+        {cell && open && cell.mine && cell.state === 'taken' ? (
+          <>
+            <Choice label="Mark read" onPress={() => run('done', () => ops.setKhatmJuzDone(open.id, cell.juz, true))} />
+            <Choice label="Hand back" onPress={() => run('release', () => ops.releaseKhatmJuz(open.id, cell.juz))} />
+          </>
+        ) : null}
+        {cell && open && cell.mine && cell.state === 'read' ? <Choice label="Not read yet" onPress={() => run('done', () => ops.setKhatmJuzDone(open.id, cell.juz, false))} /> : null}
+        {cell && open && view.staff && cell.state !== 'read' ? <Choice label={cell.state === 'open' ? 'Give to someone' : 'Give to someone else'} onPress={() => setSheet('give')} /> : null}
+        {cell && open && view.staff && cell.state === 'taken' && !cell.mine ? <Choice label="Reopen" onPress={() => run('assign', () => ops.assignKhatmJuz(open.id, cell.juz, null))} /> : null}
+      </Sheet>
+
+      <Sheet visible={sheet === 'give'} title={cell ? `Give Juz ${cell.juz} to` : ''} onClose={close}>
+        {open && cell
+          ? members
+              .filter((m) => m.profile.id !== cell.who?.id)
+              .slice(0, 8)
+              .map((m) => <Choice key={m.profile.id} label={m.profile.id === screen.me?.id ? 'Me' : nameOf(m.profile)} onPress={() => run('assign', () => ops.assignKhatmJuz(open.id, cell.juz, m.profile.id))} />)
+          : null}
+      </Sheet>
+
+      <Sheet visible={sheet === 'more'} title={open?.title ?? 'Khatm'} onClose={close}>
+        {open ? <Choice label="Share out the open juz" hint="Evenly" onPress={() => run('share', () => ops.shareOutKhatm(open.id), 'Shared out.')} /> : null}
+        <Choice label="End this khatm" danger onPress={() => setSheet('end')} />
+      </Sheet>
+      <Sheet visible={sheet === 'end'} title="End this khatm?" message="What was read is not counted." onClose={close}>
+        {open ? <Choice label="End it" danger onPress={() => run('end', () => ops.endGroupKhatm(open.id), 'Ended.')} /> : null}
+        <Choice label="Keep going" onPress={close} />
+      </Sheet>
+
+      <Sheet visible={sheet === 'start'} title="Start a khatm" message="Finish by" onClose={close}>
+        <Chips options={FINISH} value={finish} onChange={setFinish} tone={readHue} />
+        <Button
+          kind="go"
+          tone={readHue}
+          label="Start"
+          busy={act.busy === 'start'}
+          onPress={() => {
+            close();
+            void act.run('start', () => ops.startGroupKhatm(group.id, { finish: finish ? shiftDay(today, finish) : null }), {
+              refuse: (result) => (result.status === 'ok' ? null : result.status === 'limited' ? 'Too many today. Try tomorrow.' : refused(result.status, group.kind)),
+              then: load.reload,
+            });
+          }}
+        />
+      </Sheet>
+
+      <Modal visible={!!celebrate && sheet === null} animationType="fade" onRequestClose={() => {
+          if (celebrate) markSeen(celebrate);
+        }}>
+        {celebrate ? (
+          <Moment
+            name={group.name}
+            count={view.count}
+            mine={view.last?.mine ?? 0}
+            canStart={view.staff && !open}
+            onNext={() => {
+              markSeen(celebrate);
+              setSheet('start');
+            }}
+            onDone={() => markSeen(celebrate)}
+          />
+        ) : null}
+      </Modal>
+    </>
+  );
+}
+
+/** One juz on the board: read is solid violet with a check; taken shows who; the viewer's own is ringed; open is plain. */
+function Cell({ cell, onPress }: { cell: KhatmCell; onPress: () => void }) {
+  const tone = hue[readHue];
+  const read = cell.state === 'read';
+  return (
+    <Lipped
+      accessibilityRole="button"
+      accessibilityLabel={cellWord(cell)}
+      onPress={() => {
+        feel.select();
+        onPress();
+      }}
+      face={read ? tone.solid : cell.state === 'taken' ? tone.wash : color.surface}
+      edge={read ? tone.deep : cell.mine ? tone.base : color.tileLip}
+      depth={3}
+      round={14}
+      faceStyle={[styles.cell, { borderColor: cell.mine ? tone.base : read ? tone.solid : cell.state === 'taken' ? tone.wash : color.surface }]}>
+      {cell.state === 'taken' && cell.who ? <Avatar avatar={cell.who.avatar} size={22} /> : null}
+      {cell.state === 'taken' && !cell.who ? <SymbolView accessible={false} name="person.fill" size={14} tintColor={tone.text} /> : null}
+      {read ? <SymbolView accessible={false} name="checkmark" size={12} weight="bold" tintColor={tone.ink} /> : null}
+      <Txt variant="label" style={[styles.number, read ? { color: tone.ink } : cell.state === 'taken' ? { color: tone.text } : null, cell.state !== 'open' && styles.numberSmall]}>
+        {cell.juz}
+      </Txt>
+    </Lipped>
+  );
+}
+
+/** All 30 read: the khatm moment, for the group. Shown once to each member on this phone. */
+function Moment({ name, count, mine, canStart, onNext, onDone }: { name: string; count: number; mine: number; canStart: boolean; onNext: () => void; onDone: () => void }) {
+  const tone = hue[readHue];
+  useEffect(() => {
+    feel.khatm();
+  }, []);
+  return (
+    <SafeAreaView style={styles.moment}>
+      <Confetti />
+      <View style={styles.momentBody}>
+        <Rise>
+          <View style={styles.art}>
+            <View style={styles.glow}>
+              <Glow size={330} color={tone.wash} strength={0.9} />
+            </View>
+            <Art name="khatmComplete" size={260} />
+          </View>
+        </Rise>
+        <Rise delay={140}>
+          <Txt variant="display" center accessibilityRole="header" style={styles.momentTitle}>
+            Khatm complete!
+          </Txt>
+        </Rise>
+        <Rise delay={200}>
+          <Txt variant="body" tone="muted" center>
+            {name}’s {ordinal(Math.max(1, count))}, read together
+            {mine ? ` · you read ${mine} juz` : ''}
+          </Txt>
+        </Rise>
+      </View>
+      <View style={styles.momentFoot}>
+        {canStart ? <Button kind="go" tone={readHue} label="Start the next" onPress={onNext} /> : null}
+        <Button kind={canStart ? 'text' : 'go'} tone={readHue} label={canStart ? 'Not now' : 'Done'} onPress={onDone} />
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { gap: space.m },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.m },
+  headText: { flex: 1, gap: 2 },
+  title: { fontFamily: face.bold, fontSize: 17 },
+  bar: { flexDirection: 'row' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -3, rowGap: space.s },
+  cellWrap: { width: `${100 / 6}%`, paddingHorizontal: 3 },
+  cell: { height: 50, alignItems: 'center', justifyContent: 'center', borderWidth: outline },
+  number: { fontFamily: face.bold, fontSize: 16 },
+  numberSmall: { fontSize: 11, lineHeight: 13 },
+  mine: { fontFamily: face.bold },
+  moment: { flex: 1, backgroundColor: color.canvas },
+  momentBody: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: margin.screen, gap: space.m },
+  art: { width: 300, height: 300, alignItems: 'center', justifyContent: 'center' },
+  glow: { position: 'absolute', top: -15, left: -15 },
+  momentTitle: { fontSize: 34, lineHeight: 40 },
+  momentFoot: { paddingHorizontal: margin.screen, paddingBottom: space.m, paddingTop: space.s, gap: space.s },
+});

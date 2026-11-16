@@ -4,8 +4,9 @@ import { NOW } from '@/lib/testing';
 
 import { assignedWork } from './assignments';
 import { boardRows, friendsBoard, metricText } from './board';
-import { currentJuz, juzPositions, type MemberEntry, slippingPassages } from './decode';
-import { PREVIEW_IDS, PREVIEW_ME, previewAttending, previewFriends, previewGroup, previewGroups, previewTeaching, previewWork } from './fixtures';
+import { currentJuz, juzPositions, type MemberEntry, readGroupKhatm, slippingPassages } from './decode';
+import { PREVIEW_IDS, PREVIEW_ME, previewAttending, previewFriends, previewGroup, previewGroups, previewKhatm, previewTeaching, previewWork } from './fixtures';
+import { CELEBRATE_DAYS, cellWord, countWord, khatmCells, khatmCount, khatmToCelebrate, khatmWords, mineWord, myJuz, readSeen, withSeen } from './khatm-board';
 import { ABSENT_AFTER_DAYS, classGlance, lateCounts, studentGlance } from './glance';
 import { byJuz, byPassage, hereWord, placeOf, placesOf, stackOf } from './places';
 import { findSurahs, rangeOfPick, runsOf } from './range';
@@ -260,6 +261,74 @@ describe('words', () => {
     expect(roleWord('admin', 'class')).toBe('Assistant');
     expect(roleWord('member', 'class')).toBe('Student');
     expect(roleWord('admin', 'group')).toBe('Admin');
+  });
+});
+
+describe('a group khatm', () => {
+  const view = previewKhatm(PREVIEW_IDS.group, TODAY)!;
+  const open = view.open!;
+
+  it('is 30 cells: read, taken or open', () => {
+    const cells = khatmCells(open);
+    expect(cells).toHaveLength(30);
+    expect(cells.map((c) => c.juz)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+    expect(khatmCount(open)).toEqual({ read: 13, taken: 7, open: 10, share: 13 / 30 });
+    expect(cells[18]).toEqual({ juz: 19, state: 'open', mine: false, who: null });
+    // Read by someone who left: read, with no name.
+    expect(cells[17]).toEqual({ juz: 18, state: 'read', mine: false, who: null });
+    expect(cellWord(cells[17])).toBe('Juz 18, read');
+    expect(cellWord(cells[18])).toBe('Juz 19, open');
+    expect(cellWord(cells[12])).toBe('Juz 13, taken by Maryam');
+    expect(cellWord(cells[13])).toBe('Juz 14, yours, not read yet');
+    expect(cellWord(cells[1])).toBe('Juz 2, yours, read');
+  });
+
+  it('says the count, the time left and what is the viewer’s', () => {
+    expect(khatmWords(open, TODAY)).toEqual({ count: '13 of 30', left: '12 days left' });
+    expect(khatmWords({ ...open, finishBy: TODAY }, TODAY).left).toBe('Last day');
+    expect(khatmWords({ ...open, finishBy: shiftDay(TODAY, -1) }, TODAY).left).toBe('Past its day');
+    expect(khatmWords({ ...open, finishBy: null }, TODAY).left).toBeNull();
+    expect(myJuz(open)).toEqual({ toRead: [14, 17], read: [2, 6, 10] });
+    expect(mineWord(open)).toBe('Yours: Juz 14 and 17');
+    expect(mineWord({ ...open, juz: [] })).toBeNull();
+  });
+
+  it('hides classmates’ names where a class hides them', () => {
+    const attending = previewKhatm(PREVIEW_IDS.attending, TODAY)!.open!;
+    const cells = khatmCells(attending);
+    expect(cells.filter((c) => c.state !== 'open' && !c.mine && !c.who)).toHaveLength(4);
+    expect(cells[6].mine).toBe(true);
+    expect(previewKhatm(PREVIEW_IDS.teaching, TODAY)).toEqual({ count: 0, staff: true, open: null, last: null });
+  });
+
+  it('drops a juz listed twice or out of range, and reads nonsense as nothing', () => {
+    const id = '00000000-0000-4000-8000-000000000401';
+    const read = readGroupKhatm({ count: 1, staff: false, open: { id, juz: [{ juz: 3, done: true }, { juz: 3, done: false }, { juz: 31 }, { juz: 0 }, 'x', { juz: 4, mine: true }] } })!;
+    expect(read.open!.juz).toEqual([
+      { juz: 3, done: true, mine: false, who: null },
+      { juz: 4, done: false, mine: true, who: null },
+    ]);
+    expect(readGroupKhatm(null)).toBeNull();
+    expect(readGroupKhatm({ open: { id: 'nope' } })).toEqual({ count: 0, staff: false, open: null, last: null });
+  });
+
+  it('celebrates a finished khatm once, and only for a while', () => {
+    const done = previewKhatm(PREVIEW_IDS.group, TODAY, { finished: true })!;
+    expect(done.open).toBeNull();
+    expect(done.count).toBe(3);
+    const id = done.last!.id;
+    expect(khatmToCelebrate(done, [], TODAY)).toBe(id);
+    expect(khatmToCelebrate(done, withSeen([], id), TODAY)).toBeNull();
+    expect(khatmToCelebrate(done, [], shiftDay(TODAY, CELEBRATE_DAYS))).toBe(id);
+    expect(khatmToCelebrate(done, [], shiftDay(TODAY, CELEBRATE_DAYS + 1))).toBeNull();
+    // The one going has an older last khatm: nothing to celebrate.
+    expect(khatmToCelebrate(view, [], TODAY)).toBeNull();
+    expect(readSeen('["a","b",3]')).toEqual(['a', 'b']);
+    expect(readSeen('not json')).toEqual([]);
+    expect(readSeen(null)).toEqual([]);
+    expect(withSeen(['a', 'b'], 'a')).toEqual(['b', 'a']);
+    expect(countWord(1)).toBe('1 khatm together');
+    expect(countWord(3)).toBe('3 khatms together');
   });
 });
 

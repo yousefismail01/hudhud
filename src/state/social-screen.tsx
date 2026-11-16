@@ -4,7 +4,7 @@
  * layer to call. In development `?preview=<state>` swaps in made-up people
  * (lib/social/fixtures) so each state can be seen without a server:
  *
- *   off · out · consent · loading · offline · error · empty · member · full
+ *   off · out · consent · loading · offline · error · empty · member · finished · full
  *
  * A preview never reaches the network and never exists in a release build.
  */
@@ -22,7 +22,9 @@ import {
   PREVIEW_ME,
   previewFriends,
   previewGroups,
+  previewBans,
   previewGroupView,
+  previewKhatm,
   previewWork,
 } from '@/lib/social/fixtures';
 import { DEFAULT_SHOW, type Visibility } from '@/lib/social/types';
@@ -110,6 +112,14 @@ function usePreview(state: string | null, today: string): SocialValue | null {
       deleteGroup: said('ok'),
       removeMember: said('ok'),
       unbanMember: said('ok'),
+      groupBans: () => answer(empty ? [] : previewBans()),
+      startGroupKhatm: said({ status: 'ok', id: PREVIEW_IDS.group }),
+      endGroupKhatm: said('ok'),
+      claimKhatmJuz: said('ok'),
+      releaseKhatmJuz: said('ok'),
+      assignKhatmJuz: said('ok'),
+      shareOutKhatm: said('ok'),
+      setKhatmJuzDone: said('ok'),
       setMemberRole: said('ok'),
       transferOwnership: said('ok'),
       createAssignment: said({ status: 'ok', id: PREVIEW_IDS.group }),
@@ -149,6 +159,7 @@ function usePreview(state: string | null, today: string): SocialValue | null {
       groups: previewGroups(empty || state === 'loading' || !!fail),
       friendsView: (board = 'noor_week') => answer(previewFriends(today, board, empty)),
       groupView: (id) => answer(previewGroupView(id, today, state === 'member')),
+      groupKhatm: (id) => answer(empty ? { count: 0, staff: true, open: null, last: null } : previewKhatm(id, today, { asMember: state === 'member', finished: state === 'finished' })),
       refreshGroups: () => answer(previewGroups(empty)),
       syncNow: () => {},
       ops,

@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { GroupKhatm } from '@/components/group-khatm';
 import { leave, SocialGate } from '@/components/social-gate';
 import { BOARD_TITLE, boardRows } from '@/lib/social/board';
 import type { GroupView } from '@/lib/social/decode';
@@ -134,6 +135,8 @@ function Body({ view, screen, act }: { view: GroupView; screen: SocialScreen; ac
           <Row lead={<Glyph symbol="flag.fill" tone="gold" />} title="Set a shared goal" onPress={() => screen.open('/group-settings', { id: group.id })} />
         </Group>
       ) : null}
+
+      <GroupKhatm screen={screen} group={group} members={view.members} />
 
       <Group title={BOARD_TITLE[group.board]}>
         {rows.map((row) => (
