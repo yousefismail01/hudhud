@@ -17,6 +17,15 @@ export type Motive = 'habit' | 'forgetting' | 'weak' | 'date' | 'steady';
 /** The motives the app acts on, in the order they are asked. */
 export const MOTIVES: readonly Motive[] = ['habit', 'forgetting', 'weak', 'date', 'steady'];
 
+/** How each is asked, in setup and in Settings alike. */
+export const MOTIVE_LABEL: Record<Motive, string> = {
+  habit: 'Build a daily habit',
+  forgetting: 'Stop forgetting old parts',
+  weak: 'Fix my weak spots',
+  date: 'Finish by a certain date',
+  steady: 'Go at a pace I can keep',
+};
+
 /**
  * "Stop forgetting old parts": while there is new work to compete with it,
  * review may take this share of the day instead of half (`REVIEW_SHARE`, 0.5),
@@ -139,6 +148,8 @@ export function missedActiveDays(recitedDays: ReadonlySet<string>, today: string
   return missed;
 }
 
+/** The `settings` key the motive hints are saved under, as JSON (no schema change). */
+export const MOTIVE_HINTS_KEY = 'motive_hints';
 /** What is kept of the motive hints on Today (the `motive_hints` setting, JSON). */
 export type MotiveHints = { paceDismissed: string | null };
 export const NO_HINTS: MotiveHints = { paceDismissed: null };

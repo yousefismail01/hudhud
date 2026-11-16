@@ -72,6 +72,7 @@ import {
 } from '@/lib/freeze';
 import { type Away, awayOf } from '@/lib/away';
 import { levelFor, longestStreak, streakFor, type Level } from '@/lib/game';
+import { MOTIVE_HINTS_KEY, type MotiveHints, NO_HINTS, readHints } from '@/lib/motives';
 import { type KnownPart, rowsForParts } from '@/lib/parts';
 import { type Holds, reconcileHolds } from '@/emblems/tiers';
 import { parseJson } from '@/lib/json';
@@ -161,6 +162,10 @@ type Store = {
   freezeNotice: FreezeNotice | null;
   /** Marks `freezeNotice` (and every frozen day before it) as shown. Saved, so it is shown once. */
   markFreezeSeen: () => Promise<void>;
+  /** What Today's motive hints remember (lib/motives): when the fewer-minutes hint was last dismissed. */
+  motiveHints: MotiveHints;
+  /** Dismisses the fewer-minutes hint today; it stays away PACE_HINT_QUIET_DAYS. Saved in settings. */
+  dismissPaceHint: () => Promise<void>;
   /** Set every ayah in the ranges to a state. Confidence applies to Memorized only. */
   markRanges: (ranges: AyahRange[], state: AyahStateValue, confidence?: Confidence) => Promise<void>;
   /** Records everything the reciter already knows, each part with its own strength and last review. */
@@ -301,6 +306,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [freezeState, setFreezeState] = useState<FreezeState>(NO_FREEZES);
   const latestFreezes = useRef<FreezeState>(NO_FREEZES);
   const [freezeSeen, setFreezeSeen] = useState<string | null>(null);
+  const [motiveHints, setMotiveHints] = useState<MotiveHints>(NO_HINTS);
   const latestFreezeSeen = useRef<string | null>(null);
   // Freeze settlements run one at a time, and never while a recitation is being saved
   // (that save settles freezes itself); one asked for meanwhile runs when the save ends.
@@ -873,6 +879,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setFreezeSeen(notice.day);
   }, [db]);
 
+  // The motive hints are a convenience: read on their own, and an unreadable or missing value is no dismissal.
+  useEffect(() => {
+    if (!ready) return;
+    getSetting(db, MOTIVE_HINTS_KEY)
+      .then((text) => setMotiveHints(readHints(text)))
+      .catch(() => {});
+  }, [db, ready]);
+
+  const dismissPaceHint = useCallback(async () => {
+    const next: MotiveHints = { ...motiveHints, paceDismissed: dayKey(Date.now()) };
+    setMotiveHints(next);
+    await setSetting(db, MOTIVE_HINTS_KEY, JSON.stringify(next)).catch(() => {});
+  }, [db, motiveHints]);
+
   const updateSettings = useCallback(
     (given: PlanSettings) => planQueue.current(async () => {
       // The speeds are the pace model's, whatever a screen passed along.
@@ -955,6 +975,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     // And the streak freezes (their refs were reset inside the queue, with the wipe).
     setFreezeState(NO_FREEZES);
     setFreezeSeen(null);
+    setMotiveHints(NO_HINTS);
     setOnboarded(false);
   }), [db]);
 
@@ -1125,6 +1146,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       daysToNextFreeze: daysToNextFreeze(streak),
       freezeNotice,
       markFreezeSeen,
+      motiveHints,
+      dismissPaceHint,
       markRanges,
       markParts,
       finishOnboarding,
@@ -1176,6 +1199,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       frozenDays,
       freezeNotice,
       markFreezeSeen,
+      motiveHints,
+      dismissPaceHint,
       markRanges,
       markParts,
       finishOnboarding,

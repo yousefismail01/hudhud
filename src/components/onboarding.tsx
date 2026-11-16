@@ -25,6 +25,7 @@ import { MUSHAFS } from '@/data/mushafs';
 import { PlanPreview } from '@/components/plan-preview';
 import { juzRange, type Surah, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
 import { amountWord, type KhatmPace, khatmOutlook, NO_KHATM, READ_SECONDS_PER_LINE, shortDate, startKhatm } from '@/lib/khatm';
+import { type Motive, MOTIVE_LABEL, MOTIVES as MOTIVE_LIST } from '@/lib/motives';
 import { type KnownPart, partRanges, rowsForParts } from '@/lib/parts';
 import { DEFAULT_SETTINGS, type Goal, type PlanSettings, projectCurve } from '@/lib/plan';
 import { measureRanges } from '@/lib/ranges';
@@ -68,6 +69,7 @@ type Step =
   | 'mushaf'
   | 'schedule'
   | 'target'
+  | 'streakGoal'
   | 'account'
   | 'building'
   | 'summary';
@@ -83,14 +85,15 @@ const GOALS: Answer<GoalAnswer>[] = [
   // A mushaf with an arrow setting out from its first pages: reading cover to cover.
   { value: 'read', label: 'Read the whole Quran', hint: 'A khatm', art: orderArt.start },
 ];
-const MOTIVES: Answer<keyof typeof motiveArt>[] = [
-  { value: 'habit', label: 'Build a daily habit', art: motiveArt.habit },
-  { value: 'forgetting', label: 'Stop forgetting old parts', art: motiveArt.forgetting },
-  { value: 'weak', label: 'Fix my weak spots', art: motiveArt.weak },
-  { value: 'prayer', label: 'Recite more in prayer', art: motiveArt.prayer },
-  { value: 'teacher', label: 'Keep up with a teacher', art: motiveArt.teacher },
-  { value: 'date', label: 'Finish by a certain date', art: motiveArt.date },
-  { value: 'steady', label: 'Go at a pace I can keep', art: motiveArt.steady },
+/** What each changes is in lib/motives. ('prayer' and 'teacher' are no longer asked: they need features not built yet.) */
+const MOTIVES: Answer<Motive>[] = MOTIVE_LIST.map((value) => ({ value, label: MOTIVE_LABEL[value], art: motiveArt[value] }));
+/** Offered to "Build a daily habit" during setup; everyone else is asked after their first streak (recite). */
+const STREAK_GOALS: { value: number; label: string; hint?: string }[] = [
+  { value: 7, label: '7-day streak', hint: 'A good start' },
+  { value: 14, label: '14-day streak' },
+  { value: 30, label: '30-day streak' },
+  { value: 50, label: '50-day streak' },
+  { value: 0, label: 'Not now' },
 ];
 const STARTS: Answer<Start>[] = [
   { value: 'none', label: 'I am just starting', hint: 'Nothing memorized yet', art: startArt.none },
@@ -132,7 +135,7 @@ const MINUTES = [15, 30, 45, 60, 90];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const JUZ_COLUMNS = 5;
 /** The steps that count towards the progress bar, in order. */
-const QUESTIONS: Step[] = ['goal', 'goalJuz', 'motives', 'khatmAsk', 'start', 'memorized', 'strength', 'reviewed', 'order', 'mushaf', 'schedule', 'target', 'khatmPace'];
+const QUESTIONS: Step[] = ['goal', 'goalJuz', 'motives', 'khatmAsk', 'start', 'memorized', 'strength', 'reviewed', 'order', 'mushaf', 'schedule', 'streakGoal', 'target', 'khatmPace'];
 
 function toggled<V>(set: ReadonlySet<V>, value: V): Set<V> {
   const next = new Set(set);
@@ -194,6 +197,7 @@ function Flow() {
   const [start, setStart] = useState<Start | null>(null);
   const [orderChosen, setOrderChosen] = useState(false);
   const [targetYears, setTargetYears] = useState<number | null>(null);
+  const [streakChoice, setStreakChoice] = useState<number | null>(null);
   const [mode, setMode] = useState<'juz' | 'surah'>('juz');
   const [juzSelected, setJuzSelected] = useState<ReadonlySet<number>>(new Set());
   const [surahsSelected, setSurahsSelected] = useState<ReadonlySet<number>>(new Set());
@@ -300,6 +304,8 @@ function Flow() {
     ...(keeping ? [] : (['order'] as Step[])),
     'mushaf',
     'schedule',
+    // "Build a daily habit": a streak goal now, before the target that ends the questions.
+    ...(motives.has('habit') ? (['streakGoal'] as Step[]) : []),
     ...(keeping ? [] : (['target'] as Step[])),
     ...(reads ? (['khatmPace'] as Step[]) : []),
     // A free profile, offered once the questions are done and before the plan is shown (reference: sign-up). Optional.
@@ -929,6 +935,31 @@ function Flow() {
       </FadingScroll>,
       'Build my plan',
       targetYears === null,
+    );
+  }
+
+  if (step === 'streakGoal') {
+    return question(
+      'Choose a streak goal',
+      'Rest days never break it.',
+      <FadingScroll contentContainerStyle={styles.pills} showsVerticalScrollIndicator={false} accessibilityRole="radiogroup">
+        {STREAK_GOALS.map((g, index) => (
+          <Rise key={g.value} delay={60 + index * 40}>
+            <PillRow
+              label={g.label}
+              hint={g.hint}
+              selected={streakChoice === g.value}
+              dim={streakChoice !== null && streakChoice !== g.value}
+              onPress={() => {
+                setStreakChoice(g.value);
+                setSettings((current) => ({ ...current, streakGoal: g.value }));
+              }}
+            />
+          </Rise>
+        ))}
+      </FadingScroll>,
+      'Continue',
+      streakChoice === null,
     );
   }
 
