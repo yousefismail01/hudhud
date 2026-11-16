@@ -120,6 +120,16 @@ export default function FieldScreen() {
           </View>
           <PressScale
             accessibilityRole="button"
+            accessibilityLabel={`Lock in on ${task.title}`}
+            onPress={() => {
+              feel.commit();
+              router.replace({ pathname: '/focus', params: { task: task.id } });
+            }}
+            style={styles.lock}>
+            <SymbolView name="scope" size={20} weight="medium" tintColor={color.text} />
+          </PressScale>
+          <PressScale
+            accessibilityRole="button"
             accessibilityLabel={`Recite ${task.title}`}
             onPress={() => {
               feel.commit();
@@ -152,5 +162,15 @@ const styles = StyleSheet.create({
     backgroundColor: color.raised,
   },
   barText: { flex: 1 },
+  lock: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: color.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.faint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   go: { width: 56, height: 56, borderRadius: 28, backgroundColor: color.action, alignItems: 'center', justifyContent: 'center' },
 });

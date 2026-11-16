@@ -17,6 +17,10 @@ export const color = {
   /** The one white action on a screen, and the text on it. */
   action: '#FFFFFF',
   onAction: '#000000',
+  /** The deep night of a Lock in session, a step bluer than the canvas. */
+  night: '#060A18',
+  /** The dots of the Lock in field at rest. */
+  nightDot: '#2B3A66',
 } as const;
 
 export type HueName = 'emerald' | 'gold' | 'blue' | 'coral' | 'sand';

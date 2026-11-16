@@ -66,7 +66,7 @@ function Chip({
 }
 
 export default function ReciteScreen() {
-  const { task: taskId } = useLocalSearchParams<{ task: string }>();
+  const { task: taskId, started, reps } = useLocalSearchParams<{ task: string; started?: string; reps?: string }>();
   const { plan, completeTask, settings, updateSettings } = useStore();
   // Captured once, so a rollover or rebuild while this screen is open cannot swap or remove it.
   const [task] = useState(() => plan.find((t) => t.id === taskId));
@@ -76,7 +76,13 @@ export default function ReciteScreen() {
   const [failed, setFailed] = useState(false);
   // What follows the result, one screen at a time, and where to go afterwards.
   const [after, setAfter] = useState<{ step: 'streak' | 'goal'; next: string | null } | null>(null);
-  const [openedAt] = useState(() => Date.now());
+  // Arriving from a Lock in session, the recitation began when the session did.
+  const [openedAt] = useState(() => {
+    const from = Number(started);
+    return Number.isFinite(from) && from > 0 && from <= Date.now() ? from : Date.now();
+  });
+  const repetitions = Number(reps);
+  const fromFocus = reps !== undefined && Number.isFinite(repetitions);
   // A second tap can arrive before `busy` re-renders the button as disabled.
   const lock = useRef(false);
 
@@ -184,6 +190,19 @@ export default function ReciteScreen() {
     <SafeAreaView style={styles.screen}>
       <View style={styles.nav}>
         <IconButton symbol="arrow.left" label="Back" onPress={() => router.back()} />
+        {fromFocus ? null : (
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel="Lock in first. Count your repetitions in a focus session"
+            onPress={() => {
+              feel.select();
+              router.replace({ pathname: '/focus', params: { task: task.id, from: 'recite' } });
+            }}
+            style={styles.lockIn}>
+            <SymbolView name="scope" size={13} tintColor={color.text} />
+            <Txt variant="label">Lock in first</Txt>
+          </PressScale>
+        )}
       </View>
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         <Pop style={styles.hero}>
@@ -200,6 +219,7 @@ export default function ReciteScreen() {
         <Rise delay={200} style={styles.meta}>
           <Chip symbol="clock" label={`Today, ${time}`} />
           <Chip symbol="hourglass" label={`About ${minutes} min`} />
+          {fromFocus ? <Chip label={`${repetitions} repetition${repetitions === 1 ? '' : 's'}`} /> : null}
         </Rise>
 
         <Rise delay={280} style={styles.section}>
@@ -251,7 +271,17 @@ export default function ReciteScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  nav: { height: 52, paddingHorizontal: margin.screen, justifyContent: 'center', alignItems: 'flex-start' },
+  nav: { height: 52, paddingHorizontal: margin.screen, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  lockIn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: space.l,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: color.faint,
+  },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl, gap: space.l },
   wide: { alignSelf: 'stretch' },
   body: { paddingHorizontal: margin.screen, paddingBottom: space.xl, gap: space.l },
