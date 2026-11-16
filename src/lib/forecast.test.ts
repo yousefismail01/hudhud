@@ -1,8 +1,8 @@
-import { forecast, restingWell, weakSpots } from '@/lib/forecast';
+import { expectedRating, forecast, restingWell, weakSpots } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, noorFor, pageOutlook, type PlanSettings, type Task } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
-import { type Snapshot, summarize } from '@/lib/snapshot';
-import { confidenceOf, dayKey, shiftDay } from '@/lib/strength';
+import { emptySnapshot, type Snapshot, summarize } from '@/lib/snapshot';
+import { type Confidence, confidenceOf, dayKey, shiftDay } from '@/lib/strength';
 import { juz, NOW, type Part, pages, snapshotOf } from '@/lib/testing';
 
 const settings: PlanSettings = { ...DEFAULT_SETTINGS };
@@ -21,9 +21,10 @@ const noonOf = (key: string) => {
   return new Date(y, m - 1, d, 12).getTime();
 };
 
-/** The rating a task's material holds at `time`, worked out independently of the forecast. */
-function ratingFor(snapshot: Snapshot, task: Task, time: number) {
-  if (task.kind === 'new') return 'solid' as const;
+/** One step better than the task's material holds at `time`, worked out independently of the forecast. */
+const STEP: Record<Confidence, Confidence> = { weak: 'shaky', shaky: 'solid', solid: 'solid' };
+function ratingFor(snapshot: Snapshot, task: Task, time: number): Confidence {
+  if (task.kind === 'new') return 'solid';
   let sum = 0;
   let count = 0;
   for (const range of task.ranges) {
@@ -31,7 +32,7 @@ function ratingFor(snapshot: Snapshot, task: Task, time: number) {
     sum += found.strength * found.memorized;
     count += found.memorized;
   }
-  return count ? confidenceOf(sum / count) : ('solid' as const);
+  return count ? STEP[confidenceOf(sum / count)] : 'solid';
 }
 
 function reciteAll(snapshot: Snapshot, s: PlanSettings, tasks: Task[], time: number): Snapshot {
@@ -117,6 +118,25 @@ describe('forecast', () => {
   });
 });
 
+describe('expectedRating: a day that goes to plan improves things one step', () => {
+  const task = (ranges: Task['ranges']): Task => ({ id: 'old', kind: 'old', title: '', subtitle: '', ranges, noor: 80, done: false });
+  const snapshot = snapshotOf([
+    { ranges: pages(10), strength: 0.3, reviewedDaysAgo: 1 },
+    { ranges: pages(11), strength: 0.6, reviewedDaysAgo: 1 },
+    { ranges: pages(12), strength: 0.9, reviewedDaysAgo: 1 },
+  ]);
+  test.each([
+    [10, 'shaky'],
+    [11, 'solid'],
+    [12, 'solid'],
+  ] as const)('page %i is assumed to go %s', (page, rating) => {
+    expect(expectedRating(snapshot, task(pages(page)), NOW)).toBe(rating);
+  });
+  test('new work is assumed solid', () => {
+    expect(expectedRating(emptySnapshot(), { ...task(pages(1)), kind: 'new', id: 'new' }, NOW)).toBe('solid');
+  });
+});
+
 describe('weakSpots', () => {
   const snapshot = snapshotOf([
     { ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 2 },
@@ -159,21 +179,21 @@ describe('restingWell', () => {
     const resting = restingWell(snapshot, settings, NOW, 200);
     expect(resting[0]).toMatchObject({ surah: 2, from: 20, to: 21, tier: 'firm', juz: 1 });
     expect(resting.slice(1).every((r) => r.surah >= 78 && r.tier === 'settled')).toBe(true);
-    for (let i = 1; i < resting.length; i++) expect(resting[i].dueAt).toBeGreaterThanOrEqual(resting[i - 1].dueAt);
+    for (let i = 1; i < resting.length; i++) expect(resting[i].dueDay >= resting[i - 1].dueDay).toBe(true);
     // Juz 29 is standard and does not appear; each surah of juz 30 does.
     expect(resting.some((r) => r.surah === 67)).toBe(false);
     expect(new Set(resting.map((r) => r.surah)).size).toBe(1 + (114 - 78 + 1));
   });
 
   test('back on the day the plan has it due', () => {
-    const outlook = new Map(pageOutlook(snapshot, settings, NOW).map((p) => [p.page, p.dueAt]));
+    const outlook = new Map(pageOutlook(snapshot, settings, NOW).map((p) => [p.page, p.dueDay]));
     for (const run of restingWell(snapshot, settings, NOW, 200)) {
-      let due = Infinity;
-      for (let page = run.from; page <= run.to; page++) due = Math.min(due, outlook.get(page)!);
-      expect(run.dueAt).toBe(due);
+      let due = outlook.get(run.from)!;
+      for (let page = run.from; page <= run.to; page++) if (outlook.get(page)! < due) due = outlook.get(page)!;
+      expect(run.dueDay).toBe(due);
     }
     const nas = restingWell(snapshot, settings, NOW, 200).find((r) => r.surah === 114)!;
-    expect(nas.dueAt).toBe(NOW - 5 * 86400000 + 28 * 86400000);
+    expect(nas.dueDay).toBe(outlook.get(604));
   });
 
   test('respects the limit', () => {

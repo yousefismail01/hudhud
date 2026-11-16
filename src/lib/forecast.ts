@@ -2,8 +2,8 @@
  * The days ahead, read from the plan engine without changing anything.
  *
  * `forecast` lays out what each of the next few days asks for, assuming every
- * day goes to plan: each pending task is recited and rated at the confidence
- * its material holds now (solid stays solid, shaky stays shaky), and the next
+ * day goes to plan: each pending task is recited and rated one step better
+ * than its material holds now (forgotten to shaky, shaky to solid), and the next
  * day is planned from the result exactly as the store would plan it.
  * `weakSpots` and `restingWell` name the material that needs attention and the
  * material that has earned a rest.
@@ -43,11 +43,17 @@ function strengthOf(snapshot: Snapshot, ranges: AyahRange[], now: number): numbe
   return count ? sum / count : null;
 }
 
-/** How a task is assumed to go: review at the level its material holds now, new work solid. */
+/** A day that goes to plan improves things one step. */
+const ONE_STEP_UP: Record<Confidence, Confidence> = { weak: 'shaky', shaky: 'solid', solid: 'solid' };
+
+/**
+ * How a task is assumed to go: review one step better than its material holds
+ * now (forgotten to shaky, shaky to solid, solid stays solid); new work solid.
+ */
 export function expectedRating(snapshot: Snapshot, task: Task, now: number): Confidence {
   if (task.kind === 'new') return 'solid';
   const strength = strengthOf(snapshot, task.ranges, now);
-  return strength === null ? 'solid' : confidenceOf(strength);
+  return strength === null ? 'solid' : ONE_STEP_UP[confidenceOf(strength)];
 }
 
 /** Progress after every pending task in `tasks` is recited at `time`, in plan order. */
@@ -106,7 +112,7 @@ export type Stretch = {
 };
 
 export type WeakSpot = Stretch;
-export type RestingStretch = Stretch & { tier: 'firm' | 'settled'; dueAt: number };
+export type RestingStretch = Stretch & { tier: 'firm' | 'settled'; dueDay: string; dueAt: number };
 
 /** The juz a page is listed under, matching `juzPages`. */
 const juzOfPage = (page: number) => juzOfAyah(pageRange(page).end);
@@ -184,7 +190,7 @@ export function weakSpots(snapshot: Snapshot, now: number, limit: number): WeakS
 
 /** Firm and settled material, in page runs within a surah, with when it next comes back, soonest first. */
 export function restingWell(snapshot: Snapshot, settings: PlanSettings, now: number, limit: number): RestingStretch[] {
-  const byPage = new Map<number, { tier: ReviewTier; dueAt: number }>();
+  const byPage = new Map<number, { tier: ReviewTier; dueDay: string; dueAt: number }>();
   for (const page of pageOutlook(snapshot, settings, now)) byPage.set(page.page, page);
   const tierOf = (page: number) => {
     const tier = byPage.get(page)?.tier;
@@ -192,10 +198,14 @@ export function restingWell(snapshot: Snapshot, settings: PlanSettings, now: num
   };
   return runs(snapshot, now, tierOf)
     .map(({ key, ...run }) => {
-      let dueAt = Infinity;
-      for (let page = run.from; page <= run.to; page++) dueAt = Math.min(dueAt, byPage.get(page)!.dueAt);
-      return { ...run, tier: key, dueAt };
+      // The run is back on the day its first page is.
+      let first = byPage.get(run.from)!;
+      for (let page = run.from + 1; page <= run.to; page++) {
+        const next = byPage.get(page)!;
+        if (next.dueDay < first.dueDay) first = next;
+      }
+      return { ...run, tier: key, dueDay: first.dueDay, dueAt: first.dueAt };
     })
-    .sort((a, b) => a.dueAt - b.dueAt || a.from - b.from)
+    .sort((a, b) => (a.dueDay < b.dueDay ? -1 : a.dueDay > b.dueDay ? 1 : a.from - b.from))
     .slice(0, limit);
 }

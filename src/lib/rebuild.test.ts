@@ -1,7 +1,7 @@
 import { pageOfAyah } from '@/data/quran';
 import { buildPlan, DEFAULT_SETTINGS, noorFor, rebuildPlan, type PlanSettings, type Task, type TaskKind } from '@/lib/plan';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
-import { AyahState, type Confidence, CONFIDENCE_STRENGTH, strengthAfter } from '@/lib/strength';
+import { AyahState, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, strengthAfter } from '@/lib/strength';
 import { juz, memorizedRows, NOW, pages, rowsFor, snapshotOf, type Part } from '@/lib/testing';
 
 const settings: PlanSettings = { ...DEFAULT_SETTINGS };
@@ -17,7 +17,7 @@ function recite(snapshot: Snapshot, task: Task, rating: Confidence, time = NOW):
       rows.push({
         ayah_id: id,
         state: AyahState.Memorized,
-        strength: known ? strengthAfter(snapshot.strength[id], rating) : CONFIDENCE_STRENGTH[rating],
+        strength: known ? strengthAfter(snapshot.strength[id], rating, calendarDaysBetween(snapshot.reviewedAt[id], time)) : CONFIDENCE_STRENGTH[rating],
         last_reviewed_at: time,
         memorized_at: known ? snapshot.memorizedAt[id] : time,
         updated_at: time,
@@ -55,7 +55,7 @@ const MIXED: Part[] = [
 // Three old pages: one weak and long unreviewed, two strong. Old review takes the weak one.
 const FEW_OLD: Part[] = [
   { ranges: pages(600), strength: 0.3, reviewedDaysAgo: 60 },
-  { ranges: pages(601, 602), strength: 0.9, reviewedDaysAgo: 30 },
+  { ranges: pages(601, 602), strength: 0.9, reviewedDaysAgo: 3 },
 ];
 
 const fixtures: Record<string, { snapshot: Snapshot; settings: PlanSettings }> = {
