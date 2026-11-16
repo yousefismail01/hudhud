@@ -431,7 +431,12 @@ function endsPassage(id: number): boolean {
  * one is within reach; otherwise a short surah is finished rather than left
  * with a tail of one or two ayahs. Always whole ayahs, however long one is.
  */
-function nextPortion(snapshot: Snapshot, settings: PlanSettings, lines: number, relearning: boolean): AyahRange[] {
+function nextPortion(
+  snapshot: Snapshot,
+  settings: PlanSettings,
+  lines: number,
+  relearning: boolean,
+): { ranges: AyahRange[]; end: PortionEnd } {
   const goalJuz = new Set(settings.goalJuz);
   const wanted = (id: number) =>
     relearning
@@ -442,6 +447,7 @@ function nextPortion(snapshot: Snapshot, settings: PlanSettings, lines: number, 
   const taken: { id: number; amount: number }[] = [];
   let amount = 0;
   let plainEnd = -1;
+  let tailTaken = false;
   scan: for (const surah of order) {
     const { start, end } = surahRange(surah.n);
     for (let id = start; id <= end; id++) {
@@ -459,6 +465,7 @@ function nextPortion(snapshot: Snapshot, settings: PlanSettings, lines: number, 
             taken.push({ id: rest, amount });
           }
           plainEnd = taken.length - 1;
+          tailTaken = true;
           break;
         }
       }
@@ -467,7 +474,8 @@ function nextPortion(snapshot: Snapshot, settings: PlanSettings, lines: number, 
       taken.push({ id, amount });
     }
   }
-  if (taken.length === 0) return [];
+  if (taken.length === 0) return { ranges: [], end: 'rest' };
+  const reached = plainEnd >= 0;
   if (plainEnd < 0) plainEnd = taken.length - 1;
 
   // A ruku' end within reach, nearest the size, wins over the plain end.
@@ -479,6 +487,7 @@ function nextPortion(snapshot: Snapshot, settings: PlanSettings, lines: number, 
     if (best < 0 || Math.abs(at - lines) < Math.abs(taken[best].amount - lines)) best = i;
   }
   const cut = best >= 0 ? best : plainEnd;
+  const how: PortionEnd = best >= 0 ? 'section' : !reached ? 'rest' : tailTaken ? 'surah' : 'reach';
 
   const ranges: AyahRange[] = [];
   for (const { id } of taken.slice(0, cut + 1)) {
@@ -486,7 +495,7 @@ function nextPortion(snapshot: Snapshot, settings: PlanSettings, lines: number, 
     if (last && last.end === id - 1 && surahOfAyah(id).n === surahOfAyah(last.start).n) last.end = id;
     else ranges.push({ start: id, end: id });
   }
-  return ranges;
+  return { ranges, end: how };
 }
 
 /** Size of the ranges in lines. */
@@ -504,6 +513,37 @@ function portionTitle(ranges: AyahRange[]): string {
   const last = ayahRef(ranges[ranges.length - 1].end).surah.en;
   return `${first} to ${last}`;
 }
+
+/**
+ * How a new portion ended: at a ruku' end within reach ('section'), at the ayah
+ * that reached its size ('reach'), finishing a surah's last one or two ayahs
+ * ('surah'), or with everything left to learn ('rest').
+ */
+export type PortionEnd = 'section' | 'reach' | 'surah' | 'rest';
+
+/** Why a passage is in the day's old review. */
+export type Chosen = 'due' | 'neighbour' | 'early';
+
+/** What `compose` decided and why, for `explainPlan`. Filled only when asked for. */
+export type PlanTrace = {
+  old?: {
+    /** Each chosen passage and why: due now, an adjoining passage at least half through its time, or taken early to spread the load. */
+    chosen: Map<number, Chosen>;
+    /** The day's minutes for older review, at the reciter's pace. */
+    limit: number;
+    minutes: number;
+  };
+  new?: {
+    /** Lines the day leaves for new work, and minutes a line at the reciter's pace. */
+    lines: number;
+    perLine: number;
+    end: PortionEnd;
+    relearning: boolean;
+  };
+  slowed: Slowed;
+  /** Share (0 to 1) of what is memorized that needs repair. */
+  weakShare: number;
+};
 
 type Scheduled = PassageInfo & {
   /** Calendar days between reviews. */
@@ -589,23 +629,30 @@ function endsAtMarker(passage: number): boolean {
  * The day's older review as checkpoints (see GROUP_FROM): most overdue first,
  * each grown forward through its surah. Returns the passages chosen and their minutes.
  */
-function checkpoints(queue: Scheduled[], limit: number, now: number): { chosen: Scheduled[]; minutes: number } {
+function checkpoints(
+  queue: Scheduled[],
+  limit: number,
+  now: number,
+): { chosen: Scheduled[]; minutes: number; why: Map<number, Chosen> } {
   const order = [...queue].sort((a, b) => dueness(b, now) - dueness(a, now) || a.passage - b.passage);
   const byNumber = new Map(queue.map((p) => [p.passage, p]));
   const due = (p: Scheduled) => isDueOn(p.dueDay, now);
   const taken = new Set<number>();
   const chosen: Scheduled[] = [];
+  const why = new Map<number, Chosen>();
   let minutes = 0;
   // Minutes of due passages not yet taken: room that early neighbours may not use.
   let dueLeft = 0;
   for (const p of queue) if (due(p)) dueLeft += p.minutes;
-  const take = (p: Scheduled) => {
+  const take = (p: Scheduled, as: Chosen) => {
+    why.set(p.passage, due(p) ? 'due' : as);
     taken.add(p.passage);
     chosen.push(p);
     minutes += p.minutes;
     if (due(p)) dueLeft -= p.minutes;
   };
   const drop = (p: Scheduled) => {
+    why.delete(p.passage);
     taken.delete(p.passage);
     chosen.splice(chosen.indexOf(p), 1);
     minutes -= p.minutes;
@@ -615,7 +662,7 @@ function checkpoints(queue: Scheduled[], limit: number, now: number): { chosen: 
   for (const seed of order) {
     if (taken.has(seed.passage)) continue;
     if (!fits(seed)) break;
-    take(seed);
+    take(seed, 'early');
     const run = [seed];
     const surah = surahOfAyah(passageRange(seed.passage).start).n;
     for (let n = seed.passage + 1; ; n++) {
@@ -624,7 +671,7 @@ function checkpoints(queue: Scheduled[], limit: number, now: number): { chosen: 
       // A neighbour must fit whole; only a checkpoint's first passage may run half over, as a page could.
       if (minutes + next.minutes > limit) break;
       if (!due(next) && (dueness(next, now) < GROUP_FROM || minutes + next.minutes + dueLeft > limit)) break;
-      take(next);
+      take(next, 'neighbour');
       run.push(next);
     }
     // Prefer to end at a quarter or the surah's end: drop early neighbours past the last such end.
@@ -632,7 +679,7 @@ function checkpoints(queue: Scheduled[], limit: number, now: number): { chosen: 
     while (keep > 0 && !endsAtMarker(run[keep].passage) && !due(run[keep])) keep--;
     if (keep > 0 && endsAtMarker(run[keep].passage)) for (const p of run.slice(keep + 1)) if (!due(p)) drop(p);
   }
-  return { chosen, minutes };
+  return { chosen, minutes, why };
 }
 
 /**
@@ -646,10 +693,15 @@ function compose(
   now: number,
   skip: ReadonlySet<TaskKind>,
   exclude: ReadonlySet<number>,
+  trace?: PlanTrace,
 ): Task[] {
   if (!isActiveDay(settings, now)) return [];
   const { load, split, passages } = scheduleOf(snapshot, settings, now);
   const tasks: Task[] = [];
+  if (trace) {
+    trace.slowed = split.slowed;
+    trace.weakShare = load.weakShare;
+  }
 
   const recent = passages.filter((p) => p.recent && !exclude.has(p.passage));
   const old = passages.filter((p) => !p.recent && !exclude.has(p.passage));
@@ -669,6 +721,7 @@ function compose(
     const picked = checkpoints(queue, limit, now);
     chosen = picked.chosen;
     reviewed += picked.minutes;
+    if (trace) trace.old = { chosen: picked.why, limit, minutes: picked.minutes };
     const ranges = chosen.map((p) => p.passage).sort((a, b) => a - b).map(passageRange);
     tasks.push({
       id: 'old',
@@ -703,7 +756,8 @@ function compose(
   const perLine = lineMinutes(settings, load.relearning);
   const lines = Math.min(MAX_NEW_LINES, newMinutesAfter(load, settings, reviewed) / perLine);
   if (lines >= 1 && !skip.has('new')) {
-    const portion = nextPortion(snapshot, settings, lines, load.relearning);
+    const { ranges: portion, end } = nextPortion(snapshot, settings, lines, load.relearning);
+    if (trace) trace.new = { lines, perLine, end, relearning: load.relearning };
     if (portion.length > 0) {
       tasks.push({
         id: 'new',
@@ -777,8 +831,12 @@ const KIND_ORDER: TaskKind[] = ['old', 'recent', 'new', 'rescue'];
  * With nothing completed this is exactly `buildPlan`.
  */
 export function rebuildPlan(snapshot: Snapshot, settings: PlanSettings, now: number, previous: Task[]): Task[] {
+  return planWithTrace(snapshot, settings, now, previous);
+}
+
+function planWithTrace(snapshot: Snapshot, settings: PlanSettings, now: number, previous: Task[], trace?: PlanTrace): Task[] {
   const frozen = previous.filter((task) => task.done);
-  if (frozen.length === 0) return buildPlan(snapshot, settings, now);
+  if (frozen.length === 0) return compose(snapshot, settings, now, NO_KINDS, NO_PASSAGES, trace);
 
   // Any passage touched by a completed task (also one saved by the older page engine) is left out.
   const exclude = new Set<number>();
@@ -787,9 +845,41 @@ export function rebuildPlan(snapshot: Snapshot, settings: PlanSettings, now: num
       for (let passage = passageOfAyah(start); passage <= passageOfAyah(end); passage++) exclude.add(passage);
     }
   }
-  const pending = compose(snapshot, settings, now, new Set(frozen.map((task) => task.kind)), exclude);
+  const pending = compose(snapshot, settings, now, new Set(frozen.map((task) => task.kind)), exclude, trace);
   const all = [...frozen, ...pending];
   return KIND_ORDER.flatMap((kind) => all.filter((task) => task.kind === kind));
+}
+
+/**
+ * Today's plan exactly as `rebuildPlan` makes it from `today` (or `buildPlan`
+ * with nothing done), with the decisions behind it, and every memorized
+ * passage as the plan sees it. For `whyOf`; it decides nothing of its own.
+ */
+export function explainPlan(
+  snapshot: Snapshot,
+  settings: PlanSettings,
+  now: number,
+  today: Task[] = [],
+): { tasks: Task[]; trace: PlanTrace; outlook: Map<number, PassageOutlook & { recordedAt: number; dueness: number }> } {
+  const trace: PlanTrace = { slowed: 'none', weakShare: 0 };
+  const tasks = planWithTrace(snapshot, settings, now, today, trace);
+  const outlook = new Map(
+    scheduleOf(snapshot, settings, now).passages.map((p) => [
+      p.passage,
+      {
+        passage: p.passage,
+        range: passageRange(p.passage),
+        strength: p.strength,
+        tier: p.tier,
+        intervalDays: p.interval,
+        dueDay: p.dueDay,
+        dueAt: startOf(p.dueDay),
+        recordedAt: p.reviewedAt,
+        dueness: dueness(p, now),
+      },
+    ]),
+  );
+  return { tasks, trace, outlook };
 }
 
 /** True when a saved plan still has pending tasks from the older page engine: rebuild it with `rebuildPlan`. */
