@@ -4,12 +4,16 @@ import {
   fidgetsFor,
   isNight,
   isPropMood,
+  MEASURE_TRIES,
   nextFidget,
   peekFor,
+  planEntry,
+  planMove,
   reactionFor,
   restingMood,
   shouldGreet,
   transitionFor,
+  usableRect,
 } from '@/lib/bird-director';
 
 const at = (hour: number) => new Date(2026, 10, 16, hour, 30);
@@ -117,5 +121,52 @@ describe('transitions', () => {
 
   it('covers every pair of moods', () => {
     for (const a of BIRD_MOODS) for (const b of BIRD_MOODS) expect(transitionFor(a, b).ms).toHaveLength(4);
+  });
+});
+
+describe('measuring a slot', () => {
+  it('waits for a slot to reach (nearly) full size', () => {
+    expect(usableRect(null, 100)).toBe(false);
+    expect(usableRect({ x: 50, y: 50, width: 0, height: 0 }, 100)).toBe(false); // a Pop at scale 0
+    expect(usableRect({ x: 80, y: 80, width: 40, height: 40 }, 100)).toBe(false); // half popped in
+    expect(usableRect({ x: 30, y: 30, width: 95, height: 95 }, 100)).toBe(true);
+    expect(usableRect({ x: 30, y: 30, width: 108, height: 108 }, 100)).toBe(true); // spring overshoot
+  });
+
+  it('gives up after about a second of frames', () => {
+    expect(MEASURE_TRIES).toBeGreaterThanOrEqual(30);
+    expect(MEASURE_TRIES).toBeLessThanOrEqual(90);
+  });
+});
+
+describe('flight plans', () => {
+  const page = { x: 20, y: 40, width: 112, height: 112 };
+  const right = { x: 260, y: 140, width: 112, height: 112 };
+  const sheet = { x: 16, y: 600, width: 84, height: 84 };
+
+  it('flies feet to feet and faces the way he goes', () => {
+    const plan = planMove(page, right)!;
+    expect(plan.dx).toBe(-240);
+    expect(plan.dy).toBe(-100);
+    expect(plan.mirror).toBe(false);
+    expect(planMove(right, page)!.mirror).toBe(true);
+  });
+
+  it('scales between slot sizes and stays within its time bounds', () => {
+    const plan = planMove(page, sheet)!;
+    expect(plan.scale).toBeCloseTo(112 / 84);
+    expect(plan.ms).toBeGreaterThanOrEqual(520);
+    expect(plan.ms).toBeLessThanOrEqual(950);
+    expect(plan.arc).toBeLessThanOrEqual(110);
+  });
+
+  it('does not fly a hop of a few points', () => {
+    expect(planMove(page, { ...page, x: page.x + 10 })).toBeNull();
+  });
+
+  it('enters from beyond the named edge', () => {
+    expect(planEntry('left', right, 430).dx).toBe(-(260 + 112) - 16);
+    expect(planEntry('right', page, 430)).toMatchObject({ dx: 430 - 20 + 16, mirror: true });
+    expect(planEntry('above', page, 430).dy).toBe(-(40 + 112) - 16);
   });
 });

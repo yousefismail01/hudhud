@@ -1,7 +1,16 @@
 import { type ComponentRef, createContext, type ReactNode, type RefObject, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Keyboard, type StyleProp, View, type ViewStyle } from 'react-native';
 
-import { type BirdEvent, type BirdGesture, reactionFor, shouldGreet } from '@/lib/bird-director';
+import {
+  type BirdEvent,
+  type BirdGesture,
+  MEASURE_TRIES,
+  planEntry,
+  planMove,
+  reactionFor,
+  shouldGreet,
+  usableRect,
+} from '@/lib/bird-director';
 import { dayKey } from '@/lib/strength';
 import { useReducedMotion } from '@/components/motion';
 import { type GlanceDirection, Hudhud, type HudhudMood } from '@/ui/hudhud';
@@ -19,6 +28,11 @@ import { type GlanceDirection, Hudhud, type HudhudMood } from '@/ui/hudhud';
  * on every frame. The stage is also his director: `useBird().react(event)`
  * plays the kit's reaction for a moment (src/lib/bird-director.ts) on
  * whichever Bird holds the slot.
+ *
+ * Recommended use from a screen: `useBirdEvent(event)` to react when
+ * something happens, `useBirdQuiet(reciting)` to keep him still during a
+ * recitation, and `useBird().react(...)` from handlers. `useBird()` is
+ * referentially stable, so it is safe in any effect's dependencies.
  */
 type Host = ComponentRef<typeof View>;
 type Rect = { x: number; y: number; width: number; height: number };
@@ -54,7 +68,7 @@ type Stage = {
   release: (id: string) => void;
   join: (id: string, member: Member) => void;
   leave: (id: string) => void;
-  handover: (id: string, rect: Rect, arrive: boolean, from: 'above' | 'left' | 'right') => void;
+  handover: (id: string, rect: Rect | null, arrive: boolean, from: 'above' | 'left' | 'right') => void;
   reaction: Reaction | null;
   react: (event: BirdEvent) => void;
   quiet: boolean;
@@ -67,6 +81,11 @@ type Stage = {
 };
 const StageContext = createContext<Stage | null>(null);
 
+/** The director's controls, kept apart from the stage's state so their identity never changes. */
+type BirdActions = { react: (event: BirdEvent) => void; setQuiet: (on: boolean) => void; readonly quiet: boolean };
+const NO_ACTIONS: BirdActions = { react: () => {}, setQuiet: () => {}, quiet: false };
+const ActionsContext = createContext<BirdActions | null>(null);
+
 const RECENT_MS = 700;
 let lastGreeted: string | null = null;
 
@@ -77,30 +96,11 @@ const measureView = (view: Host | null, done: (rect: Rect | null) => void) => {
 
 let tripKey = 0;
 function moveTrip(from: Rect, to: Rect): Trip | null {
-  const dx = from.x + from.width / 2 - (to.x + to.width / 2);
-  const dy = from.y + from.height - (to.y + to.height);
-  const distance = Math.hypot(dx, dy);
-  if (distance < 24) return null;
-  return {
-    kind: 'move',
-    dx,
-    dy,
-    arc: Math.min(110, 24 + distance * 0.15),
-    scale: to.width ? from.width / to.width : 1,
-    mirror: dx > 0,
-    ms: Math.round(Math.min(950, Math.max(520, 420 + distance * 0.6))),
-    key: ++tripKey,
-  };
+  const plan = planMove(from, to);
+  return plan ? { kind: 'move', ...plan, key: ++tripKey } : null;
 }
 function enterTrip(from: 'above' | 'left' | 'right', to: Rect): Trip {
-  const { width } = Dimensions.get('window');
-  const [dx, dy] =
-    from === 'left'
-      ? [-(to.x + to.width) - 16, -to.height * 0.9]
-      : from === 'right'
-        ? [width - to.x + 16, -to.height * 0.9]
-        : [to.width * 0.7, -(to.y + to.height) - 16];
-  return { kind: 'enter', dx, dy, arc: from === 'above' ? 0 : 28, scale: 1, mirror: dx > 0, ms: from === 'above' ? 820 : 900, key: ++tripKey };
+  return { kind: 'enter', ...planEntry(from, to, Dimensions.get('window').width), key: ++tripKey };
 }
 
 export function BirdStage({
@@ -192,10 +192,10 @@ export function BirdStage({
     setPreparing(null);
   }, []);
 
-  const handover = useCallback((id: string, rect: Rect, arrive: boolean, from: 'above' | 'left' | 'right') => {
+  const handover = useCallback((id: string, rect: Rect | null, arrive: boolean, from: 'above' | 'left' | 'right') => {
     const me = members.current.get(id);
     if (!me || ownerOf(live.current.claims) !== id || live.current.drawn === id || live.current.preparing === id) return;
-    me.rect = rect;
+    if (rect) me.rect = rect;
     const prevId = live.current.drawn;
     const finish = (trip: Trip | null) => {
       if (ownerOf(live.current.claims) !== id || !members.current.has(id)) return;
@@ -212,7 +212,10 @@ export function BirdStage({
     };
     const prev = prevId ? members.current.get(prevId) : undefined;
     const departedFrom = live.current.departed;
-    if (live.current.reduced) {
+    if (!rect) {
+      // Never measured at full size: draw him where he is, without a flight.
+      finish(null);
+    } else if (live.current.reduced) {
       // No flight: he appears in the new place, softly.
       finish(prev || departedFrom ? { kind: 'fade', dx: 0, dy: 0, arc: 0, scale: 1, mirror: false, ms: 220, key: ++tripKey } : null);
     } else if (prev) {
@@ -253,6 +256,17 @@ export function BirdStage({
     };
     play(0);
   }, []);
+  // `react` and `setQuiet` are stable, so this object never changes identity.
+  const actions = useMemo<BirdActions>(
+    () => ({
+      react,
+      setQuiet,
+      get quiet() {
+        return quietRef.current;
+      },
+    }),
+    [react],
+  );
   useEffect(() => {
     quietRef.current = quiet;
     if (!quiet && pending.current) {
@@ -293,6 +307,7 @@ export function BirdStage({
     [owner, shown, drawn, preparing, commit, claim, release, join, leave, handover, reaction, react, quiet, reduced, night, slowMotion, canFidget],
   );
   return (
+    <ActionsContext value={actions}>
     <StageContext value={value}>
       {/* Takes no space: it only notices touches so he never fidgets under the reciter's finger. */}
       <View
@@ -311,28 +326,42 @@ export function BirdStage({
         {children}
       </View>
     </StageContext>
+    </ActionsContext>
   );
 }
 
 /**
- * The director, for screens: tell him what happened and he reacts.
+ * The director, for screens. The one recommended way:
  *
- *   const bird = useBird();
- *   bird.react('solid');      // celebrate, then quiet pride
- *   bird.setQuiet(true);      // a recitation began: keep still
+ *   const bird = useBird();            // stable: safe in any effect's deps
+ *   useBirdEvent(rated ? rating : null); // react once each time the event changes
+ *   useBirdQuiet(reciting);              // still while true, and on unmount released
+ *   bird.react('taskDone');              // or imperatively, from a handler
  *
- * Reactions sent while quiet are held and played when quiet ends.
+ * `react` and `setQuiet` never change identity, so
+ * `useEffect(() => bird.react(x), [bird, x])` is safe. Reactions sent while
+ * quiet are held and played when quiet ends.
  */
 export function useBird() {
-  const stage = use(StageContext);
-  return useMemo(
-    () => ({
-      react: (event: BirdEvent) => stage?.react(event),
-      setQuiet: (on: boolean) => stage?.setQuiet(on),
-      quiet: stage?.quiet ?? false,
-    }),
-    [stage],
-  );
+  const actions = use(ActionsContext);
+  return actions ?? NO_ACTIONS;
+}
+
+/** Play `event` whenever it (or `key`) changes; null or undefined plays nothing. */
+export function useBirdEvent(event: BirdEvent | null | undefined, key?: unknown) {
+  const { react } = useBird();
+  useEffect(() => {
+    if (event) react(event);
+  }, [event, key, react]);
+}
+
+/** Keep him still while `on` (a recitation or Lock in session in progress). */
+export function useBirdQuiet(on: boolean) {
+  const { setQuiet } = useBird();
+  useEffect(() => {
+    setQuiet(on);
+    return () => setQuiet(false);
+  }, [on, setQuiet]);
 }
 
 /** Attach to the screen's primary action: when he glances around, he looks there. */
@@ -425,11 +454,26 @@ export function Bird({
   const handover = stage?.handover;
   useLayoutEffect(() => {
     if (!handover || !isOwner || isDrawn) return;
-    // Fabric measures synchronously, so the handover commits before paint.
-    measureView(view.current, (rect) => {
-      if (rect) handover(id, rect, arrive, from);
-    });
-  }, [handover, isOwner, isDrawn, id, arrive, from]);
+    // Fabric measures synchronously, so the handover usually commits before
+    // paint. A slot not yet at full size (a parent popping in from scale 0, a
+    // sheet still opening) is measured again each frame for about a second;
+    // after that he is drawn in place, without a flight.
+    let live = true;
+    let frame = 0;
+    let tries = 0;
+    const attempt = () =>
+      measureView(view.current, (rect) => {
+        if (!live) return;
+        if (usableRect(rect, size)) handover(id, rect, arrive, from);
+        else if (++tries < MEASURE_TRIES) frame = requestAnimationFrame(attempt);
+        else handover(id, null, arrive, from);
+      });
+    attempt();
+    return () => {
+      live = false;
+      cancelAnimationFrame(frame);
+    };
+  }, [handover, isOwner, isDrawn, id, arrive, from, size]);
 
   // Without a stage (a stray Bird) the old entrance still works on its own.
   const [soloFlying, setSoloFlying] = useState(solo.arrive);

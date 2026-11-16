@@ -280,3 +280,48 @@ export function transitionFor(from: BirdMood, to: BirdMood): BirdTransition {
   if (CALM_SET.has(from) && CALM_SET.has(to)) return { kind: 'calm', squash: 0.04, stretch: 0.03, lift: 0.01, ms: [110, 150, 130, 160] };
   return { kind: 'lively', squash: 0.08, stretch: 0.07, lift: 0.05, ms: [110, 170, 150, 190] };
 }
+
+/** A place on screen, in window points. */
+export type BirdRect = { x: number; y: number; width: number; height: number };
+
+/** How a flight goes: the offset he starts from (relative to where he lands), the arc and the time. */
+export type FlightPlan = { dx: number; dy: number; arc: number; scale: number; mirror: boolean; ms: number };
+
+/**
+ * A slot is ready to be measured once it is drawn at (nearly) its full size.
+ * Inside a parent that pops in from scale 0 it first measures 0 by 0, then
+ * small and off-centre; flying to that would land him in the wrong place.
+ */
+export function usableRect(rect: BirdRect | null, size: number): rect is BirdRect {
+  return rect !== null && rect.width >= size * 0.9 && rect.height >= size * 0.9;
+}
+
+/** Retry a measure on the next frame for about a second, then draw him where he is. */
+export const MEASURE_TRIES = 60;
+
+/** A move between two slots: feet to feet, along an arc, scaling between their sizes. Null when too short to fly. */
+export function planMove(from: BirdRect, to: BirdRect): FlightPlan | null {
+  const dx = from.x + from.width / 2 - (to.x + to.width / 2);
+  const dy = from.y + from.height - (to.y + to.height);
+  const distance = Math.hypot(dx, dy);
+  if (distance < 24) return null;
+  return {
+    dx,
+    dy,
+    arc: Math.min(110, 24 + distance * 0.15),
+    scale: to.width ? from.width / to.width : 1,
+    mirror: dx > 0,
+    ms: Math.round(Math.min(950, Math.max(520, 420 + distance * 0.6))),
+  };
+}
+
+/** An entrance from just beyond an edge of the window. */
+export function planEntry(from: 'above' | 'left' | 'right', to: BirdRect, windowWidth: number): FlightPlan {
+  const [dx, dy] =
+    from === 'left'
+      ? [-(to.x + to.width) - 16, -to.height * 0.9]
+      : from === 'right'
+        ? [windowWidth - to.x + 16, -to.height * 0.9]
+        : [to.width * 0.7, -(to.y + to.height) - 16];
+  return { dx, dy, arc: from === 'above' ? 0 : 28, scale: 1, mirror: dx > 0, ms: from === 'above' ? 820 : 900 };
+}
