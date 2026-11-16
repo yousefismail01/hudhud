@@ -706,7 +706,7 @@ function Flow() {
             </Txt>
             {readingOnly || keeping ? null : (
               // The finish date is the plan's own projection; a date of their own is a tap away, not a question.
-              <Button kind="text" small label={settings.targetAt ? 'Change target' : 'Adjust'} accessibilityHint="Set a finish date" onPress={() => setTargetOpen(true)} style={styles.adjust} />
+              <Button kind="text" small label={settings.targetAt ? 'Change date' : finishLabel ? 'Adjust' : 'Set a date'} accessibilityHint="Set a finish date" onPress={() => setTargetOpen(true)} style={styles.adjust} />
             )}
           </View>
           <Bird mood="proud" size={summaryBird} style={styles.summaryBird} />
@@ -754,7 +754,7 @@ function Flow() {
         </Txt>
         <Button label={failed ? 'Try again' : 'Commit to my plan'} busy={saving} onPress={finish} />
       </Rise>
-      <Sheet visible={targetOpen} title="A finish date?" message="The plan sizes new lines to meet it." onClose={() => setTargetOpen(false)}>
+      <Sheet visible={targetOpen} title="A finish date?" message="The plan shows the minutes it needs." onClose={() => setTargetOpen(false)}>
         <View style={styles.pills}>
           {TARGETS.map((t) => {
             const on = (targetYears ?? 0) === t.value;
@@ -811,7 +811,7 @@ const styles = StyleSheet.create({
   rating: { gap: space.s, padding: space.m, borderRadius: 18, backgroundColor: color.wellSoft },
   ratingAll: { backgroundColor: hue.emerald.wash },
   ratingSub: { paddingHorizontal: space.xs, marginTop: space.xs },
-  adjust: { alignSelf: 'flex-start', marginLeft: -space.m },
+  adjust: { alignSelf: 'flex-start', marginLeft: -space.l, marginBottom: -space.m },
   ratingTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17, paddingHorizontal: space.xs },
   schedule: { gap: space.s, paddingBottom: space.l },
   cells: { flexDirection: 'row' },

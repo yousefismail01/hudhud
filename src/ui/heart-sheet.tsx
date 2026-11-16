@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { PillRow } from '@/components/onboarding-parts';
 import { passageOfAyah, surahRange, surahs } from '@/data/quran';
 import { heartNudge } from '@/lib/asks';
-import { heartChoices, heartPassages, HEART_PRESELECT } from '@/lib/heart';
+import { heartKnownBefore, heartPassages, HEART_PRESELECT } from '@/lib/heart';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Button } from '@/ui/core';
@@ -12,8 +12,8 @@ import { Sheet } from '@/ui/sheet';
 import { space } from '@/ui/tokens';
 
 /**
- * The short surahs this reciter could mark by heart now (wholly memorized, not
- * by heart yet), and whether Today should offer it: once, quietly, in the first
+ * The short surahs this reciter knew before the app (marked in setup, wholly
+ * memorized, not by heart yet), and whether Today should offer it: once, quietly, in the first
  * week after setup (lib/asks `heartNudge`). Setup no longer asks.
  */
 export function useHeartOffer(): { choices: number[]; nudge: boolean } {
@@ -21,7 +21,7 @@ export function useHeartOffer(): { choices: number[]; nudge: boolean } {
   const choices = useMemo(() => {
     const held = heartPassages(agenda.byHeart);
     // A short surah is one passage.
-    return heartChoices(snapshot).filter((n) => !held.has(passageOfAyah(surahRange(n).start)));
+    return heartKnownBefore(snapshot).filter((n) => !held.has(passageOfAyah(surahRange(n).start)));
   }, [snapshot, agenda.byHeart]);
   return { choices, nudge: settings.hifz !== false && heartNudge(asks, dayKey(now), choices.length) };
 }

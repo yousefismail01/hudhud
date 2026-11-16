@@ -194,6 +194,15 @@ export function heartChoices(snapshot: Snapshot): number[] {
   return SHORT_SURAHS.filter((n) => wholly(snapshot, n, () => true));
 }
 
+/**
+ * The short surahs known before the app (marked in setup or by hand, so never
+ * learned here: `memorizedAt` 0): what Today's first-week line offers by heart.
+ * A surah learned in the app this week is new, not known by heart.
+ */
+export function heartKnownBefore(snapshot: Snapshot): number[] {
+  return SHORT_SURAHS.filter((n) => wholly(snapshot, n, (id) => snapshot.memorizedAt[id] === 0));
+}
+
 /** Passages of a target that have anything memorized. */
 function passagesOf({ unit, n }: HeartTarget): number[] {
   const range = unit === 'surah' ? (n >= 1 && n <= surahs.length ? surahRange(n) : null) : n >= 1 && n <= TOTAL_PASSAGES ? passageRange(n) : null;
