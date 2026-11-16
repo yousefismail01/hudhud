@@ -47,7 +47,12 @@ export default function AwardsScreen() {
               Day streak
             </Txt>
           </Pressable>
-          <View style={[styles.tile, { borderColor: hue.emerald.bright, backgroundColor: hue.emerald.wash }]} accessible accessibilityLabel={`Level ${level.level}, ${level.into} of ${level.needed} noor`}>
+          {/* It looks like the streak tile beside it, so it acts like it: noor comes from recitations, in History. */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Level ${level.level}, ${level.into} of ${level.needed} noor. Open History`}
+            onPress={() => router.push('/history')}
+            style={({ pressed }) => [styles.tile, { borderColor: hue.emerald.bright, backgroundColor: hue.emerald.wash }, pressed && styles.pressed]}>
             <Art name="levelUpBadge" size={64} />
             <Txt variant="title" style={styles.tileValue}>
               {level.level}
@@ -58,7 +63,7 @@ export default function AwardsScreen() {
             <View style={styles.levelBar}>
               <Progress value={level.needed ? level.into / level.needed : 0} tone="gold" />
             </View>
-          </View>
+          </Pressable>
         </View>
 
         <View style={styles.records}>
