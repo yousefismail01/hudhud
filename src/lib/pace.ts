@@ -16,6 +16,7 @@
  * nudge's `settings.speed`), or the defaults (1) after a reset. Saved as JSON
  * in the `pace` setting; anything unreadable reads as no samples.
  */
+import { READ_SECONDS_PER_LINE } from '@/lib/khatm';
 import { assumedCost, type PaceKind, type PlanSettings, type Task } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import type { Confidence } from '@/lib/strength';
@@ -24,6 +25,15 @@ export type { PaceKind } from '@/lib/plan';
 
 export const PACE_KEY = 'pace';
 export const PACE_KINDS: readonly PaceKind[] = ['review', 'fresh', 'relearn'];
+
+/**
+ * Reading (a khatm, lib/khatm) is its own category beside the hifz kinds:
+ * reading with the mushaf open is not recalling, so it neither lends its ratio
+ * to the hifz kinds nor borrows theirs, and it is never part of
+ * `settings.speed` (the plan engine never costs reading). Its samples share
+ * the saved `pace` setting.
+ */
+export type PaceCategory = PaceKind | 'read';
 
 /** Samples of a kind at which its estimate is the reciter's own, with no prior left in it. */
 export const SUFFICIENT_SAMPLES = 8;
@@ -63,10 +73,17 @@ export const SECONDS_PER_LINE: Record<PaceKind, { min: number; max: number }> = 
   relearn: { min: 8, max: 600 },
 };
 
+/**
+ * Reading with the mushaf open, against the 5 s a line assumed: faster than
+ * 1.5 s a line (a page in about 20 s) is turning pages, not reading them; slower
+ * than 40 s a line (10 minutes a page) is a session left running.
+ */
+export const READ_SECONDS_BOUNDS = { min: 1.5, max: 40 } as const;
+
 export type Speeds = Record<PaceKind, number>;
 
 export type PaceSample = {
-  kind: PaceKind;
+  kind: PaceCategory;
   /** Lines covered (Madinah lines, `AYAH_LINES`). */
   lines: number;
   /** Active seconds: the timer running, pauses and time in the background left out. */
@@ -95,7 +112,7 @@ export function speedsFrom(speed: PlanSettings['speed']): Speeds {
 }
 
 const clampSpeed = (n: number) => Math.min(SPEED_MAX, Math.max(SPEED_MIN, n));
-const isKind = (k: unknown): k is PaceKind => k === 'review' || k === 'fresh' || k === 'relearn';
+const isKind = (k: unknown): k is PaceCategory => k === 'review' || k === 'fresh' || k === 'relearn' || k === 'read';
 const isRating = (r: unknown): r is Confidence => r === 'solid' || r === 'shaky' || r === 'weak';
 const positive = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
 
@@ -132,7 +149,7 @@ export function readPace(text: string | null | undefined, fallback: Speeds = DEF
 /** Oldest first, at most KEEP_PER_KIND of each kind (the newest). */
 function trim(samples: PaceSample[]): PaceSample[] {
   const sorted = [...samples].sort((a, b) => a.at - b.at);
-  const left: Record<PaceKind, number> = { review: KEEP_PER_KIND, fresh: KEEP_PER_KIND, relearn: KEEP_PER_KIND };
+  const left: Record<PaceCategory, number> = { review: KEEP_PER_KIND, fresh: KEEP_PER_KIND, relearn: KEEP_PER_KIND, read: KEEP_PER_KIND };
   const kept: PaceSample[] = [];
   for (let i = sorted.length - 1; i >= 0; i--) {
     const s = sorted[i];
@@ -167,6 +184,19 @@ export function sampleOf(input: { task: Task; snapshot: Snapshot; now: number; s
   const bounds = SECONDS_PER_LINE[kind];
   if (perLine < bounds.min || perLine > bounds.max) return null;
   return { kind, lines, seconds: Math.round(seconds), assumed, rating, at: now };
+}
+
+/**
+ * The sample a timed reading of `lines` lines gives, or null: untimed, a tap
+ * through (under MIN_SECONDS), or a pace outside READ_SECONDS_BOUNDS. Reading
+ * is not rated; samples carry 'solid' so the shared format holds.
+ */
+export function readSampleOf(input: { lines: number; seconds: number | null; at: number }): PaceSample | null {
+  const { lines, seconds, at } = input;
+  if (seconds === null || !Number.isFinite(seconds) || seconds < MIN_SECONDS || !(lines > 0)) return null;
+  const perLine = seconds / lines;
+  if (perLine < READ_SECONDS_BOUNDS.min || perLine > READ_SECONDS_BOUNDS.max) return null;
+  return { kind: 'read', lines, seconds: Math.round(seconds), assumed: (lines * READ_SECONDS_PER_LINE) / 60, rating: 'solid', at };
 }
 
 /** The state with one more sample (older ones of its kind dropped past KEEP_PER_KIND). */
@@ -254,6 +284,21 @@ export function estimate(state: PaceState): Record<PaceKind, PaceEstimate> {
   return out;
 }
 
+/** Reading's multiplier and how sure it is: its own samples only, against the default (1). */
+export function readEstimate(state: PaceState): PaceEstimate {
+  const own = ownOf(
+    state.samples.filter((s) => s.kind === 'read'),
+    1,
+  );
+  const c = own ? Math.min(1, own.n / SUFFICIENT_SAMPLES) : 0;
+  return { speed: Math.round(clampSpeed(Math.exp(c * (own?.log ?? 0))) * 1000) / 1000, confidence: c, samples: own?.n ?? 0 };
+}
+
+/** The reading multiplier the khatm's minutes use (1 as assumed). */
+export function readSpeedOf(state: PaceState): number {
+  return readEstimate(state).speed;
+}
+
 /** The plan's `settings.speed`, from the model. */
 export function speedOf(state: PaceState): PlanSettings['speed'] {
   const e = estimate(state);
@@ -273,7 +318,7 @@ export function sameSpeed(a: PlanSettings['speed'], b: PlanSettings['speed']): b
  */
 export const SHOWN_SECONDS_PER_LINE: Record<PaceKind, number> = { review: 6, fresh: 240, relearn: 120 };
 
-export type PaceView = Record<PaceKind, PaceEstimate & { secondsPerLine: number; sure: boolean }> & {
+export type PaceView = Record<PaceCategory, PaceEstimate & { secondsPerLine: number; sure: boolean }> & {
   /** No timed recitation yet. */
   empty: boolean;
   /** Nothing to reset: no samples and the default prior. */
@@ -286,6 +331,8 @@ export function paceView(state: PaceState): PaceView {
   const view = {} as PaceView;
   // `sure`: enough of its own samples that the figure is the reciter's, not "about".
   for (const k of PACE_KINDS) view[k] = { ...e[k], secondsPerLine: SHOWN_SECONDS_PER_LINE[k] * e[k].speed, sure: e[k].samples >= SUFFICIENT_SAMPLES };
+  const read = readEstimate(state);
+  view.read = { ...read, secondsPerLine: READ_SECONDS_PER_LINE * read.speed, sure: read.samples >= SUFFICIENT_SAMPLES };
   view.empty = state.samples.length === 0;
   view.atDefaults = view.empty && PACE_KINDS.every((k) => state.prior[k] === DEFAULT_SPEEDS[k]);
   return view;

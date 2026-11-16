@@ -1,6 +1,7 @@
 import { juzRange, passageRange, quarterRange, TOTAL_AYAHS, TOTAL_PASSAGES, TOTAL_QUARTERS } from '@/data/quran';
 import { settleFreezes, NO_FREEZES } from '@/lib/freeze';
 import { streakFor } from '@/lib/game';
+import { addSample, NO_PACE, paceView, readPace, readSampleOf, readSpeedOf, speedOf, SUFFICIENT_SAMPLES } from '@/lib/pace';
 import {
   amountLines,
   amountWord,
@@ -371,5 +372,30 @@ describe('the streak rule', () => {
     }
     const settled = settleFreezes(state, days, EVERY, shiftDay(TODAY, 1)).state;
     expect(settled.held).toBe(1);
+  });
+});
+
+describe('reading pace', () => {
+  it('learns reading speed from timed sessions, apart from the hifz kinds', () => {
+    let state = NO_PACE;
+    for (let i = 0; i < SUFFICIENT_SAMPLES; i++) {
+      // A juz in 50 minutes: twice the 5 s a line assumed.
+      const sample = readSampleOf({ lines: JUZ, seconds: JUZ * 10, at: NOW + i })!;
+      expect(sample.kind).toBe('read');
+      state = addSample(state, sample);
+    }
+    expect(readSpeedOf(state)).toBeCloseTo(2, 2);
+    expect(paceView(state).read.sure).toBe(true);
+    // Reading neither moves nor is moved by the hifz speeds.
+    expect(speedOf(state)).toEqual({ review: 1, fresh: 1, relearn: 1 });
+    expect(readPace(JSON.stringify(state))).toEqual(state);
+  });
+
+  it('rejects untimed, too short and implausible readings', () => {
+    expect(readSampleOf({ lines: 100, seconds: null, at: NOW })).toBeNull();
+    expect(readSampleOf({ lines: 100, seconds: 10, at: NOW })).toBeNull();
+    expect(readSampleOf({ lines: 300, seconds: 60, at: NOW })).toBeNull();
+    expect(readSampleOf({ lines: 2, seconds: 600, at: NOW })).toBeNull();
+    expect(readSpeedOf(NO_PACE)).toBe(1);
   });
 });

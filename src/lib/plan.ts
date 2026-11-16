@@ -177,6 +177,11 @@ export type PlanSettings = {
   speed: { review: number; fresh: number; relearn?: number };
   /** The print page references come from (an id in `MUSHAFS`). Only labels read it; the plan never does. */
   mushaf: string;
+  /**
+   * False for a reader who only reads (a khatm, lib/khatm) and does no hifz: the store then
+   * keeps today's hifz plan empty. Absent means true. The engine never reads it.
+   */
+  hifz?: boolean;
 };
 
 export const DEFAULT_SETTINGS: PlanSettings = {
