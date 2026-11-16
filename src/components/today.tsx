@@ -36,17 +36,20 @@ const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
 /**
  * How the first screen is shared. It is exactly the height between the status bar and the
  * tab pill (less PILL_CLEAR), so the card and its Start are always wholly above the pill.
- * The top row and the card take what they need. Of the room between them Hudhud takes
- * BIRD_ROOM (never more than BIRD_SHARE of the width), the page's words take what they
- * need (marks, a second line, larger text), and the art fills what is left, up to ART_SHARE
- * of the width. Nothing here depends on which phone it is: a short phone or large text
- * leaves less room, and the art gives it up first.
+ * The top row and the card take what they need. Of the room between them, less a plain
+ * page's words (PLAIN_WORDS), Hudhud takes BIRD_ROOM (never more than BIRD_SHARE of the
+ * width) and is the same size on every page; each page's words take what they need (marks,
+ * a second line, larger text), and its art fills what is left, up to ART_SHARE of the width.
+ * Nothing here depends on which phone it is: a short phone or large text leaves less room,
+ * Hudhud and the art share the loss, and a page with more words takes it from its art.
  */
 const PILL_CLEAR = 12;
 /** The top row's height. */
 const TOP = 60;
-/** Hudhud's share of the room between the top row and the card, and the most of the width he takes. */
-const BIRD_ROOM = 0.36;
+/** A plain page's title, line and why, with the dots under the art: what Hudhud and the art do not share. */
+const PLAIN_WORDS = 120;
+/** Hudhud's share of the room a plain page leaves, and the most of the width he takes. */
+const BIRD_ROOM = 0.43;
 const BIRD_SHARE = 0.4;
 /** How far Hudhud's feet overlap the card's top edge. */
 const PERCH = 26;
@@ -54,15 +57,15 @@ const PERCH = 26;
 const ART_SHARE = 0.75;
 const ART_MAX = 320;
 const FINISH_SHARE = 0.92;
-const FINISH_MAX = 360;
+const FINISH_MAX = 400;
 const SLEEP_SHARE = 0.6;
 /** Art with less room than this is not drawn: a smudge says nothing. */
-const ART_MIN = 56;
+const ART_MIN = 64;
 /** The card's height before it is measured (a task's row and its actions at the default text size). */
 const CARD_GUESS = 170;
 
-/** For the /dev/today bench: the page to open on, and a task to treat as skipped a moment ago (its Undo shows). */
-export type TodayPreview = { page?: number; skipped?: string };
+/** For the /dev/today bench: the page to open on, a task to treat as skipped a moment ago (its Undo shows), and whether to open scrolled to what is below the first screen. */
+export type TodayPreview = { page?: number; skipped?: string; below?: boolean };
 
 /** Start leads straight into the recitation, which lists everything the task covers. */
 function start(task: Task) {
@@ -153,7 +156,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
   // The first screen ends above the tab pill; see the constants for how it is shared.
   const screen = height - insets.top - tabPillTop(insets.bottom) - PILL_CLEAR;
   const [cardHeight, setCardHeight] = useState(CARD_GUESS);
-  const bird = Math.round(Math.max(0, Math.min(width * BIRD_SHARE, (screen - TOP - cardHeight) * BIRD_ROOM)));
+  const bird = Math.round(Math.max(0, Math.min(width * BIRD_SHARE, (screen - TOP - cardHeight - PLAIN_WORDS + PERCH) * BIRD_ROOM)));
   const measureCard = (event: LayoutChangeEvent) => {
     const next = Math.round(event.nativeEvent.layout.height);
     if (Math.abs(next - cardHeight) > 1) setCardHeight(next);
@@ -162,7 +165,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <Wash from={color.canvas} to={hue[tone].wash} style={{ top: height * 0.42, bottom: 0 }} />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} contentOffset={preview?.below ? { x: 0, y: screen } : undefined}>
         <View style={{ minHeight: screen }}>
           <View style={styles.top}>
             <IconButton symbol="gearshape" label="Settings" onPress={() => router.push('/settings')} />
@@ -240,8 +243,18 @@ function Today({ preview }: { preview?: TodayPreview }) {
             {page.type !== 'rest' && page.type !== 'finished' ? (
               <View style={styles.cheer}>
                 <Bird mood={welcome ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />
-                <Txt variant="voice" numberOfLines={2} style={[styles.cheerText, { marginBottom: bird * 0.32 }]}>
-                  {undoable ? 'Skipped' : welcome ? welcome : skippedToday.length && pending.length === 0 ? 'Skipped for today' : cheer(done.length + (readDone ? 1 : 0), plan.length + (reading?.portion ? 1 : 0))}
+                {/* One line beside him: a longer one ("Welcome back! Review first") shrinks a little rather than leave a word alone on a second. */}
+                <Txt variant="voice" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.cheerText, { marginBottom: bird * 0.32 }]}>
+                  {undoable
+                    ? 'Skipped'
+                    : welcome
+                      ? welcome
+                      : skippedToday.length && pending.length === 0
+                        ? 'Skipped for today'
+                        : page.type === 'startRead'
+                          ? // Nothing is planned because nothing is started: not a day of rest.
+                            'Ready when you are'
+                          : cheer(done.length + (readDone ? 1 : 0), plan.length + (reading?.portion ? 1 : 0))}
                 </Txt>
                 {undoable ? (
                   // The undo sits where the skip happened, as the reference's inline actions do.
@@ -284,7 +297,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
               <Txt variant="caption">By heart: one check a year.</Txt>
               <View style={styles.heartActions}>
                 <Button label="By heart" kind="go" tone="gold" small onPress={() => void answerHeartSuggestion(heartSuggestion.surah, true)} style={styles.grow} />
-                <Button label="Keep reviewing" kind="outline" small onPress={() => void answerHeartSuggestion(heartSuggestion.surah, false)} style={styles.grow} />
+                <Button label="Keep reviewing" kind="outline" small onPress={() => void answerHeartSuggestion(heartSuggestion.surah, false)} style={styles.wider} />
               </View>
             </Card>
           ) : null}
@@ -388,7 +401,8 @@ function Stage({ max, faded, children }: { max: number; faded?: boolean; childre
         const next = Math.floor(event.nativeEvent.layout.height);
         if (next !== room) setRoom(next);
       }}>
-      {size >= ART_MIN ? children(size) : null}
+      {/* Out of the flow: art sized from the room must not itself hold the room open, or a page could never give any back. */}
+      <View style={styles.staged}>{size >= ART_MIN ? children(size) : null}</View>
     </View>
   );
 }
@@ -415,7 +429,8 @@ function Hero({ page, first, current, width, onWhy, newPaused, words, picture }:
           <Txt variant="display" center accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
             {look.label}
           </Txt>
-          <Txt variant="micro" tone={look.tone} center numberOfLines={1} adjustsFontSizeToFit style={styles.level}>
+          {/* A long stretch ("…, then …") takes a second line rather than shrinking until it cannot be read. */}
+          <Txt variant="micro" tone={look.tone} center numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} style={styles.level}>
             {line}
           </Txt>
           {then ? (
@@ -709,7 +724,8 @@ const styles = StyleSheet.create({
     paddingTop: space.s,
   },
   picture: { flex: 1, alignSelf: 'stretch' },
-  stage: { flex: 1, alignItems: 'center', justifyContent: 'center', marginTop: space.xs },
+  stage: { flex: 1, marginTop: space.xs },
+  staged: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   faded: { opacity: 0.5 },
   words: { alignSelf: 'stretch', alignItems: 'center' },
   level: { marginTop: space.m, fontSize: 15, lineHeight: 18 },
@@ -768,6 +784,8 @@ const styles = StyleSheet.create({
   rowTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   grow: { flex: 1 },
+  // The longer of two labels side by side gets the room to stay on one line on a narrow phone.
+  wider: { flex: 1.5 },
   round: {
     width: 48,
     height: 48,

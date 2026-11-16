@@ -154,7 +154,7 @@ export function MotiveNotes({
         const body = (
           <View style={styles.row}>
             <SymbolView accessible={false} name={note.symbol} size={17} weight="semibold" tintColor={hue[note.tone].text} />
-            <Txt variant="label" numberOfLines={1} style={[styles.text, { color: hue[note.tone].text }]}>
+            <Txt variant="label" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.text, { color: hue[note.tone].text }]}>
               {note.text}
             </Txt>
             {note.onPress ? <SymbolView accessible={false} name="chevron.right" size={13} weight="semibold" tintColor={color.faint} /> : null}
