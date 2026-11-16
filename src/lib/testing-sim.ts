@@ -1,11 +1,11 @@
 /** Test-only: runs the plan day by day as the store would, with ratings and skips chosen by a pattern. */
 import { juzRange, passageOfAyah, TOTAL_AYAHS } from '@/data/quran';
 import { settleAgenda, skipTask } from '@/lib/agenda';
-import { expectedRating } from '@/lib/forecast';
+import { expectedRating, withRecitation } from '@/lib/forecast';
 import {
   type Agenda,
   buildPlan,
-  deadlineDays,
+  FRESH_SHARE,
   isDueOn,
   NO_AGENDA,
   passageOutlook,
@@ -15,7 +15,7 @@ import {
 } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import { type Snapshot } from '@/lib/snapshot';
-import { AyahState, type Confidence, calendarDaysBetween, dayKey, shiftDay } from '@/lib/strength';
+import { AyahState, calendarDaysBetween, type Confidence, dayKey, shiftDay } from '@/lib/strength';
 import { NOW, snapshotOf } from '@/lib/testing';
 
 export const noonOf = (key: string) => {
@@ -38,8 +38,29 @@ export function spread(from: number, to: number, strength: number, span: number)
   return snapshotOf(parts);
 }
 
-/** solid: every task solid. mixed: 70% solid, 20% shaky, 10% forgot. skips: mixed, and a quarter of tasks skipped. expected: as the forecast assumes. */
-export type Pattern = 'solid' | 'mixed' | 'skips' | 'expected';
+/**
+ * Juz `from` to `to` as the long review set them up: each juz settled, firm,
+ * standard or shaky by a fixed draw, last reviewed 0 to 45 days ago.
+ */
+export function mixedStart(from: number, to: number): Snapshot {
+  const parts = [];
+  for (let j = from; j <= to; j++) {
+    const h = hash(j * 31);
+    const strength = h < 0.25 ? 1 : h < 0.5 ? 0.95 : h < 0.85 ? 0.9 : 0.7;
+    parts.push({ ranges: [juzRange(j)], strength, reviewedDaysAgo: Math.round(hash(j * 17) * 45) });
+  }
+  return snapshotOf(parts);
+}
+
+/** `describe` for the long simulations, run by `npm run test:long` (LONG=1) and skipped otherwise. */
+export const describeLong = process.env.LONG ? describe : describe.skip;
+
+/**
+ * solid: every task solid. mixed: 70% solid, 20% shaky, 10% forgot. skips: mixed,
+ * and a quarter of tasks skipped. partial: mixed, and only the first task of
+ * each day recited. expected: as the forecast assumes.
+ */
+export type Pattern = 'solid' | 'mixed' | 'skips' | 'partial' | 'expected';
 
 export type SimDay = {
   day: number;
@@ -47,7 +68,7 @@ export type SimDay = {
   time: number;
   /** The plan as built, before any skip. */
   plan: Task[];
-  /** The agenda it was built with (settled for the day). */
+  /** The agenda it was built with (settled for the day), before any of the day's skips. */
   agenda: Agenda;
   /** Progress the plan was built from. */
   before: Snapshot;
@@ -66,6 +87,8 @@ export function simulate(opts: {
   onDay?: (day: SimDay) => void;
   /** Change the agenda before the day is planned (set asides, bring back). */
   edit?: (agenda: Agenda, day: number, snapshot: Snapshot, time: number) => Agenda;
+  /** Days away, [first, count]: nothing is opened or recited. */
+  away?: [number, number];
 }): { snapshot: Snapshot; agenda: Agenda } {
   let snapshot = opts.start;
   let agenda = opts.agenda ?? NO_AGENDA;
@@ -73,9 +96,11 @@ export function simulate(opts: {
   for (let i = 0; i < opts.days; i++) {
     const key = shiftDay(start, i);
     const time = noonOf(key);
+    if (opts.away && i >= opts.away[0] && i < opts.away[0] + opts.away[1]) continue;
     if (opts.edit) agenda = opts.edit(agenda, i, snapshot, time);
     agenda = settleAgenda(agenda, snapshot, opts.settings, time).agenda;
     const plan = buildPlan(snapshot, opts.settings, time, agenda);
+    const planAgenda = agenda;
     let todo = plan;
     const skipped: Task[] = [];
     if (opts.pattern === 'skips') {
@@ -88,7 +113,8 @@ export function simulate(opts: {
         }
       }
     }
-    opts.onDay?.({ day: i, key, time, plan, agenda, before: snapshot, outlook: new Map(passageOutlook(snapshot, opts.settings, time, agenda).map((p) => [p.passage, p])), skipped });
+    opts.onDay?.({ day: i, key, time, plan, agenda: planAgenda, before: snapshot, outlook: new Map(passageOutlook(snapshot, opts.settings, time, agenda).map((p) => [p.passage, p])), skipped });
+    if (opts.pattern === 'partial') todo = todo.slice(0, 1);
     for (const [k, task] of todo.entries()) {
       const h = hash(i * 7 + k);
       const rating: Confidence =
@@ -103,7 +129,7 @@ export function simulate(opts: {
                 : 'weak';
       const done = applyRecitation({ snapshot, task, rating, time, startedAt: 0, day: key, settings: opts.settings, log: [] });
       snapshot = done.after;
-      if (done.walk !== null) agenda = { ...agenda, walk: done.walk };
+      agenda = withRecitation(agenda, done);
     }
   }
   return { snapshot, agenda };
@@ -121,16 +147,12 @@ export function asideMask(agenda: Agenda, time: number, purpose: 'review' | 'mem
  * True when ayah `id` is one the walk may step over on this day: not memorized,
  * set aside, recent, resting, or taken by a pulled-forward piece.
  */
-export function walkMaySkip(d: SimDay, id: number, pulled: ReadonlySet<number>, mask: Uint8Array): boolean {
+export function walkMaySkip(d: SimDay, id: number, pulled: ReadonlySet<number>, mask: Uint8Array, lapEnd = ''): boolean {
   if (d.before.state[id] !== AyahState.Memorized || mask[id] || pulled.has(id)) return true;
   const o = d.outlook.get(passageOfAyah(id));
   if (!o) return true;
-  return o.tier === 'recent' || ((o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time));
-}
-
-/** Calendar days since ayah `id` was reviewed, against the deadline for its passage's tier. */
-export function lateness(d: SimDay, snapshot: Snapshot, id: number, time: number): number {
-  const o = d.outlook.get(passageOfAyah(id));
-  const deadline = o ? deadlineDays(o.tier) : 60;
-  return calendarDaysBetween(snapshot.reviewedAt[id], time) - deadline;
+  // Recited within FRESH_SHARE of its interval: not asked for again yet.
+  const fresh = Math.floor(o.intervalDays * FRESH_SHARE);
+  if (fresh > 0 && d.before.reviewedAt[id] && calendarDaysBetween(d.before.reviewedAt[id], d.time) < fresh) return true;
+  return o.tier === 'recent' || ((o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time) && o.dueDay > lapEnd);
 }

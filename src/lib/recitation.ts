@@ -1,6 +1,6 @@
 import { type AyahRange, surahOfAyah, surahRange } from '@/data/quran';
 import type { LogRow, ProgressRow } from '@/lib/db';
-import { noorFor, type PlanSettings, type Task } from '@/lib/plan';
+import { type Agenda, noorFor, type PlanSettings, type Task } from '@/lib/plan';
 import { type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, dayKey, shiftDay, strengthAfter } from '@/lib/strength';
 
@@ -39,6 +39,11 @@ export type Recitation = {
   tunedSettings: PlanSettings | null;
   /** Old review only: the ayah the review walk continues from now (save it as the agenda's `walk`); else null. */
   walk: number | null;
+  /**
+   * A day's part of a long ayah: the agenda's `longAyah` afterwards (null once the last part is
+   * recited and the ayah is memorized); undefined when this recitation does not touch it.
+   */
+  longAyah: Agenda['longAyah'] | undefined;
 };
 
 /**
@@ -57,7 +62,9 @@ export function applyRecitation(input: {
 }): Recitation {
   const { snapshot, task, rating, time, startedAt, day, settings } = input;
 
-  const rows = rowsFor(task.ranges, (id) => {
+  // A part of a long ayah before its last: recited, credited and logged, but not yet memorized.
+  const inPart = task.kind === 'new' && task.part !== undefined && task.part.index < task.part.of;
+  const rows = inPart ? [] : rowsFor(task.ranges, (id) => {
     const known = snapshot.state[id] === AyahState.Memorized;
     if (task.kind !== 'new' && !known) return null;
     return {
@@ -94,7 +101,9 @@ export function applyRecitation(input: {
   }
 
   const walk = task.kind === 'old' && task.resume ? task.resume : null;
-  return { rows, entry, doneTask, after, newEmblems, tunedSettings, walk };
+  const longAyah: Agenda['longAyah'] | undefined =
+    task.kind !== 'new' || !task.part ? undefined : inPart ? { ayah: task.part.ayah, parts: task.part.of, done: task.part.index } : null;
+  return { rows, entry, doneTask, after, newEmblems, tunedSettings, walk, longAyah };
 }
 
 /**

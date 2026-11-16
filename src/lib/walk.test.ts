@@ -1,76 +1,110 @@
 /**
- * Long simulations of the plan engine: the day's budget, review in mushaf order
- * (the walk), and that nothing waits past its deadline. Each case runs 180 days
- * as the store would, reciting every pending task.
+ * Simulations of the plan engine as the store runs it, day after day: the
+ * day's budget, review as a walk in mushaf order, and every memorized ayah
+ * reviewed by its deadline. One short run is in the default suite; the long
+ * ones (the reviewer's cases: 180 to 365 days, absences, skips, partial days)
+ * run with `npm run test:long`.
  */
 import { passageOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
-import { dayAllowance, DEFAULT_SETTINGS, deadlineDays, isDueOn, type PlanSettings, RECENT_DAYS, type ReviewTier, type Task } from '@/lib/plan';
+import {
+  dayAllowance,
+  DEFAULT_SETTINGS,
+  deadlineDays,
+  explainPlan,
+  isDueOn,
+  type PlanSettings,
+  planStatus,
+  RECENT_DAYS,
+  type Task,
+} from '@/lib/plan';
 import { emptySnapshot, type Snapshot } from '@/lib/snapshot';
-import { AyahState, calendarDaysBetween } from '@/lib/strength';
+import { AyahState, calendarDaysBetween, shiftDay } from '@/lib/strength';
 import { snapshotOf } from '@/lib/testing';
-import { asideMask, type Pattern, type SimDay, simulate, spread, walkMaySkip } from '@/lib/testing-sim';
+import { asideMask, describeLong, mixedStart, type Pattern, type SimDay, simulate, spread, walkMaySkip } from '@/lib/testing-sim';
 
-const DAYS = 180;
 const WEEKDAYS = [false, true, true, true, true, true, false];
 /**
- * How far past its deadline (40 days firm, 60 otherwise) an ayah may go
- * unreviewed: a week, for rest days and for days whose pulled-forward share
- * is already full.
+ * Days past its deadline (firm 40, settled 60, standard and repair their
+ * interval plus DEADLINE_SLACK_DAYS) an ayah may still be found unreviewed in
+ * normal use: a rest weekend and a day.
  */
-const SLACK_DAYS = 7;
+const TOLERANCE_DAYS = 3;
+/**
+ * The starting states are themselves behind (reviewed up to 45 days ago), so
+ * deadlines are checked from the end of a first month, by which the backlog is cleared.
+ */
+const WARMUP_DAYS = 30;
 
 const minutesOf = (tasks: Task[]) => tasks.reduce((sum, t) => sum + (t.minutes ?? 0), 0);
 const idsOf = (ranges: { start: number; end: number }[]) => ranges.flatMap(({ start, end }) => Array.from({ length: end - start + 1 }, (_, i) => start + i));
 
-const RECITERS: Record<string, () => Snapshot> = {
-  nothing: () => emptySnapshot(),
-  'three juz': () => spread(28, 30, 0.9, 10),
-  'ten juz': () => spread(21, 30, 0.9, 20),
-  '25 juz': () => spread(6, 30, 0.9, 29),
-  'surahs 3 and 9': () => snapshotOf([{ ranges: [surahRange(9), surahRange(3)], strength: 0.9, reviewedDaysAgo: 5 }]),
-};
-const goalOf = (name: string): PlanSettings['goal'] => (name === '25 juz' || name === 'surahs 3 and 9' ? 'keep' : 'all');
-
 type Report = {
   days: number;
-  overBudget: number;
   /** Days over the allowance whose excess is one ayah too long to divide. */
   longAyahDays: number;
   problems: string[];
+  /** Most days past its deadline any memorized ayah was found unreviewed. */
   maxLate: number;
+  /** Weakest settled passage (mean effective strength) taken into review. */
+  settledLow: number;
 };
 
-/** Runs one case and checks every day. */
-function check(name: string, settings: PlanSettings, pattern: Pattern): Report {
-  let tiers = new Map<number, ReviewTier>();
-  const report: Report = { days: 0, overBudget: 0, longAyahDays: 0, problems: [], maxLate: -Infinity };
+type Case = { name: string; start: () => Snapshot; settings: PlanSettings; days: number; pattern: Pattern; away?: [number, number] };
+
+/** Runs one case and checks every day it is opened. */
+function check(c: Case): Report {
+  const report: Report = { days: 0, longAyahDays: 0, problems: [], maxLate: -Infinity, settledLow: 1 };
   const problem = (d: SimDay, text: string) => {
-    if (report.problems.length < 8) report.problems.push(`${name} ${pattern} day ${d.day}: ${text}`);
+    if (report.problems.length < 8) report.problems.push(`${c.name} ${c.pattern} day ${d.day}: ${text}`);
   };
+  // Each passage's deadline on each day so far: an ayah is judged by the most generous deadline its
+  // passage had since the ayah was last reviewed (a passage re-rated weak becomes "repair" at once).
+  const deadlines = new Map<number, { day: number; days: number }[]>();
+  const settings = c.settings;
   simulate({
-    start: RECITERS[name](),
+    start: c.start(),
     settings,
-    days: DAYS,
-    pattern,
+    days: c.days,
+    pattern: c.pattern,
+    away: c.away,
     onDay: (d) => {
+      for (const o of d.outlook.values()) {
+        const list = deadlines.get(o.passage) ?? [];
+        list.push({ day: d.day, days: deadlineDays(o.tier === 'recent' ? 'standard' : o.tier, o.intervalDays) });
+        deadlines.set(o.passage, list);
+      }
       if (!d.plan.length) return;
       report.days++;
       const mask = asideMask(d.agenda, d.time);
+      const { trace } = explainPlan(d.before, settings, d.time, [], d.agenda);
+      const lapEnd = shiftDay(d.key, trace.old?.lap ?? 0);
 
       // A4: the day's minutes, within the budget and its allowance, unless one long ayah is why.
       const over = minutesOf(d.plan) - settings.minutes;
-      if (over > 0.01) report.overBudget++;
       if (over > dayAllowance(settings.minutes) + 1e-9) {
         if (d.plan.some((t) => t.longAyah)) report.longAyahDays++;
         else problem(d, `${minutesOf(d.plan).toFixed(1)} minutes against ${settings.minutes}`);
       }
 
+      // Review names memorized, not set-aside ayahs only, and nothing twice in a day.
+      const seenAyah = new Set<number>();
+      const seenPassage = new Map<number, string>();
       for (const t of d.plan) {
-        if (t.kind === 'new') continue;
-        // No review range contains an ayah that is not memorized (or is set aside).
-        for (const id of idsOf(t.ranges)) {
-          if (d.before.state[id] !== AyahState.Memorized) problem(d, `${t.kind} names unmemorized ayah ${id}`);
-          if (mask[id]) problem(d, `${t.kind} names set-aside ayah ${id}`);
+        const pieces = t.pieces?.length ? t.pieces.map((p) => ({ tag: `${t.kind}:${p.role}`, ranges: p.ranges })) : [{ tag: t.kind, ranges: t.ranges }];
+        for (const piece of pieces) {
+          const passages = new Set<number>();
+          for (const id of idsOf(piece.ranges)) {
+            if (seenAyah.has(id)) problem(d, `ayah ${id} twice`);
+            seenAyah.add(id);
+            if (t.kind !== 'new' && d.before.state[id] !== AyahState.Memorized) problem(d, `${t.kind} names unmemorized ayah ${id}`);
+            if (t.kind !== 'new' && mask[id]) problem(d, `${t.kind} names set-aside ayah ${id}`);
+            passages.add(passageOfAyah(id));
+          }
+          for (const p of passages) {
+            const before = seenPassage.get(p);
+            if (before && t.kind !== 'new' && !before.startsWith('new') && !before.startsWith('recent')) problem(d, `passage ${p} in ${before} and ${piece.tag}`);
+            seenPassage.set(p, piece.tag);
+          }
         }
       }
 
@@ -78,28 +112,38 @@ function check(name: string, settings: PlanSettings, pattern: Pattern): Report {
       const run = old?.pieces?.find((p) => p.role === 'run');
       if (old && run) {
         const pulled = new Set(idsOf(old.pieces!.filter((p) => p.role !== 'run').flatMap((p) => p.ranges)));
-        // Firm and settled passages are never taken before they are due.
+        for (const t of d.plan) if (t.kind === 'rescue') for (const id of idsOf(t.ranges)) pulled.add(id);
+        // Firm and settled passages are taken only once due, or as the walk passes them when they fall due before it is back.
         for (const id of idsOf(run.ranges)) {
           const o = d.outlook.get(passageOfAyah(id))!;
-          if ((o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time)) problem(d, `resting passage ${o.passage} taken early`);
+          if ((o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time) && o.dueDay > lapEnd) problem(d, `resting passage ${o.passage} taken early`);
+          if (o.tier === 'settled' && d.day >= WARMUP_DAYS) report.settledLow = Math.min(report.settledLow, o.strength);
         }
-        // The run is contiguous in mushaf order, apart from what the walk steps over.
+        // The run reads in mushaf order, wrapping at most once past the end of what is memorized,
+        // and leaves nothing out in its middle that the walk may not step over.
         const ranges = run.ranges;
+        let wraps = 0;
         for (let i = 1; i < ranges.length; i++) {
-          if (ranges[i].start <= ranges[i - 1].end) problem(d, 'run out of mushaf order');
+          if (ranges[i].start <= ranges[i - 1].end) {
+            wraps++;
+            if (wraps > 1 || ranges[i].start >= ranges[0].start) problem(d, 'run out of mushaf order');
+            for (let id = ranges[i - 1].end + 1; id <= TOTAL_AYAHS; id++) if (!walkMaySkip(d, id, pulled, mask, lapEnd)) problem(d, `run wraps before the end, leaving ${id}`);
+            for (let id = 1; id < ranges[i].start; id++) if (!walkMaySkip(d, id, pulled, mask, lapEnd)) problem(d, `run wraps past ${id}`);
+            continue;
+          }
           for (let id = ranges[i - 1].end + 1; id < ranges[i].start; id++) {
-            if (!walkMaySkip(d, id, pulled, mask)) {
+            if (!walkMaySkip(d, id, pulled, mask, lapEnd)) {
               problem(d, `run leaves out ayah ${id} in its middle`);
               break;
             }
           }
         }
-        // It follows on from where the last recited run stopped (wrapping after the last memorized passage).
+        // It follows on from where the last recited run stopped.
         if (d.agenda.walk) {
           let id = d.agenda.walk;
           for (let n = 0; n <= TOTAL_AYAHS && id !== ranges[0].start; n++) {
-            if (!walkMaySkip(d, id, pulled, mask)) {
-              problem(d, `run starts at ${ranges[0].start}, not where yesterday's ended (${d.agenda.walk}); ${id} skipped`);
+            if (!walkMaySkip(d, id, pulled, mask, lapEnd)) {
+              problem(d, `run starts at ${ranges[0].start}, not where the last ended (${d.agenda.walk}); ${id} skipped`);
               break;
             }
             id = id >= TOTAL_AYAHS ? 1 : id + 1;
@@ -107,38 +151,61 @@ function check(name: string, settings: PlanSettings, pattern: Pattern): Report {
         }
       }
 
-      // Nothing memorized waits past its deadline plus the slack, unless set aside.
-      const yesterday = tiers;
-      tiers = new Map([...d.outlook.values()].map((o) => [o.passage, o.tier]));
-      for (let id = 1; id <= TOTAL_AYAHS; id++) {
+      // Material needing repair is held to its own interval plus the slack, by the deadline check below.
+      // Nothing memorized waits past its deadline, unless set aside.
+      for (let id = 1; id <= TOTAL_AYAHS && d.day >= WARMUP_DAYS; id++) {
         if (d.before.state[id] !== AyahState.Memorized || mask[id] || !d.before.reviewedAt[id]) continue;
         const o = d.outlook.get(passageOfAyah(id));
         if (!o) continue;
         // A recent passage's deadline is a day for the ayahs memorized in it lately; older ayahs in it keep theirs.
         const fresh = d.before.memorizedAt[id] > 0 && calendarDaysBetween(d.before.memorizedAt[id], d.time) < RECENT_DAYS;
-        // A passage can change tier on the day it is reached (part of it re-rated); the deadline it was
-        // waiting under is yesterday's, so the more generous of the two applies.
-        const tierDeadline = (tier: ReviewTier) => (tier === 'recent' && !fresh ? deadlineDays('standard') : deadlineDays(tier));
-        const was = yesterday.get(o.passage);
-        const deadline = Math.max(tierDeadline(o.tier), was ? tierDeadline(was) : 0);
-        const late = calendarDaysBetween(d.before.reviewedAt[id], d.time) - deadline;
+        if (o.tier === 'recent' && fresh) {
+          const lateRecent = calendarDaysBetween(d.before.reviewedAt[id], d.time) - deadlineDays('recent');
+          if (lateRecent > TOLERANCE_DAYS) problem(d, `ayah ${id} (recent) unreviewed ${lateRecent} days past its deadline`);
+          continue;
+        }
+        const age = calendarDaysBetween(d.before.reviewedAt[id], d.time);
+        let deadline = deadlineDays(o.tier === 'recent' ? 'standard' : o.tier, o.intervalDays);
+        if (age - deadline > TOLERANCE_DAYS) {
+          // Only for an ayah that looks late: the most generous deadline since its last review.
+          const since = d.day - age;
+          for (const e of deadlines.get(o.passage) ?? []) if (e.day >= since && e.days > deadline) deadline = e.days;
+        }
+        const late = age - deadline;
         report.maxLate = Math.max(report.maxLate, late);
-        if (late > SLACK_DAYS) problem(d, `ayah ${id} (${o.tier}) unreviewed ${late} days past its deadline`);
+        if (late > TOLERANCE_DAYS) problem(d, `ayah ${id} (${o.tier}) unreviewed ${late} days past its deadline`);
       }
     },
   });
   return report;
 }
 
-describe('A4: a day never runs past its budget by more than max(3 minutes, 10%)', () => {
+const deadlineProblem = (p: string) => /past its deadline/.test(p);
+
+test('three juz at 30 minutes for 75 days, mixed ratings: in order, on time, within budget, only memorized ayahs', () => {
+  const report = check({ name: 'three juz', start: () => mixedStart(28, 30), settings: { ...DEFAULT_SETTINGS, minutes: 30 }, days: 75, pattern: 'mixed' });
+  expect(report.problems).toEqual([]);
+  expect(report.days).toBe(75);
+});
+
+describeLong('A4: a day never runs past its budget by more than max(3 minutes, 10%)', () => {
+  const RECITERS: Record<string, () => Snapshot> = {
+    nothing: () => emptySnapshot(),
+    'three juz': () => spread(28, 30, 0.9, 10),
+    'ten juz': () => spread(21, 30, 0.9, 20),
+    '25 juz': () => spread(6, 30, 0.9, 29),
+    'surahs 3 and 9': () => snapshotOf([{ ranges: [surahRange(9), surahRange(3)], strength: 0.9, reviewedDaysAgo: 5 }]),
+    'juz 1 and 2': () => mixedStart(1, 2),
+  };
+  const keep = (name: string) => name === '25 juz' || name === 'surahs 3 and 9';
   const longDays: string[] = [];
   const cases: [string, number][] = [];
   for (const name of Object.keys(RECITERS)) for (const minutes of [5, 10, 15, 30, 45, 60]) cases.push([name, minutes]);
 
   test.each(cases)('%s at %i minutes, mixed ratings', (name, minutes) => {
-    const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes, goal: goalOf(name) };
-    const report = check(name, settings, 'mixed');
-    expect(report.problems.filter((p) => /minutes against/.test(p))).toEqual([]);
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes, goal: keep(name) ? 'keep' : 'all', direction: name === 'juz 1 and 2' ? 'start' : 'end' };
+    const report = check({ name, start: RECITERS[name], settings, days: 180, pattern: 'mixed' });
+    expect(report.problems.filter((p) => !deadlineProblem(p))).toEqual([]);
     if (report.longAyahDays) longDays.push(`${name} at ${minutes}: ${report.longAyahDays} of ${report.days} days`);
   });
 
@@ -148,23 +215,52 @@ describe('A4: a day never runs past its budget by more than max(3 minutes, 10%)'
   });
 });
 
-describe('the walk over 180 days', () => {
-  const cases: [string, string, PlanSettings][] = [
-    ['nothing memorized, 15 minutes on weekdays', 'nothing', { ...DEFAULT_SETTINGS, minutes: 15, days: WEEKDAYS }],
-    ['three juz at 30 minutes', 'three juz', { ...DEFAULT_SETTINGS, minutes: 30 }],
-    ['ten juz at 45 minutes', 'ten juz', { ...DEFAULT_SETTINGS, minutes: 45 }],
-    ['25 juz kept at 60 minutes', '25 juz', { ...DEFAULT_SETTINGS, minutes: 60, goal: 'keep' }],
-    ['surahs 3 and 9 at 5 minutes', 'surahs 3 and 9', { ...DEFAULT_SETTINGS, minutes: 5, goal: 'keep' }],
-    ['surahs 3 and 9 at 10 minutes', 'surahs 3 and 9', { ...DEFAULT_SETTINGS, minutes: 10, goal: 'keep' }],
+describeLong('the reviewer’s cases over a year', () => {
+  const CASES: { name: string; start: () => Snapshot; settings: PlanSettings }[] = [
+    { name: 'nothing, 15 minutes on weekdays', start: () => emptySnapshot(), settings: { ...DEFAULT_SETTINGS, minutes: 15, days: WEEKDAYS } },
+    { name: 'three juz at 30', start: () => mixedStart(28, 30), settings: { ...DEFAULT_SETTINGS, minutes: 30 } },
+    { name: 'ten juz at 45', start: () => mixedStart(21, 30), settings: { ...DEFAULT_SETTINGS, minutes: 45 } },
+    { name: '25 juz kept at 60', start: () => mixedStart(6, 30), settings: { ...DEFAULT_SETTINGS, minutes: 60, goal: 'keep' } },
+    { name: 'surahs 3 and 9 kept at 10', start: () => snapshotOf([{ ranges: [surahRange(9), surahRange(3)], strength: 0.9, reviewedDaysAgo: 5 }]), settings: { ...DEFAULT_SETTINGS, minutes: 10, goal: 'keep' } },
   ];
-  const all: [string, string, PlanSettings, Pattern][] = cases.flatMap(([label, name, s]) =>
-    (['solid', 'mixed', 'skips'] as Pattern[]).map((p): [string, string, PlanSettings, Pattern] => [label, name, s, p]),
-  );
+  const results: string[] = [];
+  const all: [string, Pattern][] = CASES.flatMap((c) => (['solid', 'mixed', 'skips', 'partial'] as Pattern[]).map((p): [string, Pattern] => [c.name, p]));
 
-  test.each(all)('%s (%s), %s ratings: in order, on time, within budget, only memorized ayahs', (_label, name, settings, pattern) => {
-    const report = check(name, settings, pattern);
-    // A reciter who skips a quarter of their tasks chooses to let material wait: the deadline is theirs to keep.
-    const problems = pattern === 'skips' ? report.problems.filter((p) => !/past its deadline/.test(p)) : report.problems;
-    expect(problems).toEqual([]);
+  test.each(all)('%s, %s: in order, nothing twice, within budget; in normal use on time', (name, pattern) => {
+    const c = CASES.find((x) => x.name === name)!;
+    const report = check({ ...c, days: 365, pattern });
+    results.push(`${name} ${pattern}: most days late ${report.maxLate}, settled reviewed at ${report.settledLow.toFixed(2)} or more`);
+    // Skipping or reciting only part of each day is the reciter's choice to let material wait.
+    const normal = pattern === 'solid' || pattern === 'mixed';
+    expect(report.problems.filter((p) => normal || !deadlineProblem(p))).toEqual([]);
+    if (normal) expect(report.settledLow).toBeGreaterThanOrEqual(0.75);
   });
+
+  test.each(CASES.flatMap((c) => [7, 21, 42].map((w): [string, number] => [c.name, w])))('%s, away %i days: back in order and on budget', (name, weeks) => {
+    const c = CASES.find((x) => x.name === name)!;
+    const report = check({ ...c, days: 365, pattern: 'mixed', away: [60, weeks] });
+    results.push(`${name} away ${weeks}: most days late ${report.maxLate}`);
+    expect(report.problems.filter((p) => !deadlineProblem(p))).toEqual([]);
+  });
+
+  test('the whole Quran kept at 30 minutes is overloaded, and says so every day with the minutes it needs', () => {
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 30, goal: 'keep' };
+    const report = { days: 0, flagged: 0, needed: 0 };
+    simulate({
+      start: mixedStart(1, 30),
+      settings,
+      days: 120,
+      pattern: 'mixed',
+      onDay: (d) => {
+        report.days++;
+        const status = planStatus(d.before, settings, d.time, d.agenda);
+        if (status.overloaded && status.neededMinutes > settings.minutes) report.flagged++;
+        report.needed = Math.max(report.needed, status.neededMinutes);
+      },
+    });
+    results.push(`whole Quran kept at 30: overloaded on ${report.flagged} of ${report.days} days, needs up to ${report.needed} minutes`);
+    expect(report.flagged).toBe(report.days);
+  });
+
+  afterAll(() => console.log(results.join('\n')));
 });
