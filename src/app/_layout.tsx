@@ -10,6 +10,7 @@ import { Onboarding } from '@/components/onboarding';
 import { StartupError } from '@/components/startup-error';
 import { Colors } from '@/constants/theme';
 import { DATABASE_NAME, migrate } from '@/lib/db';
+import { AccountProvider } from '@/state/account';
 import { StoreProvider, useStore } from '@/state/store';
 import { FONTS, TypeProvider } from '@/ui/type';
 
@@ -58,7 +59,10 @@ export default function RootLayout() {
         ) : (
           <SQLiteProvider key={dbAttempt} databaseName={DATABASE_NAME} onInit={migrate} onError={onDbError}>
             <StoreProvider>
-              <Gate />
+              {/* Beside the store, not in it: progress stays local whether or not anyone signs in. */}
+              <AccountProvider>
+                <Gate />
+              </AccountProvider>
             </StoreProvider>
           </SQLiteProvider>
         )}
