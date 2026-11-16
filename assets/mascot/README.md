@@ -1,0 +1,61 @@
+# Hudhud — Hifz App Mascot Pack
+
+An original hoopoe-bird guide for the Hifz iOS app, illustrated in a bright, simple, layered 2.5D learning-game style. The mascot refers to the **hudhud** mentioned in the story of Prophet Sulayman in Surah An-Naml.
+
+## Included transparent PNG poses
+
+| File | App use |
+| --- | --- |
+| `idle.png` | Today dashboard, general guidance, loading |
+| `blink.png` | Periodic blink within idle animation |
+| `wave.png` | Greeting, returning to the app, onboarding |
+| `thinking.png` | Starting a recitation, reviewing a plan |
+| `encourage.png` | Encouragement after a difficult revision |
+| `celebrate.png` | Task completed, a new milestone or Juz |
+| `sleep.png` | Evening/rest mode, completed daily plan |
+| `fly_up.png` | First flight animation keyframe |
+| `fly_down.png` | Second flight animation keyframe |
+| `reciting.png` | When reciting aloud, speaking guidance |
+| `listening.png` | Listening and waiting for input |
+| `surprised.png` | New discovery or surprise reward |
+| `determined.png` | Beginning a challenging task |
+| `proud.png` | Quiet pride after steady progress |
+| `comfort.png` | Reassurance when revision is difficult |
+| `guide.png` | Pointing users toward their next lesson |
+| `laugh.png` | Small moments of delight |
+
+All 17 files are RGBA PNGs with transparent backgrounds. They are stand-alone pose images, **not** continuous video animations or a fully rigged vector puppet. The supplied React Native component adds idle motion, a periodic blink, a wing-flap cycle, and mood-specific bobbing/rotation. More elaborate animation can later be created with a manually rigged Rive or Lottie version of this character.
+
+## Expo / React Native usage
+
+1. Place this whole `hudhud_kit` folder somewhere in the React Native project, for example `src/components/hudhud/`.
+2. Import the component:
+
+```tsx
+import { Hudhud } from '../components/hudhud/Hudhud';
+
+<Hudhud mood="idle" size={96} />
+<Hudhud mood="fly" size={140} />
+<Hudhud mood="celebrate" size={160} />
+```
+
+`mood` can be `idle`, `wave`, `thinking`, `encourage`, `celebrate`, `sleep`, `fly`, `reciting`, `listening`, `surprised`, `determined`, `proud`, `comfort`, `guide`, or `laugh`. It uses React Native's built-in `Animated` API and respects the iOS Reduce Motion system setting. No extra animation dependencies are required.
+
+The PNGs have the same square canvas dimensions to support easy swapping. Because these poses were independently illustrated, tiny silhouette shifts can be visible during the fast flight cycle. For frame-perfect animation, align and redraw corresponding keyframes in a vector editor, or rig a single vector master.
+
+## Suggested app moments
+
+- **Onboarding:** `wave`
+- **Today:** `idle`
+- **Journey / moving along Juz path:** `fly`
+- **Before recitation:** `thinking`
+- **Shaky revision:** `encourage`
+- **Memorization completed:** `celebrate`
+- **End of day:** `sleep`
+- **Listening before rating:** `listening`
+- **During a recitation prompt:** `reciting`
+- **Next step hint:** `guide`
+- **Hard-earned consistency:** `proud`
+- **Revision needs work:** `comfort`
+
+No Qur'anic text is printed on the bird or treated as decoration. Keep companion animations secondary to recitation and memorization content.

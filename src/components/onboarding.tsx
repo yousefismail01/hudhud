@@ -18,9 +18,10 @@ import {
   TrackChart,
   WhyCards,
 } from '@/components/onboarding-parts';
+import { LONG_SURAH_PAGES, PagePickerSheet, PartialFill, pagesOfRange } from '@/components/onboarding-pages';
 import { PlanPreview } from '@/components/plan-preview';
-import { type AyahRange, juzRange, type Surah, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
-import { type KnownPart, rowsForParts } from '@/lib/parts';
+import { juzRange, type Surah, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
+import { type KnownPart, partRanges, rowsForParts } from '@/lib/parts';
 import { DEFAULT_SETTINGS, type Goal, type PlanSettings, projectCurve } from '@/lib/plan';
 import { measureRanges } from '@/lib/ranges';
 import { emptySnapshot, withRows } from '@/lib/snapshot';
@@ -116,6 +117,11 @@ function toggled<V>(set: ReadonlySet<V>, value: V): Set<V> {
   return next;
 }
 
+/** "8 of 20 pages", or "1 page" when the whole is not worth saying. */
+function pagesWord(picked: number, total: number): string {
+  return `${picked} of ${total} ${total === 1 ? 'page' : 'pages'}`;
+}
+
 /** Each step slides in from the side it came from. */
 function Slide({ id, forward, children }: { id: string; forward: boolean; children: ReactNode }) {
   const value = useAnimatedValue(0);
@@ -144,6 +150,13 @@ export function Onboarding() {
   const [mode, setMode] = useState<'juz' | 'surah'>('juz');
   const [juzSelected, setJuzSelected] = useState<ReadonlySet<number>>(new Set());
   const [surahsSelected, setSurahsSelected] = useState<ReadonlySet<number>>(new Set());
+  // Pages picked from a juz or a surah that is only partly known (a whole one lives in the sets above).
+  const [juzPicks, setJuzPicks] = useState<Record<number, number[]>>({});
+  const [surahPicks, setSurahPicks] = useState<Record<number, number[]>>({});
+  // While on, tapping a juz opens its pages instead of toggling all of it.
+  const [detail, setDetail] = useState(false);
+  const [opened, setOpened] = useState<{ kind: 'juz' | 'surah'; n: number } | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [strengths, setStrengths] = useState<Record<string, Confidence>>({});
   const [reviews, setReviews] = useState<Record<string, Reviewed>>({});
   const [goalJuz, setGoalJuz] = useState<ReadonlySet<number>>(new Set());
@@ -162,16 +175,25 @@ export function Onboarding() {
   const keeping = settings.goal === 'keep';
   const knows = keeping || start !== 'none';
 
-  // Each juz or surah they picked is a part they rate on its own.
+  // Each juz or surah they picked, whole or in part, is a part they rate on its own.
   const picked = useMemo(() => {
     if (!knows) return [];
-    const juz = [...juzSelected].sort((a, b) => a - b).map((n) => ({ key: `j${n}`, label: `Juz ${n}`, ranges: [juzRange(n)] }));
-    const whole = [...surahsSelected]
-      .sort((a, b) => a - b)
-      .map((n) => ({ key: `s${n}`, label: surahs[n - 1].en, ranges: [surahRange(n)] }));
-    return [...juz, ...whole];
-  }, [knows, juzSelected, surahsSelected]);
-  const size = useMemo(() => measureRanges(picked.flatMap((part) => part.ranges)), [picked]);
+    const numbers = (record: Record<number, number[]>) => Object.keys(record).map(Number).sort((a, b) => a - b);
+    const juz = [...juzSelected].sort((a, b) => a - b).map((n) => ({ key: `j${n}`, label: `Juz ${n}`, known: { juz: [n] } }));
+    const someJuz = numbers(juzPicks).map((n) => ({
+      key: `jp${n}`,
+      label: `Juz ${n}, ${pagesWord(juzPicks[n].length, pagesOfRange(juzRange(n)).length)}`,
+      known: { pages: [{ within: juzRange(n), pages: juzPicks[n] }] },
+    }));
+    const whole = [...surahsSelected].sort((a, b) => a - b).map((n) => ({ key: `s${n}`, label: surahs[n - 1].en, known: { surahs: [n] } }));
+    const someSurahs = numbers(surahPicks).map((n) => ({
+      key: `sp${n}`,
+      label: `${surahs[n - 1].en}, ${pagesWord(surahPicks[n].length, pagesOfRange(surahRange(n)).length)}`,
+      known: { pages: [{ within: surahRange(n), pages: surahPicks[n] }] },
+    }));
+    return [...juz, ...someJuz, ...whole, ...someSurahs];
+  }, [knows, juzSelected, surahsSelected, juzPicks, surahPicks]);
+  const size = useMemo(() => measureRanges(picked.flatMap((part) => partRanges({ ...part.known, confidence: 'solid', reviewedAt: 0 }))), [picked]);
   const hasMemorized = picked.length > 0;
   const strengthOf = (key: string): Confidence => strengths[key] ?? 'solid';
   const reviewOf = (key: string): Reviewed => reviews[key] ?? 'week';
@@ -180,7 +202,7 @@ export function Onboarding() {
   const parts = useMemo<KnownPart[]>(
     () =>
       picked.map((part) => ({
-        ranges: part.ranges as AyahRange[],
+        ...part.known,
         confidence: strengths[part.key] ?? 'solid',
         reviewedAt: now - REVIEW_DAYS[reviews[part.key] ?? 'week'] * DAY_MS,
       })),
@@ -336,25 +358,43 @@ export function Onboarding() {
       </FadingScroll>
     );
   }
-  const juzGrid = (selected: ReadonlySet<number>, onToggle: (juz: number) => void, tone: HueName): ReactNode => (
+  const juzGrid = (
+    selected: ReadonlySet<number>,
+    onToggle: (juz: number) => void,
+    tone: HueName,
+    /** Passing these lets a juz be opened to its pages. */
+    pages?: { picks: Record<number, number[]>; onOpen: (juz: number) => void },
+  ): ReactNode => (
     <ScrollView contentContainerStyle={[styles.juzGrid, { gap }]} showsVerticalScrollIndicator={false}>
       {Array.from({ length: TOTAL_JUZ }, (_, i) => i + 1).map((juz) => {
         const on = selected.has(juz);
+        const some = pages?.picks[juz]?.length ?? 0;
+        const total = pages ? pagesOfRange(juzRange(juz)).length : 0;
+        const part = !on && some > 0;
         return (
           <PressScale
             key={juz}
             accessibilityRole="checkbox"
-            accessibilityLabel={`Juz ${juz}`}
-            accessibilityState={{ checked: on }}
+            accessibilityLabel={part ? `Juz ${juz}, ${pagesWord(some, total)}` : `Juz ${juz}`}
+            accessibilityState={{ checked: part ? 'mixed' : on }}
+            accessibilityActions={pages ? [{ name: 'activate', label: 'Choose pages' }, { name: 'longpress', label: 'Choose pages' }] : undefined}
+            onAccessibilityAction={pages ? () => pages.onOpen(juz) : undefined}
+            onLongPress={pages ? () => {
+              feel.select();
+              pages.onOpen(juz);
+            } : undefined}
             onPress={() => {
               feel.select();
-              onToggle(juz);
+              if (pages && detail) pages.onOpen(juz);
+              else onToggle(juz);
             }}
             style={[
               styles.juz,
               { width: juzSize, height: juzSize, borderRadius: juzSize / 2 },
               on && { backgroundColor: hue[tone].base, borderColor: hue[tone].base },
+              part && { borderColor: hue[tone].base },
             ]}>
+            {part ? <PartialFill share={some / total} size={juzSize} tone={tone} /> : null}
             <Txt variant="label" numberOfLines={1} adjustsFontSizeToFit style={[styles.juzLabel, on && { color: hue[tone].ink }]}>
               {juz}
             </Txt>
@@ -363,6 +403,27 @@ export function Onboarding() {
       })}
     </ScrollView>
   );
+
+  /** Pick pages of a juz or surah: all of them is the whole, none is nothing, anything between is a part. */
+  const setPages = (kind: 'juz' | 'surah', n: number, pages: ReadonlySet<number>, every: number) => {
+    const whole = pages.size === every;
+    (kind === 'juz' ? setJuzSelected : setSurahsSelected)((set) => {
+      const next = new Set(set);
+      if (whole) next.add(n);
+      else next.delete(n);
+      return next;
+    });
+    (kind === 'juz' ? setJuzPicks : setSurahPicks)((record) => {
+      const next = { ...record };
+      delete next[n];
+      if (!whole && pages.size > 0) next[n] = [...pages].sort((a, b) => a - b);
+      return next;
+    });
+  };
+  const open = (kind: 'juz' | 'surah', n: number) => {
+    setOpened({ kind, n });
+    setSheetOpen(true);
+  };
 
   if (step === 'front') return <Front onDone={next} />;
 
@@ -423,32 +484,73 @@ export function Onboarding() {
   if (step === 'memorized') {
     const renderSurah = ({ item }: { item: Surah }) => {
       const selected = surahsSelected.has(item.n);
+      const total = pagesOfRange(surahRange(item.n)).length;
+      const long = total > LONG_SURAH_PAGES;
+      const some = surahPicks[item.n]?.length ?? 0;
+      const part = !selected && some > 0;
       return (
-        <PressScale
-          accessibilityRole="checkbox"
-          accessibilityLabel={`${item.en}, ${item.ayahs} ayahs`}
-          accessibilityState={{ checked: selected }}
-          onPress={() => {
-            feel.select();
-            setSurahsSelected((set) => toggled(set, item.n));
-          }}
-          style={styles.surahRow}>
-          <Txt variant="caption" style={styles.surahNumber}>
-            {item.n}
-          </Txt>
-          <View style={styles.grow}>
-            <Txt variant="label" tone={selected ? 'emerald' : 'text'}>
-              {item.en}
+        <View style={styles.surahItem}>
+          <PressScale
+            accessibilityRole="checkbox"
+            accessibilityLabel={part ? `${item.en}, part, ${pagesWord(some, total)}` : `${item.en}, ${item.ayahs} ayahs`}
+            accessibilityState={{ checked: part ? 'mixed' : selected }}
+            onPress={() => {
+              feel.select();
+              toggleWhole('surah', item.n);
+            }}
+            style={styles.surahRow}>
+            <Txt variant="caption" style={styles.surahNumber}>
+              {item.n}
             </Txt>
-            <Txt variant="caption">{item.ayahs} ayahs</Txt>
-          </View>
-          <Txt variant="arabic" tone="muted">
-            {item.ar}
-          </Txt>
-          <SymbolView name={selected ? 'checkmark.circle.fill' : 'circle'} size={24} tintColor={selected ? hue.emerald.base : color.faint} />
-        </PressScale>
+            <View style={styles.grow}>
+              <Txt variant="label" tone={selected || part ? 'emerald' : 'text'}>
+                {item.en}
+              </Txt>
+              <Txt variant="caption">{part ? `Part, ${pagesWord(some, total)}` : `${item.ayahs} ayahs`}</Txt>
+            </View>
+            <Txt variant="arabic" tone="muted">
+              {item.ar}
+            </Txt>
+            <SymbolView
+              name={selected ? 'checkmark.circle.fill' : part ? 'circle.lefthalf.filled' : 'circle'}
+              size={24}
+              tintColor={selected || part ? hue.emerald.base : color.faint}
+            />
+          </PressScale>
+          {long ? (
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel={`Choose pages of ${item.en}`}
+              onPress={() => {
+                feel.select();
+                open('surah', item.n);
+              }}
+              style={styles.pagesButton}>
+              <Txt variant="caption" tone="emerald">
+                Pages
+              </Txt>
+              <SymbolView name="chevron.right" size={11} weight="semibold" tintColor={hue.emerald.base} />
+            </PressScale>
+          ) : null}
+        </View>
       );
     };
+    const toggleWhole = (kind: 'juz' | 'surah', n: number) => {
+      const set = kind === 'juz' ? juzSelected : surahsSelected;
+      (kind === 'juz' ? setJuzSelected : setSurahsSelected)(toggled(set, n));
+      (kind === 'juz' ? setJuzPicks : setSurahPicks)((record) => {
+        const next = { ...record };
+        delete next[n];
+        return next;
+      });
+    };
+    const within = opened ? (opened.kind === 'juz' ? juzRange(opened.n) : surahRange(opened.n)) : null;
+    const openedPages = within ? pagesOfRange(within) : [];
+    const openedPicked: ReadonlySet<number> = !opened
+      ? new Set()
+      : (opened.kind === 'juz' ? juzSelected : surahsSelected).has(opened.n)
+        ? new Set(openedPages)
+        : new Set((opened.kind === 'juz' ? juzPicks : surahPicks)[opened.n] ?? []);
     return question(
       'What have you memorized?',
       'Include parts you have forgotten.',
@@ -464,24 +566,52 @@ export function Onboarding() {
         />
         <View style={styles.grow}>
           {mode === 'juz' ? (
-            juzGrid(juzSelected, (juz) => setJuzSelected((set) => toggled(set, juz)), 'emerald')
+            juzGrid(juzSelected, (juz) => toggleWhole('juz', juz), 'emerald', { picks: juzPicks, onOpen: (juz) => open('juz', juz) })
           ) : (
             <FlatList
               data={surahs}
               keyExtractor={(item) => String(item.n)}
               renderItem={renderSurah}
-              extraData={surahsSelected}
+              extraData={[surahsSelected, surahPicks]}
               initialNumToRender={12}
               showsVerticalScrollIndicator={false}
             />
           )}
         </View>
+        {mode === 'juz' ? (
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel={detail ? 'Done choosing pages' : 'Part of a juz? Choose pages'}
+            accessibilityState={{ selected: detail }}
+            onPress={() => {
+              feel.select();
+              setDetail((on) => !on);
+            }}
+            style={[styles.partToggle, detail && { backgroundColor: hue.emerald.wash, borderColor: hue.emerald.base }]}>
+            <SymbolView name="square.grid.3x3" size={18} tintColor={detail ? hue.emerald.base : color.muted} />
+            <Txt variant="label" style={styles.grow}>
+              {detail ? 'Tap a juz to choose its pages' : 'Part of a juz?'}
+            </Txt>
+            <Txt variant="label" tone="emerald">
+              {detail ? 'Done' : 'Choose pages'}
+            </Txt>
+          </PressScale>
+        ) : null}
+        <PagePickerSheet
+          visible={sheetOpen}
+          title={opened ? (opened.kind === 'juz' ? `Juz ${opened.n}` : surahs[opened.n - 1].en) : ''}
+          within={within ?? { start: 1, end: 1 }}
+          pages={openedPages}
+          selected={openedPicked}
+          onChange={(next) => opened && setPages(opened.kind, opened.n, next, openedPages.length)}
+          onClose={() => setSheetOpen(false)}
+        />
       </>,
       // When keeping, the button waits for a choice, so it says Next rather than offering a disabled "Nothing yet".
       hasMemorized || keeping ? 'Next' : 'Nothing yet',
       keeping && !hasMemorized,
       hasMemorized
-        ? `About ${Math.max(1, Math.round(size.pages))} pages selected`
+        ? `About ${Math.max(1, Math.round(size.pages))} ${Math.round(size.pages) <= 1 ? 'page' : 'pages'} selected`
         : keeping
           ? 'Choose what you know, or go back and pick a goal to memorize.'
           : undefined,
@@ -699,10 +829,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.m,
+    flex: 1,
     minHeight: 60,
     paddingVertical: space.s,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: color.hairline,
+  },
+  surahItem: { flexDirection: 'row', alignItems: 'center', gap: space.s, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.hairline },
+  pagesButton: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, minWidth: 44, paddingLeft: space.s },
+  partToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.m,
+    minHeight: 48,
+    paddingHorizontal: space.l,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: color.hairline,
+    backgroundColor: color.surface,
   },
   surahNumber: { width: 28, textAlign: 'center' },
   ratings: { gap: space.xl, paddingBottom: space.l },

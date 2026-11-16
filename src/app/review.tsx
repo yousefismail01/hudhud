@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, useAnimatedValue, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Line, RadialGradient, Rect, Stop } from 'react-native-svg';
 
@@ -17,6 +17,43 @@ import { Txt } from '@/ui/type';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const KIND_LABEL: Record<TaskKind, string> = { new: 'new memorization', recent: 'recent review', old: 'old review', rescue: 'rescue' };
 const ROWS = 5;
+/** How long each inner page stays before turning on its own, as in a story. */
+const PAGE_MS = 6000;
+/** The pages that turn on their own and have a segment in the bar: the three inner pages, then the close. */
+const STORY = [1, 2, 3, 4];
+
+function useReduceMotion() {
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    let live = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((on) => live && setReduce(on))
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
+    return () => {
+      live = false;
+      sub.remove();
+    };
+  }, []);
+  return reduce;
+}
+
+/** The story bar: one segment per page, the ones behind full, the current one filling. */
+function StoryBar({ page, fill, paused = false }: { page: number; fill: Animated.Value; paused?: boolean }) {
+  return (
+    <View style={styles.bar} accessible accessibilityRole="progressbar" accessibilityLabel={`Page ${page} of ${STORY.length}${paused ? ', paused' : ''}`}>
+      {STORY.map((p) => (
+        <View key={p} style={styles.segment}>
+          {p < page ? (
+            <View style={[styles.segmentFill, { width: '100%' }]} />
+          ) : p === page ? (
+            <Animated.View style={[styles.segmentFill, { width: fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
+          ) : null}
+        </View>
+      ))}
+    </View>
+  );
+}
 
 /** A soft field of the four colours, used only for the review's first and last pages. */
 function ColourField({ width, height, rule }: { width: number; height: number; rule: boolean }) {
@@ -52,6 +89,30 @@ export default function ReviewScreen() {
   const { width, height } = useWindowDimensions();
   const { log, now, settings } = useStore();
   const [page, setPage] = useState(0);
+  const reduceMotion = useReduceMotion();
+  // Held down, or away on another screen (History), the story waits.
+  const [held, setHeld] = useState(false);
+  const [focused, setFocused] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
+  const fill = useAnimatedValue(0);
+  // How far the current page has run, kept so a pause resumes where it stopped.
+  const progress = useRef(0);
+  useEffect(() => {
+    const id = fill.addListener(({ value }) => {
+      progress.current = value;
+    });
+    return () => fill.removeListener(id);
+  }, [fill]);
+  const restart = () => {
+    fill.stopAnimation();
+    fill.setValue(0);
+    progress.current = 0;
+  };
 
   const week = useMemo(() => periodOf('week', dayKey(now)), [now]);
   const rows = useMemo(() => rowsIn(log, week), [log, week]);
@@ -68,8 +129,32 @@ export default function ReviewScreen() {
   const close = () => router.back();
   const go = (to: number) => {
     feel.select();
-    setPage(to);
+    restart();
+    setPage(Math.max(0, Math.min(last, to)));
   };
+  // The inner pages turn on their own; the close is the end. Reduce Motion leaves turning to the reciter.
+  const playing = page >= 1 && page < last && !held && focused && !reduceMotion;
+  useEffect(() => {
+    if (reduceMotion && page >= 1) fill.setValue(1);
+  }, [reduceMotion, page, fill]);
+  useEffect(() => {
+    if (!playing) return;
+    const animation = Animated.timing(fill, {
+      toValue: 1,
+      duration: Math.max(0, (1 - progress.current) * PAGE_MS),
+      easing: Easing.linear,
+      useNativeDriver: false,
+    });
+    animation.start(({ finished }) => {
+      if (finished) {
+        restart();
+        setPage((current) => Math.min(last, current + 1));
+      }
+    });
+    return () => animation.stop();
+    // `restart` only touches refs and the animated value.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, page, fill]);
   const openDay = (index: number) => {
     feel.select();
     router.push({ pathname: '/history', params: { day: shiftDay(week.start, index) } });
@@ -115,14 +200,22 @@ export default function ReviewScreen() {
             </>
           ) : (
             <>
-              <View style={styles.cover}>
+              <View style={styles.navRow}>
+                <IconButton symbol="xmark" label="Close" onPress={close} />
+                <StoryBar page={page} fill={fill} />
+              </View>
+              {/* The last page: tapping its left side goes back, as on the pages before it. */}
+              <Pressable
+                accessible={false}
+                onPress={(event) => event.nativeEvent.pageX < width / 3 && go(page - 1)}
+                style={styles.cover}>
                 <Txt variant="display" style={[styles.right, styles.closing]} accessibilityRole="header">
                   That is it for{'\n'}this week
                 </Txt>
                 <Txt variant="body" style={styles.keep}>
                   Keep reciting to see how next week compares
                 </Txt>
-              </View>
+              </Pressable>
               <View style={[styles.footer, styles.pair]}>
                 <Button kind="outline" label="Replay" onPress={() => go(0)} style={styles.half} />
                 <Button label="Done" onPress={close} style={styles.half} />
@@ -136,11 +229,19 @@ export default function ReviewScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.nav}>
+      <View style={styles.navRow}>
         <IconButton symbol="xmark" label="Close" onPress={close} />
+        <StoryBar page={page} fill={fill} paused={held} />
       </View>
-      {/* Tapping anywhere on the page moves on, as in a story. */}
-      <Pressable accessibilityRole="button" accessibilityLabel="Next" onPress={() => go(page + 1)} style={styles.fill}>
+      {/* As in a story: tap the right of the page to go on, the left to go back, and hold to pause. */}
+      {/* Not an accessibility element itself, so VoiceOver reaches the links inside; Back and Next below turn pages for it. */}
+      <Pressable
+        accessible={false}
+        onPress={(event) => go(event.nativeEvent.pageX < width / 3 ? page - 1 : page + 1)}
+        onLongPress={() => setHeld(true)}
+        onPressOut={() => setHeld(false)}
+        delayLongPress={250}
+        style={styles.fill}>
         {page === 1 && (
           <Rise key="grid" style={styles.slide}>
             <View style={styles.week}>
@@ -181,7 +282,7 @@ export default function ReviewScreen() {
             <Txt variant="numeral" center tone={recited > 0 ? 'emerald' : 'muted'}>
               {recited}
             </Txt>
-            <Txt variant="display">
+            <Txt variant="display" lineBreakStrategyIOS="push-out">
               {recited === 0 ? 'No days recited yet this week' : `You recited on ${recited} of your ${planned} days`}
             </Txt>
             <Txt variant="body" tone="muted">
@@ -195,7 +296,7 @@ export default function ReviewScreen() {
             <Txt variant="numeral" center tone="gold">
               {noor}
             </Txt>
-            <Txt variant="display">
+            <Txt variant="display" lineBreakStrategyIOS="push-out">
               {rows.length === 0 ? 'Nothing to weigh yet' : `${solid} of ${rows.length} recitations were solid`}
             </Txt>
             <Txt variant="body" tone="muted">
@@ -207,11 +308,6 @@ export default function ReviewScreen() {
       </Pressable>
       <View style={styles.progress}>
         <Button kind="text" label="Back" onPress={() => go(page - 1)} />
-        <View style={styles.dots} accessible accessibilityLabel={`Page ${page} of 3`}>
-          {[1, 2, 3].map((i) => (
-            <View key={i} style={[styles.dot, page === i && styles.dotOn]} />
-          ))}
-        </View>
         <Button kind="text" label="Next" onPress={() => go(page + 1)} />
       </View>
     </SafeAreaView>
@@ -222,6 +318,11 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   fill: { flex: 1 },
   nav: { height: 52, paddingHorizontal: margin.screen, justifyContent: 'center', alignItems: 'flex-start' },
+  // The close button, then the story bar; the right corner is left clear.
+  navRow: { height: 52, paddingLeft: margin.screen, paddingRight: margin.screen + 44 + space.m, flexDirection: 'row', alignItems: 'center', gap: space.m },
+  bar: { flex: 1, flexDirection: 'row', gap: 4 },
+  segment: { flex: 1, height: 3, borderRadius: 2, overflow: 'hidden', backgroundColor: color.hairline },
+  segmentFill: { height: 3, backgroundColor: color.text },
   cover: { flex: 1, paddingHorizontal: margin.screen, justifyContent: 'space-between', paddingVertical: space.l },
   coverRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.l },
   coverTitle: { flex: 1 },
@@ -240,7 +341,4 @@ const styles = StyleSheet.create({
   slot: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
   blank: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.surface },
   progress: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: margin.screen, paddingBottom: space.m },
-  dots: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: color.faint },
-  dotOn: { width: 44, backgroundColor: color.text },
 });
