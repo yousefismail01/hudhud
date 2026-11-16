@@ -30,7 +30,7 @@ Confirmed, no change needed:
 Still open, for the owner:
 
 1. **The build has no Supabase keys unless they are set on EAS.** `.env.local` is git-ignored, so EAS Build never sees it, and without the two variables the app runs with accounts off (`src/lib/supabase.ts`). Set them before the first build (section 7, step 3).
-2. **Sign in with Apple tokens are not revoked on account deletion.** `deleteAccount()` (`src/state/account.tsx`) deletes the Supabase user and all its data, which is what 5.1.1(v) requires. Apple's account deletion page adds that apps offering Sign in with Apple "should" revoke the user's Apple token through its REST API. Nothing in the app or `supabase/` does that. It needs a server function; not a blocker in most reviews, but known.
+2. **Revoking Sign in with Apple needs the `apple-token` function deployed.** `deleteAccount()` (`src/state/account.tsx`) deletes the Supabase user and all its data, and first asks the `apple-token` Edge Function to revoke the person's Apple token, as Apple's account deletion page asks of apps with Sign in with Apple. Until the function and its secrets are deployed (`supabase/functions/README.md`) that call does nothing; deletion still works.
 3. **No age question at sign-up.** The terms say 13+; the app does not ask. See section 3.
 4. **The privacy policy mentions opt-in anonymous difficulty ratings.** Nothing in the app sends them yet. Harmless, but the policy describes a feature that does not exist.
 
@@ -78,7 +78,7 @@ Still open, for the owner:
 > • Groups: private by code or public, with a leaderboard, announcements from the admins, and a shared khatm
 > • Classes: a teacher sets assignments and records checks for students
 >
-> The app works fully without an account, and then nothing leaves your phone. Sharing is off until you turn it on. There is no chat, no ads and no tracking. Accounts are for ages 13 and over.
+> The app works fully without an account, and then nothing leaves your phone. With an account, friends, groups and classes see a summary of your progress, not your history; you choose what each sees and can turn sharing off. There is no chat, no ads and no tracking. Accounts are for ages 13 and over.
 >
 > Quran structure data from Tanzil.net (CC BY 3.0).
 
@@ -118,8 +118,8 @@ Apple's "collect" means data sent off the device and kept. Without an account no
 | Contact Info → Name | Display name on the profile | `src/state/account.tsx` (`updateProfile`), `supabase/migrations/20261116000000_profiles.sql` |
 | Identifiers → User ID | Account id and the chosen handle | same files (`checkHandle`, `profiles.handle`) |
 | User Content → Photos or Videos | A profile photo, if one is chosen (one 384 × 384 JPEG made on the phone) | `src/components/photo-pick.ts`, `src/state/account.tsx` (`setPhoto`), `…170000_profile_photos.sql` |
-| User Content → Other User Content | Group and class names and descriptions, announcements, teachers' assignment and check notes, reports sent to us | `src/lib/social/api.ts` (`createGroup`, `updateGroup`, `postAnnouncement`, `createAssignment`, `recordCheck`, `report`) |
-| Usage Data → Product Interaction | (a) The backup: what is memorized and how strong, the recitation and reading log, plan settings, reading position, pace. (b) If sharing is on: the progress summary and one activity row a day. (c) Which announcements were opened. | `src/lib/backup.ts`, `src/state/backup.tsx`; `src/lib/social/summary.ts`, `src/lib/social/uploader.ts`; `api.ts` (`markAnnouncementsRead`) |
+| User Content → Other User Content | Group and class names and descriptions, announcements, teachers' assignment and check notes, reports sent to us (also emailed to support by the `report-alert` function) | `src/lib/social/api.ts` (`createGroup`, `updateGroup`, `postAnnouncement`, `createAssignment`, `recordCheck`, `report`) |
+| Usage Data → Product Interaction | (a) The backup: what is memorized and how strong, the recitation and reading log, plan settings, reading position, pace. (b) While sharing is on (the default once signed in; off in Settings > Sharing): the progress summary and one activity row a day. (c) Which announcements were opened. | `src/lib/backup.ts`, `src/state/backup.tsx`; `src/lib/social/summary.ts`, `src/lib/social/uploader.ts`; `api.ts` (`markAnnouncementsRead`) |
 
 For each type App Store Connect asks the same three things. Answer: purpose **App Functionality** only; linked to identity **Yes**; tracking **No**.
 
@@ -210,8 +210,9 @@ WHAT AN ACCOUNT ADDS (Community tab)
 - Classes: "[class name]". A is the teacher (New assignment, Record a check);
   B is the student and sees the assignment under To do.
 - Backup: progress is saved to the account and restored on a new phone.
-Sharing progress with others is off until the person turns it on
-(Community > the eye icon, or Settings > Sharing).
+While signed in, friends, groups and classes see a summary of progress (per-juz
+totals, streak, points), never the history. The person chooses what each
+audience sees, or turns it off: Community > the eye icon, or Settings > Sharing.
 
 USER-GENERATED CONTENT (guideline 1.2)
 There is no chat. The only user content is names, handles, profile photos,
@@ -231,7 +232,8 @@ admins or a class's teachers.
 
 ACCOUNT DELETION (guideline 5.1.1(v))
 You tab > the account row > Delete account. It deletes the account, profile,
-photo, backup, and everything shared, at once.
+photo, backup, and everything shared, at once, and revokes the Sign in with
+Apple token.
 
 PERMISSIONS
 Notifications: asked only when the person chooses to turn reminders on. Reminders are
@@ -249,14 +251,14 @@ The owner makes these on the live project, in the TestFlight build, on one phone
 
 1. **Account A.** Finish setup with a few juz marked as memorized. You > Sign in > sign up by email. Enter the emailed code. Set a name and handle (You > account row).
 2. Recite one task on Today, so there is a streak and a history.
-3. Community > "Choose what to share" > turn sharing on.
+3. Open Community. Sharing is on by default once signed in; leave it on (the eye icon shows what each audience sees).
 4. **Private group.** Community > New group > name it, leave it private > Create group. Open it; note the invite code.
 5. In the group: post an announcement (Announcements > new > Post). Start a khatm ("Start a khatm"), tap a juz > "I'll read it".
 6. **Public group.** Community > New group > name it, add a one-line description > Create group. Group settings > Public on.
 7. **Class.** Community > Start a class > name it > Start class. Note the class code.
 8. Community > Add a friend: note "Your code".
 9. Sign out (Settings > Log out). Progress stays on the phone, so before making B either use a second phone or Settings > Start over.
-10. **Account B.** Finish setup with different answers. Sign up with the second address. Turn sharing on.
+10. **Account B.** Finish setup with different answers. Sign up with the second address. Leave sharing on.
 11. Community > Add a friend > "Their code" > A's code. Join the private group with its code (Join a group) and the class with its code (Join a class). Take a juz in the group's khatm.
 12. Sign back in as **A** ("Restore your progress?" > Restore). Accept the friend request if one is waiting. Open the class > New assignment > pick a range for B > Assign. Open B in the class > Record a check.
 13. Sign in once more as B and confirm the assignment shows under To do. Leave both accounts signed out.
@@ -318,6 +320,7 @@ Run commands from the repo root. Nothing here has been run yet.
 - [ ] 14. Auth > SMTP: a real sender on the hudhudhifz.com domain (the built-in sender is rate-limited and for testing only).
 - [ ] 15. Auth > Email templates: the confirmation email carries the code; the reset email links to `https://hudhudhifz.com/reset`.
 - [ ] 16. All migrations in `supabase/migrations/` are applied to the live project, in order.
+- [ ] 16a. The two Edge Functions are deployed with their secrets, following `supabase/functions/README.md`: `apple-token` (revokes Sign in with Apple on deletion) and `report-alert` (emails reports to support).
 - [ ] 17. The site is live: `/privacy`, `/terms`, `/rules`, `/support`, `/credits`, `/reset` all load.
 
 **TestFlight**
@@ -328,7 +331,7 @@ Run commands from the repo root. Nothing here has been run yet.
 - [ ] 21. Profile photo: choose, see it, remove it. Streak > share the card > Save Image (must not crash).
 - [ ] 22. Backup: sign in on a second install and restore.
 - [ ] 23. Community: friend by code, group, announcement, report, block.
-- [ ] 24. Delete account: the account and its data are gone in the Supabase dashboard.
+- [ ] 24. Delete account (one made with Sign in with Apple): the account and its data are gone in the Supabase dashboard, and Hudhud is gone from iPhone Settings > Apple Account > Sign in with Apple.
 - [ ] 25. Open `hifzapp://dev/bird` from Notes or Safari: it must land on Today.
 - [ ] 26. Run it once on an iPad (iPhone mode) to see nothing is cut off.
 - [ ] 27. Make the two demo accounts (section 5).
