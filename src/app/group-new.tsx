@@ -58,7 +58,7 @@ function Create({ screen, kind }: { screen: SocialScreen; kind: 'group' | 'class
       onBack={leave}
       close
       footer={<Button label={isClass ? 'Start class' : 'Create group'} busy={act.busy === 'create'} disabled={clean.length === 0 || problem !== null} onPress={create} />}>
-      <Heading title={isClass ? 'Start a class' : 'Start a group'} line={isClass ? 'You’ll be its teacher.' : 'Friends join with a code.'} />
+      <Heading title={isClass ? 'Start a class' : 'Start a group'} line={isClass ? 'You’ll be its teacher.' : 'Private by code, or public.'} />
       <Say notice={act.notice ?? (problem ? { text: PROBLEM_WORD[problem], tone: 'coral' } : null)} />
       <Field label="Name" placeholder={isClass ? 'Sunday class' : 'Fajr circle'} value={name} onChangeText={setName} maxLength={LIMITS.nameLength} autoCapitalize="sentences" returnKeyType="done" />
       <Field
