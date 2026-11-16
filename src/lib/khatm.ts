@@ -473,6 +473,26 @@ export function finishIn(day: string, n: number): string {
 /** "Al-Baqara 142 to Aal-i-Imraan 92": a reading named by surah and ayah. */
 export { describeRange };
 
+/** The pace for the next khatm, like the last: as many days again from `day`, or the same amount. */
+export function nextPace(last: KhatmPace, started: string, day: string): KhatmPace {
+  if (last.by === 'amount') return last;
+  const utc = (key: string) => {
+    const [y, m, d] = key.split('-').map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  const length = Math.max(1, Math.round((utc(last.finish) - utc(started)) / 86_400_000) + 1);
+  return { by: 'date', finish: finishIn(day, length) };
+}
+
+/** Calendar days from `from` to `to`, both counted (a khatm "in 30 days"). */
+export function daysSpan(from: string, to: string): number {
+  const utc = (key: string) => {
+    const [y, m, d] = key.split('-').map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((utc(to) - utc(from)) / 86_400_000) + 1;
+}
+
 // ---------------------------------------------------------------- storage
 
 const UNITS: readonly ReadUnit[] = ['quarter', 'hizb', 'juz', 'minutes'];

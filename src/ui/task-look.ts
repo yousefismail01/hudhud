@@ -11,7 +11,9 @@
 import type { Task, TaskKind } from '@/lib/plan';
 import { SKIP_FLAG_AFTER } from '@/lib/plan';
 import type { ArtName } from '@/ui/art';
-import { type HueName, kindHue } from '@/ui/tokens';
+import { READ_LOG } from '@/lib/khatm';
+import { readArt } from '@/ui/art';
+import { type HueName, kindHue, readHue } from '@/ui/tokens';
 
 export type Look = { label: string; tone: HueName; art: ArtName };
 
@@ -22,6 +24,8 @@ const LOOK: Record<TaskKind, Look> = {
   rescue: { label: 'Rescue', tone: kindHue.rescue, art: 'rescue' },
 };
 export const RELEARN: Look = { label: 'Relearn', tone: 'coral', art: 'newMemorization' };
+/** Reading a khatm: its own label and colour, never a memorization one. */
+export const READING: Look = { label: 'Reading', tone: readHue, art: readArt };
 
 type Shown = Pick<Task, 'kind'> & Partial<Pick<Task, 'relearn'>>;
 
@@ -32,6 +36,7 @@ export function lookOf(task: Shown): Look {
 /** A logged recitation's look. Logs written as 'relearn' read as relearning; anything unknown as old review. */
 export function lookOfKind(kind: string): Look {
   if (kind === 'relearn') return RELEARN;
+  if (kind === READ_LOG) return READING;
   return (LOOK as Record<string, Look>)[kind] ?? LOOK.old;
 }
 

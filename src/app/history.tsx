@@ -8,6 +8,7 @@ import { Segmented } from '@/components/onboarding-parts';
 import { juzOfAyah, pageRange, surahs } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import { periodOf, rowsIn, type Span, stepPeriod } from '@/lib/history';
+import { READ_LOG } from '@/lib/khatm';
 import { kindOfLog, type TaskKind } from '@/lib/plan';
 import { dayKey, shiftDay, weekdayOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -16,12 +17,16 @@ import { Scene } from '@/ui/catalogue-art';
 import { Button, feel, IconButton, NavBar } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
 import { lookOfKind } from '@/ui/task-look';
-import { color, hue, type HueName, kindHue, margin, radius, ratingHue, space } from '@/ui/tokens';
+import { color, hue, type HueName, kindHue, margin, radius, ratingHue, readHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-const KINDS: TaskKind[] = ['old', 'recent', 'new', 'rescue'];
-const KIND_LABEL: Record<TaskKind, string> = { old: 'Old review', recent: 'Recent review', new: 'New', rescue: 'Rescue' };
-const KIND_SHORT: Record<TaskKind, string> = { old: 'Old', recent: 'Recent', new: 'New', rescue: 'Rescue' };
+/** The kinds History tells apart: the four of hifz, and reading (a khatm), which is not a task. */
+type Kind = TaskKind | 'read';
+const KINDS: Kind[] = ['old', 'recent', 'new', 'rescue', 'read'];
+const KIND_LABEL: Record<Kind, string> = { old: 'Old review', recent: 'Recent review', new: 'New', rescue: 'Rescue', read: 'Reading' };
+const KIND_SHORT: Record<Kind, string> = { old: 'Old', recent: 'Recent', new: 'New', rescue: 'Rescue', read: 'Reading' };
+const kindOf = (logged: string): Kind | null => (logged === READ_LOG ? 'read' : kindOfLog(logged));
+const toneOf = (kind: Kind): HueName => (kind === 'read' ? readHue : kindHue[kind]);
 const RATINGS = ['solid', 'shaky', 'weak'] as const;
 type Rating = (typeof RATINGS)[number];
 const RATING_WORD: Record<Rating, string> = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' };
@@ -40,7 +45,7 @@ const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const TREND_WEEKS = 10;
 
 /** What the list is narrowed to. The calendar, the trend's legend and the rating bar each set one part. */
-type Filter = { day?: string; kind?: TaskKind; rating?: Rating };
+type Filter = { day?: string; kind?: Kind; rating?: Rating };
 
 const isRating = (r: string): r is Rating => (RATINGS as readonly string[]).includes(r);
 
@@ -99,7 +104,7 @@ export default function HistoryScreen() {
   const shown = useMemo(
     () =>
       rows
-        .filter((r) => (!filter.day || r.day === filter.day) && (!filter.kind || kindOfLog(r.kind) === filter.kind) && (!filter.rating || r.rating === filter.rating))
+        .filter((r) => (!filter.day || r.day === filter.day) && (!filter.kind || kindOf(r.kind) === filter.kind) && (!filter.rating || r.rating === filter.rating))
         .sort((a, b) => b.at - a.at),
     [rows, filter],
   );
@@ -120,7 +125,7 @@ export default function HistoryScreen() {
     return Array.from({ length: TREND_WEEKS }, (_, i) => {
       const start = shiftDay(lastStart, -7 * (TREND_WEEKS - 1 - i));
       const inWeek = rowsIn(log, { start, end: shiftDay(start, 6), label: '' });
-      return { start, counts: KINDS.map((kind) => inWeek.filter((r) => kindOfLog(r.kind) === kind).length) };
+      return { start, counts: KINDS.map((kind) => inWeek.filter((r) => kindOf(r.kind) === kind).length) };
     });
   }, [log, trendEnd]);
 
@@ -275,7 +280,7 @@ export default function HistoryScreen() {
             {KINDS.map((kind) => (
               <Chip
                 key={kind}
-                tone={kindHue[kind]}
+                tone={toneOf(kind)}
                 dot
                 label={KIND_SHORT[kind]}
                 accessibilityLabel={`Show ${KIND_LABEL[kind]}`}
@@ -410,7 +415,7 @@ function Trend({
 }: {
   children?: ReactNode;
   weeks: { start: string; counts: number[] }[];
-  kind?: TaskKind;
+  kind?: Kind;
   width: number;
   anchorWeek: string | null;
   onWeek: (start: string) => void;
@@ -454,7 +459,7 @@ function Trend({
                   }}
                   style={({ pressed }) => [{ width: bar, height: chart + 22, alignItems: 'center', justifyContent: 'flex-end' }, pressed && { opacity: 0.6 }]}>
                   <View style={[styles.bar, { width: bar - 8, height: Math.max(total ? 6 : 2, (total / top) * chart) }, on && styles.barOn]}>
-                    {total === 0 ? <View style={styles.zero} /> : parts.map((p) => <View key={p.k} style={{ flex: p.n, backgroundColor: hue[kindHue[p.k]].base }} />)}
+                    {total === 0 ? <View style={styles.zero} /> : parts.map((p) => <View key={p.k} style={{ flex: p.n, backgroundColor: hue[toneOf(p.k)].base }} />)}
                   </View>
                   <Txt variant="caption" style={[styles.barLabel, on && { color: color.text }]} numberOfLines={1}>
                     {Number(w.start.slice(8))}
@@ -475,11 +480,14 @@ function Entry({ row, onPress }: { row: LogRow; onPress: () => void }) {
   // A relearning logged as 'relearn' reads as relearning, not as new lines.
   const look = lookOfKind(row.kind);
   const rating = isRating(row.rating) ? row.rating : 'solid';
-  const tone = ratingHue[rating];
+  // Reading is never rated: it says so in its own colour.
+  const read = row.kind === READ_LOG;
+  const tone = read ? readHue : ratingHue[rating];
+  const word = read ? 'Read' : RATING_WORD[rating];
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${row.title}, ${look.label}, ${RATING_WORD[rating]}, ${row.noor} noor, ${timeOf(row.at)}`}
+      accessibilityLabel={`${row.title}, ${look.label}, ${word}, ${row.noor} noor, ${timeOf(row.at)}`}
       onPress={() => {
         feel.select();
         onPress();
@@ -491,9 +499,9 @@ function Entry({ row, onPress }: { row: LogRow; onPress: () => void }) {
           {row.title}
         </Txt>
         <View style={styles.entryLine}>
-          <SymbolView accessible={false} name={RATING_MARK[rating]} size={15} tintColor={hue[tone].base} />
+          <SymbolView accessible={false} name={read ? 'book.fill' : RATING_MARK[rating]} size={15} tintColor={hue[tone].base} />
           <Txt variant="caption" style={{ color: hue[tone].text }}>
-            {RATING_WORD[rating]}
+            {word}
           </Txt>
           <Txt variant="caption">· {row.noor} noor · {timeOf(row.at)}</Txt>
         </View>
@@ -510,6 +518,8 @@ function EntrySheet({ row, onClose }: { row: LogRow | null; onClose: () => void 
   if (!shownRow) return null;
   const look = lookOfKind(shownRow.kind);
   const rating = isRating(shownRow.rating) ? shownRow.rating : 'solid';
+  const read = shownRow.kind === READ_LOG;
+  const tone = read ? readHue : ratingHue[rating];
   const juz = juzOfTitle(shownRow.title);
   return (
     <Sheet visible={!!row} title={shownRow.title} message={`${look.label} · ${longDay(shownRow.day)}`} onClose={onClose}>
@@ -517,9 +527,9 @@ function EntrySheet({ row, onClose }: { row: LogRow | null; onClose: () => void 
         <Art name={look.art} size={88} />
         <View style={styles.sheetFacts}>
           <View style={styles.entryLine}>
-            <SymbolView accessible={false} name={RATING_MARK[rating]} size={18} tintColor={hue[ratingHue[rating]].base} />
-            <Txt variant="label" style={{ color: hue[ratingHue[rating]].text }}>
-              {RATING_WORD[rating]}
+            <SymbolView accessible={false} name={read ? 'book.fill' : RATING_MARK[rating]} size={18} tintColor={hue[tone].base} />
+            <Txt variant="label" style={{ color: hue[tone].text }}>
+              {read ? 'Read' : RATING_WORD[rating]}
             </Txt>
           </View>
           <Txt variant="body">{shownRow.noor} noor</Txt>

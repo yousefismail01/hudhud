@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
+import { khatmOutlook } from '@/lib/khatm';
 import { overview } from '@/lib/overview';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -14,13 +15,13 @@ import { Bird, BirdStage } from '@/ui/bird';
 import { SectionIcon, type SectionName } from '@/ui/catalogue-art';
 import { Button, feel, IconButton, Lipped } from '@/ui/core';
 import { Progress } from '@/ui/data';
-import { color, hue, margin, outline, radius, space } from '@/ui/tokens';
+import { color, hue, type HueName, margin, outline, radius, readHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const SECTIONS: readonly string[] = ['history', 'friends', 'awards', 'collection', 'settings', 'week'];
 const isSection = (icon: string): icon is SectionName => SECTIONS.includes(icon);
 
-type Row = { icon: SectionName | SFSymbol; label: string; detail?: string; to: Href };
+type Row = { icon: SectionName | SFSymbol; label: string; detail?: string; to: Href; tint?: HueName };
 
 /**
  * You: the reference's profile. A header with your level and the settings
@@ -36,7 +37,19 @@ export default function YouScreen() {
 }
 
 function You() {
-  const { level, noor, streak, snapshot, now, log, friends, asides, bringBack } = useStore();
+  const { level, noor, streak, snapshot, now, log, friends, asides, bringBack, khatm, settings, readSpeed } = useStore();
+  const hifz = settings.hifz !== false;
+  // The khatm going: how far, and how many are done.
+  const outlook = useMemo(() => khatmOutlook(khatm, dayKey(now), settings.days, readSpeed), [khatm, now, settings.days, readSpeed]);
+  const reading: Row[] = [
+    {
+      icon: 'book.fill',
+      tint: readHue,
+      label: outlook ? 'Khatm' : 'Start a khatm',
+      detail: outlook ? `${Math.floor(outlook.share * 100)}%${khatm.completed ? ` · ${khatm.completed} done` : ''}` : khatm.completed ? `${khatm.completed} done` : undefined,
+      to: '/khatm',
+    },
+  ];
   // One unit everywhere: sections (passages) kept in full, the same count as each juz's.
   const sections = useMemo(() => overview(snapshot, now).sections, [snapshot, now]);
   const recitedToday = log.some((row) => row.day === dayKey(now));
@@ -83,10 +96,15 @@ function You() {
           <View style={styles.stats}>
             <Stat value={String(streak)} label="Day streak" icon={<Bolt size={22} lit={recitedToday} />} onPress={() => router.push('/streak')} />
             <Stat value={String(noor)} label="Noor" onPress={() => router.push('/awards')} />
-            <Stat value={String(sections)} label="Sections kept" onPress={() => router.push('/journey')} />
+            {hifz ? (
+              <Stat value={String(sections)} label="Sections kept" onPress={() => router.push('/journey')} />
+            ) : (
+              <Stat value={String(khatm.completed)} label={khatm.completed === 1 ? 'Khatm' : 'Khatms'} onPress={() => router.push('/khatm')} />
+            )}
           </View>
         </Rise>
 
+        <Group title="Reading" rows={reading} />
         <Group title="Progress" rows={progress} />
         <Group title="Rewards and friends" rows={rewards} />
         {asides.length ? (
@@ -174,7 +192,7 @@ function Group({ title, rows }: { title: string; rows: Row[] }) {
               </View>
             ) : (
               <View style={styles.iconBox}>
-                <SymbolView accessible={false} name={row.icon} size={20} weight="semibold" tintColor={hue.blue.base} />
+                <SymbolView accessible={false} name={row.icon} size={20} weight="semibold" tintColor={hue[row.tint ?? 'blue'].base} />
               </View>
             )}
             <Txt variant="body" style={styles.flex}>

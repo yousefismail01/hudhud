@@ -18,6 +18,7 @@ import { Rise } from "@/components/motion";
 import { MAX_MINUTES, MIN_MINUTES, STEP } from "@/components/plan-summary";
 import { TabInset } from "@/constants/theme";
 import { mushafOf } from "@/data/mushafs";
+import { amountWord, linesOf, readNoor, readTitle, type ReadingToday } from "@/lib/khatm";
 import { labelOf } from "@/lib/labels";
 import { restingMood } from "@/lib/bird-director";
 import { isActiveDay, type Task } from "@/lib/plan";
@@ -31,6 +32,7 @@ import { PathNode } from "@/ui/path-node";
 import { Sheet } from "@/ui/sheet";
 import {
   lookOf,
+  READING,
   mainRanges,
   mainTitle,
   type Mark,
@@ -63,6 +65,10 @@ function start(task: Task) {
 type Page =
   | { type: "task"; task: Task }
   | { type: "skipped"; task: Task }
+  /** Today's reading for the khatm going (lib/khatm): beside the hifz tasks, never one of them. */
+  | { type: "read"; reading: ReadingToday }
+  /** A reader with no khatm going: start one. */
+  | { type: "startRead" }
   | { type: "finished"; noor: number }
   | { type: "rest"; resting: boolean };
 
@@ -99,30 +105,55 @@ function Today() {
     status,
     undoSkip,
     updateSettings,
+    reading,
   } = useStore();
   const resting = !isActiveDay(settings, now);
   const pending = plan.filter((task) => !task.done);
   const done = plan.filter((task) => task.done);
   const recitedToday = log.some((row) => row.day === dayKey(now));
+  // A reader who does no hifz: Today is their reading, with no hifz nags.
+  const hifz = settings.hifz !== false;
+  const readLeft = !!reading?.left;
+  const readDone = !!reading?.done;
   const [why, setWhy] = useState<Task | null>(null);
   const [lastSkip, setLastSkip] = useState<Task | null>(null);
   const [minutesOpen, setMinutesOpen] = useState(false);
   const undoable = !!lastSkip && skippedToday.some((t) => t.id === lastSkip.id);
 
   const pages: Page[] = useMemo(() => {
+    // Reading still to do sits after the hifz still to do; reading done (or a rest day's) after everything.
+    const read: Page[] = reading
+      ? [{ type: "read", reading }]
+      : hifz
+        ? []
+        : [{ type: "startRead" }];
     const list: Page[] = [
       ...pending.map((task) => ({ type: "task" as const, task })),
+      ...(readLeft ? read : []),
       ...skippedToday.map((task) => ({ type: "skipped" as const, task })),
       ...done.map((task) => ({ type: "task" as const, task })),
+      ...(readLeft ? [] : read),
     ];
-    if (list.length === 0) return [{ type: "rest", resting }];
-    if (pending.length === 0 && done.length > 0 && skippedToday.length === 0)
+    const nothing =
+      pending.length + done.length + skippedToday.length === 0 &&
+      !readLeft &&
+      !readDone;
+    if (nothing) return [{ type: "rest", resting }, ...read];
+    if (
+      pending.length === 0 &&
+      !readLeft &&
+      (done.length > 0 || readDone) &&
+      skippedToday.length === 0
+    )
       list.unshift({
         type: "finished",
-        noor: done.reduce((sum, t) => sum + (t.earned ?? 0), 0),
+        // Everything earned today, reading included.
+        noor: log
+          .filter((row) => row.day === dayKey(now))
+          .reduce((sum, row) => sum + row.noor, 0),
       });
     return list;
-  }, [pending, done, skippedToday, resting]);
+  }, [pending, done, skippedToday, resting, reading, hifz, readLeft, readDone, log, now]);
   const [index, setIndex] = useState(0);
   const [scrollX] = useState(() => new Animated.Value(0));
   const page = pages[Math.min(index, pages.length - 1)];
@@ -139,13 +170,15 @@ function Today() {
     status.slowed === "paused" && !plan.some((t) => t.kind === "new");
   const mood = restingMood({
     now: new Date(now),
-    dayDone: pending.length === 0 && done.length > 0,
+    dayDone: pending.length === 0 && !readLeft && (done.length > 0 || readDone),
     restDay: resting,
   });
   const tone: HueName =
     page.type === "task" || page.type === "skipped"
       ? lookOf(page.task).tone
-      : "emerald";
+      : page.type === "read" || page.type === "startRead"
+        ? READING.tone
+        : "emerald";
   const pageWidth = pages.length > 1 ? Math.round(width * PAGE_SHARE) : width;
   const side = (width - pageWidth) / 2;
 
@@ -171,7 +204,7 @@ function Today() {
               label="Settings"
               onPress={() => router.push("/settings")}
             />
-            {status.overloaded ? (
+            {status.overloaded && hifz ? (
               // More to keep than the day's minutes allow: one compact line that opens the minutes.
               <Pressable
                 accessibilityRole="button"
@@ -290,7 +323,10 @@ function Today() {
                       ? welcome
                       : skippedToday.length && pending.length === 0
                         ? "Skipped for today"
-                        : cheer(done.length, plan.length)}
+                        : cheer(
+                            done.length + (readDone ? 1 : 0),
+                            plan.length + (reading?.portion ? 1 : 0),
+                          )}
                 </Txt>
                 {undoable ? (
                   // The undo sits where the skip happened, as the reference's inline actions do.
@@ -317,13 +353,15 @@ function Today() {
         </View>
 
         <View style={styles.below}>
-          <TomorrowCard
-            snapshot={snapshot}
-            settings={settings}
-            now={now}
-            plan={plan}
-            agenda={agenda}
-          />
+          {hifz ? (
+            <TomorrowCard
+              snapshot={snapshot}
+              settings={settings}
+              now={now}
+              plan={plan}
+              agenda={agenda}
+            />
+          ) : null}
           <Rise>
             <Card style={styles.review}>
               <Txt variant="title" style={styles.reviewLine}>
@@ -531,6 +569,64 @@ function Hero({
       </View>
     );
   }
+  if (page.type === "read" || page.type === "startRead") {
+    const r = page.type === "read" ? page.reading : null;
+    const shown = r?.left ?? r?.portion ?? null;
+    const label = shown ? labelOf(shown, mushafOf(settings.mushaf)) : null;
+    const line = !r
+      ? "Start a khatm"
+      : r.rest
+        ? "Rest day"
+        : r.done && r.portion
+          ? `Read · ${readTitle(r.portion)}`
+          : shown
+            ? readTitle(shown)
+            : " ";
+    const why = !r
+      ? "Al-Fatiha to An-Nas"
+      : r.rest
+        ? "Read if you like"
+        : [label?.place, label?.pageRef].filter(Boolean).join(" · ");
+    return (
+      <View style={styles.hero}>
+        <Animated.View style={[styles.words, { opacity: words }]}>
+          <Txt
+            variant="display"
+            center
+            accessibilityRole="header"
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
+            {READING.label}
+          </Txt>
+          <Txt
+            variant="micro"
+            tone={READING.tone}
+            center
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={styles.level}
+          >
+            {line}
+          </Txt>
+          <Txt variant="caption" center numberOfLines={1} style={styles.why}>
+            {why || " "}
+          </Txt>
+        </Animated.View>
+        <Animated.View style={{ opacity: picture }}>
+          <View
+            style={[
+              styles.art,
+              { height: 250 - textRoom },
+              r && (r.done || r.rest) && { opacity: 0.5 },
+            ]}
+          >
+            <Art name={READING.art} size={art - textRoom} />
+          </View>
+        </Animated.View>
+      </View>
+    );
+  }
   if (page.type === "finished") {
     return (
       <View style={styles.hero}>
@@ -706,6 +802,9 @@ function TaskCard({
       </View>
     );
   }
+  if (page.type === "read" || page.type === "startRead") {
+    return <ReadCard reading={page.type === "read" ? page.reading : null} />;
+  }
   if (page.type === "finished") {
     return (
       <View style={styles.card}>
@@ -719,6 +818,101 @@ function TaskCard({
         {page.resting ? "Rest today." : "Nothing to recite."}
       </Txt>
       <Button label="Week ahead" onPress={() => router.push("/week")} />
+    </View>
+  );
+}
+
+/**
+ * Today's reading under the carousel: how much, its minutes and noor, then
+ * Start (or Read more once it is read, or on a rest day). The book opens the
+ * khatm: where it stands and its pace.
+ */
+function ReadCard({ reading }: { reading: ReadingToday | null }) {
+  if (!reading) {
+    return (
+      <View style={styles.card}>
+        <Button
+          kind="go"
+          tone={READING.tone}
+          label="Start a khatm"
+          onPress={() => router.push("/khatm")}
+        />
+      </View>
+    );
+  }
+  const shown = reading.left ?? reading.portion;
+  const lines = shown ? linesOf(shown.start, shown.end) : 0;
+  const minutes = Math.max(1, Math.round(reading.minutes));
+  const more = !reading.left;
+  return (
+    <View style={styles.card}>
+      <View style={styles.row}>
+        <Art
+          name={READING.art}
+          size={60}
+          style={more ? { opacity: 0.6 } : undefined}
+        />
+        <View style={styles.rowText}>
+          <Txt
+            variant="label"
+            numberOfLines={1}
+            style={[styles.rowTitle, more && { color: color.muted }]}
+          >
+            {reading.rest ? "No reading today" : `About ${amountWord(lines)}`}
+          </Txt>
+          <Txt variant="caption">
+            {reading.rest
+              ? "Rest day"
+              : reading.done
+                ? "Read today"
+                : `${minutes} min · ${shown ? readNoor(shown) : 0} noor`}
+          </Txt>
+        </View>
+      </View>
+      <View style={styles.actions}>
+        {more ? (
+          <Button
+            label="Read more"
+            kind="outline"
+            onPress={() =>
+              router.push({ pathname: "/read", params: { more: "1" } })
+            }
+            style={styles.grow}
+          />
+        ) : (
+          <Button
+            label="Start"
+            kind="go"
+            tone={READING.tone}
+            onPress={() => {
+              feel.commit();
+              router.push("/read");
+            }}
+            style={styles.grow}
+          />
+        )}
+        <Lipped
+          accessibilityRole="button"
+          accessibilityLabel="Your khatm"
+          accessibilityHint="Where it stands and its pace"
+          onPress={() => {
+            feel.select();
+            router.push("/khatm");
+          }}
+          face={color.raised}
+          edge={color.hairline}
+          depth={3}
+          faceStyle={styles.round}
+        >
+          <SymbolView
+            accessible={false}
+            name="book"
+            size={19}
+            weight="semibold"
+            tintColor={color.text}
+          />
+        </Lipped>
+      </View>
     </View>
   );
 }
