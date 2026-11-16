@@ -1,0 +1,187 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Cell } from '@/components/onboarding-parts';
+import { PlanPreview } from '@/components/plan-preview';
+import { MUSHAFS, mushafOf } from '@/data/mushafs';
+import { surahs, TOTAL_JUZ } from '@/data/quran';
+import { FOCUS_LABEL, focusOf } from '@/lib/focus';
+import { hasMotive, knownMotives, MOTIVE_LABEL, MOTIVES, toggleMotive } from '@/lib/motives';
+import type { Goal, PlanSettings } from '@/lib/plan';
+import { DAY_MS, dayKey } from '@/lib/strength';
+import { useStore } from '@/state/store';
+import { Button, NavBar } from '@/ui/core';
+import { FocusSheet } from '@/ui/focus-picker';
+import { Row, RowList, ROW_MARGIN, Rule } from '@/ui/rows';
+import { Choice, Sheet } from '@/ui/sheet';
+import { color, margin, space } from '@/ui/tokens';
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const GOALS: { value: Goal; label: string }[] = [
+  { value: 'all', label: 'The whole Quran' },
+  { value: 'parts', label: 'Certain juz' },
+  { value: 'keep', label: 'Keep what I know' },
+];
+const TARGETS = [0, 1, 2, 3, 5, 10];
+const STREAK_GOALS = [7, 14, 30, 50];
+
+type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'hifz' | 'motives' | 'focus' | null;
+
+/**
+ * Your plan (Settings → Your plan): the plan in words with its minutes, then
+ * what shapes it, each row a short sheet. A change replans today only while
+ * nothing has been recited; after that the sheets say "Applies from tomorrow."
+ */
+export default function PlanScreen() {
+  const { width } = useWindowDimensions();
+  const { snapshot, settings, now, updateSettings, log, agenda, byHeart, focusOffered } = useStore();
+  // A reader who does no hifz sees no hifz settings, and can add memorization here.
+  const hifz = settings.hifz !== false;
+  const learning = hifz && settings.goal !== 'keep';
+  const [open, setOpen] = useState<Open>(null);
+  const recitedToday = log.some((r) => r.day === dayKey(now));
+  // Today's plan is only rebuilt while nothing has been recited: say so where a change is made.
+  const when = recitedToday ? 'Applies from tomorrow.' : undefined;
+  const save = (next: PlanSettings) => void updateSettings(next);
+  const close = () => setOpen(null);
+  const pick = (next: PlanSettings) => {
+    save(next);
+    close();
+  };
+
+  const days = settings.days.filter(Boolean).length;
+  const years = settings.targetAt ? Math.max(1, Math.round((settings.targetAt - now) / (365 * DAY_MS))) : 0;
+  const motives = knownMotives(settings.motives).length;
+  const cell = Math.floor((Math.min(width, 480) - margin.screen * 2 - space.s * 6) / 7);
+  const juzCell = Math.floor((Math.min(width, 480) - margin.screen * 2 - space.s * 5) / 6);
+
+  return (
+    <SafeAreaView style={styles.screen}>
+      <NavBar title="Your plan" onBack={() => router.back()} />
+      <RowList>
+        {hifz ? (
+          <>
+            <View style={styles.plan}>
+              <PlanPreview snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} agenda={agenda} />
+            </View>
+            <Rule />
+          </>
+        ) : null}
+        <Row symbol="calendar" label="Days" value={days === 7 ? 'Every day' : `${days} a week`} onPress={() => setOpen('days')} />
+        {hifz ? (
+          <Row symbol="scope" label="Goal" value={GOALS.find((g) => g.value === settings.goal)?.label} onPress={() => setOpen('goal')} />
+        ) : (
+          <Row symbol="scope" label="Memorization" value="Off" onPress={() => setOpen('hifz')} />
+        )}
+        {learning ? <Row symbol="arrow.up.arrow.down" label="Order" value={settings.direction === 'end' ? 'From the end' : 'From the beginning'} onPress={() => setOpen('order')} /> : null}
+        {learning ? <Row symbol="flag" label="Finish date" value={years ? `In ${years} ${years === 1 ? 'year' : 'years'}` : 'None'} onPress={() => setOpen('target')} /> : null}
+        {/* The focus dial (lib/focus), once it means something: hidden below half a juz, where it would change nothing. */}
+        {hifz && focusOffered ? <Row symbol="dial.medium" label="Focus" value={FOCUS_LABEL[focusOf(settings)]} onPress={() => setOpen('focus')} /> : null}
+        {/* What matters to them (lib/motives); each toggle replans as other settings do. */}
+        <Row symbol="heart" label="What matters" value={motives ? `${motives} chosen` : 'None'} onPress={() => setOpen('motives')} />
+        <Row symbol="bolt" label="Streak goal" value={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
+        <Row symbol="book.closed" label="Mushaf" value={mushafOf(settings.mushaf).name} onPress={() => setOpen('mushaf')} />
+        {hifz && byHeart.length ? <Row symbol="star" label="By heart" value={String(byHeart.length)} onPress={() => router.push('/by-heart')} /> : null}
+      </RowList>
+
+      <Sheet visible={open === 'days'} title="Days" message={when} onClose={close}>
+        <View style={styles.cells}>
+          {WEEKDAYS.map((name, i) => {
+            const on = settings.days[i];
+            return (
+              <Cell
+                key={name}
+                size={cell}
+                height={Math.round(cell * 1.5)}
+                label={name.slice(0, 2)}
+                selected={on}
+                disabled={on && days === 1}
+                accessibilityLabel={name}
+                onPress={() => save({ ...settings, days: settings.days.map((d, j) => (j === i ? !d : d)) })}
+              />
+            );
+          })}
+        </View>
+        <Button label="Done" onPress={close} />
+      </Sheet>
+
+      <Sheet visible={open === 'goal'} title="Goal" message={when} onClose={close}>
+        {GOALS.map((g) => (
+          <Choice key={g.value} label={g.label} selected={settings.goal === g.value} onPress={() => (g.value === 'parts' ? save({ ...settings, goal: g.value }) : pick({ ...settings, goal: g.value }))} />
+        ))}
+        {settings.goal === 'parts' ? (
+          <>
+            <View style={styles.cells}>
+              {Array.from({ length: TOTAL_JUZ }, (_, i) => i + 1).map((juz) => {
+                const on = settings.goalJuz.includes(juz);
+                return (
+                  <Cell
+                    key={juz}
+                    size={juzCell}
+                    label={String(juz)}
+                    selected={on}
+                    accessibilityLabel={`Juz ${juz}`}
+                    onPress={() => save({ ...settings, goalJuz: on ? settings.goalJuz.filter((j) => j !== juz) : [...settings.goalJuz, juz].sort((a, b) => a - b) })}
+                  />
+                );
+              })}
+            </View>
+            <Button label="Done" disabled={settings.goalJuz.length === 0} onPress={close} />
+          </>
+        ) : null}
+      </Sheet>
+
+      <Sheet visible={open === 'hifz'} title="Add memorization" message="Mark what you know on the Quran tab." onClose={close}>
+        {GOALS.map((g) => (
+          <Choice key={g.value} label={g.label} onPress={() => pick({ ...settings, hifz: true, goal: g.value })} />
+        ))}
+      </Sheet>
+
+      <Sheet visible={open === 'order'} title="Order" message={when} onClose={close}>
+        <Choice label={`From the end (${surahs[surahs.length - 1].en})`} selected={settings.direction === 'end'} onPress={() => pick({ ...settings, direction: 'end' })} />
+        <Choice label={`From the beginning (${surahs[0].en})`} selected={settings.direction === 'start'} onPress={() => pick({ ...settings, direction: 'start' })} />
+      </Sheet>
+
+      <Sheet visible={open === 'target'} title="Finish date" message={when} onClose={close}>
+        {TARGETS.map((y) => (
+          <Choice
+            key={y}
+            label={y ? `In ${y} ${y === 1 ? 'year' : 'years'}` : 'No target date'}
+            selected={years === y}
+            onPress={() => pick({ ...settings, targetAt: y ? now + y * 365 * DAY_MS : 0 })}
+          />
+        ))}
+      </Sheet>
+
+      <Sheet visible={open === 'streak'} title="Streak goal" onClose={close}>
+        {STREAK_GOALS.map((d) => (
+          <Choice key={d} label={`${d}-day streak`} selected={settings.streakGoal === d} onPress={() => pick({ ...settings, streakGoal: d })} />
+        ))}
+        <Choice label="No goal" selected={!settings.streakGoal} onPress={() => pick({ ...settings, streakGoal: 0 })} />
+      </Sheet>
+
+      <Sheet visible={open === 'motives'} title="What matters" message={when} onClose={close}>
+        {MOTIVES.map((m) => (
+          <Choice key={m} label={MOTIVE_LABEL[m]} selected={hasMotive(settings.motives, m)} onPress={() => save({ ...settings, motives: toggleMotive(settings.motives, m) })} />
+        ))}
+        <Button label="Done" onPress={close} />
+      </Sheet>
+
+      <FocusSheet visible={open === 'focus'} onClose={close} />
+
+      <Sheet visible={open === 'mushaf'} title="Mushaf" message="Only for page numbers." onClose={close}>
+        {MUSHAFS.map((m) => (
+          <Choice key={m.id} label={m.name} hint={m.layout ? `${m.layout.lines} lines` : 'No page numbers'} selected={settings.mushaf === m.id} onPress={() => pick({ ...settings, mushaf: m.id })} />
+        ))}
+      </Sheet>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: color.canvas },
+  plan: { paddingHorizontal: ROW_MARGIN, paddingTop: space.m },
+  cells: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
+});

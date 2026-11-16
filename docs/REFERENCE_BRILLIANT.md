@@ -60,7 +60,8 @@ Brilliant's lime streak bolt becomes our gold (reward).
 | Week (`week`), History, weekly review (`review`) | 108, 116, 26 | progress tracking: outlined cards, week rows of circles, plain list rows |
 | Awards, Collection | 105, 114–115, 63 | profile/league-style header, badge cards, emblem grid (emblem artwork untouched) |
 | Friends, Friend link | 105, 115 | leaderboard rows by streak; the link screen speaks in juz |
-| Settings | 116 | icon rows, each a sheet; the plan below; Start over apart after a divider |
+| Settings (`settings`), Your plan (`plan`), About (`about`), Legal (`legal`) | 116 | plain rows (`ui/rows.tsx`): line icons, grey values, chevrons, switches, hairlines; the plan's rows one level down in Your plan, each a sheet; quiet grey Log out, Legal, Start over and the version at the foot |
+| Account (`account`) | 117, 121–124, 21–23, 130 | signed in: key-value rows, each a sheet (name, handle, avatar, email, password, export, delete with a confirming sheet); signed out: the sign-in panel |
 | Startup error | 84 | Hudhud comforting, "Could not open", one line, Try again, Details |
 | Level-up moment | 39, 63 | supplied badge |
 
@@ -75,6 +76,9 @@ Brilliant's lime streak bolt becomes our gold (reward).
 | Friends | tab 3 | pushed from **You** (`/friends`, same URL) |
 | Awards (Milestones) | tab 5 | pushed from **You** (`/awards`, same URL) |
 | You | — | new tab: level, noor, streak, and rows to History, Weekly review, The week ahead, Streak, Milestones, Collection, Friends, Settings |
+| Your plan | rows inside Settings | `/plan`, pushed from Settings (days, goal, order, finish date, focus, what matters, streak goal, mushaf, by heart, and the plan card with its minutes) |
+| About, Legal | — | new: `/about`, `/legal`, pushed from Settings; Help and Report a problem leave the app (site page, mail) |
+| Account | pushed from You | `/account`, from You and from Settings |
 | Streak, Collection, Week, Weekly review, Settings, Lock in, Recite, Field, Begin, Friend | stack routes | unchanged routes; reached from You, Today and the flows |
 
 Every deep link that worked before still resolves: the moved tabs kept their paths.

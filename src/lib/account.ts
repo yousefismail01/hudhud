@@ -379,6 +379,21 @@ export function signUpOutcome(data: { session?: unknown; user?: { identities?: u
 }
 
 /**
+ * The address a person signs in with by email and password, or null when they
+ * signed in with Apple or Google only: those have no password here to change,
+ * and their address is the provider's to show (Apple's may be a relay).
+ */
+export function emailLogin(
+  user: { email?: string | null; app_metadata?: { provider?: unknown; providers?: unknown } | null; identities?: { provider?: unknown }[] | null } | null | undefined,
+): string | null {
+  if (!user?.email) return null;
+  const listed = Array.isArray(user.app_metadata?.providers) ? user.app_metadata.providers : [];
+  const byEmail =
+    listed.includes('email') || user.app_metadata?.provider === 'email' || (Array.isArray(user.identities) && user.identities.some((i) => i?.provider === 'email'));
+  return byEmail ? user.email : null;
+}
+
+/**
  * Supabase refuses to return to an address whose host is a raw IP (it falls back to its Site URL,
  * localhost), and Expo Go's own address is usually one (exp://192.168.x.x:8081). The sign-in sheet
  * hands the app whatever comes back on its scheme, so a named host does as well: swap an IP for one.
