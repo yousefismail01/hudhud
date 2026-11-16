@@ -1,6 +1,6 @@
 import { surahRange } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
-import { DEFAULT_SETTINGS, noorFor, type PlanSettings, type Task, type TaskKind } from '@/lib/plan';
+import { DEFAULT_SETTINGS, kindOfLog, noorFor, type PlanSettings, type Task, type TaskKind, tasksFromLog } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, dayKey, strengthAfter } from '@/lib/strength';
@@ -128,6 +128,19 @@ describe('applyRecitation rows', () => {
     expect(out.rows).toHaveLength(KAWTHAR.end - KAWTHAR.start + 1);
     expect(out.rows.every((r) => r.state === AyahState.NotStarted && r.strength === 0 && r.memorized_at === 0 && r.last_reviewed_at === NOW)).toBe(true);
     expect(out.entry.noor).toBeGreaterThan(0);
+  });
+
+  it('relearning is logged as relearn, so History tells it from new lines, and reads back as new work', () => {
+    // Before: the log row said 'new', and History showed a relearning as new lines.
+    const snapshot = withRows(emptySnapshot(), rowsFor([KAWTHAR], { state: AyahState.Memorizing, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: 1 }));
+    const out = run(snapshot, { ...taskOf('new', [KAWTHAR]), relearn: true }, 'solid');
+    expect(out.entry.kind).toBe('relearn');
+    expect(run(emptySnapshot(), taskOf('new', [KAWTHAR]), 'solid').entry.kind).toBe('new');
+    expect(kindOfLog('relearn')).toBe('new');
+    expect(kindOfLog('old')).toBe('old');
+    expect(kindOfLog('nonsense')).toBeNull();
+    const [back] = tasksFromLog([out.entry]);
+    expect(back).toMatchObject({ kind: 'new', id: 'new', relearn: true, done: true });
   });
 
   it('relearning rated Forgot still waits to be relearned: it was known once', () => {

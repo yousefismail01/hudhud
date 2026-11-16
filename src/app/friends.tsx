@@ -20,7 +20,7 @@ import { color, hue, type HueName, margin, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const TONES: HueName[] = ['emerald', 'gold', 'blue', 'coral', 'sand'];
-const KIND_WORD: Record<string, string> = { new: 'New', recent: 'Recent review', old: 'Old review', rescue: 'Rescue' };
+const KIND_WORD: Record<string, string> = { new: 'New', relearn: 'Relearn', recent: 'Recent review', old: 'Old review', rescue: 'Rescue' };
 const RATING_WORD: Record<string, string> = { solid: 'solid', shaky: 'shaky', weak: 'forgotten' };
 const SHARE_WORD: Record<ShareLevel, string> = { summary: 'Summary', full: 'Everything' };
 

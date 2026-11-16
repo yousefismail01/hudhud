@@ -1785,6 +1785,23 @@ export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: numb
 }
 
 /**
+ * The `review_log` kind of a recitation: the task's kind, except that relearning
+ * is logged as 'relearn' (it is a new-work task, but History tells them apart).
+ * The column is free text, so this needs no schema change.
+ */
+export const RELEARN_LOG = 'relearn';
+
+export function logKindOf(task: Pick<Task, 'kind' | 'relearn'>): string {
+  return task.kind === 'new' && task.relearn ? RELEARN_LOG : task.kind;
+}
+
+/** The task kind a logged recitation was ('relearn' was new work), or null for a kind the log does not know. */
+export function kindOfLog(kind: string): TaskKind | null {
+  if (kind === RELEARN_LOG) return 'new';
+  return kind in BASE_NOOR ? (kind as TaskKind) : null;
+}
+
+/**
  * Completed tasks rebuilt from a day's `review_log` rows, for when the saved plan
  * cannot be read. Ranges are empty (the log does not store them). One task per
  * kind, the first logged, even if old data logged a kind twice.
@@ -1793,8 +1810,8 @@ export function tasksFromLog(rows: LogRow[]): Task[] {
   const seen = new Set<string>();
   const tasks: Task[] = [];
   for (const row of rows) {
-    const kind = row.kind as TaskKind;
-    if (!(kind in BASE_NOOR) || seen.has(kind)) continue;
+    const kind = kindOfLog(row.kind);
+    if (!kind || seen.has(kind)) continue;
     seen.add(kind);
     tasks.push({
       id: kind,
@@ -1806,6 +1823,7 @@ export function tasksFromLog(rows: LogRow[]): Task[] {
       done: true,
       rating: row.rating as Confidence,
       earned: row.noor,
+      ...(row.kind === RELEARN_LOG ? { relearn: true } : {}),
     });
   }
   return KIND_ORDER.flatMap((kind) => tasks.filter((task) => task.kind === kind));

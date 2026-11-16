@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { periodOf, rowsIn } from '@/lib/history';
-import type { TaskKind } from '@/lib/plan';
+import { kindOfLog, type TaskKind } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art, workArt } from '@/ui/art';
@@ -43,7 +43,7 @@ function Review() {
   const recited = new Set(rows.map((r) => r.day));
   const noor = rows.reduce((sum, r) => sum + r.noor, 0);
   const ratings = (['solid', 'shaky', 'weak'] as const).map((rating) => ({ rating, count: rows.filter((r) => r.rating === rating).length }));
-  const kinds = KINDS.map((kind) => ({ kind, count: rows.filter((r) => r.kind === kind).length })).filter((k) => k.count > 0);
+  const kinds = KINDS.map((kind) => ({ kind, count: rows.filter((r) => kindOfLog(r.kind) === kind).length })).filter((k) => k.count > 0);
   const cell = Math.floor((Math.min(width, 520) - margin.screen * 2 - space.l * 2 - 4) / 7);
   const empty = rows.length === 0;
 

@@ -8,7 +8,7 @@ import { Segmented } from '@/components/onboarding-parts';
 import { juzOfAyah, pageRange, surahs } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import { periodOf, rowsIn, type Span, stepPeriod } from '@/lib/history';
-import type { TaskKind } from '@/lib/plan';
+import { kindOfLog, type TaskKind } from '@/lib/plan';
 import { dayKey, shiftDay, weekdayOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art } from '@/ui/art';
@@ -99,7 +99,7 @@ export default function HistoryScreen() {
   const shown = useMemo(
     () =>
       rows
-        .filter((r) => (!filter.day || r.day === filter.day) && (!filter.kind || r.kind === filter.kind) && (!filter.rating || r.rating === filter.rating))
+        .filter((r) => (!filter.day || r.day === filter.day) && (!filter.kind || kindOfLog(r.kind) === filter.kind) && (!filter.rating || r.rating === filter.rating))
         .sort((a, b) => b.at - a.at),
     [rows, filter],
   );
@@ -120,7 +120,7 @@ export default function HistoryScreen() {
     return Array.from({ length: TREND_WEEKS }, (_, i) => {
       const start = shiftDay(lastStart, -7 * (TREND_WEEKS - 1 - i));
       const inWeek = rowsIn(log, { start, end: shiftDay(start, 6), label: '' });
-      return { start, counts: KINDS.map((kind) => inWeek.filter((r) => r.kind === kind).length) };
+      return { start, counts: KINDS.map((kind) => inWeek.filter((r) => kindOfLog(r.kind) === kind).length) };
     });
   }, [log, trendEnd]);
 

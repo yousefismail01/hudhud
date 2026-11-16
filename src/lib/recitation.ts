@@ -1,6 +1,6 @@
 import { type AyahRange, surahOfAyah, surahRange } from '@/data/quran';
 import type { LogRow, ProgressRow } from '@/lib/db';
-import { type Agenda, noorFor, type PlanSettings, type Task } from '@/lib/plan';
+import { type Agenda, logKindOf, noorFor, type PlanSettings, type Task } from '@/lib/plan';
 import { type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, dayKey, shiftDay, strengthAfter } from '@/lib/strength';
 
@@ -89,7 +89,7 @@ export function applyRecitation(input: {
     };
   });
   const earned = noorFor(task, rating);
-  const entry: LogRow = { day, kind: task.kind, title: task.title, rating, noor: earned, at: time };
+  const entry: LogRow = { day, kind: logKindOf(task), title: task.title, rating, noor: earned, at: time };
   const doneTask: Task = { ...task, done: true, rating, earned };
   const after = withRows(snapshot, rows);
 
