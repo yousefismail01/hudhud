@@ -18,7 +18,7 @@ import { Bird, BirdStage, useBird } from '@/ui/bird';
 import { useBirdEvent, useBirdQuiet } from '@/ui/bird-cues';
 import { Button, feel, IconButton, KeyChip, Tile, Wash } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
-import { FreezeMoment, StreakMoment } from '@/ui/moments';
+import { FreezeMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
 import { Shape } from '@/ui/shapes';
 import { Sheet } from '@/ui/sheet';
 import { SurahHeader } from '@/ui/surah';
@@ -91,7 +91,7 @@ function Recite() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   // What follows the result sheet, one screen at a time, and where to go afterwards.
-  const [after, setAfter] = useState<{ step: 'complete' | 'streak' | 'freeze' | 'goal'; next: string | null } | null>(null);
+  const [after, setAfter] = useState<{ step: 'complete' | 'level' | 'streak' | 'freeze' | 'goal'; next: string | null } | null>(null);
   // Arriving from a Lock in session, the recitation began when the session did.
   const [openedAt] = useState(() => {
     const from = Number(started);
@@ -169,6 +169,10 @@ function Recite() {
         result.freezeEarned ? setAfter({ step: 'freeze', next: after.next }) : settings.streakGoal ? leave(after.next) : setAfter({ step: 'goal', next: after.next });
       return <StreakMoment streak={result.streak} onDone={afterStreak} />;
     }
+    if (after.step === 'level') {
+      const toStreak = () => (result.streakGrew ? setAfter({ step: 'streak', next: after.next }) : leave(after.next));
+      return <LevelUpMoment level={result.levelAfter.level} needed={result.levelAfter.needed - result.levelAfter.into} onDone={toStreak} />;
+    }
     if (after.step === 'freeze') {
       return <FreezeMoment held={freezes} max={maxFreezes} onDone={() => (settings.streakGoal ? leave(after.next) : setAfter({ step: 'goal', next: after.next }))} />;
     }
@@ -183,7 +187,12 @@ function Recite() {
       );
     }
     // The completion screen. The day's first recitation then gets the streak moment.
-    const proceed = () => (result.streakGrew ? setAfter({ step: 'streak', next: after.next }) : leave(after.next));
+    const proceed = () =>
+      result.levelAfter.level > result.levelBefore.level
+        ? setAfter({ step: 'level', next: after.next })
+        : result.streakGrew
+          ? setAfter({ step: 'streak', next: after.next })
+          : leave(after.next);
     const lvl = result.levelAfter;
     return (
       <SafeAreaView style={styles.screen}>

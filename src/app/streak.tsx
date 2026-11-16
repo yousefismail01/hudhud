@@ -1,42 +1,49 @@
-import { router } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
-import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from "expo-router";
+import { SymbolView } from "expo-symbols";
+import { type ComponentRef, useMemo, useRef, useState } from "react";
+import {
+  ScrollView,
+  Share,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { captureRef } from "react-native-view-shot";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-import { PressScale, Rise } from '@/components/motion';
-import { dayKey, shiftDay } from '@/lib/strength';
-import { useStore } from '@/state/store';
-import { Art, StreakMark } from '@/ui/art';
-import { Bird, BirdStage } from '@/ui/bird';
-import { Card, feel, NavBar, Panel } from '@/ui/core';
-import { Choice, Sheet } from '@/ui/sheet';
-import { Beads } from '@/ui/shapes';
-import { color, hue, margin, radius, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { PressScale, Rise } from "@/components/motion";
+import { dayKey, shiftDay } from "@/lib/strength";
+import { useStore } from "@/state/store";
+import { Art, StreakMark } from "@/ui/art";
+import { Bird, BirdStage } from "@/ui/bird";
+import { Card, feel, IconButton, NavBar, Panel } from "@/ui/core";
+import { Choice, Sheet } from "@/ui/sheet";
+import { Beads } from "@/ui/shapes";
+import { color, hue, margin, radius, space } from "@/ui/tokens";
+import { Txt } from "@/ui/type";
 
-const INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const INITIALS = ["S", "M", "T", "W", "T", "F", "S"];
 const STREAK_GOALS = [7, 14, 30, 50] as const;
 
 function words(streak: number): { title: string; line: string } {
   if (streak === 0)
     return {
-      title: 'Begin again',
-      line: 'Recite today and a new streak starts.',
+      title: "Begin again",
+      line: "Recite today to begin.",
     };
   if (streak < 7)
     return {
-      title: 'You stayed with it!',
-      line: 'Your streak is gaining momentum. Rest days never break it.',
+      title: "You stayed with it!",
+      line: "Rest days never break it.",
     };
   if (streak < 30)
     return {
-      title: 'Great work!',
-      line: 'You are building a habit of reciting on every day you planned.',
+      title: "Great work!",
+      line: "A habit is forming.",
     };
   return {
-    title: 'Steadfast',
-    line: 'Few keep going this long. What you carry is safer for it.',
+    title: "Steadfast",
+    line: "Few keep going this long.",
   };
 }
 
@@ -60,7 +67,18 @@ export default function StreakScreen() {
 
 function Streak() {
   const { width } = useWindowDimensions();
-  const { streak, log, now, settings, updateSettings, bestStreak, freezes, maxFreezes, frozenDays, daysToNextFreeze } = useStore();
+  const {
+    streak,
+    log,
+    now,
+    settings,
+    updateSettings,
+    bestStreak,
+    freezes,
+    maxFreezes,
+    frozenDays,
+    daysToNextFreeze,
+  } = useStore();
   const [offset, setOffset] = useState(0);
   const [goalOpen, setGoalOpen] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -69,6 +87,7 @@ function Streak() {
   const { title, line } = words(streak);
   const goal = settings.streakGoal;
   const card = Math.min(width - margin.screen * 2, 340);
+  const cardRef = useRef<ComponentRef<typeof View>>(null);
   const week = useMemo(() => {
     const todayIndex = new Date(now).getDay();
     const todayKey = dayKey(now);
@@ -76,7 +95,9 @@ function Streak() {
       const key = shiftDay(todayKey, i - todayIndex);
       return {
         initial,
-        name: new Date(`${key}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long' }),
+        name: new Date(`${key}T12:00:00`).toLocaleDateString(undefined, {
+          weekday: "long",
+        }),
         kept: recited.has(key),
         frozen: frozenDays.has(key),
         ahead: i > todayIndex,
@@ -88,7 +109,11 @@ function Streak() {
   const month = useMemo(() => {
     const today = new Date(now);
     const first = new Date(today.getFullYear(), today.getMonth() + offset, 1);
-    const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    const count = new Date(
+      first.getFullYear(),
+      first.getMonth() + 1,
+      0,
+    ).getDate();
     const todayKey = dayKey(now);
     const cells: Cell[] = [];
     for (let day = 1; day <= count; day++) {
@@ -104,10 +129,10 @@ function Streak() {
       });
     }
     return {
-      name: first.toLocaleDateString(undefined, { month: 'long' }),
+      name: first.toLocaleDateString(undefined, { month: "long" }),
       title: first.toLocaleDateString(undefined, {
-        month: 'long',
-        year: 'numeric',
+        month: "long",
+        year: "numeric",
       }),
       lead: first.getDay(),
       cells,
@@ -121,7 +146,7 @@ function Streak() {
   };
   const openDay = (key: string) => {
     feel.select();
-    router.push({ pathname: '/history', params: { day: key } });
+    router.push({ pathname: "/history", params: { day: key } });
   };
   const setGoal = async (days: number) => {
     setProblem(null);
@@ -131,28 +156,74 @@ function Streak() {
       setGoalOpen(false);
     } catch {
       feel.error();
-      setProblem('That could not be saved. Please try again.');
+      setProblem("That could not be saved. Please try again.");
+    }
+  };
+
+  const shareCard = async () => {
+    try {
+      const uri = await captureRef(cardRef, {
+        format: "png",
+        quality: 1,
+        result: "tmpfile",
+      });
+      await Share.share({
+        url: uri,
+        message: `${streak} day streak on Hudhud`,
+      });
+    } catch {
+      // No image to send: the words still go.
+      await Share.share({ message: `${streak} day streak on Hudhud` }).catch(
+        () => {},
+      );
     }
   };
 
   return (
     <SafeAreaView style={styles.screen}>
       <NavBar close title="Streak" onBack={() => router.back()} />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         <Rise style={styles.cardWrap}>
-          <View style={[styles.streakCard, { width: card, height: card }]} accessible accessibilityLabel={`${streak} day streak. ${title}`}>
-            <Art name="streakCardBackground" size={card} style={StyleSheet.absoluteFill} />
-            <View style={styles.cardTop}>
-              <StreakMark size={56} lit={streak > 0} />
+          <View style={{ width: card, height: card }}>
+            <View
+              ref={cardRef}
+              collapsable={false}
+              style={[styles.streakCard, { width: card, height: card }]}
+              accessible
+              accessibilityLabel={`${streak} day streak. ${title}`}
+            >
+              <Art
+                name="streakCardBackground"
+                size={card}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={styles.cardTop}>
+                <StreakMark size={56} lit={streak > 0} />
+              </View>
+              <Txt variant="numeral" center style={styles.cardCount}>
+                {streak}
+              </Txt>
+              <Txt variant="label" center style={styles.cardWord}>
+                day streak
+              </Txt>
+              <View style={styles.cardBird}>
+                <Bird
+                  mood={streak >= 7 ? "proud" : "celebrate"}
+                  size={card * 0.34}
+                />
+              </View>
             </View>
-            <Txt variant="numeral" center style={styles.cardCount}>
-              {streak}
-            </Txt>
-            <Txt variant="label" center style={styles.cardWord}>
-              day streak
-            </Txt>
-            <View style={styles.cardBird}>
-              <Bird mood={streak >= 7 ? 'proud' : 'celebrate'} size={card * 0.34} />
+            {/* The reference's share button on the streak sheet (#108): the card itself goes out as an image. */}
+            <View style={styles.shareButton}>
+              <IconButton
+                symbol="square.and.arrow.up"
+                label="Share your streak"
+                ring
+                onPress={() => void shareCard()}
+              />
             </View>
           </View>
         </Rise>
@@ -167,11 +238,33 @@ function Streak() {
 
         <Rise delay={140} style={styles.week}>
           {week.map((day, i) => (
-            <View key={i} style={styles.weekDay} accessible accessibilityLabel={`${day.name}, ${day.kept ? 'kept' : day.frozen ? 'covered by a freeze' : day.ahead ? 'still to come' : day.rest ? 'rest day' : 'not recited'}`}>
-              <View style={[styles.weekDot, (day.kept || day.frozen) && styles.weekDotLit, day.frozen && styles.weekDotFrozen, (day.ahead || day.rest) && !day.kept && styles.weekDotAhead]}>
-                {day.kept ? <StreakMark size={26} /> : day.frozen ? <Art name="streakFreeze" size={26} /> : null}
+            <View
+              key={i}
+              style={styles.weekDay}
+              accessible
+              accessibilityLabel={`${day.name}, ${day.kept ? "kept" : day.frozen ? "covered by a freeze" : day.ahead ? "still to come" : day.rest ? "rest day" : "not recited"}`}
+            >
+              <View
+                style={[
+                  styles.weekDot,
+                  (day.kept || day.frozen) && styles.weekDotLit,
+                  day.frozen && styles.weekDotFrozen,
+                  (day.ahead || day.rest) && !day.kept && styles.weekDotAhead,
+                ]}
+              >
+                {day.kept ? (
+                  <StreakMark size={26} />
+                ) : day.frozen ? (
+                  <Art name="streakFreeze" size={26} />
+                ) : null}
               </View>
-              <Txt variant="label" style={[styles.weekInitial, !day.kept && { color: color.faint }]}>
+              <Txt
+                variant="label"
+                style={[
+                  styles.weekInitial,
+                  !day.kept && { color: color.faint },
+                ]}
+              >
                 {day.initial}
               </Txt>
             </View>
@@ -179,21 +272,36 @@ function Streak() {
         </Rise>
 
         <Rise delay={160} style={styles.stats}>
-          <View style={styles.statHalf} accessible accessibilityLabel={`${best} days, your longest streak`}>
+          <View
+            style={styles.statHalf}
+            accessible
+            accessibilityLabel={`${best} days, your longest streak`}
+          >
             <Txt variant="title">{best}</Txt>
             <Txt variant="caption">Longest streak</Txt>
           </View>
           <View style={styles.statRule} />
-          <View style={styles.statHalf} accessible accessibilityLabel={`${month.done} days recited in ${month.name}`}>
+          <View
+            style={styles.statHalf}
+            accessible
+            accessibilityLabel={`${month.done} days recited in ${month.name}`}
+          >
             <Txt variant="title">{month.done}</Txt>
             <Txt variant="caption">Days in {month.name}</Txt>
           </View>
         </Rise>
 
         <Rise delay={190} style={styles.freezeCard}>
-          <View style={styles.freezeShields} accessible accessibilityLabel={`${freezes} of ${maxFreezes} streak freezes held`}>
+          <View
+            style={styles.freezeShields}
+            accessible
+            accessibilityLabel={`${freezes} of ${maxFreezes} streak freezes held`}
+          >
             {Array.from({ length: maxFreezes }, (_, i) => (
-              <View key={i} style={i < freezes ? undefined : styles.shieldEmpty}>
+              <View
+                key={i}
+                style={i < freezes ? undefined : styles.shieldEmpty}
+              >
                 <Art name="streakFreeze" size={52} />
               </View>
             ))}
@@ -204,8 +312,8 @@ function Streak() {
             </Txt>
             <Txt variant="caption">
               {freezes >= maxFreezes
-                ? 'You hold the most you can. A freeze covers a planned day you miss: the streak holds, but that day does not add to it.'
-                : `${daysToNextFreeze} more ${daysToNextFreeze === 1 ? 'day' : 'days'} of reciting earns the next. A freeze covers a planned day you miss: the streak holds, but that day does not add to it.`}
+                ? "You hold the most."
+                : `${daysToNextFreeze} more ${daysToNextFreeze === 1 ? "day" : "days"} to the next`}
             </Txt>
           </View>
         </Rise>
@@ -213,12 +321,17 @@ function Streak() {
         <Rise delay={220}>
           <PressScale
             accessibilityRole="button"
-            accessibilityLabel={goal > 0 ? `Streak goal ${goal} days, ${Math.min(streak, goal)} kept. Change goal` : 'Set a streak goal'}
+            accessibilityLabel={
+              goal > 0
+                ? `Streak goal ${goal} days, ${Math.min(streak, goal)} kept. Change goal`
+                : "Set a streak goal"
+            }
             onPress={() => {
               feel.select();
               setProblem(null);
               setGoalOpen(true);
-            }}>
+            }}
+          >
             <Card tint="gold" style={styles.goal}>
               <View style={styles.goalHead}>
                 <View style={styles.goalText}>
@@ -226,16 +339,26 @@ function Streak() {
                     Streak goal
                   </Txt>
                   <Txt variant="title">
-                    {goal === 0 ? 'Choose a goal' : streak >= goal ? `${goal} days reached` : `${goal - streak} ${goal - streak === 1 ? 'day' : 'days'} to go`}
+                    {goal === 0
+                      ? "Choose a goal"
+                      : streak >= goal
+                        ? `${goal} days reached`
+                        : `${goal - streak} ${goal - streak === 1 ? "day" : "days"} to go`}
                   </Txt>
                 </View>
                 <View style={styles.goalButton}>
                   <Txt variant="micro" tone="text">
-                    {goal === 0 ? 'Set' : 'Change'}
+                    {goal === 0 ? "Set" : "Change"}
                   </Txt>
                 </View>
               </View>
-              {goal > 0 ? <Beads kept={Math.min(streak, goal)} goal={goal} width={width - margin.panel * 2 - space.xl * 2} /> : null}
+              {goal > 0 ? (
+                <Beads
+                  kept={Math.min(streak, goal)}
+                  goal={goal}
+                  width={width - margin.panel * 2 - space.xl * 2}
+                />
+              ) : null}
             </Card>
           </PressScale>
         </Rise>
@@ -249,8 +372,18 @@ function Streak() {
               </View>
             </View>
             <View style={styles.stepper}>
-              <PressScale accessibilityRole="button" accessibilityLabel="Previous month" hitSlop={12} onPress={() => step(-1)} style={styles.arrow}>
-                <SymbolView name="chevron.left" size={13} tintColor={color.text} />
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel="Previous month"
+                hitSlop={12}
+                onPress={() => step(-1)}
+                style={styles.arrow}
+              >
+                <SymbolView
+                  name="chevron.left"
+                  size={13}
+                  tintColor={color.text}
+                />
               </PressScale>
               <PressScale
                 accessibilityRole="button"
@@ -260,7 +393,8 @@ function Streak() {
                 onPress={() => {
                   feel.select();
                   setOffset(0);
-                }}>
+                }}
+              >
                 <Txt variant="micro" tone="text">
                   {month.name}
                 </Txt>
@@ -272,8 +406,13 @@ function Streak() {
                 disabled={offset >= 0}
                 hitSlop={12}
                 onPress={() => step(1)}
-                style={styles.arrow}>
-                <SymbolView name="chevron.right" size={13} tintColor={offset >= 0 ? color.faint : color.text} />
+                style={styles.arrow}
+              >
+                <SymbolView
+                  name="chevron.right"
+                  size={13}
+                  tintColor={offset >= 0 ? color.faint : color.text}
+                />
               </PressScale>
             </View>
             <View style={styles.grid}>
@@ -288,31 +427,54 @@ function Streak() {
               {month.cells.map((cell, i) => {
                 const column = (month.lead + i) % 7;
                 // A recited day reaches toward a recited neighbour in the same row, so a run reads as one chain.
-                const joinLeft = column > 0 && month.cells[i - 1]?.recited && cell.recited;
-                const joinRight = column < 6 && month.cells[i + 1]?.recited && cell.recited;
+                const joinLeft =
+                  column > 0 && month.cells[i - 1]?.recited && cell.recited;
+                const joinRight =
+                  column < 6 && month.cells[i + 1]?.recited && cell.recited;
                 return (
                   <View key={cell.key} style={styles.cell}>
                     <PressScale
                       accessibilityRole="button"
-                      accessibilityLabel={`${new Date(`${cell.key}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}, ${cell.recited ? 'recited' : frozenDays.has(cell.key) ? 'covered by a freeze' : cell.rest ? 'rest day' : 'not recited'}. Open in History`}
+                      accessibilityLabel={`${new Date(`${cell.key}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}, ${cell.recited ? "recited" : frozenDays.has(cell.key) ? "covered by a freeze" : cell.rest ? "rest day" : "not recited"}. Open in History`}
                       accessibilityState={{ disabled: cell.future }}
                       disabled={cell.future}
                       onPress={() => openDay(cell.key)}
-                      style={styles.cellInner}>
+                      style={styles.cellInner}
+                    >
                       <View style={styles.dayWrap}>
-                        {joinLeft ? <View style={[styles.link, styles.linkLeft]} /> : null}
-                        {joinRight ? <View style={[styles.link, styles.linkRight]} /> : null}
-                        <View style={[styles.day, cell.recited && styles.dayRecited, cell.today && !cell.recited && styles.dayToday, cell.future && styles.dayAhead]}>
+                        {joinLeft ? (
+                          <View style={[styles.link, styles.linkLeft]} />
+                        ) : null}
+                        {joinRight ? (
+                          <View style={[styles.link, styles.linkRight]} />
+                        ) : null}
+                        <View
+                          style={[
+                            styles.day,
+                            cell.recited && styles.dayRecited,
+                            cell.today && !cell.recited && styles.dayToday,
+                            cell.future && styles.dayAhead,
+                          ]}
+                        >
                           {cell.recited ? (
                             <StreakMark size={22} />
                           ) : frozenDays.has(cell.key) ? (
                             <Art name="streakFreeze" size={22} />
                           ) : cell.rest && !cell.future ? (
-                            <SymbolView name="moon" size={12} tintColor={color.faint} />
+                            <SymbolView
+                              name="moon"
+                              size={12}
+                              tintColor={color.faint}
+                            />
                           ) : null}
                         </View>
                       </View>
-                      <Txt variant="micro" tone={cell.future ? 'faint' : cell.today ? 'text' : 'muted'}>
+                      <Txt
+                        variant="micro"
+                        tone={
+                          cell.future ? "faint" : cell.today ? "text" : "muted"
+                        }
+                      >
                         {cell.day}
                       </Txt>
                     </PressScale>
@@ -320,9 +482,15 @@ function Streak() {
                 );
               })}
             </View>
-            <View style={styles.key} accessible accessibilityLabel="A tick is a recited day, a moon is a rest day">
+            <View
+              style={styles.key}
+              accessible
+              accessibilityLabel="A tick is a recited day, a moon is a rest day"
+            >
               <View style={styles.keyItem}>
-                <View style={[styles.speck, { backgroundColor: hue.emerald.base }]} />
+                <View
+                  style={[styles.speck, { backgroundColor: hue.emerald.base }]}
+                />
                 <Txt variant="caption">recited</Txt>
               </View>
               <View style={styles.keyItem}>
@@ -337,70 +505,119 @@ function Streak() {
       <Sheet
         visible={goalOpen}
         title="Your streak goal"
-        message={problem ?? 'How many days in a row will you keep? Rest days do not count against you.'}
-        onClose={() => setGoalOpen(false)}>
+        message={
+          problem ??
+          "How many days in a row will you keep? Rest days do not count against you."
+        }
+        onClose={() => setGoalOpen(false)}
+      >
         {STREAK_GOALS.map((days) => (
           <Choice
             key={days}
             label={`${days} day streak`}
             selected={goal === days}
-            hint={goal === days ? 'Current goal' : undefined}
+            hint={goal === days ? "Current goal" : undefined}
             onPress={() => void setGoal(days)}
           />
         ))}
-        {goal > 0 ? <Choice label="No goal" danger onPress={() => void setGoal(0)} /> : null}
+        {goal > 0 ? (
+          <Choice label="No goal" danger onPress={() => void setGoal(0)} />
+        ) : null}
       </Sheet>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  cardWrap: { alignItems: 'center', marginTop: space.s },
-  streakCard: { borderRadius: 28, overflow: 'hidden', alignItems: 'center', paddingTop: space.xl },
+  cardWrap: { alignItems: "center", marginTop: space.s },
+  shareButton: { position: "absolute", top: space.m, right: space.m },
+  streakCard: {
+    borderRadius: 28,
+    overflow: "hidden",
+    alignItems: "center",
+    paddingTop: space.xl,
+  },
   cardTop: { marginBottom: -space.s },
-  cardCount: { color: '#FFFFFF', fontSize: 110, lineHeight: 114 },
-  cardWord: { color: '#E7FBF5', fontFamily: 'HankenGrotesk_700Bold', fontSize: 18, marginTop: -space.s },
-  cardBird: { position: 'absolute', right: space.l, bottom: space.m },
-  headText: { gap: space.xs, paddingHorizontal: margin.screen + space.l, marginTop: space.l },
-  week: { flexDirection: 'row', justifyContent: 'center', gap: space.s, marginTop: space.l },
-  weekDay: { alignItems: 'center', gap: 6 },
-  weekDot: { width: 42, height: 42, borderRadius: 21, borderWidth: 2.5, borderColor: '#E4E2E7', alignItems: 'center', justifyContent: 'center' },
+  cardCount: { color: "#FFFFFF", fontSize: 110, lineHeight: 114 },
+  cardWord: {
+    color: "#E7FBF5",
+    fontFamily: "HankenGrotesk_700Bold",
+    fontSize: 18,
+    marginTop: -space.s,
+  },
+  cardBird: { position: "absolute", right: space.l, bottom: space.m },
+  headText: {
+    gap: space.xs,
+    paddingHorizontal: margin.screen + space.l,
+    marginTop: space.l,
+  },
+  week: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: space.s,
+    marginTop: space.l,
+  },
+  weekDay: { alignItems: "center", gap: 6 },
+  weekDot: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 2.5,
+    borderColor: "#E4E2E7",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   weekDotLit: { borderWidth: 0, backgroundColor: hue.gold.wash },
-  weekDotAhead: { borderColor: '#F0EFF2' },
+  weekDotAhead: { borderColor: "#F0EFF2" },
   weekDotFrozen: { backgroundColor: hue.emerald.wash },
-  freezeCard: { flexDirection: 'row', alignItems: 'center', gap: space.m, marginHorizontal: margin.screen, marginBottom: space.l, padding: space.l, borderRadius: radius.card, borderWidth: 2, borderColor: color.hairline },
-  freezeShields: { flexDirection: 'row', gap: 2 },
+  freezeCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.m,
+    marginHorizontal: margin.screen,
+    marginBottom: space.l,
+    padding: space.l,
+    borderRadius: radius.card,
+    borderWidth: 2,
+    borderColor: color.hairline,
+  },
+  freezeShields: { flexDirection: "row", gap: 2 },
   shieldEmpty: { opacity: 0.25 },
   freezeText: { flex: 1, gap: 2 },
-  freezeTitle: { fontFamily: 'HankenGrotesk_700Bold' },
-  weekInitial: { fontSize: 13, fontFamily: 'HankenGrotesk_700Bold' },
-  statHalf: { flex: 1, alignItems: 'center', paddingVertical: space.l, gap: 2 },
-  statRule: { width: 1, alignSelf: 'stretch', marginVertical: space.m, backgroundColor: '#E2E0E5' },
+  freezeTitle: { fontFamily: "HankenGrotesk_700Bold" },
+  weekInitial: { fontSize: 13, fontFamily: "HankenGrotesk_700Bold" },
+  statHalf: { flex: 1, alignItems: "center", paddingVertical: space.l, gap: 2 },
+  statRule: {
+    width: 1,
+    alignSelf: "stretch",
+    marginVertical: space.m,
+    backgroundColor: "#E2E0E5",
+  },
   screen: { flex: 1, backgroundColor: color.canvas },
   content: { paddingBottom: space.xxl, gap: space.s },
   stats: {
-    flexDirection: 'row',
+    flexDirection: "row",
     marginHorizontal: margin.screen,
     marginVertical: space.l,
     borderRadius: radius.card,
     backgroundColor: color.surface,
   },
   goal: { marginHorizontal: margin.panel, padding: space.xl, gap: space.l },
-  goalHead: { flexDirection: 'row', alignItems: 'center', gap: space.m },
+  goalHead: { flexDirection: "row", alignItems: "center", gap: space.m },
   goalText: { flex: 1, gap: space.xs },
   goalButton: {
     height: 36,
     paddingHorizontal: space.l,
     borderRadius: radius.full,
     backgroundColor: color.raised,
-    justifyContent: 'center',
+    justifyContent: "center",
   },
   panel: { marginHorizontal: margin.panel, gap: space.l },
-  monthHead: { flexDirection: 'row', alignItems: 'center' },
+  monthHead: { flexDirection: "row", alignItems: "center" },
   stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     height: 44,
     paddingHorizontal: space.l,
     borderRadius: radius.full,
@@ -409,30 +626,30 @@ const styles = StyleSheet.create({
   arrow: {
     width: 28,
     height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  grid: { flexDirection: "row", flexWrap: "wrap" },
   cell: {
     width: `${100 / 7}%`,
-    alignItems: 'center',
+    alignItems: "center",
     gap: 4,
     marginBottom: space.m,
   },
-  cellInner: { alignItems: 'center', gap: 4, width: '100%' },
+  cellInner: { alignItems: "center", gap: 4, width: "100%" },
   dayWrap: {
-    width: '100%',
+    width: "100%",
     height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   day: {
     width: 38,
     height: 38,
     borderRadius: 19,
     backgroundColor: color.raised,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   dayRecited: { backgroundColor: hue.emerald.base },
   dayToday: {
@@ -442,14 +659,14 @@ const styles = StyleSheet.create({
   },
   dayAhead: { opacity: 0.4 },
   link: {
-    position: 'absolute',
+    position: "absolute",
     height: 14,
     backgroundColor: hue.emerald.deep,
     top: 13,
   },
-  linkLeft: { left: 0, right: '50%' },
-  linkRight: { left: '50%', right: 0 },
-  key: { flexDirection: 'row', gap: space.l },
-  keyItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  linkLeft: { left: 0, right: "50%" },
+  linkRight: { left: "50%", right: 0 },
+  key: { flexDirection: "row", gap: space.l },
+  keyItem: { flexDirection: "row", alignItems: "center", gap: 6 },
   speck: { width: 8, height: 8, borderRadius: 4 },
 });

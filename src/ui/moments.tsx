@@ -160,3 +160,49 @@ export function FreezeMoment({ held, max, onDone }: { held: number; max: number;
     </SafeAreaView>
   );
 }
+
+
+/**
+ * A new level, between the completion screen and the streak moment: the
+ * supplied level badge large in a gold light, Hudhud cheering beside it.
+ */
+export function LevelUpMoment({ level, needed, onDone }: { level: number; needed: number; onDone: () => void }) {
+  useBirdEvent('solid');
+  useEffect(() => {
+    feel.success();
+  }, []);
+  return (
+    <SafeAreaView style={styles.screen}>
+      <Wash from={hue.gold.wash} to={color.canvas} style={styles.wash} />
+      <View style={styles.art}>
+        <View style={styles.boltWrap}>
+          <Pop style={styles.fill}>
+            <View style={styles.glow}>
+              <Glow size={320} color="#FFFFFF" strength={0.85} />
+            </View>
+            <View style={styles.centre}>
+              <Art name="levelUpBadge" size={230} />
+            </View>
+          </Pop>
+          <View style={styles.bird}>
+            <Bird mood="celebrate" size={150} arrive from="right" />
+          </View>
+        </View>
+      </View>
+      <Rise delay={200} style={styles.words}>
+        <Txt variant="numeral" center accessibilityLabel={`Level ${level}`}>
+          {level}
+        </Txt>
+        <Txt variant="title" center accessibilityRole="header">
+          Level up!
+        </Txt>
+        <Txt variant="body" tone="muted" center>
+          {needed} noor to the next
+        </Txt>
+      </Rise>
+      <View style={[styles.footer, { marginTop: space.xxl }]}>
+        <Button label="Continue" onPress={onDone} />
+      </View>
+    </SafeAreaView>
+  );
+}

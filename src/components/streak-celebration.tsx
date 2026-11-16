@@ -38,7 +38,7 @@ function Goal({ onDone }: { onDone: (days: number) => void }) {
           Choose a streak goal
         </Txt>
         <Txt variant="body" tone="muted" center>
-          A goal you choose yourself is easier to keep. Rest days never break it.
+          Rest days never break it.
         </Txt>
       </Rise>
       <View style={styles.answers} accessibilityRole="radiogroup">
