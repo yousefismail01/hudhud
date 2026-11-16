@@ -6,11 +6,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PressScale, Rise } from '@/components/motion';
 import { type AyahRange, juzPages, juzRange, pageRange, surahs, surahsOnPage } from '@/data/quran';
+import { pageOutlook } from '@/lib/plan';
 import { summarize } from '@/lib/snapshot';
 import { AyahState, type AyahStateValue, type Confidence, confidenceOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Button, feel, IconButton, Panel } from '@/ui/core';
 import { LegendChips, PressablePill } from '@/ui/filters';
+import { outlookLine } from '@/ui/outlook';
 import { Choice, Sheet } from '@/ui/sheet';
 import { color, hue, margin, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -66,7 +68,7 @@ type Target = {
 export default function JuzScreen() {
   const { juz: param } = useLocalSearchParams<{ juz: string }>();
   const juz = Math.min(30, Math.max(1, Number(param) || 1));
-  const { snapshot, now, markRanges } = useStore();
+  const { snapshot, settings, now, markRanges } = useStore();
   const [picked, setPicked] = useState<Level | undefined>();
   const [target, setTarget] = useState<Target | null>(null);
   const [open, setOpen] = useState(false);
@@ -83,6 +85,8 @@ export default function JuzScreen() {
       }),
     [numbers, snapshot, now],
   );
+  // How the plan treats each memorized page, and when it comes back.
+  const outlook = useMemo(() => new Map(pageOutlook(snapshot, settings, now).map((p) => [p.page, p])), [snapshot, settings, now]);
   const counts = useMemo(() => {
     const c: Record<Level, number> = { solid: 0, shaky: 0, weak: 0, none: 0 };
     for (const p of pages) c[p.level]++;
@@ -206,9 +210,12 @@ export default function JuzScreen() {
                         feel.select();
                         ask({
                           title: `Page ${page}`,
-                          message: surahsOnPage(page)
-                            .map((s) => s.en)
-                            .join(', '),
+                          message: [
+                            surahsOnPage(page)
+                              .map((s) => s.en)
+                              .join(', '),
+                            ...(outlook.has(page) ? [outlookLine(outlook.get(page)!, now)] : []),
+                          ].join('\n'),
                           range: pageRange(page),
                           current: share === 1 || level === 'none' ? level : undefined,
                         });
