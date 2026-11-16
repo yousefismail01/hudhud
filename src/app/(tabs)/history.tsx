@@ -41,7 +41,7 @@ const longDay = (key: string) =>
 export default function HistoryScreen() {
   const { width } = useWindowDimensions();
   const { log, now } = useStore();
-  const { day: dayParam } = useLocalSearchParams<{ day?: string }>();
+  const { day: dayParam, week: weekParam } = useLocalSearchParams<{ day?: string; week?: string }>();
   const [span, setSpan] = useState<Span>('month');
   const [anchor, setAnchor] = useState(() => dayKey(now));
   const [card, setCard] = useState(0);
@@ -51,11 +51,12 @@ export default function HistoryScreen() {
 
   // Arriving from a day on the home screen opens that day, once for each arrival.
   const [arrived, setArrived] = useState<string | undefined>(undefined);
-  if (dayParam && dayParam !== arrived) {
-    setArrived(dayParam);
-    setSpan('month');
-    setAnchor(dayParam);
-    setFilter({ day: dayParam });
+  const arrival = dayParam ? `d${dayParam}` : weekParam ? `w${weekParam}` : undefined;
+  if (arrival && arrival !== arrived) {
+    setArrived(arrival);
+    setSpan(dayParam ? 'month' : 'week');
+    setAnchor(dayParam ?? weekParam ?? today);
+    setFilter(dayParam ? { day: dayParam } : {});
   }
 
   const period = useMemo(() => periodOf(span, anchor), [span, anchor]);

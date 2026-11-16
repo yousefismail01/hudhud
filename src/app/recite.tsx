@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Pop, PressScale, Rise } from '@/components/motion';
 import { StreakGoal } from '@/components/streak-celebration';
-import { pageOfAyah } from '@/data/quran';
+import { juzOfAyah, pageOfAyah, pageRange } from '@/data/quran';
 import { describeRange } from '@/lib/plan';
 import type { Confidence } from '@/lib/strength';
 import { type TaskResult, useStore } from '@/state/store';
@@ -26,7 +26,22 @@ const RATING_WORD: Record<Confidence, string> = { solid: 'solid', shaky: 'shaky'
 const KIND_VERB = { new: 'I am memorizing', recent: 'I am reviewing', old: 'I am reviewing', rescue: 'I am rescuing' } as const;
 
 /** A pill of information, or a choice that takes its colour when picked. */
-function Chip({ label, symbol, tone, on, onPress }: { label: string; symbol?: 'clock' | 'hourglass'; tone?: HueName; on?: boolean; onPress?: () => void }) {
+function Chip({
+  label,
+  symbol,
+  tone,
+  on,
+  onPress,
+  hint,
+}: {
+  label: string;
+  symbol?: 'clock' | 'hourglass';
+  tone?: HueName;
+  on?: boolean;
+  onPress?: () => void;
+  /** Set for a chip that leads somewhere, as opposed to one that is a choice. */
+  hint?: string;
+}) {
   const body = (
     <>
       {symbol ? <SymbolView name={symbol} size={13} tintColor={color.text} /> : null}
@@ -38,8 +53,14 @@ function Chip({ label, symbol, tone, on, onPress }: { label: string; symbol?: 'c
   const look = [styles.chip, on && tone ? { backgroundColor: hue[tone].wash, borderColor: hue[tone].base } : null];
   if (!onPress) return <View style={look}>{body}</View>;
   return (
-    <PressScale accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ selected: !!on }} onPress={onPress} style={look}>
+    <PressScale
+      accessibilityRole={hint ? 'button' : 'radio'}
+      accessibilityLabel={hint ? `${label}. ${hint}` : label}
+      accessibilityState={hint ? undefined : { selected: !!on }}
+      onPress={onPress}
+      style={look}>
       {body}
+      {hint ? <SymbolView name="chevron.right" size={10} tintColor={color.muted} /> : null}
     </PressScale>
   );
 }
@@ -136,7 +157,8 @@ export default function ReciteScreen() {
               total={plan.length}
               label=""
               symbol="checkmark"
-              accessibilityLabel={`${doneToday.length} of ${plan.length} recited today`}
+              onPress={() => proceed(next ? next.id : null)}
+              accessibilityLabel={`${doneToday.length} of ${plan.length} recited today. ${next ? `Next: ${next.title}` : 'Done'}`}
             />
           </Pop>
         </View>
@@ -149,6 +171,11 @@ export default function ReciteScreen() {
   }
 
   const pages = [...new Set(task.ranges.map((range) => pageOfAyah(range.start)))];
+  // The passages and pages lead to their juz, where each page's strength can be seen and set.
+  const openJuz = (ayah: number) => {
+    feel.select();
+    router.push({ pathname: '/juz/[juz]', params: { juz: String(juzOfAyah(ayah)) } });
+  };
   const minutes = Math.max(1, Math.round(task.minutes ?? 0));
   const time = new Date(openedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
@@ -178,7 +205,7 @@ export default function ReciteScreen() {
           <Txt variant="body">What you will recite</Txt>
           <View style={styles.chips}>
             {task.ranges.map((range) => (
-              <Chip key={`${range.start}-${range.end}`} label={describeRange(range)} />
+              <Chip key={`${range.start}-${range.end}`} label={describeRange(range)} hint="Open its juz" onPress={() => openJuz(range.start)} />
             ))}
           </View>
         </Rise>
@@ -186,7 +213,7 @@ export default function ReciteScreen() {
           <Txt variant="body">Where it is in your mushaf</Txt>
           <View style={styles.chips}>
             {pages.map((page) => (
-              <Chip key={page} label={`Page ${page}`} />
+              <Chip key={page} label={`Page ${page}`} hint="Open its juz" onPress={() => openJuz(pageRange(page).start)} />
             ))}
           </View>
         </Rise>

@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Line, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-import { Rise } from '@/components/motion';
+import { PressScale, Rise } from '@/components/motion';
 import { countBy, periodOf, rowsIn } from '@/lib/history';
 import type { TaskKind } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
@@ -68,6 +68,14 @@ export default function ReviewScreen() {
   const go = (to: number) => {
     feel.select();
     setPage(to);
+  };
+  const openDay = (index: number) => {
+    feel.select();
+    router.push({ pathname: '/history', params: { day: shiftDay(week.start, index) } });
+  };
+  const openWeek = () => {
+    feel.select();
+    router.push({ pathname: '/history', params: { week: week.start } });
   };
 
   if (page === 0 || page === last) {
@@ -136,7 +144,12 @@ export default function ReviewScreen() {
           <Rise key="grid" style={styles.slide}>
             <View style={styles.week}>
               {days.map((day, i) => (
-                <View key={i} style={[styles.column, i > 0 && styles.rule]}>
+                <PressScale
+                  key={i}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i]}, ${day.length} recited. Open in history`}
+                  onPress={() => openDay(i)}
+                  style={[styles.column, i > 0 && styles.rule]}>
                   <Txt variant="label" style={styles.initial}>
                     {'SMTWTFS'[i]}
                   </Txt>
@@ -149,11 +162,14 @@ export default function ReviewScreen() {
                       </View>
                     );
                   })}
-                </View>
+                </PressScale>
               ))}
             </View>
             <Txt variant="display" center>
               Your recitations this week
+            </Txt>
+            <Txt variant="caption" center>
+              Tap a day to open it in History.
             </Txt>
           </Rise>
         )}
@@ -168,6 +184,7 @@ export default function ReviewScreen() {
             <Txt variant="body" tone="muted">
               {recited >= planned ? 'Every planned day kept. This is how it stays with you.' : 'Rest days never count against you. The days you planned are the ones to guard.'}
             </Txt>
+            <Button kind="outline" label="Open this week in History" onPress={openWeek} />
           </Rise>
         )}
         {page === 3 && (
@@ -181,13 +198,18 @@ export default function ReviewScreen() {
             <Txt variant="body" tone="muted">
               {most ? `Most of your week went to ${KIND_LABEL[most.key as TaskKind] ?? most.key}. You earned ${noor} noor.` : 'Recite once and this page fills in.'}
             </Txt>
+            <Button kind="outline" label="See how each kind went" onPress={openWeek} />
           </Rise>
         )}
       </Pressable>
-      <View style={styles.progress} accessible={false}>
-        {[1, 2, 3].map((i) => (
-          <View key={i} style={[styles.dot, page === i && styles.dotOn]} />
-        ))}
+      <View style={styles.progress}>
+        <Button kind="text" label="Back" onPress={() => go(page - 1)} />
+        <View style={styles.dots} accessible accessibilityLabel={`Page ${page} of 3`}>
+          {[1, 2, 3].map((i) => (
+            <View key={i} style={[styles.dot, page === i && styles.dotOn]} />
+          ))}
+        </View>
+        <Button kind="text" label="Next" onPress={() => go(page + 1)} />
       </View>
     </SafeAreaView>
   );
@@ -214,7 +236,8 @@ const styles = StyleSheet.create({
   initial: { marginBottom: space.m },
   slot: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
   blank: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.surface },
-  progress: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingBottom: space.xl },
+  progress: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: margin.screen, paddingBottom: space.m },
+  dots: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: color.faint },
   dotOn: { width: 44, backgroundColor: color.text },
 });
