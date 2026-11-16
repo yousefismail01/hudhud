@@ -3,8 +3,12 @@ Fonts in this folder, each licensed under the SIL Open Font License 1.1 below:
 Hanken Grotesk (HankenGrotesk_*.ttf)
 Copyright 2021 The Hanken Grotesk Project Authors (https://github.com/marcologous/hanken-grotesk)
 
-Amiri (Amiri_*.ttf)
+Amiri (Amiri_400Regular.ttf, Amiri_700Bold.ttf)
 Copyright 2010-2022 The Amiri Project Authors (https://github.com/aliftype/amiri)
+Version 1.002, from Google Fonts (github.com/google/fonts, ofl/amiri). Amiri has
+no Reserved Font Name. The files here are subsets (Modified Versions under the
+OFL): the Arabic block U+0600-06FF, Basic Latin and a few marks, with every
+OpenType layout feature kept. See ARABIC_FONTS.md for how they were made.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
