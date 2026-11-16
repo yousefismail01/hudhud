@@ -144,7 +144,9 @@ export default function WeekScreen() {
           <Txt variant="display" accessibilityRole="header">
             The week ahead
           </Txt>
-          <Txt variant="caption">Later days assume each day before goes to plan. If a day goes differently, the days after it change.</Txt>
+          <Txt variant="caption">
+            Later days assume each day before goes to plan, and that each review goes one step better: forgotten pages come back shaky, shaky ones solid. If a day goes differently, the days after it change.
+          </Txt>
         </View>
 
         {days.map((day, index) => (
@@ -182,11 +184,11 @@ export default function WeekScreen() {
             <Txt variant="title" accessibilityRole="header">
               Resting well
             </Txt>
-            <Txt variant="caption">Pages you have recited solidly again and again. They come back every few weeks.</Txt>
+            <Txt variant="caption">Pages that held solid after days away. They come back every few weeks.</Txt>
           </View>
           {resting.length === 0 ? (
             <Txt variant="body" tone="muted">
-              Nothing yet. A page rests longer once you recite it solidly twice in a row.
+              Nothing yet. A page rests longer once it holds solid after five days away, and longer still after two weeks away.
             </Txt>
           ) : (
             <View>

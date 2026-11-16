@@ -3,7 +3,7 @@ import type { LogRow } from '@/lib/db';
 import { DEFAULT_SETTINGS, noorFor, type PlanSettings, type Task, type TaskKind } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
-import { AyahState, type Confidence, CONFIDENCE_STRENGTH, dayKey, strengthAfter } from '@/lib/strength';
+import { AyahState, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, dayKey, strengthAfter } from '@/lib/strength';
 import { memorizedRows, NOW, rowsFor } from '@/lib/testing';
 
 const RATINGS: Confidence[] = ['solid', 'shaky', 'weak'];
@@ -53,7 +53,7 @@ describe('applyRecitation rows', () => {
         for (const id of [KAWTHAR.start, KAWTHAR.start + 1]) {
           const row = byId.get(id)!;
           expect(row.state).toBe(AyahState.Memorized);
-          expect(row.strength).toBeCloseTo(strengthAfter(snapshot.strength[id], rating), 6);
+          expect(row.strength).toBeCloseTo(strengthAfter(snapshot.strength[id], rating, calendarDaysBetween(snapshot.reviewedAt[id], NOW)), 6);
           expect(row.memorized_at).toBe(12345);
           expect(row.last_reviewed_at).toBe(NOW);
           expect(row.updated_at).toBe(NOW);
