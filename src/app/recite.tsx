@@ -8,7 +8,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useActiveClock } from '@/components/active-clock';
 import { Rise } from '@/components/motion';
 import { StreakGoal } from '@/components/streak-celebration';
-import { type AyahRange, ayahRef, juzOfAyah, passageOfAyah, passageRange, surahOfAyah, surahRange } from '@/data/quran';
+import { type AyahRange, ayahRef, juzOfAyah, surahOfAyah, surahRange } from '@/data/quran';
 import { mushafOf } from '@/data/mushafs';
 import { clockText, heldClock, IDLE_CLOCK, spokenClock } from '@/lib/clock';
 import { labelOf, mergeRanges, titleOf } from '@/lib/labels';
@@ -36,18 +36,14 @@ const RATINGS: { value: Confidence; label: string; hint: string; node: PathNodeS
   { value: 'weak', label: 'Forgot', hint: 'Needed to look', node: 'slipping' },
 ];
 
-/** The sections (passages) a range covers, each clipped to it. */
-function sectionsIn(range: AyahRange): AyahRange[] {
-  const out: AyahRange[] = [];
-  for (let p = passageOfAyah(range.start); p <= passageOfAyah(range.end); p++) {
-    const r = passageRange(p);
-    out.push({ start: Math.max(r.start, range.start), end: Math.min(r.end, range.end) });
-  }
-  return out;
-}
-
-/** "Ayahs 1–10" of one surah: the surah is named by the heading above. */
+/**
+ * "Ayahs 1–10" of one surah, or "Whole surah": the surah is named by the
+ * heading above. One chip per stretch read straight through, however many
+ * sections it spans, so a whole surah is one chip, never one per section.
+ */
 function ayahSpan({ start, end }: AyahRange): string {
+  const whole = surahRange(surahOfAyah(start).n);
+  if (whole.start === start && whole.end === end && whole.end > whole.start) return 'Whole surah';
   const a = ayahRef(start).ayah;
   const b = ayahRef(end).ayah;
   return a === b ? `Ayah ${a}` : `Ayahs ${a}–${b}`;
@@ -276,9 +272,11 @@ function Recite() {
   // The passages lead to their juz, where each section's strength can be seen and set.
   const openJuz = (ayah: number) => router.push({ pathname: '/juz/[juz]', params: { juz: String(juzOfAyah(ayah)) } });
   const label = labelOf(mainRanges(task), mushafOf(settings.mushaf));
-  // The task's sections, grouped under the surah each lies in, for the mushaf-style headings.
+  // The task's stretches, grouped under the surah each lies in, for the mushaf-style headings: relearning
+  // and the new lines after it (`then`) stay apart, as they are coloured apart.
   const bySurah: { surah: number; ranges: AyahRange[] }[] = [];
-  for (const range of mergeRanges(task.ranges)) {
+  const stretches = [...mergeRanges(mainRanges(task)), ...mergeRanges(task.then?.ranges ?? [])].sort((a, b) => a.start - b.start);
+  for (const range of stretches) {
     for (let id = range.start; id <= range.end; ) {
       const surah = surahOfAyah(id);
       const end = Math.min(range.end, surahRange(surah.n).end);
@@ -352,7 +350,7 @@ function Recite() {
             <View key={group.surah} style={styles.cardBody}>
               <SurahHeader surah={group.surah} tone={inThen(task, group.ranges[0].start) ? 'gold' : tone} details={false} />
               <View style={styles.chips}>
-                {group.ranges.flatMap(sectionsIn).map((range) => (
+                {group.ranges.map((range) => (
                   <KeyChip
                     key={`${range.start}-${range.end}`}
                     tone={inThen(task, range.start) ? 'gold' : tone}

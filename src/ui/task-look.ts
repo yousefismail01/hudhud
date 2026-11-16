@@ -40,10 +40,15 @@ export function lookOfKind(kind: string): Look {
   return (LOOK as Record<string, Look>)[kind] ?? LOOK.old;
 }
 
-/** The task's own title without the new lines that follow it ("Al-Mulk 1–5", not "Al-Mulk 1–5, then …"). */
+/**
+ * The task's own title without the new lines that follow it ("Al-Mulk 1–5", not
+ * "Al-Mulk 1–5, then …"; the tail may be the ayahs alone, "then 6–9", when they
+ * go on in the same surah).
+ */
 export function mainTitle(task: Pick<Task, 'title' | 'then'>): string {
-  const tail = task.then ? `, then ${task.then.title}` : '';
-  return tail && task.title.endsWith(tail) ? task.title.slice(0, -tail.length) : task.title;
+  if (!task.then) return task.title;
+  const cut = task.title.lastIndexOf(', then ');
+  return cut > 0 ? task.title.slice(0, cut) : task.title;
 }
 
 /** The task's own ranges without the new lines that follow (`then`), for its page reference and place. */
