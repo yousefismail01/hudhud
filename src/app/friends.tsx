@@ -78,14 +78,14 @@ export default function FriendsScreen() {
 
   const send = (p: Profile) => {
     const { update, url } = link(p);
-    share(`My Hifz update: ${update.streak} day streak, ${pagesText(update.pages)} kept. Open this link in Hifz to add me or refresh my card:\n${url}`);
+    share(`My Hudhud update: ${update.streak} day streak, ${pagesText(update.pages)} kept. Open this link in Hudhud to add me or refresh my card:\n${url}`);
   };
 
   const startSend = () => (profile ? send(profile) : setSetup('send'));
 
   const nudge = (friend: Friend) => {
     const tail = profile ? `\n\nHere is mine:\n${link(profile).url}` : '';
-    share(`Assalamu alaikum ${friend.name}! Send me your Hifz update when you can.${tail}`);
+    share(`Assalamu alaikum ${friend.name}! Send me your Hudhud update when you can.${tail}`);
   };
 
   const confirmRemove = (friend: Friend) =>

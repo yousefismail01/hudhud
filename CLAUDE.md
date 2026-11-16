@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Hifz is an Expo / React Native app that plans and tracks Quran memorization. `AGENTS.md` holds the Expo-specific rules (verify APIs against the versioned docs, never hand-edit `ios/`/`android/`, dev builds for native modules) — read it too.
+Hudhud (formerly "Hifz"; the folder, slug, URL scheme and bundle ids keep the old name) is an Expo / React Native app that plans and tracks Quran memorization. `AGENTS.md` holds the Expo-specific rules (verify APIs against the versioned docs, never hand-edit `ios/`/`android/`, dev builds for native modules) — read it too.
 
 ## Commands
 
