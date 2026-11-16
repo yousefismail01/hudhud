@@ -123,7 +123,7 @@ export default function FieldScreen() {
               {task.title}
             </Txt>
             <Txt variant="caption" numberOfLines={1}>
-              About {minutes} min · +{task.noor} noor
+              {minutes} min · +{task.noor} noor
             </Txt>
           </View>
           <PressScale
