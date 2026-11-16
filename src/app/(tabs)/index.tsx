@@ -9,7 +9,8 @@ import { TabInset } from '@/constants/theme';
 import { isActiveDay, type Task, type TaskKind } from '@/lib/plan';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
-import { FinishArt, KindArt, Platform } from '@/ui/art';
+import { FinishArt, KindArt } from '@/ui/art';
+import { PathNode } from '@/ui/path-node';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button, Card, feel, IconButton, Lipped, Wash } from '@/ui/core';
 import { PagerDots, StreakPill } from '@/ui/data';
@@ -199,7 +200,7 @@ function TaskCard({ page }: { page: Page }) {
     return (
       <View style={styles.card}>
         <View style={styles.row}>
-          <Platform width={56} tone={tone} state={task.done ? 'done' : 'locked'} />
+          <PathNode state={task.done ? 'solid' : 'current'} size={64} />
           <View style={styles.rowText}>
             <Txt variant="body" numberOfLines={1} style={task.done && { color: color.muted }}>
               {task.subtitle || task.title}
