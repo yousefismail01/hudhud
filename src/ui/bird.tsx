@@ -557,7 +557,8 @@ export function Bird({
   const shadowTone = ground === false ? false : ground === 'dark' || (ground === true && stage?.night) ? 'dark' : 'light';
   const hopping = trip !== null && trip.kind === 'move' && !!trip.hop;
   const flying = trip !== null && trip.kind !== 'fade' && !hopping;
-  const shownMood: HudhudMood = (flying || soloFlying) && !reduced ? 'fly' : (stage?.reaction?.mood ?? mood ?? 'idle');
+  // The solo flight is only for a Bird outside a stage: inside one it never ends, and he would fly in place for good.
+  const shownMood: HudhudMood = (flying || (!stage && soloFlying)) && !reduced ? 'fly' : (stage?.reaction?.mood ?? mood ?? 'idle');
 
   let motionStyle: Animated.WithAnimatedValue<ViewStyle> | undefined;
   let lift: Animated.AnimatedInterpolation<number> | undefined;
