@@ -20,7 +20,7 @@ import { Bird, BirdStage, useBird, useBirdEvent, useBirdQuiet } from '@/ui/bird'
 import { Button, feel, IconButton, KeyChip, Lipped, Tile, Wash } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
-import { Shape } from '@/ui/shapes';
+import { PathNode, type PathNodeState } from '@/ui/path-node';
 import { Sheet } from '@/ui/sheet';
 import { SurahHeader } from '@/ui/surah';
 import { WhySheet } from '@/ui/why-sheet';
@@ -29,10 +29,11 @@ import { inThen, lookOf, mainRanges, mainTitle, thenLine } from '@/ui/task-look'
 import { color, hue, margin, outline, radius, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-const RATINGS: { value: Confidence; label: string; hint: string; form: number }[] = [
-  { value: 'solid', label: 'Solid', hint: 'No slips', form: 6 },
-  { value: 'shaky', label: 'Shaky', hint: 'A few slips', form: 4 },
-  { value: 'weak', label: 'Forgot', hint: 'Needed to look', form: 3 },
+// Each rating wears the path platform of the state it leaves the passage in: the owner's art, the same the Quran tab shows.
+const RATINGS: { value: Confidence; label: string; hint: string; node: PathNodeState }[] = [
+  { value: 'solid', label: 'Solid', hint: 'No slips', node: 'solid' },
+  { value: 'shaky', label: 'Shaky', hint: 'A few slips', node: 'shaky' },
+  { value: 'weak', label: 'Forgot', hint: 'Needed to look', node: 'slipping' },
 ];
 
 /** The sections (passages) a range covers, each clipped to it. */
@@ -407,7 +408,7 @@ function Recite() {
                     onPress={() => !rated && choose(option.value)}
                     style={styles.rateTile}>
                     <View style={[styles.tileBody, dim && { opacity: 0.45 }]}>
-                      <Shape form={option.form} tone={ratingHue[option.value]} size={48} />
+                      <PathNode state={option.node} size={64} />
                       <View style={styles.flex}>
                         <Txt variant="label" style={styles.tileTitle}>
                           {option.label}
