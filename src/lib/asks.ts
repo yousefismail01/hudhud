@@ -30,8 +30,8 @@ export const HEART_NUDGE_DAYS = 7;
 
 /** A question asked after a recitation. */
 export type Ask = 'goal' | 'reminders' | 'account';
-/** Anything recorded as asked: the questions, and Today's by-heart line. */
-export type Asked = Ask | 'heart';
+/** Anything recorded as asked: the questions, Today's by-heart line, and the "Different mushaf?" link under a page reference. */
+export type Asked = Ask | 'heart' | 'mushaf';
 
 export type Asks = {
   /** Asked once, ever (answered or dismissed). */
@@ -39,6 +39,8 @@ export type Asks = {
   account: boolean;
   /** Today's by-heart line was taken or dismissed. */
   heart: boolean;
+  /** "Different mushaf?" was shown under a page reference: offered once, on the first recitation that has one. */
+  mushaf: boolean;
   /** The day setup finished (YYYY-MM-DD); null for a reciter set up before this existed. */
   since: string | null;
   /** The last day a question was asked, and how many that day. */
@@ -48,11 +50,11 @@ export type Asks = {
 
 /** A reciter who has just finished setup: nothing asked yet. */
 export function newAsks(today: string): Asks {
-  return { reminders: false, account: false, heart: false, since: today, day: null, count: 0 };
+  return { reminders: false, account: false, heart: false, mushaf: false, since: today, day: null, count: 0 };
 }
 
 /** A reciter set up before this existed: everything was asked there. */
-export const ASKED_BEFORE: Asks = { reminders: true, account: true, heart: true, since: null, day: null, count: 0 };
+export const ASKED_BEFORE: Asks = { reminders: true, account: true, heart: true, mushaf: true, since: null, day: null, count: 0 };
 
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
@@ -69,6 +71,7 @@ export function readAsks(text: string | null): Asks {
       reminders: v.reminders !== false,
       account: v.account !== false,
       heart: v.heart !== false,
+      mushaf: v.mushaf !== false,
       since: isDay(v.since) ? v.since : null,
       day,
       count: day ? count : 0,
@@ -103,9 +106,9 @@ export function nextAsk({ asks, today, goal, reminders, account }: AskInput): As
   return null;
 }
 
-/** `asks` after `kind` was answered or dismissed on `today`. The by-heart line is not a question after a recitation: it does not count. */
+/** `asks` after `kind` was answered or dismissed on `today`. The by-heart line and the mushaf link are not questions after a recitation: they do not count. */
 export function withAsked(asks: Asks, kind: Asked, today: string): Asks {
-  if (kind === 'heart') return { ...asks, heart: true };
+  if (kind === 'heart' || kind === 'mushaf') return { ...asks, [kind]: true };
   const count = (asks.day === today ? asks.count : 0) + 1;
   return { ...asks, ...(kind === 'goal' ? {} : { [kind]: true }), day: today, count };
 }
