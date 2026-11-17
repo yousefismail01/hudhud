@@ -591,8 +591,15 @@ export const BASE_NOOR: Record<TaskKind, number> = { new: 60, recent: 40, old: 8
 export const SKIP_FLAG_AFTER = 3;
 const EPS = 1e-9;
 
+const activeMemo = new WeakMap<boolean[], number>();
+
 export function activeDays(settings: PlanSettings): number {
-  return Math.max(1, settings.days.filter(Boolean).length);
+  // Asked for every week of a projection; the days array is replaced, never edited, when the reciter changes them.
+  const known = Array.isArray(settings.days) ? activeMemo.get(settings.days) : undefined;
+  if (known !== undefined) return known;
+  const count = Math.max(1, settings.days.filter(Boolean).length);
+  activeMemo.set(settings.days, count);
+  return count;
 }
 
 export function isActiveDay(settings: PlanSettings, time: number): boolean {
@@ -605,6 +612,7 @@ export { describeRange };
 export type ReviewTier = 'recent' | 'repair' | 'standard' | 'firm' | 'settled';
 type OldTier = Exclude<ReviewTier, 'recent'>;
 const OLD_TIERS: OldTier[] = ['repair', 'standard', 'firm', 'settled'];
+const TIER_INDEX: Record<OldTier, number> = { repair: 0, standard: 1, firm: 2, settled: 3 };
 
 type PassageInfo = {
   passage: number;
@@ -650,7 +658,37 @@ export function asideHolds(aside: Aside, now: number): boolean {
   return aside.until === null || today < aside.until;
 }
 
+/**
+ * Answers kept by input identity. The engine's inputs are immutable: a snapshot is
+ * copied by `withRows`, never changed in place, and settings and agendas are replaced,
+ * never edited, so the same objects with the same `now` always give the same answer.
+ * One store change asks the same question many times (the status, the focus, "Do more",
+ * each card's Why), so each is answered once and the same object handed back. Callers
+ * never change what they are handed (tested in perf-identity.test.ts, which compares
+ * every answer with the one recorded before these memos).
+ */
+const MEMO_KEEP = 4;
+type Memo<K extends object, R> = WeakMap<K, { rest: readonly unknown[]; value: R }[]>;
+
+function remembered<K extends object, R>(memo: Memo<K, R>, key: K, rest: readonly unknown[], make: () => R): R {
+  let list = memo.get(key);
+  if (list) {
+    for (const entry of list) if (entry.rest.length === rest.length && entry.rest.every((v, i) => Object.is(v, rest[i]))) return entry.value;
+  } else memo.set(key, (list = []));
+  const value = make();
+  list.unshift({ rest, value });
+  if (list.length > MEMO_KEEP) list.pop();
+  return value;
+}
+
+const masksMemo: Memo<Agenda, Masks> = new WeakMap();
+
+/** What the agenda holds out of review and new work on the day of `now`, and the goals' order: one object per agenda and day. */
 function masksOf(agenda: Agenda, now: number): Masks {
+  return remembered(masksMemo, agenda, [dayKey(now)], () => buildMasks(agenda, now));
+}
+
+function buildMasks(agenda: Agenda, now: number): Masks {
   const heart = agenda.byHeart?.items ?? [];
   // Assigned memorization is ordered with the dated goals; with none assigned this is `agenda.goals` itself.
   const ordered = orderGoals(agenda);
@@ -687,11 +725,28 @@ const perLineOf = (strength: number, settings: PlanSettings) =>
   ((strength >= STRONG_FROM ? STRONG_PAGE_MINUTES : SHAKY_PAGE_MINUTES) * settings.speed.review) / LINES_PER_PAGE;
 
 /** One pass over the Quran, passage by passage: what is memorized, how strong, and what is left. Set-aside ayahs are left out. */
+const surveyMemo: Memo<Snapshot, Survey> = new WeakMap();
+
 function survey(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks = NO_MASKS): Survey {
+  return remembered(surveyMemo, snapshot, [settings, now, masks], () => surveyOf(snapshot, settings, now, masks));
+}
+
+function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks): Survey {
   const goalJuz = new Set(settings.goalJuz);
   const passages: PassageInfo[] = [];
   let freshLines = 0;
   let relearnLines = 0;
+  // Neighbouring ayahs are mostly saved together (same strength, same review), so the last decay worked out is reused for them.
+  let lastStrength = NaN;
+  let lastReviewed = NaN;
+  let lastEffective = 0;
+  // The arrays and the goal read once, not per ayah: this loop visits all 6236 ayahs, on a phone without a JIT.
+  const { state: states, strength: strengths, reviewedAt: reviews, memorizedAt: learned } = snapshot;
+  const review = masks.review;
+  const memorize = masks.memorize;
+  const goalMask = masks.goal;
+  const goalAll = settings.goal === 'all';
+  const goalKeep = settings.goal === 'keep';
   for (let passage = 1; passage <= TOTAL_PASSAGES; passage++) {
     const { start, end } = passageRange(passage);
     let memorized = 0;
@@ -701,21 +756,28 @@ function survey(snapshot: Snapshot, settings: PlanSettings, now: number, masks: 
     let oldest = 0;
     let newest = 0;
     for (let id = start; id <= end; id++) {
-      const state = snapshot.state[id];
+      const state = states[id];
       if (state === AyahState.Memorized) {
-        if (masks.review?.[id]) continue;
+        if (review?.[id]) continue;
         memorized++;
         lines += AYAH_LINES[id];
-        const reviewed = snapshot.reviewedAt[id];
-        strengthSum += effectiveStrength(snapshot.strength[id], reviewed, now);
-        recordedSum += snapshot.strength[id];
+        const reviewed = reviews[id];
+        const recorded = strengths[id];
+        if (recorded !== lastStrength || reviewed !== lastReviewed) {
+          lastStrength = recorded;
+          lastReviewed = reviewed;
+          lastEffective = effectiveStrength(recorded, reviewed, now);
+        }
+        strengthSum += lastEffective;
+        recordedSum += recorded;
         if (reviewed && (!oldest || reviewed < oldest)) oldest = reviewed;
-        if (snapshot.memorizedAt[id] > newest) newest = snapshot.memorizedAt[id];
-      } else if (masks.memorize?.[id]) {
+        if (learned[id] > newest) newest = learned[id];
+      } else if (memorize?.[id]) {
         continue;
       } else if (state === AyahState.Memorizing) {
         relearnLines += AYAH_LINES[id];
-      } else if (inGoal(settings, goalJuz, id) || masks.goal?.[id]) {
+        // As `inGoal`: the whole Quran, nothing new, or the chosen juz; then the dated goals' material.
+      } else if (goalAll || (!goalKeep && goalJuz.has(juzOfAyah(id))) || goalMask?.[id]) {
         freshLines += AYAH_LINES[id];
       }
     }
@@ -934,7 +996,12 @@ const ratioTables = new Map<string, Float64Array[]>();
  * exactly what `intervalDays` gives, kept per lever setting (only the caps vary), so `allocate` sums
  * the same numbers in the same order as before.
  */
+const ratiosByLevers = new WeakMap<object, Float64Array[]>();
+
 function cycleRatios(levers: Pick<PlanLevers, 'standardMax' | 'firmMax'>): Float64Array[] {
+  // The levers objects are kept per settings (`leversFor`), so most asks are found by the object itself.
+  const known = ratiosByLevers.get(levers);
+  if (known) return known;
   const key = `${levers.standardMax}|${levers.firmMax}`;
   let table = ratioTables.get(key);
   if (!table) {
@@ -945,7 +1012,25 @@ function cycleRatios(levers: Pick<PlanLevers, 'standardMax' | 'firmMax'>): Float
     });
     ratioTables.set(key, table);
   }
+  ratiosByLevers.set(levers, table);
   return table;
+}
+
+/**
+ * True when the search for a cycle would find none under the cap: review is over it at every cycle
+ * below `cycleMax`, so the search ends there. Proved without walking it: an interval is never more
+ * than the cycle times its tier's factor (`intervalDays` only caps it lower), and a cycle's active
+ * days are at most cycle × days / 7 + ½, so a day's older review at any cycle below the longest is
+ * at least the sum of each tier's minutes over its factor, spread over the longest cycle's days.
+ * That bound is taken a billionth lower, far beyond any rounding in either sum, so whenever this
+ * says yes every step of the walk would have said "over". The projection allocates once a week for
+ * sixty years; for a learner whose review fills the day, this is most of those weeks.
+ */
+function overAtEveryCycle(load: Load, cap: number, cycleMax: number, days: number): boolean {
+  const { repair, standard, firm, settled } = load.old;
+  const atLeast = repair / TIER_FACTOR.repair + standard / TIER_FACTOR.standard + firm / TIER_FACTOR.firm + settled / TIER_FACTOR.settled;
+  const perDayAtLeast = (atLeast / ((cycleMax * days) / 7 + 0.5)) * (1 - 1e-9);
+  return Number.isFinite(perDayAtLeast) && load.recentMinutes + perDayAtLeast > cap;
 }
 
 function allocate(load: Load, settings: PlanSettings, floorCycle = 0): Allocation {
@@ -958,10 +1043,19 @@ function allocate(load: Load, settings: PlanSettings, floorCycle = 0): Allocatio
   // from a table (`cycleRatios`): the projection allocates once a week for years ahead, and
   // working the intervals out each time was most of what a plan's status cost.
   const intervals = cycleRatios(levers);
+  // The tiers in order, as numbers: a tier with no minutes adds exactly nothing, so it is left out of the sum.
+  const { repair, standard, firm, settled } = load.old;
+  const iRepair = intervals[0];
+  const iStandard = intervals[1];
+  const iFirm = intervals[2];
+  const iSettled = intervals[3];
   const perCycle = (cycle: number) => {
     if (cycle >= RATIO_CYCLES) return OLD_TIERS.reduce((sum, tier) => sum + (load.old[tier] * cycle) / intervalDays(tier, cycle, levers), 0);
     let sum = 0;
-    for (let t = 0; t < OLD_TIERS.length; t++) sum += (load.old[OLD_TIERS[t]] * cycle) / intervals[t][cycle];
+    if (repair !== 0) sum += (repair * cycle) / iRepair[cycle];
+    if (standard !== 0) sum += (standard * cycle) / iStandard[cycle];
+    if (firm !== 0) sum += (firm * cycle) / iFirm[cycle];
+    if (settled !== 0) sum += (settled * cycle) / iSettled[cycle];
     return sum;
   };
   const perDay = (cycle: number) => perCycle(cycle) / Math.max(1, Math.round((cycle * days) / 7));
@@ -969,6 +1063,7 @@ function allocate(load: Load, settings: PlanSettings, floorCycle = 0): Allocatio
   // Older review never adds negative minutes: when the recent block alone is over the cap, no cycle
   // brings the day under it, and the search would only walk to the longest.
   if (load.recentMinutes > cap) cycle = Math.max(cycle, levers.cycleMax);
+  else if (overAtEveryCycle(load, cap, levers.cycleMax, days)) cycle = Math.max(cycle, levers.cycleMax);
   else while (cycle < levers.cycleMax && load.recentMinutes + perDay(cycle) > cap) cycle++;
   const ramped = Math.round(floorCycle) > cycle;
   cycle = Math.max(cycle, Math.round(floorCycle));
@@ -2602,10 +2697,8 @@ export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: numb
   const masks = masksOf(agenda, now);
   const { found, load, passages } = scheduleOf(snapshot, settings, now, masks);
   const keep = keepMinutes(load, settings);
-  const marks = goalMarksOf(snapshot, settings, agenda, masks);
-  const finishAt = load.learning ? projectFinish(found, settings, now, undefined, undefined, undefined, marks) : null;
+  const { marks, finishAt, need } = projected(snapshot, settings, now, agenda, masks, found, load);
   const asked = behindOf(marks);
-  const need = minutesNeeded(found, load, settings, now, finishAt, asked);
   const canMeet = new Map(asked.map((m, i) => [m.goal.id, need.goalsMet[i]]));
   const needed = need.minutes;
   let behind = 0;
@@ -2745,18 +2838,20 @@ function planWithTrace(snapshot: Snapshot, settings: PlanSettings, now: number, 
   return [...KIND_ORDER.flatMap((kind) => all.filter((task) => task.kind === kind)), ...extras];
 }
 
+type Explained = { tasks: Task[]; trace: PlanTrace; outlook: Map<number, PassageOutlook & { recordedAt: number; dueness: number }> };
+const explainMemo: Memo<Snapshot, Explained> = new WeakMap();
+
 /**
  * Today's plan exactly as `rebuildPlan` makes it from `today` (or `buildPlan`
  * with nothing done), with the decisions behind it, and every memorized
  * passage as the plan sees it. For `whyOf`; it decides nothing of its own.
  */
-export function explainPlan(
-  snapshot: Snapshot,
-  settings: PlanSettings,
-  now: number,
-  today: Task[] = [],
-  agenda: Agenda = NO_AGENDA,
-): { tasks: Task[]; trace: PlanTrace; outlook: Map<number, PassageOutlook & { recordedAt: number; dueness: number }> } {
+export function explainPlan(snapshot: Snapshot, settings: PlanSettings, now: number, today: Task[] = [], agenda: Agenda = NO_AGENDA): Explained {
+  // Today asks once per card (`whyOf`), with the same inputs: the same answer, worked out once.
+  return remembered(explainMemo, snapshot, [settings, now, today, agenda], () => explained(snapshot, settings, now, today, agenda));
+}
+
+function explained(snapshot: Snapshot, settings: PlanSettings, now: number, today: Task[], agenda: Agenda): Explained {
   const trace: PlanTrace = { slowed: 'none', weakShare: 0 };
   const tasks = planWithTrace(snapshot, settings, now, today, agenda, trace);
   const schedule = scheduleOf(snapshot, settings, now, masksOf(agenda, now), agenda.byHeart?.items);
@@ -2866,7 +2961,8 @@ function projectFinish(
     const split = allocate(
       {
         recentMinutes: (lastWeek + weekBefore) * strong + recentExtra,
-        old: { ...cost },
+        // Read, never kept or changed, by `allocate`: no copy needed each week.
+        old: cost,
         weakShare: total ? (held.repair + recentWeak) / total : 0,
         size: total,
         learning: true,
@@ -2876,7 +2972,13 @@ function projectFinish(
       rampFloor(settings, now + week * WEEK_MS),
     );
     // Nothing for new work, and nothing left that a review would make lighter: never at this budget.
-    const lighter = held.repair >= 0.5 || recentExtra > EPS || recentWeak > EPS || SOLID_TIERS.some((t) => cost[t] - held[t] * strong > 0.5);
+    const lighter =
+      held.repair >= 0.5 ||
+      recentExtra > EPS ||
+      recentWeak > EPS ||
+      cost.standard - held.standard * strong > 0.5 ||
+      cost.firm - held.firm * strong > 0.5 ||
+      cost.settled - held.settled * strong > 0.5;
     if (split.newMinutes <= 0 && !lighter) return null;
 
     let minutes = split.newMinutes * days;
@@ -2917,14 +3019,20 @@ function projectFinish(
     // are seen twice a cycle and repaired to standard; shaky ones cost what solid ones do.
     // Nothing is assumed to rise further: only what is firm or settled today is costed lighter,
     // so the estimate does not promise on the reciter's behalf.
-    const seen = (tier: OldTier) => Math.min(1, 7 / intervalDays(tier, split.cycle, split.levers));
-    const repaired = held.repair * seen('repair');
-    cost.repair -= cost.repair * seen('repair');
+    // The intervals from the same table `allocate` reads (exactly `intervalDays`), not worked out four times a week.
+    const table = split.cycle < RATIO_CYCLES ? cycleRatios(split.levers) : null;
+    const seen = (tier: OldTier) => Math.min(1, 7 / (table ? table[TIER_INDEX[tier]][split.cycle] : intervalDays(tier, split.cycle, split.levers)));
+    const seenRepair = seen('repair');
+    const repaired = held.repair * seenRepair;
+    cost.repair -= cost.repair * seenRepair;
     held.repair -= repaired;
-    for (const tier of SOLID_TIERS) {
-      const extra = Math.max(0, cost[tier] - held[tier] * strong);
-      cost[tier] = held[tier] * strong + extra * (1 - seen(tier));
-    }
+    // Each solid tier, in order (standard, firm, settled): what was above the solid pace, less the share that came round.
+    const extraStandard = Math.max(0, cost.standard - held.standard * strong);
+    cost.standard = held.standard * strong + extraStandard * (1 - seen('standard'));
+    const extraFirm = Math.max(0, cost.firm - held.firm * strong);
+    cost.firm = held.firm * strong + extraFirm * (1 - seen('firm'));
+    const extraSettled = Math.max(0, cost.settled - held.settled * strong);
+    cost.settled = held.settled * strong + extraSettled * (1 - seen('settled'));
     held.standard += repaired + weekBefore;
     cost.standard += (repaired + weekBefore) * strong;
     recentExtra = 0;
@@ -2935,8 +3043,6 @@ function projectFinish(
   return null;
 }
 
-/** The older tiers not needing repair. */
-const SOLID_TIERS = ['standard', 'firm', 'settled'] as const;
 
 export type PlanSummary = {
   days: number;
@@ -2979,6 +3085,24 @@ export type PlanSummary = {
   minimumMinutes: number | null;
 };
 
+type Projected = { marks: GoalMark[]; finishAt: number | null; need: ReturnType<typeof minutesNeeded>; seen: { firstNew: number | null } };
+const projectedMemo: Memo<Survey, Projected> = new WeakMap();
+
+/**
+ * The finish projection and the minutes needed, which `planStatus` and `summarizePlan` both give:
+ * worked out once for the same survey (itself one per snapshot, settings, now and masks), settings,
+ * now and agenda. The goals' marks are filled by the projection and only read after.
+ */
+function projected(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda, masks: Masks, found: Survey, load: Load): Projected {
+  return remembered(projectedMemo, found, [settings, now, agenda, masks], () => {
+    const seen = { firstNew: null as number | null };
+    const marks = goalMarksOf(snapshot, settings, agenda, masks);
+    const finishAt = load.learning ? projectFinish(found, settings, now, undefined, undefined, seen, marks) : null;
+    const need = minutesNeeded(found, load, settings, now, finishAt, behindOf(marks));
+    return { marks, finishAt, need, seen };
+  });
+}
+
 /** The plan in plain figures, for the summary shown to the reciter. */
 export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): PlanSummary {
   const masks = masksOf(agenda, now);
@@ -2986,11 +3110,8 @@ export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: n
   const load = loadOf(found);
   const split = allocate(load, settings, rampFloor(settings, now));
   const lines = Math.min(MAX_NEW_LINES, split.newMinutes / lineMinutes(settings, load.relearning));
-  const seen = { firstNew: null as number | null };
-  // Dated goals behind are in the figure here as in `planStatus`: one number everywhere.
-  const marks = goalMarksOf(snapshot, settings, agenda, masks);
-  const finishAt = load.learning ? projectFinish(found, settings, now, undefined, undefined, seen, marks) : null;
-  const needed = minutesNeeded(found, load, settings, now, finishAt, behindOf(marks));
+  // Dated goals behind are in the figure here as in `planStatus`: one number everywhere (and one projection).
+  const { finishAt, need: needed, seen } = projected(snapshot, settings, now, agenda, masks, found, load);
   const weekLines = lines * activeDays(settings) >= 1 ? Math.round(lines * activeDays(settings)) : 0;
   const targetMissed = needed.targetMissed;
   // Only when the figure does meet the target (or reach the end): a figure that only serves a dated goal is not said here.

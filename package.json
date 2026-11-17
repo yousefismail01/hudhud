@@ -64,6 +64,7 @@
     "lint": "expo lint",
     "test": "TZ=America/New_York jest",
     "test:long": "TZ=America/New_York LONG=1 jest",
+    "bench": "TZ=America/New_York jest --config jest.bench.config.js",
     "test:sql": "sh supabase/tests/with-postgres.sh supabase/tests/run.sh",
     "test:integration": "sh supabase/tests/integration.sh",
     "typecheck": "tsc --noEmit",
