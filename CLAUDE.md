@@ -19,7 +19,7 @@ npx expo-doctor          # diagnose dependency/config issues
 npx eas-cli@latest build --profile development|preview|production
 ```
 
-Run lint, typecheck and tests before declaring a task done. Tests cover the pure logic in `src/lib/` and live beside it as `*.test.ts` (never under `src/app/`, which is routes only); `src/lib/testing.ts` builds fixture snapshots; `src/lib/testing-sim.ts` runs the plan day by day as the store does (`simulate`), and `describeLong` keeps the long simulations out of `npm test`. There are no component or screen tests.
+Run lint, typecheck and tests before declaring a task done. Tests cover the pure logic in `src/lib/` and live beside it as `*.test.ts` (never under `src/app/`, which is routes only); `src/lib/testing.ts` builds fixture snapshots; `src/lib/testing-sim.ts` runs the plan day by day as the store does (`simulate`), and `describeLong` keeps the long simulations out of `npm test`. The store has its own tests, `src/state/store.test.tsx`: the real `StoreProvider` over a real in-memory SQLite database (`src/state/testing-store.tsx`: `mountStore` opens Node's SQLite through `migrate()` and `db.ts`, stands in for `expo-sqlite` only at `useSQLiteContext`, drives the clock with Jest's fake timers and `AppState` by hand, and `restart()` is a relaunch on the same database), checking what is published and what SQLite holds for the things only the store can get wrong (a failed commit, actions back to back, the plan queue, midnight, restore); add a case there with any new store action. There are no screen or component tests.
 
 ## Core data model
 

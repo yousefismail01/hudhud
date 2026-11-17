@@ -799,13 +799,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       latest.current = next;
       setSnapshot(next);
       setNow(time);
-      latestSettings.current = chosen;
-      setSettings(chosen);
       latestPace.current = { prior: speedsFrom(chosen.speed), samples: [] };
       setPaceState(latestPace.current);
+      // The speeds are the pace model's from the first day, exactly as a relaunch reads them back.
+      const settled: PlanSettings = { ...chosen, speed: speedOf(latestPace.current) };
+      latestSettings.current = settled;
+      setSettings(settled);
       try {
         await syncHolds(next, time);
-        await planNow(next, chosen, time, true);
+        await planNow(next, settled, time, true);
       } catch {
         // Setup is already saved. Holds and today's plan are both rebuilt from
         // saved progress the next time the app opens or returns to the foreground.
@@ -1156,9 +1158,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setKhatmState(khatm);
       }
       // Replan today only if nothing has been recited yet; otherwise it applies tomorrow.
-      if (!printOnly && latestPlan.current.every((task) => !task.done)) await planNow(latest.current, chosen, Date.now(), true);
+      // Rebuilt from today's plan, so an extra asked for on a day with nothing planned stays.
+      if (!printOnly && latestPlan.current.every((task) => !task.done)) await planNow(latest.current, chosen, Date.now(), true, planFor(Date.now()));
     }),
-    [db, planNow],
+    [db, planNow, planFor],
   );
 
   const resetPace = useCallback(
@@ -1178,9 +1181,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       latestSettings.current = chosen;
       setSettings(chosen);
       // As any settings change: re-costed today only while nothing is recited.
-      if (latestPlan.current.every((task) => !task.done)) await planNow(latest.current, chosen, Date.now(), true);
+      if (latestPlan.current.every((task) => !task.done)) await planNow(latest.current, chosen, Date.now(), true, planFor(Date.now()));
     }),
-    [db, planNow],
+    [db, planNow, planFor],
   );
 
   const startOver = useCallback(() => planQueue.current(async () => {
