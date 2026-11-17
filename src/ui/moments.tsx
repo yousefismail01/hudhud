@@ -6,7 +6,7 @@ import { Pop, Rise } from '@/components/motion';
 import { shareLine, shareMessage } from '@/lib/share-card';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
-import { Art, Bolt, Glow, Sparkle } from '@/ui/art';
+import { Art, Bolt, FinishArt, Glow, Sparkle } from '@/ui/art';
 import { Bird, useBirdEvent } from '@/ui/bird';
 import { Confetti } from '@/ui/confetti';
 import { Button, feel, Wash } from '@/ui/core';
@@ -121,6 +121,40 @@ const styles = StyleSheet.create({
   initial: { fontSize: 13, fontFamily: 'HankenGrotesk_700Bold' },
   footer: { paddingHorizontal: margin.screen, paddingBottom: space.s },
 });
+
+/**
+ * A dated goal met (lib/goals), right after the recitation that completed it:
+ * the podium with Hudhud on it in a gold light, the goal's name, once.
+ */
+export function GoalMoment({ titles, onDone }: { titles: string[]; onDone: () => void }) {
+  useEffect(() => {
+    feel.level();
+  }, []);
+  const more = titles.length - 1;
+  return (
+    <SafeAreaView style={styles.screen}>
+      <Confetti />
+      <Wash from={hue.gold.wash} to={color.canvas} style={styles.wash} />
+      <View style={styles.art}>
+        <Pop>
+          <FinishArt size={280} />
+        </Pop>
+      </View>
+      <Rise delay={200} style={styles.words}>
+        <Txt variant="title" center accessibilityRole="header">
+          Goal met!
+        </Txt>
+        <Txt variant="body" tone="muted" center>
+          {titles[0]}
+          {more > 0 ? ` and ${more} more` : ''}, memorized.
+        </Txt>
+      </Rise>
+      <View style={[styles.footer, { marginTop: space.xxl }]}>
+        <Button label="Continue" onPress={onDone} />
+      </View>
+    </SafeAreaView>
+  );
+}
 
 /**
  * After the streak moment, when this recitation earned a streak freeze: the

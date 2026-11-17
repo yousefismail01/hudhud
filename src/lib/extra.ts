@@ -60,7 +60,7 @@ export function extraChoices(snapshot: Snapshot, settings: PlanSettings, now: nu
   const held = !!oldTask?.holdsNew;
   const newTask = fresh.find((t) => t.kind === 'new');
   const review = oldTask ?? fresh.find((t) => t.kind === 'rescue') ?? null;
-  const offerNew = !!newTask && !newTask.relearn && !held && settings.goal !== 'keep' && !skipped.includes('new') && only !== 'review';
+  const offerNew = !!newTask && !newTask.relearn && !held && (settings.goal !== 'keep' || !!agenda.goals?.some((g) => !g.met)) && !skipped.includes('new') && only !== 'review';
   const offerReview = !!review && !skipped.includes(review.kind) && only !== 'new';
   return { new: offerNew ? newTask! : null, review: offerReview ? review : null, left };
 }
