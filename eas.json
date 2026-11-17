@@ -1,21 +1,39 @@
 {
   "cli": {
-    "version": ">= 16.0.0",
+    "version": ">= 22.0.0",
     "appVersionSource": "remote"
   },
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://xcgdjsevycmouuqeehxq.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_HldaQYHcSBIuTAmjuxLirA_8Y_xf5L9"
+      }
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "uploadSourceMaps": true,
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://xcgdjsevycmouuqeehxq.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_HldaQYHcSBIuTAmjuxLirA_8Y_xf5L9"
+      }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "uploadSourceMaps": true,
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://xcgdjsevycmouuqeehxq.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_HldaQYHcSBIuTAmjuxLirA_8Y_xf5L9"
+      }
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6835509723"
+      }
+    }
   }
 }

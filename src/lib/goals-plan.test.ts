@@ -1,0 +1,512 @@
+/**
+ * Dated goals in the plan engine (lib/goals, lib/plan): the order new work
+ * takes, when each goal lands, the one minutes figure, and the review
+ * guarantees unchanged beside the same reciter without goals. Day-by-day runs
+ * as the store plans them (`simulate`).
+ */
+import { juzRange, surahOfAyah, surahRange } from '@/data/quran';
+import { addAside, setTodayOnly, settleAgenda } from '@/lib/agenda';
+import { addExtra } from '@/lib/extra';
+import { forecast } from '@/lib/forecast';
+import { addGoal, type DatedGoal, goalToSay, MAX_GOALS, type NewGoal } from '@/lib/goals';
+import { juzCounts } from '@/lib/outline';
+import { type Agenda, buildPlan, dayAllowance, DEFAULT_SETTINGS, NO_AGENDA, type PlanSettings, planStatus, summarizePlan, type Task } from '@/lib/plan';
+import { applyRecitation } from '@/lib/recitation';
+import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
+import { AyahState, DAY_MS, dayKey, shiftDay } from '@/lib/strength';
+import { juz, NOW, rowsFor, snapshotOf } from '@/lib/testing';
+import { describeLong, noonOf, simulate, spread } from '@/lib/testing-sim';
+
+const S = DEFAULT_SETTINGS;
+const TODAY = dayKey(NOW);
+const minutesOf = (tasks: Task[]) => tasks.reduce((sum, t) => sum + (t.minutes ?? 0), 0);
+const within = (task: Task | undefined, range: { start: number; end: number }) => !!task && task.ranges.every((r) => r.start >= range.start && r.end <= range.end);
+const withGoals = (snapshot: Snapshot, ...wanted: [NewGoal, number][]): Agenda => {
+  let goals: DatedGoal[] = [];
+  for (const [target, days] of wanted) goals = addGoal(goals, target, shiftDay(TODAY, days), snapshot, TODAY)!;
+  return { ...NO_AGENDA, goals };
+};
+const goalOf = (snapshot: Snapshot, settings: PlanSettings, agenda: Agenda, id = 'g1', now = NOW) => planStatus(snapshot, settings, now, agenda).goals.find((g) => g.goal.id === id)!;
+
+type Run = { titles: string[]; metDay: Map<string, number>; over: string[]; behind: number; /** Mean passages past their deadline over the days sampled. */ behindMean: number; snapshot: Snapshot; agenda: Agenda; newDays: { day: number; task: Task }[] };
+
+/** Runs the reciter day by day, checking the day's budget and counting passages past their deadline after `warmup` days. */
+function run(start: Snapshot, settings: PlanSettings, agenda: Agenda, days: number, opts: { warmup?: number; pattern?: 'solid' | 'mixed' | 'expected'; stopWhenMet?: boolean } = {}): Run {
+  const out: Run = { titles: [], metDay: new Map(), over: [], behind: 0, behindMean: 0, snapshot: start, agenda, newDays: [] };
+  const samples: number[] = [];
+  const done = simulate({
+    start,
+    settings,
+    days,
+    pattern: opts.pattern ?? 'solid',
+    agenda,
+    onDay: (d) => {
+      for (const g of d.agenda.goals ?? []) if (g.met && !out.metDay.has(g.id)) out.metDay.set(g.id, d.day);
+      const task = d.plan.find((t) => t.kind === 'new');
+      out.titles.push(task?.title ?? '-');
+      if (task) out.newDays.push({ day: d.day, task });
+      const total = minutesOf(d.plan);
+      if (total > settings.minutes + dayAllowance(settings.minutes) + 1e-6 && !d.plan.some((t) => t.longAyah)) out.over.push(`day ${d.day}: ${total.toFixed(1)}`);
+      if (d.day >= (opts.warmup ?? 30) && d.day % 5 === 0) {
+        const behind = planStatus(d.before, settings, d.time, d.agenda).behind;
+        samples.push(behind);
+        out.behind = Math.max(out.behind, behind);
+      }
+    },
+  });
+  out.behindMean = samples.length ? samples.reduce((a, b) => a + b, 0) / samples.length : 0;
+  out.snapshot = done.snapshot;
+  out.agenda = done.agenda;
+  for (const g of done.agenda.goals ?? []) if (g.met && !out.metDay.has(g.id)) out.metDay.set(g.id, days);
+  return out;
+}
+
+describe('a beginner from the end, "Juz 30 by +60 days"', () => {
+  const settings: PlanSettings = { ...S, minutes: 30 };
+  const start = emptySnapshot();
+  const agenda = withGoals(start, [{ unit: 'juz', n: 30 }, 60]);
+
+  test('the order is their own (Juz 30 is where they begin), and review is exactly as without the goal', () => {
+    const plain = run(start, settings, NO_AGENDA, 45);
+    const dated = run(start, settings, agenda, 45);
+    expect(dated.titles).toEqual(plain.titles);
+    expect(dated.over).toEqual([]);
+    expect(dated.behind).toBe(plain.behind);
+  });
+
+  test('it is behind at 30 minutes, with the day it would land, and the one minutes figure meets it', () => {
+    const status = planStatus(start, settings, NOW, agenda);
+    const g = status.goals[0];
+    expect(g).toMatchObject({ title: 'Juz 30', status: 'behind', daysLeft: 60, canMeet: true });
+    expect(g.landsOn! > g.goal.by).toBe(true);
+    expect(g.count).toEqual(juzCounts(start, 30).passages);
+    expect(status.neededMinutes).toBeGreaterThan(30);
+    // The summary's figure is the same number, and adopting it puts the goal on track and asks no more.
+    const adopted = { ...settings, minutes: status.neededMinutes };
+    const after = planStatus(start, adopted, NOW, agenda);
+    expect(after.goals[0].status).toBe('on-track');
+    expect(after.overloaded).toBe(false);
+    expect(after.neededMinutes).toBeLessThanOrEqual(adopted.minutes);
+  });
+
+  test('the landing day is no more than a week earlier than a day-by-day run reaches it', () => {
+    const g = goalOf(start, settings, agenda);
+    const real = run(start, settings, agenda, 200);
+    const met = real.metDay.get('g1')!;
+    expect(met).toBeGreaterThan(0);
+    expect(noonOf(g.landsOn!)).toBeGreaterThanOrEqual(noonOf(shiftDay(TODAY, met)) - 8 * DAY_MS);
+    // And not absurdly late either: within a month of it.
+    expect(noonOf(g.landsOn!)).toBeLessThanOrEqual(noonOf(shiftDay(TODAY, met)) + 30 * DAY_MS);
+    expect(real.agenda.goals![0].met).toBe(shiftDay(TODAY, met - 1));
+  });
+});
+
+describe('five juz known, learning from the end, "Al-Kahf by +30 days"', () => {
+  const settings: PlanSettings = { ...S, minutes: 45 };
+  const start = spread(26, 30, 0.9, 6);
+  const kahf = surahRange(18);
+  const agenda = withGoals(start, [{ unit: 'surah', n: 18 }, 30]);
+  const plain = run(start, settings, NO_AGENDA, 120);
+  const dated = run(start, settings, agenda, 120);
+
+  test('new work jumps to Al-Kahf, stays in it until it is whole, then goes back to the usual order', () => {
+    expect(plain.titles[0]).toMatch(/^Al-Jaathiya/);
+    expect(dated.titles[0]).toMatch(/^Al-Kahf 1–/);
+    const met = dated.metDay.get('g1')!;
+    expect(met).toBeGreaterThan(5);
+    for (const { day, task } of dated.newDays) {
+      if (day < met - 1) expect([day, within(task, kahf)]).toEqual([day, true]);
+      if (day >= met) expect([day, task.ranges.some((r) => r.start >= kahf.start && r.end <= kahf.end)]).toEqual([day, false]);
+    }
+    // Back where the plain reciter began: the last surah before what they know.
+    const after = dated.newDays.find((d) => d.day >= met)!;
+    expect(surahOfAyah(after.task.ranges[after.task.ranges.length - 1].end).n).toBe(45);
+  });
+
+  test('the review guarantees are those of the same reciter without the goal', () => {
+    expect(dated.over).toEqual([]);
+    expect(plain.over).toEqual([]);
+    expect(dated.behind).toBeLessThanOrEqual(plain.behind);
+    expect(dated.behind).toBe(0);
+  });
+
+  test('the outlook, the week ahead and the day-by-day run agree', () => {
+    const g = goalOf(start, settings, agenda);
+    expect(g.title).toBe('Al-Kahf');
+    expect(['on-track', 'behind']).toContain(g.status);
+    const met = dated.metDay.get('g1')!;
+    expect(noonOf(g.landsOn!)).toBeGreaterThanOrEqual(noonOf(shiftDay(TODAY, met)) - 8 * DAY_MS);
+    // The week ahead plans the same new work the run recites.
+    const expected = run(start, settings, agenda, 7, { pattern: 'expected' });
+    const week = forecast(start, settings, NOW, buildPlan(start, settings, NOW, agenda), 7, agenda);
+    expect(week.map((d) => d.tasks.find((t) => t.kind === 'new')?.title ?? '-')).toEqual(expected.titles);
+    expect(week.every((d) => within(d.tasks.find((t) => t.kind === 'new'), kahf))).toBe(true);
+  });
+
+  test('the projected finish of everything does not move: the goal changes the order, not the amount', () => {
+    expect(planStatus(start, settings, NOW, agenda).finishAt).toBe(planStatus(start, settings, NOW).finishAt);
+  });
+});
+
+describe('a goal no sensible budget can meet', () => {
+  const settings: PlanSettings = { ...S, minutes: 30 };
+  const start = spread(30, 30, 0.9, 10);
+  const agenda = withGoals(start, [{ unit: 'surah', n: 2 }, 14]);
+
+  test('it is behind, says when it would land, and is left out of the minutes figure', () => {
+    const status = planStatus(start, settings, NOW, agenda);
+    expect(status.goals[0]).toMatchObject({ title: 'Al-Baqara', status: 'behind', canMeet: false });
+    expect(status.goals[0].landsOn! > status.goals[0].goal.by).toBe(true);
+    // The figure is what it is without the goal: nothing asks for 300 minutes a day.
+    expect(status.neededMinutes).toBe(planStatus(start, settings, NOW).neededMinutes);
+    expect(summarizePlan(start, settings, NOW, agenda).neededMinutes).toBeNull();
+  });
+
+  test('past its day it stays, late and still first, until met, moved or removed', () => {
+    const later = run(start, settings, agenda, 20);
+    const time = noonOf(shiftDay(TODAY, 20));
+    const settled = settleAgenda(later.agenda, later.snapshot, settings, time).agenda;
+    expect(settled.goals).toHaveLength(1);
+    const g = planStatus(later.snapshot, settings, time, settled).goals[0];
+    expect(g.status).toBe('late');
+    expect(g.daysLeft).toBe(-6);
+    expect(g.landsOn).not.toBeNull();
+    expect(within(buildPlan(later.snapshot, settings, time, settled).find((t) => t.kind === 'new'), surahRange(2))).toBe(true);
+    expect(later.over).toEqual([]);
+  });
+});
+
+describe('two goals that overlap', () => {
+  const settings: PlanSettings = { ...S, minutes: 30 };
+  const start = emptySnapshot();
+  // An-Naba in three weeks, inside Juz 30 in three months.
+  const agenda = withGoals(start, [{ unit: 'juz', n: 30 }, 90], [{ unit: 'surah', n: 78 }, 21]);
+
+  test('the nearer day is learned first, then the rest of the wider goal in the usual direction, nothing twice', () => {
+    const r = run(start, settings, agenda, 60);
+    expect(r.titles[0]).toMatch(/^An-Naba 1–/);
+    const naba = r.metDay.get('g2')!;
+    expect(naba).toBeGreaterThan(1);
+    expect(r.titles[naba]).toBe('An-Naas');
+    const seen = new Set<number>();
+    for (const { task } of r.newDays) {
+      for (const range of task.ranges) {
+        for (let id = range.start; id <= range.end; id++) {
+          expect(seen.has(id)).toBe(false);
+          seen.add(id);
+        }
+      }
+    }
+    expect(r.over).toEqual([]);
+  });
+
+  test('each lands in that order, the wider no earlier than without the nearer', () => {
+    const status = planStatus(start, settings, NOW, agenda);
+    expect(status.goals.map((g) => g.title)).toEqual(['An-Naba', 'Juz 30']);
+    const [naba, juz30] = status.goals;
+    expect(naba.landsOn! < juz30.landsOn!).toBe(true);
+    const alone = goalOf(start, settings, withGoals(start, [{ unit: 'juz', n: 30 }, 90]));
+    expect(juz30.landsOn).toBe(alone.landsOn);
+  });
+});
+
+describe('a goal met early', () => {
+  const settings: PlanSettings = { ...S, minutes: 30 };
+
+  test('a short surah set as a goal is learned first and met the day it is recited', () => {
+    const start = emptySnapshot();
+    const agenda = withGoals(start, [{ unit: 'surah', n: 112 }, 30]);
+    const plan = buildPlan(start, settings, NOW, agenda);
+    const task = plan.find((t) => t.kind === 'new')!;
+    // The goal first, whole; the day's room then goes on in the usual order.
+    expect(task.ranges[0]).toEqual(surahRange(112));
+    const r = run(start, settings, agenda, 3);
+    expect(r.agenda.goals![0].met).toBe(TODAY);
+    expect(planStatus(r.snapshot, settings, noonOf(shiftDay(TODAY, 3)), r.agenda).goals[0]).toMatchObject({ status: 'met', landsOn: null, count: { kept: 1, total: 1 } });
+    // Nothing of it is asked for again.
+    expect(r.newDays.slice(1).some((d) => d.task.ranges.some((x) => x.start <= surahRange(112).end && x.end >= surahRange(112).start))).toBe(false);
+  });
+
+  test('material already memorized is met when set, and an edit that completes a goal meets it at the next settlement', () => {
+    const known = snapshotOf([{ ranges: [surahRange(36)], strength: 0.9, reviewedDaysAgo: 3 }]);
+    expect(withGoals(known, [{ unit: 'surah', n: 36 }, 30]).goals![0].met).toBe(TODAY);
+    const agenda = withGoals(emptySnapshot(), [{ unit: 'surah', n: 36 }, 30]);
+    const settled = settleAgenda(agenda, known, settings, NOW);
+    expect(settled.agenda.goals![0].met).toBe(TODAY);
+    // Marking it met changes nothing the plan reads: a saved plan is not rebuilt for it.
+    expect(settled.replan).toBe(false);
+  });
+
+  test('an amount goal is met when that many more juz are whole, and moves no order', () => {
+    const start = spread(30, 30, 0.9, 10);
+    const s: PlanSettings = { ...settings, minutes: 60 };
+    const agenda = withGoals(start, [{ unit: 'amount', of: 'juz', count: 1 }, 120]);
+    const g = goalOf(start, s, agenda);
+    expect(g).toMatchObject({ title: '1 more juz', count: { kept: 0, total: 1 } });
+    expect(g.landsOn).not.toBeNull();
+    const plain = run(start, s, NO_AGENDA, 30);
+    const dated = run(start, s, agenda, 30);
+    expect(dated.titles).toEqual(plain.titles);
+    const long = run(start, s, agenda, 220);
+    const met = long.metDay.get('g1')!;
+    expect(met).toBeGreaterThan(0);
+    expect(noonOf(g.landsOn!)).toBeGreaterThanOrEqual(noonOf(shiftDay(TODAY, met)) - 8 * DAY_MS);
+    let whole = true;
+    for (let id = juzRange(29).start; id <= juzRange(29).end; id++) if (long.snapshot.state[id] !== AyahState.Memorized) whole = false;
+    expect(whole).toBe(true);
+  });
+});
+
+describe('beside the rest of the plan', () => {
+  const start = spread(29, 30, 0.9, 4);
+  const settings: PlanSettings = { ...S, minutes: 40 };
+  const kahf = surahRange(18);
+  const agenda = withGoals(start, [{ unit: 'surah', n: 18 }, 45]);
+
+  test('a goal outside the overall goal is learned all the same: "keep", and "certain juz"', () => {
+    for (const s of [{ ...settings, goal: 'keep' as const }, { ...settings, goal: 'parts' as const, goalJuz: [30] }]) {
+      expect(buildPlan(start, s, NOW).some((t) => t.kind === 'new')).toBe(false);
+      expect(within(buildPlan(start, s, NOW, agenda).find((t) => t.kind === 'new'), kahf)).toBe(true);
+      const g = goalOf(start, s, agenda);
+      expect(g.landsOn).not.toBeNull();
+      // Once it is met there is nothing left to learn again.
+      const r = run(start, s, agenda, 150);
+      expect(r.metDay.has('g1')).toBe(true);
+      expect(r.titles[r.titles.length - 1]).toBe('-');
+      expect(r.over).toEqual([]);
+    }
+  });
+
+  test('the overall finish date stays beside it: both are in the one figure', () => {
+    const target = { ...settings, targetAt: NOW + 365 * DAY_MS };
+    const tight = withGoals(start, [{ unit: 'surah', n: 18 }, 12]);
+    const status = planStatus(start, target, NOW, tight);
+    expect(status.targetMissed).toBe(true);
+    expect(status.goals[0].status).toBe('behind');
+    const summary = summarizePlan(start, target, NOW, tight);
+    if (summary.neededMinutes !== null) expect(summary.neededMinutes).toBe(status.neededMinutes);
+    const after = planStatus(start, { ...target, minutes: status.neededMinutes }, NOW, tight);
+    if (status.goals[0].canMeet) expect(after.goals[0].status).toBe('on-track');
+    expect(after.neededMinutes).toBeLessThanOrEqual(status.neededMinutes);
+  });
+
+  test('the focus dial moves the landing day with new work', () => {
+    const lands = (focus: 'new' | 'keep') => noonOf(goalOf(start, { ...settings, focus }, agenda).landsOn!);
+    expect(lands('new')).toBeLessThan(lands('keep'));
+  });
+
+  test('forgotten material is relearned before the goal, as before anything new', () => {
+    const forgot = withRows(start, rowsFor([surahRange(67)], { state: AyahState.Memorizing, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: NOW }));
+    const task = buildPlan(forgot, settings, NOW, agenda).find((t) => t.kind === 'new')!;
+    expect(task.relearn).toBe(true);
+    expect(task.ranges[0].start).toBe(surahRange(67).start);
+    // The goal lands later for it.
+    expect(goalOf(forgot, settings, agenda).landsOn! >= goalOf(start, settings, agenda).landsOn!).toBe(true);
+  });
+
+  test('set aside, the goal says so and asks for nothing; new work goes on elsewhere', () => {
+    const aside = addAside(agenda, { unit: 'surah', n: 18 }, 'memorize', 14, start, settings, NOW)!;
+    const status = planStatus(start, settings, NOW, aside);
+    expect(status.goals[0]).toMatchObject({ status: 'aside', landsOn: null, canMeet: false });
+    expect(status.neededMinutes).toBe(planStatus(start, settings, NOW).neededMinutes);
+    const task = buildPlan(start, settings, NOW, aside).find((t) => t.kind === 'new')!;
+    expect(task.title).toMatch(/^At-Tahrim/);
+  });
+
+  test('"Only review today" drops the goal’s lines for the day; "Do more" continues the goal', () => {
+    const plan = buildPlan(start, settings, NOW, agenda);
+    const only = setTodayOnly(agenda, plan, 'review', NOW)!;
+    expect(only.plan.some((t) => t.kind === 'new')).toBe(false);
+    // The day recited in full, then one more: the next lines of Al-Kahf.
+    let snapshot = start;
+    let today = plan;
+    for (const task of plan) {
+      const done = applyRecitation({ snapshot, task, rating: 'solid', time: NOW, startedAt: 0, day: TODAY, settings, log: [] });
+      snapshot = done.after;
+      today = today.map((t) => (t.id === task.id ? done.doneTask : t));
+    }
+    const extra = addExtra(snapshot, settings, NOW, today, agenda, 'new')!;
+    expect(within(extra.task, kahf)).toBe(true);
+    expect(extra.task.ranges[0].start).toBe(plan.find((t) => t.kind === 'new')!.ranges.slice(-1)[0].end + 1);
+  });
+
+  test('late review holds the goal’s lines as it holds any new lines', () => {
+    const behind = spread(26, 30, 0.9, 50);
+    const plan = buildPlan(behind, settings, NOW, withGoals(behind, [{ unit: 'surah', n: 18 }, 45]));
+    expect(plan.some((t) => t.kind === 'new')).toBe(false);
+    expect(plan.find((t) => t.kind === 'old')!.holdsNew).toBe(true);
+    expect(minutesOf(plan)).toBeLessThanOrEqual(settings.minutes + dayAllowance(settings.minutes));
+  });
+
+  test('an ayah longer than a day, inside a goal, is spread over days as anywhere', () => {
+    const s: PlanSettings = { ...S, minutes: 10, goal: 'keep', direction: 'start' };
+    const dayn = surahRange(2).start + 281;
+    const before = snapshotOf([{ ranges: [{ start: juzRange(3).start, end: dayn - 1 }], strength: 0.9, reviewedDaysAgo: 2 }]);
+    const g = withGoals(before, [{ unit: 'juz', n: 3 }, 60]);
+    const task = buildPlan(before, s, NOW, g).find((t) => t.kind === 'new')!;
+    expect(task.part).toMatchObject({ ayah: dayn, index: 1 });
+  });
+});
+
+describe('the one minutes figure, with goals', () => {
+  const reciters: [string, () => Snapshot][] = [
+    ['nothing', () => emptySnapshot()],
+    ['juz 30', () => spread(30, 30, 0.9, 10)],
+    ['juz 26-30', () => spread(26, 30, 0.85, 25)],
+    ['juz 21-30', () => spread(21, 30, 0.9, 30)],
+  ];
+  const sets: [NewGoal, number][][] = [
+    [[{ unit: 'juz', n: 30 }, 45]],
+    [[{ unit: 'surah', n: 18 }, 30]],
+    [[{ unit: 'surah', n: 36 }, 10], [{ unit: 'hizb', n: 58 }, 60]],
+    [[{ unit: 'surah', n: 2 }, 20], [{ unit: 'amount', of: 'juz', count: 1 }, 90]],
+    [[{ unit: 'amount', of: 'sections', count: 10 }, 21], [{ unit: 'juz', n: 29 }, 120], [{ unit: 'surah', n: 67 }, 14]],
+  ];
+  const budgets = [10, 20, 30, 45, 60, 90];
+
+  test('adopting it clears every demand it speaks for, clears overload, and asks for no more', () => {
+    let asked = 0;
+    for (const [name, make] of reciters) {
+      const snapshot = make();
+      for (const [k, wanted] of sets.entries()) {
+        const agenda = withGoals(snapshot, ...wanted);
+        for (const minutes of budgets) {
+          for (const targetAt of [0, NOW + 2 * 365 * DAY_MS]) {
+            const settings: PlanSettings = { ...S, minutes, targetAt };
+            const where = `${name}, goals ${k}, ${minutes} min, target ${targetAt ? 'set' : 'none'}`;
+            const status = planStatus(snapshot, settings, NOW, agenda);
+            const summary = summarizePlan(snapshot, settings, NOW, agenda);
+            // One figure: the summary's, whenever it gives one, is the status's.
+            if (summary.neededMinutes !== null) expect([where, summary.neededMinutes]).toEqual([where, status.neededMinutes]);
+            if (summary.minimumMinutes !== null) expect([where, summary.minimumMinutes]).toEqual([where, status.neededMinutes]);
+            // A goal is behind exactly when it lands after its day; only a behind goal can be met by more minutes.
+            for (const g of status.goals) {
+              if (g.status === 'on-track') expect([where, g.landsOn! <= g.goal.by]).toEqual([where, true]);
+              if (g.status === 'behind') expect([where, g.landsOn === null || g.landsOn > g.goal.by]).toEqual([where, true]);
+              if (g.canMeet) expect([where, g.status]).toEqual([where, 'behind']);
+            }
+            if (status.goals.some((g) => g.canMeet)) expect([where, status.neededMinutes > minutes]).toEqual([where, true]);
+            if (status.neededMinutes <= minutes) continue;
+            asked++;
+            const adopted: PlanSettings = { ...settings, minutes: status.neededMinutes };
+            const after = planStatus(snapshot, adopted, NOW, agenda);
+            expect([where, after.overloaded]).toEqual([where, false]);
+            expect([where, after.neededMinutes <= adopted.minutes]).toEqual([where, true]);
+            for (const g of status.goals.filter((x) => x.canMeet)) {
+              expect([where, g.title, after.goals.find((x) => x.goal.id === g.goal.id)!.status]).toEqual([where, g.title, 'on-track']);
+            }
+          }
+        }
+      }
+    }
+    expect(asked).toBeGreaterThan(40);
+  });
+
+  test('with no goals the figure is what it was', () => {
+    for (const [, make] of reciters) {
+      const snapshot = make();
+      for (const minutes of budgets) {
+        const settings: PlanSettings = { ...S, minutes, targetAt: NOW + 365 * DAY_MS };
+        const a = planStatus(snapshot, settings, NOW);
+        const b = planStatus(snapshot, settings, NOW, { ...NO_AGENDA, goals: [] });
+        expect(b).toEqual(a);
+        expect(a.goals).toEqual([]);
+      }
+    }
+  });
+});
+
+describe('ten goals at once (the cap)', () => {
+  const settings: PlanSettings = { ...S, minutes: 60 };
+  const start = spread(11, 30, 0.9, 12);
+  // Ten open goals across what is left, due a fortnight apart, not in mushaf order.
+  const wanted: [NewGoal, number][] = [
+    [{ unit: 'surah', n: 8 }, 20],
+    [{ unit: 'juz', n: 10 }, 160],
+    [{ unit: 'surah', n: 7 }, 34],
+    [{ unit: 'hizb', n: 18 }, 48],
+    [{ unit: 'surah', n: 2 }, 400],
+    [{ unit: 'juz', n: 7 }, 62],
+    [{ unit: 'surah', n: 9 }, 76],
+    [{ unit: 'amount', of: 'juz', count: 2 }, 90],
+    [{ unit: 'surah', n: 6 }, 104],
+    [{ unit: 'amount', of: 'sections', count: 30 }, 118],
+  ];
+  const agenda = withGoals(start, ...wanted);
+
+  test('the order is the nearest day first, every goal has its outlook, and the figure is still one', () => {
+    expect(agenda.goals).toHaveLength(MAX_GOALS);
+    const status = planStatus(start, settings, NOW, agenda);
+    expect(status.goals).toHaveLength(10);
+    expect(status.goals.map((g) => g.daysLeft)).toEqual([...status.goals.map((g) => g.daysLeft)].sort((a, b) => a - b));
+    // The nearest lands first; a later one may land with an earlier one that contains it, never before the first.
+    const material = status.goals.filter((g) => g.goal.target.unit !== 'amount' && g.landsOn);
+    expect(material).toHaveLength(8);
+    for (const g of material) expect(g.landsOn! >= material[0].landsOn!).toBe(true);
+    expect(within(buildPlan(start, settings, NOW, agenda).find((t) => t.kind === 'new'), surahRange(8))).toBe(true);
+    expect(summarizePlan(start, settings, NOW, agenda).neededMinutes ?? status.neededMinutes).toBe(status.neededMinutes);
+    if (status.neededMinutes > settings.minutes) {
+      const after = planStatus(start, { ...settings, minutes: status.neededMinutes }, NOW, agenda);
+      expect(after.neededMinutes).toBeLessThanOrEqual(status.neededMinutes);
+      for (const g of status.goals.filter((x) => x.canMeet)) expect(after.goals.find((x) => x.goal.id === g.goal.id)!.status).toBe('on-track');
+    }
+    expect(goalToSay(status.goals)).not.toBeNull();
+  });
+
+  test('sixty days: the budget holds, goals are met in the order of their days, nothing learned twice', () => {
+    const r = run(start, settings, agenda, 60);
+    expect(r.over).toEqual([]);
+    const metMaterial = (r.agenda.goals ?? []).filter((g) => g.met && g.target.unit !== 'amount');
+    expect(metMaterial.length).toBeGreaterThan(0);
+    const unmetSooner = (r.agenda.goals ?? []).filter((g) => !g.met && g.target.unit !== 'amount');
+    for (const m of metMaterial) for (const u of unmetSooner) expect(m.by <= u.by).toBe(true);
+  });
+
+  test('ten goals cost the plan no real time: a day, a week ahead and the status beside the same reciter with none', () => {
+    const time = (work: () => void) => {
+      work();
+      const from = performance.now();
+      for (let i = 0; i < 5; i++) work();
+      return (performance.now() - from) / 5;
+    };
+    const plan = buildPlan(start, settings, NOW, agenda);
+    const figures = {
+      build: [time(() => buildPlan(start, settings, NOW)), time(() => buildPlan(start, settings, NOW, agenda))],
+      week: [time(() => forecast(start, settings, NOW, buildPlan(start, settings, NOW), 7)), time(() => forecast(start, settings, NOW, plan, 7, agenda))],
+      status: [time(() => planStatus(start, settings, NOW)), time(() => planStatus(start, settings, NOW, agenda))],
+    };
+    if (process.env.SCAN) console.log(JSON.stringify(figures, (_, v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v)));
+    // Generous bounds (a loaded machine): the same order of magnitude, never a re-simulation per goal.
+    expect(figures.build[1]).toBeLessThan(figures.build[0] * 3 + 30);
+    expect(figures.week[1]).toBeLessThan(figures.week[0] * 3 + 100);
+    // The status adds the search for the minutes figure when a goal is behind: a handful of projections, not one per goal.
+    expect(figures.status[1]).toBeLessThan(figures.status[0] * 4 + 250);
+  });
+});
+
+describeLong('goals, long runs', () => {
+  test.each([10, 20, 30, 45, 60])('%i minutes, a mid-mushaf goal and one at the end, mixed ratings, 180 days: the budget and the deadlines hold as without them', (minutes) => {
+    const settings: PlanSettings = { ...S, minutes };
+    const start = spread(27, 30, 0.9, 25);
+    const agenda = withGoals(start, [{ unit: 'surah', n: 18 }, 60], [{ unit: 'hizb', n: 52 }, 120], [{ unit: 'amount', of: 'juz', count: 1 }, 150]);
+    const plain = run(start, settings, NO_AGENDA, 180, { pattern: 'mixed' });
+    const dated = run(start, settings, agenda, 180, { pattern: 'mixed' });
+    expect(dated.over).toEqual([]);
+    // With mixed ratings a passage rated Forgot is late at once under its new, shorter deadline, so the
+    // count on any one day is noise in both runs (plain peaks at 4 to 9); what must not move is how
+    // much is late on average.
+    expect(dated.behindMean).toBeLessThanOrEqual(plain.behindMean + 0.5);
+    // Recited solidly there is no such noise: the goals leave no more late than the plain plan does.
+    if (minutes !== 20 && minutes !== 45) return;
+    const steady = run(start, settings, agenda, 120, { pattern: 'solid', warmup: 45 });
+    expect(steady.over).toEqual([]);
+    expect(steady.behind).toBeLessThanOrEqual(run(start, settings, NO_AGENDA, 120, { pattern: 'solid', warmup: 45 }).behind);
+    // New work never leaves the nearest unmet goal for anything else.
+    const kahfMet = dated.metDay.get('g1') ?? Infinity;
+    for (const { day, task } of dated.newDays) if (day < kahfMet - 1 && !task.relearn) expect([day, within(task, surahRange(18))]).toEqual([day, true]);
+  });
+});
+
+test('juz helper is the whole juz', () => {
+  expect(juz(30)).toEqual(juzRange(30));
+});

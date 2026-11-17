@@ -296,7 +296,7 @@ describe('leaving, removing, banning, deleting', () => {
     // The banned list: for staff only.
     expect(ok(await api.groupBans(other.social, g.id))).toBeNull();
     expect(ok(await api.groupBans(member.social, g.id))).toBeNull();
-    expect(ok(await api.groupBans(admin2.social, g.id))).toEqual([{ id: member.id, displayName: 'Removed Member', handle: member.profile.handle, avatar: 0, photo: null }]);
+    expect(ok(await api.groupBans(admin2.social, g.id))).toEqual([{ id: member.id, displayName: 'Removed Member', handle: member.profile.handle, avatar: member.profile.avatar, photo: null }]);
     expect(ok(await api.unbanMember(other.social, g.id, member.id))).toBe('forbidden');
     expect(ok(await api.unbanMember(admin2.social, g.id, member.id))).toBe('ok');
     expect(ok(await api.groupBans(owner.social, g.id))).toEqual([]);

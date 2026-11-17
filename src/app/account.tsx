@@ -1,31 +1,32 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, TextInput, type TextInputProps, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BackupRow, DELETE_ACCOUNT_NOTE, SIGN_OUT_NOTE } from '@/components/backup-row';
+import { BackupRow, SIGN_OUT_NOTE } from '@/components/backup-row';
+import { previewOf } from '@/components/account-preview';
 import { ExportRow } from '@/components/export-data';
 import { pickPhoto } from '@/components/photo-pick';
 import {
   type AccountProfile,
-  type AuthResult,
+  avatarColour,
+  AVATAR_COLOURS,
+  avatarOfColour,
   cleanName,
   emailLogin,
   HANDLE_MAX,
-  MESSAGES,
   NAME_MAX,
   normalizeHandle,
-  OK,
   PASSWORD_MIN,
 } from '@/lib/account';
 import { type PhotoRef, photoOf } from '@/lib/photo';
 import { type HandleCheck, useAccount } from '@/state/account';
-import { Avatar, AVATARS } from '@/ui/avatar';
+import { Avatar, AVATARS, colourName } from '@/ui/avatar';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button, Card, feel, NavBar } from '@/ui/core';
 import { AuthPanel } from '@/ui/email-auth';
 import { Footnote, Row, Rule } from '@/ui/rows';
-import { Choice, Sheet } from '@/ui/sheet';
+import { Sheet } from '@/ui/sheet';
 import { color, margin, outline, radius, space } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
@@ -196,7 +197,7 @@ function SignedIn({ account }: { account: Account }) {
   return <ProfileView account={account} profile={profile} />;
 }
 
-type Editing = 'name' | 'handle' | 'avatar' | 'password' | 'delete' | null;
+type Editing = 'name' | 'handle' | 'avatar' | 'password' | null;
 
 /**
  * Signed in (#117): key-value rows with grey values, each opening a short
@@ -204,6 +205,8 @@ type Editing = 'name' | 'handle' | 'avatar' | 'password' | 'delete' | null;
  * Google keep theirs.
  */
 function ProfileView({ account, profile }: { account: Account; profile: AccountProfile }) {
+  const params = useLocalSearchParams<{ preview?: string }>();
+  const previewing = __DEV__ && !!params.preview;
   const [editing, setEditing] = useState<Editing>(null);
   const close = () => setEditing(null);
   const email = emailLogin(account.user);
@@ -217,7 +220,7 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
         <BackupRow />
         <Row label="Name" value={profile.displayName || 'Add'} onPress={() => setEditing('name')} />
         <Row label="Handle" value={`@${profile.handle}`} onPress={() => setEditing('handle')} />
-        <Row label="Avatar" right={<Avatar avatar={profile.avatar} photo={photo} size={32} />} accessibilityHint={photo ? 'Your photo' : AVATARS[profile.avatar]?.name} onPress={() => setEditing('avatar')} />
+        <Row label="Avatar" right={<Avatar avatar={profile.avatar} of={profile} photo={photo} size={32} />} accessibilityHint={photo ? 'Your photo' : avatarWord(profile.avatar)} onPress={() => setEditing('avatar')} />
         {email ? (
           <>
             <Rule />
@@ -228,7 +231,8 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
         ) : null}
         <Rule />
         <ExportRow />
-        <Row label="Delete account" tone="danger" onPress={() => setEditing('delete')} />
+        {/* Its own page (`account-delete`): what goes, what stays, a typed word. The preview carries on into it. */}
+        <Row label="Delete account" tone="danger" onPress={() => router.push(previewing ? '/account-delete?preview=in' : '/account-delete')} />
         <Rule />
         <LogOutRow account={account} />
         <Footnote>Your progress stays on this phone.</Footnote>
@@ -238,10 +242,15 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
       <HandleSheet visible={editing === 'handle'} account={account} profile={profile} onClose={close} />
       <AvatarSheet visible={editing === 'avatar'} account={account} profile={profile} photo={photo} onPhoto={setChanged} onClose={close} />
       {email ? <PasswordSheet visible={editing === 'password'} account={account} onClose={close} /> : null}
-      <DeleteSheet visible={editing === 'delete'} account={account} onClose={close} />
     </>
   );
 }
+
+/** An avatar's name, as it is said: an illustrated one's, or its colour. */
+const avatarWord = (avatar: number) => {
+  const colour = avatarColour(avatar);
+  return colour ? colourName(colour) : AVATARS[avatar]?.name;
+};
 
 type EditProps = { visible: boolean; account: Account; profile: AccountProfile; onClose: () => void };
 
@@ -425,6 +434,10 @@ function AvatarSheet({ visible, account, profile, photo, onPhoto, onClose }: Edi
     setPicked(null);
   }
   const avatar = picked ?? profile.avatar;
+  // Six to a row at any width: the colours, then the illustrated ones.
+  const { width } = useWindowDimensions();
+  const cell = Math.floor((Math.min(width, 480) - margin.screen * 2 - space.s * 5) / 6);
+  const swatch = [styles.swatch, { width: cell, height: cell }];
   const pick = async (next: number) => {
     if (next === avatar) return;
     feel.select();
@@ -471,19 +484,25 @@ function AvatarSheet({ visible, account, profile, photo, onPhoto, onClose }: Edi
   };
   return (
     <Sheet visible={visible} title="Avatar" message={photo ? 'Friends and groups see your photo. Classes see the avatar.' : undefined} onClose={() => !busy && onClose()}>
+      {/* Colours first (the default: their initial on each), then the six illustrated ones; the current one ringed. */}
       <View style={styles.swatches}>
-        {photo ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Your photo"
-            accessibilityHint="Chooses another"
-            accessibilityState={{ selected: true, busy: busy === 'photo' }}
-            disabled={!!busy}
-            onPress={() => void choose()}
-            style={({ pressed }) => [styles.swatch, styles.swatchOn, pressed && styles.dim]}>
-            <Avatar avatar={avatar} photo={photo} size={SWATCH - 12} />
-          </Pressable>
-        ) : null}
+        {AVATAR_COLOURS.map((colour) => {
+          const n = avatarOfColour(colour);
+          const on = n === avatar;
+          return (
+            <Pressable
+              key={colour}
+              accessibilityRole="button"
+              accessibilityLabel={`Avatar: ${colourName(colour)}`}
+              accessibilityState={{ selected: on }}
+              onPress={() => void pick(n)}
+              style={({ pressed }) => [swatch, on && styles.swatchOn, pressed && styles.dim]}>
+              <Avatar avatar={n} of={profile} size={cell - 10} />
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={styles.swatches}>
         {AVATARS.map((a, i) => {
           const on = i === avatar;
           return (
@@ -493,8 +512,8 @@ function AvatarSheet({ visible, account, profile, photo, onPhoto, onClose }: Edi
               accessibilityLabel={`Avatar: ${a.name}`}
               accessibilityState={{ selected: on }}
               onPress={() => void pick(i)}
-              style={({ pressed }) => [styles.swatch, on && styles.swatchOn, pressed && styles.dim]}>
-              <Avatar avatar={i} size={SWATCH - 12} />
+              style={({ pressed }) => [swatch, on && styles.swatchOn, pressed && styles.dim]}>
+              <Avatar avatar={i} size={cell - 10} />
             </Pressable>
           );
         })}
@@ -504,7 +523,22 @@ function AvatarSheet({ visible, account, profile, photo, onPhoto, onClose }: Edi
           {error}
         </Txt>
       ) : null}
-      <Button kind="outline" symbol="photo" label={photo ? 'Change photo' : 'Choose a photo'} busy={busy === 'photo'} disabled={busy === 'remove'} onPress={() => void choose()} />
+      <View style={styles.photoRow}>
+        {photo ? (
+          <View accessible accessibilityRole="image" accessibilityLabel="Your photo" style={[swatch, styles.swatchOn]}>
+            <Avatar avatar={avatar} of={profile} photo={photo} size={cell - 10} />
+          </View>
+        ) : null}
+        <Button
+          kind="outline"
+          symbol="photo"
+          label={photo ? 'Change photo' : 'Choose a photo'}
+          busy={busy === 'photo'}
+          disabled={busy === 'remove'}
+          onPress={() => void choose()}
+          style={styles.photoButton}
+        />
+      </View>
       {photo ? <Button kind="text" label="Remove photo" busy={busy === 'remove'} disabled={busy === 'photo'} onPress={() => void remove()} /> : null}
       <Button label="Done" disabled={!!busy} onPress={onClose} />
     </Sheet>
@@ -567,42 +601,6 @@ function PasswordSheet({ visible, account, onClose }: { visible: boolean; accoun
   );
 }
 
-function DeleteSheet({ visible, account, onClose }: { visible: boolean; account: Account; onClose: () => void }) {
-  const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <Sheet
-      visible={visible}
-      title="Delete account?"
-      message={`This removes your account, name and handle for good. ${DELETE_ACCOUNT_NOTE}`}
-      onClose={() => !deleting && onClose()}>
-      <Choice
-        danger
-        label={deleting ? 'Deleting…' : 'Delete account'}
-        disabled={deleting}
-        onPress={async () => {
-          setDeleting(true);
-          setError(null);
-          const result = await account.deleteAccount();
-          setDeleting(false);
-          if (result.status === 'error') {
-            feel.error();
-            setError(result.message);
-          } else {
-            onClose();
-          }
-        }}
-      />
-      <Choice label="Keep it" disabled={deleting} onPress={onClose} />
-      {error ? (
-        <Txt variant="caption" tone="coral" center>
-          {error}
-        </Txt>
-      ) : null}
-    </Sheet>
-  );
-}
-
 function LogOutRow({ account }: { account: Account }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -626,50 +624,6 @@ function LogOutRow({ account }: { account: Account }) {
   );
 }
 
-/**
- * Development only (`/account?preview=off|out|in`): the screen in each state,
- * with actions that answer after a moment and change nothing.
- */
-function previewOf(which: string, real: Account): Account {
-  const wait = (result: AuthResult) => new Promise<AuthResult>((resolve) => setTimeout(() => resolve(result), 700));
-  const profile: AccountProfile = { id: 'preview', displayName: 'Maryam', handle: 'maryam_hifz', avatar: 0, photo: null, createdAt: '' };
-  const base: Account = {
-    ...real,
-    configured: which !== 'off',
-    ready: true,
-    session: null,
-    user: null,
-    profile: null,
-    profileError: null,
-    recovering: false,
-    appleAvailable: real.appleAvailable || which === 'out',
-    signInWithApple: () => wait({ status: 'cancelled' }),
-    signInWithGoogle: () => wait({ status: 'error', message: MESSAGES.providerOff }),
-    // Sends nothing: a sign-up waits for its (unsent) email, a sign-in is refused, a reset "goes".
-    signUpWithEmail: (email) => wait(OK).then(() => ({ status: 'confirm' as const, email })),
-    signInWithEmail: () => wait({ status: 'error', message: MESSAGES.wrongPassword }),
-    resetPassword: () => wait(OK),
-    // No email exists: any code of the right shape is accepted, except 000000, which is refused to show the error.
-    verifyEmailCode: (_email, code) => wait(code === '000000' ? { status: 'error', message: MESSAGES.badCode } : OK),
-    resendEmailCode: () => wait(OK),
-    resetWithCode: (_email, code) => wait(code === '000000' ? { status: 'error', message: MESSAGES.badCode } : OK),
-    setPassword: () => wait(OK),
-    signOut: () => wait(OK),
-    updateProfile: () => wait(OK),
-    // The picker and the crop are real; nothing is uploaded.
-    setPhoto: () => wait(OK),
-    removePhoto: () => wait(OK),
-    checkHandle: async (input) => (normalizeHandle(input) === 'taken' ? { status: 'bad', message: 'That one is taken.' } : { status: 'ok' }),
-    deleteAccount: () => wait(OK),
-    reloadProfile: async () => {},
-  };
-  if (which !== 'in') return base;
-  // Signed in by email, so the Email and Password rows show.
-  return { ...base, user: { id: 'preview', email: 'maryam@example.com', app_metadata: { provider: 'email' } } as unknown as Account['user'], profile };
-}
-
-const SWATCH = 76;
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   fill: { flex: 1 },
@@ -679,8 +633,10 @@ const styles = StyleSheet.create({
   hero: { alignItems: 'center', gap: space.s, paddingTop: space.l },
   topRule: { height: StyleSheet.hairlineWidth, backgroundColor: color.ledge, marginBottom: space.s },
   dim: { opacity: 0.5 },
-  swatches: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.m },
-  swatch: { width: SWATCH, height: SWATCH, borderRadius: radius.full, borderWidth: 3, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  swatches: { flexDirection: 'row', justifyContent: 'space-between' },
+  photoRow: { flexDirection: 'row', alignItems: 'center', gap: space.m },
+  photoButton: { flex: 1 },
+  swatch: { borderRadius: radius.full, borderWidth: 3, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   swatchOn: { borderColor: color.text },
   form: { gap: space.s },
   newTitle: { fontSize: 17 },

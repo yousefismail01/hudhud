@@ -7,7 +7,7 @@ describe('the harness itself', () => {
     const maryam = await person('Maryam Test');
     expect(maryam.profile.displayName).toBe('Maryam Test');
     expect(maryam.profile.handle).toMatch(/^maryamtest\d{4}$/);
-    expect(maryam.profile.avatar).toBe(0);
+    expect(maryam.profile.avatar).toBeGreaterThan(0);
     expect(maryam.profile.photo).toBeNull();
   });
 
@@ -31,7 +31,8 @@ describe('the harness itself', () => {
 
   it('a token signed with another secret is refused', async () => {
     const a = await person('Forged');
-    const forged = tokenFor({ sub: a.id, role: 'authenticated' }).replace(/.$/, (c) => (c === 'A' ? 'B' : 'A'));
+    // The signature's first character, not its last: the last one carries two unused bits, so 'A' for 'B' there is the same signature.
+    const forged = tokenFor({ sub: a.id, role: 'authenticated' }).replace(/\.([^.])([^.]*)$/, (_, c: string, rest: string) => `.${c === 'A' ? 'B' : 'A'}${rest}`);
     const view = await api.friendsView(clientWith(forged) as unknown as api.SocialClient);
     expect(view.ok).toBe(false);
   });

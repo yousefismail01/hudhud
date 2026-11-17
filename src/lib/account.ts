@@ -73,8 +73,29 @@ export function enabledProviders(settings: unknown): Set<Provider> {
 export const HANDLE_MIN = 3;
 export const HANDLE_MAX = 20;
 export const NAME_MAX = 40;
-/** Avatar choices are the six drawn avatars (`AVATARS` in src/ui/avatar.tsx), 0 to AVATAR_COUNT − 1: there are no photo uploads. */
-export const AVATAR_COUNT = 6;
+/**
+ * `profiles.avatar` is a number. 0 to 5 are the six illustrated avatars (`AVATARS` in
+ * src/ui/avatar.tsx). 6 to 11 are the person's initial on a flat colour, in the order of
+ * `AVATAR_COLOURS`: the default, given by the server from the person's id
+ * (supabase/migrations/20261116240000_initial_avatars.sql). Append, never reorder: the number is
+ * what is saved. A photo of one's own is separate (lib/photo) and sits over either.
+ */
+export const ART_AVATARS = 6;
+export const AVATAR_COLOURS = ['blue', 'purple', 'magenta', 'teal', 'amber', 'coral'] as const;
+export type AvatarColour = (typeof AVATAR_COLOURS)[number];
+export const AVATAR_COUNT = ART_AVATARS + AVATAR_COLOURS.length;
+/** What an unknown number is drawn as: the first colour. */
+export const FALLBACK_AVATAR = ART_AVATARS;
+
+/** The colour of an initial avatar, or null for an illustrated one (or a number that is neither). */
+export function avatarColour(avatar: number): AvatarColour | null {
+  return Number.isInteger(avatar) && avatar >= ART_AVATARS ? (AVATAR_COLOURS[avatar - ART_AVATARS] ?? null) : null;
+}
+
+/** The number saved for a colour. */
+export function avatarOfColour(colour: AvatarColour): number {
+  return ART_AVATARS + AVATAR_COLOURS.indexOf(colour);
+}
 
 /**
  * Handles nobody may take: they would pass for the app, its staff or a route.
@@ -159,15 +180,47 @@ export function nameFromParts(parts: { givenName?: string | null; middleName?: s
   return cleanName([parts.givenName, parts.familyName].filter((p): p is string => !!p && !!p.trim()).join(' '));
 }
 
-/** The first letter of a name or handle, for the avatar disc. */
-export function initialOf(name: string, handle: string): string {
-  const first = Array.from(name.trim())[0] ?? Array.from(handle)[0] ?? '?';
-  return first.toLocaleUpperCase();
+/** Marks that belong to the character before them: combining marks, variation selectors, emoji skin tones. */
+const JOINS_BACK = /^[\p{M}\uFE00-\uFE0F\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]$/u;
+const ZWJ = '\u200D';
+const REGIONAL = /^[\u{1F1E6}-\u{1F1FF}]$/u;
+/**
+ * Something to stand for a person: a letter or digit in any script, or a pictograph (the emoji
+ * blocks by range: Hermes knows the general categories but not every binary property).
+ */
+const STARTS = /^[\p{L}\p{N}☀-➿\u{1F000}-\u{1FAFF}]$/u;
+
+/** The first whole character of a text worth showing (one grapheme: a letter with its marks, a whole emoji), or ''. */
+function firstGrapheme(text: string): string {
+  const points = Array.from(text);
+  const at = points.findIndex((p) => STARTS.test(p));
+  if (at < 0) return '';
+  let out = points[at];
+  let i = at + 1;
+  // A flag is two regional indicators.
+  if (REGIONAL.test(out) && i < points.length && REGIONAL.test(points[i])) return out + points[i];
+  while (i < points.length) {
+    if (JOINS_BACK.test(points[i])) out += points[i++];
+    else if (points[i] === ZWJ && i + 1 < points.length) {
+      out += points[i] + points[i + 1];
+      i += 2;
+    } else break;
+  }
+  return out;
+}
+
+/**
+ * The initial on an avatar's circle: the first character of the name, in the
+ * name's own case ("Sam" is S, "kkNano" is k) and its own script (Arabic,
+ * emoji), else of the handle; '' when neither has one, and the circle shows a
+ * person glyph instead.
+ */
+export function initialOf(name: string | null | undefined, handle: string | null | undefined): string {
+  return firstGrapheme(name ?? '') || firstGrapheme(handle ?? '');
 }
 
 export function clampAvatar(n: unknown): number {
-  const v = typeof n === 'number' && Number.isInteger(n) ? n : 0;
-  return v >= 0 && v < AVATAR_COUNT ? v : 0;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < AVATAR_COUNT ? n : FALLBACK_AVATAR;
 }
 
 // ---------------------------------------------------------------------------
@@ -485,3 +538,67 @@ export function codeFailure(error: unknown): AuthResult {
   if (known.status !== 'error') return failed(MESSAGES.generic);
   return known.message === MESSAGES.linkExpired ? failed(MESSAGES.badCode) : known;
 }
+
+// ---------------------------------------------------------------------------
+// Deleting the account
+//
+// A full page, not one button: what goes, what stays, the alternatives, a typed
+// word, a last "can't be undone". All of it on one page and done in well under
+// a minute: Apple asks that deletion be easy to find and not obstructed.
+
+/**
+ * The word typed before the final button enables. A fixed word rather than the
+ * person's handle: it is the same for everyone, short, has no underscore or
+ * digits to hunt for, and VoiceOver can say "type DELETE" (a handle is read
+ * letter by letter). Both would need a Latin keyboard: handles are a to z.
+ */
+export const DELETE_WORD = 'DELETE';
+
+/** Typed in any case, with stray spaces: "delete ", "Delete" and "DELETE" all count. */
+export function deleteConfirmed(typed: string): boolean {
+  return typed.trim().toUpperCase() === DELETE_WORD;
+}
+
+/** Does this person sign in with Apple (so deleting revokes that link)? */
+export function appleLinked(
+  user: { app_metadata?: { provider?: unknown; providers?: unknown } | null; identities?: { provider?: unknown }[] | null } | null | undefined,
+): boolean {
+  if (!user) return false;
+  const listed = Array.isArray(user.app_metadata?.providers) ? user.app_metadata.providers : [];
+  return listed.includes('apple') || user.app_metadata?.provider === 'apple' || (Array.isArray(user.identities) && user.identities.some((i) => i?.provider === 'apple'));
+}
+
+export type DeletionFacts = {
+  handle: string;
+  /** Their groups and classes, as `my_groups` gives them (role and kind are all that is read). */
+  groups: readonly { kind: 'group' | 'class'; role: 'owner' | 'admin' | 'member' }[];
+  /** A backup exists (they are signed in, so one is kept). */
+  backup: boolean;
+  photo: boolean;
+  apple: boolean;
+};
+
+/**
+ * What deleting the account removes for good, one short line each, only what
+ * applies to this person. What the server does with an owned group is
+ * `social_hand_over` in the social migration: a group goes to its
+ * longest-standing admin, else member; a class only to another teacher; with
+ * nobody to take it, it is deleted.
+ */
+export function deletionList(facts: DeletionFacts): string[] {
+  const owns = (kind: 'group' | 'class') => facts.groups.some((g) => g.kind === kind && g.role === 'owner');
+  const posts = facts.groups.some((g) => g.role !== 'member');
+  return [
+    `Your profile, name and @${facts.handle}`,
+    'Friends, memberships and all you share',
+    ...(owns('group') ? ['Groups you own pass to a member, or close if you are alone'] : []),
+    ...(owns('class') ? ['Classes you lead pass to another teacher, or close if there is none'] : []),
+    ...(posts ? ['Announcements you posted stay, without your name'] : []),
+    ...(facts.backup ? ['Your backup'] : []),
+    ...(facts.photo ? ['Your profile photo'] : []),
+    ...(facts.apple ? ['The link to Sign in with Apple'] : []),
+  ];
+}
+
+/** What stays, and how to remove that too. */
+export const DELETION_KEEPS = 'Your progress on this phone stays. To remove it too, use Start over in Settings, or delete the app.';

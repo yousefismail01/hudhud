@@ -5,15 +5,20 @@ import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 
+import { AppBoundary, RootError, ScreenError } from '@/components/app-error';
 import { BackupPrompts } from '@/components/backup-sheets';
+import { InviteCatcher, PendingInvite } from '@/components/invite';
 import { Onboarding } from '@/components/onboarding';
 import { StartupError } from '@/components/startup-error';
 import { Colors } from '@/constants/theme';
 import { applyAppearance, startAppearance } from '@/lib/appearance';
+import { startCrashReporting, withCrashReporting } from '@/lib/crash-reporter';
 import { DATABASE_NAME, migrate } from '@/lib/db';
+import { installErrorHandler, noteRoute } from '@/lib/error-log';
 import { AccountProvider } from '@/state/account';
 import { BackupProvider } from '@/state/backup';
 import { SocialProvider } from '@/state/social';
+import { PushSync, usePushTaps } from '@/state/push';
 import { ReminderSync, useReminderTaps } from '@/state/reminders';
 import { StoreProvider, useStore } from '@/state/store';
 import { setFeel } from '@/ui/core';
@@ -21,14 +26,28 @@ import { preloadSounds } from '@/ui/sound';
 import { useScheme } from '@/ui/tokens';
 import { FONTS, TypeProvider } from '@/ui/type';
 
+// First, so the reporter is set up before anything can fail (release builds only; a no-op in development and Expo Go).
+startCrashReporting();
 SplashScreen.preventAutoHideAsync();
 // The interface sounds load once, now, so the first tap plays without delay.
 preloadSounds();
 // The saved theme, read as the app opens, for native pieces (alerts, sheets, the keyboard) too.
 // Android has only the light theme, and this keeps its native pieces light.
 applyAppearance(startAppearance);
+// Errors outside render (a tap's handler, a timer) are noted as the last error, then handled as before.
+installErrorHandler();
 
-export default function RootLayout() {
+/**
+ * A render error shows a calm screen instead of closing the app, at three depths:
+ * the router draws `ScreenError` in place of one screen that failed (the rest of
+ * the app stays, Back works); `AppBoundary` below catches the providers, the gate
+ * and onboarding; and the router draws this export in place of the whole layout
+ * for anything that got past both, the layout itself included.
+ */
+export { RootError as ErrorBoundary };
+export const unstable_settings = { screenErrorBoundary: ScreenError };
+
+function RootLayout() {
   const scheme = useScheme();
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const colors = Colors[scheme];
@@ -65,30 +84,35 @@ export default function RootLayout() {
     <ThemeProvider value={theme}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <TypeProvider>
-        {dbError ? (
-          <StartupError error={dbError} onRetry={retryDb} />
-        ) : (
-          <SQLiteProvider key={dbAttempt} databaseName={DATABASE_NAME} onInit={migrate} onError={onDbError}>
-            <StoreProvider>
-              {/* Beside the store, not in it: the store is the only writer of what is on the phone. */}
-              <AccountProvider>
-                {/* Signed in, the reciter's own data is backed up to their account, private to them (state/backup). */}
-                <BackupProvider>
-                  {/* Reads the store, never writes it; shows nothing to anyone until sharing is turned on. */}
-                  <SocialProvider>
-                    <Gate />
-                  </SocialProvider>
-                  {/* The restore offer and the which-to-keep question, over whatever screen is up. */}
-                  <BackupPrompts />
-                </BackupProvider>
-              </AccountProvider>
-            </StoreProvider>
-          </SQLiteProvider>
-        )}
+        <AppBoundary>
+          {dbError ? (
+            <StartupError error={dbError} onRetry={retryDb} />
+          ) : (
+            <SQLiteProvider key={dbAttempt} databaseName={DATABASE_NAME} onInit={migrate} onError={onDbError}>
+              <StoreProvider>
+                {/* Beside the store, not in it: the store is the only writer of what is on the phone. */}
+                <AccountProvider>
+                  {/* Signed in, the reciter's own data is backed up to their account, private to them (state/backup). */}
+                  <BackupProvider>
+                    {/* Reads the store, never writes it; shows nothing to anyone until sharing is turned on. */}
+                    <SocialProvider>
+                      <Gate />
+                    </SocialProvider>
+                    {/* The restore offer and the which-to-keep question, over whatever screen is up. */}
+                    <BackupPrompts />
+                  </BackupProvider>
+                </AccountProvider>
+              </StoreProvider>
+            </SQLiteProvider>
+          )}
+        </AppBoundary>
       </TypeProvider>
     </ThemeProvider>
   );
 }
+
+// Wrapped as the crash reporter asks (it marks the first render); unchanged where it is not loaded.
+export default withCrashReporting(RootLayout);
 
 /** Shows onboarding until the reciter has told the app what they know. */
 function Gate() {
@@ -97,6 +121,8 @@ function Gate() {
   useEffect(() => setFeel(feedback), [feedback]);
   // Review galleries under /dev open in development even before onboarding.
   const pathname = usePathname();
+  // Kept for the last-error note, set while rendering so it is already known when a screen below fails to draw.
+  noteRoute(pathname);
   const dev = __DEV__ && pathname.startsWith('/dev');
 
   useEffect(() => {
@@ -109,15 +135,21 @@ function Gate() {
     return (
       <>
         <ReminderSync />
+        {/* An invite link opened before setup is kept, and shown once the screens are up. */}
+        <InviteCatcher />
         <Onboarding />
       </>
     );
   return (
     <>
       <ReminderSync />
+      {/* Pushes from the server (an announcement, a friend request…): this phone's token, and what a push refreshes. */}
+      <PushSync />
       <Screens />
       {/* After the screens, so the navigator is mounted before a cold-start tap navigates. */}
       <ReminderTaps />
+      {/* Not on a /dev bench before setup: opening it there would leave the bench for onboarding. */}
+      {onboarded ? <PendingInvite /> : null}
     </>
   );
 }
@@ -125,6 +157,8 @@ function Gate() {
 /** Tapping a reminder opens Today. */
 function ReminderTaps() {
   useReminderTaps();
+  // A push opens the screen it is about (never over a recitation).
+  usePushTaps();
   return null;
 }
 
@@ -138,10 +172,13 @@ function Screens() {
       <Stack.Screen name="review" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="settings" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="by-heart" />
+      <Stack.Screen name="goals" />
       <Stack.Screen name="week" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="recite" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="read" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="khatm" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="join/[code]" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="add/[code]" options={{ animation: 'slide_from_bottom' }} />
     </Stack>
   );
 }

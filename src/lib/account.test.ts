@@ -1,7 +1,18 @@
 import {
+  appleLinked,
+  ART_AVATARS,
   authFailure,
+  AVATAR_COLOURS,
+  AVATAR_COUNT,
+  avatarColour,
+  avatarOfColour,
+  clampAvatar,
+  FALLBACK_AVATAR,
   cleanEmail,
   cleanCode,
+  DELETE_WORD,
+  deleteConfirmed,
+  deletionList,
   cleanName,
   CODE_MAX,
   codeFailure,
@@ -158,14 +169,25 @@ describe('names and profiles', () => {
   });
 
   it('gives an initial for the avatar', () => {
-    expect(initialOf('maryam', 'x')).toBe('M');
-    expect(initialOf('', 'bob')).toBe('B');
-    expect(initialOf('', '')).toBe('?');
+    // The name's own case, as the reference's "S" and "k".
+    expect(initialOf('Sam L', 'x')).toBe('S');
+    expect(initialOf('kkNano K', 'x')).toBe('k');
+    expect(initialOf('  maryam', 'x')).toBe('m');
+    // No name: the handle. Neither: nothing, and the circle shows a person.
+    expect(initialOf('', 'bob')).toBe('b');
+    expect(initialOf(null, 'bob_1')).toBe('b');
+    expect(initialOf('', '')).toBe('');
+    expect(initialOf(undefined, undefined)).toBe('');
+    expect(initialOf('...', '')).toBe('');
+    // Leading marks and spaces are passed over.
+    expect(initialOf('@yousef', 'x')).toBe('y');
+    expect(initialOf('"Abu Bakr"', 'x')).toBe('A');
+    expect(initialOf('9lives', 'x')).toBe('9');
   });
 
   it('reads a profile row defensively', () => {
     expect(readProfile({ id: 'u', handle: 'abc', display_name: 'A', avatar: 2, created_at: 't' })).toEqual({ id: 'u', handle: 'abc', displayName: 'A', avatar: 2, photo: null, createdAt: 't' });
-    expect(readProfile({ id: 'u', handle: 'abc', display_name: null, avatar: 99 })).toEqual({ id: 'u', handle: 'abc', displayName: '', avatar: 0, photo: null, createdAt: '' });
+    expect(readProfile({ id: 'u', handle: 'abc', display_name: null, avatar: 99 })).toEqual({ id: 'u', handle: 'abc', displayName: '', avatar: FALLBACK_AVATAR, photo: null, createdAt: '' });
     // The photo is never taken from the row: it comes from profile_photos.
     expect(readProfile({ id: 'u', handle: 'abc', photo: 9 })!.photo).toBeNull();
     expect(readProfile({ id: 'u' })).toBeNull();
@@ -176,29 +198,29 @@ describe('names and profiles', () => {
 
 describe('the sign-in redirect', () => {
   it('finds the PKCE code in a build and in Expo Go', () => {
-    expect(readRedirect('hifzapp://auth/callback?code=abc-123').code).toBe('abc-123');
+    expect(readRedirect('hudhud://auth/callback?code=abc-123').code).toBe('abc-123');
     // A reset handed on by the site's page carries the email's token, and only as a recovery.
-    expect(readRedirect('hifzapp://auth/callback?token_hash=t0k&type=recovery').tokenHash).toBe('t0k');
-    expect(readRedirect('hifzapp://auth/callback?token_hash=t0k&type=signup').tokenHash).toBeNull();
-    expect(readRedirect('hifzapp://auth/callback?code=abc-123').tokenHash).toBeNull();
+    expect(readRedirect('hudhud://auth/callback?token_hash=t0k&type=recovery').tokenHash).toBe('t0k');
+    expect(readRedirect('hudhud://auth/callback?token_hash=t0k&type=signup').tokenHash).toBeNull();
+    expect(readRedirect('hudhud://auth/callback?code=abc-123').tokenHash).toBeNull();
     expect(readRedirect('exp://127.0.0.1:8085/--/auth/callback?code=abc').code).toBe('abc');
     expect(readRedirect('exp://192.168.1.4:8081/--/auth/callback?code=x%2By&sb_flow_id=f').code).toBe('x+y');
   });
 
   it('finds an error in the query or the fragment', () => {
-    const q = readRedirect('hifzapp://auth/callback?error=server_error&error_code=unexpected_failure&error_description=Database+error+saving+new+user');
+    const q = readRedirect('hudhud://auth/callback?error=server_error&error_code=unexpected_failure&error_description=Database+error+saving+new+user');
     expect(q).toEqual({ code: null, tokenHash: null, error: 'server_error', errorCode: 'unexpected_failure', errorDescription: 'Database error saving new user' });
-    const h = readRedirect('hifzapp://auth/callback#error=access_denied&error_description=denied');
+    const h = readRedirect('hudhud://auth/callback#error=access_denied&error_description=denied');
     expect(h.error).toBe('access_denied');
     expect(redirectFailure(h)).toEqual({ status: 'cancelled' });
     expect(redirectFailure(q)).toEqual({ status: 'error', message: MESSAGES.generic });
-    expect(redirectFailure(readRedirect('hifzapp://auth/callback?code=1'))).toBeNull();
+    expect(redirectFailure(readRedirect('hudhud://auth/callback?code=1'))).toBeNull();
   });
 
   it('survives junk', () => {
-    expect(readRedirect('hifzapp://auth/callback').code).toBeNull();
-    expect(readRedirect('hifzapp://auth/callback?code=%E0%A4%A').code).toBe('%E0%A4%A');
-    expect(readRedirect('hifzapp://auth/callback?&=x&code').code).toBeNull();
+    expect(readRedirect('hudhud://auth/callback').code).toBeNull();
+    expect(readRedirect('hudhud://auth/callback?code=%E0%A4%A').code).toBe('%E0%A4%A');
+    expect(readRedirect('hudhud://auth/callback?&=x&code').code).toBeNull();
   });
 });
 
@@ -317,7 +339,7 @@ describe('redirectFor', () => {
   it('swaps a raw IP host in Expo Go for a named one, and leaves the rest alone', () => {
     expect(redirectFor('exp://192.168.2.181:8081/--/auth/callback')).toBe('exp://expo-go.local:8081/--/auth/callback');
     expect(redirectFor('exp://MacBook-Pro.local:8081/--/auth/callback')).toBe('exp://MacBook-Pro.local:8081/--/auth/callback');
-    expect(redirectFor('hifzapp://auth/callback')).toBe('hifzapp://auth/callback');
+    expect(redirectFor('hudhud://auth/callback')).toBe('hudhud://auth/callback');
   });
 });
 
@@ -373,5 +395,108 @@ describe('email codes', () => {
     expect(said({ code: 'flow_state_expired' })).toBe(MESSAGES.badCode);
     expect(said({ code: 'ERR_CANCELED' })).toBe(MESSAGES.generic);
     expect(said(null)).toBe(MESSAGES.generic);
+  });
+});
+
+describe('avatars', () => {
+  // Jest runs from the project root.
+  const AVATAR_SQL = fs.readFileSync(`${process.cwd()}/supabase/migrations/20261116240000_initial_avatars.sql`, 'utf8');
+
+  it('takes one whole character in any script', () => {
+    expect(initialOf('محمد', 'x')).toBe('م');
+    expect(initialOf('  عائشة', 'x')).toBe('ع');
+    // A letter keeps its marks.
+    expect(initialOf('أحمد', 'x')).toBe('أ');
+    expect(initialOf('e\u0301ric', 'x')).toBe('e\u0301');
+    expect(initialOf('Élodie', 'x')).toBe('É');
+    expect(initialOf('中村', 'x')).toBe('中');
+    expect(initialOf('Ωmega', 'x')).toBe('Ω');
+  });
+
+  it('takes a whole emoji, not half of one', () => {
+    expect(initialOf('🌙 Layla', 'x')).toBe('🌙');
+    expect(initialOf('👍🏽 ok', 'x')).toBe('👍🏽');
+    expect(initialOf('👨‍👩‍👧 family', 'x')).toBe('👨‍👩‍👧');
+    expect(initialOf('🇵🇸 Sami', 'x')).toBe('🇵🇸');
+    expect(initialOf('☀️ Noor', 'x')).toBe('☀️');
+  });
+
+  it('numbers the illustrated avatars 0 to 5 and the colours after them, as the migration does', () => {
+    expect(ART_AVATARS).toBe(6);
+    expect(AVATAR_COUNT).toBe(12);
+    expect(AVATAR_COLOURS.map(avatarOfColour)).toEqual([6, 7, 8, 9, 10, 11]);
+    expect(AVATAR_SQL).toContain(`check (avatar between 0 and ${AVATAR_COUNT - 1})`);
+    expect(AVATAR_SQL).toContain(`--    ${AVATAR_COLOURS.map((c, i) => `${ART_AVATARS + i} ${c}`).join(', ')}`);
+    // Every colour the server may give by default is one the app draws.
+    const given = /array\[([\d, ]+)\]/.exec(AVATAR_SQL)![1].split(',').map((n) => Number(n.trim()));
+    expect(given).toHaveLength(8);
+    for (const n of given) expect(avatarColour(n)).not.toBeNull();
+    expect(new Set(given).size).toBe(AVATAR_COLOURS.length);
+  });
+
+  it('tells a colour from an illustrated avatar', () => {
+    for (let n = 0; n < ART_AVATARS; n++) expect(avatarColour(n)).toBeNull();
+    expect(avatarColour(6)).toBe('blue');
+    expect(avatarColour(11)).toBe('coral');
+    for (const bad of [12, -1, 6.5, NaN]) expect(avatarColour(bad)).toBeNull();
+  });
+
+  it('draws anything out of range as the first colour', () => {
+    for (const ok of [0, 5, 6, 11]) expect(clampAvatar(ok)).toBe(ok);
+    for (const bad of [12, -1, 2.5, '3', null, undefined, NaN, {}]) expect(clampAvatar(bad)).toBe(FALLBACK_AVATAR);
+    expect(avatarColour(FALLBACK_AVATAR)).toBe('blue');
+  });
+});
+
+describe('deleting the account', () => {
+  it('takes the word in any case, with stray spaces, and nothing else', () => {
+    expect(DELETE_WORD).toBe('DELETE');
+    for (const ok of ['DELETE', 'delete', 'Delete', ' delete ', 'dElEtE\n']) expect(deleteConfirmed(ok)).toBe(true);
+    for (const no of ['', 'DELET', 'DELETE!', 'DELETE account', 'D E L E T E', 'حذف', 'удалить']) expect(deleteConfirmed(no)).toBe(false);
+  });
+
+  it('knows an Apple sign-in', () => {
+    expect(appleLinked({ app_metadata: { provider: 'apple', providers: ['apple'] } })).toBe(true);
+    expect(appleLinked({ app_metadata: { provider: 'email', providers: ['email', 'apple'] } })).toBe(true);
+    expect(appleLinked({ identities: [{ provider: 'apple' }] })).toBe(true);
+    expect(appleLinked({ app_metadata: { provider: 'google', providers: ['google'] } })).toBe(false);
+    expect(appleLinked({ app_metadata: { provider: 'email' } })).toBe(false);
+    expect(appleLinked(null)).toBe(false);
+  });
+
+  const bare = { handle: 'maryam_h', groups: [], backup: false, photo: false, apple: false };
+
+  it('always names the profile and what is shared', () => {
+    expect(deletionList(bare)).toEqual(['Your profile, name and @maryam_h', 'Friends, memberships and all you share']);
+  });
+
+  it('adds only what applies', () => {
+    expect(deletionList({ ...bare, backup: true, photo: true, apple: true }).slice(2)).toEqual(['Your backup', 'Your profile photo', 'The link to Sign in with Apple']);
+    // A plain member owns nothing and posts nothing.
+    expect(deletionList({ ...bare, groups: [{ kind: 'group', role: 'member' }, { kind: 'class', role: 'member' }] })).toHaveLength(2);
+  });
+
+  it('says what happens to groups and classes they own, as the server does it', () => {
+    const groupOwner = deletionList({ ...bare, groups: [{ kind: 'group', role: 'owner' }] });
+    expect(groupOwner).toContain('Groups you own pass to a member, or close if you are alone');
+    expect(groupOwner.join(' ')).not.toContain('Classes');
+    const teacher = deletionList({ ...bare, groups: [{ kind: 'class', role: 'owner' }] });
+    expect(teacher).toContain('Classes you lead pass to another teacher, or close if there is none');
+    // An admin posts announcements but owns nothing.
+    const admin = deletionList({ ...bare, groups: [{ kind: 'group', role: 'admin' }] });
+    expect(admin).toContain('Announcements you posted stay, without your name');
+    expect(admin.join(' ')).not.toContain('pass to');
+    // The server's rule, read from the SQL: an owner gone, the group is handed over, or deleted with no heir; an author gone, the post keeps no name.
+    const social = fs.readFileSync(`${process.cwd()}/supabase/migrations/20261116120000_social.sql`, 'utf8');
+    expect(social).toContain("where m.group_id = g and (m.role = 'admin' or (kind = 'group' and m.role = 'member'))");
+    expect(social).toContain('if heir is null then\n    delete from public.groups where id = g;');
+    const posts = fs.readFileSync(`${process.cwd()}/supabase/migrations/20261116200000_announcements.sql`, 'utf8');
+    expect(posts).toContain('author uuid references public.profiles (id) on delete set null');
+  });
+
+  it('keeps every line short', () => {
+    const all = deletionList({ handle: 'a_twenty_char_handle', groups: [{ kind: 'group', role: 'owner' }, { kind: 'class', role: 'owner' }], backup: true, photo: true, apple: true });
+    expect(all).toHaveLength(8);
+    for (const line of all) expect(line.length).toBeLessThanOrEqual(70);
   });
 });

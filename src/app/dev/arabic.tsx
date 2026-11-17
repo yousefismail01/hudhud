@@ -1,6 +1,6 @@
 /**
  * Review gallery for the app's Arabic: not linked from the app.
- * Open in development at hifzapp:///dev/arabic, or in Expo Go at
+ * Open in development at hudhud:///dev/arabic, or in Expo Go at
  * exp://127.0.0.1:<port>/--/dev/arabic. `?show=headers|rows|fonts|parts|marks` (and `&from=<n>` to start
  * the headers or the fonts further down)
  * shows one section only.

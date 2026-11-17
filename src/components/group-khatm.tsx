@@ -15,7 +15,8 @@ import { Avatar } from '@/ui/avatar';
 import { Confetti } from '@/ui/confetti';
 import { Button, Card, feel, IconButton, Lipped } from '@/ui/core';
 import { Progress } from '@/ui/data';
-import { ordinal } from '@/ui/khatm-moment';
+import { ordinal, shareLine, shareMessage } from '@/lib/share-card';
+import { ShareCorner } from '@/ui/share-card';
 import { Choice, Sheet } from '@/ui/sheet';
 import { Chips, Glyph, nameOf, Say } from '@/ui/social';
 import { useAct, useLoad } from '@/ui/social-hooks';
@@ -55,6 +56,8 @@ type Props = {
   group: { id: string; name: string; kind: 'group' | 'class' };
   /** The members the viewer can see: who a juz can be given to. */
   members: MemberEntry[];
+  /** Listed for anyone to find: only then does a shared card carry the group's name. */
+  isPublic?: boolean;
 };
 
 /**
@@ -64,7 +67,7 @@ type Props = {
  * juz to someone else, and may end it. It is the group's own: nothing here
  * moves the reciter's own khatm or their log.
  */
-export function GroupKhatm({ screen, group, members }: Props) {
+export function GroupKhatm({ screen, group, members, isPublic = false }: Props) {
   const { social, today } = screen;
   const { groupKhatm, ops } = social;
   const load = useLoad(useCallback((fresh: boolean) => groupKhatm(group.id, fresh), [groupKhatm, group.id]));
@@ -218,6 +221,7 @@ export function GroupKhatm({ screen, group, members }: Props) {
         {celebrate ? (
           <Moment
             name={group.name}
+            isPublic={isPublic && group.kind === 'group'}
             count={view.count}
             mine={view.last?.mine ?? 0}
             canStart={view.staff && !open}
@@ -250,7 +254,7 @@ function Cell({ cell, onPress }: { cell: KhatmCell; onPress: () => void }) {
       depth={3}
       round={14}
       faceStyle={[styles.cell, { borderColor: cell.mine ? tone.base : read ? tone.solid : cell.state === 'taken' ? tone.wash : color.surface }]}>
-      {cell.state === 'taken' && cell.who ? <Avatar avatar={cell.who.avatar} size={22} /> : null}
+      {cell.state === 'taken' && cell.who ? <Avatar avatar={cell.who.avatar} of={cell.who} size={22} /> : null}
       {cell.state === 'taken' && !cell.who ? <SymbolView accessible={false} name="person.fill" size={14} tintColor={tone.text} /> : null}
       {read ? <SymbolView accessible={false} name="checkmark" size={12} weight="bold" tintColor={tone.ink} /> : null}
       <Txt variant="label" style={[styles.number, read ? { color: tone.ink } : cell.state === 'taken' ? { color: tone.text } : null, cell.state !== 'open' && styles.numberSmall]}>
@@ -261,7 +265,7 @@ function Cell({ cell, onPress }: { cell: KhatmCell; onPress: () => void }) {
 }
 
 /** All 30 read: the khatm moment, for the group. Shown once to each member on this phone. */
-function Moment({ name, count, mine, canStart, onNext, onDone }: { name: string; count: number; mine: number; canStart: boolean; onNext: () => void; onDone: () => void }) {
+function Moment({ name, isPublic, count, mine, canStart, onNext, onDone }: { name: string; isPublic: boolean; count: number; mine: number; canStart: boolean; onNext: () => void; onDone: () => void }) {
   const tone = hue[readHue];
   useEffect(() => {
     feel.khatm();
@@ -269,6 +273,11 @@ function Moment({ name, count, mine, canStart, onNext, onDone }: { name: string;
   return (
     <SafeAreaView style={styles.moment}>
       <Confetti />
+      <ShareCorner
+        art={(size) => <Art name="khatmComplete" size={size} />}
+        line={shareLine({ kind: 'groupKhatm', name, public: isPublic })}
+        message={shareMessage({ kind: 'groupKhatm', name, public: isPublic })}
+      />
       <View style={styles.momentBody}>
         <Rise>
           <View style={styles.art}>

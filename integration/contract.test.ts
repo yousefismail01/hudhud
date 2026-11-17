@@ -12,6 +12,7 @@
 import * as accountApi from '@/lib/account-api';
 import * as backupApi from '@/lib/backup-api';
 import type { Backup } from '@/lib/backup';
+import { PUSH_SWITCHES } from '@/lib/push';
 import * as api from '@/lib/social/api';
 import type { Activity, Summary } from '@/lib/social/summary';
 
@@ -209,6 +210,21 @@ describe('what the app calls is what the database declares', () => {
     expect([...written].sort()).toEqual(['avatar', 'display_name', 'handle']);
     for (const column of written) expect(admin(`select has_column_privilege('authenticated', 'public.profiles', '${column}', 'update')`)).toBe('t');
     expect(admin(`select has_column_privilege('authenticated', 'public.profiles', 'id', 'update')`)).toBe('f');
+  });
+
+  it('the push device and settings functions, by the arguments state/push.tsx and lib/push-device send', () => {
+    const sent: Recorded[] = [
+      { fn: 'register_push_device', args: ['p_token', 'p_platform', 'p_version'] },
+      { fn: 'unregister_push_device', args: ['p_token'] },
+      { fn: 'my_push_settings', args: [] },
+      // One switch at a time: each argument the screen's rows name.
+      ...PUSH_SWITCHES.map((row) => ({ fn: 'set_push_settings', args: [row.param] })),
+    ];
+    expect(sent.map((call) => check(all, call)).filter(Boolean)).toEqual([]);
+    // What only the sender may run is closed to a signed-in person.
+    for (const fn of ['claim_push', 'finish_push', 'claim_push_receipts', 'finish_push_receipts', 'claim_report_alerts', 'confirm_report_alerts', 'release_report_alerts']) {
+      expect(`${fn}: ${all.filter((p) => p.name === fn).map((p) => p.authenticated).join()}`).toBe(`${fn}: false`);
+    }
   });
 
   it('nothing in public can be run or read signed out', () => {

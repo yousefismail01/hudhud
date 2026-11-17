@@ -383,7 +383,7 @@ describe('who sees what: friend, group, class, teacher, stranger, blocked', () =
     }
     // The handle finds a card, never a summary.
     const found = ok(await api.findProfile(stranger.social, me.profile.handle));
-    expect(found).toEqual({ status: 'ok', relation: 'none', profile: { id: me.id, displayName: 'Seen', handle: me.profile.handle, avatar: 0, photo: null } });
+    expect(found).toEqual({ status: 'ok', relation: 'none', profile: { id: me.id, displayName: 'Seen', handle: me.profile.handle, avatar: me.profile.avatar, photo: null } });
   });
 
   it('a blocked group member: the name in the list, nothing else, both ways', async () => {

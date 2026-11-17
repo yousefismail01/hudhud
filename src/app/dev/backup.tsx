@@ -1,6 +1,6 @@
 /**
  * Review gallery for backup: not linked from the app, development only.
- * Open at hifzapp:///dev/backup (Expo Go: exp://127.0.0.1:<port>/--/dev/backup).
+ * Open at hudhud:///dev/backup (Expo Go: exp://127.0.0.1:<port>/--/dev/backup).
  * Every state of the row, and the two sheets from fixtures, so they can be
  * seen without an account or a server. `?show=restore|conflict|newer|busy|error`
  * opens a sheet at once. Nothing here uploads, restores or changes anything.

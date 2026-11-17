@@ -8,6 +8,7 @@ import { leave, SocialGate } from '@/components/social-gate';
 import { photoOf } from '@/lib/photo';
 import { BOARD_TITLE, boardRows } from '@/lib/social/board';
 import type { GroupView } from '@/lib/social/decode';
+import { inviteMessage } from '@/lib/social/invite';
 import type { ReportReason } from '@/lib/social/types';
 import { goalWords, refusalOf, REPORT_REASONS, REPORT_WORD, roleWord } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
@@ -143,7 +144,7 @@ function Body({ view, screen, act }: { view: GroupView; screen: SocialScreen; ac
         </Group>
       ) : null}
 
-      <GroupKhatm screen={screen} group={group} members={view.members} />
+      <GroupKhatm screen={screen} group={group} members={view.members} isPublic={extras.value?.public === true} />
 
       <Group title={BOARD_TITLE[group.board]}>
         {rows.map((row) => (
@@ -153,7 +154,7 @@ function Body({ view, screen, act }: { view: GroupView; screen: SocialScreen; ac
             lead={
               <View style={styles.lead}>
                 <Rank n={row.rank} />
-                <Avatar avatar={row.profile.avatar} photo={photoOf(row.profile)} size={40} />
+                <Avatar avatar={row.profile.avatar} of={row.profile} photo={photoOf(row.profile)} size={40} />
               </View>
             }
             title={row.you ? 'You' : nameOf(row.profile)}
@@ -168,7 +169,7 @@ function Body({ view, screen, act }: { view: GroupView; screen: SocialScreen; ac
       <CodeCard
         title="Invite code"
         code={fresh ?? code.value ?? (code.ready || code.failure ? '' : null)}
-        message={(c) => `Join “${group.name}” on Hudhud with the code ${c}.`}
+        message={(c) => inviteMessage('join', c, { name: group.name })}
         hint={!group.joiningOpen ? 'Joining is closed.' : extras.value?.public ? 'Public: anyone can also find it.' : undefined}
         busy={act.busy === 'rotate'}
         onNew={staff ? () => void act.run('rotate', () => ops.groupCode(group.id, true), { then: setFresh, said: 'New code. The old one stopped working.' }) : undefined}

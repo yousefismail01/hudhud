@@ -3,12 +3,14 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Pop, Rise } from '@/components/motion';
+import { shareLine, shareMessage } from '@/lib/share-card';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
-import { Art, Bolt, Glow, Sparkle } from '@/ui/art';
+import { Art, Bolt, FinishArt, Glow, Sparkle } from '@/ui/art';
 import { Bird, useBirdEvent } from '@/ui/bird';
 import { Confetti } from '@/ui/confetti';
 import { Button, feel, Wash } from '@/ui/core';
+import { ShareCorner } from '@/ui/share-card';
 import { color, hue, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -121,6 +123,40 @@ const styles = StyleSheet.create({
 });
 
 /**
+ * A dated goal met (lib/goals), right after the recitation that completed it:
+ * the podium with Hudhud on it in a gold light, the goal's name, once.
+ */
+export function GoalMoment({ titles, onDone }: { titles: string[]; onDone: () => void }) {
+  useEffect(() => {
+    feel.level();
+  }, []);
+  const more = titles.length - 1;
+  return (
+    <SafeAreaView style={styles.screen}>
+      <Confetti />
+      <Wash from={hue.gold.wash} to={color.canvas} style={styles.wash} />
+      <View style={styles.art}>
+        <Pop>
+          <FinishArt size={280} />
+        </Pop>
+      </View>
+      <Rise delay={200} style={styles.words}>
+        <Txt variant="title" center accessibilityRole="header">
+          Goal met!
+        </Txt>
+        <Txt variant="body" tone="muted" center>
+          {titles[0]}
+          {more > 0 ? ` and ${more} more` : ''}, memorized.
+        </Txt>
+      </Rise>
+      <View style={[styles.footer, { marginTop: space.xxl }]}>
+        <Button label="Continue" onPress={onDone} />
+      </View>
+    </SafeAreaView>
+  );
+}
+
+/**
  * After the streak moment, when this recitation earned a streak freeze: the
  * shield large in a soft teal light, Hudhud proud beside it, and what it does.
  */
@@ -177,6 +213,7 @@ export function LevelUpMoment({ level, needed, onDone }: { level: number; needed
     <SafeAreaView style={styles.screen}>
       <Confetti />
       <Wash from={hue.gold.wash} to={color.canvas} style={styles.wash} />
+      <ShareCorner art={(size) => <Art name="levelUpBadge" size={size} />} line={shareLine({ kind: 'level', level })} message={shareMessage({ kind: 'level', level })} />
       <View style={styles.art}>
         <View style={styles.boltWrap}>
           <Pop style={styles.fill}>

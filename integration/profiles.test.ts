@@ -3,7 +3,7 @@
  * sign-up trigger, read, renamed, handles checked and taken, refusals in the
  * words the screens show, and the account deleted with everything under it.
  */
-import { AVATAR_COUNT, HANDLE_PROBLEM_TEXT, handleProblem, MESSAGES, NAME_MAX, RESERVED_HANDLES } from '@/lib/account';
+import { ART_AVATARS, AVATAR_COUNT, avatarColour, FALLBACK_AVATAR, HANDLE_PROBLEM_TEXT, handleProblem, MESSAGES, NAME_MAX, RESERVED_HANDLES } from '@/lib/account';
 import { checkHandle, deleteAccountRow, fetchProfile, keepFirstName, saveProfile } from '@/lib/account-api';
 import { putBackup } from '@/lib/backup-api';
 import * as api from '@/lib/social/api';
@@ -14,7 +14,11 @@ import { befriend, shareAll, upload } from './scene';
 describe('a new account', () => {
   it('takes its name from the provider and gets a handle made from it', async () => {
     const a = await person('Yusuf Ali');
-    expect(a.profile).toMatchObject({ id: a.id, displayName: 'Yusuf Ali', avatar: 0, photo: null });
+    expect(a.profile).toMatchObject({ id: a.id, displayName: 'Yusuf Ali', photo: null });
+    // The first avatar is the person's initial on a colour the server picks from their id: the same one every time.
+    expect(a.profile.avatar).toBeGreaterThanOrEqual(ART_AVATARS);
+    expect(avatarColour(a.profile.avatar)).not.toBeNull();
+    expect(admin(`select public.default_avatar('${a.id}')`)).toBe(String(a.profile.avatar));
     expect(a.profile.handle).toMatch(/^yusufali\d{4}$/);
     expect(handleProblem(a.profile.handle)).toBeNull();
     expect(Date.parse(a.profile.createdAt)).toBeGreaterThan(Date.now() - 60_000);
@@ -109,7 +113,7 @@ describe('editing a profile', () => {
       expect(saved.profile?.avatar).toBe(avatar);
     }
     // One past the end is not sent at all: the phone clamps it.
-    expect((await saveProfile(a.client, a.id, { avatar: AVATAR_COUNT })).profile?.avatar).toBe(0);
+    expect((await saveProfile(a.client, a.id, { avatar: AVATAR_COUNT })).profile?.avatar).toBe(FALLBACK_AVATAR);
     // And the database refuses it from anyone who skips the app.
     const direct = await a.client.from('profiles').update({ avatar: AVATAR_COUNT }).eq('id', a.id);
     expect(direct.error?.code).toBe('23514');

@@ -86,7 +86,7 @@ button.link { margin-top: 12px; width: auto; padding: 0; background: none; color
   // without the app (a computer, another phone). Opening the app does not use the token; saving here does.
   var box = document.getElementById('app');
   var open = document.getElementById('open');
-  var deep = 'hifzapp://auth/callback?type=recovery&token_hash=' + encodeURIComponent(token);
+  var deep = 'hudhud://auth/callback?type=recovery&token_hash=' + encodeURIComponent(token);
   open.href = deep;
   box.hidden = false;
   document.getElementById('here').addEventListener('click', function () {

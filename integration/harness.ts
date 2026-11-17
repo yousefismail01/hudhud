@@ -83,6 +83,8 @@ export type Person = {
   backup: BackupClient;
   /** Their profile as the app first loads it (the handle is the one the trigger made). */
   profile: AccountProfile;
+  /** The Expo push token of their phone, registered. */
+  pushToken: string;
 };
 
 /** A new account, as after a first sign-in with a provider that gave this name. */
@@ -96,7 +98,12 @@ export async function person(name: string): Promise<Person> {
     const raw = await client.from('profiles').select('id').eq('id', id).then((r) => `${r.status} ${JSON.stringify(r.error)} ${String((r.error as { message?: string } | null)?.message)}`, (e) => String(e));
     throw new Error(`No profile for ${name}: ${loaded.ok ? 'none' : loaded.message} (${raw})`);
   }
-  return { id, name, client, social: client as unknown as SocialClient, backup: client, profile: loaded.profile };
+  // A phone that takes pushes, registered with the call state/push.tsx makes: so every scenario runs with the
+  // push triggers queueing for real (announcements, requests, assignments, checks, khatm juz), not as no-ops.
+  const pushToken = `ExponentPushToken[${id.replace(/-/g, '').slice(0, 22)}]`;
+  const registered = await client.rpc('register_push_device', { p_token: pushToken, p_platform: 'ios', p_version: '1.0.0' });
+  if (registered.error || registered.data !== 'ok') throw new Error(`No push device for ${name}: ${JSON.stringify(registered.error ?? registered.data)}`);
+  return { id, name, client, social: client as unknown as SocialClient, backup: client, profile: loaded.profile, pushToken };
 }
 
 export async function people(...names: string[]): Promise<Person[]> {
