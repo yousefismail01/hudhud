@@ -127,16 +127,21 @@ function writeKept(kept: Kept) {
 export function BackupProvider({ children }: { children: ReactNode }) {
   const account = useAccount();
   const userId = account.user?.id ?? null;
-  if (!supabase || !userId) return <BackupContext value={OFF}>{children}</BackupContext>;
-  // Keyed by user: signing in as someone else starts a new engine, which finds the phone a stranger to that account.
+  // The children keep their place in the tree whoever is signed in: the signed-in half is a sibling that publishes
+  // its value up. (It used to wrap them, so signing in or out remounted every screen: a recitation reopened, a
+  // sheet closed, and the app looked as if it had restarted.)
+  const [published, setPublished] = useState<{ userId: string; value: BackupValue } | null>(null);
+  const on = !!supabase && !!userId;
+  const value = on && published && published.userId === userId ? published.value : OFF;
   return (
-    <SignedIn key={userId} userId={userId}>
+    <BackupContext value={value}>
+      {on ? <SignedIn key={userId} userId={userId} publish={setPublished} /> : null}
       {children}
-    </SignedIn>
+    </BackupContext>
   );
 }
 
-function SignedIn({ userId, children }: { userId: string; children: ReactNode }) {
+function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: string; value: BackupValue }) => void }) {
   const client = supabase as unknown as BackupClient;
   const store = useStore();
   const [state, setState] = useState<EngineState | null>(null);
@@ -228,5 +233,8 @@ function SignedIn({ userId, children }: { userId: string; children: ReactNode })
     }),
     [state, backUpNow, restore, answer, review, held],
   );
-  return <BackupContext value={value}>{children}</BackupContext>;
+  useEffect(() => {
+    publish({ userId, value });
+  }, [publish, userId, value]);
+  return null;
 }

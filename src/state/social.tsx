@@ -149,16 +149,21 @@ export function useSocial(): SocialValue {
 export function SocialProvider({ children }: { children: ReactNode }) {
   const account = useAccount();
   const userId = account.user?.id ?? null;
-  if (!supabase || !userId) return <SocialContext value={UNAVAILABLE}>{children}</SocialContext>;
-  // Keyed by user: signing in as someone else starts from nothing.
+  // The children keep their place in the tree whoever is signed in: the signed-in half is a sibling that publishes
+  // its value up. (It used to wrap them, so signing in or out remounted every screen: a recitation reopened, a
+  // sheet closed, and the app looked as if it had restarted.)
+  const [published, setPublished] = useState<{ userId: string; value: SocialValue } | null>(null);
+  const on = !!supabase && !!userId;
+  const value = on && published && published.userId === userId ? published.value : UNAVAILABLE;
   return (
-    <SignedIn key={userId} userId={userId}>
+    <SocialContext value={value}>
+      {on ? <SignedIn key={userId} userId={userId} publish={setPublished} /> : null}
       {children}
-    </SignedIn>
+    </SocialContext>
   );
 }
 
-function SignedIn({ children }: { userId: string; children: ReactNode }) {
+function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: string; value: SocialValue }) => void }) {
   const client = supabase as unknown as api.SocialClient;
   const store = useStore();
   const [sharing, setSharingState] = useState<api.Sharing | null>(null);
@@ -360,5 +365,8 @@ function SignedIn({ children }: { userId: string; children: ReactNode }) {
     }),
     [sharing, sharingFailure, loadSharing, startSharing, setVisibility, stopSharing, groups, friendsView, groupView, groupKhatm, refreshGroups, ops],
   );
-  return <SocialContext value={value}>{children}</SocialContext>;
+  useEffect(() => {
+    publish({ userId, value });
+  }, [publish, userId, value]);
+  return null;
 }
