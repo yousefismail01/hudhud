@@ -1,0 +1,41 @@
+{
+  "note": "Recorded inputs for scripts/build-mushafs.mjs. Each <id>.csv is `page,surah,ayah`: the first ayah that begins on each page. See src/data/MUSHAFS.md.",
+  "layouts": [
+    {
+      "id": "madinah-15",
+      "table": false,
+      "pages": 604,
+      "lines": 15,
+      "print": "Madinah mushaf, 1405 AH print (King Fahd Complex, first Uthman Taha writing)",
+      "origin": "https://tanzil.net/res/text/metadata/quran-data.xml",
+      "licence": "CC BY 3.0 (Tanzil.info)",
+      "retrieved": "2026-11-16",
+      "sha256": "8867c1d8…22c5c7a (as recorded in MUSHAFS.md)",
+      "where": "src/data/quran-meta.json, pageStarts"
+    },
+    {
+      "id": "madinah-1421",
+      "table": true,
+      "pages": 604,
+      "lines": 15,
+      "print": "Madinah mushaf, 1421 AH print (King Fahd Complex, second Uthman Taha writing)",
+      "origin": "https://github.com/DigitalKhatt/digitalkhatt-js/blob/78372d7a1e211bbab677cc0304384f278f508657/apps/site-angular/src/app/services/quran_text_madina.ts",
+      "licence": "MIT, Copyright (c) 2020-present DigitalKhatt contributors",
+      "retrieved": "2026-11-16",
+      "sha256": "555b4bbb9052e60165988a8c39784871c2235adbe0c83c69f450c85ad1633997"
+    },
+    {
+      "id": "indopak-15",
+      "table": true,
+      "pages": 610,
+      "lines": 15,
+      "print": "Indo-Pak 15-line print (Qudratullah, Taj and others)",
+      "firstPage": 2,
+      "numbering": "The table's page 1 is printed page 2: the prints count the title page, so the last page is 611.",
+      "origin": "https://github.com/DigitalKhatt/digitalkhatt-js/blob/78372d7a1e211bbab677cc0304384f278f508657/apps/site-angular/src/app/services/quran_text_indopak_15.ts",
+      "licence": "MIT, Copyright (c) 2020-present DigitalKhatt contributors",
+      "retrieved": "2026-11-16",
+      "sha256": "35310a914f08379e370592d5d28ecae6224bba570cda1e97bab093d23f4cd3df"
+    }
+  ]
+}

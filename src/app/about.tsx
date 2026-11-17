@@ -30,6 +30,7 @@ export default function AboutScreen() {
         <Row label="Terms" external onPress={() => void openPage(TERMS_URL)} />
         <Rule />
         <Footnote>Quran data from Tanzil, CC BY 3.0.</Footnote>
+        <Footnote>Page tables from DigitalKhatt, MIT.</Footnote>
         <Footnote>Emblem symbols adapted from Lucide, ISC.</Footnote>
       </RowList>
     </SafeAreaView>
