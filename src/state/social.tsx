@@ -18,7 +18,7 @@
  * known (no answer from the server), what the phone holds is left as it is.
  */
 import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { useCameBack } from '@/components/came-back';
 
 import { MESSAGES } from '@/lib/account';
 import { type Assigned, assignedOf } from '@/lib/assigned';
@@ -304,18 +304,14 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
     if (on) uploader.current?.poke();
   }, [on, snapshot, now, plan, log, streak, bestStreak, noor, khatm, reading, settings, isStudent, pause]);
 
-  // Back in front: check sharing (it may have changed elsewhere) and upload now.
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') return;
-      void loadSharing().then(() => {
-        if (sharingOn.current) uploader.current?.flush();
-      });
-      // A teacher may have set or withdrawn something meanwhile.
-      void syncAssigned.current();
+  // Back in front from the background: check sharing (it may have changed elsewhere) and upload now.
+  useCameBack(() => {
+    void loadSharing().then(() => {
+      if (sharingOn.current) uploader.current?.flush();
     });
-    return () => subscription.remove();
-  }, [loadSharing]);
+    // A teacher may have set or withdrawn something meanwhile.
+    void syncAssigned.current();
+  });
 
   const changed = useCallback(() => cache.current.clear(), []);
 

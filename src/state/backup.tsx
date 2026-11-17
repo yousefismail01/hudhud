@@ -18,7 +18,7 @@
 import 'expo-sqlite/localStorage/install';
 import * as Crypto from 'expo-crypto';
 import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { useCameBack } from '@/components/came-back';
 
 import { snapshotOf } from '@/lib/backup';
 import type { BackupClient } from '@/lib/backup-api';
@@ -202,13 +202,8 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
     } else engine.current?.poke();
   }, [ready, saved]);
 
-  // Back in front: another phone may have written meanwhile.
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (next) => {
-      if (next === 'active') engine.current?.flush();
-    });
-    return () => subscription.remove();
-  }, []);
+  // Back in front from the background: another phone may have written meanwhile.
+  useCameBack(() => engine.current?.flush());
 
   const backUpNow = useCallback(() => engine.current?.flush(), []);
   const restore = useCallback(() => engine.current?.restore() ?? signedOut(), []);

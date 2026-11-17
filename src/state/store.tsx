@@ -98,6 +98,7 @@ import { levelFor, longestStreak, streakFor, type Level } from '@/lib/game';
 import { MOTIVE_HINTS_KEY, type MotiveHints, NO_HINTS, readHints } from '@/lib/motives';
 import { type Asked, ASKED_BEFORE, type Asks, ASKS_KEY, newAsks, readAsks, withAsked } from '@/lib/asks';
 import { addExtra, type ExtraChoices, extraChoices, type ExtraKind } from '@/lib/extra';
+import { type AppStatus, cameBack, clockStale } from '@/lib/foreground';
 import { type Focus, migrateFocus } from '@/lib/focus';
 import { dismissGuidance as dismissedHints, focusMoved, type Guidance, guidanceOf } from '@/lib/guidance';
 import { type KnownPart, rowsForParts } from '@/lib/parts';
@@ -691,11 +692,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setAttempt((n) => n + 1);
   }, []);
 
-  // Coming back to the app refreshes decay and, on a new day, the plan.
+  // Coming back to the app refreshes decay and, on a new day, the plan. Only a real return from the
+  // background counts (lib/foreground): iOS also says `active` each time a system sheet, alert or the
+  // notification shade closes, and refreshing on each of those re-ran every figure on every screen.
+  const appStatus = useRef<AppStatus | null>(AppState.currentState as AppStatus | null);
+  const clockAt = useRef(now);
+  useEffect(() => {
+    clockAt.current = now;
+  }, [now]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (status) => {
-      if (status !== 'active') return;
+      const back = cameBack(appStatus.current, status as AppStatus);
+      appStatus.current = status as AppStatus;
+      if (!back) return;
       const time = Date.now();
+      if (!clockStale(clockAt.current, time)) return;
       setNow(time);
       if (!onboarded) return;
       syncFreezes(time).catch(() => {});
