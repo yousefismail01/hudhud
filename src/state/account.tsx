@@ -26,33 +26,27 @@ import {
   cleanEmail,
   cleanName,
   codeFailure,
-  clampAvatar,
   enabledProviders,
   failed,
-  handleProblem,
-  HANDLE_PROBLEM_TEXT,
   MESSAGES,
   nameFromParts,
-  normalizeHandle,
   OK,
-  PROFILE_COLUMNS,
   type Provider,
-  readProfile,
   readRedirect,
   redirectFailure,
   redirectFor,
   signUpOutcome,
   type SignUpResult,
 } from '@/lib/account';
+import { checkHandle as askHandle, deleteAccountRow, fetchProfile, type HandleCheck, hidePhoto, keepFirstName, type ProfileEdit, saveProfile, showPhoto } from '@/lib/account-api';
+import { PHOTO_BUCKET, PHOTO_MAX_BYTES, PHOTO_TYPE, photoFailure, photoPath } from '@/lib/photo';
 import { releasePushDevice } from '@/lib/push-device';
-import { PHOTO_BUCKET, PHOTO_MAX_BYTES, PHOTO_TYPE, photoFailure, photoPath, readPhotoVersion } from '@/lib/photo';
 import { fetchAuthSettings, supabase } from '@/lib/supabase';
 
 /** Where the browser sign-in returns: hudhud://auth/callback in a build, exp://…/--/auth/callback in Expo Go. */
 export const REDIRECT_PATH = 'auth/callback';
 
-export type ProfileEdit = { displayName?: string; handle?: string; avatar?: number };
-export type HandleCheck = { status: 'ok' } | { status: 'mine' } | { status: 'bad'; message: string };
+export type { HandleCheck, ProfileEdit } from '@/lib/account-api';
 
 type AccountValue = {
   /** False when there are no Supabase keys: accounts are not set up. */
@@ -196,25 +190,15 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
 
   const loadProfile = useCallback(
     async (id: string) => {
-      try {
-        const { data, error } = await client.from('profiles').select(PROFILE_COLUMNS).eq('id', id).maybeSingle();
-        if (current.current !== id) return;
-        if (error) {
-          const result = authFailure(error);
-          setProfileError(result.status === 'error' ? result.message : MESSAGES.generic);
-          return;
-        }
-        const row = readProfile(data);
-        // Their own photo, if any. A project without the photo tables yet answers an error: no photo.
-        const photo = row ? await client.from('profile_photos').select('version').eq('user_id', id).maybeSingle() : null;
-        if (current.current !== id) return;
-        setProfile(row ? { ...row, photo: readPhotoVersion((photo?.data as { version?: unknown } | null)?.version) } : null);
-        setProfileError(row ? null : MESSAGES.noProfile);
-      } catch (error) {
-        if (current.current !== id) return;
-        const result = authFailure(error);
-        setProfileError(result.status === 'error' ? result.message : MESSAGES.generic);
+      // The database calls are lib/account-api (run against a real database in integration/profiles.test.ts).
+      const loaded = await fetchProfile(client, id);
+      if (current.current !== id) return;
+      if (!loaded.ok) {
+        setProfileError(loaded.message);
+        return;
       }
+      setProfile(loaded.profile);
+      setProfileError(loaded.profile ? null : MESSAGES.noProfile);
     },
     [client],
   );
@@ -293,7 +277,7 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       if (!name) return;
       // Also in the auth user's metadata, as Supabase's guide does, so it survives a profile rebuild.
       await client.auth.updateUser({ data: { full_name: name } }).catch(() => {});
-      await client.from('profiles').update({ display_name: name }).eq('id', id).eq('display_name', '');
+      await keepFirstName(client, id, name);
     },
     [client],
   );
@@ -491,23 +475,7 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
   }, [client]);
 
   const checkHandle = useCallback(
-    async (input: string): Promise<HandleCheck> => {
-      const handle = normalizeHandle(input);
-      const problem = handleProblem(handle);
-      if (problem) return { status: 'bad', message: HANDLE_PROBLEM_TEXT[problem] };
-      if (profile && handle === profile.handle) return { status: 'mine' };
-      try {
-        const { data, error } = await client.rpc('handle_available', { candidate: handle });
-        if (error) {
-          const result = authFailure(error);
-          return { status: 'bad', message: result.status === 'error' ? result.message : MESSAGES.generic };
-        }
-        return data === true ? { status: 'ok' } : { status: 'bad', message: HANDLE_PROBLEM_TEXT.taken };
-      } catch (error) {
-        const result = authFailure(error);
-        return { status: 'bad', message: result.status === 'error' ? result.message : MESSAGES.generic };
-      }
-    },
+    (input: string): Promise<HandleCheck> => askHandle(client, input, profile?.handle ?? null),
     [client, profile],
   );
 
@@ -515,26 +483,10 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
     async (edit: ProfileEdit): Promise<AuthResult> => {
       const id = current.current;
       if (!id) return failed(MESSAGES.signedOut);
-      const patch: Record<string, string | number> = {};
-      if (edit.displayName !== undefined) patch.display_name = cleanName(edit.displayName);
-      if (edit.handle !== undefined) {
-        const handle = normalizeHandle(edit.handle);
-        const problem = handleProblem(handle);
-        if (problem) return failed(HANDLE_PROBLEM_TEXT[problem]);
-        patch.handle = handle;
-      }
-      if (edit.avatar !== undefined) patch.avatar = clampAvatar(edit.avatar);
-      if (!Object.keys(patch).length) return OK;
-      try {
-        const { data, error } = await client.from('profiles').update(patch).eq('id', id).select(PROFILE_COLUMNS).single();
-        if (error) return authFailure(error);
-        const row = readProfile(data);
-        // The row carries no photo: keep the one shown.
-        if (row && current.current === id) setProfile((shown) => ({ ...row, photo: shown?.photo ?? null }));
-        return OK;
-      } catch (error) {
-        return authFailure(error);
-      }
+      const { result, profile: row } = await saveProfile(client, id, edit);
+      // The row carries no photo: keep the one shown.
+      if (row && current.current === id) setProfile((shown) => ({ ...row, photo: shown?.photo ?? null }));
+      return result;
     },
     [client],
   );
@@ -551,10 +503,8 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
         // One object per person: a new photo replaces the old one at the same path.
         const upload = await client.storage.from(PHOTO_BUCKET).upload(path, bytes, { upsert: true, contentType: PHOTO_TYPE, cacheControl: '3600' });
         if (upload.error) return photoFailure(upload.error);
-        const { data, error } = await client.rpc('set_profile_photo');
-        if (error) return photoFailure(error);
-        const version = readPhotoVersion(data);
-        if (!version) return failed(MESSAGES.photo);
+        const { result, version } = await showPhoto(client);
+        if (!version) return result;
         if (current.current === id) setProfile((shown) => (shown ? { ...shown, photo: version } : shown));
         return OK;
       } catch (error) {
@@ -571,8 +521,8 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
     try {
       // The file first, through Storage (which deletes the bytes); then the row, which is what hides it.
       await client.storage.from(PHOTO_BUCKET).remove([path]).catch(() => {});
-      const { error } = await client.rpc('remove_profile_photo');
-      if (error) return photoFailure(error);
+      const result = await hidePhoto(client);
+      if (result.status !== 'ok') return result;
       if (current.current === id) setProfile((shown) => (shown ? { ...shown, photo: null } : shown));
       return OK;
     } catch (error) {
@@ -588,8 +538,8 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       // Sign in with Apple: take back what they authorised (Apple asks for this when an account is
       // deleted). A no-op for other accounts, and the deletion goes ahead whatever Apple answers.
       await appleToken(client, { action: 'revoke' }, 12000);
-      const { error } = await client.rpc('delete_my_account');
-      if (error) return authFailure(error);
+      const deleted = await deleteAccountRow(client);
+      if (deleted.status !== 'ok') return deleted;
       // The user is gone on the server; drop the session here. The server may answer 403 now, which is fine.
       await client.auth.signOut({ scope: 'local' }).catch(() => {});
       setSession(null);

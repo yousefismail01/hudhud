@@ -59,4 +59,12 @@ psql -q -d $DB -t -A -f supabase/tests/avatar_test.sql 2>&1 | grep -E 'passed|FA
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116250000_push.sql 2>&1 | grep -v NOTICE || true
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116250000_push.sql 2>&1 | grep -v NOTICE || true
 psql -q -d $DB -t -A -f supabase/tests/push_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
+# One list of report reasons everywhere, twice, then each way of reporting with each reason.
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116260000_report_reasons.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116260000_report_reasons.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -t -A -f supabase/tests/report_reasons_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
+# The index a class's page needs, twice; that it is there and is the one the count uses.
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116270000_class_indexes.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116270000_class_indexes.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -t -A -c "select case when exists (select 1 from pg_index i join pg_class c on c.oid = i.indexrelid where i.indrelid = 'public.assignment_done'::regclass and pg_get_indexdef(i.indexrelid) like '%(class_id, student_id)%') then 'class indexes: 1 passed, 0 failed' else 'class indexes: FAIL no index on assignment_done (class_id, student_id)' end" 2>&1 | grep -E 'passed|FAIL|ERROR' || true
 psql -q -d postgres -c "drop database if exists $DB" >/dev/null

@@ -3,6 +3,8 @@
  * store's values, sends only what changed since the last success, and says
  * what the uploader should do next. Pure apart from the client it is given.
  */
+import { dayKey } from '@/lib/strength';
+
 import { putSummary, recordActivity, type Result, type PutStatus, type SocialClient } from './api';
 import { buildSummary, recentActivity, type SummaryInput } from './summary';
 import type { Outcome } from './uploader';
@@ -27,14 +29,20 @@ export async function syncOnce(client: SocialClient, input: SummaryInput, sent: 
     if (outcome !== 'ok') return { outcome, sent: state };
     state = { ...state, summary: key };
   }
+  const today = dayKey(input.now);
   // Days with nothing recited are not sent: no row is the same as an empty one.
   for (const activity of recentActivity(input).filter((a) => a.recited)) {
-    const dayKey = JSON.stringify(activity);
-    if (state.activity[activity.day] === dayKey) continue;
-    const outcome = next(await recordActivity(client, activity));
+    const key = JSON.stringify(activity);
+    if (state.activity[activity.day] === key) continue;
+    const result = await recordActivity(client, activity);
+    // An earlier day the server will not take (it is from before sharing began, by the server's
+    // date: the first evening of sharing west of Greenwich) is let go, and today still goes up.
+    // It is remembered like a day sent, so it is not asked again on every upload.
+    const letGo = result.ok && result.value === 'bad_day' && activity.day !== today;
+    const outcome = letGo ? 'ok' : next(result);
     if (outcome !== 'ok') return { outcome, sent: state };
     // Remember the last few days only.
-    const days = { ...state.activity, [activity.day]: dayKey };
+    const days = { ...state.activity, [activity.day]: key };
     state = { ...state, activity: Object.fromEntries(Object.entries(days).sort(([a], [b]) => a.localeCompare(b)).slice(-3)) };
   }
   return { outcome: 'done', sent: state };
