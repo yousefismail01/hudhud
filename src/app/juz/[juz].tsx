@@ -94,7 +94,7 @@ export default function JuzScreen() {
 function Juz() {
   const { width } = useWindowDimensions();
   const { juz: param } = useLocalSearchParams<{ juz: string }>();
-  const juz = Math.min(30, Math.max(1, Number(param) || 1));
+  const juz = Math.min(30, Math.max(1, Math.floor(Number(param)) || 1));
   const { snapshot, settings, now, markRanges, plan, streak, log, agenda, setAside, asides, bringBack, asideWarning, khatm, markByHeart, reviewAgain } = useStore();
   const [target, setTarget] = useState<Target | null>(null);
   const [mode, setMode] = useState<'set' | 'aside' | 'heart' | null>(null);
