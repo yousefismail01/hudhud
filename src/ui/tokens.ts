@@ -92,6 +92,9 @@ const neutrals = {
   pill: ['#FFFFFF', '#221F2B'],
   pillLine: ['#E9E7EC', '#34303F'],
   pillOn: ['#F0EEF3', '#34303F'],
+  /** The same pill as Liquid Glass (iOS 26): a faint tint of the pill's face over the glass, and a highlight that lets it show through. */
+  pillGlass: ['rgba(255,255,255,0.28)', 'rgba(34,31,43,0.32)'],
+  pillGlassOn: ['rgba(20,16,28,0.08)', 'rgba(255,255,255,0.14)'],
   /** The face of the streak pill. */
   pillFace: ['#FAFAFA', '#1F1C28'],
   /** Soft drop shadows. Shadows hardly show on a dark page, so dark gives them black. */
