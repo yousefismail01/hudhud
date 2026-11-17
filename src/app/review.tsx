@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
 import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';

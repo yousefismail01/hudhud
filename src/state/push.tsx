@@ -14,7 +14,8 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
-import { router, usePathname } from 'expo-router';
+import { usePathname } from 'expo-router';
+import { router } from '@/lib/router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 

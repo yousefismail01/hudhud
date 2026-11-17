@@ -1,5 +1,6 @@
 import { reloadAppAsync } from 'expo';
-import { router, type ErrorBoundaryProps } from 'expo-router';
+import { type ErrorBoundaryProps } from 'expo-router';
+import { router } from '@/lib/router';
 import * as SplashScreen from 'expo-splash-screen';
 import { Component, useEffect, useMemo, type ErrorInfo, type ReactNode } from 'react';
 import { Image, StyleSheet, View } from 'react-native';

@@ -6,7 +6,8 @@
  */
 import * as Notifications from 'expo-notifications';
 import { IosAuthorizationStatus } from 'expo-notifications';
-import { router, usePathname } from 'expo-router';
+import { usePathname } from 'expo-router';
+import { router } from '@/lib/router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 

@@ -11,7 +11,8 @@
 import 'expo-sqlite/localStorage/install';
 
 import { useLinkingURL } from 'expo-linking';
-import { router, useIsFocused, useLocalSearchParams, usePathname } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, usePathname } from 'expo-router';
+import { router } from '@/lib/router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 

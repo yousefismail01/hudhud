@@ -5,7 +5,8 @@
  * seen without an account or a server. `?show=restore|conflict|newer|busy|error`
  * opens a sheet at once. Nothing here uploads, restores or changes anything.
  */
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
+import { router } from '@/lib/router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

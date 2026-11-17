@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';

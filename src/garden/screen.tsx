@@ -1,6 +1,6 @@
 // Parked: the Garden tab was taken out of the app on 2026-11-15 and is kept here to come back to.
 // It is not a route while it lives outside src/app.
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useState } from 'react';

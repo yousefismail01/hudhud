@@ -10,7 +10,8 @@
  *
  * A preview never reaches the network and never exists in a release build.
  */
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { router } from '@/lib/router';
 import { useCallback, useMemo, useState } from 'react';
 
 import { MESSAGES } from '@/lib/account';

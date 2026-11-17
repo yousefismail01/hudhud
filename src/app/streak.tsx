@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router } from "@/lib/router";
 import { SymbolView } from "expo-symbols";
 import { type ComponentRef, useMemo, useRef, useState } from "react";
 import {
