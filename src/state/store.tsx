@@ -414,6 +414,9 @@ function readProfile(text: string | null): Profile | null {
 
 const StoreContext = createContext<Store | null>(null);
 
+/** The status before the launch has read anything: nothing to say yet. */
+const NOT_READY: PlanStatus = { overloaded: false, neededMinutes: 0, behind: 0, slowed: 'none', repairPercent: 0, relearning: false, targetMissed: false, finishAt: null, goals: [] };
+
 function readSettings(saved: string | null, oldDirection: string | null): PlanSettings {
   const base: PlanSettings = { ...DEFAULT_SETTINGS, direction: oldDirection === 'start' ? 'start' : 'end' };
   if (!saved) return base;
@@ -1618,7 +1621,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const asides = useMemo(() => asideViews(agenda, snapshot, settings, now), [agenda, snapshot, settings, now]);
   const returned = useMemo(() => returnedViews(agenda), [agenda]);
   // planStatus projects the plan forward, so it is kept apart from the cheap absence check.
-  const planState = useMemo(() => planStatus(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
+  // Not before the launch has read what is saved: the empty progress the store starts with would be projected as a
+  // beginner's sixty years, for no one (Gate shows nothing until `ready`), on every launch.
+  const planState = useMemo(() => (ready ? planStatus(snapshot, settings, now, agenda) : NOT_READY), [ready, snapshot, settings, now, agenda]);
   const away = useMemo(() => awayOf(days, now, settings.days, plan, pausedDays), [days, now, settings.days, plan, pausedDays]);
   const pause = useMemo(() => (settings.hifz === false ? null : pauseView(agenda.pause, dayKey(now))), [agenda.pause, now, settings.hifz]);
   const lighterMinutes = pauseMinutes(settings.minutes);

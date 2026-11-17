@@ -5,4 +5,4 @@
  */
 const base = require('./package.json').jest;
 
-module.exports = { ...base, testMatch: ['<rootDir>/src/**/*.bench.ts'], testTimeout: 600000 };
+module.exports = { ...base, testMatch: ['<rootDir>/src/**/*.bench.ts', '<rootDir>/src/**/*.bench.tsx'], testTimeout: 600000 };
