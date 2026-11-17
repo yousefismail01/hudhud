@@ -3,22 +3,20 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, TextInput, type TextInputProps, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BackupRow, DELETE_ACCOUNT_NOTE, SIGN_OUT_NOTE } from '@/components/backup-row';
+import { BackupRow, SIGN_OUT_NOTE } from '@/components/backup-row';
+import { previewOf } from '@/components/account-preview';
 import { ExportRow } from '@/components/export-data';
 import { pickPhoto } from '@/components/photo-pick';
 import {
   type AccountProfile,
-  type AuthResult,
   avatarColour,
   AVATAR_COLOURS,
   avatarOfColour,
   cleanName,
   emailLogin,
   HANDLE_MAX,
-  MESSAGES,
   NAME_MAX,
   normalizeHandle,
-  OK,
   PASSWORD_MIN,
 } from '@/lib/account';
 import { type PhotoRef, photoOf } from '@/lib/photo';
@@ -28,7 +26,7 @@ import { Bird, BirdStage } from '@/ui/bird';
 import { Button, Card, feel, NavBar } from '@/ui/core';
 import { AuthPanel } from '@/ui/email-auth';
 import { Footnote, Row, Rule } from '@/ui/rows';
-import { Choice, Sheet } from '@/ui/sheet';
+import { Sheet } from '@/ui/sheet';
 import { color, margin, outline, radius, space } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
@@ -199,7 +197,7 @@ function SignedIn({ account }: { account: Account }) {
   return <ProfileView account={account} profile={profile} />;
 }
 
-type Editing = 'name' | 'handle' | 'avatar' | 'password' | 'delete' | null;
+type Editing = 'name' | 'handle' | 'avatar' | 'password' | null;
 
 /**
  * Signed in (#117): key-value rows with grey values, each opening a short
@@ -207,6 +205,8 @@ type Editing = 'name' | 'handle' | 'avatar' | 'password' | 'delete' | null;
  * Google keep theirs.
  */
 function ProfileView({ account, profile }: { account: Account; profile: AccountProfile }) {
+  const params = useLocalSearchParams<{ preview?: string }>();
+  const previewing = __DEV__ && !!params.preview;
   const [editing, setEditing] = useState<Editing>(null);
   const close = () => setEditing(null);
   const email = emailLogin(account.user);
@@ -231,7 +231,8 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
         ) : null}
         <Rule />
         <ExportRow />
-        <Row label="Delete account" tone="danger" onPress={() => setEditing('delete')} />
+        {/* Its own page (`account-delete`): what goes, what stays, a typed word. The preview carries on into it. */}
+        <Row label="Delete account" tone="danger" onPress={() => router.push(previewing ? '/account-delete?preview=in' : '/account-delete')} />
         <Rule />
         <LogOutRow account={account} />
         <Footnote>Your progress stays on this phone.</Footnote>
@@ -241,7 +242,6 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
       <HandleSheet visible={editing === 'handle'} account={account} profile={profile} onClose={close} />
       <AvatarSheet visible={editing === 'avatar'} account={account} profile={profile} photo={photo} onPhoto={setChanged} onClose={close} />
       {email ? <PasswordSheet visible={editing === 'password'} account={account} onClose={close} /> : null}
-      <DeleteSheet visible={editing === 'delete'} account={account} onClose={close} />
     </>
   );
 }
@@ -601,42 +601,6 @@ function PasswordSheet({ visible, account, onClose }: { visible: boolean; accoun
   );
 }
 
-function DeleteSheet({ visible, account, onClose }: { visible: boolean; account: Account; onClose: () => void }) {
-  const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <Sheet
-      visible={visible}
-      title="Delete account?"
-      message={`This removes your account, name and handle for good. ${DELETE_ACCOUNT_NOTE}`}
-      onClose={() => !deleting && onClose()}>
-      <Choice
-        danger
-        label={deleting ? 'Deleting…' : 'Delete account'}
-        disabled={deleting}
-        onPress={async () => {
-          setDeleting(true);
-          setError(null);
-          const result = await account.deleteAccount();
-          setDeleting(false);
-          if (result.status === 'error') {
-            feel.error();
-            setError(result.message);
-          } else {
-            onClose();
-          }
-        }}
-      />
-      <Choice label="Keep it" disabled={deleting} onPress={onClose} />
-      {error ? (
-        <Txt variant="caption" tone="coral" center>
-          {error}
-        </Txt>
-      ) : null}
-    </Sheet>
-  );
-}
-
 function LogOutRow({ account }: { account: Account }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -659,49 +623,6 @@ function LogOutRow({ account }: { account: Account }) {
     </>
   );
 }
-
-/**
- * Development only (`/account?preview=off|out|in`): the screen in each state,
- * with actions that answer after a moment and change nothing.
- */
-function previewOf(which: string, real: Account): Account {
-  const wait = (result: AuthResult) => new Promise<AuthResult>((resolve) => setTimeout(() => resolve(result), 700));
-  const profile: AccountProfile = { id: 'preview', displayName: 'Maryam', handle: 'maryam_hifz', avatar: 7, photo: null, createdAt: '' };
-  const base: Account = {
-    ...real,
-    configured: which !== 'off',
-    ready: true,
-    session: null,
-    user: null,
-    profile: null,
-    profileError: null,
-    recovering: false,
-    appleAvailable: real.appleAvailable || which === 'out',
-    signInWithApple: () => wait({ status: 'cancelled' }),
-    signInWithGoogle: () => wait({ status: 'error', message: MESSAGES.providerOff }),
-    // Sends nothing: a sign-up waits for its (unsent) email, a sign-in is refused, a reset "goes".
-    signUpWithEmail: (email) => wait(OK).then(() => ({ status: 'confirm' as const, email })),
-    signInWithEmail: () => wait({ status: 'error', message: MESSAGES.wrongPassword }),
-    resetPassword: () => wait(OK),
-    // No email exists: any code of the right shape is accepted, except 000000, which is refused to show the error.
-    verifyEmailCode: (_email, code) => wait(code === '000000' ? { status: 'error', message: MESSAGES.badCode } : OK),
-    resendEmailCode: () => wait(OK),
-    resetWithCode: (_email, code) => wait(code === '000000' ? { status: 'error', message: MESSAGES.badCode } : OK),
-    setPassword: () => wait(OK),
-    signOut: () => wait(OK),
-    updateProfile: () => wait(OK),
-    // The picker and the crop are real; nothing is uploaded.
-    setPhoto: () => wait(OK),
-    removePhoto: () => wait(OK),
-    checkHandle: async (input) => (normalizeHandle(input) === 'taken' ? { status: 'bad', message: 'That one is taken.' } : { status: 'ok' }),
-    deleteAccount: () => wait(OK),
-    reloadProfile: async () => {},
-  };
-  if (which !== 'in') return base;
-  // Signed in by email, so the Email and Password rows show.
-  return { ...base, user: { id: 'preview', email: 'maryam@example.com', app_metadata: { provider: 'email' } } as unknown as Account['user'], profile };
-}
-
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },

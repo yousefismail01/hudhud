@@ -1,0 +1,210 @@
+import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { HowWell, MemorizedPicker, type PickKind, pickerStyles, REVIEW_DAYS, type Reviewed, STRENGTHS } from '@/components/memorized-picker';
+import { FadingScroll, PillRow, Segmented } from '@/components/onboarding-parts';
+import { type AyahRange, juzRange, passageRange, surahRange, TOTAL_JUZ } from '@/data/quran';
+import { allKnown, diffMemorized, type Hold, type HoldChange, knownMask, knownPassages, withKnown } from '@/lib/memorized';
+import { AyahState, type Confidence, DAY_MS } from '@/lib/strength';
+import { useStore } from '@/state/store';
+import { Button, NavBar } from '@/ui/core';
+import { Sheet } from '@/ui/sheet';
+import { color, type HueName, margin, space } from '@/ui/tokens';
+import { Txt } from '@/ui/type';
+
+type Change = 'same' | Confidence;
+// Four across: 'Forgotten' is too long for a quarter of a small phone, so it takes the rating's own word.
+const CHANGES: { value: Change; label: string; tone?: HueName }[] = [{ value: 'same', label: 'As is' }, ...STRENGTHS.map((o) => (o.value === 'weak' ? { ...o, label: 'Forgot' } : o))];
+const rangeOf = (kind: PickKind, n: number) => (kind === 'juz' ? juzRange(n) : surahRange(n));
+
+/** The stretches of a juz that pass `test`, as ranges. */
+function within(juz: number, test: (id: number) => boolean): AyahRange[] {
+  const { start, end } = juzRange(juz);
+  const out: AyahRange[] = [];
+  for (let id = start; id <= end; id++) {
+    if (!test(id)) continue;
+    const last = out[out.length - 1];
+    if (last && last.end === id - 1) last.end = id;
+    else out.push({ start: id, end: id });
+  }
+  return out;
+}
+
+/**
+ * What you've memorized (Your plan → What you've memorized): setup's picker,
+ * opened on what the reciter knows now, to add, remove, or say how well a juz
+ * is held. Nothing is saved until the summary is confirmed; what was already
+ * memorized keeps its strength and dates unless a change names it (lib/memorized).
+ */
+export default function MemorizedScreen() {
+  const { width } = useWindowDimensions();
+  const { snapshot, settings, editMemorized, byHeart, asides } = useStore();
+  const [now] = useState(() => Date.now());
+  const [known, setKnown] = useState(() => knownMask(snapshot));
+  const [step, setStep] = useState<'pick' | 'hold'>('pick');
+  // Answers for what is added, a part per juz; and changes to what was already there, per juz.
+  const [strengths, setStrengths] = useState<Record<string, Confidence>>({});
+  const [reviews, setReviews] = useState<Record<string, Reviewed>>({});
+  const [changes, setChanges] = useState<Record<number, Confidence>>({});
+  const [changing, setChanging] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const inner = Math.min(width, 480) - margin.screen * 2;
+
+  // What is new in each juz, and which juz already hold something that stays.
+  const { addedParts, existing } = useMemo(() => {
+    const addedParts: { key: string; label: string; ranges: AyahRange[] }[] = [];
+    const existing: { juz: number; ranges: AyahRange[] }[] = [];
+    for (let juz = 1; juz <= TOTAL_JUZ; juz++) {
+      const fresh = within(juz, (id) => known[id] === 1 && snapshot.state[id] === AyahState.NotStarted);
+      if (fresh.length) {
+        const whole = fresh.length === 1 && fresh[0].start === juzRange(juz).start && fresh[0].end === juzRange(juz).end;
+        addedParts.push({ key: `j${juz}`, label: whole ? `Juz ${juz}` : `Juz ${juz}, part`, ranges: fresh });
+      }
+      const kept = within(juz, (id) => known[id] === 1 && snapshot.state[id] !== AyahState.NotStarted);
+      if (kept.length) existing.push({ juz, ranges: kept });
+    }
+    return { addedParts, existing };
+  }, [known, snapshot]);
+  const strengthOf = (key: string): Confidence => strengths[key] ?? 'solid';
+  const reviewOf = (key: string): Reviewed => reviews[key] ?? 'week';
+
+  const diff = useMemo(() => {
+    const added: Hold[] = addedParts.map((part) => ({ ranges: part.ranges, confidence: strengths[part.key] ?? 'solid', reviewedAt: now - REVIEW_DAYS[reviews[part.key] ?? 'week'] * DAY_MS }));
+    const changed: HoldChange[] = existing.filter((e) => changes[e.juz]).map((e) => ({ ranges: e.ranges, confidence: changes[e.juz] }));
+    return diffMemorized(snapshot, { known, added, changed }, now);
+  }, [snapshot, known, addedParts, existing, strengths, reviews, changes, now]);
+
+  const toggleWhole = (kind: PickKind, n: number) => setKnown((mask) => withKnown(mask, [rangeOf(kind, n)], !allKnown(mask, rangeOf(kind, n))));
+  const setSections = (kind: PickKind, n: number, chosen: ReadonlySet<number>) =>
+    setKnown((mask) => {
+      const range = rangeOf(kind, n);
+      const on = [...chosen].map((p) => ({ start: Math.max(passageRange(p).start, range.start), end: Math.min(passageRange(p).end, range.end) }));
+      return withKnown(withKnown(mask, [range], false), on, true);
+    });
+
+  const apply = async () => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await editMemorized(diff.rows);
+      setConfirming(false);
+      router.back();
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // A reader who does no hifz has nothing to edit here.
+  if (settings.hifz === false) {
+    return (
+      <SafeAreaView style={styles.screen}>
+        <NavBar close title="What you’ve memorized" onBack={() => router.back()} />
+      </SafeAreaView>
+    );
+  }
+
+  const also = [byHeart.length ? `${byHeart.length} by heart` : null, asides.length ? `${asides.length} set aside` : null].filter(Boolean).join(' · ');
+  const nothing = diff.rows.length === 0;
+  return (
+    <SafeAreaView style={styles.screen}>
+      <NavBar close={step === 'pick'} title="What you’ve memorized" onBack={() => (step === 'hold' ? setStep('pick') : router.back())} />
+      <View style={styles.body}>
+        {step === 'pick' ? (
+          <>
+            <Txt variant="caption" center>
+              {also ? `Include what you have forgotten. ${also}.` : 'Include what you have forgotten.'}
+            </Txt>
+            <MemorizedPicker
+              width={inner}
+              whole={(kind, n) => allKnown(known, rangeOf(kind, n))}
+              picks={(kind, n) => knownPassages(known, rangeOf(kind, n))}
+              onWhole={toggleWhole}
+              onSections={setSections}
+              mushaf={settings.mushaf}
+            />
+          </>
+        ) : (
+          <FadingScroll contentContainerStyle={pickerStyles.ratings} showsVerticalScrollIndicator={false}>
+            {addedParts.length ? (
+              <>
+                <Txt variant="label" style={styles.heading}>
+                  How well do you hold what you added?
+                </Txt>
+                <HowWell
+                  parts={addedParts}
+                  strengthOf={strengthOf}
+                  reviewOf={reviewOf}
+                  onStrength={(keys, value) => setStrengths((current) => ({ ...current, ...Object.fromEntries(keys.map((key) => [key, value])) }))}
+                  onReview={(keys, value) => setReviews((current) => ({ ...current, ...Object.fromEntries(keys.map((key) => [key, value])) }))}
+                  allLabel="All you added"
+                />
+              </>
+            ) : null}
+            {existing.length ? (
+              <PillRow role="checkbox" label="Change how well you hold a juz" hint={`${existing.length} juz`} selected={changing} onPress={() => setChanging((on) => !on)} />
+            ) : null}
+            {changing
+              ? existing.map(({ juz }) => (
+                  <View key={juz} style={styles.change}>
+                    <Txt variant="label" style={styles.changeTitle}>
+                      Juz {juz}
+                    </Txt>
+                    <Segmented
+                      options={CHANGES}
+                      value={changes[juz] ?? 'same'}
+                      label={`Juz ${juz}`}
+                      onPick={(value) =>
+                        setChanges((current) => {
+                          const next = { ...current };
+                          if (value === 'same') delete next[juz];
+                          else next[juz] = value;
+                          return next;
+                        })
+                      }
+                    />
+                  </View>
+                ))
+              : null}
+            {changing ? <Txt variant="caption">A change replaces the strength your recitations earned.</Txt> : null}
+          </FadingScroll>
+        )}
+      </View>
+      <View style={styles.footer}>
+        <Txt variant="caption" center accessibilityLiveRegion="polite">
+          {diff.summary}
+        </Txt>
+        {step === 'pick' ? (
+          <Button label="Continue" onPress={() => setStep('hold')} />
+        ) : (
+          <Button label={nothing ? 'No changes' : 'Review'} disabled={nothing} onPress={() => setConfirming(true)} />
+        )}
+      </View>
+      <Sheet visible={confirming} title="Apply these changes?" message={diff.summary} onClose={() => setConfirming(false)}>
+        {diff.removed.length ? <Txt variant="caption">What you remove leaves your plan. Your history stays.</Txt> : null}
+        {diff.changed.length ? <Txt variant="caption">Changed sections lose the strength they earned.</Txt> : null}
+        {failed ? (
+          <Txt variant="caption" tone="coral" accessibilityRole="alert">
+            That did not save. Try again.
+          </Txt>
+        ) : null}
+        <Button label="Apply" busy={busy} onPress={apply} />
+        <Button label="Cancel" kind="outline" disabled={busy} onPress={() => setConfirming(false)} />
+      </Sheet>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: color.canvas },
+  body: { flex: 1, gap: space.m, paddingHorizontal: margin.screen },
+  footer: { gap: space.s, paddingHorizontal: margin.screen, paddingTop: space.s, paddingBottom: space.s },
+  heading: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
+  change: { gap: space.s, padding: space.m, borderRadius: 18, backgroundColor: color.wellSoft },
+  changeTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17, paddingHorizontal: space.xs },
+});
