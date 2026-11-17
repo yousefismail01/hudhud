@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,6 +9,7 @@ import { mushafOf } from '@/data/mushafs';
 import { surahs, TOTAL_JUZ } from '@/data/quran';
 import { FOCUS_LABEL, focusOf } from '@/lib/focus';
 import { daysWord, GOAL_WORD, GOALS_FULL, MAX_GOALS } from '@/lib/goals';
+import { overview } from '@/lib/overview';
 import { hasMotive, knownMotives, MOTIVE_LABEL, MOTIVES, toggleMotive } from '@/lib/motives';
 import type { Goal, PlanSettings } from '@/lib/plan';
 import { DAY_MS, dayKey } from '@/lib/strength';
@@ -55,6 +56,8 @@ export default function PlanScreen() {
     close();
   };
 
+  // What is kept, in sections: the app's one count (lib/overview), not counted again here.
+  const kept = useMemo(() => overview(snapshot, now).sections, [snapshot, now]);
   const openGoals = goals.filter((g) => g.status !== 'met');
   const goalsFull = openGoals.length >= MAX_GOALS;
   const days = settings.days.filter(Boolean).length;
@@ -81,6 +84,8 @@ export default function PlanScreen() {
         ) : (
           <Row symbol="scope" label="Memorization" value="Off" onPress={() => setOpen('hifz')} />
         )}
+        {/* What they know, edited as setup asked it: add, remove, or say how well a juz is held. */}
+        {hifz ? <Row symbol="checkmark.seal" label="What you’ve memorized" value={`${kept} ${kept === 1 ? 'section' : 'sections'}`} onPress={() => router.push('/memorized')} /> : null}
         {learning ? <Row symbol="arrow.up.arrow.down" label="Order" value={settings.direction === 'end' ? 'From the end' : 'From the beginning'} onPress={() => setOpen('order')} /> : null}
         {learning ? <Row symbol="flag" label="Finish date" value={years ? `In ${years} ${years === 1 ? 'year' : 'years'}` : 'None'} onPress={() => setOpen('target')} /> : null}
         {/* Dated goals (lib/goals): the three nearest with how they stand, then the way to all of them and to a new one. */}

@@ -31,6 +31,7 @@ import {
   loadPlan,
   loadProgress,
   type LogRow,
+  type ProgressRow,
   saveOnboarding,
   saveProgress,
   saveDay,
