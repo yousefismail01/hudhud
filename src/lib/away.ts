@@ -18,14 +18,18 @@
 import type { Task } from '@/lib/plan';
 import { calendarDaysBetween, dayKey, shiftDay, weekdayOf } from '@/lib/strength';
 
+const NO_DAYS: ReadonlySet<string> = new Set();
+
 /** An absence is acknowledged once at least this many active (non-rest) days went without a recitation. */
 export const AWAY_MISSED_DAYS = 3;
 
 export type Away = {
   /** Calendar days since the last recitation (before today). */
   days: number;
-  /** Active days in between with no recitation; rest days are not counted. The streak ended on them. */
+  /** Active days in between with no recitation; rest days and lighter days are not counted. The streak ended on them (when there are any). */
   missedDays: number;
+  /** Lighter days (lib/pause) in between with no recitation: passed over by the streak, never missed. */
+  pausedDays?: number;
   /** Today's review puts material that waited past its time first (the absence changed the day). */
   reviewFirst: boolean;
   /** New work is held today so that review can catch up; it returns once review is within its deadlines. */
@@ -38,21 +42,28 @@ export type Away = {
  * Measured up to the last recitation before today, so it holds all of the first
  * day back, also after that day's first recitation.
  */
-export function awayOf(recitedDays: ReadonlySet<string>, now: number, weekDays: boolean[], plan: Task[]): Away | null {
+export function awayOf(recitedDays: ReadonlySet<string>, now: number, weekDays: boolean[], plan: Task[], paused: ReadonlySet<string> = NO_DAYS): Away | null {
   const today = dayKey(now);
+  // On a lighter day (lib/pause) nothing is said: the reciter chose it.
+  if (paused.has(today)) return null;
   let last: string | null = null;
   for (const day of recitedDays) if (day < today && (last === null || day > last)) last = day;
   if (last === null) return null;
   let missed = 0;
+  // Lighter days with nothing recited: not missed (the streak passes over them), but days away all the same.
+  let lighter = 0;
   for (let key = shiftDay(last, 1); key < today; key = shiftDay(key, 1)) {
-    if (weekDays[weekdayOf(key)] !== false) missed++;
+    if (weekDays[weekdayOf(key)] === false) continue;
+    if (paused.has(key)) lighter++;
+    else missed++;
   }
-  if (missed < AWAY_MISSED_DAYS) return null;
+  if (missed + lighter < AWAY_MISSED_DAYS) return null;
   const [y, m, d] = last.split('-').map(Number);
   const old = plan.find((t) => t.kind === 'old');
   return {
     days: calendarDaysBetween(new Date(y, m - 1, d, 12).getTime(), now),
     missedDays: missed,
+    pausedDays: lighter,
     reviewFirst: old?.catchUp === true,
     newHeld: old?.holdsNew === true,
   };

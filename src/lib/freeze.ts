@@ -88,7 +88,15 @@ export function readFreezes(text: string | null): FreezeState {
   return { ...settled, base: usable ? base : null };
 }
 
-const isRest = (key: string, active?: boolean[]) => active?.[weekdayOf(key)] === false;
+/**
+ * Days passed over without being counted or missed: rest days, and lighter days
+ * (lib/pause) with nothing recited. A pause begins the day it is set and its past
+ * days never change, so for every settled day this answer is fixed: settling stays
+ * idempotent and the same whether done nightly or in one pass.
+ */
+const NO_DAYS: ReadonlySet<string> = new Set();
+let passed: ReadonlySet<string> = NO_DAYS;
+const isRest = (key: string, active?: boolean[]) => active?.[weekdayOf(key)] === false || passed.has(key);
 
 /**
  * The streak count at the end of `key`: recited days in the run ending there.
@@ -99,7 +107,18 @@ export function streakAt(
   recited: ReadonlySet<string>,
   active: boolean[] | undefined,
   frozen: ReadonlySet<string>,
+  paused: ReadonlySet<string> = passed,
 ): number {
+  const before = passed;
+  passed = paused;
+  try {
+    return countBack(key, recited, active, frozen);
+  } finally {
+    passed = before;
+  }
+}
+
+function countBack(key: string, recited: ReadonlySet<string>, active: boolean[] | undefined, frozen: ReadonlySet<string>): number {
   let count = 0;
   for (let step = 0; step < MAX_WALK; step++) {
     if (recited.has(key)) count++;
@@ -137,7 +156,19 @@ export function settleFreezes(
   recited: ReadonlySet<string>,
   active: boolean[] | undefined,
   today: string,
+  /** Lighter days (lib/pause): passed over like rest days when nothing was recited. */
+  paused: ReadonlySet<string> = NO_DAYS,
 ): FreezeChange {
+  const before = passed;
+  passed = paused;
+  try {
+    return settle(state, recited, active, today);
+  } finally {
+    passed = before;
+  }
+}
+
+function settle(state: FreezeState, recited: ReadonlySet<string>, active: boolean[] | undefined, today: string): FreezeChange {
   const unchanged: FreezeChange = { state, earned: [], spent: [], returned: [], changed: false };
   if (state.through !== null && state.through >= today) return unchanged;
   const floor = shiftDay(today, -MAX_ABSENCE);
@@ -222,13 +253,14 @@ export function settleRecitation(
   active: boolean[] | undefined,
   today: string,
   day: string,
+  paused: ReadonlySet<string> = NO_DAYS,
 ): FreezeChange {
   const base = state.base;
   if (state.through === null || day > state.through || !base || base.through === null || base.through >= day) {
     // Not settled yet, or too far back to replay (older history only counts in the streak).
-    return settleFreezes(state, recited, active, today);
+    return settleFreezes(state, recited, active, today, paused);
   }
-  const replay = settleFreezes({ ...base, base: null }, recited, active, today);
+  const replay = settleFreezes({ ...base, base: null }, recited, active, today, paused);
   const wasFrozen = new Set(state.frozen);
   const nowFrozen = new Set(replay.state.frozen);
   const wasMilestone = new Set(state.milestones);

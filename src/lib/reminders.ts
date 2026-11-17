@@ -133,6 +133,10 @@ export type ReminderInput = {
   reading?: ReadingLeft | null;
   /** A reading-only reciter (`settings.hifz === false`) with a khatm going: the days ahead are worded for reading. */
   readingOnly?: boolean;
+  /** Lighter days (lib/pause): true for a paused day (YYYY-MM-DD). Its reminder is worded for it, and it has no streak reminder. */
+  paused?: (day: string) => boolean;
+  /** The minutes a lighter day asks for (`pauseMinutes`). */
+  lighterMinutes?: number;
 };
 
 /** "2026-11-16" for a local date. */
@@ -159,7 +163,7 @@ export function streakTime(daily: number): number | null {
  * next reschedule, which every launch, foreground and midnight brings.
  */
 export function planReminders(input: ReminderInput): Reminder[] {
-  const { now, days, time, reminders, today, recitedToday, streak, minutes, reading = null, readingOnly = false } = input;
+  const { now, days, time, reminders, today, recitedToday, streak, minutes, reading = null, readingOnly = false, paused, lighterMinutes } = input;
   if (!reminders.on) return [];
   const out: Reminder[] = [];
   const base = new Date(now);
@@ -174,11 +178,14 @@ export function planReminders(input: ReminderInput): Reminder[] {
     const dailyAt = at(time.minutes);
     if (dailyAt > now) {
       // Today's plan is built at launch and midnight: nothing pending (all done, or skipped) means no reminder.
-      const line = d === 0 ? todayLine(today, reading) : readingOnly ? "Today's reading is ready" : `Your plan is ready · ${minutes} min`;
-      if (line) out.push({ id: `${REMINDER_PREFIX}daily:${id}`, at: dailyAt, kind: 'daily', title: 'Time to recite', body: line });
+      const lighter = !readingOnly && paused?.(id) === true;
+      const line =
+        d === 0 ? todayLine(today, reading) : readingOnly ? "Today's reading is ready" : lighter ? `A lighter day · ${lighterMinutes ?? minutes} min` : `Your plan is ready · ${minutes} min`;
+      if (line) out.push({ id: `${REMINDER_PREFIX}daily:${id}`, at: dailyAt, kind: 'daily', title: lighter ? 'A lighter day' : 'Time to recite', body: line });
     }
 
-    if (!reminders.streak || lateAt === null) continue;
+    // A lighter day does not put the streak at stake: no streak reminder for it.
+    if (!reminders.streak || lateAt === null || paused?.(id)) continue;
     const stake = d === 0 ? (recitedToday ? 0 : streak) : d === 1 ? (recitedToday || !todayActive ? streak : 0) : 0;
     const streakAt = at(lateAt);
     if (stake > 0 && streakAt > now) {

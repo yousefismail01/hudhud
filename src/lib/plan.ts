@@ -58,6 +58,7 @@ import { type ByHeart, checkDayOf, checkIds, checkIntervalOf, type HeartItem, SH
 import { ayahsCount, describeRange, mergeRanges, sectionsCount, spanTitle, titleOf, titleOfRanges } from '@/lib/labels';
 import { BALANCED_CYCLE_MAX, type Focus, focusOf, planLevers, type PlanLevers } from '@/lib/focus';
 
+import { type Pause, pausedOn, pauseMinutes } from '@/lib/pause';
 import type { ReminderSettings, TimeOfDay } from '@/lib/reminders';
 import type { Snapshot } from '@/lib/snapshot';
 import {
@@ -324,6 +325,12 @@ export type Agenda = {
    * means none. Saved in its own setting, `goals`.
    */
   goals?: DatedGoal[];
+  /**
+   * Lighter days (lib/pause): while a period holds, the day is a third of the usual
+   * minutes, with no new lines or relearning and only the floor's recent review.
+   * Only `compose` reads it: intervals, due days, the status and the projection do not.
+   */
+  pause?: Pause;
 };
 
 export type TodayOnly = { day: string; keep: 'new' | 'review'; kinds: TaskKind[] };
@@ -1795,6 +1802,9 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   }
   const skipped = agenda.skipped.day === today ? agenda.skipped.tasks : [];
   const closed = [...frozen, ...skipped];
+  // A lighter day (lib/pause): a third of the minutes, review only. The schedule above is the usual
+  // one (nothing is due later for it); the smaller budget alone makes the day small, late material first.
+  const lighter = pausedOn(agenda.pause, today);
   // "Today only" keeps the other kinds out, as a skip does; the floor's recent review stays (below).
   const only = agenda.only && agenda.only.day === today ? agenda.only.keep : null;
   const skip = new Set<TaskKind>([
@@ -1802,10 +1812,12 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     // A kind recited as an extra is not built again today either (extras come only once the day is done).
     ...extras.filter((t) => t.done).map((t) => t.kind),
     ...(only === 'new' ? (['old', 'rescue'] as const) : only === 'review' ? (['new'] as const) : []),
+    // A lighter day (lib/pause): no new lines and no relearning.
+    ...(lighter ? (['new'] as const) : []),
   ]);
   // Extras are beyond the day: their passages are left out, but their minutes are not the day's.
   const exclude = passagesTouched([...closed, ...extras]);
-  const budget = settings.minutes;
+  const budget = lighter ? pauseMinutes(settings.minutes) : settings.minutes;
   const spentReview = sum(closed, (t) => t.kind !== 'new');
   const spentRecent = sum(closed, (t) => t.kind === 'recent');
   const spentOld = sum(closed, (t) => t.kind === 'old' || t.kind === 'rescue');
@@ -1852,7 +1864,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     let used = 0;
     for (const p of order) {
       const every = ayahsOf(p.passage, 0);
-      const ids = only === 'new' ? every.filter(inFloor) : every;
+      const ids = only === 'new' || lighter ? every.filter(inFloor) : every;
       if (only === 'new') for (const id of every) if (!inFloor(id)) recentDropped += AYAH_LINES[id] * p.perLine;
       if (!ids.length) continue;
       const fit = prefix(ids, p.perLine, room - used, recentTakes.length === 0);
