@@ -12,6 +12,7 @@ import { Onboarding } from '@/components/onboarding';
 import { StartupError } from '@/components/startup-error';
 import { Colors } from '@/constants/theme';
 import { applyAppearance, startAppearance } from '@/lib/appearance';
+import { startCrashReporting, withCrashReporting } from '@/lib/crash-reporter';
 import { DATABASE_NAME, migrate } from '@/lib/db';
 import { installErrorHandler, noteRoute } from '@/lib/error-log';
 import { AccountProvider } from '@/state/account';
@@ -25,6 +26,8 @@ import { preloadSounds } from '@/ui/sound';
 import { useScheme } from '@/ui/tokens';
 import { FONTS, TypeProvider } from '@/ui/type';
 
+// First, so the reporter is set up before anything can fail (release builds only; a no-op in development and Expo Go).
+startCrashReporting();
 SplashScreen.preventAutoHideAsync();
 // The interface sounds load once, now, so the first tap plays without delay.
 preloadSounds();
@@ -44,7 +47,7 @@ installErrorHandler();
 export { RootError as ErrorBoundary };
 export const unstable_settings = { screenErrorBoundary: ScreenError };
 
-export default function RootLayout() {
+function RootLayout() {
   const scheme = useScheme();
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const colors = Colors[scheme];
@@ -107,6 +110,9 @@ export default function RootLayout() {
     </ThemeProvider>
   );
 }
+
+// Wrapped as the crash reporter asks (it marks the first render); unchanged where it is not loaded.
+export default withCrashReporting(RootLayout);
 
 /** Shows onboarding until the reciter has told the app what they know. */
 function Gate() {

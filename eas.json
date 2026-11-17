@@ -1,6 +1,6 @@
 {
   "cli": {
-    "version": ">= 16.0.0",
+    "version": ">= 22.0.0",
     "appVersionSource": "remote"
   },
   "build": {
@@ -14,6 +14,7 @@
     },
     "preview": {
       "distribution": "internal",
+      "uploadSourceMaps": true,
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://xcgdjsevycmouuqeehxq.supabase.co",
         "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_HldaQYHcSBIuTAmjuxLirA_8Y_xf5L9"
@@ -21,6 +22,7 @@
     },
     "production": {
       "autoIncrement": true,
+      "uploadSourceMaps": true,
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://xcgdjsevycmouuqeehxq.supabase.co",
         "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_HldaQYHcSBIuTAmjuxLirA_8Y_xf5L9"
