@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -47,17 +47,20 @@ export default function GoalsScreen() {
   const params = useLocalSearchParams<{ id?: string; add?: string }>();
   const { goals, addGoal, updateGoal, removeGoal, status, settings, updateSettings, now, log } = useStore();
   // `?id=` opens that goal (Today's line, Your plan's rows); `?add=1` opens the add flow.
-  const [open, setOpen] = useState<Open>(() => {
+  const linked = (): Open => {
     if (params.id) return { kind: 'goal', id: params.id };
     if (params.add === 'juz') return { kind: 'add', at: { step: 'juz' } };
     if (params.add === 'when') return { kind: 'add', at: { step: 'when', wanted: { unit: 'juz', n: 29 }, days: 91 } };
     return params.add ? { kind: 'add', at: { step: 'what' } } : null;
-  });
-  // The same links while the screen is already open (a second tap on Today's line).
-  useEffect(() => {
-    if (params.id) setOpen({ kind: 'goal', id: params.id });
-    else if (params.add) setOpen({ kind: 'add', at: params.add === 'juz' ? { step: 'juz' } : params.add === 'when' ? { step: 'when', wanted: { unit: 'juz', n: 29 }, days: 91 } : { step: 'what' } });
-  }, [params.id, params.add]);
+  };
+  const [open, setOpen] = useState<Open>(linked);
+  // The same links while the screen is already open (a second tap on Today's line): followed as they change.
+  const link = `${params.id ?? ''}|${params.add ?? ''}`;
+  const [followed, setFollowed] = useState(link);
+  if (link !== followed) {
+    setFollowed(link);
+    setOpen(linked());
+  }
   const [failed, setFailed] = useState<string | null>(null);
   // Met goals sit folded at the foot, so ten open ones stay one scannable list.
   const [metOpen, setMetOpen] = useState(false);
