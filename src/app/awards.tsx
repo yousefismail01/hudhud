@@ -7,11 +7,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Emblem } from '@/emblems/emblem';
 import { emblemState } from '@/emblems/tiers';
 import { type Award, awardsFor, recordsFor } from '@/lib/game';
+import { shareLine, shareMessage } from '@/lib/share-card';
 import { useStore } from '@/state/store';
 import { Art } from '@/ui/art';
 import { hasMedal, MedalArt } from '@/ui/badges';
 import { Button, feel, NavBar } from '@/ui/core';
 import { Progress } from '@/ui/data';
+import { ShareCardButton } from '@/ui/share-card';
 import { Sheet } from '@/ui/sheet';
 import { color, hue, type HueName, margin, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -126,6 +128,14 @@ export default function AwardsScreen() {
           <View style={styles.sheetMedal}>
             <Medal id={open.id} symbol={open.symbol} earned={open.earned} size={112} />
           </View>
+        ) : null}
+        {/* An earned award with the owner's medal can go out as a card. */}
+        {open?.earned && hasMedal(open.id) ? (
+          <ShareCardButton
+            art={(size) => (hasMedal(open.id) ? <MedalArt id={open.id} earned size={size} /> : null)}
+            line={shareLine({ kind: 'award', title: open.title })}
+            message={shareMessage({ kind: 'award', title: open.title })}
+          />
         ) : null}
         <Button label="Close" onPress={() => setOpen(null)} />
       </Sheet>

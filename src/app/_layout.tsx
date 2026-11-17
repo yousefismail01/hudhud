@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 
 import { BackupPrompts } from '@/components/backup-sheets';
+import { InviteCatcher, PendingInvite } from '@/components/invite';
 import { Onboarding } from '@/components/onboarding';
 import { StartupError } from '@/components/startup-error';
 import { Colors } from '@/constants/theme';
@@ -14,6 +15,7 @@ import { DATABASE_NAME, migrate } from '@/lib/db';
 import { AccountProvider } from '@/state/account';
 import { BackupProvider } from '@/state/backup';
 import { SocialProvider } from '@/state/social';
+import { PushSync, usePushTaps } from '@/state/push';
 import { ReminderSync, useReminderTaps } from '@/state/reminders';
 import { StoreProvider, useStore } from '@/state/store';
 import { setFeel } from '@/ui/core';
@@ -109,15 +111,21 @@ function Gate() {
     return (
       <>
         <ReminderSync />
+        {/* An invite link opened before setup is kept, and shown once the screens are up. */}
+        <InviteCatcher />
         <Onboarding />
       </>
     );
   return (
     <>
       <ReminderSync />
+      {/* Pushes from the server (an announcement, a friend request…): this phone's token, and what a push refreshes. */}
+      <PushSync />
       <Screens />
       {/* After the screens, so the navigator is mounted before a cold-start tap navigates. */}
       <ReminderTaps />
+      {/* Not on a /dev bench before setup: opening it there would leave the bench for onboarding. */}
+      {onboarded ? <PendingInvite /> : null}
     </>
   );
 }
@@ -125,6 +133,8 @@ function Gate() {
 /** Tapping a reminder opens Today. */
 function ReminderTaps() {
   useReminderTaps();
+  // A push opens the screen it is about (never over a recitation).
+  usePushTaps();
   return null;
 }
 
@@ -142,6 +152,8 @@ function Screens() {
       <Stack.Screen name="recite" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="read" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="khatm" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="join/[code]" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="add/[code]" options={{ animation: 'slide_from_bottom' }} />
     </Stack>
   );
 }

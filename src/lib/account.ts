@@ -73,8 +73,29 @@ export function enabledProviders(settings: unknown): Set<Provider> {
 export const HANDLE_MIN = 3;
 export const HANDLE_MAX = 20;
 export const NAME_MAX = 40;
-/** Avatar choices are the six drawn avatars (`AVATARS` in src/ui/avatar.tsx), 0 to AVATAR_COUNT − 1: there are no photo uploads. */
-export const AVATAR_COUNT = 6;
+/**
+ * `profiles.avatar` is a number. 0 to 5 are the six illustrated avatars (`AVATARS` in
+ * src/ui/avatar.tsx). 6 to 11 are the person's initial on a flat colour, in the order of
+ * `AVATAR_COLOURS`: the default, given by the server from the person's id
+ * (supabase/migrations/20261116240000_initial_avatars.sql). Append, never reorder: the number is
+ * what is saved. A photo of one's own is separate (lib/photo) and sits over either.
+ */
+export const ART_AVATARS = 6;
+export const AVATAR_COLOURS = ['blue', 'purple', 'magenta', 'teal', 'amber', 'coral'] as const;
+export type AvatarColour = (typeof AVATAR_COLOURS)[number];
+export const AVATAR_COUNT = ART_AVATARS + AVATAR_COLOURS.length;
+/** What an unknown number is drawn as: the first colour. */
+export const FALLBACK_AVATAR = ART_AVATARS;
+
+/** The colour of an initial avatar, or null for an illustrated one (or a number that is neither). */
+export function avatarColour(avatar: number): AvatarColour | null {
+  return Number.isInteger(avatar) && avatar >= ART_AVATARS ? (AVATAR_COLOURS[avatar - ART_AVATARS] ?? null) : null;
+}
+
+/** The number saved for a colour. */
+export function avatarOfColour(colour: AvatarColour): number {
+  return ART_AVATARS + AVATAR_COLOURS.indexOf(colour);
+}
 
 /**
  * Handles nobody may take: they would pass for the app, its staff or a route.
@@ -159,15 +180,47 @@ export function nameFromParts(parts: { givenName?: string | null; middleName?: s
   return cleanName([parts.givenName, parts.familyName].filter((p): p is string => !!p && !!p.trim()).join(' '));
 }
 
-/** The first letter of a name or handle, for the avatar disc. */
-export function initialOf(name: string, handle: string): string {
-  const first = Array.from(name.trim())[0] ?? Array.from(handle)[0] ?? '?';
-  return first.toLocaleUpperCase();
+/** Marks that belong to the character before them: combining marks, variation selectors, emoji skin tones. */
+const JOINS_BACK = /^[\p{M}\uFE00-\uFE0F\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]$/u;
+const ZWJ = '\u200D';
+const REGIONAL = /^[\u{1F1E6}-\u{1F1FF}]$/u;
+/**
+ * Something to stand for a person: a letter or digit in any script, or a pictograph (the emoji
+ * blocks by range: Hermes knows the general categories but not every binary property).
+ */
+const STARTS = /^[\p{L}\p{N}☀-➿\u{1F000}-\u{1FAFF}]$/u;
+
+/** The first whole character of a text worth showing (one grapheme: a letter with its marks, a whole emoji), or ''. */
+function firstGrapheme(text: string): string {
+  const points = Array.from(text);
+  const at = points.findIndex((p) => STARTS.test(p));
+  if (at < 0) return '';
+  let out = points[at];
+  let i = at + 1;
+  // A flag is two regional indicators.
+  if (REGIONAL.test(out) && i < points.length && REGIONAL.test(points[i])) return out + points[i];
+  while (i < points.length) {
+    if (JOINS_BACK.test(points[i])) out += points[i++];
+    else if (points[i] === ZWJ && i + 1 < points.length) {
+      out += points[i] + points[i + 1];
+      i += 2;
+    } else break;
+  }
+  return out;
+}
+
+/**
+ * The initial on an avatar's circle: the first character of the name, in the
+ * name's own case ("Sam" is S, "kkNano" is k) and its own script (Arabic,
+ * emoji), else of the handle; '' when neither has one, and the circle shows a
+ * person glyph instead.
+ */
+export function initialOf(name: string | null | undefined, handle: string | null | undefined): string {
+  return firstGrapheme(name ?? '') || firstGrapheme(handle ?? '');
 }
 
 export function clampAvatar(n: unknown): number {
-  const v = typeof n === 'number' && Number.isInteger(n) ? n : 0;
-  return v >= 0 && v < AVATAR_COUNT ? v : 0;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < AVATAR_COUNT ? n : FALLBACK_AVATAR;
 }
 
 // ---------------------------------------------------------------------------

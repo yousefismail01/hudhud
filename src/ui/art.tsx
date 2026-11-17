@@ -56,8 +56,8 @@ const LOCKUP = require('../../assets/images/wordmark-light.png');
  * appears. It is one dark teal: on the dark theme it is struck in the
  * readable teal instead.
  */
-export function Wordmark({ width = 116 }: { width?: number }) {
-  const dark = useScheme() === 'dark';
+export function Wordmark({ width = 116, fixed }: { width?: number; /** Always the dark teal, whatever the theme: on a share card's pale face. */ fixed?: boolean }) {
+  const dark = useScheme() === 'dark' && !fixed;
   return (
     <Image
       source={WORDMARK}

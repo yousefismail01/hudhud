@@ -101,6 +101,18 @@ const neutrals = {
   birdShadow: ['#2A2140', '#000000'],
   /** A white mark on a coloured shape (a check, a sparkle, a count), the same in both. */
   white: ['#FFFFFF', '#FFFFFF'],
+  /**
+   * The circles of the initial avatars (lib/account `AVATAR_COLOURS`), sampled from the reference's
+   * leaderboard (#115): flat, saturated, a white letter on each (at least 3:1, a large letter). The
+   * same in both themes, as a white mark on a coloured shape must be. The reference's magenta
+   * (#FF66FF) gives white only 2.4:1, so ours is the nearest that reaches 3:1.
+   */
+  avatarBlue: ['#456DFF', '#456DFF'],
+  avatarPurple: ['#9E62FF', '#9E62FF'],
+  avatarMagenta: ['#EB4BDF', '#EB4BDF'],
+  avatarTeal: ['#0E9C82', '#0E9C82'],
+  avatarAmber: ['#E86A10', '#E86A10'],
+  avatarCoral: ['#EC5A4C', '#EC5A4C'],
   /** A glow behind art on a coloured wash: white on light, a soft light in the dark. */
   glow: ['#FFFFFF', '#3A3448'],
   /** The glow behind the finish podium. */
@@ -140,6 +152,11 @@ const neutrals = {
   rankBronze: ['#F2B98A', '#D9996A'],
   /** The pale teal of words on the streak card. */
   onStreak: ['#E7FBF5', '#E7FBF5'],
+  /** A share card (ui/share-card): an image sent out of the app, so the same on every phone and in both themes. */
+  cardFrom: ['#FFFDF7', '#FFFDF7'],
+  cardTo: ['#FBEFD6', '#FBEFD6'],
+  cardGlow: ['#FFFFFF', '#FFFFFF'],
+  cardMuted: ['#6B6257', '#6B6257'],
   /** Hudhud's cheer above Today's card. */
   cheer: ['#3F3B45', '#D6D2DE'],
   /** The lip of a quiet stat tile. */

@@ -4,6 +4,8 @@ import { Linking, StyleSheet, Switch, View } from 'react-native';
 import { Segmented } from '@/components/onboarding-parts';
 import { TimeSteppers } from '@/components/time-steppers';
 import { DAY_PARTS, type DayPart, PART_ORDER, readReminders, readTimeOfDay, type ReminderSettings, type TimeOfDay } from '@/lib/reminders';
+import { PUSH_SWITCHES } from '@/lib/push';
+import { usePushSettings } from '@/state/push';
 import { type Permission, scheduleTestReminder } from '@/state/reminders';
 import { useStore } from '@/state/store';
 import { Button, feel } from '@/ui/core';
@@ -29,6 +31,8 @@ export function RemindersSheet({
 }) {
   const { settings, updateSettings, plan } = useStore();
   const [test, setTest] = useState<string | null>(null);
+  // What happens elsewhere (an announcement, a friend request): signed in and allowed only; kept on the server.
+  const push = usePushSettings(visible && permission.status === 'granted');
   const switches = readReminders(settings.reminders);
   const time: TimeOfDay = readTimeOfDay(settings.timeOfDay) ?? { part: 'evening', minutes: DAY_PARTS.evening.minutes };
   const denied = permission.status === 'denied';
@@ -73,6 +77,25 @@ export function RemindersSheet({
             value={switches.streak}
             onChange={(streak) => save({ reminders: { ...switches, streak } })}
           />
+        </>
+      ) : null}
+      {push.settings ? (
+        <>
+          <Txt variant="caption" style={styles.heading}>
+            From your groups
+          </Txt>
+          {PUSH_SWITCHES.map((row) => (
+            <SwitchRow
+              key={row.key}
+              label={row.label}
+              hint={row.hint}
+              value={push.settings![row.key]}
+              onChange={(next) => {
+                feel.select();
+                push.set(row.key, next);
+              }}
+            />
+          ))}
         </>
       ) : null}
       {__DEV__ && on ? (
@@ -120,6 +143,7 @@ function SwitchRow({ label, hint, value, disabled, onChange }: { label: string; 
 
 const styles = StyleSheet.create({
   blocked: { gap: space.s },
+  heading: { marginTop: space.m },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 52 },
   words: { flex: 1, gap: 2 },
   label: { fontSize: 17 },

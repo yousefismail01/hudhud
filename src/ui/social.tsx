@@ -237,7 +237,7 @@ export function Row({ lead, title, sub, note, detail, right, onPress, you, acces
 
 /** A person as a row: avatar, name, handle or what they share. */
 export function PersonRow({ person, sub, size = 44, ...rest }: Omit<RowProps, 'title' | 'lead'> & { person: Person; size?: number }) {
-  return <Row lead={<Avatar avatar={person.avatar} photo={photoOf(person)} size={size} />} title={nameOf(person)} sub={sub ?? `@${person.handle}`} {...rest} />;
+  return <Row lead={<Avatar avatar={person.avatar} of={person} photo={photoOf(person)} size={size} />} title={nameOf(person)} sub={sub ?? `@${person.handle}`} {...rest} />;
 }
 
 export const nameOf = (person: Person) => person.displayName || `@${person.handle}`;
@@ -442,7 +442,7 @@ export function AvatarStack({ people, size = 24, label }: { people: Person[]; si
     <View style={styles.stack} accessible={!!label} accessibilityRole={label ? 'image' : undefined} accessibilityLabel={label}>
       {shown.map((person, i) => (
         <View key={person.id} style={[styles.stackItem, { width: size + 4, height: size + 4, borderRadius: (size + 4) / 2, marginLeft: i === 0 ? 0 : -size * 0.3 }]}>
-          <Avatar avatar={person.avatar} photo={photoOf(person)} size={size} />
+          <Avatar avatar={person.avatar} of={person} photo={photoOf(person)} size={size} />
         </View>
       ))}
       {more > 0 ? (
@@ -484,7 +484,7 @@ export function GroupMark({ emblem, colour, size = 44 }: { emblem: number; colou
   );
 }
 
-/** A code to pass on: large and selectable, with Share (the share sheet has Copy). `code` null is still loading; '' could not be read. */
+/** A code to pass on: large and selectable, with Share (the share sheet has Copy). `message` is what goes out: the invite link, with the code after it for typing (lib/social/invite). `code` null is still loading; '' could not be read. */
 export function CodeCard({ title, code, message, hint, busy, onNew }: { title: string; code: string | null; message: (code: string) => string; hint?: string; busy?: boolean; onNew?: () => void }) {
   return (
     <View style={styles.code}>

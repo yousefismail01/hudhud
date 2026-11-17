@@ -15,7 +15,7 @@ export function AnnouncementBody({ item, now, lines }: { item: Announcement; now
   return (
     <View style={styles.item} accessible accessibilityLabel={`${who}, ${whenWord(item.at, now)}. ${item.body}`}>
       <View style={styles.by}>
-        {item.author ? <Avatar avatar={item.author.avatar} size={24} /> : <Glyph symbol="megaphone.fill" tone="gold" size={24} />}
+        {item.author ? <Avatar avatar={item.author.avatar} of={item.author} size={24} /> : <Glyph symbol="megaphone.fill" tone="gold" size={24} />}
         <Txt variant="caption" tone="text" style={styles.who} numberOfLines={1}>
           {who}
         </Txt>

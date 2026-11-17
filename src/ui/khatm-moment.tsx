@@ -8,18 +8,15 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
+import { ordinal, shareLine, shareMessage } from '@/lib/share-card';
 import { Art, Glow } from '@/ui/art';
 import { Confetti } from '@/ui/confetti';
 import { Button, feel, Wash } from '@/ui/core';
+import { ShareCorner } from '@/ui/share-card';
 import { color, hue, margin, outline, radius, readHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-/** "1st", "2nd", "3rd", "11th". */
-export function ordinal(n: number): string {
-  const tens = n % 100;
-  if (tens >= 11 && tens <= 13) return `${n}th`;
-  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
-}
+export { ordinal };
 
 export function KhatmMoment({ count, earned, onNext, onDone }: { count: number; earned: number; onNext: () => void; onDone: () => void }) {
   const tone = hue[readHue];
@@ -32,6 +29,7 @@ export function KhatmMoment({ count, earned, onNext, onDone }: { count: number; 
   return (
     <SafeAreaView style={styles.screen}>
       <Confetti />
+      <ShareCorner art={(size) => <Art name="khatmComplete" size={size} />} line={shareLine({ kind: 'khatm', count })} message={shareMessage({ kind: 'khatm', count })} />
       <View style={styles.body}>
         <Rise>
           <View style={[styles.art, { width: art, height: art }]}>
