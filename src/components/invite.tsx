@@ -72,7 +72,7 @@ export function InviteCatcher() {
   return null;
 }
 
-/** Once the screens are up: an invite still waiting (from setup, or a sign-in that left the app) is opened. Once per launch. */
+/** Once the screens are up: an invite still waiting (from setup, or a sign-in that left the app) is opened over Today. Once per launch. */
 export function PendingInvite() {
   const pathname = usePathname();
   const where = useRef(pathname);
@@ -85,7 +85,8 @@ export function PendingInvite() {
       const pending = loadPending();
       if (!pending) return;
       const path = invitePath(pending);
-      if (where.current.toUpperCase() === path.toUpperCase() || where.current.startsWith('/recite') || where.current.startsWith('/focus') || where.current.startsWith('/read')) return;
+      // Only over Today: a link the router already took, or a notification's tap (state/push, state/reminders) that opened another screen, comes first; the invite then waits for the next launch.
+      if (where.current !== '/') return;
       try {
         router.push(path);
       } catch {
