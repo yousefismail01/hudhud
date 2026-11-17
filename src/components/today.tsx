@@ -672,8 +672,8 @@ function TaskCard({ page, onWhy, onSkipped }: { page: Page; onWhy: (task: Task) 
 
 /** Where each way on from an empty day leads (lib/shown decides which fit). */
 const WAYS: Record<Exclude<NothingAction, 'more' | 'read'>, { label: string; go: () => void }> = {
-  // The Quran tab is where what is known is marked, until the memorized editor has a route of its own.
-  add: { label: 'Add what you know', go: () => router.navigate('/journey') },
+  // The memorized editor: mark what is already known.
+  add: { label: 'Add what you know', go: () => router.push('/memorized') },
   plan: { label: 'Change your plan', go: () => router.push('/plan') },
   goal: { label: 'Set a goal', go: () => router.push('/goals') },
   // The You tab lists what is set aside, each with Bring back.
