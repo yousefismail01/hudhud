@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 
 import { BackupPrompts } from '@/components/backup-sheets';
+import { InviteCatcher, PendingInvite } from '@/components/invite';
 import { Onboarding } from '@/components/onboarding';
 import { StartupError } from '@/components/startup-error';
 import { Colors } from '@/constants/theme';
@@ -110,6 +111,8 @@ function Gate() {
     return (
       <>
         <ReminderSync />
+        {/* An invite link opened before setup is kept, and shown once the screens are up. */}
+        <InviteCatcher />
         <Onboarding />
       </>
     );
@@ -121,6 +124,8 @@ function Gate() {
       <Screens />
       {/* After the screens, so the navigator is mounted before a cold-start tap navigates. */}
       <ReminderTaps />
+      {/* Not on a /dev bench before setup: opening it there would leave the bench for onboarding. */}
+      {onboarded ? <PendingInvite /> : null}
     </>
   );
 }
@@ -147,6 +152,8 @@ function Screens() {
       <Stack.Screen name="recite" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="read" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="khatm" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="join/[code]" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="add/[code]" options={{ animation: 'slide_from_bottom' }} />
     </Stack>
   );
 }

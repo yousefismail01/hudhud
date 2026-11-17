@@ -3,12 +3,14 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Pop, Rise } from '@/components/motion';
+import { shareLine, shareMessage } from '@/lib/share-card';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art, Bolt, Glow, Sparkle } from '@/ui/art';
 import { Bird, useBirdEvent } from '@/ui/bird';
 import { Confetti } from '@/ui/confetti';
 import { Button, feel, Wash } from '@/ui/core';
+import { ShareCorner } from '@/ui/share-card';
 import { color, hue, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -177,6 +179,7 @@ export function LevelUpMoment({ level, needed, onDone }: { level: number; needed
     <SafeAreaView style={styles.screen}>
       <Confetti />
       <Wash from={hue.gold.wash} to={color.canvas} style={styles.wash} />
+      <ShareCorner art={(size) => <Art name="levelUpBadge" size={size} />} line={shareLine({ kind: 'level', level })} message={shareMessage({ kind: 'level', level })} />
       <View style={styles.art}>
         <View style={styles.boltWrap}>
           <Pop style={styles.fill}>

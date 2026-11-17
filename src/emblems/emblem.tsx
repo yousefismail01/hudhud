@@ -135,6 +135,8 @@ type EmblemProps = {
   locked?: boolean;
   /** Slipping: faded, keeping its tier. */
   dim?: boolean;
+  /** The medallion alone, with no tier shield: for a share card. */
+  bare?: boolean;
 };
 
 /**
@@ -142,7 +144,7 @@ type EmblemProps = {
  * league shield at its foot; a locked emblem is greyed with a lock there
  * instead. Decorative: label the row or button around it.
  */
-export function Emblem({ surah, size, tier = 'seed', locked, dim }: EmblemProps) {
+export function Emblem({ surah, size, tier = 'seed', locked, dim, bare }: EmblemProps) {
   const source = EMBLEMS[surah - 1] ?? EMBLEMS[0];
   const badge = Math.round(size * 0.36);
   const foot = { position: 'absolute', right: -size * 0.02, bottom: 0 } as const;
@@ -174,9 +176,11 @@ export function Emblem({ surah, size, tier = 'seed', locked, dim }: EmblemProps)
   return (
     <View accessible={false} style={{ width: size, height: size, opacity: dim ? 0.5 : 1 }}>
       <Image source={source} resizeMode="contain" style={{ width: size, height: size }} />
-      <View style={foot}>
-        <Shield tier={tier} size={badge} />
-      </View>
+      {bare ? null : (
+        <View style={foot}>
+          <Shield tier={tier} size={badge} />
+        </View>
+      )}
     </View>
   );
 }

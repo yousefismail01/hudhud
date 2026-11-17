@@ -6,6 +6,8 @@
  *
  *   off · out · consent · loading · offline · error · empty · member · finished · full
  *
+ * and, for an invite link (/join/CODE, /add/CODE): gone (no such code) · closed.
+ *
  * A preview never reaches the network and never exists in a release build.
  */
 import { router, useLocalSearchParams } from 'expo-router';
@@ -111,9 +113,17 @@ function usePreview(state: string | null, today: string): SocialValue | null {
       blockUser: said('ok'),
       unblockUser: said('ok'),
       myFriendCode: said(PREVIEW_FRIEND_CODE),
-      redeemFriendCode: said({ status: 'sent', profile: PREVIEW_FOUND }),
+      redeemFriendCode: said(state === 'gone' ? { status: 'not_found', profile: null } : { status: 'sent', profile: PREVIEW_FOUND }),
       createGroup: (group) => answer({ status: 'ok', id: group.kind === 'class' ? PREVIEW_IDS.teaching : PREVIEW_IDS.group, code: PREVIEW_GROUP_CODE }),
-      joinGroup: said({ status: 'joined', id: PREVIEW_IDS.group, kind: 'group', name: 'Fajr circle' }),
+      joinGroup: said(
+        state === 'gone'
+          ? { status: 'not_found' }
+          : state === 'closed'
+            ? { status: 'closed' }
+            : state === 'member'
+              ? { status: 'member', id: PREVIEW_IDS.group }
+              : { status: 'joined', id: PREVIEW_IDS.group, kind: 'group', name: 'Fajr circle' },
+      ),
       groupCode: said(PREVIEW_GROUP_CODE),
       updateGroup: said('ok'),
       setGroupGoal: said('ok'),
