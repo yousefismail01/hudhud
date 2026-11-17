@@ -8,11 +8,10 @@
  * time (that is machine-dependent), only that the actions did what they should.
  */
 import { juzRange } from '@/data/quran';
-import { importAll } from '@/lib/db';
+import { importAll, migrate } from '@/lib/db';
 import { PERF_NOW, perfReciters, type Reciter } from '@/lib/perf-fixtures';
 import { AyahState, DAY_MS } from '@/lib/strength';
 import { createTestDb, openRaw } from '@/lib/testing-db';
-import { migrate } from '@/lib/db';
 import { closeStore, type Harness, mountStore } from '@/state/testing-store';
 
 // Every derived value the store works out on a change, wrapped to count calls and time them.
