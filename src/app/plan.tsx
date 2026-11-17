@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Cell } from '@/components/onboarding-parts';
 import { PlanPreview } from '@/components/plan-preview';
-import { MUSHAFS, mushafOf } from '@/data/mushafs';
+import { mushafOf } from '@/data/mushafs';
 import { surahs, TOTAL_JUZ } from '@/data/quran';
 import { FOCUS_LABEL, focusOf } from '@/lib/focus';
 import { daysWord, GOAL_WORD } from '@/lib/goals';
@@ -15,6 +15,7 @@ import { DAY_MS, dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Button, NavBar } from '@/ui/core';
 import { FocusSheet } from '@/ui/focus-picker';
+import { MushafSheet } from '@/ui/mushaf-sheet';
 import { Row, RowList, ROW_MARGIN, Rule } from '@/ui/rows';
 import { Choice, Sheet } from '@/ui/sheet';
 import { color, margin, space } from '@/ui/tokens';
@@ -187,11 +188,7 @@ export default function PlanScreen() {
 
       <FocusSheet visible={open === 'focus'} onClose={close} />
 
-      <Sheet visible={open === 'mushaf'} title="Mushaf" message="Only for page numbers." onClose={close}>
-        {MUSHAFS.map((m) => (
-          <Choice key={m.id} label={m.name} hint={m.layout ? `${m.layout.lines} lines` : 'No page numbers'} selected={settings.mushaf === m.id} onPress={() => pick({ ...settings, mushaf: m.id })} />
-        ))}
-      </Sheet>
+      <MushafSheet visible={open === 'mushaf'} onClose={close} />
     </SafeAreaView>
   );
 }

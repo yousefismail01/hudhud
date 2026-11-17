@@ -23,6 +23,7 @@ import { CompletionMoment } from '@/ui/completion';
 import { Button, feel, IconButton, KeyChip, Lipped, Tile } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, GoalMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
+import { PlaceLine } from '@/ui/mushaf-sheet';
 import { PathNode, type PathNodeState } from '@/ui/path-node';
 import { Sheet } from '@/ui/sheet';
 import { SurahHeader } from '@/ui/surah';
@@ -306,7 +307,7 @@ function Recite() {
               {thenLine(task)}
             </Txt>
           ) : null}
-          <Txt variant="caption">{[label.place, label.pageRef].filter(Boolean).join(' · ')}</Txt>
+          <PlaceLine place={label.place} pageRef={label.pageRef} />
           <View style={styles.metaRow}>
             <Txt variant="caption" style={styles.flex}>
               {time} · {minutes} min{fromFocus ? ` · ${repetitions}×` : ''}

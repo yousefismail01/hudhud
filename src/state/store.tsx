@@ -1086,6 +1086,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const moved = given.focus !== latestSettings.current.focus;
       if (moved && given.focus) chosen = withFocus(latest.current, { ...chosen, focus: latestSettings.current.focus }, given.focus, time, latestAgenda.current);
       const hints = moved ? focusMoved(latestHints.current, time) : null;
+      // A change of print alone changes page references and nothing the plan reads: today's plan is left as it is.
+      const printOnly = JSON.stringify({ ...chosen, mushaf: '' }) === JSON.stringify({ ...latestSettings.current, mushaf: '' });
       // Changed reading days re-fix today's reading portion; saved with the settings.
       const k = latestKhatm.current;
       const daysChanged = chosen.days.some((on, i) => on !== latestSettings.current.days[i]);
@@ -1109,7 +1111,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setKhatmState(khatm);
       }
       // Replan today only if nothing has been recited yet; otherwise it applies tomorrow.
-      if (latestPlan.current.every((task) => !task.done)) await planNow(latest.current, chosen, Date.now(), true);
+      if (!printOnly && latestPlan.current.every((task) => !task.done)) await planNow(latest.current, chosen, Date.now(), true);
     }),
     [db, planNow],
   );
