@@ -444,6 +444,8 @@ const PAUSE_NEW_ABOVE = 0.5;
  */
 export const SLOW_FROM_PAGES = 10;
 const MAX_NEW_LINES = 45;
+/** A session of new lines asked for at any time (`sessionNew`) is at least this share of the day's minutes. */
+export const SESSION_SHARE = 0.5;
 export const RESCUE_BELOW = 0.45;
 
 /**
@@ -850,8 +852,16 @@ function dialOffered(load: Pick<Load, 'learning' | 'size'>): boolean {
 }
 
 /** The focus's and the motives' levers for this load (lib/focus). */
+// The levers depend only on the settings and whether the dial is offered; the projection asks for them
+// several times a week for years ahead with the same settings object, so they are kept per object.
+const leversMemo = new WeakMap<PlanSettings, [PlanLevers | null, PlanLevers | null]>();
+
 function leversFor(load: Pick<Load, 'learning' | 'size'>, settings: PlanSettings): PlanLevers {
-  return planLevers(settings, dialOffered(load));
+  const offered = dialOffered(load);
+  let pair = leversMemo.get(settings);
+  if (!pair) leversMemo.set(settings, (pair = [null, null]));
+  const i = offered ? 1 : 0;
+  return (pair[i] ??= planLevers(settings, offered));
 }
 
 /**
@@ -908,18 +918,51 @@ function newMinutesAfter(load: Load, settings: PlanSettings, reviewMinutes: numb
  * plan) that keeps review within its share, and never shorter than `floorCycle`
  * (a shorter cycle being phased in, `rampFloor`).
  */
+/** Cycles the ratio table covers; a longer one (never in practice) is worked out directly. */
+const RATIO_CYCLES = 128;
+const ratioTables = new Map<string, Float64Array[]>();
+
+/**
+ * For each older tier, its interval at each cycle from 0 to RATIO_CYCLES − 1 under these levers:
+ * exactly what `intervalDays` gives, kept per lever setting (only the caps vary), so `allocate` sums
+ * the same numbers in the same order as before.
+ */
+function cycleRatios(levers: Pick<PlanLevers, 'standardMax' | 'firmMax'>): Float64Array[] {
+  const key = `${levers.standardMax}|${levers.firmMax}`;
+  let table = ratioTables.get(key);
+  if (!table) {
+    table = OLD_TIERS.map((tier) => {
+      const row = new Float64Array(RATIO_CYCLES);
+      for (let cycle = 0; cycle < RATIO_CYCLES; cycle++) row[cycle] = intervalDays(tier, cycle, levers);
+      return row;
+    });
+    ratioTables.set(key, table);
+  }
+  return table;
+}
+
 function allocate(load: Load, settings: PlanSettings, floorCycle = 0): Allocation {
   const days = activeDays(settings);
   const budget = settings.minutes;
   const levers = leversFor(load, settings);
   const cap = reviewCap(load, settings, true);
   // Each passage's share of a cycle is its minutes over its interval in cycles, so
-  // settled material costs a quarter of what it would on the plain cycle.
-  const perCycle = (cycle: number) =>
-    OLD_TIERS.reduce((sum, tier) => sum + (load.old[tier] * cycle) / intervalDays(tier, cycle, levers), 0);
+  // settled material costs a quarter of what it would on the plain cycle. The ratios are read
+  // from a table (`cycleRatios`): the projection allocates once a week for years ahead, and
+  // working the intervals out each time was most of what a plan's status cost.
+  const intervals = cycleRatios(levers);
+  const perCycle = (cycle: number) => {
+    if (cycle >= RATIO_CYCLES) return OLD_TIERS.reduce((sum, tier) => sum + (load.old[tier] * cycle) / intervalDays(tier, cycle, levers), 0);
+    let sum = 0;
+    for (let t = 0; t < OLD_TIERS.length; t++) sum += (load.old[OLD_TIERS[t]] * cycle) / intervals[t][cycle];
+    return sum;
+  };
   const perDay = (cycle: number) => perCycle(cycle) / Math.max(1, Math.round((cycle * days) / 7));
   let cycle = levers.cycleMin;
-  while (cycle < levers.cycleMax && load.recentMinutes + perDay(cycle) > cap) cycle++;
+  // Older review never adds negative minutes: when the recent block alone is over the cap, no cycle
+  // brings the day under it, and the search would only walk to the longest.
+  if (load.recentMinutes > cap) cycle = Math.max(cycle, levers.cycleMax);
+  else while (cycle < levers.cycleMax && load.recentMinutes + perDay(cycle) > cap) cycle++;
   const ramped = Math.round(floorCycle) > cycle;
   cycle = Math.max(cycle, Math.round(floorCycle));
   // "Keep it strong": while there is new work, older review a notch longer each day (`oldBoost`), up
@@ -1806,23 +1849,33 @@ function lapDays(passages: Scheduled[], perDay: number, settings: PlanSettings, 
  * skipped are not built again, their passages are left out of the rest, and
  * their minutes count as spent. Time is still split from the full load.
  */
-function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen: Task[], agenda: Agenda, trace?: PlanTrace, extras: Task[] = []): Task[] {
-  if (!isActiveDay(settings, now)) return [];
+/** Masks with the lines of today's new tasks still pending held out of new work: a session never offers them twice. */
+function withHeld(masks: Masks, today: Task[]): Masks {
+  const pending = today.filter((t) => t.kind === 'new' && !t.done);
+  if (!pending.length) return masks;
+  const memorize = masks.memorize ? masks.memorize.slice() : new Uint8Array(TOTAL_AYAHS + 2);
+  for (const t of pending) for (const { start, end } of t.ranges) for (let id = start; id <= end; id++) memorize[id] = 1;
+  return { ...masks, memorize };
+}
+
+function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen: Task[], agenda: Agenda, trace?: PlanTrace, extras: Task[] = [], session = false): Task[] {
+  // A session asked for (`sessionNew`) is new lines only, on any day: none of the day's own rules hold it back.
+  if (!session && !isActiveDay(settings, now)) return [];
   const today = dayKey(now);
-  const masks = masksOf(agenda, now);
+  const masks = session ? withHeld(masksOf(agenda, now), extras) : masksOf(agenda, now);
   const { load, split, passages, checks } = scheduleOf(snapshot, settings, now, masks, agenda.byHeart?.items);
   if (trace) {
     trace.slowed = split.slowed;
     trace.weakShare = load.weakShare;
   }
-  const skipped = agenda.skipped.day === today ? agenda.skipped.tasks : [];
+  const skipped = !session && agenda.skipped.day === today ? agenda.skipped.tasks : [];
   const closed = [...frozen, ...skipped];
   // A lighter day (lib/pause): a third of the minutes, review only. The schedule above is the usual
   // one (nothing is due later for it); the smaller budget alone makes the day small, late material first.
-  const lighter = pausedOn(agenda.pause, today);
+  const lighter = !session && pausedOn(agenda.pause, today);
   // "Today only" keeps the other kinds out, as a skip does; the floor's recent review stays (below).
-  const only = agenda.only && agenda.only.day === today ? agenda.only.keep : null;
-  const skip = new Set<TaskKind>([
+  const only = !session && agenda.only && agenda.only.day === today ? agenda.only.keep : null;
+  const skip = new Set<TaskKind>(session ? (['old', 'recent', 'rescue'] as const) : [
     ...closed.map((t) => t.kind),
     // A kind recited as an extra is not built again today either (extras come only once the day is done).
     ...extras.filter((t) => t.done).map((t) => t.kind),
@@ -2231,7 +2284,16 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // gives the time to new work rather than losing it.
   const reviewAll = spentReview + recentTaken + oldMinutes + (rescue?.take.minutes ?? 0);
   const perLine = lineMinutes(settings, load.relearning);
-  const lines = held ? 0 : Math.min(MAX_NEW_LINES, newMinutesAfter(load, settings, reviewAll) / perLine);
+  // A session is sized as a normal day's new work whatever today's review asks, never slowed or held (the
+  // reciter asked for it), and at least SESSION_SHARE of the day's minutes when review would leave less.
+  const sessionMinutes = () => Math.max(load.learning ? Math.max(0, settings.minutes - split.reviewMinutes) * split.levers.newShare : 0, settings.minutes * SESSION_SHARE);
+  const lines = session
+    ? load.learning
+      ? Math.min(MAX_NEW_LINES, sessionMinutes() / perLine)
+      : 0
+    : held
+      ? 0
+      : Math.min(MAX_NEW_LINES, newMinutesAfter(load, settings, reviewAll) / perLine);
   if (trace) trace.newHeld = held && newMinutesAfter(load, settings, reviewAll) >= perLine;
   if (lines >= 1 && !skip.has('new')) {
     const room = (budget - reviewAll + dayAllowance(budget)) / perLine;
@@ -2650,6 +2712,20 @@ const KIND_ORDER: TaskKind[] = ['old', 'recent', 'new', 'rescue'];
  */
 export function rebuildPlan(snapshot: Snapshot, settings: PlanSettings, now: number, previous: Task[], agenda: Agenda = NO_AGENDA): Task[] {
   return planWithTrace(snapshot, settings, now, previous, agenda);
+}
+
+/**
+ * New lines to memorize now, asked for by the reciter (lib/extra "Memorize now"): what a day's new work
+ * would be next, relearning first, sized as a normal day's new minutes (at least SESSION_SHARE of the
+ * day), on any day and whatever today's review, holds, slowdowns, skips, "Today only" or lighter days
+ * say. Set-asides, goals, assignments and the direction are kept. `today` are today's tasks: their
+ * lines are left out (a pending new task's lines are not offered twice). Null when nothing is left to learn.
+ */
+export function sessionNew(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA, today: Task[] = []): Task | null {
+  const task = compose(snapshot, settings, now, [], agenda, undefined, today, true).find((t) => t.kind === 'new');
+  if (!task) return null;
+  const { skippedTimes: _times, slowed: _slowed, ...rest } = task;
+  return rest;
 }
 
 function planWithTrace(snapshot: Snapshot, settings: PlanSettings, now: number, previous: Task[], agenda: Agenda, trace?: PlanTrace): Task[] {

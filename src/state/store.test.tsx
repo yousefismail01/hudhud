@@ -544,8 +544,8 @@ describe('"Do more"', () => {
     expect(h.store.snapshot.state[extra.ranges[0].start]).toBe(AyahState.Memorized);
     expect(h.rows('SELECT kind FROM review_log ORDER BY id')).toEqual([{ kind: 'old' }, { kind: 'new' }, { kind: 'new' }]);
 
-    // The second and last.
-    expect(h.store.extras.left).toBe(1);
+    // New lines do not use up extra review: two are still allowed.
+    expect(h.store.extras.left).toBe(2);
     expect(await h.act((s) => s.doMore('review'))).toBe('extra-2');
     expect(taskOf(h.store, 'extra-2')).toMatchObject({ kind: 'old', extra: true });
     const walkBefore = h.store.agenda.walk;
@@ -553,10 +553,15 @@ describe('"Do more"', () => {
     // Recited as old review: the walk moved on, saved with it.
     expect(h.store.agenda.walk).not.toBe(walkBefore);
     expect(h.json<number>('review_walk')).toBe(h.store.agenda.walk);
-    expect(h.store.extras).toEqual({ new: null, review: null, left: 0 });
-    expect(await h.act((s) => s.doMore('new'))).toBeNull();
+    // One more review is allowed (new lines did not count), then no more; new lines never stop.
+    expect(h.store.extras.left).toBe(1);
+    expect(await h.act((s) => s.doMore('review'))).toBe('extra-3');
+    await h.act((s) => s.completeTask('extra-3', 'solid'));
+    expect(h.store.extras).toMatchObject({ review: null, left: 0 });
     expect(await h.act((s) => s.doMore('review'))).toBeNull();
-    expect(h.store.plan.filter((t) => t.extra)).toHaveLength(MAX_EXTRAS);
+    expect(h.store.extras.new?.kind).toBe('new');
+    expect(await h.act((s) => s.doMore('new'))).toBe('extra-4');
+    expect(h.store.plan.filter((t) => t.extra && t.kind !== 'new')).toHaveLength(MAX_EXTRAS);
 
     // Tomorrow continues from where the extras left off.
     await h.advanceTo(at(1));
@@ -650,8 +655,9 @@ describe('lighter days', () => {
     expect(h.savedPlan(key(1))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
     // A lighter day is never a missed one.
     expect(h.store.skipMissesDay(h.store.plan[0].id)).toBe(false);
-    // And nothing new can be added to it.
-    expect(h.store.extras.new).toBeNull();
+    // The day plans no new lines, but asked for, they can still be memorized.
+    expect(h.store.plan.some((t) => t.kind === 'new')).toBe(false);
+    expect(h.store.extras.new?.kind).toBe('new');
 
     const before = published(h.store);
     await h.restart();
@@ -1296,7 +1302,7 @@ describe('reading beside hifz', () => {
     expect(h.store.reading?.portion).toBeTruthy();
     expect(await h.act((s) => s.startPause(3))).toBe(false);
     expect(await h.act((s) => s.addGoal({ unit: 'surah', n: 67 }, shiftDay(key(0), 30)))).toEqual({ ok: false, message: 'Goals are for memorizing.' });
-    expect(h.store.extras).toEqual({ new: null, review: null, left: 0 });
+    expect(h.store.extras).toMatchObject({ new: null, review: null, left: 0 });
     await h.advanceTo(at(1));
     expect(h.store.plan).toEqual([]);
   });

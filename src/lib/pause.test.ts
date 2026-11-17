@@ -396,13 +396,15 @@ describe('the day around a pause, as the store runs it', () => {
     expect(minutesOf(rest.filter((t) => !t.done))).toBeLessThanOrEqual(Math.max(0, light - minutesOf(one.plan)) + 1e-6);
   });
 
-  test('"Do more" on a lighter day offers review only, sized as a lighter day', () => {
+  test('"Do more" on a lighter day: review sized as a lighter day, and new lines only when asked for', () => {
     const snapshot = make();
     const agenda = paused();
     const done = recite(snapshot, agenda, buildPlan(snapshot, settings, NOW, agenda));
     expect(done.plan.length).toBeGreaterThan(0);
     const choices = extraChoices(done.snapshot, settings, NOW, done.plan, done.agenda);
-    expect(choices.new).toBeNull();
+    // The lighter day itself plans no new lines, but memorizing is never refused when asked for.
+    expect(done.plan.some((t) => t.kind === 'new')).toBe(false);
+    expect(choices.new?.kind).toBe('new');
     expect(choices.review).not.toBeNull();
     expect(choices.review!.minutes ?? 0).toBeLessThanOrEqual(light + 1e-6);
     // The same day without the pause offers new lines too.

@@ -1,41 +1,36 @@
 /**
- * "Do more": once nothing of the day's plan is pending, one more task for
- * today only, from what the next day would ask for first. Pure; the store
- * saves the plan. A day with nothing planned (nothing due, a rest day) is such
- * a day too: the reciter can always start a session ("Start a session").
+ * "Do more" and "Memorize now": a task added to today's plan when the reciter asks
+ * for it. Pure; the store saves the plan.
  *
- * - "More new lines" is the next new portion, sized as a normal day's (the new
- *   task a fresh day would build now, after today's recitations).
- * - "More review" is the next stretch of the walk, from where today's review
- *   stopped (the old review a fresh day would build now), or, with no older
- *   material due, the weakest slipping passage (its rescue).
+ * - **New lines, whenever wanted** ("Memorize now", and "More new lines" once the
+ *   day is done): the next new lines as a day's new work would give them, relearning
+ *   first, sized as a normal day's new work (`sessionNew` in lib/plan). Not limited
+ *   by a count, by review still pending, by held or slowed new work, by a skip, by
+ *   "Today only", a lighter day or a rest day: wanting to memorize is never
+ *   refused. While a new task of today's is still pending, that is the one to
+ *   recite (`pendingNew`), so nothing is offered twice. A reciter only keeping
+ *   what they know (or whose chosen juz are done) gets the next lines in their
+ *   direction; the goal itself is untouched.
+ * - **More review**, once nothing of the day is pending: the next stretch of the
+ *   walk (the old review a fresh day would build now), or the weakest slipping
+ *   passage (its rescue), or, with nothing due, what the next day with review due
+ *   would begin with. At most MAX_EXTRAS a day, and not for a kind skipped today
+ *   or against "Only new lines".
  *
  * An extra lives in today's saved plan as a task of its kind with its own id
- * (`extra-1`, `extra-2`: EXTRA_PREFIX), flagged `extra`. The four kinds keep
+ * (`extra-1`, `extra-2`…: EXTRA_PREFIX), flagged `extra`. The four kinds keep
  * their ids and their rule of one a day: `rebuildPlan` never builds a second
  * of a kind, and keeps extras exactly as they are, done or not. Recited, an
  * extra is credited as any task of its kind: noor, progress, the walk (an old
  * review's `resume`), a long ayah's parts, the streak and History (the log
  * row is its kind's). Tomorrow simply continues from where it left off,
  * because nothing else moved.
- *
- * Not offered while anything of today's plan is pending, while forgotten
- * material is being relearned or new work is held for late review (no new
- * lines then), or for a kind skipped today. At most MAX_EXTRAS a day. A
- * reciter only keeping what they know (or whose chosen juz are done) is
- * offered new lines too, the next in their direction: wanting to memorize
- * now is never refused, and the goal is not changed by it.
- *
- * On a rest day the fresh day is built as if today were an active day. When
- * no review is due today (everything resting within its time), "More review"
- * is what the next day with review due would begin with: the same stretch,
- * recited early, so the plan simply finds it fresh when that day comes.
  */
-import { type Agenda, buildPlan, EXTRA_PREFIX, NO_AGENDA, passageOutlook, type PlanSettings, type Task } from '@/lib/plan';
+import { type Agenda, buildPlan, EXTRA_PREFIX, NO_AGENDA, passageOutlook, type PlanSettings, sessionNew, type Task } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { dayKey, weekdayOf } from '@/lib/strength';
 
-/** Extras a day at most: enough to say yes to a good day, not a second plan. */
+/** Extra review a day at most: enough to say yes to a good day, not a second plan. New lines have no count. */
 export const MAX_EXTRAS = 2;
 
 export type ExtraKind = 'new' | 'review';
@@ -44,11 +39,13 @@ export type ExtraChoices = {
   /** The task each choice would add, or null when it is not offered. */
   new: Task | null;
   review: Task | null;
-  /** Extras still allowed today. */
+  /** Extra review still allowed today. */
   left: number;
+  /** A new task of today's still pending: "Memorize now" opens it (nothing new is added while it waits). */
+  pendingNew?: Task | null;
 };
 
-const NONE: ExtraChoices = { new: null, review: null, left: 0 };
+const NONE: ExtraChoices = { new: null, review: null, left: 0, pendingNew: null };
 
 /** True for an extra's id ("extra-1"). */
 export const isExtraId = (id: string) => id.startsWith(EXTRA_PREFIX);
@@ -76,29 +73,30 @@ function nextReview(snapshot: Snapshot, settings: PlanSettings, now: number, age
   return reviewOf(buildPlan(snapshot, activeOn(settings, next), noonOf(next), agenda));
 }
 
-/** What "Do more" can offer now, given today's plan as it stands. */
+/** The new lines a session would give now, or null. A goal with nothing left in it falls back to everything, in the reciter's direction. */
+function nextNew(snapshot: Snapshot, settings: PlanSettings, now: number, plan: Task[], agenda: Agenda): Task | null {
+  return sessionNew(snapshot, settings, now, agenda, plan) ?? (settings.goal === 'all' ? null : sessionNew(snapshot, { ...settings, goal: 'all' }, now, agenda, plan));
+}
+
+/** What can be added now, given today's plan as it stands. */
 export function extraChoices(snapshot: Snapshot, settings: PlanSettings, now: number, plan: Task[], agenda: Agenda = NO_AGENDA): ExtraChoices {
   if (settings.hifz === false) return NONE;
   const today = dayKey(now);
-  // Only while nothing (not even an extra) is pending: the day done, or a day with nothing planned.
-  if (plan.some((t) => !t.done)) return NONE;
-  const left = MAX_EXTRAS - plan.filter((t) => t.extra).length;
-  if (left <= 0) return { ...NONE, left: 0 };
+  // New lines: any time. While today's new lines wait, those are the ones to recite.
+  const pendingNew = plan.find((t) => t.kind === 'new' && !t.done) ?? null;
+  const fresher = pendingNew ? null : nextNew(snapshot, settings, now, plan, agenda);
+  const left = MAX_EXTRAS - plan.filter((t) => t.extra && t.kind !== 'new').length;
+  // Review: only once nothing (not even an extra) is pending, and at most MAX_EXTRAS.
+  if (plan.some((t) => !t.done) || left <= 0) return { new: fresher, review: null, left: Math.max(0, left), pendingNew };
   const skipped = agenda.skipped.day === today ? agenda.skipped.tasks.map((t) => t.kind) : [];
   const only = agenda.only && agenda.only.day === today ? agenda.only.keep : null;
   // The day a fresh build would give now, as tomorrow's first would be: today's skips and "Today only" left out.
   const open: Agenda = { ...agenda, skipped: { day: '', tasks: [] }, only: null };
   const fresh = buildPlan(snapshot, activeOn(settings, today), now, open);
-  const oldTask = fresh.find((t) => t.kind === 'old');
-  const held = !!oldTask?.holdsNew;
-  // A reciter with nothing left to learn in their goal (only keeping, their juz done) may still want new lines now:
-  // the next ones in their direction, as a goal of everything would give. One session; the goal itself is untouched.
-  const newTask = fresh.find((t) => t.kind === 'new') ?? (settings.goal === 'all' ? undefined : buildPlan(snapshot, { ...activeOn(settings, today), goal: 'all' }, now, open).find((t) => t.kind === 'new'));
   // Review already recited today is not asked for again early: the next due stretch is only for a day with none.
   const review = reviewOf(fresh) ?? (plan.some((t) => t.done && t.kind !== 'new') ? null : nextReview(snapshot, settings, now, open));
-  const offerNew = !!newTask && !newTask.relearn && !held && !skipped.includes('new') && only !== 'review';
   const offerReview = !!review && !skipped.includes(review.kind) && only !== 'new';
-  return { new: offerNew ? newTask! : null, review: offerReview ? review : null, left };
+  return { new: fresher, review: offerReview ? review : null, left, pendingNew };
 }
 
 /**
@@ -110,7 +108,7 @@ export function addExtra(snapshot: Snapshot, settings: PlanSettings, now: number
   const choices = extraChoices(snapshot, settings, now, plan, agenda);
   const chosen = kind === 'new' ? choices.new : choices.review;
   if (!chosen) return null;
-  const { skippedTimes: _times, holdsNew: _held, holdsRelearn: _relearn, ...rest } = chosen;
+  const { skippedTimes: _times, holdsNew: _held, holdsRelearn: _relearn, slowed: _slowed, ...rest } = chosen;
   const task: Task = { ...rest, id: `${EXTRA_PREFIX}${plan.filter((t) => t.extra).length + 1}`, extra: true, done: false };
   return { plan: [...plan, task], task };
 }

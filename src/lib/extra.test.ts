@@ -2,6 +2,7 @@
 import { juzRange, surahRange } from '@/data/quran';
 import { agendaRows, readAgenda, settleAgenda, setTodayOnly, skipTask } from '@/lib/agenda';
 import { addExtra, extraChoices, isExtraId, MAX_EXTRAS } from '@/lib/extra';
+import { SESSION_SHARE } from '@/lib/plan';
 import { withRecitation } from '@/lib/forecast';
 import { type Agenda, buildPlan, DEFAULT_SETTINGS, NO_AGENDA, type PlanSettings, readPlan, rebuildPlan, type Task } from '@/lib/plan';
 import { startPause } from '@/lib/pause';
@@ -42,12 +43,38 @@ function doneDay(snapshot = start(), agenda: Agenda = NO_AGENDA): Day {
   return recite({ snapshot, agenda, plan: buildPlan(snapshot, settings, NOW, agenda) }, NOW);
 }
 
-describe('offered while nothing is pending', () => {
-  test('nothing while anything is pending', () => {
+describe('what is offered while the day is under way', () => {
+  test('while today\'s new lines wait, they are the ones to recite; no extra review while anything is pending', () => {
     const snapshot = start();
     const plan = buildPlan(snapshot, settings, NOW);
     expect(plan.length).toBeGreaterThan(1);
-    expect(extraChoices(snapshot, settings, NOW, plan)).toEqual({ new: null, review: null, left: 0 });
+    const pendingNew = plan.find((t) => t.kind === 'new')!;
+    expect(extraChoices(snapshot, settings, NOW, plan)).toEqual({ new: null, review: null, left: MAX_EXTRAS, pendingNew });
+  });
+
+  test('new lines done, review still pending: more new lines can be memorized now', () => {
+    const snapshot = start();
+    const plan = buildPlan(snapshot, settings, NOW);
+    const newOnly = recite({ snapshot, agenda: NO_AGENDA, plan: plan.filter((t) => t.kind === 'new') }, NOW);
+    const today = [...plan.filter((t) => t.kind !== 'new'), ...newOnly.plan];
+    expect(today.some((t) => !t.done)).toBe(true);
+    const choices = extraChoices(newOnly.snapshot, settings, NOW, today, newOnly.agenda);
+    expect(choices.review).toBeNull();
+    expect(choices.new?.kind).toBe('new');
+    // The lines after the ones just memorized.
+    expect(choices.new!.ranges[0].start).toBe(newOnly.plan[0].ranges[newOnly.plan[0].ranges.length - 1].end + 1);
+  });
+
+  test('new lines are never held back by late review: a held day can still memorize', () => {
+    // Juz 30 known, last reviewed long ago: late review holds new lines on the day's plan.
+    const snapshot = snapshotOf([{ ranges: [juzRange(30)], strength: 0.9, reviewedDaysAgo: 80 }]);
+    const plan = buildPlan(snapshot, settings, NOW);
+    expect(plan.some((t) => t.kind === 'new')).toBe(false);
+    const choices = extraChoices(snapshot, settings, NOW, plan);
+    expect(choices.new?.kind).toBe('new');
+    const added = addExtra(snapshot, settings, NOW, plan, NO_AGENDA, 'new')!;
+    expect(added.task).toMatchObject({ extra: true, kind: 'new' });
+    expect(added.task.holdsNew).toBeUndefined();
   });
 
   test('both kinds once everything is recited, at most MAX_EXTRAS a day', () => {
@@ -60,16 +87,18 @@ describe('offered while nothing is pending', () => {
 });
 
 describe('an extra lives in today’s plan under its own id', () => {
-  test('added pending at the end, as extra-1, from what a fresh day would ask for', () => {
+  test('added pending at the end, as extra-1, beginning where a fresh day\'s new lines would', () => {
     const day = doneDay();
     const fresh = buildPlan(day.snapshot, settings, NOW, { ...day.agenda, skipped: { day: '', tasks: [] } });
     const added = addExtra(day.snapshot, settings, NOW, day.plan, day.agenda, 'new')!;
     expect(added.task).toMatchObject({ id: 'extra-1', kind: 'new', extra: true, done: false });
-    expect(added.task.ranges).toEqual(fresh.find((t) => t.kind === 'new')!.ranges);
+    // Sized as a normal day's new work (at least SESSION_SHARE of the day), not what today's review left.
+    expect(added.task.ranges[0].start).toBe(fresh.find((t) => t.kind === 'new')!.ranges[0].start);
+    expect(added.task.minutes!).toBeGreaterThanOrEqual(settings.minutes * SESSION_SHARE * 0.7);
     expect(added.plan.slice(0, -1)).toEqual(day.plan);
     expect(isExtraId(added.task.id)).toBe(true);
-    // Nothing more while it is pending.
-    expect(extraChoices(day.snapshot, settings, NOW, added.plan, day.agenda).new).toBeNull();
+    // Nothing more while it is pending: it is the one to recite.
+    expect(extraChoices(day.snapshot, settings, NOW, added.plan, day.agenda)).toMatchObject({ new: null, review: null, pendingNew: added.task });
   });
 
   test('a rebuild keeps it as it is, and builds no second task of a kind', () => {
@@ -102,15 +131,28 @@ describe('an extra lives in today’s plan under its own id', () => {
     expect(whyOf(done, after.snapshot, settings, NOW, after.plan, after.agenda).short).toBe('Extra today');
   });
 
-  test('capped: after MAX_EXTRAS nothing more is offered', () => {
+  test('extra review is capped at MAX_EXTRAS; new lines never are', () => {
     let day = doneDay();
     for (let i = 0; i < MAX_EXTRAS; i++) {
-      const added = addExtra(day.snapshot, settings, NOW, day.plan, day.agenda, i % 2 ? 'review' : 'new')!;
+      const added = addExtra(day.snapshot, settings, NOW, day.plan, day.agenda, 'review')!;
       expect(added.task.id).toBe(`extra-${i + 1}`);
       day = recite({ ...day, plan: added.plan }, NOW + (i + 1) * 60_000);
     }
-    expect(extraChoices(day.snapshot, settings, NOW, day.plan, day.agenda)).toEqual({ new: null, review: null, left: 0 });
-    expect(addExtra(day.snapshot, settings, NOW, day.plan, day.agenda, 'new')).toBeNull();
+    const capped = extraChoices(day.snapshot, settings, NOW, day.plan, day.agenda);
+    expect(capped).toMatchObject({ review: null, left: 0 });
+    expect(addExtra(day.snapshot, settings, NOW, day.plan, day.agenda, 'review')).toBeNull();
+    // Five sessions of new lines in a row, each of lines not yet memorized, none twice.
+    const seen = new Set<number>();
+    for (let i = 0; i < 5; i++) {
+      const added = addExtra(day.snapshot, settings, NOW, day.plan, day.agenda, 'new')!;
+      expect(added.task.id).toBe(`extra-${MAX_EXTRAS + i + 1}`);
+      for (const id of idsOf(added.task.ranges)) {
+        expect(day.snapshot.state[id]).not.toBe(AyahState.Memorized);
+        expect(seen.has(id)).toBe(false);
+        seen.add(id);
+      }
+      day = recite({ ...day, plan: added.plan }, NOW + (MAX_EXTRAS + i + 1) * 60_000);
+    }
   });
 });
 
@@ -158,7 +200,8 @@ describe('not offered where it would not make sense', () => {
 
     const forgotten = withRows(start(), rowsFor([surahRange(78)], { state: AyahState.Memorizing, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: NOW }));
     const day = doneDay(forgotten);
-    expect(extraChoices(day.snapshot, settings, NOW, day.plan, day.agenda).new).toBeNull();
+    // Memorizing while something is forgotten is relearning it first, as every day's new work is.
+    expect(extraChoices(day.snapshot, settings, NOW, day.plan, day.agenda).new).toMatchObject({ kind: 'new', relearn: true });
   });
 
   test('no more of a kind skipped today, nor against today’s "Today only"', () => {
@@ -173,7 +216,8 @@ describe('not offered where it would not make sense', () => {
     const only = setTodayOnly(NO_AGENDA, plan, 'review', NOW)!;
     const rebuilt = rebuildPlan(snapshot, settings, NOW, only.plan, only.agenda);
     const reviewed = recite({ snapshot, agenda: only.agenda, plan: rebuilt }, NOW);
-    expect(extraChoices(reviewed.snapshot, settings, NOW, reviewed.plan, reviewed.agenda).new).toBeNull();
+    // Asked for, new lines come even after "Only review" (the reciter changed their mind); review keeps the skip.
+    expect(extraChoices(reviewed.snapshot, settings, NOW, reviewed.plan, reviewed.agenda).new?.kind).toBe('new');
   });
 
   test('the agenda an extra was added under saves and reads back unchanged', () => {
@@ -200,7 +244,8 @@ describe('a day with nothing planned: a session can still be started', () => {
     expect(rebuildPlan(snapshot, restDay, NOW, added.plan)).toEqual(added.plan);
     const day = recite({ snapshot, agenda: NO_AGENDA, plan: added.plan }, NOW);
     expect(day.plan.every((t) => t.done)).toBe(true);
-    expect(extraChoices(day.snapshot, restDay, NOW, day.plan, day.agenda).left).toBe(MAX_EXTRAS - 1);
+    // New lines do not use up extra review.
+    expect(extraChoices(day.snapshot, restDay, NOW, day.plan, day.agenda).left).toBe(MAX_EXTRAS);
   });
 
   test('a new learner on an empty plan is offered new lines', () => {
@@ -235,12 +280,12 @@ describe('a day with nothing planned: a session can still be started', () => {
     expect(choices.review).toBeNull();
   });
 
-  test('an empty lighter day: review can be started, never new lines', () => {
+  test('an empty lighter day: review can be started, and new lines when asked for', () => {
     const paused: Agenda = { ...NO_AGENDA, pause: startPause(undefined, dayKey(NOW), 7)! };
     const snapshot = snapshotOf([{ ranges: [juzRange(30)], strength: 1, reviewedDaysAgo: 1, learnedDaysAgo: 400 }]);
     expect(buildPlan(snapshot, settings, NOW, paused)).toEqual([]);
     const choices = extraChoices(snapshot, settings, NOW, [], paused);
-    expect(choices.new).toBeNull();
+    expect(choices.new?.kind).toBe('new');
     expect(choices.review).not.toBeNull();
   });
 });
