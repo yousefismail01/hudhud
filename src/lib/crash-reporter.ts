@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 
-import { CRASH_REPORTING, reportingOn, scrubRoute, type CrashReport } from '@/lib/crash-report';
+import { CRASH_REPORTING, FILTERED_ROUTE_PARAMS, reportingOn, scrubRoute, type CrashReport } from '@/lib/crash-report';
 
 /**
  * The native side of crash reporting: Expo's `expo-observe` (EAS Observe).
@@ -13,7 +13,7 @@ import { CRASH_REPORTING, reportingOn, scrubRoute, type CrashReport } from '@/li
  */
 
 type Loaded = {
-  Observe: { configure(config: Record<string, unknown>): void };
+  Observe: { configure(config: Record<string, unknown>): void; markInteractive?(attributes?: Record<string, unknown>): void };
   AppMetrics: {
     reportError(error: Omit<CrashReport, 'context'>): void;
     logEvent(name: string, options?: { body?: string; attributes?: Record<string, string> }): void;
@@ -45,11 +45,15 @@ function load(): Loaded | null {
 let started = false;
 
 /**
- * Called once, first thing in the root layout. Sends errors and native crashes
- * only: the package's own error handler is turned off (the app's handler in
- * `error-log.ts` reports each error once, scrubbed), and no navigation
- * integration, network traces or custom user attribute is turned on. With the
- * switch off a release build is told to dispatch nothing at all.
+ * Called once, first thing in the root layout, at module scope (the navigation
+ * integration must be on before any screen mounts). Sends errors and native
+ * crashes, app start timings, and per-screen timings (how long each screen took
+ * to draw, `cold_ttr` / `warm_ttr`) tagged with the route's pattern only: every
+ * parameter the app reads is filtered out (`FILTERED_ROUTE_PARAMS`), which also
+ * drops the resolved URL. The package's own error handler is off (the app's
+ * handler in `error-log.ts` reports each error once, scrubbed); no network
+ * traces or user attribute. With the switch off a release build is told to
+ * dispatch nothing at all.
  */
 export function startCrashReporting(): void {
   if (started) return;
@@ -63,11 +67,25 @@ export function startCrashReporting(): void {
       errorHandlingEnabled: false,
       networkTraces: false,
       environment: 'production',
+      integrations: { 'expo-router': { filteredParams: [...FILTERED_ROUTE_PARAMS] } },
     });
   } catch {}
 }
 
 const sending = () => (CRASH_REPORTING ? load() : null);
+
+let interactive = false;
+
+/** The app is usable (the first real screen is up): the start's time to interactive. Once a launch. */
+export function markInteractive(): void {
+  if (interactive) return;
+  interactive = true;
+  const observe = sending();
+  if (!observe?.Observe.markInteractive) return;
+  try {
+    observe.Observe.markInteractive();
+  } catch {}
+}
 
 /** One caught JavaScript error. The caller (`recordError`) has already made sure it is sent once. */
 export function sendReport(report: CrashReport): void {

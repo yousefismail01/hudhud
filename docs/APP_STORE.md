@@ -172,7 +172,7 @@ For each type App Store Connect asks the same three things. Answer: purpose **Ap
 | Apple data type | What it is here | Purpose | Proof |
 |---|---|---|---|
 | Diagnostics → Crash Data | Native crash reports (from iOS MetricKit) and JavaScript errors: the error's kind, its words with emails, handles, ids and long numbers removed, the stack, device model, iOS and app version | App Functionality | `src/lib/crash-report.ts` (`reportOf`, `scrubText`), `src/lib/error-log.ts` |
-| Diagnostics → Performance Data | App start timings the package always records | App Functionality | `expo-observe` (nothing in the app's code asks for more; no network traces) |
+| Diagnostics → Performance Data | App start timings the package always records, when the app became usable (`markInteractive`), and how long each screen took to draw, tagged with the route's pattern only (every parameter filtered: `FILTERED_ROUTE_PARAMS`) | App Functionality | `expo-observe`, `src/lib/crash-reporter.ts` (`startCrashReporting`, `markInteractive`); no network traces |
 | Diagnostics → Other Diagnostic Data | Session and launch ids, Expo SDK and update details | App Functionality | `expo-observe` |
 | Identifiers → Device ID | A random id the package makes for the install (not the IDFA or IDFV; gone on reinstall). **check**: Device ID is already declared, linked, for the push token, and App Store Connect takes one answer per data type, so keep the stricter **linked** answer and add the purpose Analytics | App Functionality, Analytics | `expo-observe` |
 | Location → Coarse Location | Expo keeps the IP address a report came from and the country derived from it; the app never reads location | Analytics | Expo's "Store privacy declarations" page for Observe |

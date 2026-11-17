@@ -1,4 +1,4 @@
-import { CRASH_REPORTING, REPORT_FRAMES, reportOf, reportingOn, scrubRoute, scrubText } from '@/lib/crash-report';
+import { CRASH_REPORTING, FILTERED_ROUTE_PARAMS, REPORT_FRAMES, reportOf, reportingOn, scrubRoute, scrubText } from '@/lib/crash-report';
 import { sendReport, startCrashReporting, trailRoute, withCrashReporting } from '@/lib/crash-reporter';
 import { buildRecord, type ErrorSource } from '@/lib/last-error';
 
@@ -106,5 +106,37 @@ describe('the reporter in tests and development', () => {
     expect(withCrashReporting(Root)).toBe(Root);
     expect(() => trailRoute('/juz/3')).not.toThrow();
     expect(() => sendReport(reportOf(new Error('x'), record(new Error('x'), 'fatal')))).not.toThrow();
+  });
+});
+
+describe('per-screen timings carry no parameter the app reads', () => {
+  test('every route and query parameter read anywhere in src is filtered', () => {
+    const { readdirSync, readFileSync, statSync } = jest.requireActual<{
+      readdirSync: (dir: string) => string[];
+      readFileSync: (path: string, encoding: 'utf8') => string;
+      statSync: (path: string) => { isDirectory: () => boolean };
+    }>('fs');
+    const join = (...parts: string[]) => parts.join('/');
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name)) files.push(path);
+      }
+    };
+    walk(`${process.cwd()}/src`);
+    const read = new Set<string>();
+    for (const file of files) {
+      const text = readFileSync(file, 'utf8');
+      for (const m of text.matchAll(/const \{([^}]*)\} = useLocalSearchParams/g)) for (const key of m[1].split(',')) read.add(key.trim().split(/[:\s=]/)[0]);
+      for (const m of text.matchAll(/useLocalSearchParams<\{([^}]*)\}>/g)) for (const key of m[1].split(/[;,]/)) read.add(key.trim().split(/[?:\s]/)[0]);
+      // Dynamic segments: src/app/join/[code].tsx reads `code`.
+      for (const m of file.matchAll(/\[([a-z]+)\]\.tsx$/g)) read.add(m[1]);
+    }
+    read.delete('');
+    expect(read.size).toBeGreaterThan(10);
+    const missing = [...read].filter((key) => !FILTERED_ROUTE_PARAMS.includes(key));
+    expect(missing).toEqual([]);
   });
 });

@@ -19,6 +19,24 @@ import type { ErrorRecord, ErrorSource } from '@/lib/last-error';
  */
 export const CRASH_REPORTING = true;
 
+/**
+ * Every route and query parameter the app reads, removed from per-screen timings before they leave
+ * the phone (the `expo-router` integration's `filteredParams`): ids, invite and sign-in codes, tasks,
+ * days. With any of them present the integration also drops the resolved URL, so only the route's
+ * pattern ("/friend", "/juz/[juz]") is sent. `crash-report.test.ts` reads the source and fails when a
+ * screen reads a parameter missing from this list.
+ */
+export const FILTERED_ROUTE_PARAMS: readonly string[] = [
+  // Screens (useLocalSearchParams).
+  'active', 'add', 'auto', 'class', 'code', 'compact', 'day', 'from', 'go', 'group', 'id', 'juz', 'kind', 'many', 'mode',
+  'more', 'n', 'only', 'preview', 'remote', 'reps', 'show', 'started', 'student', 'surah', 'task', 'unit', 'week',
+  // Development previews.
+  'state', 'page', 'top', 'below', 'away', 'skipped',
+  // Sign-in returns (auth/callback): never sent anywhere.
+  'token_hash', 'type', 'error', 'error_code', 'error_description', 'access_token', 'refresh_token', 'provider_token',
+  'provider_refresh_token', 'expires_at', 'expires_in', 'token_type',
+];
+
 /** Off in development and in tests whatever the switch says; on in preview and production builds. */
 export function reportingOn(about: { dev: boolean; test: boolean; on?: boolean }): boolean {
   return (about.on ?? CRASH_REPORTING) && !about.dev && !about.test;

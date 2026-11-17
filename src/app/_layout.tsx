@@ -12,7 +12,7 @@ import { Onboarding } from '@/components/onboarding';
 import { StartupError } from '@/components/startup-error';
 import { Colors } from '@/constants/theme';
 import { applyAppearance, startAppearance } from '@/lib/appearance';
-import { startCrashReporting, withCrashReporting } from '@/lib/crash-reporter';
+import { markInteractive, startCrashReporting, withCrashReporting } from '@/lib/crash-reporter';
 import { DATABASE_NAME, migrate } from '@/lib/db';
 import { installErrorHandler, noteRoute } from '@/lib/error-log';
 import { AccountProvider } from '@/state/account';
@@ -127,6 +127,8 @@ function Gate() {
 
   useEffect(() => {
     if (ready || failure) SplashScreen.hideAsync().catch(() => {});
+    // Time to interactive for EAS Observe: the saved progress is read and the first real screen is up.
+    if (ready) markInteractive();
   }, [ready, failure]);
 
   if (failure) return <StartupError error={failure} onRetry={retry} />;
