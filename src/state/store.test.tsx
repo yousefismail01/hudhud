@@ -1,0 +1,1303 @@
+/**
+ * The store itself: the real `StoreProvider` over a real SQLite database (state/testing-store),
+ * for what only the store can get wrong: the order of compute, commit and publish, what a
+ * failed save leaves behind, actions fired back to back, the one plan queue, restarts, midnight.
+ * Each test checks what the store publishes and what SQLite holds, and where it matters what a
+ * new provider reads back from the same database.
+ */
+import { juzRange, surahRange } from '@/data/quran';
+import { readBackup, snapshotOf } from '@/lib/backup';
+import { MAX_EXTRAS } from '@/lib/extra';
+import { GOALS_FULL, MAX_GOALS } from '@/lib/goals';
+import type { KnownPart } from '@/lib/parts';
+import { DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
+import { AyahState, dayKey, shiftDay } from '@/lib/strength';
+import { memorizedRows } from '@/lib/testing';
+import type { Store } from '@/state/store';
+import { closeStore, type Harness, mountStore } from '@/state/testing-store';
+
+/** Local time on a day counted from Monday 16 November 2026 (day 0). */
+const at = (day: number, hour = 12, minute = 0) => new Date(2026, 10, 16 + day, hour, minute).getTime();
+const key = (day: number) => dayKey(at(day));
+
+/** Juz 30, held solid, last reviewed three days before day 0: a day has old review and new lines. */
+const JUZ_30: KnownPart[] = [{ juz: [30], confidence: 'solid', reviewedAt: at(-3) }];
+/** The goal the tests plan for: two juz, so the projection behind `status` is cheap (the whole Quran costs 100 ms a render). */
+const GOAL: Partial<PlanSettings> = { goal: 'parts', goalJuz: [29, 30] };
+/** Tuesday off. */
+const TUESDAY_OFF = [true, true, false, true, true, true, true];
+
+let h: Harness;
+let opened: Harness[] = [];
+
+afterEach(async () => {
+  for (const each of opened) await closeStore(each);
+  opened = [];
+});
+
+async function open(time = at(0), raw?: Harness['raw']): Promise<Harness> {
+  h = await mountStore(time, raw);
+  opened.push(h);
+  return h;
+}
+
+/** A new database, set up through `finishOnboarding` on day 0. */
+async function setUp(settings: Partial<PlanSettings> = {}, parts: KnownPart[] = JUZ_30, time = at(0)): Promise<Harness> {
+  await open(time);
+  await h.act((s) => s.finishOnboarding({ ...DEFAULT_SETTINGS, ...GOAL, ...settings }, parts));
+  return h;
+}
+
+const ids = (plan: Task[]) => plan.map((t) => t.id);
+const pendingIds = (plan: Task[]) => plan.filter((t) => !t.done).map((t) => t.id);
+const taskOf = (store: Store, id: string) => store.plan.find((t) => t.id === id);
+const minutesOf = (plan: Task[]) => plan.filter((t) => !t.done).reduce((sum, t) => sum + (t.minutes ?? 0), 0);
+const sorted = (set: ReadonlySet<string>) => [...set].sort();
+
+/** Everything the four tables hold, as the store's own export reads it. */
+const tables = (harness: Harness) => ({
+  progress: harness.rows('SELECT * FROM ayah_progress ORDER BY ayah_id'),
+  log: harness.rows('SELECT day, kind, title, rating, noor, at FROM review_log ORDER BY id'),
+  plans: harness.rows('SELECT * FROM daily_plan ORDER BY day'),
+  settings: harness.rows('SELECT * FROM settings ORDER BY key'),
+});
+const count = (harness: Harness, table: string) => harness.rows<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`)[0].n;
+
+/** What the screens are given, in a form two providers on the same database can be compared by. */
+const published = (store: Store) => ({
+  onboarded: store.onboarded,
+  plan: store.plan,
+  log: store.log,
+  settings: store.settings,
+  agenda: store.agenda,
+  holds: store.holds,
+  noor: store.noor,
+  level: store.level,
+  streak: store.streak,
+  bestStreak: store.bestStreak,
+  freezes: store.freezes,
+  frozenDays: sorted(store.frozenDays),
+  pausedDays: sorted(store.pausedDays),
+  pause: store.pause,
+  khatm: store.khatm,
+  skipped: ids(store.skippedToday),
+  todayOnly: store.todayOnly,
+  asides: store.asides,
+  byHeart: store.byHeart,
+  goals: store.goals,
+  state: Array.from(store.snapshot.state),
+  strength: Array.from(store.snapshot.strength),
+  reviewedAt: Array.from(store.snapshot.reviewedAt),
+  memorizedAt: Array.from(store.snapshot.memorizedAt),
+});
+
+/** Recites the day's old review, solid, on each of `days` days from `from`, the app left open between them. */
+async function reciteDaily(days: number, from = 0): Promise<void> {
+  for (let d = from; d < from + days; d++) {
+    if (Date.now() < at(d)) await h.advanceTo(at(d));
+    const result = await h.act((s) => s.completeTask('old', 'solid'));
+    expect(result).not.toBeNull();
+  }
+}
+
+describe('setup and the first plan', () => {
+  test('a new database opens ready, not set up, with nothing saved', async () => {
+    await open();
+    expect(h.store.ready).toBe(true);
+    expect(h.store.failure).toBeNull();
+    expect(h.store.onboarded).toBe(false);
+    expect(h.store.plan).toEqual([]);
+    expect(h.rows('PRAGMA user_version')).toEqual([{ user_version: 1 }]);
+    expect(tables(h)).toEqual({ progress: [], log: [], plans: [], settings: [] });
+  });
+
+  test('finishOnboarding saves setup and builds today, and a restart shows the same plan and what is done', async () => {
+    // The default goal, the whole Quran, as setup leaves it.
+    await setUp({ minutes: 25, goal: 'all', goalJuz: [] });
+    expect(h.store.onboarded).toBe(true);
+    expect(ids(h.store.plan)).toEqual(['old', 'new']);
+    expect(h.store.settings.minutes).toBe(25);
+    // SQLite: the flag, the settings, the asks row, juz 30's ayahs, and today's plan as published.
+    expect(h.setting('onboarded')).toBe('1');
+    expect(h.json<PlanSettings>('plan_settings')?.minutes).toBe(25);
+    expect(h.json<{ since: string }>('asks')).not.toBeNull();
+    const juz = juzRange(30);
+    expect(count(h, 'ayah_progress')).toBe(juz.end - juz.start + 1);
+    expect(h.savedPlan(key(0))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+    expect(h.store.snapshot.state[juz.start]).toBe(AyahState.Memorized);
+
+    const done = await h.act((s) => s.completeTask('new', 'solid'));
+    expect(done?.earned).toBeGreaterThan(0);
+    const before = published(h.store);
+    const saved = tables(h);
+
+    await h.restart();
+    expect(h.store.ready).toBe(true);
+    expect(published(h.store)).toEqual(before);
+    expect(taskOf(h.store, 'new')?.done).toBe(true);
+    expect(taskOf(h.store, 'old')?.done).toBe(false);
+    // The saved plan was loaded, not built again, and nothing else was rewritten.
+    expect(h.written(/daily_plan/)).toEqual([]);
+    expect(tables(h)).toEqual(saved);
+  });
+
+  test('a setup that cannot be saved saves nothing and can be tried again', async () => {
+    await open();
+    h.failNext(/INSERT INTO settings/);
+    await expect(h.act((s) => s.finishOnboarding({ ...DEFAULT_SETTINGS }, JUZ_30))).rejects.toThrow('forced failure');
+    expect(h.store.onboarded).toBe(false);
+    expect(h.store.plan).toEqual([]);
+    expect(tables(h)).toEqual({ progress: [], log: [], plans: [], settings: [] });
+
+    await h.act((s) => s.finishOnboarding({ ...DEFAULT_SETTINGS, ...GOAL }, JUZ_30));
+    expect(h.store.onboarded).toBe(true);
+    expect(ids(h.store.plan)).toEqual(['old', 'new']);
+  });
+
+  test('setup with a khatm saves it in the same transaction', async () => {
+    await open();
+    await h.act((s) => s.finishOnboarding({ ...DEFAULT_SETTINGS, ...GOAL }, JUZ_30, { by: 'amount', unit: 'juz', count: 1 }));
+    expect(h.store.khatm.current?.position).toBe(1);
+    expect(h.store.reading?.portion).toBeTruthy();
+    expect(h.json<{ current: { position: number } }>('khatm')?.current.position).toBe(1);
+    await h.restart();
+    expect(h.store.khatm.current?.position).toBe(1);
+  });
+});
+
+describe('a recitation', () => {
+  test('compute, commit, publish: progress, the log, the plan, noor and the streak, in memory and in SQLite', async () => {
+    await setUp();
+    const task = taskOf(h.store, 'new')!;
+    const first = task.ranges[0].start;
+    expect(h.store.snapshot.state[first]).toBe(AyahState.NotStarted);
+    h.clearWrites();
+
+    const result = await h.act((s) => s.completeTask('new', 'solid', at(0, 11, 50), 600));
+    expect(result).toMatchObject({ streak: 1, streakGrew: true, freezeEarned: false, leftByHeart: [], goalsMet: [] });
+    expect(result!.earned).toBeGreaterThan(0);
+
+    // Published.
+    expect(taskOf(h.store, 'new')).toMatchObject({ done: true, rating: 'solid', earned: result!.earned });
+    expect(taskOf(h.store, 'old')?.done).toBe(false);
+    expect(h.store.log).toHaveLength(1);
+    expect(h.store.log[0]).toMatchObject({ day: key(0), kind: 'new', rating: 'solid', noor: result!.earned });
+    expect(h.store.noor).toBe(result!.earned);
+    expect(h.store.streak).toBe(1);
+    expect(h.store.bestStreak).toBe(1);
+    expect(h.store.snapshot.state[first]).toBe(AyahState.Memorized);
+    expect(h.store.snapshot.memorizedAt[first]).toBe(at(0));
+    // A timed recitation teaches the pace model.
+    expect(h.store.pace).toBeTruthy();
+
+    // SQLite: one transaction's worth, and it agrees with memory.
+    expect(h.rows('SELECT day, kind, rating, noor FROM review_log')).toEqual([{ day: key(0), kind: 'new', rating: 'solid', noor: result!.earned }]);
+    const row = h.rows<{ state: number; memorized_at: number }>('SELECT state, memorized_at FROM ayah_progress WHERE ayah_id = ?', first)[0];
+    expect(row).toEqual({ state: AyahState.Memorized, memorized_at: at(0) });
+    expect(h.savedPlan(key(0))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+    expect(h.json<{ samples: unknown[] }>('pace')?.samples).toHaveLength(1);
+    // Every write went through the transaction's handle, in the order the commit names.
+    const order = h.writes.map((w) => (/ayah_progress/.test(w.sql) ? 'progress' : /review_log/.test(w.sql) ? 'log' : /daily_plan/.test(w.sql) ? 'plan' : `setting:${w.params[0]}`));
+    expect(order.slice(0, 3)).toEqual(['progress', 'log', 'plan']);
+    expect(order.slice(3).every((o) => o.startsWith('setting:'))).toBe(true);
+
+    // A new provider reads the same thing back.
+    const before = published(h.store);
+    await h.restart();
+    expect(published(h.store)).toEqual(before);
+  });
+
+  test('a commit that fails leaves memory and the database exactly as they were', async () => {
+    await setUp();
+    await h.act((s) => s.completeTask('old', 'solid'));
+    const before = h.store;
+    const renders = h.renders;
+    const saved = tables(h);
+
+    // The log row is the second statement of the transaction: the progress rows before it are rolled back.
+    h.failNext(/INSERT INTO review_log/);
+    await expect(h.act((s) => s.completeTask('new', 'solid', 0, 600))).rejects.toThrow('forced failure');
+
+    // Nothing was published: the very same value, not an equal one.
+    expect(h.store).toBe(before);
+    expect(h.renders).toBe(renders);
+    expect(tables(h)).toEqual(saved);
+    // Nor did the one thing published early (the plan in the store's own ref) stay: the task is still pending to every action.
+    expect(h.store.skipMissesDay('new')).toBe(false);
+    expect(await h.act((s) => s.skipTask('new'))).toBe(true);
+    expect(await h.act((s) => s.undoSkip('new'))).toBe(true);
+
+    // And the recitation can simply be done again.
+    const again = await h.act((s) => s.completeTask('new', 'solid', 0, 600));
+    expect(again?.streakGrew).toBe(false);
+    expect(h.store.log.map((r) => r.kind)).toEqual(['old', 'new']);
+    expect(count(h, 'review_log')).toBe(2);
+  });
+
+  test('a recitation that failed on its last statement saved none of it', async () => {
+    await setUp();
+    const saved = tables(h);
+    // The settings rows (pace, holds) come after the progress, the log and the plan.
+    h.failNext(/INSERT INTO settings/);
+    await expect(h.act((s) => s.completeTask('new', 'solid', 0, 600))).rejects.toThrow('forced failure');
+    expect(tables(h)).toEqual(saved);
+    expect(h.store.log).toEqual([]);
+    expect(h.store.plan.every((t) => !t.done)).toBe(true);
+  });
+
+  test('a task that is not pending credits nothing and writes nothing', async () => {
+    await setUp();
+    await h.act((s) => s.completeTask('old', 'solid'));
+    h.clearWrites();
+    expect(await h.act((s) => s.completeTask('old', 'solid'))).toBeNull();
+    expect(await h.act((s) => s.completeTask('rescue', 'solid'))).toBeNull();
+    expect(await h.act((s) => s.completeTask('nonsense', 'solid'))).toBeNull();
+    expect(h.writes).toEqual([]);
+    expect(h.store.log).toHaveLength(1);
+  });
+
+  test('new lines rated Forgot are not memorized: tried again tomorrow, never relearning', async () => {
+    await setUp();
+    const first = taskOf(h.store, 'new')!.ranges[0].start;
+    await h.act((s) => s.completeTask('new', 'weak'));
+    expect(h.store.snapshot.state[first]).toBe(AyahState.NotStarted);
+    expect(h.rows<{ state: number }>('SELECT state FROM ayah_progress WHERE ayah_id = ?', first)[0].state).toBe(AyahState.NotStarted);
+    await h.advanceTo(at(1));
+    const next = taskOf(h.store, 'new')!;
+    expect(next.ranges[0].start).toBe(first);
+    expect(next.retry).toBe(true);
+    expect(next.relearn).toBeUndefined();
+  });
+
+  test('begun before midnight and finished after: credited to the day it began, and today is rebuilt', async () => {
+    await setUp();
+    await h.advanceTo(at(1, 0, 10));
+    expect(pendingIds(h.store.plan)).toContain('new');
+    const yesterdayNew = h.savedPlan(key(0))!.find((t) => t.id === 'new')!;
+    expect(yesterdayNew.done).toBe(false);
+
+    const result = await h.act((s) => s.completeTask('new', 'solid', at(0, 23, 50)));
+    expect(result).toMatchObject({ streak: 1, streakGrew: true });
+    expect(h.store.log).toHaveLength(1);
+    expect(h.store.log[0].day).toBe(key(0));
+    // Yesterday's saved plan shows it done; today's has a recent review of those lines and new lines after them.
+    expect(h.savedPlan(key(0))!.find((t) => t.id === 'new')).toMatchObject({ done: true, title: yesterdayNew.title });
+    expect(h.store.plan.every((t) => !t.done)).toBe(true);
+    expect(ids(h.store.plan)).toContain('recent');
+    expect(taskOf(h.store, 'new')!.title).not.toBe(yesterdayNew.title);
+    expect(h.savedPlan(key(1))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+    const before = published(h.store);
+    await h.restart();
+    expect(published(h.store)).toEqual(before);
+  });
+});
+
+describe('actions back to back, before React renders again', () => {
+  test('two recitations on one render see each other: the second builds on the first', async () => {
+    await setUp();
+    const [first, second] = await h.act(async (s) => {
+      // `s` is one render's value: neither call sees a re-render in between.
+      const a = await s.completeTask('old', 'solid');
+      const b = await s.completeTask('new', 'solid');
+      return [a, b];
+    });
+    expect(first).toMatchObject({ streakGrew: true });
+    expect(second).toMatchObject({ streakGrew: false, streak: 1 });
+    expect(second!.levelBefore.into).toBe(first!.earned);
+    expect(h.store.plan.every((t) => t.done)).toBe(true);
+    expect(h.store.noor).toBe(first!.earned + second!.earned);
+    expect(h.rows('SELECT kind FROM review_log ORDER BY id')).toEqual([{ kind: 'old' }, { kind: 'new' }]);
+    expect(h.savedPlan(key(0))!.every((t) => t.done)).toBe(true);
+  });
+
+  test('a second recitation started while one is being saved is ignored, whichever task it names', async () => {
+    await setUp();
+    const [first, second, same] = await h.act((s) => Promise.all([s.completeTask('old', 'solid'), s.completeTask('new', 'solid'), s.completeTask('old', 'solid')]));
+    expect(first).not.toBeNull();
+    expect(second).toBeNull();
+    expect(same).toBeNull();
+    expect(h.store.log).toHaveLength(1);
+    expect(count(h, 'review_log')).toBe(1);
+    expect(pendingIds(h.store.plan)).toEqual(['new']);
+    // Nothing is lost: it is still there to recite.
+    expect(await h.act((s) => s.completeTask('new', 'solid'))).not.toBeNull();
+  });
+
+  test('skip then undo in one go: both land, and the task is back', async () => {
+    await setUp();
+    const [skipped, undone] = await h.act((s) => Promise.all([s.skipTask('old'), s.undoSkip('old')]));
+    expect([skipped, undone]).toEqual([true, true]);
+    expect(ids(h.store.plan)).toEqual(['old', 'new']);
+    expect(h.store.skippedToday).toEqual([]);
+    expect(h.json<{ tasks: unknown[] }>('skips')?.tasks).toEqual([]);
+    expect(ids(h.savedPlan(key(0)) as Task[])).toEqual(['old', 'new']);
+  });
+
+  test('skip then recite the same task in one go: the recitation finds it gone and writes nothing', async () => {
+    await setUp();
+    const [skipped, recited] = await h.act((s) => Promise.all([s.skipTask('old'), s.completeTask('old', 'solid')]));
+    expect(skipped).toBe(true);
+    expect(recited).toBeNull();
+    expect(h.store.log).toEqual([]);
+    expect(count(h, 'review_log')).toBe(0);
+    expect(ids(h.store.skippedToday)).toEqual(['old']);
+  });
+
+  test('recite then "Do more" in one go: the extra is offered because the recitation is already done', async () => {
+    await setUp({}, []);
+    expect(ids(h.store.plan)).toEqual(['new']);
+    const [recited, extra] = await h.act((s) => Promise.all([s.completeTask('new', 'solid'), s.doMore('new')]));
+    expect(recited).not.toBeNull();
+    expect(extra).toBe('extra-1');
+    expect(h.store.plan.map((t) => [t.id, t.done])).toEqual([
+      ['new', true],
+      ['extra-1', false],
+    ]);
+    // The extra is the lines after the ones just recited, not the same ones again.
+    expect(taskOf(h.store, 'extra-1')!.ranges[0].start).not.toBe(taskOf(h.store, 'new')!.ranges[0].start);
+  });
+
+  test('recite then edit progress in one go: the edit keeps the recitation done', async () => {
+    await setUp();
+    const done = taskOf(h.store, 'new')!;
+    const far = surahRange(2);
+    await h.act((s) => Promise.all([s.completeTask('new', 'solid'), s.markRanges([{ start: far.start, end: far.start + 6 }], AyahState.Memorized, 'shaky')]));
+    expect(taskOf(h.store, 'new')).toMatchObject({ done: true, title: done.title, ranges: done.ranges });
+    expect(h.store.snapshot.state[done.ranges[0].start]).toBe(AyahState.Memorized);
+    expect(h.store.snapshot.state[far.start]).toBe(AyahState.Memorized);
+    expect(h.savedPlan(key(0))!.find((t) => t.id === 'new')?.done).toBe(true);
+    expect(h.store.log).toHaveLength(1);
+  });
+
+  test('two skips and a set-aside in one go each build on the one before', async () => {
+    await setUp();
+    const results = await h.act((s) => Promise.all([s.skipTask('old'), s.skipTask('new'), s.setAside({ unit: 'juz', n: 29 }, 'memorize', 7)]));
+    expect(results).toEqual([true, true, { ok: true, warning: null }]);
+    expect(h.store.plan).toEqual([]);
+    expect(ids(h.store.skippedToday).sort()).toEqual(['new', 'old']);
+    expect(h.store.asides.map((a) => a.id)).toEqual(['memorize:juz:29']);
+    // What was saved is what is in memory.
+    await h.restart();
+    expect(h.store.plan).toEqual([]);
+    expect(ids(h.store.skippedToday).sort()).toEqual(['new', 'old']);
+    expect(h.store.asides).toHaveLength(1);
+  });
+});
+
+describe('skip, "Today only" and frozen tasks', () => {
+  test('skip, what it means for the day, undo, and a restart in between', async () => {
+    await setUp();
+    expect(h.store.skipMissesDay('old')).toBe(false);
+    expect(await h.act((s) => s.skipTask('old'))).toBe(true);
+    expect(ids(h.store.plan)).toEqual(['new']);
+    expect(ids(h.store.skippedToday)).toEqual(['old']);
+    // Skipping the last pending task with nothing recited is a missed day.
+    expect(h.store.skipMissesDay('new')).toBe(true);
+    expect(h.json<{ day: string; tasks: { id: string }[] }>('skips')).toMatchObject({ day: key(0), tasks: [{ id: 'old' }] });
+    expect(ids(h.savedPlan(key(0)) as Task[])).toEqual(['new']);
+    // No such pending task.
+    expect(await h.act((s) => s.skipTask('old'))).toBe(false);
+    expect(await h.act((s) => s.undoSkip('new'))).toBe(false);
+
+    await h.restart();
+    expect(ids(h.store.plan)).toEqual(['new']);
+    expect(ids(h.store.skippedToday)).toEqual(['old']);
+    expect(h.store.skipMissesDay('new')).toBe(true);
+
+    expect(await h.act((s) => s.undoSkip('old'))).toBe(true);
+    expect(ids(h.store.plan)).toEqual(['old', 'new']);
+    expect(h.store.skippedToday).toEqual([]);
+
+    // With something recited the day is kept whatever is skipped.
+    await h.act((s) => s.completeTask('old', 'solid'));
+    expect(h.store.skipMissesDay('new')).toBe(false);
+  });
+
+  test('a skipped task is first in line the next day, and the skip is forgotten', async () => {
+    await setUp();
+    const old = taskOf(h.store, 'old')!;
+    await h.act((s) => s.skipTask('old'));
+    await h.act((s) => s.completeTask('new', 'solid'));
+    await h.advanceTo(at(1));
+    expect(h.store.skippedToday).toEqual([]);
+    expect(taskOf(h.store, 'old')!.ranges[0].start).toBe(old.ranges[0].start);
+  });
+
+  test('"Only review": new work is skipped, stays away through a rebuild and a restart, and comes back when cleared', async () => {
+    await setUp();
+    expect(h.store.todayOnlyOffered).toBe(true);
+    expect(await h.act((s) => s.setTodayOnly('review'))).toBe(true);
+    expect(ids(h.store.plan)).toEqual(['old']);
+    expect(h.store.todayOnly).toEqual({ day: key(0), keep: 'review', kinds: ['new'] });
+    expect(ids(h.store.skippedToday)).toEqual(['new']);
+    expect(h.store.todayOnlyOffered).toBe(false);
+    expect(h.json<{ only: unknown }>('skips')?.only).toEqual({ day: key(0), keep: 'review', kinds: ['new'] });
+
+    // A progress edit rebuilds the pending tasks: the dropped kind stays dropped.
+    const far = surahRange(2);
+    await h.act((s) => s.markRanges([{ start: far.start, end: far.start + 6 }], AyahState.Memorized));
+    expect(ids(h.store.plan)).not.toContain('new');
+    await h.restart();
+    expect(ids(h.store.plan)).not.toContain('new');
+    expect(h.store.todayOnly?.keep).toBe('review');
+
+    expect(await h.act((s) => s.clearTodayOnly())).toBe(true);
+    expect(ids(h.store.plan)).toContain('new');
+    expect(h.store.todayOnly).toBeNull();
+    expect(h.store.skippedToday).toEqual([]);
+    expect(await h.act((s) => s.clearTodayOnly())).toBe(false);
+  });
+
+  test('"Only new lines": old review is skipped, the recent review keeps the floor, and undoing its skip takes back all of it', async () => {
+    await setUp();
+    await h.act((s) => s.completeTask('new', 'solid'));
+    await h.advanceTo(at(1));
+    expect(ids(h.store.plan)).toEqual(['old', 'recent', 'new']);
+    expect(await h.act((s) => s.setTodayOnly('new'))).toBe(true);
+    expect(ids(h.store.plan)).toEqual(['recent', 'new']);
+    expect(taskOf(h.store, 'recent')!.floor).toBe(true);
+    expect(h.store.todayOnly?.kinds).toEqual(['old']);
+    // The next day it is gone by itself.
+    expect(await h.act((s) => s.undoSkip('old'))).toBe(true);
+    expect(ids(h.store.plan)).toEqual(['old', 'recent', 'new']);
+    expect(h.store.todayOnly).toBeNull();
+
+    await h.act((s) => s.setTodayOnly('new'));
+    await h.advanceTo(at(2));
+    expect(h.store.todayOnly).toBeNull();
+    expect(ids(h.store.plan)).toContain('old');
+  });
+
+  test('a rebuild keeps a completed task exactly as it was recited', async () => {
+    await setUp();
+    await h.act((s) => s.completeTask('old', 'shaky'));
+    const frozen = taskOf(h.store, 'old')!;
+    expect(frozen).toMatchObject({ done: true, rating: 'shaky' });
+
+    // Each of these rebuilds today's pending tasks.
+    await h.act((s) => s.setAside({ unit: 'surah', n: 77 }, 'memorize', 7));
+    expect(taskOf(h.store, 'old')).toEqual(frozen);
+    await h.act((s) => s.markRanges(frozen.ranges, AyahState.Memorized, 'weak'));
+    expect(taskOf(h.store, 'old')).toEqual(frozen);
+    await h.act((s) => s.startPause(3));
+    expect(taskOf(h.store, 'old')).toEqual(frozen);
+    await h.act((s) => s.endPause());
+    expect(taskOf(h.store, 'old')).toEqual(frozen);
+    // A settings change does not replan a day with something recited.
+    const plan = h.store.plan;
+    await h.act((s) => s.updateSettings({ ...s.settings, minutes: 60 }));
+    expect(h.store.plan).toBe(plan);
+    expect(h.store.settings.minutes).toBe(60);
+    expect(h.json<PlanSettings>('plan_settings')?.minutes).toBe(60);
+    // Never a second task of a completed kind.
+    expect(h.store.plan.filter((t) => t.kind === 'old')).toHaveLength(1);
+    expect(h.savedPlan(key(0))!.find((t) => t.id === 'old')).toMatchObject({ done: true, rating: 'shaky' });
+  });
+
+  test('a settings change with nothing recited replans today; a change of print alone does not', async () => {
+    await setUp();
+    const before = h.store.plan;
+    h.clearWrites();
+    await h.act((s) => s.updateSettings({ ...s.settings, mushaf: 'indopak-15' }));
+    expect(h.store.plan).toBe(before);
+    expect(h.written(/daily_plan/)).toEqual([]);
+    expect(h.store.settings.mushaf).toBe('indopak-15');
+
+    await h.act((s) => s.updateSettings({ ...s.settings, minutes: 10 }));
+    expect(minutesOf(h.store.plan)).toBeLessThan(minutesOf(before));
+    expect(h.savedPlan(key(0))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+  });
+});
+
+describe('"Do more"', () => {
+  test('not while anything is pending', async () => {
+    await setUp();
+    expect(h.store.extras).toMatchObject({ new: null, review: null });
+    h.clearWrites();
+    expect(await h.act((s) => s.doMore('new'))).toBeNull();
+    expect(await h.act((s) => s.doMore('review'))).toBeNull();
+    expect(h.writes).toEqual([]);
+  });
+
+  test('after the day is done: added, kept through a restart, recited as its kind, and no more than MAX_EXTRAS', async () => {
+    await setUp();
+    await h.act((s) => s.completeTask('old', 'solid'));
+    await h.act((s) => s.completeTask('new', 'solid'));
+    expect(h.store.extras.left).toBe(MAX_EXTRAS);
+    const offered = h.store.extras.new!;
+    expect(offered).toBeTruthy();
+
+    expect(await h.act((s) => s.doMore('new'))).toBe('extra-1');
+    const extra = taskOf(h.store, 'extra-1')!;
+    expect(extra).toMatchObject({ kind: 'new', extra: true, done: false, ranges: offered.ranges });
+    expect(ids(h.store.plan)).toEqual(['old', 'new', 'extra-1']);
+    expect(h.savedPlan(key(0))!.find((t) => t.id === 'extra-1')).toMatchObject({ kind: 'new', extra: true, done: false });
+    // While it is pending nothing more is offered.
+    expect(h.store.extras).toMatchObject({ new: null, review: null });
+
+    await h.restart();
+    expect(taskOf(h.store, 'extra-1')).toEqual(extra);
+
+    const result = await h.act((s) => s.completeTask('extra-1', 'solid'));
+    expect(result).toMatchObject({ streakGrew: false });
+    expect(h.store.log.map((r) => r.kind)).toEqual(['old', 'new', 'new']);
+    expect(h.store.snapshot.state[extra.ranges[0].start]).toBe(AyahState.Memorized);
+    expect(h.rows('SELECT kind FROM review_log ORDER BY id')).toEqual([{ kind: 'old' }, { kind: 'new' }, { kind: 'new' }]);
+
+    // The second and last.
+    expect(h.store.extras.left).toBe(1);
+    expect(await h.act((s) => s.doMore('review'))).toBe('extra-2');
+    expect(taskOf(h.store, 'extra-2')).toMatchObject({ kind: 'old', extra: true });
+    const walkBefore = h.store.agenda.walk;
+    await h.act((s) => s.completeTask('extra-2', 'solid'));
+    // Recited as old review: the walk moved on, saved with it.
+    expect(h.store.agenda.walk).not.toBe(walkBefore);
+    expect(h.json<number>('review_walk')).toBe(h.store.agenda.walk);
+    expect(h.store.extras).toEqual({ new: null, review: null, left: 0 });
+    expect(await h.act((s) => s.doMore('new'))).toBeNull();
+    expect(await h.act((s) => s.doMore('review'))).toBeNull();
+    expect(h.store.plan.filter((t) => t.extra)).toHaveLength(MAX_EXTRAS);
+
+    // Tomorrow continues from where the extras left off.
+    await h.advanceTo(at(1));
+    expect(h.store.plan.some((t) => t.extra)).toBe(false);
+    expect(taskOf(h.store, 'new')!.ranges[0].start).not.toBe(extra.ranges[0].start);
+    expect(h.store.snapshot.state[taskOf(h.store, 'new')!.ranges[0].start]).not.toBe(AyahState.Memorized);
+  });
+
+  test('skipping a pending extra removes it and records no skip', async () => {
+    await setUp({}, []);
+    await h.act((s) => s.completeTask('new', 'solid'));
+    await h.act((s) => s.doMore('new'));
+    expect(await h.act((s) => s.skipTask('extra-1'))).toBe(true);
+    expect(ids(h.store.plan)).toEqual(['new']);
+    expect(h.store.skippedToday).toEqual([]);
+    expect(h.store.agenda.skipDays).toEqual({});
+    expect(ids(h.savedPlan(key(0)) as Task[])).toEqual(['new']);
+    // It can be asked for again.
+    expect(await h.act((s) => s.doMore('new'))).toBe('extra-1');
+  });
+
+  test('on a rest day: a session can be started, it survives a restart, and reciting it counts for the day', async () => {
+    await setUp({ days: TUESDAY_OFF });
+    await h.act((s) => s.completeTask('old', 'solid'));
+    await h.advanceTo(at(1, 9));
+    expect(h.store.plan).toEqual([]);
+    expect(h.store.extras.left).toBe(MAX_EXTRAS);
+    expect(h.store.extras.new).toBeTruthy();
+    expect(h.store.extras.review).toBeTruthy();
+
+    expect(await h.act((s) => s.doMore('review'))).toBe('extra-1');
+    expect(h.store.plan.map((t) => [t.id, t.kind, t.done])).toEqual([['extra-1', 'old', false]]);
+    await h.restart();
+    expect(h.store.plan.map((t) => [t.id, t.kind, t.done])).toEqual([['extra-1', 'old', false]]);
+
+    const result = await h.act((s) => s.completeTask('extra-1', 'solid'));
+    expect(result).toMatchObject({ streak: 2, streakGrew: true });
+    expect(h.store.log.map((r) => [r.day, r.kind])).toEqual([
+      [key(0), 'old'],
+      [key(1), 'old'],
+    ]);
+    expect(h.savedPlan(key(1))).toMatchObject([{ id: 'extra-1', done: true }]);
+  });
+
+  test('on a day with nothing due: the review the next review day would begin with', async () => {
+    // Only keeping what is known, all of it reviewed today: nothing is due.
+    await setUp({ goal: 'keep' }, [{ juz: [30], confidence: 'solid', reviewedAt: at(0) }]);
+    expect(h.store.plan).toEqual([]);
+    // Only keeping, yet new lines can still be started ("Do more" never refuses them); review is offered too.
+    expect(h.store.extras.new).toBeTruthy();
+    expect(h.store.extras.review).toBeTruthy();
+    expect(await h.act((s) => s.doMore('review'))).toBe('extra-1');
+    expect(await h.act((s) => s.completeTask('extra-1', 'solid'))).toMatchObject({ streak: 1 });
+    expect(h.store.log).toHaveLength(1);
+    expect(h.savedPlan(key(0))).toMatchObject([{ id: 'extra-1', kind: 'old', done: true, extra: true }]);
+  });
+
+  test('a pending extra on a day with nothing planned is kept when a setting changes', async () => {
+    await setUp({ days: TUESDAY_OFF });
+    await h.advanceTo(at(1, 9));
+    await h.act((s) => s.doMore('review'));
+    const extra = taskOf(h.store, 'extra-1')!;
+
+    await h.act((s) => s.updateSettings({ ...s.settings, minutes: 40 }));
+    expect(h.store.settings.minutes).toBe(40);
+    expect(h.store.plan).toEqual([extra]);
+    expect(h.savedPlan(key(1))).toMatchObject([{ id: 'extra-1', done: false }]);
+
+    await h.act((s) => s.resetPace());
+    expect(h.store.plan).toEqual([extra]);
+    expect(await h.act((s) => s.completeTask('extra-1', 'solid'))).not.toBeNull();
+  });
+});
+
+describe('lighter days', () => {
+  test('startPause makes today small with no new lines, is saved, survives a restart; endPause brings the full day back', async () => {
+    await setUp();
+    await h.act((s) => s.completeTask('new', 'solid'));
+    await h.advanceTo(at(1));
+    const full = h.store.plan;
+    expect(ids(full)).toEqual(['old', 'recent', 'new']);
+    expect(h.store.pause).toBeNull();
+
+    expect(await h.act((s) => s.startPause(3))).toBe(true);
+    expect(h.store.pause).toEqual({ from: key(1), until: key(4), lastDay: key(3), daysLeft: 3, open: false });
+    expect(ids(h.store.plan)).not.toContain('new');
+    expect(h.store.plan.length).toBeGreaterThan(0);
+    expect(minutesOf(h.store.plan)).toBeLessThanOrEqual(h.store.lighterMinutes + 3);
+    expect(minutesOf(full)).toBeGreaterThan(h.store.lighterMinutes + 3);
+    expect(h.json('pause')).toEqual({ periods: [{ from: key(1), until: key(4) }] });
+    expect(h.savedPlan(key(1))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+    // A lighter day is never a missed one.
+    expect(h.store.skipMissesDay(h.store.plan[0].id)).toBe(false);
+    // And nothing new can be added to it.
+    expect(h.store.extras.new).toBeNull();
+
+    const before = published(h.store);
+    await h.restart();
+    expect(published(h.store)).toEqual(before);
+
+    expect(await h.act((s) => s.endPause())).toBe(true);
+    expect(h.store.pause).toBeNull();
+    expect(ids(h.store.plan)).toEqual(['old', 'recent', 'new']);
+    expect(h.store.plan).toEqual(full);
+    expect(h.json<{ periods: unknown[] }>('pause')?.periods).toEqual([]);
+    expect(await h.act((s) => s.endPause())).toBe(false);
+    await h.restart();
+    expect(h.store.pause).toBeNull();
+    expect(h.store.plan).toEqual(full);
+  });
+
+  test('lengths: only 1 to 21 days or open-ended; "Today only" is taken back first', async () => {
+    await setUp();
+    expect(await h.act((s) => s.startPause(0))).toBe(false);
+    expect(await h.act((s) => s.startPause(22))).toBe(false);
+    expect(await h.act((s) => s.startPause(2.5))).toBe(false);
+    expect(h.store.pause).toBeNull();
+    expect(h.setting('pause')).toBeNull();
+
+    await h.act((s) => s.setTodayOnly('new'));
+    expect(await h.act((s) => s.startPause(null))).toBe(true);
+    expect(h.store.pause).toMatchObject({ open: true, daysLeft: 21 });
+    expect(h.store.todayOnly).toBeNull();
+    // "Only new lines" on a day without new lines would have left it empty.
+    expect(h.store.plan.length).toBeGreaterThan(0);
+    expect(ids(h.store.plan)).not.toContain('new');
+  });
+
+  test('a paused day with nothing recited passes the streak and spends no freeze; without the pause the same days cost one', async () => {
+    // Seven recited days earn a freeze (days 0 to 6).
+    await setUp();
+    await reciteDaily(7);
+    expect(h.store.freezes).toBe(1);
+    expect(h.store.streak).toBe(7);
+
+    // Day 7: lighter days for three days, and nothing recited on any of them.
+    await h.advanceTo(at(7));
+    await h.act((s) => s.startPause(3));
+    await h.advanceTo(at(10, 9));
+    expect(sorted(h.store.pausedDays)).toEqual([key(7), key(8), key(9)]);
+    expect(sorted(h.store.frozenDays)).toEqual([key(7), key(8), key(9)]);
+    expect(h.store.freezes).toBe(1);
+    expect(h.store.freezeNotice).toBeNull();
+    expect(h.store.streak).toBe(7);
+    expect(h.store.pause).toBeNull();
+    // The welcome back knows they were lighter days, not missed ones.
+    expect(h.store.status.away).toMatchObject({ missedDays: 0, pausedDays: 3 });
+    // Settled through yesterday, and no day frozen.
+    expect(h.json<{ held: number; frozen: string[]; through: string }>('freezes')).toMatchObject({ held: 1, frozen: [], through: key(9) });
+
+    // The day after is an ordinary day, and reciting carries the streak on.
+    expect(ids(h.store.plan)).toContain('new');
+    expect(await h.act((s) => s.completeTask('old', 'solid'))).toMatchObject({ streak: 8, streakGrew: true });
+    const before = published(h.store);
+    await h.restart();
+    expect(published(h.store)).toEqual(before);
+  });
+
+  test('the same gap without a pause: a freeze covers the first missed day, and the streak ends on the second', async () => {
+    await setUp();
+    await reciteDaily(7);
+    await h.advanceTo(at(8, 9));
+    expect(h.store.freezes).toBe(0);
+    expect(sorted(h.store.frozenDays)).toEqual([key(7)]);
+    expect(h.store.pausedDays.size).toBe(0);
+    expect(h.store.streak).toBe(7);
+    expect(h.store.freezeNotice).toEqual({ day: key(7), count: 1 });
+    expect(h.json<{ held: number; frozen: string[] }>('freezes')).toMatchObject({ held: 0, frozen: [key(7)] });
+
+    await h.act((s) => s.markFreezeSeen());
+    expect(h.store.freezeNotice).toBeNull();
+    expect(h.setting('freeze_seen')).toBe(key(7));
+
+    // A second missed day has no freeze: the streak ends, and the freeze that could not save it is given back.
+    await h.advanceTo(at(9, 9));
+    expect(h.store.streak).toBe(0);
+    expect(h.store.freezes).toBe(1);
+    expect(sorted(h.store.frozenDays)).toEqual([]);
+    expect(h.store.bestStreak).toBe(7);
+  });
+
+  test('a paused day that is recited is a recited day, not a paused one', async () => {
+    await setUp();
+    await h.act((s) => s.startPause(3));
+    expect(sorted(h.store.pausedDays)).toEqual([key(0), key(1), key(2)]);
+    await h.act((s) => s.completeTask('old', 'solid'));
+    expect(sorted(h.store.pausedDays)).toEqual([key(1), key(2)]);
+    expect(h.store.streak).toBe(1);
+  });
+
+  test('start over clears the pause with everything else', async () => {
+    await setUp();
+    await h.act((s) => s.completeTask('old', 'solid'));
+    await h.act((s) => s.startPause(7));
+    expect(h.store.pause).not.toBeNull();
+
+    await h.act((s) => s.startOver());
+    expect(h.store.onboarded).toBe(false);
+    expect(h.store.pause).toBeNull();
+    expect(h.store.pausedDays.size).toBe(0);
+    expect(h.store.frozenDays.size).toBe(0);
+    expect(h.store.agenda.pause).toBeUndefined();
+    expect(h.store.plan).toEqual([]);
+    expect(h.store.log).toEqual([]);
+    expect(h.store.noor).toBe(0);
+    expect(tables(h)).toEqual({ progress: [], log: [], plans: [], settings: [] });
+
+    // And a new setup starts clean.
+    await h.act((s) => s.finishOnboarding({ ...DEFAULT_SETTINGS, ...GOAL }, JUZ_30));
+    expect(h.store.pause).toBeNull();
+    expect(ids(h.store.plan)).toEqual(['old', 'new']);
+    await h.restart();
+    expect(h.store.pause).toBeNull();
+    expect(h.store.onboarded).toBe(true);
+  });
+});
+
+describe('set aside, goals and by heart', () => {
+  test('set aside for review leaves the walk; bring back returns it; both are saved', async () => {
+    await setUp();
+    const naba = surahRange(78);
+    const inOld = (plan: Task[]) => plan.some((t) => t.kind === 'old' && t.ranges.some((r) => r.start <= naba.end && r.end >= naba.start));
+    expect(inOld(h.store.plan)).toBe(true);
+
+    expect(await h.act((s) => s.setAside({ unit: 'surah', n: 78 }, 'review', 7))).toEqual({ ok: true, warning: null });
+    expect(inOld(h.store.plan)).toBe(false);
+    expect(h.store.asides).toMatchObject([{ id: 'review:surah:78', title: 'An-Naba', purpose: 'review', since: key(0), returnsOn: key(7) }]);
+    expect(h.json<{ asides: { id: string }[] }>('set_aside')?.asides.map((a) => a.id)).toEqual(['review:surah:78']);
+    expect(h.savedPlan(key(0))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+    // Nothing that is not a unit of the mushaf.
+    expect(await h.act((s) => s.setAside({ unit: 'surah', n: 115 }, 'review', 7))).toBe(false);
+
+    await h.restart();
+    expect(h.store.asides).toHaveLength(1);
+    expect(inOld(h.store.plan)).toBe(false);
+
+    expect(await h.act((s) => s.bringBack('review:surah:78'))).toBe(true);
+    expect(h.store.asides).toEqual([]);
+    expect(inOld(h.store.plan)).toBe(true);
+    expect(h.json<{ asides: unknown[] }>('set_aside')?.asides).toEqual([]);
+    expect(await h.act((s) => s.bringBack('review:surah:78'))).toBe(false);
+  });
+
+  test('a set-aside comes back by itself on its day', async () => {
+    await setUp();
+    await h.act((s) => s.setAside({ unit: 'surah', n: 78 }, 'review', 7));
+    await h.advanceTo(at(7, 9));
+    expect(h.store.asides).toEqual([]);
+    expect(h.store.returned).toMatchObject([{ id: 'review:surah:78', day: key(7), reason: 'time' }]);
+    expect(h.json<{ asides: unknown[]; returned: { id: string }[] }>('set_aside')).toMatchObject({ asides: [], returned: [{ id: 'review:surah:78' }] });
+  });
+
+  test('goals: add puts its material first, move and remove are saved, and the cap refuses an eleventh', async () => {
+    await setUp();
+    const by = shiftDay(key(0), 30);
+    expect(await h.act((s) => s.addGoal({ unit: 'surah', n: 67 }, by))).toEqual({ ok: true, message: null });
+    expect(h.store.goals).toMatchObject([{ title: 'Al-Mulk', status: 'on-track', daysLeft: 30 }]);
+    expect(h.store.status.goals).toBe(h.store.goals);
+    // New lines now begin with the goal.
+    expect(taskOf(h.store, 'new')!.ranges[0].start).toBe(surahRange(67).start);
+    const id = h.store.goals[0].goal.id;
+    expect(h.json<{ goals: { id: string; by: string }[] }>('goals')?.goals).toMatchObject([{ id, by }]);
+    expect(h.savedPlan(key(0))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+
+    // The same one again, or a day that is not ahead, is refused with a line to show.
+    const again = await h.act((s) => s.addGoal({ unit: 'surah', n: 67 }, by));
+    expect(again.ok).toBe(false);
+    expect(again.message).toBeTruthy();
+    expect((await h.act((s) => s.addGoal({ unit: 'juz', n: 29 }, key(0)))).ok).toBe(false);
+
+    const later = shiftDay(key(0), 60);
+    expect(await h.act((s) => s.updateGoal(id, later))).toBe(true);
+    expect(h.store.goals[0]).toMatchObject({ daysLeft: 60 });
+    expect(h.json<{ goals: { by: string }[] }>('goals')?.goals[0].by).toBe(later);
+    expect(await h.act((s) => s.updateGoal(id, key(0)))).toBe(false);
+    expect(await h.act((s) => s.updateGoal('nope', later))).toBe(false);
+
+    await h.restart();
+    expect(h.store.goals).toMatchObject([{ title: 'Al-Mulk', daysLeft: 60 }]);
+
+    // Ten open goals, and no more.
+    for (let n = 68; n < 68 + MAX_GOALS - 1; n++) expect((await h.act((s) => s.addGoal({ unit: 'surah', n }, by))).ok).toBe(true);
+    expect(h.store.goals).toHaveLength(MAX_GOALS);
+    const saved = h.setting('goals');
+    expect(await h.act((s) => s.addGoal({ unit: 'surah', n: 50 }, by))).toEqual({ ok: false, message: GOALS_FULL });
+    expect(h.store.goals).toHaveLength(MAX_GOALS);
+    expect(h.setting('goals')).toBe(saved);
+
+    expect(await h.act((s) => s.removeGoal(id))).toBe(true);
+    expect(h.store.goals).toHaveLength(MAX_GOALS - 1);
+    expect(await h.act((s) => s.removeGoal(id))).toBe(false);
+    expect((await h.act((s) => s.addGoal({ unit: 'surah', n: 50 }, by))).ok).toBe(true);
+  });
+
+  test('a goal set after something is recited is saved but today is not replanned', async () => {
+    await setUp();
+    await h.act((s) => s.completeTask('old', 'solid'));
+    const plan = h.store.plan;
+    h.clearWrites();
+    expect((await h.act((s) => s.addGoal({ unit: 'surah', n: 67 }, shiftDay(key(0), 30)))).ok).toBe(true);
+    expect(h.store.plan).toBe(plan);
+    expect(h.written(/daily_plan/)).toEqual([]);
+    expect(h.store.goals).toHaveLength(1);
+    // Tomorrow begins with it.
+    await h.advanceTo(at(1));
+    expect(taskOf(h.store, 'new')!.ranges[0].start).toBe(surahRange(67).start);
+  });
+
+  test('a recitation that completes a goal names it, once, and it stays met', async () => {
+    await setUp({}, [{ juz: [30], confidence: 'solid', reviewedAt: at(-3) }]);
+    // An-Naas to Al-Mulk is the usual order from the end; Al-Qalam's neighbour Al-Mulk is two sections.
+    await h.act((s) => s.addGoal({ unit: 'surah', n: 67 }, shiftDay(key(0), 30)));
+    let met: string[] = [];
+    for (let d = 0; d < 10 && !met.length; d++) {
+      if (d) await h.advanceTo(at(d));
+      const result = await h.act((s) => s.completeTask('new', 'solid'));
+      met = result?.goalsMet ?? [];
+    }
+    expect(met).toEqual(['Al-Mulk']);
+    expect(h.store.goals).toMatchObject([{ title: 'Al-Mulk', status: 'met' }]);
+    expect(h.json<{ goals: { met?: string }[] }>('goals')?.goals[0].met).toBe(dayKey(Date.now()));
+    await h.restart();
+    expect(h.store.goals).toMatchObject([{ status: 'met' }]);
+  });
+
+  test('by heart: out of review, shown as held, checked after a year, and ended by a Shaky rating', async () => {
+    // Set up 400 days before day 0 with three surahs, An-Naba marked by heart.
+    await setUp({}, [{ surahs: [78, 79, 80], confidence: 'solid', reviewedAt: at(-403) }], at(-400));
+    const naba = surahRange(78);
+    const has = (plan: Task[]) => plan.some((t) => t.ranges.some((r) => r.start <= naba.end && r.end >= naba.start));
+    expect(has(h.store.plan)).toBe(true);
+    expect(await h.act((s) => s.markByHeart({ unit: 'surah', n: 78 }))).toBe(true);
+    expect(has(h.store.plan)).toBe(false);
+    expect(h.store.byHeart.map((v) => v.title)).toEqual(['An-Naba']);
+    expect(h.store.snapshot.heart?.[naba.start]).toBe(1);
+    expect(h.json<{ items: unknown[] }>('by_heart')?.items.length).toBeGreaterThan(0);
+    // Nothing memorized in it: refused.
+    expect(await h.act((s) => s.markByHeart({ unit: 'surah', n: 2 }))).toBe(false);
+    await h.unmount();
+
+    // More than a year later, on the same database: the yearly check is in old review.
+    await open(at(0), h.raw);
+    expect(h.store.byHeart.map((v) => v.title)).toEqual(['An-Naba']);
+    const check = h.store.plan.find((t) => t.heartCheck)!;
+    expect(check).toBeTruthy();
+    expect(has([check])).toBe(true);
+
+    const result = await h.act((s) => s.completeTask(check.id, 'shaky'));
+    expect(result?.leftByHeart).toEqual(['An-Naba']);
+    expect(h.store.byHeart).toEqual([]);
+    expect(h.store.snapshot.heart?.[naba.start] ?? 0).toBe(0);
+    expect(h.json<{ items: unknown[] }>('by_heart')?.items).toEqual([]);
+    await h.restart();
+    expect(h.store.byHeart).toEqual([]);
+  });
+
+  test('by heart: a Solid check keeps it, and reviewAgain returns it to ordinary review', async () => {
+    await setUp({}, [{ surahs: [78, 79, 80], confidence: 'solid', reviewedAt: at(-403) }], at(-400));
+    await h.act((s) => s.markByHeart({ unit: 'surah', n: 78 }));
+    await h.unmount();
+    await open(at(0), h.raw);
+    const check = h.store.plan.find((t) => t.heartCheck)!;
+    const result = await h.act((s) => s.completeTask(check.id, 'solid'));
+    expect(result?.leftByHeart).toEqual([]);
+    expect(h.store.byHeart.map((v) => v.title)).toEqual(['An-Naba']);
+
+    const passages = h.store.byHeart.flatMap((v) => v.passages);
+    expect(await h.act((s) => s.reviewAgain(passages))).toBe(true);
+    expect(h.store.byHeart).toEqual([]);
+    expect(await h.act((s) => s.reviewAgain(passages))).toBe(false);
+    expect(h.json<{ items: unknown[] }>('by_heart')?.items).toEqual([]);
+  });
+});
+
+describe('editMemorized', () => {
+  test('one transaction: a failure part way saves nothing and changes nothing in memory', async () => {
+    await setUp();
+    const rows = memorizedRows({ ranges: [juzRange(29)], strength: 0.9, reviewedDaysAgo: 2 }, at(0));
+    // More rows than one statement holds, so there is a second statement to fail.
+    expect(rows.length).toBeGreaterThan(400);
+    const before = h.store;
+    const saved = tables(h);
+    h.failNext(/INSERT INTO ayah_progress/, 1);
+    await expect(h.act((s) => s.editMemorized(rows))).rejects.toThrow('forced failure');
+    expect(h.store).toBe(before);
+    expect(tables(h)).toEqual(saved);
+  });
+
+  test('saved, and today rebuilt with completed tasks frozen', async () => {
+    await setUp();
+    await h.act((s) => s.completeTask('old', 'solid'));
+    const frozen = taskOf(h.store, 'old')!;
+    const pendingNew = taskOf(h.store, 'new')!;
+    const juz29 = juzRange(29);
+    const rows = memorizedRows({ ranges: [juz29], strength: 0.9, reviewedDaysAgo: 2 }, at(0));
+    const had = count(h, 'ayah_progress');
+    h.clearWrites();
+
+    await h.act((s) => s.editMemorized(rows));
+    expect(count(h, 'ayah_progress')).toBe(had + rows.length);
+    expect(h.store.snapshot.state[juz29.start]).toBe(AyahState.Memorized);
+    expect(h.store.snapshot.state[juz29.end]).toBe(AyahState.Memorized);
+    // The completed task is the record of what was recited; the pending one was rebuilt past what is now known.
+    expect(taskOf(h.store, 'old')).toEqual(frozen);
+    expect(h.store.plan.filter((t) => t.kind === 'old')).toHaveLength(1);
+    const rebuilt = taskOf(h.store, 'new');
+    if (rebuilt) expect(rebuilt.ranges[0].start).not.toBe(pendingNew.ranges[0].start);
+    expect(h.savedPlan(key(0))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+    expect(h.store.log).toHaveLength(1);
+
+    // An edit with nothing in it does nothing at all.
+    h.clearWrites();
+    const same = h.store;
+    await h.act((s) => s.editMemorized([]));
+    expect(h.writes).toEqual([]);
+    expect(h.store).toBe(same);
+
+    const before = published(h.store);
+    await h.restart();
+    expect(published(h.store)).toEqual(before);
+  });
+
+  test('an edit that removes by-heart ayahs ends by heart, and one that completes a goal marks it met', async () => {
+    await setUp();
+    const naas = surahRange(114);
+    const mulk = surahRange(67);
+    await h.act((s) => s.markByHeart({ unit: 'surah', n: 114 }));
+    await h.act((s) => s.addGoal({ unit: 'surah', n: 67 }, shiftDay(key(0), 30)));
+    expect(h.store.byHeart).toHaveLength(1);
+
+    const forget = [{ ayah_id: naas.start, state: AyahState.NotStarted, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: at(0) }];
+    await h.act((s) => s.editMemorized([...forget, ...memorizedRows({ ranges: [mulk], strength: 0.9, reviewedDaysAgo: 0 }, at(0))]));
+    expect(h.store.byHeart).toEqual([]);
+    expect(h.json<{ items: unknown[] }>('by_heart')?.items).toEqual([]);
+    expect(h.store.goals).toMatchObject([{ title: 'Al-Mulk', status: 'met' }]);
+    expect(h.json<{ goals: { met?: string }[] }>('goals')?.goals[0].met).toBe(key(0));
+  });
+});
+
+describe('midnight and the foreground', () => {
+  test('midnight builds the new day once, and a foreground at the same moment does not build it again', async () => {
+    await setUp();
+    await h.act((s) => s.completeTask('new', 'solid'));
+    h.clearWrites();
+    const midnight = at(1, 0);
+    // The timer and the app coming forward in the same instant: both ask for today's plan.
+    await h.act(() => {
+      h.tick(midnight);
+      h.emit('active');
+      h.emit('active');
+    });
+    expect(dayKey(h.store.now)).toBe(key(1));
+    expect(h.written(/daily_plan/).map((w) => w.params[0])).toEqual([key(1)]);
+    expect(ids(h.store.plan)).toEqual(['old', 'recent', 'new']);
+    expect(h.store.plan.every((t) => !t.done)).toBe(true);
+    expect(h.savedPlan(key(1))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+    // Yesterday's plan is kept as it ended.
+    expect(h.savedPlan(key(0))!.map((t) => [t.id, t.done])).toEqual([
+      ['old', false],
+      ['new', true],
+    ]);
+
+    // Coming forward again the same day writes no plan, and keeps the very same one.
+    const plan = h.store.plan;
+    h.clearWrites();
+    await h.background();
+    h.setTime(at(1, 15));
+    await h.foreground();
+    expect(h.written(/daily_plan/)).toEqual([]);
+    expect(h.store.plan).toEqual(plan);
+    expect(h.store.now).toBe(at(1, 15));
+  });
+
+  test('away in the background for days: coming forward settles the freezes and builds today', async () => {
+    await setUp();
+    await reciteDaily(7);
+    await h.background();
+    h.setTime(at(8, 9));
+    // In the background no timer ran: still the old day.
+    expect(dayKey(h.store.now)).toBe(key(6));
+    h.clearWrites();
+    await h.foreground();
+    expect(dayKey(h.store.now)).toBe(key(8));
+    expect(h.store.freezes).toBe(0);
+    expect(sorted(h.store.frozenDays)).toEqual([key(7)]);
+    expect(h.store.streak).toBe(7);
+    expect(h.written(/daily_plan/).map((w) => w.params[0])).toEqual([key(8)]);
+    expect(h.store.plan.every((t) => !t.done)).toBe(true);
+    // The midnight timer was armed again on coming forward.
+    await h.advanceTo(at(9, 0, 1));
+    expect(dayKey(h.store.now)).toBe(key(9));
+    expect(h.store.streak).toBe(0);
+  });
+
+  test('closed for days: the launch settles the freezes before anything is shown', async () => {
+    await setUp();
+    await reciteDaily(7);
+    await h.unmount();
+    await open(at(8, 9), h.raw);
+    expect(h.store.freezes).toBe(0);
+    expect(sorted(h.store.frozenDays)).toEqual([key(7)]);
+    expect(h.store.streak).toBe(7);
+    expect(h.store.freezeNotice).toEqual({ day: key(7), count: 1 });
+    expect(await h.act((s) => s.completeTask('old', 'solid'))).toMatchObject({ streak: 8 });
+  });
+
+  test('settling nightly and settling in one go after an absence end in the same place', async () => {
+    await setUp();
+    await reciteDaily(7);
+    await h.advanceTo(at(12, 9));
+    const nightly = { freezes: h.store.freezes, frozen: sorted(h.store.frozenDays), streak: h.store.streak, saved: h.json('freezes') };
+    const first = h;
+
+    await setUp();
+    await reciteDaily(7);
+    await h.unmount();
+    await open(at(12, 9), h.raw);
+    expect(h).not.toBe(first);
+    expect({ freezes: h.store.freezes, frozen: sorted(h.store.frozenDays), streak: h.store.streak, saved: h.json('freezes') }).toEqual(nightly);
+  });
+
+  test('the app coming forward while a recitation is being saved loses neither', async () => {
+    await setUp();
+    await reciteDaily(6);
+    await h.advanceTo(at(6));
+    const result = await h.act(async (s) => {
+      const saving = s.completeTask('old', 'solid');
+      h.emit('active');
+      return saving;
+    });
+    // The seventh day: the freeze is earned in the recitation's own transaction.
+    expect(result).toMatchObject({ streak: 7, freezeEarned: true });
+    expect(h.store.freezes).toBe(1);
+    expect(h.json<{ held: number }>('freezes')?.held).toBe(1);
+    expect(h.store.log).toHaveLength(7);
+  });
+});
+
+describe('export, start over, restore', () => {
+  /** A reciter with a little of everything saved, on day 1. */
+  async function busy(): Promise<void> {
+    await setUp();
+    await h.act((s) => s.completeTask('old', 'solid', 0, 240));
+    await h.act((s) => s.completeTask('new', 'solid', 0, 900));
+    await h.act((s) => s.startReading({ by: 'amount', unit: 'juz', count: 1 }));
+    await h.act((s) => s.logReading(7, 0, 60));
+    await h.advanceTo(at(1));
+    await h.act((s) => s.markByHeart({ unit: 'surah', n: 114 }));
+    await h.act((s) => s.setAside({ unit: 'surah', n: 80 }, 'review', 14));
+    await h.act((s) => s.addGoal({ unit: 'surah', n: 67 }, shiftDay(key(1), 40)));
+    await h.act((s) => s.completeTask('recent', 'solid'));
+    await h.act((s) => s.skipTask('old'));
+    await h.act((s) => s.startPause(3));
+  }
+
+  test('export, start over, restore: the same state, in memory and in SQLite', async () => {
+    await busy();
+    const before = published(h.store);
+    const saved = tables(h);
+    const dump = await h.act((s) => s.exportData());
+    expect(dump.log).toHaveLength(4);
+    // As it goes to the server and comes back.
+    const read = readBackup(JSON.parse(JSON.stringify(snapshotOf(dump, { at: Date.now(), device: 'test' }))));
+    if (!read.ok) throw new Error(read.reason);
+    expect(read.dropped).toBe(0);
+
+    await h.act((s) => s.startOver());
+    expect(h.store.onboarded).toBe(false);
+    expect(h.store.plan).toEqual([]);
+    expect(h.store.khatm.current).toBeNull();
+    expect(h.store.byHeart).toEqual([]);
+    expect(h.store.asides).toEqual([]);
+    expect(h.store.goals).toEqual([]);
+    expect(tables(h)).toEqual({ progress: [], log: [], plans: [], settings: [] });
+
+    await h.act((s) => s.restoreFrom(read.backup));
+    expect(h.store.ready).toBe(true);
+    expect(h.store.failure).toBeNull();
+    expect(published(h.store)).toEqual(before);
+    expect(await h.act((s) => s.exportData())).toEqual(dump);
+    // The log rows get new ids; everything else is the rows there were.
+    expect(tables(h)).toEqual(saved);
+
+    // And what a relaunch reads is the same again.
+    await h.restart();
+    expect(published(h.store)).toEqual(before);
+    // The restored day goes on: what was recited is done, what was pending can be recited.
+    const next = h.store.plan.find((t) => !t.done);
+    if (next) expect(await h.act((s) => s.completeTask(next.id, 'solid'))).not.toBeNull();
+  });
+
+  test('a restore onto a phone that is in use replaces everything on it', async () => {
+    await busy();
+    const before = published(h.store);
+    const dump = await h.act((s) => s.exportData());
+    const backup = snapshotOf(dump, { at: Date.now(), device: 'test' });
+    const first = h;
+
+    // Another phone, set up differently and a day later.
+    await setUp({ minutes: 10, goalJuz: [1, 2] }, [{ juz: [1], confidence: 'shaky', reviewedAt: at(-9) }], at(1));
+    expect(h).not.toBe(first);
+    await h.act((s) => s.completeTask(s.plan[0].id, 'solid'));
+    await h.act((s) => s.restoreFrom(backup));
+    expect(published(h.store)).toEqual(before);
+    expect(await h.act((s) => s.exportData())).toEqual(dump);
+  });
+
+  test('a restore that cannot be saved changes nothing', async () => {
+    await busy();
+    const dump = await h.act((s) => s.exportData());
+    const backup = snapshotOf(dump, { at: Date.now(), device: 'test' });
+    // The phone has moved on since the backup was made.
+    await h.act((s) => s.endPause());
+    await h.act((s) => s.completeTask(s.plan.find((t) => !t.done)!.id, 'solid'));
+    const before = h.store;
+    const saved = tables(h);
+    // Part way through the import, after the tables were emptied.
+    h.failNext(/INSERT INTO review_log/);
+    await expect(h.act((s) => s.restoreFrom(backup))).rejects.toThrow('forced failure');
+    expect(h.store).toBe(before);
+    expect(tables(h)).toEqual(saved);
+    expect(h.store.failure).toBeNull();
+  });
+
+  const SETTINGS_KEYS = ['review_walk', 'skips', 'set_aside', 'long_ayah', 'by_heart', 'goals', 'pause', 'freezes', 'freeze_seen', 'khatm', 'pace', 'holds', 'asks', 'motive_hints', 'feedback', 'profile', 'friends'];
+  const DAMAGE = ['{', '', 'null', '42', '"text"', '[1,2,3]', '{"periods":"x","tasks":7,"asides":{},"items":null,"goals":[null,{"id":3}],"day":"today","samples":"many","current":[],"held":"two","frozen":[5]}'];
+
+  test.each(DAMAGE)('damaged JSON in every saved setting never stops the app opening: %j', async (damage) => {
+    await busy();
+    const progress = tables(h).progress;
+    for (const k of SETTINGS_KEYS) h.corrupt(k, damage);
+    await h.restart();
+    expect(h.store.ready).toBe(true);
+    expect(h.store.failure).toBeNull();
+    expect(h.store.onboarded).toBe(true);
+    // Progress and the log are not settings: untouched.
+    expect(tables(h).progress).toEqual(progress);
+    expect(h.store.log).toHaveLength(4);
+    // The day goes on: something can be recited or added, and it saves.
+    const pending = h.store.plan.find((t) => !t.done);
+    const id = pending?.id ?? (await h.act((s) => s.doMore('review')));
+    expect(id).toBeTruthy();
+    expect(await h.act((s) => s.completeTask(id!, 'solid'))).not.toBeNull();
+    await h.restart();
+    expect(h.store.ready).toBe(true);
+    expect(h.store.log).toHaveLength(5);
+  });
+
+  test.each(['review_walk', 'skips', 'set_aside', 'long_ayah', 'by_heart', 'goals', 'pause'])('a damaged %s alone loses only itself', async (damaged) => {
+    await busy();
+    const before = published(h.store);
+    h.corrupt(damaged, '{"not":');
+    await h.restart();
+    expect(h.store.ready).toBe(true);
+    expect(h.store.failure).toBeNull();
+    // What the other keys hold is read as it was.
+    if (damaged !== 'by_heart') expect(h.store.byHeart).toEqual(before.byHeart);
+    if (damaged !== 'set_aside') expect(h.store.asides).toEqual(before.asides);
+    if (damaged !== 'goals') expect(h.store.goals.map((g) => g.title)).toEqual(before.goals.map((g) => g.title));
+    if (damaged !== 'pause') expect(h.store.pause).toEqual(before.pause);
+    if (damaged !== 'skips') expect(ids(h.store.skippedToday)).toEqual(before.skipped);
+    expect(h.store.log).toEqual(before.log);
+    expect(Array.from(h.store.snapshot.state)).toEqual(before.state);
+  });
+
+  test('damaged plan settings read as the defaults, and the app opens', async () => {
+    await busy();
+    h.corrupt('plan_settings', '{"minutes":');
+    await h.restart();
+    expect(h.store.ready).toBe(true);
+    expect(h.store.onboarded).toBe(true);
+    expect(h.store.settings).toMatchObject({ goal: DEFAULT_SETTINGS.goal, minutes: DEFAULT_SETTINGS.minutes, days: DEFAULT_SETTINGS.days });
+    expect(h.store.log).toHaveLength(4);
+  });
+
+  test('a damaged saved plan keeps what the log says was recited today and rebuilds the rest', async () => {
+    await setUp();
+    await h.act((s) => s.completeTask('new', 'solid'));
+    h.raw.prepare('UPDATE daily_plan SET json = ? WHERE day = ?').run('[{"id":"old","kind":', key(0));
+    await h.restart();
+    expect(h.store.ready).toBe(true);
+    expect(taskOf(h.store, 'new')).toMatchObject({ done: true, rating: 'solid' });
+    // The log does not say which lines: the rest is rebuilt as on a day's first build, old review included.
+    expect(pendingIds(h.store.plan)).toContain('old');
+    expect(h.store.plan.filter((t) => t.kind === 'new')).toHaveLength(1);
+    // Saved again, readable.
+    expect(h.savedPlan(key(0))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+  });
+});
+
+describe('reading beside hifz', () => {
+  test('a reading session: a log row and the khatm in one save, no progress, and the day counts', async () => {
+    await setUp();
+    await h.act((s) => s.startReading({ by: 'amount', unit: 'juz', count: 1 }));
+    const progress = tables(h).progress;
+    const plan = h.store.plan;
+    h.clearWrites();
+
+    const result = await h.act((s) => s.logReading(7, 0, 60));
+    expect(result).toMatchObject({ range: { start: 1, end: 7 }, finished: false, streak: 1, streakGrew: true });
+    expect(h.store.khatm.current?.position).toBe(8);
+    expect(h.store.log).toMatchObject([{ kind: 'read', rating: 'read', day: key(0) }]);
+    expect(h.store.streak).toBe(1);
+    // Reading is not memorizing: no progress row, and the plan untouched.
+    expect(h.written(/ayah_progress|daily_plan/)).toEqual([]);
+    expect(tables(h).progress).toEqual(progress);
+    expect(h.store.plan).toBe(plan);
+    expect(h.json<{ current: { position: number } }>('khatm')?.current.position).toBe(8);
+    expect(count(h, 'review_log')).toBe(1);
+    // Nothing to record before where the reader stands.
+    expect(await h.act((s) => s.logReading(3))).toBeNull();
+    // Reading left today keeps the day when the last hifz task is skipped.
+    await h.act((s) => s.skipTask('old'));
+    expect(h.store.skipMissesDay('new')).toBe(false);
+
+    await h.restart();
+    expect(h.store.khatm.current?.position).toBe(8);
+    expect(h.store.streak).toBe(1);
+  });
+
+  test('a reading session that cannot be saved changes nothing', async () => {
+    await setUp();
+    await h.act((s) => s.startReading({ by: 'amount', unit: 'juz', count: 1 }));
+    const before = h.store;
+    const saved = tables(h);
+    h.failNext(/INSERT INTO settings/);
+    await expect(h.act((s) => s.logReading(7, 0, 60))).rejects.toThrow('forced failure');
+    expect(h.store).toBe(before);
+    expect(tables(h)).toEqual(saved);
+    expect(await h.act((s) => s.logReading(7, 0, 60))).not.toBeNull();
+  });
+
+  test('a reading-only reciter has no hifz plan, pause or goals', async () => {
+    await open();
+    await h.act((s) => s.finishOnboarding({ ...DEFAULT_SETTINGS, goal: 'keep', hifz: false }, [], { by: 'amount', unit: 'hizb', count: 1 }));
+    expect(h.store.plan).toEqual([]);
+    expect(h.store.reading?.portion).toBeTruthy();
+    expect(await h.act((s) => s.startPause(3))).toBe(false);
+    expect(await h.act((s) => s.addGoal({ unit: 'surah', n: 67 }, shiftDay(key(0), 30)))).toEqual({ ok: false, message: 'Goals are for memorizing.' });
+    expect(h.store.extras).toEqual({ new: null, review: null, left: 0 });
+    await h.advanceTo(at(1));
+    expect(h.store.plan).toEqual([]);
+  });
+});
