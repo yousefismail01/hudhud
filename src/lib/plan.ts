@@ -733,6 +733,13 @@ function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks
   let lastStrength = NaN;
   let lastReviewed = NaN;
   let lastEffective = 0;
+  // The arrays and the goal read once, not per ayah: this loop visits all 6236 ayahs, on a phone without a JIT.
+  const { state: states, strength: strengths, reviewedAt: reviews, memorizedAt: learned } = snapshot;
+  const review = masks.review;
+  const memorize = masks.memorize;
+  const goalMask = masks.goal;
+  const goalAll = settings.goal === 'all';
+  const goalKeep = settings.goal === 'keep';
   for (let passage = 1; passage <= TOTAL_PASSAGES; passage++) {
     const { start, end } = passageRange(passage);
     let memorized = 0;
@@ -742,27 +749,28 @@ function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks
     let oldest = 0;
     let newest = 0;
     for (let id = start; id <= end; id++) {
-      const state = snapshot.state[id];
+      const state = states[id];
       if (state === AyahState.Memorized) {
-        if (masks.review?.[id]) continue;
+        if (review?.[id]) continue;
         memorized++;
         lines += AYAH_LINES[id];
-        const reviewed = snapshot.reviewedAt[id];
-        const recorded = snapshot.strength[id];
+        const reviewed = reviews[id];
+        const recorded = strengths[id];
         if (recorded !== lastStrength || reviewed !== lastReviewed) {
           lastStrength = recorded;
           lastReviewed = reviewed;
           lastEffective = effectiveStrength(recorded, reviewed, now);
         }
         strengthSum += lastEffective;
-        recordedSum += snapshot.strength[id];
+        recordedSum += recorded;
         if (reviewed && (!oldest || reviewed < oldest)) oldest = reviewed;
-        if (snapshot.memorizedAt[id] > newest) newest = snapshot.memorizedAt[id];
-      } else if (masks.memorize?.[id]) {
+        if (learned[id] > newest) newest = learned[id];
+      } else if (memorize?.[id]) {
         continue;
       } else if (state === AyahState.Memorizing) {
         relearnLines += AYAH_LINES[id];
-      } else if (inGoal(settings, goalJuz, id) || masks.goal?.[id]) {
+        // As `inGoal`: the whole Quran, nothing new, or the chosen juz; then the dated goals' material.
+      } else if (goalAll || (!goalKeep && goalJuz.has(juzOfAyah(id))) || goalMask?.[id]) {
         freshLines += AYAH_LINES[id];
       }
     }
