@@ -87,11 +87,20 @@ export function strengthAfter(previous: number, rating: Confidence, gapDays = 0)
 /** Whole calendar days from the day of `from` to the day of `to`; 0 when `from` is unknown. */
 export function calendarDaysBetween(from: number, to: number): number {
   if (!from) return 0;
+  // The plan asks this for ayah after ayah with the same two times (saved together, against now).
+  if (from === lastFrom && to === lastTo) return lastBetween;
   const a = dayOf(from);
   const b = dayOf(to);
-  if (a && b) return Math.round((b.noon - a.noon) / DAY_MS);
-  return Math.round((noonOf(dayKey(to)).getTime() - noonOf(dayKey(from)).getTime()) / DAY_MS);
+  const days = a && b ? Math.round((b.noon - a.noon) / DAY_MS) : Math.round((noonOf(dayKey(to)).getTime() - noonOf(dayKey(from)).getTime()) / DAY_MS);
+  lastFrom = from;
+  lastTo = to;
+  lastBetween = days;
+  return days;
 }
+
+let lastFrom = NaN;
+let lastTo = NaN;
+let lastBetween = 0;
 
 export function daysSince(timestamp: number, now: number): number {
   return Math.floor((now - timestamp) / DAY_MS);
@@ -136,6 +145,8 @@ const shiftCache = new Map<string, string>();
 export function resetDayCache(): void {
   lastDay = null;
   otherDay = null;
+  lastFrom = NaN;
+  lastTo = NaN;
   dayCache.clear();
   shiftCache.clear();
 }
