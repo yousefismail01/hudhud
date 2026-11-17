@@ -3,6 +3,7 @@ import { View } from 'react-native';
 
 import { leave, SocialGate } from '@/components/social-gate';
 import type { FindResult } from '@/lib/social/api';
+import { inviteMessage } from '@/lib/social/invite';
 import { LIMITS } from '@/lib/social/types';
 import { refusalOf, requestWord } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
@@ -147,7 +148,7 @@ function Add({ screen }: { screen: SocialScreen }) {
       <CodeCard
         title="Your code"
         code={fresh ?? mine.value ?? (mine.failure ? '' : null)}
-        message={(c) => `Add me on Hudhud. My code is ${c}${screen.me ? ` (or @${screen.me.handle})` : ''}.`}
+        message={(c) => inviteMessage('add', c, { handle: screen.me?.handle })}
         hint={mine.failure && !mine.value ? mine.failure.message : screen.me ? `Or your handle, @${screen.me.handle}` : undefined}
         busy={act.busy === 'rotate'}
         onNew={() => void act.run('rotate', () => ops.myFriendCode(true), { then: setFresh, said: 'New code. The old one stopped working.' })}

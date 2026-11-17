@@ -1,6 +1,6 @@
 # App Store submission
 
-Everything to paste or answer in App Store Connect for Hudhud 1.0.0 (`com.hudhudapp.ios`), written against the app as built on 16 November 2026. Lines marked **check** were not verified and need the owner's eye before they are relied on.
+Everything to paste or answer in App Store Connect for Hudhud 1.0.0 (`com.hudhudapp.ios`), written against the branch as merged on 17 November 2026 (slug, scheme and EAS project are `hudhud`; a first production build, 1.0.0 build 1, has been made and uploaded; App Store Connect app id 6835509723). Lines marked **check** were not verified and need the owner's eye before they are relied on.
 
 Apple facts below were read from Apple's pages on 16 November 2026: [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/screenshot-specifications/), [age ratings](https://developer.apple.com/help/app-store-connect/reference/age-ratings-values-and-definitions), [app privacy details](https://developer.apple.com/app-store/app-privacy-details/), [review guidelines](https://developer.apple.com/app-store/review/guidelines/).
 
@@ -10,26 +10,26 @@ Fixed in the repo:
 
 | What | Why |
 |---|---|
-| `expo-asset` installed | `expo-doctor` failed: a peer of `expo-audio`, "may crash outside Expo Go" without it. Doctor now passes 20/20. |
+| `expo-asset` installed | `expo-doctor` failed: a peer of `expo-audio`, "may crash outside Expo Go" without it (since added on `redesign/reference` too). |
 | `ios.supportsTablet: false` | iPhone only for 1.0. No iPad screenshots are needed. Reviewers may still run it on an iPad in iPhone mode: **check** it once in TestFlight. |
 | `ios.privacyManifests` | Required-reason APIs used by the installed modules (their own `PrivacyInfo.xcprivacy` files): UserDefaults `CA92.1`; file timestamp `C617.1`, `0A2A.1`, `3B52.1`; disk space `E174.1`, `85F4.1`; boot time `35F9.1`. `NSPrivacyTracking` false. |
 | `NSPhotoLibraryAddUsageDescription` | The streak card is shared as an image; "Save Image" in the share sheet crashes an app without this string. |
 | `expo-router` `sitemap: false`, `src/app/+not-found.tsx` | The router's built-in `/_sitemap` page listed every route, and an unknown link showed its "Unmatched Route" page. Both now open Today. |
-| `src/app/dev/_layout.tsx` | `/dev/bird` and `/dev/arabic` had no release guard and could be opened by `hifzapp://dev/bird`. All of `/dev` now redirects to Today in a release build. |
+| `src/app/dev/_layout.tsx` | `/dev/bird` and `/dev/arabic` had no release guard and could be opened by `hudhud://dev/bird`. All of `/dev` now redirects to Today in a release build. |
 
 Confirmed, no change needed:
 
 - Icon is 1024 × 1024 with no alpha. Splash is set for light and dark.
 - `usesNonExemptEncryption: false` is right: the app only uses HTTPS and the system's SHA-256 (PKCE and the Apple nonce, `src/lib/supabase.ts`).
-- `usesAppleSignIn: true` gives the Sign in with Apple entitlement. No push entitlement, no background modes.
-- Generated Info.plist has two purpose strings (photo library read, photo library add), no camera or microphone, portrait only, ATS with arbitrary loads off, URL schemes `hifzapp` and `com.hudhudapp.ios`.
+- `usesAppleSignIn: true` gives the Sign in with Apple entitlement. No background modes. Push is now on (`enableRemoteNotifications: true`), so the build carries the `aps-environment` entitlement, and `associatedDomains` (`applinks:hudhudhifz.com`) for invite links: both arrived by merge and were not re-inspected in a generated project (**check**).
+- Generated Info.plist has two purpose strings (photo library read, photo library add), no camera or microphone, portrait only, ATS with arbitrary loads off, URL schemes `hudhud` and `com.hudhudapp.ios` (as generated before the scheme was renamed from `hifzapp`; **check** build 2).
 - `eas.json`: `appVersionSource: remote` with `autoIncrement` on production. EAS keeps and raises the build number; the version shown to people stays `expo.version` in `app.json` (1.0.0). **check** this reading in the first build's output.
 - `?preview=` on the social routes and `/account` is behind `__DEV__` (`src/state/social-screen.tsx`, `src/app/account.tsx`).
 - `npx expo export --platform ios` succeeds. Typecheck, lint and tests pass.
 
 Still open, for the owner:
 
-1. **The build has no Supabase keys unless they are set on EAS.** `.env.local` is git-ignored, so EAS Build never sees it, and without the two variables the app runs with accounts off (`src/lib/supabase.ts`). Set them before the first build (section 7, step 3).
+1. **Build 1 does not have this branch's fixes.** It was made from `redesign/reference` before the privacy manifest, the Save Image purpose string, the `/dev` guard and the sitemap switch were merged. Apple usually emails about missing required-reason declarations (ITMS-91053) after upload. Make build 2 once this branch is merged, and submit that one for review.
 2. **Revoking Sign in with Apple needs the `apple-token` function deployed.** `deleteAccount()` (`src/state/account.tsx`) deletes the Supabase user and all its data, and first asks the `apple-token` Edge Function to revoke the person's Apple token, as Apple's account deletion page asks of apps with Sign in with Apple. Until the function and its secrets are deployed (`supabase/functions/README.md`) that call does nothing; deletion still works.
 3. **No age question at sign-up.** The terms say 13+; the app does not ask. See section 3.
 4. **The privacy policy mentions opt-in anonymous difficulty ratings.** Nothing in the app sends them yet. Harmless, but the policy describes a feature that does not exist.
@@ -69,6 +69,7 @@ Still open, for the owner:
 > • Streaks, streak freezes, and an emblem for each surah you memorize
 > • The week ahead, your history and a weekly review
 > • Page numbers for the mushaf you use (three common prints)
+> • Dated goals: a surah, juz or amount to have memorized by a day
 > • Local reminders at the time you choose
 > • Light and dark themes
 >
@@ -78,6 +79,8 @@ Still open, for the owner:
 > • Friends: add by handle or code, and see each other's progress if you both share
 > • Groups: private by code or public, with a leaderboard, announcements from the admins, and a shared khatm
 > • Classes: a teacher sets assignments and records checks for students
+> • Invite links for friends, groups and classes
+> • Notifications for announcements, friend requests and assignments (you choose which)
 >
 > The app works fully without an account, and then nothing leaves your phone. With an account, friends, groups and classes see a summary of your progress, not your history; you choose what each sees and can turn sharing off. There is no chat, no ads and no tracking. Accounts are for ages 13 and over.
 >
@@ -120,6 +123,7 @@ Apple's "collect" means data sent off the device and kept. Without an account no
 | Identifiers → User ID | Account id and the chosen handle | same files (`checkHandle`, `profiles.handle`) |
 | User Content → Photos or Videos | A profile photo, if one is chosen (one 384 × 384 JPEG made on the phone) | `src/components/photo-pick.ts`, `src/state/account.tsx` (`setPhoto`), `…170000_profile_photos.sql` |
 | User Content → Other User Content | Group and class names and descriptions, announcements, teachers' assignment and check notes, reports sent to us (also emailed to support by the `report-alert` function) | `src/lib/social/api.ts` (`createGroup`, `updateGroup`, `postAnnouncement`, `createAssignment`, `recordCheck`, `report`) |
+| Identifiers → Device ID | The Expo push token of a signed-in phone, kept so the server can send the notifications listed in the description; sent through Expo's push service | `supabase/migrations/20261116250000_push.sql` (`push_devices`, `register_push_device`); **check**: declared on the cautious reading that a push token is a device-level id |
 | Usage Data → Product Interaction | (a) The backup: what is memorized and how strong, the recitation and reading log, plan settings, reading position, pace. (b) While sharing is on (the default once signed in; off in Settings > Sharing): the progress summary and one activity row a day. (c) Which announcements were opened. | `src/lib/backup.ts`, `src/state/backup.tsx`; `src/lib/social/summary.ts`, `src/lib/social/uploader.ts`; `api.ts` (`markAnnouncementsRead`) |
 
 For each type App Store Connect asks the same three things. Answer: purpose **App Functionality** only; linked to identity **Yes**; tracking **No**.
@@ -127,7 +131,7 @@ For each type App Store Connect asks the same three things. Answer: purpose **Ap
 **check**, two judgement calls:
 
 - *Product Interaction* is the nearest Apple type for learning progress ("saved place in a game… or other information about how the user interacts with the app"). *Other Usage Data* would be the fallback. Apple gives no example for this kind of data.
-- *Device ID*: the backup carries a random id made by the app for each install (`newDevice()` in `src/state/backup.tsx`), so the app can tell which phone last wrote. It is not a device-level or advertising id and changes on reinstall. Recommended: do not declare Device ID. If in doubt, declaring it (linked, App Functionality, no tracking) costs nothing.
+- *Device ID*: the backup carries a random id made by the app for each install (`newDevice()` in `src/state/backup.tsx`), so the app can tell which phone last wrote. It is not a device-level or advertising id and changes on reinstall. Device ID is declared anyway for the push token (table above), which covers this too.
 
 Not collected (verified against `package.json`: no analytics, ads or crash-reporting package; the only network client is `@supabase/supabase-js`):
 
@@ -136,7 +140,7 @@ Not collected (verified against `package.json`: no analytics, ads or crash-repor
 - No Sensitive Info: the app never asks for or stores a statement of belief. (**check**: Apple lists "religious or philosophical beliefs" under Sensitive Info; using a Quran app is not that, and comparable apps do not declare it.)
 - No Customer Support data: "Report a problem" opens the phone's mail app (`src/lib/support.ts`); the app sends nothing itself.
 - Passwords go to Supabase Auth and are stored hashed; Apple has no data type for them.
-- Reminders are local notifications; there is no push token.
+- Reminders are local notifications. Push goes through Expo's push service, which receives the token and the notification's text to deliver it; it is a processor, not a tracker.
 
 **Tracking:** No. `NSPrivacyTracking` is false in the privacy manifest.
 
@@ -238,8 +242,10 @@ photo, backup, and everything shared, at once, and revokes the Sign in with
 Apple token.
 
 PERMISSIONS
-Notifications: asked only when the person chooses to turn reminders on. Reminders are
-local; there is no push.
+Notifications: asked only when the person chooses to turn reminders or
+notifications on. Reminders are local. Signed-in people can also get a push for
+a new announcement, a friend request, an assignment or a check; never
+marketing.
 Photos: the system photo picker, only when choosing a profile photo.
 
 The app is iPhone only.
@@ -287,42 +293,31 @@ Plan, in order, light theme, status bar at 9:41:
 | 7 | Community: friends, groups and classes | Friends, groups and classes |
 | 8 | Streak or the completion moment | Keep your streak |
 
-Files are listed in `docs/app-store/screenshots/README.md` once captured. Screenshots taken in Expo Go are drafts: the final set should be retaken from the TestFlight build, with the demo accounts for the Community screen.
+**Captured so far: one draft.** `docs/app-store/screenshots/draft-02-plan-summary.png` (1320 × 2868, no alpha, Expo Go on an iPhone 18 Pro Max simulator, iOS 27.2). The other seven were not captured cleanly: see `docs/app-store/screenshots/README.md` for why and how to take them. Take the final set from the TestFlight build, with the demo accounts for the Community screen.
 
 ## 7. Submission checklist
 
-Run commands from the repo root. Nothing here has been run yet.
+Run commands from the repo root. Only what is still to do is listed.
 
-**EAS and the first build**
+**Build 2** (build 1 exists and is uploaded; `eas init`, the Supabase keys in `eas.json` and `ascAppId` are done)
 
-- [ ] 1. `npx eas-cli@latest init` — asks which Expo account and whether to create the project `hifz-app`; writes `extra.eas.projectId` (and `owner`) into `app.json`. Commit that.
-- [ ] 2. Decide the display name is "Hudhud" (`expo.name`); the slug stays `hifz-app`.
-- [ ] 3. Give the build its Supabase keys (the publishable key only, never a secret key):
-  ```
-  npx eas-cli@latest env:set --name EXPO_PUBLIC_SUPABASE_URL --value <project url> --environment production --visibility plaintext
-  npx eas-cli@latest env:set --name EXPO_PUBLIC_SUPABASE_KEY --value <sb_publishable_…> --environment production --visibility plaintext
-  ```
-  Repeat with `--environment preview` and `development` if those profiles will be used. `npx eas-cli@latest env:list --environment production` shows them.
-- [ ] 4. `npx eas-cli@latest build --platform ios --profile production` — asks to sign in with the Apple ID, picks the team, and offers to create the distribution certificate and provisioning profile: accept. The Sign in with Apple capability is switched on for the app id from `usesAppleSignIn`. About 15–25 minutes.
-- [ ] 5. In the build log, confirm the version is 1.0.0 and the build number is 1 (or higher).
-
-**App Store Connect record**
-
-- [ ] 6. Create the app in App Store Connect (My Apps > +): platform iOS, name (section 1), primary language English, bundle id `com.hudhudapp.ios`, SKU of your choice (e.g. `hudhud-ios`). Or let step 7 create it.
-- [ ] 7. `npx eas-cli@latest submit --platform ios --latest` — asks for the Apple ID again, offers to create an App Store Connect API key (accept), and uploads the build. Afterwards put the app's Apple ID number in `eas.json` under `submit.production.ios.ascAppId` so it stops asking.
-- [ ] 8. Wait for the "build processed" email. If Apple emails about a missing privacy-manifest reason (ITMS-91053), add the reason it names to `ios.privacyManifests` in `app.json` and rebuild.
-- [ ] 9. Export compliance: nothing to answer if the build shows no warning (`ITSAppUsesNonExemptEncryption` is false). If asked: "None of the algorithms mentioned above".
+- [ ] 1. Merge this branch into `redesign/reference`.
+- [ ] 2. `npx eas-cli@latest build --platform ios --profile production` — signs in with the Apple ID if the session lapsed; say yes if it offers to set up Push Notifications or regenerate the provisioning profile (push and associated domains change the app id's capabilities). The build number rises to 2 by itself.
+- [ ] 3. `npx eas-cli@latest submit --platform ios --latest` — uploads it to app 6835509723.
+- [ ] 4. Wait for the "build processed" email. If Apple emails about a missing privacy-manifest reason (ITMS-91053), add the reason it names to `ios.privacyManifests` in `app.json` and rebuild.
+- [ ] 5. Export compliance: nothing to answer if the build shows no warning (`ITSAppUsesNonExemptEncryption` is false). If asked: "None of the algorithms mentioned above".
 
 **Supabase, before any outside tester signs in**
 
-- [ ] 10. Auth > URL Configuration > Redirect URLs: `hifzapp://auth/callback` is present.
+- [ ] 10. Auth > URL Configuration > Redirect URLs: `hudhud://auth/callback` is present (the scheme changed from `hifzapp`; drop the old entry once no build uses it).
 - [ ] 11. Same list: remove `exp://**` (it is for Expo Go only).
 - [ ] 12. Auth > Providers > Apple: Client IDs include `com.hudhudapp.ios` (native sign-in uses the bundle id). Remove `host.exp.Exponent` if it was added for Expo Go.
 - [ ] 13. Auth > Providers > Google: on, with its client id and secret; the Google console lists the Supabase callback URL.
 - [ ] 14. Auth > SMTP: a real sender on the hudhudhifz.com domain (the built-in sender is rate-limited and for testing only).
 - [ ] 15. Auth > Email templates: the confirmation email carries the code; the reset email links to `https://hudhudhifz.com/reset`.
 - [ ] 16. All migrations in `supabase/migrations/` are applied to the live project, in order.
-- [ ] 16a. The two Edge Functions are deployed with their secrets, following `supabase/functions/README.md`: `apple-token` (revokes Sign in with Apple on deletion) and `report-alert` (emails reports to support).
+- [ ] 16a. Everything in `supabase/functions/README.md` is done: `apple-token` (revokes Sign in with Apple on deletion), `report-alert` (emails reports to support), and push (the APNs key on EAS, the push function and its secrets).
+- [ ] 16b. Invite links: `https://hudhudhifz.com/.well-known/apple-app-site-association` is served and names the app id, so `/join/…` and `/add/…` open the app.
 - [ ] 17. The site is live: `/privacy`, `/terms`, `/rules`, `/support`, `/credits`, `/reset` all load.
 
 **TestFlight**
@@ -334,7 +329,7 @@ Run commands from the repo root. Nothing here has been run yet.
 - [ ] 22. Backup: sign in on a second install and restore.
 - [ ] 23. Community: friend by code, group, announcement, report, block.
 - [ ] 24. Delete account (one made with Sign in with Apple): the account and its data are gone in the Supabase dashboard, and Hudhud is gone from iPhone Settings > Apple Account > Sign in with Apple.
-- [ ] 25. Open `hifzapp://dev/bird` from Notes or Safari: it must land on Today.
+- [ ] 25. Open `hudhud://dev/bird` from Notes or Safari: it must land on Today.
 - [ ] 26. Run it once on an iPad (iPhone mode) to see nothing is cut off.
 - [ ] 27. Make the two demo accounts (section 5).
 

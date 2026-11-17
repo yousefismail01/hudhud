@@ -42,6 +42,7 @@ import {
   type TaskKind,
   type TodayOnly,
 } from '@/lib/plan';
+import { GOALS_KEY, goalsText, readGoals, settleGoals } from '@/lib/goals';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, dayKey, shiftDay } from '@/lib/strength';
 
@@ -50,6 +51,7 @@ export const SKIPS_KEY = 'skips';
 export const ASIDE_KEY = 'set_aside';
 /** An ayah longer than a day's new work, being learned over several days: `{ ayah, parts, done }`. */
 export const LONG_AYAH_KEY = 'long_ayah';
+export { GOALS_KEY };
 /**
  * A set-aside holds at least this many days, however its material is doing:
  * the early-return rules (and the suggestion to bring back) apply only after.
@@ -112,6 +114,7 @@ export function readAgenda(
   asideText: string | null,
   longText: string | null = null,
   heartSaved: string | null = null,
+  goalsSaved: string | null = null,
 ): Agenda {
   const walk = parseJson<unknown>(walkText, null);
   const rawSkips = parseJson<unknown>(skipsText, null);
@@ -160,6 +163,7 @@ export function readAgenda(
     ...(only ? { only } : {}),
     // Present only when something was saved, so an agenda without it reads as before.
     ...(heartSaved !== null ? { byHeart: readByHeart(heartSaved) } : {}),
+    ...(goalsSaved !== null && readGoals(goalsSaved).length ? { goals: readGoals(goalsSaved) } : {}),
   };
 }
 
@@ -182,6 +186,7 @@ export function agendaRows(before: Agenda, after: Agenda): { key: string; value:
   if (aside(before) !== aside(after)) rows.push({ key: ASIDE_KEY, value: aside(after) });
   if (JSON.stringify(before.longAyah) !== JSON.stringify(after.longAyah)) rows.push({ key: LONG_AYAH_KEY, value: JSON.stringify(after.longAyah) });
   if (heartText(before.byHeart) !== heartText(after.byHeart)) rows.push({ key: BY_HEART_KEY, value: heartText(after.byHeart) });
+  if (goalsText(before.goals) !== goalsText(after.goals)) rows.push({ key: GOALS_KEY, value: goalsText(after.goals) });
   return rows;
 }
 
@@ -246,7 +251,7 @@ export function settleAgenda(
   }
   // New memorization set aside comes back once nothing else in the goal is left to learn.
   const memorizing = holding.filter((a) => a.purpose === 'memorize' && a.othersLeft);
-  if (memorizing.length && !anythingToLearn(snapshot, settings, maskOf(holding, 'memorize', now))) {
+  if (memorizing.length && !anythingToLearn(snapshot, settings, maskOf(holding, 'memorize', now), agenda.goals)) {
     for (const a of memorizing) {
       came.push(back(a, today, 'goal'));
       holding.splice(holding.indexOf(a), 1);
@@ -272,9 +277,13 @@ export function settleAgenda(
   // Settled every day even with nothing by heart: the suggestion's clocks start from the first day seen.
   const heart = settleHeart(agenda.byHeart ?? NO_HEART, snapshot, now);
   if (agenda.byHeart || heart.heart !== NO_HEART) next.byHeart = heart.heart;
+  // A dated goal whose material is all memorized (an edit, setup) is met today. Its material asks
+  // for nothing more, so marking it changes no plan.
+  const goals = settleGoals(agenda.goals, snapshot, today).goals;
+  if (goals) next.goals = goals;
   const changed = agendaRows(agenda, next).length > 0;
-  // What the plan sees changed (not only the by-heart suggestion's clocks): a saved plan is rebuilt.
-  const replan = changed && (heart.left.length > 0 || agendaRows(agenda, { ...next, byHeart: agenda.byHeart }).length > 0);
+  // What the plan sees changed (not only the by-heart suggestion's clocks, or a goal marked met): a saved plan is rebuilt.
+  const replan = changed && (heart.left.length > 0 || agendaRows(agenda, { ...next, byHeart: agenda.byHeart, goals: agenda.goals }).length > 0);
   return { agenda: changed ? next : agenda, changed, returned: came, replan };
 }
 

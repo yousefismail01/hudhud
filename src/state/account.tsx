@@ -44,10 +44,11 @@ import {
   signUpOutcome,
   type SignUpResult,
 } from '@/lib/account';
+import { releasePushDevice } from '@/lib/push-device';
 import { PHOTO_BUCKET, PHOTO_MAX_BYTES, PHOTO_TYPE, photoFailure, photoPath, readPhotoVersion } from '@/lib/photo';
 import { fetchAuthSettings, supabase } from '@/lib/supabase';
 
-/** Where the browser sign-in returns: hifzapp://auth/callback in a build, exp://…/--/auth/callback in Expo Go. */
+/** Where the browser sign-in returns: hudhud://auth/callback in a build, exp://…/--/auth/callback in Expo Go. */
 export const REDIRECT_PATH = 'auth/callback';
 
 export type ProfileEdit = { displayName?: string; handle?: string; avatar?: number };
@@ -479,6 +480,8 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async (): Promise<AuthResult> => {
     try {
+      // While still signed in: this phone stops getting the account's pushes.
+      await releasePushDevice();
       // This device only: a sign-out elsewhere is not the reciter's intent here.
       const { error } = await client.auth.signOut({ scope: 'local' });
       return error ? authFailure(error) : OK;

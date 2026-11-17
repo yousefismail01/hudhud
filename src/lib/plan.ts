@@ -42,7 +42,19 @@ import {
   TOTAL_PASSAGES,
 } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
-import { type ByHeart, checkDayOf, checkIds, checkIntervalOf, type HeartItem } from '@/lib/heart';
+import {
+  activeGoals,
+  type DatedGoal,
+  daysUntil,
+  goalCount,
+  goalMask,
+  type GoalNeed,
+  goalNeeds,
+  type GoalOutlook,
+  goalTitle,
+  learningOrder,
+} from '@/lib/goals';
+import { type ByHeart, checkDayOf, checkIds, checkIntervalOf, type HeartItem, SHORT_SURAHS } from '@/lib/heart';
 import { ayahsCount, describeRange, mergeRanges, sectionsCount, spanTitle, titleOf, titleOfRanges } from '@/lib/labels';
 import { BALANCED_CYCLE_MAX, type Focus, focusOf, planLevers, type PlanLevers } from '@/lib/focus';
 
@@ -306,6 +318,12 @@ export type Agenda = {
    * check. Absent means none. Saved in its own setting, `by_heart`.
    */
   byHeart?: ByHeart;
+  /**
+   * Dated goals (lib/goals): material to have memorized by a day. Unmet ones put
+   * their material first in new work and count it as in the plan's goal. Absent
+   * means none. Saved in its own setting, `goals`.
+   */
+  goals?: DatedGoal[];
 };
 
 export type TodayOnly = { day: string; keep: 'new' | 'review'; kinds: TaskKind[] };
@@ -426,6 +444,27 @@ const NEW_END_OVER = 0.1;
  * alone, whole.
  */
 export const NEW_OVER_MAX = 0.25;
+/**
+ * A short surah (lib/heart, SHORT_SURAHS: one passage, at most a page: Al-Fatiha
+ * and most of the last juz) is learned whole. When a portion's end would fall
+ * inside one, the day takes all of it if that stays within SHORT_OVER_MAX (150%)
+ * of the portion's size and within what the day has left plus its allowance
+ * (the budget guarantee, which nothing passes); else it stops at the end of the
+ * surah before, when that leaves at least SHORT_FLOOR (half) of its size and
+ * the surah would fit a day like this one whole (else it will be divided anyway,
+ * and stopping early only wastes the day). Only when neither can be (the surah
+ * alone is more than the day holds, or too little comes before it) is it
+ * divided, at the ayah the ordinary rules choose, and it goes on the next day.
+ * 150%: these surahs' last ayahs are a line or so, so the day's own limit is
+ * nearly always the tighter one; the bound only keeps a day whose new work was
+ * sized small on purpose (halved for repair, "a pace I can keep") from doubling.
+ * Half: below it, stopping early would leave a day mostly unused (a third was
+ * tried and gave a 30-minute beginner a 15-minute day, which ux-findings.test
+ * forbids), and dividing the surah wastes less of the reciter's time.
+ */
+export const SHORT_OVER_MAX = 0.5;
+export const SHORT_FLOOR = 0.5;
+const SHORT = new Set(SHORT_SURAHS);
 /**
  * A day's planned minutes may exceed the reciter's budget by at most the larger
  * of these, apart from a day whose excess is one ayah too long to divide
@@ -567,8 +606,15 @@ type Survey = {
 };
 
 /** Ayahs set aside today: for review (memorized ayahs the review steps over) and for memorizing. */
-type Masks = { review: Uint8Array | null; memorize: Uint8Array | null };
-const NO_MASKS: Masks = { review: null, memorize: null };
+type Masks = {
+  review: Uint8Array | null;
+  memorize: Uint8Array | null;
+  /** Ayahs of unmet dated goals: in the plan's goal whatever the overall goal says (lib/goals). */
+  goal: Uint8Array | null;
+  /** The dated goals, for the order of new work. */
+  goals?: DatedGoal[];
+};
+const NO_MASKS: Masks = { review: null, memorize: null, goal: null };
 
 /** True while an aside holds on the day of `now`: from the day it was set until the day it comes back. */
 export function asideHolds(aside: Aside, now: number): boolean {
@@ -578,7 +624,9 @@ export function asideHolds(aside: Aside, now: number): boolean {
 
 function masksOf(agenda: Agenda, now: number): Masks {
   const heart = agenda.byHeart?.items ?? [];
-  if (agenda.asides.length === 0 && heart.length === 0) return NO_MASKS;
+  const goal = goalMask(agenda.goals);
+  const goals = activeGoals(agenda.goals).length ? agenda.goals : undefined;
+  if (agenda.asides.length === 0 && heart.length === 0) return goals ? { review: null, memorize: null, goal, goals } : NO_MASKS;
   let review: Uint8Array | null = null;
   let memorize: Uint8Array | null = null;
   // By heart is out of ordinary review, as review set aside is; its yearly check is a piece of its own (`compose`).
@@ -591,7 +639,7 @@ function masksOf(agenda: Agenda, now: number): Masks {
     const mask = aside.purpose === 'review' ? (review ??= new Uint8Array(TOTAL_AYAHS + 2)) : (memorize ??= new Uint8Array(TOTAL_AYAHS + 2));
     mask.fill(1, Math.max(1, aside.range.start), Math.min(TOTAL_AYAHS, aside.range.end) + 1);
   }
-  return { review, memorize };
+  return { review, memorize, goal, goals };
 }
 
 function inGoal(settings: PlanSettings, juz: ReadonlySet<number>, id: number): boolean {
@@ -637,7 +685,7 @@ function survey(snapshot: Snapshot, settings: PlanSettings, now: number, masks: 
         continue;
       } else if (state === AyahState.Memorizing) {
         relearnLines += AYAH_LINES[id];
-      } else if (inGoal(settings, goalJuz, id)) {
+      } else if (inGoal(settings, goalJuz, id) || masks.goal?.[id]) {
         freshLines += AYAH_LINES[id];
       }
     }
@@ -958,14 +1006,20 @@ function endsPassage(id: number): boolean {
  */
 export type PortionEnd = 'section' | 'reach' | 'surah' | 'rest';
 
-/** True when ayah `id` is one the reciter still has to memorize (or relearn), and is not set aside. */
-function wantedFor(snapshot: Snapshot, settings: PlanSettings, relearning: boolean, mask: Uint8Array | null) {
+/** What `nextPortion` chose. `cutShort`: it ends inside a short surah, which could be neither finished nor left for tomorrow (see SHORT_OVER_MAX). */
+type Portion = { ranges: AyahRange[]; end: PortionEnd; long: boolean; cutShort: boolean };
+
+/**
+ * True when ayah `id` is one the reciter still has to memorize (or relearn), and is not set aside.
+ * `dated`: ayahs of unmet dated goals, which are to be learned whatever the overall goal says.
+ */
+function wantedFor(snapshot: Snapshot, settings: PlanSettings, relearning: boolean, mask: Uint8Array | null, dated: Uint8Array | null = null) {
   const goalJuz = new Set(settings.goalJuz);
   return (id: number) =>
     !mask?.[id] &&
     (relearning
       ? snapshot.state[id] === AyahState.Memorizing
-      : snapshot.state[id] === AyahState.NotStarted && inGoal(settings, goalJuz, id));
+      : snapshot.state[id] === AyahState.NotStarted && (inGoal(settings, goalJuz, id) || !!dated?.[id]));
 }
 
 /**
@@ -974,9 +1028,12 @@ function wantedFor(snapshot: Snapshot, settings: PlanSettings, relearning: boole
  * before anything new, and in mushaf order whatever the reciter's direction:
  * it is material they once held, coming back in the order their review reads
  * it, so a forgotten Juz 3 starts at Al-Baqara 253, not at Aal-i-Imraan 1
- * (the direction orders whole surahs, and a juz may begin inside one). The end moves to a ruku' end when one is within reach;
+ * (the direction orders whole surahs, and a juz may begin inside one). New lines
+ * follow `learningOrder` (lib/goals): the material of dated goals first, the
+ * nearest day first, then the surahs in the reciter's direction. The end moves to a ruku' end when one is within reach;
  * otherwise a short surah is finished rather than left with a tail of one or
- * two ayahs. Always whole ayahs: a first ayah longer than the ceiling is taken alone.
+ * two ayahs, and a short surah is taken whole or not begun (SHORT_OVER_MAX; `room`
+ * is the most lines the day can hold). Always whole ayahs: a first ayah longer than the ceiling is taken alone.
  */
 function nextPortion(
   snapshot: Snapshot,
@@ -985,18 +1042,21 @@ function nextPortion(
   ceiling: number,
   relearning: boolean,
   mask: Uint8Array | null,
-): { ranges: AyahRange[]; end: PortionEnd; long: boolean } {
-  const wanted = wantedFor(snapshot, settings, relearning, mask);
-  const order = settings.direction === 'end' && !relearning ? [...surahs].reverse() : surahs;
+  room: number = ceiling,
+  goals?: DatedGoal[],
+): Portion {
+  const wanted = wantedFor(snapshot, settings, relearning, mask, goalMask(goals));
+  const order = relearning ? learningOrder('start', undefined) : learningOrder(settings.direction, goals);
+  // With dated goals an ayah can be in the order twice (its goal, then its surah): the first time counts.
+  const once = order.length > surahs.length ? new Set<number>() : null;
   // Wanted ayahs in learning order, with the running size after each, as far as the latest end allowed.
   const taken: { id: number; amount: number }[] = [];
   let amount = 0;
   let plainEnd = -1;
   let tailTaken = false;
-  scan: for (const surah of order) {
-    const { start, end } = surahRange(surah.n);
+  scan: for (const { start, end } of order) {
     for (let id = start; id <= end; id++) {
-      if (!wanted(id)) continue;
+      if (!wanted(id) || once?.has(id)) continue;
       if (amount >= lines && plainEnd < 0) {
         // Where the size alone would stop, finishing a tail of one or two ayahs that closes the surah.
         plainEnd = taken.length - 1;
@@ -1012,6 +1072,7 @@ function nextPortion(
           for (let rest = id; rest <= end; rest++) {
             amount += AYAH_LINES[rest];
             taken.push({ id: rest, amount });
+            once?.add(rest);
           }
           plainEnd = taken.length - 1;
           tailTaken = true;
@@ -1026,9 +1087,10 @@ function nextPortion(
       }
       amount += AYAH_LINES[id];
       taken.push({ id, amount });
+      once?.add(id);
     }
   }
-  if (taken.length === 0) return { ranges: [], end: 'rest', long: false };
+  if (taken.length === 0) return { ranges: [], end: 'rest', long: false, cutShort: false };
   const reached = plainEnd >= 0;
   if (plainEnd < 0) plainEnd = taken.length - 1;
 
@@ -1040,16 +1102,48 @@ function nextPortion(
     if (!endsPassage(id)) continue;
     if (best < 0 || Math.abs(at - lines) < Math.abs(taken[best].amount - lines)) best = i;
   }
-  const cut = best >= 0 ? best : plainEnd;
-  const how: PortionEnd = best >= 0 ? 'section' : !reached ? 'rest' : tailTaken && cut === taken.length - 1 ? 'surah' : 'reach';
+  let cut = best >= 0 ? best : plainEnd;
+  let how: PortionEnd = best >= 0 ? 'section' : !reached ? 'rest' : tailTaken && cut === taken.length - 1 ? 'surah' : 'reach';
+  let chosen = taken.slice(0, cut + 1);
+  let limit = ceiling;
+  let cutShort = false;
+
+  // A short surah is learned whole: finish it if the day can hold it, else stop before it, else (only then) divide it.
+  const lastSurah = surahOfAyah(taken[cut].id).n;
+  if (SHORT.has(lastSurah)) {
+    const { start, end } = surahRange(lastSurah);
+    const rest: { id: number; amount: number }[] = [];
+    let total = taken[cut].amount;
+    for (let id = taken[cut].id + 1; id <= end; id++) {
+      if (!wanted(id)) continue;
+      total += AYAH_LINES[id];
+      rest.push({ id, amount: total });
+    }
+    if (rest.length > 0) {
+      const most = Math.min(lines * (1 + SHORT_OVER_MAX), Math.max(room, ceiling));
+      let before = cut;
+      while (before >= 0 && taken[before].id >= start && taken[before].id <= end) before--;
+      if (total <= most + EPS) {
+        chosen = [...chosen, ...rest];
+        limit = Math.max(limit, most);
+        how = 'surah';
+      } else if (before >= 0 && taken[before].amount >= lines * SHORT_FLOOR - EPS && total - taken[before].amount <= most + EPS) {
+        cut = before;
+        chosen = taken.slice(0, cut + 1);
+        how = 'surah';
+      } else {
+        cutShort = true;
+      }
+    }
+  }
 
   const ranges: AyahRange[] = [];
-  for (const { id } of taken.slice(0, cut + 1)) {
+  for (const { id } of chosen) {
     const last = ranges[ranges.length - 1];
     if (last && last.end === id - 1 && surahOfAyah(id).n === surahOfAyah(last.start).n) last.end = id;
     else ranges.push({ start: id, end: id });
   }
-  return { ranges, end: how, long: taken[cut].amount > ceiling + EPS };
+  return { ranges, end: how, long: chosen[chosen.length - 1].amount > limit + EPS, cutShort };
 }
 
 /** Size of the ranges in lines. */
@@ -1138,6 +1232,10 @@ export type PlanTrace = {
     lines: number;
     perLine: number;
     end: PortionEnd;
+    /** The most lines the day could hold: what it has left plus its allowance. */
+    room: number;
+    /** The portion (or the new lines after a relearning) ends inside a short surah it could neither finish nor leave (SHORT_OVER_MAX). */
+    cutShort: boolean;
     relearning: boolean;
     /** The lines were tried before and not learned (see `Task.retry`). */
     retry: boolean;
@@ -1304,8 +1402,8 @@ export function rangeHealth(
 }
 
 /** True when there is anything left to memorize or relearn in the goal outside `mask`. */
-export function anythingToLearn(snapshot: Snapshot, settings: PlanSettings, mask: Uint8Array | null): boolean {
-  const fresh = wantedFor(snapshot, settings, false, mask);
+export function anythingToLearn(snapshot: Snapshot, settings: PlanSettings, mask: Uint8Array | null, goals?: DatedGoal[]): boolean {
+  const fresh = wantedFor(snapshot, settings, false, mask, goalMask(goals));
   const relearn = wantedFor(snapshot, settings, true, mask);
   for (let id = 1; id <= TOTAL_AYAHS; id++) if (fresh(id) || relearn(id)) return true;
   return false;
@@ -2069,11 +2167,12 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const lines = held ? 0 : Math.min(MAX_NEW_LINES, newMinutesAfter(load, settings, reviewAll) / perLine);
   if (trace) trace.newHeld = held && newMinutesAfter(load, settings, reviewAll) >= perLine;
   if (lines >= 1 && !skip.has('new')) {
-    const ceiling = Math.min(lines * (1 + NEW_OVER_MAX), (budget - reviewAll + dayAllowance(budget)) / perLine);
-    const wanted = wantedFor(snapshot, settings, load.relearning, masks.memorize);
+    const room = (budget - reviewAll + dayAllowance(budget)) / perLine;
+    const ceiling = Math.min(lines * (1 + NEW_OVER_MAX), room);
+    const wanted = wantedFor(snapshot, settings, load.relearning, masks.memorize, masks.goal);
     // An ayah longer than a day's new work, already begun, carries on before anything else (relearned the same way).
     const going = agenda.longAyah && wanted(agenda.longAyah.ayah) ? agenda.longAyah : null;
-    const found = going ? null : nextPortion(snapshot, settings, lines, ceiling, load.relearning, masks.memorize);
+    const found = going ? null : nextPortion(snapshot, settings, lines, ceiling, load.relearning, masks.memorize, room, masks.goals);
     const single = found && found.long && found.ranges.length === 1 && found.ranges[0].start === found.ranges[0].end ? found.ranges[0].start : 0;
     // Lines tried before and not learned: new lines again, said so (see `Task.retry`).
     const tried = (ranges: AyahRange[]) =>
@@ -2081,7 +2180,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         for (let id = start; id <= end; id++) if (snapshot.state[id] === AyahState.NotStarted && snapshot.reviewedAt[id] > 0) return true;
         return false;
       });
-    if (trace) trace.new = { lines, perLine, end: found?.end ?? 'reach', relearning: load.relearning, retry: false };
+    if (trace) trace.new = { lines, perLine, end: found?.end ?? 'reach', room, cutShort: found?.cutShort ?? false, relearning: load.relearning, retry: false };
     if (going || single) {
       // Spread over as many days as it needs, each asking only for about the day's new minutes.
       const ayah = going ? going.ayah : single;
@@ -2121,9 +2220,13 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         const spare = lines * perLine - portionMinutes;
         const freshLines = Math.min(MAX_NEW_LINES, (freshSlowed === 'paused' ? 0 : freshSlowed === 'halved' ? spare / 2 : spare) / freshPerLine);
         if (freshLines >= 1) {
-          const freshCeiling = Math.min(freshLines * (1 + NEW_OVER_MAX), (budget - reviewAll - portionMinutes + dayAllowance(budget)) / freshPerLine);
-          const next = nextPortion(snapshot, settings, freshLines, freshCeiling, false, masks.memorize);
-          if (next.ranges.length && !next.long) then = { title: portionTitle(next.ranges), ranges: next.ranges, minutes: linesIn(next.ranges) * freshPerLine };
+          const freshRoom = (budget - reviewAll - portionMinutes + dayAllowance(budget)) / freshPerLine;
+          const freshCeiling = Math.min(freshLines * (1 + NEW_OVER_MAX), freshRoom);
+          const next = nextPortion(snapshot, settings, freshLines, freshCeiling, false, masks.memorize, freshRoom, masks.goals);
+          if (next.ranges.length && !next.long) {
+            then = { title: portionTitle(next.ranges), ranges: next.ranges, minutes: linesIn(next.ranges) * freshPerLine };
+            if (trace?.new && next.cutShort) trace.new.cutShort = true;
+          }
         }
       }
       const all = then ? [...portion, ...then.ranges] : portion;
@@ -2211,7 +2314,36 @@ export type PlanStatus = {
   targetMissed: boolean;
   /** The projected finish (as `summarizePlan().finishAt`), or null when nothing is left to learn or it is never reached at this budget. */
   finishAt: number | null;
+  /**
+   * Every dated goal as it stands today (lib/goals): unmet ones the nearest day
+   * first, then the met, newest first. Behind goals that more minutes would meet
+   * (`canMeet`) are in `neededMinutes`.
+   */
+  goals: GoalOutlook[];
 };
+
+/** A dated goal as the projection sees it: the lines it needs, the end of its day, and (filled by `projectFinish`) when it lands. */
+type GoalMark = { goal: DatedGoal; need: GoalNeed; relearn: number; fresh: number; byAt: number; at: number | null };
+
+/** Each unmet dated goal with what it still needs, counted along the order new work is learned in. */
+function goalMarksOf(snapshot: Snapshot, settings: PlanSettings, agenda: Agenda, masks: Masks): GoalMark[] {
+  const active = activeGoals(agenda.goals);
+  if (!active.length) return [];
+  const needs = goalNeeds(
+    agenda.goals,
+    snapshot,
+    settings.direction,
+    wantedFor(snapshot, settings, true, masks.memorize, masks.goal),
+    wantedFor(snapshot, settings, false, masks.memorize, masks.goal),
+  );
+  return active.map((goal) => {
+    const need = needs.get(goal.id)!;
+    return { goal, need, relearn: need.relearn, fresh: need.fresh, byAt: startOf(shiftDay(goal.by, 1)), at: null };
+  });
+}
+
+/** The goals the projection lands after their day (or never): what more minutes are asked to meet. Set-aside goals ask for nothing. */
+const behindOf = (marks: GoalMark[]) => marks.filter((m) => !m.need.aside && (m.at === null || m.at > m.byAt));
 
 /**
  * The fewest whole minutes a day that keep everything memorized within its
@@ -2246,6 +2378,12 @@ export const NEEDED_STEP = 5;
  * that meet it, or null when none up to 300 would. Else, when the goal is never
  * reached at this budget: the fewest that reach it. Else the minutes that keep
  * what is memorized (`keepMinutes`), whether or not the budget covers them.
+ *
+ * Dated goals that are behind (`goals`) are demands beside those: the figure is
+ * the fewest minutes that meet every demand some budget in the search can meet
+ * (`endMet`: the target or the end is among them; `goalsMet`: which goals are).
+ * A demand no budget meets is left out rather than making the figure null, so
+ * adopting the figure clears what it speaks for and asks no more.
  */
 function minutesNeeded(
   found: Survey,
@@ -2253,20 +2391,34 @@ function minutesNeeded(
   settings: PlanSettings,
   now: number,
   finishAt: number | null,
-): { minutes: number | null; targetMissed: boolean; reachesEnd: boolean } {
+  goals: GoalMark[] = [],
+): { minutes: number | null; targetMissed: boolean; reachesEnd: boolean; endMet: boolean; goalsMet: boolean[] } {
   const keep = keepFigure(keepMinutes(load, settings));
-  if (!load.learning) return { minutes: keep, targetMissed: false, reachesEnd: true };
+  const none = goals.map(() => false);
+  if (!load.learning) return { minutes: keep, targetMissed: false, reachesEnd: true, endMet: true, goalsMet: none };
   const targetMissed = settings.targetAt > 0 && (finishAt === null || finishAt > settings.targetAt);
-  if (!targetMissed && finishAt !== null) return { minutes: keep, targetMissed: false, reachesEnd: true };
+  const needEnd = targetMissed || finishAt === null;
+  if (!needEnd && goals.length === 0) return { minutes: keep, targetMissed: false, reachesEnd: true, endMet: true, goalsMet: none };
   // More minutes never finish later, so the fewest that work are found by halving the range of
-  // steps; a target bounds each projection, so a miss is known without projecting to the end.
-  const works = (minutes: number) => {
-    const finish = projectFinish(found, { ...settings, minutes }, now, undefined, targetMissed ? settings.targetAt : undefined);
-    return finish !== null && (!targetMissed || finish <= settings.targetAt);
+  // steps; the last day asked about bounds each projection, so a miss is known without projecting to the end.
+  const until = needEnd && !targetMissed ? undefined : Math.max(targetMissed ? settings.targetAt : 0, ...goals.map((g) => g.byAt));
+  const run = (minutes: number) => {
+    const marks = goals.map((g) => ({ ...g, at: null as number | null }));
+    const finish = projectFinish(found, { ...settings, minutes }, now, undefined, until, undefined, marks);
+    return { end: finish !== null && (!targetMissed || finish <= settings.targetAt), goals: marks.map((m) => m.at !== null && m.at <= m.byAt) };
   };
+  const fail = { minutes: null, targetMissed, reachesEnd: finishAt !== null, endMet: false, goalsMet: none };
   let low = 1;
   let high = Math.floor((NEEDED_MAX - settings.minutes) / NEEDED_STEP);
-  if (high < 1 || !works(settings.minutes + high * NEEDED_STEP)) return { minutes: null, targetMissed, reachesEnd: finishAt !== null };
+  if (high < 1) return fail;
+  // What the most minutes searched can meet: only that is asked for.
+  const top = run(settings.minutes + high * NEEDED_STEP);
+  const wantEnd = needEnd && top.end;
+  if (!wantEnd && !top.goals.some(Boolean)) return fail;
+  const works = (minutes: number) => {
+    const got = run(minutes);
+    return (!wantEnd || got.end) && top.goals.every((can, i) => !can || got.goals[i]);
+  };
   while (low < high) {
     const mid = (low + high) >> 1;
     if (works(settings.minutes + mid * NEEDED_STEP)) high = mid;
@@ -2274,7 +2426,25 @@ function minutesNeeded(
   }
   // Never below what keeps what is memorized: adopted as the budget, the figure must clear
   // `overloaded` too, or Today would ask for more again (40, then 49).
-  return { minutes: Math.max(keep, settings.minutes + low * NEEDED_STEP), targetMissed, reachesEnd: finishAt !== null };
+  return { minutes: Math.max(keep, settings.minutes + low * NEEDED_STEP), targetMissed, reachesEnd: finishAt !== null, endMet: !needEnd || top.end, goalsMet: top.goals };
+}
+
+/** The dated goals as the screens show them: how each stands against the projection's landing day. */
+function outlooksOf(agenda: Agenda, snapshot: Snapshot, now: number, marks: GoalMark[], canMeet: Map<string, boolean>): GoalOutlook[] {
+  const all = agenda.goals ?? [];
+  if (!all.length) return [];
+  const today = dayKey(now);
+  const base = (goal: DatedGoal) => ({ goal, title: goalTitle(goal.target), daysLeft: daysUntil(today, goal.by), count: goalCount(goal.target, snapshot) });
+  const unmet = marks.map((m): GoalOutlook => {
+    const lands = m.at !== null && !m.need.aside ? dayKey(m.at) : null;
+    const status = m.need.aside ? 'aside' : m.goal.by < today ? 'late' : m.at !== null && m.at <= m.byAt ? 'on-track' : 'behind';
+    return { ...base(m.goal), status, landsOn: lands, canMeet: status === 'behind' && canMeet.get(m.goal.id) === true };
+  });
+  const met = all
+    .filter((g) => g.met)
+    .sort((a, b) => (a.met! < b.met! ? 1 : a.met! > b.met! ? -1 : 0))
+    .map((g): GoalOutlook => ({ ...base(g), status: 'met', landsOn: null, canMeet: false }));
+  return [...unmet, ...met];
 }
 
 /**
@@ -2286,10 +2456,14 @@ function minutesNeeded(
  * missed or the end never reached), so memoise it as the store does.
  */
 export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): PlanStatus {
-  const { found, load, passages } = scheduleOf(snapshot, settings, now, masksOf(agenda, now));
+  const masks = masksOf(agenda, now);
+  const { found, load, passages } = scheduleOf(snapshot, settings, now, masks);
   const keep = keepMinutes(load, settings);
-  const finishAt = load.learning ? projectFinish(found, settings, now) : null;
-  const need = minutesNeeded(found, load, settings, now, finishAt);
+  const marks = goalMarksOf(snapshot, settings, agenda, masks);
+  const finishAt = load.learning ? projectFinish(found, settings, now, undefined, undefined, undefined, marks) : null;
+  const asked = behindOf(marks);
+  const need = minutesNeeded(found, load, settings, now, finishAt, asked);
+  const canMeet = new Map(asked.map((m, i) => [m.goal.id, need.goalsMet[i]]));
   const needed = need.minutes;
   let behind = 0;
   for (const p of passages) {
@@ -2305,6 +2479,7 @@ export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: numb
     relearning: load.relearning,
     targetMissed: need.targetMissed,
     finishAt,
+    goals: outlooksOf(agenda, snapshot, now, marks, canMeet),
   };
 }
 
@@ -2460,6 +2635,8 @@ export function isStalePlan(tasks: Task[]): boolean {
 }
 
 const WEEK_MS = 7 * DAY_MS;
+/** Lines within which a goal's need counts as learned (the projection's own rounding). */
+const MARK_EPS = 0.02;
 const MAX_WEEKS = 52 * 60;
 
 /**
@@ -2482,6 +2659,12 @@ function projectFinish(
   until?: number,
   /** Filled with the first week (0 is this one) in which a whole new or relearned line is learned, if any. */
   first?: { firstNew: number | null },
+  /**
+   * Dated goals (lib/goals): each is given the moment (`at`) the projection has learned the lines it
+   * needs, relearning first and then new lines in the order new work takes them; left null when the
+   * projection stops first. Within a week new work is taken as spread evenly over it.
+   */
+  marks?: { relearn: number; fresh: number; at: number | null }[],
 ): number | null {
   const strong = STRONG_PAGE_MINUTES * settings.speed.review;
   const held: Record<OldTier, number> = { repair: 0, standard: 0, firm: 0, settled: 0 };
@@ -2509,11 +2692,18 @@ function projectFinish(
   // The recent block above the solid pace this week (shaky recent material): recited daily, so solid after it.
   let recentExtra = Math.max(0, recentMinutes - recentSize * strong);
   const days = activeDays(settings);
+  // Lines of relearning and of new work learned so far, for the goals' marks.
+  let doneRelearn = 0;
+  let doneFresh = 0;
 
   for (let week = 0; week < MAX_WEEKS; week++) {
     const total = held.repair + held.standard + held.firm + held.settled + lastWeek + weekBefore;
     trace?.push(total);
-    if (fresh + relearn <= 0.01) return now + week * WEEK_MS;
+    if (fresh + relearn <= 0.01) {
+      // Everything is learned: whatever a goal still needed (a rounding's worth) is learned too.
+      if (marks) for (const m of marks) if (m.at === null && Number.isFinite(m.relearn + m.fresh)) m.at = now + week * WEEK_MS;
+      return now + week * WEEK_MS;
+    }
     // Past `until` it is a miss whatever comes after: the caller only asks whether it is reached by then.
     if (until !== undefined && now + week * WEEK_MS > until) return null;
     const split = allocate(
@@ -2535,18 +2725,34 @@ function projectFinish(
     let minutes = split.newMinutes * days;
     let learned = 0;
     let room = MAX_NEW_LINES * days;
+    let weekRelearn = 0;
+    let weekFresh = 0;
     if (relearn > 0.01) {
       const lines = Math.min(relearn, minutes / lineMinutes(settings, true), room);
       relearn -= lines;
       minutes -= lines * lineMinutes(settings, true);
       room -= lines;
       learned += lines;
+      weekRelearn = lines;
     }
     // Once everything forgotten is relearned, what is left of the week goes to new lines (see `Task.then`).
     if (relearn <= 0.01 && minutes > EPS) {
       const lines = Math.min(fresh, minutes / lineMinutes(settings, false), room);
       fresh -= lines;
       learned += lines;
+      weekFresh = lines;
+    }
+    if (marks) {
+      const weekMinutes = weekRelearn * lineMinutes(settings, true) + weekFresh * lineMinutes(settings, false);
+      for (const m of marks) {
+        if (m.at !== null || doneRelearn + weekRelearn < m.relearn - MARK_EPS || doneFresh + weekFresh < m.fresh - MARK_EPS) continue;
+        const needFresh = Math.max(0, Math.min(weekFresh, m.fresh - doneFresh));
+        const needRelearn = needFresh > 0 ? weekRelearn : Math.max(0, Math.min(weekRelearn, m.relearn - doneRelearn));
+        const used = needRelearn * lineMinutes(settings, true) + needFresh * lineMinutes(settings, false);
+        m.at = now + (week + (weekMinutes > EPS ? Math.min(1, used / weekMinutes) : 0)) * WEEK_MS;
+      }
+      doneRelearn += weekRelearn;
+      doneFresh += weekFresh;
     }
     if (first && first.firstNew === null && learned >= 1) first.firstNew = week;
 
@@ -2618,17 +2824,21 @@ export type PlanSummary = {
 
 /** The plan in plain figures, for the summary shown to the reciter. */
 export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): PlanSummary {
-  const found = survey(snapshot, settings, now, masksOf(agenda, now));
+  const masks = masksOf(agenda, now);
+  const found = survey(snapshot, settings, now, masks);
   const load = loadOf(found);
   const split = allocate(load, settings, rampFloor(settings, now));
   const lines = Math.min(MAX_NEW_LINES, split.newMinutes / lineMinutes(settings, load.relearning));
   const seen = { firstNew: null as number | null };
-  const finishAt = load.learning ? projectFinish(found, settings, now, undefined, undefined, seen) : null;
-  const needed = minutesNeeded(found, load, settings, now, finishAt);
+  // Dated goals behind are in the figure here as in `planStatus`: one number everywhere.
+  const marks = goalMarksOf(snapshot, settings, agenda, masks);
+  const finishAt = load.learning ? projectFinish(found, settings, now, undefined, undefined, seen, marks) : null;
+  const needed = minutesNeeded(found, load, settings, now, finishAt, behindOf(marks));
   const weekLines = lines * activeDays(settings) >= 1 ? Math.round(lines * activeDays(settings)) : 0;
   const targetMissed = needed.targetMissed;
-  const neededMinutes = targetMissed ? needed.minutes : null;
-  const minimumMinutes = load.learning && finishAt === null ? needed.minutes : null;
+  // Only when the figure does meet the target (or reach the end): a figure that only serves a dated goal is not said here.
+  const neededMinutes = targetMissed && needed.endMet ? needed.minutes : null;
+  const minimumMinutes = load.learning && finishAt === null && needed.endMet ? needed.minutes : null;
 
   return {
     days: activeDays(settings),

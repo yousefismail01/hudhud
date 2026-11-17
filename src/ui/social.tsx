@@ -484,7 +484,7 @@ export function GroupMark({ emblem, colour, size = 44 }: { emblem: number; colou
   );
 }
 
-/** A code to pass on: large and selectable, with Share (the share sheet has Copy). `code` null is still loading; '' could not be read. */
+/** A code to pass on: large and selectable, with Share (the share sheet has Copy). `message` is what goes out: the invite link, with the code after it for typing (lib/social/invite). `code` null is still loading; '' could not be read. */
 export function CodeCard({ title, code, message, hint, busy, onNew }: { title: string; code: string | null; message: (code: string) => string; hint?: string; busy?: boolean; onNew?: () => void }) {
   return (
     <View style={styles.code}>

@@ -6,6 +6,7 @@ import { StyleSheet, View } from 'react-native';
 import { MIN_MINUTES } from '@/components/plan-summary';
 import { weakSpots } from '@/lib/forecast';
 import { FOCUS_LABEL } from '@/lib/focus';
+import { daysWord, goalToSay } from '@/lib/goals';
 import { hasMotive, suggestsFewerMinutes } from '@/lib/motives';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -35,6 +36,7 @@ export const MAX_NOTES = 2;
 /**
  * Today's one slot of quiet lines, at most MAX_NOTES of them, in this order:
  * 1. behind the finish date ("Finish by a certain date"): something to act on;
+ *    then one dated goal (lib/goals) that is late, behind or due within a week;
  * 2. short surahs by heart, in the first week after setup (lib/asks `heartNudge`:
  *    setup no longer asks), until taken or dismissed;
  * 3. the focus dial (lib/guidance): announced once when it is first offered, or
@@ -61,7 +63,7 @@ export function MotiveNotes({
   /** Another suggestion is showing (the by-heart card): the focus one waits, so only one asks at a time. */
   suggesting?: boolean;
 }) {
-  const { settings, status, snapshot, now, log, motiveHints, dismissPaceHint, guidance, dismissGuidance, setFocus, markAsked } = useStore();
+  const { settings, status, snapshot, now, log, motiveHints, dismissPaceHint, guidance, dismissGuidance, setFocus, markAsked, goals } = useStore();
   const heart = useHeartOffer();
   const motives = settings.motives;
   const hifz = settings.hifz !== false;
@@ -82,6 +84,21 @@ export function MotiveNotes({
       symbol: 'flag',
       tone: 'coral',
       onPress: fix ? onMinutes : () => router.push('/plan'),
+    });
+  }
+  // One dated goal at most (lib/goals): late, behind, or due within a week. It opens the goal.
+  const goal = hifz ? goalToSay(goals) : null;
+  if (goal) {
+    const off = goal.status !== 'on-track';
+    const word = goal.status === 'behind' ? 'Behind' : daysWord(goal.daysLeft);
+    all.push({
+      key: 'goal',
+      text: `${goal.title} · ${word}`,
+      spoken: `Your goal, ${goal.title}. ${word}.`,
+      hint: 'Opens the goal',
+      symbol: 'target',
+      tone: off ? 'coral' : 'emerald',
+      onPress: () => router.push({ pathname: '/goals', params: { id: goal.goal.id } }),
     });
   }
   if (heart.nudge) {

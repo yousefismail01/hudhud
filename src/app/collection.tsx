@@ -6,9 +6,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { surahs } from '@/data/quran';
 import { Emblem } from '@/emblems/emblem';
 import { emblemState, TIERS } from '@/emblems/tiers';
+import { shareLine, shareMessage } from '@/lib/share-card';
 import { useStore } from '@/state/store';
 import { Shield } from '@/ui/catalogue-art';
 import { feel, NavBar } from '@/ui/core';
+import { ShareCardButton } from '@/ui/share-card';
 import { SurahName } from '@/ui/surah';
 import { color, hue, margin, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -57,6 +59,15 @@ export default function CollectionScreen() {
             </Txt>
           )}
           {current.next ? <Txt variant="caption">{current.dim ? 'Review it to restore it.' : current.next}</Txt> : null}
+          {current.earned ? (
+            <ShareCardButton
+              key={current.surah}
+              kind="text"
+              art={(size) => <Emblem surah={current.surah} size={size} bare />}
+              line={shareLine({ kind: 'emblem', surah: surah.en })}
+              message={shareMessage({ kind: 'emblem', surah: surah.en })}
+            />
+          ) : null}
         </View>
 
         <View style={styles.tiers} accessibilityLabel="Tiers: Seed, Bronze at 7 days, Silver at 30, Gold at 90, Radiant at 365">

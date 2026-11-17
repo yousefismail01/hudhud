@@ -194,29 +194,29 @@ describe('names and profiles', () => {
 
 describe('the sign-in redirect', () => {
   it('finds the PKCE code in a build and in Expo Go', () => {
-    expect(readRedirect('hifzapp://auth/callback?code=abc-123').code).toBe('abc-123');
+    expect(readRedirect('hudhud://auth/callback?code=abc-123').code).toBe('abc-123');
     // A reset handed on by the site's page carries the email's token, and only as a recovery.
-    expect(readRedirect('hifzapp://auth/callback?token_hash=t0k&type=recovery').tokenHash).toBe('t0k');
-    expect(readRedirect('hifzapp://auth/callback?token_hash=t0k&type=signup').tokenHash).toBeNull();
-    expect(readRedirect('hifzapp://auth/callback?code=abc-123').tokenHash).toBeNull();
+    expect(readRedirect('hudhud://auth/callback?token_hash=t0k&type=recovery').tokenHash).toBe('t0k');
+    expect(readRedirect('hudhud://auth/callback?token_hash=t0k&type=signup').tokenHash).toBeNull();
+    expect(readRedirect('hudhud://auth/callback?code=abc-123').tokenHash).toBeNull();
     expect(readRedirect('exp://127.0.0.1:8085/--/auth/callback?code=abc').code).toBe('abc');
     expect(readRedirect('exp://192.168.1.4:8081/--/auth/callback?code=x%2By&sb_flow_id=f').code).toBe('x+y');
   });
 
   it('finds an error in the query or the fragment', () => {
-    const q = readRedirect('hifzapp://auth/callback?error=server_error&error_code=unexpected_failure&error_description=Database+error+saving+new+user');
+    const q = readRedirect('hudhud://auth/callback?error=server_error&error_code=unexpected_failure&error_description=Database+error+saving+new+user');
     expect(q).toEqual({ code: null, tokenHash: null, error: 'server_error', errorCode: 'unexpected_failure', errorDescription: 'Database error saving new user' });
-    const h = readRedirect('hifzapp://auth/callback#error=access_denied&error_description=denied');
+    const h = readRedirect('hudhud://auth/callback#error=access_denied&error_description=denied');
     expect(h.error).toBe('access_denied');
     expect(redirectFailure(h)).toEqual({ status: 'cancelled' });
     expect(redirectFailure(q)).toEqual({ status: 'error', message: MESSAGES.generic });
-    expect(redirectFailure(readRedirect('hifzapp://auth/callback?code=1'))).toBeNull();
+    expect(redirectFailure(readRedirect('hudhud://auth/callback?code=1'))).toBeNull();
   });
 
   it('survives junk', () => {
-    expect(readRedirect('hifzapp://auth/callback').code).toBeNull();
-    expect(readRedirect('hifzapp://auth/callback?code=%E0%A4%A').code).toBe('%E0%A4%A');
-    expect(readRedirect('hifzapp://auth/callback?&=x&code').code).toBeNull();
+    expect(readRedirect('hudhud://auth/callback').code).toBeNull();
+    expect(readRedirect('hudhud://auth/callback?code=%E0%A4%A').code).toBe('%E0%A4%A');
+    expect(readRedirect('hudhud://auth/callback?&=x&code').code).toBeNull();
   });
 });
 
@@ -335,7 +335,7 @@ describe('redirectFor', () => {
   it('swaps a raw IP host in Expo Go for a named one, and leaves the rest alone', () => {
     expect(redirectFor('exp://192.168.2.181:8081/--/auth/callback')).toBe('exp://expo-go.local:8081/--/auth/callback');
     expect(redirectFor('exp://MacBook-Pro.local:8081/--/auth/callback')).toBe('exp://MacBook-Pro.local:8081/--/auth/callback');
-    expect(redirectFor('hifzapp://auth/callback')).toBe('hifzapp://auth/callback');
+    expect(redirectFor('hudhud://auth/callback')).toBe('hudhud://auth/callback');
   });
 });
 

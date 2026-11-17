@@ -68,7 +68,8 @@ function create(): SupabaseClient | null {
   installCrypto();
   const client = createClient(config.url, config.key, {
     auth: {
-      storage: localStorage,
+      // `globalThis.`: on the web's server render (Node) there is no localStorage at all; undefined lets the client use its own.
+      storage: globalThis.localStorage,
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: false,

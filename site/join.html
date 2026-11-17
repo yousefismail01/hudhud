@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join on Hudhud</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+<style>
+a.open { display: block; max-width: 420px; box-sizing: border-box; margin-top: 24px; text-align: center; text-decoration: none; font-weight: 700; padding: 15px 20px; border-radius: 999px; background: var(--ink); color: #fff; }
+.code { max-width: 420px; margin-top: 28px; padding: 18px 20px; border: 2px solid var(--line); border-bottom-width: 4px; border-radius: 20px; text-align: center; }
+.code span { display: block; color: var(--muted); font-size: 15px; font-weight: 600; }
+.code strong { display: block; font-size: 30px; line-height: 1.3; letter-spacing: 0.12em; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.note { color: var(--muted); max-width: 420px; }
+</style>
+</head>
+<body>
+<header class="bar">
+<a href="/" aria-label="Hudhud home"><img src="/logo.png" alt="Hudhud" width="132" height="44"></a>
+<nav><a href="/support">Support</a></nav>
+</header>
+<main>
+
+<h1 id="title">Join on Hudhud</h1>
+<p class="lede" id="lede">You are invited to a group or class on Hudhud. Open the app to join.</p>
+
+<div id="invite" hidden>
+<a class="open" id="open" href="#">Open Hudhud</a>
+<div class="code"><span>Invite code</span><strong id="code"></strong></div>
+<p class="note">Or in the app: Community, then join with a code, and type this one.</p>
+<!-- APP STORE LINK PLACEHOLDER: once the app is on the App Store, replace the sentence below with a link to it. -->
+<p class="note">No Hudhud yet? It is coming to the App Store. Keep this link: it works once the app is on your iPhone.</p>
+</div>
+
+</main>
+<footer><div>
+<a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a>
+<p>Hudhud. Contact: <a href="mailto:support@hudhudhifz.com">support@hudhudhifz.com</a></p>
+</div></footer>
+<script>
+// The code is read from the address and shown; this page sends it nowhere. Only the app, signed in,
+// asks the server about it, and only after the reader taps Join there.
+(function () {
+  var parts = location.pathname.split('/').filter(Boolean);
+  var raw = parts.length === 2 ? parts[1] : '';
+  try { raw = decodeURIComponent(raw); } catch (e) {}
+  var code = raw.replace(/[\s-]+/g, '').toUpperCase();
+  if (!/^[A-Z2-9]{8}$/.test(code)) {
+    document.getElementById('title').textContent = 'Link not valid';
+    document.getElementById('lede').textContent = 'Ask whoever invited you for a new link, or for the code to type in the app.';
+    return;
+  }
+  document.getElementById('code').textContent = code;
+  document.getElementById('open').href = 'hudhud://join/' + code;
+  document.getElementById('invite').hidden = false;
+})();
+</script>
+</body>
+</html>

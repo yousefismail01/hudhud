@@ -8,6 +8,7 @@ import { PlanPreview } from '@/components/plan-preview';
 import { mushafOf } from '@/data/mushafs';
 import { surahs, TOTAL_JUZ } from '@/data/quran';
 import { FOCUS_LABEL, focusOf } from '@/lib/focus';
+import { daysWord, GOAL_WORD, GOALS_FULL, MAX_GOALS } from '@/lib/goals';
 import { hasMotive, knownMotives, MOTIVE_LABEL, MOTIVES, toggleMotive } from '@/lib/motives';
 import type { Goal, PlanSettings } from '@/lib/plan';
 import { DAY_MS, dayKey } from '@/lib/strength';
@@ -15,7 +16,7 @@ import { useStore } from '@/state/store';
 import { Button, NavBar } from '@/ui/core';
 import { FocusSheet } from '@/ui/focus-picker';
 import { MushafSheet } from '@/ui/mushaf-sheet';
-import { Row, RowList, ROW_MARGIN, Rule } from '@/ui/rows';
+import { Footnote, Row, RowList, ROW_MARGIN, Rule } from '@/ui/rows';
 import { Choice, Sheet } from '@/ui/sheet';
 import { color, margin, space } from '@/ui/tokens';
 
@@ -27,6 +28,8 @@ const GOALS: { value: Goal; label: string }[] = [
 ];
 const TARGETS = [0, 1, 2, 3, 5, 10];
 const STREAK_GOALS = [7, 14, 30, 50];
+/** Goals named on this screen; the rest are a tap away on Goals. */
+const GOAL_ROWS = 3;
 
 type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'hifz' | 'motives' | 'focus' | null;
 
@@ -37,7 +40,7 @@ type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'hifz' 
  */
 export default function PlanScreen() {
   const { width } = useWindowDimensions();
-  const { snapshot, settings, now, updateSettings, log, agenda, byHeart, focusOffered } = useStore();
+  const { snapshot, settings, now, updateSettings, log, agenda, byHeart, focusOffered, goals } = useStore();
   // A reader who does no hifz sees no hifz settings, and can add memorization here.
   const hifz = settings.hifz !== false;
   const learning = hifz && settings.goal !== 'keep';
@@ -52,6 +55,8 @@ export default function PlanScreen() {
     close();
   };
 
+  const openGoals = goals.filter((g) => g.status !== 'met');
+  const goalsFull = openGoals.length >= MAX_GOALS;
   const days = settings.days.filter(Boolean).length;
   const years = settings.targetAt ? Math.max(1, Math.round((settings.targetAt - now) / (365 * DAY_MS))) : 0;
   const motives = knownMotives(settings.motives).length;
@@ -78,6 +83,23 @@ export default function PlanScreen() {
         )}
         {learning ? <Row symbol="arrow.up.arrow.down" label="Order" value={settings.direction === 'end' ? 'From the end' : 'From the beginning'} onPress={() => setOpen('order')} /> : null}
         {learning ? <Row symbol="flag" label="Finish date" value={years ? `In ${years} ${years === 1 ? 'year' : 'years'}` : 'None'} onPress={() => setOpen('target')} /> : null}
+        {/* Dated goals (lib/goals): the three nearest with how they stand, then the way to all of them and to a new one. */}
+        {hifz
+          ? openGoals
+              .slice(0, GOAL_ROWS)
+              .map((g) => (
+                <Row
+                  key={g.goal.id}
+                  symbol="target"
+                  label={g.title}
+                  value={g.status === 'on-track' || g.status === 'late' ? `${GOAL_WORD[g.status]} · ${daysWord(g.daysLeft)}` : GOAL_WORD[g.status]}
+                  onPress={() => router.push({ pathname: '/goals', params: { id: g.goal.id } })}
+                />
+              ))
+          : null}
+        {hifz && goals.length ? <Row symbol="target" label="Goals" value={openGoals.length ? String(openGoals.length) : 'All met'} onPress={() => router.push('/goals')} /> : null}
+        {hifz ? <Row symbol="plus" label="Add a goal" tone={goalsFull ? 'quiet' : 'text'} onPress={goalsFull ? undefined : () => router.push({ pathname: '/goals', params: { add: '1' } })} /> : null}
+        {hifz && goalsFull ? <Footnote>{GOALS_FULL}</Footnote> : null}
         {/* The focus dial (lib/focus), once it means something: hidden below half a juz, where it would change nothing. */}
         {hifz && focusOffered ? <Row symbol="dial.medium" label="Focus" value={FOCUS_LABEL[focusOf(settings)]} onPress={() => setOpen('focus')} /> : null}
         {/* What matters to them (lib/motives); each toggle replans as other settings do. */}
