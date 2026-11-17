@@ -1,7 +1,7 @@
 import { juzRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { nextLine, nothingToday, type NothingInput, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsHistoryCount, showsTomorrow, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, tomorrowLine } from '@/lib/shown';
+import { nextLine, nothingToday, type NothingInput, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsTomorrow, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, tomorrowLine } from '@/lib/shown';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
 
@@ -41,6 +41,10 @@ describe('what a new reciter is shown', () => {
     expect(showsWeekAheadRow(0, 0)).toBe(false);
     expect(showsWeekAheadRow(0, 1)).toBe(true);
     expect(showsWeekAheadRow(120, 0)).toBe(true);
+    // Goals: everyone who memorizes (absent means memorizing), never a reader only.
+    expect(showsGoalsRow(undefined)).toBe(true);
+    expect(showsGoalsRow(true)).toBe(true);
+    expect(showsGoalsRow(false)).toBe(false);
   });
 });
 

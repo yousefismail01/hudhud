@@ -9,6 +9,8 @@ import { Rise } from '@/components/motion';
 import { type AyahRange, ayahRef, juzRange, passageOfAyah, surahOfAyah, surahRange, surahs } from '@/data/quran';
 import { mushafOf } from '@/data/mushafs';
 import { type AsideTarget, rangeOfTarget } from '@/lib/agenda';
+import { goalFor } from '@/lib/goal-words';
+import { GOAL_WORD } from '@/lib/goals';
 import { heartPassages, type HeartTarget } from '@/lib/heart';
 import { pageRefOf } from '@/lib/labels';
 import { countWord, juzCounts, juzOutline, type PassageEntry } from '@/lib/outline';
@@ -96,7 +98,7 @@ function Juz() {
   const { width } = useWindowDimensions();
   const { juz: param } = useLocalSearchParams<{ juz: string }>();
   const juz = Math.min(30, Math.max(1, Math.floor(Number(param)) || 1));
-  const { snapshot, settings, now, markRanges, plan, streak, log, agenda, setAside, asides, bringBack, asideWarning, khatm, markByHeart, reviewAgain } = useStore();
+  const { snapshot, settings, now, markRanges, plan, streak, log, agenda, setAside, asides, bringBack, asideWarning, khatm, markByHeart, reviewAgain, goals } = useStore();
   const [target, setTarget] = useState<Target | null>(null);
   const [mode, setMode] = useState<'set' | 'aside' | 'heart' | null>(null);
   const [busy, setBusy] = useState(false);
@@ -211,6 +213,22 @@ function Juz() {
     return false;
   };
   const byHeartNow = !!target && heartIn(target.range).length > 0;
+  // Dated goals (lib/goals) for memorizing: a juz or surah not yet all memorized offers one, or names the one set.
+  const hifz = settings.hifz !== false;
+  const allKnown = (range: AyahRange) => {
+    for (let id = range.start; id <= range.end; id++) if (snapshot.state[id] !== AyahState.Memorized) return false;
+    return true;
+  };
+  const juzGoal = goalFor(goals, 'juz', juz);
+  const goalOf = (unit: 'surah' | 'juz', n: number, range: AyahRange) =>
+    !hifz ? null : goalFor(goals, unit, n) ?? (allKnown(range) ? null : 'none');
+  const toGoal = (unit: 'surah' | 'juz', n: number) => {
+    const there = goalFor(goals, unit, n);
+    setMode(null);
+    router.push(there ? { pathname: '/goals', params: { id: there.goal.id } } : { pathname: '/goals', params: { add: '1', unit, n: String(n) } });
+  };
+  const surahGoal = target?.aside.unit === 'surah' ? goalOf('surah', target.aside.n, surahRange(target.aside.n)) : null;
+  const juzGoalOffer = goalOf('juz', juz, within);
   const heartTo = async (next: HeartTarget | 'again') => {
     if (!target) return;
     setBusy(true);
@@ -275,7 +293,10 @@ function Juz() {
               Reading from {ayahRef(readingAt).surah.en} {ayahRef(readingAt).ayah}
             </Txt>
           ) : null}
-          <Button kind="outline" small label="Set the whole juz" onPress={() => open({ title: `Juz ${juz}`, range: within, aside: { unit: 'juz', n: juz } }, 'set')} />
+          <View style={styles.headActions}>
+            <Button kind="outline" small label="Set the whole juz" onPress={() => open({ title: `Juz ${juz}`, range: within, aside: { unit: 'juz', n: juz } }, 'set')} />
+            {juzGoalOffer ? <Button kind="outline" small symbol="target" label={juzGoal ? `Goal · ${GOAL_WORD[juzGoal.status]}` : 'Set a goal'} onPress={() => toGoal('juz', juz)} /> : null}
+          </View>
         </Rise>
 
         {rows.map((row) => {
@@ -428,6 +449,7 @@ function Juz() {
           <Choice key={choice.key} label={choice.label} danger={choice.key === 'none'} disabled={busy} onPress={() => void choose(choice)} />
         ))}
         {target ? <Button kind="text" label="Set aside instead" onPress={() => setMode('aside')} /> : null}
+        {target && surahGoal ? <Button kind="text" label={surahGoal === 'none' ? 'Set a goal' : 'See its goal'} onPress={() => toGoal('surah', target.aside.n)} /> : null}
         {target && heartTarget(target) && (byHeartNow || knownIn(target.range)) ? (
           <Button kind="text" label={byHeartNow ? 'Review it again' : 'I know it by heart'} onPress={() => setMode('heart')} />
         ) : null}
@@ -497,6 +519,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { paddingHorizontal: margin.screen, gap: space.s },
   head: { alignItems: 'center', gap: space.s, paddingHorizontal: space.l, marginBottom: space.l },
+  headActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.s },
   banner: {
     alignItems: 'center',
     paddingVertical: space.m,

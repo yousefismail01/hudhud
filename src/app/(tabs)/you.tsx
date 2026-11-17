@@ -9,7 +9,8 @@ import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
 import { khatmOutlook } from '@/lib/khatm';
 import { overview } from '@/lib/overview';
-import { recitedDayCount, showsHistoryCount, showsWeekAheadRow, showsWeeklyReview } from '@/lib/shown';
+import { goalsRowDetail } from '@/lib/goal-words';
+import { recitedDayCount, showsGoalsRow, showsHistoryCount, showsWeekAheadRow, showsWeeklyReview } from '@/lib/shown';
 import { dayKey } from '@/lib/strength';
 import { useAccount } from '@/state/account';
 import { useStore } from '@/state/store';
@@ -40,7 +41,7 @@ export default function YouScreen() {
 }
 
 function You() {
-  const { level, noor, streak, snapshot, now, log, plan, asides, bringBack, khatm, settings, readSpeed } = useStore();
+  const { level, noor, streak, snapshot, now, log, plan, asides, bringBack, khatm, settings, readSpeed, goals } = useStore();
   const hifz = settings.hifz !== false;
   // The khatm going: how far, and how many are done.
   const outlook = useMemo(() => khatmOutlook(khatm, dayKey(now), settings.days, readSpeed), [khatm, now, settings.days, readSpeed]);
@@ -62,6 +63,8 @@ function You() {
   // Nothing without data behind it (lib/shown): a reciter who joined today has no week to review yet.
   const recitedDays = recitedDayCount(log);
   const progress: Row[] = [
+    // Dated goals (lib/goals): the nearest and how it stands, or a way to set one.
+    ...(showsGoalsRow(settings.hifz) ? [{ icon: 'target', tint: 'gold', label: 'Goals', detail: goalsRowDetail(goals), to: '/goals' } as Row] : []),
     { icon: 'history', label: 'History', detail: showsHistoryCount(log) ? `${recitedDays} ${recitedDays === 1 ? 'day' : 'days'}` : undefined, to: '/history' },
     ...(showsWeeklyReview(log, dayKey(now)) ? [{ icon: 'chart.bar.fill', label: 'Weekly review', to: '/review' } as Row] : []),
     ...(showsWeekAheadRow(known, plan.length) ? [{ icon: 'week', label: 'Week ahead', to: '/week' } as Row] : []),
