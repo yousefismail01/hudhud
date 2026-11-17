@@ -135,17 +135,28 @@ const shiftCache = new Map<string, string>();
 /** Forgets every day worked out so far (a change of time zone). */
 export function resetDayCache(): void {
   lastDay = null;
+  otherDay = null;
   dayCache.clear();
   shiftCache.clear();
 }
 
 let lastDay: DayInfo | null = null;
+let otherDay: DayInfo | null = null;
 
 function dayOf(time: number): DayInfo | null {
-  // Most asks in a row are for the same day (today, or ayahs reviewed together).
+  // Most asks in a row are for one of two days: today, and the day a run of ayahs was reviewed.
   if (lastDay && time >= lastDay.start && time < lastDay.end) return lastDay;
+  if (otherDay && time >= otherDay.start && time < otherDay.end) {
+    const day = otherDay;
+    otherDay = lastDay;
+    lastDay = day;
+    return day;
+  }
   const found = lookUpDay(time);
-  if (found && time >= found.start && time < found.end) lastDay = found;
+  if (found && time >= found.start && time < found.end) {
+    otherDay = lastDay;
+    lastDay = found;
+  }
   return found;
 }
 
