@@ -274,6 +274,8 @@ The app is iPhone only.
 
 The owner makes these on the live project, in the TestFlight build, on one phone (sign out between accounts) or two. Use two addresses whose mail you can read; the sign-up code arrives by email.
 
+**Quicker, with no mail needed:** Supabase dashboard > Authentication > Users > Add user > Create new user, with the email and password, and **Auto Confirm User** ticked. Then in steps 1 and 10 sign *in* (not up) with those details; the profile is made on the first sign-in. Suggested addresses: `appreview-a@hudhudhifz.com` and `appreview-b@hudhudhifz.com`. The passwords are kept outside the repository (never commit them).
+
 1. **Account A.** Finish setup with a few juz marked as memorized. You > Sign in > sign up by email. Enter the emailed code. Set a name and handle (You > account row).
 2. Recite one task on Today, so there is a streak and a history.
 3. Open Community. Sharing is on by default once signed in; leave it on (the eye icon shows what each audience sees).
