@@ -1090,8 +1090,11 @@ export function Hudhud({
   const ownHop = HOPS[now];
   const travelFrames = ownHop && ready.has(ownHop.crouch) && ready.has(ownHop.jump) ? ownHop : IDLE_HOP;
 
-  // Prop poses have no frames to lay over them; Reduce Motion shows poses only.
-  const withOverlays = !frame && !reduced && !isPropMood(now) && !(layers.before && isPropMood(layers.before));
+  // Prop poses have no frames to lay over them; Reduce Motion shows poses only. Out of view (`paused`:
+  // a tab not shown, a screen under another) he keeps only his pose: each overlay frame decodes to
+  // about 2 MB, and every mounted tab and covered screen holding its own twenty of them was memory
+  // iOS could end the app for. They come back (from the image cache) when the screen does.
+  const withOverlays = !paused && !frame && !reduced && !isPropMood(now) && !(layers.before && isPropMood(layers.before));
   const other = layers.other;
   const mounted = useMemo(() => (withOverlays ? overlaysFor(now, other) : []), [withOverlays, now, other]);
 
