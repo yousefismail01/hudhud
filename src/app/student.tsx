@@ -84,7 +84,7 @@ function Body({ data, studentId, screen, act, reload }: { data: ClassData; stude
   return (
     <>
       <View style={styles.hero}>
-        <Avatar avatar={profile.avatar} size={96} />
+        <Avatar avatar={profile.avatar} of={profile} size={96} />
         <Txt variant="display" center accessibilityRole="header">
           {name}
         </Txt>

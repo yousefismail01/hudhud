@@ -129,7 +129,7 @@ function Person({ found, screen, group }: { found: Found; screen: SocialScreen; 
   return (
     <>
       <View style={styles.hero}>
-        <Avatar avatar={profile.avatar} photo={photoOf(profile)} size={104} />
+        <Avatar avatar={profile.avatar} of={profile} photo={photoOf(profile)} size={104} />
         <Txt variant="display" center accessibilityRole="header">
           {name}
         </Txt>

@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, TextInput, type TextInputProps, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BackupRow, DELETE_ACCOUNT_NOTE, SIGN_OUT_NOTE } from '@/components/backup-row';
@@ -9,6 +9,9 @@ import { pickPhoto } from '@/components/photo-pick';
 import {
   type AccountProfile,
   type AuthResult,
+  avatarColour,
+  AVATAR_COLOURS,
+  avatarOfColour,
   cleanName,
   emailLogin,
   HANDLE_MAX,
@@ -20,7 +23,7 @@ import {
 } from '@/lib/account';
 import { type PhotoRef, photoOf } from '@/lib/photo';
 import { type HandleCheck, useAccount } from '@/state/account';
-import { Avatar, AVATARS } from '@/ui/avatar';
+import { Avatar, AVATARS, colourName } from '@/ui/avatar';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button, Card, feel, NavBar } from '@/ui/core';
 import { AuthPanel } from '@/ui/email-auth';
@@ -217,7 +220,7 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
         <BackupRow />
         <Row label="Name" value={profile.displayName || 'Add'} onPress={() => setEditing('name')} />
         <Row label="Handle" value={`@${profile.handle}`} onPress={() => setEditing('handle')} />
-        <Row label="Avatar" right={<Avatar avatar={profile.avatar} photo={photo} size={32} />} accessibilityHint={photo ? 'Your photo' : AVATARS[profile.avatar]?.name} onPress={() => setEditing('avatar')} />
+        <Row label="Avatar" right={<Avatar avatar={profile.avatar} of={profile} photo={photo} size={32} />} accessibilityHint={photo ? 'Your photo' : avatarWord(profile.avatar)} onPress={() => setEditing('avatar')} />
         {email ? (
           <>
             <Rule />
@@ -242,6 +245,12 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
     </>
   );
 }
+
+/** An avatar's name, as it is said: an illustrated one's, or its colour. */
+const avatarWord = (avatar: number) => {
+  const colour = avatarColour(avatar);
+  return colour ? colourName(colour) : AVATARS[avatar]?.name;
+};
 
 type EditProps = { visible: boolean; account: Account; profile: AccountProfile; onClose: () => void };
 
@@ -425,6 +434,10 @@ function AvatarSheet({ visible, account, profile, photo, onPhoto, onClose }: Edi
     setPicked(null);
   }
   const avatar = picked ?? profile.avatar;
+  // Six to a row at any width: the colours, then the illustrated ones.
+  const { width } = useWindowDimensions();
+  const cell = Math.floor((Math.min(width, 480) - margin.screen * 2 - space.s * 5) / 6);
+  const swatch = [styles.swatch, { width: cell, height: cell }];
   const pick = async (next: number) => {
     if (next === avatar) return;
     feel.select();
@@ -471,19 +484,25 @@ function AvatarSheet({ visible, account, profile, photo, onPhoto, onClose }: Edi
   };
   return (
     <Sheet visible={visible} title="Avatar" message={photo ? 'Friends and groups see your photo. Classes see the avatar.' : undefined} onClose={() => !busy && onClose()}>
+      {/* Colours first (the default: their initial on each), then the six illustrated ones; the current one ringed. */}
       <View style={styles.swatches}>
-        {photo ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Your photo"
-            accessibilityHint="Chooses another"
-            accessibilityState={{ selected: true, busy: busy === 'photo' }}
-            disabled={!!busy}
-            onPress={() => void choose()}
-            style={({ pressed }) => [styles.swatch, styles.swatchOn, pressed && styles.dim]}>
-            <Avatar avatar={avatar} photo={photo} size={SWATCH - 12} />
-          </Pressable>
-        ) : null}
+        {AVATAR_COLOURS.map((colour) => {
+          const n = avatarOfColour(colour);
+          const on = n === avatar;
+          return (
+            <Pressable
+              key={colour}
+              accessibilityRole="button"
+              accessibilityLabel={`Avatar: ${colourName(colour)}`}
+              accessibilityState={{ selected: on }}
+              onPress={() => void pick(n)}
+              style={({ pressed }) => [swatch, on && styles.swatchOn, pressed && styles.dim]}>
+              <Avatar avatar={n} of={profile} size={cell - 10} />
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={styles.swatches}>
         {AVATARS.map((a, i) => {
           const on = i === avatar;
           return (
@@ -493,8 +512,8 @@ function AvatarSheet({ visible, account, profile, photo, onPhoto, onClose }: Edi
               accessibilityLabel={`Avatar: ${a.name}`}
               accessibilityState={{ selected: on }}
               onPress={() => void pick(i)}
-              style={({ pressed }) => [styles.swatch, on && styles.swatchOn, pressed && styles.dim]}>
-              <Avatar avatar={i} size={SWATCH - 12} />
+              style={({ pressed }) => [swatch, on && styles.swatchOn, pressed && styles.dim]}>
+              <Avatar avatar={i} size={cell - 10} />
             </Pressable>
           );
         })}
@@ -504,7 +523,22 @@ function AvatarSheet({ visible, account, profile, photo, onPhoto, onClose }: Edi
           {error}
         </Txt>
       ) : null}
-      <Button kind="outline" symbol="photo" label={photo ? 'Change photo' : 'Choose a photo'} busy={busy === 'photo'} disabled={busy === 'remove'} onPress={() => void choose()} />
+      <View style={styles.photoRow}>
+        {photo ? (
+          <View accessible accessibilityRole="image" accessibilityLabel="Your photo" style={[swatch, styles.swatchOn]}>
+            <Avatar avatar={avatar} of={profile} photo={photo} size={cell - 10} />
+          </View>
+        ) : null}
+        <Button
+          kind="outline"
+          symbol="photo"
+          label={photo ? 'Change photo' : 'Choose a photo'}
+          busy={busy === 'photo'}
+          disabled={busy === 'remove'}
+          onPress={() => void choose()}
+          style={styles.photoButton}
+        />
+      </View>
       {photo ? <Button kind="text" label="Remove photo" busy={busy === 'remove'} disabled={busy === 'photo'} onPress={() => void remove()} /> : null}
       <Button label="Done" disabled={!!busy} onPress={onClose} />
     </Sheet>
@@ -632,7 +666,7 @@ function LogOutRow({ account }: { account: Account }) {
  */
 function previewOf(which: string, real: Account): Account {
   const wait = (result: AuthResult) => new Promise<AuthResult>((resolve) => setTimeout(() => resolve(result), 700));
-  const profile: AccountProfile = { id: 'preview', displayName: 'Maryam', handle: 'maryam_hifz', avatar: 0, photo: null, createdAt: '' };
+  const profile: AccountProfile = { id: 'preview', displayName: 'Maryam', handle: 'maryam_hifz', avatar: 7, photo: null, createdAt: '' };
   const base: Account = {
     ...real,
     configured: which !== 'off',
@@ -668,7 +702,6 @@ function previewOf(which: string, real: Account): Account {
   return { ...base, user: { id: 'preview', email: 'maryam@example.com', app_metadata: { provider: 'email' } } as unknown as Account['user'], profile };
 }
 
-const SWATCH = 76;
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
@@ -679,8 +712,10 @@ const styles = StyleSheet.create({
   hero: { alignItems: 'center', gap: space.s, paddingTop: space.l },
   topRule: { height: StyleSheet.hairlineWidth, backgroundColor: color.ledge, marginBottom: space.s },
   dim: { opacity: 0.5 },
-  swatches: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.m },
-  swatch: { width: SWATCH, height: SWATCH, borderRadius: radius.full, borderWidth: 3, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  swatches: { flexDirection: 'row', justifyContent: 'space-between' },
+  photoRow: { flexDirection: 'row', alignItems: 'center', gap: space.m },
+  photoButton: { flex: 1 },
+  swatch: { borderRadius: radius.full, borderWidth: 3, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   swatchOn: { borderColor: color.text },
   form: { gap: space.s },
   newTitle: { fontSize: 17 },
