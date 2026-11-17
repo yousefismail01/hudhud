@@ -584,8 +584,15 @@ const BASE_NOOR: Record<TaskKind, number> = { new: 60, recent: 40, old: 80, resc
 export const SKIP_FLAG_AFTER = 3;
 const EPS = 1e-9;
 
+const activeMemo = new WeakMap<boolean[], number>();
+
 export function activeDays(settings: PlanSettings): number {
-  return Math.max(1, settings.days.filter(Boolean).length);
+  // Asked for every week of a projection; the days array is replaced, never edited, when the reciter changes them.
+  const known = Array.isArray(settings.days) ? activeMemo.get(settings.days) : undefined;
+  if (known !== undefined) return known;
+  const count = Math.max(1, settings.days.filter(Boolean).length);
+  activeMemo.set(settings.days, count);
+  return count;
 }
 
 export function isActiveDay(settings: PlanSettings, time: number): boolean {
@@ -598,6 +605,7 @@ export { describeRange };
 export type ReviewTier = 'recent' | 'repair' | 'standard' | 'firm' | 'settled';
 type OldTier = Exclude<ReviewTier, 'recent'>;
 const OLD_TIERS: OldTier[] = ['repair', 'standard', 'firm', 'settled'];
+const TIER_INDEX: Record<OldTier, number> = { repair: 0, standard: 1, firm: 2, settled: 3 };
 
 type PassageInfo = {
   passage: number;
@@ -2991,7 +2999,7 @@ function projectFinish(
     // so the estimate does not promise on the reciter's behalf.
     // The intervals from the same table `allocate` reads (exactly `intervalDays`), not worked out four times a week.
     const table = split.cycle < RATIO_CYCLES ? cycleRatios(split.levers) : null;
-    const seen = (tier: OldTier) => Math.min(1, 7 / (table ? table[OLD_TIERS.indexOf(tier)][split.cycle] : intervalDays(tier, split.cycle, split.levers)));
+    const seen = (tier: OldTier) => Math.min(1, 7 / (table ? table[TIER_INDEX[tier]][split.cycle] : intervalDays(tier, split.cycle, split.levers)));
     const repaired = held.repair * seen('repair');
     cost.repair -= cost.repair * seen('repair');
     held.repair -= repaired;
