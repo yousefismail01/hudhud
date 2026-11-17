@@ -87,6 +87,9 @@ export function strengthAfter(previous: number, rating: Confidence, gapDays = 0)
 /** Whole calendar days from the day of `from` to the day of `to`; 0 when `from` is unknown. */
 export function calendarDaysBetween(from: number, to: number): number {
   if (!from) return 0;
+  const a = dayOf(from);
+  const b = dayOf(to);
+  if (a && b) return Math.round((b.noon - a.noon) / DAY_MS);
   return Math.round((noonOf(dayKey(to)).getTime() - noonOf(dayKey(from)).getTime()) / DAY_MS);
 }
 
@@ -96,7 +99,10 @@ export function daysSince(timestamp: number, now: number): number {
 
 /** Local calendar day as YYYY-MM-DD. */
 export function dayKey(time: number): string {
-  const d = new Date(time);
+  return dayOf(time)?.key ?? keyOf(new Date(time));
+}
+
+function keyOf(d: Date): string {
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}-${month}-${day}`;
@@ -108,11 +114,64 @@ function noonOf(key: string): Date {
   return new Date(year, month - 1, day, 12);
 }
 
+/**
+ * The day cache. Turning a time into its local day takes several time-zone
+ * conversions, and the plan asks it for each ayah it looks at (thousands of
+ * times a build; it was over half of `buildPlan`'s time). A local day is an
+ * interval [start, end) of times, so each one worked out is kept, found by the
+ * hour the time falls in and checked against its bounds: what it answers is
+ * exactly what the conversion gives, in the time zone it was made in. It is
+ * emptied when it grows past `DAY_CACHE_MAX` and by `resetDayCache()`, which the
+ * store calls when the clock moves on (a return from the background, midnight),
+ * so a change of time zone is seen as it was before. Years outside 1000–9999
+ * (never a real recitation) skip it and go the long way, as before.
+ */
+type DayInfo = { start: number; end: number; key: string; noon: number };
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_CACHE_MAX = 4096;
+const dayCache = new Map<number, DayInfo>();
+const shiftCache = new Map<string, string>();
+
+/** Forgets every day worked out so far (a change of time zone). */
+export function resetDayCache(): void {
+  dayCache.clear();
+  shiftCache.clear();
+}
+
+function dayOf(time: number): DayInfo | null {
+  const bucket = Math.floor(time / HOUR_MS);
+  const hit = dayCache.get(bucket);
+  if (hit && time >= hit.start && time < hit.end) return hit;
+  const d = new Date(time);
+  const y = d.getFullYear();
+  if (!(y >= 1000 && y <= 9999)) return null;
+  const m = d.getMonth();
+  const day = d.getDate();
+  const info: DayInfo = {
+    start: new Date(y, m, day).getTime(),
+    end: new Date(y, m, day + 1).getTime(),
+    key: keyOf(d),
+    noon: new Date(y, m, day, 12).getTime(),
+  };
+  // Only a day that holds the time is kept (a zone whose midnight is not on the hour can split an hour).
+  if (time >= info.start && time < info.end) {
+    if (dayCache.size >= DAY_CACHE_MAX) dayCache.clear();
+    dayCache.set(bucket, info);
+  }
+  return info;
+}
+
 /** Moves a YYYY-MM-DD key by whole calendar days, never by a fixed number of milliseconds. */
 export function shiftDay(key: string, days: number): string {
+  const memo = `${key}|${days}`;
+  const known = shiftCache.get(memo);
+  if (known !== undefined) return known;
   const date = noonOf(key);
   date.setDate(date.getDate() + days);
-  return dayKey(date.getTime());
+  const out = dayKey(date.getTime());
+  if (shiftCache.size >= DAY_CACHE_MAX) shiftCache.clear();
+  shiftCache.set(memo, out);
+  return out;
 }
 
 /** Weekday of a YYYY-MM-DD key, Sunday = 0, matching `Date.getDay()`. */

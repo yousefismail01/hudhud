@@ -132,7 +132,7 @@ import { addGoal as withGoal, type GoalOutlook, goalRefusal, goalTitle, moveGoal
 import { endPause as withoutPause, pausedDays as pausedDaysOf, pausedOn, pauseMinutes, type PauseView, pauseView, startPause as withPause } from '@/lib/pause';
 import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapshot';
-import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight } from '@/lib/strength';
+import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight, resetDayCache } from '@/lib/strength';
 
 const NO_GOALS: GoalOutlook[] = [];
 
@@ -705,6 +705,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const back = cameBack(appStatus.current, status as AppStatus);
       appStatus.current = status as AppStatus;
       if (!back) return;
+      // The time zone may have changed while away: days are worked out afresh (lib/strength's day cache).
+      resetDayCache();
       const time = Date.now();
       if (!clockStale(clockAt.current, time)) return;
       setNow(time);
@@ -730,6 +732,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       clear();
       timer = setTimeout(() => {
         timer = null;
+        resetDayCache();
         const time = Date.now();
         setNow(time);
         // Yesterday is over: a freeze may cover it.
