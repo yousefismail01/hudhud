@@ -68,6 +68,7 @@ Still open, for the owner:
 > • A recitation timer that learns your pace
 > • Streaks, streak freezes, and an emblem for each surah you memorize
 > • The week ahead, your history and a weekly review
+> • Page numbers for the mushaf you use (three common prints)
 > • Local reminders at the time you choose
 > • Light and dark themes
 >
@@ -104,7 +105,7 @@ If the name does not contain "planner", swap `koran` for `planner`.
 | Privacy Policy URL | https://hudhudhifz.com/privacy |
 | Price | Free. No in-app purchases. |
 | Sign-in | Optional in the app. In App Review Information still tick "Sign-in required" so the demo account fields appear (section 5). |
-| Content rights | "Contains third-party content": Yes, with the rights to use it. Tanzil metadata (CC BY 3.0), surah name artwork (CC BY 4.0), similar-verse data (CC0), Lucide symbols (ISC), fonts (OFL), all credited at https://hudhudhifz.com/credits. |
+| Content rights | "Contains third-party content": Yes, with the rights to use it. Tanzil metadata (CC BY 3.0), surah name artwork (CC BY 4.0), similar-verse data (CC0), page tables from DigitalKhatt (MIT), Lucide symbols (ISC), fonts (OFL), all credited at https://hudhudhifz.com/credits. |
 
 ## 2. App Privacy answers
 
@@ -207,7 +208,8 @@ WHAT AN ACCOUNT ADDS (Community tab)
 - Friends: Account B is A's friend. Tap them to see their progress.
 - Groups: "[private group name]" has an announcement and a shared khatm.
   "[public group name]" is public: Community > Find a group lists it.
-- Classes: "[class name]". A is the teacher (New assignment, Record a check);
+- Classes: "[class name]". A is the teacher (New assignment, Record a check,
+  This week);
   B is the student and sees the assignment under To do.
 - Backup: progress is saved to the account and restored on a new phone.
 While signed in, friends, groups and classes see a summary of progress (per-juz
