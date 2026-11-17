@@ -113,10 +113,11 @@ export const PACE_HINT_QUIET_DAYS = 30;
  * Active days (not rest days) in the `window` days before today with no
  * recitation, counted only from the first day ever recited, so a new reciter
  * has missed nothing. Frozen days count: a freeze kept the streak, but the day
- * was still missed. The same calendar-day arithmetic as the streak
- * (`shiftDay`, `weekdayOf`).
+ * was still missed. Lighter days (lib/pause, `paused`) do not: the reciter
+ * chose them, and they are passed over like rest days. The same calendar-day
+ * arithmetic as the streak (`shiftDay`, `weekdayOf`).
  */
-export function missedActiveDays(recitedDays: ReadonlySet<string>, today: string, weekDays: boolean[], window = MISSED_WINDOW_DAYS): number {
+export function missedActiveDays(recitedDays: ReadonlySet<string>, today: string, weekDays: boolean[], window = MISSED_WINDOW_DAYS, paused?: ReadonlySet<string>): number {
   let first: string | null = null;
   for (const day of recitedDays) if (first === null || day < first) first = day;
   if (first === null) return 0;
@@ -125,7 +126,7 @@ export function missedActiveDays(recitedDays: ReadonlySet<string>, today: string
     const key = shiftDay(today, -back);
     if (key < first) break;
     if (weekDays[weekdayOf(key)] === false) continue;
-    if (!recitedDays.has(key)) missed++;
+    if (!recitedDays.has(key) && !paused?.has(key)) missed++;
   }
   return missed;
 }
@@ -183,9 +184,12 @@ export function suggestsFewerMinutes(opts: {
   today: string;
   hints: MotiveHints;
   minMinutes: number;
+  /** Lighter days (lib/pause): never counted as missed, and nothing is suggested on one. */
+  paused?: ReadonlySet<string>;
 }): boolean {
-  const { settings, recitedDays, today, hints, minMinutes } = opts;
+  const { settings, recitedDays, today, hints, minMinutes, paused } = opts;
+  if (paused?.has(today)) return false;
   if (!hasMotive(settings.motives, 'steady') || settings.minutes <= minMinutes) return false;
   if (hints.paceDismissed && today < shiftDay(hints.paceDismissed, PACE_HINT_QUIET_DAYS)) return false;
-  return missedActiveDays(recitedDays, today, settings.days) >= MISSED_HINT_FROM;
+  return missedActiveDays(recitedDays, today, settings.days, MISSED_WINDOW_DAYS, paused) >= MISSED_HINT_FROM;
 }

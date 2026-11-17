@@ -43,6 +43,7 @@ import {
   type TodayOnly,
 } from '@/lib/plan';
 import { GOALS_KEY, goalsText, readGoals, settleGoals } from '@/lib/goals';
+import { PAUSE_KEY, pauseText, readPause } from '@/lib/pause';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, dayKey, shiftDay } from '@/lib/strength';
 
@@ -51,7 +52,7 @@ export const SKIPS_KEY = 'skips';
 export const ASIDE_KEY = 'set_aside';
 /** An ayah longer than a day's new work, being learned over several days: `{ ayah, parts, done }`. */
 export const LONG_AYAH_KEY = 'long_ayah';
-export { GOALS_KEY };
+export { GOALS_KEY, PAUSE_KEY };
 /**
  * A set-aside holds at least this many days, however its material is doing:
  * the early-return rules (and the suggestion to bring back) apply only after.
@@ -115,6 +116,7 @@ export function readAgenda(
   longText: string | null = null,
   heartSaved: string | null = null,
   goalsSaved: string | null = null,
+  pauseSaved: string | null = null,
 ): Agenda {
   const walk = parseJson<unknown>(walkText, null);
   const rawSkips = parseJson<unknown>(skipsText, null);
@@ -164,6 +166,7 @@ export function readAgenda(
     // Present only when something was saved, so an agenda without it reads as before.
     ...(heartSaved !== null ? { byHeart: readByHeart(heartSaved) } : {}),
     ...(goalsSaved !== null && readGoals(goalsSaved).length ? { goals: readGoals(goalsSaved) } : {}),
+    ...(pauseSaved !== null && readPause(pauseSaved).periods.length ? { pause: readPause(pauseSaved) } : {}),
   };
 }
 
@@ -187,6 +190,7 @@ export function agendaRows(before: Agenda, after: Agenda): { key: string; value:
   if (JSON.stringify(before.longAyah) !== JSON.stringify(after.longAyah)) rows.push({ key: LONG_AYAH_KEY, value: JSON.stringify(after.longAyah) });
   if (heartText(before.byHeart) !== heartText(after.byHeart)) rows.push({ key: BY_HEART_KEY, value: heartText(after.byHeart) });
   if (goalsText(before.goals) !== goalsText(after.goals)) rows.push({ key: GOALS_KEY, value: goalsText(after.goals) });
+  if (pauseText(before.pause) !== pauseText(after.pause)) rows.push({ key: PAUSE_KEY, value: pauseText(after.pause) });
   return rows;
 }
 
@@ -281,9 +285,11 @@ export function settleAgenda(
   // for nothing more, so marking it changes no plan.
   const goals = settleGoals(agenda.goals, snapshot, today).goals;
   if (goals) next.goals = goals;
+  // Lighter days (lib/pause) end by themselves when their day comes: nothing to settle, and past periods stay for the streak.
+  if (agenda.pause) next.pause = agenda.pause;
   const changed = agendaRows(agenda, next).length > 0;
   // What the plan sees changed (not only the by-heart suggestion's clocks, or a goal marked met): a saved plan is rebuilt.
-  const replan = changed && (heart.left.length > 0 || agendaRows(agenda, { ...next, byHeart: agenda.byHeart, goals: agenda.goals }).length > 0);
+  const replan = changed && (heart.left.length > 0 || agendaRows(agenda, { ...next, byHeart: agenda.byHeart, goals: agenda.goals, pause: agenda.pause }).length > 0);
   return { agenda: changed ? next : agenda, changed, returned: came, replan };
 }
 

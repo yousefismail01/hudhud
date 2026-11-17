@@ -28,7 +28,7 @@ const INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
  * warm wash; the count; and this week as a row of bolt circles.
  */
 export function StreakMoment({ streak, onDone }: { streak: number; onDone: () => void }) {
-  const { log, now, settings, frozenDays } = useStore();
+  const { log, now, settings, frozenDays, pausedDays } = useStore();
   useBirdEvent('streakUp');
   const week = useMemo(() => {
     const recited = new Set(log.map((row) => row.day));
@@ -38,11 +38,13 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
       initial: INITIALS[i],
       today: i === today,
       ahead: i > today,
-      rest: settings.days[i] === false,
+      // A lighter day (lib/pause) with nothing recited is a day off, not a spent freeze.
+      rest: settings.days[i] === false || pausedDays.has(shiftDay(key, i - today)),
       lit: recited.has(shiftDay(key, i - today)) || i === today,
-      frozen: frozenDays.has(shiftDay(key, i - today)),
+      frozen: frozenDays.has(shiftDay(key, i - today)) && !pausedDays.has(shiftDay(key, i - today)),
+      lighter: pausedDays.has(shiftDay(key, i - today)),
     }));
-  }, [log, now, settings.days, frozenDays]);
+  }, [log, now, settings.days, frozenDays, pausedDays]);
 
   useEffect(() => {
     feel.streak();
@@ -84,7 +86,7 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
       </Rise>
       <Rise delay={320} style={styles.week}>
         {week.map((day, i) => (
-          <View key={i} style={styles.day} accessible accessibilityLabel={`${day.initial}${day.lit && !day.ahead ? ', kept' : day.frozen ? ', covered by a freeze' : ''}`}>
+          <View key={i} style={styles.day} accessible accessibilityLabel={`${day.initial}${day.lit && !day.ahead ? ', kept' : day.frozen ? ', covered by a freeze' : day.lighter ? ', lighter day' : ''}`}>
             <View style={[styles.dot, day.lit && !day.ahead ? styles.dotLit : (day.ahead || day.rest) && styles.dotAhead]}>
               {day.lit && !day.ahead ? <Bolt size={26} /> : day.frozen ? <Art name="streakFreeze" size={26} /> : null}
             </View>

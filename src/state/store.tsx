@@ -51,6 +51,7 @@ import {
   bringBack as bringBackAside,
   DEFAULT_ASIDE_DAYS,
   GOALS_KEY,
+  PAUSE_KEY,
   LONG_AYAH_KEY,
   readAgenda,
   type ReturnedView,
@@ -125,6 +126,7 @@ import {
   withFocus,
 } from '@/lib/plan';
 import { addGoal as withGoal, type GoalOutlook, goalRefusal, goalTitle, moveGoal, type NewGoal, removeGoal as withoutGoal } from '@/lib/goals';
+import { endPause as withoutPause, pausedDays as pausedDaysOf, pausedOn, pauseMinutes, type PauseView, pauseView, startPause as withPause } from '@/lib/pause';
 import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapshot';
 import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight } from '@/lib/strength';
@@ -324,6 +326,22 @@ export type Store = {
   updateGoal: (id: string, by: string) => Promise<boolean>;
   /** Removes a goal, met or not. */
   removeGoal: (id: string) => Promise<boolean>;
+  /**
+   * Lighter days (lib/pause), for travel or illness: the pause running today (its last day, days
+   * left), or null. While it runs the day is `lighterMinutes` at most, review only.
+   */
+  pause: PauseView | null;
+  /**
+   * Lighter days (past, today's and those still to come) with nothing recited. The streak passes over them, so they are
+   * in `frozenDays` too: a calendar asks this set first, and draws such a day as a day off, never as a spent freeze.
+   */
+  pausedDays: ReadonlySet<string>;
+  /** The minutes a lighter day asks for at most. */
+  lighterMinutes: number;
+  /** Starts lighter days from today for 3, 7 or 14 days, or until ended (null: 21 at most). Today's pending tasks are rebuilt. */
+  startPause: (days: number | null) => Promise<boolean>;
+  /** Ends the pause today. False when none is running. */
+  endPause: () => Promise<boolean>;
   /** Who the reciter is to friends: set the first time they send an update. */
   profile: Profile | null;
   /** Friends whose update links have been opened, newest first. */
@@ -485,7 +503,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         const recited = new Set(latestLog.current.map((row) => row.day));
-        const change = settleFreezes(latestFreezes.current, recited, latestSettings.current.days, dayKey(time));
+        const change = settleFreezes(latestFreezes.current, recited, latestSettings.current.days, dayKey(time), pausedDaysOf(latestAgenda.current.pause));
         if (!change.changed) return;
         await setSetting(db, FREEZES_KEY, JSON.stringify(change.state));
         latestFreezes.current = change.state;
@@ -571,7 +589,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    */
   const hydrate = useCallback(
     async (live: () => boolean, queued: boolean) => {
-        const [rows, logRows, flag, savedSettings, direction, savedHolds, savedFreezes, savedSeen, savedWalk, savedSkips, savedAside, savedLong, savedPace, savedKhatm, savedHeart, savedGoals] = await Promise.all([
+        const [rows, logRows, flag, savedSettings, direction, savedHolds, savedFreezes, savedSeen, savedWalk, savedSkips, savedAside, savedLong, savedPace, savedKhatm, savedHeart, savedGoals, savedPause] = await Promise.all([
           loadProgress(db),
           loadLog(db),
           getSetting(db, 'onboarded'),
@@ -588,6 +606,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           getSetting(db, KHATM_KEY),
           getSetting(db, BY_HEART_KEY),
           getSetting(db, GOALS_KEY),
+          getSetting(db, PAUSE_KEY),
         ]);
         // Friends are a side feature: if they cannot be read, the app still opens without them.
         const [savedProfile, savedFriends] = await Promise.all([getSetting(db, 'profile'), getSetting(db, 'friends')]).catch(
@@ -620,7 +639,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setFreezeState(latestFreezes.current);
         latestFreezeSeen.current = savedSeen;
         setFreezeSeen(savedSeen);
-        latestAgenda.current = readAgenda(savedWalk, savedSkips, savedAside, savedLong, savedHeart, savedGoals);
+        latestAgenda.current = readAgenda(savedWalk, savedSkips, savedAside, savedLong, savedHeart, savedGoals, savedPause);
         setAgenda(latestAgenda.current);
         // Unreadable reads as no khatm, never a failure to open.
         latestKhatm.current = readKhatm(savedKhatm);
@@ -799,7 +818,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const noor = useMemo(() => log.reduce((sum, row) => sum + row.noor, 0), [log]);
   const days = useMemo(() => new Set(log.map((row) => row.day)), [log]);
   const level = useMemo(() => levelFor(noor), [noor]);
-  const frozenDays = useMemo<ReadonlySet<string>>(() => new Set(freezeState.frozen), [freezeState]);
+  // Lighter days (lib/pause) with nothing recited are passed over by the streak exactly as frozen days are,
+  // at no cost: so `frozenDays`, which every streak figure is given, holds both, and `pausedDays` tells them apart.
+  const pausedDays = useMemo<ReadonlySet<string>>(() => new Set([...pausedDaysOf(agenda.pause)].filter((day) => !days.has(day))), [agenda.pause, days]);
+  const frozenDays = useMemo<ReadonlySet<string>>(() => new Set([...freezeState.frozen, ...pausedDays]), [freezeState, pausedDays]);
   const streak = useMemo(() => streakFor(days, now, settings.days, frozenDays), [days, now, settings.days, frozenDays]);
   const bestStreak = useMemo(() => longestStreak(days, settings.days, frozenDays), [days, settings.days, frozenDays]);
   const freezeNotice = useMemo(() => unseenFreeze(freezeState, freezeSeen), [freezeState, freezeSeen]);
@@ -877,7 +899,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // Freezes settle with the recitation in it: one earned now, or spent on days missed since the last settlement.
         const nextLog = [...log, entry];
         const recited = new Set(nextLog.map((row) => row.day));
-        const freezeChange = settleRecitation(latestFreezes.current, recited, settings.days, today, entry.day);
+        const freezeChange = settleRecitation(latestFreezes.current, recited, settings.days, today, entry.day, pausedDaysOf(latestAgenda.current.pause));
 
         // The one thing published early: the task counts as done in the plan from here,
         // so an edit arriving during the write cannot rebuild it as pending. Undone on failure.
@@ -928,7 +950,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           earned: entry.noor,
           levelBefore: levelFor(noor),
           levelAfter: levelFor(noor + entry.noor),
-          streak: streakFor(recited, time, settings.days, new Set(latestFreezes.current.frozen)),
+          streak: streakFor(recited, time, settings.days, new Set([...latestFreezes.current.frozen, ...pausedDaysOf(latestAgenda.current.pause)])),
           streakGrew: !log.some((row) => row.day === entry.day),
           newEmblems,
           freezeEarned: freezeChange.earned.includes(entry.day),
@@ -1002,7 +1024,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const nextPace = sample ? addSample(latestPace.current, sample) : null;
         const nextLog = [...log, entry];
         const recited = new Set(nextLog.map((row) => row.day));
-        const freezeChange = settleRecitation(latestFreezes.current, recited, settings.days, today, entry.day);
+        const freezeChange = settleRecitation(latestFreezes.current, recited, settings.days, today, entry.day, pausedDaysOf(latestAgenda.current.pause));
         const extra = [{ key: KHATM_KEY, value: JSON.stringify(reading.state) }];
         if (nextPace) extra.push({ key: PACE_KEY, value: JSON.stringify(nextPace) });
         // Commit: one transaction.
@@ -1024,7 +1046,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           earned,
           levelBefore: levelFor(noor),
           levelAfter: levelFor(noor + earned),
-          streak: streakFor(recited, time, settings.days, new Set(latestFreezes.current.frozen)),
+          streak: streakFor(recited, time, settings.days, new Set([...latestFreezes.current.frozen, ...pausedDaysOf(latestAgenda.current.pause)])),
           streakGrew: !log.some((row) => row.day === entry.day),
           freezeEarned: freezeChange.earned.includes(entry.day),
           range: reading.range,
@@ -1454,6 +1476,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [commitGoals, todayPlan],
   );
 
+  /** Lighter days (lib/pause) from today: today's pending tasks are rebuilt small; what is recited stays. */
+  const startPause = useCallback(
+    (lengthDays: number | null): Promise<boolean> =>
+      planQueue.current(async () => {
+        if (latestSettings.current.hifz === false) return false;
+        const time = Date.now();
+        await todayPlan(time);
+        const next = withPause(latestAgenda.current.pause, dayKey(time), lengthDays);
+        if (!next) return false;
+        // "Today only" is taken back first: "Only new lines" on a day with no new lines would leave it empty.
+        const agendaNow = clearOnly(latestAgenda.current, time) ?? latestAgenda.current;
+        await commitAgenda({ ...agendaNow, pause: next }, time);
+        return true;
+      }),
+    [commitAgenda, todayPlan],
+  );
+
+  /** Ends the pause: today is an ordinary day again, and its pending tasks are rebuilt in full. */
+  const endPause = useCallback(
+    (): Promise<boolean> =>
+      planQueue.current(async () => {
+        const time = Date.now();
+        await todayPlan(time);
+        const next = withoutPause(latestAgenda.current.pause, dayKey(time));
+        if (!next) return false;
+        await commitAgenda({ ...latestAgenda.current, pause: next }, time);
+        return true;
+      }),
+    [commitAgenda, todayPlan],
+  );
+
   const markByHeart = useCallback(
     (target: HeartTarget): Promise<boolean> =>
       planQueue.current(async () => {
@@ -1506,10 +1559,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const skippedToday = useMemo(() => (agenda.skipped.day === dayKey(now) ? agenda.skipped.tasks : []), [agenda, now]);
-  // Reading still to do today keeps the day, so skipping the last hifz task does not miss it.
+  // Reading still to do today keeps the day, so skipping the last hifz task does not miss it. Nor is a lighter day missed.
   const skipMissesDay = useCallback(
     (taskId: string) =>
-      missesDay(latestPlan.current, taskId) && !readingToday(latestKhatm.current, dayKey(Date.now()), latestSettings.current.days, readSpeedOf(latestPace.current))?.left,
+      missesDay(latestPlan.current, taskId) && !pausedOn(latestAgenda.current.pause, dayKey(Date.now())) && !readingToday(latestKhatm.current, dayKey(Date.now()), latestSettings.current.days, readSpeedOf(latestPace.current))?.left,
     [],
   );
   // What the screens see: by heart held as known, never decayed (see `Snapshot.heart`).
@@ -1520,7 +1573,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const returned = useMemo(() => returnedViews(agenda), [agenda]);
   // planStatus projects the plan forward, so it is kept apart from the cheap absence check.
   const planState = useMemo(() => planStatus(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
-  const away = useMemo(() => awayOf(days, now, settings.days, plan), [days, now, settings.days, plan]);
+  const away = useMemo(() => awayOf(days, now, settings.days, plan, pausedDays), [days, now, settings.days, plan, pausedDays]);
+  const pause = useMemo(() => (settings.hifz === false ? null : pauseView(agenda.pause, dayKey(now))), [agenda.pause, now, settings.hifz]);
+  const lighterMinutes = pauseMinutes(settings.minutes);
   const status = useMemo<StoreStatus>(() => ({ ...planState, away }), [planState, away]);
   const goals = settings.hifz === false ? NO_GOALS : planState.goals;
   const offered = useMemo(() => focusOffered(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
@@ -1661,6 +1716,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       heartSuggestion,
       answerHeartSuggestion,
       goals,
+      pause,
+      pausedDays,
+      lighterMinutes,
+      startPause,
+      endPause,
       addGoal,
       updateGoal,
       removeGoal,
@@ -1743,6 +1803,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       heartSuggestion,
       answerHeartSuggestion,
       goals,
+      pause,
+      pausedDays,
+      lighterMinutes,
+      startPause,
+      endPause,
       addGoal,
       updateGoal,
       removeGoal,

@@ -71,7 +71,7 @@ export default function WeekScreen() {
                   key={d.day}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: on }}
-                  accessibilityLabel={`${dayName(i, d.day)}, ${d.rest ? 'rest day' : `${Math.round(minutes)} minutes`}`}
+                  accessibilityLabel={`${dayName(i, d.day)}, ${d.rest ? 'rest day' : `${Math.round(minutes)} minutes`}${d.lighter && !d.rest ? ', lighter day' : ''}`}
                   onPress={() => {
                     feel.select();
                     setChosen(i);
@@ -107,7 +107,8 @@ export default function WeekScreen() {
           <Txt variant="title" accessibilityRole="header">
             {dayName(chosen, day.day)}
           </Txt>
-          <Txt variant="caption">{dateWord(noonOf(day.day))}</Txt>
+          {/* A lighter day (lib/pause) says so: its plan is smaller by the reciter's own choice. */}
+          <Txt variant="caption">{day.lighter && !day.rest ? `${dateWord(noonOf(day.day))} · Lighter day` : dateWord(noonOf(day.day))}</Txt>
         </View>
         <DayList day={day} today={chosen === 0} read={readOf(chosen)} />
 
@@ -164,7 +165,7 @@ function DayList({ day, today, read }: { day: ForecastDay; today: boolean; read:
   if (day.tasks.length === 0 && !read) {
     return (
       <View style={styles.empty}>
-        <Txt variant="label">Nothing planned</Txt>
+        <Txt variant="label">{day.lighter ? 'Nothing due' : 'Nothing planned'}</Txt>
       </View>
     );
   }

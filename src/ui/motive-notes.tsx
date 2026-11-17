@@ -63,7 +63,7 @@ export function MotiveNotes({
   /** Another suggestion is showing (the by-heart card): the focus one waits, so only one asks at a time. */
   suggesting?: boolean;
 }) {
-  const { settings, status, snapshot, now, log, motiveHints, dismissPaceHint, guidance, dismissGuidance, setFocus, markAsked, goals } = useStore();
+  const { settings, status, snapshot, now, log, motiveHints, dismissPaceHint, guidance, dismissGuidance, setFocus, markAsked, goals, pausedDays } = useStore();
   const heart = useHeartOffer();
   const motives = settings.motives;
   const hifz = settings.hifz !== false;
@@ -137,7 +137,7 @@ export function MotiveNotes({
       });
     }
   }
-  if (hifz && suggestsFewerMinutes({ settings, recitedDays, today, hints: motiveHints, minMinutes: MIN_MINUTES })) {
+  if (hifz && suggestsFewerMinutes({ settings, recitedDays, today, hints: motiveHints, minMinutes: MIN_MINUTES, paused: pausedDays })) {
     all.push({
       key: 'pace',
       text: 'Missed days? Try fewer minutes',

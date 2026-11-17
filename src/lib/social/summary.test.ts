@@ -186,6 +186,9 @@ describe('buildSummary', () => {
     expect(done.todayMinutes).toBe(20);
     const restDays = DEFAULT_SETTINGS.days.map(() => false);
     expect(buildSummary(input({ settings: { ...DEFAULT_SETTINGS, days: restDays } })).today).toBe('rest');
+    // A lighter day (lib/pause) with nothing recited reads as a rest day; recited, it is a day like any other.
+    expect(buildSummary(input({ plan: [task(false)], paused: true })).today).toBe('rest');
+    expect(buildSummary(input({ plan: [task(true), task(false)], log: [row], paused: true })).today).toBe('started');
     // Reading counts as an item of the day.
     expect(buildSummary(input({ plan: [task(true)], log: [row], reading: { rest: false, done: false, minutes: 20 } })).today).toBe('started');
   });

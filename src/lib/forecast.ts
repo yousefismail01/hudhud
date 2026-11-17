@@ -24,6 +24,7 @@ import {
 import { applyRecitation } from '@/lib/recitation';
 import { settleGoals } from '@/lib/goals';
 import { heartMask, settleHeart } from '@/lib/heart';
+import { pausedOn } from '@/lib/pause';
 import { type Snapshot, strengthNow, withHeart } from '@/lib/snapshot';
 import { AyahState, type Confidence, confidenceOf, dayKey, shiftDay } from '@/lib/strength';
 
@@ -34,6 +35,8 @@ export type ForecastDay = {
   tasks: Task[];
   /** Planned minutes for the day's tasks, done and pending. */
   minutes: number;
+  /** A lighter day (lib/pause): a third of the minutes, review only. */
+  lighter?: boolean;
   /** Tasks skipped that day (today only: later days assume nothing is skipped). */
   skipped: Task[];
   /** Set-aside material that comes back that day, with why. */
@@ -145,6 +148,7 @@ export function forecast(
     {
       day: today,
       rest: !isActiveDay(settings, now),
+      ...(pausedOn(agenda.pause, today) ? { lighter: true } : {}),
       tasks: todayPlan,
       minutes: minutesOf(todayPlan),
       skipped: agenda.skipped.day === today ? agenda.skipped.tasks : [],
@@ -158,7 +162,7 @@ export function forecast(
     const settled = settleAgenda(state.agenda, state.snapshot, settings, noon);
     const rest = !isActiveDay(settings, noon);
     const tasks = rest ? [] : buildPlan(state.snapshot, settings, noon, settled.agenda);
-    out.push({ day, rest, tasks, minutes: minutesOf(tasks), skipped: [], returning: settled.returned });
+    out.push({ day, rest, ...(pausedOn(settled.agenda.pause, day) ? { lighter: true } : {}), tasks, minutes: minutesOf(tasks), skipped: [], returning: settled.returned });
     if (i + 1 < days) state = afterDayWith(state.snapshot, settings, tasks, noon, settled.agenda);
   }
   return out;

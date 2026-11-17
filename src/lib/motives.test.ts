@@ -249,6 +249,18 @@ describe('the pace hint', () => {
     expect(ask(settings, missing, { ...NO_HINTS, paceDismissed: shiftDay(today, -30) })).toBe(true);
   });
 
+  test('lighter days (lib/pause) are not missed days, and nothing is suggested on one', () => {
+    const settings = { ...base, motives: ['steady'] };
+    const missing = recited([1, 4, 8]);
+    const paused = new Set([shiftDay(today, -4), shiftDay(today, -8)]);
+    expect(missedActiveDays(missing, today, week, 14, paused)).toBe(1);
+    expect(suggestsFewerMinutes({ settings, recitedDays: missing, today, hints: NO_HINTS, minMinutes: 5, paused })).toBe(false);
+    // Three missed outside the pause still ask, but not while today is a lighter day.
+    const more = recited([1, 2, 3, 8]);
+    expect(suggestsFewerMinutes({ settings, recitedDays: more, today, hints: NO_HINTS, minMinutes: 5, paused })).toBe(true);
+    expect(suggestsFewerMinutes({ settings, recitedDays: more, today, hints: NO_HINTS, minMinutes: 5, paused: new Set([...paused, today]) })).toBe(false);
+  });
+
   test('saved hints are read tolerantly', () => {
     expect(readHints(null)).toEqual(NO_HINTS);
     expect(readHints('{bad')).toEqual(NO_HINTS);
