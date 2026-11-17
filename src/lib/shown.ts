@@ -146,3 +146,53 @@ export function nothingToday(input: NothingInput): Nothing {
   if (learning && paused) return { cause: 'held', line: 'New lines wait for review', actions: two([...extra, 'plan']) };
   return { cause: 'kept', line: 'Nothing is due today', actions: two([...extra, 'goal', 'add']) };
 }
+
+/**
+ * Today's summary card lists every item of the day, one row each. Past SUMMARY_ROWS rows, what
+ * is done and skipped folds into one row ("2 done · 1 skipped", which opens in place), so the
+ * card and its Start stay above the tab pill: pending work is never folded.
+ */
+export const SUMMARY_ROWS = 5;
+
+export type SummaryRow = { state: 'pending' | 'done' | 'skipped'; minutes: number };
+
+/** Whether the done and skipped rows fold into one. */
+export function foldsDone(rows: readonly SummaryRow[]): boolean {
+  return rows.length > SUMMARY_ROWS && rows.filter((r) => r.state !== 'pending').length > 1;
+}
+
+/** "2 done · 1 skipped": the folded row's words. */
+export function foldedLine(rows: readonly SummaryRow[]): string {
+  const done = rows.filter((r) => r.state === 'done').length;
+  const skipped = rows.filter((r) => r.state === 'skipped').length;
+  return [done ? `${done} done` : '', skipped ? `${skipped} skipped` : ''].filter(Boolean).join(' · ');
+}
+
+/**
+ * The summary's one line on the day: "25 min · 3 tasks" before anything is done, then
+ * "12 of 25 min left"; null with nothing pending (the finished and empty days say it their own way).
+ * Skipped work is not the day's any more, so it counts in neither.
+ */
+export function dayLine(rows: readonly SummaryRow[]): string | null {
+  const counted = rows.filter((r) => r.state !== 'skipped');
+  const pending = counted.filter((r) => r.state === 'pending');
+  if (pending.length === 0) return null;
+  const round = (n: number) => Math.max(1, Math.round(n));
+  const total = round(counted.reduce((sum, r) => sum + r.minutes, 0));
+  const left = round(pending.reduce((sum, r) => sum + r.minutes, 0));
+  if (pending.length === counted.length) return `${total} min · ${counted.length} ${counted.length === 1 ? 'task' : 'tasks'}`;
+  return `${Math.min(left, total)} of ${total} min left`;
+}
+
+/**
+ * "Memorize now" on Today: new lines whenever wanted (lib/extra), so for anyone doing hifz with
+ * lines to learn or today's own waiting. Not for a reader, and not with nothing left to learn.
+ */
+export function showsMemorizeNow(hifz: boolean, extras: { new: unknown; pendingNew?: unknown }): boolean {
+  return hifz && !!(extras.pendingNew ?? extras.new);
+}
+
+/** "Log a session" on Today and History: anyone doing hifz (new lines can be logged from the first day). */
+export function showsLogSession(hifz: boolean): boolean {
+  return hifz;
+}

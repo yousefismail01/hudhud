@@ -104,6 +104,10 @@ export const TODAY_STATES = [
   'rest-new',
   'lighter',
   'lighter-nothing',
+  'memorize-review',
+  'memorize-new',
+  'many',
+  'logged',
 ] as const;
 export type TodayState = (typeof TODAY_STATES)[number];
 
@@ -161,6 +165,10 @@ const NOTES: Record<TodayState, string> = {
   'rest-new': 'A rest day with no streak yet',
   lighter: 'A lighter day: review only, a third of the minutes',
   'lighter-nothing': 'A lighter day with nothing due',
+  'memorize-review': 'Memorize now with review pending (add &open=memorize)',
+  'memorize-new': 'Memorize now opens today’s new lines (add &open=memorize)',
+  many: 'Six rows: done and skipped fold into one',
+  logged: 'A session logged from outside the app',
 };
 
 /** The store values for a state. `real` supplies everything a fixture does not care about. */
@@ -200,7 +208,8 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
     reading: null,
     heartSuggestion: null,
     guidance: null,
-    extras: { new: null, review: null, left: 0 },
+    // The next lines "Memorize now" offers (lib/extra): any day, whatever review says.
+    extras: { new: { ...fresh, id: 'extra-1', extra: true }, review: null, left: 2, pendingNew: null },
     asides: [],
     todayOnly: null,
     todayOnlyOffered: false,
@@ -339,7 +348,24 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
       break;
     case 'finished': {
       const finished = [done(old), done(recent, 'shaky'), done(fresh, 'weak')];
-      values = { plan: finished, log: log(finished) };
+      values = { plan: finished, log: log(finished), extras: { new: null, review: null, left: 0, pendingNew: null } };
+      break;
+    }
+    case 'memorize-review':
+      values = { plan: [old, recent] };
+      break;
+    case 'memorize-new':
+      values = { plan: [old, fresh] };
+      break;
+    case 'many': {
+      const finished = [done(old), done(recent, 'shaky')];
+      const extra = mark(old, { id: 'extra-1', extra: true, title: 'Al-Mujaadila to Al-Hashr', subtitle: '5 sections' });
+      values = { plan: [fresh, extra, ...finished], skippedToday: [rescue], reading: reading(portion), log: log(finished) };
+      break;
+    }
+    case 'logged': {
+      const away = done(mark(recent, { id: 'extra-1', extra: true, logged: true, title: 'Al-Mulk', subtitle: '2 sections', minutes: 15 }));
+      values = { plan: [old, fresh, away], log: log([away]) };
       break;
     }
     case 'finished-more': {
@@ -432,6 +458,9 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
   }
 
   const merged: Partial<Store> = { ...base, ...values };
+  // Today's own new lines, while they wait, are what "Memorize now" opens.
+  const extras = merged.extras ?? base.extras!;
+  merged.extras = { ...extras, pendingNew: extras.pendingNew ?? (merged.plan ?? []).find((t) => t.kind === 'new' && !t.done) ?? null };
   if (options.top === 'busy') {
     merged.status = { ...(merged.status ?? status), overloaded: true, neededMinutes: 120 };
     merged.streak = 1284;

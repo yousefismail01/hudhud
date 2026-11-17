@@ -1,20 +1,14 @@
 import { router } from '@/lib/router';
-import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { forecast } from '@/lib/forecast';
-import type { Agenda, PlanSettings, Task } from '@/lib/plan';
-import type { Snapshot } from '@/lib/snapshot';
+import type { ForecastDay } from '@/lib/forecast';
 import { Button, Card } from '@/ui/core';
 import { lookOf } from '@/ui/task-look';
 import { hue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-type Props = { snapshot: Snapshot; settings: PlanSettings; now: number; plan: Task[]; agenda?: Agenda };
-
-/** Today's preview of tomorrow, opening the week ahead. */
-export function TomorrowCard({ snapshot, settings, now, plan, agenda }: Props) {
-  const tomorrow = useMemo(() => forecast(snapshot, settings, now, plan, 2, agenda)[1], [snapshot, settings, now, plan, agenda]);
+/** Today's preview of tomorrow, opening the week ahead. `tomorrow` is the forecast's day, read once by the screen. */
+export function TomorrowCard({ tomorrow }: { tomorrow: ForecastDay }) {
   const minutes = Math.max(1, Math.round(tomorrow.minutes));
   const headline = tomorrow.rest
     ? 'Tomorrow is a rest day'

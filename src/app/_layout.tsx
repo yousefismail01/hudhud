@@ -177,6 +177,7 @@ function Screens() {
       <Stack.Screen name="recite" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="read" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="khatm" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="log-session" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="join/[code]" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="add/[code]" options={{ animation: 'slide_from_bottom' }} />
     </Stack>

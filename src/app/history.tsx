@@ -10,6 +10,7 @@ import { juzOfAyah, pageRange, surahs } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import { periodOf, rowsIn, type Span, stepPeriod } from '@/lib/history';
 import { READ_LOG } from '@/lib/khatm';
+import { showsLogSession } from '@/lib/shown';
 import { kindOfLog, type TaskKind } from '@/lib/plan';
 import { dayKey, shiftDay, weekdayOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -147,7 +148,8 @@ export default function HistoryScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <NavBar title="History" onBack={() => router.back()} />
+      {/* Something recited away from the app today goes in History through the same path as a recitation (lib/log-session). */}
+      <NavBar title="History" onBack={() => router.back()} right={showsLogSession(settings.hifz !== false) ? <IconButton symbol="plus" label="Log a session" onPress={() => router.push('/log-session')} /> : undefined} />
       <ScrollView ref={scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Segmented options={SPANS} value={span} onPick={(value) => setPeriod(value, today)} label="Period" />
 

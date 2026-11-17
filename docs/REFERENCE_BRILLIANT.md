@@ -49,7 +49,7 @@ Brilliant's lime streak bolt becomes our gold (reward).
 | Hifz | Reference screenshots | Notes |
 |---|---|---|
 | Onboarding (`components/onboarding.tsx`) | 3–20, 24, 25, 27, 56–57 | back chevron + segmented progress, question beside the mark, 2×2 tiles, pale Continue until chosen, centred interstitial lines, "Building your plan" loader (#24, #72) |
-| Today (`(tabs)/index`) | 65–67, 107 | one task per carousel page: title, kind label in its colour, illustration, pager dots, card with what it covers + coloured Start; streak pill top right; tab pill |
+| Today (`(tabs)/index`) | 107, 64, 69 | a summary of the day: the next item's illustration, Hudhud on the edge of one card listing every item (art, kind, what it covers, minutes or a check), coloured Start for the next, quiet Memorize now / Log a session; a row opens its task in a sheet like the path's popover; streak pill top right; tab pill |
 | Memorization / revision start (`begin`, `field`) | 64, 69, 29 | the chosen task as a lesson intro: illustration, bold title, body, Continue |
 | Recitation (`recite`) | 29–38, 48, 52, 81, 84 | X, segmented progress, passage, ratings as tiles, result sheet rising tinted by rating, quit sheet (#84) |
 | Completion | 39, 82, 103 | platform + beam art, "Recited!", total noor card(s), Continue |

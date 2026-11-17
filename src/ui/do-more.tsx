@@ -37,9 +37,10 @@ export function DoMore({ onAdded, kind = 'outline', label }: { onAdded: (id: str
   return (
     <>
       <Button kind={kind} label={label ?? title} accessibilityHint={first ? 'Chooses what to recite now' : 'Adds one more for today'} onPress={() => setOpen(true)} />
-      <Sheet visible={open} title={title} message={`Up to ${MAX_EXTRAS} extra a day.`} onClose={() => setOpen(false)}>
+      {/* Extra review has a daily count (MAX_EXTRAS); new lines have none, so the count is said only beside review. */}
+      <Sheet visible={open} title={title} onClose={() => setOpen(false)}>
         {extras.new ? <Choice label={first ? 'New lines' : 'More new lines'} hint={sizeOf(extras.new)} disabled={busy} onPress={() => void choose('new')} /> : null}
-        {extras.review ? <Choice label={first ? 'Review' : 'More review'} hint={sizeOf(extras.review)} disabled={busy} onPress={() => void choose('review')} /> : null}
+        {extras.review ? <Choice label={first ? 'Review' : 'More review'} hint={first ? sizeOf(extras.review) : `${sizeOf(extras.review)} · ${extras.left} of ${MAX_EXTRAS} left today`} disabled={busy} onPress={() => void choose('review')} /> : null}
       </Sheet>
     </>
   );

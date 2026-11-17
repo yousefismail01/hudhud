@@ -1,19 +1,19 @@
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
 import { createContext, type ReactNode, use, useMemo, useState } from 'react';
-import { Animated, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { MAX_MINUTES, MIN_MINUTES, STEP } from '@/components/plan-summary';
 import { TabInset } from '@/constants/theme';
 import { mushafOf } from '@/data/mushafs';
-import { amountWord, linesOf, READ_LOG, readNoor, readTitle, type ReadingToday } from '@/lib/khatm';
+import { amountWord, linesOf, READ_LOG, type ReadingToday } from '@/lib/khatm';
 import { labelOf } from '@/lib/labels';
 import { restingMood } from '@/lib/bird-director';
 import { forecast } from '@/lib/forecast';
 import { overview } from '@/lib/overview';
-import { type Nothing, type NothingAction, nextLine, nothingToday, restWord, showsTomorrow, showsWeekAhead, showsWeeklyReview, tomorrowLine } from '@/lib/shown';
+import { dayLine, foldedLine, foldsDone, type Nothing, type NothingAction, nextLine, nothingToday, restWord, showsLogSession, showsMemorizeNow, showsTomorrow, showsWeekAhead, showsWeeklyReview, type SummaryRow, tomorrowLine } from '@/lib/shown';
 import { isActiveDay, type Task } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -24,10 +24,10 @@ import { DoMore } from '@/ui/do-more';
 import { FocusSheet } from '@/ui/focus-picker';
 import { HeartSheet } from '@/ui/heart-sheet';
 import { LighterPill } from '@/ui/lighter-sheet';
+import { MemorizeNow } from '@/ui/memorize-now';
 import { TodayOnlyLine } from '@/ui/today-only';
 import { Button, Card, feel, Lipped, IconButton, Wash } from '@/ui/core';
-import { PagerDots, StreakPill } from '@/ui/data';
-import { PathNode } from '@/ui/path-node';
+import { StreakPill } from '@/ui/data';
 import { Sheet } from '@/ui/sheet';
 import { tabPillTop } from '@/ui/tab-bar';
 import { lookOf, READING, mainRanges, mainTitle, type Mark, marksOf, thenLine } from '@/ui/task-look';
@@ -40,20 +40,20 @@ const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
 /**
  * How the first screen is shared. It is exactly the height between the status bar and the
  * tab pill (less PILL_CLEAR), so the card and its Start are always wholly above the pill.
- * The top row and the card take what they need. Of the room between them, less a plain
- * page's words (PLAIN_WORDS), Hudhud takes BIRD_ROOM (never more than BIRD_SHARE of the
- * width) and is the same size on every page; each page's words take what they need (marks,
- * a second line, larger text), and its art fills what is left, up to ART_SHARE of the width.
- * Nothing here depends on which phone it is: a short phone or large text leaves less room,
- * Hudhud and the art share the loss, and a page with more words takes it from its art.
+ * The top row and the card take what they need (the card is measured). On a day with work,
+ * of the room between them Hudhud takes BIRD_ROOM (at least BIRD_MIN while the room has it,
+ * never more than BIRD_SHARE of the width), standing on the card's edge, and the next item's
+ * art fills what is left, up to ART_SHARE of the width, not drawn below ART_MIN. On the other
+ * days (finished, rest, nothing, no khatm) a page's words take what they need first and the art,
+ * the podium or Hudhud asleep fills the rest. Nothing here depends on which phone
+ * it is: a short phone, a long day or large text leaves less room, and the art gives it up first.
  */
 const PILL_CLEAR = 12;
 /** The top row's height. */
 const TOP = 60;
-/** A plain page's title, line and why, with the dots under the art: what Hudhud and the art do not share. */
-const PLAIN_WORDS = 120;
-/** Hudhud's share of the room a plain page leaves, and the most of the width he takes. */
+/** Hudhud's share of the room, the least he keeps while there is room for it, and the most of the width he takes. */
 const BIRD_ROOM = 0.43;
+const BIRD_MIN = 84;
 const BIRD_SHARE = 0.4;
 /** How far Hudhud's feet overlap the card's top edge. */
 const PERCH = 26;
@@ -65,14 +65,19 @@ const FINISH_MAX = 400;
 const SLEEP_SHARE = 0.6;
 /** Art with less room than this is not drawn: a smudge says nothing. */
 const ART_MIN = 64;
-/** The card's height before it is measured (a task's row and its actions at the default text size). */
-const CARD_GUESS = 170;
-
-/** For the /dev/today bench: the page to open on, a task to treat as skipped a moment ago (its Undo shows), and whether to open scrolled to what is below the first screen. */
-export type TodayPreview = { page?: number; skipped?: string; below?: boolean };
+/** The card's height before it is measured. */
+const CARD_GUESS = 300;
+/** A task's art in its sheet. */
+const SHEET_ART = 132;
 
 /**
- * What the pages that are not a task say (lib/shown): why a day is empty and what fits it,
+ * For the /dev/today bench: a task to treat as skipped a moment ago (its Undo shows), whether to open
+ * scrolled to what is below the first screen, and a task (by id) or "Memorize now" to open in its sheet.
+ */
+export type TodayPreview = { skipped?: string; below?: boolean; open?: string };
+
+/**
+ * What the days that are not a list say (lib/shown): why a day is empty and what fits it,
  * what comes next and when, tomorrow in a line. From the forecast, so it is what the plan will do.
  */
 type DayInfo = { nothing: Nothing; next: string | null; tomorrow: string | null; streak: number; weekAhead: boolean; night: BirdRest };
@@ -87,21 +92,22 @@ function start(task: Task) {
   router.push({ pathname: '/recite', params: { task: task.id } });
 }
 
-type Page =
-  | { type: 'task'; task: Task }
-  | { type: 'skipped'; task: Task }
-  /** Today's reading for the khatm going (lib/khatm): beside the hifz tasks, never one of them. */
-  | { type: 'read'; reading: ReadingToday }
-  /** A reader with no khatm going: start one. */
-  | { type: 'startRead' }
-  | { type: 'finished'; noor: number }
-  | { type: 'rest'; resting: boolean };
+/** One row of the day: a task (pending, done or skipped), or today's reading. */
+type Item = { type: 'task'; task: Task; state: SummaryRow['state'] } | { type: 'read'; reading: ReadingToday; state: SummaryRow['state'] };
+
+/** What the first screen is: the day's list, or one of the days with no list. */
+type Mode = { type: 'day' } | { type: 'finished'; noor: number } | { type: 'rest'; resting: boolean } | { type: 'startRead' };
+
+const minutesOf = (item: Item) => (item.type === 'task' ? (item.task.minutes ?? 0) : item.reading.minutes);
+const keyOf = (item: Item) => (item.type === 'task' ? `${item.state}-${item.task.id}` : 'read');
 
 /**
- * Today: one task a page, as the reference's home carousel (#65–#67), each page
- * the full width (nothing of the next shows until it is swiped to). Each page: the kind of work, what it
- * covers in its colour, a few words of why, its art; under it a card with
- * Start, Why? and Not today. Hudhud stands on the card's edge.
+ * Today: a summary of the day first, as the reference's home card (#107) lists a course's
+ * lessons under its art: every item of the day in one card, each with what it is, what it covers,
+ * its minutes and whether it is done, skipped or waiting; the day's minutes and what is left; and
+ * one Start for the next. A row opens its task in a sheet (its art, a few words of why, its marks,
+ * Start, Not today, Why?), as a node on the reference's path opens its popover (#64, #69).
+ * "Memorize now" and "Log a session" are quiet actions under Start. Hudhud stands on the card's edge.
  */
 export function TodayScreen({ preview }: { preview?: TodayPreview }) {
   return (
@@ -116,39 +122,48 @@ function Today({ preview }: { preview?: TodayPreview }) {
   const insets = useSafeAreaInsets();
   const { asides, extras, plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday, status, undoSkip, updateSettings, reading, heartSuggestion, answerHeartSuggestion, pause } = useStore();
   const resting = !isActiveDay(settings, now);
-  const pending = plan.filter((task) => !task.done);
-  const done = plan.filter((task) => task.done);
-  const recitedToday = log.some((row) => row.day === dayKey(now));
+  const pending = useMemo(() => plan.filter((task) => !task.done), [plan]);
+  const done = useMemo(() => plan.filter((task) => task.done), [plan]);
+  const today = dayKey(now);
+  const recitedToday = log.some((row) => row.day === today);
   // A reader who does no hifz: Today is their reading, with no hifz nags.
   const hifz = settings.hifz !== false;
   const readLeft = !!reading?.left;
   // Read today: the portion, or (with no khatm going, as after finishing one) any reading logged today.
-  const readDone = !!reading?.done || (!reading && log.some((row) => row.day === dayKey(now) && row.kind === READ_LOG));
+  const readDone = !!reading?.done || (!reading && log.some((row) => row.day === today && row.kind === READ_LOG));
   const [why, setWhy] = useState<Task | null>(null);
   const [lastSkip, setLastSkip] = useState<Task | null>(() => skippedToday.find((t) => t.id === preview?.skipped) ?? null);
   const [minutesOpen, setMinutesOpen] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
   const [heartOpen, setHeartOpen] = useState(false);
+  const [opened, setOpened] = useState<string | null>(preview?.open && preview.open !== 'memorize' ? preview.open : null);
   const undoable = !!lastSkip && skippedToday.some((t) => t.id === lastSkip.id);
 
-  const pages: Page[] = useMemo(() => {
-    // Reading still to do sits after the hifz still to do; reading done (or a rest day's) after everything.
-    const read: Page[] = reading ? [{ type: 'read', reading }] : hifz ? [] : [{ type: 'startRead' }];
-    const list: Page[] = [...pending.map((task) => ({ type: 'task' as const, task })), ...(readLeft ? read : []), ...skippedToday.map((task) => ({ type: 'skipped' as const, task })), ...done.map((task) => ({ type: 'task' as const, task })), ...(readLeft ? [] : read)];
-    const nothing = pending.length + done.length + skippedToday.length === 0 && !readLeft && !readDone;
+  // Every item of the day, in the order it is done: pending hifz, reading still to read, skipped, done, reading read.
+  const items: Item[] = useMemo(() => {
+    const read: Item[] = reading && (reading.portion || reading.done) && !reading.rest ? [{ type: 'read', reading, state: readLeft ? 'pending' : 'done' }] : [];
+    return [
+      ...pending.map((task) => ({ type: 'task' as const, task, state: 'pending' as const })),
+      ...(readLeft ? read : []),
+      ...skippedToday.map((task) => ({ type: 'task' as const, task, state: 'skipped' as const })),
+      ...done.map((task) => ({ type: 'task' as const, task, state: 'done' as const })),
+      ...(readLeft ? [] : read),
+    ];
+  }, [pending, done, skippedToday, reading, readLeft]);
+
+  const mode: Mode = useMemo(() => {
+    const nothing = plan.length + skippedToday.length === 0 && !readLeft && !readDone;
     // A reader with no khatm going: starting one is the day, unless it is a rest day.
-    if (nothing && !hifz && !reading && !resting) return read;
-    if (nothing) return [{ type: 'rest', resting }, ...read];
-    if (pending.length === 0 && !readLeft && (done.length > 0 || readDone) && skippedToday.length === 0)
-      list.unshift({
-        type: 'finished',
-        // Everything earned today, reading included.
-        noor: log.filter((row) => row.day === dayKey(now)).reduce((sum, row) => sum + row.noor, 0),
-      });
-    return list;
-  }, [pending, done, skippedToday, resting, reading, hifz, readLeft, readDone, log, now]);
-  // Nothing is shown without data behind it (lib/shown). An empty day reads further ahead, to say what comes next.
-  const today = dayKey(now);
+    if (nothing && !hifz && !reading && !resting) return { type: 'startRead' };
+    if (nothing) return { type: 'rest', resting };
+    if (pending.length === 0 && !readLeft && skippedToday.length === 0)
+      // Everything earned today, reading included.
+      return { type: 'finished', noor: log.filter((row) => row.day === today).reduce((sum, row) => sum + row.noor, 0) };
+    return { type: 'day' };
+  }, [plan, skippedToday, readLeft, readDone, hifz, reading, resting, pending, log, today]);
+
+  // Nothing is shown without data behind it (lib/shown). An empty day reads further ahead, to say what comes next;
+  // any other day reads tomorrow only. Read once here and handed to the Tomorrow card.
   const idle = hifz && plan.length === 0 && skippedToday.length === 0;
   const ahead = useMemo(() => (hifz ? forecast(snapshot, settings, now, plan, idle ? AHEAD_EMPTY : AHEAD, agenda) : []), [hifz, snapshot, settings, now, plan, idle, agenda]);
   const known = useMemo(() => overview(snapshot, now).ayahs, [snapshot, now]);
@@ -174,251 +189,200 @@ function Today({ preview }: { preview?: TodayPreview }) {
     }),
     [settings, known, status, asides, extras, reading, ahead, today, streak, now, resting, pause],
   );
-  const [first] = useState(() => Math.max(0, Math.min(pages.length - 1, preview?.page ?? 0)));
-  const [swiped, setIndex] = useState(first);
-  const [scrollX] = useState(() => new Animated.Value(first * width));
-  // The pages change under the carousel (a task recited, a skip undone): the page shown is always one that exists,
-  // so the dots, the colour, the card and the podium's Hudhud never belong to a page that is gone.
-  const index = Math.min(swiped, pages.length - 1);
-  const page = pages[index];
-  useBirdEvent(page.type === 'rest' && page.resting ? 'restDay' : null);
+  useBirdEvent(mode.type === 'rest' && mode.resting ? 'restDay' : null);
   // Back after days away: one warm line, never scolding; it says what today is when the absence changed it.
   const away = status.away;
   const welcome = away ? (away.reviewFirst ? 'Welcome back! Review first' : 'Welcome back!') : null;
   // New work held for repair has no task to carry the mark, so the first review task carries it.
   const newPaused = status.slowed === 'paused' && !plan.some((t) => t.kind === 'new');
-  const mood = restingMood({
-    now: new Date(now),
-    dayDone: pending.length === 0 && !readLeft && (done.length > 0 || readDone),
-    restDay: resting,
-  });
-  const tone: HueName = page.type === 'task' || page.type === 'skipped' ? lookOf(page.task).tone : page.type === 'read' || page.type === 'startRead' ? READING.tone : 'emerald';
-  const pageWidth = width;
+  const mood = restingMood({ now: new Date(now), dayDone: pending.length === 0 && !readLeft && (done.length > 0 || readDone), restDay: resting });
+  // The next thing to do: the first pending item (hifz first, then reading), else the first of the day.
+  const next = items.find((item) => item.state === 'pending') ?? items[0] ?? null;
+  const tone: HueName = mode.type === 'day' && next ? (next.type === 'task' ? lookOf(next.task).tone : READING.tone) : mode.type === 'startRead' ? READING.tone : 'emerald';
+  const opening = opened ? (plan.find((t) => t.id === opened) ?? skippedToday.find((t) => t.id === opened) ?? null) : null;
 
   // The first screen ends above the tab pill; see the constants for how it is shared.
   const screen = height - insets.top - tabPillTop(insets.bottom) - PILL_CLEAR;
   const [cardHeight, setCardHeight] = useState(CARD_GUESS);
-  const bird = Math.round(Math.max(0, Math.min(width * BIRD_SHARE, (screen - TOP - cardHeight - PLAIN_WORDS + PERCH) * BIRD_ROOM)));
+  const room = Math.max(0, screen - TOP - cardHeight + PERCH);
+  const bird = Math.round(Math.min(width * BIRD_SHARE, Math.max(room * BIRD_ROOM, Math.min(room, BIRD_MIN))));
   const measureCard = (event: LayoutChangeEvent) => {
     const next = Math.round(event.nativeEvent.layout.height);
     if (Math.abs(next - cardHeight) > 1) setCardHeight(next);
   };
+  const perched = mode.type === 'day' || mode.type === 'startRead';
 
   return (
     <Info value={info}>
-    <SafeAreaView style={styles.screen} edges={['top']}>
-      <Wash from={color.canvas} to={hue[tone].wash} style={{ top: height * 0.42, bottom: 0 }} />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} contentOffset={preview?.below ? { x: 0, y: screen } : undefined}>
-        <View style={{ minHeight: screen }}>
-          <View style={styles.top}>
-            <IconButton symbol="gearshape" label="Settings" onPress={() => router.push('/settings')} />
-            {pause && hifz ? (
-              // Lighter days (lib/pause): said on the first screen, in place of the minutes nag (the reciter chose a small day).
-              <LighterPill />
-            ) : status.overloaded && hifz ? (
-              // More to keep than the day's minutes allow: one compact line that opens the minutes.
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Needs about ${status.neededMinutes} minutes a day`}
-                accessibilityHint="Opens your daily minutes"
-                hitSlop={{ top: 8, bottom: 8 }}
-                onPress={() => {
-                  feel.select();
-                  setMinutesOpen(true);
-                }}
-                style={({ pressed }) => [styles.mark, styles.overloaded, pressed && { opacity: 0.6 }]}>
-                <Txt variant="caption" style={[styles.markText, { color: hue.coral.text }]}>
-                  Needs {status.neededMinutes} min a day
-                </Txt>
-              </Pressable>
-            ) : null}
-            <StreakPill days={streak} lit={recitedToday} freezes={freezes} onPress={() => router.push('/streak')} />
-          </View>
+      <SafeAreaView style={styles.screen} edges={['top']}>
+        <Wash from={color.canvas} to={hue[tone].wash} style={{ top: height * 0.42, bottom: 0 }} />
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} contentOffset={preview?.below ? { x: 0, y: screen } : undefined}>
+          <View style={{ minHeight: screen }}>
+            <View style={styles.top}>
+              <IconButton symbol="gearshape" label="Settings" onPress={() => router.push('/settings')} />
+              {pause && hifz ? (
+                // Lighter days (lib/pause): said on the first screen, in place of the minutes nag (the reciter chose a small day).
+                <LighterPill />
+              ) : status.overloaded && hifz ? (
+                // More to keep than the day's minutes allow: one compact line that opens the minutes.
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Needs about ${status.neededMinutes} minutes a day`}
+                  accessibilityHint="Opens your daily minutes"
+                  hitSlop={{ top: 8, bottom: 8 }}
+                  onPress={() => {
+                    feel.select();
+                    setMinutesOpen(true);
+                  }}
+                  style={({ pressed }) => [styles.mark, styles.overloaded, pressed && { opacity: 0.6 }]}>
+                  <Txt variant="caption" style={[styles.markText, { color: hue.coral.text }]}>
+                    Needs {status.neededMinutes} min a day
+                  </Txt>
+                </Pressable>
+              ) : null}
+              <StreakPill days={streak} lit={recitedToday} freezes={freezes} onPress={() => router.push('/streak')} />
+            </View>
 
-          <Animated.ScrollView
-            horizontal
-            scrollEventThrottle={16}
-            onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
-              useNativeDriver: true,
-              // The dots, the card and the colour follow the finger: the page changes the moment the swipe passes halfway, not when it comes to rest.
-              listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-                const next = Math.max(0, Math.min(pages.length - 1, Math.round(event.nativeEvent.contentOffset.x / pageWidth)));
-                if (next !== index) {
-                  feel.swipe();
-                  setIndex(next);
-                }
-              },
-            })}
-            snapToInterval={pageWidth}
-            decelerationRate="fast"
-            disableIntervalMomentum
-            showsHorizontalScrollIndicator={false}
-            contentOffset={{ x: first * pageWidth, y: 0 }}>
-            {pages.map((p, i) => (
-              <View key={p.type === 'task' || p.type === 'skipped' ? `${p.type}-${p.task.id}` : p.type} style={{ width: pageWidth }}>
-                <Hero
-                  page={p}
-                  first={i === 0}
-                  current={i === index}
-                  width={pageWidth}
-                  onWhy={setWhy}
-                  newPaused={newPaused && p.type === 'task' && p.task === pending[0]}
-                  // A page's words fade as it leaves, a little ahead of its art.
-                  words={scrollX.interpolate({
-                    inputRange: [(i - 0.6) * pageWidth, i * pageWidth, (i + 0.6) * pageWidth],
-                    outputRange: [0, 1, 0],
-                    extrapolate: 'clamp',
-                  })}
-                  picture={scrollX.interpolate({
-                    inputRange: [(i - 1) * pageWidth, i * pageWidth, (i + 1) * pageWidth],
-                    outputRange: [0.5, 1, 0.5],
-                    extrapolate: 'clamp',
-                  })}
-                />
+            {mode.type === 'day' ? (
+              // The next item's art, in what Hudhud leaves.
+              <Stage max={Math.min(ART_MAX, width * ART_SHARE)}>
+                {(size) => <Rise distance={10}>{next?.type === 'read' ? <Art name={READING.art} size={size} /> : next ? <Art name={lookOf(next.task).art} size={size} style={next.state !== 'pending' ? styles.faded : undefined} /> : null}</Rise>}
+              </Stage>
+            ) : (
+              <Hero mode={mode} width={width} />
+            )}
+
+            <View style={styles.cardWrap}>
+              {/* The finished page says it in its title and he stands on its podium (one bird per screen), and on a
+                  rest page he sleeps in the art: no line here, which would float beside an empty space. */}
+              {perched ? (
+                <View style={styles.cheer}>
+                  <Bird mood={welcome ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />
+                  {/* One line beside him: a longer one ("Welcome back! Review first") shrinks a little rather than leave a word alone on a second. */}
+                  <Txt variant="voice" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.cheerText, { marginBottom: bird * 0.32 }]}>
+                    {undoable
+                      ? 'Skipped'
+                      : welcome
+                        ? welcome
+                        : skippedToday.length && pending.length === 0 && !readLeft
+                          ? 'Skipped for today'
+                          : mode.type === 'startRead'
+                            ? // Nothing is planned because nothing is started: not a day of rest.
+                              'Ready when you are'
+                            : cheer(items.filter((i) => i.state === 'done').length, items.filter((i) => i.state !== 'skipped').length)}
+                  </Txt>
+                  {undoable ? (
+                    // The undo sits where the skip happened, as the reference's inline actions do.
+                    <Button
+                      kind="outline"
+                      small
+                      label="Undo"
+                      onPress={() => {
+                        const t = lastSkip;
+                        setLastSkip(null);
+                        if (t) void undoSkip(t.id);
+                      }}
+                      style={{ marginBottom: bird * 0.26, marginLeft: 'auto', marginRight: space.s }}
+                    />
+                  ) : null}
+                </View>
+              ) : null}
+              <View onLayout={measureCard}>
+                {mode.type === 'day' ? (
+                  <DayCard items={items} next={next} onOpen={(task) => setOpened(task.id)} openMemorize={preview?.open === 'memorize'} />
+                ) : mode.type === 'finished' ? (
+                  <FinishedCard items={items} onOpen={(task) => setOpened(task.id)} />
+                ) : mode.type === 'startRead' ? (
+                  <StartKhatmCard />
+                ) : (
+                  <RestCard resting={mode.resting} />
+                )}
               </View>
-            ))}
-          </Animated.ScrollView>
-
-          <View style={styles.dots}>
-            <PagerDots count={pages.length} index={index} tone={tone} />
-          </View>
-
-          <View style={styles.cardWrap}>
-            {/* The finished page says it in its title and he stands on its podium (one bird per screen), and on a
-                rest page he sleeps in the art: no line here, which would float beside an empty space. */}
-            {page.type !== 'rest' && page.type !== 'finished' ? (
-              <View style={styles.cheer}>
-                <Bird mood={welcome ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />
-                {/* One line beside him: a longer one ("Welcome back! Review first") shrinks a little rather than leave a word alone on a second. */}
-                <Txt variant="voice" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.cheerText, { marginBottom: bird * 0.32 }]}>
-                  {undoable
-                    ? 'Skipped'
-                    : welcome
-                      ? welcome
-                      : skippedToday.length && pending.length === 0
-                        ? 'Skipped for today'
-                        : page.type === 'startRead'
-                          ? // Nothing is planned because nothing is started: not a day of rest.
-                            'Ready when you are'
-                          : cheer(done.length + (readDone ? 1 : 0), plan.length + (reading?.portion ? 1 : 0))}
-                </Txt>
-                {undoable ? (
-                  // The undo sits where the skip happened, as the reference's inline actions do.
-                  <Button
-                    kind="outline"
-                    small
-                    label="Undo"
-                    onPress={() => {
-                      const t = lastSkip;
-                      setLastSkip(null);
-                      if (t) void undoSkip(t.id);
-                    }}
-                    style={{
-                      marginBottom: bird * 0.26,
-                      marginLeft: 'auto',
-                      marginRight: space.s,
-                    }}
-                  />
-                ) : null}
-              </View>
-            ) : null}
-            <View onLayout={measureCard}>
-              <TaskCard page={page} onWhy={setWhy} onSkipped={setLastSkip} />
             </View>
           </View>
-        </View>
 
-        <View style={styles.below}>
-          {/* Only new work or only review, today (lib/agenda): one quiet line while both are pending. */}
-          {hifz ? <TodayOnlyLine /> : null}
-          {/* Today's notes and suggestions: two at most in all, and one suggestion at a time. The by-heart card (below)
-              counts as one of the two and, while it shows, the focus suggestion waits (it is the rarer, one-time question). */}
-          <MotiveNotes onMinutes={() => setMinutesOpen(true)} onFocus={() => setFocusOpen(true)} onHeart={() => setHeartOpen(true)} room={hifz && heartSuggestion ? 1 : 2} suggesting={hifz && !!heartSuggestion} />
-          {hifz && heartSuggestion ? (
-            // Offered once, quietly: a short surah settled for months. Either answer puts it away.
-            <Card style={styles.review}>
-              <Txt variant="title" style={styles.reviewLine}>
-                {heartSuggestion.title} has been solid for {heartSuggestion.months} months. Stop reviewing it?
-              </Txt>
-              <Txt variant="caption">By heart: one check a year.</Txt>
-              <View style={styles.heartActions}>
-                <Button label="By heart" kind="go" tone="gold" small onPress={() => void answerHeartSuggestion(heartSuggestion.surah, true)} style={styles.grow} />
-                <Button label="Keep reviewing" kind="outline" small onPress={() => void answerHeartSuggestion(heartSuggestion.surah, false)} style={styles.wider} />
-              </View>
-            </Card>
-          ) : null}
-          {/* Tomorrow only when something is planned for it (or it is a rest day in a plan that has anything in it). */}
-          {hifz && showsTomorrow(ahead[1], known > 0 || plan.length > 0) ? <TomorrowCard snapshot={snapshot} settings={settings} now={now} plan={plan} agenda={agenda} /> : null}
-          {/* A week to look back on first: nothing for a reciter who joined today. */}
-          {showsWeeklyReview(log, today) ? (
-            <Rise>
+          <View style={styles.below}>
+            {/* Only new work or only review, today (lib/agenda): one quiet line while both are pending. */}
+            {hifz ? <TodayOnlyLine /> : null}
+            {/* Today's notes and suggestions: two at most in all, and one suggestion at a time. The by-heart card (below)
+                counts as one of the two and, while it shows, the focus suggestion waits (it is the rarer, one-time question). */}
+            <MotiveNotes onMinutes={() => setMinutesOpen(true)} onFocus={() => setFocusOpen(true)} onHeart={() => setHeartOpen(true)} room={hifz && heartSuggestion ? 1 : 2} suggesting={hifz && !!heartSuggestion} />
+            {hifz && heartSuggestion ? (
+              // Offered once, quietly: a short surah settled for months. Either answer puts it away.
               <Card style={styles.review}>
                 <Txt variant="title" style={styles.reviewLine}>
-                  Weekly review
+                  {heartSuggestion.title} has been solid for {heartSuggestion.months} months. Stop reviewing it?
                 </Txt>
-                <Button label="See insights" kind="outline" onPress={() => router.push('/review')} />
+                <Txt variant="caption">By heart: one check a year.</Txt>
+                <View style={styles.heartActions}>
+                  <Button label="By heart" kind="go" tone="gold" small onPress={() => void answerHeartSuggestion(heartSuggestion.surah, true)} style={styles.grow} />
+                  <Button label="Keep reviewing" kind="outline" small onPress={() => void answerHeartSuggestion(heartSuggestion.surah, false)} style={styles.wider} />
+                </View>
               </Card>
-            </Rise>
-          ) : null}
-        </View>
-      </ScrollView>
-
-      {freezeNotice ? (
-        <Sheet visible title={coveredTitle(freezeNotice, now)} message="Your streak is safe." onClose={() => void markFreezeSeen()}>
-          <View style={styles.noticeArt}>
-            <Art name="streakFreeze" size={120} />
-            <Txt variant="caption" center>
-              {freezes} of {maxFreezes} freezes left
-            </Txt>
+            ) : null}
+            {/* Tomorrow only when something is planned for it (or it is a rest day in a plan that has anything in it). */}
+            {hifz && ahead[1] && showsTomorrow(ahead[1], known > 0 || plan.length > 0) ? <TomorrowCard tomorrow={ahead[1]} /> : null}
+            {/* A week to look back on first: nothing for a reciter who joined today. */}
+            {showsWeeklyReview(log, today) ? (
+              <Rise>
+                <Card style={styles.review}>
+                  <Txt variant="title" style={styles.reviewLine}>
+                    Weekly review
+                  </Txt>
+                  <Button label="See insights" kind="outline" onPress={() => router.push('/review')} />
+                </Card>
+              </Rise>
+            ) : null}
           </View>
-          <Button label="Continue" onPress={() => void markFreezeSeen()} />
+        </ScrollView>
+
+        {freezeNotice ? (
+          <Sheet visible title={coveredTitle(freezeNotice, now)} message="Your streak is safe." onClose={() => void markFreezeSeen()}>
+            <View style={styles.noticeArt}>
+              <Art name="streakFreeze" size={120} />
+              <Txt variant="caption" center>
+                {freezes} of {maxFreezes} freezes left
+              </Txt>
+            </View>
+            <Button label="Continue" onPress={() => void markFreezeSeen()} />
+          </Sheet>
+        ) : null}
+        <TaskSheet
+          task={opening}
+          skipped={!!opening && skippedToday.some((t) => t.id === opening.id)}
+          newPaused={newPaused && !!opening && opening === pending[0]}
+          onClose={() => setOpened(null)}
+          onWhy={(task) => {
+            // One sheet at a time: this one goes down, then the reasons come up.
+            setOpened(null);
+            setTimeout(() => setWhy(task), 280);
+          }}
+          onSkipped={setLastSkip}
+        />
+        <WhySheet task={why} onClose={() => setWhy(null)} />
+        <FocusSheet visible={focusOpen} onClose={() => setFocusOpen(false)} />
+        <HeartSheet visible={heartOpen} onClose={() => setHeartOpen(false)} />
+        <Sheet visible={minutesOpen} title="Minutes a day" message={recitedToday ? 'Applies from tomorrow.' : status.targetMissed ? `About ${status.neededMinutes} meets your date.` : `About ${status.neededMinutes} keeps everything.`} onClose={() => setMinutesOpen(false)}>
+          <Card style={styles.minutes}>
+            <Txt variant="title" style={styles.grow}>
+              {settings.minutes} min
+            </Txt>
+            <IconButton symbol="minus" label={`Fewer minutes, now ${settings.minutes}`} onPress={() => void updateSettings({ ...settings, minutes: Math.max(MIN_MINUTES, settings.minutes - STEP) })} />
+            <IconButton symbol="plus" label={`More minutes, now ${settings.minutes}`} onPress={() => void updateSettings({ ...settings, minutes: Math.min(MAX_MINUTES, settings.minutes + STEP) })} />
+          </Card>
+          {status.neededMinutes > settings.minutes ? (
+            <Button
+              label={`Use ${status.neededMinutes} min`}
+              onPress={() => {
+                void updateSettings({ ...settings, minutes: Math.min(MAX_MINUTES, status.neededMinutes) });
+                setMinutesOpen(false);
+              }}
+            />
+          ) : (
+            <Button label="Done" onPress={() => setMinutesOpen(false)} />
+          )}
         </Sheet>
-      ) : null}
-      <WhySheet task={why} onClose={() => setWhy(null)} />
-      <FocusSheet visible={focusOpen} onClose={() => setFocusOpen(false)} />
-      <HeartSheet visible={heartOpen} onClose={() => setHeartOpen(false)} />
-      <Sheet visible={minutesOpen} title="Minutes a day" message={recitedToday ? 'Applies from tomorrow.' : status.targetMissed ? `About ${status.neededMinutes} meets your date.` : `About ${status.neededMinutes} keeps everything.`} onClose={() => setMinutesOpen(false)}>
-        <Card style={styles.minutes}>
-          <Txt variant="title" style={styles.grow}>
-            {settings.minutes} min
-          </Txt>
-          <IconButton
-            symbol="minus"
-            label={`Fewer minutes, now ${settings.minutes}`}
-            onPress={() =>
-              void updateSettings({
-                ...settings,
-                minutes: Math.max(MIN_MINUTES, settings.minutes - STEP),
-              })
-            }
-          />
-          <IconButton
-            symbol="plus"
-            label={`More minutes, now ${settings.minutes}`}
-            onPress={() =>
-              void updateSettings({
-                ...settings,
-                minutes: Math.min(MAX_MINUTES, settings.minutes + STEP),
-              })
-            }
-          />
-        </Card>
-        {status.neededMinutes > settings.minutes ? (
-          <Button
-            label={`Use ${status.neededMinutes} min`}
-            onPress={() => {
-              void updateSettings({
-                ...settings,
-                minutes: Math.min(MAX_MINUTES, status.neededMinutes),
-              });
-              setMinutesOpen(false);
-            }}
-          />
-        ) : (
-          <Button label="Done" onPress={() => setMinutesOpen(false)} />
-        )}
-      </Sheet>
-    </SafeAreaView>
+      </SafeAreaView>
     </Info>
   );
 }
@@ -439,15 +403,16 @@ function cheer(done: number, total: number) {
 }
 
 /**
- * The room a page's words leave: its child is told the largest square that fits (never more than `max`),
- * and is not drawn at all below ART_MIN. Measured, so the art follows whatever the words needed.
+ * The room the words, the card and Hudhud leave: its child is told the largest square that fits
+ * (never more than `max`), and is not drawn at all below ART_MIN. Measured, so the art follows
+ * whatever the rest needed.
  */
-function Stage({ max, faded, children }: { max: number; faded?: boolean; children: (size: number) => ReactNode }) {
+function Stage({ max, children }: { max: number; children: (size: number) => ReactNode }) {
   const [room, setRoom] = useState<number | null>(null);
   const size = room === null ? 0 : Math.floor(Math.min(room, max));
   return (
     <View
-      style={[styles.stage, faded && styles.faded]}
+      style={styles.stage}
       onLayout={(event) => {
         const next = Math.floor(event.nativeEvent.layout.height);
         if (next !== room) setRoom(next);
@@ -458,111 +423,50 @@ function Stage({ max, faded, children }: { max: number; faded?: boolean; childre
   );
 }
 
-/** The top of a page: title, what it covers in its colour, a few words of why, and the art. */
-type Fade = Animated.AnimatedInterpolation<number>;
-/** `current` is the page in view: only it may ask for Hudhud, or a page swiped away keeps him. */
-function Hero({ page, first, current, width, onWhy, newPaused, words, picture }: { page: Page; first: boolean; current: boolean; width: number; onWhy: (task: Task) => void; newPaused: boolean; words: Fade; picture: Fade }) {
-  const { settings } = useStore();
+/** The days with no list: finished (the podium), rest or nothing (Hudhud asleep or awake), no khatm yet. */
+function Hero({ mode, width }: { mode: Exclude<Mode, { type: 'day' }>; width: number }) {
   const info = use(Info);
-  const artMax = Math.min(ART_MAX, width * ART_SHARE);
-  const task = page.type === 'task' || page.type === 'skipped' ? page.task : null;
-  const short = useShortWhy(task && !task.done && page.type === 'task' ? task : null);
-  if (task) {
-    const look = lookOf(task);
-    const label = labelOf(mainRanges(task), mushafOf(settings.mushaf));
-    const title = mainTitle(task);
-    const line = page.type === 'skipped' ? `Not today · ${title}` : task.done ? `Recited · ${title}` : task.extra ? `Extra · ${title}` : title;
-    const then = thenLine(task);
-    // The engine's flags, under the line of why; each opens the Why sheet. The art gives up their room.
-    const marks = task.done || page.type === 'skipped' ? [] : marksOf(task, { newPaused });
+  if (mode.type === 'startRead') {
     return (
       <View style={styles.hero}>
-        <Animated.View style={[styles.words, { opacity: words }]}>
-          <Txt variant="display" center accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
-            {look.label}
-          </Txt>
-          {/* A long stretch ("…, then …") takes a second line rather than shrinking until it cannot be read. */}
-          <Txt variant="micro" tone={look.tone} center numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} style={styles.level}>
-            {line}
-          </Txt>
-          {then ? (
-            <Txt variant="caption" tone="gold" center numberOfLines={1} adjustsFontSizeToFit style={styles.then}>
-              {then}
-            </Txt>
-          ) : null}
-          <Txt variant="caption" center numberOfLines={1} adjustsFontSizeToFit style={styles.why}>
-            {[short, label.pageRef].filter(Boolean).join(' · ') || ' '}
-          </Txt>
-          {marks.length ? <Marks marks={marks} onPress={() => onWhy(task)} /> : null}
-        </Animated.View>
-        <Animated.View style={[styles.picture, { opacity: picture }]}>
-          <Stage max={artMax} faded={task.done || page.type === 'skipped'}>
-            {(size) =>
-              first ? (
-                <Rise distance={10}>
-                  <Art name={look.art} size={size} />
-                </Rise>
-              ) : (
-                <Art name={look.art} size={size} />
-              )
-            }
-          </Stage>
-        </Animated.View>
-      </View>
-    );
-  }
-  if (page.type === 'read' || page.type === 'startRead') {
-    const r = page.type === 'read' ? page.reading : null;
-    const shown = r?.left ?? r?.portion ?? null;
-    const label = shown ? labelOf(shown, mushafOf(settings.mushaf)) : null;
-    const line = !r ? 'Start a khatm' : r.rest ? 'Rest day' : r.done && r.portion ? `Read · ${readTitle(r.portion)}` : shown ? readTitle(shown) : ' ';
-    const why = !r ? 'Al-Fatiha to An-Nas' : r.rest ? 'Read if you like' : [label?.place, label?.pageRef].filter(Boolean).join(' · ');
-    return (
-      <View style={styles.hero}>
-        <Animated.View style={[styles.words, { opacity: words }]}>
+        <View style={styles.words}>
           <Txt variant="display" center accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
             {READING.label}
           </Txt>
-          <Txt variant="micro" tone={READING.tone} center numberOfLines={1} adjustsFontSizeToFit style={styles.level}>
-            {line}
+          <Txt variant="micro" tone={READING.tone} center numberOfLines={1} style={styles.level}>
+            Start a khatm
           </Txt>
-          <Txt variant="caption" center numberOfLines={1} adjustsFontSizeToFit style={styles.why}>
-            {why || ' '}
+          <Txt variant="caption" center numberOfLines={1} style={styles.why}>
+            Al-Fatiha to An-Nas
           </Txt>
-        </Animated.View>
-        <Animated.View style={[styles.picture, { opacity: picture }]}>
-          <Stage max={artMax} faded={!!r && (r.done || r.rest)}>
-            {(size) => <Art name={READING.art} size={size} />}
-          </Stage>
-        </Animated.View>
+        </View>
+        <Stage max={Math.min(ART_MAX, width * ART_SHARE)}>{(size) => <Art name={READING.art} size={size} />}</Stage>
       </View>
     );
   }
-  if (page.type === 'finished') {
+  if (mode.type === 'finished') {
     return (
       <View style={styles.hero}>
-        <Animated.View style={[styles.words, { opacity: words }]}>
+        <View style={styles.words}>
           <Txt variant="display" center accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
             Today is done
           </Txt>
           <Txt variant="micro" tone="emerald" center numberOfLines={1} style={styles.level}>
-            +{page.noor} noor{info && info.streak > 0 ? ` · ${info.streak}-day streak` : ''}
+            +{mode.noor} noor{info && info.streak > 0 ? ` · ${info.streak}-day streak` : ''}
           </Txt>
           {/* What comes tomorrow, when the forecast knows. */}
           <Txt variant="caption" center numberOfLines={1} adjustsFontSizeToFit style={styles.why}>
             {info?.tomorrow ?? ' '}
           </Txt>
-        </Animated.View>
-        <Animated.View style={[styles.picture, { opacity: picture }]}>
-          <Stage max={Math.min(FINISH_MAX, width * FINISH_SHARE)}>{(size) => <FinishArt size={size} tone="emerald" bird={current} />}</Stage>
-        </Animated.View>
+        </View>
+        <Stage max={Math.min(FINISH_MAX, width * FINISH_SHARE)}>{(size) => <FinishArt size={size} tone="emerald" bird />}</Stage>
       </View>
     );
   }
-  const resting = page.type === 'rest' && page.resting;
+  const resting = mode.resting;
   return (
     <View style={styles.hero}>
-      <Animated.View style={[styles.words, { opacity: words }]}>
+      <View style={styles.words}>
         <Txt variant="display" center accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
           {resting ? 'Rest day' : 'Nothing today'}
         </Txt>
@@ -573,106 +477,291 @@ function Hero({ page, first, current, width, onWhy, newPaused, words, picture }:
         <Txt variant="caption" center numberOfLines={1} adjustsFontSizeToFit style={styles.why}>
           {(resting ? (info?.tomorrow ?? info?.next) : info?.next) ?? ' '}
         </Txt>
-      </Animated.View>
-      <Animated.View style={[styles.picture, { opacity: picture }]}>
-        {/* Only the page in view may hold Hudhud: one bird a screen. */}
-        <Stage max={width * SLEEP_SHARE}>{(size) => (current ? <Bird mood={info?.night ?? 'idle'} size={size} tappable label="Hudhud" /> : null)}</Stage>
-      </Animated.View>
+      </View>
+      <Stage max={width * SLEEP_SHARE}>{(size) => <Bird mood={info?.night ?? 'idle'} size={size} tappable label="Hudhud" />}</Stage>
     </View>
   );
 }
 
-/** The card under the carousel: what the task covers, its minutes, and the ways on. */
-function TaskCard({ page, onWhy, onSkipped }: { page: Page; onWhy: (task: Task) => void; onSkipped: (task: Task) => void }) {
-  const { skipTask, undoSkip, skipMissesDay } = useStore();
-  const [asking, setAsking] = useState<Task | null>(null);
-  if (page.type === 'task' || page.type === 'skipped') {
-    const { task } = page;
-    const { tone } = lookOf(task);
-    const minutes = Math.max(1, Math.round(task.minutes ?? 0));
-    const skipped = page.type === 'skipped';
-    const skip = () => {
-      if (skipMissesDay(task.id)) setAsking(task);
-      else {
+/** "Al-Mulk to Al-Haaqqa", with the engine's first flag after it in its colour. */
+function RowTitle({ task, dim }: { task: Task; dim: boolean }) {
+  const marks = dim ? [] : marksOf(task);
+  return (
+    <Txt variant="caption" numberOfLines={1}>
+      {task.extra && !task.logged ? 'Extra · ' : task.logged ? 'Logged · ' : ''}
+      {mainTitle(task)}
+      {marks.length ? <Txt variant="caption" style={{ color: hue[marks[0].tone].text }}>{` · ${marks[0].word}`}</Txt> : null}
+    </Txt>
+  );
+}
+
+/** One row of the summary: the kind's platform, what it is and covers, and its minutes or how it went. */
+function ItemRow({ item, onPress }: { item: Item; onPress: () => void }) {
+  const dim = item.state !== 'pending';
+  const look = item.type === 'task' ? lookOf(item.task) : READING;
+  const minutes = Math.max(1, Math.round(minutesOf(item)));
+  const what = item.type === 'task' ? mainTitle(item.task) : item.reading.rest ? 'Rest day' : `About ${amountWord(item.reading.left ? linesOf(item.reading.left.start, item.reading.left.end) : item.reading.portion ? linesOf(item.reading.portion.start, item.reading.portion.end) : 0)}`;
+  const status = item.state === 'skipped' ? 'Not today' : item.state === 'done' ? (item.type === 'task' ? RATING_WORD[item.task.rating ?? 'solid'] : 'Read') : `${minutes} min`;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${look.label}, ${what}, ${item.state === 'pending' ? `${minutes} minutes` : status}`}
+      accessibilityHint={item.type === 'task' ? 'Opens it' : 'Opens your reading'}
+      onPress={() => {
         feel.select();
-        void skipTask(task.id).then((ok) => ok && onSkipped(task));
-      }
-    };
-    return (
-      <View style={styles.card}>
-        <View style={styles.row}>
-          <PathNode state={task.done ? 'solid' : skipped ? 'locked' : 'current'} size={60} />
-          <View style={styles.rowText}>
-            <Txt variant="label" numberOfLines={1} style={[styles.rowTitle, (task.done || skipped) && { color: color.muted }]}>
-              {task.subtitle || task.title}
-            </Txt>
-            <Txt variant="caption">{task.done ? `${RATING_WORD[task.rating ?? 'solid']} · +${task.earned ?? 0} noor` : `${minutes} min · ${task.noor} noor`}</Txt>
-          </View>
-        </View>
-        {task.done ? (
-          <Button
-            label="See in History"
-            kind="outline"
-            onPress={() =>
-              router.push({
-                pathname: '/history',
-                params: { day: dayKey(Date.now()) },
-              })
-            }
-          />
-        ) : skipped ? (
-          <Button label="Bring back" kind="outline" onPress={() => void undoSkip(task.id)} />
-        ) : (
-          <>
-            <View style={styles.actions}>
-              <Button label="Start" kind="go" tone={tone} onPress={() => start(task)} feedback={feel.commit} style={styles.grow} />
-              <Lipped accessibilityRole="button" accessibilityLabel={task.extra ? 'Remove this extra' : 'Not today'} accessibilityHint={task.extra ? undefined : 'Skips this for today'} onPress={skip} face={color.raised} edge={color.hairline} depth={3} faceStyle={styles.round}>
-                <SymbolView accessible={false} name="forward.end.fill" size={17} tintColor={color.text} />
-              </Lipped>
-              <Lipped
-                accessibilityRole="button"
-                accessibilityLabel="Why this?"
-                onPress={() => {
-                  feel.select();
-                  onWhy(task);
-                }}
-                face={color.raised}
-                edge={color.hairline}
-                depth={3}
-                faceStyle={styles.round}>
-                <SymbolView accessible={false} name="questionmark" size={19} weight="bold" tintColor={color.text} />
-              </Lipped>
-            </View>
-          </>
-        )}
-        <Sheet visible={!!asking} title="Skip everything?" message="Nothing recited today counts as a missed day." onClose={() => setAsking(null)}>
-          <Button label="Keep it" onPress={() => setAsking(null)} />
-          <Button
-            label="Skip anyway"
-            kind="text"
+        onPress();
+      }}
+      style={({ pressed }) => [styles.itemRow, pressed && { opacity: 0.6 }]}>
+      {/* The kind's own art, small: the same picture its sheet and the recitation show. */}
+      <Art name={look.art} size={44} style={dim ? styles.faded : undefined} />
+      <View style={styles.rowText}>
+        <Txt variant="label" numberOfLines={1} style={[styles.itemTitle, dim && { color: color.muted }]}>
+          {look.label}
+        </Txt>
+        {item.type === 'task' ? <RowTitle task={item.task} dim={dim} /> : <Txt variant="caption" numberOfLines={1}>{what}</Txt>}
+      </View>
+      {item.state === 'done' ? (
+        <SymbolView accessible={false} name="checkmark.circle.fill" size={24} tintColor={hue[look.tone].mark} />
+      ) : (
+        <Txt variant="caption" tone={item.state === 'pending' ? 'text' : 'muted'} style={styles.itemStatus}>
+          {status}
+        </Txt>
+      )}
+    </Pressable>
+  );
+}
+
+/** Where a reading row leads: the reading itself while some is left, else the khatm. */
+const openReading = (reading: ReadingToday) => router.push(reading.left ? '/read' : '/khatm');
+
+/**
+ * The day's summary: one row per item (what is done and skipped folded into one row on a long day),
+ * the day's minutes and what is left, Start for the next, then "Memorize now" and "Log a session".
+ */
+function DayCard({ items, next, onOpen, openMemorize }: { items: Item[]; next: Item | null; onOpen: (task: Task) => void; openMemorize?: boolean }) {
+  const { settings, extras } = useStore();
+  const hifz = settings.hifz !== false;
+  const [unfolded, setUnfolded] = useState(false);
+  const rows: SummaryRow[] = items.map((item) => ({ state: item.state, minutes: minutesOf(item) }));
+  const folded = !unfolded && foldsDone(rows);
+  const shown = folded ? items.filter((i) => i.state === 'pending') : items;
+  const line = dayLine(rows);
+  const go = next && next.state === 'pending' ? next : null;
+  const tone = go ? (go.type === 'task' ? lookOf(go.task).tone : READING.tone) : 'emerald';
+  return (
+    <View style={styles.card}>
+      <View style={styles.head}>
+        <Txt variant="title" accessibilityRole="header" style={styles.headTitle}>
+          Today
+        </Txt>
+        {line ? (
+          <Txt variant="caption" tone="text" style={styles.headLine}>
+            {line}
+          </Txt>
+        ) : null}
+      </View>
+      <View>
+        {shown.map((item) => (
+          <ItemRow key={keyOf(item)} item={item} onPress={() => (item.type === 'task' ? onOpen(item.task) : openReading(item.reading))} />
+        ))}
+        {folded ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${foldedLine(rows)}. Show`}
             onPress={() => {
-              const t = asking;
-              setAsking(null);
-              if (t) void skipTask(t.id).then((ok) => ok && onSkipped(t));
+              feel.select();
+              setUnfolded(true);
             }}
+            style={({ pressed }) => [styles.folded, pressed && { opacity: 0.6 }]}>
+            <SymbolView accessible={false} name="checkmark.circle" size={20} tintColor={color.muted} />
+            <Txt variant="caption" style={styles.grow}>
+              {foldedLine(rows)}
+            </Txt>
+            <SymbolView accessible={false} name="chevron.down" size={13} weight="semibold" tintColor={color.faint} />
+          </Pressable>
+        ) : null}
+      </View>
+      {go ? (
+        <Button
+          label={`Start ${go.type === 'task' ? lookOf(go.task).label.toLowerCase() : 'reading'}`}
+          kind="go"
+          tone={tone}
+          feedback={feel.commit}
+          onPress={() => (go.type === 'task' ? start(go.task) : router.push('/read'))}
+        />
+      ) : null}
+      <QuietActions hifz={hifz} extras={extras} openMemorize={openMemorize} />
+    </View>
+  );
+}
+
+/** "Memorize now" and "Log a session", side by side under the card's main action, for anyone doing hifz. */
+function QuietActions({ hifz, extras, openMemorize }: { hifz: boolean; extras: { new: unknown; pendingNew?: unknown }; openMemorize?: boolean }) {
+  const memorize = showsMemorizeNow(hifz, extras);
+  if (!memorize && !showsLogSession(hifz)) return null;
+  return (
+    <View style={styles.quiet}>
+      {memorize ? <MemorizeNow startOpen={openMemorize} style={styles.grow} /> : null}
+      {showsLogSession(hifz) ? <Button kind="text" label="Log a session" accessibilityHint="Records something recited away from the app" onPress={() => router.push('/log-session')} style={styles.grow} /> : null}
+    </View>
+  );
+}
+
+/** The finished day: what was done (folded on a long day), Do more, the week ahead, and the quiet actions. */
+function FinishedCard({ items, onOpen }: { items: Item[]; onOpen: (task: Task) => void }) {
+  const { settings, extras } = useStore();
+  const info = use(Info);
+  const [unfolded, setUnfolded] = useState(false);
+  const hifz = settings.hifz !== false;
+  const rows: SummaryRow[] = items.map((item) => ({ state: item.state, minutes: minutesOf(item) }));
+  return (
+    <View style={styles.card}>
+      {unfolded ? (
+        <View>
+          {items.map((item) => (
+            <ItemRow key={keyOf(item)} item={item} onPress={() => (item.type === 'task' ? onOpen(item.task) : openReading(item.reading))} />
+          ))}
+        </View>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${foldedLine(rows)}. Show`}
+          onPress={() => {
+            feel.select();
+            setUnfolded(true);
+          }}
+          style={({ pressed }) => [styles.folded, pressed && { opacity: 0.6 }]}>
+          <SymbolView accessible={false} name="checkmark.circle.fill" size={22} tintColor={hue.emerald.mark} />
+          <Txt variant="label" style={[styles.grow, styles.itemTitle]}>
+            {foldedLine(rows)}
+          </Txt>
+          <SymbolView accessible={false} name="chevron.down" size={13} weight="semibold" tintColor={color.faint} />
+        </Pressable>
+      )}
+      {/* Once the day is done, one more for today (lib/extra); nothing when none can be added. */}
+      <DoMore kind="primary" onAdded={(id) => router.push({ pathname: '/recite', params: { task: id } })} />
+      {info?.weekAhead ? <Button label="Week ahead" kind={extras.new || extras.review ? 'outline' : 'primary'} onPress={() => router.push('/week')} /> : null}
+      <QuietActions hifz={hifz} extras={{ new: null }} />
+    </View>
+  );
+}
+
+/**
+ * A task of today's in a sheet, as a node on the reference's path opens its popover: its art, what it
+ * covers, a few words of why (worked out only for the task opened), its flags, and Start, Not today and Why?.
+ * Done, it offers History; skipped, Bring back.
+ */
+function TaskSheet({ task, skipped, newPaused, onClose, onWhy, onSkipped }: { task: Task | null; skipped: boolean; newPaused: boolean; onClose: () => void; onWhy: (task: Task) => void; onSkipped: (task: Task) => void }) {
+  const { skipTask, undoSkip, skipMissesDay, settings } = useStore();
+  const [asking, setAsking] = useState<Task | null>(null);
+  // Kept while the sheet slides away, so its words do not vanish under it.
+  const [shown, setShown] = useState<Task | null>(task);
+  if (task && task !== shown) setShown(task);
+  const t = task ?? shown;
+  const short = useShortWhy(task && !task.done && !skipped ? task : null);
+  if (!t) return <Sheet visible={false} title="" onClose={onClose}>{null}</Sheet>;
+  const look = lookOf(t);
+  const label = labelOf(mainRanges(t), mushafOf(settings.mushaf));
+  const then = thenLine(t);
+  const marks = t.done || skipped ? [] : marksOf(t, { newPaused });
+  const minutes = Math.max(1, Math.round(t.minutes ?? 0));
+  const skip = () => {
+    if (skipMissesDay(t.id)) setAsking(t);
+    else {
+      feel.select();
+      onClose();
+      void skipTask(t.id).then((ok) => ok && onSkipped(t));
+    }
+  };
+  return (
+    <Sheet visible={!!task} title={look.label} message={t.extra && !t.logged ? `Extra · ${mainTitle(t)}` : mainTitle(t)} onClose={onClose}>
+      <View style={styles.sheetTop}>
+        <Art name={look.art} size={SHEET_ART} style={t.done || skipped ? styles.faded : undefined} />
+        {then ? (
+          <Txt variant="caption" tone="gold" center numberOfLines={1} adjustsFontSizeToFit>
+            {then}
+          </Txt>
+        ) : null}
+        <Txt variant="caption" center numberOfLines={2}>
+          {t.done ? `${RATING_WORD[t.rating ?? 'solid']} · +${t.earned ?? 0} noor` : [`${t.subtitle ? `${t.subtitle} · ` : ''}${minutes} min`, short, label.pageRef].filter(Boolean).join(' · ')}
+        </Txt>
+        {marks.length ? <Marks marks={marks} onPress={() => onWhy(t)} /> : null}
+      </View>
+      {t.done ? (
+        <Button
+          label="See in History"
+          kind="outline"
+          onPress={() => {
+            onClose();
+            router.push({ pathname: '/history', params: { day: dayKey(Date.now()) } });
+          }}
+        />
+      ) : skipped ? (
+        <Button
+          label="Bring back"
+          kind="outline"
+          onPress={() => {
+            onClose();
+            void undoSkip(t.id);
+          }}
+        />
+      ) : (
+        <View style={styles.actions}>
+          <Button
+            label="Start"
+            kind="go"
+            tone={look.tone}
+            onPress={() => {
+              onClose();
+              start(t);
+            }}
+            feedback={feel.commit}
+            style={styles.grow}
           />
-        </Sheet>
-      </View>
-    );
-  }
-  if (page.type === 'read' || page.type === 'startRead') {
-    return <ReadCard reading={page.type === 'read' ? page.reading : null} />;
-  }
-  if (page.type === 'finished') {
-    return (
-      <View style={styles.card}>
-        <Button label="Week ahead" onPress={() => router.push('/week')} />
-        {/* Once the day is done, one more for today (lib/extra); nothing when none can be added. */}
-        <DoMore onAdded={(id) => router.push({ pathname: '/recite', params: { task: id } })} />
-      </View>
-    );
-  }
-  return <RestCard resting={page.resting} />;
+          <Lipped accessibilityRole="button" accessibilityLabel={t.extra ? 'Remove this extra' : 'Not today'} accessibilityHint={t.extra ? undefined : 'Skips this for today'} onPress={skip} face={color.raised} edge={color.hairline} depth={3} faceStyle={styles.round}>
+            <SymbolView accessible={false} name="forward.end.fill" size={17} tintColor={color.text} />
+          </Lipped>
+          <Lipped
+            accessibilityRole="button"
+            accessibilityLabel="Why this?"
+            onPress={() => {
+              feel.select();
+              onWhy(t);
+            }}
+            face={color.raised}
+            edge={color.hairline}
+            depth={3}
+            faceStyle={styles.round}>
+            <SymbolView accessible={false} name="questionmark" size={19} weight="bold" tintColor={color.text} />
+          </Lipped>
+        </View>
+      )}
+      {!t.done && !skipped ? (
+        <Button
+          kind="text"
+          label="Done it already?"
+          accessibilityHint="Log it as recited away from the app"
+          onPress={() => {
+            onClose();
+            router.push({ pathname: '/log-session', params: { task: t.id } });
+          }}
+        />
+      ) : null}
+      <Sheet visible={!!asking} title="Skip everything?" message="Nothing recited today counts as a missed day." onClose={() => setAsking(null)}>
+        <Button label="Keep it" onPress={() => setAsking(null)} />
+        <Button
+          label="Skip anyway"
+          kind="text"
+          onPress={() => {
+            const a = asking;
+            setAsking(null);
+            onClose();
+            if (a) void skipTask(a.id).then((ok) => ok && onSkipped(a));
+          }}
+        />
+      </Sheet>
+    </Sheet>
+  );
 }
 
 /** Where each way on from an empty day leads (lib/shown decides which fit). */
@@ -686,21 +775,24 @@ const WAYS: Record<Exclude<NothingAction, 'more' | 'read'>, { label: string; go:
 };
 
 /**
- * Under a rest day or an empty day: a rest day offers the week ahead when it has anything in it;
- * an empty day offers the one or two ways on that fit why it is empty.
+ * Under a rest day or an empty day: a rest day offers a session and the week ahead when it has
+ * anything in it; an empty day offers the one or two ways on that fit why it is empty. Both end
+ * with the quiet actions.
  */
 function RestCard({ resting }: { resting: boolean }) {
   const info = use(Info);
-  const { reading, extras } = useStore();
+  const { reading, extras, settings } = useStore();
+  const hifz = settings.hifz !== false;
   if (resting || !info) {
     return (
       <View style={styles.card}>
-        <Txt variant="label" center style={styles.rowTitle}>
+        <Txt variant="label" center style={styles.itemTitle}>
           Rest today.
         </Txt>
         {/* A rest day is a day off, never a locked one: a session can still be started. */}
         <DoMore kind="primary" onAdded={(id) => router.push({ pathname: '/recite', params: { task: id } })} />
         {info?.weekAhead ? <Button kind={extras.new || extras.review ? 'outline' : 'primary'} label="Week ahead" onPress={() => router.push('/week')} /> : null}
+        <QuietActions hifz={hifz} extras={extras} />
       </View>
     );
   }
@@ -712,71 +804,21 @@ function RestCard({ resting }: { resting: boolean }) {
         if (action === 'read') return <Button key={action} kind={kind} label={reading ? 'Read today' : 'Start a khatm'} onPress={() => router.push(reading ? '/read' : '/khatm')} />;
         return <Button key={action} kind={kind} label={WAYS[action].label} onPress={WAYS[action].go} />;
       })}
+      <QuietActions hifz={hifz} extras={extras} />
     </View>
   );
 }
 
-/**
- * Today's reading under the carousel: how much, its minutes and noor, then
- * Start (or Read more once it is read, or on a rest day). The book opens the
- * khatm: where it stands and its pace.
- */
-function ReadCard({ reading }: { reading: ReadingToday | null }) {
-  if (!reading) {
-    return (
-      <View style={styles.card}>
-        <Button kind="go" tone={READING.tone} label="Start a khatm" onPress={() => router.push('/khatm')} />
-      </View>
-    );
-  }
-  const shown = reading.left ?? reading.portion;
-  const lines = shown ? linesOf(shown.start, shown.end) : 0;
-  const minutes = Math.max(1, Math.round(reading.minutes));
-  const more = !reading.left;
+/** A reader with no khatm going: start one. (Today's reading itself is a row of the day's card.) */
+function StartKhatmCard() {
   return (
     <View style={styles.card}>
-      <View style={styles.row}>
-        <Art name={READING.art} size={60} style={more ? { opacity: 0.6 } : undefined} />
-        <View style={styles.rowText}>
-          <Txt variant="label" numberOfLines={1} style={[styles.rowTitle, more && { color: color.muted }]}>
-            {reading.rest ? 'No reading today' : `About ${amountWord(lines)}`}
-          </Txt>
-          <Txt variant="caption">{reading.rest ? 'Rest day' : reading.done ? 'Read today' : `${minutes} min · ${shown ? readNoor(shown) : 0} noor`}</Txt>
-        </View>
-      </View>
-      <View style={styles.actions}>
-        {more ? (
-          <Button label="Read more" kind="outline" onPress={() => router.push({ pathname: '/read', params: { more: '1' } })} style={styles.grow} />
-        ) : (
-          <Button
-            label="Start"
-            kind="go"
-            tone={READING.tone}
-            feedback={feel.commit}
-            onPress={() => router.push('/read')}
-            style={styles.grow}
-          />
-        )}
-        <Lipped
-          accessibilityRole="button"
-          accessibilityLabel="Your khatm"
-          accessibilityHint="Where it stands and its pace"
-          onPress={() => {
-            feel.select();
-            router.push('/khatm');
-          }}
-          face={color.raised}
-          edge={color.hairline}
-          depth={3}
-          faceStyle={styles.round}>
-          <SymbolView accessible={false} name="book" size={19} weight="semibold" tintColor={color.text} />
-        </Lipped>
-      </View>
+      <Button kind="go" tone={READING.tone} label="Start a khatm" onPress={() => router.push('/khatm')} />
     </View>
   );
 }
 
-/** The engine's flags as small pills under the task; each opens the Why sheet, where the reasons are. */
+/** The engine's flags as small pills; each opens the Why sheet, where the reasons are. */
 function Marks({ marks, onPress }: { marks: Mark[]; onPress: () => void }) {
   return (
     <View style={styles.marks}>
@@ -809,7 +851,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: margin.screen,
     paddingTop: space.s,
-    height: 60,
+    height: TOP,
   },
   hero: {
     flex: 1,
@@ -817,20 +859,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xs,
     paddingTop: space.s,
   },
-  picture: { flex: 1, alignSelf: 'stretch' },
-  stage: { flex: 1, marginTop: space.xs },
+  stage: { flex: 1, alignSelf: 'stretch', marginTop: space.xs },
   staged: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   faded: { opacity: 0.5 },
   words: { alignSelf: 'stretch', alignItems: 'center' },
   level: { marginTop: space.m, fontSize: 15, lineHeight: 18 },
   why: { marginTop: space.xs },
-  then: { marginTop: 2 },
   marks: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
     gap: space.s,
-    marginTop: space.s,
+    marginTop: space.xs,
   },
   mark: {
     borderRadius: radius.full,
@@ -840,7 +880,6 @@ const styles = StyleSheet.create({
   },
   markText: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 13 },
   minutes: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-  dots: { marginTop: space.xs, marginBottom: space.s },
   cardWrap: { paddingHorizontal: margin.screen, marginTop: 'auto' },
   cheer: {
     flexDirection: 'row',
@@ -868,14 +907,16 @@ const styles = StyleSheet.create({
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 6 },
   },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.m,
-    paddingHorizontal: space.xs,
-  },
-  rowText: { flex: 1, gap: 2 },
-  rowTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
+  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.s, paddingHorizontal: space.xs },
+  headTitle: { fontSize: 22, lineHeight: 28 },
+  headLine: { flexShrink: 1, textAlign: 'right', fontFamily: 'HankenGrotesk_700Bold' },
+  itemRow: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 52, paddingHorizontal: space.xs },
+  rowText: { flex: 1, gap: 1 },
+  itemTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 16 },
+  itemStatus: { fontFamily: 'HankenGrotesk_700Bold' },
+  folded: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 44, paddingHorizontal: space.xs },
+  quiet: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginTop: -space.xs },
+  sheetTop: { alignItems: 'center', gap: space.s },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   grow: { flex: 1 },
   // The longer of two labels side by side gets the room to stay on one line on a narrow phone.
