@@ -1,6 +1,8 @@
 /**
- * "Do more": once the day's plan is done, one more task for today only, from
- * what the next day would ask for first. Pure; the store saves the plan.
+ * "Do more": once nothing of the day's plan is pending, one more task for
+ * today only, from what the next day would ask for first. Pure; the store
+ * saves the plan. A day with nothing planned (nothing due, a rest day) is such
+ * a day too: the reciter can always start a session ("Start a session").
  *
  * - "More new lines" is the next new portion, sized as a normal day's (the new
  *   task a fresh day would build now, after today's recitations).
@@ -21,10 +23,15 @@
  * material is being relearned or new work is held for late review (no new
  * lines then), for a reciter only keeping what they know (no new lines), or
  * for a kind skipped today. At most MAX_EXTRAS a day.
+ *
+ * On a rest day the fresh day is built as if today were an active day. When
+ * no review is due today (everything resting within its time), "More review"
+ * is what the next day with review due would begin with: the same stretch,
+ * recited early, so the plan simply finds it fresh when that day comes.
  */
-import { type Agenda, buildPlan, EXTRA_PREFIX, NO_AGENDA, type PlanSettings, type Task } from '@/lib/plan';
+import { type Agenda, buildPlan, EXTRA_PREFIX, NO_AGENDA, passageOutlook, type PlanSettings, type Task } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
-import { dayKey } from '@/lib/strength';
+import { dayKey, weekdayOf } from '@/lib/strength';
 
 /** Extras a day at most: enough to say yes to a good day, not a second plan. */
 export const MAX_EXTRAS = 2;
@@ -44,22 +51,47 @@ const NONE: ExtraChoices = { new: null, review: null, left: 0 };
 /** True for an extra's id ("extra-1"). */
 export const isExtraId = (id: string) => id.startsWith(EXTRA_PREFIX);
 
+/** Local noon on a YYYY-MM-DD day. */
+function noonOf(key: string): number {
+  const [year, month, day] = key.split('-').map(Number);
+  return new Date(year, month - 1, day, 12).getTime();
+}
+
+/** The settings with `day`'s weekday switched on: a rest day planned as an active one. */
+function activeOn(settings: PlanSettings, day: string): PlanSettings {
+  const weekday = weekdayOf(day);
+  return settings.days[weekday] !== false ? settings : { ...settings, days: settings.days.map((on, i) => (i === weekday ? true : on)) };
+}
+
+const reviewOf = (tasks: Task[]) => tasks.find((t) => t.kind === 'old') ?? tasks.find((t) => t.kind === 'rescue') ?? null;
+
+/** With no review due today: the review the next day with any due would begin with, or null when nothing is memorized. */
+function nextReview(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda): Task | null {
+  const today = dayKey(now);
+  let next = '';
+  for (const p of passageOutlook(snapshot, settings, now, agenda)) if (!p.byHeart && p.dueDay > today && (!next || p.dueDay < next)) next = p.dueDay;
+  if (!next) return null;
+  return reviewOf(buildPlan(snapshot, activeOn(settings, next), noonOf(next), agenda));
+}
+
 /** What "Do more" can offer now, given today's plan as it stands. */
 export function extraChoices(snapshot: Snapshot, settings: PlanSettings, now: number, plan: Task[], agenda: Agenda = NO_AGENDA): ExtraChoices {
   if (settings.hifz === false) return NONE;
   const today = dayKey(now);
-  // Only once the day is done: something recited, and nothing (not even an extra) pending.
-  if (!plan.some((t) => t.done) || plan.some((t) => !t.done)) return NONE;
+  // Only while nothing (not even an extra) is pending: the day done, or a day with nothing planned.
+  if (plan.some((t) => !t.done)) return NONE;
   const left = MAX_EXTRAS - plan.filter((t) => t.extra).length;
   if (left <= 0) return { ...NONE, left: 0 };
   const skipped = agenda.skipped.day === today ? agenda.skipped.tasks.map((t) => t.kind) : [];
   const only = agenda.only && agenda.only.day === today ? agenda.only.keep : null;
   // The day a fresh build would give now, as tomorrow's first would be: today's skips and "Today only" left out.
-  const fresh = buildPlan(snapshot, settings, now, { ...agenda, skipped: { day: '', tasks: [] }, only: null });
+  const open: Agenda = { ...agenda, skipped: { day: '', tasks: [] }, only: null };
+  const fresh = buildPlan(snapshot, activeOn(settings, today), now, open);
   const oldTask = fresh.find((t) => t.kind === 'old');
   const held = !!oldTask?.holdsNew;
   const newTask = fresh.find((t) => t.kind === 'new');
-  const review = oldTask ?? fresh.find((t) => t.kind === 'rescue') ?? null;
+  // Review already recited today is not asked for again early: the next due stretch is only for a day with none.
+  const review = reviewOf(fresh) ?? (plan.some((t) => t.done && t.kind !== 'new') ? null : nextReview(snapshot, settings, now, open));
   const offerNew = !!newTask && !newTask.relearn && !held && (settings.goal !== 'keep' || !!agenda.goals?.some((g) => !g.met)) && !skipped.includes('new') && only !== 'review';
   const offerReview = !!review && !skipped.includes(review.kind) && only !== 'new';
   return { new: offerNew ? newTask! : null, review: offerReview ? review : null, left };

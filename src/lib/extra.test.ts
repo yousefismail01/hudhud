@@ -6,7 +6,7 @@ import { withRecitation } from '@/lib/forecast';
 import { type Agenda, buildPlan, DEFAULT_SETTINGS, NO_AGENDA, type PlanSettings, readPlan, rebuildPlan, type Task } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import { type Snapshot, withRows } from '@/lib/snapshot';
-import { AyahState, DAY_MS, dayKey } from '@/lib/strength';
+import { AyahState, DAY_MS, dayKey, weekdayOf } from '@/lib/strength';
 import { NOW, rowsFor, snapshotOf } from '@/lib/testing';
 import { noonOf } from '@/lib/testing-sim';
 import { whyOf } from '@/lib/why';
@@ -41,13 +41,12 @@ function doneDay(snapshot = start(), agenda: Agenda = NO_AGENDA): Day {
   return recite({ snapshot, agenda, plan: buildPlan(snapshot, settings, NOW, agenda) }, NOW);
 }
 
-describe('offered only once the day is done', () => {
-  test('nothing while anything is pending, or before anything is recited', () => {
+describe('offered while nothing is pending', () => {
+  test('nothing while anything is pending', () => {
     const snapshot = start();
     const plan = buildPlan(snapshot, settings, NOW);
     expect(plan.length).toBeGreaterThan(1);
     expect(extraChoices(snapshot, settings, NOW, plan)).toEqual({ new: null, review: null, left: 0 });
-    expect(extraChoices(snapshot, settings, NOW, [])).toEqual({ new: null, review: null, left: 0 });
   });
 
   test('both kinds once everything is recited, at most MAX_EXTRAS a day', () => {
@@ -173,5 +172,55 @@ describe('not offered where it would not make sense', () => {
     const rows = agendaRows(NO_AGENDA, day.agenda);
     const get = (key: string) => rows.find((r) => r.key === key)?.value ?? null;
     expect(readAgenda(get('review_walk'), get('skips'), get('set_aside'), get('long_ayah')).walk).toBe(day.agenda.walk);
+  });
+});
+
+describe('a day with nothing planned: a session can still be started', () => {
+  const restDay: PlanSettings = { ...settings, days: settings.days.map((on, i) => (i === weekdayOf(dayKey(NOW)) ? false : on)) };
+
+  test('a rest day: new lines and review as an active day would give, added and recited as any extra', () => {
+    const snapshot = start();
+    expect(buildPlan(snapshot, restDay, NOW)).toEqual([]);
+    const choices = extraChoices(snapshot, restDay, NOW, []);
+    expect(choices.left).toBe(MAX_EXTRAS);
+    expect(choices.new?.kind).toBe('new');
+    expect(choices.review).not.toBeNull();
+    const added = addExtra(snapshot, restDay, NOW, [], NO_AGENDA, 'new')!;
+    expect(added.task).toMatchObject({ id: 'extra-1', extra: true, done: false, kind: 'new' });
+    // The rest day's rebuild keeps it, and builds nothing else.
+    expect(rebuildPlan(snapshot, restDay, NOW, added.plan)).toEqual(added.plan);
+    const day = recite({ snapshot, agenda: NO_AGENDA, plan: added.plan }, NOW);
+    expect(day.plan.every((t) => t.done)).toBe(true);
+    expect(extraChoices(day.snapshot, restDay, NOW, day.plan, day.agenda).left).toBe(MAX_EXTRAS - 1);
+  });
+
+  test('a new learner on an empty plan is offered new lines', () => {
+    const choices = extraChoices(snapshotOf([]), restDay, NOW, []);
+    expect(choices.new?.kind).toBe('new');
+    expect(choices.review).toBeNull();
+  });
+
+  test('nothing due today: review is what the next day with review would begin with, once', () => {
+    const keep: PlanSettings = { ...settings, goal: 'keep' };
+    // Settled and reviewed yesterday: resting for weeks.
+    const snapshot = snapshotOf([{ ranges: [juzRange(30)], strength: 1, reviewedDaysAgo: 1, learnedDaysAgo: 400 }]);
+    expect(buildPlan(snapshot, keep, NOW)).toEqual([]);
+    const choices = extraChoices(snapshot, keep, NOW, []);
+    expect(choices.new).toBeNull();
+    expect(choices.review).not.toBeNull();
+    const [from, to] = [juzRange(30).start, juzRange(30).end];
+    for (const id of idsOf(choices.review!.ranges)) {
+      expect(id).toBeGreaterThanOrEqual(from);
+      expect(id).toBeLessThanOrEqual(to);
+    }
+    const added = addExtra(snapshot, keep, NOW, [], NO_AGENDA, 'review')!;
+    const day = recite({ snapshot, agenda: NO_AGENDA, plan: added.plan }, NOW);
+    // Review recited today is not pulled early a second time; tomorrow is still empty rather than broken.
+    expect(extraChoices(day.snapshot, keep, NOW, day.plan, day.agenda).review).toBeNull();
+    expect(() => buildPlan(day.snapshot, keep, NOW + DAY_MS, day.agenda)).not.toThrow();
+  });
+
+  test('nothing memorized and only keeping: nothing to start', () => {
+    expect(extraChoices(snapshotOf([]), { ...settings, goal: 'keep' }, NOW, [])).toMatchObject({ new: null, review: null });
   });
 });

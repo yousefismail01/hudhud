@@ -97,6 +97,7 @@ export const TODAY_STATES = [
   'nothing-aside',
   'nothing-held',
   'nothing-parts',
+  'nothing-start',
   'rest-new',
 ] as const;
 export type TodayState = (typeof TODAY_STATES)[number];
@@ -150,6 +151,7 @@ const NOTES: Record<TodayState, string> = {
   'nothing-aside': 'Nothing today: the rest is set aside',
   'nothing-held': 'Nothing today: new lines wait for review',
   'nothing-parts': 'Nothing today: certain juz, none chosen',
+  'nothing-start': 'Nothing due today: a session can be started',
   'rest-new': 'A rest day with no streak yet',
 };
 
@@ -317,7 +319,10 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
       break;
     }
     case 'rest':
-      values = { plan: [], settings: { ...settings, days: settings.days.map((on, i) => (i === new Date(now).getDay() ? false : on)) }, snapshot };
+      values = { plan: [], settings: { ...settings, days: settings.days.map((on, i) => (i === new Date(now).getDay() ? false : on)) }, snapshot, extras: { new: mark(fresh, { id: 'extra-1', extra: true }), review: mark(old, { id: 'extra-1', extra: true }), left: 2 } };
+      break;
+    case 'nothing-start':
+      values = { plan: [], snapshot, settings: { ...settings, goal: 'keep' }, extras: { new: null, review: mark(old, { id: 'extra-1', extra: true }), left: 2 } };
       break;
     case 'nothing':
       values = { plan: [], snapshot: emptySnapshot(), settings: { ...settings, goal: 'keep' } };

@@ -686,14 +686,16 @@ const WAYS: Record<Exclude<NothingAction, 'more' | 'read'>, { label: string; go:
  */
 function RestCard({ resting }: { resting: boolean }) {
   const info = use(Info);
-  const { reading } = useStore();
+  const { reading, extras } = useStore();
   if (resting || !info) {
     return (
       <View style={styles.card}>
         <Txt variant="label" center style={styles.rowTitle}>
           Rest today.
         </Txt>
-        {info?.weekAhead ? <Button label="Week ahead" onPress={() => router.push('/week')} /> : null}
+        {/* A rest day is a day off, never a locked one: a session can still be started. */}
+        <DoMore kind="primary" onAdded={(id) => router.push({ pathname: '/recite', params: { task: id } })} />
+        {info?.weekAhead ? <Button kind={extras.new || extras.review ? 'outline' : 'primary'} label="Week ahead" onPress={() => router.push('/week')} /> : null}
       </View>
     );
   }

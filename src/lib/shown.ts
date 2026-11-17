@@ -118,7 +118,7 @@ export type NothingInput = {
   paused: boolean;
   /** Set-asides in force. */
   asides: number;
-  /** "Do more" has something to add. */
+  /** A session can be started now ("Do more" has something to add). */
   canDoMore: boolean;
   /** A khatm is going, or could be started. */
   canRead: boolean;
@@ -128,12 +128,15 @@ export type Nothing = { cause: NothingCause; /** Why, in one short line. */ line
 
 export function nothingToday(input: NothingInput): Nothing {
   const { settings, known, learning, paused, asides, canDoMore, canRead } = input;
-  const extra: NothingAction[] = [...(canDoMore ? (['more'] as const) : []), ...(canRead ? (['read'] as const) : [])];
+  const more: NothingAction[] = canDoMore ? ['more'] : [];
+  const read: NothingAction[] = canRead ? ['read'] : [];
+  const extra: NothingAction[] = [...more, ...read];
   const two = (actions: NothingAction[]) => actions.slice(0, 2);
-  if (settings.goal === 'parts' && settings.goalJuz.length === 0) return { cause: 'noGoal', line: 'No juz chosen yet', actions: two(['plan', ...extra]) };
+  // A session that can be started is always the first way on.
+  if (settings.goal === 'parts' && settings.goalJuz.length === 0) return { cause: 'noGoal', line: 'No juz chosen yet', actions: two([...more, 'plan', ...read]) };
   if (known === 0 && (settings.goal === 'keep' || !learning)) return { cause: 'empty', line: 'Nothing memorized yet', actions: two(['add', 'plan']) };
-  if (learning && !paused && asides === 0) return { cause: 'noLines', line: 'No new lines fit today', actions: two(['plan', ...extra]) };
-  if (asides > 0 && (known === 0 || !learning || !paused)) return { cause: 'aside', line: 'The rest is set aside', actions: two(['asides', ...extra]) };
+  if (learning && !paused && asides === 0) return { cause: 'noLines', line: 'No new lines fit today', actions: two([...more, 'plan', ...read]) };
+  if (asides > 0 && (known === 0 || !learning || !paused)) return { cause: 'aside', line: 'The rest is set aside', actions: two([...more, 'asides', ...read]) };
   if (learning && paused) return { cause: 'held', line: 'New lines wait for review', actions: two([...extra, 'plan']) };
   return { cause: 'kept', line: 'Nothing is due today', actions: two([...extra, 'goal', 'add']) };
 }

@@ -13,10 +13,13 @@ const sizeOf = (task: Task) => [task.subtitle, `${Math.max(1, Math.round(task.mi
  * "Do more", once the day is done (lib/extra): a button that opens a small
  * sheet with what can be added, each choice saying what it is and how long.
  * Nothing at all when nothing can be added (the day not done, the day's extras used).
- * `onAdded` gets the new task's id, to start it.
+ * On a day with nothing recited yet (nothing planned, a rest day) it is "Start a session":
+ * the same choices, worded as a beginning. `onAdded` gets the new task's id, to start it.
  */
-export function DoMore({ onAdded, kind = 'outline', label = 'Do more' }: { onAdded: (id: string) => void; kind?: 'outline' | 'text' | 'primary'; label?: string }) {
-  const { extras, doMore } = useStore();
+export function DoMore({ onAdded, kind = 'outline', label }: { onAdded: (id: string) => void; kind?: 'outline' | 'text' | 'primary'; label?: string }) {
+  const { extras, doMore, plan } = useStore();
+  const first = !plan.some((task) => task.done);
+  const title = first ? 'Start a session' : 'Do more';
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!extras.new && !extras.review) return null;
@@ -33,10 +36,10 @@ export function DoMore({ onAdded, kind = 'outline', label = 'Do more' }: { onAdd
   };
   return (
     <>
-      <Button kind={kind} label={label} accessibilityHint="Adds one more for today" onPress={() => setOpen(true)} />
-      <Sheet visible={open} title="Do more" message={`Up to ${MAX_EXTRAS} extra a day.`} onClose={() => setOpen(false)}>
-        {extras.new ? <Choice label="More new lines" hint={sizeOf(extras.new)} disabled={busy} onPress={() => void choose('new')} /> : null}
-        {extras.review ? <Choice label="More review" hint={sizeOf(extras.review)} disabled={busy} onPress={() => void choose('review')} /> : null}
+      <Button kind={kind} label={label ?? title} accessibilityHint={first ? 'Chooses what to recite now' : 'Adds one more for today'} onPress={() => setOpen(true)} />
+      <Sheet visible={open} title={title} message={`Up to ${MAX_EXTRAS} extra a day.`} onClose={() => setOpen(false)}>
+        {extras.new ? <Choice label={first ? 'New lines' : 'More new lines'} hint={sizeOf(extras.new)} disabled={busy} onPress={() => void choose('new')} /> : null}
+        {extras.review ? <Choice label={first ? 'Review' : 'More review'} hint={sizeOf(extras.review)} disabled={busy} onPress={() => void choose('review')} /> : null}
       </Sheet>
     </>
   );
