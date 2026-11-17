@@ -5,12 +5,14 @@ import { StyleSheet, View } from 'react-native';
 import { AnnouncementsSection } from '@/components/announcements';
 import { GroupKhatm } from '@/components/group-khatm';
 import { leave, SocialGate } from '@/components/social-gate';
+import { assignmentReady } from '@/lib/assigned';
 import { type Assignment, assignedWork } from '@/lib/social/assignments';
 import { classGlance, lateCounts, STATUS_WORD } from '@/lib/social/glance';
 import { inviteMessage } from '@/lib/social/invite';
 import type { ReportReason } from '@/lib/social/types';
 import { assignmentKind, assignmentTitle, dateWord, dueWord, RATING_WORD, refusalOf, REPORT_REASONS, REPORT_WORD, roleWord, summaryLine } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
+import { useStore } from '@/state/store';
 import { Button, IconButton } from '@/ui/core';
 import { Choice, Sheet } from '@/ui/sheet';
 import { CodeCard, Empty, Figures, Glyph, Group, GroupMark, Loaded, nameOf, Page, PersonRow, Row, Say, STATUS_TONE, Tag } from '@/ui/social';
@@ -240,6 +242,12 @@ function Student({ data, screen, act, reload }: { data: ClassData; screen: Socia
   const { today, now } = screen;
   const me = screen.me?.id ?? '';
   const work = useMemo(() => assignedWork(data.assignments, data.done, me, today), [data.assignments, data.done, me, today]);
+  // What the student's own recitations have covered (lib/assigned): offered as done, never sent by itself.
+  const { snapshot, agenda } = useStore();
+  const ready = useMemo(
+    () => new Set(work.open.filter((a) => assignmentReady(a, snapshot, now, agenda.assigned)).map((a) => a.id)),
+    [work.open, snapshot, now, agenda.assigned],
+  );
   const finished = useMemo(() => {
     const byId = new Map(data.assignments.map((a) => [a.id, a]));
     return data.done
@@ -277,7 +285,7 @@ function Student({ data, screen, act, reload }: { data: ClassData; screen: Socia
                 lead={<Glyph symbol={a.memorize ? 'plus' : 'arrow.counterclockwise'} tone={a.memorize ? 'gold' : 'blue'} />}
                 title={assignmentTitle(a)}
                 sub={a.note ? `${assignmentKind(a)} · ${a.note}` : assignmentKind(a)}
-                note={{ text: dueWord(a.due, today), tone: late ? 'coral' : 'emerald' }}
+                note={ready.has(a.id) ? { text: 'Recited. Mark it done?', tone: 'emerald' } : { text: dueWord(a.due, today), tone: late ? 'coral' : 'emerald' }}
                 right={<Button small kind="go" label="Done" busy={act.busy === `done:${a.id}`} disabled={act.busy !== null} onPress={() => mark(a, true)} />}
               />
             );

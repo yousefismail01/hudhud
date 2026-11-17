@@ -9,6 +9,7 @@
  * first line). Everything else the "Why?" sheet shows is in the structured fields.
  */
 import { ayahRef, passageOfAyah, passageRange, surahRange } from '@/data/quran';
+import { assignedIn } from '@/lib/assigned';
 import { mergeRanges, titleOf, titleOfRanges } from '@/lib/labels';
 import {
   type Agenda,
@@ -81,6 +82,12 @@ type Common = {
   short: string;
   /** Consecutive active days this kind was skipped before today; flagged from SKIP_FLAG_AFTER. */
   skippedTimes: number;
+  /**
+   * A class's assignment is in this task (lib/assigned): what of it is assigned (old review: the
+   * pieces' titles; new work: the task's own lines, so empty), and the class's name when it was
+   * already known. Absent when nothing in the task is assigned.
+   */
+  assigned?: { titles: string[]; className: string | null };
 };
 
 export type Why = Common &
@@ -220,12 +227,33 @@ export function whyOf(
   today: Task[] = [],
   agenda: Agenda = NO_AGENDA,
 ): Why {
-  const why = reasonsOf(task, snapshot, settings, now, today, agenda);
+  const why = withAssigned(reasonsOf(task, snapshot, settings, now, today, agenda), task, agenda);
   // An extra, and the floor where it overrode a setting, say so first: in a few words.
   if (task.extra) return { ...why, summary: 'An extra, beyond today’s plan.', short: 'Extra today' };
   if (task.floor) return { ...why, summary: 'Yesterday’s lines are always reviewed, even on new-only days.', short: 'Yesterday’s lines' };
   if (task.repairFirst) return { ...why, summary: 'Slipping parts come first, even on New first.', short: 'Repair comes first' };
   return why;
+}
+
+/** What a class's teacher set, said beside the task's own reason; it is the reason itself where the task has no other to give first. */
+function withAssigned(why: Why, task: Task, agenda: Agenda): Why {
+  if (!task.assigned) return why;
+  const pieces = task.kind === 'old' ? (task.pieces ?? []) : [];
+  const parts = pieces.flatMap((p) => [...(p.role === 'assigned' ? [p.ranges] : []), ...(p.joined ?? []).filter((j) => j.role === 'assigned').map((j) => j.ranges)]);
+  const entry = assignedIn(agenda.assigned, task.kind === 'new' ? 'memorize' : 'review', parts.length ? parts.flat() : task.ranges);
+  const className = entry?.className ?? null;
+  const assigned = { titles: parts.map((ranges) => titleOfRanges(ranges)), className };
+  const by = className ? `Assigned in ${className}.` : 'Assigned by your teacher.';
+  // New work: skipped days, a long ayah's day, relearning and trying again are said first; else this is why.
+  if (why.kind === 'new') {
+    const first = why.skippedTimes >= SKIP_FLAG_AFTER || !!why.part || why.relearning || why.retrying;
+    return first ? { ...why, assigned } : { ...why, assigned, summary: by, short: 'Assigned' };
+  }
+  // Old review: the walk's own reason stands; a day that is only the assigned piece says so.
+  if (why.kind === 'old' && !pieces.some((p) => p.role === 'run') && pieces.every((p) => p.role === 'assigned') && why.skippedTimes < SKIP_FLAG_AFTER) {
+    return { ...why, assigned, summary: by, short: 'Assigned' };
+  }
+  return { ...why, assigned };
 }
 
 function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: number, today: Task[], agenda: Agenda): Why {

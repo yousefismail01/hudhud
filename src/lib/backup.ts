@@ -75,7 +75,8 @@ export type Backup = {
  * this database at all.
  */
 export function isLocalKey(key: string): boolean {
-  return key === 'appearance' || key.startsWith('dev_') || key.startsWith('backup_');
+  // `assigned`: a class's open assignments (lib/assigned), a copy of what the server holds for the account.
+  return key === 'appearance' || key === 'assigned' || key.startsWith('dev_') || key.startsWith('backup_');
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;

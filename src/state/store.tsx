@@ -50,6 +50,7 @@ import {
   asideWarning as asideWarningOf,
   bringBack as bringBackAside,
   DEFAULT_ASIDE_DAYS,
+  ASSIGNED_KEY,
   GOALS_KEY,
   PAUSE_KEY,
   LONG_AYAH_KEY,
@@ -125,6 +126,7 @@ import {
   type TodayOnly,
   withFocus,
 } from '@/lib/plan';
+import { type Assigned, assignedText, cleanAssigned } from '@/lib/assigned';
 import { addGoal as withGoal, type GoalOutlook, goalRefusal, goalTitle, moveGoal, type NewGoal, removeGoal as withoutGoal } from '@/lib/goals';
 import { endPause as withoutPause, pausedDays as pausedDaysOf, pausedOn, pauseMinutes, type PauseView, pauseView, startPause as withPause } from '@/lib/pause';
 import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
@@ -326,6 +328,14 @@ export type Store = {
   updateGoal: (id: string, by: string) => Promise<boolean>;
   /** Removes a goal, met or not. */
   removeGoal: (id: string) => Promise<boolean>;
+  /**
+   * A class's open assignments as the plan is to see them (lib/assigned): the whole list each
+   * time, from the social layer, which reads the server; an empty list when signed out, not
+   * sharing or in no class. Checked entry by entry, saved on the phone only, and carried as
+   * `agenda.assigned`. Today is replanned only while nothing is recited (as a settings change
+   * is). False when nothing changed. A reader who does no hifz holds none.
+   */
+  setAssigned: (list: Assigned[]) => Promise<boolean>;
   /**
    * Lighter days (lib/pause), for travel or illness: the pause running today (its last day, days
    * left), or null. While it runs the day is `lighterMinutes` at most, review only.
@@ -612,6 +622,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const [savedProfile, savedFriends] = await Promise.all([getSetting(db, 'profile'), getSetting(db, 'friends')]).catch(
           () => [null, null] as const,
         );
+        // A class's assignments are a side feature too: unreadable means none.
+        const savedAssigned = await getSetting(db, ASSIGNED_KEY).catch(() => null);
         // A preference that cannot be read leaves sounds and haptics on.
         const savedFeedback = await getSetting(db, FEEDBACK_KEY).catch(() => null);
         if (!live()) return;
@@ -639,7 +651,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setFreezeState(latestFreezes.current);
         latestFreezeSeen.current = savedSeen;
         setFreezeSeen(savedSeen);
-        latestAgenda.current = readAgenda(savedWalk, savedSkips, savedAside, savedLong, savedHeart, savedGoals, savedPause);
+        latestAgenda.current = readAgenda(savedWalk, savedSkips, savedAside, savedLong, savedHeart, savedGoals, savedPause, savedAssigned);
         setAgenda(latestAgenda.current);
         // Unreadable reads as no khatm, never a failure to open.
         latestKhatm.current = readKhatm(savedKhatm);
@@ -1417,10 +1429,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    * Dated goals changed: saved, then today replanned only while nothing has been recited (as a
    * settings change is; otherwise it applies from tomorrow). Inside a plan queue job only.
    */
-  const commitGoals = useCallback(
-    async (goals: Agenda['goals'], time: number) => {
+  const commitOrder = useCallback(
+    async (next: Agenda, time: number) => {
       const before = latestAgenda.current;
-      const next: Agenda = { ...before, goals };
       if (latestPlan.current.every((task) => !task.done)) {
         const tasks = rebuildPlan(latest.current, latestSettings.current, time, planFor(time), next);
         const shown = latestSettings.current.hifz === false ? tasks.filter((task) => task.done) : tasks;
@@ -1433,6 +1444,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setNow(time);
     },
     [db, commitAgenda, planFor],
+  );
+  const commitGoals = useCallback((goals: Agenda['goals'], time: number) => commitOrder({ ...latestAgenda.current, goals }, time), [commitOrder]);
+
+  /** A class's assignments changed (lib/assigned): saved and replanned as a change of goals is. */
+  const setAssigned = useCallback(
+    (list: Assigned[]): Promise<boolean> =>
+      planQueue.current(async () => {
+        // Before setup there is no plan to shape; the social layer hands the list over again once there is.
+        if (!onboarded) return false;
+        const wanted = latestSettings.current.hifz === false ? [] : cleanAssigned(list);
+        if (assignedText(wanted) === assignedText(latestAgenda.current.assigned)) return false;
+        const time = Date.now();
+        await todayPlan(time);
+        const { assigned: _before, ...rest } = latestAgenda.current;
+        await commitOrder(wanted.length ? { ...rest, assigned: wanted } : rest, time);
+        return true;
+      }),
+    [commitOrder, todayPlan, onboarded],
   );
 
   const addGoal = useCallback(
@@ -1724,6 +1753,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       addGoal,
       updateGoal,
       removeGoal,
+      setAssigned,
       asideWarning,
       status,
       profile,
@@ -1811,6 +1841,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       addGoal,
       updateGoal,
       removeGoal,
+      setAssigned,
       asideWarning,
       status,
       profile,

@@ -4,12 +4,13 @@
  * changes what it needs (a flag, a title, a task done). Nothing here is saved or read by the app.
  */
 import { juzRange, quarterRange, surahRange } from '@/data/quran';
+import type { Assigned } from '@/lib/assigned';
 import type { LogRow, ProgressRow } from '@/lib/db';
 import { READ_LOG, type ReadingToday, readMinutes } from '@/lib/khatm';
 import { pausedDays, pauseMinutes, pauseView, startPause } from '@/lib/pause';
 import { type Agenda, buildPlan, DEFAULT_SETTINGS, NO_AGENDA, planStatus, type PlanSettings, type Task } from '@/lib/plan';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
-import { AyahState, DAY_MS, dayKey } from '@/lib/strength';
+import { AyahState, DAY_MS, dayKey, shiftDay } from '@/lib/strength';
 import type { Store } from '@/state/store';
 
 type Range = { start: number; end: number };
@@ -71,6 +72,7 @@ export const TODAY_STATES = [
   'mark-one',
   'marks-max',
   'marks-new',
+  'assigned',
   'done',
   'skipped',
   'skipped-undo',
@@ -127,6 +129,7 @@ const NOTES: Record<TodayState, string> = {
   'mark-one': 'One mark',
   'marks-max': 'Every mark an old review can carry',
   'marks-new': 'New lines: skipped and halved, tried again',
+  assigned: 'A class’s assignments: assigned new lines and an assigned review piece',
   done: 'A task recited, others pending',
   skipped: 'A task skipped earlier',
   'skipped-undo': 'A task skipped just now: Undo',
@@ -273,6 +276,7 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
             holdsRelearn: true,
             overdue: true,
             returnedEarly: [{ title: 'Al-Mulk', reason: 'weak' }],
+            assigned: true,
           }),
           recent,
         ],
@@ -282,6 +286,28 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
     case 'marks-new':
       values = { plan: [mark(fresh, { skippedTimes: 3, slowed: 'halved', retry: true }), old] };
       break;
+    case 'assigned': {
+      // The engine's own day for the same reciter with a class's assignments (lib/assigned): Yaseen to
+      // memorize, Al-Mulk to review. The marks are set by hand only where today's engine day has no room for them.
+      const assigned: Assigned[] = [
+        { id: 'fixture-memorize', kind: 'memorize', range: surahRange(36), due: shiftDay(today, 6), from: today, className: 'Saturday class' },
+        { id: 'fixture-review', kind: 'review', range: surahRange(67), due: shiftDay(today, 3), from: today, className: 'Saturday class' },
+      ];
+      const agenda: Agenda = { ...NO_AGENDA, assigned };
+      const given = buildPlan(snapshot, settings, now, agenda);
+      const newTask = given.find((t) => t.kind === 'new' && t.assigned) ?? mark(fresh, { title: 'Yaseen 1–12', subtitle: '12 ayahs', ranges: [{ start: surahRange(36).start, end: surahRange(36).start + 11 }], assigned: true });
+      const oldTask =
+        given.find((t) => t.kind === 'old' && t.assigned) ??
+        mark(old, {
+          assigned: true,
+          pieces: [
+            { role: 'run', title: old.title, ranges: old.ranges, minutes: (old.minutes ?? 10) - 3 },
+            { role: 'assigned', title: 'Al-Mulk 1–14', ranges: [{ start: surahRange(67).start, end: surahRange(67).start + 13 }], minutes: 3 },
+          ],
+        });
+      values = { agenda, plan: [oldTask, ...given.filter((t) => t.kind === 'recent'), newTask, ...given.filter((t) => t.kind === 'rescue')] };
+      break;
+    }
     case 'done': {
       const finished = done(old, 'shaky');
       values = { plan: [finished, recent, fresh], log: log([finished]) };
