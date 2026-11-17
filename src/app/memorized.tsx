@@ -15,7 +15,8 @@ import { color, type HueName, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 type Change = 'same' | Confidence;
-const CHANGES: { value: Change; label: string; tone?: HueName }[] = [{ value: 'same', label: 'As is' }, ...STRENGTHS];
+// Four across: 'Forgotten' is too long for a quarter of a small phone, so it takes the rating's own word.
+const CHANGES: { value: Change; label: string; tone?: HueName }[] = [{ value: 'same', label: 'As is' }, ...STRENGTHS.map((o) => (o.value === 'weak' ? { ...o, label: 'Forgot' } : o))];
 const rangeOf = (kind: PickKind, n: number) => (kind === 'juz' ? juzRange(n) : surahRange(n));
 
 /** The stretches of a juz that pass `test`, as ranges. */
