@@ -92,6 +92,12 @@ export const TODAY_STATES = [
   'reader-done',
   'reader-start',
   'reader-rest',
+  'day0',
+  'day0-keep',
+  'nothing-aside',
+  'nothing-held',
+  'nothing-parts',
+  'rest-new',
 ] as const;
 export type TodayState = (typeof TODAY_STATES)[number];
 
@@ -139,6 +145,12 @@ const NOTES: Record<TodayState, string> = {
   'reader-done': 'Reading only: read',
   'reader-start': 'Reading only: no khatm going',
   'reader-rest': 'Reading only: a rest day',
+  day0: 'Joined today, nothing memorized: new lines',
+  'day0-keep': 'Joined today, keeping two juz: nothing due yet',
+  'nothing-aside': 'Nothing today: the rest is set aside',
+  'nothing-held': 'Nothing today: new lines wait for review',
+  'nothing-parts': 'Nothing today: certain juz, none chosen',
+  'rest-new': 'A rest day with no streak yet',
 };
 
 /** The store values for a state. `real` supplies everything a fixture does not care about. */
@@ -179,6 +191,7 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
     heartSuggestion: null,
     guidance: null,
     extras: { new: null, review: null, left: 0 },
+    asides: [],
     todayOnly: null,
     todayOnlyOffered: false,
     asks: { ...real.asks, heart: true },
@@ -336,6 +349,30 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
       break;
     case 'reader-start':
       values = { settings: reader, plan: [], snapshot: emptySnapshot(), reading: null };
+      break;
+    case 'day0': {
+      const none = emptySnapshot();
+      values = { snapshot: none, plan: buildPlan(none, settings, now, NO_AGENDA), status: { ...planStatus(none, settings, now, NO_AGENDA), away: null }, streak: 0, freezes: 0 };
+      break;
+    }
+    case 'day0-keep': {
+      // Marked in setup as known, reviewed today: nothing is due on the first day.
+      const keep: PlanSettings = { ...settings, goal: 'keep' };
+      const two = withRows(emptySnapshot(), [...rows(juzRange(30), 0.9, 0, null, now), ...rows(juzRange(29), 0.9, 0, null, now)]);
+      values = { snapshot: two, settings: keep, plan: buildPlan(two, keep, now, NO_AGENDA), status: { ...planStatus(two, keep, now, NO_AGENDA), away: null }, streak: 0, freezes: 0 };
+      break;
+    }
+    case 'nothing-aside':
+      values = { plan: [], asides: [{ id: 'a' } as Store['asides'][number]], status: { ...status, finishAt: null } };
+      break;
+    case 'nothing-held':
+      values = { plan: [], status: { ...status, slowed: 'paused', finishAt: now + 300 * DAY_MS } };
+      break;
+    case 'nothing-parts':
+      values = { plan: [], snapshot: emptySnapshot(), settings: { ...settings, goal: 'parts', goalJuz: [] }, streak: 0, freezes: 0 };
+      break;
+    case 'rest-new':
+      values = { plan: [], snapshot: emptySnapshot(), settings: { ...settings, days: settings.days.map((on, i) => (i === new Date(now).getDay() ? false : on)) }, streak: 0, freezes: 0 };
       break;
     case 'reader-rest':
       values = { settings: { ...reader, days: reader.days.map((on, i) => (i === new Date(now).getDay() ? false : on)) }, plan: [], snapshot: emptySnapshot(), reading: rest };

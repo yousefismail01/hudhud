@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { type ReactNode, useMemo, useState } from 'react';
+import { createContext, type ReactNode, use, useMemo, useState } from 'react';
 import { Animated, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,6 +11,9 @@ import { mushafOf } from '@/data/mushafs';
 import { amountWord, linesOf, READ_LOG, readNoor, readTitle, type ReadingToday } from '@/lib/khatm';
 import { labelOf } from '@/lib/labels';
 import { restingMood } from '@/lib/bird-director';
+import { forecast } from '@/lib/forecast';
+import { overview } from '@/lib/overview';
+import { type Nothing, type NothingAction, nextLine, nothingToday, restWord, showsTomorrow, showsWeekAhead, showsWeeklyReview, tomorrowLine } from '@/lib/shown';
 import { isActiveDay, type Task } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -67,6 +70,17 @@ const CARD_GUESS = 170;
 /** For the /dev/today bench: the page to open on, a task to treat as skipped a moment ago (its Undo shows), and whether to open scrolled to what is below the first screen. */
 export type TodayPreview = { page?: number; skipped?: string; below?: boolean };
 
+/**
+ * What the pages that are not a task say (lib/shown): why a day is empty and what fits it,
+ * what comes next and when, tomorrow in a line. From the forecast, so it is what the plan will do.
+ */
+type DayInfo = { nothing: Nothing; next: string | null; tomorrow: string | null; streak: number; weekAhead: boolean; night: BirdRest };
+type BirdRest = ReturnType<typeof restingMood>;
+const Info = createContext<DayInfo | null>(null);
+/** Days of forecast read on an empty day (to find what comes next), and on any other (tomorrow only). */
+const AHEAD_EMPTY = 8;
+const AHEAD = 2;
+
 /** Start leads straight into the recitation, which lists everything the task covers. */
 function start(task: Task) {
   router.push({ pathname: '/recite', params: { task: task.id } });
@@ -99,7 +113,7 @@ export function TodayScreen({ preview }: { preview?: TodayPreview }) {
 function Today({ preview }: { preview?: TodayPreview }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday, status, undoSkip, updateSettings, reading, heartSuggestion, answerHeartSuggestion } = useStore();
+  const { asides, extras, plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday, status, undoSkip, updateSettings, reading, heartSuggestion, answerHeartSuggestion } = useStore();
   const resting = !isActiveDay(settings, now);
   const pending = plan.filter((task) => !task.done);
   const done = plan.filter((task) => task.done);
@@ -132,6 +146,31 @@ function Today({ preview }: { preview?: TodayPreview }) {
       });
     return list;
   }, [pending, done, skippedToday, resting, reading, hifz, readLeft, readDone, log, now]);
+  // Nothing is shown without data behind it (lib/shown). An empty day reads further ahead, to say what comes next.
+  const today = dayKey(now);
+  const idle = hifz && plan.length === 0 && skippedToday.length === 0;
+  const ahead = useMemo(() => (hifz ? forecast(snapshot, settings, now, plan, idle ? AHEAD_EMPTY : AHEAD, agenda) : []), [hifz, snapshot, settings, now, plan, idle, agenda]);
+  const known = useMemo(() => overview(snapshot, now).ayahs, [snapshot, now]);
+  const info: DayInfo = useMemo(
+    () => ({
+      nothing: nothingToday({
+        settings,
+        known,
+        learning: settings.goal !== 'keep' && (known === 0 || status.finishAt !== null || status.targetMissed),
+        paused: status.slowed === 'paused',
+        asides: asides.length,
+        canDoMore: !!(extras.new || extras.review),
+        canRead: true,
+      }),
+      next: nextLine(ahead, today),
+      tomorrow: tomorrowLine(ahead[1]),
+      streak,
+      weekAhead: showsWeekAhead(ahead),
+      // Asleep only on a rest day or at night: an empty day in the daytime is not a day of rest.
+      night: restingMood({ now: new Date(now), restDay: resting }),
+    }),
+    [settings, known, status, asides, extras, ahead, today, streak, now, resting],
+  );
   const [first] = useState(() => Math.max(0, Math.min(pages.length - 1, preview?.page ?? 0)));
   const [swiped, setIndex] = useState(first);
   const [scrollX] = useState(() => new Animated.Value(first * width));
@@ -163,6 +202,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
   };
 
   return (
+    <Info value={info}>
     <SafeAreaView style={styles.screen} edges={['top']}>
       <Wash from={color.canvas} to={hue[tone].wash} style={{ top: height * 0.42, bottom: 0 }} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} contentOffset={preview?.below ? { x: 0, y: screen } : undefined}>
@@ -301,15 +341,19 @@ function Today({ preview }: { preview?: TodayPreview }) {
               </View>
             </Card>
           ) : null}
-          {hifz ? <TomorrowCard snapshot={snapshot} settings={settings} now={now} plan={plan} agenda={agenda} /> : null}
-          <Rise>
-            <Card style={styles.review}>
-              <Txt variant="title" style={styles.reviewLine}>
-                Weekly review
-              </Txt>
-              <Button label="See insights" kind="outline" onPress={() => router.push('/review')} />
-            </Card>
-          </Rise>
+          {/* Tomorrow only when something is planned for it (or it is a rest day in a plan that has anything in it). */}
+          {hifz && showsTomorrow(ahead[1], known > 0 || plan.length > 0) ? <TomorrowCard snapshot={snapshot} settings={settings} now={now} plan={plan} agenda={agenda} /> : null}
+          {/* A week to look back on first: nothing for a reciter who joined today. */}
+          {showsWeeklyReview(log, today) ? (
+            <Rise>
+              <Card style={styles.review}>
+                <Txt variant="title" style={styles.reviewLine}>
+                  Weekly review
+                </Txt>
+                <Button label="See insights" kind="outline" onPress={() => router.push('/review')} />
+              </Card>
+            </Rise>
+          ) : null}
         </View>
       </ScrollView>
 
@@ -369,6 +413,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
         )}
       </Sheet>
     </SafeAreaView>
+    </Info>
   );
 }
 
@@ -412,6 +457,7 @@ type Fade = Animated.AnimatedInterpolation<number>;
 /** `current` is the page in view: only it may ask for Hudhud, or a page swiped away keeps him. */
 function Hero({ page, first, current, width, onWhy, newPaused, words, picture }: { page: Page; first: boolean; current: boolean; width: number; onWhy: (task: Task) => void; newPaused: boolean; words: Fade; picture: Fade }) {
   const { settings } = useStore();
+  const info = use(Info);
   const artMax = Math.min(ART_MAX, width * ART_SHARE);
   const task = page.type === 'task' || page.type === 'skipped' ? page.task : null;
   const short = useShortWhy(task && !task.done && page.type === 'task' ? task : null);
@@ -494,7 +540,11 @@ function Hero({ page, first, current, width, onWhy, newPaused, words, picture }:
             Today is done
           </Txt>
           <Txt variant="micro" tone="emerald" center numberOfLines={1} style={styles.level}>
-            +{page.noor} noor
+            +{page.noor} noor{info && info.streak > 0 ? ` · ${info.streak}-day streak` : ''}
+          </Txt>
+          {/* What comes tomorrow, when the forecast knows. */}
+          <Txt variant="caption" center numberOfLines={1} adjustsFontSizeToFit style={styles.why}>
+            {info?.tomorrow ?? ' '}
           </Txt>
         </Animated.View>
         <Animated.View style={[styles.picture, { opacity: picture }]}>
@@ -511,12 +561,16 @@ function Hero({ page, first, current, width, onWhy, newPaused, words, picture }:
           {resting ? 'Rest day' : 'Nothing today'}
         </Txt>
         <Txt variant="micro" tone="blue" center numberOfLines={1} style={styles.level}>
-          {resting ? 'Streak safe' : 'Nothing is due'}
+          {resting ? restWord(info?.streak ?? 0) : (info?.nothing.line ?? 'Nothing is due today')}
+        </Txt>
+        {/* What comes next and when, from the forecast: never an empty promise. */}
+        <Txt variant="caption" center numberOfLines={1} adjustsFontSizeToFit style={styles.why}>
+          {(resting ? (info?.tomorrow ?? info?.next) : info?.next) ?? ' '}
         </Txt>
       </Animated.View>
       <Animated.View style={[styles.picture, { opacity: picture }]}>
         {/* Only the page in view may hold Hudhud: one bird a screen. */}
-        <Stage max={width * SLEEP_SHARE}>{(size) => (current ? <Bird mood="sleep" size={size} /> : null)}</Stage>
+        <Stage max={width * SLEEP_SHARE}>{(size) => (current ? <Bird mood={info?.night ?? 'idle'} size={size} tappable label="Hudhud" /> : null)}</Stage>
       </Animated.View>
     </View>
   );
@@ -612,12 +666,44 @@ function TaskCard({ page, onWhy, onSkipped }: { page: Page; onWhy: (task: Task) 
       </View>
     );
   }
+  return <RestCard resting={page.resting} />;
+}
+
+/** Where each way on from an empty day leads (lib/shown decides which fit). */
+const WAYS: Record<Exclude<NothingAction, 'more' | 'read'>, { label: string; go: () => void }> = {
+  // The Quran tab is where what is known is marked, until the memorized editor has a route of its own.
+  add: { label: 'Add what you know', go: () => router.navigate('/journey') },
+  plan: { label: 'Change your plan', go: () => router.push('/plan') },
+  goal: { label: 'Set a goal', go: () => router.push('/goals') },
+  // The You tab lists what is set aside, each with Bring back.
+  asides: { label: 'See set aside', go: () => router.navigate('/you') },
+};
+
+/**
+ * Under a rest day or an empty day: a rest day offers the week ahead when it has anything in it;
+ * an empty day offers the one or two ways on that fit why it is empty.
+ */
+function RestCard({ resting }: { resting: boolean }) {
+  const info = use(Info);
+  const { reading } = useStore();
+  if (resting || !info) {
+    return (
+      <View style={styles.card}>
+        <Txt variant="label" center style={styles.rowTitle}>
+          Rest today.
+        </Txt>
+        {info?.weekAhead ? <Button label="Week ahead" onPress={() => router.push('/week')} /> : null}
+      </View>
+    );
+  }
   return (
     <View style={styles.card}>
-      <Txt variant="label" center style={styles.rowTitle}>
-        {page.resting ? 'Rest today.' : 'Nothing to recite.'}
-      </Txt>
-      <Button label="Week ahead" onPress={() => router.push('/week')} />
+      {info.nothing.actions.map((action, i) => {
+        const kind = i === 0 ? 'primary' : 'outline';
+        if (action === 'more') return <DoMore key={action} kind={kind} onAdded={(id) => router.push({ pathname: '/recite', params: { task: id } })} />;
+        if (action === 'read') return <Button key={action} kind={kind} label={reading ? 'Read today' : 'Start a khatm'} onPress={() => router.push(reading ? '/read' : '/khatm')} />;
+        return <Button key={action} kind={kind} label={WAYS[action].label} onPress={WAYS[action].go} />;
+      })}
     </View>
   );
 }
