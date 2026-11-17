@@ -133,10 +133,27 @@ For each type App Store Connect asks the same three things. Answer: purpose **Ap
 - *Product Interaction* is the nearest Apple type for learning progress ("saved place in a game… or other information about how the user interacts with the app"). *Other Usage Data* would be the fallback. Apple gives no example for this kind of data.
 - *Device ID*: the backup carries a random id made by the app for each install (`newDevice()` in `src/state/backup.tsx`), so the app can tell which phone last wrote. It is not a device-level or advertising id and changes on reinstall. Device ID is declared anyway for the push token (table above), which covers this too.
 
-Not collected (verified against `package.json`: no analytics, ads or crash-reporting package; the only network client is `@supabase/supabase-js`):
+### Crash reporting (everyone, signed in or not; not linked to identity)
 
-- No Diagnostics (no crash SDK), no advertising data, no analytics.
-- No Location, Contacts, Health, Financial Info, Purchases, Browsing or Search History, Audio.
+`expo-observe` (EAS Observe, Expo's own crash and error reporting) is in preview and production builds; the one switch is `CRASH_REPORTING` in `src/lib/crash-report.ts`. It sends to Expo, with no account needed and nothing that says who the reciter is. For each row answer: linked to identity **No**; tracking **No**.
+
+| Apple data type | What it is here | Purpose | Proof |
+|---|---|---|---|
+| Diagnostics → Crash Data | Native crash reports (from iOS MetricKit) and JavaScript errors: the error's kind, its words with emails, handles, ids and long numbers removed, the stack, device model, iOS and app version | App Functionality | `src/lib/crash-report.ts` (`reportOf`, `scrubText`), `src/lib/error-log.ts` |
+| Diagnostics → Performance Data | App start timings the package always records | App Functionality | `expo-observe` (nothing in the app's code asks for more; no network traces) |
+| Diagnostics → Other Diagnostic Data | Session and launch ids, Expo SDK and update details | App Functionality | `expo-observe` |
+| Identifiers → Device ID | A random id the package makes for the install (not the IDFA or IDFV; gone on reinstall). Already declared for the push token: add "not linked" use only if App Store Connect asks per purpose; **check**: one data type cannot be both linked and not linked, so it stays **linked** (the stricter answer) with purposes App Functionality and Analytics | App Functionality, Analytics | `expo-observe` |
+| Location → Coarse Location | Expo keeps the IP address a report came from and the country derived from it; the app never reads location | Analytics | Expo's "Store privacy declarations" page for Observe |
+| Usage Data → Product Interaction | The trail of screens before a crash, as route patterns only ("/juz/3", "/join/[code]": no query, codes or handles). Already declared (linked) for the backup, which is the stricter answer | Analytics (add to the existing App Functionality) | `src/lib/crash-reporter.ts` (`trailRoute`), `scrubRoute` |
+
+Never sent: account id, email, name, handle, progress, plan, ratings, anything typed, screenshots, session replay, view hierarchy, console logs, network requests. Expo keeps records about 90 days. These answers follow https://docs.expo.dev/eas/observe/reference/store-privacy-declarations/ ; if `CRASH_REPORTING` is turned off and `expo-observe` uninstalled for the store release, delete this subsection's rows and Coarse Location again.
+
+Third parties that receive data: **Supabase** (accounts, backup, sharing), **Apple / Google** (sign-in), **Expo** (push delivery; crash and error reports).
+
+Not collected (verified against `package.json`: no analytics or ads package; the network clients are `@supabase/supabase-js` and `expo-observe`):
+
+- No advertising data, no analytics beyond the crash reporter's rows above.
+- No precise location (and no location permission), Contacts, Health, Financial Info, Purchases, Browsing or Search History, Audio.
 - No Sensitive Info: the app never asks for or stores a statement of belief. (**check**: Apple lists "religious or philosophical beliefs" under Sensitive Info; using a Quran app is not that, and comparable apps do not declare it.)
 - No Customer Support data: "Report a problem" opens the phone's mail app (`src/lib/support.ts`); the app sends nothing itself.
 - Passwords go to Supabase Auth and are stored hashed; Apple has no data type for them.
