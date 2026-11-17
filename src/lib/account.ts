@@ -538,3 +538,67 @@ export function codeFailure(error: unknown): AuthResult {
   if (known.status !== 'error') return failed(MESSAGES.generic);
   return known.message === MESSAGES.linkExpired ? failed(MESSAGES.badCode) : known;
 }
+
+// ---------------------------------------------------------------------------
+// Deleting the account
+//
+// A full page, not one button: what goes, what stays, the alternatives, a typed
+// word, a last "can't be undone". All of it on one page and done in well under
+// a minute: Apple asks that deletion be easy to find and not obstructed.
+
+/**
+ * The word typed before the final button enables. A fixed word rather than the
+ * person's handle: it is the same for everyone, short, has no underscore or
+ * digits to hunt for, and VoiceOver can say "type DELETE" (a handle is read
+ * letter by letter). Both would need a Latin keyboard: handles are a to z.
+ */
+export const DELETE_WORD = 'DELETE';
+
+/** Typed in any case, with stray spaces: "delete ", "Delete" and "DELETE" all count. */
+export function deleteConfirmed(typed: string): boolean {
+  return typed.trim().toUpperCase() === DELETE_WORD;
+}
+
+/** Does this person sign in with Apple (so deleting revokes that link)? */
+export function appleLinked(
+  user: { app_metadata?: { provider?: unknown; providers?: unknown } | null; identities?: { provider?: unknown }[] | null } | null | undefined,
+): boolean {
+  if (!user) return false;
+  const listed = Array.isArray(user.app_metadata?.providers) ? user.app_metadata.providers : [];
+  return listed.includes('apple') || user.app_metadata?.provider === 'apple' || (Array.isArray(user.identities) && user.identities.some((i) => i?.provider === 'apple'));
+}
+
+export type DeletionFacts = {
+  handle: string;
+  /** Their groups and classes, as `my_groups` gives them (role and kind are all that is read). */
+  groups: readonly { kind: 'group' | 'class'; role: 'owner' | 'admin' | 'member' }[];
+  /** A backup exists (they are signed in, so one is kept). */
+  backup: boolean;
+  photo: boolean;
+  apple: boolean;
+};
+
+/**
+ * What deleting the account removes for good, one short line each, only what
+ * applies to this person. What the server does with an owned group is
+ * `social_hand_over` in the social migration: a group goes to its
+ * longest-standing admin, else member; a class only to another teacher; with
+ * nobody to take it, it is deleted.
+ */
+export function deletionList(facts: DeletionFacts): string[] {
+  const owns = (kind: 'group' | 'class') => facts.groups.some((g) => g.kind === kind && g.role === 'owner');
+  const posts = facts.groups.some((g) => g.role !== 'member');
+  return [
+    `Your profile, name and @${facts.handle}`,
+    'Friends, memberships and all you share',
+    ...(owns('group') ? ['Groups you own pass to a member, or close if you are alone'] : []),
+    ...(owns('class') ? ['Classes you lead pass to another teacher, or close if there is none'] : []),
+    ...(posts ? ['Announcements you posted stay, without your name'] : []),
+    ...(facts.backup ? ['Your backup'] : []),
+    ...(facts.photo ? ['Your profile photo'] : []),
+    ...(facts.apple ? ['The link to Sign in with Apple'] : []),
+  ];
+}
+
+/** What stays, and how to remove that too. */
+export const DELETION_KEEPS = 'Your progress on this phone stays. To remove it too, use Start over in Settings, or delete the app.';

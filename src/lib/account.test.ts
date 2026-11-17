@@ -1,4 +1,5 @@
 import {
+  appleLinked,
   ART_AVATARS,
   authFailure,
   AVATAR_COLOURS,
@@ -9,6 +10,9 @@ import {
   FALLBACK_AVATAR,
   cleanEmail,
   cleanCode,
+  DELETE_WORD,
+  deleteConfirmed,
+  deletionList,
   cleanName,
   CODE_MAX,
   codeFailure,
@@ -441,5 +445,58 @@ describe('avatars', () => {
     for (const ok of [0, 5, 6, 11]) expect(clampAvatar(ok)).toBe(ok);
     for (const bad of [12, -1, 2.5, '3', null, undefined, NaN, {}]) expect(clampAvatar(bad)).toBe(FALLBACK_AVATAR);
     expect(avatarColour(FALLBACK_AVATAR)).toBe('blue');
+  });
+});
+
+describe('deleting the account', () => {
+  it('takes the word in any case, with stray spaces, and nothing else', () => {
+    expect(DELETE_WORD).toBe('DELETE');
+    for (const ok of ['DELETE', 'delete', 'Delete', ' delete ', 'dElEtE\n']) expect(deleteConfirmed(ok)).toBe(true);
+    for (const no of ['', 'DELET', 'DELETE!', 'DELETE account', 'D E L E T E', 'حذف', 'удалить']) expect(deleteConfirmed(no)).toBe(false);
+  });
+
+  it('knows an Apple sign-in', () => {
+    expect(appleLinked({ app_metadata: { provider: 'apple', providers: ['apple'] } })).toBe(true);
+    expect(appleLinked({ app_metadata: { provider: 'email', providers: ['email', 'apple'] } })).toBe(true);
+    expect(appleLinked({ identities: [{ provider: 'apple' }] })).toBe(true);
+    expect(appleLinked({ app_metadata: { provider: 'google', providers: ['google'] } })).toBe(false);
+    expect(appleLinked({ app_metadata: { provider: 'email' } })).toBe(false);
+    expect(appleLinked(null)).toBe(false);
+  });
+
+  const bare = { handle: 'maryam_h', groups: [], backup: false, photo: false, apple: false };
+
+  it('always names the profile and what is shared', () => {
+    expect(deletionList(bare)).toEqual(['Your profile, name and @maryam_h', 'Friends, memberships and all you share']);
+  });
+
+  it('adds only what applies', () => {
+    expect(deletionList({ ...bare, backup: true, photo: true, apple: true }).slice(2)).toEqual(['Your backup', 'Your profile photo', 'The link to Sign in with Apple']);
+    // A plain member owns nothing and posts nothing.
+    expect(deletionList({ ...bare, groups: [{ kind: 'group', role: 'member' }, { kind: 'class', role: 'member' }] })).toHaveLength(2);
+  });
+
+  it('says what happens to groups and classes they own, as the server does it', () => {
+    const groupOwner = deletionList({ ...bare, groups: [{ kind: 'group', role: 'owner' }] });
+    expect(groupOwner).toContain('Groups you own pass to a member, or close if you are alone');
+    expect(groupOwner.join(' ')).not.toContain('Classes');
+    const teacher = deletionList({ ...bare, groups: [{ kind: 'class', role: 'owner' }] });
+    expect(teacher).toContain('Classes you lead pass to another teacher, or close if there is none');
+    // An admin posts announcements but owns nothing.
+    const admin = deletionList({ ...bare, groups: [{ kind: 'group', role: 'admin' }] });
+    expect(admin).toContain('Announcements you posted stay, without your name');
+    expect(admin.join(' ')).not.toContain('pass to');
+    // The server's rule, read from the SQL: an owner gone, the group is handed over, or deleted with no heir; an author gone, the post keeps no name.
+    const social = fs.readFileSync(`${process.cwd()}/supabase/migrations/20261116120000_social.sql`, 'utf8');
+    expect(social).toContain("where m.group_id = g and (m.role = 'admin' or (kind = 'group' and m.role = 'member'))");
+    expect(social).toContain('if heir is null then\n    delete from public.groups where id = g;');
+    const posts = fs.readFileSync(`${process.cwd()}/supabase/migrations/20261116200000_announcements.sql`, 'utf8');
+    expect(posts).toContain('author uuid references public.profiles (id) on delete set null');
+  });
+
+  it('keeps every line short', () => {
+    const all = deletionList({ handle: 'a_twenty_char_handle', groups: [{ kind: 'group', role: 'owner' }, { kind: 'class', role: 'owner' }], backup: true, photo: true, apple: true });
+    expect(all).toHaveLength(8);
+    for (const line of all) expect(line.length).toBeLessThanOrEqual(70);
   });
 });
