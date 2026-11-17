@@ -143,6 +143,24 @@ export function forecast(
   days = 7,
   agenda: Agenda = NO_AGENDA,
 ): ForecastDay[] {
+  // Each day depends only on the days before it, so a shorter forecast is the start of a longer one:
+  // Today (8 days), its Tomorrow card (2) and the week (7) share one, worked out once per store change.
+  // The inputs are immutable (see plan.ts `remembered`) and the days are only read.
+  const want = days > 1 ? Math.ceil(days) : 1;
+  const known = forecastMemo.get(snapshot);
+  if (known && known.settings === settings && known.now === now && known.todayPlan === todayPlan && known.agenda === agenda && known.out.length >= want) {
+    return known.out.slice(0, want);
+  }
+  const out = forecastDays(snapshot, settings, now, todayPlan, days, agenda);
+  if (!known || known.settings !== settings || known.now !== now || known.todayPlan !== todayPlan || known.agenda !== agenda || out.length > known.out.length) {
+    forecastMemo.set(snapshot, { settings, now, todayPlan, agenda, out });
+  }
+  return out.slice();
+}
+
+const forecastMemo = new WeakMap<Snapshot, { settings: PlanSettings; now: number; todayPlan: Task[]; agenda: Agenda; out: ForecastDay[] }>();
+
+function forecastDays(snapshot: Snapshot, settings: PlanSettings, now: number, todayPlan: Task[], days: number, agenda: Agenda): ForecastDay[] {
   const today = dayKey(now);
   const out: ForecastDay[] = [
     {

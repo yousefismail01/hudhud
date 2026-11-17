@@ -46,7 +46,8 @@ import { whyOf } from '@/lib/why';
 
 export type When = 'render' | 'action' | 'open';
 
-export type Bench = { name: string; when: When; run: (r: Reciter) => unknown };
+/** `warm`: timed on the same inputs again and again, to show what a memo saves (every other bench is cold). */
+export type Bench = { name: string; when: When; run: (r: Reciter) => unknown; warm?: boolean };
 
 const SURAH_RANGES = Array.from({ length: 114 }, (_, i) => surahRange(i + 1));
 const PASSAGE_RANGES = Array.from({ length: TOTAL_PASSAGES }, (_, i) => passageRange(i + 1));
@@ -67,7 +68,9 @@ export const BENCHES: Bench[] = [
   { name: 'readingToday', when: 'render', run: (r) => readingToday(r.khatm, dayKey(r.now), r.settings.days) },
   { name: 'forecast 2 (Tomorrow)', when: 'render', run: (r) => forecast(r.snapshot, r.settings, r.now, r.plan, 2, r.agenda) },
   { name: 'forecast 8 (Today)', when: 'render', run: (r) => forecast(r.snapshot, r.settings, r.now, r.plan, 8, r.agenda) },
+  { name: 'forecast 2 after 8 (warm)', when: 'render', warm: true, run: (r) => { forecast(r.snapshot, r.settings, r.now, r.plan, 8, r.agenda); return forecast(r.snapshot, r.settings, r.now, r.plan, 2, r.agenda); } },
   { name: 'whyOf × tasks', when: 'render', run: (r) => r.plan.map((task) => whyOf(task, r.snapshot, r.settings, r.now, r.plan, r.agenda)) },
+  { name: 'whyOf × tasks (warm)', when: 'render', warm: true, run: (r) => r.plan.map((task) => whyOf(task, r.snapshot, r.settings, r.now, r.plan, r.agenda)) },
   { name: 'weakSpots', when: 'render', run: (r) => weakSpots(r.snapshot, r.now, 3) },
   { name: 'summarizePlan', when: 'render', run: (r) => summarizePlan(r.snapshot, r.settings, r.now, r.agenda) },
   { name: 'buildSummary (social)', when: 'render', run: (r) => buildSummary({ snapshot: r.snapshot, now: r.now, settings: r.settings, plan: r.plan, log: r.log, streak: 5, bestStreak: 9, noor: 1000, khatm: r.khatm, reading: null }) },
@@ -115,19 +118,24 @@ export type RunOptions = {
 /** Times one bench over one reciter: one untimed call to warm up, then runs until `cellMs` or `maxRuns`. */
 export function timeCell(bench: Bench, reciter: Reciter, opts: RunOptions): Cell {
   const { clock, cellMs = 200, minRuns = 5, maxRuns = 40 } = opts;
-  bench.run(reciter);
+  // Every call gets its own copy of the snapshot (made outside the timing): the engine keeps answers
+  // per snapshot object (plan.ts `remembered`, the forecast), and a store change always brings a new
+  // one, so a cold call is what a change costs. `warm` benches reuse one object on purpose.
+  const copies = (n: number) => Array.from({ length: n }, () => (bench.warm ? reciter : { ...reciter, snapshot: withRows(reciter.snapshot, []) }));
+  bench.run(copies(1)[0]);
   const times: number[] = [];
   let total = 0;
   while (times.length < minRuns || (total < cellMs && times.length < maxRuns)) {
-    // A sample is at least half a millisecond of calls, so a coarse clock still times a fast function.
+    // A sample is at least half a millisecond of calls (up to POOL), so a coarse clock still times a fast function.
+    const pool = copies(POOL);
     const t0 = clock();
     let calls = 0;
     let t = 0;
     do {
-      bench.run(reciter);
+      bench.run(pool[calls]);
       calls++;
       t = clock() - t0;
-    } while (t < 0.5 && calls < 10000);
+    } while (t < 0.5 && calls < POOL);
     times.push(t / calls);
     total += t;
   }
@@ -136,6 +144,8 @@ export function timeCell(bench: Bench, reciter: Reciter, opts: RunOptions): Cell
   const median = times.length % 2 ? times[mid] : (times[mid - 1] + times[mid]) / 2;
   return { bench: bench.name, reciter: reciter.name, median, runs: times.length };
 }
+
+const POOL = 16;
 
 /** Every cell, one at a time, so a screen can yield between them and draw progress. */
 export function* suiteCells(reciters: Reciter[], opts: RunOptions): Generator<Cell> {

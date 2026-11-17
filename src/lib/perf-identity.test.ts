@@ -9,9 +9,6 @@
  *
  * Re-record only for a deliberate change of behaviour: `WRITE_IDENTITY=1 npm test -- perf-identity`.
  */
-import * as fs from 'fs';
-import * as path from 'path';
-
 import { juzRange, surahRange } from '@/data/quran';
 import { addAside } from '@/lib/agenda';
 import { extraChoices } from '@/lib/extra';
@@ -34,11 +31,16 @@ import {
   sessionNew,
   summarizePlan,
 } from '@/lib/plan';
-import { type Snapshot } from '@/lib/snapshot';
+import { type Snapshot, withRows } from '@/lib/snapshot';
 import { DAY_MS, dayKey, shiftDay } from '@/lib/strength';
 import { whyOf } from '@/lib/why';
 
-const FILE = path.join(__dirname, '__fixtures__', 'perf-identity.json');
+const fs = jest.requireActual<{
+  readFileSync: (path: string, encoding: 'utf8') => string;
+  writeFileSync: (path: string, text: string) => void;
+  existsSync: (path: string) => boolean;
+}>('fs');
+const FILE = `${process.cwd()}/src/lib/__fixtures__/perf-identity.json`;
 
 type Case = { name: string; snapshot: Snapshot; settings: PlanSettings; agenda: Agenda; now: number };
 
@@ -138,7 +140,6 @@ describe('the engine answers exactly as before the speed-ups', () => {
 
   afterAll(() => {
     if (process.env.WRITE_IDENTITY) {
-      fs.mkdirSync(path.dirname(FILE), { recursive: true });
       fs.writeFileSync(FILE, JSON.stringify(fresh, null, 1) + '\n');
     }
   });
@@ -147,6 +148,23 @@ describe('the engine answers exactly as before the speed-ups', () => {
     fresh[name] = fingerprints(c);
     if (process.env.WRITE_IDENTITY) return;
     expect(fresh[name]).toEqual(recorded[name]);
+  });
+
+  it('gives from its memos exactly what it works out afresh', () => {
+    for (const c of all.filter((_, k) => k % 6 === 0)) {
+      const plan = buildPlan(c.snapshot, c.settings, c.now, c.agenda);
+      // Warm: the longest first, then shorter ones read from it; and Why for every card.
+      const long = json(forecast(c.snapshot, c.settings, c.now, plan, 8, c.agenda));
+      const short = [2, 7, 1].map((n) => json(forecast(c.snapshot, c.settings, c.now, plan, n, c.agenda)));
+      const why = plan.map((t) => json(whyOf(t, c.snapshot, c.settings, c.now, plan, c.agenda)));
+      const status = json(planStatus(c.snapshot, c.settings, c.now, c.agenda));
+      // Cold: a copy of the snapshot is a new object, so nothing is remembered for it.
+      const copy = withRows(c.snapshot, []);
+      expect(long).toBe(json(forecast(copy, c.settings, c.now, plan, 8, c.agenda)));
+      [2, 7, 1].forEach((n, k) => expect(short[k]).toBe(json(forecast(withRows(c.snapshot, []), c.settings, c.now, plan, n, c.agenda))));
+      plan.forEach((t, k) => expect(why[k]).toBe(json(whyOf(t, withRows(c.snapshot, []), c.settings, c.now, plan, c.agenda))));
+      expect(status).toBe(json(planStatus(withRows(c.snapshot, []), c.settings, c.now, c.agenda)));
+    }
   });
 
   it('covers every case it records', () => {

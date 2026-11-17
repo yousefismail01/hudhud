@@ -643,7 +643,37 @@ export function asideHolds(aside: Aside, now: number): boolean {
   return aside.until === null || today < aside.until;
 }
 
+/**
+ * Answers kept by input identity. The engine's inputs are immutable: a snapshot is
+ * copied by `withRows`, never changed in place, and settings and agendas are replaced,
+ * never edited, so the same objects with the same `now` always give the same answer.
+ * One store change asks the same question many times (the status, the focus, "Do more",
+ * each card's Why), so each is answered once and the same object handed back. Callers
+ * never change what they are handed (tested in perf-identity.test.ts, which compares
+ * every answer with the one recorded before these memos).
+ */
+const MEMO_KEEP = 4;
+type Memo<K extends object, R> = WeakMap<K, { rest: readonly unknown[]; value: R }[]>;
+
+function remembered<K extends object, R>(memo: Memo<K, R>, key: K, rest: readonly unknown[], make: () => R): R {
+  let list = memo.get(key);
+  if (list) {
+    for (const entry of list) if (entry.rest.length === rest.length && entry.rest.every((v, i) => Object.is(v, rest[i]))) return entry.value;
+  } else memo.set(key, (list = []));
+  const value = make();
+  list.unshift({ rest, value });
+  if (list.length > MEMO_KEEP) list.pop();
+  return value;
+}
+
+const masksMemo: Memo<Agenda, Masks> = new WeakMap();
+
+/** What the agenda holds out of review and new work on the day of `now`, and the goals' order: one object per agenda and day. */
 function masksOf(agenda: Agenda, now: number): Masks {
+  return remembered(masksMemo, agenda, [dayKey(now)], () => buildMasks(agenda, now));
+}
+
+function buildMasks(agenda: Agenda, now: number): Masks {
   const heart = agenda.byHeart?.items ?? [];
   // Assigned memorization is ordered with the dated goals; with none assigned this is `agenda.goals` itself.
   const ordered = orderGoals(agenda);
@@ -680,7 +710,13 @@ const perLineOf = (strength: number, settings: PlanSettings) =>
   ((strength >= STRONG_FROM ? STRONG_PAGE_MINUTES : SHAKY_PAGE_MINUTES) * settings.speed.review) / LINES_PER_PAGE;
 
 /** One pass over the Quran, passage by passage: what is memorized, how strong, and what is left. Set-aside ayahs are left out. */
+const surveyMemo: Memo<Snapshot, Survey> = new WeakMap();
+
 function survey(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks = NO_MASKS): Survey {
+  return remembered(surveyMemo, snapshot, [settings, now, masks], () => surveyOf(snapshot, settings, now, masks));
+}
+
+function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks): Survey {
   const goalJuz = new Set(settings.goalJuz);
   const passages: PassageInfo[] = [];
   let freshLines = 0;
@@ -927,7 +963,12 @@ const ratioTables = new Map<string, Float64Array[]>();
  * exactly what `intervalDays` gives, kept per lever setting (only the caps vary), so `allocate` sums
  * the same numbers in the same order as before.
  */
+const ratiosByLevers = new WeakMap<object, Float64Array[]>();
+
 function cycleRatios(levers: Pick<PlanLevers, 'standardMax' | 'firmMax'>): Float64Array[] {
+  // The levers objects are kept per settings (`leversFor`), so most asks are found by the object itself.
+  const known = ratiosByLevers.get(levers);
+  if (known) return known;
   const key = `${levers.standardMax}|${levers.firmMax}`;
   let table = ratioTables.get(key);
   if (!table) {
@@ -938,6 +979,7 @@ function cycleRatios(levers: Pick<PlanLevers, 'standardMax' | 'firmMax'>): Float
     });
     ratioTables.set(key, table);
   }
+  ratiosByLevers.set(levers, table);
   return table;
 }
 
@@ -951,10 +993,16 @@ function allocate(load: Load, settings: PlanSettings, floorCycle = 0): Allocatio
   // from a table (`cycleRatios`): the projection allocates once a week for years ahead, and
   // working the intervals out each time was most of what a plan's status cost.
   const intervals = cycleRatios(levers);
+  // The tiers in order, as numbers: a tier with no minutes adds exactly nothing, so it is left out of the sum.
+  const [repair, standard, firm, settled] = [load.old.repair, load.old.standard, load.old.firm, load.old.settled];
+  const [iRepair, iStandard, iFirm, iSettled] = intervals;
   const perCycle = (cycle: number) => {
     if (cycle >= RATIO_CYCLES) return OLD_TIERS.reduce((sum, tier) => sum + (load.old[tier] * cycle) / intervalDays(tier, cycle, levers), 0);
     let sum = 0;
-    for (let t = 0; t < OLD_TIERS.length; t++) sum += (load.old[OLD_TIERS[t]] * cycle) / intervals[t][cycle];
+    if (repair !== 0) sum += (repair * cycle) / iRepair[cycle];
+    if (standard !== 0) sum += (standard * cycle) / iStandard[cycle];
+    if (firm !== 0) sum += (firm * cycle) / iFirm[cycle];
+    if (settled !== 0) sum += (settled * cycle) / iSettled[cycle];
     return sum;
   };
   const perDay = (cycle: number) => perCycle(cycle) / Math.max(1, Math.round((cycle * days) / 7));
@@ -2736,18 +2784,20 @@ function planWithTrace(snapshot: Snapshot, settings: PlanSettings, now: number, 
   return [...KIND_ORDER.flatMap((kind) => all.filter((task) => task.kind === kind)), ...extras];
 }
 
+type Explained = { tasks: Task[]; trace: PlanTrace; outlook: Map<number, PassageOutlook & { recordedAt: number; dueness: number }> };
+const explainMemo: Memo<Snapshot, Explained> = new WeakMap();
+
 /**
  * Today's plan exactly as `rebuildPlan` makes it from `today` (or `buildPlan`
  * with nothing done), with the decisions behind it, and every memorized
  * passage as the plan sees it. For `whyOf`; it decides nothing of its own.
  */
-export function explainPlan(
-  snapshot: Snapshot,
-  settings: PlanSettings,
-  now: number,
-  today: Task[] = [],
-  agenda: Agenda = NO_AGENDA,
-): { tasks: Task[]; trace: PlanTrace; outlook: Map<number, PassageOutlook & { recordedAt: number; dueness: number }> } {
+export function explainPlan(snapshot: Snapshot, settings: PlanSettings, now: number, today: Task[] = [], agenda: Agenda = NO_AGENDA): Explained {
+  // Today asks once per card (`whyOf`), with the same inputs: the same answer, worked out once.
+  return remembered(explainMemo, snapshot, [settings, now, today, agenda], () => explained(snapshot, settings, now, today, agenda));
+}
+
+function explained(snapshot: Snapshot, settings: PlanSettings, now: number, today: Task[], agenda: Agenda): Explained {
   const trace: PlanTrace = { slowed: 'none', weakShare: 0 };
   const tasks = planWithTrace(snapshot, settings, now, today, agenda, trace);
   const schedule = scheduleOf(snapshot, settings, now, masksOf(agenda, now), agenda.byHeart?.items);
@@ -2908,7 +2958,9 @@ function projectFinish(
     // are seen twice a cycle and repaired to standard; shaky ones cost what solid ones do.
     // Nothing is assumed to rise further: only what is firm or settled today is costed lighter,
     // so the estimate does not promise on the reciter's behalf.
-    const seen = (tier: OldTier) => Math.min(1, 7 / intervalDays(tier, split.cycle, split.levers));
+    // The intervals from the same table `allocate` reads (exactly `intervalDays`), not worked out four times a week.
+    const table = split.cycle < RATIO_CYCLES ? cycleRatios(split.levers) : null;
+    const seen = (tier: OldTier) => Math.min(1, 7 / (table ? table[OLD_TIERS.indexOf(tier)][split.cycle] : intervalDays(tier, split.cycle, split.levers)));
     const repaired = held.repair * seen('repair');
     cost.repair -= cost.repair * seen('repair');
     held.repair -= repaired;
