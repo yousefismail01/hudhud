@@ -1,16 +1,18 @@
 {
   "expo": {
     "name": "Hudhud",
-    "slug": "hifz-app",
+    "slug": "hudhud",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "hifzapp",
+    "scheme": "hudhud",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/images/icon.png",
       "bundleIdentifier": "com.hudhudapp.ios",
-      "associatedDomains": ["applinks:hudhudhifz.com"],
+      "associatedDomains": [
+        "applinks:hudhudhifz.com"
+      ],
       "config": {
         "usesNonExemptEncryption": false
       },
@@ -88,7 +90,7 @@
         }
       },
       "eas": {
-        "projectId": "4f1a3576-ee9c-4acf-8493-04c52926e161"
+        "projectId": "ece79091-4209-45c3-b551-fa738a80b6a8"
       }
     },
     "owner": "yousefism"

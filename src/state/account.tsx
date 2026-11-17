@@ -48,7 +48,7 @@ import { releasePushDevice } from '@/lib/push-device';
 import { PHOTO_BUCKET, PHOTO_MAX_BYTES, PHOTO_TYPE, photoFailure, photoPath, readPhotoVersion } from '@/lib/photo';
 import { fetchAuthSettings, supabase } from '@/lib/supabase';
 
-/** Where the browser sign-in returns: hifzapp://auth/callback in a build, exp://…/--/auth/callback in Expo Go. */
+/** Where the browser sign-in returns: hudhud://auth/callback in a build, exp://…/--/auth/callback in Expo Go. */
 export const REDIRECT_PATH = 'auth/callback';
 
 export type ProfileEdit = { displayName?: string; handle?: string; avatar?: number };

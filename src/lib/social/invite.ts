@@ -4,7 +4,7 @@
  *
  *   https://hudhudhifz.com/join/QURAN234      a group or class (8 letters)
  *   https://hudhudhifz.com/add/HUDHUD2345     a friend (10 letters)
- *   hifzapp://join/QURAN234                   the same, by the app's own scheme
+ *   hudhud://join/QURAN234                   the same, by the app's own scheme
  *
  * The code is the whole of it: the link names no one and no group, so nothing
  * is told to someone who is not signed in. Code shapes mirror the checks in
@@ -20,7 +20,7 @@ export type Invite = { kind: InviteKind; code: string };
 /** The site that serves the links (site/join.html, site/add.html) and is the app's associated domain. */
 export const INVITE_HOST = 'hudhudhifz.com';
 /** The app's own scheme (`expo.scheme` in app.json): the fallback where Universal Links are not set up. */
-export const INVITE_SCHEME = 'hifzapp';
+export const INVITE_SCHEME = 'hudhud';
 
 export const CODE_LENGTH: Record<InviteKind, number> = { join: LIMITS.groupCodeLength, add: LIMITS.friendCodeLength };
 /** The tables' own check: `code ~ '^[A-Z2-9]{n}$'`. */
