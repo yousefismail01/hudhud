@@ -28,11 +28,12 @@ const withGoals = (snapshot: Snapshot, ...wanted: [NewGoal, number][]): Agenda =
 };
 const goalOf = (snapshot: Snapshot, settings: PlanSettings, agenda: Agenda, id = 'g1', now = NOW) => planStatus(snapshot, settings, now, agenda).goals.find((g) => g.goal.id === id)!;
 
-type Run = { titles: string[]; metDay: Map<string, number>; over: string[]; behind: number; snapshot: Snapshot; agenda: Agenda; newDays: { day: number; task: Task }[] };
+type Run = { titles: string[]; metDay: Map<string, number>; over: string[]; behind: number; /** Mean passages past their deadline over the days sampled. */ behindMean: number; snapshot: Snapshot; agenda: Agenda; newDays: { day: number; task: Task }[] };
 
 /** Runs the reciter day by day, checking the day's budget and counting passages past their deadline after `warmup` days. */
 function run(start: Snapshot, settings: PlanSettings, agenda: Agenda, days: number, opts: { warmup?: number; pattern?: 'solid' | 'mixed' | 'expected'; stopWhenMet?: boolean } = {}): Run {
-  const out: Run = { titles: [], metDay: new Map(), over: [], behind: 0, snapshot: start, agenda, newDays: [] };
+  const out: Run = { titles: [], metDay: new Map(), over: [], behind: 0, behindMean: 0, snapshot: start, agenda, newDays: [] };
+  const samples: number[] = [];
   const done = simulate({
     start,
     settings,
@@ -46,9 +47,14 @@ function run(start: Snapshot, settings: PlanSettings, agenda: Agenda, days: numb
       if (task) out.newDays.push({ day: d.day, task });
       const total = minutesOf(d.plan);
       if (total > settings.minutes + dayAllowance(settings.minutes) + 1e-6 && !d.plan.some((t) => t.longAyah)) out.over.push(`day ${d.day}: ${total.toFixed(1)}`);
-      if (d.day >= (opts.warmup ?? 30) && d.day % 5 === 0) out.behind = Math.max(out.behind, planStatus(d.before, settings, d.time, d.agenda).behind);
+      if (d.day >= (opts.warmup ?? 30) && d.day % 5 === 0) {
+        const behind = planStatus(d.before, settings, d.time, d.agenda).behind;
+        samples.push(behind);
+        out.behind = Math.max(out.behind, behind);
+      }
     },
   });
+  out.behindMean = samples.length ? samples.reduce((a, b) => a + b, 0) / samples.length : 0;
   out.snapshot = done.snapshot;
   out.agenda = done.agenda;
   for (const g of done.agenda.goals ?? []) if (g.met && !out.metDay.has(g.id)) out.metDay.set(g.id, days);
@@ -418,7 +424,14 @@ describeLong('goals, long runs', () => {
     const plain = run(start, settings, NO_AGENDA, 180, { pattern: 'mixed' });
     const dated = run(start, settings, agenda, 180, { pattern: 'mixed' });
     expect(dated.over).toEqual([]);
-    expect(dated.behind).toBeLessThanOrEqual(plain.behind + 1);
+    // With mixed ratings a passage rated Forgot is late at once under its new, shorter deadline, so the
+    // count on any one day is noise in both runs (plain peaks at 4 to 9); what must not move is how
+    // much is late on average.
+    expect(dated.behindMean).toBeLessThanOrEqual(plain.behindMean + 0.5);
+    // Recited solidly there is no such noise: the goals leave no more late than the plain plan does.
+    const steady = run(start, settings, agenda, 180, { pattern: 'solid', warmup: 45 });
+    expect(steady.over).toEqual([]);
+    expect(steady.behind).toBeLessThanOrEqual(run(start, settings, NO_AGENDA, 180, { pattern: 'solid', warmup: 45 }).behind);
     // New work never leaves the nearest unmet goal for anything else.
     const kahfMet = dated.metDay.get('g1') ?? Infinity;
     for (const { day, task } of dated.newDays) if (day < kahfMet - 1 && !task.relearn) expect([day, within(task, surahRange(18))]).toEqual([day, true]);
