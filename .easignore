@@ -43,12 +43,12 @@ example
 /android
 
 # Not part of the app: keep them out of EAS uploads
-.claude/
-images/
-design/
-docs/
-site/
-supabase/
-scripts/
-.vscode/
+/.claude/
+/images/
+/design/
+/docs/
+/site/
+/supabase/
+/scripts/
+/.vscode/
 *.test.ts
