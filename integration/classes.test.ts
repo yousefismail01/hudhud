@@ -3,12 +3,14 @@
  * and deleted; checks recorded and applied; what `assignedWork()` makes of what
  * a student's phone reads; and who can read whose rows.
  */
+import { endPause, type Pause } from '@/lib/pause';
 import * as api from '@/lib/social/api';
 import { assignedWork, checkAsRecitation, unappliedChecks } from '@/lib/social/assignments';
 import { PROBLEM_WORD } from '@/lib/social/filter';
-import { weekTotals } from '@/lib/social/report';
+import { studentGlance } from '@/lib/social/glance';
+import { classReport, weekLine, weekTotals } from '@/lib/social/report';
 import { LIMITS } from '@/lib/social/types';
-import { dayKey } from '@/lib/strength';
+import { dayKey, shiftDay } from '@/lib/strength';
 
 import { admin, ok, people, type Person, person, serverDay } from './harness';
 import { share, shareAll, upload } from './scene';
@@ -234,6 +236,63 @@ describe('a class and its people', () => {
     expect(ok(await api.classWeek(amina.social, cls.id))).toBeNull();
     const outsider = await person('Week Outsider');
     expect(ok(await api.classWeek(outsider.social, cls.id))).toBeNull();
+  });
+
+  it('lighter days: a paused student is not absent to the class’s staff, and no one else is told', async () => {
+    const today = dayKey(Date.now());
+    // Amina last recited five days ago, the day her lighter days began; they run two more days.
+    const pause: Pause = { periods: [{ from: shiftDay(today, -5), until: shiftDay(today, 3) }] };
+    const phone = { recited: [0, 0, 0, 0, 0, 40], over: { forTeacher: true, paused: true, pause } };
+    const sent = await upload(amina, phone);
+    expect(sent.outcome).toBe('done');
+    expect(sent.sent.pause).toBe(JSON.stringify({ from: shiftDay(today, -5), until: shiftDay(today, 3) }));
+
+    const seen = async (who: Person) => ok(await api.groupView(who.social, cls.id))!.members.find((m) => m.profile.id === amina.id);
+    const forTeacher = (await seen(teacher))!;
+    expect(forTeacher.teacher?.pause).toEqual({ from: shiftDay(today, -5), until: shiftDay(today, 3) });
+    expect(studentGlance(forTeacher, today)).toMatchObject({ status: 'paused', awayDays: 0 });
+    expect(studentGlance({ ...forTeacher, teacher: { ...forTeacher.teacher!, pause: null } }, today)).toMatchObject({ status: 'absent', reason: 'Away 5 days' });
+    expect((await seen(assistant))?.teacher?.pause).toEqual(forTeacher.teacher?.pause);
+
+    // The week: her lighter days are not missed days.
+    const week = ok(await api.classWeek(teacher.social, cls.id))!;
+    const view = ok(await api.groupView(teacher.social, cls.id))!;
+    const row = classReport(view.members, week, [], [], today).students.find((s) => s.member.profile.id === amina.id)!;
+    expect(row.glance.status).toBe('paused');
+    expect(row.lighter).toBeGreaterThanOrEqual(4);
+    expect(weekLine(row)).toMatch(/lighter days/);
+
+    // Herself, a classmate and an outsider: nothing of it, in any shape.
+    expect((await seen(amina))?.teacher).toBeUndefined();
+    for (const who of [amina, bilal]) {
+      const raw = await who.social.rpc('group_view', { p_group: cls.id });
+      expect(JSON.stringify(raw.data)).not.toContain('pause');
+    }
+    const outsider = await person('Pause Outsider');
+    expect(ok(await api.groupView(outsider.social, cls.id))).toBeNull();
+    // Not a student: nothing is kept for them, and the app would not have sent it.
+    expect(ok(await api.putPause(teacher.social, { from: today, until: shiftDay(today, 3) }))).toBe('sharing_off');
+    await share(outsider);
+    expect(ok(await api.putPause(outsider.social, { from: today, until: shiftDay(today, 3) }))).toBe('none');
+    expect(ok(await api.putPause(amina.social, { from: today, until: shiftDay(today, 30) }))).toBe('bad');
+    expect((await seen(teacher))?.teacher?.pause).toEqual(forTeacher.teacher?.pause);
+
+    // She ends it today: the next upload clears it, and the days since count as they always did.
+    const ended = await upload(amina, { ...phone, over: { forTeacher: true, pause: endPause(pause, today)! } }, sent.sent);
+    expect(ended.outcome).toBe('done');
+    const after = (await seen(teacher))!;
+    expect(after.teacher?.pause).toEqual({ from: shiftDay(today, -5), until: today });
+    expect(studentGlance(after, today).status).not.toBe('paused');
+    expect(studentGlance(after, today).awayDays).toBe(1);
+    // No pause at all (a phone restored without one): cleared.
+    await upload(amina, { ...phone, over: { forTeacher: true } }, ended.sent);
+    expect((await seen(teacher))?.teacher?.pause).toBeNull();
+  });
+
+  it('a server from before the lighter-days migration: the call is "unsupported", not a failure', async () => {
+    // The same request to a function PostgREST does not have, which is what an older server answers for put_pause.
+    const older: api.SocialClient = { ...amina.social, rpc: (fn, args) => amina.social.rpc(`${fn}_not_there_yet`, args) };
+    expect(ok(await api.putPause(older, null))).toBe('unsupported');
   });
 
   it('a student who leaves takes their assignments, checks and teacher detail with them', async () => {

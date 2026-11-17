@@ -20,6 +20,8 @@ import {
   type PassageStrengthState,
   type Role,
   type SharedGoal,
+  type SharedPause,
+  SHARED_PAUSE_MAX_DAYS,
   SHOW_ALL,
   type TodayStatus,
 } from './types';
@@ -274,6 +276,8 @@ export type TeacherDetail = {
   assigned: number;
   done: number;
   lastCheck: string | null;
+  /** Their lighter days, current or just ended (lib/pause), or null: also null from a server that does not send them. */
+  pause: SharedPause | null;
 };
 
 export type MemberEntry = {
@@ -318,7 +322,18 @@ function readTeacher(v: unknown): TeacherDetail | undefined {
     assigned: count(v.assigned, 100000) ?? 0,
     done: count(v.done, 100000) ?? 0,
     lastCheck: isDay(v.last_check) ? v.last_check : null,
+    pause: readSharedPause(v.pause_from, v.pause_until),
   };
+}
+
+/** Two real days in order, no more than the longest pause apart: anything else is no pause. */
+export function readSharedPause(from: unknown, until: unknown): SharedPause | null {
+  if (!isDay(from) || !isDay(until)) return null;
+  const a = Date.parse(`${from}T12:00:00Z`);
+  const b = Date.parse(`${until}T12:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  const days = Math.round((b - a) / 86_400_000);
+  return days >= 1 && days <= SHARED_PAUSE_MAX_DAYS ? { from, until } : null;
 }
 
 function readGoal(v: unknown): GoalProgress | null {

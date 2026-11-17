@@ -152,7 +152,7 @@ const dateOf = (day: string) => {
 };
 
 /** The last lighter day in a word: "today", "tomorrow", "Thu" within a week, else "27 Nov". `long` spells the weekday out. */
-export function pauseUntilWord(view: PauseView, today: string, long = false): string {
+export function pauseUntilWord(view: Pick<PauseView, 'lastDay'>, today: string, long = false): string {
   if (view.lastDay <= today) return 'today';
   if (view.lastDay === shiftDay(today, 1)) return 'tomorrow';
   if (view.lastDay < shiftDay(today, 7)) return dateOf(view.lastDay).toLocaleDateString(undefined, { weekday: long ? 'long' : 'short' });

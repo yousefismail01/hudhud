@@ -7,7 +7,7 @@ import { boardRows, friendsBoard, metricText } from './board';
 import { currentJuz, juzPositions, type MemberEntry, readGroupKhatm, slippingPassages } from './decode';
 import { PREVIEW_IDS, PREVIEW_ME, previewAttending, previewFriends, previewGroup, previewGroups, previewKhatm, previewTeaching, previewWork } from './fixtures';
 import { CELEBRATE_DAYS, cellWord, countWord, khatmCells, khatmCount, khatmToCelebrate, khatmWords, mineWord, myJuz, readSeen, withSeen } from './khatm-board';
-import { ABSENT_AFTER_DAYS, classGlance, lateCounts, studentGlance } from './glance';
+import { ABSENT_AFTER_DAYS, classGlance, lateCounts, lighterDaysAfter, lighterOn, STATUS_WORD, studentGlance } from './glance';
 import { byJuz, byPassage, hereWord, placeOf, placesOf, stackOf } from './places';
 import { findSurahs, rangeOfPick, runsOf } from './range';
 import { activeWord, assignmentTitle, dueWord, goalWords, juzListWord, keptWord, refusalOf, requestWord, roleWord, SHOW_ROWS, sharesNothing, summaryLine } from './words';
@@ -29,7 +29,7 @@ describe('the preview fixtures', () => {
     expect(previewGroups()).toHaveLength(3);
     expect(previewGroup(TODAY).members).toHaveLength(5);
     expect(previewGroup(TODAY, true).role).toBe('member');
-    expect(previewTeaching(TODAY).members.filter((m) => m.teacher)).toHaveLength(5);
+    expect(previewTeaching(TODAY).members.filter((m) => m.teacher)).toHaveLength(6);
     expect(previewAttending(TODAY).members).toHaveLength(2);
     const work = previewWork(TODAY);
     expect(work.assignments).toHaveLength(6);
@@ -123,11 +123,11 @@ describe('a class at a glance', () => {
     expect(of('Omar').reason).toBe('Away 6 days');
     expect(of('Zayd').status).toBe('on_track');
     expect(of('Khadija').status).toBe('waiting');
-    expect(glance.counts).toEqual({ on_track: 2, slipped: 1, absent: 1, waiting: 1 });
+    expect(glance.counts).toEqual({ on_track: 2, slipped: 1, absent: 1, waiting: 1, paused: 1 });
   });
 
   it('lists those who need the teacher first, and never the teachers', () => {
-    expect(glance.students.map((s) => s.member.profile.displayName)).toEqual(['Omar', 'Hamza', 'Khadija', 'Yusuf', 'Zayd']);
+    expect(glance.students.map((s) => s.member.profile.displayName)).toEqual(['Omar', 'Hamza', 'Khadija', 'Ruqayya', 'Yusuf', 'Zayd']);
   });
 
   it('calls a student slipped for weak sections alone, absent before slipped', () => {
@@ -140,6 +140,54 @@ describe('a class at a glance', () => {
     expect(studentGlance(gone, TODAY, 2).status).toBe('absent');
     const justUnder: MemberEntry = { ...hamza, summary: { ...hamza.summary!, lastActive: shiftDay(TODAY, -(ABSENT_AFTER_DAYS - 1)) } };
     expect(studentGlance(justUnder, TODAY, 0).status).toBe('slipped');
+  });
+
+  describe('lighter days', () => {
+    const ruqayya = students.find((s) => s.profile.displayName === 'Ruqayya')!;
+    const paused = (from: number, until: number, lastActive: number | null, over: Partial<NonNullable<MemberEntry['teacher']>> = {}): MemberEntry => ({
+      ...ruqayya,
+      summary: { ...ruqayya.summary!, lastActive: lastActive === null ? null : shiftDay(TODAY, lastActive) },
+      teacher: { ...ruqayya.teacher!, ...over, pause: { from: shiftDay(TODAY, from), until: shiftDay(TODAY, until) } },
+    });
+
+    it('a student whose pause runs today is on lighter days, never absent', () => {
+      // Five days without reciting: absent, but for the pause.
+      expect(studentGlance({ ...ruqayya, teacher: { ...ruqayya.teacher!, pause: null } }, TODAY, 0)).toMatchObject({ status: 'absent', reason: 'Away 5 days' });
+      expect(of('Ruqayya')).toMatchObject({ status: 'paused', awayDays: 0 });
+      expect(of('Ruqayya').reason).toBe(`Until ${new Date(`${shiftDay(TODAY, 3)}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })}`);
+      expect(STATUS_WORD.paused).toBe('Lighter days');
+      // Its last day, the day after, and a late assignment or weak sections beside it.
+      expect(studentGlance(paused(-6, 1, -7), TODAY, 0)).toMatchObject({ status: 'paused', reason: 'Until today' });
+      expect(studentGlance(paused(-1, 2, -7), TODAY, 3)).toMatchObject({ status: 'paused', reason: 'Until tomorrow', late: 3 });
+      expect(studentGlance(paused(0, 21, null), TODAY, 0).status).toBe('paused');
+      // Nothing shared at all is still "waiting": there is nothing to stand on.
+      expect(studentGlance({ ...paused(0, 3, -1), summary: null }, TODAY, 0).status).toBe('waiting');
+    });
+
+    it('the days after a pause count from its end', () => {
+      // A week of lighter days ended today; last recited the day before it began.
+      expect(studentGlance(paused(-7, 0, -8), TODAY, 0)).toMatchObject({ status: 'on_track', awayDays: 1 });
+      // Three days back and still nothing: one short of absent, then absent.
+      expect(studentGlance(paused(-10, -3, -11), TODAY, 0).awayDays).toBe(ABSENT_AFTER_DAYS);
+      expect(studentGlance(paused(-10, -3, -11), TODAY, 0)).toMatchObject({ status: 'absent', reason: `Away ${ABSENT_AFTER_DAYS} days` });
+      expect(studentGlance(paused(-10, -2, -11), TODAY, 0).status).not.toBe('absent');
+      // Days missed before the pause began still count once it is over.
+      expect(studentGlance(paused(-4, -1, -8), TODAY, 0)).toMatchObject({ status: 'absent', reason: 'Away 5 days' });
+      // Recited during the pause: the lighter days before that recitation change nothing.
+      expect(studentGlance(paused(-6, -1, -3), TODAY, 0).awayDays).toBe(2);
+      // A pause not yet begun (tomorrow, by a phone a day ahead) is no pause today.
+      expect(studentGlance(paused(1, 4, -5), TODAY, 0)).toMatchObject({ status: 'absent', awayDays: 5 });
+    });
+
+    it('counts lighter days between two days', () => {
+      const pause = { from: shiftDay(TODAY, -4), until: shiftDay(TODAY, -1) };
+      expect(lighterDaysAfter(pause, shiftDay(TODAY, -10), TODAY)).toBe(3);
+      expect(lighterDaysAfter(pause, shiftDay(TODAY, -3), TODAY)).toBe(1);
+      expect(lighterDaysAfter(pause, shiftDay(TODAY, -10), shiftDay(TODAY, -4))).toBe(1);
+      expect(lighterDaysAfter(pause, shiftDay(TODAY, -1), TODAY)).toBe(0);
+      expect(lighterDaysAfter(null, shiftDay(TODAY, -10), TODAY)).toBe(0);
+      expect([lighterOn(pause, shiftDay(TODAY, -4)), lighterOn(pause, shiftDay(TODAY, -1)), lighterOn(null, TODAY)]).toEqual([true, false, false]);
+    });
   });
 
   it('names weak sections once per stretch', () => {

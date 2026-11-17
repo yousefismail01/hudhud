@@ -103,6 +103,7 @@ function Body({ data, week, screen }: { data: ClassData; week: ClassWeek; screen
           { value: String(report.counts.on_track), label: STATUS_WORD.on_track },
           { value: String(report.counts.slipped), label: STATUS_WORD.slipped },
           { value: String(report.counts.absent), label: STATUS_WORD.absent },
+          ...(report.counts.paused ? [{ value: String(report.counts.paused), label: STATUS_WORD.paused }] : []),
         ]}
       />
 

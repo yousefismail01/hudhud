@@ -4,13 +4,19 @@
  * (the days their students' apps uploaded, their summaries and weak sections,
  * the class's assignments). How a student stands is `studentGlance()`, the
  * same rule as the tags on the class page, so the two never disagree. Pure.
+ *
+ * Lighter days (lib/pause, told to teachers as `teacher.pause`): a lighter day
+ * with nothing recited is not a missed day. It is left out of the week's days
+ * ("2 of 4 days · 3 lighter days") and the week is not compared with the one
+ * before. A lighter day that was recited counts as any recited day.
  */
 import { shiftDay } from '@/lib/strength';
 
 import type { Assignment, AssignmentDone } from './assignments';
 import { assignedWork } from './assignments';
 import type { MemberEntry } from './decode';
-import { STATUS_WORD, type StudentGlance, studentGlance, type StudentStatus } from './glance';
+import { lighterOn, STATUS_WORD, type StudentGlance, studentGlance, type StudentStatus } from './glance';
+import type { SharedPause } from './types';
 
 /** One day a student's app uploaded. A day with no row was not recited (or the app was not opened within two days of it). */
 export type ActivityDay = { day: string; recited: boolean; minutes: number; sections: number };
@@ -58,16 +64,31 @@ export function weekTotals(days: ActivityDay[], end: string): WeekTotals {
   return out;
 }
 
+/** Lighter days with nothing recited in the 7 days ending on `end` (inclusive): days that are not missed days. */
+export function lighterDays(days: ActivityDay[], end: string, pause: SharedPause | null | undefined): number {
+  if (!pause) return 0;
+  const recited = new Set(days.filter((d) => d.recited).map((d) => d.day));
+  let count = 0;
+  for (let i = 0; i < 7; i++) {
+    const day = shiftDay(end, -i);
+    if (lighterOn(pause, day) && !recited.has(day)) count++;
+  }
+  return count;
+}
+
 export type StudentWeek = {
   member: MemberEntry;
   /** How they stand now: the class page's own rule. */
   glance: StudentGlance;
   thisWeek: WeekTotals;
   lastWeek: WeekTotals;
+  /** Lighter days with nothing recited, this week and last: not missed days. */
+  lighter: number;
+  lighterBefore: number;
   /** Assignments that fell due in the last 7 days, and how many of those are done. */
   due: number;
   done: number;
-  /** Days recited this week against last: more, fewer or the same. */
+  /** Days recited this week against last: more, fewer or the same. With lighter days in either, days missed (fewer is up). */
   trend: 'up' | 'down' | 'same';
 };
 
@@ -80,13 +101,13 @@ export type ClassReport = {
   counts: Record<StudentStatus, number>;
   thisWeek: WeekTotals;
   lastWeek: WeekTotals;
-  /** Students in the order a teacher should look: absent, slipped, waiting, on track. */
+  /** Students in the order a teacher should look: absent, slipped, waiting, on lighter days, on track. */
   students: StudentWeek[];
   /** Those who are absent or slipped, most pressing first. */
   attention: StudentWeek[];
 };
 
-const ORDER: StudentStatus[] = ['absent', 'slipped', 'waiting', 'on_track'];
+const ORDER: StudentStatus[] = ['absent', 'slipped', 'waiting', 'paused', 'on_track'];
 const nameOf = (m: MemberEntry) => m.profile.displayName || `@${m.profile.handle}`;
 
 /** `glanceDay` is the day the class page judges standing by (the phone's today), so a tag here is the tag there. */
@@ -94,7 +115,7 @@ export function classReport(members: MemberEntry[], week: ClassWeek, assignments
   const to = week.today;
   const from = shiftDay(to, -6);
   const before = shiftDay(to, -7);
-  const counts: Record<StudentStatus, number> = { on_track: 0, slipped: 0, absent: 0, waiting: 0 };
+  const counts: Record<StudentStatus, number> = { on_track: 0, slipped: 0, absent: 0, waiting: 0, paused: 0 };
   const students = members
     .filter((m) => m.role === 'member')
     .map((member): StudentWeek => {
@@ -108,14 +129,22 @@ export function classReport(members: MemberEntry[], week: ClassWeek, assignments
       const lastWeek = weekTotals(days, before);
       const glance = studentGlance(member, glanceDay, work.late.length);
       counts[glance.status]++;
+      const pause = member.teacher?.pause ?? null;
+      const lighter = lighterDays(days, to, pause);
+      const lighterBefore = lighterDays(days, before, pause);
+      // Days missed: the same comparison as days recited when there are no lighter days.
+      const missed = 7 - lighter - thisWeek.days;
+      const missedBefore = 7 - lighterBefore - lastWeek.days;
       return {
         member,
         glance,
         thisWeek,
         lastWeek,
+        lighter,
+        lighterBefore,
         due: dueNow.length,
         done: dueNow.filter((a) => !open.has(a.id)).length,
-        trend: thisWeek.days > lastWeek.days ? 'up' : thisWeek.days < lastWeek.days ? 'down' : 'same',
+        trend: missed < missedBefore ? 'up' : missed > missedBefore ? 'down' : 'same',
       };
     });
   const sorted = sortReport(students, 'attention');
@@ -145,17 +174,24 @@ export function sortReport(students: StudentWeek[], by: ReportSort): StudentWeek
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** A student's week in one line: "5 of 7 days · 56 min · 3 sections · 1 of 2 done". */
+/**
+ * A student's week in one line: "5 of 7 days · 56 min · 3 sections · 1 of 2 done". Lighter days with
+ * nothing recited are not days to be recited on: "2 of 4 days · 3 lighter days", or "7 lighter days" alone.
+ */
 export function weekLine(s: StudentWeek): string {
-  const parts = [`${s.thisWeek.days} of 7 days`];
+  const open = 7 - s.lighter;
+  const parts = open > 0 ? [`${s.thisWeek.days} of ${open} days`] : [];
+  if (s.lighter) parts.push(count(s.lighter, 'lighter day', 'lighter days'));
   if (s.thisWeek.minutes) parts.push(`${s.thisWeek.minutes} min`);
   if (s.thisWeek.sections) parts.push(count(s.thisWeek.sections, 'section', 'sections'));
   if (s.due) parts.push(`${s.done} of ${s.due} done`);
   return parts.join(' · ');
 }
 
-/** Against the week before: "2 more days than last week", "Same as last week". */
-export function trendLine(s: Pick<StudentWeek, 'thisWeek' | 'lastWeek'>): string {
+/** Against the week before: "2 more days than last week", "Same as last week". Weeks with lighter days are not compared. */
+export function trendLine(s: Pick<StudentWeek, 'thisWeek' | 'lastWeek'> & Partial<Pick<StudentWeek, 'lighter' | 'lighterBefore'>>): string {
+  if (s.lighter) return 'Lighter days this week';
+  if (s.lighterBefore) return 'Lighter days last week';
   const diff = s.thisWeek.days - s.lastWeek.days;
   if (diff === 0) return 'Same as last week';
   return `${count(Math.abs(diff), 'day', 'days')} ${diff > 0 ? 'more' : 'fewer'} than last week`;
@@ -183,7 +219,7 @@ export function firstName(member: MemberEntry): string {
 export function reportText(report: ClassReport, className: string): string {
   const lines = [
     `${className}: ${rangeWord(report)}`,
-    `${report.counts.on_track} on track, ${report.counts.slipped} slipped, ${report.counts.absent} absent${report.counts.waiting ? `, ${report.counts.waiting} waiting` : ''}`,
+    `${report.counts.on_track} on track, ${report.counts.slipped} slipped, ${report.counts.absent} absent${report.counts.waiting ? `, ${report.counts.waiting} waiting` : ''}${report.counts.paused ? `, ${report.counts.paused} on lighter days` : ''}`,
     sectionsLine(report),
   ];
   if (report.attention.length) lines.push(`Needs attention: ${report.attention.map((s) => firstName(s.member)).join(', ')}`);

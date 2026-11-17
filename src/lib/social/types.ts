@@ -1,7 +1,8 @@
 /**
  * Shared words for the social layer (friends, groups, classes). Mirrors
  * supabase/migrations/20261116120000_social.sql and
- * 20261116140000_private_progress.sql (the `kept` and `noor` bits): change them together.
+ * 20261116140000_private_progress.sql (the `kept` and `noor` bits), and
+ * 20261116280000_class_pause.sql (a student's lighter days): change them together.
  */
 
 /** What each audience may see, as bits (the database's friends_show / groups_show / classes_show). */
@@ -59,6 +60,15 @@ export type GroupKind = 'group' | 'class';
 export type Role = 'owner' | 'admin' | 'member';
 export type Rating = 'solid' | 'shaky' | 'weak';
 export type ReportReason = 'name' | 'photo' | 'harassment' | 'spam' | 'impersonation' | 'child_safety' | 'other';
+
+/**
+ * A student's lighter days (lib/pause) as their teachers are told: the first
+ * day and the day after the last, `[from, until)`. Two days and nothing about
+ * why; sent only by a student of a class, read only by that class's staff.
+ */
+export type SharedPause = { from: string; until: string };
+/** The longest a pause runs (lib/pause PAUSE_MAX_DAYS, and the database's check). */
+export const SHARED_PAUSE_MAX_DAYS = 21;
 
 /** A passage's state in a shared map (2 bits). */
 export const PassageShare = { none: 0, learning: 1, kept: 2, settled: 3 } as const;

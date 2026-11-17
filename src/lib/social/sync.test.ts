@@ -1,5 +1,6 @@
 import { NO_KHATM } from '@/lib/khatm';
 import { DEFAULT_SETTINGS } from '@/lib/plan';
+import { endPause, NO_PAUSE, startPause } from '@/lib/pause';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { juz, NOW, snapshotOf } from '@/lib/testing';
 
@@ -92,5 +93,80 @@ describe('syncOnce', () => {
   it('today refused as a bad day (the phone’s clock is wrong) still stops', async () => {
     const { c } = client((fn) => ({ data: fn === 'record_activity' ? 'bad_day' : 'ok', error: null }));
     expect((await syncOnce(c, input(), NOTHING_SENT)).outcome).toBe('stop');
+  });
+
+  describe('a student’s lighter days', () => {
+    const pause = startPause(NO_PAUSE, TODAY, 7)!;
+    const names = (calls: { fn: string }[]) => calls.map((x) => x.fn);
+
+    it('are never sent by someone who is not a student', async () => {
+      const { c, calls } = client(() => ({ data: 'ok', error: null }));
+      const result = await syncOnce(c, input({ pause }), NOTHING_SENT);
+      expect(names(calls)).toEqual(['put_summary', 'record_activity']);
+      expect(result.sent.pause).toBeUndefined();
+    });
+
+    it('go up last from a student, once, and again only when they change', async () => {
+      const { c, calls } = client(() => ({ data: 'ok', error: null }));
+      const first = await syncOnce(c, input({ pause, forTeacher: true }), NOTHING_SENT);
+      expect(first.outcome).toBe('done');
+      expect(names(calls)).toEqual(['put_summary', 'record_activity', 'put_pause']);
+      expect(calls[2].args).toEqual({ p_from: TODAY, p_until: shiftDay(TODAY, 7) });
+      // The summary's own arguments carry nothing of it.
+      expect(JSON.stringify(calls[0].args)).not.toContain(shiftDay(TODAY, 7));
+      const again = await syncOnce(c, input({ pause, forTeacher: true }), first.sent);
+      expect(calls).toHaveLength(3);
+      // Ended the day it began: cleared on the server.
+      await syncOnce(c, input({ pause: endPause(pause, TODAY)!, forTeacher: true }), again.sent);
+      expect(calls.at(-1)).toEqual({ fn: 'put_pause', args: { p_from: null, p_until: null } });
+    });
+
+    it('a student with none still clears once (a pause ended on another phone), then is quiet', async () => {
+      const { c, calls } = client(() => ({ data: 'ok', error: null }));
+      const first = await syncOnce(c, input({ forTeacher: true }), NOTHING_SENT);
+      expect(calls.at(-1)).toEqual({ fn: 'put_pause', args: { p_from: null, p_until: null } });
+      await syncOnce(c, input({ forTeacher: true }), first.sent);
+      expect(calls.filter((x) => x.fn === 'put_pause')).toHaveLength(1);
+    });
+
+    it('a server from before the migration is not a failure: everything else went up, and it is not asked again', async () => {
+      const missing = { code: 'PGRST202', message: 'Could not find the function public.put_pause(p_from, p_until) in the schema cache' };
+      const { c, calls } = client((fn) => (fn === 'put_pause' ? { data: null, error: missing } : { data: 'ok', error: null }));
+      const first = await syncOnce(c, input({ pause, forTeacher: true }), NOTHING_SENT);
+      expect(first.outcome).toBe('done');
+      expect(first.sent.summary).not.toBeNull();
+      expect(Object.keys(first.sent.activity)).toEqual([TODAY]);
+      const again = await syncOnce(c, input({ pause, forTeacher: true }), first.sent);
+      expect(again.outcome).toBe('done');
+      expect(calls.filter((x) => x.fn === 'put_pause')).toHaveLength(1);
+      // A new session (or sharing turned on again) asks once more, so the migration is picked up when it is applied.
+      await syncOnce(c, input({ pause, forTeacher: true }), NOTHING_SENT);
+      expect(calls.filter((x) => x.fn === 'put_pause')).toHaveLength(2);
+    });
+
+    it('refused or not kept: let go, never the uploader stopped', async () => {
+      for (const answer of ['bad', 'none']) {
+        const { c, calls } = client((fn) => ({ data: fn === 'put_pause' ? answer : 'ok', error: null }));
+        const first = await syncOnce(c, input({ pause, forTeacher: true }), NOTHING_SENT);
+        expect(first.outcome).toBe('done');
+        await syncOnce(c, input({ pause, forTeacher: true }), first.sent);
+        expect(calls.filter((x) => x.fn === 'put_pause')).toHaveLength(1);
+      }
+    });
+
+    it('offline: tried again, with the summary and the days kept as sent', async () => {
+      const { c, calls } = client((fn) => (fn === 'put_pause' ? { data: null, error: { message: 'Network request failed' } } : { data: 'ok', error: null }));
+      const first = await syncOnce(c, input({ pause, forTeacher: true }), NOTHING_SENT);
+      expect(first.outcome).toBe('retry');
+      expect(first.sent.pause).toBeUndefined();
+      const again = await syncOnce(c, input({ pause, forTeacher: true }), first.sent);
+      expect(again.outcome).toBe('retry');
+      expect(names(calls)).toEqual(['put_summary', 'record_activity', 'put_pause', 'put_pause']);
+    });
+
+    it('sharing turned off elsewhere stops the uploader, as for the summary', async () => {
+      const { c } = client((fn) => ({ data: fn === 'put_pause' ? 'sharing_off' : 'ok', error: null }));
+      expect((await syncOnce(c, input({ pause, forTeacher: true }), NOTHING_SENT)).outcome).toBe('stop');
+    });
   });
 });

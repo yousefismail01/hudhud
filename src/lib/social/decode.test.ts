@@ -13,6 +13,7 @@ import {
   readCard,
   readFriendsView,
   readGroupView,
+  readSharedPause,
   readSummary,
   slippingPassages,
   strengthOf,
@@ -206,6 +207,30 @@ describe('views', () => {
     expect(strengthOf(teacher, 12)).toBe('solid');
     expect(slippingPassages(teacher)).toEqual([11]);
     expect(teacher.days7).toBe(5);
+  });
+
+  it('reads a student’s lighter days only when they are two real days in order, at most three weeks apart', () => {
+    const view = (teacher: Record<string, unknown>) =>
+      readGroupView({
+        group: { id: ID, kind: 'class', name: 'Class', emblem: 0, colour: 0, board: 'streak', peers_visible: false, joining_open: true, created_day: TODAY },
+        role: 'owner',
+        sharing: false,
+        members: [{ profile: CARD, role: 'member', joined_day: TODAY, summary: asServer(31), teacher: { days_7: 1, days_30: 1, minutes_7: 1, assigned: 0, done: 0, ...teacher } }],
+        goal: null,
+      })!.members[0].teacher!;
+    expect(view({ pause_from: shiftDay(TODAY, -2), pause_until: shiftDay(TODAY, 5) }).pause).toEqual({ from: shiftDay(TODAY, -2), until: shiftDay(TODAY, 5) });
+    // A server from before the migration sends neither: no pause, and the rest is read as ever.
+    expect(view({})).toMatchObject({ pause: null, days7: 1 });
+    expect(view({ pause_until: shiftDay(TODAY, 5) }).pause).toBeNull();
+    expect(view({ pause_from: TODAY }).pause).toBeNull();
+    expect(view({ pause_from: TODAY, pause_until: TODAY }).pause).toBeNull();
+    expect(view({ pause_from: shiftDay(TODAY, 3), pause_until: TODAY }).pause).toBeNull();
+    expect(view({ pause_from: TODAY, pause_until: shiftDay(TODAY, 22) }).pause).toBeNull();
+    expect(view({ pause_from: TODAY, pause_until: shiftDay(TODAY, 21) }).pause).not.toBeNull();
+    expect(view({ pause_from: '2026-13-40', pause_until: '2026-13-45' }).pause).toBeNull();
+    expect(view({ pause_from: 20261116, pause_until: { day: TODAY } }).pause).toBeNull();
+    expect(view({ pause_from: `${TODAY}T00:00:00Z`, pause_until: shiftDay(TODAY, 2) }).pause).toBeNull();
+    expect(readSharedPause(TODAY, shiftDay(TODAY, 1))).toEqual({ from: TODAY, until: shiftDay(TODAY, 1) });
   });
 
   it('ranks a board, hidden figures last', () => {

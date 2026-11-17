@@ -11,11 +11,12 @@ import { LINES_PER_PAGE, passageRange, TOTAL_AYAHS, TOTAL_JUZ, TOTAL_PASSAGES } 
 import type { LogRow } from '@/lib/db';
 import type { KhatmState, ReadingToday } from '@/lib/khatm';
 import { juzCounts } from '@/lib/outline';
+import type { Pause } from '@/lib/pause';
 import type { PlanSettings, Task } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, confidenceOf, dayKey, effectiveStrength, shiftDay, weekdayOf } from '@/lib/strength';
 
-import { PassageShare, PassageStrength, type SharedGoal, type TodayStatus } from './types';
+import { PassageShare, PassageStrength, type SharedGoal, type SharedPause, type TodayStatus } from './types';
 
 /** Sections that begin in each juz (what juzCounts counts), as the database's juz_sections(). */
 export const JUZ_SECTIONS: readonly number[] = [
@@ -119,6 +120,8 @@ export type SummaryInput = {
   forTeacher?: boolean;
   /** Today is a lighter day (lib/pause): with nothing recited it reads as a rest day, as the streak takes it. Nothing says why. */
   paused?: boolean;
+  /** The reciter's lighter days (the agenda's): a student's teachers are told the current or last period, see `buildPause`. */
+  pause?: Pause;
 };
 
 export type Summary = {
@@ -201,6 +204,38 @@ export function summaryArgs(summary: Summary) {
     p_goal_juz: summary.goalJuz,
     p_strength: summary.strength,
   };
+}
+
+// ---------------------------------------------------------------- lighter days, for teachers
+
+/** A pause that ended this long ago no longer goes up: the teachers' report looks back two weeks. */
+export const PAUSE_SHARE_DAYS = 14;
+
+/**
+ * The lighter days a student's teachers are told: the period running today, or
+ * the last one if it ended within PAUSE_SHARE_DAYS (so the week after a pause
+ * does not count its days as missed), as two days. Null when there is none.
+ * An earlier period in the same two weeks is not sent: one is the least that works.
+ */
+export function sharedPause(pause: Pause | undefined, today: string): SharedPause | null {
+  const since = shiftDay(today, -PAUSE_SHARE_DAYS);
+  let latest: SharedPause | null = null;
+  for (const p of pause?.periods ?? []) {
+    if (p.from > today || p.until <= since) continue;
+    if (!latest || p.from > latest.from) latest = { from: p.from, until: p.until };
+  }
+  return latest;
+}
+
+/** What goes up beside the summary: only from a student of a class who memorizes, null for everyone else. */
+export function buildPause(input: Pick<SummaryInput, 'now' | 'settings' | 'forTeacher' | 'pause'>): SharedPause | null {
+  if (!input.forTeacher || input.settings.hifz === false) return null;
+  return sharedPause(input.pause, dayKey(input.now));
+}
+
+/** The arguments of put_pause. */
+export function pauseArgs(pause: SharedPause | null) {
+  return { p_from: pause?.from ?? null, p_until: pause?.until ?? null };
 }
 
 // ---------------------------------------------------------------- a day's activity

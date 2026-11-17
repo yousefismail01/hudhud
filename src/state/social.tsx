@@ -177,14 +177,16 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
   // What the summary is built from, read when an upload runs (not on every render).
   const isStudent = groups.some((g) => g.kind === 'class' && g.role === 'member');
   const input = useRef<SummaryInput | null>(null);
-  const { ready, onboarded, snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, pausedDays } = store;
+  const { ready, onboarded, snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, pausedDays, agenda } = store;
+  // The reciter's lighter days: a student's teachers are told the period (lib/social/summary buildPause), nobody else.
+  const pause = agenda.pause;
   const paused = pausedDays.has(dayKey(now));
   useEffect(() => {
     input.current =
       ready && onboarded
-        ? { snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, forTeacher: isStudent, paused }
+        ? { snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, forTeacher: isStudent, paused, pause }
         : null;
-  }, [ready, onboarded, snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, isStudent, paused]);
+  }, [ready, onboarded, snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, isStudent, paused, pause]);
 
   const applySharing = useCallback((result: api.Result<api.Sharing>) => {
     setSharingFailure(result.ok ? null : result);
@@ -235,7 +237,7 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
   const on = sharing?.on === true;
   useEffect(() => {
     if (on) uploader.current?.poke();
-  }, [on, snapshot, now, plan, log, streak, bestStreak, noor, khatm, reading, settings, isStudent]);
+  }, [on, snapshot, now, plan, log, streak, bestStreak, noor, khatm, reading, settings, isStudent, pause]);
 
   // Back in front: check sharing (it may have changed elsewhere) and upload now.
   useEffect(() => {
