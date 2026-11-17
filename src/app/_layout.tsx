@@ -14,6 +14,7 @@ import { DATABASE_NAME, migrate } from '@/lib/db';
 import { AccountProvider } from '@/state/account';
 import { BackupProvider } from '@/state/backup';
 import { SocialProvider } from '@/state/social';
+import { PushSync, usePushTaps } from '@/state/push';
 import { ReminderSync, useReminderTaps } from '@/state/reminders';
 import { StoreProvider, useStore } from '@/state/store';
 import { setFeel } from '@/ui/core';
@@ -115,6 +116,8 @@ function Gate() {
   return (
     <>
       <ReminderSync />
+      {/* Pushes from the server (an announcement, a friend request…): this phone's token, and what a push refreshes. */}
+      <PushSync />
       <Screens />
       {/* After the screens, so the navigator is mounted before a cold-start tap navigates. */}
       <ReminderTaps />
@@ -125,6 +128,8 @@ function Gate() {
 /** Tapping a reminder opens Today. */
 function ReminderTaps() {
   useReminderTaps();
+  // A push opens the screen it is about (never over a recitation).
+  usePushTaps();
   return null;
 }
 
