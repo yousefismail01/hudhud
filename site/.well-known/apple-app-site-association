@@ -2,7 +2,7 @@
   "applinks": {
     "details": [
       {
-        "appIDs": ["REPLACE_WITH_TEAM_ID.com.hudhudapp.ios"],
+        "appIDs": ["3D9N3WQ3HW.com.hudhudapp.ios"],
         "components": [
           { "/": "/join/*", "comment": "A group or class invite: opens the app's join screen" },
           { "/": "/add/*", "comment": "A friend invite: opens the app's add-friend screen" }

@@ -4,6 +4,7 @@ import { agendaRows, readAgenda, settleAgenda, setTodayOnly, skipTask } from '@/
 import { addExtra, extraChoices, isExtraId, MAX_EXTRAS } from '@/lib/extra';
 import { withRecitation } from '@/lib/forecast';
 import { type Agenda, buildPlan, DEFAULT_SETTINGS, NO_AGENDA, type PlanSettings, readPlan, rebuildPlan, type Task } from '@/lib/plan';
+import { startPause } from '@/lib/pause';
 import { applyRecitation } from '@/lib/recitation';
 import { type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, DAY_MS, dayKey, weekdayOf } from '@/lib/strength';
@@ -141,11 +142,19 @@ describe('tomorrow simply continues', () => {
 });
 
 describe('not offered where it would not make sense', () => {
-  test('no new lines for a reciter only keeping, nor while relearning', () => {
+  test('a reciter only keeping is still offered new lines (the goal is theirs to keep); none while relearning', () => {
     const keepSettings: PlanSettings = { ...settings, goal: 'keep' };
     const snapshot = start();
+    expect(buildPlan(snapshot, keepSettings, NOW).some((t) => t.kind === 'new')).toBe(false);
     const plan = recite({ snapshot, agenda: NO_AGENDA, plan: buildPlan(snapshot, keepSettings, NOW) }, NOW);
-    expect(extraChoices(plan.snapshot, keepSettings, NOW, plan.plan).new).toBeNull();
+    const offered = extraChoices(plan.snapshot, keepSettings, NOW, plan.plan).new;
+    // The same lines a goal of everything would give next.
+    expect(offered?.kind).toBe('new');
+    expect(offered?.ranges).toEqual(extraChoices(plan.snapshot, settings, NOW, plan.plan).new?.ranges);
+    // Recited, they are memorized, and tomorrow's keep plan still builds (no new lines by itself).
+    const added = addExtra(plan.snapshot, keepSettings, NOW, plan.plan, plan.agenda, 'new')!;
+    const after = recite({ ...plan, plan: added.plan }, NOW);
+    expect(buildPlan(after.snapshot, keepSettings, NOW + DAY_MS, after.agenda).some((t) => t.kind === 'new')).toBe(false);
 
     const forgotten = withRows(start(), rowsFor([surahRange(78)], { state: AyahState.Memorizing, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: NOW }));
     const day = doneDay(forgotten);
@@ -206,7 +215,7 @@ describe('a day with nothing planned: a session can still be started', () => {
     const snapshot = snapshotOf([{ ranges: [juzRange(30)], strength: 1, reviewedDaysAgo: 1, learnedDaysAgo: 400 }]);
     expect(buildPlan(snapshot, keep, NOW)).toEqual([]);
     const choices = extraChoices(snapshot, keep, NOW, []);
-    expect(choices.new).toBeNull();
+    expect(choices.new?.kind).toBe('new');
     expect(choices.review).not.toBeNull();
     const [from, to] = [juzRange(30).start, juzRange(30).end];
     for (const id of idsOf(choices.review!.ranges)) {
@@ -220,7 +229,18 @@ describe('a day with nothing planned: a session can still be started', () => {
     expect(() => buildPlan(day.snapshot, keep, NOW + DAY_MS, day.agenda)).not.toThrow();
   });
 
-  test('nothing memorized and only keeping: nothing to start', () => {
-    expect(extraChoices(snapshotOf([]), { ...settings, goal: 'keep' }, NOW, [])).toMatchObject({ new: null, review: null });
+  test('nothing memorized and only keeping: new lines can still be started', () => {
+    const choices = extraChoices(snapshotOf([]), { ...settings, goal: 'keep' }, NOW, []);
+    expect(choices.new?.kind).toBe('new');
+    expect(choices.review).toBeNull();
+  });
+
+  test('an empty lighter day: review can be started, never new lines', () => {
+    const paused: Agenda = { ...NO_AGENDA, pause: startPause(undefined, dayKey(NOW), 7)! };
+    const snapshot = snapshotOf([{ ranges: [juzRange(30)], strength: 1, reviewedDaysAgo: 1, learnedDaysAgo: 400 }]);
+    expect(buildPlan(snapshot, settings, NOW, paused)).toEqual([]);
+    const choices = extraChoices(snapshot, settings, NOW, [], paused);
+    expect(choices.new).toBeNull();
+    expect(choices.review).not.toBeNull();
   });
 });

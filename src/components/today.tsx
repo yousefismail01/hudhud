@@ -23,7 +23,7 @@ import { MotiveNotes } from '@/ui/motive-notes';
 import { DoMore } from '@/ui/do-more';
 import { FocusSheet } from '@/ui/focus-picker';
 import { HeartSheet } from '@/ui/heart-sheet';
-import { LighterLine } from '@/ui/lighter-sheet';
+import { LighterPill } from '@/ui/lighter-sheet';
 import { TodayOnlyLine } from '@/ui/today-only';
 import { Button, Card, feel, Lipped, IconButton, Wash } from '@/ui/core';
 import { PagerDots, StreakPill } from '@/ui/data';
@@ -212,7 +212,10 @@ function Today({ preview }: { preview?: TodayPreview }) {
         <View style={{ minHeight: screen }}>
           <View style={styles.top}>
             <IconButton symbol="gearshape" label="Settings" onPress={() => router.push('/settings')} />
-            {status.overloaded && hifz ? (
+            {pause && hifz ? (
+              // Lighter days (lib/pause): said on the first screen, in place of the minutes nag (the reciter chose a small day).
+              <LighterPill />
+            ) : status.overloaded && hifz ? (
               // More to keep than the day's minutes allow: one compact line that opens the minutes.
               <Pressable
                 accessibilityRole="button"
@@ -328,8 +331,6 @@ function Today({ preview }: { preview?: TodayPreview }) {
         <View style={styles.below}>
           {/* Only new work or only review, today (lib/agenda): one quiet line while both are pending. */}
           {hifz ? <TodayOnlyLine /> : null}
-          {/* Lighter days (lib/pause): one quiet line while they run, in the same place (the two never show together). */}
-          {hifz ? <LighterLine /> : null}
           {/* Today's notes and suggestions: two at most in all, and one suggestion at a time. The by-heart card (below)
               counts as one of the two and, while it shows, the focus suggestion waits (it is the rarer, one-time question). */}
           <MotiveNotes onMinutes={() => setMinutesOpen(true)} onFocus={() => setFocusOpen(true)} onHeart={() => setHeartOpen(true)} room={hifz && heartSuggestion ? 1 : 2} suggesting={hifz && !!heartSuggestion} />

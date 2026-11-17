@@ -21,8 +21,10 @@
  *
  * Not offered while anything of today's plan is pending, while forgotten
  * material is being relearned or new work is held for late review (no new
- * lines then), for a reciter only keeping what they know (no new lines), or
- * for a kind skipped today. At most MAX_EXTRAS a day.
+ * lines then), or for a kind skipped today. At most MAX_EXTRAS a day. A
+ * reciter only keeping what they know (or whose chosen juz are done) is
+ * offered new lines too, the next in their direction: wanting to memorize
+ * now is never refused, and the goal is not changed by it.
  *
  * On a rest day the fresh day is built as if today were an active day. When
  * no review is due today (everything resting within its time), "More review"
@@ -89,10 +91,12 @@ export function extraChoices(snapshot: Snapshot, settings: PlanSettings, now: nu
   const fresh = buildPlan(snapshot, activeOn(settings, today), now, open);
   const oldTask = fresh.find((t) => t.kind === 'old');
   const held = !!oldTask?.holdsNew;
-  const newTask = fresh.find((t) => t.kind === 'new');
+  // A reciter with nothing left to learn in their goal (only keeping, their juz done) may still want new lines now:
+  // the next ones in their direction, as a goal of everything would give. One session; the goal itself is untouched.
+  const newTask = fresh.find((t) => t.kind === 'new') ?? (settings.goal === 'all' ? undefined : buildPlan(snapshot, { ...activeOn(settings, today), goal: 'all' }, now, open).find((t) => t.kind === 'new'));
   // Review already recited today is not asked for again early: the next due stretch is only for a day with none.
   const review = reviewOf(fresh) ?? (plan.some((t) => t.done && t.kind !== 'new') ? null : nextReview(snapshot, settings, now, open));
-  const offerNew = !!newTask && !newTask.relearn && !held && (settings.goal !== 'keep' || !!agenda.goals?.some((g) => !g.met)) && !skipped.includes('new') && only !== 'review';
+  const offerNew = !!newTask && !newTask.relearn && !held && !skipped.includes('new') && only !== 'review';
   const offerReview = !!review && !skipped.includes(review.kind) && only !== 'new';
   return { new: offerNew ? newTask! : null, review: offerReview ? review : null, left };
 }

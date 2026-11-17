@@ -1,18 +1,18 @@
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 
-import { PAUSE_LENGTHS, PAUSE_MAX_DAYS, pauseLengthLabel, pauseLine, pauseStanding } from '@/lib/pause';
+import { PAUSE_LENGTHS, PAUSE_MAX_DAYS, pauseChangeLabel, pauseLengthLabel, pausePill, pauseStanding } from '@/lib/pause';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
-import { Button, PressCard } from '@/ui/core';
+import { Button, feel } from '@/ui/core';
 import { Choice, Sheet } from '@/ui/sheet';
-import { color, space } from '@/ui/tokens';
+import { hue, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 /**
  * Lighter days (lib/pause), for travel or illness: the one sheet that turns them on and
- * off, opened from Your plan's row and from Today's line. Off, it offers the lengths;
+ * off, opened from Your plan's row and from Today's pill. Off, it offers the lengths;
  * on, it says when they end and offers "End now". The store does the rest.
  */
 export function LighterSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
@@ -28,6 +28,18 @@ export function LighterSheet({ visible, onClose }: { visible: boolean; onClose: 
         <Txt variant="caption" tone="muted">
           About {lighterMinutes} min a day. Review only.
         </Txt>
+        {/* A new length, counted from today: no need to end and start again. */}
+        {PAUSE_LENGTHS.filter((days) => (days === null ? !pause.open : days !== pause.daysLeft)).map((days) => (
+          <Choice
+            key={days ?? 'open'}
+            label={pauseChangeLabel(days)}
+            hint={days === null ? `${PAUSE_MAX_DAYS} days at most` : undefined}
+            onPress={() => {
+              onClose();
+              void startPause(days);
+            }}
+          />
+        ))}
         <Button
           kind="outline"
           label="End now"
@@ -58,35 +70,39 @@ export function LighterSheet({ visible, onClose }: { visible: boolean; onClose: 
 }
 
 /**
- * Today's quiet line while lighter days run ("Lighter days · until Thu"), where "Today only"
- * sits on an ordinary day (it is never offered on a lighter one: there are no new lines to
- * choose between). It opens the sheet. Nothing when no pause is running.
+ * Today's pill while lighter days run ("Lighter · until Thu"), in the top row so it is on the
+ * first screen whatever the phone. It opens the sheet. Nothing when no pause is running.
  */
-export function LighterLine() {
+export function LighterPill() {
   const { pause, now } = useStore();
   const [open, setOpen] = useState(false);
-  const text = pause ? pauseLine(pause, dayKey(now)) : '';
+  const text = pause ? pausePill(pause, dayKey(now)) : '';
   return (
     <>
       {pause ? (
-        <PressCard label={text.replace(' · ', ', ')} hint="Opens lighter days" onPress={() => setOpen(true)} faceStyle={styles.face}>
-          <View style={styles.row}>
-            <SymbolView accessible={false} name="leaf" size={17} weight="semibold" tintColor={color.muted} />
-            <Txt variant="label" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.text}>
-              {text}
-            </Txt>
-            <SymbolView accessible={false} name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
-          </View>
-        </PressCard>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={text.replace(' · ', ', ').replace('Lighter', 'Lighter days')}
+          accessibilityHint="Opens lighter days"
+          hitSlop={{ top: 8, bottom: 8 }}
+          onPress={() => {
+            feel.select();
+            setOpen(true);
+          }}
+          style={({ pressed }) => [styles.pill, pressed && { opacity: 0.6 }]}>
+          <SymbolView accessible={false} name="leaf" size={13} weight="semibold" tintColor={hue.sand.text} />
+          <Txt variant="caption" numberOfLines={1} style={styles.pillText}>
+            {text}
+          </Txt>
+        </Pressable>
       ) : null}
-      {/* Kept mounted after "End now", so the sheet slides away instead of vanishing with the line. */}
+      {/* Kept mounted after "End now", so the sheet slides away instead of vanishing with the pill. */}
       <LighterSheet visible={open} onClose={() => setOpen(false)} />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  face: { paddingVertical: space.m, paddingHorizontal: space.l },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.m },
-  text: { flex: 1, fontFamily: 'HankenGrotesk_700Bold', color: color.muted },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: space.xs, borderRadius: radius.full, paddingHorizontal: space.m, minHeight: 32, backgroundColor: hue.sand.wash },
+  pillText: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 13, color: hue.sand.text },
 });

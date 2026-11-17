@@ -138,7 +138,7 @@ export function nothingToday(input: NothingInput): Nothing {
   const two = (actions: NothingAction[]) => actions.slice(0, 2);
   // A session that can be started is always the first way on.
   if (settings.goal === 'parts' && settings.goalJuz.length === 0) return { cause: 'noGoal', line: 'No juz chosen yet', actions: two([...more, 'plan', ...read]) };
-  if (known === 0 && (settings.goal === 'keep' || !learning)) return { cause: 'empty', line: 'Nothing memorized yet', actions: two(['add', 'plan']) };
+  if (known === 0 && (settings.goal === 'keep' || !learning)) return { cause: 'empty', line: 'Nothing memorized yet', actions: two([...more, 'add', 'plan']) };
   // A lighter day holds new lines back whatever else is true: say that, and offer the plan (where it is ended).
   if (lighter) return { cause: 'lighter', line: 'Lighter day · nothing due', actions: two([...extra, 'plan']) };
   if (learning && !paused && asides === 0) return { cause: 'noLines', line: 'No new lines fit today', actions: two([...more, 'plan', ...read]) };

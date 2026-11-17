@@ -78,6 +78,7 @@ describe('a day with nothing in it', () => {
     expect(nothingToday({ ...base, settings: { goal: 'keep', goalJuz: [] }, known: 500, learning: false, canDoMore: true })).toEqual({ cause: 'kept', line: 'Nothing is due today', actions: ['more', 'read'] });
     expect(nothingToday({ ...base, settings: { goal: 'keep', goalJuz: [] }, known: 500, learning: false, canRead: false }).actions).toEqual(['goal', 'add']);
     // A session that can be started is always first.
+    expect(nothingToday({ ...base, settings: { goal: 'keep', goalJuz: [] }, learning: false, canDoMore: true }).actions).toEqual(['more', 'add']);
     expect(nothingToday({ ...base, known: 500, canDoMore: true }).actions).toEqual(['more', 'plan']);
     expect(nothingToday({ ...base, known: 500, asides: 2, canDoMore: true }).actions).toEqual(['more', 'asides']);
     expect(nothingToday({ ...base, settings: { goal: 'parts', goalJuz: [] }, known: 500, canDoMore: true }).actions).toEqual(['more', 'plan']);

@@ -164,10 +164,13 @@ export function pauseValue(view: PauseView | null, today: string): string {
   return view ? `Until ${pauseUntilWord(view, today)}` : 'Off';
 }
 
-/** Today's quiet line: "Lighter days · until Thu". */
-export function pauseLine(view: PauseView, today: string): string {
-  return `Lighter days · until ${pauseUntilWord(view, today)}`;
+/** Today's pill in the top row: "Lighter · until Thu". */
+export function pausePill(view: PauseView, today: string): string {
+  return `Lighter · until ${pauseUntilWord(view, today)}`;
 }
+
+/** A new length chosen while a pause runs: counted from today. "3 days from today", "Until I end it". */
+export const pauseChangeLabel = (days: number | null) => (days === null ? 'Until I end it' : `${days} days from today`);
 
 /** The sheet's line while a pause runs: "Until Thursday · 5 days left", "Last day today". An open one says its end too: it ends by itself at the cap. */
 export function pauseStanding(view: PauseView, today: string): string {

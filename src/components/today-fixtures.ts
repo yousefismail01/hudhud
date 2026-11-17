@@ -396,6 +396,7 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
         pause: pauseView(paused.pause, today),
         pausedDays: pausedDays(paused.pause),
         plan: state === 'lighter' ? buildPlan(snapshot, settings, now, paused) : [],
+        ...(state === 'lighter-nothing' ? { extras: { new: null, review: mark(old, { id: 'extra-1', extra: true }), left: 2 } } : {}),
       };
       break;
     }
