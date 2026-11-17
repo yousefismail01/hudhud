@@ -12,10 +12,20 @@ import type { Visibility } from '@/lib/social/types';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { type Part, snapshotOf } from '@/lib/testing';
 
-import { ok, type Person } from './harness';
+import { admin, ok, type Person } from './harness';
 
-/** Turns sharing on, with the defaults or these bits. */
+/**
+ * Turns sharing on, with the defaults or these bits, as someone who has shared for a week:
+ * the server takes no activity from before sharing began, and in the evening west of
+ * Greenwich the phone's yesterday is before the server's "began today". `shareNow` is the
+ * first minute of sharing, for the scenarios about exactly that.
+ */
 export async function share(who: Person, show: Partial<Visibility> = {}): Promise<void> {
+  await shareNow(who, show);
+  admin(`update public.share_settings set since = least(since, current_date - 7) where user_id = '${who.id}'`);
+}
+
+export async function shareNow(who: Person, show: Partial<Visibility> = {}): Promise<void> {
   ok(await api.setSharing(who.social, show));
 }
 

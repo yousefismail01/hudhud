@@ -15,7 +15,7 @@ import { DEFAULT_SHOW, SHOW, SHOW_ALL, SHOW_MEMORIZED, withBits, withShow } from
 import { dayKey, shiftDay } from '@/lib/strength';
 
 import { admin, calls, ok, people, type Person, person, serverDay } from './harness';
-import { befriend, type Phone, phoneInput, share, shareAll, upload } from './scene';
+import { befriend, type Phone, phoneInput, share, shareAll, shareNow, upload } from './scene';
 
 /** A reciter two and a bit juz in: Juz 30 settled, Juz 29 kept, the start of Juz 28 being learnt. */
 const RECITER: Phone = {
@@ -45,7 +45,7 @@ describe('the switch', () => {
   it('is off until turned on, then on with the defaults', async () => {
     const a = await person('Switch');
     expect(ok(await api.getSharing(a.social))).toEqual({ on: false, show: { ...DEFAULT_SHOW }, since: null });
-    await share(a);
+    await shareNow(a);
     expect(ok(await api.getSharing(a.social))).toEqual({ on: true, show: { friends: 127, groups: 119, classes: 99 }, since: serverDay() });
     // The phone's defaults are the database's.
     expect(DEFAULT_SHOW).toEqual({ friends: 127, groups: 119, classes: 99 });
@@ -481,8 +481,9 @@ describe('the first evening of sharing, west of Greenwich', () => {
     await shareAll(me, friend);
     await befriend(me, friend);
     // 9 pm in New York is already tomorrow on the server: sharing "began" on the server's day, the phone's day is the one before,
-    // and the phone's yesterday is two days before sharing began. Set that scene whatever time the suite runs.
-    admin(`update public.share_settings set since = current_date + 1 where user_id = '${me.id}'`);
+    // and the phone's yesterday is two days before sharing began. Set that scene whatever time the suite runs:
+    // sharing began the day after the phone's today.
+    admin(`update public.share_settings set since = date '${shiftDay(dayKey(Date.now()), 1)}' where user_id = '${me.id}'`);
     const first = await upload(me, { recited: [70, 40], streak: 2 });
     expect(first.outcome).toBe('done');
     expect(ok(await api.friendsView(friend.social, 'noor_week')).friends[0].metric).toBe(70);

@@ -1,4 +1,4 @@
--- Every way of reporting takes every reason the reports table takes (20261116240000_report_reasons.sql).
+-- Every way of reporting takes every reason the reports table takes (20261116250000_report_reasons.sql).
 -- Run by supabase/tests/run.sh against a throwaway local Postgres, never the hosted project.
 
 create schema if not exists test;

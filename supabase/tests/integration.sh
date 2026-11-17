@@ -86,7 +86,7 @@ status=0
 HUDHUD_IT_API="http://127.0.0.1:$API_PORT" \
 HUDHUD_IT_JWT_SECRET="$SECRET" \
 HUDHUD_IT_DB="$DB" \
-TZ=America/New_York \
+TZ="${HUDHUD_IT_TZ:-America/New_York}" \
   node_modules/.bin/jest --config jest.integration.config.js --runInBand "$@" || status=$?
 
 if [ -f "$WORK/assertions.count" ]; then

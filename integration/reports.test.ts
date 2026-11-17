@@ -118,6 +118,22 @@ describe('reporting', () => {
     }
     expect(reportsBy(me.id)).toHaveLength(1);
   });
+
+  it('the server’s own tables give a signed-in person nothing: Apple’s tokens, the blocked words, the rate log', async () => {
+    const me = await person('Curious About The Server');
+    admin(`insert into public.apple_tokens (user_id, refresh_token, client_id) values ('${me.id}', 'secret-refresh-token', 'com.hudhudapp.app')`);
+    for (const table of ['apple_tokens', 'blocked_terms', 'rate_events', 'group_codes', 'group_bans', 'group_khatms', 'group_khatm_juz', 'group_announcements', 'group_announcement_reads']) {
+      const read = await me.client.from(table).select('*');
+      expect(`${table}: ${read.error?.code ?? JSON.stringify(read.data)}`).toBe(`${table}: 42501`);
+    }
+    // Even their own Apple token is not theirs to read, change or remove through the API.
+    expect((await me.client.from('apple_tokens').update({ refresh_token: 'x' }).eq('user_id', me.id)).error?.code).toBe('42501');
+    expect((await me.client.from('apple_tokens').delete().eq('user_id', me.id)).error?.code).toBe('42501');
+    expect(admin(`select refresh_token from public.apple_tokens where user_id = '${me.id}'`)).toBe('secret-refresh-token');
+    // It goes with the account.
+    expect(await deleteAccountRow(me.client)).toEqual({ status: 'ok' });
+    expect(admin(`select count(*) from public.apple_tokens where user_id = '${me.id}'`)).toBe('0');
+  });
 });
 
 describe('a block, everywhere two people meet', () => {
