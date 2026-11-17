@@ -9,6 +9,8 @@ import {
   goalMask,
   goalMet,
   goalNeeds,
+  goalRefusal,
+  GOALS_FULL,
   type GoalOutlook,
   goalsText,
   goalTitle,
@@ -75,9 +77,20 @@ describe('storage is read tolerantly', () => {
     });
     expect(readGoals(text)).toEqual([good]);
   });
-  test('never more than MAX_GOALS unmet', () => {
-    const many = Array.from({ length: 6 }, (_, i) => goal(`g${i}`, { unit: 'juz', n: i + 1 }, '2027-01-01'));
-    expect(readGoals(goalsText(many))).toHaveLength(MAX_GOALS);
+  test('never more than MAX_GOALS open from storage: the earliest due are kept, and met ones do not count', () => {
+    expect(MAX_GOALS).toBe(10);
+    // Fourteen open, the later-numbered due sooner; and three met.
+    const many = Array.from({ length: 14 }, (_, i) => goal(`g${i}`, { unit: 'juz', n: i + 1 }, `2027-${String(14 - i).padStart(2, '0').replace(/^1[34]$/, '12')}-01`));
+    const met = [20, 21, 22].map((n) => goal(`m${n}`, { unit: 'juz', n }, '2026-12-01', '2026-11-20'));
+    const read = readGoals(goalsText([...many, ...met]));
+    const open = read.filter((g) => !g.met);
+    expect(open).toHaveLength(MAX_GOALS);
+    expect(read.filter((g) => g.met)).toHaveLength(3);
+    const kept = new Set(open.map((g) => g.id));
+    const latest = [...many].sort((a, b) => (a.by < b.by ? 1 : a.by > b.by ? -1 : 0)).slice(0, 2);
+    // Whatever was dropped is due no sooner than anything kept.
+    for (const g of many.filter((x) => !kept.has(x.id))) for (const k of open) expect(g.by >= k.by).toBe(true);
+    expect(latest.length).toBe(2);
   });
 });
 
@@ -87,23 +100,41 @@ describe('adding, moving, removing', () => {
     const goals = addGoal([], { unit: 'juz', n: 30 }, '2027-01-15', empty, TODAY)!;
     expect(goals).toEqual([{ id: 'g1', target: { unit: 'juz', n: 30 }, by: '2027-01-15', from: TODAY }]);
   });
-  test('refused: a day not after today, a bad target, the same target twice, a fourth', () => {
+  test('refused, each with its line: a day not after today, a bad target, the same target twice', () => {
     expect(addGoal([], { unit: 'juz', n: 30 }, TODAY, empty, TODAY)).toBeNull();
+    expect(goalRefusal([], { unit: 'juz', n: 30 }, TODAY, empty, TODAY)).toBe('Choose a day after today.');
     expect(addGoal([], { unit: 'juz', n: 31 }, '2027-01-15', empty, TODAY)).toBeNull();
-    let goals = addGoal([], { unit: 'juz', n: 30 }, '2027-01-15', empty, TODAY)!;
+    const goals = addGoal([], { unit: 'juz', n: 30 }, '2027-01-15', empty, TODAY)!;
     expect(addGoal(goals, { unit: 'juz', n: 30 }, '2027-02-15', empty, TODAY)).toBeNull();
-    goals = addGoal(goals, { unit: 'surah', n: 18 }, '2027-02-15', empty, TODAY)!;
-    goals = addGoal(goals, { unit: 'amount', of: 'juz', count: 2 }, '2027-02-15', empty, TODAY)!;
-    expect(goals).toHaveLength(3);
-    expect(addGoal(goals, { unit: 'surah', n: 36 }, '2027-02-15', empty, TODAY)).toBeNull();
-    expect(new Set(goals.map((g) => g.id)).size).toBe(3);
+    expect(goalRefusal(goals, { unit: 'juz', n: 30 }, '2027-02-15', empty, TODAY)).toBe('That goal is already set.');
+    expect(goalRefusal(goals, { unit: 'surah', n: 18 }, '2027-02-15', empty, TODAY)).toBeNull();
+  });
+  test('at the cap: ten open goals, an eleventh refused with its line, a met one still added', () => {
+    const snapshot = known(surahRange(36));
+    let goals: DatedGoal[] = [];
+    for (let n = 1; n <= MAX_GOALS; n++) goals = addGoal(goals, { unit: 'juz', n }, `2027-0${(n % 9) + 1}-15`, snapshot, TODAY)!;
+    expect(activeGoals(goals)).toHaveLength(10);
+    expect(new Set(goals.map((g) => g.id)).size).toBe(10);
+    expect(addGoal(goals, { unit: 'surah', n: 18 }, '2027-02-15', snapshot, TODAY)).toBeNull();
+    expect(goalRefusal(goals, { unit: 'surah', n: 18 }, '2027-02-15', snapshot, TODAY)).toBe(GOALS_FULL);
+    expect(GOALS_FULL).toBe('You have 10 goals. Remove one first.');
+    // Only open goals count: material already memorized is met on the spot and takes no place.
+    const more = addGoal(goals, { unit: 'surah', n: 36 }, '2027-02-15', snapshot, TODAY)!;
+    expect(more).toHaveLength(11);
+    expect(activeGoals(more)).toHaveLength(10);
+    // Removing one makes room.
+    expect(addGoal(removeGoal(goals, 'g1')!, { unit: 'surah', n: 18 }, '2027-02-15', snapshot, TODAY)).not.toBeNull();
+    // The order is by day, ties by the one set first, and stable.
+    const order = activeGoals(goals).map((g) => g.by);
+    expect(order).toEqual([...order].sort());
+    expect(activeGoals(goals).map((g) => g.id)).toEqual(activeGoals([...goals]).map((g) => g.id));
   });
   test('material already memorized is met at once, and does not take a place', () => {
     const snapshot = known(juzRange(30));
     let goals = addGoal([], { unit: 'juz', n: 30 }, '2027-01-15', snapshot, TODAY)!;
     expect(goals[0].met).toBe(TODAY);
-    for (const n of [1, 2, 3]) goals = addGoal(goals, { unit: 'juz', n }, '2027-01-15', snapshot, TODAY)!;
-    expect(activeGoals(goals)).toHaveLength(3);
+    for (let n = 1; n <= MAX_GOALS; n++) goals = addGoal(goals, { unit: 'juz', n }, '2027-01-15', snapshot, TODAY)!;
+    expect(activeGoals(goals)).toHaveLength(MAX_GOALS);
   });
   test('an amount starts from what is complete now', () => {
     const snapshot = known(juzRange(30), juzRange(29));
@@ -249,5 +280,8 @@ describe('Today says one line at most', () => {
     expect(goalToSay([outlook('a', 'on-track', 5), outlook('b', 'behind', 60), outlook('c', 'late', -2)])!.title).toBe('c');
     expect(goalToSay([outlook('a', 'on-track', 5), outlook('b', 'behind', 60)])!.title).toBe('b');
     expect(goalToSay([outlook('a', 'on-track', 5), outlook('b', 'on-track', 3)])!.title).toBe('b');
+    // Ten goals, all with something to say: still one line, the most pressing.
+    const ten = Array.from({ length: 10 }, (_, i) => outlook(`g${i}`, i % 3 === 0 ? 'late' : 'behind', i % 3 === 0 ? -i - 1 : i));
+    expect(goalToSay(ten)!.title).toBe('g9');
   });
 });

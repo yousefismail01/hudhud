@@ -1,11 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Cell, Segmented } from '@/components/onboarding-parts';
 import { surahs, TOTAL_JUZ } from '@/data/quran';
-import { type AmountUnit, daysUntil, daysWord, GOAL_PRESETS, GOAL_WORD, type GoalOutlook, goalTitle, MAX_GOALS, type NewGoal } from '@/lib/goals';
+import { type AmountUnit, daysUntil, daysWord, GOAL_PRESETS, GOAL_WORD, type GoalOutlook, GOALS_FULL, goalTitle, MAX_GOALS, type NewGoal } from '@/lib/goals';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Button, feel, NavBar, PressCard } from '@/ui/core';
@@ -53,7 +53,14 @@ export default function GoalsScreen() {
     if (params.add === 'when') return { kind: 'add', at: { step: 'when', wanted: { unit: 'juz', n: 29 }, days: 91 } };
     return params.add ? { kind: 'add', at: { step: 'what' } } : null;
   });
-  const [failed, setFailed] = useState(false);
+  // The same links while the screen is already open (a second tap on Today's line).
+  useEffect(() => {
+    if (params.id) setOpen({ kind: 'goal', id: params.id });
+    else if (params.add) setOpen({ kind: 'add', at: params.add === 'juz' ? { step: 'juz' } : params.add === 'when' ? { step: 'when', wanted: { unit: 'juz', n: 29 }, days: 91 } : { step: 'what' } });
+  }, [params.id, params.add]);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Met goals sit folded at the foot, so ten open ones stay one scannable list.
+  const [metOpen, setMetOpen] = useState(false);
   const today = dayKey(now);
   const unmet = goals.filter((g) => g.status !== 'met');
   const met = goals.filter((g) => g.status === 'met');
@@ -62,14 +69,16 @@ export default function GoalsScreen() {
   const when = log.some((r) => r.day === today) ? 'The plan follows from tomorrow.' : undefined;
   const juzCell = Math.floor((Math.min(width, 480) - margin.screen * 2 - space.s * 5) / 6);
 
-  const act = async (work: Promise<boolean>) => {
-    setFailed(false);
+  const act = async (work: Promise<boolean | { ok: boolean; message: string | null }>) => {
+    setFailed(null);
     try {
-      if (await work) feel.commit();
-      else setFailed(true);
+      const done = await work;
+      const ok = typeof done === 'boolean' ? done : done.ok;
+      if (ok) feel.commit();
+      else setFailed((typeof done === 'boolean' ? null : done.message) ?? 'Not saved. Try again.');
     } catch {
       feel.error();
-      setFailed(true);
+      setFailed('Not saved. Try again.');
     }
     close();
   };
@@ -101,7 +110,7 @@ export default function GoalsScreen() {
       <NavBar title="Goals" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Txt variant="body" tone="muted">
-          {failed ? 'Not saved. Try again.' : unmet.length ? 'Learned first, nearest date first.' : 'Something to memorize by a date.'}
+          {failed ? failed : unmet.length ? 'Learned first, nearest date first.' : 'Something to memorize by a date.'}
         </Txt>
         {unmet.map((g) => (
           <PressCard key={g.goal.id} label={`${g.title}. ${standing(g, today)}`} hint="Opens the goal" onPress={() => setOpen({ kind: 'goal', id: g.goal.id })} faceStyle={styles.card}>
@@ -125,15 +134,11 @@ export default function GoalsScreen() {
         <Button label="Add a goal" symbol="plus" disabled={full} onPress={() => setOpen({ kind: 'add', at: { step: 'what' } })} />
         {full ? (
           <Txt variant="caption" center>
-            Three at a time.
+            {GOALS_FULL}
           </Txt>
         ) : null}
-        {met.length ? (
-          <Txt variant="label" style={styles.section} accessibilityRole="header">
-            Met
-          </Txt>
-        ) : null}
-        {met.map((g) => (
+        {met.length ? <Button kind="text" label={metOpen ? `Hide met (${met.length})` : `Met (${met.length})`} onPress={() => setMetOpen(!metOpen)} style={styles.section} /> : null}
+        {(metOpen ? met : []).map((g) => (
           <PressCard key={g.goal.id} label={`${g.title}. ${standing(g, today)}`} hint="Opens the goal" onPress={() => setOpen({ kind: 'goal', id: g.goal.id })} faceStyle={styles.card}>
             <View style={styles.head}>
               <Txt variant="label" numberOfLines={1} style={styles.title}>
@@ -240,7 +245,7 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontFamily: 'HankenGrotesk_700Bold' },
   word: { fontFamily: 'HankenGrotesk_700Bold' },
   grow: { flex: 1 },
-  section: { marginTop: space.l, fontFamily: 'HankenGrotesk_700Bold' },
+  section: { marginTop: space.l },
   cells: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   list: { maxHeight: 380 },
   listContent: { gap: space.s, paddingBottom: space.s },

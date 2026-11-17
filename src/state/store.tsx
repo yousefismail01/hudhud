@@ -123,7 +123,7 @@ import {
   type TodayOnly,
   withFocus,
 } from '@/lib/plan';
-import { addGoal as withGoal, type GoalOutlook, goalTitle, moveGoal, type NewGoal, removeGoal as withoutGoal } from '@/lib/goals';
+import { addGoal as withGoal, type GoalOutlook, goalRefusal, goalTitle, moveGoal, type NewGoal, removeGoal as withoutGoal } from '@/lib/goals';
 import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapshot';
 import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight } from '@/lib/strength';
@@ -308,10 +308,11 @@ type Store = {
   goals: GoalOutlook[];
   /**
    * Sets a dated goal: a surah, juz or hizb, or an amount more, to have memorized by `by`
-   * (YYYY-MM-DD, after today). False when it cannot be (three already unmet, the same one
-   * already set, a reader who does no hifz). Today is replanned only while nothing is recited.
+   * (YYYY-MM-DD, after today). Refused, with a short line to show, when it cannot be: MAX_GOALS
+   * (10) already open ("You have 10 goals. Remove one first."), the same one already set, a
+   * reader who does no hifz. Today is replanned only while nothing is recited.
    */
-  addGoal: (wanted: NewGoal, by: string) => Promise<boolean>;
+  addGoal: (wanted: NewGoal, by: string) => Promise<{ ok: boolean; message: string | null }>;
   /** Moves a goal's day. False when there is no such unmet goal or the day is not after today. */
   updateGoal: (id: string, by: string) => Promise<boolean>;
   /** Removes a goal, met or not. */
@@ -1391,16 +1392,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addGoal = useCallback(
-    (wanted: NewGoal, by: string): Promise<boolean> =>
+    (wanted: NewGoal, by: string): Promise<{ ok: boolean; message: string | null }> =>
       planQueue.current(async () => {
         // Goals are for memorizing: a reader who does no hifz has the khatm's finish day instead.
-        if (latestSettings.current.hifz === false) return false;
+        if (latestSettings.current.hifz === false) return { ok: false, message: 'Goals are for memorizing.' };
         const time = Date.now();
         await todayPlan(time);
         const next = withGoal(latestAgenda.current.goals, wanted, by, latest.current, dayKey(time));
-        if (!next) return false;
+        if (!next) return { ok: false, message: goalRefusal(latestAgenda.current.goals, wanted, by, latest.current, dayKey(time)) };
         await commitGoals(next, time);
-        return true;
+        return { ok: true, message: null };
       }),
     [commitGoals, todayPlan],
   );

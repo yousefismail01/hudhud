@@ -17,7 +17,7 @@ import { Txt } from '@/ui/type';
  */
 export default function GoalsBench() {
   const router = useRouter();
-  const { go, auto } = useLocalSearchParams<{ go?: string; auto?: string }>();
+  const { go, auto, many } = useLocalSearchParams<{ go?: string; auto?: string; many?: string }>();
   const { onboarded, finishOnboarding, addGoal, goals, now } = useStore();
   const [busy, setBusy] = useState(false);
   const today = dayKey(now);
@@ -28,6 +28,8 @@ export default function GoalsBench() {
       await addGoal({ unit: 'surah', n: 67 }, shiftDay(today, 5));
       await addGoal({ unit: 'surah', n: 18 }, shiftDay(today, 21));
       await addGoal({ unit: 'amount', of: 'juz', count: 2 }, shiftDay(today, 365));
+      // `?many=1`: up to the cap, to see the list at ten.
+      if (many) for (const [i, n] of [36, 55, 56, 78, 2, 29, 28].entries()) await addGoal(n < 31 && i > 4 ? { unit: 'juz', n } : { unit: 'surah', n }, shiftDay(today, 30 + i * 20));
     } finally {
       setBusy(false);
     }

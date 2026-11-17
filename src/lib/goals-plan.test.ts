@@ -8,7 +8,7 @@ import { juzRange, surahOfAyah, surahRange } from '@/data/quran';
 import { addAside, setTodayOnly, settleAgenda } from '@/lib/agenda';
 import { addExtra } from '@/lib/extra';
 import { forecast } from '@/lib/forecast';
-import { addGoal, type DatedGoal, type NewGoal } from '@/lib/goals';
+import { addGoal, type DatedGoal, goalToSay, MAX_GOALS, type NewGoal } from '@/lib/goals';
 import { juzCounts } from '@/lib/outline';
 import { type Agenda, buildPlan, dayAllowance, DEFAULT_SETTINGS, NO_AGENDA, type PlanSettings, planStatus, summarizePlan, type Task } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
@@ -413,6 +413,74 @@ describe('the one minutes figure, with goals', () => {
         expect(a.goals).toEqual([]);
       }
     }
+  });
+});
+
+describe('ten goals at once (the cap)', () => {
+  const settings: PlanSettings = { ...S, minutes: 60 };
+  const start = spread(11, 30, 0.9, 12);
+  // Ten open goals across what is left, due a fortnight apart, not in mushaf order.
+  const wanted: [NewGoal, number][] = [
+    [{ unit: 'surah', n: 8 }, 20],
+    [{ unit: 'juz', n: 10 }, 160],
+    [{ unit: 'surah', n: 7 }, 34],
+    [{ unit: 'hizb', n: 18 }, 48],
+    [{ unit: 'surah', n: 2 }, 400],
+    [{ unit: 'juz', n: 7 }, 62],
+    [{ unit: 'surah', n: 9 }, 76],
+    [{ unit: 'amount', of: 'juz', count: 2 }, 90],
+    [{ unit: 'surah', n: 6 }, 104],
+    [{ unit: 'amount', of: 'sections', count: 30 }, 118],
+  ];
+  const agenda = withGoals(start, ...wanted);
+
+  test('the order is the nearest day first, every goal has its outlook, and the figure is still one', () => {
+    expect(agenda.goals).toHaveLength(MAX_GOALS);
+    const status = planStatus(start, settings, NOW, agenda);
+    expect(status.goals).toHaveLength(10);
+    expect(status.goals.map((g) => g.daysLeft)).toEqual([...status.goals.map((g) => g.daysLeft)].sort((a, b) => a - b));
+    // The nearest lands first; a later one may land with an earlier one that contains it, never before the first.
+    const material = status.goals.filter((g) => g.goal.target.unit !== 'amount' && g.landsOn);
+    expect(material).toHaveLength(8);
+    for (const g of material) expect(g.landsOn! >= material[0].landsOn!).toBe(true);
+    expect(within(buildPlan(start, settings, NOW, agenda).find((t) => t.kind === 'new'), surahRange(8))).toBe(true);
+    expect(summarizePlan(start, settings, NOW, agenda).neededMinutes ?? status.neededMinutes).toBe(status.neededMinutes);
+    if (status.neededMinutes > settings.minutes) {
+      const after = planStatus(start, { ...settings, minutes: status.neededMinutes }, NOW, agenda);
+      expect(after.neededMinutes).toBeLessThanOrEqual(status.neededMinutes);
+      for (const g of status.goals.filter((x) => x.canMeet)) expect(after.goals.find((x) => x.goal.id === g.goal.id)!.status).toBe('on-track');
+    }
+    expect(goalToSay(status.goals)).not.toBeNull();
+  });
+
+  test('sixty days: the budget holds, goals are met in the order of their days, nothing learned twice', () => {
+    const r = run(start, settings, agenda, 60);
+    expect(r.over).toEqual([]);
+    const metMaterial = (r.agenda.goals ?? []).filter((g) => g.met && g.target.unit !== 'amount');
+    expect(metMaterial.length).toBeGreaterThan(0);
+    const unmetSooner = (r.agenda.goals ?? []).filter((g) => !g.met && g.target.unit !== 'amount');
+    for (const m of metMaterial) for (const u of unmetSooner) expect(m.by <= u.by).toBe(true);
+  });
+
+  test('ten goals cost the plan no real time: a day, a week ahead and the status beside the same reciter with none', () => {
+    const time = (work: () => void) => {
+      work();
+      const from = performance.now();
+      for (let i = 0; i < 5; i++) work();
+      return (performance.now() - from) / 5;
+    };
+    const plan = buildPlan(start, settings, NOW, agenda);
+    const figures = {
+      build: [time(() => buildPlan(start, settings, NOW)), time(() => buildPlan(start, settings, NOW, agenda))],
+      week: [time(() => forecast(start, settings, NOW, buildPlan(start, settings, NOW), 7)), time(() => forecast(start, settings, NOW, plan, 7, agenda))],
+      status: [time(() => planStatus(start, settings, NOW)), time(() => planStatus(start, settings, NOW, agenda))],
+    };
+    if (process.env.SCAN) console.log(JSON.stringify(figures, (_, v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v)));
+    // Generous bounds (a loaded machine): the same order of magnitude, never a re-simulation per goal.
+    expect(figures.build[1]).toBeLessThan(figures.build[0] * 3 + 30);
+    expect(figures.week[1]).toBeLessThan(figures.week[0] * 3 + 100);
+    // The status adds the search for the minutes figure when a goal is behind: a handful of projections, not one per goal.
+    expect(figures.status[1]).toBeLessThan(figures.status[0] * 4 + 250);
   });
 });
 

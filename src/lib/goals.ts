@@ -8,7 +8,9 @@
  * juz or a hizb, or an amount more than when it was set ("3 more juz", "20 more
  * sections": whatever the plan learns next). Named by lib/labels ("Juz 30",
  * "Al-Baqara") or as its count ("3 more juz"); never free text. At most
- * MAX_GOALS (3) unmet at once. It is met when every ayah of its material is
+ * MAX_GOALS (10, the owner's number) open at once; met goals do not count toward it.
+ * Ten costs the engine nothing more than one: the order is one list of stretches,
+ * the needs one pass over the ayahs, and all ten ride the plan's single projection. It is met when every ayah of its material is
  * memorized (an amount: when that many more juz are complete, or sections kept),
  * by a recitation, an edit or setup alike; material already memorized is met at once.
  *
@@ -60,8 +62,10 @@ import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, shiftDay } from '@/lib/strength';
 
 export const GOALS_KEY = 'goals';
-/** Unmet goals at once. A few: each is a promise the plan reorders itself for. */
-export const MAX_GOALS = 3;
+/** Open (unmet) goals at once: the owner's decision. Met goals do not count toward it. */
+export const MAX_GOALS = 10;
+/** What is said when an eleventh is asked for, and beside the add control at the cap. */
+export const GOALS_FULL = `You have ${MAX_GOALS} goals. Remove one first.`;
 /** Met goals kept for the list, newest first. */
 export const MET_KEPT = 12;
 /** A goal within this many days of its day is said on Today even when on track. */
@@ -140,9 +144,9 @@ export function readGoals(text: string | null): DatedGoal[] {
 
 export const goalsText = (goals: DatedGoal[] | undefined) => JSON.stringify({ goals: goals ?? [] });
 
-/** At most MAX_GOALS unmet (the oldest set win) and MET_KEPT met (the newest). */
+/** At most MAX_GOALS unmet (the earliest due win) and MET_KEPT met (the newest). */
 function trim(goals: DatedGoal[]): DatedGoal[] {
-  const unmet = goals.filter((g) => !g.met).slice(0, MAX_GOALS);
+  const unmet = activeGoals(goals).slice(0, MAX_GOALS);
   const met = goals.filter((g) => g.met).sort((a, b) => (a.met! < b.met! ? 1 : a.met! > b.met! ? -1 : 0)).slice(0, MET_KEPT);
   return goals.filter((g) => unmet.includes(g) || met.includes(g));
 }
@@ -233,7 +237,8 @@ export type NewGoal = { unit: GoalUnit; n: number } | { unit: 'amount'; of: Amou
 /**
  * `goals` with a new one, or null when it cannot be added: MAX_GOALS already
  * unmet, a day not after today, a target out of range, or the same target
- * already set and unmet. Material already memorized is met on the spot.
+ * already set and unmet (`goalRefusal` says which, in words). Material already
+ * memorized is met on the spot, and takes none of the MAX_GOALS places.
  */
 export function addGoal(goals: DatedGoal[] | undefined, wanted: NewGoal, by: string, snapshot: Snapshot, today: string): DatedGoal[] | null {
   const list = goals ?? [];
@@ -241,11 +246,24 @@ export function addGoal(goals: DatedGoal[] | undefined, wanted: NewGoal, by: str
   const target = readTarget(wanted.unit === 'amount' ? { ...wanted, base: unitsComplete(snapshot, wanted.of) } : wanted);
   if (!target) return null;
   const unmet = list.filter((g) => !g.met);
-  if (unmet.length >= MAX_GOALS || unmet.some((g) => sameTarget(g.target, target))) return null;
+  const met = goalMet(target, snapshot);
+  // Only open goals count toward the cap: one met on the spot takes no place.
+  if ((!met && unmet.length >= MAX_GOALS) || unmet.some((g) => sameTarget(g.target, target))) return null;
   let k = list.length + 1;
   while (list.some((g) => g.id === `g${k}`)) k++;
-  const goal: DatedGoal = { id: `g${k}`, target, by, from: today, ...(goalMet(target, snapshot) ? { met: today } : {}) };
+  const goal: DatedGoal = { id: `g${k}`, target, by, from: today, ...(met ? { met: today } : {}) };
   return trim([...list, goal]);
+}
+
+/** Why `addGoal` would refuse, as one short line; null when it would not. */
+export function goalRefusal(goals: DatedGoal[] | undefined, wanted: NewGoal, by: string, snapshot: Snapshot, today: string): string | null {
+  if (addGoal(goals, wanted, by, snapshot, today)) return null;
+  const unmet = (goals ?? []).filter((g) => !g.met);
+  if (!isDay(by) || by <= today) return 'Choose a day after today.';
+  const target = readTarget(wanted.unit === 'amount' ? { ...wanted, base: unitsComplete(snapshot, wanted.of) } : wanted);
+  if (!target) return wanted.unit === 'amount' ? 'That is more than is left.' : 'Not saved. Try again.';
+  if (unmet.some((g) => sameTarget(g.target, target))) return 'That goal is already set.';
+  return unmet.length >= MAX_GOALS && !goalMet(target, snapshot) ? GOALS_FULL : 'Not saved. Try again.';
 }
 
 /** `goals` with the day of goal `id` moved, or null when there is no such unmet goal or the day is not after today. */
