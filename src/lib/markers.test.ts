@@ -152,8 +152,10 @@ describe('labels', () => {
   });
 
   test('page references follow the chosen print, never the plan', () => {
-    expect(MUSHAFS.map((m) => m.id)).toEqual([DEFAULT_MUSHAF, NO_PAGES]);
-    expect(mushafOf('no-such-print').id).toBe(DEFAULT_MUSHAF);
+    expect(MUSHAFS[0].id).toBe(DEFAULT_MUSHAF);
+    expect(MUSHAFS[MUSHAFS.length - 1].id).toBe(NO_PAGES);
+    // A print no longer listed shows no pages rather than another print's (mushafs.test.ts).
+    expect(mushafOf('no-such-print').id).toBe(NO_PAGES);
     // A layout made from the same table reads the same.
     const copy = makeLayout('copy', 15, meta.pageStarts);
     for (let p = 1; p <= TOTAL_PAGES; p++) expect(copy.pageRange(p)).toEqual(MADINAH.pageRange(p));

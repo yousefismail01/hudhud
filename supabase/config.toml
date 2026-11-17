@@ -1,0 +1,11 @@
+# Only what the Edge Functions need; everything else is the CLI's default.
+# The hosted project's own settings (auth, email, storage) are set in the dashboard.
+project_id = "hudhud"
+
+# Called by the database with a shared secret (x-alert-secret), not a user's JWT.
+[functions.report-alert]
+verify_jwt = false
+
+# Called by the signed-in app: the platform checks the JWT (the default), and the function checks it again.
+[functions.apple-token]
+verify_jwt = true

@@ -18,5 +18,5 @@
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
   ],
-  "exclude": ["node_modules", "images", ".claude"]
+  "exclude": ["node_modules", "images", ".claude", "supabase/functions/*/index.ts", "supabase/functions/_shared/deno.ts"]
 }

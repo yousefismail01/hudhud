@@ -78,6 +78,7 @@ const OPS = {
   assignments: api.assignments,
   assignmentsDone: api.assignmentsDone,
   checks: api.checks,
+  classWeek: api.classWeek,
   report: api.report,
 };
 
@@ -85,7 +86,7 @@ type Bound<F> = F extends (client: api.SocialClient, ...args: infer A) => infer 
 export type SocialOps = { [K in keyof typeof OPS]: Bound<(typeof OPS)[K]> };
 
 /** Reads and writes that change what a view shows clear the cache; plain reads do not. */
-const READS = new Set<keyof typeof OPS>(['findProfile', 'myFriendCode', 'groupCode', 'groupBans', 'publicGroups', 'groupExtras', 'myGroupExtras', 'announcements', 'markAnnouncementsRead', 'reportAnnouncement', 'reportPublicGroup', 'assignments', 'assignmentsDone', 'checks']);
+const READS = new Set<keyof typeof OPS>(['findProfile', 'myFriendCode', 'groupCode', 'groupBans', 'publicGroups', 'groupExtras', 'myGroupExtras', 'announcements', 'markAnnouncementsRead', 'reportAnnouncement', 'reportPublicGroup', 'assignments', 'assignmentsDone', 'checks', 'classWeek']);
 
 type SocialValue = {
   /** Signed in with Supabase set up: the social features can be offered. */
