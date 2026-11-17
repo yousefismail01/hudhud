@@ -2944,7 +2944,8 @@ function projectFinish(
     const split = allocate(
       {
         recentMinutes: (lastWeek + weekBefore) * strong + recentExtra,
-        old: { ...cost },
+        // Read, never kept or changed, by `allocate`: no copy needed each week.
+        old: cost,
         weakShare: total ? (held.repair + recentWeak) / total : 0,
         size: total,
         learning: true,
@@ -2954,7 +2955,13 @@ function projectFinish(
       rampFloor(settings, now + week * WEEK_MS),
     );
     // Nothing for new work, and nothing left that a review would make lighter: never at this budget.
-    const lighter = held.repair >= 0.5 || recentExtra > EPS || recentWeak > EPS || SOLID_TIERS.some((t) => cost[t] - held[t] * strong > 0.5);
+    const lighter =
+      held.repair >= 0.5 ||
+      recentExtra > EPS ||
+      recentWeak > EPS ||
+      cost.standard - held.standard * strong > 0.5 ||
+      cost.firm - held.firm * strong > 0.5 ||
+      cost.settled - held.settled * strong > 0.5;
     if (split.newMinutes <= 0 && !lighter) return null;
 
     let minutes = split.newMinutes * days;
@@ -2998,13 +3005,17 @@ function projectFinish(
     // The intervals from the same table `allocate` reads (exactly `intervalDays`), not worked out four times a week.
     const table = split.cycle < RATIO_CYCLES ? cycleRatios(split.levers) : null;
     const seen = (tier: OldTier) => Math.min(1, 7 / (table ? table[TIER_INDEX[tier]][split.cycle] : intervalDays(tier, split.cycle, split.levers)));
-    const repaired = held.repair * seen('repair');
-    cost.repair -= cost.repair * seen('repair');
+    const seenRepair = seen('repair');
+    const repaired = held.repair * seenRepair;
+    cost.repair -= cost.repair * seenRepair;
     held.repair -= repaired;
-    for (const tier of SOLID_TIERS) {
-      const extra = Math.max(0, cost[tier] - held[tier] * strong);
-      cost[tier] = held[tier] * strong + extra * (1 - seen(tier));
-    }
+    // Each solid tier, in order (standard, firm, settled): what was above the solid pace, less the share that came round.
+    const extraStandard = Math.max(0, cost.standard - held.standard * strong);
+    cost.standard = held.standard * strong + extraStandard * (1 - seen('standard'));
+    const extraFirm = Math.max(0, cost.firm - held.firm * strong);
+    cost.firm = held.firm * strong + extraFirm * (1 - seen('firm'));
+    const extraSettled = Math.max(0, cost.settled - held.settled * strong);
+    cost.settled = held.settled * strong + extraSettled * (1 - seen('settled'));
     held.standard += repaired + weekBefore;
     cost.standard += (repaired + weekBefore) * strong;
     recentExtra = 0;
@@ -3015,8 +3026,6 @@ function projectFinish(
   return null;
 }
 
-/** The older tiers not needing repair. */
-const SOLID_TIERS = ['standard', 'firm', 'settled'] as const;
 
 export type PlanSummary = {
   days: number;
