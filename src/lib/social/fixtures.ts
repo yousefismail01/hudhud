@@ -29,6 +29,7 @@ import {
   readGroups,
   readGroupView,
 } from './decode';
+import { type ClassWeek, readClassWeek } from './report';
 import { JUZ_SECTIONS, packStates } from './summary';
 import { type Board, PassageShare, PassageStrength } from './types';
 
@@ -478,4 +479,23 @@ export function previewExtraBriefs(): GroupExtraBrief[] {
     { id: PREVIEW_IDS.teaching, public: false, unread: 0 },
     { id: PREVIEW_IDS.attending, public: false, unread: 1 },
   ]);
+}
+
+/** The class taught, day by day for two weeks: who recited when, in step with each student's standing on the class page. */
+export function previewWeek(today: string): ClassWeek {
+  // Days ago each student recited, [minutes, sections] the same each day.
+  const plan: [string, number[], number, number][] = [
+    [PEOPLE.yusuf.id, [0, 1, 2, 4, 6, 7, 8, 10, 12], 14, 1],
+    [PEOPLE.hamza.id, [0, 2, 3, 5, 7, 8, 9, 11, 12, 13], 14, 0],
+    [PEOPLE.omar.id, [6, 8, 9, 10, 12, 13], 9, 0],
+    [PEOPLE.zayd.id, [0, 5], 10, 1],
+    [PEOPLE.khadija.id, [], 0, 0],
+  ];
+  return readClassWeek({
+    today,
+    students: plan.map(([id, ago, minutes, sections]) => ({
+      id,
+      days: [...ago].reverse().map((d) => ({ day: shiftDay(today, -d), recited: true, minutes, sections: d % 2 === 0 ? sections : 0 })),
+    })),
+  })!;
 }
