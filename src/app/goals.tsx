@@ -44,9 +44,15 @@ type Open = { kind: 'add'; at: Adding } | { kind: 'goal'; id: string } | { kind:
  */
 export default function GoalsScreen() {
   const { width } = useWindowDimensions();
-  const params = useLocalSearchParams<{ id?: string }>();
+  const params = useLocalSearchParams<{ id?: string; add?: string }>();
   const { goals, addGoal, updateGoal, removeGoal, status, settings, updateSettings, now, log } = useStore();
-  const [open, setOpen] = useState<Open>(params.id ? { kind: 'goal', id: params.id } : null);
+  // `?id=` opens that goal (Today's line, Your plan's rows); `?add=1` opens the add flow.
+  const [open, setOpen] = useState<Open>(() => {
+    if (params.id) return { kind: 'goal', id: params.id };
+    if (params.add === 'juz') return { kind: 'add', at: { step: 'juz' } };
+    if (params.add === 'when') return { kind: 'add', at: { step: 'when', wanted: { unit: 'juz', n: 29 }, days: 91 } };
+    return params.add ? { kind: 'add', at: { step: 'what' } } : null;
+  });
   const [failed, setFailed] = useState(false);
   const today = dayKey(now);
   const unmet = goals.filter((g) => g.status !== 'met');

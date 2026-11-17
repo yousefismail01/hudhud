@@ -1,5 +1,5 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -17,10 +17,9 @@ import { Txt } from '@/ui/type';
  */
 export default function GoalsBench() {
   const router = useRouter();
-  const { go } = useLocalSearchParams<{ go?: string }>();
+  const { go, auto } = useLocalSearchParams<{ go?: string; auto?: string }>();
   const { onboarded, finishOnboarding, addGoal, goals, now } = useStore();
   const [busy, setBusy] = useState(false);
-  if (!__DEV__) return <Redirect href="/" />;
   const today = dayKey(now);
   const setUp = async () => {
     setBusy(true);
@@ -32,8 +31,17 @@ export default function GoalsBench() {
     } finally {
       setBusy(false);
     }
-    router.replace(go === 'today' ? '/' : '/goals');
+    router.replace(go === 'today' ? '/' : go === 'plan' ? '/plan' : '/goals');
   };
+  // `?auto=1` sets up at once (for a look without tapping).
+  const ran = useRef(false);
+  useEffect(() => {
+    if (!__DEV__ || !auto || ran.current) return;
+    ran.current = true;
+    void setUp();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto]);
+  if (!__DEV__) return <Redirect href="/" />;
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.body}>
