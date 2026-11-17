@@ -1,5 +1,12 @@
 import {
+  ART_AVATARS,
   authFailure,
+  AVATAR_COLOURS,
+  AVATAR_COUNT,
+  avatarColour,
+  avatarOfColour,
+  clampAvatar,
+  FALLBACK_AVATAR,
   cleanEmail,
   cleanCode,
   cleanName,
@@ -158,14 +165,25 @@ describe('names and profiles', () => {
   });
 
   it('gives an initial for the avatar', () => {
-    expect(initialOf('maryam', 'x')).toBe('M');
-    expect(initialOf('', 'bob')).toBe('B');
-    expect(initialOf('', '')).toBe('?');
+    // The name's own case, as the reference's "S" and "k".
+    expect(initialOf('Sam L', 'x')).toBe('S');
+    expect(initialOf('kkNano K', 'x')).toBe('k');
+    expect(initialOf('  maryam', 'x')).toBe('m');
+    // No name: the handle. Neither: nothing, and the circle shows a person.
+    expect(initialOf('', 'bob')).toBe('b');
+    expect(initialOf(null, 'bob_1')).toBe('b');
+    expect(initialOf('', '')).toBe('');
+    expect(initialOf(undefined, undefined)).toBe('');
+    expect(initialOf('...', '')).toBe('');
+    // Leading marks and spaces are passed over.
+    expect(initialOf('@yousef', 'x')).toBe('y');
+    expect(initialOf('"Abu Bakr"', 'x')).toBe('A');
+    expect(initialOf('9lives', 'x')).toBe('9');
   });
 
   it('reads a profile row defensively', () => {
     expect(readProfile({ id: 'u', handle: 'abc', display_name: 'A', avatar: 2, created_at: 't' })).toEqual({ id: 'u', handle: 'abc', displayName: 'A', avatar: 2, photo: null, createdAt: 't' });
-    expect(readProfile({ id: 'u', handle: 'abc', display_name: null, avatar: 99 })).toEqual({ id: 'u', handle: 'abc', displayName: '', avatar: 0, photo: null, createdAt: '' });
+    expect(readProfile({ id: 'u', handle: 'abc', display_name: null, avatar: 99 })).toEqual({ id: 'u', handle: 'abc', displayName: '', avatar: FALLBACK_AVATAR, photo: null, createdAt: '' });
     // The photo is never taken from the row: it comes from profile_photos.
     expect(readProfile({ id: 'u', handle: 'abc', photo: 9 })!.photo).toBeNull();
     expect(readProfile({ id: 'u' })).toBeNull();
@@ -373,5 +391,55 @@ describe('email codes', () => {
     expect(said({ code: 'flow_state_expired' })).toBe(MESSAGES.badCode);
     expect(said({ code: 'ERR_CANCELED' })).toBe(MESSAGES.generic);
     expect(said(null)).toBe(MESSAGES.generic);
+  });
+});
+
+describe('avatars', () => {
+  // Jest runs from the project root.
+  const AVATAR_SQL = fs.readFileSync(`${process.cwd()}/supabase/migrations/20261116240000_initial_avatars.sql`, 'utf8');
+
+  it('takes one whole character in any script', () => {
+    expect(initialOf('محمد', 'x')).toBe('م');
+    expect(initialOf('  عائشة', 'x')).toBe('ع');
+    // A letter keeps its marks.
+    expect(initialOf('أحمد', 'x')).toBe('أ');
+    expect(initialOf('e\u0301ric', 'x')).toBe('e\u0301');
+    expect(initialOf('Élodie', 'x')).toBe('É');
+    expect(initialOf('中村', 'x')).toBe('中');
+    expect(initialOf('Ωmega', 'x')).toBe('Ω');
+  });
+
+  it('takes a whole emoji, not half of one', () => {
+    expect(initialOf('🌙 Layla', 'x')).toBe('🌙');
+    expect(initialOf('👍🏽 ok', 'x')).toBe('👍🏽');
+    expect(initialOf('👨‍👩‍👧 family', 'x')).toBe('👨‍👩‍👧');
+    expect(initialOf('🇵🇸 Sami', 'x')).toBe('🇵🇸');
+    expect(initialOf('☀️ Noor', 'x')).toBe('☀️');
+  });
+
+  it('numbers the illustrated avatars 0 to 5 and the colours after them, as the migration does', () => {
+    expect(ART_AVATARS).toBe(6);
+    expect(AVATAR_COUNT).toBe(12);
+    expect(AVATAR_COLOURS.map(avatarOfColour)).toEqual([6, 7, 8, 9, 10, 11]);
+    expect(AVATAR_SQL).toContain(`check (avatar between 0 and ${AVATAR_COUNT - 1})`);
+    expect(AVATAR_SQL).toContain(`--    ${AVATAR_COLOURS.map((c, i) => `${ART_AVATARS + i} ${c}`).join(', ')}`);
+    // Every colour the server may give by default is one the app draws.
+    const given = /array\[([\d, ]+)\]/.exec(AVATAR_SQL)![1].split(',').map((n) => Number(n.trim()));
+    expect(given).toHaveLength(8);
+    for (const n of given) expect(avatarColour(n)).not.toBeNull();
+    expect(new Set(given).size).toBe(AVATAR_COLOURS.length);
+  });
+
+  it('tells a colour from an illustrated avatar', () => {
+    for (let n = 0; n < ART_AVATARS; n++) expect(avatarColour(n)).toBeNull();
+    expect(avatarColour(6)).toBe('blue');
+    expect(avatarColour(11)).toBe('coral');
+    for (const bad of [12, -1, 6.5, NaN]) expect(avatarColour(bad)).toBeNull();
+  });
+
+  it('draws anything out of range as the first colour', () => {
+    for (const ok of [0, 5, 6, 11]) expect(clampAvatar(ok)).toBe(ok);
+    for (const bad of [12, -1, 2.5, '3', null, undefined, NaN, {}]) expect(clampAvatar(bad)).toBe(FALLBACK_AVATAR);
+    expect(avatarColour(FALLBACK_AVATAR)).toBe('blue');
   });
 });

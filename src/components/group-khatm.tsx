@@ -250,7 +250,7 @@ function Cell({ cell, onPress }: { cell: KhatmCell; onPress: () => void }) {
       depth={3}
       round={14}
       faceStyle={[styles.cell, { borderColor: cell.mine ? tone.base : read ? tone.solid : cell.state === 'taken' ? tone.wash : color.surface }]}>
-      {cell.state === 'taken' && cell.who ? <Avatar avatar={cell.who.avatar} size={22} /> : null}
+      {cell.state === 'taken' && cell.who ? <Avatar avatar={cell.who.avatar} of={cell.who} size={22} /> : null}
       {cell.state === 'taken' && !cell.who ? <SymbolView accessible={false} name="person.fill" size={14} tintColor={tone.text} /> : null}
       {read ? <SymbolView accessible={false} name="checkmark" size={12} weight="bold" tintColor={tone.ink} /> : null}
       <Txt variant="label" style={[styles.number, read ? { color: tone.ink } : cell.state === 'taken' ? { color: tone.text } : null, cell.state !== 'open' && styles.numberSmall]}>
