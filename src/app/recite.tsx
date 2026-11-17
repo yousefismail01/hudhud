@@ -22,7 +22,7 @@ import { DoMore } from '@/ui/do-more';
 import { CompletionMoment } from '@/ui/completion';
 import { Button, feel, IconButton, KeyChip, Lipped, Tile } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
-import { FreezeMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
+import { FreezeMoment, GoalMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
 import { PlaceLine } from '@/ui/mushaf-sheet';
 import { PathNode, type PathNodeState } from '@/ui/path-node';
 import { Sheet } from '@/ui/sheet';
@@ -99,7 +99,7 @@ function Recite() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   // What follows the result sheet, one screen at a time, and where to go afterwards.
-  const [after, setAfter] = useState<{ step: 'complete' | 'level' | 'streak' | 'freeze'; next: string | null } | { step: 'ask'; ask: Ask; next: string | null } | null>(null);
+  const [after, setAfter] = useState<{ step: 'complete' | 'goal' | 'level' | 'streak' | 'freeze'; next: string | null } | { step: 'ask'; ask: Ask; next: string | null } | null>(null);
   // Arriving from a Lock in session, the recitation began when the session did.
   const [openedAt] = useState(() => {
     const from = Number(started);
@@ -215,10 +215,20 @@ function Recite() {
     if (after.step === 'freeze') {
       return <FreezeMoment held={freezes} max={maxFreezes} onDone={() => finish(after.next, true)} />;
     }
-    // The completion screen. The day's first recitation then gets the streak moment.
+    // After the completion screen (and a goal's moment): a new level, then the day's first recitation's streak.
+    const onward = (next: string | null) =>
+      result.levelAfter.level > result.levelBefore.level
+        ? setAfter({ step: 'level', next })
+        : result.streakGrew
+          ? setAfter({ step: 'streak', next })
+          : finish(next, false);
+    if (after.step === 'goal') return <GoalMoment titles={result.goalsMet} onDone={() => onward(after.next)} />;
+    // The completion screen. A dated goal this recitation met gets its moment first (lib/goals).
     // `next` is where to go after the moments: the next task, an extra just added ("Do more"), or back.
     const proceed = (next: string | null = after.next) =>
-      result.levelAfter.level > result.levelBefore.level
+      result.goalsMet.length
+        ? setAfter({ step: 'goal', next })
+        : result.levelAfter.level > result.levelBefore.level
         ? setAfter({ step: 'level', next })
         : result.streakGrew
           ? setAfter({ step: 'streak', next })

@@ -98,7 +98,7 @@ function newDevice(): string {
 function readKept(): Kept {
   let text: string | null = null;
   try {
-    text = localStorage.getItem(KEPT_KEY);
+    text = globalThis.localStorage?.getItem(KEPT_KEY) ?? null;
   } catch {
     // Unreadable storage: as a first run.
   }
@@ -118,7 +118,7 @@ function readKept(): Kept {
 
 function writeKept(kept: Kept) {
   try {
-    localStorage.setItem(KEPT_KEY, JSON.stringify(kept));
+    globalThis.localStorage?.setItem(KEPT_KEY, JSON.stringify(kept));
   } catch {
     // Not remembered: the next launch asks rather than assumes, which is the safe side.
   }

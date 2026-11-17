@@ -68,8 +68,8 @@ describe('parsing a link', () => {
     expect(parseInvite(`https://hudhudhifz.com/join/${GROUP}`)).toEqual(join8);
     expect(parseInvite(`https://www.hudhudhifz.com/add/${FRIEND}`)).toEqual(add10);
     expect(parseInvite(`HTTPS://HudhudHifz.com/Join/${GROUP.toLowerCase()}/`)).toEqual(join8);
-    expect(parseInvite(`hifzapp://join/${GROUP}`)).toEqual(join8);
-    expect(parseInvite(`hifzapp:///add/${FRIEND}`)).toEqual(add10);
+    expect(parseInvite(`hudhud://join/${GROUP}`)).toEqual(join8);
+    expect(parseInvite(`hudhud:///add/${FRIEND}`)).toEqual(add10);
     expect(parseInvite(`exp://127.0.0.1:8131/--/join/${GROUP}?preview=full`)).toEqual(join8);
     expect(parseInvite(`exp://192.168.1.4:8131/--/add/${FRIEND}`)).toEqual(add10);
     expect(parseInvite(`/join/${GROUP}`)).toEqual(join8);
@@ -96,8 +96,8 @@ describe('parsing a link', () => {
       `https://hudhudhifz.com@evil.example/join/${GROUP}`,
       `otherapp://join/${GROUP}`,
       `exp://127.0.0.1:8131/join/${GROUP}`,
-      'hifzapp://auth/callback?code=abc',
-      'hifzapp://join/%E0%A4%A',
+      'hudhud://auth/callback?code=abc',
+      'hudhud://join/%E0%A4%A',
       `https://hudhudhifz.com/join/${'A'.repeat(400)}`,
     ])
       expect(parseInvite(link)).toBeNull();
@@ -106,7 +106,7 @@ describe('parsing a link', () => {
   it('round-trips the links it makes', () => {
     expect(INVITE_HOST).toBe('hudhudhifz.com');
     expect(inviteLink('join', GROUP)).toBe(`https://hudhudhifz.com/join/${GROUP}`);
-    expect(inviteSchemeLink('add', FRIEND)).toBe(`hifzapp://add/${FRIEND}`);
+    expect(inviteSchemeLink('add', FRIEND)).toBe(`hudhud://add/${FRIEND}`);
     expect(invitePath({ kind: 'join', code: GROUP })).toBe(`/join/${GROUP}`);
     for (const kind of ['join', 'add'] as const) {
       const code = kind === 'join' ? GROUP : FRIEND;
