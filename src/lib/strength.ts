@@ -134,11 +134,22 @@ const shiftCache = new Map<string, string>();
 
 /** Forgets every day worked out so far (a change of time zone). */
 export function resetDayCache(): void {
+  lastDay = null;
   dayCache.clear();
   shiftCache.clear();
 }
 
+let lastDay: DayInfo | null = null;
+
 function dayOf(time: number): DayInfo | null {
+  // Most asks in a row are for the same day (today, or ayahs reviewed together).
+  if (lastDay && time >= lastDay.start && time < lastDay.end) return lastDay;
+  const found = lookUpDay(time);
+  if (found && time >= found.start && time < found.end) lastDay = found;
+  return found;
+}
+
+function lookUpDay(time: number): DayInfo | null {
   const bucket = Math.floor(time / HOUR_MS);
   const hit = dayCache.get(bucket);
   if (hit && time >= hit.start && time < hit.end) return hit;

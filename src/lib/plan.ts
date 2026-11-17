@@ -721,6 +721,10 @@ function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks
   const passages: PassageInfo[] = [];
   let freshLines = 0;
   let relearnLines = 0;
+  // Neighbouring ayahs are mostly saved together (same strength, same review), so the last decay worked out is reused for them.
+  let lastStrength = NaN;
+  let lastReviewed = NaN;
+  let lastEffective = 0;
   for (let passage = 1; passage <= TOTAL_PASSAGES; passage++) {
     const { start, end } = passageRange(passage);
     let memorized = 0;
@@ -736,7 +740,13 @@ function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks
         memorized++;
         lines += AYAH_LINES[id];
         const reviewed = snapshot.reviewedAt[id];
-        strengthSum += effectiveStrength(snapshot.strength[id], reviewed, now);
+        const recorded = snapshot.strength[id];
+        if (recorded !== lastStrength || reviewed !== lastReviewed) {
+          lastStrength = recorded;
+          lastReviewed = reviewed;
+          lastEffective = effectiveStrength(recorded, reviewed, now);
+        }
+        strengthSum += lastEffective;
         recordedSum += snapshot.strength[id];
         if (reviewed && (!oldest || reviewed < oldest)) oldest = reviewed;
         if (snapshot.memorizedAt[id] > newest) newest = snapshot.memorizedAt[id];
