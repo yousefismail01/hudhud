@@ -77,6 +77,7 @@ function Streak() {
     freezes,
     maxFreezes,
     frozenDays,
+    pausedDays,
     daysToNextFreeze,
   } = useStore();
   const [offset, setOffset] = useState(0);
@@ -99,12 +100,14 @@ function Streak() {
           weekday: "long",
         }),
         kept: recited.has(key),
-        frozen: frozenDays.has(key),
+        // A lighter day (lib/pause) with nothing recited is drawn as a day off, never as a spent freeze.
+        frozen: frozenDays.has(key) && !pausedDays.has(key),
+        lighter: pausedDays.has(key),
         ahead: i > todayIndex,
-        rest: settings.days[i] === false,
+        rest: settings.days[i] === false || pausedDays.has(key),
       };
     });
-  }, [now, recited, settings.days, frozenDays]);
+  }, [now, recited, settings.days, frozenDays, pausedDays]);
 
   const month = useMemo(() => {
     const today = new Date(now);
@@ -247,7 +250,7 @@ function Streak() {
               key={i}
               style={styles.weekDay}
               accessible
-              accessibilityLabel={`${day.name}, ${day.kept ? "kept" : day.frozen ? "covered by a freeze" : day.ahead ? "still to come" : day.rest ? "rest day" : "not recited"}`}
+              accessibilityLabel={`${day.name}, ${day.kept ? "kept" : day.frozen ? "covered by a freeze" : day.lighter ? "lighter day" : day.ahead ? "still to come" : day.rest ? "rest day" : "not recited"}`}
             >
               <View
                 style={[
@@ -442,7 +445,7 @@ function Streak() {
                   <View key={cell.key} style={styles.cell}>
                     <PressScale
                       accessibilityRole="button"
-                      accessibilityLabel={`${new Date(`${cell.key}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}, ${cell.recited ? "recited" : frozenDays.has(cell.key) ? "covered by a freeze" : cell.rest ? "rest day" : "not recited"}. Open in History`}
+                      accessibilityLabel={`${new Date(`${cell.key}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}, ${cell.recited ? "recited" : pausedDays.has(cell.key) ? "lighter day" : frozenDays.has(cell.key) ? "covered by a freeze" : cell.rest ? "rest day" : "not recited"}. Open in History`}
                       accessibilityState={{ disabled: cell.future }}
                       disabled={cell.future}
                       onPress={() => openDay(cell.key)}
@@ -465,9 +468,11 @@ function Streak() {
                         >
                           {cell.recited ? (
                             <StreakMark size={22} />
-                          ) : frozenDays.has(cell.key) ? (
+                          ) : frozenDays.has(cell.key) &&
+                            !pausedDays.has(cell.key) ? (
                             <Art name="streakFreeze" size={22} />
-                          ) : cell.rest && !cell.future ? (
+                          ) : (cell.rest || pausedDays.has(cell.key)) &&
+                            !cell.future ? (
                             <SymbolView
                               accessible={false}
                               name="moon"

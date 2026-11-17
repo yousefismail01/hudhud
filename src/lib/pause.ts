@@ -22,8 +22,9 @@
  *
  * Storage: the `pause` setting (JSON, read tolerantly; no schema change),
  * carried on the agenda (`agenda.pause`) and saved with it. It holds periods
- * `[from, until)` in calendar days: the current one and the past ones, which
- * the streak needs for as long as it walks back over them. A pause begins
+ * `[from, until)` in calendar days: the current one and the past ones, kept
+ * for good (as frozen days are): the best streak and the awards walk the whole
+ * history, and a forgotten period would break a streak it once held. A pause begins
  * today, so it never changes a day already settled; ending it early moves
  * `until` to today (today is then an ordinary day); it ends by itself when
  * `until` comes, with nothing to clear.
@@ -38,8 +39,6 @@ export const PAUSE_MAX_DAYS = 21;
 /** A paused day asks for this share of the usual minutes, and never fewer than PAUSE_MIN_MINUTES. */
 export const PAUSE_SHARE = 1 / 3;
 export const PAUSE_MIN_MINUTES = 5;
-/** Past periods are kept this long: longer than any streak walks back over a gap. */
-const KEEP_DAYS = 800;
 
 export type PausePeriod = { from: string; until: string; /** Chosen as "until I end it". */ open?: boolean };
 export type Pause = { periods: PausePeriod[] };
@@ -123,14 +122,6 @@ function cut(pause: Pause | undefined, today: string): PausePeriod[] {
   return out;
 }
 
-/** The pause as it stands on `today`: old periods forgotten. The same object when nothing changed. */
-export function settlePause(pause: Pause | undefined, today: string): Pause | undefined {
-  if (!pause?.periods.length) return pause;
-  const floor = shiftDay(today, -KEEP_DAYS);
-  const kept = pause.periods.filter((p) => p.until > floor);
-  return kept.length === pause.periods.length ? pause : kept.length ? { periods: kept } : NO_PAUSE;
-}
-
 /** The minutes a paused day asks for at most, from the reciter's usual minutes. */
 export function pauseMinutes(minutes: number): number {
   return Math.min(minutes, Math.max(PAUSE_MIN_MINUTES, Math.ceil(minutes * PAUSE_SHARE)));
@@ -150,4 +141,36 @@ export function pauseView(pause: Pause | undefined, today: string): PauseView | 
 /** True when yesterday was a lighter day and today is not: the first day back. */
 export function backFromPause(pause: Pause | undefined, today: string): boolean {
   return !pausedOn(pause, today) && pausedOn(pause, shiftDay(today, -1));
+}
+
+/** "3 days", "Until I end it": the lengths as the sheet offers them. */
+export const pauseLengthLabel = (days: number | null) => (days === null ? 'Until I end it' : `${days} days`);
+
+const dateOf = (day: string) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(y, m - 1, d, 12);
+};
+
+/** The last lighter day in a word: "today", "tomorrow", "Thu" within a week, else "27 Nov". `long` spells the weekday out. */
+export function pauseUntilWord(view: PauseView, today: string, long = false): string {
+  if (view.lastDay <= today) return 'today';
+  if (view.lastDay === shiftDay(today, 1)) return 'tomorrow';
+  if (view.lastDay < shiftDay(today, 7)) return dateOf(view.lastDay).toLocaleDateString(undefined, { weekday: long ? 'long' : 'short' });
+  return dateOf(view.lastDay).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+/** The value on Your plan's row: "Off", "Until Thu", "Until today". */
+export function pauseValue(view: PauseView | null, today: string): string {
+  return view ? `Until ${pauseUntilWord(view, today)}` : 'Off';
+}
+
+/** Today's quiet line: "Lighter days · until Thu". */
+export function pauseLine(view: PauseView, today: string): string {
+  return `Lighter days · until ${pauseUntilWord(view, today)}`;
+}
+
+/** The sheet's line while a pause runs: "Until Thursday · 5 days left", "Last day today". An open one says its end too: it ends by itself at the cap. */
+export function pauseStanding(view: PauseView, today: string): string {
+  if (view.daysLeft <= 1) return 'Last day today';
+  return `Until ${pauseUntilWord(view, today, true)} · ${view.daysLeft} days left`;
 }

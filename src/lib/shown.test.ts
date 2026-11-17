@@ -79,6 +79,16 @@ describe('a day with nothing in it', () => {
     expect(nothingToday({ ...base, settings: { goal: 'keep', goalJuz: [] }, known: 500, learning: false, canRead: false }).actions).toEqual(['goal', 'add']);
   });
 
+  it('a lighter day says so, never that new lines do not fit or wait', () => {
+    // Without the pause these read "No new lines fit today" and "New lines wait for review".
+    expect(nothingToday({ ...base, known: 500, lighter: true })).toEqual({ cause: 'lighter', line: 'Lighter day · nothing due', actions: ['read', 'plan'] });
+    expect(nothingToday({ ...base, known: 500, paused: true, lighter: true, canRead: false })).toEqual({ cause: 'lighter', line: 'Lighter day · nothing due', actions: ['plan'] });
+    expect(nothingToday({ ...base, known: 500, asides: 2, lighter: true }).cause).toBe('lighter');
+    // What is truer still comes first: nothing memorized, no juz chosen.
+    expect(nothingToday({ ...base, settings: { goal: 'keep', goalJuz: [] }, learning: false, lighter: true }).cause).toBe('empty');
+    expect(nothingToday({ ...base, settings: { goal: 'parts', goalJuz: [] }, lighter: true }).cause).toBe('noGoal');
+  });
+
   it('never offers more than two actions', () => {
     for (const known of [0, 500])
       for (const learning of [true, false])

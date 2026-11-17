@@ -76,7 +76,7 @@ function juzOfTitle(title: string): number | null {
  */
 export default function HistoryScreen() {
   const { width } = useWindowDimensions();
-  const { log, now, settings, frozenDays } = useStore();
+  const { log, now, settings, frozenDays, pausedDays } = useStore();
   const { day: dayParam, week: weekParam } = useLocalSearchParams<{ day?: string; week?: string }>();
   const today = dayKey(now);
   const [span, setSpan] = useState<Span>('month');
@@ -189,13 +189,15 @@ export default function HistoryScreen() {
                   const inside = key >= period.start && key <= period.end;
                   if (!inside) return <View key={key} style={{ width: cell, height: cell + 18 }} />;
                   const recited = recitedDays.has(key);
-                  const frozen = frozenDays.has(key);
                   const future = key > today;
-                  const planned = settings.days[weekdayOf(key)];
+                  // A lighter day (lib/pause) with nothing recited is drawn as a day off: never a spent freeze, never missed.
+                  const lighter = pausedDays.has(key) && !future;
+                  const frozen = frozenDays.has(key) && !lighter;
+                  const planned = settings.days[weekdayOf(key)] && !lighter;
                   const missed = !recited && !frozen && !future && key !== today && planned && key >= firstDay;
-                  const state = recited ? 'recited' : frozen ? 'frozen' : future ? 'future' : !planned ? 'rest' : missed ? 'missed' : 'open';
+                  const state = recited ? 'recited' : frozen ? 'frozen' : future ? 'future' : lighter ? 'lighter' : !planned ? 'rest' : missed ? 'missed' : 'open';
                   const selected = filter.day === key;
-                  const words = { recited: 'recited', frozen: 'streak kept by a freeze', future: 'ahead', rest: 'rest day', missed: 'missed', open: 'nothing yet' }[state];
+                  const words = { recited: 'recited', frozen: 'streak kept by a freeze', future: 'ahead', lighter: 'lighter day', rest: 'rest day', missed: 'missed', open: 'nothing yet' }[state];
                   return (
                     <Pressable
                       key={key}
@@ -218,7 +220,7 @@ export default function HistoryScreen() {
                           <Art name="streakFreeze" size={cell - 10} />
                         ) : state === 'missed' ? (
                           <Art name="streakUnlit" size={cell - 14} style={styles.unlit} />
-                        ) : state === 'rest' ? (
+                        ) : state === 'rest' || state === 'lighter' ? (
                           <View style={styles.restDash} />
                         ) : (
                           <View style={[styles.emptyDot, future && styles.futureDot]} />

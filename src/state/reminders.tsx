@@ -100,7 +100,7 @@ let running: Promise<void> = Promise.resolve();
  * reminders off or without permission, it clears every reminder of ours.
  */
 export function ReminderSync() {
-  const { ready, onboarded, settings, plan, log, streak, now, reading, khatm } = useStore();
+  const { ready, onboarded, settings, plan, log, streak, now, reading, khatm, pausedDays, lighterMinutes } = useStore();
   const { status } = useNotificationPermission();
   useEffect(() => {
     if (!ready || status === null) return;
@@ -117,6 +117,9 @@ export function ReminderSync() {
           recitedToday: log.some((r) => r.day === dayKey(now)),
           streak,
           minutes: settings.minutes,
+          // Lighter days (lib/pause): worded for the smaller day, and no streak reminder on one.
+          paused: (day: string) => pausedDays.has(day),
+          lighterMinutes,
           reading: reading?.left ? { minutes: reading.minutes } : null,
           readingOnly: settings.hifz === false && !!khatm.current,
         })
@@ -125,7 +128,7 @@ export function ReminderSync() {
       running = running.then(() => syncTo(wanted)).catch(() => {});
     }, 300);
     return () => clearTimeout(timer);
-  }, [ready, onboarded, status, settings, plan, log, streak, now, reading, khatm]);
+  }, [ready, onboarded, status, settings, plan, log, streak, now, reading, khatm, pausedDays, lighterMinutes]);
   return null;
 }
 

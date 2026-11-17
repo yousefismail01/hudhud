@@ -15,6 +15,7 @@ import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, us
 import { AppState } from 'react-native';
 
 import { MESSAGES } from '@/lib/account';
+import { dayKey } from '@/lib/strength';
 import * as api from '@/lib/social/api';
 import type { FriendsView, GroupBrief, GroupKhatmView, GroupView } from '@/lib/social/decode';
 import type { SummaryInput } from '@/lib/social/summary';
@@ -176,13 +177,14 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
   // What the summary is built from, read when an upload runs (not on every render).
   const isStudent = groups.some((g) => g.kind === 'class' && g.role === 'member');
   const input = useRef<SummaryInput | null>(null);
-  const { ready, onboarded, snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading } = store;
+  const { ready, onboarded, snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, pausedDays } = store;
+  const paused = pausedDays.has(dayKey(now));
   useEffect(() => {
     input.current =
       ready && onboarded
-        ? { snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, forTeacher: isStudent }
+        ? { snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, forTeacher: isStudent, paused }
         : null;
-  }, [ready, onboarded, snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, isStudent]);
+  }, [ready, onboarded, snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, isStudent, paused]);
 
   const applySharing = useCallback((result: api.Result<api.Sharing>) => {
     setSharingFailure(result.ok ? null : result);

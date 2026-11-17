@@ -23,6 +23,7 @@ import { MotiveNotes } from '@/ui/motive-notes';
 import { DoMore } from '@/ui/do-more';
 import { FocusSheet } from '@/ui/focus-picker';
 import { HeartSheet } from '@/ui/heart-sheet';
+import { LighterLine } from '@/ui/lighter-sheet';
 import { TodayOnlyLine } from '@/ui/today-only';
 import { Button, Card, feel, Lipped, IconButton, Wash } from '@/ui/core';
 import { PagerDots, StreakPill } from '@/ui/data';
@@ -113,7 +114,7 @@ export function TodayScreen({ preview }: { preview?: TodayPreview }) {
 function Today({ preview }: { preview?: TodayPreview }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { asides, extras, plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday, status, undoSkip, updateSettings, reading, heartSuggestion, answerHeartSuggestion } = useStore();
+  const { asides, extras, plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday, status, undoSkip, updateSettings, reading, heartSuggestion, answerHeartSuggestion, pause } = useStore();
   const resting = !isActiveDay(settings, now);
   const pending = plan.filter((task) => !task.done);
   const done = plan.filter((task) => task.done);
@@ -162,6 +163,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
         canDoMore: !!(extras.new || extras.review),
         // Reading is offered as a way on only to a reader: a khatm is going. (Starting one is on the You tab.)
         canRead: !!reading,
+        lighter: !!pause,
       }),
       next: nextLine(ahead, today),
       tomorrow: tomorrowLine(ahead[1]),
@@ -170,7 +172,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
       // Asleep only on a rest day or at night: an empty day in the daytime is not a day of rest.
       night: restingMood({ now: new Date(now), restDay: resting }),
     }),
-    [settings, known, status, asides, extras, reading, ahead, today, streak, now, resting],
+    [settings, known, status, asides, extras, reading, ahead, today, streak, now, resting, pause],
   );
   const [first] = useState(() => Math.max(0, Math.min(pages.length - 1, preview?.page ?? 0)));
   const [swiped, setIndex] = useState(first);
@@ -326,6 +328,8 @@ function Today({ preview }: { preview?: TodayPreview }) {
         <View style={styles.below}>
           {/* Only new work or only review, today (lib/agenda): one quiet line while both are pending. */}
           {hifz ? <TodayOnlyLine /> : null}
+          {/* Lighter days (lib/pause): one quiet line while they run, in the same place (the two never show together). */}
+          {hifz ? <LighterLine /> : null}
           {/* Today's notes and suggestions: two at most in all, and one suggestion at a time. The by-heart card (below)
               counts as one of the two and, while it shows, the focus suggestion waits (it is the rarer, one-time question). */}
           <MotiveNotes onMinutes={() => setMinutesOpen(true)} onFocus={() => setFocusOpen(true)} onHeart={() => setHeartOpen(true)} room={hifz && heartSuggestion ? 1 : 2} suggesting={hifz && !!heartSuggestion} />

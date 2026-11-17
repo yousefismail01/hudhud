@@ -3,8 +3,11 @@
  * back, and the streak passing over paused days without counting them, with
  * the freezes' settlement still idempotent and path-independent.
  */
-import { agendaRows, readAgenda, settleAgenda } from '@/lib/agenda';
+import { agendaRows, clearTodayOnly, readAgenda, setTodayOnly, settleAgenda, todayOnlyOffered } from '@/lib/agenda';
 import { awayOf } from '@/lib/away';
+import { isLocalKey } from '@/lib/backup';
+import { extraChoices } from '@/lib/extra';
+import { forecast, withRecitation } from '@/lib/forecast';
 import { type FreezeState, MAX_FREEZES, NO_FREEZES, settleFreezes, settleRecitation, type Settled } from '@/lib/freeze';
 import { longestStreak, streakFor } from '@/lib/game';
 import {
@@ -12,16 +15,22 @@ import {
   endPause,
   NO_PAUSE,
   type Pause,
+  PAUSE_KEY,
   PAUSE_MAX_DAYS,
   pausedDays,
   pausedOn,
+  pauseLengthLabel,
+  pauseLine,
   pauseMinutes,
+  pauseStanding,
   pauseText,
+  pauseValue,
   pauseView,
   readPause,
   startPause,
 } from '@/lib/pause';
-import { type Agenda, buildPlan, DEFAULT_SETTINGS, FLOOR_RECENT_DAYS, NO_AGENDA, passageOutlook, type PlanSettings, planStatus, type Task } from '@/lib/plan';
+import { type Agenda, buildPlan, DEFAULT_SETTINGS, FLOOR_RECENT_DAYS, NO_AGENDA, passageOutlook, type PlanSettings, planStatus, rebuildPlan, type Task } from '@/lib/plan';
+import { applyRecitation } from '@/lib/recitation';
 import { planReminders } from '@/lib/reminders';
 import { emptySnapshot, type Snapshot } from '@/lib/snapshot';
 import { calendarDaysBetween, dayKey, shiftDay } from '@/lib/strength';
@@ -95,6 +104,8 @@ describe('the rule', () => {
     const rows = agendaRows(NO_AGENDA, agenda);
     expect(rows).toEqual([{ key: 'pause', value: pauseText(p) }]);
     expect(readAgenda(null, null, null, null, null, null, rows[0].value).pause).toEqual(p);
+    // It is the reciter's, not the phone's: it travels in the backup and the export.
+    expect(isLocalKey(PAUSE_KEY)).toBe(false);
     // A day's settlement keeps it, and a pause alone never rebuilds a saved plan by settling.
     const settled = settleAgenda(agenda, emptySnapshot(), S, NOW);
     expect(settled.agenda.pause).toEqual(p);
@@ -308,5 +319,127 @@ describe('freezes with paused days, over many random histories', () => {
       expect(withPause.frozen.map(squeeze)).toEqual(cut.frozen);
       expect(withPause.milestones.map(squeeze)).toEqual(cut.milestones);
     }
+  });
+});
+
+describe('the words', () => {
+  // NOW is Monday 16 November 2026.
+  test('the row, the line and the sheet say when it ends, never a date the plan does not keep', () => {
+    expect(pauseValue(null, TODAY)).toBe('Off');
+    const week = pauseView(startPause(undefined, TODAY, 7)!, TODAY)!;
+    expect(week.lastDay).toBe('2026-11-22');
+    expect(pauseValue(week, TODAY)).toBe('Until Sun');
+    expect(pauseLine(week, TODAY)).toBe('Lighter days · until Sun');
+    expect(pauseStanding(week, TODAY)).toBe('Until Sunday · 7 days left');
+    // Its last day, and the day before.
+    const three = startPause(undefined, TODAY, 3)!;
+    expect(pauseLine(pauseView(three, shiftDay(TODAY, 1))!, shiftDay(TODAY, 1))).toBe('Lighter days · until tomorrow');
+    expect(pauseStanding(pauseView(three, shiftDay(TODAY, 1))!, shiftDay(TODAY, 1))).toBe('Until tomorrow · 2 days left');
+    expect(pauseValue(pauseView(three, shiftDay(TODAY, 2))!, shiftDay(TODAY, 2))).toBe('Until today');
+    expect(pauseStanding(pauseView(three, shiftDay(TODAY, 2))!, shiftDay(TODAY, 2))).toBe('Last day today');
+    expect(pauseView(three, shiftDay(TODAY, 3))).toBeNull();
+    // Past a week it is a date; an open one says the day it ends by itself.
+    const open = pauseView(startPause(undefined, TODAY, null)!, TODAY)!;
+    expect(pauseValue(open, TODAY)).toMatch(/^Until 6 Dec|^Until Dec 6/);
+    expect(pauseStanding(open, TODAY)).toMatch(/21 days left$/);
+    expect([3, 7, 14, null].map(pauseLengthLabel)).toEqual(['3 days', '7 days', '14 days', 'Until I end it']);
+  });
+});
+
+describe('the day around a pause, as the store runs it', () => {
+  const settings: PlanSettings = { ...S, minutes: 45 };
+  const light = pauseMinutes(45);
+  const make = () => spread(21, 30, 0.9, 12);
+  const paused = (from = TODAY, days: number | null = 7): Agenda => ({ ...NO_AGENDA, pause: startPause(undefined, from, days)! });
+  /** Recites every pending task solid at `time`, as the store does. */
+  function recite(snapshot: Snapshot, agenda: Agenda, plan: Task[], time = NOW) {
+    const out = plan.map((task) => {
+      if (task.done) return task;
+      const done = applyRecitation({ snapshot, task, rating: 'solid', time, startedAt: 0, day: dayKey(time), settings, log: [] });
+      snapshot = done.after;
+      agenda = withRecitation(agenda, done);
+      return done.doneTask;
+    });
+    return { snapshot, agenda, plan: out };
+  }
+
+  test('set before anything is recited: today is rebuilt small; ended, it is the usual day again', () => {
+    const snapshot = make();
+    const usual = buildPlan(snapshot, settings, NOW);
+    expect(usual.some((t) => t.kind === 'new')).toBe(true);
+    const lighter = rebuildPlan(snapshot, settings, NOW, usual, paused());
+    expect(lighter).toEqual(buildPlan(snapshot, settings, NOW, paused()));
+    expect(lighter.some((t) => t.kind === 'new')).toBe(false);
+    expect(minutesOf(lighter)).toBeLessThanOrEqual(light + 1e-6);
+    const ended: Agenda = { ...NO_AGENDA, pause: endPause(paused().pause, TODAY)! };
+    expect(rebuildPlan(snapshot, settings, NOW, lighter, ended)).toEqual(usual);
+  });
+
+  test('set after the day is recited: what was recited stays, and nothing more is asked', () => {
+    const snapshot = make();
+    const done = recite(snapshot, NO_AGENDA, buildPlan(snapshot, settings, NOW));
+    const after = rebuildPlan(done.snapshot, settings, NOW, done.plan, { ...done.agenda, pause: paused().pause });
+    expect(after).toEqual(done.plan);
+    // Set with one task recited: the rest is cut to what a lighter day has left, never below what is done.
+    const first = buildPlan(snapshot, settings, NOW);
+    const one = recite(snapshot, NO_AGENDA, first.slice(0, 1));
+    const rest = rebuildPlan(one.snapshot, settings, NOW, [...one.plan, ...first.slice(1)], { ...one.agenda, pause: paused().pause });
+    expect(rest.filter((t) => t.done)).toEqual(one.plan);
+    expect(rest.some((t) => !t.done && t.kind === 'new')).toBe(false);
+    expect(minutesOf(rest.filter((t) => !t.done))).toBeLessThanOrEqual(Math.max(0, light - minutesOf(one.plan)) + 1e-6);
+  });
+
+  test('"Do more" on a lighter day offers review only, sized as a lighter day', () => {
+    const snapshot = make();
+    const agenda = paused();
+    const done = recite(snapshot, agenda, buildPlan(snapshot, settings, NOW, agenda));
+    expect(done.plan.length).toBeGreaterThan(0);
+    const choices = extraChoices(done.snapshot, settings, NOW, done.plan, done.agenda);
+    expect(choices.new).toBeNull();
+    expect(choices.review).not.toBeNull();
+    expect(choices.review!.minutes ?? 0).toBeLessThanOrEqual(light + 1e-6);
+    // The same day without the pause offers new lines too.
+    const plain = recite(snapshot, NO_AGENDA, buildPlan(snapshot, settings, NOW));
+    expect(extraChoices(plain.snapshot, settings, NOW, plain.plan, plain.agenda).new).not.toBeNull();
+  });
+
+  test('"Today only" is never offered on a lighter day, and one set earlier is taken back so the day is not left empty', () => {
+    const snapshot = make();
+    const usual = buildPlan(snapshot, settings, NOW);
+    const only = setTodayOnly(NO_AGENDA, usual, 'new', NOW)!;
+    // Left as it is, "Only new lines" on a day with no new lines keeps old review out too.
+    const kept = rebuildPlan(snapshot, settings, NOW, only.plan, { ...only.agenda, pause: paused().pause });
+    expect(kept.some((t) => t.kind === 'old' || t.kind === 'new')).toBe(false);
+    // What the store does: the choice is cleared, then the pause set.
+    const cleared: Agenda = { ...clearTodayOnly(only.agenda, NOW)!, pause: paused().pause };
+    const lighter = rebuildPlan(snapshot, settings, NOW, only.plan, cleared);
+    expect(lighter.some((t) => t.kind === 'old')).toBe(true);
+    expect(lighter).toEqual(buildPlan(snapshot, settings, NOW, paused()));
+    expect(todayOnlyOffered(cleared, lighter, NOW)).toBe(false);
+  });
+
+  test('the week ahead: each lighter day is marked and small, and the day after is the usual one', () => {
+    const snapshot = make();
+    const agenda = paused(TODAY, 3);
+    const days = forecast(snapshot, settings, NOW, buildPlan(snapshot, settings, NOW, agenda), 6, agenda);
+    expect(days.map((d) => d.lighter === true)).toEqual([true, true, true, false, false, false]);
+    for (const d of days.slice(0, 3)) {
+      expect(d.tasks.some((t) => t.kind === 'new')).toBe(false);
+      if (!d.tasks.some((t) => t.longAyah)) expect(d.minutes).toBeLessThanOrEqual(light + 1e-6);
+    }
+    expect(days[3].minutes).toBeGreaterThan(light);
+    // Without a pause no day is marked.
+    expect(forecast(snapshot, settings, NOW, buildPlan(snapshot, settings, NOW), 3).some((d) => d.lighter)).toBe(false);
+  });
+
+  test('past periods are kept for good: years on, the best streak still holds over the paused week', () => {
+    const agenda = paused(TODAY, 7);
+    const later = noonOf(shiftDay(TODAY, 1200));
+    const settled = settleAgenda(agenda, emptySnapshot(), S, later);
+    expect(settled.agenda.pause).toEqual(agenda.pause);
+    expect(readAgenda(null, null, null, null, null, null, agendaRows(NO_AGENDA, settled.agenda).find((r) => r.key === 'pause')!.value).pause).toEqual(agenda.pause);
+    const recited = new Set([shiftDay(TODAY, -2), shiftDay(TODAY, -1), shiftDay(TODAY, 7), shiftDay(TODAY, 8)]);
+    expect(longestStreak(recited, ALL, pausedDays(settled.agenda.pause))).toBe(4);
+    expect(longestStreak(recited, ALL)).toBe(2);
   });
 });

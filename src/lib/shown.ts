@@ -102,9 +102,11 @@ export function restWord(streak: number): string {
  * - `aside`: everything that would be due is set aside;
  * - `held`: new lines are paused or held while review catches up, and no review is due today;
  * - `noLines`: there is something to learn but today's plan has no new lines (it should have: say so and offer the plan);
- * - `kept`: everything known is within its time; nothing is due today.
+ * - `kept`: everything known is within its time; nothing is due today;
+ * - `lighter`: a lighter day (lib/pause) with nothing due: no new lines by the reciter's own choice, so never "No new lines fit today"
+ *   or "New lines wait for review".
  */
-export type NothingCause = 'empty' | 'noGoal' | 'aside' | 'held' | 'noLines' | 'kept';
+export type NothingCause = 'empty' | 'noGoal' | 'aside' | 'held' | 'noLines' | 'kept' | 'lighter';
 /** Where each action leads is the screen's business; these are the ones that fit a cause. */
 export type NothingAction = 'add' | 'plan' | 'more' | 'read' | 'goal' | 'asides';
 
@@ -122,16 +124,20 @@ export type NothingInput = {
   canDoMore: boolean;
   /** A khatm is going, or could be started. */
   canRead: boolean;
+  /** Today is a lighter day (lib/pause): review only, a third of the minutes. */
+  lighter?: boolean;
 };
 
 export type Nothing = { cause: NothingCause; /** Why, in one short line. */ line: string; /** At most two, the first the primary. */ actions: NothingAction[] };
 
 export function nothingToday(input: NothingInput): Nothing {
-  const { settings, known, learning, paused, asides, canDoMore, canRead } = input;
+  const { settings, known, learning, paused, asides, canDoMore, canRead, lighter } = input;
   const extra: NothingAction[] = [...(canDoMore ? (['more'] as const) : []), ...(canRead ? (['read'] as const) : [])];
   const two = (actions: NothingAction[]) => actions.slice(0, 2);
   if (settings.goal === 'parts' && settings.goalJuz.length === 0) return { cause: 'noGoal', line: 'No juz chosen yet', actions: two(['plan', ...extra]) };
   if (known === 0 && (settings.goal === 'keep' || !learning)) return { cause: 'empty', line: 'Nothing memorized yet', actions: two(['add', 'plan']) };
+  // A lighter day holds new lines back whatever else is true: say that, and offer the plan (where it is ended).
+  if (lighter) return { cause: 'lighter', line: 'Lighter day · nothing due', actions: two([...extra, 'plan']) };
   if (learning && !paused && asides === 0) return { cause: 'noLines', line: 'No new lines fit today', actions: two(['plan', ...extra]) };
   if (asides > 0 && (known === 0 || !learning || !paused)) return { cause: 'aside', line: 'The rest is set aside', actions: two(['asides', ...extra]) };
   if (learning && paused) return { cause: 'held', line: 'New lines wait for review', actions: two([...extra, 'plan']) };

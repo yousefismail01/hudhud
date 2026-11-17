@@ -117,6 +117,8 @@ export type SummaryInput = {
   reading: Pick<ReadingToday, 'rest' | 'done' | 'minutes'> | null;
   /** Include the teacher detail (the reciter is a student in a class). */
   forTeacher?: boolean;
+  /** Today is a lighter day (lib/pause): with nothing recited it reads as a rest day, as the streak takes it. Nothing says why. */
+  paused?: boolean;
 };
 
 export type Summary = {
@@ -152,7 +154,7 @@ function todayOf(input: SummaryInput, today: string): { status: TodayStatus; min
   let status: TodayStatus;
   if (recited && done >= items) status = 'done';
   else if (recited || done > 0) status = 'started';
-  else status = input.settings.days[weekdayOf(today)] === false ? 'rest' : 'none';
+  else status = input.settings.days[weekdayOf(today)] === false || input.paused ? 'rest' : 'none';
   return { status, minutes: whole(minutes, ACTIVITY_MAX.minutes) };
 }
 

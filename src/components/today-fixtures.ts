@@ -6,7 +6,8 @@
 import { juzRange, quarterRange, surahRange } from '@/data/quran';
 import type { LogRow, ProgressRow } from '@/lib/db';
 import { READ_LOG, type ReadingToday, readMinutes } from '@/lib/khatm';
-import { buildPlan, DEFAULT_SETTINGS, NO_AGENDA, planStatus, type PlanSettings, type Task } from '@/lib/plan';
+import { pausedDays, pauseMinutes, pauseView, startPause } from '@/lib/pause';
+import { type Agenda, buildPlan, DEFAULT_SETTINGS, NO_AGENDA, planStatus, type PlanSettings, type Task } from '@/lib/plan';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, DAY_MS, dayKey } from '@/lib/strength';
 import type { Store } from '@/state/store';
@@ -98,6 +99,8 @@ export const TODAY_STATES = [
   'nothing-held',
   'nothing-parts',
   'rest-new',
+  'lighter',
+  'lighter-nothing',
 ] as const;
 export type TodayState = (typeof TODAY_STATES)[number];
 
@@ -151,6 +154,8 @@ const NOTES: Record<TodayState, string> = {
   'nothing-held': 'Nothing today: new lines wait for review',
   'nothing-parts': 'Nothing today: certain juz, none chosen',
   'rest-new': 'A rest day with no streak yet',
+  lighter: 'A lighter day: review only, a third of the minutes',
+  'lighter-nothing': 'A lighter day with nothing due',
 };
 
 /** The store values for a state. `real` supplies everything a fixture does not care about. */
@@ -194,6 +199,9 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
     asides: [],
     todayOnly: null,
     todayOnlyOffered: false,
+    pause: null,
+    pausedDays: new Set<string>(),
+    lighterMinutes: pauseMinutes(settings.minutes),
     asks: { ...real.asks, heart: true },
   };
 
@@ -374,6 +382,18 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
     case 'rest-new':
       values = { plan: [], snapshot: emptySnapshot(), settings: { ...settings, days: settings.days.map((on, i) => (i === new Date(now).getDay() ? false : on)) }, streak: 0, freezes: 0 };
       break;
+    case 'lighter':
+    case 'lighter-nothing': {
+      // Lighter days (lib/pause), the third of seven: the engine's own small day, or one with nothing due.
+      const paused: Agenda = { ...NO_AGENDA, pause: startPause(undefined, dayKey(now - 2 * DAY_MS), 7)! };
+      values = {
+        agenda: paused,
+        pause: pauseView(paused.pause, today),
+        pausedDays: pausedDays(paused.pause),
+        plan: state === 'lighter' ? buildPlan(snapshot, settings, now, paused) : [],
+      };
+      break;
+    }
     case 'reader-rest':
       values = { settings: { ...reader, days: reader.days.map((on, i) => (i === new Date(now).getDay() ? false : on)) }, plan: [], snapshot: emptySnapshot(), reading: rest };
       break;

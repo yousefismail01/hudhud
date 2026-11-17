@@ -10,12 +10,14 @@ import { surahs, TOTAL_JUZ } from '@/data/quran';
 import { FOCUS_LABEL, focusOf } from '@/lib/focus';
 import { daysWord, GOAL_WORD, GOALS_FULL, MAX_GOALS } from '@/lib/goals';
 import { overview } from '@/lib/overview';
+import { pauseValue } from '@/lib/pause';
 import { hasMotive, knownMotives, MOTIVE_LABEL, MOTIVES, toggleMotive } from '@/lib/motives';
 import type { Goal, PlanSettings } from '@/lib/plan';
 import { DAY_MS, dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Button, NavBar } from '@/ui/core';
 import { FocusSheet } from '@/ui/focus-picker';
+import { LighterSheet } from '@/ui/lighter-sheet';
 import { MushafSheet } from '@/ui/mushaf-sheet';
 import { Footnote, Row, RowList, ROW_MARGIN, Rule } from '@/ui/rows';
 import { Choice, Sheet } from '@/ui/sheet';
@@ -32,7 +34,7 @@ const STREAK_GOALS = [7, 14, 30, 50];
 /** Goals named on this screen; the rest are a tap away on Goals. */
 const GOAL_ROWS = 3;
 
-type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'hifz' | 'motives' | 'focus' | null;
+type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'hifz' | 'motives' | 'focus' | 'lighter' | null;
 
 /**
  * Your plan (Settings → Your plan): the plan in words with its minutes, then
@@ -41,7 +43,7 @@ type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'hifz' 
  */
 export default function PlanScreen() {
   const { width } = useWindowDimensions();
-  const { snapshot, settings, now, updateSettings, log, agenda, byHeart, focusOffered, goals } = useStore();
+  const { snapshot, settings, now, updateSettings, log, agenda, byHeart, focusOffered, goals, pause } = useStore();
   // A reader who does no hifz sees no hifz settings, and can add memorization here.
   const hifz = settings.hifz !== false;
   const learning = hifz && settings.goal !== 'keep';
@@ -107,6 +109,8 @@ export default function PlanScreen() {
         {hifz && goalsFull ? <Footnote>{GOALS_FULL}</Footnote> : null}
         {/* The focus dial (lib/focus), once it means something: hidden below half a juz, where it would change nothing. */}
         {hifz && focusOffered ? <Row symbol="dial.medium" label="Focus" value={FOCUS_LABEL[focusOf(settings)]} onPress={() => setOpen('focus')} /> : null}
+        {/* Lighter days (lib/pause), for travel or illness: a third of the minutes, review only, the streak kept. */}
+        {hifz ? <Row symbol="leaf" label="Lighter days" value={pauseValue(pause, dayKey(now))} onPress={() => setOpen('lighter')} /> : null}
         {/* What matters to them (lib/motives); each toggle replans as other settings do. */}
         <Row symbol="heart" label="What matters" value={motives ? `${motives} chosen` : 'None'} onPress={() => setOpen('motives')} />
         <Row symbol="bolt" label="Streak goal" value={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
@@ -198,6 +202,8 @@ export default function PlanScreen() {
       </Sheet>
 
       <FocusSheet visible={open === 'focus'} onClose={close} />
+
+      <LighterSheet visible={open === 'lighter'} onClose={close} />
 
       <MushafSheet visible={open === 'mushaf'} onClose={close} />
     </SafeAreaView>

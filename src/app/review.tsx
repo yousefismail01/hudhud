@@ -35,7 +35,7 @@ export default function ReviewScreen() {
 
 function Review() {
   const { width } = useWindowDimensions();
-  const { log, now, settings, frozenDays, level } = useStore();
+  const { log, now, settings, frozenDays, pausedDays, level } = useStore();
   const today = dayKey(now);
   const week = useMemo(() => periodOf('week', today), [today]);
   const rows = useMemo(() => rowsIn(log, week), [log, week]);
@@ -71,15 +71,17 @@ function Review() {
           <View style={styles.week}>
             {days.map((key, i) => {
               const lit = recited.has(key);
-              const frozen = frozenDays.has(key);
+              // A lighter day (lib/pause) with nothing recited is a day off: not a spent freeze, and not missed.
+              const lighter = pausedDays.has(key);
+              const frozen = frozenDays.has(key) && !lighter;
               const ahead = key > today;
-              const rest = !settings.days[i];
+              const rest = !settings.days[i] || lighter;
               return (
                 <Pressable
                   key={key}
                   disabled={ahead}
                   accessibilityRole="button"
-                  accessibilityLabel={`${key}, ${lit ? 'recited' : frozen ? 'covered by a freeze' : ahead ? 'ahead' : rest ? 'rest day' : 'missed'}`}
+                  accessibilityLabel={`${key}, ${lit ? 'recited' : frozen ? 'covered by a freeze' : lighter ? 'lighter day' : ahead ? 'ahead' : rest ? 'rest day' : 'missed'}`}
                   onPress={() => {
                     feel.select();
                     router.push({ pathname: '/history', params: { day: key } });

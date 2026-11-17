@@ -63,7 +63,7 @@ export function awayOf(recitedDays: ReadonlySet<string>, now: number, weekDays: 
   return {
     days: calendarDaysBetween(new Date(y, m - 1, d, 12).getTime(), now),
     missedDays: missed,
-    pausedDays: lighter,
+    ...(lighter > 0 ? { pausedDays: lighter } : {}),
     reviewFirst: old?.catchUp === true,
     newHeld: old?.holdsNew === true,
   };

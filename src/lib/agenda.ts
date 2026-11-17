@@ -43,7 +43,7 @@ import {
   type TodayOnly,
 } from '@/lib/plan';
 import { GOALS_KEY, goalsText, readGoals, settleGoals } from '@/lib/goals';
-import { PAUSE_KEY, pauseText, readPause, settlePause } from '@/lib/pause';
+import { PAUSE_KEY, pauseText, readPause } from '@/lib/pause';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, dayKey, shiftDay } from '@/lib/strength';
 
@@ -285,9 +285,8 @@ export function settleAgenda(
   // for nothing more, so marking it changes no plan.
   const goals = settleGoals(agenda.goals, snapshot, today).goals;
   if (goals) next.goals = goals;
-  // Lighter days (lib/pause) end by themselves when their day comes; only periods long past are dropped here.
-  const pause = settlePause(agenda.pause, today);
-  if (pause) next.pause = pause;
+  // Lighter days (lib/pause) end by themselves when their day comes: nothing to settle, and past periods stay for the streak.
+  if (agenda.pause) next.pause = agenda.pause;
   const changed = agendaRows(agenda, next).length > 0;
   // What the plan sees changed (not only the by-heart suggestion's clocks, or a goal marked met): a saved plan is rebuilt.
   const replan = changed && (heart.left.length > 0 || agendaRows(agenda, { ...next, byHeart: agenda.byHeart, goals: agenda.goals, pause: agenda.pause }).length > 0);
