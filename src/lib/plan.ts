@@ -54,6 +54,7 @@ import {
   goalTitle,
   learningOrder,
 } from '@/lib/goals';
+import { type Assigned, assignedIn, assignedReviews, orderGoals, reviewWaits, sinceOf } from '@/lib/assigned';
 import { type ByHeart, checkDayOf, checkIds, checkIntervalOf, type HeartItem, SHORT_SURAHS } from '@/lib/heart';
 import { ayahsCount, describeRange, mergeRanges, sectionsCount, spanTitle, titleOf, titleOfRanges } from '@/lib/labels';
 import { BALANCED_CYCLE_MAX, type Focus, focusOf, planLevers, type PlanLevers } from '@/lib/focus';
@@ -92,8 +93,8 @@ export type ReturnReason = 'time' | 'weak' | 'overdue' | 'goal' | 'brought-back'
  * late or slipping goes unexplained.
  */
 export type TaskPiece = {
-  /** 'check': material known by heart, at its yearly check (lib/heart). */
-  role: 'run' | 'overdue' | 'returned' | 'check';
+  /** 'check': material known by heart, at its yearly check (lib/heart). 'assigned': review a class's teacher set (lib/assigned). */
+  role: 'run' | 'overdue' | 'returned' | 'check' | 'assigned';
   title: string;
   ranges: AyahRange[];
   minutes: number;
@@ -106,7 +107,7 @@ export type TaskPiece = {
 };
 
 /** Part of a piece chosen for another reason than the piece's role (see `TaskPiece.joined`). */
-export type PieceJoin = { role: 'overdue' | 'returned' | 'rescue' | 'check'; ranges: AyahRange[]; reason?: ReturnReason };
+export type PieceJoin = { role: 'overdue' | 'returned' | 'rescue' | 'check' | 'assigned'; ranges: AyahRange[]; reason?: ReturnReason };
 
 export type Task = {
   id: string;
@@ -168,6 +169,11 @@ export type Task = {
   catchUp?: boolean;
   /** Old review carries material known by heart at its yearly check (pieces or joins with role 'check'). */
   heartCheck?: boolean;
+  /**
+   * A class's assignment is in this task (lib/assigned): new work whose lines are assigned
+   * memorization, or old review carrying an assigned piece (pieces or joins with role 'assigned').
+   */
+  assigned?: boolean;
   /**
    * Old review only: late material did not all fit today, so new work is held
    * (none today, though the reciter has something to learn) until review is
@@ -325,6 +331,12 @@ export type Agenda = {
    * means none. Saved in its own setting, `goals`.
    */
   goals?: DatedGoal[];
+  /**
+   * A class's open assignments (lib/assigned): memorization is ordered as a dated goal is,
+   * review is read as a piece of old review. Absent means none. Saved in its own setting,
+   * `assigned`, which stays on the phone (it is the server's, not the reciter's).
+   */
+  assigned?: Assigned[];
   /**
    * Lighter days (lib/pause): while a period holds, the day is a third of the usual
    * minutes, with no new lines or relearning and only the floor's recent review.
@@ -618,7 +630,7 @@ type Masks = {
   memorize: Uint8Array | null;
   /** Ayahs of unmet dated goals: in the plan's goal whatever the overall goal says (lib/goals). */
   goal: Uint8Array | null;
-  /** The dated goals, for the order of new work. */
+  /** The dated goals, and a class's assigned memorization among them (`orderGoals`), for the order of new work. */
   goals?: DatedGoal[];
 };
 const NO_MASKS: Masks = { review: null, memorize: null, goal: null };
@@ -631,8 +643,10 @@ export function asideHolds(aside: Aside, now: number): boolean {
 
 function masksOf(agenda: Agenda, now: number): Masks {
   const heart = agenda.byHeart?.items ?? [];
-  const goal = goalMask(agenda.goals);
-  const goals = activeGoals(agenda.goals).length ? agenda.goals : undefined;
+  // Assigned memorization is ordered with the dated goals; with none assigned this is `agenda.goals` itself.
+  const ordered = orderGoals(agenda);
+  const goal = goalMask(ordered);
+  const goals = activeGoals(ordered).length ? ordered : undefined;
   if (agenda.asides.length === 0 && heart.length === 0) return goals ? { review: null, memorize: null, goal, goals } : NO_MASKS;
   let review: Uint8Array | null = null;
   let memorize: Uint8Array | null = null;
@@ -1204,7 +1218,7 @@ function thenTail(portion: AyahRange[], then: { title: string; ranges: AyahRange
  * runs on from rather than as its own rescue ('rescue'). The older values are
  * kept for reasons read from plans saved before the walk.
  */
-export type Chosen = 'walk' | 'overdue' | 'returned' | 'rescue' | 'check' | 'due' | 'neighbour' | 'early';
+export type Chosen = 'walk' | 'overdue' | 'returned' | 'rescue' | 'check' | 'assigned' | 'due' | 'neighbour' | 'early';
 
 /** What `compose` decided and why, for `explainPlan`. Filled only when asked for. */
 export type PlanTrace = {
@@ -1639,7 +1653,7 @@ function pieceOf(s: Segment): TaskPiece {
   }
   return {
     role,
-    title: role === 'returned' || role === 'check' ? titleOfRanges(ranges) : runTitle(ranges),
+    title: role === 'returned' || role === 'check' || role === 'assigned' ? titleOfRanges(ranges) : runTitle(ranges),
     ranges,
     minutes: minutesIn(s.map((x) => x.take)),
     ...(s[s.length - 1].take.partial ? { continues: true } : {}),
@@ -1686,8 +1700,8 @@ const minutesOfTask = (t: Task) => (typeof t.minutes === 'number' && Number.isFi
 const sum = (tasks: Task[], pick: (t: Task) => boolean) => tasks.filter(pick).reduce((s, t) => s + minutesOfTask(t), 0);
 
 const KINDS: readonly TaskKind[] = ['old', 'recent', 'new', 'rescue'];
-const ROLES: readonly TaskPiece['role'][] = ['run', 'overdue', 'returned', 'check'];
-const JOIN_ROLES: readonly PieceJoin['role'][] = ['overdue', 'returned', 'rescue', 'check'];
+const ROLES: readonly TaskPiece['role'][] = ['run', 'overdue', 'returned', 'check', 'assigned'];
+const JOIN_ROLES: readonly PieceJoin['role'][] = ['overdue', 'returned', 'rescue', 'check', 'assigned'];
 const CONFIDENCES: readonly Confidence[] = ['solid', 'shaky', 'weak'];
 
 /**
@@ -1736,6 +1750,7 @@ export function readTask(value: unknown): Task | null {
   if (v.slowed === 'halved') task.slowed = 'halved';
   if (v.catchUp === true) task.catchUp = true;
   if (v.heartCheck === true) task.heartCheck = true;
+  if (v.assigned === true) task.assigned = true;
   if (v.holdsNew === true) task.holdsNew = true;
   if (v.holdsRelearn === true) task.holdsRelearn = true;
   const then = v.then;
@@ -1970,16 +1985,52 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       if (take.partial) break;
     }
   }
-  const checked = minutesIn(checkTakes);
+  // A class's assigned review (lib/assigned): the memorized ayahs of each range not recited since it was
+  // set, soonest due first, read as pieces of old review from the same share of the day's older review
+  // the checks have (never from the minutes kept for late material). What the walk reads today anyway,
+  // the recent block, and what is set aside or by heart are not asked for; what does not fit stays for
+  // tomorrow. Asked for even when recited lately (FRESH_SHARE): the teacher asked after that.
+  // Late review comes first: on a day whose late material (or the floor's due repair) does not all
+  // fit in the minutes found for it, nothing assigned is read, and the day is the plain one.
+  const assignedTakes: Take[] = [];
+  const assignedPassages = new Set<number>();
+  if (!skip.has('old') && agenda.assigned?.length && pastDue + repairOwed <= extra + EPS) {
+    const room = Math.max(0, afterRescueAll - extra) * PULL_SHARE - minutesIn(checkTakes);
+    let used = 0;
+    fill: for (const a of assignedReviews(agenda.assigned)) {
+      const since = sinceOf(a);
+      for (let n = passageOfAyah(a.range.start); n <= passageOfAyah(a.range.end); n++) {
+        const p = byNumber.get(n);
+        if (!p || p.recent || exclude.has(n) || inReach.has(n) || assignedPassages.has(n) || rescue?.take.passage === n) continue;
+        const whole = passageRange(n);
+        const ids: number[] = [];
+        for (let id = Math.max(whole.start, a.range.start); id <= Math.min(whole.end, a.range.end); id++) {
+          if (reviewWaits(snapshot, id, since) && !masks.review?.[id] && !blocked[id]) ids.push(id);
+        }
+        if (!ids.length) continue;
+        const first = AYAH_LINES[ids[0]] * p.perLine;
+        const fit = prefix(ids, p.perLine, room - used, assignedTakes.length === 0 && checkTakes.length === 0 && afterRescueAll - extra >= first - EPS);
+        if (!fit.ids.length) break fill;
+        const take = { passage: n, ids: fit.ids, minutes: fit.minutes, partial: fit.ids.length < ids.length };
+        assignedTakes.push(take);
+        assignedPassages.add(n);
+        used += fit.minutes;
+        block([take]);
+        if (take.partial) break fill;
+      }
+    }
+  }
+  const checked = minutesIn(checkTakes) + minutesIn(assignedTakes);
   const afterRescue = Math.max(0, afterRescueAll - checked);
 
   // Pieces pulled forward: set-aside material back early; then material needing repair that is
   // due, what is past its deadline, and what the walk would reach only after it, longest late first.
-  type Pull = { takes: Take[]; role: 'overdue' | 'returned' | 'check'; reason?: ReturnReason };
+  type Pull = { takes: Take[]; role: 'overdue' | 'returned' | 'check' | 'assigned'; reason?: ReturnReason };
   const pulls: Pull[] = [];
   if (!skip.has('old')) {
     const candidates: { p: Scheduled; role: 'overdue' | 'returned'; reason?: ReturnReason; ids: number[]; late: number }[] = [];
-    const seen = new Set<number>();
+    // No passage is in two pieces: one read as assigned review is not pulled again.
+    const seen = new Set<number>(assignedPassages);
     for (const back of agenda.returned) {
       if (back.purpose !== 'review' || (back.reason !== 'weak' && back.reason !== 'overdue')) continue;
       const since = startOf(back.day);
@@ -2045,6 +2096,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     // No passage is in two pieces in a day.
     const pulledPassages = new Set(pulls.flatMap((x) => x.takes.map((t) => t.passage)));
     if (rescue) pulledPassages.add(rescue.take.passage);
+    for (const n of assignedPassages) pulledPassages.add(n);
     const joins = (p: Scheduled) =>
       !p.recent &&
       !exclude.has(p.passage) &&
@@ -2075,6 +2127,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const pulled = pulls.reduce((s, x) => s + minutesIn(x.takes), 0);
   // The yearly checks are read with the day's pieces.
   if (checkTakes.length) pulls.push(...checkTakes.map((take) => ({ takes: [take], role: 'check' as const })));
+  // And so is assigned review.
+  if (assignedTakes.length) pulls.push(...assignedTakes.map((take) => ({ takes: [take], role: 'assigned' as const })));
 
   // Second pass: the run, with what is left.
   // Minutes kept for late material that pulled pieces did not use may finish a late passage the run ends in.
@@ -2138,6 +2192,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       ...(pulls.some((x) => x.role === 'overdue') ? { overdue: true } : {}),
       ...(lateIn ? { catchUp: true } : {}),
       ...(checkTakes.length ? { heartCheck: true } : {}),
+      ...(assignedTakes.length ? { assigned: true } : {}),
       ...(held ? { holdsNew: true } : {}),
       ...(held && load.relearning ? { holdsRelearn: true } : {}),
       ...(returnedEarly.length ? { returnedEarly } : {}),
@@ -2192,6 +2247,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         for (let id = start; id <= end; id++) if (snapshot.state[id] === AyahState.NotStarted && snapshot.reviewedAt[id] > 0) return true;
         return false;
       });
+    // Lines a class's teacher assigned (lib/assigned): said on the card.
+    const assignedNew = (ranges: AyahRange[]) => (assignedIn(agenda.assigned, 'memorize', ranges) ? { assigned: true } : {});
     if (trace) trace.new = { lines, perLine, end: found?.end ?? 'reach', room, cutShort: found?.cutShort ?? false, relearning: load.relearning, retry: false };
     if (going || single) {
       // Spread over as many days as it needs, each asking only for about the day's new minutes.
@@ -2216,6 +2273,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         part: { ayah, index, of },
         ...(load.relearning ? { relearn: true } : {}),
         ...(tried([{ start: ayah, end: ayah }]) ? { retry: true } : {}),
+        ...assignedNew([{ start: ayah, end: ayah }]),
         ...flags('new'),
       });
       if (trace?.new) trace.new.retry = tried([{ start: ayah, end: ayah }]);
@@ -2257,6 +2315,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         ...(tried(portion) ? { retry: true } : {}),
         ...(then ? { then } : {}),
         ...(split.slowed === 'halved' && !load.relearning ? { slowed: 'halved' as const } : {}),
+        ...assignedNew(all),
         ...flags('new'),
       });
       if (trace?.new) trace.new.retry = tried(portion);
@@ -2341,8 +2400,9 @@ type GoalMark = { goal: DatedGoal; need: GoalNeed; relearn: number; fresh: numbe
 function goalMarksOf(snapshot: Snapshot, settings: PlanSettings, agenda: Agenda, masks: Masks): GoalMark[] {
   const active = activeGoals(agenda.goals);
   if (!active.length) return [];
+  // Counted along the order new work is learned in, which assigned memorization is part of.
   const needs = goalNeeds(
-    agenda.goals,
+    masks.goals ?? agenda.goals,
     snapshot,
     settings.direction,
     wantedFor(snapshot, settings, true, masks.memorize, masks.goal),

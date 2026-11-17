@@ -29,6 +29,7 @@
  * is what the next day with review due would begin with: the same stretch,
  * recited early, so the plan simply finds it fresh when that day comes.
  */
+import { orderGoals } from '@/lib/assigned';
 import { type Agenda, buildPlan, EXTRA_PREFIX, NO_AGENDA, passageOutlook, type PlanSettings, type Task } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { dayKey, weekdayOf } from '@/lib/strength';
@@ -92,7 +93,7 @@ export function extraChoices(snapshot: Snapshot, settings: PlanSettings, now: nu
   const newTask = fresh.find((t) => t.kind === 'new');
   // Review already recited today is not asked for again early: the next due stretch is only for a day with none.
   const review = reviewOf(fresh) ?? (plan.some((t) => t.done && t.kind !== 'new') ? null : nextReview(snapshot, settings, now, open));
-  const offerNew = !!newTask && !newTask.relearn && !held && (settings.goal !== 'keep' || !!agenda.goals?.some((g) => !g.met)) && !skipped.includes('new') && only !== 'review';
+  const offerNew = !!newTask && !newTask.relearn && !held && (settings.goal !== 'keep' || !!orderGoals(agenda)?.some((g) => !g.met)) && !skipped.includes('new') && only !== 'review';
   const offerReview = !!review && !skipped.includes(review.kind) && only !== 'new';
   return { new: offerNew ? newTask! : null, review: offerReview ? review : null, left };
 }

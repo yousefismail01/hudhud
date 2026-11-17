@@ -84,6 +84,8 @@ export function marksOf(task: Task, extra: { newPaused?: boolean } = {}): Mark[]
   else if (task.catchUp) marks.push({ word: 'Catching up', tone: 'coral' });
   if (task.overdue) marks.push({ word: 'Overdue', tone: 'coral' });
   if (task.returnedEarly?.length) marks.push({ word: 'Back early', tone: 'blue' });
+  // A class's teacher set this (lib/assigned): one small mark; the "Why?" sheet names the class.
+  if (task.assigned) marks.push({ word: 'Assigned', tone: 'blue' });
   if (task.slowed === 'halved') marks.push({ word: 'Halved', tone: 'sand' });
   if (extra.newPaused) marks.push({ word: 'New paused', tone: 'sand' });
   return marks;

@@ -76,7 +76,12 @@ export type AmountUnit = 'juz' | 'sections';
 export type GoalTarget =
   | { unit: GoalUnit; n: number }
   /** `count` more than `base`, the number complete when the goal was set. */
-  | { unit: 'amount'; of: AmountUnit; count: number; base: number };
+  | { unit: 'amount'; of: AmountUnit; count: number; base: number }
+  /**
+   * A plain stretch of ayahs: a class's assigned memorization in the order of new
+   * work (lib/assigned). Never a saved goal: `readTarget` refuses it and `addGoal` cannot make one.
+   */
+  | { unit: 'range'; start: number; end: number };
 
 export type DatedGoal = {
   id: string;
@@ -154,6 +159,7 @@ function trim(goals: DatedGoal[]): DatedGoal[] {
 /** The ayahs of a goal's material; null for an amount, which names none. */
 export function rangeOfGoal(target: GoalTarget): AyahRange | null {
   if (target.unit === 'amount') return null;
+  if (target.unit === 'range') return { start: target.start, end: target.end };
   return target.unit === 'surah' ? surahRange(target.n) : target.unit === 'juz' ? juzRange(target.n) : hizbRange(target.n);
 }
 
@@ -230,7 +236,11 @@ export function settleGoals(goals: DatedGoal[] | undefined, snapshot: Snapshot, 
 }
 
 const sameTarget = (a: GoalTarget, b: GoalTarget) =>
-  a.unit === 'amount' || b.unit === 'amount' ? a.unit === b.unit && (a as { of: string }).of === (b as { of: string }).of : a.unit === b.unit && a.n === b.n;
+  a.unit === 'range' || b.unit === 'range'
+    ? false
+    : a.unit === 'amount' || b.unit === 'amount'
+      ? a.unit === b.unit && (a as { of: string }).of === (b as { of: string }).of
+      : a.unit === b.unit && a.n === b.n;
 
 export type NewGoal = { unit: GoalUnit; n: number } | { unit: 'amount'; of: AmountUnit; count: number };
 

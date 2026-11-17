@@ -10,13 +10,21 @@
  *
  * Reads of other people are fetched when a screen asks (on focus) and cached
  * for a short while; any change made here clears the cache.
+ *
+ * A student's open assignments shape their own plan (lib/assigned). This layer
+ * only reads them from the server and hands the plain list to the store's
+ * `setAssigned`; the store saves it and replans. Signed out, not sharing or in
+ * no class as a student, the list handed over is empty. While that is not yet
+ * known (no answer from the server), what the phone holds is left as it is.
  */
 import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { MESSAGES } from '@/lib/account';
+import { type Assigned, assignedOf } from '@/lib/assigned';
 import { dayKey } from '@/lib/strength';
 import * as api from '@/lib/social/api';
+import { assignedWork } from '@/lib/social/assignments';
 import type { FriendsView, GroupBrief, GroupKhatmView, GroupView } from '@/lib/social/decode';
 import type { SummaryInput } from '@/lib/social/summary';
 import { NOTHING_SENT, type Sent, syncOnce } from '@/lib/social/sync';
@@ -155,6 +163,12 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   // sheet closed, and the app looked as if it had restarted.)
   const [published, setPublished] = useState<{ userId: string; value: SocialValue } | null>(null);
   const on = !!supabase && !!userId;
+  // Signed out (and known to be, not still reading the session): no class sets this phone anything.
+  const { ready, onboarded, setAssigned } = useStore();
+  const out = account.ready && !on;
+  useEffect(() => {
+    if (out && ready && onboarded) void setAssigned([]).catch(() => {});
+  }, [out, ready, onboarded, setAssigned]);
   const value = on && published && published.userId === userId ? published.value : UNAVAILABLE;
   return (
     <SocialContext value={value}>
@@ -170,6 +184,8 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
   const [sharing, setSharingState] = useState<api.Sharing | null>(null);
   const [sharingFailure, setSharingFailure] = useState<api.Failure | null>(null);
   const [groups, setGroups] = useState<GroupBrief[]>([]);
+  // Read at least once: "in no class" is known, not assumed.
+  const [groupsKnown, setGroupsKnown] = useState(false);
   const cache = useRef(new Map<string, { at: number; value: unknown }>());
   const sent = useRef<Sent>(NOTHING_SENT);
   const sharingOn = useRef(false);
@@ -196,11 +212,58 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
   }, []);
   const loadSharing = useCallback(() => api.getSharing(client).then(applySharing), [client, applySharing]);
 
+  // The read of what a class has set (below), as it stands now.
+  const syncAssigned = useRef<() => Promise<void>>(async () => {});
   const refreshGroups = useCallback(async () => {
     const result = await api.myGroups(client);
-    if (result.ok) setGroups(result.value);
+    if (result.ok) {
+      setGroups(result.value);
+      setGroupsKnown(true);
+      // A push about a class, the Community tab and a join or leave all come through here: read what is set again.
+      void syncAssigned.current();
+    }
     return result;
   }, [client]);
+
+  // A student's open assignments, handed to the store for the plan (lib/assigned). The store is the
+  // writer; this only reads the server. Nothing is handed over until sharing and the groups are known,
+  // and a read that fails (offline) leaves what the phone holds.
+  const hifz = settings.hifz !== false;
+  const held = useRef<Assigned[] | undefined>(store.agenda.assigned);
+  useEffect(() => {
+    held.current = store.agenda.assigned;
+  }, [store.agenda.assigned]);
+  const { setAssigned } = store;
+  const sharingKnown = sharing !== null;
+  const shares = sharing?.on === true;
+  const classes = useMemo(() => groups.filter((g) => g.kind === 'class' && g.role === 'member').map((g) => [g.id, g.name] as const), [groups]);
+  const classKey = classes.map(([id, name]) => `${id}:${name}`).join('|');
+  useEffect(() => {
+    let live = true;
+    let running: Promise<void> = Promise.resolve();
+    const once = async () => {
+      if (!live || !ready || !onboarded || !sharingKnown || !groupsKnown) return;
+      if (!shares || !hifz || classes.length === 0) {
+        await setAssigned([]);
+        return;
+      }
+      const [list, done] = await Promise.all([api.assignments(client), api.assignmentsDone(client)]);
+      if (!live || !list.ok || !done.ok) return;
+      const names = new Map(classes);
+      const today = dayKey(Date.now());
+      // Only what is set to them as a student: a teacher also sees the assignments of the classes they teach.
+      const work = assignedWork(list.value.filter((a) => names.has(a.classId)), done.value, userId, today);
+      await setAssigned(assignedOf(work.open, today, names, held.current ?? []));
+    };
+    // One at a time, in the order asked, so an older answer never lands after a newer one.
+    syncAssigned.current = () => (running = running.then(once).catch(() => {}));
+    void syncAssigned.current();
+    return () => {
+      live = false;
+    };
+    // `classKey` stands for `classes`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, userId, ready, onboarded, sharingKnown, shares, hifz, groupsKnown, classKey, setAssigned]);
 
   // Made once per sign-in, in an effect, so nothing reads the refs while rendering.
   const uploader = useRef<Uploader | null>(null);
@@ -222,7 +285,9 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
       if (sharingOn.current) up.flush();
     });
     api.myGroups(client).then((r) => {
-      if (live && r.ok) setGroups(r.value);
+      if (!live || !r.ok) return;
+      setGroups(r.value);
+      setGroupsKnown(true);
     });
     return () => {
       live = false;
@@ -244,6 +309,8 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
       void loadSharing().then(() => {
         if (sharingOn.current) uploader.current?.flush();
       });
+      // A teacher may have set or withdrawn something meanwhile.
+      void syncAssigned.current();
     });
     return () => subscription.remove();
   }, [loadSharing]);
@@ -339,6 +406,8 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
           if (['joinGroup', 'joinPublicGroup', 'createGroup', 'leaveGroup', 'deleteGroup', 'removeMember', 'setMemberRole', 'transferOwnership'].includes(name)) {
             void refreshGroups();
           }
+          // Marked done (or not): it leaves (or rejoins) what the plan is shaped by.
+          if (name === 'setAssignmentDone') void syncAssigned.current();
         }
         return result;
       };

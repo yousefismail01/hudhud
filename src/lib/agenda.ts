@@ -43,6 +43,7 @@ import {
   type TodayOnly,
 } from '@/lib/plan';
 import { GOALS_KEY, goalsText, readGoals, settleGoals } from '@/lib/goals';
+import { ASSIGNED_KEY, assignedText, orderGoals, readAssigned } from '@/lib/assigned';
 import { PAUSE_KEY, pauseText, readPause } from '@/lib/pause';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, dayKey, shiftDay } from '@/lib/strength';
@@ -52,7 +53,7 @@ export const SKIPS_KEY = 'skips';
 export const ASIDE_KEY = 'set_aside';
 /** An ayah longer than a day's new work, being learned over several days: `{ ayah, parts, done }`. */
 export const LONG_AYAH_KEY = 'long_ayah';
-export { GOALS_KEY, PAUSE_KEY };
+export { ASSIGNED_KEY, GOALS_KEY, PAUSE_KEY };
 /**
  * A set-aside holds at least this many days, however its material is doing:
  * the early-return rules (and the suggestion to bring back) apply only after.
@@ -117,6 +118,7 @@ export function readAgenda(
   heartSaved: string | null = null,
   goalsSaved: string | null = null,
   pauseSaved: string | null = null,
+  assignedSaved: string | null = null,
 ): Agenda {
   const walk = parseJson<unknown>(walkText, null);
   const rawSkips = parseJson<unknown>(skipsText, null);
@@ -167,6 +169,7 @@ export function readAgenda(
     ...(heartSaved !== null ? { byHeart: readByHeart(heartSaved) } : {}),
     ...(goalsSaved !== null && readGoals(goalsSaved).length ? { goals: readGoals(goalsSaved) } : {}),
     ...(pauseSaved !== null && readPause(pauseSaved).periods.length ? { pause: readPause(pauseSaved) } : {}),
+    ...(assignedSaved !== null && readAssigned(assignedSaved).length ? { assigned: readAssigned(assignedSaved) } : {}),
   };
 }
 
@@ -191,6 +194,7 @@ export function agendaRows(before: Agenda, after: Agenda): { key: string; value:
   if (heartText(before.byHeart) !== heartText(after.byHeart)) rows.push({ key: BY_HEART_KEY, value: heartText(after.byHeart) });
   if (goalsText(before.goals) !== goalsText(after.goals)) rows.push({ key: GOALS_KEY, value: goalsText(after.goals) });
   if (pauseText(before.pause) !== pauseText(after.pause)) rows.push({ key: PAUSE_KEY, value: pauseText(after.pause) });
+  if (assignedText(before.assigned) !== assignedText(after.assigned)) rows.push({ key: ASSIGNED_KEY, value: assignedText(after.assigned) });
   return rows;
 }
 
@@ -255,7 +259,7 @@ export function settleAgenda(
   }
   // New memorization set aside comes back once nothing else in the goal is left to learn.
   const memorizing = holding.filter((a) => a.purpose === 'memorize' && a.othersLeft);
-  if (memorizing.length && !anythingToLearn(snapshot, settings, maskOf(holding, 'memorize', now), agenda.goals)) {
+  if (memorizing.length && !anythingToLearn(snapshot, settings, maskOf(holding, 'memorize', now), orderGoals(agenda))) {
     for (const a of memorizing) {
       came.push(back(a, today, 'goal'));
       holding.splice(holding.indexOf(a), 1);
@@ -287,6 +291,8 @@ export function settleAgenda(
   if (goals) next.goals = goals;
   // Lighter days (lib/pause) end by themselves when their day comes: nothing to settle, and past periods stay for the streak.
   if (agenda.pause) next.pause = agenda.pause;
+  // A class's assignments (lib/assigned) are the server's: they change only when the store is handed a new list.
+  if (agenda.assigned) next.assigned = agenda.assigned;
   const changed = agendaRows(agenda, next).length > 0;
   // What the plan sees changed (not only the by-heart suggestion's clocks, or a goal marked met): a saved plan is rebuilt.
   const replan = changed && (heart.left.length > 0 || agendaRows(agenda, { ...next, byHeart: agenda.byHeart, goals: agenda.goals, pause: agenda.pause }).length > 0);
