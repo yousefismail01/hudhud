@@ -151,19 +151,21 @@ describe('the engine answers exactly as before the speed-ups', () => {
   });
 
   it('gives from its memos exactly what it works out afresh', () => {
-    for (const c of all.filter((_, k) => k % 6 === 0)) {
+    for (const c of all.filter((_, k) => k % 3 === 0)) {
       const plan = buildPlan(c.snapshot, c.settings, c.now, c.agenda);
       // Warm: the longest first, then shorter ones read from it; and Why for every card.
       const long = json(forecast(c.snapshot, c.settings, c.now, plan, 8, c.agenda));
       const short = [2, 7, 1].map((n) => json(forecast(c.snapshot, c.settings, c.now, plan, n, c.agenda)));
       const why = plan.map((t) => json(whyOf(t, c.snapshot, c.settings, c.now, plan, c.agenda)));
       const status = json(planStatus(c.snapshot, c.settings, c.now, c.agenda));
+      const summary = json(summarizePlan(c.snapshot, c.settings, c.now, c.agenda));
       // Cold: a copy of the snapshot is a new object, so nothing is remembered for it.
       const copy = withRows(c.snapshot, []);
       expect(long).toBe(json(forecast(copy, c.settings, c.now, plan, 8, c.agenda)));
       [2, 7, 1].forEach((n, k) => expect(short[k]).toBe(json(forecast(withRows(c.snapshot, []), c.settings, c.now, plan, n, c.agenda))));
       plan.forEach((t, k) => expect(why[k]).toBe(json(whyOf(t, withRows(c.snapshot, []), c.settings, c.now, plan, c.agenda))));
       expect(status).toBe(json(planStatus(withRows(c.snapshot, []), c.settings, c.now, c.agenda)));
+      expect(summary).toBe(json(summarizePlan(withRows(c.snapshot, []), c.settings, c.now, c.agenda)));
     }
   });
 

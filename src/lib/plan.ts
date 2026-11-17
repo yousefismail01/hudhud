@@ -2680,10 +2680,8 @@ export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: numb
   const masks = masksOf(agenda, now);
   const { found, load, passages } = scheduleOf(snapshot, settings, now, masks);
   const keep = keepMinutes(load, settings);
-  const marks = goalMarksOf(snapshot, settings, agenda, masks);
-  const finishAt = load.learning ? projectFinish(found, settings, now, undefined, undefined, undefined, marks) : null;
+  const { marks, finishAt, need } = projected(snapshot, settings, now, agenda, masks, found, load);
   const asked = behindOf(marks);
-  const need = minutesNeeded(found, load, settings, now, finishAt, asked);
   const canMeet = new Map(asked.map((m, i) => [m.goal.id, need.goalsMet[i]]));
   const needed = need.minutes;
   let behind = 0;
@@ -3061,6 +3059,24 @@ export type PlanSummary = {
   minimumMinutes: number | null;
 };
 
+type Projected = { marks: GoalMark[]; finishAt: number | null; need: ReturnType<typeof minutesNeeded>; seen: { firstNew: number | null } };
+const projectedMemo: Memo<Survey, Projected> = new WeakMap();
+
+/**
+ * The finish projection and the minutes needed, which `planStatus` and `summarizePlan` both give:
+ * worked out once for the same survey (itself one per snapshot, settings, now and masks), settings,
+ * now and agenda. The goals' marks are filled by the projection and only read after.
+ */
+function projected(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda, masks: Masks, found: Survey, load: Load): Projected {
+  return remembered(projectedMemo, found, [settings, now, agenda, masks], () => {
+    const seen = { firstNew: null as number | null };
+    const marks = goalMarksOf(snapshot, settings, agenda, masks);
+    const finishAt = load.learning ? projectFinish(found, settings, now, undefined, undefined, seen, marks) : null;
+    const need = minutesNeeded(found, load, settings, now, finishAt, behindOf(marks));
+    return { marks, finishAt, need, seen };
+  });
+}
+
 /** The plan in plain figures, for the summary shown to the reciter. */
 export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): PlanSummary {
   const masks = masksOf(agenda, now);
@@ -3068,11 +3084,8 @@ export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: n
   const load = loadOf(found);
   const split = allocate(load, settings, rampFloor(settings, now));
   const lines = Math.min(MAX_NEW_LINES, split.newMinutes / lineMinutes(settings, load.relearning));
-  const seen = { firstNew: null as number | null };
-  // Dated goals behind are in the figure here as in `planStatus`: one number everywhere.
-  const marks = goalMarksOf(snapshot, settings, agenda, masks);
-  const finishAt = load.learning ? projectFinish(found, settings, now, undefined, undefined, seen, marks) : null;
-  const needed = minutesNeeded(found, load, settings, now, finishAt, behindOf(marks));
+  // Dated goals behind are in the figure here as in `planStatus`: one number everywhere (and one projection).
+  const { finishAt, need: needed, seen } = projected(snapshot, settings, now, agenda, masks, found, load);
   const weekLines = lines * activeDays(settings) >= 1 ? Math.round(lines * activeDays(settings)) : 0;
   const targetMissed = needed.targetMissed;
   // Only when the figure does meet the target (or reach the end): a figure that only serves a dated goal is not said here.
