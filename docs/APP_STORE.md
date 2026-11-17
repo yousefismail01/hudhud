@@ -110,6 +110,38 @@ If the name does not contain "planner", swap `koran` for `planner`.
 | Sign-in | Optional in the app. In App Review Information still tick "Sign-in required" so the demo account fields appear (section 5). |
 | Content rights | "Contains third-party content": Yes, with the rights to use it. Tanzil metadata (CC BY 3.0), surah name artwork (CC BY 4.0), similar-verse data (CC0), page tables from DigitalKhatt (MIT), Lucide symbols (ISC), fonts (OFL), all credited at https://hudhudhifz.com/credits. |
 
+### TestFlight (external testing)
+
+**Beta App Description** (App Store Connect > TestFlight > Test Information; up to 4000 characters):
+
+> Hudhud is a daily planner for memorizing the Quran (hifz), keeping what you have memorized, and reading it through.
+>
+> Tell it what you already know and how many minutes you have each day. It gives you a short plan: review first, then new lines to memorize. You recite from your own mushaf, then tap how it went: solid, shaky or forgot. The plan adjusts to how you are holding each part.
+>
+> The app shows no Quran text and plays no audio. It is a planner, not a mushaf, and it does not listen to your recitation.
+>
+> You can also plan a khatm (reading the whole Quran) by a finish date or a daily amount, set dated goals ("Al-Kahf in 3 weeks"), take lighter days when travelling or ill, and keep a streak.
+>
+> Everything works without an account. Signing in is optional and adds a backup of your progress, friends, groups and classes.
+>
+> This is a test version: things may change, and your feedback shapes what comes next.
+
+**What to Test** (per build; edit each time):
+
+> Thank you for testing Hudhud.
+>
+> Please try:
+> • Setting up: tell it what you have memorized and your daily minutes. Does the first day's plan make sense?
+> • A few days of use: recite, rate each task, and see whether the next days feel right (not too much, not too little).
+> • Memorize now: start new lines whenever you want, even before review is done.
+> • Goals: You > Goals, or a juz's page > Set a goal.
+> • Lighter days: Settings > Your plan > Lighter days.
+> • Anything that freezes, crashes, or does something twice when tapped.
+>
+> To send feedback, take a screenshot in the app and tap Share Beta Feedback, or open TestFlight > Hudhud > Send Beta Feedback. Tell us what you tapped just before anything went wrong.
+
+**Feedback email**: support@hudhudhifz.com. **Marketing URL / Privacy Policy URL**: as above. External testers need the first build reviewed by Apple (usually within a day); the review uses the demo accounts and notes below.
+
 ## 2. App Privacy answers
 
 **Do you or your third-party partners collect data from this app?** Yes.
