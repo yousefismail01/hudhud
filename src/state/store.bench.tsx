@@ -97,10 +97,11 @@ describe('the store end to end', () => {
         expect(h.store.ready).toBe(true);
         expect(h.store.onboarded).toBe(true);
         const first = h.store.plan.find((t) => !t.done)!;
-        await step(h, name, 'completeTask', () => h.act((s) => s.completeTask(first.id, 'solid', PERF_NOW, 300)));
-        const next = h.store.plan.find((t) => !t.done);
-        if (next) await step(h, name, 'skipTask', () => h.act((s) => s.skipTask(next.id)));
-        await step(h, name, 'undoSkip', () => h.act((s) => (next ? s.undoSkip(next.id) : Promise.resolve(false))));
+        await step(h, name, 'skipTask', () => h.act((s) => s.skipTask(first.id)));
+        expect(h.store.skippedToday.length).toBe(1);
+        await step(h, name, 'undoSkip', () => h.act((s) => s.undoSkip(first.id)));
+        const again = h.store.plan.find((t) => !t.done)!;
+        await step(h, name, 'completeTask', () => h.act((s) => s.completeTask(again.id, 'solid', PERF_NOW, 300)));
         await step(h, name, 'updateSettings', () => h.act((s) => s.updateSettings({ ...s.settings, minutes: s.settings.minutes + 5 })));
         const j = juzRange(30);
         const edit = Array.from({ length: 20 }, (_, i) => ({ ayah_id: j.start + i, state: AyahState.Memorized, strength: 0.6, last_reviewed_at: PERF_NOW, memorized_at: 0, updated_at: PERF_NOW }));
