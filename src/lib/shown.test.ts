@@ -1,7 +1,7 @@
 import { juzRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { nextLine, nothingToday, type NothingInput, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsTomorrow, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, tomorrowLine } from '@/lib/shown';
+import { dayLine, foldedLine, foldsDone, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizeNow, showsTomorrow, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, SUMMARY_ROWS, tomorrowLine } from '@/lib/shown';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
 
@@ -130,5 +130,34 @@ describe('how a reciter can land on a day with nothing (the engine, through buil
     // Marked in setup as known and reviewed today: nothing is due on day 0.
     const known = snapshotOf([{ ranges: [juzRange(30)], strength: 0.9, reviewedDaysAgo: 0 }]);
     expect(buildPlan(known, settings({ goal: 'keep' }), NOW)).toEqual([]);
+  });
+});
+
+describe("Today's summary", () => {
+  const row = (state: 'pending' | 'done' | 'skipped', minutes = 10) => ({ state, minutes });
+  it('says the day in one line: minutes and tasks, then what is left; nothing once nothing is pending', () => {
+    expect(dayLine([row('pending', 12), row('pending', 8.4)])).toBe('20 min · 2 tasks');
+    expect(dayLine([row('pending', 0.2)])).toBe('1 min · 1 task');
+    expect(dayLine([row('done', 12), row('pending', 8)])).toBe('8 of 20 min left');
+    // Skipped work is not the day's any more.
+    expect(dayLine([row('skipped', 30), row('pending', 8)])).toBe('8 min · 1 task');
+    expect(dayLine([row('done'), row('skipped')])).toBeNull();
+    expect(dayLine([])).toBeNull();
+  });
+  it('folds what is done and skipped only past SUMMARY_ROWS rows, never pending work', () => {
+    const many = [row('pending'), row('pending'), row('pending'), row('done'), row('done'), row('skipped')];
+    expect(many.length).toBeGreaterThan(SUMMARY_ROWS);
+    expect(foldsDone(many)).toBe(true);
+    expect(foldedLine(many)).toBe('2 done · 1 skipped');
+    expect(foldsDone(many.slice(0, SUMMARY_ROWS))).toBe(false);
+    expect(foldsDone([...Array(SUMMARY_ROWS + 1)].map(() => row('pending')))).toBe(false);
+  });
+  it('offers Memorize now with lines to learn, and Log a session to anyone doing hifz', () => {
+    expect(showsMemorizeNow(true, { new: task('new') })).toBe(true);
+    expect(showsMemorizeNow(true, { new: null, pendingNew: task('new') })).toBe(true);
+    expect(showsMemorizeNow(true, { new: null, pendingNew: null })).toBe(false);
+    expect(showsMemorizeNow(false, { new: task('new') })).toBe(false);
+    expect(showsLogSession(true)).toBe(true);
+    expect(showsLogSession(false)).toBe(false);
   });
 });

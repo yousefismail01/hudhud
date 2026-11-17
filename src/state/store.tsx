@@ -130,6 +130,7 @@ import {
 import { type Assigned, assignedText, cleanAssigned } from '@/lib/assigned';
 import { addGoal as withGoal, type GoalOutlook, goalRefusal, goalTitle, moveGoal, type NewGoal, removeGoal as withoutGoal } from '@/lib/goals';
 import { endPause as withoutPause, pausedDays as pausedDaysOf, pausedOn, pauseMinutes, type PauseView, pauseView, startPause as withPause } from '@/lib/pause';
+import { LOG_REFUSAL, type SessionRequest, sessionTask } from '@/lib/log-session';
 import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapshot';
 import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight } from '@/lib/strength';
@@ -152,6 +153,9 @@ export type TaskResult = {
   /** Dated goals this recitation completed (lib/goals), by name: each gets its moment, once. */
   goalsMet: string[];
 };
+
+/** What logging a session did: the recitation's result and what was logged, or the line saying why not. */
+export type LogSessionResult = { ok: true; result: TaskResult; title: string } | { ok: false; message: string };
 
 /** What a reading session gave, with whether it completed the khatm. */
 export type ReadResult = Omit<TaskResult, 'newEmblems' | 'leftByHeart' | 'goalsMet'> & {
@@ -253,6 +257,13 @@ export type Store = {
    * recitation teaches the pace model (lib/pace), and the plan follows it from its next build.
    */
   completeTask: (taskId: string, rating: Confidence, startedAt?: number, seconds?: number | null) => Promise<TaskResult | null>;
+  /**
+   * Records a session recited outside the app today (lib/log-session): new lines or review of a stretch,
+   * rated, optionally with its minutes. Completed through the recitation's own path (progress, log, noor,
+   * streak, freezes, goals, by heart, History), untimed. Refused in one line when the stretch has nothing
+   * of that kind; today's own task when the request is exactly it.
+   */
+  logSession: (request: SessionRequest & { rating: Confidence }) => Promise<LogSessionResult>;
   /** The reciter's pace as the model has it: each kind's time a line and how sure it is. */
   pace: PaceView;
   /** Forgets every timed recitation and goes back to the default assumptions. Today's plan is re-costed only if nothing is recited yet. */
@@ -851,12 +862,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const bestStreak = useMemo(() => longestStreak(days, settings.days, frozenDays), [days, settings.days, frozenDays]);
   const freezeNotice = useMemo(() => unseenFreeze(freezeState, freezeSeen), [freezeState, freezeSeen]);
 
-  const completeTask = useCallback(
-    async (taskId: string, rating: Confidence, startedAt = 0, seconds: number | null = null): Promise<TaskResult | null> => {
-      // A second tap while one is being saved is ignored; anything else waits its turn on the plan queue.
-      if (completing.current) return null;
-      completing.current = true;
-      return planQueue.current(async () => { try {
+  /**
+   * A recitation in its three stages (compute, commit, publish). Inside a plan queue job only.
+   * `logged` is a session recited outside the app (lib/log-session): added to today's plan,
+   * completed as any task, and the day's pending tasks rebuilt around it in the same save.
+   */
+  const recite = useCallback(
+    async (taskId: string, rating: Confidence, startedAt: number, seconds: number | null, logged: Task | null): Promise<TaskResult | null> => {
         // A freeze settlement already under way finishes first, so this one builds on it.
         await freezeQueue.current;
         const time = Date.now();
@@ -868,6 +880,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const saved = readPlan(await loadPlan(db, day));
           dayPlan = Array.isArray(saved) ? saved : null;
         }
+        if (logged && dayPlan) dayPlan = [...dayPlan, logged];
         const task = dayPlan?.find((t) => t.id === taskId);
         if (!dayPlan || !task || task.done) {
           // Nothing to credit. Make sure the screens show today's plan, and write nothing.
@@ -908,7 +921,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // The plan in memory afterwards, and every row to save: the credited day's plan,
         // plus today's rebuilt from the new snapshot when that is a different day.
         let nextPlan = donePlan;
-        const plans = [{ day, json: JSON.stringify(donePlan) }];
+        // A logged session's passages leave what is still pending today, as an edit's would.
+        if (logged && day === today) nextPlan = rebuildPlan(after, settings, time, donePlan, nextAgenda);
+        const plans = [{ day, json: JSON.stringify(nextPlan) }];
         if (day !== today) {
           let carried: Task[] = [];
           if (planDay.current === today) carried = latestPlan.current;
@@ -982,16 +997,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           leftByHeart,
           goalsMet,
         };
-      } finally {
-        completing.current = false;
-        if (freezeSyncPending.current) {
-          freezeSyncPending.current = false;
-          syncFreezes(Date.now()).catch(() => {});
-        }
-      } });
     },
-    [db, planNow, onboarded, syncFreezes],
+    [db, planNow, onboarded],
   );
+
+  /** After a recitation's job: a freeze settlement that waited for it runs now. */
+  const doneCompleting = useCallback(() => {
+    completing.current = false;
+    if (freezeSyncPending.current) {
+      freezeSyncPending.current = false;
+      syncFreezes(Date.now()).catch(() => {});
+    }
+  }, [syncFreezes]);
+
+  const completeTask = useCallback(
+    async (taskId: string, rating: Confidence, startedAt = 0, seconds: number | null = null): Promise<TaskResult | null> => {
+      // A second tap while one is being saved is ignored; anything else waits its turn on the plan queue.
+      if (completing.current) return null;
+      completing.current = true;
+      return planQueue.current(async () => {
+        try {
+          return await recite(taskId, rating, startedAt, seconds, null);
+        } finally {
+          doneCompleting();
+        }
+      });
+    },
+    [recite, doneCompleting],
+  );
+
 
   /** Saves a changed khatm, then publishes it. Inside a plan queue job only. */
   const commitKhatm = useCallback(
@@ -1322,6 +1356,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return latestPlan.current;
     },
     [planNow],
+  );
+
+  const logSession = useCallback(
+    async (request: SessionRequest & { rating: Confidence }): Promise<LogSessionResult> => {
+      if (completing.current) return { ok: false, message: 'Saving. Try again in a moment.' };
+      completing.current = true;
+      return planQueue.current(async () => {
+        try {
+          if (latestSettings.current.hifz === false) return { ok: false, message: LOG_REFUSAL.reader };
+          const time = Date.now();
+          const current = await todayPlan(time);
+          const made = sessionTask(latest.current, current, request, time);
+          if (!made.ok) return made;
+          // Untimed (never a pace sample); begun now, so it is today's.
+          const result = await recite(made.task.id, request.rating, time, null, made.existing ? null : made.task);
+          return result ? { ok: true, result, title: made.task.title } : { ok: false, message: 'Not saved. Try again.' };
+        } finally {
+          doneCompleting();
+        }
+      });
+    },
+    [recite, doneCompleting, todayPlan],
   );
 
   const skipTask = useCallback(
@@ -1740,6 +1796,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       editMemorized,
       finishOnboarding,
       completeTask,
+      logSession,
       pace,
       resetPace,
       updateSettings,
@@ -1828,6 +1885,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       editMemorized,
       finishOnboarding,
       completeTask,
+      logSession,
       pace,
       resetPace,
       updateSettings,
