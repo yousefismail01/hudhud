@@ -1,7 +1,8 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { Animated, Easing, Keyboard, Modal, Platform, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { sheetGate, sheetId } from '@/lib/sheet-gate';
 import { feel, IconButton, Lipped } from '@/ui/core';
 import { color, hue, margin, outline, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -23,9 +24,36 @@ type SheetProps = {
 export function Sheet({ visible, title, message, onClose, keyboard, children }: SheetProps) {
   const insets = useSafeAreaInsets();
   const rise = useAnimatedValue(0);
+  const [id] = useState(sheetId);
+  // Another sheet still closing holds the gate (lib/sheet-gate): iOS would refuse this one's modal, so it waits.
+  const busy = useSyncExternalStore(sheetGate.subscribe, sheetGate.busy);
   // Stay mounted while sliding away, so closing animates instead of vanishing.
-  const [mounted, setMounted] = useState(visible);
-  if (visible && !mounted) setMounted(true);
+  const [mounted, setMounted] = useState(visible && !sheetGate.busy());
+  // Opened after the commit, not during render: a sheet closing in the same render marks the gate in its effect.
+  useEffect(() => {
+    if (!visible || mounted || busy) return;
+    const open = setTimeout(() => {
+      if (!sheetGate.busy()) setMounted(true);
+    }, 0);
+    return () => clearTimeout(open);
+  }, [visible, mounted, busy]);
+
+  // Closing holds the gate until the modal is gone: dismissed (iOS says when), reopened, or unmounted.
+  useEffect(() => {
+    if (mounted && !visible) sheetGate.closing(id);
+    else if (visible) sheetGate.closed(id);
+  }, [id, mounted, visible]);
+  useEffect(() => {
+    if (mounted) return;
+    if (Platform.OS !== 'ios') {
+      sheetGate.closed(id);
+      return;
+    }
+    // `onDismiss` frees it; this only guards a dismissal iOS never reports.
+    const fallback = setTimeout(() => sheetGate.closed(id), 600);
+    return () => clearTimeout(fallback);
+  }, [id, mounted]);
+  useEffect(() => () => sheetGate.closed(id), [id]);
 
   // How far the keyboard pushes the sheet up (it covers the sheet's own bottom inset first).
   const lift = useAnimatedValue(0);
@@ -56,7 +84,7 @@ export function Sheet({ visible, title, message, onClose, keyboard, children }: 
   }, [visible, mounted, rise]);
 
   return (
-    <Modal visible={mounted} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
+    <Modal visible={mounted} transparent animationType="none" statusBarTranslucent onRequestClose={onClose} onDismiss={() => sheetGate.closed(id)}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.dim, { opacity: rise }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>

@@ -263,7 +263,7 @@ export function Cell({
         feel.select();
         onPress();
       }}
-      style={[styles.cell, { width: size, height: height ?? size, borderRadius: Math.min(16, size * 0.28) }, narrow && styles.cellNarrow]}>
+      style={[styles.cell, { width: size, height: height ?? size, borderRadius: Math.min(16, size * 0.28) }, narrow && styles.cellNarrow, disabled && styles.cellOff]}>
       <Wash from={selected ? chosen.from : pale.from} to={selected ? chosen.to : pale.to} angle={selected ? 'diagonal' : 'down'} round={Math.min(16, size * 0.28)} />
       {part ? <View style={[styles.cellFill, { height: `${Math.min(1, Math.max(0.14, share)) * 100}%` }]} /> : null}
       <Txt variant="label" numberOfLines={1} adjustsFontSizeToFit style={[styles.cellLabel, (selected || part) && { color: hue.emerald.text }]}>
@@ -482,6 +482,8 @@ const styles = StyleSheet.create({
   cellLabel: { fontSize: 18, lineHeight: 22, fontFamily: 'HankenGrotesk_700Bold' },
   cellSub: { fontSize: 12, lineHeight: 15 },
   cellTick: { position: 'absolute', top: 4, right: 4 },
+  // Not offered (the goals juz grid: memorized, or already a goal): faded as a disabled Choice is.
+  cellOff: { opacity: 0.35 },
   cellNarrow: { justifyContent: 'flex-start', paddingTop: space.m },
   cellTickBelow: { position: 'absolute', bottom: 8, alignSelf: 'center' },
   segments: { flexDirection: 'row', borderRadius: radius.full, padding: 4, gap: 4, backgroundColor: pale.from },

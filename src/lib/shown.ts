@@ -61,6 +61,15 @@ export function showsWeekAheadRow(known: number, planned: number): boolean {
   return known > 0 || planned > 0;
 }
 
+/**
+ * The You tab's Goals row: for anyone who memorizes, set or not ("Set one" is an
+ * action, like "Start a khatm"), since a goal is how a reciter says what matters by
+ * when. Never for a reader who does no hifz: goals are for memorizing.
+ */
+export function showsGoalsRow(hifz: boolean | undefined): boolean {
+  return hifz !== false;
+}
+
 const KIND_WORD: Record<TaskKind, string> = { old: 'Old review', recent: 'Recent review', new: 'New lines', rescue: 'Rescue' };
 
 /** "tomorrow", "Thursday", or "3 March" past a week. */

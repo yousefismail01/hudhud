@@ -1,18 +1,19 @@
 import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
-import { useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Cell, Segmented } from '@/components/onboarding-parts';
-import { surahs, TOTAL_JUZ } from '@/data/quran';
-import { type AmountUnit, daysUntil, daysWord, GOAL_PRESETS, GOAL_WORD, type GoalOutlook, GOALS_FULL, goalTitle, MAX_GOALS, type NewGoal } from '@/lib/goals';
-import { dayKey, shiftDay } from '@/lib/strength';
+import { juzOfAyah, juzRange, surahOfAyah, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
+import { countLine, fixLabel, fixOf, goalFor, moveDays, paceLine, paceTone, prefillOf, previewGoal, standingLine, suggestedDays } from '@/lib/goal-words';
+import { type AmountUnit, daysWord, GOAL_PRESETS, GOAL_WORD, type GoalOutlook, GOALS_FULL, goalTitle, MAX_GOALS, type NewGoal } from '@/lib/goals';
+import { AyahState, dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Button, feel, NavBar, PressCard } from '@/ui/core';
 import { Progress } from '@/ui/data';
 import { Choice, Sheet } from '@/ui/sheet';
-import { color, type HueName, margin, space } from '@/ui/tokens';
+import { color, hue, type HueName, margin, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const AMOUNTS: Record<AmountUnit, number[]> = { juz: [1, 2, 3, 5, 10], sections: [5, 10, 20, 40] };
@@ -25,56 +26,80 @@ function dayWord(day: string, today: string): string {
   return new Date(y, m - 1, d, 12).toLocaleDateString(undefined, sameYear ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-/** One line for how a goal stands: the word, then what the plan expects. */
-function standing(g: GoalOutlook, today: string): string {
-  if (g.status === 'met') return `Met on ${dayWord(g.goal.met ?? g.goal.by, today)}.`;
-  if (g.status === 'aside') return 'Set aside. Bring it back to go on.';
-  if (g.status === 'on-track') return `On track for ${dayWord(g.goal.by, today)}.`;
-  const lands = g.landsOn ? `At this pace: ${dayWord(g.landsOn, today)}.` : 'Not reached at this pace.';
-  return `${g.status === 'late' ? 'Late' : 'Behind'}. ${lands}`;
-}
-
-type Adding = { step: 'what' } | { step: 'surah' } | { step: 'juz' } | { step: 'amount'; of: AmountUnit } | { step: 'when'; wanted: NewGoal; days: number };
-type Open = { kind: 'add'; at: Adding } | { kind: 'goal'; id: string } | { kind: 'move'; id: string; days: number } | null;
+/**
+ * Every step of the one sheet. Adding: what (the plan's next surah and juz as
+ * one-tap picks), then which, then by when, where a live line says what the plan
+ * will do. A goal: how it stands and the one fix, then Move or Remove.
+ * One sheet whose content steps, never a sheet opened from another: iOS refuses a
+ * modal while another is closing (lib/sheet-gate).
+ */
+type Step =
+  | { k: 'what' }
+  | { k: 'surah' }
+  | { k: 'juz' }
+  | { k: 'amount'; of: AmountUnit }
+  | { k: 'when'; wanted: NewGoal; days: number; back: Step | null }
+  | { k: 'goal'; id: string }
+  | { k: 'move'; id: string; days: number }
+  | { k: 'remove'; id: string };
 
 /**
- * Goals (Your plan → Goals; Today's goal line): each dated goal with its
- * progress and how it stands, a way to add one (what, then by when), and for
- * each: more minutes when that would meet it, another day, or removing it.
+ * Goals (You → Goals, Your plan, the juz path, Today's goal line): each dated goal
+ * with how far along it is, how it stands and the one action that fixes it; a way
+ * to add one. Links: `?id=` opens one, `?add=1` the add flow, `?add=1&unit=juz|surah&n=`
+ * goes straight to "By when?" for that juz or surah (or opens its goal when one is set).
  * A change replans today only while nothing has been recited.
  */
 export default function GoalsScreen() {
   const { width } = useWindowDimensions();
-  const params = useLocalSearchParams<{ id?: string; add?: string }>();
-  const { goals, addGoal, updateGoal, removeGoal, status, settings, updateSettings, now, log } = useStore();
-  // `?id=` opens that goal (Today's line, Your plan's rows); `?add=1` opens the add flow.
-  const linked = (): Open => {
-    if (params.id) return { kind: 'goal', id: params.id };
-    if (params.add === 'juz') return { kind: 'add', at: { step: 'juz' } };
-    if (params.add === 'when') return { kind: 'add', at: { step: 'when', wanted: { unit: 'juz', n: 29 }, days: 91 } };
-    return params.add ? { kind: 'add', at: { step: 'what' } } : null;
+  const params = useLocalSearchParams<{ id?: string; add?: string; unit?: string; n?: string }>();
+  const { goals, addGoal, updateGoal, removeGoal, status, settings, updateSettings, now, log, snapshot, agenda, plan } = useStore();
+  const today = dayKey(now);
+  const unmet = goals.filter((g) => g.status !== 'met');
+  const met = goals.filter((g) => g.status === 'met');
+  const full = unmet.length >= MAX_GOALS;
+
+  /** "By when?" for `wanted`, starting on the first preset the plan reaches it by. */
+  const whenFor = (wanted: NewGoal, back: Step | null): Step => {
+    const far = previewGoal(snapshot, settings, now, agenda, { add: wanted, by: shiftDay(today, GOAL_PRESETS[GOAL_PRESETS.length - 1].days) });
+    return { k: 'when', wanted, days: far.ok ? suggestedDays(far.outlook.landsOn, today) : 30, back };
   };
-  const [open, setOpen] = useState<Open>(linked);
+  // Links: `?id=` (Today's line, Your plan's rows), `?add=1` (with `unit` and `n` from a juz or surah).
+  const linked = (): Step | null => {
+    if (params.id) return { k: 'goal', id: params.id };
+    if (!params.add) return null;
+    const wanted = prefillOf(params.unit, params.n);
+    if (wanted) {
+      const there = goalFor(goals, wanted.unit, wanted.n);
+      if (there) return { k: 'goal', id: there.goal.id };
+    }
+    // At the cap the list says so beside the disabled Add; a link does not open a flow that cannot save.
+    if (full) return null;
+    if (wanted) return whenFor(wanted, { k: 'what' });
+    return params.add === 'juz' ? { k: 'juz' } : { k: 'what' };
+  };
+  const [open, setOpen] = useState<Step | null>(linked);
   // The same links while the screen is already open (a second tap on Today's line): followed as they change.
-  const link = `${params.id ?? ''}|${params.add ?? ''}`;
+  const link = `${params.id ?? ''}|${params.add ?? ''}|${params.unit ?? ''}|${params.n ?? ''}`;
   const [followed, setFollowed] = useState(link);
   if (link !== followed) {
     setFollowed(link);
     setOpen(linked());
   }
+  // The step last shown, kept while the sheet slides away so it does not empty as it goes.
+  const [lastOpen, setLastOpen] = useState(open);
+  if (open && open !== lastOpen) setLastOpen(open);
+  const step = open ?? lastOpen;
   const [failed, setFailed] = useState<string | null>(null);
   // Met goals sit folded at the foot, so ten open ones stay one scannable list.
   const [metOpen, setMetOpen] = useState(false);
-  const today = dayKey(now);
-  const unmet = goals.filter((g) => g.status !== 'met');
-  const met = goals.filter((g) => g.status === 'met');
-  const full = unmet.length >= MAX_GOALS;
   const close = () => setOpen(null);
-  const when = log.some((r) => r.day === today) ? 'The plan follows from tomorrow.' : undefined;
+  const later = log.some((r) => r.day === today) ? 'Your plan follows from tomorrow.' : null;
   const juzCell = Math.floor((Math.min(width, 480) - margin.screen * 2 - space.s * 5) / 6);
 
   const act = async (work: Promise<boolean | { ok: boolean; message: string | null }>) => {
     setFailed(null);
+    close();
     try {
       const done = await work;
       const ok = typeof done === 'boolean' ? done : done.ok;
@@ -84,66 +109,281 @@ export default function GoalsScreen() {
       feel.error();
       setFailed('Not saved. Try again.');
     }
+  };
+  const adoptMinutes = (minutes: number) => {
+    void updateSettings({ ...settings, minutes });
+    feel.commit();
     close();
   };
 
-  const shown = open?.kind === 'goal' ? goals.find((g) => g.goal.id === open.id) : undefined;
-  const adding = open?.kind === 'add' ? open.at : null;
   const taken = (wanted: NewGoal) => unmet.some((g) => g.goal.target.unit === wanted.unit && (wanted.unit === 'amount' ? (g.goal.target as { of: string }).of === wanted.of : (g.goal.target as { n: number }).n === wanted.n));
-  const pick = (wanted: NewGoal) => setOpen({ kind: 'add', at: { step: 'when', wanted, days: 30 } });
-  const nudge = (days: number, by: number) => Math.max(1, days + by);
+  const memorizedIn = (start: number, end: number) => {
+    for (let id = start; id <= end; id++) if (snapshot.state[id] !== AyahState.Memorized) return false;
+    return true;
+  };
+  const surahDone = (n: number) => memorizedIn(surahRange(n).start, surahRange(n).end);
+  const juzDone = (n: number) => memorizedIn(juzRange(n).start, juzRange(n).end);
 
-  const whenBody = (days: number, set: (days: number) => void, done: () => void, label: string) => (
+  // The plan's next new lines: their surah and juz are the likeliest goals, one tap each.
+  const next = plan.find((t) => t.kind === 'new' && !t.relearn && t.ranges.length)?.ranges[0].start ?? null;
+  const quick: { unit: 'surah' | 'juz'; n: number }[] = next
+    ? [
+        { unit: 'surah' as const, n: surahOfAyah(next).n },
+        { unit: 'juz' as const, n: juzOfAyah(next) },
+      ].filter((w) => !taken(w))
+    : [];
+
+  // The live line: the plan run with this goal added (or moved), as it would stand once saved.
+  const change = step?.k === 'when' ? { add: step.wanted, by: shiftDay(today, step.days) } : step?.k === 'move' ? { move: step.id, by: shiftDay(today, step.days) } : null;
+  const changeKey = change ? JSON.stringify(change) : '';
+  const preview = useMemo(
+    () => (change ? previewGoal(snapshot, settings, now, agenda, change) : null),
+    // One projection per change: `change` is a fresh object each render, its key is not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [changeKey, snapshot, settings, now, agenda],
+  );
+
+  const shown = step && (step.k === 'goal' || step.k === 'move' || step.k === 'remove') ? goals.find((g) => g.goal.id === step.id) : undefined;
+
+  const starts = (back: Step | null) => (
     <>
-      {GOAL_PRESETS.map((p) => (
-        <Choice key={p.days} label={p.label} hint={dayWord(shiftDay(today, p.days), today)} selected={days === p.days} onPress={() => set(p.days)} />
+      {quick.map((w) => (
+        <Choice key={`${w.unit}${w.n}`} label={goalTitle(w)} hint="Next in your plan" onPress={() => setOpen(whenFor(w, back))} />
       ))}
-      <View style={styles.stepper}>
-        <Button kind="outline" small label="− 1 week" disabled={days <= 7} onPress={() => set(nudge(days, -7))} />
-        <Txt variant="label" center style={styles.grow} accessibilityLabel={`By ${dayWord(shiftDay(today, days), today)}`}>
-          {dayWord(shiftDay(today, days), today)}
-        </Txt>
-        <Button kind="outline" small label="+ 1 week" onPress={() => set(nudge(days, 7))} />
-      </View>
-      <Button label={label} onPress={done} />
+      <Choice label="A surah" onPress={() => setOpen({ k: 'surah' })} />
+      <Choice label="A juz" onPress={() => setOpen({ k: 'juz' })} />
+      <Choice label="An amount" hint="2 more juz, 10 more sections" onPress={() => setOpen({ k: 'amount', of: 'juz' })} />
     </>
   );
+
+  const whenBody = (days: number, set: (days: number) => void, done: () => void, label: string, back: Step | null) => {
+    const on = shiftDay(today, days);
+    const usable = !!preview?.ok && preview.outlook.status !== 'met';
+    return (
+      <>
+        {GOAL_PRESETS.map((p) => (
+          <Choice key={p.days} label={p.label} hint={dayWord(shiftDay(today, p.days), today)} selected={days === p.days} onPress={() => set(p.days)} />
+        ))}
+        <View style={styles.stepper}>
+          <Button kind="outline" small label="− 1 week" disabled={days <= 7} onPress={() => set(Math.max(1, days - 7))} />
+          <Txt variant="label" center style={styles.grow} accessibilityLabel={`By ${dayWord(on, today)}`}>
+            {dayWord(on, today)}
+          </Txt>
+          <Button kind="outline" small label="+ 1 week" onPress={() => set(days + 7)} />
+        </View>
+        {preview ? (
+          <Txt variant="label" tone={paceTone(preview)} center accessibilityLiveRegion="polite">
+            {paceLine(preview, today)}
+          </Txt>
+        ) : null}
+        <Button label={label} disabled={!usable} onPress={done} />
+        {back ? <Button kind="text" label="Back" onPress={() => setOpen(back)} /> : null}
+      </>
+    );
+  };
+
+  // The one sheet: its title, line and content by step.
+  const sheet = (): { title: string; message?: string; body: ReactNode } | null => {
+    const open = step;
+    if (!open) return null;
+    switch (open.k) {
+      case 'what':
+        return { title: 'New goal', message: 'What do you want to memorize?', body: starts({ k: 'what' }) };
+      case 'surah':
+        return {
+          title: 'Which surah?',
+          body: (
+            <>
+              <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
+                {surahs.map((s) => {
+                  const wanted: NewGoal = { unit: 'surah', n: s.n };
+                  const done = surahDone(s.n);
+                  const set = taken(wanted);
+                  return <Choice key={s.n} label={`${s.n}. ${s.en}`} hint={done ? 'Memorized' : set ? 'Already a goal' : undefined} disabled={done || set} onPress={() => setOpen(whenFor(wanted, { k: 'surah' }))} />;
+                })}
+              </ScrollView>
+              <Button kind="text" label="Back" onPress={() => setOpen({ k: 'what' })} />
+            </>
+          ),
+        };
+      case 'juz':
+        return {
+          title: 'Which juz?',
+          message: 'Faded: memorized or already a goal.',
+          body: (
+            <>
+              <View style={styles.cells}>
+                {Array.from({ length: TOTAL_JUZ }, (_, i) => i + 1).map((n) => (
+                  <Cell
+                    key={n}
+                    size={juzCell}
+                    label={String(n)}
+                    selected={false}
+                    disabled={juzDone(n) || taken({ unit: 'juz', n })}
+                    role="radio"
+                    accessibilityLabel={`Juz ${n}${juzDone(n) ? ', memorized' : ''}`}
+                    onPress={() => setOpen(whenFor({ unit: 'juz', n }, { k: 'juz' }))}
+                  />
+                ))}
+              </View>
+              <Button kind="text" label="Back" onPress={() => setOpen({ k: 'what' })} />
+            </>
+          ),
+        };
+      case 'amount': {
+        const of = open.of;
+        return {
+          title: 'How much more?',
+          message: 'Whatever your plan learns next.',
+          body: (
+            <>
+              <Segmented
+                label="Counted in"
+                options={[
+                  { value: 'juz', label: 'Juz' },
+                  { value: 'sections', label: 'Sections' },
+                ]}
+                value={of}
+                onPick={(unit) => setOpen({ k: 'amount', of: unit })}
+              />
+              {AMOUNTS[of].map((count) => {
+                const wanted: NewGoal = { unit: 'amount', of, count };
+                return <Choice key={count} label={goalTitle({ ...wanted, base: 0 })} disabled={taken(wanted)} onPress={() => setOpen(whenFor(wanted, { k: 'amount', of }))} />;
+              })}
+              <Button kind="text" label="Back" onPress={() => setOpen({ k: 'what' })} />
+            </>
+          ),
+        };
+      }
+      case 'when': {
+        const at = open;
+        return {
+          title: `${goalTitle(at.wanted.unit === 'amount' ? { ...at.wanted, base: 0 } : at.wanted)} by when?`,
+          message: later ?? undefined,
+          body: whenBody(
+            at.days,
+            (days) => setOpen({ ...at, days }),
+            () => void act(addGoal(at.wanted, shiftDay(today, at.days))),
+            'Set goal',
+            at.back,
+          ),
+        };
+      }
+      case 'goal': {
+        if (!shown) return { title: 'Goal', message: 'This goal is no longer there.', body: <Button label="Done" onPress={close} /> };
+        const fix = fixOf(shown, status.neededMinutes, settings.minutes);
+        return {
+          title: shown.title,
+          message: `${GOAL_WORD[shown.status]}. ${standingLine(shown, (d) => dayWord(d, today))}.`,
+          body: (
+            <>
+              <View style={styles.sheetProgress}>
+                <Progress value={shown.count.total ? shown.count.kept / shown.count.total : 0} tone={shown.status === 'met' ? 'gold' : 'emerald'} />
+                <View style={styles.head}>
+                  <Txt variant="caption" style={styles.grow}>
+                    {countLine(shown)}
+                  </Txt>
+                  <Txt variant="caption">{shown.status === 'met' ? dayWord(shown.goal.met ?? shown.goal.by, today) : `By ${dayWord(shown.goal.by, today)}`}</Txt>
+                </View>
+              </View>
+              {fix?.kind === 'minutes' ? <Button label={fixLabel(fix)} accessibilityHint="Changes your daily minutes so the goal is met" onPress={() => adoptMinutes(fix.minutes)} /> : null}
+              {shown.status !== 'met' ? (
+                <Choice label="Move the date" hint={dayWord(shown.goal.by, today)} onPress={() => setOpen({ k: 'move', id: shown.goal.id, days: fix ? moveDays(shown, today) : Math.max(7, shown.daysLeft) })} />
+              ) : null}
+              <Choice danger label="Remove goal" onPress={() => setOpen({ k: 'remove', id: shown.goal.id })} />
+            </>
+          ),
+        };
+      }
+      case 'move': {
+        if (!shown) return null;
+        const at = open;
+        return {
+          title: 'Move the date',
+          message: later ? `${shown.title}. ${later}` : shown.title,
+          body: whenBody(
+            at.days,
+            (days) => setOpen({ ...at, days }),
+            () => void act(updateGoal(at.id, shiftDay(today, at.days))),
+            'Save',
+            { k: 'goal', id: at.id },
+          ),
+        };
+      }
+      case 'remove': {
+        if (!shown) return null;
+        const id = open.id;
+        return {
+          title: `Remove ${shown.title}?`,
+          message: shown.status === 'met' ? 'It leaves your list.' : 'Your plan goes back to its usual order.',
+          body: (
+            <>
+              <Choice danger label="Remove goal" onPress={() => void act(removeGoal(id))} />
+              <Button kind="text" label="Keep it" onPress={() => setOpen({ k: 'goal', id })} />
+            </>
+          ),
+        };
+      }
+    }
+  };
+  const current = sheet();
 
   return (
     <SafeAreaView style={styles.screen}>
       <NavBar title="Goals" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Txt variant="body" tone="muted">
-          {failed ? failed : unmet.length ? 'Learned first, nearest date first.' : 'Something to memorize by a date.'}
-        </Txt>
-        {unmet.map((g) => (
-          <PressCard key={g.goal.id} label={`${g.title}. ${standing(g, today)}`} hint="Opens the goal" onPress={() => setOpen({ kind: 'goal', id: g.goal.id })} faceStyle={styles.card}>
-            <View style={styles.head}>
-              <Txt variant="label" numberOfLines={1} style={styles.title}>
-                {g.title}
-              </Txt>
-              <Txt variant="caption" tone={TONE[g.status]} style={styles.word}>
-                {GOAL_WORD[g.status]}
-              </Txt>
-            </View>
-            <Progress value={g.count.total ? g.count.kept / g.count.total : 0} tone={g.status === 'on-track' ? 'emerald' : 'gold'} />
-            <View style={styles.head}>
-              <Txt variant="caption" style={styles.grow}>
-                {g.goal.target.unit === 'amount' ? `${g.count.kept} of ${g.count.total}` : `${g.count.kept} of ${g.count.total} sections`}
-              </Txt>
-              <Txt variant="caption">{daysWord(g.daysLeft)}</Txt>
-            </View>
-          </PressCard>
-        ))}
-        <Button label="Add a goal" symbol="plus" disabled={full} onPress={() => setOpen({ kind: 'add', at: { step: 'what' } })} />
-        {full ? (
-          <Txt variant="caption" center>
-            {GOALS_FULL}
+        {failed ? (
+          <Txt variant="body" tone="coral">
+            {failed}
           </Txt>
         ) : null}
+        {unmet.length ? (
+          <>
+            <Txt variant="body" tone="muted">
+              Your plan learns these first, nearest date first.
+            </Txt>
+            {/* The one minutes figure meets every goal more minutes can meet: said once, above them all. */}
+            {unmet.some((g) => fixOf(g, status.neededMinutes, settings.minutes)?.kind === 'minutes') ? (
+              <View style={styles.fix}>
+                <Txt variant="label" style={styles.grow}>
+                  Needs {status.neededMinutes} min a day
+                </Txt>
+                <Button kind="go" tone="coral" small label={`Use ${status.neededMinutes} min`} accessibilityHint="Changes your daily minutes so behind goals are met" onPress={() => adoptMinutes(status.neededMinutes)} />
+              </View>
+            ) : null}
+            {unmet.map((g) => (
+              <GoalCard
+                key={g.goal.id}
+                goal={g}
+                today={today}
+                neededMinutes={status.neededMinutes}
+                minutes={settings.minutes}
+                onOpen={() => setOpen({ k: 'goal', id: g.goal.id })}
+                onMove={() => setOpen({ k: 'move', id: g.goal.id, days: moveDays(g, today) })}
+              />
+            ))}
+            <Button label="Add a goal" symbol="plus" disabled={full} onPress={() => setOpen({ k: 'what' })} />
+            {full ? (
+              <Txt variant="caption" center>
+                {GOALS_FULL}
+              </Txt>
+            ) : null}
+          </>
+        ) : (
+          // No open goal: say what one is, and start right here (no extra tap on "Add").
+          <View style={styles.empty}>
+            <Txt variant="title" accessibilityRole="header">
+              {met.length ? 'All goals met' : 'Set a goal'}
+            </Txt>
+            <Txt variant="body" tone="muted">
+              Pick what to memorize and a day. Your plan learns it first.
+            </Txt>
+            <View style={styles.starts}>{starts(null)}</View>
+          </View>
+        )}
         {met.length ? <Button kind="text" label={metOpen ? `Hide met (${met.length})` : `Met (${met.length})`} onPress={() => setMetOpen(!metOpen)} style={styles.section} /> : null}
         {(metOpen ? met : []).map((g) => (
-          <PressCard key={g.goal.id} label={`${g.title}. ${standing(g, today)}`} hint="Opens the goal" onPress={() => setOpen({ kind: 'goal', id: g.goal.id })} faceStyle={styles.card}>
+          <PressCard key={g.goal.id} label={`${g.title}. Met ${dayWord(g.goal.met ?? g.goal.by, today)}`} hint="Opens the goal" onPress={() => setOpen({ k: 'goal', id: g.goal.id })} faceStyle={styles.card}>
             <View style={styles.head}>
               <Txt variant="label" numberOfLines={1} style={styles.title}>
                 {g.title}
@@ -156,102 +396,75 @@ export default function GoalsScreen() {
         ))}
       </ScrollView>
 
-      {/* Adding: what, then by when. */}
-      <Sheet visible={adding?.step === 'what'} title="New goal" message="What do you want to memorize?" onClose={close}>
-        <Choice label="A surah" onPress={() => setOpen({ kind: 'add', at: { step: 'surah' } })} />
-        <Choice label="A juz" onPress={() => setOpen({ kind: 'add', at: { step: 'juz' } })} />
-        <Choice label="An amount" hint="So many more juz or sections" onPress={() => setOpen({ kind: 'add', at: { step: 'amount', of: 'juz' } })} />
-      </Sheet>
-      <Sheet visible={adding?.step === 'surah'} title="Which surah?" onClose={close}>
-        <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
-          {surahs.map((s) => {
-            const wanted: NewGoal = { unit: 'surah', n: s.n };
-            return <Choice key={s.n} label={`${s.n}. ${s.en}`} disabled={taken(wanted)} onPress={() => pick(wanted)} />;
-          })}
-        </ScrollView>
-      </Sheet>
-      <Sheet visible={adding?.step === 'juz'} title="Which juz?" onClose={close}>
-        <View style={styles.cells}>
-          {Array.from({ length: TOTAL_JUZ }, (_, i) => i + 1).map((n) => (
-            <Cell key={n} size={juzCell} label={String(n)} selected={false} disabled={taken({ unit: 'juz', n })} role="radio" accessibilityLabel={`Juz ${n}`} onPress={() => pick({ unit: 'juz', n })} />
-          ))}
-        </View>
-      </Sheet>
-      <Sheet visible={adding?.step === 'amount'} title="How much more?" message="Whatever your plan learns next." onClose={close}>
-        {adding?.step === 'amount' ? (
-          <>
-            <Segmented
-              label="Counted in"
-              options={[
-                { value: 'juz', label: 'Juz' },
-                { value: 'sections', label: 'Sections' },
-              ]}
-              value={adding.of}
-              onPick={(of) => setOpen({ kind: 'add', at: { step: 'amount', of } })}
-            />
-            {AMOUNTS[adding.of].map((count) => {
-              const wanted: NewGoal = { unit: 'amount', of: adding.of, count };
-              return <Choice key={count} label={goalTitle({ ...wanted, base: 0 })} disabled={taken(wanted)} onPress={() => pick(wanted)} />;
-            })}
-          </>
-        ) : null}
-      </Sheet>
-      <Sheet visible={adding?.step === 'when'} title="By when?" message={when} onClose={close}>
-        {adding?.step === 'when'
-          ? whenBody(
-              adding.days,
-              (days) => setOpen({ kind: 'add', at: { ...adding, days } }),
-              () => void act(addGoal(adding.wanted, shiftDay(today, adding.days))),
-              'Set goal',
-            )
-          : null}
-      </Sheet>
-
-      {/* One goal: how it stands, and what can be done about it. */}
-      <Sheet visible={!!shown} title={shown?.title ?? ''} message={shown ? standing(shown, today) : undefined} onClose={close}>
-        {shown && shown.status !== 'met' ? (
-          <>
-            {shown.canMeet && status.neededMinutes > settings.minutes ? (
-              <Button
-                label={`Use ${status.neededMinutes} min a day`}
-                accessibilityHint="Changes your daily minutes so the goal is met"
-                onPress={() => {
-                  void updateSettings({ ...settings, minutes: status.neededMinutes });
-                  feel.commit();
-                  close();
-                }}
-              />
-            ) : null}
-            <Choice label="Move the date" hint={dayWord(shown.goal.by, today)} onPress={() => setOpen({ kind: 'move', id: shown.goal.id, days: Math.max(7, daysUntil(today, shown.goal.by)) })} />
-          </>
-        ) : null}
-        {shown ? <Choice danger label="Remove goal" onPress={() => void act(removeGoal(shown.goal.id))} /> : null}
-      </Sheet>
-      <Sheet visible={open?.kind === 'move'} title="Move the date" message={when} onClose={close}>
-        {open?.kind === 'move'
-          ? whenBody(
-              open.days,
-              (days) => setOpen({ ...open, days }),
-              () => void act(updateGoal(open.id, shiftDay(today, open.days))),
-              'Save',
-            )
-          : null}
+      <Sheet visible={!!open && !!current} title={current?.title ?? ''} message={current?.message} onClose={close}>
+        {current?.body}
       </Sheet>
     </SafeAreaView>
+  );
+}
+
+/** One open goal: what it is, how far along, how it stands, and the one fix when it is not on track. */
+function GoalCard({
+  goal: g,
+  today,
+  neededMinutes,
+  minutes,
+  onOpen,
+  onMove,
+}: {
+  goal: GoalOutlook;
+  today: string;
+  neededMinutes: number;
+  minutes: number;
+  onOpen: () => void;
+  onMove: () => void;
+}) {
+  const fix = fixOf(g, neededMinutes, minutes);
+  const line = standingLine(g, (d) => dayWord(d, today));
+  return (
+    <View style={styles.goal}>
+      <PressCard label={`${g.title}. ${GOAL_WORD[g.status]}. ${countLine(g)}. ${daysWord(g.daysLeft)}. ${line}`} hint="Opens the goal" onPress={onOpen} faceStyle={styles.card}>
+        <View style={styles.head}>
+          <Txt variant="label" numberOfLines={1} style={styles.title}>
+            {g.title}
+          </Txt>
+          <Txt variant="caption" tone={TONE[g.status]} style={styles.word}>
+            {GOAL_WORD[g.status]}
+          </Txt>
+        </View>
+        <Progress value={g.count.total ? g.count.kept / g.count.total : 0} tone={g.status === 'on-track' ? 'emerald' : 'gold'} />
+        <View style={styles.head}>
+          <Txt variant="caption" style={styles.grow}>
+            {countLine(g)}
+          </Txt>
+          <Txt variant="caption">{daysWord(g.daysLeft)}</Txt>
+        </View>
+        <Txt variant="caption" tone="muted">
+          {line}
+        </Txt>
+      </PressCard>
+      {/* More minutes are offered once, above the list; here only another day, when minutes cannot meet it. */}
+      {fix?.kind === 'move' ? <Button kind="outline" small label={fixLabel(fix)} onPress={onMove} /> : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxl, gap: space.m },
+  goal: { gap: space.s },
+  fix: { flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.m, borderRadius: radius.card, backgroundColor: hue.coral.wash },
   card: { padding: space.l, gap: space.s },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   title: { flex: 1, fontFamily: 'HankenGrotesk_700Bold' },
   word: { fontFamily: 'HankenGrotesk_700Bold' },
   grow: { flex: 1 },
   section: { marginTop: space.l },
+  empty: { gap: space.s, paddingTop: space.m },
+  starts: { gap: space.s, marginTop: space.m },
+  sheetProgress: { gap: space.s, marginBottom: space.s },
   cells: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  list: { maxHeight: 380 },
+  list: { maxHeight: 360 },
   listContent: { gap: space.s, paddingBottom: space.s },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: space.s },
 });

@@ -7,6 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
 import { juzOfAyah, juzRange, surahOfAyah, TOTAL_JUZ } from '@/data/quran';
+import { goalFor } from '@/lib/goal-words';
+import { type GoalOutlook, GOAL_WORD } from '@/lib/goals';
 import { juzCounts } from '@/lib/outline';
 import type { Card as Person } from '@/lib/social/decode';
 import { byJuz, hereWord } from '@/lib/social/places';
@@ -29,7 +31,7 @@ const PER_SECTION = 6;
  * with their platform and a thin line for how much is kept. A juz opens its path.
  */
 export default function QuranScreen() {
-  const { snapshot, now, settings, khatm } = useStore();
+  const { snapshot, now, settings, khatm, goals } = useStore();
   // Where the khatm going stands: a reading mark on its juz, never a memorized state.
   const readingJuz = khatm.current ? juzOfAyah(khatm.current.position) : null;
   // Friends who share their place, by the juz they are working in (lib/social/places).
@@ -120,7 +122,7 @@ export default function QuranScreen() {
           {section.map((item, i) => (
             <Rise key={item.juz} delay={i * 40}>
               {i > 0 ? <View style={styles.connector} /> : null}
-              <JuzCard item={item} reading={item.juz === readingJuz} friends={friendsIn.get(item.juz) ?? NO_ONE} />
+              <JuzCard item={item} reading={item.juz === readingJuz} goal={goalFor(goals, 'juz', item.juz)} friends={friendsIn.get(item.juz) ?? NO_ONE} />
             </Rise>
           ))}
         </View>
@@ -131,13 +133,14 @@ export default function QuranScreen() {
 
 const NO_ONE: Person[] = [];
 
-function JuzCard({ item, reading, friends }: { item: JuzSummary; reading: boolean; friends: Person[] }) {
+/** `goal`: the open dated goal for this juz (lib/goals), marked on the card; set one from the juz's path. */
+function JuzCard({ item, reading, goal, friends }: { item: JuzSummary; reading: boolean; goal: GoalOutlook | null; friends: Person[] }) {
   const opens = surahOfAyah(juzRange(item.juz).start);
   const share = item.total ? item.kept / item.total : 0;
   return (
     <Lipped
       accessibilityRole="button"
-      accessibilityLabel={`Juz ${item.juz}, from ${opens.en}. ${NODE_WORD[item.state]}, ${item.kept} of ${item.total} sections kept${item.slipping ? `, ${item.slipping} slipping` : ''}${reading ? '. Your khatm is here' : ''}${friends.length ? `. ${hereWord(friends)}` : ''}. Opens its path`}
+      accessibilityLabel={`Juz ${item.juz}, from ${opens.en}. ${NODE_WORD[item.state]}, ${item.kept} of ${item.total} sections kept${item.slipping ? `, ${item.slipping} slipping` : ''}${reading ? '. Your khatm is here' : ''}${goal ? `. Goal, ${GOAL_WORD[goal.status]}` : ''}${friends.length ? `. ${hereWord(friends)}` : ''}. Opens its path`}
       onPress={() => {
         feel.select();
         router.push({ pathname: '/juz/[juz]', params: { juz: String(item.juz) } });
@@ -158,6 +161,14 @@ function JuzCard({ item, reading, friends }: { item: JuzSummary; reading: boolea
               <SymbolView accessible={false} name="book.fill" size={12} tintColor={hue[readHue].text} />
               <Txt variant="caption" style={styles.readMarkText}>
                 Reading
+              </Txt>
+            </View>
+          ) : null}
+          {goal ? (
+            <View style={styles.goalMark}>
+              <SymbolView accessible={false} name="target" size={12} tintColor={hue.gold.text} />
+              <Txt variant="caption" style={styles.goalMarkText}>
+                Goal
               </Txt>
             </View>
           ) : null}
@@ -197,6 +208,8 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   readMark: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radius.full, paddingHorizontal: space.s, paddingVertical: 2, backgroundColor: hue[readHue].wash },
   readMarkText: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 12, lineHeight: 16, color: hue[readHue].text },
+  goalMark: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radius.full, paddingHorizontal: space.s, paddingVertical: 2, backgroundColor: hue.gold.wash },
+  goalMarkText: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 12, lineHeight: 16, color: hue.gold.text },
   line: { height: 4, borderRadius: 2, backgroundColor: color.trackSoft, marginTop: 6, width: '80%', overflow: 'hidden' },
   lineFill: { height: 4, borderRadius: 2 },
 });
