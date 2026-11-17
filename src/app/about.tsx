@@ -1,10 +1,13 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { openPage } from '@/components/open-link';
 import { APP } from '@/constants/app';
 import { CREDITS_URL, PRIVACY_URL, TERMS_URL } from '@/constants/links';
+import { readLastError } from '@/lib/error-log';
+import { describeRecord } from '@/lib/last-error';
 import { versionText } from '@/lib/support';
 import { Wordmark } from '@/ui/art';
 import { NavBar } from '@/ui/core';
@@ -14,6 +17,8 @@ import { Txt } from '@/ui/type';
 
 /** About (Settings → About): the name, the version, the site's pages, and whose data this is built on. */
 export default function AboutScreen() {
+  // The last error the app caught on this phone, if any: small, for a report.
+  const [lastError] = useState(readLastError);
   return (
     <SafeAreaView style={styles.screen}>
       <NavBar title="About" onBack={() => router.back()} />
@@ -32,6 +37,12 @@ export default function AboutScreen() {
         <Footnote>Quran data from Tanzil, CC BY 3.0.</Footnote>
         <Footnote>Page tables from DigitalKhatt, MIT.</Footnote>
         <Footnote>Emblem symbols adapted from Lucide, ISC.</Footnote>
+        {lastError ? (
+          <>
+            <Rule />
+            <Footnote selectable>{`Last error: ${describeRecord(lastError)}`}</Footnote>
+          </>
+        ) : null}
       </RowList>
     </SafeAreaView>
   );
