@@ -2,6 +2,7 @@ import { SymbolView, type SFSymbol } from 'expo-symbols';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, type ScrollViewProps, StyleSheet, Switch, View } from 'react-native';
 
+import { useGuardedPress } from '@/ui/press-guard';
 import { feel } from '@/ui/core';
 import { color, hue, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -34,6 +35,15 @@ type RowProps = {
 };
 
 export function Row({ label, symbol, value, right, onPress, external, tone = 'text', bare, busy, accessibilityHint }: RowProps) {
+  // One press per tap (lib/press-gap): a quick double tap on a row opens its sheet or page once.
+  const guarded = useGuardedPress(
+    onPress
+      ? () => {
+          feel.select();
+          onPress();
+        }
+      : null,
+  );
   const ink = tone === 'danger' ? hue.coral.text : tone === 'quiet' ? color.muted : color.text;
   const body = (
     <>
@@ -69,10 +79,7 @@ export function Row({ label, symbol, value, right, onPress, external, tone = 'te
       accessibilityHint={accessibilityHint}
       accessibilityState={{ busy: !!busy, disabled: !!busy }}
       disabled={busy}
-      onPress={() => {
-        feel.select();
-        onPress();
-      }}
+      onPress={guarded}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
       {body}
     </Pressable>

@@ -99,11 +99,11 @@ export default function GoalsScreen() {
         <Choice key={p.days} label={p.label} hint={dayWord(shiftDay(today, p.days), today)} selected={days === p.days} onPress={() => set(p.days)} />
       ))}
       <View style={styles.stepper}>
-        <Button kind="outline" small label="− 1 week" disabled={days <= 7} onPress={() => set(nudge(days, -7))} />
+        <Button kind="outline" small label="− 1 week" disabled={days <= 7} onPress={() => set(nudge(days, -7))} repeat />
         <Txt variant="label" center style={styles.grow} accessibilityLabel={`By ${dayWord(shiftDay(today, days), today)}`}>
           {dayWord(shiftDay(today, days), today)}
         </Txt>
-        <Button kind="outline" small label="+ 1 week" onPress={() => set(nudge(days, 7))} />
+        <Button kind="outline" small label="+ 1 week" onPress={() => set(nudge(days, 7))} repeat />
       </View>
       <Button label={label} onPress={done} />
     </>

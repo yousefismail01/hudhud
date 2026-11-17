@@ -153,12 +153,12 @@ export default function HistoryScreen() {
 
         {span !== 'all' ? (
           <View style={styles.stepper}>
-            <IconButton symbol="chevron.left" label={`Previous ${span}`} onPress={() => setPeriod(span, stepPeriod(span, anchor, -1))} />
+            <IconButton symbol="chevron.left" label={`Previous ${span}`} onPress={() => setPeriod(span, stepPeriod(span, anchor, -1))} repeat />
             <Txt variant="label" style={styles.stepperLabel} accessibilityRole="header">
               {period.label}
             </Txt>
             {period.end < today ? (
-              <IconButton symbol="chevron.right" label={`Next ${span}`} onPress={() => setPeriod(span, stepPeriod(span, anchor, 1))} />
+              <IconButton symbol="chevron.right" label={`Next ${span}`} onPress={() => setPeriod(span, stepPeriod(span, anchor, 1))} repeat />
             ) : (
               <View style={styles.iconSpace} />
             )}

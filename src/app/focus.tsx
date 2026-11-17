@@ -141,6 +141,7 @@ function Step({ symbol, label, disabled, onPress }: { symbol: 'minus' | 'plus'; 
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       disabled={disabled}
+      repeat
       onPress={() => {
         feel.select();
         onPress();

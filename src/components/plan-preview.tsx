@@ -45,8 +45,8 @@ export function PlanPreview({ snapshot, settings, now, onChange, path, agenda }:
         <View style={styles.grow}>
           <Txt variant="title">{settings.minutes} minutes a day</Txt>
         </View>
-        <IconButton symbol="minus" label={`Fewer minutes, now ${settings.minutes}`} onPress={() => setMinutes(settings.minutes - STEP)} />
-        <IconButton symbol="plus" label={`More minutes, now ${settings.minutes}`} onPress={() => setMinutes(settings.minutes + STEP)} />
+        <IconButton symbol="minus" label={`Fewer minutes, now ${settings.minutes}`} onPress={() => setMinutes(settings.minutes - STEP)} repeat />
+        <IconButton symbol="plus" label={`More minutes, now ${settings.minutes}`} onPress={() => setMinutes(settings.minutes + STEP)} repeat />
       </Card>
 
       {path ? (

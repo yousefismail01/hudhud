@@ -57,11 +57,11 @@ export function StopPicker({
   return (
     <Sheet visible={visible} title={title} onClose={onClose}>
       <View style={styles.stepper}>
-        {juz > firstJuz ? <IconButton symbol="chevron.left" label="Juz before" onPress={() => setJuz(juz - 1)} /> : <View style={styles.space} />}
+        {juz > firstJuz ? <IconButton symbol="chevron.left" label="Juz before" onPress={() => setJuz(juz - 1)} repeat /> : <View style={styles.space} />}
         <Txt variant="label" style={styles.bold} accessibilityRole="header">
           Juz {juz}
         </Txt>
-        {juz < lastJuz ? <IconButton symbol="chevron.right" label="Juz after" onPress={() => setJuz(juz + 1)} /> : <View style={styles.space} />}
+        {juz < lastJuz ? <IconButton symbol="chevron.right" label="Juz after" onPress={() => setJuz(juz + 1)} repeat /> : <View style={styles.space} />}
       </View>
       <ScrollView style={styles.list} contentContainerStyle={styles.listBody} showsVerticalScrollIndicator={false}>
         {stops.length === 0 ? (

@@ -81,11 +81,11 @@ export function PacePicker({ value, onChange, today }: { value: KhatmPace | null
 function Stepper({ text, less, more, lessLabel, moreLabel }: { text: string; less: (() => void) | null; more: (() => void) | null; lessLabel: string; moreLabel: string }) {
   return (
     <View style={styles.stepper}>
-      {less ? <IconButton symbol="minus" label={`${lessLabel}, now ${text}`} onPress={less} /> : <View style={styles.space} />}
+      {less ? <IconButton symbol="minus" label={`${lessLabel}, now ${text}`} onPress={less} repeat /> : <View style={styles.space} />}
       <Txt variant="label" center style={styles.value}>
         {text}
       </Txt>
-      {more ? <IconButton symbol="plus" label={`${moreLabel}, now ${text}`} onPress={more} /> : <View style={styles.space} />}
+      {more ? <IconButton symbol="plus" label={`${moreLabel}, now ${text}`} onPress={more} repeat /> : <View style={styles.space} />}
     </View>
   );
 }

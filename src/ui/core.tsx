@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { useGuardedPress } from '@/ui/press-guard';
 import { playSound, setSoundsOn, type SoundName } from '@/ui/sound';
 import { color, hue, type HueName, lip, outline, radius, resolve, space, useScheme } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -121,18 +122,23 @@ type LippedProps = Omit<PressableProps, 'style' | 'children'> & {
   /** Placement among siblings: margin, flex, width. */
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
+  /** A stepper: every press goes (others ignore a second press within a moment, lib/press-gap). */
+  repeat?: boolean;
 };
 
 /**
  * The chunky control: a face standing on a darker lip of the same shape. Under
  * the finger the face presses down onto the lip; it springs back on release.
  */
-export function Lipped({ face, edge, depth = lip, round = radius.full, faceStyle, style, children, disabled, onPressIn, onPressOut, ...rest }: LippedProps) {
+export function Lipped({ face, edge, depth = lip, round = radius.full, faceStyle, style, children, disabled, onPressIn, onPressOut, onPress, repeat, ...rest }: LippedProps) {
   const press = useAnimatedValue(0);
+  // One press per tap (lib/press-gap), unless the control is a stepper.
+  const guarded = useGuardedPress(onPress, repeat);
   const to = (toValue: number) => Animated.spring(press, { toValue, friction: 7, tension: 320, useNativeDriver: true }).start();
   return (
     <Pressable
       {...rest}
+      onPress={guarded}
       disabled={disabled}
       style={[{ paddingBottom: depth }, style]}
       onPressIn={(event) => {
@@ -175,11 +181,18 @@ type ButtonProps = {
   accessibilityHint?: string;
   /** The feedback the press gives, when it is not the usual tap (a timer's start, Done): one of `feel`. */
   feedback?: () => void;
+  /** A stepper: every press goes (others ignore a second press within a moment, lib/press-gap). */
+  repeat?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
-export function Button({ label, onPress, kind = 'primary', tone = 'emerald', night, symbol, small, disabled, busy, accessibilityHint, feedback, style }: ButtonProps) {
+export function Button({ label, onPress, kind = 'primary', tone = 'emerald', night, symbol, small, disabled, busy, accessibilityHint, feedback, repeat, style }: ButtonProps) {
   const off = disabled || busy;
+  // The text kind is its own Pressable: guarded here, as Lipped guards the rest.
+  const textPress = useGuardedPress(() => {
+    (feedback ?? feel.select)();
+    onPress();
+  }, repeat);
   const height = small ? 40 : 48;
   if (kind === 'text') {
     return (
@@ -190,10 +203,7 @@ export function Button({ label, onPress, kind = 'primary', tone = 'emerald', nig
         accessibilityState={{ disabled: off, busy }}
         disabled={off}
         hitSlop={8}
-        onPress={() => {
-          (feedback ?? feel.select)();
-          onPress();
-        }}
+        onPress={textPress}
         style={({ pressed }) => [styles.textButton, { opacity: pressed ? 0.5 : off ? 0.4 : 1 }, style]}>
         <Txt variant="label" tone={night ? 'nightText' : 'text'} style={styles.buttonLabel}>
           {label}
@@ -220,6 +230,7 @@ export function Button({ label, onPress, kind = 'primary', tone = 'emerald', nig
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: off, busy }}
       disabled={off}
+      repeat={repeat}
       onPress={() => {
         (feedback ?? feel.press)();
         onPress();
@@ -277,23 +288,27 @@ export function IconButton({
   onPress,
   night,
   ring,
+  repeat,
 }: {
   symbol: SFSymbol;
   label: string;
   onPress: () => void;
+  /** A stepper: every press goes (others ignore a second press within a moment, lib/press-gap). */
+  repeat?: boolean;
   night?: boolean;
   /** Draw it as an outlined white circle, for a control that floats over content. */
   ring?: boolean;
 }) {
+  const guarded = useGuardedPress(() => {
+    feel.select();
+    onPress();
+  }, repeat);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       hitSlop={4}
-      onPress={() => {
-        feel.select();
-        onPress();
-      }}
+      onPress={guarded}
       style={({ pressed }) => [styles.icon, ring && styles.iconRing, { opacity: pressed ? 0.45 : 1 }]}>
       <SymbolView accessible={false} name={symbol} size={ring ? 18 : 20} weight="semibold" tintColor={night ? color.nightText : color.text} />
     </Pressable>

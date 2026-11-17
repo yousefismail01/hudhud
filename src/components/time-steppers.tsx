@@ -45,7 +45,7 @@ function Stepper({ label, value, onStep }: { label: string; value: string; onSte
 
 function StepButton({ symbol, onPress }: { symbol: 'minus' | 'plus'; onPress: () => void }) {
   return (
-    <Lipped onPress={onPress} face={color.raised} edge={color.hairline} depth={3} faceStyle={styles.stepButton} accessible={false}>
+    <Lipped onPress={onPress} repeat face={color.raised} edge={color.hairline} depth={3} faceStyle={styles.stepButton} accessible={false}>
       <SymbolView accessible={false} name={symbol} size={18} weight="bold" tintColor={color.text} />
     </Lipped>
   );
