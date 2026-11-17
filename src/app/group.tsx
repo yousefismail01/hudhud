@@ -154,7 +154,7 @@ function Body({ view, screen, act }: { view: GroupView; screen: SocialScreen; ac
             lead={
               <View style={styles.lead}>
                 <Rank n={row.rank} />
-                <Avatar avatar={row.profile.avatar} photo={photoOf(row.profile)} size={40} />
+                <Avatar avatar={row.profile.avatar} of={row.profile} photo={photoOf(row.profile)} size={40} />
               </View>
             }
             title={row.you ? 'You' : nameOf(row.profile)}

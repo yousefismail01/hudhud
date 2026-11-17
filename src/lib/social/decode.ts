@@ -5,7 +5,7 @@
  * Pure.
  */
 import { juzOfAyah, passageRange, TOTAL_JUZ, TOTAL_PASSAGES } from '@/data/quran';
-import { AVATAR_COUNT } from '@/lib/account';
+import { clampAvatar } from '@/lib/account';
 import { readPhotoVersion } from '@/lib/photo';
 import { dayKey, shiftDay } from '@/lib/strength';
 
@@ -74,7 +74,7 @@ export function readCard(v: unknown): Card | null {
   if (!isObject(v) || !isId(v.id)) return null;
   const handle = text(v.handle, 20);
   if (!handle || !/^[a-z][a-z0-9_]{1,18}[a-z0-9]$/.test(handle)) return null;
-  return { id: v.id, displayName: text(v.display_name, 40) ?? '', handle, avatar: count(v.avatar, AVATAR_COUNT - 1) ?? 0, photo: readPhotoVersion(v.photo) };
+  return { id: v.id, displayName: text(v.display_name, 40) ?? '', handle, avatar: clampAvatar(v.avatar), photo: readPhotoVersion(v.photo) };
 }
 
 const GOALS: readonly SharedGoal[] = ['all', 'parts', 'keep', 'read'];
