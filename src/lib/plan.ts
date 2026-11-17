@@ -195,6 +195,13 @@ export type Task = {
    */
   extra?: boolean;
   /**
+   * With `extra`: a session the reciter recited outside the app and logged afterwards
+   * (lib/log-session), saved already done. Unlike a "Do more" extra it does not close its
+   * kind for the day (today's own task of that kind is still built, from what is left),
+   * and it is not counted against MAX_EXTRAS.
+   */
+  logged?: boolean;
+  /**
    * Recent review only: the floor kept it on a day that drops review ("Only new
    * today"): only the lines memorized in the last FLOOR_RECENT_DAYS days are in it.
    */
@@ -579,7 +586,7 @@ const FIRM_MAX_DAYS = 40;
  * the same day. Deterministic, so a passage's day does not move between runs.
  */
 const INTERVAL_SPREAD = 0.15;
-const BASE_NOOR: Record<TaskKind, number> = { new: 60, recent: 40, old: 80, rescue: 60 };
+export const BASE_NOOR: Record<TaskKind, number> = { new: 60, recent: 40, old: 80, rescue: 60 };
 /** A kind of task skipped this many active days running is flagged when it next appears. */
 export const SKIP_FLAG_AFTER = 3;
 const EPS = 1e-9;
@@ -1801,6 +1808,7 @@ export function readTask(value: unknown): Task | null {
     task.then = { title: then.title, ranges: then.ranges.map(({ start, end }) => ({ start, end })), minutes: then.minutes };
   }
   if (v.extra === true) task.extra = true;
+  if (v.logged === true) task.logged = true;
   if (v.floor === true) task.floor = true;
   if (v.repairFirst === true) task.repairFirst = true;
   if (Array.isArray(v.returnedEarly)) {
@@ -1878,7 +1886,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const skip = new Set<TaskKind>(session ? (['old', 'recent', 'rescue'] as const) : [
     ...closed.map((t) => t.kind),
     // A kind recited as an extra is not built again today either (extras come only once the day is done).
-    ...extras.filter((t) => t.done).map((t) => t.kind),
+    // A logged session (recited outside the app) closes nothing: today's own task of its kind is still built.
+    ...extras.filter((t) => t.done && !t.logged).map((t) => t.kind),
     ...(only === 'new' ? (['old', 'rescue'] as const) : only === 'review' ? (['new'] as const) : []),
     // A lighter day (lib/pause): no new lines and no relearning.
     ...(lighter ? (['new'] as const) : []),

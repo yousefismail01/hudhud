@@ -8,6 +8,7 @@
 import { juzRange, surahRange } from '@/data/quran';
 import { readBackup, snapshotOf } from '@/lib/backup';
 import { MAX_EXTRAS } from '@/lib/extra';
+import { LOG_REFUSAL } from '@/lib/log-session';
 import { GOALS_FULL, MAX_GOALS } from '@/lib/goals';
 import type { KnownPart } from '@/lib/parts';
 import { DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
@@ -633,6 +634,89 @@ describe('"Do more"', () => {
     await h.act((s) => s.resetPace());
     expect(h.store.plan).toEqual([extra]);
     expect(await h.act((s) => s.completeTask('extra-1', 'solid'))).not.toBeNull();
+  });
+});
+
+describe('"Log a session"', () => {
+  const mulk = surahRange(67);
+  const naba = surahRange(78);
+  const ayahsIn = (task: Task | undefined) => new Set((task?.ranges ?? []).flatMap((r) => Array.from({ length: r.end - r.start + 1 }, (_, i) => r.start + i)));
+
+  test('new lines: recited as a task, in progress, the log, noor, the streak and the plan, and read back after a restart', async () => {
+    await setUp();
+    const lines = { start: mulk.start, end: mulk.start + 4 };
+    const samples = h.json<{ samples: unknown[] }>('pace')?.samples.length ?? 0;
+    const logged = await h.act((s) => s.logSession({ kind: 'new', ranges: [lines], rating: 'solid', minutes: 15 }));
+    expect(logged).toMatchObject({ ok: true, title: 'Al-Mulk 1–5' });
+    if (!logged.ok) return;
+    expect(logged.result).toMatchObject({ streak: 1, streakGrew: true });
+
+    expect(h.store.snapshot.state[lines.start]).toBe(AyahState.Memorized);
+    expect(h.store.snapshot.state[lines.end + 1]).toBe(AyahState.NotStarted);
+    expect(h.store.log).toEqual([expect.objectContaining({ day: key(0), kind: 'new', title: 'Al-Mulk 1–5', rating: 'solid', noor: logged.result.earned })]);
+    expect(h.store.noor).toBe(logged.result.earned);
+    expect(h.store.streak).toBe(1);
+    // In today's plan as a done extra; today's own tasks are still there, pending, and leave the logged lines out.
+    expect(taskOf(h.store, 'extra-1')).toMatchObject({ kind: 'new', extra: true, logged: true, done: true, rating: 'solid', minutes: 15 });
+    expect(taskOf(h.store, 'new')).toMatchObject({ done: false });
+    expect(taskOf(h.store, 'old')).toMatchObject({ done: false });
+    expect(ayahsIn(taskOf(h.store, 'new')).has(lines.start)).toBe(false);
+    // Untimed: no pace sample.
+    expect(h.json<{ samples: unknown[] }>('pace')?.samples.length ?? 0).toBe(samples);
+    // SQLite agrees: the log row, the progress and the plan.
+    expect(h.rows('SELECT day, kind, title, rating FROM review_log')).toEqual([{ day: key(0), kind: 'new', title: 'Al-Mulk 1–5', rating: 'solid' }]);
+    expect(h.savedPlan(key(0))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+
+    const before = published(h.store);
+    await h.restart();
+    expect(published(h.store)).toEqual(before);
+    // Today's own new lines are still the ones "Memorize now" opens.
+    expect(h.store.extras.pendingNew?.id).toBe('new');
+  });
+
+  test('review: the memorized ayahs, credited as review; today’s old review is still built, without them', async () => {
+    await setUp();
+    const logged = await h.act((s) => s.logSession({ kind: 'review', ranges: [naba], rating: 'shaky' }));
+    expect(logged).toMatchObject({ ok: true, title: 'An-Naba' });
+    expect(h.store.log.map((r) => [r.kind, r.rating])).toEqual([['old', 'shaky']]);
+    expect(h.store.snapshot.reviewedAt[naba.start]).toBe(at(0));
+    expect(taskOf(h.store, 'extra-1')).toMatchObject({ kind: 'old', logged: true, done: true });
+    const old = taskOf(h.store, 'old');
+    expect(old?.done).toBe(false);
+    expect(ayahsIn(old).has(naba.start)).toBe(false);
+  });
+
+  test('a stretch with nothing of that kind is refused, and nothing is written', async () => {
+    await setUp();
+    const saved = tables(h);
+    h.clearWrites();
+    expect(await h.act((s) => s.logSession({ kind: 'new', ranges: [naba], rating: 'solid' }))).toEqual({ ok: false, message: LOG_REFUSAL.new });
+    expect(await h.act((s) => s.logSession({ kind: 'review', ranges: [mulk], rating: 'solid' }))).toEqual({ ok: false, message: LOG_REFUSAL.review });
+    expect(h.writes).toEqual([]);
+    expect(tables(h)).toEqual(saved);
+    expect(h.store.log).toEqual([]);
+  });
+
+  test('exactly today’s task: that task is done, not a copy', async () => {
+    await setUp();
+    const fresh = taskOf(h.store, 'new')!;
+    const logged = await h.act((s) => s.logSession({ kind: 'new', ranges: fresh.ranges, rating: 'solid' }));
+    expect(logged.ok).toBe(true);
+    expect(taskOf(h.store, 'new')).toMatchObject({ done: true, rating: 'solid' });
+    expect(h.store.plan.some((t) => t.extra)).toBe(false);
+  });
+
+  test('the streak and History over days: a logged day is a recited day', async () => {
+    await setUp();
+    await h.act((s) => s.logSession({ kind: 'review', ranges: [naba], rating: 'solid' }));
+    await h.advanceTo(at(1));
+    expect(h.store.streak).toBe(1);
+    await h.act((s) => s.logSession({ kind: 'review', ranges: [surahRange(79)], rating: 'solid' }));
+    expect(h.store.streak).toBe(2);
+    expect(h.store.log.map((r) => r.day)).toEqual([key(0), key(1)]);
+    await h.restart();
+    expect(h.store.streak).toBe(2);
+    expect(h.store.log).toHaveLength(2);
   });
 });
 
