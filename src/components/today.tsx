@@ -160,7 +160,8 @@ function Today({ preview }: { preview?: TodayPreview }) {
         paused: status.slowed === 'paused',
         asides: asides.length,
         canDoMore: !!(extras.new || extras.review),
-        canRead: true,
+        // Reading is offered as a way on only to a reader: a khatm is going. (Starting one is on the You tab.)
+        canRead: !!reading,
       }),
       next: nextLine(ahead, today),
       tomorrow: tomorrowLine(ahead[1]),
@@ -169,7 +170,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
       // Asleep only on a rest day or at night: an empty day in the daytime is not a day of rest.
       night: restingMood({ now: new Date(now), restDay: resting }),
     }),
-    [settings, known, status, asides, extras, ahead, today, streak, now, resting],
+    [settings, known, status, asides, extras, reading, ahead, today, streak, now, resting],
   );
   const [first] = useState(() => Math.max(0, Math.min(pages.length - 1, preview?.page ?? 0)));
   const [swiped, setIndex] = useState(first);

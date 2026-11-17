@@ -59,7 +59,8 @@ export function FloatingBar({ state, navigateToTab }: Pick<BottomTabBarProps, 's
               }}
               style={({ pressed }) => [styles.slot, { opacity: pressed ? 0.55 : 1 }]}>
               <SymbolView accessible={false} name={icon.symbol} size={22} weight={focused ? 'semibold' : 'regular'} tintColor={color.text} />
-              <Txt variant="caption" style={[styles.label, focused && styles.labelOn]}>
+              {/* One line in its slot at any text size: "Community" shrinks rather than break in two. */}
+              <Txt variant="caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.label, focused && styles.labelOn]}>
                 {icon.label}
               </Txt>
             </Pressable>
