@@ -157,6 +157,7 @@ function Teacher({ data, screen, act, reload }: { data: ClassData; screen: Socia
               { value: String(glance.counts.on_track), label: STATUS_WORD.on_track },
               { value: String(glance.counts.slipped), label: STATUS_WORD.slipped },
               { value: String(glance.counts.absent), label: STATUS_WORD.absent },
+              ...(glance.counts.paused ? [{ value: String(glance.counts.paused), label: STATUS_WORD.paused }] : []),
             ]}
           />
           <Group>

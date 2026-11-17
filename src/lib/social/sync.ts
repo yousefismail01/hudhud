@@ -5,12 +5,12 @@
  */
 import { dayKey } from '@/lib/strength';
 
-import { putSummary, recordActivity, type Result, type PutStatus, type SocialClient } from './api';
-import { buildSummary, recentActivity, type SummaryInput } from './summary';
+import { putPause, putSummary, recordActivity, type Result, type PutStatus, type SocialClient } from './api';
+import { buildPause, buildSummary, recentActivity, type SummaryInput } from './summary';
 import type { Outcome } from './uploader';
 
-/** What was last sent successfully, by content: the summary's and each day's activity. */
-export type Sent = { summary: string | null; activity: Record<string, string> };
+/** What was last sent successfully, by content: the summary's, each day's activity, and a student's lighter days (absent: not sent yet). */
+export type Sent = { summary: string | null; activity: Record<string, string>; pause?: string };
 export const NOTHING_SENT: Sent = { summary: null, activity: {} };
 
 function next(result: Result<PutStatus>): Outcome | 'ok' {
@@ -44,6 +44,19 @@ export async function syncOnce(client: SocialClient, input: SummaryInput, sent: 
     // Remember the last few days only.
     const days = { ...state.activity, [activity.day]: key };
     state = { ...state, activity: Object.fromEntries(Object.entries(days).sort(([a], [b]) => a.localeCompare(b)).slice(-3)) };
+  }
+  // A student's lighter days, for their teachers: last, so nothing above ever waits on it. Once a session even
+  // when there are none, since a pause ended elsewhere (or while offline) must be cleared. Nobody else sends it.
+  if (input.forTeacher) {
+    const pause = buildPause(input);
+    const key = JSON.stringify(pause);
+    if (key !== state.pause) {
+      const result = await putPause(client, pause);
+      if (!result.ok) return { outcome: 'retry', sent: state };
+      if (result.value === 'sharing_off') return { outcome: 'stop', sent: state };
+      // Kept, not a student after all, refused, or a server from before the function: none is asked again until it changes.
+      state = { ...state, pause: key };
+    }
   }
   return { outcome: 'done', sent: state };
 }

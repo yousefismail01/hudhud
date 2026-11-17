@@ -67,4 +67,8 @@ psql -q -d $DB -t -A -f supabase/tests/report_reasons_test.sql 2>&1 | grep -E 'p
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116270000_class_indexes.sql 2>&1 | grep -v NOTICE || true
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116270000_class_indexes.sql 2>&1 | grep -v NOTICE || true
 psql -q -d $DB -t -A -c "select case when exists (select 1 from pg_index i join pg_class c on c.oid = i.indexrelid where i.indrelid = 'public.assignment_done'::regclass and pg_get_indexdef(i.indexrelid) like '%(class_id, student_id)%') then 'class indexes: 1 passed, 0 failed' else 'class indexes: FAIL no index on assignment_done (class_id, student_id)' end" 2>&1 | grep -E 'passed|FAIL|ERROR' || true
+# Lighter days for a student's teachers, twice, then who is and is not told.
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116280000_class_pause.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116280000_class_pause.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -t -A -f supabase/tests/class_pause_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
 psql -q -d postgres -c "drop database if exists $DB" >/dev/null

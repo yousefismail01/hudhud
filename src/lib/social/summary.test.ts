@@ -2,6 +2,7 @@ import { passageRange, TOTAL_PASSAGES } from '@/data/quran';
 import { NO_KHATM } from '@/lib/khatm';
 import { juzCounts } from '@/lib/outline';
 import { overview } from '@/lib/overview';
+import { endPause, NO_PAUSE, PAUSE_MAX_DAYS, startPause } from '@/lib/pause';
 import { DEFAULT_SETTINGS } from '@/lib/plan';
 import { emptySnapshot, withRows } from '@/lib/snapshot';
 import { AyahState, dayKey, shiftDay } from '@/lib/strength';
@@ -10,18 +11,22 @@ import { juz, NOW, rowsFor, snapshotOf } from '@/lib/testing';
 import {
   activityArgs,
   buildActivity,
+  buildPause,
   buildSummary,
   JUZ_SECTIONS,
   MAP_BYTES,
   packStates,
+  PAUSE_SHARE_DAYS,
+  pauseArgs,
   passageStates,
   passageStrengths,
   recentActivity,
+  sharedPause,
   summaryArgs,
   type SummaryInput,
   unpackStates,
 } from './summary';
-import { PassageShare, PassageStrength } from './types';
+import { PassageShare, PassageStrength, SHARED_PAUSE_MAX_DAYS } from './types';
 
 const fs = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs');
 const SQL = fs.readFileSync(`${process.cwd()}/supabase/migrations/20261116120000_social.sql`, 'utf8');
@@ -257,6 +262,59 @@ describe('activity', () => {
       [TODAY, 15],
     ]);
     expect(Object.keys(activityArgs(days[0])).every((k) => SQL.includes(k))).toBe(true);
+  });
+});
+
+describe('lighter days, for a student’s teachers', () => {
+  const PAUSE_SQL = fs.readFileSync(`${process.cwd()}/supabase/migrations/20261116280000_class_pause.sql`, 'utf8');
+  const day = (n: number) => shiftDay(TODAY, n);
+  const period = (from: number, until: number) => ({ from: day(from), until: day(until) });
+
+  it('is the period running today, as two days and nothing else', () => {
+    const pause = startPause(NO_PAUSE, TODAY, 7)!;
+    expect(sharedPause(pause, TODAY)).toEqual({ from: TODAY, until: day(7) });
+    expect(sharedPause(startPause(NO_PAUSE, TODAY, null)!, TODAY)).toEqual({ from: TODAY, until: day(PAUSE_MAX_DAYS) });
+    // Nothing of "until I end it", and no other field.
+    expect(Object.keys(sharedPause(startPause(NO_PAUSE, TODAY, null)!, TODAY)!)).toEqual(['from', 'until']);
+    expect(sharedPause(NO_PAUSE, TODAY)).toBeNull();
+    expect(sharedPause(undefined, TODAY)).toBeNull();
+  });
+
+  it('is still sent for two weeks after it ends, then not at all', () => {
+    const pause = { periods: [period(-20, -13)] };
+    expect(sharedPause(pause, TODAY)).toEqual(period(-20, -13));
+    expect(sharedPause({ periods: [period(-21, -PAUSE_SHARE_DAYS)] }, TODAY)).toBeNull();
+    // Ended early: what is sent ends on the day it was ended; ended the day it began, there is nothing.
+    const begun = startPause(NO_PAUSE, day(-3), 14)!;
+    expect(sharedPause(endPause(begun, TODAY)!, TODAY)).toEqual(period(-3, 0));
+    expect(sharedPause(endPause(startPause(NO_PAUSE, TODAY, 3)!, TODAY)!, TODAY)).toBeNull();
+  });
+
+  it('is the latest of several, and never one that has not begun', () => {
+    expect(sharedPause({ periods: [period(-12, -9), period(-2, 5)] }, TODAY)).toEqual(period(-2, 5));
+    expect(sharedPause({ periods: [period(-12, -9), period(1, 4)] }, TODAY)).toEqual(period(-12, -9));
+  });
+
+  it('goes up only from a student of a class who memorizes', () => {
+    const pause = startPause(NO_PAUSE, TODAY, 3)!;
+    expect(buildPause(input({ pause, forTeacher: true }))).toEqual({ from: TODAY, until: day(3) });
+    expect(buildPause(input({ pause }))).toBeNull();
+    expect(buildPause(input({ pause, forTeacher: false }))).toBeNull();
+    expect(buildPause(input({ pause, forTeacher: true, settings: { ...DEFAULT_SETTINGS, hifz: false } }))).toBeNull();
+    expect(buildPause(input({ forTeacher: true }))).toBeNull();
+    // The summary friends and groups are given says nothing of it.
+    expect(JSON.stringify(buildSummary(input({ pause, forTeacher: true, paused: true })))).not.toContain(day(3));
+  });
+
+  it('is sent as the arguments put_pause takes, within the bounds the database holds', () => {
+    expect(pauseArgs({ from: TODAY, until: day(3) })).toEqual({ p_from: TODAY, p_until: day(3) });
+    expect(pauseArgs(null)).toEqual({ p_from: null, p_until: null });
+    expect(Object.keys(pauseArgs(null)).every((k) => PAUSE_SQL.includes(`${k} date`))).toBe(true);
+    expect(SHARED_PAUSE_MAX_DAYS).toBe(PAUSE_MAX_DAYS);
+    expect(PAUSE_SQL).toContain(`p_until - p_from > ${SHARED_PAUSE_MAX_DAYS}`);
+    expect(PAUSE_SQL).toContain(`pause_until - pause_from <= ${SHARED_PAUSE_MAX_DAYS}`);
+    // The oldest pause the app sends ended 13 days ago; the database takes one that ended up to 15 days ago (time zones).
+    expect(PAUSE_SQL).toContain(`p_until < current_date - ${PAUSE_SHARE_DAYS + 1}`);
   });
 });
 

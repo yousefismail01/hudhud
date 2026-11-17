@@ -3,7 +3,8 @@ import { NOW } from '@/lib/testing';
 
 import { PREVIEW_IDS, previewTeaching, previewWeek, previewWork } from './fixtures';
 import { classGlance, lateCounts } from './glance';
-import { classReport, firstName, rangeWord, readClassWeek, reportText, sectionsLine, sortReport, trendLine, weekLine, weekTotals } from './report';
+import type { MemberEntry } from './decode';
+import { classReport, firstName, lighterDays, rangeWord, readClassWeek, reportText, sectionsLine, sortReport, trendLine, weekLine, weekTotals } from './report';
 
 const TODAY = dayKey(NOW);
 const view = previewTeaching(TODAY);
@@ -63,7 +64,7 @@ describe('the class’s week', () => {
       expect(report.students.find((s) => s.member.profile.id === member.profile.id)!.glance).toEqual(g);
     }
     // And in the same order: who needs the teacher first.
-    expect(report.students.map((s) => s.glance.status)).toEqual(['absent', 'slipped', 'waiting', 'on_track', 'on_track']);
+    expect(report.students.map((s) => s.glance.status)).toEqual(['absent', 'slipped', 'waiting', 'paused', 'on_track', 'on_track']);
     expect(report.attention.map((s) => s.member.profile.displayName)).toEqual(['Omar', 'Hamza']);
   });
 
@@ -86,7 +87,7 @@ describe('the class’s week', () => {
   });
 
   it('sorts three ways', () => {
-    expect(sortReport(report.students, 'name').map((s) => s.member.profile.displayName)).toEqual(['Hamza', 'Khadija', 'Omar', 'Yusuf', 'Zayd']);
+    expect(sortReport(report.students, 'name').map((s) => s.member.profile.displayName)).toEqual(['Hamza', 'Khadija', 'Omar', 'Ruqayya', 'Yusuf', 'Zayd']);
     expect(sortReport(report.students, 'days')[0].member.profile.displayName).toBe('Yusuf');
     expect(sortReport(report.students, 'attention')[0].member.profile.displayName).toBe('Omar');
   });
@@ -95,6 +96,73 @@ describe('the class’s week', () => {
     const later = classReport(view.members, week, assignments, work.done, shiftDay(TODAY, 5));
     expect(later.to).toBe(TODAY);
     expect(later.counts.absent).toBeGreaterThan(report.counts.absent);
+  });
+});
+
+describe('lighter days in the week', () => {
+  const ruqayya = view.members.find((m) => m.profile.displayName === 'Ruqayya')!;
+  const days = (ago: number[]) => ago.map((d) => ({ day: shiftDay(TODAY, -d), recited: true, minutes: 10, sections: 0 }));
+  const withPause = (from: number, until: number, recited: number[], glanceDay = TODAY) => {
+    const member: MemberEntry = {
+      ...ruqayya,
+      summary: { ...ruqayya.summary!, lastActive: recited.length ? shiftDay(TODAY, -Math.min(...recited)) : null },
+      teacher: { ...ruqayya.teacher!, pause: { from: shiftDay(TODAY, from), until: shiftDay(TODAY, until) } },
+    };
+    const one = readClassWeek({ today: TODAY, students: [{ id: member.profile.id, days: days(recited) }] })!;
+    return classReport([member], one, [], [], glanceDay).students[0];
+  };
+
+  it('a paused student is on lighter days in the report as on the class page, and is not "see first"', () => {
+    expect(of('Ruqayya').glance.status).toBe('paused');
+    expect(report.counts.paused).toBe(1);
+    expect(report.attention.map((s) => s.member.profile.displayName)).not.toContain('Ruqayya');
+  });
+
+  it('a lighter day with nothing recited is not a missed day', () => {
+    // Recited the two days before the pause; the five lighter days since are out of the week.
+    expect([of('Ruqayya').thisWeek.days, of('Ruqayya').lighter, of('Ruqayya').lighterBefore]).toEqual([2, 5, 0]);
+    expect(weekLine(of('Ruqayya'))).toBe('2 of 2 days · 5 lighter days · 24 min');
+    expect(trendLine(of('Ruqayya'))).toBe('Lighter days this week');
+    // Without the pause the same days are five missed.
+    const plain = classReport([{ ...ruqayya, teacher: { ...ruqayya.teacher!, pause: null } }], week, [], []).students[0];
+    expect([plain.glance.status, weekLine(plain), plain.trend]).toEqual(['absent', '2 of 7 days · 24 min', 'down']);
+    // Missed two of two open days? No: none missed this week, three last week.
+    expect(of('Ruqayya').trend).toBe('up');
+  });
+
+  it('a lighter day that was recited is a recited day like any other', () => {
+    const s = withPause(-4, 3, [0, 2, 6]);
+    expect([s.thisWeek.days, s.lighter]).toEqual([3, 3]);
+    expect(weekLine(s)).toBe('3 of 4 days · 3 lighter days · 30 min');
+  });
+
+  it('a whole week of lighter days says only that', () => {
+    const s = withPause(-8, 2, [9, 10]);
+    expect([s.lighter, s.lighterBefore]).toEqual([7, 2]);
+    expect(weekLine(s)).toBe('7 lighter days');
+    expect(weekLine(withPause(0, 3, [1, 2, 3, 4, 5, 6]))).toBe('6 of 6 days · 1 lighter day · 60 min');
+  });
+
+  it('days after the pause ends count as they always did', () => {
+    // Lighter days ended three days ago; nothing recited since: three missed days, said as such.
+    const s = withPause(-10, -3, [11, 12]);
+    expect([s.lighter, s.lighterBefore, s.thisWeek.days]).toEqual([3, 4, 0]);
+    expect(weekLine(s)).toBe('0 of 4 days · 3 lighter days');
+    expect(s.glance.status).toBe('absent');
+    // Back and reciting: on track, and last week's lighter days are why the weeks are not compared.
+    const back = withPause(-12, -7, [0, 1, 2, 4, 5, 13]);
+    expect([back.glance.status, back.lighter, back.lighterBefore]).toEqual(['on_track', 0, 5]);
+    expect(weekLine(back)).toBe('5 of 7 days · 50 min');
+    expect(trendLine(back)).toBe('Lighter days last week');
+  });
+
+  it('counts only the seven days it is asked about', () => {
+    const pause = { from: shiftDay(TODAY, -9), until: shiftDay(TODAY, -4) };
+    expect(lighterDays([], TODAY, pause)).toBe(2);
+    expect(lighterDays([], shiftDay(TODAY, -7), pause)).toBe(3);
+    expect(lighterDays(days([5, 6]), TODAY, pause)).toBe(0);
+    expect(lighterDays([{ day: shiftDay(TODAY, -5), recited: false, minutes: 0, sections: 0 }], TODAY, pause)).toBe(2);
+    expect(lighterDays([], TODAY, null)).toBe(0);
   });
 });
 
@@ -111,7 +179,8 @@ describe('the words', () => {
   it('shares first names or handles only, and no ratings or weak sections', () => {
     const text = reportText(report, view.group.name);
     expect(text.split('\n')[0]).toBe('Sunday class: Nov 10 to Nov 16');
-    expect(text).toContain('2 on track, 1 slipped, 1 absent, 1 waiting');
+    expect(text).toContain('2 on track, 1 slipped, 1 absent, 1 waiting, 1 on lighter days');
+    expect(text).toContain('Ruqayya: Lighter days. 2 of 2 days, 5 lighter days, 24 min.');
     expect(text).toContain('Needs attention: Omar, Hamza');
     expect(text).toContain('Yusuf: On track. 5 of 7 days, 70 min, 4 sections.');
     expect(text).not.toMatch(/@|slipping|shaky|solid|forgot|weak/i);

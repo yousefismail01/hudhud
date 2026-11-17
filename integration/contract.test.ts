@@ -70,6 +70,7 @@ const SOCIAL: Record<string, (c: api.SocialClient) => unknown> = {
   stopSharing: (c) => api.stopSharing(c),
   putSummary: (c) => api.putSummary(c, SUMMARY),
   recordActivity: (c) => api.recordActivity(c, ACTIVITY),
+  putPause: (c) => api.putPause(c, { from: '2026-11-16', until: '2026-11-19' }),
   findProfile: (c) => api.findProfile(c, 'someone'),
   sendFriendRequest: (c) => api.sendFriendRequest(c, ID),
   respondFriendRequest: (c) => api.respondFriendRequest(c, ID, true),

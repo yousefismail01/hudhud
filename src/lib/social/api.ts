@@ -43,8 +43,8 @@ import {
 } from './decode';
 import { FILTER_CODES, PROBLEM_WORD } from './filter';
 import { type ClassWeek, readClassWeek } from './report';
-import { activityArgs, type Activity, type Summary, summaryArgs } from './summary';
-import { type Board, DEFAULT_SHOW, type GroupKind, type Rating, type ReportReason, SHOW_ALL, type Visibility } from './types';
+import { activityArgs, type Activity, pauseArgs, type Summary, summaryArgs } from './summary';
+import { type Board, DEFAULT_SHOW, type GroupKind, type Rating, type ReportReason, type SharedPause, SHOW_ALL, type Visibility } from './types';
 
 /** The parts of a Supabase client used here. */
 export type SocialClient = {
@@ -137,6 +137,32 @@ export function putSummary(client: SocialClient, summary: Summary): Promise<Resu
 
 export function recordActivity(client: SocialClient, activity: Activity): Promise<Result<PutStatus>> {
   return call(client, 'record_activity', activityArgs(activity), word('ok', 'sharing_off', 'bad_day', 'bad'));
+}
+
+/** What put_pause answers; `none` is "not a student, nothing kept", `unsupported` a server from before the function. */
+export type PauseStatus = 'ok' | 'none' | 'sharing_off' | 'bad' | 'unsupported';
+
+/** PostgREST's "no such function" (PGRST202; 42883 from Postgres itself): the server has not had the migration yet. */
+function noSuchFunction(error: unknown): boolean {
+  const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : null;
+  return code === 'PGRST202' || code === '42883';
+}
+
+/**
+ * A student's lighter days, for their teachers (null clears them). The owner
+ * applies migrations by hand, so the app may be ahead of the server: a server
+ * without put_pause answers `unsupported`, which is not a failure, and the
+ * summary's own upload never depends on this call.
+ */
+export async function putPause(client: SocialClient, pause: SharedPause | null): Promise<Result<PauseStatus>> {
+  try {
+    const { data, error } = await client.rpc('put_pause', pauseArgs(pause));
+    if (error) return noSuchFunction(error) ? ok<PauseStatus>('unsupported') : failure(error);
+    const value = word('ok', 'none', 'sharing_off', 'bad')(data);
+    return value === null ? { ok: false, offline: false, message: MESSAGES.generic } : ok<PauseStatus>(value);
+  } catch (error) {
+    return failure(error);
+  }
 }
 
 // ---------------------------------------------------------------- friends

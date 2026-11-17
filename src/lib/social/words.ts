@@ -195,7 +195,7 @@ export const SHOW_ROWS: readonly { key: string; bits: number; label: string; hin
 /** What is seen whatever the switches say. */
 export const ALWAYS_SHARED = 'Your name, handle and avatar.';
 /** The one exception to the switches, said wherever someone joins a class. */
-export const TEACHERS_SEE = 'A class’s teachers see your progress and weak sections, whatever you choose here.';
+export const TEACHERS_SEE = 'A class’s teachers see your progress, weak sections and lighter days, whatever you choose here.';
 /** What never leaves the phone. */
 export const NEVER_SHARED = 'Never your ratings, history or times of day.';
 /** What turning sharing off does. */

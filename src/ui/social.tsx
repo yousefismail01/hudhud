@@ -263,8 +263,8 @@ export function Rank({ n }: { n: number | null }) {
   );
 }
 
-/** A student's standing, in colour: coral asks for the teacher, sand is quiet, blue is still to come. */
-export const STATUS_TONE: Record<StudentStatus, HueName> = { on_track: 'emerald', slipped: 'coral', absent: 'sand', waiting: 'blue' };
+/** A student's standing, in colour: coral asks for the teacher, sand is quiet, blue is still to come, violet is on lighter days. */
+export const STATUS_TONE: Record<StudentStatus, HueName> = { on_track: 'emerald', slipped: 'coral', absent: 'sand', waiting: 'blue', paused: 'violet' };
 
 /** A small word in a pill of its colour: a status at a glance. */
 export function Tag({ label, tone }: { label: string; tone: HueName }) {

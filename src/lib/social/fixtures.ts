@@ -55,6 +55,7 @@ const PEOPLE = {
   idris: card(10, 'Sheikh Idris', 'sh_idris', 4),
   safiya: card(11, 'Safiya', 'safiya', 11),
   nuh: card(12, 'Nuh', 'nuh_a', 7),
+  ruqayya: card(13, 'Ruqayya', 'ruqayya', 8),
 };
 
 type Shape = {
@@ -138,6 +139,8 @@ const SHAPES: Record<string, Shape> = {
   omar: { part: { juz: 30, sections: 22 }, show: 127, streak: 0, noor: 450, today: 'none', away: 6 },
   hamza: { part: { juz: 30, sections: 10 }, show: 127, streak: 5, noor: 700, today: 'rest' },
   zayd: { part: { juz: 30, sections: 3 }, show: 127, streak: 1, noor: 150, today: 'done', minutes: 10 },
+  // On lighter days (travelling): last recited five days ago, which without the pause would read as absent.
+  ruqayya: { part: { juz: 30, sections: 14 }, show: 127, streak: 6, noor: 900, today: 'rest', away: 5 },
 };
 
 const METRICS: Record<Board, Record<string, number | null>> = {
@@ -218,11 +221,12 @@ export function previewGroup(today: string, asMember = false): GroupView {
   })!;
 }
 
-/** A class the viewer teaches: students with their teacher detail. */
+/** A class the viewer teaches: students with their teacher detail; one is on lighter days (begun four days ago, three more to go). */
 export function previewTeaching(today: string): GroupView {
   const board: Board = 'days_week';
-  const detail = (key: string, every: number, days7: number, assigned: number, done: number, lastCheck: number | null) => ({
+  const detail = (key: string, every: number, days7: number, assigned: number, done: number, lastCheck: number | null, pause: [number, number] | null = null) => ({
     teacher: {
+      ...(pause ? { pause_from: shiftDay(today, pause[0]), pause_until: shiftDay(today, pause[1]) } : {}),
       strength: strengths(SHAPES[key], every),
       days_7: days7,
       days_30: Math.min(30, days7 * 4),
@@ -256,6 +260,7 @@ export function previewTeaching(today: string): GroupView {
       member('hamza', 'member', today, board, detail('hamza', 3, 4, 3, 1, 7)),
       member('omar', 'member', today, board, detail('omar', 0, 0, 3, 0, 21)),
       member('zayd', 'member', today, board, detail('zayd', 0, 2, 2, 2, null)),
+      member('ruqayya', 'member', today, board, detail('ruqayya', 0, 2, 2, 2, 14, [-4, 4])),
       { profile: PEOPLE.khadija, role: 'member', joined_day: shiftDay(today, -3), teacher: { days_7: 0, days_30: 0, minutes_7: 0, assigned: 1, done: 0 } },
     ],
     goal: null,
@@ -490,6 +495,8 @@ export function previewWeek(today: string): ClassWeek {
     [PEOPLE.hamza.id, [0, 2, 3, 5, 7, 8, 9, 11, 12, 13], 14, 0],
     [PEOPLE.omar.id, [6, 8, 9, 10, 12, 13], 9, 0],
     [PEOPLE.zayd.id, [0, 5], 10, 1],
+    // Lighter days from four days ago: nothing since, and none of those days is a missed day.
+    [PEOPLE.ruqayya.id, [5, 6, 7, 9, 10, 12], 12, 0],
     [PEOPLE.khadija.id, [], 0, 0],
   ];
   return readClassWeek({
