@@ -226,6 +226,12 @@ type Store = {
   markRanges: (ranges: AyahRange[], state: AyahStateValue, confidence?: Confidence) => Promise<void>;
   /** Records everything the reciter already knows, each part with its own strength and last review. */
   markParts: (parts: KnownPart[]) => Promise<void>;
+  /**
+   * Saves a batch edit of what is memorized (lib/memorized `diffMemorized().rows`) in one transaction, then
+   * rebuilds as any progress edit does: holds reconciled, completed tasks kept, pending ones rebuilt, by heart
+   * and goals settled by the plan. If the save fails, nothing in memory has changed.
+   */
+  editMemorized: (rows: ProgressRow[]) => Promise<void>;
   /** What has been asked outside setup, and when (lib/asks): the questions after a recitation and Today's by-heart line. */
   asks: Asks;
   /** Records a question as answered or dismissed today and resolves the new state. Saved, so each is asked once. */
@@ -727,6 +733,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (parts: KnownPart[]) => planQueue.current(async () => {
       const time = Date.now();
       const rows = rowsForParts(parts, time);
+      await saveProgress(db, rows);
+      const next = withRows(latest.current, rows);
+      latest.current = next;
+      setSnapshot(next);
+      setNow(time);
+      await syncHolds(next, time);
+      if (onboarded) await planNow(next, latestSettings.current, time, true, planFor(time));
+    }),
+    [db, onboarded, planNow, planFor, syncHolds],
+  );
+
+  const editMemorized = useCallback(
+    (rows: ProgressRow[]) => planQueue.current(async () => {
+      if (!rows.length) return;
+      const time = Date.now();
       await saveProgress(db, rows);
       const next = withRows(latest.current, rows);
       latest.current = next;
@@ -1617,6 +1638,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       clearTodayOnly,
       markRanges,
       markParts,
+      editMemorized,
       finishOnboarding,
       completeTask,
       pace,
@@ -1698,6 +1720,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       clearTodayOnly,
       markRanges,
       markParts,
+      editMemorized,
       finishOnboarding,
       completeTask,
       pace,
