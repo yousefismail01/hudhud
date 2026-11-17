@@ -17,9 +17,11 @@ npm run test:sql         # the SQL attack tests on a throwaway local Postgres (s
 npm run test:integration # the app's client code against the real SQL through a real PostgREST, all local (needs `brew install postgresql@16 postgrest`; skipped with a message without them)
 npx expo-doctor          # diagnose dependency/config issues
 npx eas-cli@latest build --profile development|preview|production
+npm run release:ios      # TestFlight: checks, raises the version (patch; `-- minor`/`major`), commits and tags it, builds and submits
+npm run version:bump     # only raise the version (app.json, package.json, package-lock.json)
 ```
 
-Run lint, typecheck and tests before declaring a task done. Tests cover the pure logic in `src/lib/` and live beside it as `*.test.ts` (never under `src/app/`, which is routes only); `src/lib/testing.ts` builds fixture snapshots; `src/lib/testing-sim.ts` runs the plan day by day as the store does (`simulate`), and `describeLong` keeps the long simulations out of `npm test`. There are no component or screen tests.
+**Versions**: the build number is EAS's (`appVersionSource: "remote"`, `autoIncrement: true` on production), raised on every production build, so it is always unique; the version TestFlight and the store show (`expo.version`) is raised by `scripts/bump-version.mjs`, which `release:ios` runs before each build (EAS cannot raise it with a remote source). Never build for TestFlight by hand without raising it. Run lint, typecheck and tests before declaring a task done. Tests cover the pure logic in `src/lib/` and live beside it as `*.test.ts` (never under `src/app/`, which is routes only); `src/lib/testing.ts` builds fixture snapshots; `src/lib/testing-sim.ts` runs the plan day by day as the store does (`simulate`), and `describeLong` keeps the long simulations out of `npm test`. There are no component or screen tests.
 
 ## Core data model
 

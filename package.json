@@ -65,7 +65,9 @@
     "test:long": "TZ=America/New_York LONG=1 jest",
     "test:sql": "sh supabase/tests/with-postgres.sh supabase/tests/run.sh",
     "test:integration": "sh supabase/tests/integration.sh",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "version:bump": "node scripts/bump-version.mjs",
+    "release:ios": "sh scripts/release-ios.sh"
   },
   "private": true,
   "jest": {
