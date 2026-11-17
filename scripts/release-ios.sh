@@ -22,7 +22,7 @@ node scripts/bump-version.mjs "${1:-patch}"
 VERSION=$(node -p "require('./app.json').expo.version")
 git add app.json package.json package-lock.json
 git commit -q -m "Version $VERSION"
-git tag "v$VERSION"
+git tag -a "v$VERSION" -m "Version $VERSION"
 
 npx eas-cli@latest build --profile production --platform ios --non-interactive --auto-submit --no-wait
 echo "Version $VERSION is building. Push with: git push --follow-tags"
