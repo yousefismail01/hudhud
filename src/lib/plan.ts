@@ -993,6 +993,23 @@ function cycleRatios(levers: Pick<PlanLevers, 'standardMax' | 'firmMax'>): Float
   return table;
 }
 
+/**
+ * True when the search for a cycle would find none under the cap: review is over it at every cycle
+ * below `cycleMax`, so the search ends there. Proved without walking it: an interval is never more
+ * than the cycle times its tier's factor (`intervalDays` only caps it lower), and a cycle's active
+ * days are at most cycle × days / 7 + ½, so a day's older review at any cycle below the longest is
+ * at least the sum of each tier's minutes over its factor, spread over the longest cycle's days.
+ * That bound is taken a billionth lower, far beyond any rounding in either sum, so whenever this
+ * says yes every step of the walk would have said "over". The projection allocates once a week for
+ * sixty years; for a learner whose review fills the day, this is most of those weeks.
+ */
+function overAtEveryCycle(load: Load, cap: number, cycleMax: number, days: number): boolean {
+  const { repair, standard, firm, settled } = load.old;
+  const atLeast = repair / TIER_FACTOR.repair + standard / TIER_FACTOR.standard + firm / TIER_FACTOR.firm + settled / TIER_FACTOR.settled;
+  const perDayAtLeast = (atLeast / ((cycleMax * days) / 7 + 0.5)) * (1 - 1e-9);
+  return Number.isFinite(perDayAtLeast) && load.recentMinutes + perDayAtLeast > cap;
+}
+
 function allocate(load: Load, settings: PlanSettings, floorCycle = 0): Allocation {
   const days = activeDays(settings);
   const budget = settings.minutes;
@@ -1004,8 +1021,11 @@ function allocate(load: Load, settings: PlanSettings, floorCycle = 0): Allocatio
   // working the intervals out each time was most of what a plan's status cost.
   const intervals = cycleRatios(levers);
   // The tiers in order, as numbers: a tier with no minutes adds exactly nothing, so it is left out of the sum.
-  const [repair, standard, firm, settled] = [load.old.repair, load.old.standard, load.old.firm, load.old.settled];
-  const [iRepair, iStandard, iFirm, iSettled] = intervals;
+  const { repair, standard, firm, settled } = load.old;
+  const iRepair = intervals[0];
+  const iStandard = intervals[1];
+  const iFirm = intervals[2];
+  const iSettled = intervals[3];
   const perCycle = (cycle: number) => {
     if (cycle >= RATIO_CYCLES) return OLD_TIERS.reduce((sum, tier) => sum + (load.old[tier] * cycle) / intervalDays(tier, cycle, levers), 0);
     let sum = 0;
@@ -1020,6 +1040,7 @@ function allocate(load: Load, settings: PlanSettings, floorCycle = 0): Allocatio
   // Older review never adds negative minutes: when the recent block alone is over the cap, no cycle
   // brings the day under it, and the search would only walk to the longest.
   if (load.recentMinutes > cap) cycle = Math.max(cycle, levers.cycleMax);
+  else if (overAtEveryCycle(load, cap, levers.cycleMax, days)) cycle = Math.max(cycle, levers.cycleMax);
   else while (cycle < levers.cycleMax && load.recentMinutes + perDay(cycle) > cap) cycle++;
   const ramped = Math.round(floorCycle) > cycle;
   cycle = Math.max(cycle, Math.round(floorCycle));
