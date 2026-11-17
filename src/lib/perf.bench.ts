@@ -4,7 +4,7 @@
  * Not part of `npm test`.
  */
 import { perfReciters } from '@/lib/perf-fixtures';
-import { BENCHES, type Cell, formatTable, PERF_BUDGETS, suiteCells, worstOf } from '@/lib/perf-suite';
+import { BENCHES, type Cell, formatTable, OVER_TARGET, PERF_BUDGETS, suiteCells, worstOf } from '@/lib/perf-suite';
 
 describe('performance budgets (Node)', () => {
   const cells: Cell[] = [];
@@ -15,8 +15,8 @@ describe('performance budgets (Node)', () => {
     const { performance: hr } = jest.requireActual<{ performance: { now: () => number } }>('perf_hooks');
     for (const cell of suiteCells(reciters, { clock: () => hr.now() })) cells.push(cell);
     const worst = worstOf(cells);
-    const table = formatTable(cells, (bench) => (bench ? `${worst.get(bench)!.toFixed(1)} / ${PERF_BUDGETS[bench] ?? '-'}` : 'worst / budget'));
-    process.stdout.write(`\n${table}\n\n`);
+    const table = formatTable(cells, (bench) => (bench ? `${worst.get(bench)!.toFixed(1)} / ${PERF_BUDGETS[bench] ?? '-'}${OVER_TARGET[bench] ? '  over target' : ''}` : 'worst / budget'));
+    process.stdout.write(`\n${table}\n\nOver their phone target still:\n${Object.entries(OVER_TARGET).map(([k, v]) => `- ${k}: ${v}`).join('\n')}\n\n`);
   });
 
   it.each(BENCHES.map((b) => b.name))('%s is within its budget', (name) => {

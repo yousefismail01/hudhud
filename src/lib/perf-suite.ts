@@ -184,5 +184,71 @@ export function formatTable(cells: Cell[], extra?: (bench: string) => string): s
   return lines.join('\n');
 }
 
-/** Node budgets, ms a call (the worst reciter's median). See CLAUDE.md. */
-export const PERF_BUDGETS: Record<string, number> = {};
+/**
+ * Node budgets: ms a call, the worst reciter's median, held by `npm run bench`.
+ *
+ * Measured on Hermes (iOS Simulator on an Apple-silicon Mac, Expo Go, development bundle,
+ * /dev/perf) beside Node (Jest, JIT) for the same benches, Hermes takes 1.5–3× Node's time
+ * for the engine (the plan, the forecast, the projection: allocation and calls) and up to 15×
+ * for small loops over the 6236 ayahs (juzCounts, the social summary), which are small in
+ * absolute terms; a few (the backup's hash) are faster on Hermes. A phone is about as fast as
+ * the simulator on a recent iPhone and up to twice as slow on an older one.
+ *
+ * So what runs during an interaction (`render`: on every store change or render of a mounted
+ * screen; `action`: once per tap that changes something) is held to about 16 ms on a phone:
+ * 5 ms on Node for engine code (×3), less for the small loops. What runs once as a screen
+ * opens (`open`) is held to about 50 ms on a phone. `OVER_TARGET` lists what is still over its
+ * phone target after the work in this file's history: its budget is a ceiling that stops it
+ * getting worse, not the target, and the reason is beside it.
+ */
+export const PERF_BUDGETS: Record<string, number> = {
+  // render
+  planStatus: 20,
+  focusOffered: 1,
+  'extraChoices (done)': 5,
+  asideViews: 0.5,
+  guidanceOf: 0.5,
+  awayOf: 0.5,
+  'streakFor + longest': 1,
+  readingToday: 0.5,
+  'forecast 2 (Tomorrow)': 5,
+  'forecast 8 (Today)': 15,
+  'forecast 2 after 8 (warm)': 0.1,
+  'whyOf × tasks': 5,
+  'whyOf × tasks (warm)': 0.2,
+  weakSpots: 3,
+  summarizePlan: 20,
+  'buildSummary (social)': 1,
+  overview: 3,
+  'juzCounts × 30': 1,
+  'labelOf × 556 passages': 2,
+  'titleOfRanges × 114 surahs': 0.5,
+  // action
+  buildPlan: 4,
+  rebuildPlan: 4,
+  settleAgenda: 0.5,
+  applyRecitation: 1,
+  'withRows (copy)': 0.1,
+  reconcileHolds: 3,
+  'settleFreezes (a year)': 5,
+  sessionNew: 3,
+  explainPlan: 4,
+  // Hermes hashes this faster than Node (12 ms against 19 at 30 juz with two years of log), and it runs debounced after a change.
+  'backup snapshot+hash': 28,
+  // open
+  'forecast 7 (Week)': 15,
+  projectCurve: 10,
+  passageOutlook: 2,
+  restingWell: 5,
+  'juzOutline × 30': 1,
+  buildExport: 6,
+};
+
+/** Over their phone target still; their budget above is a ceiling against getting worse. */
+export const OVER_TARGET: Record<string, string> = {
+  planStatus:
+    'A learner far from the end projects sixty years week by week, several times (the minutes needed are searched): 13 ms on Node, 20 on Hermes at 10 juz. Once per store change, not per render. Exact by design; see CLAUDE.md for what would remove it.',
+  summarizePlan: 'The same projection as planStatus (shared with it for the same inputs); on the plan screen and in setup.',
+  'forecast 8 (Today)':
+    'Eight days of plans: 9.5 ms on Node, 26 on Hermes at 30 juz, on every store change while Today is mounted. Tomorrow and the week read it; Today could ask for fewer days first.',
+};
