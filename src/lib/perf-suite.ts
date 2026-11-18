@@ -264,7 +264,7 @@ export const OVER_TARGET: Record<string, string> = {
     'A learner far from the end projects sixty years week by week, several times (the minutes needed are searched): 13 ms on Node, 20 on Hermes at 10 juz. Once per store change, not per render. Exact by design; see CLAUDE.md for what would remove it.',
   summarizePlan: 'The same projection as planStatus (shared with it for the same inputs); on the plan screen and in setup.',
   'finishWindow (3 days in 5)':
-    'The status’s projection (cold here; shared with summarizePlan on a screen) and three more: the window’s two ends and every day. 30 ms on Node for a beginner at three days in five, once as Your plan, the goals or a focus choice opens, memoised per state; never on Today. Stepping the ends two weeks at a time would halve it.',
+    'The status’s projection (cold here; shared with summarizePlan on a screen) and three more: the window’s two ends and every day. The ends allocate every other week (within a week of a weekly run; the middle is exact): 27 ms on Node for a beginner at three days in five (37 weekly), once as Your plan, the goals or a focus choice opens, memoised per state; never on Today.',
   'forecast 8 (Today)':
     'Eight days of plans: 9.5 ms on Node, 26 on Hermes at 30 juz, on every store change while Today is mounted. Tomorrow and the week read it; Today could ask for fewer days first.',
 };
