@@ -1,4 +1,6 @@
-import { Image, type ImageStyle, type StyleProp } from 'react-native';
+import { type ImageStyle, type StyleProp } from 'react-native';
+
+import { Picture } from '@/ui/picture';
 
 /**
  * The platforms of the Journey path. The artwork is the owner's (see
@@ -20,5 +22,5 @@ export type PathNodeState = keyof typeof NODES;
 
 /** Decorative: the pressable around it carries the label. Keep one size for all standard nodes; make `juzComplete` larger. */
 export function PathNode({ state, size = 120, style }: { state: PathNodeState; size?: number; style?: StyleProp<ImageStyle> }) {
-  return <Image source={NODES[state]} accessible={false} resizeMode="contain" style={[{ width: size, height: size }, style]} />;
+  return <Picture source={NODES[state]} accessible={false} style={[{ width: size, height: size }, style]} />;
 }

@@ -1,12 +1,13 @@
 import { Image as Photo } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { type ColorValue, Image, StyleSheet, Text, View } from 'react-native';
+import { type ColorValue, StyleSheet, Text, View } from 'react-native';
 
 import { ART_AVATARS, type AvatarColour, avatarColour, FALLBACK_AVATAR, initialOf } from '@/lib/account';
 import { type PhotoRef, photoSource } from '@/lib/photo';
 import { project } from '@/lib/supabase';
 import { useAccount } from '@/state/account';
+import { Picture } from '@/ui/picture';
 import { color } from '@/ui/tokens';
 import { face } from '@/ui/type';
 
@@ -65,7 +66,7 @@ export function Avatar({ avatar, size, of, photo, label }: Props) {
   const [failed, setFailed] = useState<string | null>(null);
   const art = AVATARS[avatar];
   const base = art ? (
-    <Image source={art.source} accessible={false} resizeMode="contain" style={{ width: size, height: size }} />
+    <Picture source={art.source} accessible={false} style={{ width: size, height: size }} />
   ) : (
     <Initial colour={avatarColour(avatar) ?? avatarColour(FALLBACK_AVATAR)!} size={size} letter={initialOf(of?.displayName, of?.handle)} />
   );

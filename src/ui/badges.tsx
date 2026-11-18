@@ -1,4 +1,4 @@
-import { Image } from 'react-native';
+import { Picture } from '@/ui/picture';
 
 /**
  * The owner's milestone medals (see assets/milestones/README.md). They carry
@@ -22,5 +22,5 @@ export function hasMedal(id: string): id is keyof typeof MEDALS {
 
 /** An award's drawn medal, full when earned and faded while waiting. Decorative: the tile names it. */
 export function MedalArt({ id, earned, size }: { id: keyof typeof MEDALS; earned: boolean; size: number }) {
-  return <Image source={MEDALS[id]} accessible={false} resizeMode="contain" style={{ width: size, height: size, opacity: earned ? 1 : 0.35 }} />;
+  return <Picture source={MEDALS[id]} accessible={false} style={{ width: size, height: size, opacity: earned ? 1 : 0.35 }} />;
 }

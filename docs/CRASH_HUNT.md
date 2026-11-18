@@ -121,3 +121,28 @@ The owner believes "the bird animation, clicking it and all" crashes and freezes
 **Fixed** (`src/lib/bird-director.ts`, `src/ui/hudhud.tsx`): a tap never changes his pose (`TapReaction` is a gesture only: hop, shake, twirl, puff, bounce, nod; the third quick tap a startled jump); one tap reaction at a time (a running one, kind `tap`, and the startled rest absorb both press-in and press), ending in a blink; under Reduce Motion a tap is a blink; the transform layers, cross-fades and overlay opacities are memoised on what they read; `later()` timers remove themselves as they fire and the rest are cleared on unmount; a frame let go is forgotten as loaded. Director events (`useBirdEvent`, `useBird().gesture`) still change poses as before: those are moments, not taps, and they cut a running tap reaction short.
 
 Not measured: a real phone (the simulator decodes a frame in a few milliseconds); flights between places under taps (no stage handover can be driven from the probe without UI taps).
+
+## 2026-11-18: image memory
+
+The bundled art is 268 PNGs that decode to about 305 MB if all were shown at full size (Hudhud's 54 frames at 768 px: 122 MB; 114 emblems: 56 MB). React Native's `Image` decodes a bundled PNG at its full size whatever it is drawn at (a 768-px frame is 2.3 MB at 40 pt), and almost everything used it.
+
+**Changed.**
+- All of the owner's bundled art is drawn through `Picture` (`src/ui/picture.tsx`, `expo-image` from SDK 58), which decodes at the drawn size (`allowDownscaling`): `Art`, `Emblem` (its locked tint resolved through `usePalette()`, since expo-image reads `tintColor` only as a prop and as a plain string), `Avatar`'s drawn avatars, `PathNode`, the catalogue art, the onboarding tiles, `MedalArt` and Hudhud's frames. Hudhud's frames sit in an `Animated.View` that carries the native-driven opacity and transform, with the `Picture` inside (expo-image's `Image` is a class component; a host view is the safe target for the native driver). Left on React Native's `Image`: the wordmark and lockup (small; tinted by a dynamic colour in the style) and the app-error screen.
+- Cache policy `disk` (no memory cache), measured: with `memory-disk` the walk below ended 36 MB higher (405 against 369 MB; peak 437 against 407), the cache holding every drawn size of every frame and emblem.
+- Collection's 114-emblem grid is a `FlatList` (4 columns), so only the rows near the screen are mounted.
+- `scripts/build-image-sizes.py` writes smaller copies from the originals kept in `assets-src/` (never required, so never bundled), each at most 3x its largest drawn size: path nodes 600 -> 384 px, avatars 448 -> 320, juz badges 512 -> 288, section icons 512 -> 192, league shields 512 -> 256, empty-state scenes 768 -> 672. Hudhud's frames (drawn up to about 270 pt), the heroes (330 pt on Today), the emblems and medals (202 pt on a share card captured at 3x) and the onboarding tiles (220 pt) are already within 3x and stay as delivered. PNG kept: all have transparency, and decoded memory is set by the drawn size, not the file.
+- Tabs were already lazy (JS bottom tabs default); a visited tab stays mounted (unchanged; `freezeOnBlur` is another branch's). Today's carousel was not touched (being rebuilt elsewhere): each page's `Art` now decodes at its drawn size, so no `Art` prop was needed for current ±1.
+
+**Measured** on a Release build (iPhone SE 3rd generation simulator, iOS 27.2, a database with Juz 21-30 memorized and 360 log rows), one JS bundle and asset set swapped into the same `.app` for each. `footprint` after: launch (12 s); the four tabs by deep link; Collection; Juz 30's path; then three rounds of 28 deep links (stack routes pile up, so it only grows); then 10 s idle.
+
+| | launch | tabs | Collection | Juz 30 | walk 1 | walk 3 | settled | peak |
+|---|---|---|---|---|---|---|---|---|
+| before (`f875238`) | 113 MB | 162 | 242 | 277 | 417 | 435 | 417 | 446 |
+| after, `memory-disk` | 110 | 149 | 209 | 246 | 374 | 405 | 403 | 437 |
+| after (`disk`, as committed) | 64 | 103 | 120 | 155 | 325 | 385 | 369 | 407 |
+
+Before, `vmmap` put 186 MB in "Image IO" (full-size decodes); after, "CG Raster Data" is 155 MB in 682 regions (downscaled bitmaps held by the mounted screens of the walk's growing stack); "CoreAnimation" is 73 MB in both. A first "before" run read 113 MB flat until its last round (the links did not navigate until then); it is not used. `npx expo export --platform ios`: assets 28.4 -> 26.2 MB, 293 files either way; the `.app` 95 -> 92 MB.
+
+Quality: Collection, Juz 30 and Today looked at on the SE (2x) after the change; emblems, shields, badges, path nodes and Hudhud sharp. Not seen: a 3x phone, dark mode, the share cards' images, a real phone (where decoded images count against the app's limit as they do here).
+
+**Left.** The walk still grows with the navigation stack (each deep link pushes a screen that stays mounted with its images); a real phone's jetsam limit and whether the owner's crashes are memory are not confirmed. WebP was not tried.
