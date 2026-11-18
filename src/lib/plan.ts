@@ -1694,6 +1694,8 @@ function walk(
   /** A late passage the walk reaches is finished whole, using up to this many minutes beyond `limit`. */
   lateRoom = 0,
   late: (p: Scheduled) => boolean = () => false,
+  /** Passages read today in a piece of their own: the walk ends before one rather than reading on past it. */
+  taken: (p: number) => boolean = () => false,
 ): Walk {
   const none: Walk = { takes: [], minutes: 0, resume: start, stepped: [], long: false, wrapped: false };
   if (limit <= EPS) return none;
@@ -1716,6 +1718,7 @@ function walk(
   for (let step = 0; step < TOTAL_PASSAGES; step++) {
     const p = ((first.passage - 1 + step) % TOTAL_PASSAGES) + 1;
     if (step > 0 && p === 1) wrapped = true;
+    if (takes.length && taken(p)) break;
     const info = byNumber.get(p);
     if (!info) continue;
     if (!eligible(info)) {
@@ -2215,7 +2218,15 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const assignedTakes: Take[] = [];
   const assignedPassages = new Set<number>();
   if (!skip.has('old') && agenda.assigned?.length && pastDue + repairOwed <= extra + EPS) {
-    const room = Math.max(0, afterRescueAll - extra) * PULL_SHARE - minutesIn(checkTakes);
+    // Late material in the walk's reach comes first too: assigned review leaves the walk the minutes to get through it.
+    let reachLate = 0;
+    let sum = 0;
+    for (const t of reach?.takes ?? []) {
+      sum += t.minutes;
+      const p = byNumber.get(t.passage);
+      if (p && p.reviewedAt > 0 && ageOf(p) > deadlineOf(p)) reachLate = sum;
+    }
+    const room = Math.min(Math.max(0, afterRescueAll - extra) * PULL_SHARE, Math.max(0, afterRescueAll - extra - reachLate)) - minutesIn(checkTakes);
     let used = 0;
     fill: for (const a of assignedReviews(agenda.assigned)) {
       const since = sinceOf(a);
@@ -2354,9 +2365,35 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // Minutes kept for late material that pulled pieces did not use may finish a late passage the run ends in.
   const lateLeft = Math.max(0, extra - pulled);
   const isLate = (p: Scheduled) => p.reviewedAt > 0 && ageOf(p) > deadlineOf(p);
-  const run = !skip.has('old')
-    ? walk(byNumber, ayahsOf, eligible, begin, Math.max(0, afterRescue - extra - Math.max(0, pulled - extra)), false, early, lateLeft, isLate)
-    : null;
+  // The run ends before a passage read in a piece of its own today, so the two are one stretch
+  // (joinSegments) rather than the run reading on either side of the piece.
+  const pulledToday = new Set(pulls.flatMap((x) => x.takes.map((t) => t.passage)));
+  const taken = (n: number) => pulledToday.has(n);
+  const runLimit = Math.max(0, afterRescue - extra - Math.max(0, pulled - extra));
+  let run = !skip.has('old') ? walk(byNumber, ayahsOf, eligible, begin, runLimit, false, early, lateLeft, isLate, taken) : null;
+  // Late material in the first pass's reach was not counted as late material to pay first, since the
+  // walk would read it. When rescue and pulled pieces leave the run too little to get there, it is paid
+  // first after all: the run takes what it needs to get as far as the last such passage, out of the
+  // day's free minutes beyond its older review (new work's time), as late material the walk does not
+  // reach is. (Without this the walk could stand still day after day before a passage none of them
+  // counted, holding new work back for lateness while the day went half unused; under the 'juz' order
+  // a motive or focus made material up to 7 days late on 10 minutes that way.)
+  if (run && reach) {
+    const read = new Set(run.takes.filter((t) => !t.partial).map((t) => t.passage));
+    let owed = 0;
+    let sum = 0;
+    for (const t of reach.takes) {
+      sum += t.minutes;
+      const p = byNumber.get(t.passage);
+      if (p && !read.has(t.passage) && !pulledToday.has(t.passage) && isLate(p)) owed = sum;
+    }
+    const room = Math.max(0, free - baseLeft - extra);
+    const short = Math.min(Math.max(0, owed - runLimit), room);
+    if (short > EPS) {
+      const longer = walk(byNumber, ayahsOf, eligible, begin, runLimit + short, false, early, lateLeft, isLate, taken);
+      if (longer.minutes > run.minutes + EPS) run = longer;
+    }
+  }
   // Late material in today's review, and late material left out of it (the day had no room).
   const wholeToday = new Set(
     [...(run?.takes ?? []), ...pulls.flatMap((x) => x.takes), ...(rescue ? [rescue.take] : [])].filter((t) => !t.partial).map((t) => t.passage),

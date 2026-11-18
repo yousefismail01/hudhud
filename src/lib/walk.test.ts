@@ -296,12 +296,12 @@ describeLong('the reviewer’s cases over a year', () => {
 });
 
 /**
- * The motives' and the focus's long comparisons were calibrated in the 'end' order and stay in it. In the
- * default 'juz' order (Juz 27 from At-Tur rather than from Al-Hadid) the three-juz reciter at 10 minutes
- * (overloaded) is late at most 4 days with steady (plain 3), 7 with weak+steady, 4 with New first and 4
- * with Keep it strong: past TOLERANCE_DAYS. Every other case holds in both orders.
+ * The motives' and the focus's long comparisons run in the default order ('juz') and again in 'end', the
+ * order they were first calibrated in. (Under 'juz' the three-juz reciter at 10 minutes was once late 4 to
+ * 7 days with a motive or a focus to the plain plan's 3: rescue and pieces pulled ahead took the walk's
+ * minutes while it stood before material it had in reach, which no one counted as late. lib/plan keepFor.)
  */
-const CALIBRATED: PlanSettings = { ...DEFAULT_SETTINGS, direction: 'end' };
+const ORDERS: PlanSettings['direction'][] = ['juz', 'end'];
 
 describeLong('motives (lib/motives) keep every guarantee', () => {
   const MOTIVE_SETS = [['weak'], ['steady'], ['weak', 'steady']];
@@ -310,16 +310,17 @@ describeLong('motives (lib/motives) keep every guarantee', () => {
     'three juz': () => mixedStart(28, 30),
     'ten juz': () => mixedStart(21, 30),
   };
-  const cases: [string, string, number][] = [];
-  for (const motives of MOTIVE_SETS) for (const name of Object.keys(RECITERS)) for (const minutes of [10, 30, 45]) cases.push([motives.join('+'), name, minutes]);
+  const cases: [string, string, number, PlanSettings['direction']][] = [];
+  for (const direction of ORDERS) for (const motives of MOTIVE_SETS) for (const name of Object.keys(RECITERS)) for (const minutes of [10, 30, 45]) cases.push([motives.join('+'), name, minutes, direction]);
 
   const plain = new Map<string, Report>();
   const results: string[] = [];
-  test.each(cases)('%s, %s at %i minutes for 180 days, mixed: in order, within budget, no later than without', (motives, name, minutes) => {
-    const key = `${name} ${minutes}`;
-    if (!plain.has(key)) plain.set(key, check({ name, start: RECITERS[name], settings: { ...CALIBRATED, minutes }, days: 180, pattern: 'mixed' }));
+  test.each(cases)('%s, %s at %i minutes for 180 days, mixed, order %s: in order, within budget, no later than without', (motives, name, minutes, direction) => {
+    const key = `${name} ${minutes} ${direction}`;
+    const base: PlanSettings = { ...DEFAULT_SETTINGS, direction };
+    if (!plain.has(key)) plain.set(key, check({ name, start: RECITERS[name], settings: { ...base, minutes }, days: 180, pattern: 'mixed' }));
     const without = plain.get(key)!;
-    const settings: PlanSettings = { ...CALIBRATED, minutes, motives: motives.split('+') };
+    const settings: PlanSettings = { ...base, minutes, motives: motives.split('+') };
     const report = check({ name, start: RECITERS[name], settings, days: 180, pattern: 'mixed' });
     results.push(`${motives}, ${key}: most days late ${report.maxLate} (without ${without.maxLate})`);
     expect(report.problems.filter((p) => !deadlineProblem(p))).toEqual([]);
@@ -334,16 +335,17 @@ describeLong('the focus dial (lib/focus) keeps every guarantee', () => {
     'three juz': () => mixedStart(28, 30),
     'ten juz': () => mixedStart(21, 30),
   };
-  const cases: [string, string, number][] = [];
-  for (const focus of ['new', 'keep']) for (const name of Object.keys(RECITERS)) for (const minutes of [10, 30, 45, 60]) cases.push([focus, name, minutes]);
+  const cases: [string, string, number, PlanSettings['direction']][] = [];
+  for (const direction of ORDERS) for (const focus of ['new', 'keep']) for (const name of Object.keys(RECITERS)) for (const minutes of [10, 30, 45, 60]) cases.push([focus, name, minutes, direction]);
 
   const plain = new Map<string, Report>();
   const results: string[] = [];
-  test.each(cases)('%s, %s at %i minutes for 180 days, mixed: in order, within budget, on time as the plain plan is', (focus, name, minutes) => {
-    const key = `${name} ${minutes}`;
-    if (!plain.has(key)) plain.set(key, check({ name, start: RECITERS[name], settings: { ...CALIBRATED, minutes }, days: 180, pattern: 'mixed' }));
+  test.each(cases)('%s, %s at %i minutes for 180 days, mixed, order %s: in order, within budget, on time as the plain plan is', (focus, name, minutes, direction) => {
+    const key = `${name} ${minutes} ${direction}`;
+    const base: PlanSettings = { ...DEFAULT_SETTINGS, direction };
+    if (!plain.has(key)) plain.set(key, check({ name, start: RECITERS[name], settings: { ...base, minutes }, days: 180, pattern: 'mixed' }));
     const without = plain.get(key)!;
-    const settings: PlanSettings = { ...CALIBRATED, minutes, focus: focus as 'new' | 'keep' };
+    const settings: PlanSettings = { ...base, minutes, focus: focus as 'new' | 'keep' };
     const report = check({ name, start: RECITERS[name], settings, days: 180, pattern: 'mixed' });
     results.push(`${focus}, ${key}: most days late ${report.maxLate} (balanced ${without.maxLate})`);
     // Budget, order, nothing twice, only memorized ayahs: always. Deadlines (each focus's own): no later than the plain plan's.
