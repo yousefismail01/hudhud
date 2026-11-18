@@ -7,7 +7,7 @@
  *   calls the store's current function, so it is never stale and never re-renders anything.
  * - `useToday()`: today's plan and what is worked out from it (extras, skips, status, reading…).
  * - `useProgress()`: what is recited and kept (snapshot, log, streak, noor, khatm…).
- * - `useSettings()`: the settings and the phone's own choices (appearance, feedback, profile).
+ * - `useSettings()`: the settings and the phone's own choices (appearance, feedback).
  *
  * Each slice is the same object until one of its own fields changes (each field is a dependency
  * of its memo, so a new field in a slice goes in its list and in its memo). `ready`, `onboarded` and `now` are in
@@ -90,8 +90,6 @@ export type SettingsSlice = Pick<
   | "settings"
   | "appearance"
   | "feedback"
-  | "profile"
-  | "friends"
 >;
 
 const ActionsContext = createContext<StoreActions | null>(null);
@@ -175,8 +173,6 @@ export function StoreSlices({
     settings,
     appearance,
     feedback,
-    profile,
-    friends,
   } = value;
   const today = useMemo<TodaySlice>(
     () => ({
@@ -292,8 +288,6 @@ export function StoreSlices({
       settings,
       appearance,
       feedback,
-      profile,
-      friends,
     }),
     [
       ready,
@@ -302,8 +296,6 @@ export function StoreSlices({
       settings,
       appearance,
       feedback,
-      profile,
-      friends,
     ],
   );
   return (
