@@ -6,13 +6,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Rise } from '@/components/motion';
 import type { Result } from '@/lib/social/api';
 import type { MemberEntry } from '@/lib/social/decode';
-import { cellWord, countWord, type KhatmCell, khatmCells, khatmCount, khatmToCelebrate, khatmWords, mineWord, readSeen, withSeen } from '@/lib/social/khatm-board';
-import { dateWord, refusalOf } from '@/lib/social/words';
+import { cellLine, cellWord, countWord, juzActions, type KhatmCell, khatmCells, khatmCount, khatmToCelebrate, khatmWords, mineWord, readSeen, withSeen } from '@/lib/social/khatm-board';
+import { ASK, dateWord, refusalOf } from '@/lib/social/words';
 import { shiftDay } from '@/lib/strength';
 import type { SocialScreen } from '@/state/social-screen';
+import { actionMenu } from '@/ui/action-menu';
 import { Art, Glow } from '@/ui/art';
 import { Avatar } from '@/ui/avatar';
 import { Confetti } from '@/ui/confetti';
+import { confirm } from '@/ui/confirm';
 import { Button, Card, feel, IconButton, Lipped } from '@/ui/core';
 import { Progress } from '@/ui/data';
 import { ordinal, shareLine, shareMessage } from '@/lib/share-card';
@@ -73,7 +75,7 @@ export function GroupKhatm({ screen, group, members, isPublic = false }: Props) 
   const load = useLoad(useCallback((fresh: boolean) => groupKhatm(group.id, fresh), [groupKhatm, group.id]));
   const act = useAct();
   const [picked, setPicked] = useState<number | null>(null);
-  const [sheet, setSheet] = useState<'start' | 'more' | 'give' | 'end' | null>(null);
+  const [sheet, setSheet] = useState<'start' | 'give' | null>(null);
   const [finish, setFinish] = useState<number>(0);
   const [seen, setSeen] = useState<string[]>(loadSeen);
   const giveHeight = Math.round(useWindowDimensions().height * 0.5);
@@ -97,6 +99,32 @@ export function GroupKhatm({ screen, group, members, isPublic = false }: Props) 
     close();
     void act.run(key, call, { refuse: (status) => refused(status, group.kind), said, then: load.reload });
   };
+  // One juz's native menu, only what applies (lib/social/khatm-board `juzActions`); a cell with none is not pressable.
+  const openJuz = async (c: KhatmCell) => {
+    if (!open || !view) return;
+    const choice = await actionMenu(juzActions(c, view.staff), { title: `Juz ${c.juz}`, message: cellLine(c) });
+    if (choice === 'claim') run('claim', () => ops.claimKhatmJuz(open.id, c.juz));
+    else if (choice === 'done' || choice === 'undone') run('done', () => ops.setKhatmJuzDone(open.id, c.juz, choice === 'done'));
+    else if (choice === 'release') {
+      if (await confirm(ASK.handBack(c.juz))) run('release', () => ops.releaseKhatmJuz(open.id, c.juz));
+    } else if (choice === 'reopen') {
+      if (await confirm(ASK.reopen(c.juz, c.who ? nameOf(c.who) : null))) run('assign', () => ops.assignKhatmJuz(open.id, c.juz, null));
+    } else if (choice === 'give') {
+      // The member list can be long: it stays a sheet for now.
+      setPicked(c.juz);
+      setSheet('give');
+    }
+  };
+  // The khatm's own menu, for its staff: both steps asked first.
+  const more = async () => {
+    if (!open) return;
+    const choice = await actionMenu([{ key: 'share' as const, label: 'Share out the open juz' }, { key: 'end' as const, label: 'End this khatm', destructive: true }], { title: open.title ?? 'Khatm' });
+    if (choice === 'share') {
+      if (await confirm(ASK.shareOut)) run('share', () => ops.shareOutKhatm(open.id), 'Shared out.');
+    } else if (choice === 'end') {
+      if (await confirm(ASK.endKhatm)) run('end', () => ops.endGroupKhatm(open.id), 'Ended.');
+    }
+  };
 
   if (!load.ready || !view) return load.failure ? <Say notice={{ text: load.failure.message, tone: 'coral' }} /> : null;
 
@@ -117,7 +145,7 @@ export function GroupKhatm({ screen, group, members, isPublic = false }: Props) 
                   : 'Share out the 30 juz'}
             </Txt>
           </View>
-          {open && view.staff ? <IconButton symbol="ellipsis" label="Khatm options" onPress={() => setSheet('more')} /> : null}
+          {open && view.staff ? <IconButton symbol="ellipsis" label="Khatm options" onPress={() => void more()} /> : null}
         </View>
 
         <Say notice={act.notice} />
@@ -130,7 +158,7 @@ export function GroupKhatm({ screen, group, members, isPublic = false }: Props) 
             <View style={styles.grid}>
               {cells.map((c) => (
                 <View key={c.juz} style={styles.cellWrap}>
-                  <Cell cell={c} onPress={() => setPicked(c.juz)} />
+                  <Cell cell={c} onPress={juzActions(c, view.staff).length ? () => void openJuz(c) : undefined} />
                 </View>
               ))}
             </View>
@@ -148,34 +176,6 @@ export function GroupKhatm({ screen, group, members, isPublic = false }: Props) 
         )}
       </Card>
 
-      {/* One juz: what the viewer may do with it. */}
-      <Sheet
-        visible={!!cell && sheet === null}
-        title={cell ? `Juz ${cell.juz}` : ''}
-        message={
-          !cell
-            ? undefined
-            : cell.state === 'open'
-              ? 'The group sees who has each juz.'
-              : cell.mine
-                ? cell.state === 'read'
-                  ? 'You read this.'
-                  : 'Yours to read.'
-                : `${cell.who ? nameOf(cell.who) : 'Someone'} ${cell.state === 'read' ? 'read this.' : 'is reading this.'}`
-        }
-        onClose={close}>
-        {cell && open && cell.state === 'open' ? <Choice label="I’ll read it" onPress={() => run('claim', () => ops.claimKhatmJuz(open.id, cell.juz))} /> : null}
-        {cell && open && cell.mine && cell.state === 'taken' ? (
-          <>
-            <Choice label="Mark read" onPress={() => run('done', () => ops.setKhatmJuzDone(open.id, cell.juz, true))} />
-            <Choice label="Hand back" onPress={() => run('release', () => ops.releaseKhatmJuz(open.id, cell.juz))} />
-          </>
-        ) : null}
-        {cell && open && cell.mine && cell.state === 'read' ? <Choice label="Not read yet" onPress={() => run('done', () => ops.setKhatmJuzDone(open.id, cell.juz, false))} /> : null}
-        {cell && open && view.staff && cell.state !== 'read' ? <Choice label={cell.state === 'open' ? 'Give to someone' : 'Give to someone else'} onPress={() => setSheet('give')} /> : null}
-        {cell && open && view.staff && cell.state === 'taken' && !cell.mine ? <Choice label="Reopen" onPress={() => run('assign', () => ops.assignKhatmJuz(open.id, cell.juz, null))} /> : null}
-      </Sheet>
-
       <Sheet visible={sheet === 'give'} title={cell ? `Give Juz ${cell.juz} to` : ''} onClose={close}>
         {open && cell ? (
           // Every member, however many: the list scrolls inside the sheet.
@@ -187,15 +187,6 @@ export function GroupKhatm({ screen, group, members, isPublic = false }: Props) 
               ))}
           </ScrollView>
         ) : null}
-      </Sheet>
-
-      <Sheet visible={sheet === 'more'} title={open?.title ?? 'Khatm'} onClose={close}>
-        {open ? <Choice label="Share out the open juz" hint="Evenly" onPress={() => run('share', () => ops.shareOutKhatm(open.id), 'Shared out.')} /> : null}
-        <Choice label="End this khatm" danger onPress={() => setSheet('end')} />
-      </Sheet>
-      <Sheet visible={sheet === 'end'} title="End this khatm?" message="What was read is not counted." onClose={close}>
-        {open ? <Choice label="End it" danger onPress={() => run('end', () => ops.endGroupKhatm(open.id), 'Ended.')} /> : null}
-        <Choice label="Keep going" onPress={close} />
       </Sheet>
 
       <Sheet visible={sheet === 'start'} title="Start a khatm" message="Finish by" onClose={close}>
@@ -238,17 +229,21 @@ export function GroupKhatm({ screen, group, members, isPublic = false }: Props) 
 }
 
 /** One juz on the board: read is solid violet with a check; taken shows who; the viewer's own is ringed; open is plain. */
-function Cell({ cell, onPress }: { cell: KhatmCell; onPress: () => void }) {
+function Cell({ cell, onPress }: { cell: KhatmCell; onPress?: () => void }) {
   const tone = hue[readHue];
   const read = cell.state === 'read';
   return (
     <Lipped
-      accessibilityRole="button"
+      accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={cellWord(cell)}
-      onPress={() => {
-        feel.select();
-        onPress();
-      }}
+      onPress={
+        onPress
+          ? () => {
+              feel.select();
+              onPress();
+            }
+          : undefined
+      }
       face={read ? tone.solid : cell.state === 'taken' ? tone.wash : color.surface}
       edge={read ? tone.deep : cell.mine ? tone.base : color.tileLip}
       depth={3}

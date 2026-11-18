@@ -1,18 +1,17 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { juzOfAyah } from '@/data/quran';
 import { leave, SocialGate } from '@/components/social-gate';
 import { currentJuz, juzPositions, todayOf } from '@/lib/social/decode';
 import { placeOf } from '@/lib/social/places';
-import type { ReportReason } from '@/lib/social/types';
-import { activeWord, dateWord, GOAL_WORD, refusalOf, REPORT_CHOICES, REPORT_WORD, sharesNothing, TODAY_WORD } from '@/lib/social/words';
+import { activeWord, ASK, dateWord, GOAL_WORD, refusalOf, sharesNothing, TODAY_WORD } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
+import { actionMenu, reportMenu } from '@/ui/action-menu';
 import { Avatar } from '@/ui/avatar';
+import { confirm } from '@/ui/confirm';
 import { IconButton } from '@/ui/core';
 import { JuzGrid } from '@/ui/juz-grid';
-import { Choice, Sheet } from '@/ui/sheet';
 import { Empty, Figures, Group, Loaded, nameOf, Page, Row, Say } from '@/ui/social';
 import { type Found, useAct, usePerson } from '@/ui/social-hooks';
 import { space } from '@/ui/tokens';
@@ -39,23 +38,35 @@ function FriendPage({ screen }: { screen: SocialScreen }) {
   const id = typeof params.id === 'string' ? params.id : '';
   const group = typeof params.group === 'string' && params.group ? params.group : null;
   const person = usePerson(screen.social, id, group);
-  const [sheet, setSheet] = useState<'more' | 'report' | 'remove' | 'block' | null>(null);
   const act = useAct();
   const { ops } = screen.social;
   const found = person.value;
   const name = found ? nameOf(found.profile) : '';
 
   const gone = (said: string) => {
-    setSheet(null);
     act.say({ text: said, tone: 'emerald' });
     leave();
+  };
+  // One native menu, then a native confirm for what cannot be taken back.
+  const more = async () => {
+    const choice = await actionMenu(
+      [found?.friend && { key: 'remove' as const, label: 'Remove friend', destructive: true }, { key: 'block' as const, label: 'Block', destructive: true }, { key: 'report' as const, label: 'Report' }],
+      { title: name },
+    );
+    if (choice === 'remove') {
+      if (await confirm(ASK.removeFriend(name))) void act.run('remove', () => ops.removeFriend(id), { then: () => gone('Removed.') });
+    } else if (choice === 'block') {
+      if (await confirm(ASK.block(name))) void act.run('block', () => ops.blockUser(id), { refuse: (status) => refusalOf(status, 'friend'), then: () => gone('Blocked.') });
+    } else if (choice === 'report') {
+      await reportMenu(name, async (reason) => (await act.run('report', () => ops.report({ user: id }, reason), { refuse: (status) => refusalOf(status) })) !== null);
+    }
   };
 
   return (
     <Page
       onBack={leave}
       load={person}
-      right={found && found.profile.id !== screen.me?.id ? <IconButton symbol="ellipsis" label="More" onPress={() => setSheet('more')} /> : undefined}>
+      right={found && found.profile.id !== screen.me?.id ? <IconButton symbol="ellipsis" label="More" onPress={() => void more()} /> : undefined}>
       <Say notice={act.notice} />
       <Loaded load={person}>
         {(value) =>
@@ -67,46 +78,6 @@ function FriendPage({ screen }: { screen: SocialScreen }) {
         }
       </Loaded>
 
-      <Sheet visible={sheet === 'more'} title={name} onClose={() => setSheet(null)}>
-        {found?.friend ? <Choice label="Remove friend" danger onPress={() => setSheet('remove')} /> : null}
-        <Choice label="Block" danger onPress={() => setSheet('block')} />
-        <Choice label="Report" onPress={() => setSheet('report')} />
-      </Sheet>
-      <Sheet visible={sheet === 'remove'} title={`Remove ${name}?`} message="You stop seeing each other’s progress." onClose={() => setSheet(null)}>
-        <Choice
-          label="Remove"
-          danger
-          disabled={act.busy !== null}
-          onPress={() => void act.run('remove', () => ops.removeFriend(id), { then: () => gone('Removed.') }).then((ok) => ok ?? setSheet(null))}
-        />
-        <Choice label="Keep" onPress={() => setSheet(null)} />
-      </Sheet>
-      <Sheet visible={sheet === 'block'} title={`Block ${name}?`} message="They can’t find you, add you or see you." onClose={() => setSheet(null)}>
-        <Choice
-          label="Block"
-          danger
-          disabled={act.busy !== null}
-          onPress={() =>
-            void act
-              .run('block', () => ops.blockUser(id), { refuse: (status) => refusalOf(status, 'friend'), then: () => gone('Blocked.') })
-              .then((ok) => ok ?? setSheet(null))
-          }
-        />
-        <Choice label="Cancel" onPress={() => setSheet(null)} />
-      </Sheet>
-      <Sheet visible={sheet === 'report'} title={`Report ${name}`} message="Only Hudhud’s team sees this." onClose={() => setSheet(null)}>
-        {REPORT_CHOICES.map((reason: ReportReason) => (
-          <Choice
-            key={reason}
-            label={REPORT_WORD[reason]}
-            disabled={act.busy !== null}
-            onPress={() => {
-              setSheet(null);
-              void act.run('report', () => ops.report({ user: id }, reason), { refuse: (status) => refusalOf(status), said: 'Reported. Thank you.' });
-            }}
-          />
-        ))}
-      </Sheet>
     </Page>
   );
 }

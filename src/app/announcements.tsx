@@ -6,19 +6,19 @@ import { AnnouncementBody } from '@/components/announcements';
 import { leave, SocialGate } from '@/components/social-gate';
 import { RULES_URL } from '@/constants/links';
 import type { Announcement } from '@/lib/social/decode';
-import type { ReportReason } from '@/lib/social/types';
-import { refusalOf, REPORT_CHOICES, REPORT_WORD } from '@/lib/social/words';
+import { ASK, refusalOf } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
+import { actionMenu, reportMenu } from '@/ui/action-menu';
+import { confirm } from '@/ui/confirm';
 import { Button, IconButton, Lipped } from '@/ui/core';
-import { Choice, Sheet } from '@/ui/sheet';
 import { Empty, Loaded, Page, Say } from '@/ui/social';
 import { useAct, useLoad } from '@/ui/social-hooks';
 import { color, outline, radius, space } from '@/ui/tokens';
 
 /**
  * A group's or class's announcements, newest first. Its admins (a class's
- * teachers) post; everyone else only reads: there is no chat. Tap one to
- * report it, or to delete your own (the owner may delete any).
+ * teachers) post; everyone else only reads: there is no chat. Tap one for its
+ * menu: report it, or delete your own (the owner may delete any).
  * Preview in development: /announcements?preview=full|member|empty|loading|offline|error&id=00000000-0000-4000-8000-000000000101
  */
 export default function AnnouncementsScreen() {
@@ -39,8 +39,6 @@ function List({ screen }: { screen: SocialScreen }) {
   const act = useAct();
   const [older, setOlder] = useState<Announcement[]>([]);
   const [more, setMore] = useState<boolean | null>(null);
-  const [picked, setPicked] = useState<Announcement | null>(null);
-  const [reporting, setReporting] = useState(false);
   const first = page.value?.items ?? [];
   const items = [...first, ...older.filter((o) => !first.some((f) => f.id === o.id))];
   const hasMore = more ?? page.value?.more ?? false;
@@ -64,9 +62,25 @@ function List({ screen }: { screen: SocialScreen }) {
       },
     });
   };
-  const close = () => {
-    setPicked(null);
-    setReporting(false);
+  // One native menu on a card: delete (confirmed) what the viewer may, report what is not theirs.
+  const pick = async (item: Announcement) => {
+    const choice = await actionMenu([item.canDelete && { key: 'delete' as const, label: 'Delete', destructive: true }, !item.mine && { key: 'report' as const, label: 'Report' }], {
+      title: 'Announcement',
+      message: item.body.slice(0, 80),
+    });
+    if (choice === 'delete') {
+      if (!(await confirm(ASK.deleteAnnouncement))) return;
+      void act.run('delete', () => ops.deleteAnnouncement(item.id), {
+        refuse: (status) => refusalOf(status),
+        said: 'Deleted.',
+        then: () => {
+          setOlder((list) => list.filter((o) => o.id !== item.id));
+          page.reload();
+        },
+      });
+    } else if (choice === 'report') {
+      await reportMenu('this', async (reason) => (await act.run('report', () => ops.reportAnnouncement(item.id, reason), { refuse: (status) => refusalOf(status) })) !== null);
+    }
   };
 
   return (
@@ -90,11 +104,12 @@ function List({ screen }: { screen: SocialScreen }) {
           ) : (
             <View style={styles.list}>
               {items.map((item) => (
+                // Pressable only when there is something to do with it: never an empty menu.
                 <Lipped
                   key={item.id}
-                  accessibilityRole="button"
-                  accessibilityHint="Report or delete"
-                  onPress={() => setPicked(item)}
+                  accessibilityRole={item.canDelete || !item.mine ? 'button' : undefined}
+                  accessibilityHint={item.canDelete ? (item.mine ? 'Delete' : 'Report or delete') : !item.mine ? 'Report' : undefined}
+                  onPress={item.canDelete || !item.mine ? () => void pick(item) : undefined}
                   face={color.raised}
                   edge={color.ledge}
                   depth={3}
@@ -104,46 +119,12 @@ function List({ screen }: { screen: SocialScreen }) {
                 </Lipped>
               ))}
               {hasMore ? <Button kind="outline" label="Older" busy={act.busy === 'older'} onPress={loadOlder} /> : null}
+              <Button kind="text" label="Community rules" onPress={() => void Linking.openURL(RULES_URL).catch(() => {})} />
             </View>
           )
         }
       </Loaded>
 
-      <Sheet visible={!!picked && !reporting} title="Announcement" message={picked?.body.slice(0, 80)} onClose={close}>
-        {picked?.canDelete ? (
-          <Choice
-            label="Delete"
-            danger
-            onPress={() => {
-              const target = picked;
-              close();
-              void act.run('delete', () => ops.deleteAnnouncement(target.id), {
-                refuse: (status) => refusalOf(status),
-                said: 'Deleted.',
-                then: () => {
-                  setOlder((list) => list.filter((o) => o.id !== target.id));
-                  page.reload();
-                },
-              });
-            }}
-          />
-        ) : null}
-        {picked && !picked.mine ? <Choice label="Report" onPress={() => setReporting(true)} /> : null}
-        <Choice label="Community rules" onPress={() => void Linking.openURL(RULES_URL).catch(() => {})} />
-      </Sheet>
-      <Sheet visible={!!picked && reporting} title="Report this" message="Only Hudhud’s team sees it." onClose={close}>
-        {REPORT_CHOICES.filter((reason) => reason !== 'name').map((reason: ReportReason) => (
-          <Choice
-            key={reason}
-            label={REPORT_WORD[reason]}
-            onPress={() => {
-              const target = picked;
-              close();
-              if (target) void act.run('report', () => ops.reportAnnouncement(target.id, reason), { refuse: (status) => refusalOf(status), said: 'Reported. Thank you.' });
-            }}
-          />
-        ))}
-      </Sheet>
     </Page>
   );
 }

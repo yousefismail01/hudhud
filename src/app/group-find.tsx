@@ -5,9 +5,10 @@ import { leave, SocialGate } from '@/components/social-gate';
 import { RULES_URL } from '@/constants/links';
 import { BOARD_TITLE } from '@/lib/social/board';
 import type { Directory, PublicGroup } from '@/lib/social/decode';
-import { type ReportReason, showsAll } from '@/lib/social/types';
-import { refusalOf, REPORT_CHOICES, REPORT_WORD, SHOW_ROWS } from '@/lib/social/words';
+import { showsAll } from '@/lib/social/types';
+import { refusalOf, SHOW_ROWS } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
+import { reportMenu } from '@/ui/action-menu';
 import { Button } from '@/ui/core';
 import { Choice, Sheet } from '@/ui/sheet';
 import { Empty, Field, Group, GroupMark, Loaded, Page, Row, Say } from '@/ui/social';
@@ -37,7 +38,6 @@ function Find({ screen }: { screen: SocialScreen }) {
   const [query, setQuery] = useState('');
   const [extra, setExtra] = useState<{ query: string; groups: PublicGroup[]; more: boolean } | null>(null);
   const [picked, setPicked] = useState<PublicGroup | null>(null);
-  const [reporting, setReporting] = useState(false);
   const act = useAct();
   const read = useCallback(
     async () => {
@@ -66,10 +66,13 @@ function Find({ screen }: { screen: SocialScreen }) {
         if (result.status === 'ok') setExtra({ query, groups: [...(older?.groups ?? []), ...result.directory.groups], more: result.directory.more });
       },
     });
-  const close = () => {
-    setPicked(null);
-    setReporting(false);
-  };
+  const close = () => setPicked(null);
+  // The reasons as a native menu over the sheet; the sheet closes once one is chosen.
+  const report = (group: PublicGroup) =>
+    void reportMenu(group.name, async (reason) => {
+      close();
+      return (await act.run('report', () => ops.reportPublicGroup(group.id, reason), { refuse: (status) => refusalOf(status) })) !== null;
+    });
   const join = (group: PublicGroup) => {
     close();
     void act.run('join', () => ops.joinPublicGroup(group.id), {
@@ -114,7 +117,7 @@ function Find({ screen }: { screen: SocialScreen }) {
       </Loaded>
 
       <Sheet
-        visible={!!picked && !reporting}
+        visible={!!picked}
         title={picked?.name ?? ''}
         message={picked ? [picked.description, `${picked.members} members · ${BOARD_TITLE[picked.board]}`].filter(Boolean).join(' ') : undefined}
         onClose={close}>
@@ -127,21 +130,8 @@ function Find({ screen }: { screen: SocialScreen }) {
         ) : (
           <Txt variant="caption">{picked?.full ? 'This group is full.' : 'Joining is closed for now.'}</Txt>
         )}
-        <Choice label="Report" onPress={() => setReporting(true)} />
+        {picked ? <Choice label="Report" onPress={() => report(picked)} /> : null}
         <Choice label="Community rules" onPress={() => void Linking.openURL(RULES_URL).catch(() => {})} />
-      </Sheet>
-      <Sheet visible={!!picked && reporting} title={`Report ${picked?.name ?? ''}`} message="Only Hudhud’s team sees this." onClose={close}>
-        {REPORT_CHOICES.map((reason: ReportReason) => (
-          <Choice
-            key={reason}
-            label={REPORT_WORD[reason]}
-            onPress={() => {
-              const target = picked;
-              close();
-              if (target) void act.run('report', () => ops.reportPublicGroup(target.id, reason), { refuse: (status) => refusalOf(status), said: 'Reported. Thank you.' });
-            }}
-          />
-        ))}
       </Sheet>
     </Page>
   );
