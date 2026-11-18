@@ -20,7 +20,9 @@ import { PlanPreview } from '@/components/plan-preview';
 import { juzRange, surahRange, surahs } from '@/data/quran';
 import { amountWord, type KhatmPace, khatmOutlook, NO_KHATM, READ_SECONDS_PER_LINE, shortDate, startKhatm } from '@/lib/khatm';
 import { type KnownPart, partRanges, rowsForParts } from '@/lib/parts';
-import { DEFAULT_SETTINGS, type Goal, type PlanSettings, projectCurve } from '@/lib/plan';
+import { newOutlook } from '@/lib/attendance';
+import { DEFAULT_SETTINGS, finishWindow, type Goal, type PlanSettings, projectCurve } from '@/lib/plan';
+import { finishRow } from '@/components/plan-summary';
 import { measureRanges } from '@/lib/ranges';
 import { emptySnapshot, withRows } from '@/lib/snapshot';
 import { type Confidence, DAY_MS, dayKey } from '@/lib/strength';
@@ -200,6 +202,13 @@ function Flow() {
   );
   const preview = useMemo(() => withRows(emptySnapshot(), rowsForParts(parts, now)), [parts, now]);
   const curve = useMemo(() => projectCurve(preview, chosen, now), [preview, chosen, now]);
+  // No history yet: every active day, with the window from the priors (lib/attendance), said as a range.
+  const firstOutlook = useMemo(() => newOutlook(), []);
+  const finishSaid = useMemo(() => {
+    if (curve.finishAt === null) return null;
+    const w = finishWindow(preview, chosen, now, undefined, firstOutlook);
+    return finishRow(w.finish, w.firm, now);
+  }, [curve.finishAt, preview, chosen, now, firstOutlook]);
 
   const flow: Step[] = readingOnly
     ? ['front', 'goal', 'khatmPace', 'schedule', 'summary']
@@ -475,10 +484,11 @@ function Flow() {
                   : 'Read the whole Quran'
                 : keeping
                   ? 'Keep what you have, for life'
-                  : finishLabel
-                    ? `Finish around ${finishLabel}`
+                  : finishSaid
+                    ? finishSaid.title
                     : 'A plan you can grow into'}
             </Txt>
+            {!readingOnly && !keeping && finishSaid ? <Txt variant="caption">{finishSaid.detail}</Txt> : null}
             {readingOnly || keeping ? null : (
               // The finish date is the plan's own projection; a date of their own is a tap away, not a question.
               <Button kind="text" small label={settings.targetAt ? 'Change date' : finishLabel ? 'Adjust' : 'Set a date'} accessibilityHint="Set a finish date" onPress={() => setTargetOpen(true)} style={styles.adjust} />
@@ -514,7 +524,7 @@ function Flow() {
         )}
         {readingOnly ? null : (
           <Rise delay={350}>
-            <PlanPreview snapshot={preview} settings={chosen} now={now} onChange={setSettings} path />
+            <PlanPreview snapshot={preview} settings={chosen} now={now} onChange={setSettings} path outlook={firstOutlook} />
           </Rise>
         )}
       </FadingScroll>

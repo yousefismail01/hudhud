@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { MAX_MINUTES, MIN_MINUTES, monthYear, planRows, STEP } from '@/components/plan-summary';
-import { type Agenda, type PlanSettings, summarizePlan } from '@/lib/plan';
+import { type Agenda, finishWindow, NO_OUTLOOK, type Outlook, type PlanSettings, summarizePlan } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { Button, Card, IconButton } from '@/ui/core';
 import { color, hue, space } from '@/ui/tokens';
@@ -20,6 +20,10 @@ type PreviewProps = {
   path?: boolean;
   /** What the plan plans with (set aside, known by heart), so the figures are the plan's own. */
   agenda?: Agenda;
+  /** How the reciter really goes (the store's `outlook`): the finish is said as a window at it. Absent: no history yet. */
+  outlook?: Outlook;
+  /** Opens what the estimate rests on (an ⓘ beside the finish row). */
+  onAbout?: () => void;
 };
 
 /** Which platform stands beside each row of the plan, by what the row says. */
@@ -34,9 +38,14 @@ const NODE_FOR: Record<string, PathNodeState> = {
  * Used by the onboarding summary and Settings; built on the same `planRows()`
  * as the older `PlanSummaryCard` that Awards still shows, so all three say the same thing.
  */
-export function PlanPreview({ snapshot, settings, now, onChange, path, agenda }: PreviewProps) {
-  const plan = useMemo(() => summarizePlan(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
-  const rows = planRows(plan, now);
+export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, outlook = NO_OUTLOOK, onAbout }: PreviewProps) {
+  const plan = useMemo(() => summarizePlan(snapshot, settings, now, agenda, outlook), [snapshot, settings, now, agenda, outlook]);
+  // The finish as a window: two projections more than the summary, only while there is a finish to say.
+  const estimate = useMemo(
+    () => (plan.finishAt !== null && !plan.maintaining ? finishWindow(snapshot, settings, now, agenda, outlook) : null),
+    [plan.finishAt, plan.maintaining, snapshot, settings, now, agenda, outlook],
+  );
+  const rows = planRows(plan, now, estimate ? { window: estimate.finish, firm: estimate.firm } : undefined);
   const setMinutes = (minutes: number) => onChange({ ...settings, minutes: Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, minutes)) });
 
   return (
@@ -77,6 +86,7 @@ export function PlanPreview({ snapshot, settings, now, onChange, path, agenda }:
                 </Txt>
                 <Txt variant="caption">{row.detail}</Txt>
               </View>
+              {onAbout && row.symbol === 'flag.fill' && plan.finishAt !== null ? <IconButton symbol="info.circle" label="About this estimate" onPress={onAbout} /> : null}
             </View>
           ))}
         </View>

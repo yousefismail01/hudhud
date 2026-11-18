@@ -7,12 +7,15 @@ import { Cell } from '@/components/onboarding-parts';
 import { PlanPreview } from '@/components/plan-preview';
 import { mushafOf } from '@/data/mushafs';
 import { surahs, TOTAL_JUZ } from '@/data/quran';
+import { attendanceOf } from '@/lib/attendance';
+import { aboutLines } from '@/lib/estimate-words';
 import { FOCUS_LABEL, focusOf } from '@/lib/focus';
 import { daysWord, GOAL_WORD, GOALS_FULL, MAX_GOALS } from '@/lib/goals';
 import { overview } from '@/lib/overview';
 import { pauseValue } from '@/lib/pause';
 import { hasMotive, knownMotives, MOTIVE_LABEL, MOTIVES, toggleMotive } from '@/lib/motives';
 import type { Goal, PlanSettings } from '@/lib/plan';
+import { lastMonth, lastMonthLine } from '@/lib/selfcheck';
 import { DAY_MS, dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Button, NavBar } from '@/ui/core';
@@ -22,6 +25,7 @@ import { MushafSheet } from '@/ui/mushaf-sheet';
 import { Footnote, Row, RowList, ROW_MARGIN, Rule } from '@/ui/rows';
 import { Choice, Sheet } from '@/ui/sheet';
 import { color, margin, space } from '@/ui/tokens';
+import { Txt } from '@/ui/type';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const GOALS: { value: Goal; label: string }[] = [
@@ -34,7 +38,7 @@ const STREAK_GOALS = [7, 14, 30, 50];
 /** Goals named on this screen; the rest are a tap away on Goals. */
 const GOAL_ROWS = 3;
 
-type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'hifz' | 'motives' | 'focus' | 'lighter' | null;
+type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'hifz' | 'motives' | 'focus' | 'lighter' | 'estimate' | null;
 
 /**
  * Your plan (Settings → Your plan): the plan in words with its minutes, then
@@ -43,7 +47,7 @@ type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'hifz' 
  */
 export default function PlanScreen() {
   const { width } = useWindowDimensions();
-  const { snapshot, settings, now, updateSettings, log, agenda, byHeart, focusOffered, goals, pause } = useStore();
+  const { snapshot, settings, now, updateSettings, log, agenda, byHeart, focusOffered, goals, pause, outlook, estimates, pausedDays } = useStore();
   // A reader who does no hifz sees no hifz settings, and can add memorization here.
   const hifz = settings.hifz !== false;
   const learning = hifz && settings.goal !== 'keep';
@@ -60,6 +64,12 @@ export default function PlanScreen() {
 
   // What is kept, in sections: the app's one count (lib/overview), not counted again here.
   const kept = useMemo(() => overview(snapshot, now).sections, [snapshot, now]);
+  // What the finish estimate rests on, for its ⓘ: attendance lately and the self-check (lib/attendance, lib/selfcheck).
+  const about = useMemo(() => {
+    if (open !== 'estimate') return [];
+    const month = lastMonth(estimates);
+    return aboutLines(attendanceOf(new Set(log.map((r) => r.day)), settings.days, now, pausedDays), month ? lastMonthLine(month) : null);
+  }, [open, estimates, log, settings.days, now, pausedDays]);
   const openGoals = goals.filter((g) => g.status !== 'met');
   const goalsFull = openGoals.length >= MAX_GOALS;
   const days = settings.days.filter(Boolean).length;
@@ -75,7 +85,7 @@ export default function PlanScreen() {
         {hifz ? (
           <>
             <View style={styles.plan}>
-              <PlanPreview snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} agenda={agenda} />
+              <PlanPreview snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} agenda={agenda} outlook={outlook} onAbout={() => setOpen('estimate')} />
             </View>
             <Rule />
           </>
@@ -197,6 +207,15 @@ export default function PlanScreen() {
       <Sheet visible={open === 'motives'} title="What matters" message={when} onClose={close}>
         {MOTIVES.map((m) => (
           <Choice key={m} label={MOTIVE_LABEL[m]} selected={hasMotive(settings.motives, m)} onPress={() => save({ ...settings, motives: toggleMotive(settings.motives, m) })} />
+        ))}
+        <Button label="Done" onPress={close} />
+      </Sheet>
+
+      <Sheet visible={open === 'estimate'} title="About this estimate" onClose={close}>
+        {about.map((line) => (
+          <Txt key={line} variant="body">
+            {line}
+          </Txt>
         ))}
         <Button label="Done" onPress={close} />
       </Sheet>

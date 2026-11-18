@@ -8,6 +8,7 @@ import { Cell, Segmented } from '@/components/onboarding-parts';
 import { juzOfAyah, juzRange, surahOfAyah, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
 import { countLine, fixLabel, fixOf, goalFor, moveDays, paceLine, paceTone, prefillOf, previewGoal, standingLine, suggestedDays } from '@/lib/goal-words';
 import { type AmountUnit, daysWord, GOAL_PRESETS, GOAL_WORD, type GoalOutlook, GOALS_FULL, goalTitle, MAX_GOALS, type NewGoal } from '@/lib/goals';
+import { finishWindow, type Window } from '@/lib/plan';
 import { AyahState, dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Button, feel, NavBar, PressCard } from '@/ui/core';
@@ -53,7 +54,13 @@ type Step =
 export default function GoalsScreen() {
   const { width } = useWindowDimensions();
   const params = useLocalSearchParams<{ id?: string; add?: string; unit?: string; n?: string }>();
-  const { goals, addGoal, updateGoal, removeGoal, status, settings, updateSettings, now, log, snapshot, agenda, plan } = useStore();
+  const { goals, addGoal, updateGoal, removeGoal, status, settings, updateSettings, now, log, snapshot, agenda, plan, outlook } = useStore();
+  // Each goal's landing as a window (lib/plan `finishWindow`): two projections more than the status, once per state.
+  const windows = useMemo(() => (goals.some((g) => g.status !== 'met') ? finishWindow(snapshot, settings, now, agenda, outlook).goals : null), [goals, snapshot, settings, now, agenda, outlook]);
+  const windowOf = (id: string) => {
+    const w = windows?.get(id);
+    return w ? { window: w, now } : undefined;
+  };
   const today = dayKey(now);
   const unmet = goals.filter((g) => g.status !== 'met');
   const met = goals.filter((g) => g.status === 'met');
@@ -61,7 +68,7 @@ export default function GoalsScreen() {
 
   /** "By when?" for `wanted`, starting on the first preset the plan reaches it by. */
   const whenFor = (wanted: NewGoal, back: Step | null): Step => {
-    const far = previewGoal(snapshot, settings, now, agenda, { add: wanted, by: shiftDay(today, GOAL_PRESETS[GOAL_PRESETS.length - 1].days) });
+    const far = previewGoal(snapshot, settings, now, agenda, { add: wanted, by: shiftDay(today, GOAL_PRESETS[GOAL_PRESETS.length - 1].days) }, outlook);
     return { k: 'when', wanted, days: far.ok ? suggestedDays(far.outlook.landsOn, today) : 30, back };
   };
   // Links: `?id=` (Today's line, Your plan's rows), `?add=1` (with `unit` and `n` from a juz or surah).
@@ -137,10 +144,10 @@ export default function GoalsScreen() {
   const change = step?.k === 'when' ? { add: step.wanted, by: shiftDay(today, step.days) } : step?.k === 'move' ? { move: step.id, by: shiftDay(today, step.days) } : null;
   const changeKey = change ? JSON.stringify(change) : '';
   const preview = useMemo(
-    () => (change ? previewGoal(snapshot, settings, now, agenda, change) : null),
+    () => (change ? previewGoal(snapshot, settings, now, agenda, change, outlook) : null),
     // One projection per change: `change` is a fresh object each render, its key is not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [changeKey, snapshot, settings, now, agenda],
+    [changeKey, snapshot, settings, now, agenda, outlook],
   );
 
   const shown = step && (step.k === 'goal' || step.k === 'move' || step.k === 'remove') ? goals.find((g) => g.goal.id === step.id) : undefined;
@@ -274,7 +281,7 @@ export default function GoalsScreen() {
         const fix = fixOf(shown, status.neededMinutes, settings.minutes);
         return {
           title: shown.title,
-          message: `${GOAL_WORD[shown.status]}. ${standingLine(shown, (d) => dayWord(d, today))}.`,
+          message: `${GOAL_WORD[shown.status]}. ${standingLine(shown, (d) => dayWord(d, today), windowOf(shown.goal.id))}.`,
           body: (
             <>
               <View style={styles.sheetProgress}>
@@ -355,6 +362,7 @@ export default function GoalsScreen() {
               <GoalCard
                 key={g.goal.id}
                 goal={g}
+                window={windowOf(g.goal.id)}
                 today={today}
                 neededMinutes={status.neededMinutes}
                 minutes={settings.minutes}
@@ -406,6 +414,7 @@ export default function GoalsScreen() {
 /** One open goal: what it is, how far along, how it stands, and the one fix when it is not on track. */
 function GoalCard({
   goal: g,
+  window,
   today,
   neededMinutes,
   minutes,
@@ -413,6 +422,8 @@ function GoalCard({
   onMove,
 }: {
   goal: GoalOutlook;
+  /** Its landing as a window, when the projection has one. */
+  window?: { window: Window; now: number };
   today: string;
   neededMinutes: number;
   minutes: number;
@@ -420,7 +431,7 @@ function GoalCard({
   onMove: () => void;
 }) {
   const fix = fixOf(g, neededMinutes, minutes);
-  const line = standingLine(g, (d) => dayWord(d, today));
+  const line = standingLine(g, (d) => dayWord(d, today), window);
   return (
     <View style={styles.goal}>
       <PressCard label={`${g.title}. ${GOAL_WORD[g.status]}. ${countLine(g)}. ${daysWord(g.daysLeft)}. ${line}`} hint="Opens the goal" onPress={onOpen} faceStyle={styles.card}>

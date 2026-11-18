@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { SKIP_FLAG_AFTER, type Task } from '@/lib/plan';
-import { groupPassages, type PassageWhy, type Why, whyOf } from '@/lib/why';
+import { backLine, groupPassages, type PassageWhy, type Why, whyOf } from '@/lib/why';
 import { useStore } from '@/state/store';
 import { Button } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
@@ -95,8 +95,9 @@ export function WhySheet({ task, onClose }: { task: Task | null; onClose: () => 
 function PassageRow({ p }: { p: PassageWhy & { comesRoundMax?: number } }) {
   const tone = CONFIDENCE_TONE[p.confidence];
   const every = p.comesRoundMax && p.comesRoundMax > p.comesRoundDays ? `${p.comesRoundDays}–${p.comesRoundMax}` : `${p.comesRoundDays}`;
+  const back = backLine(p);
   return (
-    <View style={styles.row} accessible accessibilityLabel={`${p.title}. Last recited ${ago(p.lastRecitedDays)}. ${p.held === 'by heart' ? 'Once a year' : `Every ${every} days`}. ${CONFIDENCE_WORD[p.confidence]}.`}>
+    <View style={styles.row} accessible accessibilityLabel={`${p.title}. Last recited ${ago(p.lastRecitedDays)}. ${back}. ${CONFIDENCE_WORD[p.confidence]}.`}>
       <View style={styles.grow}>
         <Txt variant="label" style={styles.title}>
           {p.title}
@@ -104,6 +105,8 @@ function PassageRow({ p }: { p: PassageWhy & { comesRoundMax?: number } }) {
         <Txt variant="caption">
           {ago(p.lastRecitedDays)} · {p.held === 'by heart' ? 'once a year' : `every ${every} days`}
         </Txt>
+        {/* When it comes back once recited, and why its interval is what it is. */}
+        <Txt variant="caption">{back}</Txt>
       </View>
       <View style={[styles.pill, { backgroundColor: hue[tone].wash }]}>
         <Txt variant="caption" style={[styles.pillText, { color: hue[tone].text }]}>

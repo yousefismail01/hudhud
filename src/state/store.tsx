@@ -109,6 +109,9 @@ import { withRecitation } from '@/lib/forecast';
 import { APPEARANCE_KEY, type AppearanceChoice, startAppearance, switchAppearance } from '@/lib/appearance';
 import { addSample, NO_PACE, PACE_KEY, type PaceState, type PaceView, paceView, readPace, readSampleOf, readSpeedOf, speedOf, speedsFrom } from '@/lib/pace';
 import { type Queue, serialQueue } from '@/lib/queue';
+import { attendanceOf, outlookOf, paceSpread } from '@/lib/attendance';
+import { overview } from '@/lib/overview';
+import { biasOf, type EstimateRecord, ESTIMATES_KEY, readEstimates, recordDue, recordOf, withRecord } from '@/lib/selfcheck';
 import {
   type Agenda,
   type AsidePurpose,
@@ -117,9 +120,12 @@ import {
   focusOffered,
   isStalePlan,
   NO_AGENDA,
+  NO_OUTLOOK,
+  type Outlook,
   type PlanSettings,
   type PlanStatus,
   planStatus,
+  projectCurve,
   readPlan,
   rebuildPlan,
   type Task,
@@ -407,6 +413,14 @@ export type Store = {
   restoreFrom: (backup: Backup) => Promise<void>;
   /** A new token whenever anything saved may have changed; the backup layer watches it. */
   saved: object;
+  /**
+   * How the reciter really goes, for the estimates (lib/attendance): attendance lately, the
+   * self-check's bias, the window's ends. Pass it to `summarizePlan`, `finishWindow` and
+   * `previewGoal` so they say what `status` says; `buildPlan` never takes it.
+   */
+  outlook: Outlook;
+  /** What the projection said week by week (lib/selfcheck), oldest first: the self-check reads it. */
+  estimates: EstimateRecord[];
 };
 
 export type Profile = { id: string; name: string; share: Share };
@@ -468,6 +482,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const latestHints = useRef<MotiveHints>(NO_HINTS);
   // Until read, nothing is asked: the same as a reciter set up before the asks existed.
   const [asks, setAsks] = useState<Asks>(ASKED_BEFORE);
+  const [estimates, setEstimates] = useState<EstimateRecord[]>([]);
+  const latestEstimates = useRef<EstimateRecord[]>([]);
+  // The saved records have been read since setup or the last start over: until then nothing is recorded, or a launch would write over them.
+  const [estimatesRead, setEstimatesRead] = useState(false);
   const latestAsks = useRef<Asks>(ASKED_BEFORE);
   const latestFreezeSeen = useRef<string | null>(null);
   // The theme was read and applied as the app opened (lib/appearance), before any style was made.
@@ -1292,6 +1310,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setMotiveHints(NO_HINTS);
     latestAsks.current = ASKED_BEFORE;
     setAsks(ASKED_BEFORE);
+    latestEstimates.current = [];
+    setEstimates([]);
+    setEstimatesRead(false);
     setOnboarded(false);
   }), [db]);
 
@@ -1681,11 +1702,54 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // beginner's sixty years, for no one (Gate shows nothing until `ready`), on every launch.
   // The plan's status projects years ahead (about 20 ms on a phone for a learner): worked out from
   // deferred inputs, so a tap's own update is drawn first and the status follows in a second render.
-  const statusInputs = useDeferredValue(useMemo(() => ({ snapshot, settings, now, agenda }), [snapshot, settings, now, agenda]));
+  // The estimates' inputs (lib/attendance): kept as the same object while nothing in them moved, so nothing re-projects.
+  // Its figures are rounded (`outlookOf`), so the text is the same until one of them really moves.
+  const outlookText = useMemo(
+    () => JSON.stringify(outlookOf(attendanceOf(days, settings.days, now, pausedDays), paceSpread(paceState), biasOf(estimates))),
+    [days, settings.days, now, pausedDays, paceState, estimates],
+  );
+  const outlook = useMemo<Outlook>(() => (ready ? (JSON.parse(outlookText) as Outlook) : NO_OUTLOOK), [ready, outlookText]);
+  const statusInputs = useDeferredValue(useMemo(() => ({ snapshot, settings, now, agenda, outlook }), [snapshot, settings, now, agenda, outlook]));
   const planState = useMemo(
-    () => (ready ? planStatus(statusInputs.snapshot, statusInputs.settings, statusInputs.now, statusInputs.agenda) : NOT_READY),
+    () => (ready ? planStatus(statusInputs.snapshot, statusInputs.settings, statusInputs.now, statusInputs.agenda, statusInputs.outlook) : NOT_READY),
     [ready, statusInputs],
   );
+
+  // The self-check (lib/selfcheck): read once set up, then a record at most weekly of what the projection says,
+  // on the plan queue with the other settings writes. A failed save only means this week is not compared.
+  useEffect(() => {
+    if (!ready || !onboarded) return;
+    let live = true;
+    getSetting(db, ESTIMATES_KEY)
+      .then((text) => {
+        if (!live) return;
+        latestEstimates.current = readEstimates(text);
+        setEstimates(latestEstimates.current);
+        setEstimatesRead(true);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [db, ready, onboarded]);
+  useEffect(() => {
+    if (!ready || !onboarded || !estimatesRead || settings.hifz === false || settings.goal === 'keep') return;
+    if (!recordDue(latestEstimates.current, dayKey(now))) return;
+    void planQueue.current(async () => {
+      const time = Date.now();
+      if (!recordDue(latestEstimates.current, dayKey(time))) return;
+      const snap = latest.current;
+      const pace = outlook.point;
+      const curve = projectCurve(snap, latestSettings.current, time, latestAgenda.current, pace);
+      // Nothing left to learn: no estimate to check.
+      if (curve.pages.length < 2) return;
+      const seen = overview(snap, time);
+      const next = withRecord(latestEstimates.current, recordOf(time, seen.sections, seen.pages, curve.pages, curve.finishAt, pace.rate));
+      await setSetting(db, ESTIMATES_KEY, JSON.stringify(next)).catch(() => {});
+      latestEstimates.current = next;
+      setEstimates(next);
+    });
+  }, [db, ready, onboarded, estimatesRead, now, settings.hifz, settings.goal, estimates, outlook]);
   const away = useMemo(() => awayOf(days, now, settings.days, plan, pausedDays), [days, now, settings.days, plan, pausedDays]);
   const pause = useMemo(() => (settings.hifz === false ? null : pauseView(agenda.pause, dayKey(now))), [agenda.pause, now, settings.hifz]);
   const lighterMinutes = pauseMinutes(settings.minutes);
@@ -1860,6 +1924,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       exportData,
       restoreFrom,
       saved,
+      outlook,
+      estimates,
     }),
     [
       ready,
@@ -1949,6 +2015,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       exportData,
       restoreFrom,
       saved,
+      outlook,
+      estimates,
     ],
   );
 
