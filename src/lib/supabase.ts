@@ -86,10 +86,19 @@ function create(): SupabaseClient | null {
 
 export const supabase: SupabaseClient | null = create();
 
-/** Supabase Auth's public settings (which providers are on), or throws when unreachable. */
+/** How long the settings may take: a request that never answers would leave the sign-in buttons waiting for good. */
+export const AUTH_SETTINGS_TIMEOUT_MS = 10_000;
+
+/** Supabase Auth's public settings (which providers are on), or throws when unreachable or too slow. */
 export async function fetchAuthSettings(): Promise<unknown> {
   if (!config) return null;
-  const response = await fetch(`${config.url}/auth/v1/settings`, { headers: { apikey: config.key } });
-  if (!response.ok) throw Object.assign(new Error(`Auth settings ${response.status}`), { status: response.status });
-  return response.json();
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), AUTH_SETTINGS_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${config.url}/auth/v1/settings`, { headers: { apikey: config.key }, signal: abort.signal });
+    if (!response.ok) throw Object.assign(new Error(`Auth settings ${response.status}`), { status: response.status });
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }

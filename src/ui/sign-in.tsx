@@ -14,6 +14,8 @@ import { Txt } from '@/ui/type';
  * (developers.google.com/identity/branding-guidelines)
  */
 const GOOGLE = { fill: '#FFFFFF', stroke: '#747775', text: '#1F1F1F' } as const;
+/** Apple's white-outline button (black outline and words on white), for the cover drawn while it waits. */
+const APPLE_BUSY = { fill: '#FFFFFF', stroke: '#000000', text: '#000000' } as const;
 /**
  * One height for both, so they read as a pair. Apple sets its own title at 43%
  * of the button's height; Google's words are matched to it.
@@ -83,7 +85,13 @@ export function SignInButtons({ onDone, account: given }: { onDone?: () => void;
         )}
       </Pressable>
       {account.appleAvailable ? (
-        <View style={[busy !== null && styles.dim]} pointerEvents={busy !== null ? 'none' : 'auto'}>
+        <View style={[busy !== null && busy !== 'apple' && styles.dim]} pointerEvents={busy !== null ? 'none' : 'auto'}>
+          {busy === 'apple' ? (
+            // Shown at once, so the tap is seen while Apple's sheet is on its way.
+            <View style={styles.appleBusy} accessibilityLabel="Signing in with Apple" accessible>
+              <ActivityIndicator color={APPLE_BUSY.text} />
+            </View>
+          ) : null}
           <AppleAuthentication.AppleAuthenticationButton
             buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
             buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE_OUTLINE}
@@ -123,4 +131,6 @@ const styles = StyleSheet.create({
   // setting; Google's words use the same face, weight and size, and do not scale either, so the pair match.
   googleLabel: { color: GOOGLE.text, fontFamily: 'System', fontWeight: '500', fontSize: Math.round(HEIGHT * 0.43), lineHeight: Math.round(HEIGHT * 0.54), letterSpacing: 0 },
   apple: { height: HEIGHT, width: '100%' },
+  // Over Apple's own button while it waits: its white-outline look, so nothing jumps.
+  appleBusy: { position: 'absolute', zIndex: 1, left: 0, right: 0, top: 0, height: HEIGHT, alignItems: 'center', justifyContent: 'center', borderRadius: HEIGHT / 2, borderWidth: 1, borderColor: APPLE_BUSY.stroke, backgroundColor: APPLE_BUSY.fill },
 });

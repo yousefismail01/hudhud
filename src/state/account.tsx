@@ -285,8 +285,8 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
   const signInWithApple = useCallback(async (): Promise<AuthResult> => {
     try {
       if (Platform.OS !== 'ios' || !(await AppleAuthentication.isAvailableAsync())) return failed(MESSAGES.appleUnavailable);
-      const on = await providerOn('apple');
-      if (on.status !== 'ok') return on;
+      // No round trip to ask whether Apple is switched on before Apple's sheet: on a slow connection the tap seemed to
+      // do nothing. If it is off, signInWithIdToken says so and authFailure gives the same "not switched on" words.
       const nonce = await makeNonce();
       const credential = await AppleAuthentication.signInAsync({
         requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],

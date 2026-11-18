@@ -219,9 +219,14 @@ function Today({ preview }: { preview?: TodayPreview }) {
   // so the chips, the colour, the card and the podium's Hudhud never belong to a page that is gone.
   const index = Math.min(swiped, pages.length - 1);
   const page = pages[index];
+  // A tap on a chip slides the carousel past the pages between; while it does, the page stays the one tapped
+  // (the colour, chips and card would otherwise flick through each page passed, and each would buzz).
+  const [jumping, setJumping] = useState<number | null>(null);
   const goTo = (i: number, animated = true) => {
     setIndex(i);
-    pager.current?.scrollTo({ x: i * pageWidth, y: 0, animated: animated && !reduced });
+    const slides = animated && !reduced;
+    setJumping(slides && i !== index ? i : null);
+    pager.current?.scrollTo({ x: i * pageWidth, y: 0, animated: slides });
   };
 
   // After a recitation (or reading) the screen comes back with one more thing done: land on the next pending page
@@ -304,7 +309,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
   return (
     <Info value={info}>
       <SafeAreaView style={styles.screen} edges={['top']}>
-        <Wash from={color.canvas} to={hue[tone].wash} style={{ top: height * 0.42, bottom: 0 }} />
+        <ToneWash tone={tone} top={height * 0.42} reduced={reduced} />
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} contentOffset={preview?.below ? { x: 0, y: screen } : undefined}>
           <View style={{ minHeight: screen }}>
             <View style={styles.top}>
@@ -350,12 +355,19 @@ function Today({ preview }: { preview?: TodayPreview }) {
                 // The chips, the card and the colour follow the finger: the page changes the moment the swipe passes halfway, not when it comes to rest.
                 listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
                   const next = Math.max(0, Math.min(pages.length - 1, Math.round(event.nativeEvent.contentOffset.x / pageWidth)));
+                  if (jumping !== null) {
+                    if (next === jumping) setJumping(null);
+                    return;
+                  }
                   if (next !== index) {
                     feel.swipe();
                     setIndex(next);
                   }
                 },
               })}
+              // A finger takes over from a chip's slide.
+              onScrollBeginDrag={() => setJumping(null)}
+              onMomentumScrollEnd={() => setJumping(null)}
               snapToInterval={pageWidth}
               decelerationRate="fast"
               disableIntervalMomentum
@@ -543,6 +555,34 @@ const KIND_SYMBOL: Record<string, SFSymbol> = { old: 'books.vertical', recent: '
  * minutes ("Old 11m"), checked once done, the page in view highlighted; a tap goes to that page.
  * They scroll sideways when they do not fit, keeping the one in view in sight.
  */
+/**
+ * The page's colour under the carousel, eased from one page's colour to the next rather than cut (a cut from blue
+ * to gold reads as a flash). The old colour stays underneath while the new one fades in on top.
+ */
+function ToneWash({ tone, top, reduced }: { tone: HueName; top: number; reduced: boolean }) {
+  const [layers, setLayers] = useState({ top: tone, under: tone });
+  const [fade] = useState(() => new Animated.Value(1));
+  if (layers.top !== tone) {
+    // Set while rendering, so the new colour is never drawn at full strength for a frame before its fade starts.
+    fade.setValue(reduced ? 1 : 0);
+    setLayers({ top: tone, under: layers.top });
+  }
+  useEffect(() => {
+    if (reduced) return;
+    const run = Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: true });
+    run.start();
+    return () => run.stop();
+  }, [layers, fade, reduced]);
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top }]}>
+      <Wash from={color.canvas} to={hue[layers.under].wash} />
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]}>
+        <Wash from={color.canvas} to={hue[layers.top].wash} />
+      </Animated.View>
+    </View>
+  );
+}
+
 function Chips({ pages, index, justDone, onPick, onLayout }: { pages: Page[]; index: number; justDone: string | null; onPick: (i: number) => void; onLayout: (event: LayoutChangeEvent) => void }) {
   const row = useRef<ComponentRef<typeof ScrollView>>(null);
   const [xs, setXs] = useState<number[]>([]);
