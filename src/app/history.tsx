@@ -80,12 +80,13 @@ function juzOfTitle(title: string): number | null {
 export default function HistoryScreen() {
   const { width } = useWindowDimensions();
   const { log, now, settings, frozenDays, pausedDays, deleteEntry, deletionOf } = useStore();
-  const { day: dayParam, week: weekParam } = useLocalSearchParams<{ day?: string; week?: string }>();
+  const { day: dayParam, week: weekParam, entry: entryParam } = useLocalSearchParams<{ day?: string; week?: string; entry?: string }>();
   const today = dayKey(now);
   const [span, setSpan] = useState<Span>('month');
   const [anchor, setAnchor] = useState(today);
   const [filter, setFilter] = useState<Filter>({});
-  const [open, setOpen] = useState<LogRow | null>(null);
+  // `entry` (development only, /dev/entries): the newest entry's sheet open, to be seen without tapping.
+  const [open, setOpen] = useState<LogRow | null>(() => (__DEV__ && entryParam ? [...log].sort((a, b) => b.at - a.at)[0] ?? null : null));
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const listAt = useRef(0);
 

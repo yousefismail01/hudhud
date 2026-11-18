@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { RangePicker } from '@/components/range-picker';
 import type { AyahRange } from '@/data/quran';
+import { titleOfRanges } from '@/lib/labels';
 import { type SessionKind, sessionKindOf, sessionMinutes } from '@/lib/log-session';
 import type { Task } from '@/lib/plan';
 import { router } from '@/lib/router';
@@ -19,19 +20,26 @@ import { Txt } from '@/ui/type';
 const KINDS = [
   { key: 'new', label: 'New lines' },
   { key: 'review', label: 'Review' },
+  { key: 'read', label: 'Reading' },
 ] as const;
+
+/** What a session is of: hifz (rated), or reading (never rated: the store's `logRead`). */
+export type LogKind = SessionKind | 'read';
+/** A stretch the screen was opened on (the path, a deep link): straight to "How did it go?". */
+export type LogPrefill = { kind: LogKind; range: AyahRange };
 
 /**
  * "Log a session" (lib/log-session): something recited away from the app today, recorded as
  * if it had been recited here (progress, History, noor, the streak), untimed. One of today's
  * tasks fills it in one tap; otherwise a surah and its ayahs. `prefill` is a task id of today's.
  */
-export function LogSession({ prefill, onDone = () => router.back() }: { prefill?: string; onDone?: () => void }) {
-  const { plan, logSession } = useStore();
-  const pending = plan.filter((t) => !t.done);
+export function LogSession({ prefill, stretch, onDone = () => router.back() }: { prefill?: string; stretch?: LogPrefill | null; onDone?: () => void }) {
+  const { plan, logSession, logRead, settings } = useStore();
+  const hifz = settings.hifz !== false;
+  const pending = stretch ? [] : plan.filter((t) => !t.done);
   const [from, setFrom] = useState<Task | null>(() => pending.find((t) => t.id === prefill) ?? null);
-  const [kind, setKind] = useState<SessionKind>(from ? sessionKindOf(from) : 'review');
-  const [range, setRange] = useState<AyahRange | null>(null);
+  const [kind, setKind] = useState<LogKind>(stretch?.kind ?? (from ? sessionKindOf(from) : hifz ? 'review' : 'read'));
+  const [range, setRange] = useState<AyahRange | null>(stretch?.range ?? null);
   const [rating, setRating] = useState<Confidence | null>(null);
   const [minutes, setMinutes] = useState('');
   const [busy, setBusy] = useState(false);
@@ -41,10 +49,32 @@ export function LogSession({ prefill, onDone = () => router.back() }: { prefill?
   const ranges = from ? from.ranges : range ? [range] : null;
   const typed = minutes.trim();
   const minutesOk = !typed || sessionMinutes(typed) !== null;
-  const ready = !!ranges && !!rating && minutesOk;
+  const reading = kind === 'read';
+  const ready = !!ranges && (reading || !!rating) && minutesOk;
 
   const save = async () => {
-    if (!ranges || !rating || busy) return;
+    if (!ranges || busy) return;
+    if (reading) {
+      setBusy(true);
+      setProblem(null);
+      try {
+        // Untimed, as any logged session: no pace sample.
+        const result = await logRead(ranges[0]);
+        if (!result) {
+          feel.error();
+          setProblem('Not saved. Try again.');
+          return;
+        }
+        feel.commit();
+        setLogged({ title: titleOfRanges([result.range]), noor: result.earned, streak: result.streak });
+      } catch {
+        setProblem('Not saved. Try again.');
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    if (!rating) return;
     setBusy(true);
     setProblem(null);
     try {
@@ -90,24 +120,30 @@ export function LogSession({ prefill, onDone = () => router.back() }: { prefill?
           })}
         </Group>
       ) : null}
-      {from ? null : (
+      {stretch ? (
+        <Txt variant="title" accessibilityRole="header">
+          {`${KINDS.find((k) => k.key === stretch.kind)?.label ?? ''} · ${titleOfRanges([stretch.range])}`}
+        </Txt>
+      ) : from ? null : (
         <>
           <View style={styles.part}>
             <Txt variant="micro" tone="muted" accessibilityRole="header">
               What
             </Txt>
-            <Chips options={KINDS} value={kind} onChange={setKind} tone={kind === 'new' ? 'gold' : 'blue'} />
+            <Chips options={hifz ? KINDS : KINDS.filter((k) => k.key === 'read')} value={kind} onChange={setKind} tone={kind === 'new' ? 'gold' : kind === 'read' ? 'violet' : 'blue'} />
           </View>
           <RangePicker onChange={setRange} />
         </>
       )}
-      <View style={styles.part}>
-        <Txt variant="micro" tone="muted" accessibilityRole="header">
-          How did it go?
-        </Txt>
-        <RatingTiles value={rating} onChange={setRating} compact />
-      </View>
-      <Field label="Minutes (optional)" placeholder="15" value={minutes} onChangeText={setMinutes} keyboardType="number-pad" maxLength={3} returnKeyType="done" />
+      {reading ? null : (
+        <View style={styles.part}>
+          <Txt variant="micro" tone="muted" accessibilityRole="header">
+            How did it go?
+          </Txt>
+          <RatingTiles value={rating} onChange={setRating} compact />
+        </View>
+      )}
+      {reading ? null : <Field label="Minutes (optional)" placeholder="15" value={minutes} onChangeText={setMinutes} keyboardType="number-pad" maxLength={3} returnKeyType="done" />}
       <Sheet visible={!!logged} title="Logged" message={logged ? `${logged.title} · +${logged.noor} noor` : undefined} onClose={onDone}>
         {logged && logged.streak > 0 ? (
           <Txt variant="body" tone="muted">

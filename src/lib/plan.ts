@@ -202,6 +202,12 @@ export type Task = {
    */
   logged?: boolean;
   /**
+   * With `extra`: a stretch the reciter chose to recite now ("Recite now" on the path, the store's
+   * `reciteNow`), pending until recited in the recitation's own flow. Like a logged session it closes
+   * no kind for the day and is not counted against MAX_EXTRAS.
+   */
+  chosen?: boolean;
+  /**
    * Recent review only: the floor kept it on a day that drops review ("Only new
    * today"): only the lines memorized in the last FLOOR_RECENT_DAYS days are in it.
    */
@@ -1904,6 +1910,7 @@ export function readTask(value: unknown): Task | null {
   }
   if (v.extra === true) task.extra = true;
   if (v.logged === true) task.logged = true;
+  if (v.chosen === true) task.chosen = true;
   if (v.floor === true) task.floor = true;
   if (v.repairFirst === true) task.repairFirst = true;
   if (Array.isArray(v.returnedEarly)) {
@@ -1982,7 +1989,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     ...closed.map((t) => t.kind),
     // A kind recited as an extra is not built again today either (extras come only once the day is done).
     // A logged session (recited outside the app) closes nothing: today's own task of its kind is still built.
-    ...extras.filter((t) => t.done && !t.logged).map((t) => t.kind),
+    // Nor does a stretch chosen to recite now ("Recite now").
+    ...extras.filter((t) => t.done && !t.logged && !t.chosen).map((t) => t.kind),
     ...(only === 'new' ? (['old', 'rescue'] as const) : only === 'review' ? (['new'] as const) : []),
     // A lighter day (lib/pause): no new lines and no relearning.
     ...(lighter ? (['new'] as const) : []),

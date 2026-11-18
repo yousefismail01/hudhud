@@ -237,6 +237,7 @@ describe('beside progress', () => {
     expect(deletionCase({ kind: 'read' }, { k: readingUndo(khatm(1), 1, khatm(20))! }, khatm(20))).toBe('reading');
     expect(deletionCase({ kind: 'read' }, { k: readingUndo(khatm(1), 1, khatm(20))! }, khatm(90))).toBe('reading-stays');
     expect(deletionCase({ kind: 'read' }, null, khatm(90))).toBe('reading-stays');
+    expect(deletionCase({ kind: 'read' }, {}, khatm(90))).toBe('plain');
     expect(DELETION_WORDS.older).toMatch(/progress for it stays/);
   });
 });

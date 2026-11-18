@@ -1,3 +1,5 @@
+import { useLocalSearchParams } from 'expo-router';
+
 import { router } from '@/lib/router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -40,6 +42,15 @@ function within(juz: number, test: (id: number) => boolean): AyahRange[] {
  */
 export default function MemorizedScreen() {
   const { width } = useWindowDimensions();
+  // Opened from a juz path or a surah heading: land on it, its sections showing.
+  const params = useLocalSearchParams<{ juz?: string; surah?: string }>();
+  const [start] = useState(() => {
+    const juz = Number(params.juz);
+    const surah = Number(params.surah);
+    if (Number.isInteger(juz) && juz >= 1 && juz <= TOTAL_JUZ) return { kind: 'juz' as const, n: juz };
+    if (Number.isInteger(surah) && surah >= 1 && surah <= 114) return { kind: 'surah' as const, n: surah };
+    return null;
+  });
   const { snapshot, settings, editMemorized, byHeart, asides } = useStore();
   const [now] = useState(() => Date.now());
   const [known, setKnown] = useState(() => knownMask(snapshot));
@@ -127,6 +138,7 @@ export default function MemorizedScreen() {
               onWhole={toggleWhole}
               onSections={setSections}
               mushaf={settings.mushaf}
+              start={start}
             />
           </>
         ) : (

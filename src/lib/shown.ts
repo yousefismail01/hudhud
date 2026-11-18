@@ -70,6 +70,20 @@ export function showsGoalsRow(hifz: boolean | undefined): boolean {
   return hifz !== false;
 }
 
+/**
+ * The You tab's "What you’ve memorized" row (the editor, `/memorized`), with the sections kept as its
+ * value: for anyone who memorizes, from the first day (it is how they say what they knew before the
+ * app, and nothing in it needs history). Never for a reader who does no hifz: there is nothing to edit.
+ */
+export function showsMemorizedRow(hifz: boolean | undefined): boolean {
+  return hifz !== false;
+}
+
+/** The Quran tab's two quiet actions, "Edit memorized" and "Log a session": for anyone who memorizes. */
+export function showsQuranActions(hifz: boolean | undefined): boolean {
+  return hifz !== false;
+}
+
 const KIND_WORD: Record<TaskKind, string> = { old: 'Old review', recent: 'Recent review', new: 'New lines', rescue: 'Rescue' };
 
 /** "tomorrow", "Thursday", or "3 March" past a week. */

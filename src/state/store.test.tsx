@@ -1649,3 +1649,67 @@ describe('deleting an entry', () => {
     expect(await h.act((s) => s.undoEdit(seq))).toBe(false);
   });
 });
+
+describe('quick entry: recite now, read a stretch', () => {
+  const naba = surahRange(78);
+  const mulk = surahRange(67);
+  const covers = (task: Task | undefined, id: number) => !!task?.ranges.some((r) => r.start <= id && r.end >= id);
+
+  test('recite now: a pending extra of the right kind, today’s own tasks built around it, and reciting it closes no kind', async () => {
+    await setUp();
+    const made = await h.act((s) => s.reciteNow({ kind: 'review', ranges: [naba] }));
+    expect(made).toEqual({ ok: true, id: 'extra-1' });
+    expect(taskOf(h.store, 'extra-1')).toMatchObject({ kind: 'old', extra: true, chosen: true, done: false, title: 'An-Naba' });
+    expect(covers(taskOf(h.store, 'old'), naba.start)).toBe(false);
+    expect(h.savedPlan(key(0))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+    // Recited in the recitation's own flow, timed: a pace sample, and today's old review is still there.
+    const result = await h.act((s) => s.completeTask('extra-1', 'solid', at(0, 11, 55), 300));
+    expect(result).not.toBeNull();
+    expect(taskOf(h.store, 'extra-1')?.done).toBe(true);
+    expect(taskOf(h.store, 'old')?.done).toBe(false);
+    expect(h.store.extras.left).toBeGreaterThan(0);
+    expect(h.store.log[0]).toMatchObject({ kind: 'old', title: 'An-Naba' });
+    await h.restart();
+    expect(taskOf(h.store, 'extra-1')).toMatchObject({ chosen: true, done: true });
+    // And it can be deleted like any entry: progress back, the extra pending again.
+    await h.act((s) => s.deleteEntry(h.store.log[0].id!));
+    expect(taskOf(h.store, 'extra-1')).toMatchObject({ done: false });
+  });
+
+  test('recite now: new lines of what is not memorized; refused for what has none of that kind; exactly today’s task is that task', async () => {
+    await setUp();
+    expect(await h.act((s) => s.reciteNow({ kind: 'new', ranges: [{ start: mulk.start, end: mulk.start + 4 }] }))).toEqual({ ok: true, id: 'extra-1' });
+    expect(taskOf(h.store, 'extra-1')).toMatchObject({ kind: 'new', chosen: true, done: false });
+    expect(await h.act((s) => s.reciteNow({ kind: 'review', ranges: [mulk] }))).toEqual({ ok: false, message: LOG_REFUSAL.review });
+    const fresh = taskOf(h.store, 'new')!;
+    expect(await h.act((s) => s.reciteNow({ kind: 'new', ranges: fresh.ranges }))).toEqual({ ok: true, id: 'new' });
+  });
+
+  test('read a stretch: through the khatm it moves the khatm; elsewhere it is logged as reading and the khatm stays', async () => {
+    await setUp();
+    await h.act((s) => s.startReading({ by: 'amount', unit: 'juz', count: 1 }));
+    const on = await h.act((s) => s.logRead({ start: 1, end: 7 }));
+    expect(on).toMatchObject({ range: { start: 1, end: 7 } });
+    expect(h.store.khatm.current?.position).toBe(8);
+    const away = await h.act((s) => s.logRead({ start: mulk.start, end: mulk.end }));
+    expect(away).toMatchObject({ range: mulk, finished: false });
+    expect(h.store.khatm.current?.position).toBe(8);
+    expect(h.store.log.map((r) => [r.kind, r.title])).toEqual([
+      ['read', expect.any(String)],
+      ['read', 'Al-Mulk'],
+    ]);
+    expect(h.store.streak).toBe(1);
+    // Deleting the one away from the khatm takes only it.
+    const id = h.store.log[1].id!;
+    expect(await h.act((s) => s.deletionOf(id))).toBe('plain');
+    expect(await h.act((s) => s.deleteEntry(id))).toBe('plain');
+    expect(h.store.khatm.current?.position).toBe(8);
+    // With no khatm, reading is still a read day.
+    await h.act((s) => s.stopReading());
+    await h.advanceTo(at(1));
+    expect(await h.act((s) => s.logRead(mulk))).toMatchObject({ range: mulk });
+    expect(h.store.streak).toBe(2);
+    await h.restart();
+    expect(h.store.log).toHaveLength(2);
+  });
+});

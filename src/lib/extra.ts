@@ -85,7 +85,7 @@ export function extraChoices(snapshot: Snapshot, settings: PlanSettings, now: nu
   // New lines: any time. While today's new lines wait, those are the ones to recite.
   const pendingNew = plan.find((t) => t.kind === 'new' && !t.done) ?? null;
   const fresher = pendingNew ? null : nextNew(snapshot, settings, now, plan, agenda);
-  const left = MAX_EXTRAS - plan.filter((t) => t.extra && !t.logged && t.kind !== 'new').length;
+  const left = MAX_EXTRAS - plan.filter((t) => t.extra && !t.logged && !t.chosen && t.kind !== 'new').length;
   // Review: only once nothing (not even an extra) is pending, and at most MAX_EXTRAS.
   if (plan.some((t) => !t.done) || left <= 0) return { new: fresher, review: null, left: Math.max(0, left), pendingNew };
   const skipped = agenda.skipped.day === today ? agenda.skipped.tasks.map((t) => t.kind) : [];

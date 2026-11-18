@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
-import { type ComponentRef, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { PixelRatio, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -26,6 +26,7 @@ import { StreakPill } from '@/ui/data';
 import { passageNode } from '@/ui/nodes';
 import { outlookLine } from '@/ui/outlook';
 import { PathNode, type PathNodeState } from '@/ui/path-node';
+import { RatingTiles } from '@/ui/rating-tiles';
 import { Choice, Sheet } from '@/ui/sheet';
 import { SimilarOnPage } from '@/ui/similar';
 import { AvatarStack } from '@/ui/social';
@@ -49,12 +50,18 @@ const STATE_WORD: Record<PathNodeState, string> = {
   juzComplete: 'Complete',
 };
 
-const CHOICES: { key: Level; label: string; state: AyahStateValue; confidence?: Confidence }[] = [
-  { key: 'solid', label: 'Memorized, solid', state: AyahState.Memorized, confidence: 'solid' },
-  { key: 'shaky', label: 'Memorized, shaky', state: AyahState.Memorized, confidence: 'shaky' },
-  { key: 'weak', label: 'Memorized, slipping', state: AyahState.Memorized, confidence: 'weak' },
-  { key: 'none', label: 'Not memorized', state: AyahState.NotStarted },
+/**
+ * What you know of a section or surah, applied at once with an Undo (the store's `markRanges`, then
+ * `undoEdit`): the editor's own answers (Strong, Shaky, Forgotten: relearned first), or not memorized.
+ */
+const CHOICES: { key: Level; label: string; word: string; state: AyahStateValue; confidence?: Confidence }[] = [
+  { key: 'solid', label: 'Memorized · Strong', word: 'Strong', state: AyahState.Memorized, confidence: 'solid' },
+  { key: 'shaky', label: 'Memorized · Shaky', word: 'Shaky', state: AyahState.Memorized, confidence: 'shaky' },
+  { key: 'weak', label: 'Forgotten', word: 'Forgotten', state: AyahState.Memorizing },
+  { key: 'none', label: 'Not memorized', word: 'Not memorized', state: AyahState.NotStarted },
 ];
+/** How long the line with Undo stays after a quick change. */
+const UNDO_MS = 6000;
 const ASIDE_DAYS: { days: number | null; label: string }[] = [
   { days: 7, label: '1 week' },
   { days: 14, label: '2 weeks' },
@@ -96,11 +103,20 @@ export default function JuzScreen() {
 
 function Juz() {
   const { width } = useWindowDimensions();
-  const { juz: param } = useLocalSearchParams<{ juz: string }>();
+  const { juz: param, sheet } = useLocalSearchParams<{ juz: string; sheet?: string }>();
   const juz = Math.min(30, Math.max(1, Math.floor(Number(param)) || 1));
-  const { snapshot, settings, now, markRanges, plan, streak, log, agenda, setAside, asides, bringBack, asideWarning, khatm, markByHeart, reviewAgain, goals } = useStore();
+  const { snapshot, settings, now, markRanges, undoEdit, logSession, logRead, reciteNow, plan, streak, log, agenda, setAside, asides, bringBack, asideWarning, khatm, markByHeart, reviewAgain, goals } = useStore();
   const [target, setTarget] = useState<Target | null>(null);
-  const [mode, setMode] = useState<'set' | 'aside' | 'heart' | null>(null);
+  const [mode, setMode] = useState<'set' | 'aside' | 'heart' | 'log' | null>(null);
+  // "Reviewed today" or "Memorized today": the rating, and it is logged (lib/log-session).
+  const [logKind, setLogKind] = useState<'review' | 'new'>('review');
+  // The line after a quick change, with Undo for an edit while it shows.
+  const [note, setNote] = useState<{ text: string; undo?: number } | null>(null);
+  useEffect(() => {
+    if (!note) return;
+    const timer = setTimeout(() => setNote(null), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [note]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const within = juzRange(juz);
@@ -170,7 +186,7 @@ function Juz() {
   const backWord = (day: string | null) =>
     day ? `Back ${new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'Set aside';
 
-  const open = (next: Target, as: 'set' | 'aside' | 'heart') => {
+  const open = (next: Target, as: 'set' | 'aside' | 'heart' | 'log') => {
     setProblem(null);
     setTarget(next);
     setMode(as);
@@ -181,9 +197,10 @@ function Juz() {
     setBusy(true);
     setProblem(null);
     try {
-      await markRanges([target.range], choice.state, choice.confidence);
+      const seq = await markRanges([target.range], choice.state, choice.confidence);
       feel.commit();
       setMode(null);
+      setNote({ text: `${target.title}: ${choice.word}`, undo: seq || undefined });
     } catch {
       feel.error();
       setProblem('Not saved. Try again.');
@@ -191,6 +208,86 @@ function Juz() {
       setBusy(false);
     }
   };
+  const undo = async (seq: number) => {
+    setNote(null);
+    try {
+      if (await undoEdit(seq)) {
+        feel.commit();
+        setNote({ text: 'Undone' });
+      }
+    } catch {
+      feel.error();
+      setNote({ text: 'Not undone. Try again.' });
+    }
+  };
+  // Quick entry (lib/log-session): something recited or read away from the app today, in as few taps as there can be.
+  const logIt = async (rating: Confidence) => {
+    if (!target) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const done = await logSession({ kind: logKind, ranges: [target.range], rating });
+      if (!done.ok) {
+        feel.error();
+        setProblem(done.message);
+        return;
+      }
+      feel.rated(rating);
+      setMode(null);
+      setNote({ text: `Logged ${done.title} · +${done.result.earned} noor` });
+    } catch {
+      feel.error();
+      setProblem('Not saved. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const readIt = async () => {
+    if (!target) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const done = await logRead(target.range);
+      if (!done) {
+        setProblem('Not saved. Try again.');
+        return;
+      }
+      feel.commit();
+      setMode(null);
+      setNote({ text: `Read · +${done.earned} noor` });
+    } catch {
+      feel.error();
+      setProblem('Not saved. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const reciteIt = async () => {
+    if (!target) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      // New lines of what is not memorized here, else review of it.
+      const made = await reciteNow({ kind: allKnown(target.range) ? 'review' : 'new', ranges: [target.range] });
+      if (!made.ok) {
+        feel.error();
+        setProblem(made.message);
+        return;
+      }
+      setMode(null);
+      router.push({ pathname: '/recite', params: { task: made.id } });
+    } catch {
+      feel.error();
+      setProblem('Not saved. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const editInFull = () => {
+    setMode(null);
+    router.push(target?.aside.unit === 'surah' ? { pathname: '/memorized', params: { surah: String(target.aside.n) } } : { pathname: '/memorized', params: { juz: String(juz) } });
+  };
+
   const putAside = async (purpose: AsidePurpose, days: number | null) => {
     if (!target) return;
     setBusy(true);
@@ -264,6 +361,22 @@ function Juz() {
     return { title: surahs[surah - 1].en, range: clip(r, within), aside: { unit: 'surah', n: surah } };
   };
 
+  // Development only (/dev/entries): open a sheet by URL, to be seen without tapping.
+  useEffect(() => {
+    if (!__DEV__ || !sheet) return;
+    const first = rows.find((r) => r.type === 'surah');
+    const surahTargetOf = first && first.type === 'surah' ? surahTarget(first.surah) : null;
+    const show = () => {
+      if (sheet === 'note') setNote({ text: `${passageTarget(selectedNode).title}: Shaky`, undo: 1 });
+      else if (sheet === 'log') open(surahTargetOf ?? passageTarget(selectedNode), 'log');
+      else open(sheet === 'surah' && surahTargetOf ? surahTargetOf : passageTarget(selectedNode, true), 'set');
+    };
+    const timer = setTimeout(show, 400);
+    return () => clearTimeout(timer);
+    // Once, as the screen opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Open the path where the reciter is: scroll the current node into view once it is laid out.
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrolled = useRef(false);
@@ -294,6 +407,7 @@ function Juz() {
             </Txt>
           ) : null}
           <View style={styles.headActions}>
+            {hifz ? <Button kind="outline" small symbol="pencil" label="Edit this juz" onPress={() => router.push({ pathname: '/memorized', params: { juz: String(juz) } })} /> : null}
             <Button kind="outline" small label="Set the whole juz" onPress={() => open({ title: `Juz ${juz}`, range: within, aside: { unit: 'juz', n: juz } }, 'set')} />
             {juzGoalOffer ? <Button kind="outline" small symbol="target" label={juzGoal ? `Goal · ${GOAL_WORD[juzGoal.status]}` : 'Set a goal'} onPress={() => toGoal('juz', juz)} /> : null}
           </View>
@@ -321,7 +435,7 @@ function Juz() {
               <Pressable
                 key={`s${row.surah}`}
                 accessibilityRole="button"
-                accessibilityLabel={`${surahs[row.surah - 1].en}. Set or set aside`}
+                accessibilityLabel={`${surahs[row.surah - 1].en}. Update, log or recite`}
                 onPress={() => {
                   feel.select();
                   open(surahTarget(row.surah), 'set');
@@ -403,6 +517,14 @@ function Juz() {
       </ScrollView>
 
       <View style={styles.dock}>
+        {note ? (
+          <View style={styles.note} accessibilityLiveRegion="polite">
+            <Txt variant="label" style={styles.flex} numberOfLines={2}>
+              {note.text}
+            </Txt>
+            {note.undo ? <Button kind="text" small label="Undo" onPress={() => void undo(note.undo!)} /> : null}
+          </View>
+        ) : null}
         <View style={styles.dockCard}>
           <Txt variant="title" center numberOfLines={1}>
             {passageTarget(selectedNode).title}
@@ -416,17 +538,9 @@ function Juz() {
             {selectedTask ? (
               <Button kind="go" tone={lookOf(selectedTask).tone} label="Start" onPress={() => router.push({ pathname: '/recite', params: { task: selectedTask.id } })} style={styles.flex} />
             ) : (
-              <Button
-                kind={selectedState === 'locked' ? 'outline' : 'go'}
-                tone="emerald"
-                label={selectedState === 'locked' ? 'Mark memorized' : 'How well I know it'}
-                onPress={() => open(passageTarget(selectedNode, true), 'set')}
-                style={styles.flex}
-              />
+              <Button kind={selectedState === 'locked' ? 'outline' : 'go'} tone="emerald" symbol="slider.horizontal.3" label="Update" onPress={() => open(passageTarget(selectedNode, true), 'set')} style={styles.flex} />
             )}
-            {selectedTask ? (
-              <RoundButton symbol="slider.horizontal.3" label="How well I know it" onPress={() => open(passageTarget(selectedNode, true), 'set')} />
-            ) : null}
+            {selectedTask ? <RoundButton symbol="slider.horizontal.3" label="Update: what you know, log or recite" onPress={() => open(passageTarget(selectedNode, true), 'set')} /> : null}
             {heart.has(selected) || knownIn(selectedNode.range) ? (
               <RoundButton
                 symbol={heart.has(selected) ? 'star.fill' : 'star'}
@@ -445,14 +559,30 @@ function Juz() {
 
       <Sheet visible={mode === 'set'} title={target?.title ?? ''} message={problem ?? target?.message} onClose={close}>
         {target?.similar ? <SimilarOnPage key={target.title} range={target.range} snapshot={snapshot} onLeave={() => setMode(null)} /> : null}
-        {CHOICES.map((choice) => (
-          <Choice key={choice.key} label={choice.label} danger={choice.key === 'none'} disabled={busy} onPress={() => void choose(choice)} />
-        ))}
+        {hifz
+          ? CHOICES.map((choice) => <Choice key={choice.key} label={choice.label} danger={choice.key === 'none'} disabled={busy} onPress={() => void choose(choice)} />)
+          : null}
+        {/* Done away from the app today, or start it now (lib/log-session, the store's reciteNow and logRead). */}
+        {target ? (
+          <View style={styles.quick}>
+            {hifz && knownIn(target.range) ? <Button kind="outline" small label="Reviewed today" disabled={busy} onPress={() => (setLogKind('review'), setProblem(null), setMode('log'))} /> : null}
+            {hifz && !allKnown(target.range) ? <Button kind="outline" small label="Memorized today" disabled={busy} onPress={() => (setLogKind('new'), setProblem(null), setMode('log'))} /> : null}
+            <Button kind="outline" small label="Read today" disabled={busy} onPress={() => void readIt()} />
+            {hifz ? <Button kind="outline" small label="Recite now" disabled={busy} onPress={() => void reciteIt()} /> : null}
+          </View>
+        ) : null}
+        {target && hifz ? <Button kind="text" label="Edit in full" onPress={editInFull} /> : null}
         {target ? <Button kind="text" label="Set aside instead" onPress={() => setMode('aside')} /> : null}
         {target && surahGoal ? <Button kind="text" label={surahGoal === 'none' ? 'Set a goal' : 'See its goal'} onPress={() => toGoal('surah', target.aside.n)} /> : null}
         {target && heartTarget(target) && (byHeartNow || knownIn(target.range)) ? (
           <Button kind="text" label={byHeartNow ? 'Review it again' : 'I know it by heart'} onPress={() => setMode('heart')} />
         ) : null}
+      </Sheet>
+      <Sheet visible={mode === 'log'} title={logKind === 'review' ? 'Reviewed today' : 'Memorized today'} message={problem ?? target?.title} onClose={close}>
+        <Txt variant="micro" tone="muted" accessibilityRole="header">
+          How did it go?
+        </Txt>
+        <RatingTiles value={null} onChange={(rating) => void logIt(rating)} compact />
       </Sheet>
       <Sheet
         visible={mode === 'heart'}
@@ -555,6 +685,19 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
   },
   dockActions: { flexDirection: 'row', alignItems: 'center', gap: space.m, marginTop: space.m },
+  quick: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
+  note: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s,
+    marginBottom: space.s,
+    paddingVertical: space.s,
+    paddingHorizontal: space.l,
+    borderRadius: radius.full,
+    backgroundColor: color.raised,
+    borderWidth: outline,
+    borderColor: color.hairline,
+  },
   badge: {
     position: 'absolute',
     alignItems: 'center',

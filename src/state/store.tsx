@@ -278,6 +278,19 @@ export type Store = {
   deleteEntry: (id: number) => Promise<DeletionCase | null>;
   /** What deleting this entry would do, for the confirmation's words; null when there is no such entry. */
   deletionOf: (id: number) => Promise<DeletionCase | null>;
+  /**
+   * "Recite now" for a stretch (the path's section or surah): today's own task when it is exactly that,
+   * else an extra of today's plan of the right kind (new lines of what is not memorized, else review),
+   * pending, to open in `/recite?task=<id>` so the timer and the rating apply. Refused in one line
+   * (lib/log-session `LOG_REFUSAL`) as a logged session is.
+   */
+  reciteNow: (request: { kind: SessionRequest['kind']; ranges: AyahRange[] }) => Promise<{ ok: true; id: string } | { ok: false; message: string }>;
+  /**
+   * Reading a stretch, logged afterwards (Log a session's Reading, the path's "Read today"): when the
+   * khatm stands inside it, the khatm's reading from there to its end (the khatm moves on); else logged
+   * as reading and the khatm stays. A read day, for the streak, either way. Untimed unless `seconds`.
+   */
+  logRead: (range: AyahRange, startedAt?: number, seconds?: number | null) => Promise<ReadResult | null>;
   /** What has been asked outside setup, and when (lib/asks): the questions after a recitation and Today's by-heart line. */
   asks: Asks;
   /** Records a question as answered or dismissed today and resolves the new state. Saved, so each is asked once. */
@@ -1159,68 +1172,95 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    * A reading session, in the recitation's three stages: compute (lib/khatm, pure), commit (the
    * log entry, the khatm, the reading pace and the freezes it settles in one transaction), then
    * publish. Progress, the plan and the agenda are not touched: reading is not memorizing.
+   * `free`: reading somewhere the khatm does not stand (or with no khatm): logged as reading, the
+   * khatm left where it is. Inside a plan queue job only.
    */
-  const logReading = useCallback(
-    async (to: number, startedAt = 0, seconds: number | null = null): Promise<ReadResult | null> => {
+  const readNow = useCallback(
+    async (to: number, startedAt: number, seconds: number | null, free: AyahRange | null): Promise<ReadResult | null> => {
+      await freezeQueue.current;
+      const time = Date.now();
+      const today = dayKey(time);
+      const { day } = resolveRecitationDay({ startedAt, time, planDay: planDay.current });
+      const settings = latestSettings.current;
+      const log = latestLog.current;
+      // Compute.
+      const before = settleKhatm(latestKhatm.current, today, settings.days, readSpeedOf(latestPace.current)).state;
+      const reading = free ? null : recordReading(before, to, today);
+      if (!free && !reading) return null;
+      const range = reading ? reading.range : free!;
+      const khatmAfter = reading ? reading.state : latestKhatm.current;
+      const earned = readNoor(range);
+      const entry: LogRow = { day, kind: READ_LOG, title: readTitle(range), rating: READ_RATING, noor: earned, at: time };
+      const sample = readSampleOf({ lines: linesOf(range.start, range.end), seconds, at: time });
+      const nextPace = sample ? addSample(latestPace.current, sample) : null;
+      const nextLog = [...log, entry];
+      const recited = new Set(nextLog.map((row) => row.day));
+      const freezeChange = settleRecitation(latestFreezes.current, recited, settings.days, today, entry.day, pausedDaysOf(latestAgenda.current.pause));
+      const extra = reading ? [{ key: KHATM_KEY, value: JSON.stringify(reading.state) }] : [];
+      if (nextPace) extra.push({ key: PACE_KEY, value: JSON.stringify(nextPace) });
+      // Kept so that deleting it puts the khatm back where it was (lib/rewind); reading elsewhere keeps nothing to undo.
+      const undo = reading ? { k: readingUndo(before, reading.range.start, reading.state) ?? undefined } : {};
+      // Commit: one transaction.
+      const id = await saveRecitation(db, { rows: [], entry, plans: [], settings: extra, freezes: freezeChange.changed ? freezeChange.state : undefined, undo: JSON.stringify(undo) });
+      nextLog[nextLog.length - 1] = { ...entry, id };
+      // Publish.
+      const noor = log.reduce((sum, row) => sum + row.noor, 0);
+      latestLog.current = nextLog;
+      if (reading) latestKhatm.current = reading.state;
+      if (nextPace) latestPace.current = nextPace;
+      if (freezeChange.changed) {
+        latestFreezes.current = freezeChange.state;
+        setFreezeState(freezeChange.state);
+      }
+      setLog(nextLog);
+      if (reading) setKhatmState(reading.state);
+      if (nextPace) setPaceState(nextPace);
+      setNow(time);
+      return {
+        earned,
+        levelBefore: levelFor(noor),
+        levelAfter: levelFor(noor + earned),
+        streak: streakFor(recited, time, settings.days, new Set([...latestFreezes.current.frozen, ...pausedDaysOf(latestAgenda.current.pause)])),
+        streakGrew: !log.some((row) => row.day === entry.day),
+        freezeEarned: freezeChange.earned.includes(entry.day),
+        range,
+        finished: reading?.finished ?? false,
+        completed: khatmAfter.completed,
+      };
+    },
+    [db],
+  );
+
+  /** One reading job at a time; a freeze settlement that waited for it runs after. */
+  const readJob = useCallback(
+    async (job: () => Promise<ReadResult | null>): Promise<ReadResult | null> => {
       if (completing.current) return null;
       completing.current = true;
-      return planQueue.current(async () => { try {
-        await freezeQueue.current;
-        const time = Date.now();
-        const today = dayKey(time);
-        const { day } = resolveRecitationDay({ startedAt, time, planDay: planDay.current });
-        const settings = latestSettings.current;
-        const log = latestLog.current;
-        // Compute.
-        const before = settleKhatm(latestKhatm.current, today, settings.days, readSpeedOf(latestPace.current)).state;
-        const reading = recordReading(before, to, today);
-        if (!reading) return null;
-        const earned = readNoor(reading.range);
-        const entry: LogRow = { day, kind: READ_LOG, title: readTitle(reading.range), rating: READ_RATING, noor: earned, at: time };
-        const sample = readSampleOf({ lines: linesOf(reading.range.start, reading.range.end), seconds, at: time });
-        const nextPace = sample ? addSample(latestPace.current, sample) : null;
-        const nextLog = [...log, entry];
-        const recited = new Set(nextLog.map((row) => row.day));
-        const freezeChange = settleRecitation(latestFreezes.current, recited, settings.days, today, entry.day, pausedDaysOf(latestAgenda.current.pause));
-        const extra = [{ key: KHATM_KEY, value: JSON.stringify(reading.state) }];
-        if (nextPace) extra.push({ key: PACE_KEY, value: JSON.stringify(nextPace) });
-        // Commit: one transaction.
-        // Kept so that deleting it puts the khatm back where it was (lib/rewind).
-        const id = await saveRecitation(db, { rows: [], entry, plans: [], settings: extra, freezes: freezeChange.changed ? freezeChange.state : undefined, undo: JSON.stringify({ k: readingUndo(before, reading.range.start, reading.state) ?? undefined }) });
-        nextLog[nextLog.length - 1] = { ...entry, id };
-        // Publish.
-        const noor = log.reduce((sum, row) => sum + row.noor, 0);
-        latestLog.current = nextLog;
-        latestKhatm.current = reading.state;
-        if (nextPace) latestPace.current = nextPace;
-        if (freezeChange.changed) {
-          latestFreezes.current = freezeChange.state;
-          setFreezeState(freezeChange.state);
+      return planQueue.current(async () => {
+        try {
+          return await job();
+        } finally {
+          doneCompleting();
         }
-        setLog(nextLog);
-        setKhatmState(reading.state);
-        if (nextPace) setPaceState(nextPace);
-        setNow(time);
-        return {
-          earned,
-          levelBefore: levelFor(noor),
-          levelAfter: levelFor(noor + earned),
-          streak: streakFor(recited, time, settings.days, new Set([...latestFreezes.current.frozen, ...pausedDaysOf(latestAgenda.current.pause)])),
-          streakGrew: !log.some((row) => row.day === entry.day),
-          freezeEarned: freezeChange.earned.includes(entry.day),
-          range: reading.range,
-          finished: reading.finished,
-          completed: reading.state.completed,
-        };
-      } finally {
-        completing.current = false;
-        if (freezeSyncPending.current) {
-          freezeSyncPending.current = false;
-          syncFreezes(Date.now()).catch(() => {});
-        }
-      } });
+      });
     },
-    [db, syncFreezes],
+    [doneCompleting],
+  );
+
+  const logReading = useCallback(
+    (to: number, startedAt = 0, seconds: number | null = null) => readJob(() => readNow(to, startedAt, seconds, null)),
+    [readJob, readNow],
+  );
+
+  const logRead = useCallback(
+    (range: AyahRange, startedAt = 0, seconds: number | null = null) =>
+      readJob(() => {
+        // Through where the khatm stands: it is the khatm's reading, from there to the end of the stretch.
+        const k = latestKhatm.current.current;
+        const onKhatm = !!k && k.position >= range.start && k.position <= range.end;
+        return readNow(range.end, startedAt, seconds, onKhatm ? null : range);
+      }),
+    [readJob, readNow],
   );
 
   const markFreezeSeen = useCallback(async () => {
@@ -1478,6 +1518,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       });
     },
     [recite, doneCompleting, todayPlan],
+  );
+
+  const reciteNow = useCallback(
+    (request: { kind: SessionRequest['kind']; ranges: AyahRange[] }): Promise<{ ok: true; id: string } | { ok: false; message: string }> =>
+      planQueue.current(async () => {
+        if (latestSettings.current.hifz === false) return { ok: false, message: LOG_REFUSAL.reader };
+        const time = Date.now();
+        const current = await todayPlan(time);
+        // The task a session of it would be: today's own when it is exactly that, else an extra to recite now.
+        const made = sessionTask(latest.current, current, request, time, false);
+        if (!made.ok) return made;
+        if (made.existing) return { ok: true, id: made.task.id };
+        // Today's pending tasks are rebuilt around it, so its passages are not asked for twice.
+        const tasks = rebuildPlan(latest.current, latestSettings.current, time, [...current, made.task], latestAgenda.current);
+        await commitAgenda(latestAgenda.current, time, tasks);
+        return { ok: true, id: made.task.id };
+      }),
+    [commitAgenda, todayPlan],
   );
 
   const deletionOf = useCallback(
@@ -1992,6 +2050,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       undoEdit,
       deleteEntry,
       deletionOf,
+      reciteNow,
+      logRead,
       finishOnboarding,
       completeTask,
       logSession,
@@ -2084,6 +2144,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       undoEdit,
       deleteEntry,
       deletionOf,
+      reciteNow,
+      logRead,
       finishOnboarding,
       completeTask,
       logSession,

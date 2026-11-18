@@ -10,11 +10,12 @@ import { juzOfAyah, juzRange, surahOfAyah, TOTAL_JUZ } from '@/data/quran';
 import { goalFor } from '@/lib/goal-words';
 import { type GoalOutlook, GOAL_WORD } from '@/lib/goals';
 import { juzCounts } from '@/lib/outline';
+import { showsQuranActions } from '@/lib/shown';
 import type { Card as Person } from '@/lib/social/decode';
 import { byJuz, hereWord } from '@/lib/social/places';
 import { useSocialScreen } from '@/state/social-screen';
 import { useStore } from '@/state/store';
-import { feel, Lipped, Wash } from '@/ui/core';
+import { Button, feel, Lipped, Wash } from '@/ui/core';
 import { juzNode, type JuzSummary, NODE_WORD } from '@/ui/nodes';
 import { JuzBadge } from '@/ui/catalogue-art';
 import { PathNode } from '@/ui/path-node';
@@ -114,6 +115,13 @@ export default function QuranScreen() {
             <Txt variant="body" tone="muted">
               {complete} of {section.length} complete
             </Txt>
+            {/* What you have memorized, edited here; something recited away from the app, logged here. */}
+            {showsQuranActions(settings.hifz) ? (
+              <View style={styles.actions}>
+                <Button kind="outline" small symbol="pencil" label="Edit memorized" onPress={() => router.push('/memorized')} />
+                <Button kind="outline" small symbol="plus" label="Log a session" onPress={() => router.push('/log-session')} />
+              </View>
+            ) : null}
           </View>
           <PathNode state={complete === section.length ? 'juzComplete' : (section.find((j) => j.state !== 'locked') ?? section[0]).state} size={96} />
         </View>
@@ -200,6 +208,7 @@ const styles = StyleSheet.create({
   underline: { width: 64, height: 4, borderRadius: 2, backgroundColor: 'transparent' },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: margin.screen + space.s, paddingVertical: space.xl, gap: space.m },
   headerText: { flex: 1, gap: space.xs },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, marginTop: space.s },
   list: { paddingHorizontal: margin.screen },
   connector: { width: 2, height: 14, backgroundColor: color.hairline, alignSelf: 'center' },
   card: { flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.m, paddingRight: space.l, minHeight: 100, borderWidth: outline, borderColor: color.hairline },

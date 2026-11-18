@@ -377,17 +377,22 @@ export function khatmBack(now: KhatmState, k: ReadUndo): KhatmState | null {
 
 /** What deleting an entry does to progress, for the words of its confirmation. */
 export type DeletionCase =
-  /** Progress (or the khatm) goes back exactly. */
+  /** Progress goes back exactly. */
   | 'exact'
   /** Saved before entries kept anything: only the entry goes; progress stays. */
   | 'older'
-  /** A reading session whose khatm has moved on since: the entry goes; the khatm stays where it is. */
+  /** A khatm's reading session: the khatm goes back to where it was. */
+  | 'reading'
+  /** A khatm's reading session read on from since (or an older one): the entry goes; the khatm stays where it is. */
   | 'reading-stays'
-  /** A reading session: the khatm goes back to where it was. */
-  | 'reading';
+  /** Reading away from the khatm: only the entry was ever there. */
+  | 'plain';
 
 export function deletionCase(entry: Pick<LogRow, 'kind'>, undo: Undo | null, khatm: KhatmState): DeletionCase {
-  if (entry.kind === 'read') return undo?.k && khatmBack(khatm, undo.k) ? 'reading' : 'reading-stays';
+  if (entry.kind === 'read') {
+    if (undo?.k) return khatmBack(khatm, undo.k) ? 'reading' : 'reading-stays';
+    return undo ? 'plain' : 'reading-stays';
+  }
   return undo?.p ? 'exact' : 'older';
 }
 
@@ -396,7 +401,8 @@ export const DELETION_WORDS: Record<DeletionCase, string> = {
   exact: 'It comes off your history, streak and noor. Your progress goes back as if it never happened.',
   older: 'This older entry comes off your history, streak and noor. Your progress for it stays.',
   reading: 'It comes off your history, streak and noor. Your khatm goes back to where it was.',
-  'reading-stays': 'It comes off your history, streak and noor. Your khatm has moved on, so it stays where it is.',
+  'reading-stays': 'It comes off your history, streak and noor. Your khatm stays where it is.',
+  plain: 'It comes off your history, streak and noor.',
 };
 
 export const DELETE_TITLE = 'Delete this entry?';

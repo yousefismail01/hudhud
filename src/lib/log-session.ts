@@ -84,7 +84,7 @@ const passagesIn = (ranges: AyahRange[]) => {
  * The task a logged session completes: today's pending task when the request is exactly it,
  * else a new extra for the ayahs of the right kind, or a refusal.
  */
-export function sessionTask(snapshot: Snapshot, plan: Task[], request: SessionRequest, now: number): SessionTask {
+export function sessionTask(snapshot: Snapshot, plan: Task[], request: SessionRequest, now: number, logged = true): SessionTask {
   const valid = request.ranges.filter((r) => Number.isInteger(r.start) && Number.isInteger(r.end) && r.start >= 1 && r.end >= r.start && r.end < snapshot.state.length);
   if (valid.length === 0) return { ok: false, message: LOG_REFUSAL.empty };
   const known = (id: number) => snapshot.state[id] === AyahState.Memorized;
@@ -109,6 +109,8 @@ export function sessionTask(snapshot: Snapshot, plan: Task[], request: SessionRe
   task.minutes = request.minutes ?? Math.max(1, Math.round(estimate));
   task.id = nextExtraId(plan);
   task.extra = true;
-  task.logged = true;
+  // Recited now instead ("Recite now"): a pending extra, timed and rated in the recitation's own flow.
+  if (logged) task.logged = true;
+  else task.chosen = true;
   return { ok: true, task, existing: false };
 }
