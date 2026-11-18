@@ -53,6 +53,7 @@ import { countSimilarAyahs } from '@/lib/similar';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, type Confidence, DAY_MS, halfLifeDays } from '@/lib/strength';
 
+/** The retired setting that kept each review's evidence; now derived from the log's undo data (lib/rewind `evidenceOfLog`). */
 export const MEMORY_LOG_KEY = 'memory_log';
 
 /** Prior standard deviation of the reciter's log multiplier: ×0.37 to ×2.7 within two. */
@@ -168,24 +169,37 @@ export type Evidence = { at: number; rating: Confidence; a: [number, number, num
 
 /** The evidence in a review of `ranges` at `now`, from progress before it; null when there is none (new lines, relearning, a same-day repeat). */
 export function evidenceOf(snapshot: Snapshot, ranges: AyahRange[], rating: Confidence, now: number): Evidence | null {
-  const groups = new Map<string, [number, number, number, number]>();
+  const ids: number[] = [];
   const seen = new Set<number>();
-  for (const { start, end } of ranges) {
+  for (const { start, end } of ranges)
     for (let id = Math.max(1, start); id <= Math.min(TOTAL_AYAHS, end); id++) {
-      if (seen.has(id)) continue;
+      if (seen.has(id) || snapshot.heart?.[id]) continue;
       seen.add(id);
-      if (snapshot.state[id] !== AyahState.Memorized || snapshot.heart?.[id]) continue;
-      const at = snapshot.reviewedAt[id];
-      if (!at) continue;
-      const days = Math.round(((now - at) / DAY_MS) * 10) / 10;
-      if (!(days >= MIN_GAP_DAYS)) continue;
-      const p = passageOfAyah(id);
-      const strength = Math.round(snapshot.strength[id] * 1000) / 1000;
-      const key = `${p}|${strength}|${days}`;
-      const g = groups.get(key);
-      if (g) g[1] += AYAH_LINES[id];
-      else groups.set(key, [p, AYAH_LINES[id], strength, days]);
+      ids.push(id);
     }
+  return evidenceOfAyahs(now, rating, ids, (id) => (snapshot.state[id] === AyahState.Memorized ? [snapshot.strength[id], snapshot.reviewedAt[id]] : null));
+}
+
+/**
+ * The one grouping of a review's evidence: `before(id)` gives a memorized ayah's strength and last
+ * review before it (null when not memorized). Shared by a recitation as it happens (`evidenceOf`) and
+ * by the log's undo data read back (lib/rewind `evidenceOfLog`), so both give the same entry.
+ */
+export function evidenceOfAyahs(now: number, rating: Confidence, ids: Iterable<number>, before: (id: number) => [number, number] | null): Evidence | null {
+  const groups = new Map<string, [number, number, number, number]>();
+  for (const id of ids) {
+    const prior = before(id);
+    if (!prior) continue;
+    const at = prior[1];
+    if (!at) continue;
+    const days = Math.round(((now - at) / DAY_MS) * 10) / 10;
+    if (!(days >= MIN_GAP_DAYS)) continue;
+    const p = passageOfAyah(id);
+    const strength = Math.round(prior[0] * 1000) / 1000;
+    const key = `${p}|${strength}|${days}`;
+    const g = groups.get(key);
+    if (g) g[1] += AYAH_LINES[id];
+    else groups.set(key, [p, AYAH_LINES[id], strength, days]);
   }
   if (!groups.size) return null;
   const a = [...groups.values()].map(([p, l, st, d]) => [p, Math.round(l * 100) / 100, st, d] as [number, number, number, number]);
@@ -222,7 +236,9 @@ export const MAX_EVIDENCE = 400;
 const isRating = (r: unknown): r is Confidence => r === 'solid' || r === 'shaky' || r === 'weak';
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 
-/** The saved `memory_log` setting, oldest first. Missing or unreadable → none; a damaged entry is dropped, never thrown on. */
+/**
+ * The retired `memory_log` setting, oldest first: read only for sessions whose log row keeps no undo
+ * data (lib/rewind `evidenceOfLog`); nothing writes it any more. Missing or unreadable → none; a damaged entry is dropped, never thrown on. Missing or unreadable → none; a damaged entry is dropped, never thrown on. */
 export function readEvidence(text: string | null | undefined): Evidence[] {
   let value: unknown = null;
   try {

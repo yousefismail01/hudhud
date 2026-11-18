@@ -42,6 +42,7 @@ import {
   saveRecitation,
   setSetting,
   wipe,
+  readLogUndos,
 } from '@/lib/db';
 import {
   addAside,
@@ -111,7 +112,7 @@ import { parseJson } from '@/lib/json';
 import { DEFAULT_FEEDBACK, FEEDBACK_KEY, type Feedback, readFeedback } from '@/lib/feedback';
 import { withRecitation } from '@/lib/forecast';
 import { APPEARANCE_KEY, type AppearanceChoice, startAppearance, switchAppearance } from '@/lib/appearance';
-import { addEvidence, withoutEvidenceAt, type Evidence, evidenceOf, MEMORY_LOG_KEY, readEvidence, writeEvidence } from '@/lib/memory-model';
+import { addEvidence, withoutEvidenceAt, type Evidence, MEMORY_LOG_KEY } from '@/lib/memory-model';
 import { addSample, NO_PACE, PACE_KEY, type PaceState, type PaceView, paceView, readPace, readSampleOf, readSpeedOf, speedOf, speedsFrom } from '@/lib/pace';
 import { type Queue, serialQueue } from '@/lib/queue';
 import { attendanceOf, outlookOf, paceSpread } from '@/lib/attendance';
@@ -164,6 +165,8 @@ import {
   readUndo,
   recitationUndo,
   rewindProgress,
+  evidenceOfLog,
+  evidenceOfUndo,
 } from '@/lib/rewind';
 import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapshot';
 import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight, resetDayCache } from '@/lib/strength';
@@ -750,8 +753,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // backups); they are no longer read, and stay as harmless rows that travel with the backup like any setting.
         // A class's assignments are a side feature too: unreadable means none.
         const savedAssigned = await getSetting(db, ASSIGNED_KEY).catch(() => null);
-        // The memory model's evidence is a side record too: unreadable means none.
+        // The memory model's evidence is read from the log's undo data (the retired `memory_log` for older rows): unreadable means none.
         const savedEvidence = await getSetting(db, MEMORY_LOG_KEY).catch(() => null);
+        const logUndos = await readLogUndos(db).catch(() => []);
         // The order of new lines (lib/order) is a side feature too: unreadable means the reciter's direction alone.
         const savedOrder = await getSetting(db, ORDER_KEY).catch(() => null);
         // A preference that cannot be read leaves sounds and haptics on.
@@ -769,7 +773,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const loadedSettings: PlanSettings = { ...saved, speed: speedOf(loadedPace) };
         latestPace.current = loadedPace;
         setPaceState(loadedPace);
-        latestEvidence.current = readEvidence(savedEvidence);
+        latestEvidence.current = evidenceOfLog(logUndos, savedEvidence, loaded.heart);
         latest.current = loaded;
         setSnapshot(loaded);
         latestLog.current = logRows;
@@ -1112,16 +1116,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (nextHolds) extra.push({ key: 'holds', value: JSON.stringify(nextHolds) });
         if (nextPace) extra.push({ key: PACE_KEY, value: JSON.stringify(nextPace) });
         if (tunedSettings) extra.push({ key: 'plan_settings', value: JSON.stringify(tunedSettings) });
-        // A review's evidence about forgetting (strengths before, gaps, rating), saved with it: neither the log nor progress keeps it.
-        const evidenceBefore = latestEvidence.current;
-        const nextEvidence = task.kind === 'new' ? evidenceBefore : addEvidence(evidenceBefore, evidenceOf(snapshot, task.ranges, rating, time));
-        if (nextEvidence !== evidenceBefore) extra.push({ key: MEMORY_LOG_KEY, value: writeEvidence(nextEvidence) });
         // Freezes settle with the recitation in it: one earned now, or spent on days missed since the last settlement.
         const nextLog = [...log, entry];
         const recited = new Set(nextLog.map((row) => row.day));
         const freezeChange = settleRecitation(latestFreezes.current, recited, settings.days, today, entry.day, pausedDaysOf(latestAgenda.current.pause));
         // What deleting it from History needs to undo it exactly (lib/rewind): cheap, the rows it wrote as they were.
         const undo = recitationUndo({ task, rating, parts: doneTask.parts, rows, before: snapshot, agendaBefore, agendaAfter: nextAgenda });
+        // The memory model learns from this review's undo data (strengths before, gaps, rating): the same record a deletion reads, never a second.
+        let nextEvidence = latestEvidence.current;
+        for (const e of evidenceOfUndo(entry.at, undo.p, snapshot.heart)) nextEvidence = addEvidence(nextEvidence, e);
 
         // The one thing published early: the task counts as done in the plan from here,
         // so an edit arriving during the write cannot rebuild it as pending. Undone on failure.
@@ -1741,7 +1744,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // The memory model's evidence from the deleted session goes with it (later sessions' stays: what was recalled then was real).
         const evidenceBefore = latestEvidence.current;
         const nextEvidence = withoutEvidenceAt(evidenceBefore, row.at);
-        if (nextEvidence !== evidenceBefore) settingsRows.push({ key: MEMORY_LOG_KEY, value: writeEvidence(nextEvidence) });
         // Commit: one transaction.
         await saveDeletion(db, {
           logId: id,

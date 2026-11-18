@@ -211,6 +211,11 @@ export async function saveEdit(db: SQLiteDatabase, rows: ProgressRow[], at: numb
 }
 
 /** A log row with what it keeps for deletion. */
+/** Each recitation's time and undo data, oldest first: what the memory model's evidence is read from (lib/rewind `evidenceOfLog`). */
+export function readLogUndos(db: SQLiteDatabase): Promise<{ at: number; undo: string }[]> {
+  return db.getAllAsync<{ at: number; undo: string }>("SELECT at, undo FROM review_log WHERE undo IS NOT NULL AND kind != 'read' ORDER BY at");
+}
+
 export type KeptLog = LogRow & { id: number; seq: number | null; undo: string | null };
 
 export function loadEntry(db: SQLiteDatabase, id: number): Promise<KeptLog | null> {

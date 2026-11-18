@@ -5,7 +5,7 @@
  * fake server: a first upload, a restore on a fresh phone, two phones, a write
  * that lost a race, too much to back up.
  */
-import { type Backup, bytesOf, type Dump, dumpOf, type Facts, hashOf, MAX_BACKUP_BYTES, readBackup, snapshotOf } from '@/lib/backup';
+import { type Backup, bytesOf, type Dump, dumpOf, type Facts, hashOf, MAX_BACKUP_BYTES, readBackup, snapshotOf, wireOf } from '@/lib/backup';
 import { getBackup, getHead, putBackup } from '@/lib/backup-api';
 import { BACKUP_MESSAGES, createEngine, type Engine, type EngineState, type Kept } from '@/lib/backup-engine';
 import type { LogRow, ProgressRow } from '@/lib/db';
@@ -401,9 +401,10 @@ describe('too much, and not a backup', () => {
   });
 
   it('the server measures the document its own way: a backup the phone thinks fits can still be refused, in the same words', async () => {
-    // jsonb is written out with a space after every comma and colon, so many short entries weigh more there than on the phone.
+    // jsonb is written out with a space after every comma and colon, so many short entries weigh more there than on the phone:
+    // in columns (version 3) a row of one-character values is about 20 bytes on the phone and 27 there.
     const who = await person('Too Big For The Server');
-    const log: LogRow[] = Array.from({ length: 105_000 }, (_, i) => ({ day: TODAY, kind: 'o', title: 't', rating: 's', noor: 1, at: i }));
+    const log: LogRow[] = Array.from({ length: 175_000 }, (_, i) => ({ day: TODAY, kind: 'o', title: 't', rating: 's', noor: 1, at: i }));
     const dump: Dump = { progress: [], log, plans: [], settings: [{ key: 'onboarded', value: '1' }] };
     const backup = snapshotOf(dump, { at: 1, device: 'phone-aaaa' });
     expect(bytesOf(backup)).toBeLessThan(MAX_BACKUP_BYTES);
@@ -490,8 +491,8 @@ describe('the document through jsonb', () => {
       const put = ok(await putBackup(who.backup, { backup, hash: hashOf(backup), seen: seed - 1, facts: { sections: 100, streak: 7, lastDay: TODAY } }));
       expect(put).toMatchObject({ status: 'ok', head: { rev: seed, hash: hashOf(backup), device: `phone-seed${seed}` } });
       const got = ok(await getBackup(who.backup));
-      // As plain JSON: what went up is what came down, key for key and value for value.
-      expect(got?.doc).toEqual(JSON.parse(JSON.stringify(backup)));
+      // As plain JSON: what went up (the log in columns, `wireOf`) is what came down, key for key and value for value.
+      expect(got?.doc).toEqual(JSON.parse(JSON.stringify(wireOf(backup))));
       const read = readBackup(got?.doc);
       if (!read.ok) throw new Error(read.reason);
       expect(read.dropped).toBe(0);

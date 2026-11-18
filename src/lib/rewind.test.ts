@@ -4,6 +4,9 @@ import { ayahAfter, NO_PRIOR, type Prior } from '@/lib/recitation';
 import {
   deletionCase,
   eventOfEdit,
+  evidenceOfLog,
+  evidenceOfUndo,
+  recitedOf,
   eventOfUndo,
   DELETION_WORDS,
   type HistoryEvent,
@@ -20,7 +23,10 @@ import {
   shortStrength,
   type Undo,
 } from '@/lib/rewind';
-import { AyahState, type AyahStateValue, type Confidence } from '@/lib/strength';
+import { evidenceOf, writeEvidence } from '@/lib/memory-model';
+import { emptySnapshot, withRows } from '@/lib/snapshot';
+import { rowsFor } from '@/lib/testing';
+import { AyahState, type AyahStateValue, type Confidence, DAY_MS } from '@/lib/strength';
 
 const DAY = 86_400_000;
 const START = new Date(2026, 0, 5, 12).getTime();
@@ -279,5 +285,39 @@ describe('beside progress', () => {
     expect(deletionCase({ kind: 'read' }, null, khatm(90))).toBe('reading-stays');
     expect(deletionCase({ kind: 'read' }, {}, khatm(90))).toBe('plain');
     expect(DELETION_WORDS.older).toMatch(/progress for it stays/);
+  });
+});
+
+describe('the memory model reads its evidence from the undo data (one record)', () => {
+  const NOW = Date.UTC(2026, 5, 1, 12);
+  const mulk = { start: 5242, end: 5271 };
+  const before = withRows(emptySnapshot(), [
+    ...rowsFor([{ start: 5242, end: 5256 }], { state: AyahState.Memorized, strength: 0.9, last_reviewed_at: NOW - 12 * DAY_MS, memorized_at: 1, updated_at: 1 }),
+    ...rowsFor([{ start: 5257, end: 5271 }], { state: AyahState.Memorized, strength: 0.6, last_reviewed_at: NOW - 3 * DAY_MS, memorized_at: 1, updated_at: 1 }),
+  ]);
+  const rowsOf = (ranges: AyahRange[]) => rowsFor(ranges, { state: AyahState.Memorized, strength: 0.9, last_reviewed_at: NOW, memorized_at: 1, updated_at: NOW });
+
+  test('a review gives what evidenceOf gave as it happened', () => {
+    const p = recitedOf({ kind: 'old', ranges: [mulk] }, 'shaky', null, rowsOf([mulk]), before);
+    expect(evidenceOfUndo(NOW, p)).toEqual([evidenceOf(before, [mulk], 'shaky', NOW)]);
+    expect(evidenceOfLog([{ at: NOW, undo: JSON.stringify({ p }) }])).toEqual([evidenceOf(before, [mulk], 'shaky', NOW)]);
+  });
+
+  test('parts rated apart are their own evidence; new lines teach nothing', () => {
+    const part = { start: 5257, end: 5271 };
+    const p = recitedOf({ kind: 'old', ranges: [mulk] }, 'solid', [{ ranges: [part], rating: 'weak' }], rowsOf([mulk]), before);
+    const got = evidenceOfUndo(NOW, p);
+    expect(got.map((e) => e.rating).sort()).toEqual(['solid', 'weak']);
+    expect(got.find((e) => e.rating === 'weak')).toEqual(evidenceOf(before, [part], 'weak', NOW));
+    expect(evidenceOfUndo(NOW, recitedOf({ kind: 'new', ranges: [mulk] }, 'solid', null, rowsOf([mulk]), before))).toEqual([]);
+  });
+
+  test('rows without undo data fall back to the retired memory_log setting', () => {
+    const old = evidenceOf(before, [mulk], 'solid', NOW - DAY_MS)!;
+    const p = recitedOf({ kind: 'old', ranges: [mulk] }, 'shaky', null, rowsOf([mulk]), before);
+    const legacy = writeEvidence([old, { ...old, at: NOW }]);
+    // The entry at NOW keeps undo data, so its legacy copy is not counted twice.
+    expect(evidenceOfLog([{ at: NOW, undo: JSON.stringify({ p }) }], legacy)).toEqual([old, evidenceOf(before, [mulk], 'shaky', NOW)]);
+    expect(evidenceOfLog([], 'not json')).toEqual([]);
   });
 });

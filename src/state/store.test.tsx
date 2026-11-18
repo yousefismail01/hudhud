@@ -14,6 +14,7 @@ import type { KnownPart } from '@/lib/parts';
 import { DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
 import { AyahState, dayKey, shiftDay } from '@/lib/strength';
 import { memorizedRows } from '@/lib/testing';
+import { evidenceOfLog } from '@/lib/rewind';
 import type { Store } from '@/state/store';
 import { closeStore, type Harness, mountStore } from '@/state/testing-store';
 
@@ -1887,9 +1888,11 @@ describe('deleting an entry beside checks, parts and evidence', () => {
     await setUp();
     await h.advanceTo(at(5));
     await h.act((s) => s.logSession({ kind: 'review', ranges: [naba], rating: 'shaky' }));
-    const evidence = () => h.json<{ e: { at: number }[] }>('memory_log')?.e ?? [];
+    // One record: the evidence is read from the log's undo data; no `memory_log` setting is written.
+    const evidence = () => evidenceOfLog(h.rows<{ at: number; undo: string }>('SELECT at, undo FROM review_log WHERE undo IS NOT NULL'));
     expect(evidence()).toHaveLength(1);
-    expect(evidence()[0].at).toBe(h.store.log[0].at);
+    expect(evidence()[0]).toMatchObject({ at: h.store.log[0].at, rating: 'shaky' });
+    expect(h.json('memory_log')).toBeNull();
     await h.act((s) => s.deleteEntry(entryId(h.store, 0)));
     expect(evidence()).toHaveLength(0);
   });

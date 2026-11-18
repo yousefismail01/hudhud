@@ -4,7 +4,7 @@
  * here, never trusted. The client is passed in, so tests give it a fake.
  */
 import { MESSAGES } from '@/lib/account';
-import { type Backup, type Facts, type Head, readFacts } from '@/lib/backup';
+import { type Backup, type Facts, type Head, readFacts, wireOf } from '@/lib/backup';
 import { failure, type Result } from '@/lib/social/api';
 
 export type BackupClient = {
@@ -61,7 +61,7 @@ export function putBackup(client: BackupClient, write: { backup: Backup; hash: s
     client,
     'put_backup',
     {
-      p_doc: write.backup,
+      p_doc: wireOf(write.backup),
       p_hash: write.hash,
       p_device: write.backup.device,
       p_seen: write.seen,
