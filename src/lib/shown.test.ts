@@ -1,7 +1,7 @@
 import { juzRange, surahRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { chipWord, dayLine, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, startLabel, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
+import { BY_HEART_HOW, beforeBeginning, beganOn, streakWords, chipWord, dayLine, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsTrend, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, startLabel, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
 
@@ -33,6 +33,8 @@ describe('what a new reciter is shown', () => {
     expect(showsTomorrow(day('2026-11-17', [], true), false)).toBe(false);
     expect(showsTomorrow(day('2026-11-17', [], true), true)).toBe(true);
     expect(showsTomorrow(day('2026-11-17', [task('new')]), false)).toBe(true);
+    // Said once: not as a card when the page in view already has tomorrow's line (a rest day's).
+    expect(showsTomorrow(day('2026-11-17', [task('new')]), true, true)).toBe(false);
   });
 
   it('the week ahead needs a day ahead with something in it', () => {
@@ -138,13 +140,15 @@ describe('how a reciter can land on a day with nothing (the engine, through buil
 
 describe("Today's day line and chips", () => {
   const row = (state: 'pending' | 'done' | 'skipped', minutes = 10) => ({ state, minutes });
-  it('says the day in one line: tasks, minutes, and the minutes done', () => {
+  it('says the day in one line: tasks, minutes, and the tasks done', () => {
     expect(dayLine([row('pending', 12), row('pending', 8.4)])).toBe('2 tasks · 20 min');
     expect(dayLine([row('pending', 0.2)])).toBe('1 task · 1 min');
-    expect(dayLine([row('done', 18), row('pending', 11), row('pending', 8), row('pending', 5)])).toBe('4 tasks · 42 min · 18 done');
+    expect(dayLine([row('done', 18), row('pending', 11), row('pending', 8), row('pending', 5)])).toBe('4 tasks · 42 min · 1 done');
     expect(dayLine([row('done', 12), row('done', 8)])).toBe('2 tasks · 20 min · all done');
+    // Tasks, never sections or minutes, beside a count of tasks.
+    expect(dayLine([row('done', 5), row('done', 5), row('pending', 20)])).toBe('3 tasks · 30 min · 2 done');
     // With a pill beside it, the count goes.
-    expect(dayLine([row('done', 18), row('pending', 24)], true)).toBe('42 min · 18 done');
+    expect(dayLine([row('done', 18), row('pending', 24)], true)).toBe('42 min · 1 done');
     // Skipped work is not the day's any more.
     expect(dayLine([row('skipped', 30), row('pending', 8)])).toBe('1 task · 8 min');
     expect(dayLine([row('skipped')])).toBeNull();
@@ -226,5 +230,45 @@ describe("Today's one line", () => {
     const near = nearestJuz(snap);
     expect(near?.juz).toBe(29);
     expect(near!.left).toBeGreaterThan(0);
+  });
+});
+
+describe("History's weekly chart", () => {
+  it('shows only when a week in it has a recitation', () => {
+    const empty = Array.from({ length: 10 }, () => ({ counts: [0, 0, 0, 0, 0] }));
+    expect(showsTrend(empty)).toBe(false);
+    expect(showsTrend([])).toBe(false);
+    expect(showsTrend([...empty.slice(1), { counts: [0, 0, 0, 0, 1] }])).toBe(true);
+  });
+});
+
+describe('a new reciter, by day', () => {
+  it('counts no day before the first recitation as missed', () => {
+    expect(beganOn([])).toBeNull();
+    expect(beganOn([{ day: '2026-11-17' }, { day: '2026-11-15' }, { day: '2026-11-16' }])).toBe('2026-11-15');
+    // Nothing recited yet: every day is before the beginning.
+    expect(beforeBeginning('2026-11-16', null)).toBe(true);
+    expect(beforeBeginning('2026-11-14', '2026-11-15')).toBe(true);
+    expect(beforeBeginning('2026-11-15', '2026-11-15')).toBe(false);
+    expect(beforeBeginning('2026-11-18', '2026-11-15')).toBe(false);
+  });
+
+  it('asks someone who never had a streak to start one, and only someone who lost one to begin again', () => {
+    expect(streakWords(0, 0).title).toBe('Start your streak');
+    expect(streakWords(0, 5).title).toBe('Begin again');
+    expect(streakWords(3, 3).title).toBe('You stayed with it!');
+    expect(streakWords(12, 12).title).toBe('Great work!');
+    expect(streakWords(40, 40).title).toBe('Steadfast');
+  });
+});
+
+describe('By heart, empty', () => {
+  it('says how to mark something, in the words of the button it names, in one short line', () => {
+    const fs = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs');
+    const juzScreen = fs.readFileSync(`${process.cwd()}/src/app/juz/[juz].tsx`, 'utf8');
+    const named = BY_HEART_HOW.match(/“(.+)”/)?.[1];
+    expect(named).toBe('I know it by heart');
+    expect(juzScreen).toContain(`'${named}'`);
+    expect(BY_HEART_HOW.split(' ').length).toBeLessThanOrEqual(12);
   });
 });

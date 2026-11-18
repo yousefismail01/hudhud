@@ -403,6 +403,9 @@ function Juz() {
   // Open the path where the reciter is: scroll the current node into view once it is laid out.
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrolled = useRef(false);
+  // Once the head (badge, name, counts) is scrolled away, as it is when the path opens far down, the bar names the juz.
+  const [headEnd, setHeadEnd] = useState(0);
+  const [headGone, setHeadGone] = useState(false);
   const nodeSize = Math.round(Math.min(width, 480) * 0.27);
   const bird = Math.round(Math.min(width, 480) * 0.24);
   // Whole device pixels: a fractional offset resamples the bird and the platform.
@@ -414,27 +417,37 @@ function Juz() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <NavBar onBack={() => router.back()} right={<StreakPill days={streak} lit={log.some((r) => r.day === dayKey(now))} onPress={() => router.push('/streak')} />} />
-      <ScrollView ref={scroller} contentContainerStyle={[styles.content, { paddingBottom: 280 }]} showsVerticalScrollIndicator={false}>
-        <Rise style={styles.head}>
-          <JuzBadge juz={juz} size={96} />
-          <Txt variant="display" center accessibilityRole="header">
-            Juz {juz}
-          </Txt>
-          <Txt variant="label" tone="muted" center>
-            {countWord(counts.passages, 'sections')}
-          </Txt>
-          {readingAt ? (
-            <Txt variant="caption" tone="violet" center style={styles.readingLine}>
-              Reading from {ayahRef(readingAt).surah.en} {ayahRef(readingAt).ayah}
+      <NavBar title={headGone ? `Juz ${juz}` : undefined} onBack={() => router.back()} right={<StreakPill days={streak} lit={log.some((r) => r.day === dayKey(now))} onPress={() => router.push('/streak')} />} />
+      <ScrollView
+        ref={scroller}
+        contentContainerStyle={[styles.content, { paddingBottom: 280 }]}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={32}
+        onScroll={(event) => {
+          const gone = headEnd > 0 && event.nativeEvent.contentOffset.y > headEnd;
+          if (gone !== headGone) setHeadGone(gone);
+        }}>
+        <View onLayout={(event) => setHeadEnd(Math.round(event.nativeEvent.layout.y + event.nativeEvent.layout.height / 2))}>
+          <Rise style={styles.head}>
+            <JuzBadge juz={juz} size={96} />
+            <Txt variant="display" center accessibilityRole="header">
+              Juz {juz}
             </Txt>
-          ) : null}
-          <View style={styles.headActions}>
-            {hifz ? <Button kind="outline" small symbol="pencil" label="Edit this juz" onPress={() => router.push({ pathname: '/memorized', params: { juz: String(juz) } })} /> : null}
-            <Button kind="outline" small label="Set the whole juz" onPress={() => open({ title: `Juz ${juz}`, range: within, aside: { unit: 'juz', n: juz } }, 'set')} />
-            {juzGoalOffer ? <Button kind="outline" small symbol="target" label={juzGoal ? `Goal · ${GOAL_WORD[juzGoal.status]}` : 'Set a goal'} onPress={() => toGoal('juz', juz)} /> : null}
-          </View>
-        </Rise>
+            <Txt variant="label" tone="muted" center>
+              {countWord(counts.passages, 'sections')}
+            </Txt>
+            {readingAt ? (
+              <Txt variant="caption" tone="violet" center style={styles.readingLine}>
+                Reading from {ayahRef(readingAt).surah.en} {ayahRef(readingAt).ayah}
+              </Txt>
+            ) : null}
+            <View style={styles.headActions}>
+              {hifz ? <Button kind="outline" small symbol="pencil" label="Edit this juz" onPress={() => router.push({ pathname: '/memorized', params: { juz: String(juz) } })} /> : null}
+              <Button kind="outline" small label="Set the whole juz" onPress={() => open({ title: `Juz ${juz}`, range: within, aside: { unit: 'juz', n: juz } }, 'set')} />
+              {juzGoalOffer ? <Button kind="outline" small symbol="target" label={juzGoal ? `Goal · ${GOAL_WORD[juzGoal.status]}` : 'Set a goal'} onPress={() => toGoal('juz', juz)} /> : null}
+            </View>
+          </Rise>
+        </View>
 
         {rows.map((row) => {
           if (row.type === 'hizb') {

@@ -400,6 +400,7 @@ export function Tile({
   selected,
   tone = 'emerald',
   role = 'radio',
+  compact,
   style,
   children,
 }: {
@@ -409,6 +410,8 @@ export function Tile({
   selected?: boolean;
   tone?: HueName;
   role?: 'radio' | 'checkbox' | 'button';
+  /** Less height and padding: tiles that share a row on a screen with more to fit. */
+  compact?: boolean;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
@@ -428,7 +431,7 @@ export function Tile({
       depth={2}
       round={radius.tile}
       style={style}
-      faceStyle={styles.tile}>
+      faceStyle={[styles.tile, compact && styles.tileCompact]}>
       {selected ? <Wash from={color.tileChosen} to={ramp.chosen} angle="diagonal" /> : <Wash from={color.tileFrom} to={color.tileTo} />}
       {children}
     </Lipped>
@@ -539,6 +542,7 @@ const styles = StyleSheet.create({
   },
   pressCard: { borderWidth: outline, padding: space.l },
   tile: { minHeight: 96, padding: space.l, alignItems: 'center', justifyContent: 'center' },
+  tileCompact: { minHeight: 72, paddingVertical: space.s, paddingHorizontal: space.s },
   stat: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 52, paddingLeft: space.l, paddingRight: space.xl, borderRadius: radius.full },
   statFace: { backgroundColor: color.raised, borderWidth: outline, borderColor: color.hairline },
   keyChip: { minHeight: 40, paddingHorizontal: space.m, justifyContent: 'center', borderWidth: outline, borderColor: color.hairline },

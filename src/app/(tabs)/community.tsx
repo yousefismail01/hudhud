@@ -202,6 +202,8 @@ function Friends({ view, board, setBoard, screen, act, reload }: { view: Friends
                 }
                 title={row.you ? 'You' : nameOf(row.profile)}
                 sub={row.you ? `@${row.profile.handle}` : summaryLine(summaries.get(row.profile.id) ?? null, now) || (summaries.get(row.profile.id) ? 'Keeps progress private' : 'Nothing shared yet')}
+                // A full summary (streak · today · sections · juz) beside the rank, avatar and figure takes three lines on the narrowest phone: never cut it.
+                subLines={3}
                 detail={row.text}
                 onPress={row.you ? undefined : () => screen.open('/friend', { id: row.profile.id })}
                 accessibilityLabel={`${row.rank ? `${row.rank}. ` : ''}${row.you ? 'You' : nameOf(row.profile)}, ${row.text}`}

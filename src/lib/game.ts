@@ -187,7 +187,7 @@ export function recordsFor(log: LogRow[], active?: boolean[], frozen: ReadonlySe
   return [
     { id: 'streak', title: 'Longest streak', value: String(best), symbol: 'flame.fill' },
     { id: 'noor', title: 'Most noor in a day', value: String(most(noorByDay)), symbol: 'sparkle' },
-    { id: 'count', title: 'Most recitations in a day', value: String(most(countByDay)), symbol: 'checkmark.seal.fill' },
+    { id: 'count', title: 'Busiest day', value: String(most(countByDay)), symbol: 'checkmark.seal.fill' },
     { id: 'days', title: 'Days recited', value: String(noorByDay.size), symbol: 'calendar' },
   ];
 }

@@ -12,6 +12,7 @@ import { captureRef } from "react-native-view-shot";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { PressScale, Rise } from "@/components/motion";
+import { streakWords } from "@/lib/shown";
 import { dayKey, shiftDay } from "@/lib/strength";
 import { useStore } from "@/state/store";
 import { Art, StreakMark } from "@/ui/art";
@@ -24,28 +25,6 @@ import { Txt } from "@/ui/type";
 
 const INITIALS = ["S", "M", "T", "W", "T", "F", "S"];
 const STREAK_GOALS = [7, 14, 30, 50] as const;
-
-function words(streak: number): { title: string; line: string } {
-  if (streak === 0)
-    return {
-      title: "Begin again",
-      line: "Recite today to begin.",
-    };
-  if (streak < 7)
-    return {
-      title: "You stayed with it!",
-      line: "Rest days never break it.",
-    };
-  if (streak < 30)
-    return {
-      title: "Great work!",
-      line: "A habit is forming.",
-    };
-  return {
-    title: "Steadfast",
-    line: "Few keep going this long.",
-  };
-}
 
 type Cell = {
   day: number;
@@ -85,7 +64,7 @@ function Streak() {
   const [problem, setProblem] = useState<string | null>(null);
   const recited = useMemo(() => new Set(log.map((row) => row.day)), [log]);
   const best = bestStreak;
-  const { title, line } = words(streak);
+  const { title, line } = streakWords(streak, best);
   const goal = settings.streakGoal;
   const card = Math.min(width - margin.screen * 2, 340);
   const cardRef = useRef<ComponentRef<typeof View>>(null);

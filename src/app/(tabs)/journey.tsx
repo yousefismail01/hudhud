@@ -9,7 +9,7 @@ import { TabInset } from '@/constants/theme';
 import { juzOfAyah, juzRange, surahOfAyah, TOTAL_JUZ } from '@/data/quran';
 import { goalFor } from '@/lib/goal-words';
 import { type GoalOutlook, GOAL_WORD } from '@/lib/goals';
-import { juzCounts } from '@/lib/outline';
+import { juzComplete, juzCounts } from '@/lib/outline';
 import { showsQuranActions } from '@/lib/shown';
 import type { Card as Person } from '@/lib/social/decode';
 import { byJuz, hereWord } from '@/lib/social/places';
@@ -50,7 +50,8 @@ export default function QuranScreen() {
       new Map(
         order.map((juz) => {
           const { kept, total } = juzCounts(snapshot, juz).passages;
-          return [juz, { ...juzNode(snapshot, juz, now), kept, total }];
+          // Complete is the count (every section kept), never the node's colour: a slipping juz is still complete.
+          return [juz, { ...juzNode(snapshot, juz, now), kept, total, complete: juzComplete(snapshot, juz) }];
         }),
       ),
     [order, snapshot, now],
@@ -64,10 +65,10 @@ export default function QuranScreen() {
   const [chosen, setChosen] = useState(() =>
     settings.hifz === false && readingJuz
       ? Math.max(0, sections.findIndex((list) => list.some((j) => j.juz === readingJuz)))
-      : Math.max(0, sections.findIndex((list) => list.some((j) => j.state !== 'juzComplete'))),
+      : Math.max(0, sections.findIndex((list) => list.some((j) => !j.complete))),
   );
   const section = sections[chosen];
-  const complete = section.filter((j) => j.state === 'juzComplete').length;
+  const complete = section.filter((j) => j.complete).length;
   const first = section[0].juz;
   const last = section[section.length - 1].juz;
 

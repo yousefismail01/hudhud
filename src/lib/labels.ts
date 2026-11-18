@@ -138,13 +138,16 @@ export function placeOf(id: number): string {
   return `Juz ${juzOfAyah(id)}, ${quarterName(quarter)}`;
 }
 
-/** "page 22" or "pages 22–24" of the ranges in the chosen print, or null for none. */
+/**
+ * "page 22" or "pages 22–24" of the ranges in the chosen print, or null for none. Never broken across
+ * lines: a no-break space after "page(s)" and word joiners around the dash (it sits beside a title).
+ */
 export function pageRefOf(ranges: AyahRange[], mushaf: Mushaf): string | null {
   const { layout } = mushaf;
   if (!layout || ranges.length === 0) return null;
   const first = layout.pageOfAyah(Math.min(...ranges.map((r) => r.start)));
   const last = layout.pageOfAyah(Math.max(...ranges.map((r) => r.end)));
-  return first === last ? `page ${first}` : `pages ${first}–${last}`;
+  return first === last ? `page\u00A0${first}` : `pages\u00A0${first}\u2060–\u2060${last}`;
 }
 
 /** Title, place and optional page reference for a stretch (one range or several). */

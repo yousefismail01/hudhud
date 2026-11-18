@@ -190,7 +190,7 @@ describe('a month of plans speaks in passages', () => {
           expect(`${t.title} ${t.subtitle}`).not.toMatch(/page/i);
           const label = labelOf(t.ranges, madinah);
           expect(`${label.title} ${label.place}`).not.toMatch(/page/i);
-          expect(label.pageRef).toMatch(/^pages? \d+(–\d+)?$/);
+          expect(label.pageRef).toMatch(/^pages?\u00A0\d+(\u2060–\u2060\d+)?$/);
           expect(labelOf(t.ranges, none).pageRef).toBeNull();
         }
         snapshot = afterDay(snapshot, s, plan, time);

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
@@ -33,46 +33,49 @@ function Goal({ onDone, onSkip }: { onDone: (days: number) => void; onSkip: () =
   const [days, setDays] = useState<number | null>(null);
   return (
     <SafeAreaView style={styles.screen}>
-      <Rise style={styles.head}>
-        <Bird mood="guide" size={140} />
-        <Txt variant="display" center accessibilityRole="header" style={styles.title}>
-          Choose a streak goal
-        </Txt>
-        <Txt variant="body" tone="muted" center>
-          Rest days never break it.
-        </Txt>
-      </Rise>
-      <View style={styles.answers} accessibilityRole="radiogroup">
-        {GOALS.map((option, index) => {
-          const on = days === option.days;
-          const dim = days !== null && !on;
-          return (
-            <Rise key={option.days} delay={120 + index * 60}>
-              <Lipped
-                accessibilityRole="button"
-                accessibilityLabel={`${option.days}-day streak, ${option.word}`}
-                accessibilityState={{ selected: on }}
-                onPress={() => {
-                  feel.select();
-                  setDays(option.days);
-                }}
-                face={color.surface}
-                edge={on ? hue.gold.bright : color.tileLip}
-                depth={2}
-                round={radius.tile}
-                faceStyle={styles.row}>
-                <Wash from={on ? color.tileChosen : color.pillChosen} to={on ? hue.gold.chosen : color.well} angle="across" />
-                <Txt variant="label" style={[styles.bold, dim && styles.dim]}>
-                  {option.days}-day streak
-                </Txt>
-                <Txt variant="label" style={[styles.bold, dim && styles.dim]}>
-                  {option.word}
-                </Txt>
-              </Lipped>
-            </Rise>
-          );
-        })}
-      </View>
+      {/* Scrolls when a short phone (or large text) has no room for all of it, so nothing overlaps the question. */}
+      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        <Rise style={styles.head}>
+          <Bird mood="guide" size={140} />
+          <Txt variant="display" center accessibilityRole="header" style={styles.title}>
+            Choose a streak goal
+          </Txt>
+          <Txt variant="body" tone="muted" center>
+            Rest days never break it.
+          </Txt>
+        </Rise>
+        <View style={styles.answers} accessibilityRole="radiogroup">
+          {GOALS.map((option, index) => {
+            const on = days === option.days;
+            const dim = days !== null && !on;
+            return (
+              <Rise key={option.days} delay={120 + index * 60}>
+                <Lipped
+                  accessibilityRole="button"
+                  accessibilityLabel={`${option.days}-day streak, ${option.word}`}
+                  accessibilityState={{ selected: on }}
+                  onPress={() => {
+                    feel.select();
+                    setDays(option.days);
+                  }}
+                  face={color.surface}
+                  edge={on ? hue.gold.bright : color.tileLip}
+                  depth={2}
+                  round={radius.tile}
+                  faceStyle={styles.row}>
+                  <Wash from={on ? color.tileChosen : color.pillChosen} to={on ? hue.gold.chosen : color.well} angle="across" />
+                  <Txt variant="label" style={[styles.bold, dim && styles.dim]}>
+                    {option.days}-day streak
+                  </Txt>
+                  <Txt variant="label" style={[styles.bold, dim && styles.dim]}>
+                    {option.word}
+                  </Txt>
+                </Lipped>
+              </Rise>
+            );
+          })}
+        </View>
+      </ScrollView>
       <View style={styles.footer}>
         <Button label="Commit to this goal" disabled={days === null} onPress={() => days !== null && onDone(days)} />
         <Button kind="text" label="Not now" onPress={onSkip} />
@@ -83,9 +86,10 @@ function Goal({ onDone, onSkip }: { onDone: (days: number) => void; onSkip: () =
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  head: { alignItems: 'center', paddingHorizontal: margin.screen + space.l, gap: space.m, marginTop: space.xxxl },
+  head: { alignItems: 'center', paddingHorizontal: margin.screen + space.l, gap: space.m, marginTop: space.xl },
   title: { marginTop: space.s },
-  answers: { flex: 1, justifyContent: 'center', paddingHorizontal: margin.screen, gap: space.m },
+  body: { flexGrow: 1 },
+  answers: { flex: 1, justifyContent: 'center', paddingHorizontal: margin.screen, paddingVertical: space.s, gap: space.m },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 56, paddingHorizontal: space.l },
   bold: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
   dim: { color: color.muted },

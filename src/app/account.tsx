@@ -112,7 +112,7 @@ function SignedOut({ account, scroll }: { account: Account; scroll: RefObject<Sc
       <View style={styles.hero}>
         <Bird mood="idle" size={120} arrive label="Hudhud" />
         <Txt variant="body" tone="muted" center>
-          For friends and groups, coming soon.
+          Back up your progress and recite with friends.
         </Txt>
       </View>
       <AuthPanel account={account} titles={{ signUp: 'Create a free profile', signIn: 'Sign in' }} scroll={scroll} />

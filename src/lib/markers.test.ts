@@ -140,14 +140,14 @@ describe('labels', () => {
 
   test('the page number is only ever the separate reference, and only for a listed print', () => {
     const label = labelOf(passageRange(18), madinah);
-    expect(label).toEqual({ title: 'Al-Baqara 142–147', place: 'Juz 2, Hizb 3, first quarter', pageRef: 'pages 22–23' });
-    expect(labelOf([passageRange(18), passageRange(22)], madinah).pageRef).toBe(`pages 22–${MADINAH.pageOfAyah(passageRange(22).end)}`);
+    expect(label).toEqual({ title: 'Al-Baqara 142–147', place: 'Juz 2, Hizb 3, first quarter', pageRef: 'pages\u00A022\u2060–\u206023' });
+    expect(labelOf([passageRange(18), passageRange(22)], madinah).pageRef).toBe(`pages\u00A022\u2060–\u2060${MADINAH.pageOfAyah(passageRange(22).end)}`);
     expect(labelOf(passageRange(18), none).pageRef).toBeNull();
     for (let p = 1; p <= TOTAL_PASSAGES; p++) {
       const { title, place, pageRef } = labelOf(passageRange(p), madinah);
       expect(title).not.toMatch(/page/i);
       expect(place).not.toMatch(/page/i);
-      expect(pageRef).toMatch(/^pages? \d+(–\d+)?$/);
+      expect(pageRef).toMatch(/^pages?\u00A0\d+(\u2060–\u2060\d+)?$/);
     }
   });
 
@@ -159,7 +159,7 @@ describe('labels', () => {
     // A layout made from the same table reads the same.
     const copy = makeLayout('copy', 15, meta.pageStarts);
     for (let p = 1; p <= TOTAL_PAGES; p++) expect(copy.pageRange(p)).toEqual(MADINAH.pageRange(p));
-    expect(pageRefOf([juz(30)], { ...madinah, layout: copy })).toBe('pages 582–604');
+    expect(pageRefOf([juz(30)], { ...madinah, layout: copy })).toBe('pages\u00A0582\u2060–\u2060604');
   });
 });
 

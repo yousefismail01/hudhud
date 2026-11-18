@@ -1,5 +1,5 @@
 import { juzPages, juzRange, TOTAL_PASSAGES } from '@/data/quran';
-import { countWord, juzCounts } from '@/lib/outline';
+import { countWord, juzComplete, juzCounts } from '@/lib/outline';
 import { overview } from '@/lib/overview';
 import { emptySnapshot } from '@/lib/snapshot';
 import { juz, NOW, snapshotOf } from '@/lib/testing';
@@ -74,5 +74,14 @@ describe('kept counts agree, in one unit', () => {
     expect(juzCounts(solid30, 30).passages).toEqual({ kept: 39, total: 39 });
     expect(overview(solid30, NOW).sections).toBe(39);
     expect(Math.round(overview(solid30, NOW).pages)).toBeGreaterThanOrEqual(22);
+  });
+
+  it('a juz kept in full is complete however weak it is: the Quran tab header agrees with its rows', () => {
+    const forgot30 = snapshotOf([part(30, 0.05)]);
+    expect(juzCounts(forgot30, 30).passages).toEqual({ kept: 39, total: 39 });
+    expect(juzComplete(forgot30, 30)).toBe(true);
+    expect(juzComplete(snapshotOf([part(30, 0.9)]), 30)).toBe(true);
+    expect(juzComplete(emptySnapshot(), 30)).toBe(false);
+    expect(juzComplete(forgot30, 29)).toBe(false);
   });
 });
