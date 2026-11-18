@@ -235,7 +235,9 @@ describe('what the app calls is what the database declares', () => {
              where p.pronamespace = 'public'::regnamespace and p.prorettype <> 'trigger'::regtype
                and has_function_privilege('anon', p.oid, 'execute')`),
     ) as string[];
-    expect(open.sort()).toEqual([]);
+    // The one exception: pooled ratings are written, deleted and read signed out on purpose, so no account can
+    // be joined to them (20261116300000_pooled_ratings.sql). Their attacks are supabase/tests/pooled_test.sql.
+    expect(open.sort()).toEqual(['delete_pooled_ratings', 'pooled_priors', 'put_pooled_ratings']);
     const readable = JSON.parse(
       admin(`select coalesce(json_agg(c.relname), '[]') from pg_class c
              where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v')

@@ -4,6 +4,7 @@ import { Alert, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { openPage, openReport } from '@/components/open-link';
+import { PooledSheet } from '@/components/pooled-sheet';
 import { RemindersSheet } from '@/components/reminders-sheet';
 import { APP } from '@/constants/app';
 import { SUPPORT_EMAIL, SUPPORT_URL } from '@/constants/links';
@@ -13,6 +14,7 @@ import { type PaceCategory, perLineText } from '@/lib/pace';
 import { clockText, readReminders, readTimeOfDay } from '@/lib/reminders';
 import { versionText } from '@/lib/support';
 import { useAccount } from '@/state/account';
+import { usePooled } from '@/state/pooled';
 import { useNotificationPermission } from '@/state/reminders';
 import { useStore } from '@/state/store';
 import { Button, NavBar } from '@/ui/core';
@@ -21,7 +23,7 @@ import { Choice, Sheet } from '@/ui/sheet';
 import { color, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-type Open = 'reminders' | 'appearance' | 'pace' | 'report' | null;
+type Open = 'reminders' | 'appearance' | 'pace' | 'report' | 'pooled' | null;
 
 const PACE_LABEL: Record<PaceCategory, string> = { review: 'Review', fresh: 'New lines', relearn: 'Relearning', read: 'Reading' };
 
@@ -38,6 +40,7 @@ export default function SettingsScreen() {
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const permission = useNotificationPermission();
+  const pooled = usePooled();
   const close = () => setOpen(null);
 
   const confirmStartOver = () =>
@@ -100,6 +103,8 @@ export default function SettingsScreen() {
         <SwitchRow symbol="speaker.wave.2" label="Sounds" value={feedback.sounds} onChange={(sounds) => void setFeedback({ ...feedback, sounds })} />
         <SwitchRow symbol="iphone.radiowaves.left.and.right" label="Haptics" value={feedback.haptics} onChange={(haptics) => void setFeedback({ ...feedback, haptics })} />
         {paceKinds.length ? <Row symbol="timer" label="Your pace" value={paceSure ? 'Learned' : 'Learning'} onPress={() => setOpen('pace')} /> : null}
+        {/* Opt-in anonymous ratings (state/pooled), signed in or out. Only with the project set up: there is nowhere to send without it. */}
+        {pooled.configured ? <Row symbol="chart.bar" label="Help improve Hudhud" value={pooled.on ? 'On' : 'Off'} onPress={() => setOpen('pooled')} /> : null}
 
         <Rule />
         <Row symbol="info.circle" label="About" onPress={() => router.push('/about')} />
@@ -115,6 +120,7 @@ export default function SettingsScreen() {
       </RowList>
 
       <RemindersSheet visible={open === 'reminders'} permission={permission} onClose={close} />
+      <PooledSheet visible={open === 'pooled'} onClose={close} />
       <Sheet visible={open === 'appearance'} title="Appearance" message="The app reopens to change it." onClose={close}>
         {APPEARANCES.map((a) => (
           <Choice

@@ -32,7 +32,7 @@ Still open, for the owner:
 1. **Build 1 does not have this branch's fixes.** It was made from `redesign/reference` before the privacy manifest, the Save Image purpose string, the `/dev` guard and the sitemap switch were merged. Apple usually emails about missing required-reason declarations (ITMS-91053) after upload. Make build 2 once this branch is merged, and submit that one for review.
 2. **Revoking Sign in with Apple needs the `apple-token` function deployed.** `deleteAccount()` (`src/state/account.tsx`) deletes the Supabase user and all its data, and first asks the `apple-token` Edge Function to revoke the person's Apple token, as Apple's account deletion page asks of apps with Sign in with Apple. Until the function and its secrets are deployed (`supabase/functions/README.md`) that call does nothing; deletion still works.
 3. **No age question at sign-up.** The terms say 13+; the app does not ask. See section 3.
-4. **The privacy policy mentions opt-in anonymous difficulty ratings.** Nothing in the app sends them yet. Harmless, but the policy describes a feature that does not exist.
+4. **Anonymous ratings are now built** (Settings > Help improve Hudhud, off by default; `src/lib/pooled.ts`). The App Privacy rows for them are in section 2 under "Anonymous ratings"; the server half (`supabase/migrations/20261116300000_pooled_ratings.sql`) must be applied in the SQL editor before the switch is shown to anyone in a release, or sends are refused and retried.
 
 ## 1. Listing text
 
@@ -180,11 +180,22 @@ For each type App Store Connect asks the same three things. Answer: purpose **Ap
 
 Never sent: account id, email, name, handle, progress, plan, ratings, anything typed, screenshots, session replay, view hierarchy, console logs, network requests. Expo keeps records about 90 days. These answers follow https://docs.expo.dev/eas/observe/reference/store-privacy-declarations/ ; if `CRASH_REPORTING` is turned off and `expo-observe` uninstalled for the store release, delete this subsection's rows and Coarse Location again.
 
+### Anonymous ratings (opt-in, signed in or not; not linked to identity)
+
+Off by default; one switch, Settings > Help improve Hudhud. While on, once a week, one record per passage recited goes to Supabase, always without the account's token (a signed-out client; the server lets only the signed-out role write). A record is exactly: passage number, kind (new / review / relearn), days since last recited (6 bands), strength before (5 bands), rating, seconds a line (19 bands, once per timed recitation), app version. The server stamps the week; the client sends no time. With it goes a random install key made for this alone (not the account id, not the backup's install id), replaced yearly; only its SHA-256 is kept. Readable back only as totals per cell, and only cells 20 or more phones made. For each row answer: linked to identity **No**; tracking **No**.
+
+| Apple data type | What it is here | Purpose | Proof |
+|---|---|---|---|
+| Usage Data → Product Interaction | The ratings records above. Already declared (linked) for the backup, which is the stricter answer; add the purpose Analytics | Analytics, Product Personalization (**check**: only once `USE_POOLED_PRIORS` is turned on; until then Analytics alone) | `src/lib/pooled.ts` (`recordsOf`, `PooledRecord`), `src/state/pooled.tsx`, `…300000_pooled_ratings.sql` |
+| Identifiers → Device ID | The random install key (its fingerprint), replaced yearly and gone on reinstall. Already declared (linked) for the push token, the stricter answer; add the purpose Analytics | Analytics | `newKey()` in `src/state/pooled.tsx`, `withKeys` in `src/lib/pooled.ts` |
+
+**check**: Apple's "linked to the user" asks whether data is tied to an identity; these records are not, by construction, but App Store Connect takes one linked/not-linked answer per data type, and both types above are already declared linked for other features. Keep **linked** for both and add the purpose. If the owner prefers, this feature's rows alone would be "Data Not Linked to You". Supabase sees the IP address of each request, as for every request; it is not stored with the ratings. Raw rows are kept 730 days.
+
 Third parties that receive data: **Supabase** (accounts, backup, sharing), **Apple / Google** (sign-in), **Expo** (push delivery; crash and error reports).
 
 Not collected (verified against `package.json`: no analytics or ads package; the network clients are `@supabase/supabase-js` and `expo-observe`):
 
-- No advertising data, no analytics beyond the crash reporter's rows above.
+- No advertising data, no analytics beyond the crash reporter's rows and the opt-in anonymous ratings above.
 - No precise location (and no location permission), Contacts, Health, Financial Info, Purchases, Browsing or Search History, Audio.
 - No Sensitive Info: the app never asks for or stores a statement of belief. (**check**: Apple lists "religious or philosophical beliefs" under Sensitive Info; using a Quran app is not that, and comparable apps do not declare it.)
 - No Customer Support data: "Report a problem" opens the phone's mail app (`src/lib/support.ts`); the app sends nothing itself.

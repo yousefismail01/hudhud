@@ -17,6 +17,7 @@ import { DATABASE_NAME, migrate } from '@/lib/db';
 import { installErrorHandler, noteRoute } from '@/lib/error-log';
 import { AccountProvider } from '@/state/account';
 import { BackupProvider } from '@/state/backup';
+import { PooledProvider } from '@/state/pooled';
 import { SocialProvider } from '@/state/social';
 import { PushSync, usePushTaps } from '@/state/push';
 import { ReminderSync, useReminderTaps } from '@/state/reminders';
@@ -96,7 +97,10 @@ function RootLayout() {
                   <BackupProvider>
                     {/* Reads the store, never writes it; shows nothing to anyone until sharing is turned on. */}
                     <SocialProvider>
-                      <Gate />
+                      {/* Opt-in anonymous ratings (state/pooled): told of each saved recitation, writes nothing of the store's. */}
+                      <PooledProvider>
+                        <Gate />
+                      </PooledProvider>
                     </SocialProvider>
                     {/* The restore offer and the which-to-keep question, over whatever screen is up. */}
                     <BackupPrompts />
