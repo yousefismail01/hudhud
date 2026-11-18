@@ -1,6 +1,6 @@
 /**
- * The older colour names, kept for the retired components/ui.tsx and the
- * navigation theme. Both themes are drawn from the tokens (src/ui/tokens.ts),
+ * The older colour names, kept for the navigation theme (and `useTheme`).
+ * Both themes are drawn from the tokens (src/ui/tokens.ts),
  * which are the source of truth: add colours there, not here.
  */
 import { Platform } from 'react-native';

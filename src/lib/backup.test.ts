@@ -267,6 +267,23 @@ describe('round trip through the database', () => {
     expect(snapshotOf(await exportAll(two.db), META)).toEqual(first);
   });
 
+  it('carries the retired link-based friends settings (`profile`, `friends`) through untouched', async () => {
+    const legacy: Dump = {
+      ...SMALL,
+      settings: [
+        ...SMALL.settings,
+        { key: 'profile', value: '{"id":"0123456789abcdef","name":"Sam","share":"full"}' },
+        { key: 'friends', value: '[{"id":"fedcba9876543210","name":"Ali"}]' },
+      ],
+    };
+    const first = snapshotOf(legacy, META);
+    const read = readBackup(JSON.parse(JSON.stringify(first)));
+    if (!read.ok) throw new Error('unreadable');
+    expect(read.dropped).toBe(0);
+    const { db } = await filled(dumpOf(read.backup));
+    expect(snapshotOf(await exportAll(db), META)).toEqual(first);
+  });
+
   it('replaces everything that was there, except the phone’s own settings', async () => {
     const { db } = await filled(randomDump(1));
     await setSetting(db, 'appearance', 'dark');
