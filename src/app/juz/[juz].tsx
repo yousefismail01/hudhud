@@ -616,7 +616,7 @@ function Juz() {
         <Txt variant="micro" tone="muted" accessibilityRole="header">
           How did it go?
         </Txt>
-        <RatingTiles value={null} onChange={(rating) => void logIt(rating)} compact />
+        <RatingTiles value={null} onChange={(rating) => void logIt(rating)} size="compact" />
       </Sheet>
       <Sheet
         visible={mode === 'heart'}

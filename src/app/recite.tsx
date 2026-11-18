@@ -23,11 +23,10 @@ import { Art, Bolt } from '@/ui/art';
 import { Bird, BirdStage, useBird, useBirdEvent, useBirdQuiet } from '@/ui/bird';
 import { DoMore } from '@/ui/do-more';
 import { CompletionMoment } from '@/ui/completion';
-import { Button, feel, IconButton, KeyChip, Lipped, Tile } from '@/ui/core';
+import { Button, feel, IconButton, KeyChip, Lipped } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, GoalMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
 import { PlaceLine } from '@/ui/mushaf-sheet';
-import { PathNode, type PathNodeState } from '@/ui/path-node';
 import { Sheet } from '@/ui/sheet';
 import { Chips } from '@/ui/social';
 import { SurahHeader } from '@/ui/surah';
@@ -35,14 +34,8 @@ import { WhySheet } from '@/ui/why-sheet';
 import { ResemblanceRow } from '@/ui/similar';
 import { inThen, lookOf, mainRanges, mainTitle, thenLine } from '@/ui/task-look';
 import { color, hue, margin, outline, radius, ratingHue, space } from '@/ui/tokens';
+import { RatingTiles } from '@/ui/rating-tiles';
 import { Txt } from '@/ui/type';
-
-// Each rating wears the path platform of the state it leaves the passage in: the owner's art, the same the Quran tab shows.
-const RATINGS: { value: Confidence; label: string; hint: string; node: PathNodeState }[] = [
-  { value: 'solid', label: 'Solid', hint: 'No slips', node: 'solid' },
-  { value: 'shaky', label: 'Shaky', hint: 'A few slips', node: 'shaky' },
-  { value: 'weak', label: 'Forgot', hint: 'Needed to look', node: 'slipping' },
-];
 
 /**
  * "Ayahs 1–10" of one surah, or "Whole surah": the surah is named by the
@@ -433,32 +426,12 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
               How did it go?
             </Txt>
           </Rise>
-          <View style={styles.tiles} accessibilityRole="radiogroup">
-            {RATINGS.map((option, index) => {
-              const on = choice === option.value;
-              const dim = choice !== null && !on;
-              return (
-                <Rise key={option.value} delay={80 + index * 60}>
-                  <Tile
-                    label={option.label}
-                    selected={on}
-                    tone={ratingHue[option.value]}
-                    onPress={() => !rated && choose(option.value)}
-                    style={styles.rateTile}>
-                    <View style={[styles.tileBody, dim && { opacity: 0.45 }]}>
-                      <PathNode state={option.node} size={64} />
-                      <View style={styles.flex}>
-                        <Txt variant="label" style={styles.tileTitle}>
-                          {option.label}
-                        </Txt>
-                      </View>
-                      {on ? <SymbolView accessible={false} name="checkmark.circle.fill" size={26} tintColor={hue[ratingHue[option.value]].mark} /> : null}
-                    </View>
-                  </Tile>
-                </Rise>
-              );
-            })}
-          </View>
+          <RatingTiles
+            value={choice}
+            onChange={(rating) => !rated && choose(rating)}
+            size="large"
+            wrap={(tile, index) => <Rise delay={80 + index * 60}>{tile}</Rise>}
+          />
         </View>
         )}
       </ScrollView>
@@ -634,10 +607,6 @@ const styles = StyleSheet.create({
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   section: { gap: space.m, marginTop: space.s },
   watchHead: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-  tiles: { gap: space.m },
-  tileBody: { flexDirection: 'row', alignItems: 'center', gap: space.l, alignSelf: 'stretch' },
-  tileTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 18 },
-  rateTile: { minHeight: 88 },
   question: { flex: 1, gap: space.xl, paddingTop: space.s },
   askRow: { alignItems: 'center', gap: space.s, paddingHorizontal: space.l },
   footBird: { marginVertical: -10 },
