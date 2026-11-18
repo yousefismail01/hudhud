@@ -113,6 +113,16 @@ export function juzCounts(snapshot: Snapshot, juz: number): { hizb: Count; quart
   };
 }
 
+/**
+ * A juz is complete when every section it counts is kept: the same count as its row's "39/39 sections".
+ * How firmly it is held (a Forgot, a slipping passage) is its colour, never whether it is complete:
+ * a rating does not take ayahs out of what is memorized.
+ */
+export function juzComplete(snapshot: Snapshot, juz: number): boolean {
+  const { kept, total } = juzCounts(snapshot, juz).passages;
+  return kept === total;
+}
+
 /** "3 of 8 quarters kept" */
 export function countWord(count: Count, unit: 'hizb' | 'quarters' | 'sections'): string {
   return `${count.kept} of ${count.total} ${unit} kept`;
