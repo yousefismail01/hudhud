@@ -1,6 +1,8 @@
 import type { ReactElement } from 'react';
-import { Image, type ImageStyle, type StyleProp, View } from 'react-native';
+import { type ImageStyle, type StyleProp, View } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
+
+import { Picture } from '@/ui/picture';
 
 /**
  * Artwork for the onboarding answer tiles and the "building your plan" page.
@@ -134,5 +136,5 @@ export function OnboardingArt({ name, size = 96, style }: { name: OnboardingArtN
       </View>
     );
   }
-  return <Image source={TILES[name as keyof typeof TILES]} accessible={false} resizeMode="contain" style={[{ width: size, height: size }, style]} />;
+  return <Picture source={TILES[name as keyof typeof TILES]} accessible={false} style={[{ width: size, height: size }, style]} />;
 }

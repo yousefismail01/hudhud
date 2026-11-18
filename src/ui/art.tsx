@@ -12,6 +12,7 @@ import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg'
 import { useReducedMotion } from '@/components/motion';
 import type { TaskKind } from '@/lib/plan';
 import { Bird } from '@/ui/bird';
+import { Picture } from '@/ui/picture';
 import { color, hue, type HueName, resolve, useScheme } from '@/ui/tokens';
 
 const ART = {
@@ -80,12 +81,12 @@ export function Lockup({ width = 160 }: { width?: number }) {
 /** Decorative unless given a label. */
 export function Art({ name, size = 200, label, style }: { name: ArtName; size?: number; label?: string; style?: StyleProp<ImageStyle> }) {
   return (
-    <Image
+    <Picture
       source={ART[name]}
       accessible={!!label}
       accessibilityRole={label ? 'image' : undefined}
       accessibilityLabel={label}
-      resizeMode={name === 'streakCardBackground' ? 'cover' : 'contain'}
+      contentFit={name === 'streakCardBackground' ? 'cover' : 'contain'}
       style={[{ width: size, height: size }, style]}
     />
   );

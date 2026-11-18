@@ -6,7 +6,6 @@ import {
   Easing,
   Pressable,
   View,
-  type ImageSourcePropType,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -25,6 +24,7 @@ import {
   transitionFor,
 } from '@/lib/bird-director';
 import { feel } from '@/ui/core';
+import { Picture } from '@/ui/picture';
 import { palettes } from '@/ui/tokens';
 
 /**
@@ -175,7 +175,7 @@ export interface HudhudProps {
   slow?: number;
 }
 
-export const HUDHUD_FRAMES: Record<HudhudFrame, ImageSourcePropType> = {
+export const HUDHUD_FRAMES: Record<HudhudFrame, number> = {
   idle: require('../../assets/mascot/idle.png'),
   blink_half: require('../../assets/mascot/blink_half.png'),
   blink: require('../../assets/mascot/blink.png'),
@@ -1239,11 +1239,11 @@ export function Hudhud({
   const image = (f: HudhudFrame, key: string, opacity: number | Animated.AnimatedNode, onLoad?: () => void) => {
     const n = nudge[f];
     return (
-      <Animated.Image
+      // The opacity and transform are on a host view (the native driver drives it), the frame in it is
+      // drawn by expo-image, which decodes it at the size it is shown rather than at 768 pixels.
+      <Animated.View
         key={key}
-        onLoad={onLoad}
-        source={frames[f]}
-        resizeMode="contain"
+        pointerEvents="none"
         style={{
           position: 'absolute',
           width: size,
@@ -1252,8 +1252,9 @@ export function Hudhud({
           transformOrigin: FEET,
           // Always three entries: a transform that disappears on a frame swap is diffed to null.
           transform: [{ translateX: (n?.x ?? 0) * size }, { translateY: (n?.y ?? 0) * size }, { scale: n?.scale ?? 1 }],
-        }}
-      />
+        }}>
+        <Picture source={frames[f]} onLoad={onLoad} accessible={false} style={{ width: size, height: size }} />
+      </Animated.View>
     );
   };
   const slots = ([0, 1] as const).map((i) =>

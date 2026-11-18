@@ -1,9 +1,10 @@
 import { SymbolView } from 'expo-symbols';
-import { Image, View } from 'react-native';
+import { View } from 'react-native';
 
 import type { Tier } from '@/emblems/tiers';
 import { Shield } from '@/ui/catalogue-art';
-import { color } from '@/ui/tokens';
+import { Picture } from '@/ui/picture';
+import { color, usePalette } from '@/ui/tokens';
 
 /**
  * The owner's 114 surah emblems (see assets/emblems/README.md): one gold
@@ -147,13 +148,14 @@ type EmblemProps = {
 export function Emblem({ surah, size, tier = 'seed', locked, dim, bare }: EmblemProps) {
   const source = EMBLEMS[surah - 1] ?? EMBLEMS[0];
   const badge = Math.round(size * 0.36);
+  const palette = usePalette();
   const foot = { position: 'absolute', right: -size * 0.02, bottom: 0 } as const;
   if (locked) {
     return (
       <View accessible={false} style={{ width: size, height: size }}>
         {/* The medal's shape in the locked grey, its symbol showing faintly through. */}
-        <Image source={source} resizeMode="contain" style={{ position: 'absolute', width: size, height: size, tintColor: color.lockedRing }} />
-        <Image source={source} resizeMode="contain" style={{ width: size, height: size, opacity: 0.22 }} />
+        <Picture source={source} tintColor={palette.color.lockedRing} style={{ position: 'absolute', width: size, height: size }} />
+        <Picture source={source} style={{ width: size, height: size, opacity: 0.22 }} />
         <View
           style={[
             foot,
@@ -175,7 +177,7 @@ export function Emblem({ surah, size, tier = 'seed', locked, dim, bare }: Emblem
   }
   return (
     <View accessible={false} style={{ width: size, height: size, opacity: dim ? 0.5 : 1 }}>
-      <Image source={source} resizeMode="contain" style={{ width: size, height: size }} />
+      <Picture source={source} style={{ width: size, height: size }} />
       {bare ? null : (
         <View style={foot}>
           <Shield tier={tier} size={badge} />

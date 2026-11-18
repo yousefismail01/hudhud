@@ -1,5 +1,6 @@
-import { Image, type ImageStyle, type StyleProp, StyleSheet, View } from 'react-native';
+import { type ImageStyle, type StyleProp, StyleSheet, View } from 'react-native';
 
+import { Picture } from '@/ui/picture';
 import { color } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -49,7 +50,7 @@ type Sized = { size?: number; style?: StyleProp<ImageStyle> };
 export function JuzBadge({ juz, size = 64 }: { juz: number; size?: number }) {
   return (
     <View style={{ width: size, height: size }} accessible={false}>
-      <Image source={JUZ[(juz - 1) % JUZ.length]} resizeMode="contain" style={{ width: size, height: size }} />
+      <Picture source={JUZ[(juz - 1) % JUZ.length]} style={{ width: size, height: size }} />
       {/* The cream inset sits a little below and left of the image's centre (the tab takes the top). */}
       <View style={[styles.number, { transform: [{ translateX: -size * 0.008 }, { translateY: size * 0.05 }] }]} pointerEvents="none">
         <Txt variant="label" center style={{ fontSize: size * 0.3, lineHeight: size * 0.36, includeFontPadding: false, color: color.onArt }}>
@@ -61,15 +62,15 @@ export function JuzBadge({ juz, size = 64 }: { juz: number; size?: number }) {
 }
 
 export function SectionIcon({ name, size = 48, style }: Sized & { name: SectionName }) {
-  return <Image source={SECTIONS[name]} accessible={false} resizeMode="contain" style={[{ width: size, height: size }, style]} />;
+  return <Picture source={SECTIONS[name]} accessible={false} style={[{ width: size, height: size }, style]} />;
 }
 
 export function Shield({ tier, size = 48, style }: Sized & { tier: ShieldTier }) {
-  return <Image source={SHIELDS[tier]} accessible={false} resizeMode="contain" style={[{ width: size, height: size }, style]} />;
+  return <Picture source={SHIELDS[tier]} accessible={false} style={[{ width: size, height: size }, style]} />;
 }
 
 export function Scene({ name, size = 220, style }: Sized & { name: SceneName }) {
-  return <Image source={SCENES[name]} accessible={false} resizeMode="contain" style={[{ width: size, height: size }, style]} />;
+  return <Picture source={SCENES[name]} accessible={false} style={[{ width: size, height: size }, style]} />;
 }
 
 const styles = StyleSheet.create({
