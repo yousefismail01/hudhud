@@ -22,6 +22,7 @@ import { Platform } from 'react-native';
 import { APP } from '@/constants/app';
 import { mayOpenOver, PUSH_DEFAULTS, PUSH_SWITCHES, type PushSettings, readPush, readPushSettings, refreshOf, routeOfPush, shouldRegister, tokenLooksRight } from '@/lib/push';
 import { holdPushDevice } from '@/lib/push-device';
+import { createRegistrar } from '@/lib/push-register';
 import { supabase } from '@/lib/supabase';
 import { useAccount } from '@/state/account';
 import { useNotificationPermission } from '@/state/reminders';
@@ -33,14 +34,23 @@ const projectId = (): string | null => {
   return typeof id === 'string' && id ? id : null;
 };
 
-async function register(): Promise<void> {
+/** Registers the Expo push token for a device token with the account; resolves whether it was kept. Asks the system nothing. */
+async function send(deviceToken: string): Promise<boolean> {
   const id = projectId();
-  if (!supabase || !id) return;
-  const token = (await Notifications.getExpoPushTokenAsync({ projectId: id })).data;
-  if (!tokenLooksRight(token)) return;
+  if (!supabase || !id) return false;
+  const devicePushToken = { type: Platform.OS === 'android' ? 'android' : 'ios', data: deviceToken } as Notifications.DevicePushToken;
+  const token = (await Notifications.getExpoPushTokenAsync({ projectId: id, devicePushToken })).data;
+  if (!tokenLooksRight(token)) return false;
   const { data, error } = await supabase.rpc('register_push_device', { p_token: token, p_platform: Platform.OS, p_version: APP.version });
-  if (!error && data === 'ok') holdPushDevice(token);
+  if (error || data !== 'ok') return false;
+  holdPushDevice(token);
+  return true;
 }
+
+const deviceToken = async (): Promise<string> => {
+  const token = await Notifications.getDevicePushTokenAsync();
+  return typeof token.data === 'string' ? token.data : JSON.stringify(token.data);
+};
 
 /**
  * Mounted once, beside the screens (inside the account and social providers).
@@ -62,11 +72,15 @@ export function PushSync() {
   });
 
   // At launch, on sign-in, and when permission is given later (the permission hook re-reads on every return to the app).
+  // Never ask for the token from the listener: asking makes the system announce it again (lib/push-register).
   useEffect(() => {
     if (!wanted) return;
-    void register().catch(() => {});
-    // The system may replace the token while the app runs.
-    const subscription = Notifications.addPushTokenListener(() => void register().catch(() => {}));
+    const registrar = createRegistrar({ deviceToken, send });
+    void registrar.register();
+    // The system may replace the token while the app runs: register the one it gives.
+    const subscription = Notifications.addPushTokenListener((given) => {
+      if (typeof given.data === 'string') void registrar.tokenGiven(given.data);
+    });
     return () => subscription.remove();
   }, [wanted, userId]);
 

@@ -72,6 +72,7 @@ function mockAnswer(fn: string, args: Record<string, unknown> | undefined): unkn
     case 'record_activity':
     case 'put_pause':
     case 'mark_check_applied':
+    case 'register_push_device':
       return 'ok';
     case 'set_sharing':
       return true;
@@ -115,18 +116,43 @@ jest.mock('@/lib/supabase', () => {
   return { supabase: client, project: { url: 'https://example.supabase.co', key: 'sb_publishable_x' } };
 });
 
+/** As iOS and expo-notifications do: every ask for the device token announces it to the push token listeners. */
+const mockPush = { asks: 0, listeners: new Set<(t: { type: string; data: string }) => void>() };
+
+jest.mock('expo-device', () => ({ ...jest.requireActual('expo-device'), isDevice: true }));
+// A TestFlight build, not Expo Go, with the EAS project id: what push registration needs.
+jest.mock('expo-constants', () => {
+  const actual = jest.requireActual('expo-constants');
+  const base = actual.default;
+  const constants = { ...base, executionEnvironment: 'standalone', expoConfig: { ...base.expoConfig, extra: { eas: { projectId: 'ece79091-4209-45c3-b551-fa738a80b6a8' } } } };
+  return { ...actual, __esModule: true, default: constants };
+});
+
 jest.mock('expo-notifications', () => {
   const actual = jest.requireActual('expo-notifications');
   const sub = () => ({ remove: () => {} });
+  const ask = () => {
+    mockPush.asks++;
+    const token = { type: 'ios', data: 'device-token' };
+    setTimeout(() => mockPush.listeners.forEach((l) => l(token)), 0);
+    return token;
+  };
   return {
     ...actual,
-    addPushTokenListener: sub,
+    addPushTokenListener: (l: (t: { type: string; data: string }) => void) => {
+      mockPush.listeners.add(l);
+      return { remove: () => mockPush.listeners.delete(l) };
+    },
+    getDevicePushTokenAsync: () => Promise.resolve(ask()),
     addNotificationReceivedListener: sub,
     addNotificationResponseReceivedListener: sub,
     getLastNotificationResponse: () => null,
     clearLastNotificationResponse: () => {},
     getPermissionsAsync: () => Promise.resolve({ status: 'granted', granted: true, canAskAgain: true, ios: { status: 2 } }),
-    getExpoPushTokenAsync: () => Promise.resolve({ data: 'ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]' }),
+    getExpoPushTokenAsync: (options: { devicePushToken?: unknown }) => {
+      if (!options?.devicePushToken) ask();
+      return Promise.resolve({ data: 'ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]' });
+    },
     getAllScheduledNotificationsAsync: () => Promise.resolve([]),
     cancelAllScheduledNotificationsAsync: () => Promise.resolve(),
     cancelScheduledNotificationAsync: () => Promise.resolve(),
@@ -291,6 +317,17 @@ test.each([
   expect(moved.social).toBeLessThan(40);
   expect(moved.backup).toBeLessThan(40);
   expect(moved.account).toBeLessThan(40);
+});
+
+test('the push token is registered once: asking for it announces it back, and that never asks again', async () => {
+  mockPush.asks = 0;
+  await signedIn([GROUP]);
+  await settle();
+  const moved = await idle(5);
+  // 1.0.8 asked again from the listener: about 200 asks a second until iOS ended the app.
+  expect(mockPush.asks).toBe(1);
+  expect(mockFake.calls.filter((c) => c === 'register_push_device')).toHaveLength(1);
+  expect(moved.called.filter((c) => c === 'register_push_device')).toHaveLength(0);
 });
 
 describe('signed in and idle, with the world moving around', () => {
