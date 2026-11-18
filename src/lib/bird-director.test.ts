@@ -148,7 +148,11 @@ describe('transitions', () => {
 describe('taps', () => {
   it('never repeats the last reaction, and a third tap startles him', () => {
     for (let r = 0; r < 1; r += 0.05) expect(tapReaction(1, 'hop', () => r).gesture).not.toBe('hop');
-    expect(tapReaction(3, null, () => 0.5)).toEqual({ gesture: 'jump', mood: 'surprised' });
+    expect(tapReaction(3, null, () => 0.5)).toEqual({ gesture: 'jump' });
+  });
+
+  it('never changes his pose', () => {
+    for (let r = 0; r < 1; r += 0.05) expect(Object.keys(tapReaction(1, null, () => r))).toEqual(['gesture']);
   });
 
   it('only reacts with gestures the bird knows', () => {

@@ -373,20 +373,20 @@ export function planMove(from: BirdRect, to: BirdRect): FlightPlan | null {
 export const HOP_REACH = 2.4;
 
 /**
- * What he does when tapped, varied so it never reads as a button: a reaction
+ * What he does when tapped, varied so it never reads as a button: a movement
  * other than the last one, from a random source in [0, 1). A third tap in a
  * row is always a startled jump.
+ *
+ * A tap never changes his pose: a pose he is not already showing would mount
+ * and decode its picture and its overlay frames on the main thread on every
+ * tap, and a run of taps swapped poses faster than they could settle
+ * (docs/CRASH_HUNT.md, 2026-11-17, the bird). Every tap reaction is a movement
+ * of the frames already mounted (his body, his crouch and jump, his face).
  */
-export type TapReaction = { gesture: BirdGesture; mood: BirdMood | null };
-const TAPS: readonly TapReaction[] = [
-  { gesture: 'hop', mood: 'laugh' },
-  { gesture: 'shake', mood: null },
-  { gesture: 'twirl', mood: 'laugh' },
-  { gesture: 'puff', mood: 'proud' },
-  { gesture: 'bounce', mood: 'laugh' },
-];
+export type TapReaction = { gesture: BirdGesture };
+const TAPS: readonly TapReaction[] = [{ gesture: 'hop' }, { gesture: 'shake' }, { gesture: 'twirl' }, { gesture: 'puff' }, { gesture: 'bounce' }, { gesture: 'nod' }];
 export function tapReaction(count: number, last: BirdGesture | null, random: () => number): TapReaction {
-  if (count >= 3) return { gesture: 'jump', mood: 'surprised' };
+  if (count >= 3) return { gesture: 'jump' };
   const options = TAPS.filter((t) => t.gesture !== last);
   return options[Math.min(options.length - 1, Math.floor(random() * options.length))];
 }

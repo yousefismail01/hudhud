@@ -424,7 +424,7 @@ const jitter = (ms: number) => ms * (0.8 + Math.random() * 0.4);
 const deg = (value: Animated.AnimatedAddition | Animated.Value) => (value as Animated.Value).interpolate({ inputRange: [-360, 360], outputRange: ['-360deg', '360deg'] });
 
 /** What a running movement is: a gesture keeps the body; a change of pose then only cross-fades. */
-type Running = { animation: Animated.CompositeAnimation; kind: 'gesture' | 'transition' };
+type Running = { animation: Animated.CompositeAnimation; kind: 'gesture' | 'transition' | 'tap' };
 
 export function Hudhud({
   mood = 'idle',
@@ -551,12 +551,14 @@ export function Hudhud({
   }, []);
 
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => {
-    const pending = timers.current;
-    return () => pending.forEach(clearTimeout);
-  }, []);
+  // Every timer still pending is cleared on unmount (they remove themselves as they fire).
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
   const later = (fn: () => void, ms: number) => {
-    timers.current.push(setTimeout(fn, ms * live.current.slow));
+    const id = setTimeout(() => {
+      timers.current = timers.current.filter((t) => t !== id);
+      fn();
+    }, ms * live.current.slow);
+    timers.current.push(id);
   };
 
   // ---- Building blocks, all on the native driver. ----
@@ -758,7 +760,7 @@ export function Hudhud({
     const tr = transition;
     const done = () => setLayers((c) => (c.key === key ? { ...c, before: null } : c));
     // Mid-gesture (a tap's hop, a peek), the gesture keeps the body: only a quick cross-fade.
-    const busy = current.current?.kind === 'gesture';
+    const busy = !!current.current && current.current.kind !== 'transition';
     let fade: Animated.CompositeAnimation;
     let body: Animated.CompositeAnimation | null = null;
     if (tr.kind === 'fade') {
@@ -1023,8 +1025,14 @@ export function Hudhud({
   // ---- Taps: an immediate squash under the finger, then a reaction never the same twice running. ----
   const canTap = tappable && !quiet && !isPropMood(mood) && !frame;
   const taps = useRef({ count: 0, last: 0, until: 0, gesture: null as BirdGesture | null });
+  /**
+   * One tap reaction at a time: while one plays (and through the startled jump's rest) further taps are
+   * absorbed, so a storm of taps never stops and restarts his movements or stacks their frames. A tap only
+   * moves the frames already mounted: it never changes his pose (see `tapReaction`).
+   */
+  const tapBusy = () => current.current?.kind === 'tap' || Date.now() < taps.current.until;
   const onPressIn = () => {
-    if (reduced) return;
+    if (reduced || tapBusy()) return;
     current.current?.animation.stop();
     current.current = null;
     resetFrames();
@@ -1036,30 +1044,24 @@ export function Hudhud({
     if (!current.current) spring(v.sq, 0, 300, 9).start();
   };
   const onPress = () => {
+    if (tapBusy()) return;
     const time = Date.now();
     const t = taps.current;
-    if (time < t.until) return;
     feel.press();
     t.count = time - t.last < 1200 ? t.count + 1 : 1;
     t.last = time;
     const reaction = tapReaction(t.count, t.gesture, Math.random);
     t.gesture = reaction.gesture;
-    const startled = t.count >= 3;
-    if (startled) {
+    if (t.count >= 3) {
+      // Startled: a jump, then a rest before he answers taps again.
       t.count = 0;
       t.until = time + 2200 * slow;
     }
-    const m = reaction.mood;
-    if (reduced) {
-      if (m) setOverride(m);
-    } else {
-      perform(gestures[reaction.gesture]());
-      // The pose arrives during the movement, hidden by it.
-      if (m) later(() => setOverride(m), reaction.gesture === 'shake' || reaction.gesture === 'puff' ? 100 : 200);
-      else later(() => blinkOnce()?.start(), 420);
-    }
-    if (m) later(() => setOverride((o) => (o === m ? null : o)), startled ? 1900 : 1500);
+    // Under Reduce Motion he does not move: a blink says he noticed.
+    if (reduced) blinkOnce()?.start();
+    else perform(gestures[reaction.gesture](), 'tap', () => blinkOnce()?.start());
   };
+
 
   // ---- Drawing. Every style below hangs off native-driven values. ----
   const travelHop = travel && !reduced ? travel.progress : null;
@@ -1118,6 +1120,13 @@ export function Hudhud({
   const withOverlays = !shed && !frame && !reduced && !isPropMood(now) && !(layers.before && isPropMood(layers.before));
   const other = layers.other;
   const mounted = useMemo(() => (withOverlays ? overlaysFor(now, other) : []), [withOverlays, now, other]);
+  // A frame let go is forgotten as loaded: mounted again it must draw before it is stepped to, or he blanks.
+  const [seenMounted, setSeenMounted] = useState(mounted);
+  if (seenMounted !== mounted) {
+    setSeenMounted(mounted);
+    const keep = new Set(mounted);
+    if (![...ready].every((f) => keep.has(f))) setReady(new Set([...ready].filter((f) => keep.has(f))));
+  }
 
   /** Each mounted frame's opacity, a native-driven node. */
   const overlay = useMemo(() => {
@@ -1188,9 +1197,34 @@ export function Hudhud({
   }, [v, bounceY, hover, overlay, size, lift]);
   const showShadow = ground !== false && !isPropMood(now);
 
+  // Every animated node below is built once per change of what it reads, never per render: a node made
+  // in render is a new native node on every render (a tap, a frame loading), detached and re-attached to
+  // the view while his movements run on it.
   const xf = layers.xf;
-  const nowOpacity = layers.before === null ? 1 : xf.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' });
-  const beforeOpacity = layers.before === null ? 0 : xf.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 1, 0], extrapolate: 'clamp' });
+  const crossing = layers.before !== null;
+  const nowOpacity = useMemo(() => (crossing ? xf.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' }) : 1), [crossing, xf]);
+  const beforeOpacity = useMemo(() => (crossing ? xf.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 1, 0], extrapolate: 'clamp' }) : 0), [crossing, xf]);
+  const moveStyle = useMemo(
+    () => ({ transform: [{ translateX: Animated.add(v.posX, swayX) }, { translateY: Animated.add(Animated.add(v.posY, bounceY), hover) }] }),
+    [v, swayX, bounceY, hover],
+  );
+  const squashStyle = useMemo(
+    () => ({
+      transform: [
+        { scaleX: Animated.multiply(Animated.multiply(sqSx, bounceSx), flipShown) },
+        { scaleY: hopSy ? Animated.multiply(Animated.multiply(sqSy, bounceSy), hopSy) : Animated.multiply(sqSy, bounceSy) },
+      ],
+    }),
+    [sqSx, bounceSx, flipShown, hopSy, sqSy, bounceSy],
+  );
+  const breathStyle = useMemo(() => ({ transform: [{ rotate: deg(Animated.add(v.rot, swayDeg)) }, { scaleX: breathSx }, { scaleY: breathSy }] }), [v, swayDeg, breathSx, breathSy]);
+  const tiltStyle = useMemo(() => ({ transformOrigin: BODY, transform: [{ rotate: deg(v.tilt) }] }), [v]);
+  // The face, wing, wave and ruffle frames hide under a crouch, jump or back view; those replace the whole body.
+  const overlayOpacity = useMemo(() => {
+    const out = new Map<HudhudFrame, Interpolable | Animated.AnimatedMultiplication>();
+    for (const [f, node] of overlay) out.set(f, HOP_FRAMES.has(f) || f === 'fly_back' || body === 1 ? node : Animated.multiply(node, body));
+    return out;
+  }, [overlay, body]);
 
   const [announced, setAnnounced] = useState(false);
   const announce = announced
@@ -1240,29 +1274,15 @@ export function Hudhud({
       style={[{ width: size, height: size }, style]}>
       {showShadow ? <Shadow size={size} tone={ground === 'dark' ? 'dark' : 'light'} lift={liftTotal} /> : null}
       {/* Lift and weight shift: movements, the bounce, the hover, the sway. */}
-      <Animated.View style={[full, { transform: [{ translateX: Animated.add(v.posX, swayX) }, { translateY: Animated.add(Animated.add(v.posY, bounceY), hover) }] }]}>
+      <Animated.View style={[full, moveStyle]}>
         {/* Squash and stretch from the feet: movements, the bounce, a hop between places, a turn. */}
-        <Animated.View
-          style={[
-            full,
-            {
-              transform: [
-                { scaleX: Animated.multiply(Animated.multiply(sqSx, bounceSx), flipShown) },
-                { scaleY: hopSy ? Animated.multiply(Animated.multiply(sqSy, bounceSy), hopSy) : Animated.multiply(sqSy, bounceSy) },
-              ],
-            },
-          ]}>
+        <Animated.View style={[full, squashStyle]}>
           {/* The breath, and the sway with the movements' rotation, about the feet. */}
-          <Animated.View style={[full, { transform: [{ rotate: deg(Animated.add(v.rot, swayDeg)) }, { scaleX: breathSx }, { scaleY: breathSy }] }]}>
+          <Animated.View style={[full, breathStyle]}>
             {/* The head and shoulders: a tilt about the body. */}
-            <Animated.View style={[full, { transformOrigin: BODY, transform: [{ rotate: deg(v.tilt) }] }]}>
+            <Animated.View style={[full, tiltStyle]}>
               <Animated.View style={[full, { opacity: withOverlays ? covered : 1 }]}>{ordered}</Animated.View>
-              {mounted.map((f) => {
-                const node = overlay.get(f)!;
-                // The crouch, jump and back view replace the whole body; the rest hide under them.
-                const whole = HOP_FRAMES.has(f) || f === 'fly_back';
-                return image(f, `o-${f}`, whole || body === 1 ? node : Animated.multiply(node, body), markReady(f));
-              })}
+              {mounted.map((f) => image(f, `o-${f}`, overlayOpacity.get(f)!, markReady(f)))}
             </Animated.View>
           </Animated.View>
         </Animated.View>
