@@ -1,6 +1,6 @@
 import { type AyahRange, surahOfAyah, surahRange } from '@/data/quran';
 import type { LogRow, ProgressRow } from '@/lib/db';
-import { type Agenda, logKindOf, noorFor, type PlanSettings, type Task } from '@/lib/plan';
+import { type Agenda, logKindOf, noorFor, type PartRating, type PlanSettings, type Task } from '@/lib/plan';
 import { addSample, type PaceSample, type PaceState, sameSpeed, sampleOf, speedOf } from '@/lib/pace';
 import { type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, dayKey, shiftDay, strengthAfter } from '@/lib/strength';
@@ -18,6 +18,36 @@ export function rowsFor(ranges: AyahRange[], change: (id: number) => ProgressRow
     }
   }
   return rows;
+}
+
+/** Worst first: what a recitation rated part by part is logged as. */
+const SEVERITY: Record<Confidence, number> = { solid: 0, shaky: 1, weak: 2 };
+
+/** The worst of some ratings ("Forgot" over "Shaky" over "Solid"). */
+export function worstRating(ratings: readonly Confidence[]): Confidence {
+  return ratings.reduce<Confidence>((worst, r) => (SEVERITY[r] > SEVERITY[worst] ? r : worst), 'solid');
+}
+
+/**
+ * The parts that are rated apart from the rest, kept to the task's own ayahs (a part outside the
+ * task rates nothing) and to parts rated differently from the rest. Empty when none is left.
+ */
+export function partsWithin(task: Pick<Task, 'ranges'>, parts: readonly PartRating[] | null | undefined, rest: Confidence): PartRating[] {
+  if (!parts?.length) return [];
+  const out: PartRating[] = [];
+  for (const part of parts) {
+    if (part.rating === rest) continue;
+    const ranges: AyahRange[] = [];
+    for (const r of part.ranges) {
+      for (const t of task.ranges) {
+        const start = Math.max(r.start, t.start);
+        const end = Math.min(r.end, t.end);
+        if (start <= end) ranges.push({ start, end });
+      }
+    }
+    if (ranges.length) out.push({ ranges, rating: part.rating });
+  }
+  return out;
 }
 
 function isComplete(snapshot: Snapshot, surah: number): boolean {
@@ -67,12 +97,26 @@ export function applyRecitation(input: {
   log: LogRow[];
   seconds?: number | null;
   pace?: PaceState | null;
+  /**
+   * Parts rated apart ("Which parts?"): their ayahs move by their own rating, the rest of the task
+   * by `rating`. The log and the task keep the worst as the overall rating. Absent: one rating for all.
+   */
+  parts?: PartRating[] | null;
 }): Recitation {
-  const { snapshot, task, rating, time, day, settings } = input;
+  const { snapshot, task, time, day, settings } = input;
+  const parts = partsWithin(task, input.parts, input.rating);
+  // Each ayah's own rating: the first part naming it, else the rest's.
+  const ratingOf = (id: number): Confidence => parts.find((p) => p.ranges.some((r) => r.start <= id && id <= r.end))?.rating ?? input.rating;
+  // What the recitation counts as overall (noor, the log, the pace sample): the worst of what was rated.
+  // The rest's rating counts only when some ayah is left to it.
+  let restUsed = !parts.length;
+  for (const r of task.ranges) for (let id = r.start; id <= r.end && !restUsed; id++) if (!parts.some((p) => p.ranges.some((q) => q.start <= id && id <= q.end))) restUsed = true;
+  const rating = worstRating([...(restUsed ? [input.rating] : []), ...parts.map((p) => p.rating)]);
 
   // A part of a long ayah before its last: recited, credited and logged, but not yet memorized.
   const inPart = task.kind === 'new' && task.part !== undefined && task.part.index < task.part.of;
   const rows = inPart ? [] : rowsFor(task.ranges, (id) => {
+    const rating = ratingOf(id);
     const known = snapshot.state[id] === AyahState.Memorized;
     if (task.kind !== 'new' && !known) return null;
     // Lines rated "Forgot" were not learned, so they are not counted memorized and weak.
@@ -98,7 +142,7 @@ export function applyRecitation(input: {
   });
   const earned = noorFor(task, rating);
   const entry: LogRow = { day, kind: logKindOf(task), title: task.title, rating, noor: earned, at: time };
-  const doneTask: Task = { ...task, done: true, rating, earned };
+  const doneTask: Task = { ...task, done: true, rating, earned, ...(parts.length ? { parts, restRating: input.rating } : {}) };
   const after = withRows(snapshot, rows);
 
   // A surah is newly complete if this recitation filled its last gap.

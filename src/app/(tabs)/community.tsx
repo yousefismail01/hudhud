@@ -8,6 +8,7 @@ import { BOARD_TITLE, friendsBoard } from '@/lib/social/board';
 import type { FriendsView, GroupBrief, GroupExtraBrief } from '@/lib/social/decode';
 import type { Board } from '@/lib/social/types';
 import { refusalOf, roleWord, summaryLine } from '@/lib/social/words';
+import { NewChecks } from '@/components/teacher-check';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
 import { Avatar } from '@/ui/avatar';
 import { Bird, BirdStage } from '@/ui/bird';
@@ -124,6 +125,7 @@ function Hub({ screen }: { screen: SocialScreen }) {
         }
       />
       <Say notice={act.notice} />
+      <NewChecks social={social} />
       <Loaded load={friends}>{(view) => <Friends view={view} board={board} setBoard={setBoard} screen={screen} act={act} reload={friends.reload} />}</Loaded>
       <Loaded load={groups}>
         {(list) => (

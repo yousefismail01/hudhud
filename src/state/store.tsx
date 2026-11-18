@@ -118,6 +118,7 @@ import {
   focusOffered,
   isStalePlan,
   NO_AGENDA,
+  type PartRating,
   type PlanSettings,
   type PlanStatus,
   planStatus,
@@ -134,6 +135,7 @@ import { endPause as withoutPause, pausedDays as pausedDaysOf, pausedOn, pauseMi
 import { LOG_REFUSAL, type SessionRequest, sessionTask } from '@/lib/log-session';
 import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
 import { emitRecited } from '@/lib/recited';
+import { answerOf, applyCheck as checkOutcome, type CheckInput, NO_CHECKS, readTeacherChecks, TEACHER_CHECKS_KEY, type TeacherChecks, withAnswer } from '@/lib/checks';
 import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapshot';
 import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight, resetDayCache } from '@/lib/strength';
 
@@ -155,6 +157,9 @@ export type TaskResult = {
   /** Dated goals this recitation completed (lib/goals), by name: each gets its moment, once. */
   goalsMet: string[];
 };
+
+/** What applying a teacher's check did (lib/checks): how many ayahs it moved, and how many kept the student's own newer recitation. */
+export type CheckApplied = { status: 'applied'; applied: number; newer: number; notMemorized: number } | { status: 'already' };
 
 /** What logging a session did: the recitation's result and what was logged, or the line saying why not. */
 export type LogSessionResult = { ok: true; result: TaskResult; title: string } | { ok: false; message: string };
@@ -258,7 +263,25 @@ export type Store = {
    * reciter timed, pauses and time away left out, or null when they did not time it: only a timed
    * recitation teaches the pace model (lib/pace), and the plan follows it from its next build.
    */
-  completeTask: (taskId: string, rating: Confidence, startedAt?: number, seconds?: number | null) => Promise<TaskResult | null>;
+  completeTask: (taskId: string, rating: Confidence, startedAt?: number, seconds?: number | null, parts?: PartRating[] | null) => Promise<TaskResult | null>;
+  /** The recite screen said "Timing helps the plan learn your pace." today (lib/shown `showsTimerNote`): saved in the hints. */
+  markTimerNoted: () => Promise<void>;
+  /**
+   * Teacher checks (lib/checks): whether they apply automatically, and what this phone answered.
+   * Only the social layer reads the server; the store applies and remembers.
+   */
+  teacherChecks: TeacherChecks;
+  /**
+   * Applies a teacher's check to progress through the recitation's computation: memorized ayahs only, an
+   * ayah recited on the check's day or later keeps its own, credited to the check's day, with no log row
+   * (no noor, streak or History). Compute, commit (progress, plan, agenda, holds and the answer in one
+   * transaction), publish; tell the server only after it resolves. 'already' when this phone applied it.
+   */
+  applyCheck: (check: CheckInput) => Promise<CheckApplied>;
+  /** "Not now" for a check: not asked about again on this phone (it can still be applied from the class page). */
+  declineCheck: (id: string) => Promise<void>;
+  /** "Apply teacher checks automatically", off by default. */
+  setAutoChecks: (on: boolean) => Promise<void>;
   /**
    * Records a session recited outside the app today (lib/log-session): new lines or review of a stretch,
    * rated, optionally with its minutes. Completed through the recitation's own path (progress, log, noor,
@@ -515,6 +538,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [khatmState, setKhatmState] = useState<KhatmState>(NO_KHATM);
   const latestKhatm = useRef<KhatmState>(NO_KHATM);
   const [feedback, setFeedbackState] = useState<Feedback>(DEFAULT_FEEDBACK);
+  // Teacher checks (lib/checks): the automatic switch and this phone's answers.
+  const [teacherChecks, setTeacherChecks] = useState<TeacherChecks>(NO_CHECKS);
+  const latestChecks = useRef<TeacherChecks>(NO_CHECKS);
 
   /**
    * Settles streak freezes up to `time`: covers missed active days found once a day
@@ -647,7 +673,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const savedEvidence = await getSetting(db, MEMORY_LOG_KEY).catch(() => null);
         // A preference that cannot be read leaves sounds and haptics on.
         const savedFeedback = await getSetting(db, FEEDBACK_KEY).catch(() => null);
+        // Teacher checks too: unreadable is off with nothing answered.
+        const savedChecks = await getSetting(db, TEACHER_CHECKS_KEY).catch(() => null);
         if (!live()) return;
+        latestChecks.current = readTeacherChecks(savedChecks);
+        setTeacherChecks(latestChecks.current);
         setFeedbackState(readFeedback(savedFeedback));
         const loaded = withRows(emptySnapshot(), rows);
         const saved = readSettings(savedSettings, direction);
@@ -881,7 +911,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    * completed as any task, and the day's pending tasks rebuilt around it in the same save.
    */
   const recite = useCallback(
-    async (taskId: string, rating: Confidence, startedAt: number, seconds: number | null, logged: Task | null): Promise<TaskResult | null> => {
+    async (taskId: string, rating: Confidence, startedAt: number, seconds: number | null, logged: Task | null, parts: PartRating[] | null = null): Promise<TaskResult | null> => {
         // A freeze settlement already under way finishes first, so this one builds on it.
         await freezeQueue.current;
         const time = Date.now();
@@ -920,6 +950,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           log,
           seconds,
           pace: latestPace.current,
+          parts,
         });
         const { rows, entry, doneTask, after, newEmblems, tunedSettings, pace: nextPace } = recitation;
         const donePlan = dayPlan.map((t) => (t.id === taskId ? doneTask : t));
@@ -1031,13 +1062,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [syncFreezes]);
 
   const completeTask = useCallback(
-    async (taskId: string, rating: Confidence, startedAt = 0, seconds: number | null = null): Promise<TaskResult | null> => {
+    async (taskId: string, rating: Confidence, startedAt = 0, seconds: number | null = null, parts: PartRating[] | null = null): Promise<TaskResult | null> => {
       // A second tap while one is being saved is ignored; anything else waits its turn on the plan queue.
       if (completing.current) return null;
       completing.current = true;
       return planQueue.current(async () => {
         try {
-          return await recite(taskId, rating, startedAt, seconds, null);
+          return await recite(taskId, rating, startedAt, seconds, null, parts);
         } finally {
           doneCompleting();
         }
@@ -1046,6 +1077,75 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [recite, doneCompleting],
   );
 
+  /**
+   * A teacher's check, applied (lib/checks), in the recitation's three stages: compute (`applyCheck`, which
+   * runs `applyRecitation` on the ayahs it may move), commit (progress, today's rebuilt plan, the agenda,
+   * holds and the answer in one transaction, with no log row), publish. A failed commit changes nothing.
+   */
+  const applyCheck = useCallback(
+    (check: CheckInput): Promise<CheckApplied> =>
+      planQueue.current(async () => {
+        if (answerOf(latestChecks.current, check.id) === 'applied') return { status: 'already' } as const;
+        const time = Date.now();
+        const today = dayKey(time);
+        const snapshot = latest.current;
+        const settings = latestSettings.current;
+        const agendaBefore = latestAgenda.current;
+        // Compute.
+        const outcome = checkOutcome({ snapshot, check, settings, now: time });
+        const nextAgenda = outcome.rows.length ? withRecitation(agendaBefore, { walk: null, longAyah: undefined, after: outcome.after, time }) : agendaBefore;
+        const nextChecks = withAnswer(latestChecks.current, check.id, 'applied', today);
+        // Today's pending tasks follow the new strengths, as after any edit; what is done stays as it was.
+        const rebuilt = outcome.rows.length && onboarded && planDay.current === today ? rebuildPlan(outcome.after, settings, time, latestPlan.current, nextAgenda) : null;
+        const nextHolds = outcome.rows.length ? reconcileHolds(withHeart(outcome.after, heartMask(nextAgenda.byHeart)), latestHolds.current, time) : null;
+        const extra = [...agendaRows(agendaBefore, nextAgenda), { key: TEACHER_CHECKS_KEY, value: JSON.stringify(nextChecks) }];
+        if (nextHolds) extra.push({ key: 'holds', value: JSON.stringify(nextHolds) });
+        // Commit: one transaction, no log row (a check is not the student's recitation: no noor, streak or History).
+        await saveRecitation(db, { rows: outcome.rows, entry: null, plans: rebuilt ? [{ day: today, json: JSON.stringify(rebuilt) }] : [], settings: extra });
+        // Publish: an edit that landed meanwhile keeps its rows, with this check on top.
+        const published = latest.current === snapshot ? outcome.after : withRows(latest.current, outcome.rows);
+        latest.current = published;
+        latestChecks.current = nextChecks;
+        setTeacherChecks(nextChecks);
+        if (outcome.rows.length) {
+          setSnapshot(published);
+          setNow(time);
+        }
+        if (nextHolds) {
+          latestHolds.current = nextHolds;
+          setHolds(nextHolds);
+        }
+        if (nextAgenda !== agendaBefore) {
+          latestAgenda.current = nextAgenda;
+          setAgenda(nextAgenda);
+        }
+        if (rebuilt) {
+          latestPlan.current = rebuilt;
+          setPlan(rebuilt);
+        } else if (outcome.rows.length && onboarded) await planNow(published, settings, time, true, planFor(time));
+        return { status: 'applied', applied: outcome.applied, newer: outcome.newer, notMemorized: outcome.notMemorized } as const;
+      }),
+    [db, onboarded, planNow, planFor],
+  );
+
+  /** Saves the teacher-check state, then publishes it. */
+  const saveChecks = useCallback(
+    async (next: TeacherChecks) => {
+      await setSetting(db, TEACHER_CHECKS_KEY, JSON.stringify(next));
+      latestChecks.current = next;
+      setTeacherChecks(next);
+    },
+    [db],
+  );
+  const declineCheck = useCallback(
+    (id: string) =>
+      planQueue.current(async () => {
+        if (answerOf(latestChecks.current, id)) return;
+        await saveChecks(withAnswer(latestChecks.current, id, 'declined', dayKey(Date.now())));
+      }),
+    [saveChecks],
+  );
+  const setAutoChecks = useCallback((on: boolean) => planQueue.current(() => saveChecks({ ...latestChecks.current, auto: on })), [saveChecks]);
 
   /** Saves a changed khatm, then publishes it. Inside a plan queue job only. */
   const commitKhatm = useCallback(
@@ -1197,6 +1297,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [db],
   );
 
+  const markTimerNoted = useCallback(() => saveHints({ ...latestHints.current, timerNoted: dayKey(Date.now()) }), [saveHints]);
+
   const dismissPaceHint = useCallback(() => saveHints({ ...latestHints.current, paceDismissed: dayKey(Date.now()) }), [saveHints]);
 
   const dismissGuidance = useCallback((kind: Guidance['kind']) => saveHints(dismissedHints(latestHints.current, kind, Date.now())), [saveHints]);
@@ -1307,6 +1409,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setMotiveHints(NO_HINTS);
     latestAsks.current = ASKED_BEFORE;
     setAsks(ASKED_BEFORE);
+    latestChecks.current = NO_CHECKS;
+    setTeacherChecks(NO_CHECKS);
     setOnboarded(false);
   }), [db]);
 
@@ -1825,6 +1929,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       editMemorized,
       finishOnboarding,
       completeTask,
+      markTimerNoted,
+      teacherChecks,
+      applyCheck,
+      declineCheck,
+      setAutoChecks,
       logSession,
       pace,
       resetPace,
@@ -1914,6 +2023,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       editMemorized,
       finishOnboarding,
       completeTask,
+      markTimerNoted,
+      teacherChecks,
+      applyCheck,
+      declineCheck,
+      setAutoChecks,
       logSession,
       pace,
       resetPace,

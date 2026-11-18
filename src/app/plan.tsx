@@ -14,12 +14,13 @@ import { pauseValue } from '@/lib/pause';
 import { hasMotive, knownMotives, MOTIVE_LABEL, MOTIVES, toggleMotive } from '@/lib/motives';
 import type { Goal, PlanSettings } from '@/lib/plan';
 import { DAY_MS, dayKey } from '@/lib/strength';
+import { useSocial } from '@/state/social';
 import { useStore } from '@/state/store';
 import { Button, NavBar } from '@/ui/core';
 import { FocusSheet } from '@/ui/focus-picker';
 import { LighterSheet } from '@/ui/lighter-sheet';
 import { MushafSheet } from '@/ui/mushaf-sheet';
-import { Footnote, Row, RowList, ROW_MARGIN, Rule } from '@/ui/rows';
+import { Footnote, Row, RowList, ROW_MARGIN, Rule, SwitchRow } from '@/ui/rows';
 import { Choice, Sheet } from '@/ui/sheet';
 import { color, margin, space } from '@/ui/tokens';
 
@@ -43,7 +44,9 @@ type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'hifz' 
  */
 export default function PlanScreen() {
   const { width } = useWindowDimensions();
-  const { snapshot, settings, now, updateSettings, log, agenda, byHeart, focusOffered, goals, pause } = useStore();
+  const { snapshot, settings, now, updateSettings, log, agenda, byHeart, focusOffered, goals, pause, teacherChecks, setAutoChecks } = useStore();
+  // A student of a class: their teacher's checks may update the plan (lib/checks), with their consent.
+  const student = useSocial().groups.some((g) => g.kind === 'class' && g.role === 'member');
   // A reader who does no hifz sees no hifz settings, and can add memorization here.
   const hifz = settings.hifz !== false;
   const learning = hifz && settings.goal !== 'keep';
@@ -116,7 +119,9 @@ export default function PlanScreen() {
         <Row symbol="bolt" label="Streak goal" value={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
         <Row symbol="book.closed" label="Mushaf" value={mushafOf(settings.mushaf).name} onPress={() => setOpen('mushaf')} />
         {hifz && byHeart.length ? <Row symbol="star" label="By heart" value={String(byHeart.length)} onPress={() => router.push('/by-heart')} /> : null}
+        {hifz && student ? <SwitchRow symbol="checkmark.message" label="Apply checks automatically" value={teacherChecks.auto} onChange={(on) => void setAutoChecks(on)} /> : null}
       </RowList>
+      {hifz && student ? <Footnote>Your teacher’s checks update your plan without asking.</Footnote> : null}
 
       <Sheet visible={open === 'days'} title="Days" message={when} onClose={close}>
         <View style={styles.cells}>
