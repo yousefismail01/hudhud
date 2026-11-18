@@ -94,7 +94,7 @@ export function MushafSheet({ visible, onClose }: { visible: boolean; onClose: (
 /**
  * The line under a recitation's title: where it is and, in the chosen print,
  * its page. The first time a new reciter sees a page reference a small
- * "Different mushaf?" sits beside it and opens the same sheet as Your plan;
+ * "Different mushaf?" sits under it and opens the same sheet as Your plan;
  * it is offered on that one recitation only (lib/asks, `mushaf`).
  */
 export function PlaceLine({ place, pageRef }: { place: string; pageRef: string | null }) {
@@ -134,7 +134,8 @@ export function PlaceLine({ place, pageRef }: { place: string; pageRef: string |
 }
 
 const styles = StyleSheet.create({
-  place: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.s, rowGap: space.xs },
+  // The link has a line of its own under the place, on every phone: beside it, it fit on some and dropped on others.
+  place: { alignItems: 'flex-start', gap: space.xs },
   link: { textDecorationLine: 'underline', fontFamily: 'HankenGrotesk_700Bold' },
   choice: {
     minHeight: 60,
