@@ -1,7 +1,7 @@
 import { juzRange, surahRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { dayLine, dayRing, focusLine, type FocusInput, nearestJuz, surahToFinish, weekDots, foldedLine, foldsDone, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, startLabel, SUMMARY_ROWS, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
+import { chipWord, dayLine, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, startLabel, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
 
@@ -136,24 +136,24 @@ describe('how a reciter can land on a day with nothing (the engine, through buil
   });
 });
 
-describe("Today's summary", () => {
+describe("Today's day line and chips", () => {
   const row = (state: 'pending' | 'done' | 'skipped', minutes = 10) => ({ state, minutes });
-  it('says the day in one line: minutes and tasks, then what is left; nothing once nothing is pending', () => {
-    expect(dayLine([row('pending', 12), row('pending', 8.4)])).toBe('20 min · 2 tasks');
-    expect(dayLine([row('pending', 0.2)])).toBe('1 min · 1 task');
-    expect(dayLine([row('done', 12), row('pending', 8)])).toBe('8 of 20 min left');
+  it('says the day in one line: tasks, minutes, and the minutes done', () => {
+    expect(dayLine([row('pending', 12), row('pending', 8.4)])).toBe('2 tasks · 20 min');
+    expect(dayLine([row('pending', 0.2)])).toBe('1 task · 1 min');
+    expect(dayLine([row('done', 18), row('pending', 11), row('pending', 8), row('pending', 5)])).toBe('4 tasks · 42 min · 18 done');
+    expect(dayLine([row('done', 12), row('done', 8)])).toBe('2 tasks · 20 min · all done');
+    // With a pill beside it, the count goes.
+    expect(dayLine([row('done', 18), row('pending', 24)], true)).toBe('42 min · 18 done');
     // Skipped work is not the day's any more.
-    expect(dayLine([row('skipped', 30), row('pending', 8)])).toBe('8 min · 1 task');
-    expect(dayLine([row('done'), row('skipped')])).toBeNull();
+    expect(dayLine([row('skipped', 30), row('pending', 8)])).toBe('1 task · 8 min');
+    expect(dayLine([row('skipped')])).toBeNull();
     expect(dayLine([])).toBeNull();
   });
-  it('folds what is done and skipped only past SUMMARY_ROWS rows, never pending work', () => {
-    const many = [row('pending'), row('pending'), row('pending'), row('done'), row('done'), row('skipped')];
-    expect(many.length).toBeGreaterThan(SUMMARY_ROWS);
-    expect(foldsDone(many)).toBe(true);
-    expect(foldedLine(many)).toBe('2 done · 1 skipped');
-    expect(foldsDone(many.slice(0, SUMMARY_ROWS))).toBe(false);
-    expect(foldsDone([...Array(SUMMARY_ROWS + 1)].map(() => row('pending')))).toBe(false);
+  it('names a chip by its kind and minutes', () => {
+    expect(chipWord('Old review', row('pending', 11.4))).toBe('Old 11m');
+    expect(chipWord('New ayahs', row('done', 0.3))).toBe('New 1m');
+    expect(chipWord('Rescue', row('skipped', 4))).toBe('Rescue · skipped');
   });
   it('offers Memorize now with lines to learn, and Log a session to anyone doing hifz', () => {
     expect(showsMemorizeNow(true, { new: task('new') })).toBe(true);
@@ -190,24 +190,8 @@ describe('the recite timer', () => {
   });
 });
 
-describe("Today's first screen: the ring, the week and the one line", () => {
+describe("Today's one line", () => {
   const base: FocusInput = { dayDone: false, rest: false, streak: 4, tomorrow: null, away: null, behind: 0, reviewTask: null, goal: null, finishing: null, nearest: null };
-
-  it('the ring counts done minutes of the day, skips left out, and closes when all is done', () => {
-    expect(dayRing([])).toBeNull();
-    expect(dayRing([{ state: 'done', minutes: 18 }, { state: 'pending', minutes: 24 }, { state: 'skipped', minutes: 10 }])).toEqual({ done: 18, total: 42, share: 18 / 42, closed: false });
-    expect(dayRing([{ state: 'done', minutes: 18.4 }, { state: 'done', minutes: 23.8 }])).toMatchObject({ done: 42, total: 42, share: 1, closed: true });
-  });
-
-  it('the week: recited, frozen, lighter, rest, missed, today and ahead', () => {
-    // 2026-11-17 is a Tuesday (weekday 2): the week runs Sunday 15 to Saturday 21.
-    const dots = weekDots({ today: '2026-11-17', weekday: 2, recited: new Set(['2026-11-15']), frozen: new Set(['2026-11-16', '2026-11-19']), paused: new Set(['2026-11-19']), days: [true, true, true, true, true, true, false] });
-    expect(dots.map((d) => d.day)).toEqual(['2026-11-15', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21']);
-    expect(dots.map((d) => d.state)).toEqual(['recited', 'frozen', 'open', 'ahead', 'lighter', 'ahead', 'rest']);
-    expect(dots.filter((d) => d.today).map((d) => d.day)).toEqual(['2026-11-17']);
-    const missed = weekDots({ today: '2026-11-17', weekday: 2, recited: new Set(), frozen: new Set(), paused: new Set(), days: [true, true, true, true, true, true, true] });
-    expect(missed[1].state).toBe('missed');
-  });
 
   it('the line, most useful first', () => {
     const all: FocusInput = { ...base, away: { reviewFirst: true }, behind: 3, reviewTask: 'old', goal: { id: 'g', title: 'Al-Kahf', status: 'on-track', by: '30 Nov' }, finishing: { title: "Al-Ma'arij", left: 12, task: 'new' }, nearest: { juz: 29, left: 2 } };
