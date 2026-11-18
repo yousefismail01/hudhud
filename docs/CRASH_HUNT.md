@@ -146,3 +146,30 @@ Before, `vmmap` put 186 MB in "Image IO" (full-size decodes); after, "CG Raster 
 Quality: Collection, Juz 30 and Today looked at on the SE (2x) after the change; emblems, shields, badges, path nodes and Hudhud sharp. Not seen: a 3x phone, dark mode, the share cards' images, a real phone (where decoded images count against the app's limit as they do here).
 
 **Left.** The walk still grows with the navigation stack (each deep link pushes a screen that stays mounted with its images); a real phone's jetsam limit and whether the owner's crashes are memory are not confirmed. WebP was not tried.
+
+## 2026-11-18 (afternoon): taps on the juz path where Hudhud stands
+
+The owner, on 1.0.6/1.0.7 (iPhone 17 Pro Max, iOS 27): on the juz where Hudhud stands on the next node, "I start clicking things: the app starts to lag and crash. Doesn't happen if the bird isn't there." No `Hudhud-*.ips` and no "Last error" on the phone.
+
+Walked on a Release build of `redesign/reference` (`2f50898`) on an iPhone 17 Pro Max simulator (iOS 27.2), signed out, with a database written by hand: Juz 21–30 memorized except An-Naba (2811 ayahs, strengths 0.6–1.0, reviewed 1–40 days ago), 360 log rows. Today's plan was one old review from Al-Ankaboot 64, so Hudhud stood on Juz 21's fourth node (`/juz/21`). A temporary probe (removed) opened the route at launch from a file in Documents (a link from `simctl openurl` raises "Open in Hudhud?" every time on iOS 27.2), and wrote each second: the longest `requestAnimationFrame` gap, frames over 50 ms, time lost to frames over 20 ms, the Hermes heap, and how many times the juz screen and Hudhud rendered and his frames loaded. It drove the screen from inside: `setSelected` cycling the node he stands on, its neighbours and both ends (10 s idle, 60 s at 8 a second, 60 s at 1 a second, 60 s of six-tap bursts, 60 s at 15 a second), or the store's `markRanges` then `undoEdit` on his node every 1.2 s (he hops to the next node and back). The same runs with `nobird=1` (his node drawn without him) are the comparison. Real taps (the expo-mcp XCUITest driver, about 7 s a tap) on his node, on him, on the neighbours, the dock's Update and a choice in its sheet checked the touch path. `footprint` and `ps` CPU every 3 s; the process log and DiagnosticReports watched.
+
+**No crash and no freeze reproduced**: the pid never changed, no `Hudhud-*.ips`, the log quiet, footprint flat (155–177 MB in every run, before and after).
+
+| Run (Release, 4 min each) | Hudhud renders | Frame loads | Frames > 50 ms | Lost to frames > 20 ms | CPU mean | Footprint |
+| --- | --- | --- | --- | --- | --- | --- |
+| Taps, him on the node, before | 1,815 (one per tap) | 35 | 3 | 375 ms | 19.2% | 172–177 MB |
+| Taps, his node without him | — | — | 5 | 565 ms | 12.5% | 155–160 MB |
+| **Taps, him on the node, after** | **87** (his own fidgets) | 62 | **0** | **34 ms** | 18.2% | 172–176 MB |
+| Mark/undo (92 hops), before | 3,770 | 2,965 | 109 | 11.1 s | 23.8% | 172–177 MB |
+| Mark/undo, his node without him | — | — | 109 | 9.9 s | 7.2% | 157–161 MB |
+| **Mark/undo, after** | **1,979** | 2,972 | 81 | **7.5 s** | 22.2% | 172–174 MB |
+
+What was found (`src/ui/bird.tsx`, `src/ui/hudhud.tsx`, `src/app/juz/[juz].tsx`):
+
+- **Every tap rendered him again.** He stands inside the node's `Pressable` function children (`juz/[juz].tsx`, the `isCurrent` branch), so each press-in, press-out and selection re-rendered `Bird` and `Hudhud` (neither is compiled by the React Compiler: Hudhud's hook-rule suppressions and Bird both bail out), each render re-running his whole body: twenty-five layers, every overlay picture handed a fresh `onLoad`. Cheap on the Mac (no frame over 50 ms), but it is the one piece of work on that screen that exists only with him there.
+- **Every hop remounted all his frames, and each loaded frame rendered him again.** When the next node changes (any Update, log, set aside or by-heart from the dock), he is a new `Bird` on another node: 27–32 frames decode, and each `onLoad` set `ready` on its own, rebuilding every opacity node and re-attaching the native graph under him, about 20 renders a hop. With him the process used three times the CPU of the same marks without him (23.8% against 7.2%); the JavaScript thread is busy with the store either way.
+- Nothing grew: no heap or footprint climb per tap or per hop, no loop restarting per render, his frames never reloaded on a render (`birdLoads` 0 while tapping), no `requestAnimationFrame` re-measure loop running (the handover's measuring only runs on a change of owner). The node's press scale is on the platform, not around him.
+
+**Fixed**: `Bird` is `memo`ised, so a parent's render (a press state, a selection) never renders him unless his own props change; Hudhud gathers his frames' loads and applies them once a frame, with one stable `onLoad` per frame. Taps: 1,815 → 87 renders and frames over 50 ms 3 → 0; hops: renders nearly halved, time lost to long frames down a third.
+
+**Not proven.** No crash was seen, so the fix answers the extra work only he brings to that screen, not a known cause. On a phone the per-hop work (decodes on the main thread, the native graph rebuilt) is several times the Mac's. Left as they were: a hop still remounts him and decodes his frames (by design, one `Bird` per slot); the current node's row is taller by his height, so the path below shifts when he moves. Ask the owner which buttons were pressed before a crash, and for any `JetsamEvent-*.ips` from Analytics Data.

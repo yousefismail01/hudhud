@@ -1234,8 +1234,33 @@ export function Hudhud({
         onReady?.();
       };
 
-  // A frame counts as ready once it has drawn: only then is it ever stepped to.
-  const markReady = (f: HudhudFrame) => () => setReady((r) => (r.has(f) ? r : new Set(r).add(f)));
+  // A frame counts as ready once it has drawn: only then is it ever stepped to. Loads arrive one by
+  // one as he mounts (twenty-odd frames), and each change of `ready` rebuilds every opacity node and
+  // re-attaches the native graph under him, so they are gathered and applied once a frame. One stable
+  // handler per frame, so a render of his never hands the pictures new props.
+  const [arrivals] = useState(() => {
+    let batch = new Set<HudhudFrame>();
+    let frameId: number | null = null;
+    const flush = () => {
+      frameId = null;
+      const got = batch;
+      batch = new Set();
+      setReady((r) => {
+        const fresh = [...got].filter((f) => !r.has(f));
+        return fresh.length ? new Set([...r, ...fresh]) : r;
+      });
+    };
+    const handlers = new Map<HudhudFrame, () => void>();
+    for (const f of Object.keys(frames) as HudhudFrame[]) {
+      handlers.set(f, () => {
+        batch.add(f);
+        if (frameId === null) frameId = requestAnimationFrame(flush);
+      });
+    }
+    return { handlers, cancel: () => frameId !== null && cancelAnimationFrame(frameId) };
+  });
+  useEffect(() => () => void arrivals.cancel(), [arrivals]);
+  const markReady = (f: HudhudFrame) => arrivals.handlers.get(f);
   const image = (f: HudhudFrame, key: string, opacity: number | Animated.AnimatedNode, onLoad?: () => void) => {
     const n = nudge[f];
     return (
