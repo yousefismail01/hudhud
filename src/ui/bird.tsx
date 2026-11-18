@@ -1,4 +1,4 @@
-import { type ComponentRef, createContext, type ReactNode, type RefObject, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, createContext, memo, type ReactNode, type RefObject, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Keyboard, PixelRatio, type StyleProp, View, type ViewStyle } from 'react-native';
 // The route's focus, read without throwing outside a route (onboarding, the startup error).
 import { IsFocusedContext } from 'expo-router/build/react-navigation/core/useIsFocused';
@@ -399,8 +399,12 @@ export function useBirdLook(): RefObject<Host | null> {
  * lands with a bounce. If he is already on the screen, he flies here from
  * where he was instead. With Reduce Motion on he simply appears. Decorative
  * unless given a label.
+ *
+ * Memoised: a parent's render (a press state, a selection beside him, as on a
+ * juz path where he stands inside a node's pressable) never renders him again
+ * unless his own props change. Pass `style` from a StyleSheet to keep it so.
  */
-export function Bird({
+export const Bird = memo(function Bird({
   mood,
   size: asked,
   arrive = false,
@@ -666,4 +670,4 @@ export function Bird({
       ) : null}
     </View>
   );
-}
+});
