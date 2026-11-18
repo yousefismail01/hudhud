@@ -3,5 +3,9 @@
     "source.fixAll": "explicit",
     "source.organizeImports": "explicit",
     "source.sortMembers": "explicit"
-  }
+  },
+  // Agents' working copies: not this checkout's code, and their linked node_modules confuse the editor.
+  "files.exclude": { "**/.claude/worktrees": true },
+  "search.exclude": { "**/.claude/worktrees": true },
+  "files.watcherExclude": { "**/.claude/worktrees/**": true }
 }
