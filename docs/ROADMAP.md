@@ -24,7 +24,7 @@ The roadmap assumes the first option in each row. Changing an answer moves items
 | Visual direction | Dark only, warmed neutrals ("lamplight", see DESIGN.md) | A different direction changes Phase 2 token values, not its structure |
 | "Forgot" on new material | Keep current behaviour (marked memorized, low strength) until you decide | If it should return as new, a plan-engine change joins Phase 1 |
 | Test runner | Add one for the pure logic | If no, Phase 1 relies on manual checks only |
-| Garden | Stays parked | If revived, it needs the Phase 2 tokens first |
+| Garden | Deleted (2026-11-17) | In git history if ever revived |
 | Unused dependencies | Remove after checking with `expo-doctor` | If kept, no effect beyond install size |
 
 ## Phase 0: baseline (S)
@@ -136,7 +136,7 @@ Goal: what a reciter will ask for in the first weeks.
 | Arabic interface and right-to-left layout | Moving all copy out of the screens into a strings layer first |
 | Review of plan speeds and thresholds by a hifz teacher | Already called for in `plan.ts:10-11` |
 | Accounts and sync | A backend; changes the app from offline-only |
-| The Garden | Revive, redesign on the new tokens, or delete |
+| The Garden | Deleted (2026-11-17) |
 
 ## Suggested order
 

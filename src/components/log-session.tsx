@@ -140,7 +140,7 @@ export function LogSession({ prefill, stretch, onDone = () => router.back() }: {
           <Txt variant="micro" tone="muted" accessibilityRole="header">
             How did it go?
           </Txt>
-          <RatingTiles value={rating} onChange={setRating} compact />
+          <RatingTiles value={rating} onChange={setRating} size="compact" />
         </View>
       )}
       {reading ? null : <Field label="Minutes (optional)" placeholder="15" value={minutes} onChangeText={setMinutes} keyboardType="number-pad" maxLength={3} returnKeyType="done" />}

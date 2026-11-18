@@ -120,9 +120,9 @@ A settings change replans today only if nothing has been recited yet; otherwise 
 - **Surah names:** English transliterations from the data file, with spellings that differ from some hard-coded copy.
 - **Naming mismatch:** the tab is "Awards" in copy that refers to it, but its heading is "Milestones".
 
-## Parked: the Garden
+## Removed: the Garden
 
-`src/garden/` is a complete but unrouted tab that shows progress as a garden (trees for juz, flowers for surahs, birds for awards, weather for the streak). It was taken out on 2026-11-15 and is not part of the product today.
+A tab that showed progress as a garden (trees for juz, flowers for surahs, birds for awards, weather for the streak). It was taken out on 2026-11-15 and deleted on 2026-11-17; it is in git history.
 
 ## Product gaps and problems
 

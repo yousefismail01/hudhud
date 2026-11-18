@@ -71,7 +71,6 @@ import {
   unskip,
   WALK_KEY,
 } from '@/lib/agenda';
-import { type Friend, mergeFriend, newProfileId, readFriends, removeFriend as dropFriend, decodeUpdate, type Share } from '@/lib/friends';
 import {
   daysToNextFreeze,
   FREEZE_SEEN_KEY,
@@ -465,15 +464,6 @@ export type Store = {
   startPause: (days: number | null) => Promise<boolean>;
   /** Ends the pause today. False when none is running. */
   endPause: () => Promise<boolean>;
-  /** Who the reciter is to friends: set the first time they send an update. */
-  profile: Profile | null;
-  /** Friends whose update links have been opened, newest first. */
-  friends: Friend[];
-  /** Saves the name friends see and how much is shared; creates the profile id the first time. */
-  setProfile: (name: string, share: Share) => Promise<Profile | null>;
-  /** Reads an update link's payload, adds or refreshes that friend, and returns them; null if unreadable. */
-  receiveUpdate: (encoded: string) => Promise<Friend | null>;
-  removeFriend: (id: string) => Promise<void>;
   /** The theme: System, Light or Dark. Applied before the first screen shows. */
   appearance: AppearanceChoice;
   /** Saves a theme and applies it, reopening the app when the colours must change. */
@@ -518,19 +508,8 @@ export type Store = {
   estimates: EstimateRecord[];
 };
 
-export type Profile = { id: string; name: string; share: Share };
-
 /** `planStatus` plus the absence before today, if any. */
 export type StoreStatus = PlanStatus & { away: Away | null };
-
-function readProfile(text: string | null): Profile | null {
-  const value = parseJson<Partial<Profile> | null>(text, null);
-  if (!value || typeof value !== 'object') return null;
-  if (typeof value.id !== 'string' || !/^[0-9a-f]{16}$/.test(value.id)) return null;
-  const name = typeof value.name === 'string' ? value.name.trim().slice(0, 40) : '';
-  if (!name) return null;
-  return { id: value.id, name, share: value.share === 'full' ? 'full' : 'summary' };
-}
 
 const StoreContext = createContext<Store | null>(null);
 
@@ -566,10 +545,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [log, setLog] = useState<LogRow[]>([]);
   const [holds, setHolds] = useState<Holds>({});
   const latestHolds = useRef<Holds>({});
-  const [profile, setProfileState] = useState<Profile | null>(null);
-  const [friends, setFriends] = useState<Friend[]>([]);
-  // The newest friends list, so two links opened back to back both land.
-  const latestFriends = useRef<Friend[]>([]);
   const [freezeState, setFreezeState] = useState<FreezeState>(NO_FREEZES);
   const latestFreezes = useRef<FreezeState>(NO_FREEZES);
   const [freezeSeen, setFreezeSeen] = useState<string | null>(null);
@@ -752,10 +727,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           getSetting(db, GOALS_KEY),
           getSetting(db, PAUSE_KEY),
         ]);
-        // Friends are a side feature: if they cannot be read, the app still opens without them.
-        const [savedProfile, savedFriends] = await Promise.all([getSetting(db, 'profile'), getSetting(db, 'friends')]).catch(
-          () => [null, null] as const,
-        );
+        // The retired link-based friends left `profile` and `friends` settings on older phones (and in their
+        // backups); they are no longer read, and stay as harmless rows that travel with the backup like any setting.
         // A class's assignments are a side feature too: unreadable means none.
         const savedAssigned = await getSetting(db, ASSIGNED_KEY).catch(() => null);
         // The memory model's evidence is a side record too: unreadable means none.
@@ -787,9 +760,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const parsedHolds = parseJson<Holds>(savedHolds, {});
         latestHolds.current = typeof parsedHolds === 'object' ? parsedHolds : {};
         setHolds(latestHolds.current);
-        setProfileState(readProfile(savedProfile));
-        latestFriends.current = readFriends(parseJson<unknown>(savedFriends, []));
-        setFriends(latestFriends.current);
         latestFreezes.current = readFreezes(savedFreezes);
         setFreezeState(latestFreezes.current);
         latestFreezeSeen.current = savedSeen;
@@ -1576,10 +1546,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     latestEvidence.current = [];
     latestKhatm.current = NO_KHATM;
     setKhatmState(NO_KHATM);
-    // `wipe` cleared the settings table, which holds the profile and friends too.
-    setProfileState(null);
-    latestFriends.current = [];
-    setFriends([]);
     // And the streak freezes (their refs were reset inside the queue, with the wipe).
     setFreezeState(NO_FREEZES);
     setFreezeSeen(null);
@@ -2180,44 +2146,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const readSpeed = useMemo(() => readSpeedOf(paceState), [paceState]);
   const reading = useMemo(() => readingToday(khatmState, dayKey(now), settings.days, readSpeed), [khatmState, now, settings.days, readSpeed]);
 
-  const setProfile = useCallback(
-    async (name: string, share: Share) => {
-      const trimmed = name.trim().slice(0, 40);
-      if (!trimmed) return null;
-      const next: Profile = { id: profile?.id ?? newProfileId(), name: trimmed, share };
-      await setSetting(db, 'profile', JSON.stringify(next));
-      setProfileState(next);
-      return next;
-    },
-    [db, profile],
-  );
-
-  const receiveUpdate = useCallback(
-    async (encoded: string): Promise<Friend | null> => {
-      const update = decodeUpdate(encoded);
-      if (!update) return null;
-      const before = latestFriends.current;
-      const next = mergeFriend(before, update, Date.now());
-      if (next !== before) {
-        await setSetting(db, 'friends', JSON.stringify(next));
-        latestFriends.current = next;
-        setFriends(next);
-      }
-      return next.find((f) => f.id === update.id) ?? null;
-    },
-    [db],
-  );
-
-  const removeFriend = useCallback(
-    async (id: string) => {
-      const next = dropFriend(latestFriends.current, id);
-      await setSetting(db, 'friends', JSON.stringify(next));
-      latestFriends.current = next;
-      setFriends(next);
-    },
-    [db],
-  );
-
   const setAppearance = useCallback(
     async (choice: AppearanceChoice) => {
       // Saved first: a fixed theme takes effect by reopening the app, which reads it back.
@@ -2242,7 +2170,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const saved = useMemo<object>(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [snapshot, settings, plan, agenda, log, holds, freezeState, freezeSeen, motiveHints, paceState, khatmState, feedback, profile, friends, onboarded],
+    [snapshot, settings, plan, agenda, log, holds, freezeState, freezeSeen, motiveHints, paceState, khatmState, feedback, onboarded],
   );
 
   const value = useMemo<Store>(
@@ -2333,11 +2261,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setAssigned,
       asideWarning,
       status,
-      profile,
-      friends,
-      setProfile,
-      receiveUpdate,
-      removeFriend,
       appearance,
       setAppearance,
       khatm: khatmState,
@@ -2440,11 +2363,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setAssigned,
       asideWarning,
       status,
-      profile,
-      friends,
-      setProfile,
-      receiveUpdate,
-      removeFriend,
       appearance,
       setAppearance,
       khatmState,
