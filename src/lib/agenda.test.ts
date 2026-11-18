@@ -149,7 +149,8 @@ describe('skip for today', () => {
       const day = planOn(snapshot, settings, agenda, n);
       const fresh = day.plan.find((t) => t.kind === 'new')!;
       first ??= fresh;
-      expect(fresh.ranges).toEqual(first.ranges);
+      // The same lines are first in line; the day's minutes (what review left) may end it an ayah sooner or later.
+      expect(fresh.ranges[0].start).toBe(first.ranges[0].start);
       expect(fresh.skippedTimes ?? 0).toBe(n);
       if (n >= SKIP_FLAG_AFTER) expect(fresh.skippedTimes).toBeGreaterThanOrEqual(SKIP_FLAG_AFTER);
       const skipped = skipTask(day.agenda, day.plan, 'new', day.time)!;

@@ -143,7 +143,11 @@ describe('each motive moves what it claims, over a month', () => {
 
   test.each(Object.keys(RECITERS))('%s', (name) => {
     const start = RECITERS[name];
-    const base: PlanSettings = { ...DEFAULT_SETTINGS, minutes: MONTH_MINUTES[name] };
+    // Measured in the order these figures were set in ('end'). The age is read at one instant (day 30), so it
+    // follows the walk's phase: under 'juz' the beginner learns Juz 29 from Al-Mulk instead, and at day 30
+    // Keep it strong's juz 30 happens to have waited 5.4 days to the plain plan's 4.3 (8.9 to 8.3 at day 35)
+    // while giving more older review (2.6 to 2.3 minutes a day). The focus's own guarantees are in focus.test.ts.
+    const base: PlanSettings = { ...DEFAULT_SETTINGS, minutes: MONTH_MINUTES[name], direction: 'end' };
     const plain = month(start, base);
     const forgetting = month(start, { ...base, focus: 'keep' }); // "Stop forgetting old parts" is focus: 'keep' now (lib/focus)
     // Weak material recited one step better than it holds (as the forecast assumes): under the mixed

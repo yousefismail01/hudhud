@@ -5,7 +5,7 @@
  * Each test checks what the store publishes and what SQLite holds, and where it matters what a
  * new provider reads back from the same database.
  */
-import { juzRange, surahRange } from '@/data/quran';
+import { juzRange, surahOfAyah, surahRange } from '@/data/quran';
 import { readBackup, snapshotOf } from '@/lib/backup';
 import { MAX_EXTRAS } from '@/lib/extra';
 import { LOG_REFUSAL } from '@/lib/log-session';
@@ -643,7 +643,8 @@ describe('"Log a session"', () => {
   const ayahsIn = (task: Task | undefined) => new Set((task?.ranges ?? []).flatMap((r) => Array.from({ length: r.end - r.start + 1 }, (_, i) => r.start + i)));
 
   test('new lines: recited as a task, in progress, the log, noor, the streak and the plan, and read back after a restart', async () => {
-    await setUp();
+    // From the end, so Al-Mulk is not today's own new lines (in the default order it would be: Juz 29 from its start).
+    await setUp({ direction: 'end', orderChosen: true });
     const lines = { start: mulk.start, end: mulk.start + 4 };
     const samples = h.json<{ samples: unknown[] }>('pace')?.samples.length ?? 0;
     const logged = await h.act((s) => s.logSession({ kind: 'new', ranges: [lines], rating: 'solid', minutes: 15 }));
@@ -1389,5 +1390,55 @@ describe('reading beside hifz', () => {
     expect(h.store.extras).toMatchObject({ new: null, review: null, left: 0 });
     await h.advanceTo(at(1));
     expect(h.store.plan).toEqual([]);
+  });
+});
+
+describe('the order of new lines: Memorize next, Later', () => {
+  const surahOfNew = (store: Store) => {
+    const task = taskOf(store, 'new');
+    return task ? surahOfAyah(task.ranges[0].start).n : null;
+  };
+
+  test('pinned and pushed later, saved in learn_order, replanned while nothing is recited, read back after a restart', async () => {
+    // Juz 30 known, goal Juz 29-30: Juz 29 from Al-Mulk, in the default order.
+    await setUp();
+    expect(h.store.settings.direction).toBe('juz');
+    expect(surahOfNew(h.store)).toBe(67);
+    expect(h.store.upNext.items[0]).toMatchObject({ surah: 67, why: 'order' });
+
+    expect(await h.act((s) => s.pinNext(72))).toBe(true);
+    expect(await h.act((s) => s.pinNext(72))).toBe(false);
+    expect(surahOfNew(h.store)).toBe(72);
+    expect(h.json<{ next: number[] }>('learn_order')).toEqual({ next: [72], later: [] });
+    expect(await h.act((s) => s.pinNext(18))).toBe(true);
+    expect(await h.act((s) => s.movePin(18, -1))).toBe(true);
+    expect(h.store.order.next).toEqual([18, 72]);
+    expect(surahOfNew(h.store)).toBe(18);
+    expect(await h.act((s) => s.clearOrder(18))).toBe(true);
+    expect(await h.act((s) => s.clearOrder(18))).toBe(false);
+    expect(await h.act((s) => s.pushLater(72))).toBe(true);
+    expect(h.store.order).toEqual({ next: [], later: [72] });
+    expect(surahOfNew(h.store)).toBe(67);
+    expect(h.store.upNext.items.some((i) => i.surah === 72)).toBe(false);
+
+    await h.restart();
+    expect(h.store.order).toEqual({ next: [], later: [72] });
+
+    // After a recitation it is saved but today's plan stays as it was.
+    await h.act((s) => s.completeTask('old', 'solid'));
+    const before = taskOf(h.store, 'new');
+    expect(await h.act((s) => s.pinNext(36))).toBe(true);
+    expect(taskOf(h.store, 'new')).toEqual(before);
+    expect(h.json<{ next: number[] }>('learn_order')).toEqual({ next: [36], later: [72] });
+    expect(h.store.upNext.items[0]).toMatchObject({ surah: 36, why: 'pin' });
+  });
+
+  test("a saved 'end' nobody chose reads as the new default; one chosen on Your plan stands", async () => {
+    await setUp({ direction: 'end' });
+    await h.restart();
+    expect(h.store.settings.direction).toBe('juz');
+    await h.act((s) => s.updateSettings({ ...s.settings, direction: 'end', orderChosen: true }));
+    await h.restart();
+    expect(h.store.settings.direction).toBe('end');
   });
 });

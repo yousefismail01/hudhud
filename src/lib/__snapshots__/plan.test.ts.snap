@@ -53,16 +53,16 @@ exports[`buildPlan characterization a few juz solid full output 1`] = `
     "done": false,
     "id": "new",
     "kind": "new",
-    "minutes": 17.142857142857142,
+    "minutes": 10,
     "noor": 60,
     "ranges": [
       {
-        "end": 5231,
-        "start": 5230,
+        "end": 5105,
+        "start": 5105,
       },
     ],
-    "subtitle": "2 ayahs",
-    "title": "At-Tahrim 1–2",
+    "subtitle": "1 ayah",
+    "title": "Al-Mujaadila 1",
     "unit": "passage",
   },
 ]

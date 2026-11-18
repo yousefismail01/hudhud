@@ -33,8 +33,8 @@ export type Garden = {
 const SLIPPING = 0.45;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function buildGarden(snapshot: Snapshot, direction: 'end' | 'start', now: number): Garden {
-  const order = Array.from({ length: TOTAL_JUZ }, (_, i) => (direction === 'end' ? TOTAL_JUZ - i : i + 1));
+export function buildGarden(snapshot: Snapshot, direction: 'end' | 'start' | 'juz', now: number): Garden {
+  const order = Array.from({ length: TOTAL_JUZ }, (_, i) => (direction !== 'start' ? TOTAL_JUZ - i : i + 1));
   const trees: GardenTree[] = [];
   for (const juz of order) {
     const summary = summarize(snapshot, juzRange(juz), now);
@@ -63,7 +63,7 @@ export function buildGarden(snapshot: Snapshot, direction: 'end' | 'start', now:
   }
 
   const flowers: GardenFlower[] = [];
-  const surahOrder = direction === 'end' ? [...surahs].reverse() : surahs;
+  const surahOrder = direction !== 'start' ? [...surahs].reverse() : surahs;
   for (const surah of surahOrder) {
     const summary = summarize(snapshot, surahRange(surah.n), now);
     if (summary.memorized < summary.total) continue;

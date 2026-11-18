@@ -54,9 +54,10 @@
  * A goal never thins review: it changes the order of new work and what is
  * asked of the reciter, nothing in the budget, the deadlines, catch-up or the floor.
  */
-import { type AyahRange, AYAH_LINES, hizbRange, juzOfAyah, juzRange, passageOfAyah, passageRange, surahRange, surahs, TOTAL_AYAHS, TOTAL_JUZ, TOTAL_PASSAGES } from '@/data/quran';
+import { type AyahRange, AYAH_LINES, hizbRange, juzOfAyah, juzRange, passageOfAyah, passageRange, surahRange, TOTAL_AYAHS, TOTAL_JUZ, TOTAL_PASSAGES } from '@/data/quran';
 import { parseJson } from '@/lib/json';
 import { titleOf } from '@/lib/labels';
+import { type Direction, readDirection, steeredSurahs, surahOrder } from '@/lib/order';
 import { type Count, juzCounts } from '@/lib/outline';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, shiftDay } from '@/lib/strength';
@@ -300,32 +301,61 @@ export function goalMask(goals: DatedGoal[] | undefined): Uint8Array | null {
   return mask;
 }
 
-/** A range as the stretches new work reads it in: surah by surah in the reciter's direction, each ascending. */
-function spansIn(range: AyahRange, direction: 'end' | 'start'): AyahRange[] {
+/** A range as the stretches new work reads it in: surah by surah in the reciter's direction (lib/order), each ascending. */
+function spansIn(range: AyahRange, direction: Direction): AyahRange[] {
   const out: AyahRange[] = [];
-  for (const s of surahs) {
-    const whole = surahRange(s.n);
+  for (const n of surahOrder(direction)) {
+    const whole = surahRange(n);
     if (whole.end < range.start || whole.start > range.end) continue;
     out.push({ start: Math.max(whole.start, range.start), end: Math.min(whole.end, range.end) });
   }
-  return direction === 'end' ? out.reverse() : out;
+  return out;
 }
 
-const WHOLE: Record<'end' | 'start', AyahRange[]> = { start: surahs.map((s) => surahRange(s.n)), end: surahs.map((s) => surahRange(s.n)).reverse() };
+const WHOLE: Record<Direction, AyahRange[]> = {
+  juz: surahOrder('juz').map((n) => surahRange(n)),
+  start: surahOrder('start').map((n) => surahRange(n)),
+  end: surahOrder('end').map((n) => surahRange(n)),
+};
+
+/** What the reciter's own progress and choices add to the order (lib/order): surahs begun, and surahs pushed "Later". */
+export type Steer = { begun?: readonly number[]; later?: readonly number[] };
 
 /**
  * The order new lines are learned in, as stretches (each inside one surah,
- * read ascending): the material of each unmet goal, the nearest day first, then
- * every surah in the reciter's direction. An ayah may appear twice (in two
- * overlapping goals, and again in its surah): whoever walks this takes the
- * first appearance. With no material goal it is the surahs in their direction.
+ * read ascending): the material of each unmet goal, the nearest day first
+ * (assigned memorization among them, then "Memorize next" pins, which are goals
+ * with no day: `orderGoals`), then the surahs begun (`steer.begun`), then every
+ * surah in the reciter's direction, the ones pushed "Later" last (lib/order).
+ * An ayah may appear twice (in two overlapping goals, and again in its surah):
+ * whoever walks this takes the first appearance. With no material goal it is
+ * each surah once.
  */
-export function learningOrder(direction: 'end' | 'start', goals: DatedGoal[] | undefined): AyahRange[] {
+export function learningOrder(direction: Direction, goals: DatedGoal[] | undefined, steer?: Steer): AyahRange[] {
   const first = activeGoals(goals).flatMap((g) => {
     const range = rangeOfGoal(g.target);
     return range ? spansIn(range, direction) : [];
   });
-  return first.length ? [...first, ...WHOLE[direction]] : WHOLE[direction];
+  const rest = steer && (steer.begun?.length || steer.later?.length) ? steeredSurahs(direction, steer.begun, steer.later).map((n) => surahRange(n)) : WHOLE[readDirection(direction)];
+  return first.length ? [...first, ...rest] : rest;
+}
+
+/** Why a stretch is where it is in `learningOrder`: a goal's material (by id), a surah begun, the direction, or pushed "Later". */
+export type OrderPlace = { range: AyahRange; from: 'goal' | 'begun' | 'order' | 'later'; goal?: string };
+
+/** `learningOrder` with each stretch's reason, for Up next: the same stretches in the same order (tested). */
+export function learningPlaces(direction: Direction, goals: DatedGoal[] | undefined, steer?: Steer): OrderPlace[] {
+  const out: OrderPlace[] = [];
+  for (const g of activeGoals(goals)) {
+    const range = rangeOfGoal(g.target);
+    if (range) for (const span of spansIn(range, direction)) out.push({ range: span, from: 'goal', goal: g.id });
+  }
+  const begun = new Set(steer?.begun ?? []);
+  const later = new Set(steer?.later ?? []);
+  for (const n of steeredSurahs(direction, steer?.begun, steer?.later)) {
+    out.push({ range: surahRange(n), from: later.has(n) ? 'later' : begun.has(n) ? 'begun' : 'order' });
+  }
+  return out;
 }
 
 /** Lines of relearning, then of new lines, that must be learned before a goal is met; Infinity when the plan never gets there. */
@@ -344,9 +374,10 @@ export type GoalNeed = { relearn: number; fresh: number; left: number; aside: bo
 export function goalNeeds(
   goals: DatedGoal[] | undefined,
   snapshot: Snapshot,
-  direction: 'end' | 'start',
+  direction: Direction,
   relearn: (id: number) => boolean,
   fresh: (id: number) => boolean,
+  steer?: Steer,
 ): Map<string, GoalNeed> {
   const out = new Map<string, GoalNeed>();
   const active = activeGoals(goals);
@@ -367,7 +398,7 @@ export function goalNeeds(
   }
   const relearnAll = r;
   let f = 0;
-  for (const span of learningOrder(direction, goals)) {
+  for (const span of learningOrder(direction, goals, steer)) {
     for (let id = span.start; id <= span.end; id++) {
       if (seen[id] || !fresh(id)) continue;
       f += AYAH_LINES[id];

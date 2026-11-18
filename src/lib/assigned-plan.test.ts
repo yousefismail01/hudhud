@@ -134,7 +134,7 @@ describe('nothing assigned is the plain plan, exactly', () => {
 });
 
 describe('assigned memorization: five juz known, learning from the end, Al-Kahf set for +10 days', () => {
-  const settings: PlanSettings = { ...S, minutes: 45 };
+  const settings: PlanSettings = { ...S, minutes: 45, direction: 'end' };
   const start = spread(26, 30, 0.9, 6);
   const agenda = withAssigned(set('memorize', kahf, 10, { className: 'Saturday class' }));
   const plain = run(start, settings, NO_AGENDA, 90);
