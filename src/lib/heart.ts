@@ -341,8 +341,19 @@ export function heartViews(h: ByHeart | undefined, snapshot: Snapshot): HeartVie
     }
     out.push({ passages: [item.passage], title: titleOf({ start, end }), checkDay: day, checkAt: startOf(day), surah, start, end });
   }
-  return out.map(({ passages, title, checkDay, checkAt }) => ({ passages, title, checkDay, checkAt }));
+  return out.sort((a, b) => heartRank(a.surah) - heartRank(b.surah)).map(({ passages, title, checkDay, checkAt }) => ({ passages, title, checkDay, checkAt }));
 }
+
+/**
+ * The order surahs known by heart are listed in (the offer and the Settings list): Al-Fatiha first, as
+ * it is recited in every prayer, then from An-Naas backwards, as Juz 'Amma is learned.
+ */
+export function heartRank(surah: number): number {
+  return surah === 1 ? 0 : 115 - surah;
+}
+
+/** Surah numbers in `heartRank` order. */
+export const inHeartOrder = (surahs: readonly number[]): number[] => [...surahs].sort((a, b) => heartRank(a) - heartRank(b));
 
 /** Passages by heart, as a set. */
 export function heartPassages(h: ByHeart | undefined): Set<number> {

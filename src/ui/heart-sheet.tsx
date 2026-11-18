@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { PillRow } from '@/components/onboarding-parts';
 import { passageOfAyah, surahRange, surahs } from '@/data/quran';
 import { heartNudge } from '@/lib/asks';
-import { heartKnownBefore, heartPassages, HEART_PRESELECT } from '@/lib/heart';
+import { heartKnownBefore, heartPassages, HEART_PRESELECT, inHeartOrder } from '@/lib/heart';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Button } from '@/ui/core';
@@ -21,7 +21,8 @@ export function useHeartOffer(): { choices: number[]; nudge: boolean } {
   const choices = useMemo(() => {
     const held = heartPassages(agenda.byHeart);
     // A short surah is one passage.
-    return heartKnownBefore(snapshot).filter((n) => !held.has(passageOfAyah(surahRange(n).start)));
+    // Listed Al-Fatiha first, then from An-Naas backwards (`heartRank`).
+    return inHeartOrder(heartKnownBefore(snapshot).filter((n) => !held.has(passageOfAyah(surahRange(n).start))));
   }, [snapshot, agenda.byHeart]);
   return { choices, nudge: settings.hifz !== false && heartNudge(asks, dayKey(now), choices.length) };
 }

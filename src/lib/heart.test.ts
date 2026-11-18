@@ -26,6 +26,7 @@ import {
   SHORT_SURAHS,
   SUGGEST_SETTLED_DAYS,
   unmarkHeart,
+  inHeartOrder,
 } from '@/lib/heart';
 import { juzCounts } from '@/lib/outline';
 import { overview } from '@/lib/overview';
@@ -420,5 +421,11 @@ describeLong('400 days with checks coming round', () => {
     // Rated as planned, all of it is still by heart, resting another year.
     expect(end.agenda.byHeart!.items.map((i) => i.passage)).toEqual(heart.items.map((i) => i.passage));
     expect(mask.length).toBe(TOTAL_AYAHS + 2);
+  });
+});
+
+describe('the order short surahs are listed in', () => {
+  test('Al-Fatiha first, then from An-Naas backwards', () => {
+    expect(inHeartOrder([78, 1, 112, 113, 114, 103])).toEqual([1, 114, 113, 112, 103, 78]);
   });
 });
