@@ -30,10 +30,12 @@ import { type Reciter } from '@/lib/perf-fixtures';
 import {
   buildPlan,
   explainPlan,
+  finishWindow,
   focusOffered,
   passageOutlook,
   planStatus,
   projectCurve,
+  type Outlook,
   rebuildPlan,
   sessionNew,
   summarizePlan,
@@ -46,6 +48,12 @@ import { whyOf } from '@/lib/why';
 
 export type When = 'render' | 'action' | 'open';
 
+/**
+ * A reciter who recites about three days in five (lib/attendance): the store's status projects at this,
+ * and a lower attendance projects further (more weeks) than every day, so it is timed beside it.
+ */
+const LATELY: Outlook = { point: { attendance: 0.6, rate: 0.9 }, early: { attendance: 0.72, rate: 1 }, late: { attendance: 0.5, rate: 0.8 }, firm: true };
+
 /** `warm`: timed on the same inputs again and again, to show what a memo saves (every other bench is cold). */
 export type Bench = { name: string; when: When; run: (r: Reciter) => unknown; warm?: boolean };
 
@@ -55,6 +63,7 @@ const PASSAGE_RANGES = Array.from({ length: TOTAL_PASSAGES }, (_, i) => passageR
 export const BENCHES: Bench[] = [
   // What the store derives on every change (store.tsx's useMemos), and what Today and its cards compute.
   { name: 'planStatus', when: 'render', run: (r) => planStatus(r.snapshot, r.settings, r.now, r.agenda) },
+  { name: 'planStatus (3 days in 5)', when: 'render', run: (r) => planStatus(r.snapshot, r.settings, r.now, r.agenda, LATELY) },
   { name: 'focusOffered', when: 'render', run: (r) => focusOffered(r.snapshot, r.settings, r.now, r.agenda) },
   { name: 'extraChoices (done)', when: 'render', run: (r) => extraChoices(r.snapshot, r.settings, r.now, r.done, r.agenda) },
   { name: 'asideViews', when: 'render', run: (r) => asideViews(r.agenda, r.snapshot, r.settings, r.now) },
@@ -96,6 +105,8 @@ export const BENCHES: Bench[] = [
   // What opening a screen runs once.
   { name: 'forecast 7 (Week)', when: 'open', run: (r) => forecast(r.snapshot, r.settings, r.now, r.plan, 7, r.agenda) },
   { name: 'projectCurve', when: 'open', run: (r) => projectCurve(r.snapshot, r.settings, r.now, r.agenda) },
+  // Your plan, the focus picker, the goals: the status's projection and three more (the window's ends, every day).
+  { name: 'finishWindow (3 days in 5)', when: 'open', run: (r) => finishWindow(r.snapshot, r.settings, r.now, r.agenda, LATELY) },
   { name: 'passageOutlook', when: 'open', run: (r) => passageOutlook(r.snapshot, r.settings, r.now, r.agenda) },
   { name: 'restingWell', when: 'open', run: (r) => restingWell(r.snapshot, r.settings, r.now, 3, r.agenda) },
   { name: 'juzOutline × 30', when: 'open', run: () => { for (let j = 1; j <= TOTAL_JUZ; j++) juzOutline(j); } },
@@ -204,6 +215,8 @@ export function formatTable(cells: Cell[], extra?: (bench: string) => string): s
 export const PERF_BUDGETS: Record<string, number> = {
   // render
   planStatus: 20,
+  // The store's status at real attendance: fewer days a week project further (about 1/attendance the weeks).
+  'planStatus (3 days in 5)': 20,
   focusOffered: 1,
   'extraChoices (done)': 5,
   asideViews: 0.5,
@@ -238,6 +251,7 @@ export const PERF_BUDGETS: Record<string, number> = {
   // open
   'forecast 7 (Week)': 15,
   projectCurve: 10,
+  'finishWindow (3 days in 5)': 35,
   passageOutlook: 2,
   restingWell: 5,
   'juzOutline × 30': 1,
@@ -249,6 +263,8 @@ export const OVER_TARGET: Record<string, string> = {
   planStatus:
     'A learner far from the end projects sixty years week by week, several times (the minutes needed are searched): 13 ms on Node, 20 on Hermes at 10 juz. Once per store change, not per render. Exact by design; see CLAUDE.md for what would remove it.',
   summarizePlan: 'The same projection as planStatus (shared with it for the same inputs); on the plan screen and in setup.',
+  'finishWindow (3 days in 5)':
+    'The status’s projection (cold here; shared with summarizePlan on a screen) and three more: the window’s two ends and every day. 30 ms on Node for a beginner at three days in five, once as Your plan, the goals or a focus choice opens, memoised per state; never on Today. Stepping the ends two weeks at a time would halve it.',
   'forecast 8 (Today)':
     'Eight days of plans: 9.5 ms on Node, 26 on Hermes at 30 juz, on every store change while Today is mounted. Tomorrow and the week read it; Today could ask for fewer days first.',
 };

@@ -107,6 +107,10 @@ describe('words', () => {
     expect(standingLine(outlook({}), day)).toBe(`Done about ${shiftDay(TODAY, 20)}`);
     expect(standingLine(outlook({ status: 'behind', landsOn: null }), day)).toBe('Not reached at this pace');
     expect(standingLine(outlook({ status: 'late', goal: { id: 'g1', target: { unit: 'juz', n: 30 }, by: '2026-11-10', from: '2026-10-01' } }), day)).toBe(`Was due 2026-11-10. At your pace: ${shiftDay(TODAY, 20)}`);
+    // With its landing window, the landing is said as one.
+    const win = { window: { early: NOW + 20 * 86400000, point: NOW + 28 * 86400000, late: NOW + 36 * 86400000, everyDay: NOW + 28 * 86400000 }, now: NOW };
+    expect(standingLine(outlook({}), day, win)).toBe('Done in 3–5 weeks');
+    expect(standingLine(outlook({ status: 'behind' }), day, win)).toBe('At your pace: in 3–5 weeks');
     expect(countLine(outlook({}))).toBe('3 of 12 sections');
     expect(countLine(outlook({ goal: { id: 'g2', target: { unit: 'amount', of: 'juz', count: 2, base: 1 }, by: TODAY, from: TODAY }, count: { kept: 1, total: 2 } }))).toBe('1 of 2 juz');
   });

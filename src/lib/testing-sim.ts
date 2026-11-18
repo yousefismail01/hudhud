@@ -90,6 +90,10 @@ export function simulate(opts: {
   edit?: (agenda: Agenda, day: number, snapshot: Snapshot, time: number) => Agenda;
   /** Days away, [first, count]: nothing is opened or recited. */
   away?: [number, number];
+  /** Whether day `i` is recited at all (false: the app is not opened, as a day away). Absent: every day. */
+  attend?: (day: number) => boolean;
+  /** Called with each day recited (its local key), as the log's days would hold it. */
+  onRecited?: (key: string) => void;
 }): { snapshot: Snapshot; agenda: Agenda } {
   let snapshot = opts.start;
   let agenda = opts.agenda ?? NO_AGENDA;
@@ -98,6 +102,7 @@ export function simulate(opts: {
     const key = shiftDay(start, i);
     const time = noonOf(key);
     if (opts.away && i >= opts.away[0] && i < opts.away[0] + opts.away[1]) continue;
+    if (opts.attend && !opts.attend(i)) continue;
     if (opts.edit) agenda = opts.edit(agenda, i, snapshot, time);
     agenda = settleAgenda(agenda, snapshot, opts.settings, time).agenda;
     const plan = buildPlan(snapshot, opts.settings, time, agenda);
@@ -116,6 +121,7 @@ export function simulate(opts: {
     }
     opts.onDay?.({ day: i, key, time, plan, agenda: planAgenda, before: snapshot, outlook: new Map(passageOutlook(snapshot, opts.settings, time, agenda).map((p) => [p.passage, p])), skipped });
     if (opts.pattern === 'partial') todo = todo.slice(0, 1);
+    if (todo.length) opts.onRecited?.(key);
     for (const [k, task] of todo.entries()) {
       const h = hash(i * 7 + k);
       const rating: Confidence =

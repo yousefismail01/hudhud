@@ -205,3 +205,14 @@ export function showsMemorizeNow(hifz: boolean, extras: { new: unknown; pendingN
 export function showsLogSession(hifz: boolean): boolean {
   return hifz;
 }
+
+/**
+ * A finish date or a goal's landing is said as the reciter's own estimate only
+ * once it rests on a couple of weeks of history (lib/attendance
+ * ATTENDANCE_FIRM_DAYS active days counted). Before that the screens add "Estimate
+ * firms up after a couple of weeks" (lib/estimate-words `FIRMS_UP`) instead of a
+ * line that reads as a promise ("That is 7 months from now").
+ */
+export function estimateFirm(outlook: { firm: boolean }): boolean {
+  return outlook.firm;
+}

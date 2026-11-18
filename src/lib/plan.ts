@@ -1033,8 +1033,9 @@ function overAtEveryCycle(load: Load, cap: number, cycleMax: number, days: numbe
   return Number.isFinite(perDayAtLeast) && load.recentMinutes + perDayAtLeast > cap;
 }
 
-function allocate(load: Load, settings: PlanSettings, floorCycle = 0): Allocation {
-  const days = activeDays(settings);
+function allocate(load: Load, settings: PlanSettings, floorCycle = 0, recitedDays?: number): Allocation {
+  // `recitedDays`: the projection's days a week actually recited (active days × attendance, lib/attendance); the day's plan never passes it.
+  const days = recitedDays ?? activeDays(settings);
   const budget = settings.minutes;
   const levers = leversFor(load, settings);
   const cap = reviewCap(load, settings, true);
@@ -2630,6 +2631,7 @@ function minutesNeeded(
   now: number,
   finishAt: number | null,
   goals: GoalMark[] = [],
+  pace: Pace = EVERY_DAY,
 ): { minutes: number | null; targetMissed: boolean; reachesEnd: boolean; endMet: boolean; goalsMet: boolean[] } {
   const keep = keepFigure(keepMinutes(load, settings));
   const none = goals.map(() => false);
@@ -2642,7 +2644,7 @@ function minutesNeeded(
   const until = needEnd && !targetMissed ? undefined : Math.max(targetMissed ? settings.targetAt : 0, ...goals.map((g) => g.byAt));
   const run = (minutes: number) => {
     const marks = goals.map((g) => ({ ...g, at: null as number | null }));
-    const finish = projectFinish(found, { ...settings, minutes }, now, undefined, until, undefined, marks);
+    const finish = projectFinish(found, { ...settings, minutes }, now, undefined, until, undefined, marks, pace);
     return { end: finish !== null && (!targetMissed || finish <= settings.targetAt), goals: marks.map((m) => m.at !== null && m.at <= m.byAt) };
   };
   const fail = { minutes: null, targetMissed, reachesEnd: finishAt !== null, endMet: false, goalsMet: none };
@@ -2693,11 +2695,11 @@ function outlooksOf(agenda: Agenda, snapshot: Snapshot, now: number, marks: Goal
  * It projects the plan forward (one projection, a few more while a target is
  * missed or the end never reached), so memoise it as the store does.
  */
-export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): PlanStatus {
+export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA, outlook: Outlook = NO_OUTLOOK): PlanStatus {
   const masks = masksOf(agenda, now);
   const { found, load, passages } = scheduleOf(snapshot, settings, now, masks);
   const keep = keepMinutes(load, settings);
-  const { marks, finishAt, need } = projected(snapshot, settings, now, agenda, masks, found, load);
+  const { marks, finishAt, need } = projected(snapshot, settings, now, agenda, masks, found, load, outlook.point);
   const asked = behindOf(marks);
   const canMeet = new Map(asked.map((m, i) => [m.goal.id, need.goalsMet[i]]));
   const needed = need.minutes;
@@ -2887,6 +2889,30 @@ export function isStalePlan(tasks: Task[]): boolean {
 }
 
 const WEEK_MS = 7 * DAY_MS;
+
+/**
+ * How the reciter really goes, for the estimates only (lib/attendance works it
+ * out; the day's plan never reads it). `attendance`: the share of active days
+ * recited lately, 0–1. `rate`: lines learned per minute against the plan's
+ * assumption (the self-check's bias, lib/selfcheck), 1 as assumed.
+ */
+export type Pace = { attendance: number; rate: number };
+/** Every active day recited, at the assumed pace: the projection as it was before attendance. */
+export const EVERY_DAY: Pace = { attendance: 1, rate: 1 };
+
+/** The estimates' inputs: the likely pace and a slower and a faster one for the window (lib/attendance `outlookOf`). */
+export type Outlook = {
+  point: Pace;
+  /** The faster end of the window (about the 20th percentile of the finish). */
+  early: Pace;
+  /** The slower end (about the 80th). */
+  late: Pace;
+  /** Enough history (ATTENDANCE_FIRM_DAYS active days) that the estimate is the reciter's own. */
+  firm: boolean;
+};
+/** No history: every active day, no window. Identical to the projection before attendance. */
+export const NO_OUTLOOK: Outlook = { point: EVERY_DAY, early: EVERY_DAY, late: EVERY_DAY, firm: false };
+
 /** Lines within which a goal's need counts as learned (the projection's own rounding). */
 const MARK_EPS = 0.02;
 const MAX_WEEKS = 52 * 60;
@@ -2917,6 +2943,8 @@ function projectFinish(
    * projection stops first. Within a week new work is taken as spread evenly over it.
    */
   marks?: { relearn: number; fresh: number; at: number | null }[],
+  /** How the reciter really goes (lib/attendance): absent, every active day at the assumed pace. */
+  pace: Pace = EVERY_DAY,
 ): number | null {
   const strong = STRONG_PAGE_MINUTES * settings.speed.review;
   const held: Record<OldTier, number> = { repair: 0, standard: 0, firm: 0, settled: 0 };
@@ -2943,7 +2971,11 @@ function projectFinish(
   let weekBefore = recentSize / 2;
   // The recent block above the solid pace this week (shaky recent material): recited daily, so solid after it.
   let recentExtra = Math.max(0, recentMinutes - recentSize * strong);
-  const days = activeDays(settings);
+  // Days a week actually recited: review is sized over them (a missed day's review falls to the
+  // days that are recited, as the walk does), and new work is learned on them only.
+  const days = activeDays(settings) * pace.attendance;
+  // Lines learned per minute against the assumption (the self-check's bias): 1 as assumed.
+  const rate = pace.rate;
   // Lines of relearning and of new work learned so far, for the goals' marks.
   let doneRelearn = 0;
   let doneFresh = 0;
@@ -2970,6 +3002,7 @@ function projectFinish(
       },
       settings,
       rampFloor(settings, now + week * WEEK_MS),
+      days,
     );
     // Nothing for new work, and nothing left that a review would make lighter: never at this budget.
     const lighter =
@@ -2987,16 +3020,16 @@ function projectFinish(
     let weekRelearn = 0;
     let weekFresh = 0;
     if (relearn > 0.01) {
-      const lines = Math.min(relearn, minutes / lineMinutes(settings, true), room);
+      const lines = Math.min(relearn, (minutes * rate) / lineMinutes(settings, true), room);
       relearn -= lines;
-      minutes -= lines * lineMinutes(settings, true);
+      minutes -= (lines * lineMinutes(settings, true)) / rate;
       room -= lines;
       learned += lines;
       weekRelearn = lines;
     }
     // Once everything forgotten is relearned, what is left of the week goes to new lines (see `Task.then`).
     if (relearn <= 0.01 && minutes > EPS) {
-      const lines = Math.min(fresh, minutes / lineMinutes(settings, false), room);
+      const lines = Math.min(fresh, (minutes * rate) / lineMinutes(settings, false), room);
       fresh -= lines;
       learned += lines;
       weekFresh = lines;
@@ -3093,25 +3126,25 @@ const projectedMemo: Memo<Survey, Projected> = new WeakMap();
  * worked out once for the same survey (itself one per snapshot, settings, now and masks), settings,
  * now and agenda. The goals' marks are filled by the projection and only read after.
  */
-function projected(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda, masks: Masks, found: Survey, load: Load): Projected {
-  return remembered(projectedMemo, found, [settings, now, agenda, masks], () => {
+function projected(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda, masks: Masks, found: Survey, load: Load, pace: Pace = EVERY_DAY): Projected {
+  return remembered(projectedMemo, found, [settings, now, agenda, masks, pace.attendance, pace.rate], () => {
     const seen = { firstNew: null as number | null };
     const marks = goalMarksOf(snapshot, settings, agenda, masks);
-    const finishAt = load.learning ? projectFinish(found, settings, now, undefined, undefined, seen, marks) : null;
-    const need = minutesNeeded(found, load, settings, now, finishAt, behindOf(marks));
+    const finishAt = load.learning ? projectFinish(found, settings, now, undefined, undefined, seen, marks, pace) : null;
+    const need = minutesNeeded(found, load, settings, now, finishAt, behindOf(marks), pace);
     return { marks, finishAt, need, seen };
   });
 }
 
 /** The plan in plain figures, for the summary shown to the reciter. */
-export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): PlanSummary {
+export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA, outlook: Outlook = NO_OUTLOOK): PlanSummary {
   const masks = masksOf(agenda, now);
   const found = survey(snapshot, settings, now, masks);
   const load = loadOf(found);
   const split = allocate(load, settings, rampFloor(settings, now));
   const lines = Math.min(MAX_NEW_LINES, split.newMinutes / lineMinutes(settings, load.relearning));
   // Dated goals behind are in the figure here as in `planStatus`: one number everywhere (and one projection).
-  const { finishAt, need: needed, seen } = projected(snapshot, settings, now, agenda, masks, found, load);
+  const { finishAt, need: needed, seen } = projected(snapshot, settings, now, agenda, masks, found, load, outlook.point);
   const weekLines = lines * activeDays(settings) >= 1 ? Math.round(lines * activeDays(settings)) : 0;
   const targetMissed = needed.targetMissed;
   // Only when the figure does meet the target (or reach the end): a figure that only serves a dated goal is not said here.
@@ -3138,6 +3171,69 @@ export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: n
   };
 }
 
+/** A projected moment (ms) and the window around it; null is "never at this budget". */
+export type Window = {
+  point: number | null;
+  /** The faster end (about the 20th percentile): never after `point`. */
+  early: number | null;
+  /** The slower end (about the 80th): never before `point`. */
+  late: number | null;
+  /** Every active day recited at the same pace: differs from `point` only when attendance is below 1. */
+  everyDay: number | null;
+};
+
+export type FinishWindow = {
+  finish: Window;
+  /** Each unmet dated goal's landing, by goal id (as `planStatus().goals[].landsOn`, with its window). */
+  goals: Map<string, Window>;
+  /** The estimate rests on enough history (lib/attendance). */
+  firm: boolean;
+};
+
+const later = (a: number | null, b: number | null) => (a === null || b === null ? null : Math.max(a, b));
+const sooner = (a: number | null, b: number | null) => (a === null ? b : b === null ? a : Math.min(a, b));
+const windowOf = (point: number | null, early: number | null, late: number | null, everyDay: number | null): Window => ({
+  point,
+  early: sooner(early, point),
+  late: later(late, point),
+  everyDay: sooner(everyDay, point),
+});
+
+const windowMemo: Memo<Survey, FinishWindow> = new WeakMap();
+
+/**
+ * The finish and each dated goal's landing as windows, not one false-precise
+ * date: the point is `planStatus`'s (one projection, shared with it), the ends
+ * are the projection at the outlook's faster and slower pace, and `everyDay`
+ * the projection had every active day been recited. Up to three projections
+ * more than the status, so only the screens that show a date ask for it (Your
+ * plan, the focus picker, setup's summary, the goals), memoised per survey.
+ */
+export function finishWindow(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA, outlook: Outlook = NO_OUTLOOK): FinishWindow {
+  const masks = masksOf(agenda, now);
+  const found = survey(snapshot, settings, now, masks);
+  const load = loadOf(found);
+  const { point, early, late, firm } = outlook;
+  return remembered(windowMemo, found, [settings, now, agenda, masks, point.attendance, point.rate, early.attendance, early.rate, late.attendance, late.rate, firm], () => {
+    const base = projected(snapshot, settings, now, agenda, masks, found, load, point);
+    const at = (pace: Pace) => {
+      if (pace.attendance === point.attendance && pace.rate === point.rate) return { finish: base.finishAt, marks: base.marks };
+      const marks = goalMarksOf(snapshot, settings, agenda, masks);
+      const finish = load.learning ? projectFinish(found, settings, now, undefined, undefined, undefined, marks, pace) : null;
+      return { finish, marks };
+    };
+    const fast = at(early);
+    const slow = at(late);
+    const every = point.attendance < 1 ? at({ attendance: 1, rate: point.rate }) : at(point);
+    const goals = new Map<string, Window>();
+    base.marks.forEach((m, i) => {
+      if (m.need.aside) return;
+      goals.set(m.goal.id, windowOf(m.at, fast.marks[i]?.at ?? null, slow.marks[i]?.at ?? null, every.marks[i]?.at ?? null));
+    });
+    return { finish: windowOf(base.finishAt, fast.finish, slow.finish, every.finish), goals, firm };
+  });
+}
+
 /** Lines in an average juz, for turning amounts into juz. */
 const LINES_PER_JUZ = (() => {
   let total = 0;
@@ -3155,9 +3251,10 @@ export function projectCurve(
   settings: PlanSettings,
   now: number,
   agenda: Agenda = NO_AGENDA,
+  pace: Pace = EVERY_DAY,
 ): { juz: number[]; pages: number[]; finishAt: number | null } {
   const trace: number[] = [];
-  const finishAt = projectFinish(survey(snapshot, settings, now, masksOf(agenda, now)), settings, now, trace);
+  const finishAt = projectFinish(survey(snapshot, settings, now, masksOf(agenda, now)), settings, now, trace, undefined, undefined, undefined, pace);
   const pages = trace.slice(0, 521);
   return { juz: pages.map((p) => (p * LINES_PER_PAGE) / LINES_PER_JUZ), pages, finishAt };
 }

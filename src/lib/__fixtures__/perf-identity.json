@@ -14,7 +14,9 @@
   "passageOutlook": "741638a51685432c:2",
   "sessionNew": "3fb5cec1574eba50:158",
   "weakSpots": "741638a51685432c:2",
-  "restingWell": "741638a51685432c:2"
+  "restingWell": "741638a51685432c:2",
+  "planStatusLately": "59b55c4552715ac0:151",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "0 juz, 20 min, #2": {
   "buildPlan": "7b28947b602dd5c2:176",
@@ -31,7 +33,9 @@
   "passageOutlook": "741638a51685432c:2",
   "sessionNew": "4813aee38ff56b08:174",
   "weakSpots": "741638a51685432c:2",
-  "restingWell": "741638a51685432c:2"
+  "restingWell": "741638a51685432c:2",
+  "planStatusLately": "eed7bde54ed0081a:597",
+  "finishWindowLately": "85103489dc1386a8:324"
  },
  "0 juz, 30 min, #3": {
   "buildPlan": "36816085667fca0a:173",
@@ -48,7 +52,9 @@
   "passageOutlook": "741638a51685432c:2",
   "sessionNew": "9932121b6d791574:171",
   "weakSpots": "741638a51685432c:2",
-  "restingWell": "741638a51685432c:2"
+  "restingWell": "741638a51685432c:2",
+  "planStatusLately": "716ad4ef8dd281f0:151",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "0 juz, 45 min, #4": {
   "buildPlan": "c21c0df5787700b8:195",
@@ -65,7 +71,9 @@
   "passageOutlook": "741638a51685432c:2",
   "sessionNew": "9c9c4677ca73cf66:210",
   "weakSpots": "741638a51685432c:2",
-  "restingWell": "741638a51685432c:2"
+  "restingWell": "741638a51685432c:2",
+  "planStatusLately": "944707caf1f9bfdf:151",
+  "finishWindowLately": "935bf4049b80f2ab:98"
  },
  "0 juz, 60 min, #5": {
   "buildPlan": "5bee8bef59416c52:223",
@@ -82,7 +90,9 @@
   "passageOutlook": "741638a51685432c:2",
   "sessionNew": "ce819830bcdcce47:239",
   "weakSpots": "741638a51685432c:2",
-  "restingWell": "741638a51685432c:2"
+  "restingWell": "741638a51685432c:2",
+  "planStatusLately": "c951f1630c3739b4:159",
+  "finishWindowLately": "e284c1ede6adc02c:116"
  },
  "0 juz, 90 min, #6": {
   "buildPlan": "0e7d89ff36fa1b96:177",
@@ -99,7 +109,9 @@
   "passageOutlook": "741638a51685432c:2",
   "sessionNew": "89d1f20e37c6f5a7:175",
   "weakSpots": "741638a51685432c:2",
-  "restingWell": "741638a51685432c:2"
+  "restingWell": "741638a51685432c:2",
+  "planStatusLately": "eea931b34c8ebb98:612",
+  "finishWindowLately": "f0014abc6b5b8883:360"
  },
  "1 juz, 10 min, #7": {
   "buildPlan": "1ac333ad67344728:683",
@@ -116,7 +128,9 @@
   "passageOutlook": "95d703c43719a395:6136",
   "sessionNew": "ab523ecd0197b20c:222",
   "weakSpots": "08c87979d000769a:151",
-  "restingWell": "048146f57d642f14:1041"
+  "restingWell": "048146f57d642f14:1041",
+  "planStatusLately": "1527b0f01a9796b5:159",
+  "finishWindowLately": "cb22b726d7d5daa3:125"
  },
  "1 juz, 20 min, #8": {
   "buildPlan": "5545daaddbaee25e:733",
@@ -133,7 +147,9 @@
   "passageOutlook": "f2309c96d6d1baaf:6106",
   "sessionNew": "a82531105b597b75:163",
   "weakSpots": "ba99f8fd7539907e:150",
-  "restingWell": "5dbbe32a3c680213:1042"
+  "restingWell": "5dbbe32a3c680213:1042",
+  "planStatusLately": "0441575275ef1e87:151",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "1 juz, 30 min, #9": {
   "buildPlan": "340e15574ea1b1b6:1542",
@@ -150,7 +166,9 @@
   "passageOutlook": "17add56f9bd212a0:6119",
   "sessionNew": "b6223b1747b089b0:171",
   "weakSpots": "d0382220124daadd:150",
-  "restingWell": "38bfea97b912dfe2:1042"
+  "restingWell": "38bfea97b912dfe2:1042",
+  "planStatusLately": "79030c7d51ad6828:151",
+  "finishWindowLately": "41f9e02afa5e4e37:98"
  },
  "1 juz, 45 min, #10": {
   "buildPlan": "679f58bca1d7bc3b:745",
@@ -167,7 +185,9 @@
   "passageOutlook": "bd3eacd6f7d5e267:6128",
   "sessionNew": "3e1dc80dd90cf064:173",
   "weakSpots": "08c87979d000769a:151",
-  "restingWell": "ace3e2383abc8ce1:1043"
+  "restingWell": "ace3e2383abc8ce1:1043",
+  "planStatusLately": "3adb2deb7da50852:603",
+  "finishWindowLately": "f60eaa46c0d29f31:334"
  },
  "1 juz, 60 min, #11": {
   "buildPlan": "dc0600443b1ca981:526",
@@ -184,7 +204,9 @@
   "passageOutlook": "f2309c96d6d1baaf:6106",
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "ba99f8fd7539907e:150",
-  "restingWell": "5dbbe32a3c680213:1042"
+  "restingWell": "5dbbe32a3c680213:1042",
+  "planStatusLately": "64507bc694c3b847:150",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "1 juz, 90 min, #12": {
   "buildPlan": "9b68d753d0223316:693",
@@ -201,7 +223,9 @@
   "passageOutlook": "00887c782ba552af:6111",
   "sessionNew": "12d2bafe7321f13f:169",
   "weakSpots": "d0382220124daadd:150",
-  "restingWell": "f3f2b105637b2e98:1042"
+  "restingWell": "f3f2b105637b2e98:1042",
+  "planStatusLately": "67fda8174a29a858:160",
+  "finishWindowLately": "2231db9252ebe16f:125"
  },
  "2 juz, 10 min, #13": {
   "buildPlan": "932e7c647228a869:563",
@@ -218,7 +242,9 @@
   "passageOutlook": "7635b640a957c8a3:9606",
   "sessionNew": "ab523ecd0197b20c:222",
   "weakSpots": "741638a51685432c:2",
-  "restingWell": "2a06298062aa176f:1040"
+  "restingWell": "2a06298062aa176f:1040",
+  "planStatusLately": "65a253f147737cc8:150",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "2 juz, 20 min, #14": {
   "buildPlan": "2761aeaddc09ebe4:1174",
@@ -235,7 +261,9 @@
   "passageOutlook": "e715333bdb9ae0dc:9589",
   "sessionNew": "0d7e8d64e532fab3:174",
   "weakSpots": "741638a51685432c:2",
-  "restingWell": "5d53e15b24d41e28:1039"
+  "restingWell": "5d53e15b24d41e28:1039",
+  "planStatusLately": "8d521bd2755c3979:606",
+  "finishWindowLately": "f4b87f6d0c46da5a:358"
  },
  "2 juz, 30 min, #15": {
   "buildPlan": "ec220a98c82daf97:742",
@@ -252,7 +280,9 @@
   "passageOutlook": "5110ef6aa6ab1e89:9575",
   "sessionNew": "ebb1f31fdab70778:171",
   "weakSpots": "741638a51685432c:2",
-  "restingWell": "30525973e5958f56:1038"
+  "restingWell": "30525973e5958f56:1038",
+  "planStatusLately": "eeb9246eeff3c88d:152",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "2 juz, 45 min, #16": {
   "buildPlan": "074677744ce54017:737",
@@ -269,7 +299,9 @@
   "passageOutlook": "9acb7052141a7205:3641",
   "sessionNew": "46a24fab5f2a406c:176",
   "weakSpots": "741638a51685432c:2",
-  "restingWell": "b32db63f8f26b308:1039"
+  "restingWell": "b32db63f8f26b308:1039",
+  "planStatusLately": "f81eac929cf362f1:151",
+  "finishWindowLately": "09c8a71bc304e84a:98"
  },
  "2 juz, 60 min, #17": {
   "buildPlan": "584315a877033613:2109",
@@ -286,7 +318,9 @@
   "passageOutlook": "5cabcd9532f49f64:9589",
   "sessionNew": "afb3df8d086da568:176",
   "weakSpots": "741638a51685432c:2",
-  "restingWell": "813dc29fe39d0a66:1037"
+  "restingWell": "813dc29fe39d0a66:1037",
+  "planStatusLately": "b1920ceabe86e3d9:161",
+  "finishWindowLately": "ed818950dc0fa113:125"
  },
  "2 juz, 90 min, #18": {
   "buildPlan": "299a7102c27ccf71:669",
@@ -303,7 +337,9 @@
   "passageOutlook": "5110ef6aa6ab1e89:9575",
   "sessionNew": "6f1c24851e667b18:175",
   "weakSpots": "741638a51685432c:2",
-  "restingWell": "30525973e5958f56:1038"
+  "restingWell": "30525973e5958f56:1038",
+  "planStatusLately": "b331f82c40e35f39:613",
+  "finishWindowLately": "974fbb98d16ec5fb:357"
  },
  "4 juz, 10 min, #19": {
   "buildPlan": "52f0abe65bb95a79:246",
@@ -320,7 +356,9 @@
   "passageOutlook": "f789bea9f1fbaace:15979",
   "sessionNew": "fc4b9368217bc2cb:163",
   "weakSpots": "7573ca7bdea0f4b8:748",
-  "restingWell": "e5a5aee5284ef0a8:1033"
+  "restingWell": "e5a5aee5284ef0a8:1033",
+  "planStatusLately": "e86c108fde9eae7c:151",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "4 juz, 20 min, #20": {
   "buildPlan": "52018b93f27cc2f4:860",
@@ -337,7 +375,9 @@
   "passageOutlook": "2ef533ccf772c497:15960",
   "sessionNew": "bee1ad05067dffc2:167",
   "weakSpots": "7774ab3d4aefc364:749",
-  "restingWell": "38684250334bd1b1:1032"
+  "restingWell": "38684250334bd1b1:1032",
+  "planStatusLately": "1e6eb2172ac63328:152",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "4 juz, 30 min, #21": {
   "buildPlan": "eebc600f82ebc5e8:1555",
@@ -354,7 +394,9 @@
   "passageOutlook": "4d88b09a6664d857:9837",
   "sessionNew": "ebb1f31fdab70778:171",
   "weakSpots": "f9fac596ad119b43:749",
-  "restingWell": "705271101467c491:1032"
+  "restingWell": "705271101467c491:1032",
+  "planStatusLately": "9f7d15d9a7c8e552:161",
+  "finishWindowLately": "8ee5421c838b823d:125"
  },
  "4 juz, 45 min, #22": {
   "buildPlan": "467f05a94a83de68:834",
@@ -371,7 +413,9 @@
   "passageOutlook": "cb52dcbc2ff4500b:15978",
   "sessionNew": "5a582ad95cd9a9dc:173",
   "weakSpots": "7573ca7bdea0f4b8:748",
-  "restingWell": "40c288a03f29eae9:1040"
+  "restingWell": "40c288a03f29eae9:1040",
+  "planStatusLately": "86fe283482abc87f:603",
+  "finishWindowLately": "21bd8f15867dbec4:286"
  },
  "4 juz, 60 min, #23": {
   "buildPlan": "1176029d5b0a15a2:825",
@@ -388,7 +432,9 @@
   "passageOutlook": "8be69e74cc156201:15917",
   "sessionNew": "fdbab5b832fcc40f:164",
   "weakSpots": "7774ab3d4aefc364:749",
-  "restingWell": "978a9a730d61d6e4:1031"
+  "restingWell": "978a9a730d61d6e4:1031",
+  "planStatusLately": "1b48da1d18c9223a:161",
+  "finishWindowLately": "fe111313de01fa16:125"
  },
  "4 juz, 90 min, #24": {
   "buildPlan": "f77f805c72f16b09:831",
@@ -405,7 +451,9 @@
   "passageOutlook": "397f0918a5a4f2a3:15915",
   "sessionNew": "d7415746cd903359:166",
   "weakSpots": "f9fac596ad119b43:749",
-  "restingWell": "d9d183d2923d9251:1032"
+  "restingWell": "d9d183d2923d9251:1032",
+  "planStatusLately": "f1ed50fc1a251b0b:161",
+  "finishWindowLately": "ee6fface0274f0a3:125"
  },
  "7 juz, 10 min, #25": {
   "buildPlan": "1be510a501762ef8:182",
@@ -422,7 +470,9 @@
   "passageOutlook": "59ae343ae69331f9:25016",
   "sessionNew": "b4a610435fc25cca:155",
   "weakSpots": "a9bb8035c5bbd9f0:753",
-  "restingWell": "f0f57a96dcfa92f5:1032"
+  "restingWell": "f0f57a96dcfa92f5:1032",
+  "planStatusLately": "229e62989119bacb:151",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "7 juz, 20 min, #26": {
   "buildPlan": "a89d448489670f6b:507",
@@ -439,7 +489,9 @@
   "passageOutlook": "bbd130b36d38c0e6:18875",
   "sessionNew": "0d7e8d64e532fab3:174",
   "weakSpots": "e00fef9b0cfa4b2c:753",
-  "restingWell": "042cfffdd2612394:1031"
+  "restingWell": "042cfffdd2612394:1031",
+  "planStatusLately": "70687bdfaa1e87e2:597",
+  "finishWindowLately": "74f9046da7a82500:322"
  },
  "7 juz, 30 min, #27": {
   "buildPlan": "ce1797bc092ca3e1:881",
@@ -456,7 +508,9 @@
   "passageOutlook": "84f894718012f30e:24983",
   "sessionNew": "ebb1f31fdab70778:171",
   "weakSpots": "5fcc28a4bba525ef:753",
-  "restingWell": "ffe1dd77e05d6e22:1032"
+  "restingWell": "ffe1dd77e05d6e22:1032",
+  "planStatusLately": "a1efdb607ab93e7f:152",
+  "finishWindowLately": "6dc6d1da2f5dc683:98"
  },
  "7 juz, 45 min, #28": {
   "buildPlan": "24579a301c7c7eb9:989",
@@ -473,7 +527,9 @@
   "passageOutlook": "75c2732d6a672b14:25016",
   "sessionNew": "8eaee0424766a61d:154",
   "weakSpots": "a9bb8035c5bbd9f0:753",
-  "restingWell": "222c1646c4540fe9:1032"
+  "restingWell": "222c1646c4540fe9:1032",
+  "planStatusLately": "4d512f2e1578b931:161",
+  "finishWindowLately": "5b244a7749e894a2:125"
  },
  "7 juz, 60 min, #29": {
   "buildPlan": "61dc5d818e15fb1e:1808",
@@ -490,7 +546,9 @@
   "passageOutlook": "40177648739cefdb:24997",
   "sessionNew": "b1801b0c9313639b:159",
   "weakSpots": "e00fef9b0cfa4b2c:753",
-  "restingWell": "58e3292565b81850:1031"
+  "restingWell": "58e3292565b81850:1031",
+  "planStatusLately": "5568220b8a9e6318:161",
+  "finishWindowLately": "8e3126785e908161:125"
  },
  "7 juz, 90 min, #30": {
   "buildPlan": "76924312137630e1:823",
@@ -507,7 +565,9 @@
   "passageOutlook": "a119e4076bbd97ac:24980",
   "sessionNew": "5e5ad00ee623de97:174",
   "weakSpots": "5fcc28a4bba525ef:753",
-  "restingWell": "ba5af38c58006829:1039"
+  "restingWell": "ba5af38c58006829:1039",
+  "planStatusLately": "9a36a3eb524bcb10:613",
+  "finishWindowLately": "45896697d9c15536:361"
  },
  "10 juz, 10 min, #31": {
   "buildPlan": "ab05bb274cbb62a0:186",
@@ -524,7 +584,9 @@
   "passageOutlook": "f04e748d2dae9d52:27464",
   "sessionNew": "04bf5821cb1c9f5e:158",
   "weakSpots": "0682b3b0173f0a9d:744",
-  "restingWell": "f64522b593adaaba:1033"
+  "restingWell": "f64522b593adaaba:1033",
+  "planStatusLately": "e1475405f86c5caa:151",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "10 juz, 20 min, #32": {
   "buildPlan": "352c34b47d9f7a9f:671",
@@ -541,7 +603,9 @@
   "passageOutlook": "cbb9d39990b62fac:33400",
   "sessionNew": "5024baa8d533762d:162",
   "weakSpots": "831062311ffa2032:742",
-  "restingWell": "acca549d33fb7954:1033"
+  "restingWell": "acca549d33fb7954:1033",
+  "planStatusLately": "f3b3db29a55745cc:151",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "10 juz, 30 min, #33": {
   "buildPlan": "6f6f29ba7e04acdd:924",
@@ -558,7 +622,9 @@
   "passageOutlook": "8a9fe08a7e3105c1:33386",
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "fcf207962ef876d9:743",
-  "restingWell": "7d42e945a759b3e0:1032"
+  "restingWell": "7d42e945a759b3e0:1032",
+  "planStatusLately": "615a43d452289c0d:151",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "10 juz, 45 min, #34": {
   "buildPlan": "73668b0c285145d5:1630",
@@ -575,7 +641,9 @@
   "passageOutlook": "57c684ed7b752448:33427",
   "sessionNew": "5a582ad95cd9a9dc:173",
   "weakSpots": "0682b3b0173f0a9d:744",
-  "restingWell": "f64522b593adaaba:1033"
+  "restingWell": "f64522b593adaaba:1033",
+  "planStatusLately": "d69ee3ad5bb0cb2a:602",
+  "finishWindowLately": "236142e5b187f2f0:344"
  },
  "10 juz, 60 min, #35": {
   "buildPlan": "eed55895448a4294:1827",
@@ -592,7 +660,9 @@
   "passageOutlook": "b8b1ec1734ebfe02:33400",
   "sessionNew": "a0b0e027a9c2858e:155",
   "weakSpots": "831062311ffa2032:742",
-  "restingWell": "acca549d33fb7954:1033"
+  "restingWell": "acca549d33fb7954:1033",
+  "planStatusLately": "8386a3c96595d682:161",
+  "finishWindowLately": "43dea96b3ef4d158:125"
  },
  "10 juz, 90 min, #36": {
   "buildPlan": "d2a9e7121bd16d65:1192",
@@ -609,7 +679,9 @@
   "passageOutlook": "1e58f5dbb097a414:27259",
   "sessionNew": "d7415746cd903359:166",
   "weakSpots": "fcf207962ef876d9:743",
-  "restingWell": "484be79c4147a2e3:1039"
+  "restingWell": "484be79c4147a2e3:1039",
+  "planStatusLately": "8e159e6b363f5f3e:161",
+  "finishWindowLately": "c70f22fec376f50d:125"
  },
  "15 juz, 10 min, #37": {
   "buildPlan": "cbebb881eff71cae:520",
@@ -626,7 +698,9 @@
   "passageOutlook": "8cce5bc283be87a7:46948",
   "sessionNew": "92da9f060f8f6cf1:170",
   "weakSpots": "61a0090896fccf95:734",
-  "restingWell": "69fa5f25902df61e:1030"
+  "restingWell": "69fa5f25902df61e:1030",
+  "planStatusLately": "e83f51bbb37b2d04:151",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "15 juz, 20 min, #38": {
   "buildPlan": "dc70c7103abddab3:852",
@@ -643,7 +717,9 @@
   "passageOutlook": "a651a879722cda9c:46904",
   "sessionNew": "0d7e8d64e532fab3:174",
   "weakSpots": "590e5b41fd0c8ce0:733",
-  "restingWell": "ca842d7da2c7c456:1032"
+  "restingWell": "ca842d7da2c7c456:1032",
+  "planStatusLately": "df182a489734c1b1:582",
+  "finishWindowLately": "6c9c0526e06a2011:256"
  },
  "15 juz, 30 min, #39": {
   "buildPlan": "0376a4ba049dda55:744",
@@ -660,7 +736,9 @@
   "passageOutlook": "5ec074717ce86de0:46909",
   "sessionNew": "ebb1f31fdab70778:171",
   "weakSpots": "eabb6e0ed1ab2b6f:735",
-  "restingWell": "c6e194cb62e04850:1033"
+  "restingWell": "c6e194cb62e04850:1033",
+  "planStatusLately": "9f25d07b8a1b890c:151",
+  "finishWindowLately": "7b34f89fcefe79fe:98"
  },
  "15 juz, 45 min, #40": {
   "buildPlan": "0fcd57508fe0ae53:734",
@@ -677,7 +755,9 @@
   "passageOutlook": "bcc261f46e938d73:46948",
   "sessionNew": "5a582ad95cd9a9dc:173",
   "weakSpots": "61a0090896fccf95:734",
-  "restingWell": "5ec7575a61f1784f:1030"
+  "restingWell": "5ec7575a61f1784f:1030",
+  "planStatusLately": "bceeebd3984ec4d8:152",
+  "finishWindowLately": "8caecc94ab2671cf:107"
  },
  "15 juz, 60 min, #41": {
   "buildPlan": "d0ec16453924bd2a:1353",
@@ -694,7 +774,9 @@
   "passageOutlook": "81b27e23e9ab57c8:40790",
   "sessionNew": "64bb77e955c6ffc6:173",
   "weakSpots": "590e5b41fd0c8ce0:733",
-  "restingWell": "2c9b119440bc6e8b:1032"
+  "restingWell": "2c9b119440bc6e8b:1032",
+  "planStatusLately": "10c7b937767900fc:161",
+  "finishWindowLately": "ec358e00658ddc91:125"
  },
  "15 juz, 90 min, #42": {
   "buildPlan": "e0d774afa1d74b62:1328",
@@ -711,7 +793,9 @@
   "passageOutlook": "b695deed2328b5ac:46894",
   "sessionNew": "5e5ad00ee623de97:174",
   "weakSpots": "eabb6e0ed1ab2b6f:735",
-  "restingWell": "da72c88fc4df61c0:1037"
+  "restingWell": "da72c88fc4df61c0:1037",
+  "planStatusLately": "93b46826d0faf409:615",
+  "finishWindowLately": "82b39d24438d1cff:342"
  },
  "20 juz, 10 min, #43": {
   "buildPlan": "dc40e5797bb238e0:555",
@@ -728,7 +812,9 @@
   "passageOutlook": "a585ba328bf765c5:61810",
   "sessionNew": "e519f720d9bcfb4f:205",
   "weakSpots": "77274e04fbbfa1bd:727",
-  "restingWell": "5ec7575a61f1784f:1030"
+  "restingWell": "5ec7575a61f1784f:1030",
+  "planStatusLately": "24dce5685800c62d:152",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "20 juz, 20 min, #44": {
   "buildPlan": "3a658cf46964d58b:506",
@@ -745,7 +831,9 @@
   "passageOutlook": "db5641749c228e4d:61755",
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "fbcce7246a457c5b:727",
-  "restingWell": "ca842d7da2c7c456:1032"
+  "restingWell": "ca842d7da2c7c456:1032",
+  "planStatusLately": "f147234eb72b0e6d:152",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "20 juz, 30 min, #45": {
   "buildPlan": "c47de14169dd3ad6:846",
@@ -762,7 +850,9 @@
   "passageOutlook": "74d06825de683cca:61780",
   "sessionNew": "ebb1f31fdab70778:171",
   "weakSpots": "6f6a589d8d0349f0:726",
-  "restingWell": "41d177be528c7055:1033"
+  "restingWell": "41d177be528c7055:1033",
+  "planStatusLately": "e166485d7e3f94fe:152",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "20 juz, 45 min, #46": {
   "buildPlan": "64494617db9b676e:883",
@@ -779,7 +869,9 @@
   "passageOutlook": "447efd5c5bf4a699:55842",
   "sessionNew": "5267c177569b4a9c:159",
   "weakSpots": "77274e04fbbfa1bd:727",
-  "restingWell": "5ec7575a61f1784f:1030"
+  "restingWell": "5ec7575a61f1784f:1030",
+  "planStatusLately": "60b9b9c6df3ba0b5:618",
+  "finishWindowLately": "dd4e652c30a072d5:233"
  },
  "20 juz, 60 min, #47": {
   "buildPlan": "72986fc2b671f11d:852",
@@ -796,7 +888,9 @@
   "passageOutlook": "eae4f5214382c912:61755",
   "sessionNew": "b2b01833886d43f6:159",
   "weakSpots": "fbcce7246a457c5b:727",
-  "restingWell": "ca842d7da2c7c456:1032"
+  "restingWell": "ca842d7da2c7c456:1032",
+  "planStatusLately": "6fe9f4e86e9c3617:162",
+  "finishWindowLately": "a735c6c340991c68:125"
  },
  "20 juz, 90 min, #48": {
   "buildPlan": "afd097e9e8d61f56:850",
@@ -813,7 +907,9 @@
   "passageOutlook": "3ea135f6f41be957:61780",
   "sessionNew": "d7415746cd903359:166",
   "weakSpots": "6f6a589d8d0349f0:726",
-  "restingWell": "c6e194cb62e04850:1033"
+  "restingWell": "c6e194cb62e04850:1033",
+  "planStatusLately": "bd489bf4860ac463:162",
+  "finishWindowLately": "672fa43f6a953f38:125"
  },
  "25 juz, 10 min, #49": {
   "buildPlan": "798703dab878ec99:507",
@@ -830,7 +926,9 @@
   "passageOutlook": "602ccd6d81b57104:75154",
   "sessionNew": "f5fa4f7eb2788cf1:197",
   "weakSpots": "9d552bde6f871ee7:726",
-  "restingWell": "bcb1a0b251e83f87:1032"
+  "restingWell": "bcb1a0b251e83f87:1032",
+  "planStatusLately": "9b9ee2a593b1aefa:152",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "25 juz, 20 min, #50": {
   "buildPlan": "7a921bd8ae6bb7b5:524",
@@ -847,7 +945,9 @@
   "passageOutlook": "4ce80a9572db5ef8:75178",
   "sessionNew": "31e73175c9dba100:154",
   "weakSpots": "8465ca059dd8ec50:727",
-  "restingWell": "fe18d579b5d4575c:1033"
+  "restingWell": "fe18d579b5d4575c:1033",
+  "planStatusLately": "07191138f9514963:601",
+  "finishWindowLately": "c9a4ed67205ef79c:151"
  },
  "25 juz, 30 min, #51": {
   "buildPlan": "2dda0b0a1c5e1af7:694",
@@ -864,7 +964,9 @@
   "passageOutlook": "33ad80255f44b3e0:69038",
   "sessionNew": "ebb1f31fdab70778:171",
   "weakSpots": "6c7869d28a6d1eb7:727",
-  "restingWell": "6d6d7928b67b6c31:1032"
+  "restingWell": "6d6d7928b67b6c31:1032",
+  "planStatusLately": "fb85c94a6549e51d:152",
+  "finishWindowLately": "1a5e0fc99f422ac2:98"
  },
  "25 juz, 45 min, #52": {
   "buildPlan": "954a7357e03f89ca:875",
@@ -881,7 +983,9 @@
   "passageOutlook": "ed14d25ee1137e93:75154",
   "sessionNew": "b08c20e86395c3db:157",
   "weakSpots": "9d552bde6f871ee7:726",
-  "restingWell": "b1b1a5c6cf79854d:1032"
+  "restingWell": "b1b1a5c6cf79854d:1032",
+  "planStatusLately": "77c5b473d6a381a4:152",
+  "finishWindowLately": "b1525416335da6a9:107"
  },
  "25 juz, 60 min, #53": {
   "buildPlan": "a341a7ce7c5f5709:1319",
@@ -898,7 +1002,9 @@
   "passageOutlook": "c092afa0b60eb0d9:75178",
   "sessionNew": "8eaa70147c6f2725:157",
   "weakSpots": "8465ca059dd8ec50:727",
-  "restingWell": "3f5e50d930bc74de:1033"
+  "restingWell": "3f5e50d930bc74de:1033",
+  "planStatusLately": "a7bae8bfe7d3f4d8:161",
+  "finishWindowLately": "99f3542a52e1c7ff:125"
  },
  "25 juz, 90 min, #54": {
   "buildPlan": "adee0443bf35325a:846",
@@ -915,7 +1021,9 @@
   "passageOutlook": "5e5109e609637797:75158",
   "sessionNew": "d7415746cd903359:166",
   "weakSpots": "6c7869d28a6d1eb7:727",
-  "restingWell": "6d6d7928b67b6c31:1032"
+  "restingWell": "6d6d7928b67b6c31:1032",
+  "planStatusLately": "a8e060a3aa7a0ca6:622",
+  "finishWindowLately": "ed8d09ecc22980b9:241"
  },
  "29 juz, 10 min, #55": {
   "buildPlan": "94fe5a714597f9ee:520",
@@ -932,7 +1040,9 @@
   "passageOutlook": "d1546df9501788ee:85114",
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "fa296ef60079eca5:725",
-  "restingWell": "f64522b593adaaba:1033"
+  "restingWell": "f64522b593adaaba:1033",
+  "planStatusLately": "833f268777c69c7e:152",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "29 juz, 20 min, #56": {
   "buildPlan": "2c6da70f041ac69c:522",
@@ -949,7 +1059,9 @@
   "passageOutlook": "9b905c22eaf0ffd7:78937",
   "sessionNew": "dfa2dbad1040aab0:151",
   "weakSpots": "a23164bde76d01c8:727",
-  "restingWell": "acca549d33fb7954:1033"
+  "restingWell": "acca549d33fb7954:1033",
+  "planStatusLately": "54b51a39ca56ebe8:152",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "29 juz, 30 min, #57": {
   "buildPlan": "dd8bcc521fa75fb3:522",
@@ -966,7 +1078,9 @@
   "passageOutlook": "c4840c23ff47a448:85056",
   "sessionNew": "ebb1f31fdab70778:171",
   "weakSpots": "ec1a81ef081d84b6:726",
-  "restingWell": "0af05186421afceb:1032"
+  "restingWell": "0af05186421afceb:1032",
+  "planStatusLately": "15188240fb78ee77:152",
+  "finishWindowLately": "6ebae60933961b64:98"
  },
  "29 juz, 45 min, #58": {
   "buildPlan": "dc51e297bdf3038a:679",
@@ -983,7 +1097,9 @@
   "passageOutlook": "7106652fb46803cc:85114",
   "sessionNew": "8eaee0424766a61d:154",
   "weakSpots": "fa296ef60079eca5:725",
-  "restingWell": "f64522b593adaaba:1033"
+  "restingWell": "f64522b593adaaba:1033",
+  "planStatusLately": "bfed277aca29e133:161",
+  "finishWindowLately": "6a4a1e33e1afbc14:116"
  },
  "29 juz, 60 min, #59": {
   "buildPlan": "45fb4ee9d238e65e:949",
@@ -1000,7 +1116,9 @@
   "passageOutlook": "da7d11c1c161b8c6:85052",
   "sessionNew": "a0b0e027a9c2858e:155",
   "weakSpots": "a23164bde76d01c8:727",
-  "restingWell": "acca549d33fb7954:1033"
+  "restingWell": "acca549d33fb7954:1033",
+  "planStatusLately": "967395f2f736453d:161",
+  "finishWindowLately": "0b5dddaa23f09723:125"
  },
  "29 juz, 90 min, #60": {
   "buildPlan": "3c453fd3981b9b4a:820",
@@ -1017,7 +1135,9 @@
   "passageOutlook": "be592396fbd18477:85056",
   "sessionNew": "d7415746cd903359:166",
   "weakSpots": "ec1a81ef081d84b6:726",
-  "restingWell": "7d42e945a759b3e0:1032"
+  "restingWell": "7d42e945a759b3e0:1032",
+  "planStatusLately": "105ee367f3f5bc36:162",
+  "finishWindowLately": "7e252bf2fecbb34f:125"
  },
  "30 juz, 10 min, #61": {
   "buildPlan": "43f260e45835b6cb:518",
@@ -1034,7 +1154,9 @@
   "passageOutlook": "77d5011e3ada2cd3:81754",
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "138fb4b10effaa86:725",
-  "restingWell": "e5a5aee5284ef0a8:1033"
+  "restingWell": "e5a5aee5284ef0a8:1033",
+  "planStatusLately": "3f42794ee85dfcb1:152",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "30 juz, 20 min, #62": {
   "buildPlan": "cf9c6797753325dc:476",
@@ -1051,7 +1173,9 @@
   "passageOutlook": "4d4df67472a4aea3:87654",
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "946ad4203a1fe5ab:725",
-  "restingWell": "38684250334bd1b1:1032"
+  "restingWell": "38684250334bd1b1:1032",
+  "planStatusLately": "ef0f489a615b653b:152",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "30 juz, 30 min, #63": {
   "buildPlan": "020ded0300dd1104:630",
@@ -1068,7 +1192,9 @@
   "passageOutlook": "51fce55ec56af6d1:87702",
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "b5ba3aa42620ddfd:725",
-  "restingWell": "18f0838a9e921abd:1032"
+  "restingWell": "18f0838a9e921abd:1032",
+  "planStatusLately": "ef0f489a615b653b:152",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "30 juz, 45 min, #64": {
   "buildPlan": "d2cdec5c6f846d8b:633",
@@ -1085,7 +1211,9 @@
   "passageOutlook": "e3ecc8746fe9914b:87719",
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "138fb4b10effaa86:725",
-  "restingWell": "e5a5aee5284ef0a8:1033"
+  "restingWell": "e5a5aee5284ef0a8:1033",
+  "planStatusLately": "08d6cabea5853999:152",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "30 juz, 60 min, #65": {
   "buildPlan": "47bb0774296fcae3:440",
@@ -1102,7 +1230,9 @@
   "passageOutlook": "4d4df67472a4aea3:87654",
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "946ad4203a1fe5ab:725",
-  "restingWell": "38684250334bd1b1:1032"
+  "restingWell": "38684250334bd1b1:1032",
+  "planStatusLately": "88de5366ca80107d:152",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "30 juz, 90 min, #66": {
   "buildPlan": "2640df0ec9577d55:982",
@@ -1119,7 +1249,9 @@
   "passageOutlook": "32f16717a724a7ce:81494",
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "b5ba3aa42620ddfd:725",
-  "restingWell": "5ae1ce1595d2e692:1029"
+  "restingWell": "5ae1ce1595d2e692:1029",
+  "planStatusLately": "53208aeacc54e7a7:154",
+  "finishWindowLately": "6fda39bc917158db:89"
  },
  "three juz, Al-Mulk forgotten, 25 min": {
   "buildPlan": "3606e128386e2797:1163",
@@ -1136,6 +1268,8 @@
   "passageOutlook": "2a665865edfe0282:11636",
   "sessionNew": "c53829bfa5325432:175",
   "weakSpots": "02e66cdda04ae968:299",
-  "restingWell": "4102c0264cda709b:1037"
+  "restingWell": "4102c0264cda709b:1037",
+  "planStatusLately": "143b8e02c10e5657:150",
+  "finishWindowLately": "6fda39bc917158db:89"
  }
 }
