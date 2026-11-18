@@ -2,7 +2,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -117,6 +117,8 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const [stop, setStop] = useState<number | null>(preview?.stop ?? null);
   // Where one can say they stopped (none for a task of one stop point or a long ayah's day), and
   // the task as far as it was recited: what the rating, "Which parts?" and the finish speak of.
+  // The body scrolls; opening "Stopped early?" brings its choices into view above the pinned Check.
+  const body = useRef<ComponentRef<typeof ScrollView>>(null);
   const points = useMemo(() => (task && offersStop(task) ? stopPoints(task) : []), [task]);
   const credited = useMemo(() => (task && stop !== null ? (stoppedTask(task, stop, snapshot) ?? task) : task), [task, stop, snapshot]);
   // "Timing helps the plan learn your pace.", decided once as the result sheet rises.
@@ -214,6 +216,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
     if (rated) return;
     // Closed again, the whole task counts.
     if (stopOpen) setStop(null);
+    else requestAnimationFrame(() => body.current?.scrollToEnd({ animated: true }));
     setStopOpen(!stopOpen);
     setPicked(new Set());
   };
@@ -341,7 +344,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
           <Bolt size={24} lit={recitedToday || !!rated} />
         </View>
       </View>
-      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={body} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         {step === 'read' ? (
           <>
         <Rise style={styles.hero}>
@@ -448,11 +451,17 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
               How did it go?
             </Txt>
           </Rise>
+          {/* With "Stopped early?" under them the tiles sit side by side (compact), so it and its choices fit above
+              the pinned Check on a short phone; otherwise the large tiles, one a row. */}
           <RatingTiles
             value={choice}
             onChange={(rating) => !rated && choose(rating)}
-            size="large"
-            wrap={(tile, index) => <Rise delay={80 + index * 60}>{tile}</Rise>}
+            size={points.length > 1 ? 'compact' : 'large'}
+            wrap={(tile, index) => (
+              <Rise delay={80 + index * 60} style={points.length > 1 ? styles.flex : undefined}>
+                {tile}
+              </Rise>
+            )}
           />
           {points.length > 1 ? (
             <Rise delay={280} style={styles.stop}>
@@ -543,7 +552,8 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
                     onPress={() => router.replace({ pathname: '/focus', params: { task: task.id, from: 'recite' } })}
                   />
                 )}
-                <Button label={startLabel(paceSure)} symbol="play.fill" accessibilityHint="Starts the timer" onPress={timer.start} feedback={feel.start} style={styles.flex} />
+                {/* No play symbol: beside Hudhud and Lock in, "Start timer" needs the room on an SE. */}
+                <Button label={startLabel(paceSure)} accessibilityHint="Starts the timer" onPress={timer.start} feedback={feel.start} style={styles.flex} />
               </View>
               <Button kind="text" small label="Skip timer" accessibilityHint="Rate it without timing" onPress={toRate} style={styles.skipTimer} />
             </>

@@ -250,7 +250,8 @@ export function Button({ label, onPress, kind = 'primary', tone = 'emerald', nig
       ) : (
         <View style={styles.buttonRow}>
           {symbol ? <SymbolView accessible={false} name={symbol} size={17} weight="semibold" tintColor={ink} /> : null}
-          <Txt variant="label" style={[styles.buttonLabel, { color: ink }, small && { fontSize: 15 }]}>
+          {/* A button's words never wrap (copy: 1–3 words); where room is short they shrink a little instead. */}
+          <Txt variant="label" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.buttonLabel, { color: ink }, small && { fontSize: 15 }]}>
             {label}
           </Txt>
         </View>
@@ -519,7 +520,7 @@ const styles = StyleSheet.create({
   navTitle: { flex: 1, textAlign: 'center', fontSize: 18, fontFamily: 'HankenGrotesk_700Bold' },
   flexOne: { flex: 1 },
   button: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl },
-  buttonRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
+  buttonRow: { flexDirection: 'row', alignItems: 'center', gap: space.s, flexShrink: 1 },
   textButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.l },
   buttonLabel: { fontSize: 17, fontFamily: 'HankenGrotesk_700Bold' },
   icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
