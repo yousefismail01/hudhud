@@ -41,10 +41,15 @@ export function halfLifeDays(strength: number): number {
   return knee + (TOP_HALF_LIFE_DAYS - knee) * above;
 }
 
-export function effectiveStrength(strength: number, lastReviewedAt: number, now: number): number {
+/**
+ * Strength held at `now`. `scale` multiplies the half-life: the reciter's own
+ * forgetting as lib/memory-model learned it (`Snapshot.recall`); 1, today's
+ * formula, when nothing has been learned.
+ */
+export function effectiveStrength(strength: number, lastReviewedAt: number, now: number, scale = 1): number {
   if (!lastReviewedAt) return strength;
   const days = Math.max(0, (now - lastReviewedAt) / DAY_MS);
-  return strength * Math.pow(0.5, days / halfLifeDays(strength));
+  return strength * Math.pow(0.5, days / (scale === 1 ? halfLifeDays(strength) : halfLifeDays(strength) * scale));
 }
 
 export function confidenceOf(effective: number): Confidence {

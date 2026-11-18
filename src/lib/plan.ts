@@ -426,9 +426,9 @@ export const PULL_RESTING = true;
 const SWITCH_LAP_DAYS = 60;
 
 /** Whole days after its last review that material recorded at `strength` falls below the repair line (Infinity if it starts there). */
-function repairDayOf(strength: number): number {
+function repairDayOf(strength: number, scale = 1): number {
   if (strength <= REPAIR_BELOW) return Infinity;
-  return Math.floor(halfLifeDays(strength) * Math.log2(strength / REPAIR_BELOW));
+  return Math.floor((scale === 1 ? halfLifeDays(strength) : halfLifeDays(strength) * scale) * Math.log2(strength / REPAIR_BELOW));
 }
 
 /** The focus moved in the last SWITCH_LAP_DAYS (`cycleFrom` is written on every move). */
@@ -744,6 +744,8 @@ function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks
   const { state: states, strength: strengths, reviewedAt: reviews, memorizedAt: learned } = snapshot;
   const review = masks.review;
   const memorize = masks.memorize;
+  // The reciter's learned forgetting (lib/memory-model), one multiplier per passage; null: today's formula.
+  const recall = snapshot.recall ?? null;
   const goalMask = masks.goal;
   const goalAll = settings.goal === 'all';
   const goalKeep = settings.goal === 'keep';
@@ -755,6 +757,9 @@ function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks
     let recordedSum = 0;
     let oldest = 0;
     let newest = 0;
+    // One multiplier for the whole passage (`recallOf`); a change of it starts a new decay.
+    const scale = recall ? recall[start] : 1;
+    if (recall) lastStrength = NaN;
     for (let id = start; id <= end; id++) {
       const state = states[id];
       if (state === AyahState.Memorized) {
@@ -766,7 +771,7 @@ function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks
         if (recorded !== lastStrength || reviewed !== lastReviewed) {
           lastStrength = recorded;
           lastReviewed = reviewed;
-          lastEffective = effectiveStrength(recorded, reviewed, now);
+          lastEffective = effectiveStrength(recorded, reviewed, now, scale);
         }
         strengthSum += lastEffective;
         recordedSum += recorded;
@@ -1146,7 +1151,7 @@ export function assumedCost(task: Task, snapshot: Snapshot, now: number): Record
         let count = 0;
         for (let a = start; a <= end; a++) {
           if (snapshot.state[a] !== AyahState.Memorized) continue;
-          sum += effectiveStrength(snapshot.strength[a], snapshot.reviewedAt[a], now);
+          sum += effectiveStrength(snapshot.strength[a], snapshot.reviewedAt[a], now, snapshot.recall?.[a] ?? 1);
           count++;
         }
         strength = count ? sum / count : 0;
@@ -1553,7 +1558,7 @@ export function rangeHealth(
       if (snapshot.state[id] !== AyahState.Memorized) continue;
       n++;
       const at = snapshot.reviewedAt[id];
-      s += effectiveStrength(snapshot.strength[id], at, now);
+      s += effectiveStrength(snapshot.strength[id], at, now, snapshot.recall?.[id] ?? 1);
       rec += snapshot.strength[id];
       if (at && (!oldest || at < oldest)) oldest = at;
       newest = Math.max(newest, snapshot.memorizedAt[id]);
@@ -2222,7 +2227,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       if (inReach.has(p.passage) || seen.has(p.passage) || rescue?.take.passage === p.passage || !p.reviewedAt || (resting(p, now) && !(pullResting && eligible(p)))) continue;
       // On a cycle longer than the plain plan's (New first, or one being phased down), a standard passage may
       // drift below the repair line before its deadline, and would be late the day it did: it is judged by that day.
-      const deadline = split.cycle > CYCLE_MAX && p.tier === 'standard' ? Math.min(deadlineOf(p), repairDayOf(p.recorded)) : deadlineOf(p);
+      const deadline = split.cycle > CYCLE_MAX && p.tier === 'standard' ? Math.min(deadlineOf(p), repairDayOf(p.recorded, snapshot.recall?.[passageRange(p.passage).start] ?? 1)) : deadlineOf(p);
       const age = ageOf(p);
       // Material needing repair is never left to the lap: once due (or, for "Fix my weak spots",
       // part-way there), it comes forward. Sorted after anything later than it, as all early pieces are.

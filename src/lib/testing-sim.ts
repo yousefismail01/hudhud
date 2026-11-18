@@ -90,6 +90,12 @@ export function simulate(opts: {
   edit?: (agenda: Agenda, day: number, snapshot: Snapshot, time: number) => Agenda;
   /** Days away, [first, count]: nothing is opened or recited. */
   away?: [number, number];
+  /** The progress each day is planned from (lib/memory-model's eval attaches a learned `recall`). */
+  prepare?: (snapshot: Snapshot, time: number) => Snapshot;
+  /** Rates a task in place of the pattern (a simulated reciter's true memory). */
+  rate?: (task: Task, snapshot: Snapshot, time: number, day: number, k: number) => Confidence;
+  /** Told of each recitation, with progress before it. */
+  recited?: (task: Task, rating: Confidence, before: Snapshot, time: number) => void;
 }): { snapshot: Snapshot; agenda: Agenda } {
   let snapshot = opts.start;
   let agenda = opts.agenda ?? NO_AGENDA;
@@ -98,6 +104,7 @@ export function simulate(opts: {
     const key = shiftDay(start, i);
     const time = noonOf(key);
     if (opts.away && i >= opts.away[0] && i < opts.away[0] + opts.away[1]) continue;
+    if (opts.prepare) snapshot = opts.prepare(snapshot, time);
     if (opts.edit) agenda = opts.edit(agenda, i, snapshot, time);
     agenda = settleAgenda(agenda, snapshot, opts.settings, time).agenda;
     const plan = buildPlan(snapshot, opts.settings, time, agenda);
@@ -118,8 +125,9 @@ export function simulate(opts: {
     if (opts.pattern === 'partial') todo = todo.slice(0, 1);
     for (const [k, task] of todo.entries()) {
       const h = hash(i * 7 + k);
-      const rating: Confidence =
-        opts.pattern === 'expected'
+      const rating: Confidence = opts.rate
+        ? opts.rate(task, snapshot, time, i, k)
+        : opts.pattern === 'expected'
           ? expectedRating(withHeart(snapshot, heartMask(agenda.byHeart)), task, time)
           : opts.pattern === 'solid' || task.kind === 'new'
             ? 'solid'
@@ -128,6 +136,7 @@ export function simulate(opts: {
               : h < 0.9
                 ? 'shaky'
                 : 'weak';
+      opts.recited?.(task, rating, snapshot, time);
       const done = applyRecitation({ snapshot, task, rating, time, startedAt: 0, day: key, settings: opts.settings, log: [] });
       snapshot = done.after;
       agenda = withRecitation(agenda, { ...done, time });
