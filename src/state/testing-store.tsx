@@ -53,6 +53,8 @@ export type Harness = {
   readonly store: Store;
   /** How many times the provider has published a new value. */
   readonly renders: number;
+  /** AppState listeners subscribed now (the store's and any provider's under test): a leak shows as growth. */
+  readonly appStateListeners: number;
   /** How many times a screen reading only one of the narrow hooks (store-slices) has rendered. */
   readonly sliceRenders: Readonly<Record<SliceName, number>>;
   raw: Raw;
@@ -205,6 +207,9 @@ export async function mountStore(now: number, raw: Raw = openRaw(), children?: R
     },
     get renders() {
       return renders;
+    },
+    get appStateListeners() {
+      return listeners.size;
     },
     get sliceRenders() {
       return { ...sliceRenders };
