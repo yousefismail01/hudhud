@@ -379,6 +379,14 @@ function overlaysFor(now: HudhudMood, other: HudhudMood): HudhudFrame[] {
   list.push(...hops, 'fly_back');
   return list;
 }
+/**
+ * How long a Hudhud out of view keeps his overlay frames before letting them go. Dropping them the
+ * moment a tab was left meant every tab switch unmounted about twenty 768-px frames and the return
+ * mounted and decoded them again on the main thread (docs/CRASH_HUNT.md, 2026-11-17 night): a stall
+ * on each switch for nothing, since the reciter is usually back within seconds. A memory warning
+ * still drops them at once.
+ */
+const OVERLAY_HOLD_MS = 30_000;
 const HOP_FRAMES = new Set<HudhudFrame>(['crouch', 'jump', ...Object.values(HOPS).flatMap((h) => [h.crouch, h.jump])]);
 
 /**
@@ -444,6 +452,19 @@ export function Hudhud({
   const still = reduced || quiet;
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   const running = appActive && !paused;
+  // Out of view long enough (or iOS short of memory) to let his overlay frames go; see `withOverlays`.
+  const [shed, setShed] = useState(false);
+  useEffect(() => {
+    if (!paused) return;
+    const drop = () => setShed(true);
+    const timer = setTimeout(drop, OVERLAY_HOLD_MS);
+    const warning = AppState.addEventListener('memoryWarning', drop);
+    return () => {
+      clearTimeout(timer);
+      warning.remove();
+      setShed(false);
+    };
+  }, [paused]);
 
   // A brief pose of his own on top of the screen's mood: a peek, a laugh after a tap.
   const [override, setOverride] = useState<HudhudMood | null>(null);
@@ -1091,10 +1112,10 @@ export function Hudhud({
   const travelFrames = ownHop && ready.has(ownHop.crouch) && ready.has(ownHop.jump) ? ownHop : IDLE_HOP;
 
   // Prop poses have no frames to lay over them; Reduce Motion shows poses only. Out of view (`paused`:
-  // a tab not shown, a screen under another) he keeps only his pose: each overlay frame decodes to
-  // about 2 MB, and every mounted tab and covered screen holding its own twenty of them was memory
-  // iOS could end the app for. They come back (from the image cache) when the screen does.
-  const withOverlays = !paused && !frame && !reduced && !isPropMood(now) && !(layers.before && isPropMood(layers.before));
+  // a tab not shown, a screen under another) for OVERLAY_HOLD_MS, or on a memory warning, he keeps
+  // only his pose: each overlay frame decodes to about 2 MB, and every mounted tab and covered screen
+  // holding its own twenty of them was memory iOS could end the app for. A quick tab switch keeps them.
+  const withOverlays = !shed && !frame && !reduced && !isPropMood(now) && !(layers.before && isPropMood(layers.before));
   const other = layers.other;
   const mounted = useMemo(() => (withOverlays ? overlaysFor(now, other) : []), [withOverlays, now, other]);
 
