@@ -19,7 +19,7 @@
  */
 import { type AyahRange, passageOfAyah } from '@/data/quran';
 import { ayahsCount, mergeRanges, sectionsCount, titleOfRanges } from '@/lib/labels';
-import { assumedCost, BASE_NOOR, EXTRA_PREFIX, RECENT_DAYS, type Task } from '@/lib/plan';
+import { assumedCost, BASE_NOOR, nextExtraId, RECENT_DAYS, type Task } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween } from '@/lib/strength';
 
@@ -84,7 +84,7 @@ const passagesIn = (ranges: AyahRange[]) => {
  * The task a logged session completes: today's pending task when the request is exactly it,
  * else a new extra for the ayahs of the right kind, or a refusal.
  */
-export function sessionTask(snapshot: Snapshot, plan: Task[], request: SessionRequest, now: number): SessionTask {
+export function sessionTask(snapshot: Snapshot, plan: Task[], request: SessionRequest, now: number, logged = true): SessionTask {
   const valid = request.ranges.filter((r) => Number.isInteger(r.start) && Number.isInteger(r.end) && r.start >= 1 && r.end >= r.start && r.end < snapshot.state.length);
   if (valid.length === 0) return { ok: false, message: LOG_REFUSAL.empty };
   const known = (id: number) => snapshot.state[id] === AyahState.Memorized;
@@ -107,8 +107,10 @@ export function sessionTask(snapshot: Snapshot, plan: Task[], request: SessionRe
   const cost = assumedCost(task, snapshot, now);
   const estimate = cost.review.minutes + cost.fresh.minutes + cost.relearn.minutes;
   task.minutes = request.minutes ?? Math.max(1, Math.round(estimate));
-  task.id = `${EXTRA_PREFIX}${plan.filter((t) => t.extra).length + 1}`;
+  task.id = nextExtraId(plan);
   task.extra = true;
-  task.logged = true;
+  // Recited now instead ("Recite now"): a pending extra, timed and rated in the recitation's own flow.
+  if (logged) task.logged = true;
+  else task.chosen = true;
   return { ok: true, task, existing: false };
 }

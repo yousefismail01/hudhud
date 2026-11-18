@@ -6,6 +6,7 @@ import {
   MAX_FREEZES,
   NO_FREEZES,
   readFreezes,
+  resettleFreezes,
   settleFreezes,
   settleRecitation,
   unseenFreeze,
@@ -554,5 +555,35 @@ describe('streak functions with frozen days', () => {
     expect(earned([...run('2026-09-01', 3), ...run('2026-09-05', 3)], ['2026-09-04'])).toBe(false); // 6 recited
     expect(earned([...run('2026-09-01', 3), ...run('2026-09-05', 4)], ['2026-09-04'])).toBe(true);
     expect(earned([...run('2026-09-01', 3), ...run('2026-09-05', 4)], [])).toBe(false);
+  });
+});
+
+describe('settling again after the past changed (a deleted entry)', () => {
+  it('equals settling night by night from the first recited day, for random histories over two years', () => {
+    let seed = 7;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let run = 0; run < 40; run++) {
+      const first = shiftDay('2024-11-01', Math.floor(rand() * 30));
+      const today = shiftDay(first, 400 + Math.floor(rand() * 300));
+      const active = run % 2 ? ALL : WEEKDAYS;
+      const recited = new Set<string>();
+      for (let d = first; d <= today; d = shiftDay(d, 1)) if (d === first || rand() < 0.8) recited.add(d);
+      let nightly: FreezeState = { held: 0, frozen: [], milestones: [], through: shiftDay(first, -1), base: null };
+      for (let d = first; d <= today; d = shiftDay(d, 1)) {
+        const upTo = new Set([...recited].filter((r) => r <= d));
+        nightly = settleFreezes(nightly, upTo, active, d).state;
+      }
+      const again = resettleFreezes(NO_FREEZES, recited, active, today).state;
+      expect([run, again.held, again.frozen, again.milestones, again.through]).toEqual([run, nightly.held, nightly.frozen, nightly.milestones, nightly.through]);
+    }
+  });
+
+  it('a seventh day taken out takes back the freeze it earned', () => {
+    const days = Array.from({ length: 7 }, (_, i) => shiftDay('2026-11-01', i));
+    const full = resettleFreezes(NO_FREEZES, new Set(days), ALL, days[6]);
+    expect(full.state.held).toBe(1);
+    const without = resettleFreezes(full.state, new Set(days.slice(0, 6)), ALL, days[6]);
+    expect(without.state.held).toBe(0);
+    expect(without.changed).toBe(true);
   });
 });

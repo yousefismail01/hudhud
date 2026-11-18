@@ -126,7 +126,10 @@ export function MemorizedPicker({
   onWhole,
   onSections,
   mushaf,
+  start,
 }: {
+  /** Open on this juz or surah, its sections showing (`/memorized?juz=3`, `?surah=67`). */
+  start?: { kind: PickKind; n: number } | null;
   width: number;
   whole: (kind: PickKind, n: number) => boolean;
   picks: (kind: PickKind, n: number) => number[];
@@ -134,11 +137,11 @@ export function MemorizedPicker({
   onSections: (kind: PickKind, n: number, chosen: ReadonlySet<number>, every: number) => void;
   mushaf: string;
 }) {
-  const [mode, setMode] = useState<PickKind>('juz');
+  const [mode, setMode] = useState<PickKind>(start?.kind ?? 'juz');
   // While on, tapping a juz opens its sections instead of toggling all of it.
   const [detail, setDetail] = useState(false);
-  const [opened, setOpened] = useState<{ kind: PickKind; n: number } | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [opened, setOpened] = useState<{ kind: PickKind; n: number } | null>(start ?? null);
+  const [sheetOpen, setSheetOpen] = useState(!!start);
   const open = (kind: PickKind, n: number) => {
     setOpened({ kind, n });
     setSheetOpen(true);

@@ -10,7 +10,7 @@ import { TabInset } from '@/constants/theme';
 import { khatmOutlook } from '@/lib/khatm';
 import { overview } from '@/lib/overview';
 import { goalsRowDetail } from '@/lib/goal-words';
-import { recitedDayCount, showsGoalsRow, showsHistoryCount, showsWeekAheadRow, showsWeeklyReview } from '@/lib/shown';
+import { recitedDayCount, showsGoalsRow, showsHistoryCount, showsMemorizedRow, showsWeekAheadRow, showsWeeklyReview } from '@/lib/shown';
 import { dayKey } from '@/lib/strength';
 import { useAccount } from '@/state/account';
 import { useStore } from '@/state/store';
@@ -65,6 +65,8 @@ function You() {
   const progress: Row[] = [
     // Dated goals (lib/goals): the nearest and how it stands, or a way to set one.
     ...(showsGoalsRow(settings.hifz) ? [{ icon: 'target', tint: 'gold', label: 'Goals', detail: goalsRowDetail(goals), to: '/goals' } as Row] : []),
+    // The editor of what is memorized, a tap from here (also on the Quran tab, each juz path and Your plan).
+    ...(showsMemorizedRow(settings.hifz) ? [{ icon: 'checklist', tint: 'emerald', label: 'What you’ve memorized', detail: `${sections} ${sections === 1 ? 'section' : 'sections'}`, to: '/memorized' } as Row] : []),
     { icon: 'history', label: 'History', detail: showsHistoryCount(log) ? `${recitedDays} ${recitedDays === 1 ? 'day' : 'days'}` : undefined, to: '/history' },
     ...(showsWeeklyReview(log, dayKey(now)) ? [{ icon: 'chart.bar.fill', label: 'Weekly review', to: '/review' } as Row] : []),
     ...(showsWeekAheadRow(known, plan.length) ? [{ icon: 'week', label: 'Week ahead', to: '/week' } as Row] : []),

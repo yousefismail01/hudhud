@@ -1,0 +1,283 @@
+import type { AyahRange } from '@/data/quran';
+import { NO_KHATM, type KhatmState } from '@/lib/khatm';
+import { ayahAfter, NO_PRIOR, type Prior } from '@/lib/recitation';
+import {
+  deletionCase,
+  eventOfEdit,
+  eventOfUndo,
+  DELETION_WORDS,
+  type HistoryEvent,
+  isNone,
+  khatmBack,
+  priorsOf,
+  readEditUndo,
+  readKeptEdit,
+  readingUndo,
+  readUndo,
+  rewind,
+  runsOf,
+  settingBack,
+  shortStrength,
+  type Undo,
+} from '@/lib/rewind';
+import { AyahState, type AyahStateValue, type Confidence } from '@/lib/strength';
+
+const DAY = 86_400_000;
+const START = new Date(2026, 0, 5, 12).getTime();
+const IDS = 24;
+
+/** A small deterministic generator (mulberry32). */
+function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+type Spec = { recite: { isNew: boolean; rating: Confidence; parts?: [number, number, Confidence][]; ranges: AyahRange[]; time: number } } | { edit: Map<number, Prior>; time: number };
+
+function randomPrior(r: () => number, time: number): Prior {
+  const x = r();
+  if (x < 0.3) return NO_PRIOR;
+  if (x < 0.4) return { state: AyahState.Memorizing, strength: 0, reviewedAt: 0, memorizedAt: 0 };
+  if (x < 0.5) return { state: AyahState.NotStarted, strength: 0, reviewedAt: time - Math.floor(r() * 5) * DAY, memorizedAt: 0 };
+  const strengths = [0.3, 0.6, 0.9, 0.95, 1];
+  return { state: AyahState.Memorized, strength: Math.fround(strengths[Math.floor(r() * strengths.length)]), reviewedAt: time - Math.floor(r() * 40) * DAY, memorizedAt: time - Math.floor(r() * 400) * DAY };
+}
+
+function randomRange(r: () => number): AyahRange {
+  const start = 1 + Math.floor(r() * IDS);
+  const end = Math.min(IDS, start + Math.floor(r() * 8));
+  return { start, end };
+}
+
+function scenario(seed: number, withParts = false) {
+  const r = rng(seed);
+  const initial = new Map<number, Prior>();
+  for (let id = 1; id <= IDS; id++) initial.set(id, randomPrior(r, START));
+  const specs: Spec[] = [];
+  let time = START;
+  const n = 4 + Math.floor(r() * 10);
+  for (let i = 0; i < n; i++) {
+    // Several a day, or days apart: spacing decides firm and settled.
+    time += r() < 0.4 ? Math.floor(r() * 3 * 3_600_000) : Math.floor(1 + r() * 20) * DAY;
+    if (r() < 0.2) {
+      const edit = new Map<number, Prior>();
+      const range = randomRange(r);
+      const row = randomPrior(r, time);
+      for (let id = range.start; id <= range.end; id++) edit.set(id, row);
+      specs.push({ edit, time });
+    } else {
+      const ratings: Confidence[] = ['solid', 'solid', 'shaky', 'weak'];
+      const ranges = [randomRange(r), ...(r() < 0.3 ? [randomRange(r)] : [])];
+      const recite: Extract<Spec, { recite: unknown }>['recite'] = { isNew: r() < 0.4, rating: ratings[Math.floor(r() * ratings.length)], ranges, time };
+      // Parts rated apart (lib/rate-parts): a stretch inside the ranges with a rating of its own.
+      if (withParts && r() < 0.6) {
+        const within = ranges[0];
+        const start = within.start + Math.floor(r() * (within.end - within.start + 1));
+        const end = Math.min(within.end, start + Math.floor(r() * 3));
+        recite.parts = [[start, end, ratings[Math.floor(r() * ratings.length)]]];
+      }
+      specs.push({ recite });
+    }
+  }
+  return { initial, specs, r };
+}
+
+/** Applies the specs in order, keeping what each replaced, as the store does. */
+function forward(initial: Map<number, Prior>, specs: Spec[]): { state: Map<number, Prior>; events: HistoryEvent[] } {
+  const state = new Map(initial);
+  const events: HistoryEvent[] = [];
+  specs.forEach((spec, i) => {
+    const before = new Map<number, Prior>();
+    if ('edit' in spec) {
+      for (const [id, row] of spec.edit) {
+        before.set(id, state.get(id)!);
+        state.set(id, { ...row, strength: Math.fround(row.strength) });
+      }
+      events.push({ seq: i + 1, before, edit: spec.edit });
+      return;
+    }
+    const seen = new Set<number>();
+    for (const range of spec.recite.ranges) {
+      for (let id = range.start; id <= range.end; id++) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const rating = spec.recite.parts?.find(([a, b]) => a <= id && id <= b)?.[2] ?? spec.recite.rating;
+        const next = ayahAfter(state.get(id)!, spec.recite.isNew, rating, spec.recite.time);
+        if (!next) continue;
+        before.set(id, state.get(id)!);
+        // The snapshot keeps strength as a 32-bit float, and the next recitation reads that.
+        state.set(id, { ...next, strength: Math.fround(next.strength) });
+      }
+    }
+    events.push({ seq: i + 1, before, recite: spec.recite });
+  });
+  return { state, events };
+}
+
+const key = (p: Prior) => (isNone(p) ? 'none' : `${p.state}/${p.strength}/${p.reviewedAt}/${p.memorizedAt}`);
+const view = (state: Map<number, Prior>) => [...state].sort((a, b) => a[0] - b[0]).map(([id, p]) => `${id}:${key(p)}`);
+
+/** The state after deleting event `seq` from `events`, applied to `state`, with the later events' kept rows updated. */
+function remove(state: Map<number, Prior>, events: HistoryEvent[], seq: number) {
+  const target = events.find((e) => e.seq === seq)!;
+  const { priors, changed } = rewind(target, events.filter((e) => e.seq > seq));
+  const next = new Map(state);
+  for (const [id, p] of priors) next.set(id, p);
+  const byseq = new Map(changed.map((e) => [e.seq, e]));
+  return { state: next, events: events.filter((e) => e.seq !== seq).map((e) => byseq.get(e.seq) ?? e) };
+}
+
+describe('rewind', () => {
+  it('deleting any entry gives exactly the history without it, ayah by ayah (300 random histories)', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const { initial, specs, r } = scenario(seed);
+      const { state, events } = forward(initial, specs);
+      const drop = Math.floor(r() * specs.length);
+      const { state: after } = remove(state, events, drop + 1);
+      const reference = forward(initial, specs.filter((_, i) => i !== drop)).state;
+      expect([seed, ...view(after)]).toEqual([seed, ...view(reference)]);
+    }
+  });
+
+  it('with parts rated apart, deleting any entry gives the history without it, each ayah by the rating it got (300 histories)', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const { initial, specs, r } = scenario(seed * 104_729, true);
+      const { state, events } = forward(initial, specs);
+      const drop = Math.floor(r() * specs.length);
+      const { state: after } = remove(state, events, drop + 1);
+      const reference = forward(initial, specs.filter((_, i) => i !== drop)).state;
+      expect([seed, ...view(after)]).toEqual([seed, ...view(reference)]);
+    }
+  });
+
+  it('keeps the parts in the undo, and reads them back as the replay needs them', () => {
+    const undo: Undo = { p: { n: 0, r: 'solid', q: [[3, 5, 'weak']], b: [[1, 6, AyahState.Memorized, 0.9, START, START]] }, t: 'old' };
+    const read = readUndo(JSON.stringify(undo));
+    expect(read).toEqual(undo);
+    expect(eventOfUndo(4, START + DAY, read!.p!)).toMatchObject({ recite: { rating: 'solid', parts: [[3, 5, 'weak']] } });
+    expect(readUndo(JSON.stringify({ p: { ...undo.p, q: [[3, 5, 'great']] } }))).toBeNull();
+  });
+
+  it('a check kept beside the edits replays as the review it was', () => {
+    const c = { c: { n: 0 as const, r: 'shaky' as const, b: [[1, 2, AyahState.Memorized, 0.9, START, START]] as [number, number, AyahStateValue, number, number, number][] } };
+    const kept = readKeptEdit(JSON.stringify(c));
+    expect(kept).toEqual(c);
+    expect(eventOfEdit(7, kept!, START + DAY)).toMatchObject({ seq: 7, recite: { isNew: false, rating: 'shaky', ranges: [{ start: 1, end: 2 }], time: START + DAY } });
+    expect(readKeptEdit(JSON.stringify({ a: [[1, 2]], b: [[1, 2]] }))).toEqual({ a: [[1, 2]], b: [[1, 2]] });
+    expect(readKeptEdit(JSON.stringify({ c: { n: 2 } }))).toBeNull();
+  });
+
+  it('deleting two, one after the other, gives the history without both: the kept rows follow', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const { initial, specs, r } = scenario(seed * 7919);
+      const { state, events } = forward(initial, specs);
+      const first = Math.floor(r() * specs.length);
+      let second = Math.floor(r() * specs.length);
+      if (second === first) second = (first + 1) % specs.length;
+      const once = remove(state, events, first + 1);
+      const twice = remove(once.state, once.events, second + 1);
+      const reference = forward(initial, specs.filter((_, i) => i !== first && i !== second)).state;
+      expect([seed, ...view(twice.state)]).toEqual([seed, ...view(reference)]);
+    }
+  });
+
+  it('deleting the last entry puts back exactly what it replaced', () => {
+    const before = new Map<number, Prior>([[5, { state: AyahState.Memorized, strength: Math.fround(0.6), reviewedAt: START - 3 * DAY, memorizedAt: START - 90 * DAY }]]);
+    const event: HistoryEvent = { seq: 9, before, recite: { isNew: false, rating: 'solid', ranges: [{ start: 5, end: 5 }], time: START } };
+    expect(rewind(event, []).priors.get(5)).toEqual(before.get(5));
+  });
+
+  it('keeps solid earned by spacing honest: a later review gap is measured from the review before the deleted one', () => {
+    // Day 0 solid at 0.9, day 2 (deleted), day 7: without day 2 the gap is 7 days, so the page turns firm.
+    const start: Prior = { state: AyahState.Memorized, strength: Math.fround(0.9), reviewedAt: START, memorizedAt: START - 100 * DAY };
+    const specs: Spec[] = [
+      { recite: { isNew: false, rating: 'solid', ranges: [{ start: 1, end: 1 }], time: START + 2 * DAY } },
+      { recite: { isNew: false, rating: 'solid', ranges: [{ start: 1, end: 1 }], time: START + 7 * DAY } },
+    ];
+    const { state, events } = forward(new Map([[1, start]]), specs);
+    expect(state.get(1)!.strength).toBe(Math.fround(0.95));
+    const { state: after } = remove(state, events, 1);
+    expect(after.get(1)!.strength).toBe(Math.fround(0.95));
+    expect(after.get(1)!.reviewedAt).toBe(START + 7 * DAY);
+  });
+});
+
+describe('runs', () => {
+  it('writes strength as the shortest decimal of the same 32-bit float, and reads it back as that float', () => {
+    for (const x of [0.9, 0.95, 1, 0.6, 0.3, 0.123456789, 0.8999999761581421]) {
+      const short = shortStrength(Math.fround(x));
+      expect(Math.fround(short)).toBe(Math.fround(x));
+      expect(String(short).length).toBeLessThanOrEqual(11);
+    }
+    expect(shortStrength(Math.fround(0.9))).toBe(0.9);
+    const m = new Map<number, Prior>([[3, { state: AyahState.Memorized, strength: Math.fround(0.95), reviewedAt: 5, memorizedAt: 1 }]]);
+    expect(priorsOf(runsOf(m)).get(3)!.strength).toBe(Math.fround(0.95));
+  });
+
+  it('round-trips, alike neighbours in one run and no row in two numbers', () => {
+    const m = new Map<number, Prior>();
+    const row: Prior = { state: AyahState.Memorized as AyahStateValue, strength: Math.fround(0.9), reviewedAt: START, memorizedAt: START - DAY };
+    for (let id = 10; id <= 20; id++) m.set(id, row);
+    for (let id = 21; id <= 25; id++) m.set(id, NO_PRIOR);
+    m.set(40, { ...row, strength: Math.fround(0.6) });
+    const runs = runsOf(m);
+    expect(runs).toEqual([
+      [10, 20, 2, 0.9, START, START - DAY],
+      [21, 25],
+      [40, 40, 2, 0.6, START, START - DAY],
+    ]);
+    expect([...priorsOf(runs)].map(([id, p]) => [id, key(p)])).toEqual([...m].map(([id, p]) => [id, key(p)]));
+  });
+
+  it('reads what it wrote and refuses damage', () => {
+    const undo: Undo = { p: { n: 0, r: 'shaky', g: [[1, 9]], b: [[1, 7, 2, 0.9, START, 0]] }, t: 'old', w: [12, 40], m: ['g1'] };
+    expect(readUndo(JSON.stringify(undo))).toEqual(undo);
+    expect(readUndo('{')).toBeNull();
+    expect(readUndo(JSON.stringify({ p: { n: 2, r: 'solid', g: [], b: [] } }))).toBeNull();
+    expect(readUndo(JSON.stringify({ p: { n: 0, r: 'solid', g: [[1, 2]], b: [[3, 1]] } }))).toBeNull();
+    expect(readEditUndo(JSON.stringify({ a: [[1, 2]], b: [[1, 2, 2, 0.6, 1, 1]] }))).toEqual({ a: [[1, 2]], b: [[1, 2, 2, 0.6, 1, 1]] });
+    expect(readEditUndo('null')).toBeNull();
+  });
+});
+
+describe('beside progress', () => {
+  const khatm = (position: number, completed = 0): KhatmState => ({ current: { started: '2026-11-01', position, pace: { by: 'amount', unit: 'juz', count: 1 }, today: null }, completed, lastFinished: null });
+
+  it('puts the khatm back when nothing moved it on since', () => {
+    const undo = readingUndo(khatm(100), 100, khatm(300))!;
+    expect(undo).toEqual({ s: '2026-11-01', f: 100, t: 300, c: 0 });
+    expect(khatmBack(khatm(300), undo)?.current?.position).toBe(100);
+    // A later session read on from it: it stays.
+    expect(khatmBack(khatm(500), undo)).toBeNull();
+    // It finished the khatm: reading it again from where it began.
+    const done: KhatmState = { current: null, completed: 1, lastFinished: '2026-11-17' };
+    const finished = readingUndo(khatm(6000), 6000, done)!;
+    expect(finished.b).toEqual(khatm(6000));
+    expect(khatmBack(done, finished)).toEqual(khatm(6000));
+    // The next one was started since: it stays.
+    expect(khatmBack({ ...khatm(1, 1), current: { ...khatm(1).current!, started: '2026-11-18' } }, finished)).toBeNull();
+    expect(readUndo(JSON.stringify({ k: undo }))).toEqual({ k: undo });
+  });
+
+  it('a setting goes back only while it is what the entry left', () => {
+    expect(settingBack([10, 40], 40, false)).toBe(10);
+    expect(settingBack([10, 40], 55, false)).toBe(55);
+    expect(settingBack([10, 40], 40, true)).toBe(40);
+  });
+
+  it('says in its confirmation what will happen, and nothing else', () => {
+    expect(deletionCase({ kind: 'old' }, { p: { n: 0, r: 'solid', g: [], b: [] } }, NO_KHATM)).toBe('exact');
+    expect(deletionCase({ kind: 'old' }, null, NO_KHATM)).toBe('older');
+    expect(deletionCase({ kind: 'read' }, { k: readingUndo(khatm(1), 1, khatm(20))! }, khatm(20))).toBe('reading');
+    expect(deletionCase({ kind: 'read' }, { k: readingUndo(khatm(1), 1, khatm(20))! }, khatm(90))).toBe('reading-stays');
+    expect(deletionCase({ kind: 'read' }, null, khatm(90))).toBe('reading-stays');
+    expect(deletionCase({ kind: 'read' }, {}, khatm(90))).toBe('plain');
+    expect(DELETION_WORDS.older).toMatch(/progress for it stays/);
+  });
+});

@@ -1,7 +1,7 @@
 import { juzRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { dayLine, foldedLine, foldsDone, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizeNow, showsTimerNote, showsTomorrow, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, startLabel, SUMMARY_ROWS, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
+import { dayLine, foldedLine, foldsDone, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, startLabel, SUMMARY_ROWS, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
 
@@ -44,6 +44,9 @@ describe('what a new reciter is shown', () => {
     // Goals: everyone who memorizes (absent means memorizing), never a reader only.
     expect(showsGoalsRow(undefined)).toBe(true);
     expect(showsGoalsRow(true)).toBe(true);
+    // The editor and the Quran tab's actions: for anyone who memorizes, from the first day; never for a reader.
+    expect([showsMemorizedRow(undefined), showsMemorizedRow(true), showsMemorizedRow(false)]).toEqual([true, true, false]);
+    expect([showsQuranActions(undefined), showsQuranActions(false)]).toEqual([true, false]);
     expect(showsGoalsRow(false)).toBe(false);
   });
 });

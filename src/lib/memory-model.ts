@@ -258,6 +258,11 @@ export function addEvidence(list: readonly Evidence[], evidence: Evidence | null
   return next.length > MAX_EVIDENCE ? next.slice(next.length - MAX_EVIDENCE) : next;
 }
 
+/** The log without the evidence of the session recited at `at` (a deleted History entry); the same list when it has none. */
+export function withoutEvidenceAt(list: readonly Evidence[], at: number): readonly Evidence[] {
+  return list.some((e) => e.at === at) ? list.filter((e) => e.at !== at) : list;
+}
+
 /** The model the kept evidence gives, in order. */
 export function replay(list: readonly Evidence[]): MemoryState {
   let state = NO_MEMORY;

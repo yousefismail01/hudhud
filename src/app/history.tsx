@@ -2,7 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
 import { type ComponentRef, type ReactNode, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Segmented } from '@/components/onboarding-parts';
@@ -10,6 +10,7 @@ import { juzOfAyah, pageRange, surahs } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import { periodOf, rowsIn, type Span, stepPeriod } from '@/lib/history';
 import { READ_LOG } from '@/lib/khatm';
+import { DELETE_TITLE, DELETION_WORDS } from '@/lib/rewind';
 import { showsLogSession } from '@/lib/shown';
 import { kindOfLog, type TaskKind } from '@/lib/plan';
 import { dayKey, shiftDay, weekdayOf } from '@/lib/strength';
@@ -78,13 +79,14 @@ function juzOfTitle(title: string): number | null {
  */
 export default function HistoryScreen() {
   const { width } = useWindowDimensions();
-  const { log, now, settings, frozenDays, pausedDays } = useStore();
-  const { day: dayParam, week: weekParam } = useLocalSearchParams<{ day?: string; week?: string }>();
+  const { log, now, settings, frozenDays, pausedDays, deleteEntry, deletionOf } = useStore();
+  const { day: dayParam, week: weekParam, entry: entryParam } = useLocalSearchParams<{ day?: string; week?: string; entry?: string }>();
   const today = dayKey(now);
   const [span, setSpan] = useState<Span>('month');
   const [anchor, setAnchor] = useState(today);
   const [filter, setFilter] = useState<Filter>({});
-  const [open, setOpen] = useState<LogRow | null>(null);
+  // `entry` (development only, /dev/entries): the newest entry's sheet open, to be seen without tapping.
+  const [open, setOpen] = useState<LogRow | null>(() => (__DEV__ && entryParam ? [...log].sort((a, b) => b.at - a.at)[0] ?? null : null));
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const listAt = useRef(0);
 
@@ -141,6 +143,34 @@ export default function HistoryScreen() {
     setSpan(nextSpan);
     setAnchor(nextAnchor);
     setFilter({});
+  };
+
+  /**
+   * Deleting an entry (lib/rewind): one system alert, its line saying exactly what will happen (progress
+   * back as if it never happened, or for an older entry that progress stays, or where the khatm goes).
+   */
+  const askDelete = async (row: LogRow) => {
+    if (row.id === undefined) return;
+    const id = row.id;
+    const kase = await deletionOf(id).catch(() => null);
+    if (!kase) return;
+    feel.press();
+    Alert.alert(DELETE_TITLE, DELETION_WORDS[kase], [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          setOpen(null);
+          deleteEntry(id)
+            .then((done) => (done ? feel.commit() : null))
+            .catch(() => {
+              feel.error();
+              Alert.alert('Not deleted', 'Nothing was changed. Try again.');
+            });
+        },
+      },
+    ]);
   };
 
   const inner = Math.min(width, 520) - margin.screen * 2;
@@ -332,7 +362,7 @@ export default function HistoryScreen() {
                       {row.day === today ? 'Today' : longDay(row.day)}
                     </Txt>
                   ) : null}
-                  <Entry row={row} onPress={() => setOpen(row)} />
+                  <Entry row={row} onPress={() => setOpen(row)} onLongPress={row.id !== undefined ? () => void askDelete(row) : undefined} />
                 </View>
               );
             })
@@ -340,7 +370,7 @@ export default function HistoryScreen() {
         </View>
       </ScrollView>
 
-      <EntrySheet row={open} onClose={() => setOpen(null)} />
+      <EntrySheet row={open} onClose={() => setOpen(null)} onDelete={(row) => void askDelete(row)} />
     </SafeAreaView>
   );
 }
@@ -482,7 +512,7 @@ function Trend({
 }
 
 /** One recitation as a list card: its art, what was recited, how it went in word and mark, noor and time. */
-function Entry({ row, onPress }: { row: LogRow; onPress: () => void }) {
+function Entry({ row, onPress, onLongPress }: { row: LogRow; onPress: () => void; onLongPress?: () => void }) {
   // A relearning logged as 'relearn' reads as relearning, not as new lines.
   const look = lookOfKind(row.kind);
   const rating = isRating(row.rating) ? row.rating : 'solid';
@@ -494,10 +524,13 @@ function Entry({ row, onPress }: { row: LogRow; onPress: () => void }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${row.title}, ${look.label}, ${word}, ${row.noor} noor, ${timeOf(row.at)}`}
+      accessibilityActions={onLongPress ? [{ name: 'delete', label: 'Delete entry' }] : undefined}
+      onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'delete' ? onLongPress?.() : undefined)}
       onPress={() => {
         feel.select();
         onPress();
       }}
+      onLongPress={onLongPress}
       style={({ pressed }) => [styles.entry, pressed && { backgroundColor: color.surface }]}>
       <Art name={look.art} size={56} />
       <View style={styles.grow}>
@@ -517,7 +550,7 @@ function Entry({ row, onPress }: { row: LogRow; onPress: () => void }) {
   );
 }
 
-function EntrySheet({ row, onClose }: { row: LogRow | null; onClose: () => void }) {
+function EntrySheet({ row, onClose, onDelete }: { row: LogRow | null; onClose: () => void; onDelete: (row: LogRow) => void }) {
   const [last, setLast] = useState<LogRow | null>(row);
   if (row && row !== last) setLast(row);
   const shownRow = row ?? last;
@@ -553,6 +586,7 @@ function EntrySheet({ row, onClose }: { row: LogRow | null; onClose: () => void 
           }}
         />
       ) : null}
+      {shownRow.id !== undefined ? <Button kind="text" label="Delete entry" onPress={() => onDelete(shownRow)} /> : null}
     </Sheet>
   );
 }

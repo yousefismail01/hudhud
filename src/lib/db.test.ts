@@ -51,11 +51,11 @@ function dump(raw: ReturnType<typeof openRaw>) {
 }
 
 describe('migrate', () => {
-  it('creates the four tables and sets user_version 1 on an empty database', async () => {
+  it('creates the tables and sets user_version 2 on an empty database', async () => {
     const { db, raw } = createTestDb();
     await migrate(db);
-    expect(tables(raw)).toEqual(['ayah_progress', 'daily_plan', 'review_log', 'settings']);
-    expect(userVersion(raw)).toBe(1);
+    expect(tables(raw)).toEqual(['ayah_progress', 'daily_plan', 'progress_edits', 'review_log', 'settings']);
+    expect(userVersion(raw)).toBe(2);
   });
 
   it('is a no-op the second time', async () => {
@@ -65,9 +65,27 @@ describe('migrate', () => {
     await setSetting(db, 'k', 'v');
     const before = dump(raw);
     await migrate(db);
-    expect(userVersion(raw)).toBe(1);
-    expect(tables(raw)).toHaveLength(4);
+    expect(userVersion(raw)).toBe(2);
+    expect(tables(raw)).toHaveLength(5);
     expect(dump(raw)).toEqual(before);
+  });
+
+  it('takes a version 1 database to version 2, keeping its rows: older entries keep nothing to undo', async () => {
+    const { db, raw } = createTestDb();
+    raw.exec(`
+      CREATE TABLE ayah_progress (ayah_id INTEGER PRIMARY KEY NOT NULL, state INTEGER NOT NULL, strength REAL NOT NULL DEFAULT 0, last_reviewed_at INTEGER NOT NULL DEFAULT 0, memorized_at INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
+      CREATE TABLE review_log (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, rating TEXT NOT NULL, noor INTEGER NOT NULL, at INTEGER NOT NULL);
+      CREATE INDEX review_log_day ON review_log (day);
+      CREATE TABLE daily_plan (day TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL);
+      CREATE TABLE settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+      INSERT INTO review_log (day, kind, title, rating, noor, at) VALUES ('2026-11-16', 'old', 'Juz 30', 'solid', 40, 1000);
+      PRAGMA user_version = 1;
+    `);
+    await migrate(db);
+    expect(userVersion(raw)).toBe(2);
+    expect(tables(raw)).toContain('progress_edits');
+    expect(raw.prepare('SELECT id, kind, seq, undo FROM review_log').all()).toEqual([{ id: 1, kind: 'old', seq: null, undo: null }]);
+    expect(await loadLog(db)).toEqual([{ id: 1, day: '2026-11-16', kind: 'old', title: 'Juz 30', rating: 'solid', noor: 40, at: 1000 }]);
   });
 });
 
@@ -77,7 +95,7 @@ describe('saveRecitation', () => {
     await migrate(db);
     await saveRecitation(db, write);
     expect((await loadProgress(db)).map((r) => r.ayah_id)).toEqual([1, 2, 3]);
-    expect(await loadLog(db)).toEqual([entry]);
+    expect(await loadLog(db)).toEqual([{ id: 1, ...entry }]);
     expect(await loadPlan(db, '2026-11-16')).toBe(write.plans[0].json);
     expect(await getSetting(db, 'holds')).toBe('{"1":2000}');
     expect(await getSetting(db, 'plan_settings')).toBe('{"minutes":30}');
