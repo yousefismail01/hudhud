@@ -2,7 +2,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -17,6 +17,7 @@ import { watchFor } from '@/lib/similar';
 import type { Ask } from '@/lib/asks';
 import { offersParts, partsOf, ratingsFor } from '@/lib/rate-parts';
 import { showsTimerNote, startLabel, TIMER_NOTE, timedKindOf } from '@/lib/shown';
+import { offersStop, STOP_WORDS, stopLabel, stoppedTask, stopPoints, stopSummary } from '@/lib/stopped';
 import { type Confidence, dayKey } from '@/lib/strength';
 import { type TaskResult, useStore } from '@/state/store';
 import { Art, Bolt } from '@/ui/art';
@@ -85,8 +86,9 @@ export default function ReciteScreen() {
 /**
  * Where a /dev bench opens the screen (development only): a step and a rating already chosen, or
  * (`rated`) the result sheet as it rises after an untimed recitation (`note`: with the timer's line).
+ * `stop`: "Stopped early?" open, that stop point chosen (null: open, none chosen yet).
  */
-export type RecitePreview = { step?: 'rate' | 'parts'; choice?: Confidence; rated?: TaskResult; note?: boolean };
+export type RecitePreview = { step?: 'rate' | 'parts'; choice?: Confidence; rated?: TaskResult; note?: boolean; stop?: number | null };
 
 /** The recite screen over whatever store is above it: the route's, or a /dev bench's fixture (`StoreFixture`). */
 export function ReciteBench({ task, preview }: { task: string; preview?: RecitePreview }) {
@@ -110,6 +112,13 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const [step, setStep] = useState<'read' | 'rate' | 'parts'>(preview?.step ?? (fromFocusParam(reps) ? 'rate' : 'read'));
   // "Which parts?": the passages tapped as the shaky (or forgotten) ones.
   const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set());
+  // "Stopped early?" (lib/stopped): open or not, and the stop point chosen (the ayah stopped after).
+  const [stopOpen, setStopOpen] = useState(preview?.stop !== undefined);
+  const [stop, setStop] = useState<number | null>(preview?.stop ?? null);
+  // Where one can say they stopped (none for a task of one stop point or a long ayah's day), and
+  // the task as far as it was recited: what the rating, "Which parts?" and the finish speak of.
+  const points = useMemo(() => (task && offersStop(task) ? stopPoints(task) : []), [task]);
+  const credited = useMemo(() => (task && stop !== null ? (stoppedTask(task, stop, snapshot) ?? task) : task), [task, stop, snapshot]);
   // "Timing helps the plan learn your pace.", decided once as the result sheet rises.
   const [timerNote, setTimerNote] = useState(preview?.note === true);
   const [rated, setRated] = useState<{ rating: Confidence; result: TaskResult } | null>(
@@ -194,7 +203,20 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const recitedToday = log.some((row) => row.day === dayKey(now));
   // The pace this task's timing would teach is not yet the reciter's own: the timer is the gentle default.
   const paceSure = pace[timedKindOf(task)].sure;
-  const parts = partsOf(task);
+  const recited = credited ?? task;
+  const parts = partsOf(recited);
+  const chooseStop = (upTo: number) => {
+    if (rated) return;
+    setStop(upTo === stop ? null : upTo);
+    setPicked(new Set());
+  };
+  const toggleStop = () => {
+    if (rated) return;
+    // Closed again, the whole task counts.
+    if (stopOpen) setStop(null);
+    setStopOpen(!stopOpen);
+    setPicked(new Set());
+  };
 
   // `wholeTask`: "All of it" on the parts step, or no parts step at all.
   const complete = async (wholeTask = true) => {
@@ -206,7 +228,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
       // Timed: its active seconds are a pace sample. Not timed: recorded as usual, no sample.
       const seconds = timer.clock.started ? timer.read() / 1000 : null;
       const rated = wholeTask ? { rating: choice, parts: null } : ratingsFor(parts, picked, choice);
-      const result = await completeTask(task.id, rated.rating, timer.clock.started || openedAt, seconds, rated.parts);
+      const result = await completeTask(task.id, rated.rating, timer.clock.started || openedAt, seconds, rated.parts, stop);
       if (result) {
         feel.rated(choice);
         const note = showsTimerNote({ timed: seconds !== null, sure: paceSure, notedOn: motiveHints.timerNoted, today: dayKey(now) });
@@ -267,7 +289,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
     return (
       <CompletionMoment
         title={notYet ? 'Good effort!' : dayFinish ? 'Done for today!' : 'Recitation complete!'}
-        line={notYet ? 'Back tomorrow to learn.' : mainTitle(task)}
+        line={notYet ? 'Back tomorrow to learn.' : mainTitle(recited)}
         earned={result.earned}
         level={lvl}
         confetti={dayFinish && rated?.rating !== 'weak'}
@@ -432,6 +454,27 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
             size="large"
             wrap={(tile, index) => <Rise delay={80 + index * 60}>{tile}</Rise>}
           />
+          {points.length > 1 ? (
+            <Rise delay={280} style={styles.stop}>
+              <Button
+                kind="text"
+                small
+                label={STOP_WORDS.ask}
+                accessibilityHint={stopOpen ? 'Counts all of it again' : 'Say where you stopped'}
+                onPress={toggleStop}
+                style={styles.stopAsk}
+              />
+              {stopOpen ? (
+                <View style={styles.stopBody}>
+                  <Txt variant="caption" center>
+                    {stop !== null ? `${stopSummary(task, stop)}.` : STOP_WORDS.where}
+                  </Txt>
+                  {/* The last stop point is all of it: not a choice here. */}
+                  <Chips options={points.slice(0, -1).map((p) => ({ key: p.upTo, label: stopLabel(task, p) }))} value={stop} onChange={chooseStop} tone={tone} />
+                </View>
+              ) : null}
+            </Rise>
+          ) : null}
         </View>
         )}
       </ScrollView>
@@ -514,8 +557,8 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
               label="Check"
               disabled={!choice}
               busy={busy}
-              onPress={() => (offersParts(task, choice) ? setStep('parts') : complete())}
-              feedback={offersParts(task, choice) ? feel.press : feel.hush}
+              onPress={() => (offersParts(recited, choice) ? setStep('parts') : complete())}
+              feedback={offersParts(recited, choice) ? feel.press : feel.hush}
             />
           )}
         </View>
@@ -609,6 +652,9 @@ const styles = StyleSheet.create({
   watchHead: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   question: { flex: 1, gap: space.xl, paddingTop: space.s },
   askRow: { alignItems: 'center', gap: space.s, paddingHorizontal: space.l },
+  stop: { gap: space.m },
+  stopAsk: { alignSelf: 'center' },
+  stopBody: { gap: space.m },
   footBird: { marginVertical: -10 },
   skipTimer: { alignSelf: 'center' },
   control: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.hairline },
