@@ -86,10 +86,10 @@ function Goal({ onDone, onSkip }: { onDone: (days: number) => void; onSkip: () =
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  head: { alignItems: 'center', paddingHorizontal: margin.screen + space.l, gap: space.m, marginTop: space.xxxl },
+  head: { alignItems: 'center', paddingHorizontal: margin.screen + space.l, gap: space.m, marginTop: space.xl },
   title: { marginTop: space.s },
   body: { flexGrow: 1 },
-  answers: { flex: 1, justifyContent: 'center', paddingHorizontal: margin.screen, paddingVertical: space.l, gap: space.m },
+  answers: { flex: 1, justifyContent: 'center', paddingHorizontal: margin.screen, paddingVertical: space.s, gap: space.m },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 56, paddingHorizontal: space.l },
   bold: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
   dim: { color: color.muted },

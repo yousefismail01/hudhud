@@ -1,17 +1,22 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { BirdStage } from '@/ui/bird';
+import { StreakGoal } from '@/components/streak-celebration';
 import { CompletionMoment } from '@/ui/completion';
 import { Button } from '@/ui/core';
 import { KhatmMoment } from '@/ui/khatm-moment';
 import { FreezeMoment, GoalMoment, LevelUpMoment } from '@/ui/moments';
 
-/** Development only: the celebration moments with their confetti, `/dev/moments?show=level|freeze|goal|khatm|done|day`. */
+/**
+ * Development only: the celebration moments with their confetti, `/dev/moments?show=level|freeze|goal|khatm|done|day`,
+ * and `show=streak-goal`, the streak goal question asked after the first streak (components/asks).
+ */
 export default function MomentsBench() {
   const router = useRouter();
   const { show } = useLocalSearchParams<{ show?: string }>();
   if (!__DEV__) return <Redirect href="/" />;
   const done = () => router.back();
+  if (show === 'streak-goal') return <StreakGoal onDone={done} onSkip={done} />;
   if (show === 'freeze') return <FreezeMoment held={1} max={2} onDone={done} />;
   if (show === 'goal')
     return (
