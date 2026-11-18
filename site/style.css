@@ -1,9 +1,25 @@
-:root { --ink: #121014; --muted: #5d5a63; --teal: #0a6e64; --deep: #063f3b; --wash: #dff7f0; --line: #e6e4e9; --canvas: #ffffff; --gold: #ffb612; }
+/* The app's tokens (src/ui/tokens.ts), light then dark. */
+:root {
+  color-scheme: light dark;
+  --ink: #16131d; --muted: #5d5a63; --canvas: #ffffff; --raised: #f6f5f8; --line: #e6e4e9;
+  --teal: #0a6e64; --deep: #063f3b; --wash: #dff7f0; --gold: #ffb612;
+  --button: #16131d; --on-button: #ffffff; --field: #ffffff; --bad: #b3402a;
+  --old: #3d63f5; --recent: #0e9c82; --new: #ffb612; --rescue: #e04e40; --read: #8a55ee;
+  --old-text: #2f55e0; --recent-text: #0a6e64; --new-text: #8a5a00; --rescue-text: #b8442f; --read-text: #6a3bd6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #f3f1f6; --muted: #aaa6b2; --canvas: #16131d; --raised: #211d2a; --line: #2f2a3a;
+    --teal: #4fd9b5; --deep: #4fd9b5; --wash: #11302b;
+    --button: #f3f1f6; --on-button: #16131d; --field: #211d2a; --bad: #ff9384;
+    --old-text: #9aacff; --recent-text: #4fd9b5; --new-text: #f5c04d; --rescue-text: #ff9384; --read-text: #c3a6ff;
+  }
+}
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--canvas); color: var(--ink); font: 17px/1.6 "Hanken Grotesk", ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif; }
 a { color: var(--teal); text-underline-offset: 3px; }
-a:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 4px; }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 4px; }
 header.bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 760px; margin: 0 auto; padding: 20px 20px 0; }
 header.bar img { height: 44px; width: auto; display: block; }
 nav a { margin-left: 18px; font-weight: 600; text-decoration: none; }
@@ -14,10 +30,7 @@ h2 { font-size: 22px; line-height: 1.25; margin: 40px 0 8px; }
 p, li { max-width: 68ch; }
 .lede { font-size: 20px; color: var(--muted); margin-top: 0; }
 .updated { color: var(--muted); font-size: 15px; }
-.hero { background: var(--wash); border-radius: 28px; padding: 36px 28px; margin-top: 28px; }
-.hero h1 { margin-top: 0; color: var(--deep); }
-.hero p { color: var(--deep); font-size: 19px; margin-bottom: 0; }
-.short { border-left: 4px solid var(--teal); background: #f6fbf9; padding: 14px 18px; border-radius: 0 14px 14px 0; margin: 24px 0; }
+.short { border-left: 4px solid var(--teal); background: var(--raised); padding: 14px 18px; border-radius: 0 14px 14px 0; margin: 24px 0; }
 .short p { margin: 0; }
 table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 16px; }
 th, td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); }

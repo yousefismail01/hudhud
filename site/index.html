@@ -4,36 +4,223 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hudhud: memorize, review and read the Quran</title>
-<meta name="description" content="Hudhud plans your day of Quran memorization, review and reading, and keeps track of what you know.">
+<meta name="description" content="Hudhud plans each day of Quran memorization and review in the minutes you have, and brings back what is slipping before it fades.">
+<meta property="og:title" content="Hudhud">
+<meta property="og:description" content="Know what to recite today. A daily plan for memorizing, reviewing and reading the Quran.">
+<meta property="og:image" content="https://hudhudhifz.com/icon.png">
 <link rel="icon" href="/icon.png">
 <link rel="apple-touch-icon" href="/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
+<style>
+/* Spacing is on a 4px grid. One bold thing: the day as a ruler of minutes. */
+:root {
+  --sky: #063f3b; --on-sky: #fbf3e4; --on-sky-muted: #b9ddd5; --track: rgba(251, 243, 228, 0.12); --tick: rgba(251, 243, 228, 0.4);
+  --old-on-sky: #a9bbff; --recent-on-sky: #6ee6c4; --new-on-sky: #ffd75e;
+  --cta: #ffb612; --cta-hover: #ffc53d; --cta-lip: #c77f00; --on-cta: #3a2600;
+  --read-wash: #f1eaff; --chip: #ffffff; --chip-lip: #e6e4e9; --chosen: #6ee6c4; --chosen-lip: #0e9c82; --on-chosen: #063f3b;
+  --day: 12fr 7fr 9fr 2fr;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sky: #0d3531; --on-sky-muted: #9fc9bf;
+    --read-wash: #251b3d; --chip: #211d2a; --chip-lip: #2f2a3a; --chosen: #176352; --chosen-lip: #0e9c82; --on-chosen: #f3f1f6;
+  }
+}
+
+header.bar { max-width: 1040px; padding: 20px 24px 0; }
+/* The name alone: Hudhud himself flies in the band below. Struck in the theme's teal. */
+.mark { display: block; width: 116px; height: 36px; background: var(--deep); -webkit-mask: url(/wordmark.png) left center / contain no-repeat; mask: url(/wordmark.png) left center / contain no-repeat; }
+
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+.sky { background: var(--sky); color: var(--on-sky); margin-top: 20px; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-areas: "words bird" "day day"; column-gap: 48px; padding-top: 64px; padding-bottom: 64px; }
+.words { grid-area: words; }
+.bird { grid-area: bird; align-self: start; width: 280px; height: auto; transform: rotate(-6deg); }
+.sky h1 { font-size: clamp(44px, 7.6vw, 80px); font-weight: 800; line-height: 0.98; letter-spacing: -0.035em; max-width: 9em; margin: 0; color: var(--on-sky); }
+.sky .lede { color: var(--on-sky-muted); font-size: clamp(18px, 2.2vw, 20px); max-width: 30em; margin: 24px 0 0; }
+
+.cta { display: inline-block; margin-top: 32px; padding: 16px 28px 12px; border-radius: 999px; background: var(--cta); color: var(--on-cta); font-weight: 700; text-decoration: none; border-bottom: 4px solid var(--cta-lip); transition: background-color 120ms; }
+.cta:hover { background: var(--cta-hover); }
+.cta:active { transform: translateY(2px); border-bottom-width: 2px; margin-bottom: 2px; }
+.cta:focus-visible { outline: 3px solid var(--on-sky); outline-offset: 4px; border-radius: 999px; }
+main .cta:focus-visible { outline-color: var(--ink); }
+
+/* A day drawn as a ruler of minutes: each task as long as its time, in the app's colour for its kind. */
+.day { grid-area: day; margin: 64px 0 0; max-width: 880px; }
+.day figcaption { font-weight: 700; font-size: 16px; color: var(--on-sky); margin-bottom: 12px; }
+.ruler, .legend { display: grid; grid-template-columns: var(--day); column-gap: 4px; }
+.ruler { height: 56px; padding: 4px; border-radius: 16px; background: var(--track); }
+.ruler span { border-radius: 12px; transform-origin: left center; }
+.scale { display: flex; justify-content: space-between; margin: 8px 4px 0; height: 8px; }
+.scale i { width: 2px; background: var(--tick); }
+.ends { display: flex; justify-content: space-between; margin: 4px 0 0; font-size: 13px; color: var(--on-sky-muted); }
+.legend { list-style: none; margin: 16px 0 0; padding: 0 4px; }
+.legend li { min-width: 0; max-width: none; line-height: 1.4; }
+.legend b { display: block; font-size: 16px; }
+.legend span { display: block; font-size: 15px; color: var(--on-sky-muted); }
+.bar-old { background: var(--old); } .bar-recent { background: var(--recent); } .bar-new { background: var(--new); }
+.key-old b { color: var(--old-on-sky); } .key-recent b { color: var(--recent-on-sky); } .key-new b { color: var(--new-on-sky); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ruler span { animation: grow 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .ruler .bar-recent { animation-delay: 240ms; } .ruler .bar-new { animation-delay: 480ms; }
+  @keyframes grow { from { transform: scaleX(0); } }
+}
+
+/* Below the band: dense where it explains, open where it rests. */
+main { max-width: none; padding: 0; }
+.last { padding-bottom: 96px; }
+h2.big { font-size: clamp(28px, 4vw, 40px); font-weight: 800; letter-spacing: -0.025em; line-height: 1.1; margin: 0 0 12px; max-width: 16em; }
+.intro { color: var(--muted); font-size: 19px; margin: 0; }
+section.block { padding-top: 96px; }
+
+.kinds { list-style: none; padding: 0; margin: 48px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 48px; }
+.kinds li { display: grid; grid-template-columns: 112px 1fr; gap: 20px; align-items: start; max-width: none; }
+.kinds img { width: 112px; height: 112px; }
+.kinds h3 { margin: 0 0 4px; font-size: 20px; letter-spacing: -0.01em; }
+.kinds p { margin: 0; color: var(--muted); }
+.t-old { color: var(--old-text); } .t-recent { color: var(--recent-text); } .t-new { color: var(--new-text); } .t-rescue { color: var(--rescue-text); } .t-read { color: var(--read-text); }
+
+/* The question setup asks, with its real choices. */
+.fit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+.fit .intro { margin-top: 0; }
+.ask { margin: 0; padding: 28px; border-radius: 24px; background: var(--raised); }
+.ask figcaption { font-weight: 700; font-size: 15px; color: var(--muted); margin-bottom: 12px; }
+.cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.cells span { display: grid; place-items: center; height: 56px; border-radius: 16px; font-weight: 700; font-size: 20px; background: var(--chip); border: 2px solid var(--chip-lip); border-bottom-width: 4px; }
+.cells .chosen { background: var(--chosen); border-color: var(--chosen-lip); color: var(--on-chosen); }
+.ask small { display: block; margin-top: 12px; color: var(--muted); font-size: 15px; }
+
+.read { margin-top: 96px; background: var(--read-wash); }
+.read .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 48px; align-items: center; padding-top: 56px; padding-bottom: 56px; }
+.read img { width: 240px; height: 240px; }
+.read p { color: var(--ink); opacity: 0.8; font-size: 19px; margin: 0; max-width: 32em; }
+
+.together { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; }
+.plain { list-style: none; padding: 0; margin: 0; }
+.plain li { padding: 16px 0; border-top: 1px solid var(--line); max-width: none; }
+.plain li:first-child { border-top: 0; padding-top: 4px; }
+
+.end { margin-top: 96px; padding-top: 48px; border-top: 1px solid var(--line); }
+.end .intro { margin-top: 0; }
+
+@media (max-width: 760px) {
+  .hero { grid-template-columns: 1fr; grid-template-areas: "bird" "words" "day"; padding-top: 24px; padding-bottom: 48px; }
+  .bird { width: 136px; margin-bottom: 8px; }
+  .day { margin-top: 48px; }
+  .legend { grid-template-columns: 1fr; row-gap: 8px; }
+  .legend li { display: flex; gap: 8px; align-items: baseline; }
+  .legend li::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 4px; }
+  .key-old::before { background: var(--old); } .key-recent::before { background: var(--recent); } .key-new::before { background: var(--new); }
+  .legend b, .legend span { display: inline; }
+  .legend li:last-child { display: none; }
+  section.block { padding-top: 72px; }
+  .kinds { grid-template-columns: 1fr; gap: 28px; margin-top: 32px; }
+  .kinds li { grid-template-columns: 80px 1fr; gap: 16px; }
+  .kinds img { width: 80px; height: 80px; }
+  .fit, .together { grid-template-columns: 1fr; gap: 28px; }
+  .ask { padding: 20px; }
+  .cells span { height: 48px; font-size: 18px; }
+  .read { margin-top: 72px; }
+  .read .wrap { grid-template-columns: 1fr; gap: 16px; padding-top: 40px; padding-bottom: 40px; }
+  .read img { width: 144px; height: 144px; order: -1; }
+  .end { margin-top: 72px; }
+}
+</style>
 </head>
 <body>
 <header class="bar">
-<a href="/" aria-label="Hudhud home"><img src="/logo.png" alt="Hudhud" width="132" height="44"></a>
-<nav><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a></nav>
+<a href="/" aria-label="Hudhud home"><span class="mark"></span></a>
+<nav><a href="/privacy">Privacy</a><a href="/support">Support</a></nav>
 </header>
-<main>
 
-<section class="hero">
-<h1>Memorize, review and read the Quran</h1>
-<p>Hudhud plans each day for you: what to review, what is new, and what to read. It learns your pace and lets what you know well rest.</p>
+<section class="sky">
+<div class="wrap hero">
+<div class="words">
+<h1>Know what to recite today</h1>
+<p class="lede">Hudhud plans each day of memorization and review in the minutes you have, and brings back what is slipping before it fades.</p>
+<a class="cta" href="mailto:support@hudhudhifz.com?subject=Hudhud%20beta">Email to join the beta</a>
+</div>
+<img class="bird" src="/art/fly_glide.png" alt="" width="560" height="560">
+
+<figure class="day">
+<figcaption>Today, 30 minutes</figcaption>
+<div class="ruler" role="img" aria-label="Old review 12 minutes, recent review 7 minutes, new lines 9 minutes, 2 minutes to spare">
+<span class="bar-old"></span><span class="bar-recent"></span><span class="bar-new"></span>
+</div>
+<div class="scale" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<div class="ends" aria-hidden="true"><span>0</span><span>30 min</span></div>
+<ol class="legend" aria-hidden="true">
+<li class="key-old"><b>Old review</b><span>An-Naba to 'Abasa, 12 min</span></li>
+<li class="key-recent"><b>Recent review</b><span>Al-Baqarah 1–16, 7 min</span></li>
+<li class="key-new"><b>New lines</b><span>Al-Baqarah 17–20, 9 min</span></li>
+<li></li>
+</ol>
+</figure>
+</div>
 </section>
-<h2>What it does</h2>
-<ul>
-<li>A daily plan in minutes, with review first and new ayahs after.</li>
-<li>Review that follows the mushaf in order, and brings back what is slipping.</li>
-<li>Reading plans for a khatm, beside your hifz or on its own.</li>
-<li>A timer that learns how long you really take.</li>
-<li>Streaks, reminders, and friends if you want them.</li>
-</ul>
-<h2>Availability</h2>
-<p>Hudhud is in testing on iPhone. To take part, or for anything else, write to <a href="mailto:support@hudhudhifz.com">support@hudhudhifz.com</a>.</p>
 
+<main>
+<div class="wrap">
+
+<section class="block">
+<h2 class="big">Review first, then something new</h2>
+<p class="intro">Every day is built in this order, so what you know is kept before more is added.</p>
+<ul class="kinds">
+<li><img src="/art/old_review.png" alt="" width="560" height="560" loading="lazy"><div><h3 class="t-old">Old review</h3><p>Everything you know, in mushaf order, a little each day. What you know well rests longer.</p></div></li>
+<li><img src="/art/recent_review.png" alt="" width="560" height="560" loading="lazy"><div><h3 class="t-recent">Recent review</h3><p>What you learned in the last few weeks, often, until it holds.</p></div></li>
+<li><img src="/art/new_memorization.png" alt="" width="560" height="560" loading="lazy"><div><h3 class="t-new">New lines</h3><p>New ayahs with the time that is left. Juz 'Amma first, then from Al-Baqarah, unless you choose another order.</p></div></li>
+<li><img src="/art/rescue.png" alt="" width="560" height="560" loading="lazy"><div><h3 class="t-rescue">Rescue</h3><p>Rate each recitation Solid, Shaky or Forgot. What slips comes back sooner.</p></div></li>
+</ul>
+</section>
+
+<section class="block fit">
+<div>
+<h2 class="big">A plan that fits your day</h2>
+<p class="intro">Tell it how many minutes you have. A timer learns how long you really take, and the plan fits itself to you. Miss a few days and it eases you back in.</p>
+</div>
+<figure class="ask" aria-hidden="true">
+<figcaption>Minutes on those days</figcaption>
+<div class="cells"><span>15</span><span class="chosen">30</span><span>45</span><span>60</span><span>90</span></div>
+<small>Change it any time in Settings.</small>
+</figure>
+</section>
+
+</div>
+
+<section class="read">
+<div class="wrap">
+<div>
+<h2 class="big t-read">Read cover to cover beside it</h2>
+<p>A khatm plan with its own pages each day, on its own or next to your hifz. Reading never changes what you are asked to review.</p>
+</div>
+<img src="/art/reading_hero.png" alt="" width="560" height="560" loading="lazy">
+</div>
+</section>
+
+<div class="wrap last">
+
+<section class="block together">
+<h2 class="big">Friends and classes, if you want them</h2>
+<ul class="plain">
+<li>Everything works without an account. Sign in to back up your progress.</li>
+<li>See how friends and your groups are doing, and choose what each of them sees.</li>
+<li>Teachers set work for a class and record checks, which students apply when they agree.</li>
+<li>There is no chat.</li>
+</ul>
+</section>
+
+<section class="end">
+<h2 class="big">In testing on iPhone</h2>
+<p class="intro">Write to us to try Hudhud before it reaches the App Store.</p>
+<a class="cta" href="mailto:support@hudhudhifz.com?subject=Hudhud%20beta">Email to join the beta</a>
+</section>
+
+</div>
 </main>
 <footer><div>
 <a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a><a href="/credits">Credits</a>

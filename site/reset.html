@@ -15,19 +15,19 @@
 <style>
 form { max-width: 420px; margin-top: 24px; }
 label { display: block; font-weight: 600; margin: 18px 0 6px; }
-input { width: 100%; box-sizing: border-box; font: inherit; padding: 14px 16px; border: 2px solid var(--line); border-radius: 16px; background: #fff; color: var(--ink); }
+input { width: 100%; box-sizing: border-box; font: inherit; padding: 14px 16px; border: 2px solid var(--line); border-radius: 16px; background: var(--field); color: var(--ink); }
 input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-button { margin-top: 24px; width: 100%; font: inherit; font-weight: 700; padding: 15px 20px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; cursor: pointer; }
+button { margin-top: 24px; width: 100%; font: inherit; font-weight: 700; padding: 15px 20px; border: 0; border-radius: 999px; background: var(--button); color: var(--on-button); cursor: pointer; }
 button[disabled] { opacity: 0.5; cursor: default; }
-a.open { display: block; max-width: 420px; box-sizing: border-box; margin-top: 24px; text-align: center; text-decoration: none; font-weight: 700; padding: 15px 20px; border-radius: 999px; background: var(--ink); color: #fff; }
+a.open { display: block; max-width: 420px; box-sizing: border-box; margin-top: 24px; text-align: center; text-decoration: none; font-weight: 700; padding: 15px 20px; border-radius: 999px; background: var(--button); color: var(--on-button); }
 button.link { margin-top: 12px; width: auto; padding: 0; background: none; color: var(--teal); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; border-radius: 4px; }
 .msg { margin-top: 16px; font-weight: 600; }
-.bad { color: #b3402a; }
+.bad { color: var(--bad); }
 </style>
 </head>
 <body>
 <header class="bar">
-<a href="/" aria-label="Hudhud home"><img src="/logo.png" alt="Hudhud" width="132" height="44"></a>
+<a href="/" aria-label="Hudhud home"><picture><source srcset="/logo-dark.png" media="(prefers-color-scheme: dark)"><img src="/logo.png" alt="Hudhud" width="132" height="44"></picture></a>
 <nav><a href="/support">Support</a></nav>
 </header>
 <main>
