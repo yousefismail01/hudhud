@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { monthYear } from '@/components/plan-summary';
+import { finishRow, monthYear } from '@/components/plan-summary';
 import { FOCUS_HINT, FOCUS_LABEL, FOCUSES, type Focus, focusOf } from '@/lib/focus';
-import { type Agenda, NO_AGENDA, type PlanSettings, type PlanSummary, summarizePlan } from '@/lib/plan';
+import { type Agenda, finishWindow, NO_AGENDA, NO_OUTLOOK, type Outlook, type PlanSettings, type PlanSummary, summarizePlan, type Window } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -20,7 +20,7 @@ const TONE: Record<Focus, HueName> = { new: 'gold', balanced: 'emerald', keep: '
  * `summarizePlan` (no arithmetic of its own): new lines a day (or a week), how
  * often older material comes round, and the finish.
  */
-export function focusFigures(plan: PlanSummary): string[] {
+export function focusFigures(plan: PlanSummary, finish?: { window: Window; firm: boolean; now: number }): string[] {
   const lines = plan.slowed === 'paused'
     ? 'New lines paused for repair'
     : plan.weekLines === 0
@@ -31,22 +31,27 @@ export function focusFigures(plan: PlanSummary): string[] {
         ? `${plan.weekLines} ${plan.relearning ? 'lines to relearn' : 'new lines'} a week`
         : `${plan.lines} ${plan.relearning ? 'lines to relearn' : 'new lines'} a day`;
   const cycle = `${plan.cycle} days between reviews`;
-  const finish = plan.finishAt !== null ? `Finish around ${monthYear(plan.finishAt)}` : 'Review fills the day';
-  return [lines, cycle, finish];
+  // The finish as a window when one is given (lib/estimate-words), else the month.
+  const said = plan.finishAt !== null && finish ? finishRow(finish.window, finish.firm, finish.now)?.title : null;
+  const end = plan.finishAt !== null ? (said ?? `Finish around ${monthYear(plan.finishAt)}`) : 'Review fills the day';
+  return [lines, cycle, end];
 }
 
 /** Figures already projected, per progress state: moving between the choices projects each once. */
 const projected = new WeakMap<Snapshot, Map<string, string[]>>();
 
 /** The figures of `focus` as it settles (without a shorter cycle still being phased in), projected once per state. */
-function figuresFor(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda, focus: Focus): string[] {
+function figuresFor(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda, focus: Focus, outlook: Outlook): string[] {
   const { cycleFrom: _ramp, ...steady } = settings;
-  const key = JSON.stringify([focus, now, steady, agenda.asides]);
+  const key = JSON.stringify([focus, now, steady, agenda.asides, outlook]);
   let byKey = projected.get(snapshot);
   if (!byKey) projected.set(snapshot, (byKey = new Map()));
   let found = byKey.get(key);
   if (!found) {
-    found = focusFigures(summarizePlan(snapshot, { ...steady, focus }, now, agenda));
+    const chosen = { ...steady, focus };
+    const plan = summarizePlan(snapshot, chosen, now, agenda, outlook);
+    const w = plan.finishAt !== null ? finishWindow(snapshot, chosen, now, agenda, outlook) : null;
+    found = focusFigures(plan, w ? { window: w.finish, firm: w.firm, now } : undefined);
     byKey.set(key, found);
   }
   return found;
@@ -63,6 +68,7 @@ export function FocusPicker({
   settings,
   now,
   agenda = NO_AGENDA,
+  outlook = NO_OUTLOOK,
   value,
   onChange,
 }: {
@@ -70,10 +76,12 @@ export function FocusPicker({
   settings: PlanSettings;
   now: number;
   agenda?: Agenda;
+  /** The store's `outlook`: the figures at how the reciter really goes. */
+  outlook?: Outlook;
   value: Focus;
   onChange: (focus: Focus) => void;
 }) {
-  const figures = useMemo(() => figuresFor(snapshot, settings, now, agenda, value), [snapshot, settings, now, agenda, value]);
+  const figures = useMemo(() => figuresFor(snapshot, settings, now, agenda, value, outlook), [snapshot, settings, now, agenda, value, outlook]);
 
   return (
     <View style={styles.picker}>
@@ -106,11 +114,11 @@ export function FocusPicker({
  * today while nothing is recited), so the figures always show what is chosen.
  */
 export function FocusSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { snapshot, settings, now, agenda, log, setFocus } = useStore();
+  const { snapshot, settings, now, agenda, log, setFocus, outlook } = useStore();
   const recitedToday = log.some((row) => row.day === dayKey(now));
   return (
     <Sheet visible={visible} title="Focus" message={recitedToday ? 'Applies from tomorrow.' : 'What matters more right now?'} onClose={onClose}>
-      <FocusPicker snapshot={snapshot} settings={settings} now={now} agenda={agenda} value={focusOf(settings)} onChange={(focus) => void setFocus(focus)} />
+      <FocusPicker snapshot={snapshot} settings={settings} now={now} agenda={agenda} outlook={outlook} value={focusOf(settings)} onChange={(focus) => void setFocus(focus)} />
       <Button label="Done" onPress={onClose} />
     </Sheet>
   );

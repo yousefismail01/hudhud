@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Rise } from '@/components/motion';
 import { periodOf, rowsIn } from '@/lib/history';
 import { kindOfLog, type TaskKind } from '@/lib/plan';
+import { lastMonth, lastMonthLine } from '@/lib/selfcheck';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art, workArt } from '@/ui/art';
@@ -35,7 +36,12 @@ export default function ReviewScreen() {
 
 function Review() {
   const { width } = useWindowDimensions();
-  const { log, now, settings, frozenDays, pausedDays, level } = useStore();
+  const { log, now, settings, frozenDays, pausedDays, level, estimates } = useStore();
+  // How last month's finish estimate did (lib/selfcheck): one line, once four weeks have been checked.
+  const checked = useMemo(() => {
+    const month = lastMonth(estimates);
+    return month ? lastMonthLine(month) : null;
+  }, [estimates]);
   const today = dayKey(now);
   const week = useMemo(() => periodOf('week', today), [today]);
   const rows = useMemo(() => rowsIn(log, week), [log, week]);
@@ -146,6 +152,15 @@ function Review() {
           </View>
         ) : null}
 
+        {checked ? (
+          <View style={[styles.card, styles.checkCard]} accessible accessibilityLabel={checked}>
+            <SymbolView accessible={false} name="flag" size={17} weight="semibold" tintColor={hue.emerald.text} />
+            <Txt variant="label" style={styles.grow}>
+              {checked}
+            </Txt>
+          </View>
+        ) : null}
+
         <View style={[styles.card, styles.levelCard]}>
           <View style={styles.levelHead}>
             <Txt variant="micro" tone="gold">
@@ -207,5 +222,7 @@ const styles = StyleSheet.create({
   rowTitle: { flex: 1, fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
   rowCount: { fontSize: 22 },
   levelCard: { gap: space.s },
+  checkCard: { flexDirection: 'row', alignItems: 'center' },
+  grow: { flex: 1 },
   levelHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });

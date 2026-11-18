@@ -21,8 +21,10 @@ import {
   buildPlan,
   DEFAULT_SETTINGS,
   explainPlan,
+  finishWindow,
   focusOffered,
   NO_AGENDA,
+  type Outlook,
   passageOutlook,
   planStatus,
   type PlanSettings,
@@ -108,6 +110,9 @@ function hash(text: string): string {
 const json = (value: unknown) =>
   JSON.stringify(value, (_k, v) => (v instanceof Map ? [...v.entries()] : ArrayBuffer.isView(v) ? Array.from(v as unknown as number[]) : v === undefined ? null : v));
 
+/** A reciter who recites about three days in five, a little slower than assumed: the estimates' own inputs (lib/attendance). */
+const LATELY: Outlook = { point: { attendance: 0.6, rate: 0.9 }, early: { attendance: 0.72, rate: 1 }, late: { attendance: 0.5, rate: 0.8 }, firm: true };
+
 function fingerprints(c: Case): Record<string, string> {
   const { snapshot, settings, agenda, now } = c;
   const plan = buildPlan(snapshot, settings, now, agenda);
@@ -129,6 +134,9 @@ function fingerprints(c: Case): Record<string, string> {
     sessionNew: sessionNew(snapshot, settings, now, agenda, plan),
     weakSpots: weakSpots(snapshot, now, 5),
     restingWell: restingWell(snapshot, settings, now, 5, agenda),
+    // Recorded when the estimates learned attendance: every key above is unchanged by it.
+    planStatusLately: planStatus(snapshot, settings, now, agenda, LATELY),
+    finishWindowLately: finishWindow(snapshot, settings, now, agenda, LATELY),
   };
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, hash(json(v))]));
 }

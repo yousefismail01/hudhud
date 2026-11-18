@@ -3,7 +3,7 @@ import { afterDayWith } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, explainPlan, isDueOn, NO_AGENDA, noorFor, type PlanSettings, rebuildPlan } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { juz, NOW, type Part, snapshotOf } from '@/lib/testing';
-import { SHORT_WORDS, SUMMARY_WORDS, type Why, whyOf } from '@/lib/why';
+import { backLine, SHORT_WORDS, SUMMARY_WORDS, type Why, whyOf } from '@/lib/why';
 
 const noonOf = (key: string) => {
   const [y, m, d] = key.split('-').map(Number);
@@ -215,5 +215,26 @@ describe('the old-review reason says truly where the run begins', () => {
     const longest = Math.max(...surahs.map((s) => s.en.split(/\s+/).length));
     expect(`New round from ${'x '.repeat(longest)}1, plus some that waited too long.`.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(SUMMARY_WORDS);
     expect(`Continues ${'x '.repeat(longest)}`.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(SHORT_WORDS);
+  });
+});
+
+describe('when a review piece comes back, and why', () => {
+  it('says the interval and the spacing rule behind it in one line', () => {
+    expect(backLine({ held: 'settled', comesRoundDays: 52 })).toBe('Back in 52 days: held solid twice, 5+ and 14+ days apart');
+    expect(backLine({ held: 'firm', comesRoundDays: 30 })).toBe('Back in 30 days: held solid 5+ days apart');
+    expect(backLine({ held: 'steady', comesRoundDays: 9, comesRoundMax: 11 })).toBe('Back in 9–11 days: steady');
+    expect(backLine({ held: 'needs repair', comesRoundDays: 6 })).toBe('Back in 6 days: slipping, so sooner');
+    expect(backLine({ held: 'newly learned', comesRoundDays: 1 })).toBe('Back tomorrow: newly learned, so daily');
+    expect(backLine({ held: 'by heart', comesRoundDays: 365 })).toBe('Back in about a year: known by heart');
+  });
+
+  it('reads the interval whyOf gives each passage of old review', () => {
+    const snapshot = snapshotOf([{ ranges: [juz(30)], strength: 0.95, reviewedDaysAgo: 40 }]);
+    const plan = buildPlan(snapshot, DEFAULT_SETTINGS, NOW);
+    const old = plan.find((t) => t.kind === 'old');
+    if (!old) return;
+    const why = whyOf(old, snapshot, DEFAULT_SETTINGS, NOW, plan);
+    if (why.kind !== 'old') throw new Error('old');
+    for (const p of why.passages) expect(backLine(p)).toContain(`${p.comesRoundDays}`);
   });
 });

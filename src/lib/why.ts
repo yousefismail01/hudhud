@@ -30,7 +30,7 @@ import {
   type TaskPiece,
 } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
-import { AyahState, calendarDaysBetween, confidenceOf } from '@/lib/strength';
+import { AyahState, calendarDaysBetween, confidenceOf, FIRM_GAP_DAYS, SETTLED_GAP_DAYS } from '@/lib/strength';
 
 export const SHORT_WORDS = 4;
 export const SUMMARY_WORDS = 12;
@@ -185,6 +185,29 @@ export function groupPassages(list: PassageWhy[]): PassageGroup[] {
     last.dueInDays = Math.min(last.dueInDays, p.dueInDays);
   }
   return out;
+}
+
+/** Why a passage's interval is what it is, by how it is held: the spacing rule's own words (lib/strength). */
+const HELD_REASON: Record<HeldWord, string> = {
+  'newly learned': 'newly learned, so daily',
+  'needs repair': 'slipping, so sooner',
+  steady: 'steady',
+  firm: `held solid ${FIRM_GAP_DAYS}+ days apart`,
+  settled: `held solid twice, ${FIRM_GAP_DAYS}+ and ${SETTLED_GAP_DAYS}+ days apart`,
+  'by heart': 'known by heart',
+};
+
+/**
+ * When a passage of today's review comes back once it is recited, and why, in
+ * one line for the Why? sheet: "Back in 12 days: held solid twice, 5+ and 14+
+ * days apart". The interval is as it is held now (`comesRoundDays`, the plan's
+ * own, from `passageOutlook`); a group gives its span ("9–11").
+ */
+export function backLine(p: Pick<PassageWhy, 'held' | 'comesRoundDays'> & { comesRoundMax?: number }): string {
+  if (p.held === 'by heart') return 'Back in about a year: known by heart';
+  if (p.held === 'newly learned') return 'Back tomorrow: newly learned, so daily';
+  const days = p.comesRoundMax && p.comesRoundMax > p.comesRoundDays ? `${p.comesRoundDays}–${p.comesRoundMax} days` : p.comesRoundDays === 1 ? '1 day' : `${p.comesRoundDays} days`;
+  return `Back in ${days}: ${HELD_REASON[p.held]}`;
 }
 
 function passagesOf(task: Task): number[] {

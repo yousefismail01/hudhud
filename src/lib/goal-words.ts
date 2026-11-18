@@ -5,7 +5,8 @@
  * with it added (or its day moved), exactly as it would stand once saved.
  */
 import { type DatedGoal, daysUntil, GOAL_PRESETS, type GoalOutlook, type GoalTarget, GOAL_WORD, addGoal, goalRefusal, moveGoal, type NewGoal } from '@/lib/goals';
-import { type Agenda, type PlanSettings, planStatus } from '@/lib/plan';
+import { windowWords } from '@/lib/estimate-words';
+import { type Agenda, NO_OUTLOOK, type Outlook, type PlanSettings, planStatus, type Window } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { dayKey, shiftDay } from '@/lib/strength';
 
@@ -21,7 +22,7 @@ export type GoalChange = { add: NewGoal; by: string } | { move: string; by: stri
  * The goal after `change`, as `planStatus` would show it, without saving: one
  * projection, so a screen memoises it per change.
  */
-export function previewGoal(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda, change: GoalChange): GoalPreview {
+export function previewGoal(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda, change: GoalChange, pace: Outlook = NO_OUTLOOK): GoalPreview {
   const today = dayKey(now);
   let goals: DatedGoal[] | null;
   let id: string;
@@ -36,7 +37,8 @@ export function previewGoal(snapshot: Snapshot, settings: PlanSettings, now: num
     if (!goals) return { ok: false, refusal: 'Choose a day after today.' };
     id = change.move;
   }
-  const status = planStatus(snapshot, settings, now, { ...agenda, goals });
+  // At the store's outlook, so the preview stands as the saved goal will (`status.goals`).
+  const status = planStatus(snapshot, settings, now, { ...agenda, goals }, pace);
   const outlook = status.goals.find((g) => g.goal.id === id);
   if (!outlook) return { ok: false, refusal: 'Not saved. Try again.' };
   return { ok: true, outlook, neededMinutes: status.neededMinutes, minutes: settings.minutes };
@@ -110,12 +112,16 @@ export const fixLabel = (fix: Exclude<GoalFix, null>) => (fix.kind === 'minutes'
 /**
  * One line for how a goal stands, under its title: "On track · done about 3 Dec",
  * "Behind · at your pace 20 Jan", "3 days late", "Met 2 Nov". `day` words a date.
+ * With its landing window (lib/plan `finishWindow`) the landing is said as one
+ * (lib/estimate-words): "Done in 3–5 weeks", "At your pace: around March–May 2027".
  */
-export function standingLine(g: GoalOutlook, day: (key: string) => string): string {
+export function standingLine(g: GoalOutlook, day: (key: string) => string, window?: { window: Window; now: number }): string {
   if (g.status === 'met') return `Met ${day(g.goal.met ?? g.goal.by)}`;
   if (g.status === 'aside') return 'Set aside. Bring it back to go on.';
-  if (g.status === 'on-track') return g.landsOn ? `Done about ${day(g.landsOn)}` : 'On track';
-  const lands = g.landsOn ? `At your pace: ${day(g.landsOn)}` : 'Not reached at this pace';
+  const said = g.landsOn && window ? windowWords(window.window, window.now) : null;
+  const lower = said ? said.charAt(0).toLowerCase() + said.slice(1) : null;
+  if (g.status === 'on-track') return lower ? `Done ${lower}` : g.landsOn ? `Done about ${day(g.landsOn)}` : 'On track';
+  const lands = lower ? `At your pace: ${lower}` : g.landsOn ? `At your pace: ${day(g.landsOn)}` : 'Not reached at this pace';
   return g.status === 'late' ? `Was due ${day(g.goal.by)}. ${lands}` : lands;
 }
 

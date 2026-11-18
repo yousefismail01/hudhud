@@ -1,6 +1,8 @@
 import type { SFSymbol } from 'expo-symbols';
 
-import type { PlanSummary } from '@/lib/plan';
+import { contrastLine, FIRMS_UP, windowWords } from '@/lib/estimate-words';
+import type { PlanSummary, Window } from '@/lib/plan';
+import { estimateFirm } from '@/lib/shown';
 import { DAY_MS } from '@/lib/strength';
 
 export const MIN_MINUTES = 10;
@@ -22,8 +24,21 @@ function howLong(from: number, to: number): string {
 
 export type PlanRow = { symbol: SFSymbol; title: string; detail: string; warn?: boolean };
 
+/**
+ * The finish in words, as a window (lib/estimate-words): "Finish around March–May 2027". The
+ * detail says how sure: the recent pace against every day when they differ, "Estimate firms up
+ * after a couple of weeks" while there is little history, else how long from now.
+ */
+export function finishRow(window: Window, firm: boolean, now: number): { title: string; detail: string } | null {
+  const words = windowWords(window, now);
+  if (words === null || window.point === null) return null;
+  const title = /^(Around|In) /.test(words) ? `Finish ${words.charAt(0).toLowerCase()}${words.slice(1)}` : `Finish ${words}`;
+  const detail = !estimateFirm({ firm }) ? `${FIRMS_UP}.` : (contrastLine(window, now) ?? `That is ${howLong(now, window.point)} from now.`);
+  return { title, detail };
+}
+
 /** The plan in words, one row per fact, shared by every view of the plan so they always say the same thing. */
-export function planRows(plan: PlanSummary, now: number): PlanRow[] {
+export function planRows(plan: PlanSummary, now: number, estimate?: { window: Window; firm: boolean }): PlanRow[] {
   const fresh = plan.maintaining
     ? { title: 'Keeping what you know', detail: 'Nothing new to memorize in this plan.' }
     : plan.slowed === 'paused'
@@ -54,7 +69,7 @@ export function planRows(plan: PlanSummary, now: number): PlanRow[] {
             ? `About ${plan.minimumMinutes} min a day reaches the end.`
             : 'Add minutes or days.',
         }
-      : { title: `Finish around ${monthYear(plan.finishAt)}`, detail: `That is ${howLong(now, plan.finishAt)} from now.` };
+      : ((estimate && finishRow(estimate.window, estimate.firm, now)) ?? { title: `Finish around ${monthYear(plan.finishAt)}`, detail: `That is ${howLong(now, plan.finishAt)} from now.` });
 
   const rows: PlanRow[] = [
     {
