@@ -21,7 +21,7 @@ import { PooledProvider } from '@/state/pooled';
 import { SocialProvider } from '@/state/social';
 import { PushSync, usePushTaps } from '@/state/push';
 import { ReminderSync, useReminderTaps } from '@/state/reminders';
-import { StoreProvider, useStore } from '@/state/store';
+import { StoreProvider, useSettings, useStoreActions } from '@/state/store';
 import { setFeel } from '@/ui/core';
 import { preloadSounds } from '@/ui/sound';
 import { useScheme } from '@/ui/tokens';
@@ -120,7 +120,8 @@ export default withCrashReporting(RootLayout);
 
 /** Shows onboarding until the reciter has told the app what they know. */
 function Gate() {
-  const { ready, failure, retry, onboarded, feedback } = useStore();
+  const { ready, failure, onboarded, feedback } = useSettings();
+  const { retry } = useStoreActions();
   // The Sounds and Haptics switches reach `feel` here, for every screen.
   useEffect(() => setFeel(feedback), [feedback]);
   // Review galleries under /dev open in development even before onboarding.

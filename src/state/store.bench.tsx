@@ -50,7 +50,8 @@ jest.mock('@/emblems/tiers', () => mockModule('@/emblems/tiers', ['reconcileHold
 
 const { performance: hr } = jest.requireActual<{ performance: { now: () => number } }>('perf_hooks');
 
-type Row = { reciter: string; step: string; ms: number; renders: number; counts: Map<string, { calls: number; ms: number }> };
+type Slices = Harness['sliceRenders'];
+type Row = { reciter: string; step: string; ms: number; renders: number; slices: Slices; counts: Map<string, { calls: number; ms: number }> };
 const rows: Row[] = [];
 
 async function seeded(r: Reciter): Promise<ReturnType<typeof openRaw>> {
@@ -64,18 +65,21 @@ async function seeded(r: Reciter): Promise<ReturnType<typeof openRaw>> {
 async function step(h: Harness, reciter: string, name: string, fn: () => Promise<unknown>) {
   mockCounts.clear();
   const before = h.renders;
+  const slices = h.sliceRenders;
   const t0 = hr.now();
   await fn();
-  rows.push({ reciter, step: name, ms: hr.now() - t0, renders: h.renders - before, counts: new Map(mockCounts) });
+  const after = h.sliceRenders;
+  const moved = Object.fromEntries(Object.entries(after).map(([k, v]) => [k, v - slices[k as keyof Slices]])) as Slices;
+  rows.push({ reciter, step: name, ms: hr.now() - t0, renders: h.renders - before, slices: moved, counts: new Map(mockCounts) });
 }
 
 const ORDER = ['planStatus', 'focusOffered', 'extraChoices', 'guidanceOf', 'asideViews', 'awayOf', 'streakFor', 'longestStreak', 'heartSuggestion', 'heartViews', 'readingToday', 'withHeart', 'reconcileHolds', 'settleAgenda', 'buildPlan', 'rebuildPlan', 'withRows'];
 
 function table(): string {
-  const lines = ['reciter      step                      ms  renders  derived values worked out (calls × ms)'];
+  const lines = ['reciter      step                      ms  renders  a/t/p/s  derived values worked out (calls × ms)'];
   for (const r of rows) {
     const parts = ORDER.filter((n) => r.counts.has(n)).map((n) => `${n} ${r.counts.get(n)!.calls}×${r.counts.get(n)!.ms.toFixed(1)}`);
-    lines.push(`${r.reciter.padEnd(12)} ${r.step.padEnd(22)} ${r.ms.toFixed(0).padStart(6)} ${String(r.renders).padStart(8)}  ${parts.join(', ')}`);
+    lines.push(`${r.reciter.padEnd(12)} ${r.step.padEnd(22)} ${r.ms.toFixed(0).padStart(6)} ${String(r.renders).padStart(8)}  ${`${r.slices.actions}/${r.slices.today}/${r.slices.progress}/${r.slices.settings}`.padEnd(7)}  ${parts.join(', ')}`);
   }
   return lines.join('\n');
 }
@@ -91,7 +95,7 @@ describe('the store end to end', () => {
       mockCounts.clear();
       const t0 = hr.now();
       h = await mountStore(PERF_NOW + 60_000, raw);
-      rows.push({ reciter: name, step: 'launch (hydrate)', ms: hr.now() - t0, renders: h.renders, counts: new Map(mockCounts) });
+      rows.push({ reciter: name, step: 'launch (hydrate)', ms: hr.now() - t0, renders: h.renders, slices: h.sliceRenders, counts: new Map(mockCounts) });
       try {
         expect(h.store.ready).toBe(true);
         expect(h.store.onboarded).toBe(true);

@@ -13,7 +13,7 @@ import { goalsRowDetail } from '@/lib/goal-words';
 import { recitedDayCount, showsGoalsRow, showsHistoryCount, showsMemorizedRow, showsWeekAheadRow, showsWeeklyReview } from '@/lib/shown';
 import { dayKey } from '@/lib/strength';
 import { useAccount } from '@/state/account';
-import { useStore } from '@/state/store';
+import { useProgress, useSettings, useStoreActions, useToday } from '@/state/store';
 import { Bolt } from '@/ui/art';
 import { Bird, BirdStage } from '@/ui/bird';
 import { SectionIcon, type SectionName } from '@/ui/catalogue-art';
@@ -41,7 +41,10 @@ export default function YouScreen() {
 }
 
 function You() {
-  const { level, noor, streak, snapshot, now, log, plan, asides, bringBack, khatm, settings, readSpeed, goals } = useStore();
+  const { bringBack } = useStoreActions();
+  const { plan, asides, goals } = useToday();
+  const { level, noor, streak, snapshot, now, log, khatm, readSpeed } = useProgress();
+  const { settings } = useSettings();
   const hifz = settings.hifz !== false;
   // The khatm going: how far, and how many are done.
   const outlook = useMemo(() => khatmOutlook(khatm, dayKey(now), settings.days, readSpeed), [khatm, now, settings.days, readSpeed]);

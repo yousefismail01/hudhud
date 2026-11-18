@@ -35,7 +35,7 @@
   "weakSpots": "741638a51685432c:2",
   "restingWell": "741638a51685432c:2",
   "planStatusLately": "eed7bde54ed0081a:597",
-  "finishWindowLately": "85103489dc1386a8:324"
+  "finishWindowLately": "a352e155ff9857ea:324"
  },
  "0 juz, 30 min, #3": {
   "buildPlan": "36816085667fca0a:173",
@@ -92,7 +92,7 @@
   "weakSpots": "741638a51685432c:2",
   "restingWell": "741638a51685432c:2",
   "planStatusLately": "c951f1630c3739b4:159",
-  "finishWindowLately": "e284c1ede6adc02c:116"
+  "finishWindowLately": "2f30655bae004edc:116"
  },
  "0 juz, 90 min, #6": {
   "buildPlan": "0e7d89ff36fa1b96:177",
@@ -111,7 +111,7 @@
   "weakSpots": "741638a51685432c:2",
   "restingWell": "741638a51685432c:2",
   "planStatusLately": "eea931b34c8ebb98:612",
-  "finishWindowLately": "f0014abc6b5b8883:360"
+  "finishWindowLately": "295feb583d520d8b:360"
  },
  "1 juz, 10 min, #7": {
   "buildPlan": "1ac333ad67344728:683",
@@ -130,7 +130,7 @@
   "weakSpots": "08c87979d000769a:151",
   "restingWell": "048146f57d642f14:1041",
   "planStatusLately": "1527b0f01a9796b5:159",
-  "finishWindowLately": "cb22b726d7d5daa3:125"
+  "finishWindowLately": "26a094f9176f5366:125"
  },
  "1 juz, 20 min, #8": {
   "buildPlan": "5545daaddbaee25e:733",
@@ -187,7 +187,7 @@
   "weakSpots": "08c87979d000769a:151",
   "restingWell": "ace3e2383abc8ce1:1043",
   "planStatusLately": "3adb2deb7da50852:603",
-  "finishWindowLately": "f60eaa46c0d29f31:334"
+  "finishWindowLately": "5f4c2e6b2609e6fe:335"
  },
  "1 juz, 60 min, #11": {
   "buildPlan": "dc0600443b1ca981:526",
@@ -225,7 +225,7 @@
   "weakSpots": "d0382220124daadd:150",
   "restingWell": "f3f2b105637b2e98:1042",
   "planStatusLately": "67fda8174a29a858:160",
-  "finishWindowLately": "2231db9252ebe16f:125"
+  "finishWindowLately": "279405d353a3dfbe:125"
  },
  "2 juz, 10 min, #13": {
   "buildPlan": "932e7c647228a869:563",
@@ -263,7 +263,7 @@
   "weakSpots": "741638a51685432c:2",
   "restingWell": "5d53e15b24d41e28:1039",
   "planStatusLately": "8d521bd2755c3979:606",
-  "finishWindowLately": "f4b87f6d0c46da5a:358"
+  "finishWindowLately": "9b165b5db6bd4224:359"
  },
  "2 juz, 30 min, #15": {
   "buildPlan": "ec220a98c82daf97:742",
@@ -320,7 +320,7 @@
   "weakSpots": "741638a51685432c:2",
   "restingWell": "813dc29fe39d0a66:1037",
   "planStatusLately": "b1920ceabe86e3d9:161",
-  "finishWindowLately": "ed818950dc0fa113:125"
+  "finishWindowLately": "11a765ed5d6e7018:125"
  },
  "2 juz, 90 min, #18": {
   "buildPlan": "299a7102c27ccf71:669",
@@ -339,7 +339,7 @@
   "weakSpots": "741638a51685432c:2",
   "restingWell": "30525973e5958f56:1038",
   "planStatusLately": "b331f82c40e35f39:613",
-  "finishWindowLately": "974fbb98d16ec5fb:357"
+  "finishWindowLately": "0a6448762b083b4d:360"
  },
  "4 juz, 10 min, #19": {
   "buildPlan": "52f0abe65bb95a79:246",
@@ -434,7 +434,7 @@
   "weakSpots": "7774ab3d4aefc364:749",
   "restingWell": "978a9a730d61d6e4:1031",
   "planStatusLately": "1b48da1d18c9223a:161",
-  "finishWindowLately": "fe111313de01fa16:125"
+  "finishWindowLately": "7234ec90d9bd4937:125"
  },
  "4 juz, 90 min, #24": {
   "buildPlan": "f77f805c72f16b09:831",
@@ -491,7 +491,7 @@
   "weakSpots": "e00fef9b0cfa4b2c:753",
   "restingWell": "042cfffdd2612394:1031",
   "planStatusLately": "70687bdfaa1e87e2:597",
-  "finishWindowLately": "74f9046da7a82500:322"
+  "finishWindowLately": "5ae89fbb9b6d1b52:322"
  },
  "7 juz, 30 min, #27": {
   "buildPlan": "ce1797bc092ca3e1:881",
@@ -567,7 +567,7 @@
   "weakSpots": "5fcc28a4bba525ef:753",
   "restingWell": "ba5af38c58006829:1039",
   "planStatusLately": "7249a8ad89329b54:613",
-  "finishWindowLately": "d7ead92e993f64b9:362"
+  "finishWindowLately": "95cdb0ce6213cef1:359"
  },
  "10 juz, 10 min, #31": {
   "buildPlan": "ab05bb274cbb62a0:186",
@@ -643,7 +643,7 @@
   "weakSpots": "0682b3b0173f0a9d:744",
   "restingWell": "f64522b593adaaba:1033",
   "planStatusLately": "d69ee3ad5bb0cb2a:602",
-  "finishWindowLately": "236142e5b187f2f0:344"
+  "finishWindowLately": "750a0245ec5221f2:344"
  },
  "10 juz, 60 min, #35": {
   "buildPlan": "eed55895448a4294:1827",
@@ -662,7 +662,7 @@
   "weakSpots": "831062311ffa2032:742",
   "restingWell": "acca549d33fb7954:1033",
   "planStatusLately": "8386a3c96595d682:161",
-  "finishWindowLately": "43dea96b3ef4d158:125"
+  "finishWindowLately": "f420278512d6acbe:125"
  },
  "10 juz, 90 min, #36": {
   "buildPlan": "d2a9e7121bd16d65:1192",
@@ -681,7 +681,7 @@
   "weakSpots": "fcf207962ef876d9:743",
   "restingWell": "484be79c4147a2e3:1039",
   "planStatusLately": "8e159e6b363f5f3e:161",
-  "finishWindowLately": "c70f22fec376f50d:125"
+  "finishWindowLately": "480d9531b5a0ce2a:125"
  },
  "15 juz, 10 min, #37": {
   "buildPlan": "cbebb881eff71cae:520",
@@ -719,7 +719,7 @@
   "weakSpots": "590e5b41fd0c8ce0:733",
   "restingWell": "ca842d7da2c7c456:1032",
   "planStatusLately": "df182a489734c1b1:582",
-  "finishWindowLately": "6c9c0526e06a2011:256"
+  "finishWindowLately": "60b753343be8eb9b:255"
  },
  "15 juz, 30 min, #39": {
   "buildPlan": "0376a4ba049dda55:744",
@@ -738,7 +738,7 @@
   "weakSpots": "eabb6e0ed1ab2b6f:735",
   "restingWell": "c6e194cb62e04850:1033",
   "planStatusLately": "9f25d07b8a1b890c:151",
-  "finishWindowLately": "7b34f89fcefe79fe:98"
+  "finishWindowLately": "5a4c242c37f5b7f1:98"
  },
  "15 juz, 45 min, #40": {
   "buildPlan": "0fcd57508fe0ae53:734",
@@ -757,7 +757,7 @@
   "weakSpots": "61a0090896fccf95:734",
   "restingWell": "5ec7575a61f1784f:1030",
   "planStatusLately": "bceeebd3984ec4d8:152",
-  "finishWindowLately": "8caecc94ab2671cf:107"
+  "finishWindowLately": "0d147d0fa11259d6:107"
  },
  "15 juz, 60 min, #41": {
   "buildPlan": "d0ec16453924bd2a:1353",
@@ -795,7 +795,7 @@
   "weakSpots": "eabb6e0ed1ab2b6f:735",
   "restingWell": "da72c88fc4df61c0:1037",
   "planStatusLately": "93b46826d0faf409:615",
-  "finishWindowLately": "82b39d24438d1cff:342"
+  "finishWindowLately": "63307639433b83c8:340"
  },
  "20 juz, 10 min, #43": {
   "buildPlan": "dc40e5797bb238e0:555",
@@ -871,7 +871,7 @@
   "weakSpots": "77274e04fbbfa1bd:727",
   "restingWell": "5ec7575a61f1784f:1030",
   "planStatusLately": "60b9b9c6df3ba0b5:618",
-  "finishWindowLately": "dd4e652c30a072d5:233"
+  "finishWindowLately": "67a8b0021348ac4b:232"
  },
  "20 juz, 60 min, #47": {
   "buildPlan": "72986fc2b671f11d:852",
@@ -890,7 +890,7 @@
   "weakSpots": "fbcce7246a457c5b:727",
   "restingWell": "ca842d7da2c7c456:1032",
   "planStatusLately": "6fe9f4e86e9c3617:162",
-  "finishWindowLately": "a735c6c340991c68:125"
+  "finishWindowLately": "b72fc8956d29b30c:125"
  },
  "20 juz, 90 min, #48": {
   "buildPlan": "afd097e9e8d61f56:850",
@@ -1004,7 +1004,7 @@
   "weakSpots": "8465ca059dd8ec50:727",
   "restingWell": "3f5e50d930bc74de:1033",
   "planStatusLately": "a7bae8bfe7d3f4d8:161",
-  "finishWindowLately": "99f3542a52e1c7ff:125"
+  "finishWindowLately": "45cacd4b646240ce:125"
  },
  "25 juz, 90 min, #54": {
   "buildPlan": "adee0443bf35325a:846",
@@ -1023,7 +1023,7 @@
   "weakSpots": "6c7869d28a6d1eb7:727",
   "restingWell": "6d6d7928b67b6c31:1032",
   "planStatusLately": "a8e060a3aa7a0ca6:622",
-  "finishWindowLately": "ed8d09ecc22980b9:241"
+  "finishWindowLately": "59491ae466f8962d:239"
  },
  "29 juz, 10 min, #55": {
   "buildPlan": "94fe5a714597f9ee:520",

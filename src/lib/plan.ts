@@ -3072,6 +3072,12 @@ function projectFinish(
   marks?: { relearn: number; fresh: number; at: number | null }[],
   /** How the reciter really goes (lib/attendance): absent, every active day at the assumed pace. */
   pace: Pace = EVERY_DAY,
+  /**
+   * Weeks a day's split (`allocate`, most of a week's cost) is kept for: 1, worked out every week, for
+   * everything but `finishWindow`'s ends, which take 2 (the split is reused the week after; the state
+   * still moves week by week), so they cost about half and land within a week of a weekly run.
+   */
+  allocateEvery = 1,
 ): number | null {
   const strong = STRONG_PAGE_MINUTES * settings.speed.review;
   const held: Record<OldTier, number> = { repair: 0, standard: 0, firm: 0, settled: 0 };
@@ -3107,6 +3113,7 @@ function projectFinish(
   let doneRelearn = 0;
   let doneFresh = 0;
 
+  let kept: ReturnType<typeof allocate> | null = null;
   for (let week = 0; week < MAX_WEEKS; week++) {
     const total = held.repair + held.standard + held.firm + held.settled + lastWeek + weekBefore;
     trace?.push(total);
@@ -3117,7 +3124,7 @@ function projectFinish(
     }
     // Past `until` it is a miss whatever comes after: the caller only asks whether it is reached by then.
     if (until !== undefined && now + week * WEEK_MS > until) return null;
-    const split = allocate(
+    const split = (kept = kept && week % allocateEvery !== 0 ? kept : allocate(
       {
         recentMinutes: (lastWeek + weekBefore) * strong + recentExtra,
         // Read, never kept or changed, by `allocate`: no copy needed each week.
@@ -3130,7 +3137,7 @@ function projectFinish(
       settings,
       rampFloor(settings, now + week * WEEK_MS),
       days,
-    );
+    ));
     // Nothing for new work, and nothing left that a review would make lighter: never at this budget.
     const lighter =
       held.repair >= 0.5 ||
@@ -3343,10 +3350,13 @@ export function finishWindow(snapshot: Snapshot, settings: PlanSettings, now: nu
   const { point, early, late, firm } = outlook;
   return remembered(windowMemo, found, [settings, now, agenda, masks, point.attendance, point.rate, early.attendance, early.rate, late.attendance, late.rate, firm], () => {
     const base = projected(snapshot, settings, now, agenda, masks, found, load, point);
+    // The goals' needs once (the same for every pace); each projection fills its own copy.
+    let needs: GoalMark[] | null = null;
     const at = (pace: Pace) => {
       if (pace.attendance === point.attendance && pace.rate === point.rate) return { finish: base.finishAt, marks: base.marks };
-      const marks = goalMarksOf(snapshot, settings, agenda, masks);
-      const finish = load.learning ? projectFinish(found, settings, now, undefined, undefined, undefined, marks, pace) : null;
+      needs ??= goalMarksOf(snapshot, settings, agenda, masks);
+      const marks = needs.map((m) => ({ ...m, at: null }));
+      const finish = load.learning ? projectFinish(found, settings, now, undefined, undefined, undefined, marks, pace, 2) : null;
       return { finish, marks };
     };
     const fast = at(early);

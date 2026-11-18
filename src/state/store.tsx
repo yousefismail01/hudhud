@@ -115,6 +115,7 @@ import { addEvidence, withoutEvidenceAt, type Evidence, evidenceOf, MEMORY_LOG_K
 import { addSample, NO_PACE, PACE_KEY, type PaceState, type PaceView, paceView, readPace, readSampleOf, readSpeedOf, speedOf, speedsFrom } from '@/lib/pace';
 import { type Queue, serialQueue } from '@/lib/queue';
 import { attendanceOf, outlookOf, paceSpread } from '@/lib/attendance';
+import { StoreSlices } from '@/state/store-slices';
 import { overview } from '@/lib/overview';
 import { biasOf, type EstimateRecord, ESTIMATES_KEY, readEstimates, recordDue, recordOf, withRecord } from '@/lib/selfcheck';
 import {
@@ -514,6 +515,24 @@ export type StoreStatus = PlanStatus & { away: Away | null };
 const StoreContext = createContext<Store | null>(null);
 
 /** The status before the launch has read anything: nothing to say yet. */
+/** Plan statuses kept for reuse, a snapshot's: enough for a change and its undo. */
+const STATUS_CACHE = 4;
+const statusCache = new WeakMap<Snapshot, { key: string; value: PlanStatus }[]>();
+
+/**
+ * `planStatus`, once per (day, snapshot, settings, agenda, outlook): a change that comes back to what was (a pause
+ * started and ended, a skip undone) or only moves the clock within the day reuses the answer. The snapshot is
+ * compared by identity (it is immutable), the rest by content.
+ */
+function cachedStatus(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda, outlook: Outlook): PlanStatus {
+  const key = `${dayKey(now)}|${JSON.stringify(settings)}|${JSON.stringify(agenda)}|${JSON.stringify(outlook)}`;
+  const kept = statusCache.get(snapshot) ?? [];
+  const hit = kept.find((c) => c.key === key);
+  if (hit) return hit.value;
+  const value = planStatus(snapshot, settings, now, agenda, outlook);
+  statusCache.set(snapshot, [{ key, value }, ...kept].slice(0, STATUS_CACHE));
+  return value;
+}
 const NOT_READY: PlanStatus = { overloaded: false, neededMinutes: 0, behind: 0, slowed: 'none', repairPercent: 0, relearning: false, targetMissed: false, finishAt: null, goals: [] };
 
 function readSettings(saved: string | null, oldDirection: string | null): PlanSettings {
@@ -2085,10 +2104,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [days, settings.days, now, pausedDays, paceState, estimates],
   );
   const outlook = useMemo<Outlook>(() => (ready ? (JSON.parse(outlookText) as Outlook) : NO_OUTLOOK), [ready, outlookText]);
+  // Not before the estimates are read either (just after the launch): their bias moves the outlook, so projecting
+  // before would project the launch twice. A reciter not set up has none to read.
+  const statusReady = ready && (estimatesRead || !onboarded);
   const statusInputs = useDeferredValue(useMemo(() => ({ snapshot, settings, now, agenda, outlook }), [snapshot, settings, now, agenda, outlook]));
+  // Worked out once per (day, snapshot, settings, agenda, outlook): see `cachedStatus`.
   const planState = useMemo(
-    () => (ready ? planStatus(statusInputs.snapshot, statusInputs.settings, statusInputs.now, statusInputs.agenda, statusInputs.outlook) : NOT_READY),
-    [ready, statusInputs],
+    () => (statusReady ? cachedStatus(statusInputs.snapshot, statusInputs.settings, statusInputs.now, statusInputs.agenda, statusInputs.outlook) : NOT_READY),
+    [statusReady, statusInputs],
   );
 
   // The self-check (lib/selfcheck): read once set up, then a record at most weekly of what the projection says,
@@ -2382,7 +2405,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
-  return <StoreContext value={value}>{children}</StoreContext>;
+  return (
+    <StoreContext value={value}>
+      <StoreSlices value={value}>{children}</StoreSlices>
+    </StoreContext>
+  );
 }
 
 /**
@@ -2392,7 +2419,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
  */
 export function StoreFixture({ value, children }: { value: Store; children: React.ReactNode }) {
   const real = use(StoreContext);
-  return <StoreContext value={__DEV__ ? value : real}>{children}</StoreContext>;
+  const shown = __DEV__ || !real ? value : real;
+  return (
+    <StoreContext value={shown}>
+      <StoreSlices value={shown}>{children}</StoreSlices>
+    </StoreContext>
+  );
 }
 
 export function useStore(): Store {
@@ -2400,3 +2432,6 @@ export function useStore(): Store {
   if (!value) throw new Error('useStore must be used inside StoreProvider');
   return value;
 }
+
+export { useProgress, useSettings, useStoreActions, useToday } from '@/state/store-slices';
+export type { ProgressSlice, SettingsSlice, StoreActions, TodaySlice } from '@/state/store-slices';

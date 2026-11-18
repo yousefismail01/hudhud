@@ -16,7 +16,7 @@ import { overview } from '@/lib/overview';
 import { dayLine, foldedLine, foldsDone, type Nothing, type NothingAction, nextLine, nothingToday, restWord, showsLogSession, showsMemorizeNow, showsTomorrow, showsWeekAhead, showsWeeklyReview, type SummaryRow, tomorrowLine } from '@/lib/shown';
 import { isActiveDay, type Task } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
-import { useStore } from '@/state/store';
+import { useProgress, useSettings, useStoreActions, useToday } from '@/state/store';
 import { Art, FinishArt } from '@/ui/art';
 import { Bird, BirdStage, useBirdEvent } from '@/ui/bird';
 import { MotiveNotes } from '@/ui/motive-notes';
@@ -120,7 +120,10 @@ export function TodayScreen({ preview }: { preview?: TodayPreview }) {
 function Today({ preview }: { preview?: TodayPreview }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { asides, extras, plan, streak, settings, now, log, freezeNotice, markFreezeSeen, freezes, maxFreezes, agenda, snapshot, skippedToday, status, undoSkip, updateSettings, reading, heartSuggestion, answerHeartSuggestion, pause } = useStore();
+  const { markFreezeSeen, undoSkip, updateSettings, answerHeartSuggestion } = useStoreActions();
+  const { asides, extras, plan, freezeNotice, agenda, skippedToday, status, reading, heartSuggestion, pause } = useToday();
+  const { streak, now, log, freezes, maxFreezes, snapshot } = useProgress();
+  const { settings } = useSettings();
   const resting = !isActiveDay(settings, now);
   const pending = useMemo(() => plan.filter((task) => !task.done), [plan]);
   const done = useMemo(() => plan.filter((task) => task.done), [plan]);
@@ -539,7 +542,8 @@ const openReading = (reading: ReadingToday) => router.push(reading.left ? '/read
  * the day's minutes and what is left, Start for the next, then "Memorize now" and "Log a session".
  */
 function DayCard({ items, next, onOpen, openMemorize }: { items: Item[]; next: Item | null; onOpen: (task: Task) => void; openMemorize?: boolean }) {
-  const { settings, extras } = useStore();
+  const { extras } = useToday();
+  const { settings } = useSettings();
   const hifz = settings.hifz !== false;
   const [unfolded, setUnfolded] = useState(false);
   const rows: SummaryRow[] = items.map((item) => ({ state: item.state, minutes: minutesOf(item) }));
@@ -609,7 +613,8 @@ function QuietActions({ hifz, extras, openMemorize }: { hifz: boolean; extras: {
 
 /** The finished day: what was done (folded on a long day), Do more, the week ahead, and the quiet actions. */
 function FinishedCard({ items, onOpen }: { items: Item[]; onOpen: (task: Task) => void }) {
-  const { settings, extras } = useStore();
+  const { extras } = useToday();
+  const { settings } = useSettings();
   const info = use(Info);
   const [unfolded, setUnfolded] = useState(false);
   const hifz = settings.hifz !== false;
@@ -652,7 +657,8 @@ function FinishedCard({ items, onOpen }: { items: Item[]; onOpen: (task: Task) =
  * Done, it offers History; skipped, Bring back.
  */
 function TaskSheet({ task, skipped, newPaused, onClose, onWhy, onSkipped }: { task: Task | null; skipped: boolean; newPaused: boolean; onClose: () => void; onWhy: (task: Task) => void; onSkipped: (task: Task) => void }) {
-  const { skipTask, undoSkip, skipMissesDay, settings } = useStore();
+  const { skipTask, undoSkip, skipMissesDay } = useStoreActions();
+  const { settings } = useSettings();
   const [asking, setAsking] = useState<Task | null>(null);
   // Kept while the sheet slides away, so its words do not vanish under it.
   const [shown, setShown] = useState<Task | null>(task);
@@ -781,7 +787,8 @@ const WAYS: Record<Exclude<NothingAction, 'more' | 'read'>, { label: string; go:
  */
 function RestCard({ resting }: { resting: boolean }) {
   const info = use(Info);
-  const { reading, extras, settings } = useStore();
+  const { reading, extras } = useToday();
+  const { settings } = useSettings();
   const hifz = settings.hifz !== false;
   if (resting || !info) {
     return (
