@@ -235,7 +235,7 @@ export function useSocialScreen(): SocialScreen {
   }
 
   const profile = account.profile;
-  const me: Card | null = profile ? { id: profile.id, displayName: profile.displayName, handle: profile.handle, avatar: profile.avatar, photo: profile.photo } : null;
+  const me: Card | null = profile ? { id: profile.id, displayName: profile.displayName, handle: profile.handle, avatar: profile.avatar } : null;
   const stage: Stage = !account.configured
     ? 'off'
     : !account.ready

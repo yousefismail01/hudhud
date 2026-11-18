@@ -173,7 +173,10 @@ export const REPORT_WORD: Record<ReportReason, string> = {
   child_safety: 'A child’s safety',
   other: 'Something else',
 };
+/** Every reason the server takes (`report_reason_ok`); 'photo' stays there for photos kept from earlier versions. */
 export const REPORT_REASONS: readonly ReportReason[] = ['name', 'photo', 'harassment', 'spam', 'impersonation', 'child_safety', 'other'];
+/** The reasons a report sheet offers: the app shows no photos, so not 'photo'. */
+export const REPORT_CHOICES: readonly ReportReason[] = REPORT_REASONS.filter((reason) => reason !== 'photo');
 
 export const AUDIENCE_WORD: Record<Audience, string> = { friends: 'Friends', groups: 'Groups', classes: 'Classmates' };
 export const AUDIENCES: readonly Audience[] = ['friends', 'groups', 'classes'];

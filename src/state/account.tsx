@@ -11,7 +11,6 @@
 import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
-import { File } from 'expo-file-system';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -38,8 +37,7 @@ import {
   signUpOutcome,
   type SignUpResult,
 } from '@/lib/account';
-import { checkHandle as askHandle, deleteAccountRow, fetchProfile, type HandleCheck, hidePhoto, keepFirstName, type ProfileEdit, saveProfile, showPhoto } from '@/lib/account-api';
-import { PHOTO_BUCKET, PHOTO_MAX_BYTES, PHOTO_TYPE, photoFailure, photoPath } from '@/lib/photo';
+import { checkHandle as askHandle, deleteAccountRow, fetchProfile, type HandleCheck, keepFirstName, type ProfileEdit, saveProfile } from '@/lib/account-api';
 import { releasePushDevice } from '@/lib/push-device';
 import { fetchAuthSettings, supabase } from '@/lib/supabase';
 
@@ -47,6 +45,9 @@ import { fetchAuthSettings, supabase } from '@/lib/supabase';
 export const REDIRECT_PATH = 'auth/callback';
 
 export type { HandleCheck, ProfileEdit } from '@/lib/account-api';
+
+/** A user id, the only name a legacy photo's file could have (supabase/migrations/…_profile_photos.sql). */
+const LEGACY_PHOTO_OWNER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type AccountValue = {
   /** False when there are no Supabase keys: accounts are not set up. */
@@ -83,13 +84,6 @@ type AccountValue = {
   updateProfile: (edit: ProfileEdit) => Promise<AuthResult>;
   /** Whether a handle may be taken: the rules first, then the database. */
   checkHandle: (input: string) => Promise<HandleCheck>;
-  /**
-   * Shows a photo of the person's own in place of the drawn avatar: `uri` is a small square JPEG on
-   * this phone (components/photo-pick makes it). Uploaded over any earlier one, then switched on.
-   */
-  setPhoto: (uri: string) => Promise<AuthResult>;
-  /** Back to the drawn avatar: the file is deleted. */
-  removePhoto: () => Promise<AuthResult>;
   deleteAccount: () => Promise<AuthResult>;
   reloadProfile: () => Promise<void>;
 };
@@ -118,8 +112,6 @@ const UNCONFIGURED: AccountValue = {
   signOut: notSetUp,
   updateProfile: notSetUp,
   checkHandle: async () => ({ status: 'bad', message: MESSAGES.notSetUp }),
-  setPhoto: notSetUp,
-  removePhoto: notSetUp,
   deleteAccount: notSetUp,
   reloadProfile: async () => {},
 };
@@ -484,57 +476,18 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       const id = current.current;
       if (!id) return failed(MESSAGES.signedOut);
       const { result, profile: row } = await saveProfile(client, id, edit);
-      // The row carries no photo: keep the one shown.
-      if (row && current.current === id) setProfile((shown) => ({ ...row, photo: shown?.photo ?? null }));
+      if (row && current.current === id) setProfile(row);
       return result;
     },
     [client],
   );
 
-  const setPhoto = useCallback(
-    async (uri: string): Promise<AuthResult> => {
-      const id = current.current;
-      const path = id ? photoPath(id) : null;
-      if (!id || !path) return failed(MESSAGES.signedOut);
-      try {
-        const bytes = await new File(uri).bytes();
-        if (bytes.byteLength === 0) return failed(MESSAGES.photo);
-        if (bytes.byteLength > PHOTO_MAX_BYTES) return failed(MESSAGES.photoTooBig);
-        // One object per person: a new photo replaces the old one at the same path.
-        const upload = await client.storage.from(PHOTO_BUCKET).upload(path, bytes, { upsert: true, contentType: PHOTO_TYPE, cacheControl: '3600' });
-        if (upload.error) return photoFailure(upload.error);
-        const { result, version } = await showPhoto(client);
-        if (!version) return result;
-        if (current.current === id) setProfile((shown) => (shown ? { ...shown, photo: version } : shown));
-        return OK;
-      } catch (error) {
-        return photoFailure(error);
-      }
-    },
-    [client],
-  );
-
-  const removePhoto = useCallback(async (): Promise<AuthResult> => {
-    const id = current.current;
-    const path = id ? photoPath(id) : null;
-    if (!id || !path) return failed(MESSAGES.signedOut);
-    try {
-      // The file first, through Storage (which deletes the bytes); then the row, which is what hides it.
-      await client.storage.from(PHOTO_BUCKET).remove([path]).catch(() => {});
-      const result = await hidePhoto(client);
-      if (result.status !== 'ok') return result;
-      if (current.current === id) setProfile((shown) => (shown ? { ...shown, photo: null } : shown));
-      return OK;
-    } catch (error) {
-      return photoFailure(error);
-    }
-  }, [client]);
-
   const deleteAccount = useCallback(async (): Promise<AuthResult> => {
     try {
-      // The photo's file goes through Storage first, so its bytes are deleted too; the server takes its row either way.
-      const path = current.current ? photoPath(current.current) : null;
-      if (path) await client.storage.from(PHOTO_BUCKET).remove([path]).catch(() => {});
+      // A profile photo uploaded by an earlier version (the app no longer has photos): its file goes
+      // through Storage first, so its bytes are deleted too; the server takes its row either way.
+      const id = current.current;
+      if (id && LEGACY_PHOTO_OWNER.test(id)) await client.storage.from('avatars').remove([`${id.toLowerCase()}/photo.jpg`]).catch(() => {});
       // Sign in with Apple: take back what they authorised (Apple asks for this when an account is
       // deleted). A no-op for other accounts, and the deletion goes ahead whatever Apple answers.
       await appleToken(client, { action: 'revoke' }, 12000);
@@ -573,8 +526,6 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       signOut,
       updateProfile,
       checkHandle,
-      setPhoto,
-      removePhoto,
       deleteAccount,
       reloadProfile,
     }),
@@ -598,8 +549,6 @@ function ConfiguredAccount({ children }: { children: ReactNode }) {
       signOut,
       updateProfile,
       checkHandle,
-      setPhoto,
-      removePhoto,
       deleteAccount,
       reloadProfile,
     ],

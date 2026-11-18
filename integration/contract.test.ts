@@ -198,10 +198,8 @@ describe('what the app calls is what the database declares', () => {
     await accountApi.keepFirstName(c, ID, 'Name');
     await accountApi.checkHandle(c, 'a_handle', null);
     await accountApi.saveProfile(c, ID, { displayName: 'Name', handle: 'a_handle', avatar: 1 });
-    await accountApi.showPhoto(c);
-    await accountApi.hidePhoto(c);
     await accountApi.deleteAccountRow(c);
-    expect(rpcs.map((r) => r.fn)).toEqual(['handle_available', 'set_profile_photo', 'remove_profile_photo', 'delete_my_account']);
+    expect(rpcs.map((r) => r.fn)).toEqual(['handle_available', 'delete_my_account']);
     expect(rpcs.map((call) => check(all, call)).filter(Boolean)).toEqual([]);
     // Read: the public columns. Written: name, handle and avatar, nothing else.
     for (const column of ['id', 'display_name', 'handle', 'avatar', 'created_at']) {

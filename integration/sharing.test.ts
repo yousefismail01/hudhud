@@ -335,9 +335,8 @@ describe('who sees what: friend, group, class, teacher, stranger, blocked', () =
     expect(s.todayMinutes).toBeUndefined();
     expect(s.khatmCount).toBeUndefined();
     expect(s).toMatchObject({ noor: 4321, streak: 2, sectionsKept: JUZ_SECTIONS[29] + JUZ_SECTIONS[28] });
-    // Never the teacher's detail, and never a photo in a class.
+    // Never the teacher's detail.
     expect(entry?.teacher).toBeUndefined();
-    expect(entry?.profile.photo).toBeNull();
   });
 
   it('a teacher: the student in full, with the strength of each section, whatever the switches say', async () => {
@@ -383,7 +382,7 @@ describe('who sees what: friend, group, class, teacher, stranger, blocked', () =
     }
     // The handle finds a card, never a summary.
     const found = ok(await api.findProfile(stranger.social, me.profile.handle));
-    expect(found).toEqual({ status: 'ok', relation: 'none', profile: { id: me.id, displayName: 'Seen', handle: me.profile.handle, avatar: me.profile.avatar, photo: null } });
+    expect(found).toEqual({ status: 'ok', relation: 'none', profile: { id: me.id, displayName: 'Seen', handle: me.profile.handle, avatar: me.profile.avatar } });
   });
 
   it('a blocked group member: the name in the list, nothing else, both ways', async () => {

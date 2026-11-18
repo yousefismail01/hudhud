@@ -6,7 +6,7 @@ import { RULES_URL } from '@/constants/links';
 import { BOARD_TITLE } from '@/lib/social/board';
 import type { Directory, PublicGroup } from '@/lib/social/decode';
 import { type ReportReason, showsAll } from '@/lib/social/types';
-import { refusalOf, REPORT_REASONS, REPORT_WORD, SHOW_ROWS } from '@/lib/social/words';
+import { refusalOf, REPORT_CHOICES, REPORT_WORD, SHOW_ROWS } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
 import { Button } from '@/ui/core';
 import { Choice, Sheet } from '@/ui/sheet';
@@ -131,7 +131,7 @@ function Find({ screen }: { screen: SocialScreen }) {
         <Choice label="Community rules" onPress={() => void Linking.openURL(RULES_URL).catch(() => {})} />
       </Sheet>
       <Sheet visible={!!picked && reporting} title={`Report ${picked?.name ?? ''}`} message="Only Hudhud’s team sees this." onClose={close}>
-        {REPORT_REASONS.map((reason: ReportReason) => (
+        {REPORT_CHOICES.map((reason: ReportReason) => (
           <Choice
             key={reason}
             label={REPORT_WORD[reason]}

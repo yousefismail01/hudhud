@@ -7,7 +7,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackupRow, SIGN_OUT_NOTE } from '@/components/backup-row';
 import { previewOf } from '@/components/account-preview';
 import { ExportRow } from '@/components/export-data';
-import { pickPhoto } from '@/components/photo-pick';
 import {
   type AccountProfile,
   avatarColour,
@@ -20,7 +19,6 @@ import {
   normalizeHandle,
   PASSWORD_MIN,
 } from '@/lib/account';
-import { type PhotoRef, photoOf } from '@/lib/photo';
 import { type HandleCheck, useAccount } from '@/state/account';
 import { Avatar, AVATARS, colourName } from '@/ui/avatar';
 import { Bird, BirdStage } from '@/ui/bird';
@@ -211,9 +209,6 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
   const [editing, setEditing] = useState<Editing>(null);
   const close = () => setEditing(null);
   const email = emailLogin(account.user);
-  // A photo just chosen is shown from the phone (and one just removed is gone) without waiting for the server's copy.
-  const [changed, setChanged] = useState<PhotoRef | null | undefined>(undefined);
-  const photo = changed === undefined ? photoOf(profile) : changed;
   return (
     <>
       <View>
@@ -221,7 +216,7 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
         <BackupRow />
         <Row label="Name" value={profile.displayName || 'Add'} onPress={() => setEditing('name')} />
         <Row label="Handle" value={`@${profile.handle}`} onPress={() => setEditing('handle')} />
-        <Row label="Avatar" right={<Avatar avatar={profile.avatar} of={profile} photo={photo} size={32} />} accessibilityHint={photo ? 'Your photo' : avatarWord(profile.avatar)} onPress={() => setEditing('avatar')} />
+        <Row label="Avatar" right={<Avatar avatar={profile.avatar} of={profile} size={32} />} accessibilityHint={avatarWord(profile.avatar)} onPress={() => setEditing('avatar')} />
         {email ? (
           <>
             <Rule />
@@ -241,7 +236,7 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
 
       <NameSheet visible={editing === 'name'} account={account} profile={profile} onClose={close} />
       <HandleSheet visible={editing === 'handle'} account={account} profile={profile} onClose={close} />
-      <AvatarSheet visible={editing === 'avatar'} account={account} profile={profile} photo={photo} onPhoto={setChanged} onClose={close} />
+      <AvatarSheet visible={editing === 'avatar'} account={account} profile={profile} onClose={close} />
       {email ? <PasswordSheet visible={editing === 'password'} account={account} onClose={close} /> : null}
     </>
   );
@@ -419,15 +414,10 @@ function HandleSheet({ visible, account, profile, onClose }: EditProps) {
   );
 }
 
-/**
- * The six drawn avatars, and a photo of one's own beside them. The photo is what friends and
- * groups see; the drawn avatar chosen stays underneath: it is what a class sees, and what
- * "Remove photo" goes back to.
- */
-function AvatarSheet({ visible, account, profile, photo, onPhoto, onClose }: EditProps & { photo: PhotoRef | null; onPhoto: (photo: PhotoRef | null) => void }) {
+/** The six colours (an initial on each) and the six drawn avatars. */
+function AvatarSheet({ visible, account, profile, onClose }: EditProps) {
   // The avatar just tapped, shown at once while it saves.
   const [picked, setPicked] = useState<number | null>(null);
-  const [busy, setBusy] = useState<'photo' | 'remove' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [seen, setSeen] = useState(profile);
   if (seen !== profile) {
@@ -450,41 +440,8 @@ function AvatarSheet({ visible, account, profile, photo, onPhoto, onClose }: Edi
       setError(result.message);
     }
   };
-  const choose = async () => {
-    if (busy) return;
-    setError(null);
-    const chosen = await pickPhoto();
-    if (chosen.status === 'cancelled') return;
-    if (chosen.status === 'error') return setError(chosen.message);
-    // Shown at once from the phone while it uploads; put back if the upload fails.
-    const before = photo;
-    onPhoto({ uri: chosen.uri });
-    setBusy('photo');
-    const result = await account.setPhoto(chosen.uri);
-    setBusy(null);
-    if (result.status === 'error') {
-      feel.error();
-      onPhoto(before);
-      setError(result.message);
-    } else {
-      feel.success();
-    }
-  };
-  const remove = async () => {
-    if (busy) return;
-    setError(null);
-    setBusy('remove');
-    const result = await account.removePhoto();
-    setBusy(null);
-    if (result.status === 'error') {
-      feel.error();
-      setError(result.message);
-    } else {
-      onPhoto(null);
-    }
-  };
   return (
-    <Sheet visible={visible} title="Avatar" message={photo ? 'Friends and groups see your photo. Classes see the avatar.' : undefined} onClose={() => !busy && onClose()}>
+    <Sheet visible={visible} title="Avatar" onClose={onClose}>
       {/* Colours first (the default: their initial on each), then the six illustrated ones; the current one ringed. */}
       <View style={styles.swatches}>
         {AVATAR_COLOURS.map((colour) => {
@@ -524,24 +481,7 @@ function AvatarSheet({ visible, account, profile, photo, onPhoto, onClose }: Edi
           {error}
         </Txt>
       ) : null}
-      <View style={styles.photoRow}>
-        {photo ? (
-          <View accessible accessibilityRole="image" accessibilityLabel="Your photo" style={[swatch, styles.swatchOn]}>
-            <Avatar avatar={avatar} of={profile} photo={photo} size={cell - 10} />
-          </View>
-        ) : null}
-        <Button
-          kind="outline"
-          symbol="photo"
-          label={photo ? 'Change photo' : 'Choose a photo'}
-          busy={busy === 'photo'}
-          disabled={busy === 'remove'}
-          onPress={() => void choose()}
-          style={styles.photoButton}
-        />
-      </View>
-      {photo ? <Button kind="text" label="Remove photo" busy={busy === 'remove'} disabled={busy === 'photo'} onPress={() => void remove()} /> : null}
-      <Button label="Done" disabled={!!busy} onPress={onClose} />
+      <Button label="Done" onPress={onClose} />
     </Sheet>
   );
 }
@@ -635,8 +575,6 @@ const styles = StyleSheet.create({
   topRule: { height: StyleSheet.hairlineWidth, backgroundColor: color.ledge, marginBottom: space.s },
   dim: { opacity: 0.5 },
   swatches: { flexDirection: 'row', justifyContent: 'space-between' },
-  photoRow: { flexDirection: 'row', alignItems: 'center', gap: space.m },
-  photoButton: { flex: 1 },
   swatch: { borderRadius: radius.full, borderWidth: 3, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   swatchOn: { borderColor: color.text },
   form: { gap: space.s },

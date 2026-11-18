@@ -10,7 +10,7 @@ import { CELEBRATE_DAYS, cellWord, countWord, khatmCells, khatmCount, khatmToCel
 import { ABSENT_AFTER_DAYS, classGlance, lateCounts, lighterDaysAfter, lighterOn, STATUS_WORD, studentGlance } from './glance';
 import { byJuz, byPassage, hereWord, placeOf, placesOf, stackOf } from './places';
 import { findSurahs, rangeOfPick, runsOf } from './range';
-import { activeWord, assignmentTitle, dueWord, goalWords, juzListWord, keptWord, refusalOf, requestWord, roleWord, SHOW_ROWS, sharesNothing, summaryLine } from './words';
+import { activeWord, assignmentTitle, dueWord, goalWords, juzListWord, keptWord, refusalOf, REPORT_CHOICES, REPORT_REASONS, requestWord, roleWord, SHOW_ROWS, sharesNothing, summaryLine } from './words';
 import { DEFAULT_SHOW, SHOW, SHOW_ALL, showsAll, withBits } from './types';
 
 const TODAY = dayKey(NOW);
@@ -256,6 +256,11 @@ describe('where friends are', () => {
 });
 
 describe('words', () => {
+  it('offers every report reason but a photo, which the app no longer shows', () => {
+    expect(REPORT_CHOICES).toEqual(REPORT_REASONS.filter((r) => r !== 'photo'));
+    expect(REPORT_CHOICES).not.toContain('photo');
+  });
+
   it('turns the server’s refusals into one short line', () => {
     for (const status of ['limited', 'sharing_off', 'not_found', 'none', 'me', 'unavailable', 'full', 'closed', 'forbidden', 'bad', 'bad_day']) {
       const said = refusalOf(status, 'friend')!;

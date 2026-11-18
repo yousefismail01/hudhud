@@ -12,7 +12,7 @@ import { type Assignment, assignedWork } from '@/lib/social/assignments';
 import { classGlance, lateCounts, STATUS_WORD } from '@/lib/social/glance';
 import { inviteMessage } from '@/lib/social/invite';
 import type { ReportReason } from '@/lib/social/types';
-import { assignmentKind, assignmentTitle, dateWord, dueWord, RATING_WORD, refusalOf, REPORT_REASONS, REPORT_WORD, roleWord, summaryLine } from '@/lib/social/words';
+import { assignmentKind, assignmentTitle, dateWord, dueWord, RATING_WORD, refusalOf, REPORT_CHOICES, REPORT_WORD, roleWord, summaryLine } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
 import { useStore } from '@/state/store';
 import { Button, IconButton } from '@/ui/core';
@@ -86,7 +86,7 @@ function ClassPage({ screen }: { screen: SocialScreen }) {
         <Choice label="Stay" onPress={() => setSheet(null)} />
       </Sheet>
       <Sheet visible={sheet === 'report'} title="Report this class" message="Only Hudhud’s team sees this." onClose={() => setSheet(null)}>
-        {REPORT_REASONS.map((reason: ReportReason) => (
+        {REPORT_CHOICES.map((reason: ReportReason) => (
           <Choice
             key={reason}
             label={REPORT_WORD[reason]}

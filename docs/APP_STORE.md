@@ -22,7 +22,7 @@ Confirmed, no change needed:
 - Icon is 1024 × 1024 with no alpha. Splash is set for light and dark.
 - `usesNonExemptEncryption: false` is right: the app only uses HTTPS and the system's SHA-256 (PKCE and the Apple nonce, `src/lib/supabase.ts`).
 - `usesAppleSignIn: true` gives the Sign in with Apple entitlement. No background modes. Push is now on (`enableRemoteNotifications: true`), so the build carries the `aps-environment` entitlement, and `associatedDomains` (`applinks:hudhudhifz.com`) for invite links: both arrived by merge and were not re-inspected in a generated project (**check**).
-- Generated Info.plist has two purpose strings (photo library read, photo library add), no camera or microphone, portrait only, ATS with arbitrary loads off, URL schemes `hudhud` and `com.hudhudapp.ios` (as generated before the scheme was renamed from `hifzapp`; **check** build 2).
+- Generated Info.plist has one purpose string (photo library add, for saving the streak card; the photo library read string went with profile photos and `expo-image-picker`), no camera or microphone, portrait only, ATS with arbitrary loads off, URL schemes `hudhud` and `com.hudhudapp.ios` (as generated before the scheme was renamed from `hifzapp`; **check** build 2).
 - `eas.json`: `appVersionSource: remote` with `autoIncrement` on production. EAS keeps and raises the build number; the version shown to people stays `expo.version` in `app.json` (1.0.0). **check** this reading in the first build's output.
 - `?preview=` on the social routes and `/account` is behind `__DEV__` (`src/state/social-screen.tsx`, `src/app/account.tsx`).
 - `npx expo export --platform ios` succeeds. Typecheck, lint and tests pass.
@@ -153,10 +153,11 @@ Apple's "collect" means data sent off the device and kept. Without an account no
 | Contact Info → Email Address | The sign-in email (typed, or from Apple or Google) | `src/state/account.tsx` (`signUpWithEmail`, `signInWithApple`, `signInWithGoogle`) |
 | Contact Info → Name | Display name on the profile | `src/state/account.tsx` (`updateProfile`), `supabase/migrations/20261116000000_profiles.sql` |
 | Identifiers → User ID | Account id and the chosen handle | same files (`checkHandle`, `profiles.handle`) |
-| User Content → Photos or Videos | A profile photo, if one is chosen (one 384 × 384 JPEG made on the phone) | `src/components/photo-pick.ts`, `src/state/account.tsx` (`setPhoto`), `…170000_profile_photos.sql` |
 | User Content → Other User Content | Group and class names and descriptions, announcements, teachers' assignment and check notes, reports sent to us (also emailed to support by the `report-alert` function) | `src/lib/social/api.ts` (`createGroup`, `updateGroup`, `postAnnouncement`, `createAssignment`, `recordCheck`, `report`) |
 | Identifiers → Device ID | The Expo push token of a signed-in phone, kept so the server can send the notifications listed in the description; sent through Expo's push service | `supabase/migrations/20261116250000_push.sql` (`push_devices`, `register_push_device`); **check**: declared on the cautious reading that a push token is a device-level id |
 | Usage Data → Product Interaction | (a) The backup: what is memorized and how strong, the recitation and reading log, plan settings, reading position, pace. (b) While sharing is on (the default once signed in; off in Settings > Sharing): the progress summary and one activity row a day. (c) Which announcements were opened. | `src/lib/backup.ts`, `src/state/backup.tsx`; `src/lib/social/summary.ts`, `src/lib/social/uploader.ts`; `api.ts` (`markAnnouncementsRead`) |
+
+Photos or Videos is **no longer collected**: profile photos were removed from the app (2026-11-18), nothing picks or uploads a photo. Untick User Content → Photos or Videos in App Store Connect with the first build without them. Photos uploaded by earlier builds are still kept on the server (`…170000_profile_photos.sql`, legacy) until the owner decides about them; the app no longer reads or shows them, and deleting an account still deletes its photo.
 
 For each type App Store Connect asks the same three things. Answer: purpose **App Functionality** only; linked to identity **Yes**; tracking **No**.
 
@@ -215,7 +216,7 @@ Apple's current questionnaire (the 4+ / 9+ / 13+ / 16+ / 18+ system). Its exact 
 | Age Assurance | No |
 | **Capabilities** | |
 | Unrestricted Web Access | No (links open only Hudhud's own pages) |
-| User-Generated Content | **Yes** (names, handles, profile photos, group names and descriptions, announcements) |
+| User-Generated Content | **Yes** (names, handles, group names and descriptions, announcements) |
 | Social Media | No (no feed, likes, comments or shares) |
 | Messaging and Chat | No. Members cannot write to each other; only a group's admins and a class's teachers post announcements. **check**: Apple's definition includes "public posting". Answering Yes does not change the rating (both sit in 4+). |
 | Advertising | No |
@@ -281,8 +282,8 @@ totals, streak, points), never the history. The person chooses what each
 audience sees, or turns it off: Community > the eye icon, or Settings > Sharing.
 
 USER-GENERATED CONTENT (guideline 1.2)
-There is no chat. The only user content is names, handles, profile photos,
-group names and descriptions, and short announcements posted by a group's
+There is no chat. The only user content is names, handles, group names and
+descriptions, and short announcements posted by a group's
 admins or a class's teachers.
 - Filter: names, group names, descriptions, notes and announcements are
   checked for blocked words, links and contact details before they are saved,
@@ -298,7 +299,7 @@ admins or a class's teachers.
 
 ACCOUNT DELETION (guideline 5.1.1(v))
 You tab > the account row > Delete account. It deletes the account, profile,
-photo, backup, and everything shared, at once, and revokes the Sign in with
+backup, and everything shared, at once, and revokes the Sign in with
 Apple token.
 
 PERMISSIONS
@@ -306,7 +307,6 @@ Notifications: asked only when the person chooses to turn reminders or
 notifications on. Reminders are local. Signed-in people can also get a push for
 a new announcement, a friend request, an assignment or a check; never
 marketing.
-Photos: the system photo picker, only when choosing a profile photo.
 
 The app is iPhone only.
 ```
@@ -387,7 +387,7 @@ Run commands from the repo root. Only what is still to do is listed.
 - [ ] 18. Add yourself as an internal tester; install from TestFlight.
 - [ ] 19. On a real iPhone: setup, a timed recitation, a reading session, reminders on (the system prompt appears), a reminder arrives.
 - [ ] 20. Sign in with Apple, with Google, and by email (code arrives; reset link opens the app). Sign out.
-- [ ] 21. Profile photo: choose, see it, remove it. Streak > share the card > Save Image (must not crash).
+- [ ] 21. Streak > share the card > Save Image (must not crash).
 - [ ] 22. Backup: sign in on a second install and restore.
 - [ ] 23. Community: friend by code, group, announcement, report, block.
 - [ ] 24. Delete account (one made with Sign in with Apple): the account and its data are gone in the Supabase dashboard, and Hudhud is gone from iPhone Settings > Apple Account > Sign in with Apple.

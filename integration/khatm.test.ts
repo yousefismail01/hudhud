@@ -78,7 +78,7 @@ describe('a group reads the Quran together', () => {
     expect(ok(await api.claimKhatmJuz(reader.social, khatm, 0))).toBe('bad');
     expect(ok(await api.claimKhatmJuz(reader.social, khatm, 31))).toBe('bad');
     expect(ok(await api.claimKhatmJuz(reader.social, '00000000-0000-4000-8000-00000000dead', 1))).toBe('forbidden');
-    expect(cell(await view(reader, group), 30)).toEqual({ juz: 30, done: false, mine: true, who: { id: reader.id, displayName: 'Khatm Reader', handle: reader.profile.handle, avatar: reader.profile.avatar, photo: null } });
+    expect(cell(await view(reader, group), 30)).toEqual({ juz: 30, done: false, mine: true, who: { id: reader.id, displayName: 'Khatm Reader', handle: reader.profile.handle, avatar: reader.profile.avatar } });
     expect(cell(await view(owner, group), 30)).toMatchObject({ mine: false, who: { id: reader.id } });
   });
 

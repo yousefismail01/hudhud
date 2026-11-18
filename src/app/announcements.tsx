@@ -7,7 +7,7 @@ import { leave, SocialGate } from '@/components/social-gate';
 import { RULES_URL } from '@/constants/links';
 import type { Announcement } from '@/lib/social/decode';
 import type { ReportReason } from '@/lib/social/types';
-import { refusalOf, REPORT_REASONS, REPORT_WORD } from '@/lib/social/words';
+import { refusalOf, REPORT_CHOICES, REPORT_WORD } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
 import { Button, IconButton, Lipped } from '@/ui/core';
 import { Choice, Sheet } from '@/ui/sheet';
@@ -132,7 +132,7 @@ function List({ screen }: { screen: SocialScreen }) {
         <Choice label="Community rules" onPress={() => void Linking.openURL(RULES_URL).catch(() => {})} />
       </Sheet>
       <Sheet visible={!!picked && reporting} title="Report this" message="Only Hudhud’s team sees it." onClose={close}>
-        {REPORT_REASONS.filter((reason) => reason !== 'name').map((reason: ReportReason) => (
+        {REPORT_CHOICES.filter((reason) => reason !== 'name').map((reason: ReportReason) => (
           <Choice
             key={reason}
             label={REPORT_WORD[reason]}
