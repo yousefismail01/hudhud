@@ -45,6 +45,7 @@ import {
 import { applyRecitation } from '@/lib/recitation';
 import { buildSummary } from '@/lib/social/summary';
 import { withRows } from '@/lib/snapshot';
+import { offersStop, stoppedTask, stopPoints } from '@/lib/stopped';
 import { dayKey } from '@/lib/strength';
 import { whyOf } from '@/lib/why';
 
@@ -94,6 +95,17 @@ export const BENCHES: Bench[] = [
   { name: 'juzCounts × 30', when: 'render', run: (r) => { for (let j = 1; j <= TOTAL_JUZ; j++) juzCounts(r.snapshot, j); } },
   { name: 'labelOf × 556 passages', when: 'render', run: (r) => { const m = mushafOf(r.settings.mushaf); for (const range of PASSAGE_RANGES) labelOf(range, m); } },
   { name: 'titleOfRanges × 114 surahs', when: 'render', run: () => { for (const range of SURAH_RANGES) titleOfRanges([range]); } },
+  // The recite screen's "Stopped early?": where one can stop, and the task trimmed at its middle stop.
+  {
+    name: 'stopPoints + stoppedTask × tasks',
+    when: 'render',
+    run: (r) =>
+      r.plan.map((task) => {
+        if (!offersStop(task)) return null;
+        const points = stopPoints(task);
+        return stoppedTask(task, points[Math.floor((points.length - 1) / 2)].upTo, r.snapshot);
+      }),
+  },
   // What one tap that changes something runs (the store's actions, inside the plan queue).
   { name: 'buildPlan', when: 'action', run: (r) => buildPlan(r.snapshot, r.settings, r.now, r.agenda) },
   { name: 'rebuildPlan', when: 'action', run: (r) => rebuildPlan(r.snapshot, r.settings, r.now, r.done.slice(0, 1).concat(r.plan.slice(1)), r.agenda) },
@@ -255,6 +267,7 @@ export const PERF_BUDGETS: Record<string, number> = {
   'juzCounts × 30': 1,
   'labelOf × 556 passages': 2,
   'titleOfRanges × 114 surahs': 0.5,
+  'stopPoints + stoppedTask × tasks': 1,
   // action
   buildPlan: 4,
   rebuildPlan: 4,

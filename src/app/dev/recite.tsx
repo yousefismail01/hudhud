@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ReciteBench, type RecitePreview } from '@/app/recite';
 import { NewChecks } from '@/components/teacher-check';
-import { surahRange } from '@/data/quran';
+import { passageOfAyah, passageRange, surahRange } from '@/data/quran';
 import { titleOfRanges } from '@/lib/labels';
 import type { Task } from '@/lib/plan';
 import type { Check } from '@/lib/social/assignments';
@@ -14,7 +14,7 @@ import { type Store, StoreFixture, type TaskResult, useStore } from '@/state/sto
 import { color, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-const STATES = ['read', 'rate', 'parts', 'forgot', 'note', 'checks'] as const;
+const STATES = ['read', 'rate', 'parts', 'forgot', 'note', 'stop', 'stop-new', 'stop-parts', 'checks'] as const;
 type State = (typeof STATES)[number];
 const LINE: Record<State, string> = {
   read: 'The passage, the pace not yet sure: “Start timer”',
@@ -22,6 +22,9 @@ const LINE: Record<State, string> = {
   parts: 'Which parts? after Shaky',
   forgot: 'Which parts? after Forgot',
   note: 'The result sheet after an untimed recitation',
+  stop: 'Stopped early? open on review, the second passage chosen',
+  'stop-new': 'Stopped early? open on new lines, nothing chosen yet',
+  'stop-parts': 'Which parts? after Shaky, stopped after the third passage',
   checks: 'A teacher’s new checks (cards)',
 };
 
@@ -57,6 +60,11 @@ function Index() {
 
 const RANGES = [surahRange(67), surahRange(68)];
 const TASK: Task = { id: 'old', kind: 'old', title: titleOfRanges(RANGES), subtitle: '4 sections', ranges: RANGES, noor: 40, minutes: 14, done: false, unit: 'passage' };
+/** Five new lines of Al-Mulk, for "Stopped early?" by the ayah. */
+const FIVE = [{ start: surahRange(67).start, end: surahRange(67).start + 4 }];
+const NEW_TASK: Task = { id: 'new', kind: 'new', title: titleOfRanges(FIVE), subtitle: '5 ayahs', ranges: FIVE, noor: 60, minutes: 20, done: false, unit: 'passage' };
+/** The last ayah of the task's `n`th passage (1-based): where one stops after it. */
+const afterPassage = (n: number) => passageRange(passageOfAyah(surahRange(67).start) + n - 1).end;
 
 function Bench({ state }: { state: Exclude<State, 'checks'> }) {
   const real = useStore();
@@ -66,7 +74,7 @@ function Bench({ state }: { state: Exclude<State, 'checks'> }) {
   );
   const value: Store = {
     ...real,
-    plan: [TASK],
+    plan: [state === 'stop-new' ? NEW_TASK : TASK],
     // The pace is not yet the reciter's own, and the line was not shown today.
     pace: { ...real.pace, review: { ...real.pace.review, sure: false } },
     motiveHints: { ...real.motiveHints, timerNoted: null },
@@ -84,10 +92,16 @@ function Bench({ state }: { state: Exclude<State, 'checks'> }) {
           ? { step: 'parts', choice: 'weak' }
           : state === 'note'
             ? { step: 'rate', choice: 'shaky', rated: result, note: true }
-            : undefined;
+            : state === 'stop'
+              ? { step: 'rate', choice: 'solid', stop: afterPassage(2) }
+              : state === 'stop-new'
+                ? { step: 'rate', choice: 'solid', stop: null }
+                : state === 'stop-parts'
+                  ? { step: 'parts', choice: 'shaky', stop: afterPassage(3) }
+                  : undefined;
   return (
     <StoreFixture value={value}>
-      <ReciteBench task="old" preview={preview} />
+      <ReciteBench task={state === 'stop-new' ? 'new' : 'old'} preview={preview} />
     </StoreFixture>
   );
 }
