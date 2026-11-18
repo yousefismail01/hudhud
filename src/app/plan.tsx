@@ -6,9 +6,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Cell } from '@/components/onboarding-parts';
 import { PlanPreview } from '@/components/plan-preview';
 import { mushafOf } from '@/data/mushafs';
-import { surahs, TOTAL_JUZ } from '@/data/quran';
+import { TOTAL_JUZ } from '@/data/quran';
 import { FOCUS_LABEL, focusOf } from '@/lib/focus';
 import { daysWord, GOAL_WORD, GOALS_FULL, MAX_GOALS } from '@/lib/goals';
+import { DIRECTION_LABEL, DIRECTION_VALUE, DIRECTIONS } from '@/lib/order';
 import { overview } from '@/lib/overview';
 import { pauseValue } from '@/lib/pause';
 import { hasMotive, knownMotives, MOTIVE_LABEL, MOTIVES, toggleMotive } from '@/lib/motives';
@@ -43,7 +44,7 @@ type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'hifz' 
  */
 export default function PlanScreen() {
   const { width } = useWindowDimensions();
-  const { snapshot, settings, now, updateSettings, log, agenda, byHeart, focusOffered, goals, pause } = useStore();
+  const { snapshot, settings, now, updateSettings, log, agenda, byHeart, focusOffered, goals, pause, upNext, order } = useStore();
   // A reader who does no hifz sees no hifz settings, and can add memorization here.
   const hifz = settings.hifz !== false;
   const learning = hifz && settings.goal !== 'keep';
@@ -88,7 +89,9 @@ export default function PlanScreen() {
         )}
         {/* What they know, edited as setup asked it: add, remove, or say how well a juz is held. */}
         {hifz ? <Row symbol="checkmark.seal" label="What you’ve memorized" value={`${kept} ${kept === 1 ? 'section' : 'sections'}`} onPress={() => router.push('/memorized')} /> : null}
-        {learning ? <Row symbol="arrow.up.arrow.down" label="Order" value={settings.direction === 'end' ? 'From the end' : 'From the beginning'} onPress={() => setOpen('order')} /> : null}
+        {learning ? <Row symbol="arrow.up.arrow.down" label="Order" value={DIRECTION_VALUE[settings.direction]} onPress={() => setOpen('order')} /> : null}
+        {/* What new work learns next (lib/order): pin, push later, take a break. */}
+        {hifz && (learning || order.next.length > 0) ? <Row symbol="list.number" label="Up next" value={upNext.items[0]?.title ?? 'Nothing'} onPress={() => router.push('/up-next')} /> : null}
         {learning ? <Row symbol="flag" label="Finish date" value={years ? `In ${years} ${years === 1 ? 'year' : 'years'}` : 'None'} onPress={() => setOpen('target')} /> : null}
         {/* Dated goals (lib/goals): the three nearest with how they stand, then the way to all of them and to a new one. */}
         {hifz
@@ -172,8 +175,9 @@ export default function PlanScreen() {
       </Sheet>
 
       <Sheet visible={open === 'order'} title="Order" message={when} onClose={close}>
-        <Choice label={`From the end (${surahs[surahs.length - 1].en})`} selected={settings.direction === 'end'} onPress={() => pick({ ...settings, direction: 'end' })} />
-        <Choice label={`From the beginning (${surahs[0].en})`} selected={settings.direction === 'start'} onPress={() => pick({ ...settings, direction: 'start' })} />
+        {DIRECTIONS.map((d) => (
+          <Choice key={d} label={DIRECTION_LABEL[d]} hint={d === 'juz' ? 'Recommended' : undefined} selected={settings.direction === d} onPress={() => pick({ ...settings, direction: d, orderChosen: true })} />
+        ))}
       </Sheet>
 
       <Sheet visible={open === 'target'} title="Finish date" message={when} onClose={close}>

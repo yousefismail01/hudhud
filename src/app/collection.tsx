@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { surahs } from '@/data/quran';
 import { Emblem } from '@/emblems/emblem';
 import { emblemState, TIERS } from '@/emblems/tiers';
+import { surahOrder } from '@/lib/order';
 import { shareLine, shareMessage } from '@/lib/share-card';
 import { useStore } from '@/state/store';
 import { Shield } from '@/ui/catalogue-art';
@@ -25,9 +26,8 @@ export default function CollectionScreen() {
   const { surah: param } = useLocalSearchParams<{ surah?: string }>();
   const { snapshot, holds, now, settings } = useStore();
   const emblems = useMemo(() => {
-    const all = Array.from({ length: 114 }, (_, i) => i + 1);
-    const order = settings.direction === 'end' ? all.reverse() : all;
-    return order.map((surah) => emblemState(snapshot, holds, surah, now));
+    // In the order new lines take them (lib/order).
+    return surahOrder(settings.direction).map((surah) => emblemState(snapshot, holds, surah, now));
   }, [snapshot, holds, now, settings.direction]);
   const earned = emblems.filter((e) => e.earned);
   const [selected, setSelected] = useState(Number(param) || earned[0]?.surah || emblems[0].surah);
