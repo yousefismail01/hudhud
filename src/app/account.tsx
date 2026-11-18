@@ -15,6 +15,7 @@ import {
   cleanName,
   emailLogin,
   HANDLE_MAX,
+  LOG_OUT_ASK,
   NAME_MAX,
   normalizeHandle,
   PASSWORD_MIN,
@@ -22,6 +23,7 @@ import {
 import { type HandleCheck, useAccount } from '@/state/account';
 import { Avatar, AVATARS, colourName } from '@/ui/avatar';
 import { Bird, BirdStage } from '@/ui/bird';
+import { confirm } from '@/ui/confirm';
 import { Button, Card, feel, NavBar } from '@/ui/core';
 import { AuthPanel } from '@/ui/email-auth';
 import { Footnote, Row, Rule } from '@/ui/rows';
@@ -553,6 +555,7 @@ function LogOutRow({ account }: { account: Account }) {
         label="Log out"
         busy={busy}
         onPress={async () => {
+          if (!(await confirm(LOG_OUT_ASK))) return;
           setBusy(true);
           setError(null);
           const result = await account.signOut();

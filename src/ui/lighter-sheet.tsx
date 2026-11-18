@@ -2,9 +2,10 @@ import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 
-import { PAUSE_LENGTHS, PAUSE_MAX_DAYS, pauseChangeLabel, pauseLengthLabel, pausePill, pauseStanding } from '@/lib/pause';
+import { END_PAUSE_ASK, PAUSE_LENGTHS, PAUSE_MAX_DAYS, pauseChangeLabel, pauseLengthLabel, pausePill, pauseStanding } from '@/lib/pause';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
+import { confirm } from '@/ui/confirm';
 import { Button, feel } from '@/ui/core';
 import { Choice, Sheet } from '@/ui/sheet';
 import { hue, radius, space } from '@/ui/tokens';
@@ -44,10 +45,13 @@ export function LighterSheet({ visible, onClose }: { visible: boolean; onClose: 
           kind="outline"
           label="End now"
           accessibilityHint="Today goes back to your usual plan"
-          onPress={() => {
-            onClose();
-            void endPause();
-          }}
+          onPress={() =>
+            void confirm(END_PAUSE_ASK).then((yes) => {
+              if (!yes) return;
+              onClose();
+              void endPause();
+            })
+          }
         />
       </Sheet>
     );

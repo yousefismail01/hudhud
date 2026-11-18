@@ -8,11 +8,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { HowWell, MemorizedPicker, type PickKind, pickerStyles, REVIEW_DAYS, type Reviewed, STRENGTHS } from '@/components/memorized-picker';
 import { FadingScroll, PillRow, Segmented } from '@/components/onboarding-parts';
 import { type AyahRange, juzRange, passageRange, surahRange, TOTAL_JUZ } from '@/data/quran';
-import { allKnown, diffMemorized, type Hold, type HoldChange, knownMask, knownPassages, withKnown } from '@/lib/memorized';
+import { allKnown, applyAsk, diffMemorized, type Hold, type HoldChange, knownMask, knownPassages, NOT_SAVED, withKnown } from '@/lib/memorized';
 import { AyahState, type Confidence, DAY_MS } from '@/lib/strength';
 import { useStore } from '@/state/store';
+import { confirm, tell } from '@/ui/confirm';
 import { Button, NavBar } from '@/ui/core';
-import { Sheet } from '@/ui/sheet';
 import { color, type HueName, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -60,9 +60,7 @@ export default function MemorizedScreen() {
   const [reviews, setReviews] = useState<Record<string, Reviewed>>({});
   const [changes, setChanges] = useState<Record<number, Confidence>>({});
   const [changing, setChanging] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
   const inner = Math.min(width, 480) - margin.screen * 2;
 
   // What is new in each juz, and which juz already hold something that stays.
@@ -97,15 +95,15 @@ export default function MemorizedScreen() {
       return withKnown(withKnown(mask, [range], false), on, true);
     });
 
+  // Asked natively with the summary as its line; nothing is saved until Apply.
   const apply = async () => {
+    if (busy || !(await confirm(applyAsk(diff)))) return;
     setBusy(true);
-    setFailed(false);
     try {
       await editMemorized(diff.rows);
-      setConfirming(false);
       router.back();
     } catch {
-      setFailed(true);
+      void tell(NOT_SAVED.title, NOT_SAVED.message);
     } finally {
       setBusy(false);
     }
@@ -159,7 +157,7 @@ export default function MemorizedScreen() {
               </>
             ) : null}
             {existing.length ? (
-              <PillRow role="checkbox" label="Change how well you hold a juz" hint={`${existing.length} juz`} selected={changing} onPress={() => setChanging((on) => !on)} />
+              <PillRow label="Change how well you hold a juz" hint={`${existing.length} juz`} selected={changing} onPress={() => setChanging((on) => !on)} />
             ) : null}
             {changing
               ? existing.map(({ juz }) => (
@@ -194,20 +192,9 @@ export default function MemorizedScreen() {
         {step === 'pick' ? (
           <Button label="Continue" onPress={() => setStep('hold')} />
         ) : (
-          <Button label={nothing ? 'No changes' : 'Review'} disabled={nothing} onPress={() => setConfirming(true)} />
+          <Button label={nothing ? 'No changes' : 'Review'} disabled={nothing} busy={busy} onPress={() => void apply()} />
         )}
       </View>
-      <Sheet visible={confirming} title="Apply these changes?" message={diff.summary} onClose={() => setConfirming(false)}>
-        {diff.removed.length ? <Txt variant="caption">What you remove leaves your plan. Your history stays.</Txt> : null}
-        {diff.changed.length ? <Txt variant="caption">Changed sections lose the strength they earned.</Txt> : null}
-        {failed ? (
-          <Txt variant="caption" tone="coral" accessibilityRole="alert">
-            That did not save. Try again.
-          </Txt>
-        ) : null}
-        <Button label="Apply" busy={busy} onPress={apply} />
-        <Button label="Cancel" kind="outline" disabled={busy} onPress={() => setConfirming(false)} />
-      </Sheet>
     </SafeAreaView>
   );
 }
