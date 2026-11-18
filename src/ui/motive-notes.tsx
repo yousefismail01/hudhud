@@ -54,7 +54,10 @@ export function MotiveNotes({
   onHeart,
   room = MAX_NOTES,
   suggesting = false,
+  saidGoal = false,
 }: {
+  /** Today's one line above the card (lib/shown `focusLine`) already names the goal: not said again here. */
+  saidGoal?: boolean;
   onMinutes: () => void;
   onFocus: () => void;
   onHeart: () => void;
@@ -87,7 +90,7 @@ export function MotiveNotes({
     });
   }
   // One dated goal at most (lib/goals): late, behind, or due within a week. It opens the goal.
-  const goal = hifz ? goalToSay(goals) : null;
+  const goal = hifz && !saidGoal ? goalToSay(goals) : null;
   if (goal) {
     const off = goal.status !== 'on-track';
     const word = goal.status === 'behind' ? 'Behind' : daysWord(goal.daysLeft);

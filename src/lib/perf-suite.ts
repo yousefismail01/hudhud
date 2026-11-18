@@ -24,6 +24,8 @@ import { guidanceOf } from '@/lib/guidance';
 import { readingToday } from '@/lib/khatm';
 import { labelOf, titleOfRanges } from '@/lib/labels';
 import { NO_HINTS } from '@/lib/motives';
+import { orderKeyOf } from '@/lib/order';
+import { nearestJuz, surahToFinish } from '@/lib/shown';
 import { juzCounts, juzOutline } from '@/lib/outline';
 import { overview } from '@/lib/overview';
 import { type Reciter } from '@/lib/perf-fixtures';
@@ -76,6 +78,8 @@ export const BENCHES: Bench[] = [
     run: (r) => guidanceOf({ snapshot: r.snapshot, settings: r.settings, log: r.log, now: r.now, hints: NO_HINTS, offered: true, newGoing: true }),
   },
   { name: 'awayOf', when: 'render', run: (r) => awayOf(r.days, r.now, r.settings.days, r.plan) },
+  // Today's glance and one line (lib/shown): the juz nearest complete and the surah being finished.
+  { name: 'nearestJuz + surahToFinish', when: 'render', run: (r) => [nearestJuz(r.snapshot), surahToFinish(r.snapshot, r.plan.find((t) => t.kind === 'new') ?? null, orderKeyOf(r.settings))] },
   { name: 'streakFor + longest', when: 'render', run: (r) => streakFor(r.days, r.now, r.settings.days) + longestStreak(r.days, r.settings.days) },
   { name: 'readingToday', when: 'render', run: (r) => readingToday(r.khatm, dayKey(r.now), r.settings.days) },
   { name: 'forecast 2 (Tomorrow)', when: 'render', run: (r) => forecast(r.snapshot, r.settings, r.now, r.plan, 2, r.agenda) },
@@ -236,6 +240,7 @@ export const PERF_BUDGETS: Record<string, number> = {
   asideViews: 0.5,
   guidanceOf: 0.5,
   awayOf: 0.5,
+  'nearestJuz + surahToFinish': 1,
   'streakFor + longest': 1,
   readingToday: 0.5,
   'forecast 2 (Tomorrow)': 5,

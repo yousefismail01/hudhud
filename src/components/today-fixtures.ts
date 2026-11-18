@@ -88,6 +88,11 @@ export const TODAY_STATES = [
   'nothing',
   'notes-one',
   'notes-two',
+  'line-goal',
+  'line-late',
+  'one',
+  'two',
+  'four',
   'heart',
   'only-offered',
   'only-active',
@@ -149,6 +154,11 @@ const NOTES: Record<TodayState, string> = {
   nothing: 'Nothing today',
   'notes-one': 'One note under the carousel',
   'notes-two': 'Two notes (the most)',
+  'line-goal': 'The one line: a goal due soon',
+  'line-late': 'The one line: passages slipping',
+  one: 'A day of one task (the room filled)',
+  two: 'A day of two tasks',
+  four: 'A day of four tasks',
   heart: 'The by-heart suggestion card',
   'only-offered': 'Today only, offered',
   'only-active': 'Today only, set',
@@ -389,6 +399,24 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
       break;
     case 'notes-one':
       values = { settings: { ...settings, motives: ['date'], targetAt: now + 400 * DAY_MS }, status: { ...status, targetMissed: false, finishAt: now + 300 * DAY_MS } };
+      break;
+    case 'line-goal': {
+      // A dated goal due within a week: the one line above the card says it (and the notes do not again).
+      const goal = { id: 'fixture-goal', target: { unit: 'surah' as const, n: 18 }, by: shiftDay(today, 13), from: shiftDay(today, -20) };
+      values = { status: { ...status, behind: 0, goals: [{ goal, title: 'Al-Kahf', status: 'on-track', landsOn: shiftDay(today, 10), daysLeft: 6, count: { kept: 8, total: 12 }, canMeet: false }] } };
+      break;
+    }
+    case 'one':
+      values = { plan: [fresh] };
+      break;
+    case 'two':
+      values = { plan: [old, fresh] };
+      break;
+    case 'four':
+      values = { plan: all };
+      break;
+    case 'line-late':
+      values = { status: { ...status, behind: 3 } };
       break;
     case 'notes-two':
       values = {
