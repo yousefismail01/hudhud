@@ -32,3 +32,52 @@ All from the worktree, with `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE
 `ios/` is git-ignored and was removed at the end.
 
 **Driving the UI.** No `idb`, `axe` or `cliclick` on this machine, and AppleScript has no Accessibility permission; the Expo MCP automation tools need a dev server, so they do not reach a release build. A throwaway XCUITest bundle (kept outside the repository, in the session scratchpad) was used instead: it attaches to `com.hudhudapp.ios` by bundle id, reads commands from a file (tap by accessibility label, tap at a point, drag, type, dump the accessibility tree) and never waits for the app to be idle (Hudhud never is: the bird always moves). Liveness is the app's pid in `launchctl list`; memory is `footprint <pid>` on the host.
+
+## 2026-11-17 (evening): idle and navigation on build 1.0.3
+
+The owner, on 1.0.3: crashes "after moving from page to page", then "the app is just sitting here and it crashed" (untouched). Reproduced on tag `v1.0.3` (`a6f6236`): a Release build on the iPhone 17 simulator (iOS 26.2), signed out, with a set-up database copied in (Juz 29–30 memorized, nothing recited), and a dev build in Expo Go beside it.
+
+**No crash was reproduced**: no `Hudhud-*.ips` in `~/Library/Logs/DiagnosticReports`, the pid never changed, and the dev build showed no red box and no repeating warning. What was found is below.
+
+### Idle (Release, footprint every 30 s)
+
+| Screen, untouched | Time | Footprint | Hermes heap (untagged VM_ALLOCATE) | Reading |
+| --- | --- | --- | --- | --- |
+| Today | 20 min | 308 → 374 MB (+28 in the first 2 min, then steps of 11–13 MB, flat at 373–374 for the last 5.5 min) | 16 → 28 MB, then flat | The steps are ImageIO (77 → 102 MB): Hudhud's frames decoded the first time each peek or pose shows. Bounded by the mascot set (54 frames at 768 px, about 121 MB). Threads 52–53 throughout; open files 1208 → 1227. Not a leak. |
+| Quran tab | 3 min | 362 MB flat | flat | — |
+| You | 4 min | 388 → 404 MB (one step) | flat | a pose's frames |
+| Juz 30 path | 6 min | 484 → 496 MB (2 MB/min) | 30 → 36 MB | +80 MB on opening (ImageIO and CoreAnimation 8 → 45 MB: banners and nodes). The heap climb stopped once the walk below began (it plateaus around 155–170 MB). |
+| Today again, fresh launch, with the sheet fix below | 10 min | 295 → 298 MB (0.3 MB/min, flat for the last 5 min) | 15 MB throughout | Flat. The first Today run is less clean: at 22:01 the app was found on the You tab without this walk having moved it, so another session probably touched that simulator during it. |
+
+The log stream for the process was quiet while idle except one burst of about 450 CoreAudio `HALC_ProxyIOContext` Pause/ResumeIO lines over a minute (21:48), with no sound asked for; nothing repeated after it. In the dev build, Metro printed only the two Expo Go notification warnings at launch over 20 idle minutes.
+
+Idle timers read against this: Hudhud's breath, sway and bounce rebuild one native-driven sequence per cycle and stop it on cleanup; blink and fidget timers are cleared; the wing and wave loops are stopped; `later()` keeps timer ids in an array that only grows (a few integers a minute, harmless). The store's midnight timer re-arms once a day; the social and backup uploaders back off to 10 minutes and stop when signed out. None reschedules itself faster than that.
+
+### Navigation (Release, deep links in quick succession)
+
+| Walk | Result | Footprint |
+| --- | --- | --- |
+| 37 routes a round (every stack route, tabs, `juz/1`, `juz/29`, `juz/30`, `recite`, `read`, `goals?add=1`, the social routes signed out), 9 rounds at 1.0–1.2 s | ok | 496 → 835 MB; Hermes heap 36 → 172 MB |
+| Each of settings, `juz/30`, week, collection, goals, history alternated with You, 20–30 times each | ok | heap 170 → 158 → 166 → 162 → 158 → 158 → 154 MB: no screen leaks on its own; the heap had grown to its working size and stays there |
+| 6 × background (Settings app) and back | ok | 785 → 681 MB (iOS trimmed it in the background) |
+| After the fix: 3 rounds at 0.8 s, 2 rounds at 0.3 s (links landing mid-animation) | ok | 599 → 732 MB |
+
+The simulator inflates the figures (`__DATA_CONST` alone is 121–130 MB here, most of it shared on a phone). Still, after a long walk the app holds 210 MB of decoded images, a 150–170 MB JS heap and 50–70 MB of CoreAnimation. **That is the likeliest reading of "it crashed while sitting there" if the phone locked or another app came forward**: iOS ends large suspended apps first, and an app ended in the background reopens at its splash, which looks like a crash. That writes a `JetsamEvent-*.ips` on the phone (Settings → Privacy & Security → Analytics & Improvements → Analytics Data), not a `Hudhud-*.ips`. Not proven: no phone was measured.
+
+### Found and fixed
+
+| Route / step | Result | Error and top frames | Cause | Fix |
+| --- | --- | --- | --- | --- |
+| `hudhud://goals?add=1` (the "New goal" sheet up), then `hudhud://settings`; also seen after the goals screen had left the stack | the sheet stayed over Settings, and over whatever came next, after its own screen was gone | none (no throw, no native exception logged) | `Sheet` is a React Native `Modal`, presented over the whole window. Its `visible` followed only the screen's state, so a sheet left open when another route was pushed (a link, a notification's or reminder's tap, a pending invite, a row that navigates while its sheet closes) stayed on top of the new screen, and outlived its screen when that was removed. UIKit then has a modal from a dead screen presenting over a live stack: the "chained native modals" class the sheet gate was added for. | `src/ui/sheet.tsx`: a sheet is shown only while its screen is focused (`IsFocusedContext`, which includes the parents' focus; `true` outside a navigator, so the root's backup sheets are unchanged). It closes as its screen is covered (holding the sheet gate as any closing sheet does) and rises again on return. Verified: the same steps leave Settings clear, and closing Settings brings the goals sheet back. No pure part to test. |
+
+### Not reproduced / not reached
+
+- A crash of any kind, idle or navigating, in Release or dev. The owner's phone may differ by: being signed in (backup, social sync and the Supabase token refresh run; here signed out), real notifications and push, a real share sheet, an older or fuller phone (less memory), a larger history.
+- **Ask the owner for**: Settings → About → "Last error" (the app's own note of the last JavaScript error, fatal or caught: present means a JS throw, with its route and stack; absent means native or memory), and any `JetsamEvent-*.ips` or `Hudhud-*.ips` from Analytics Data around the time of each crash.
+- Taps on rows inside sheets, the recite flow to completion and the moments were not walked here (one tap costs 20 s through the driver); earlier walks in this file covered them.
+
+### Notes for the next walk
+
+- The Expo MCP tunnel connects (`EXPO_UNSTABLE_MCP_SERVER=1` with `npx expo start`), but its automation refuses to pick a device while more than one iOS simulator is booted and falls back to Android. Its bundled XCUITest driver works directly: `new AutomationIos({ appId, deviceId })` from `node_modules/expo-mcp/dist/automation/AutomationIos.js` (`tapAsync`, `tapByTestIDAsync`, `takeFullScreenshotAsync`), about 20 s a call.
+- `simctl openurl` while the app is in the foreground opens the route with no "Open in Hudhud?" prompt; from the background it asks.
+- Midway the shared `node_modules` changed under the worktree (`expo-sqlite/ios/NativeDatabase.swift` at 22:17, another agent) and the native Release build stopped compiling (`cannot find 'exsqlite3_exec'`). The fixed JavaScript was checked by exporting the bundle (`npx expo export:embed`), compiling it with the Pods' `hermesc` and swapping it into the earlier `.app`.
