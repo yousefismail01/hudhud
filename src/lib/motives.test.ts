@@ -52,7 +52,6 @@ const WEAK_START: Record<string, () => Snapshot> = {
 const base: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 30 };
 /** The month's budget for each: fifteen juz at 30 minutes has no room beyond what is due, so it gets an hour. */
 const MONTH_MINUTES: Record<string, number> = { beginner: 30, 'mid-size': 30, large: 60 };
-const END = NOW + 30 * DAY_MS;
 
 type Month = {
   review: number;
@@ -69,6 +68,9 @@ type Month = {
 /** A month of the plan as the store runs it, mixed ratings: what it gave and how weak material fared. */
 function month(start: () => Snapshot, settings: PlanSettings, pattern: Pattern = 'mixed'): Month {
   const out: Month = { review: 0, older: 0, fresh: 0, newLines: 0, weakDays: 0, age: 0 };
+  const before = start();
+  let ageSum = 0;
+  let ageDays = 0;
   const { snapshot } = simulate({
     start: start(),
     settings,
@@ -79,20 +81,26 @@ function month(start: () => Snapshot, settings: PlanSettings, pattern: Pattern =
       out.older += minutesOf(d.plan, (t) => t.kind === 'old' || t.kind === 'rescue') / 30;
       out.fresh += minutesOf(d.plan, (t) => t.kind === 'new') / 30;
       for (const o of d.outlook.values()) if (o.tier !== 'recent' && o.strength < REPAIR_BELOW) out.weakDays++;
+      // How long the material memorized at the start has waited, on average, each day of the second half of
+      // the month: a mean over days, not one instant, so it does not follow the walk's phase on day 30.
+      if (d.day < 15) return;
+      let sum = 0;
+      let count = 0;
+      for (let id = 1; id <= TOTAL_AYAHS; id++) {
+        if (before.state[id] !== AyahState.Memorized || d.before.state[id] !== AyahState.Memorized) continue;
+        sum += calendarDaysBetween(d.before.reviewedAt[id], d.time);
+        count++;
+      }
+      if (count) {
+        ageSum += sum / count;
+        ageDays++;
+      }
     },
   });
-  const before = start();
-  let sum = 0;
-  let count = 0;
   for (let id = 1; id <= TOTAL_AYAHS; id++) {
-    if (snapshot.state[id] !== AyahState.Memorized) continue;
-    if (before.state[id] !== AyahState.Memorized) out.newLines += AYAH_LINES[id];
-    else {
-      sum += calendarDaysBetween(snapshot.reviewedAt[id], END);
-      count++;
-    }
+    if (snapshot.state[id] === AyahState.Memorized && before.state[id] !== AyahState.Memorized) out.newLines += AYAH_LINES[id];
   }
-  out.age = count ? sum / count : 0;
+  out.age = ageDays ? ageSum / ageDays : 0;
   return out;
 }
 
@@ -141,13 +149,12 @@ describe('each motive moves what it claims, over a month', () => {
   const figures: string[] = [];
   afterAll(() => console.log(`Motives over 30 days, mixed ratings:\n${figures.join('\n')}`));
 
-  test.each(Object.keys(RECITERS))('%s', (name) => {
+  const cases = (['juz', 'end'] as const).flatMap((direction) => Object.keys(RECITERS).map((name): [string, PlanSettings['direction']] => [name, direction]));
+  test.each(cases)('%s, order %s', (name, direction) => {
     const start = RECITERS[name];
-    // Measured in the order these figures were set in ('end'). The age is read at one instant (day 30), so it
-    // follows the walk's phase: under 'juz' the beginner learns Juz 29 from Al-Mulk instead, and at day 30
-    // Keep it strong's juz 30 happens to have waited 5.4 days to the plain plan's 4.3 (8.9 to 8.3 at day 35)
-    // while giving more older review (2.6 to 2.3 minutes a day). The focus's own guarantees are in focus.test.ts.
-    const base: PlanSettings = { ...DEFAULT_SETTINGS, minutes: MONTH_MINUTES[name], direction: 'end' };
+    // In the default order and in 'end', the one these figures were first set in. How long old material has
+    // waited is a mean over the second half of the month (see month), not one instant.
+    const base: PlanSettings = { ...DEFAULT_SETTINGS, minutes: MONTH_MINUTES[name], direction };
     const plain = month(start, base);
     const forgetting = month(start, { ...base, focus: 'keep' }); // "Stop forgetting old parts" is focus: 'keep' now (lib/focus)
     // Weak material recited one step better than it holds (as the forecast assumes): under the mixed
@@ -160,7 +167,7 @@ describe('each motive moves what it claims, over a month', () => {
     const ageForgetting = month(start, { ...base, focus: 'keep' }, 'solid').age;
     const f = (n: number) => n.toFixed(1);
     figures.push(
-      `${name} at ${base.minutes} min: older review ${f(plain.older)} → ${f(forgetting.older)} min a day, old material last reviewed ${f(agePlain)} → ${f(ageForgetting)} days ago on average, new lines ${f(plain.newLines)} → ${f(forgetting.newLines)} with focus keep; ` +
+      `${name} (${direction}) at ${base.minutes} min: older review ${f(plain.older)} → ${f(forgetting.older)} min a day, old material last reviewed ${f(agePlain)} → ${f(ageForgetting)} days ago on average, new lines ${f(plain.newLines)} → ${f(forgetting.newLines)} with focus keep; ` +
         `weak passage-days ${weakPlain.weakDays} → ${weak.weakDays}, review ${f(weakPlain.review)} → ${f(weak.review)} min a day with "weak"; ` +
         `new ${f(plain.fresh)} → ${f(steady.fresh)} min a day, ${f(plain.newLines)} → ${f(steady.newLines)} lines with "steady"`,
     );

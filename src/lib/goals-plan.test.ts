@@ -486,9 +486,11 @@ describe('ten goals at once (the cap)', () => {
 });
 
 describeLong('goals, long runs', () => {
-  test.each([10, 20, 30, 45, 60])('%i minutes, a mid-mushaf goal and one at the end, mixed ratings, 180 days: the budget and the deadlines hold as without them', (minutes) => {
-    // Calibrated in the 'end' order: in the default 'juz' order at 20 minutes the mean late is 0.93 to the plain 0.37 (0.06 past its +0.5 allowance).
-    const settings: PlanSettings = { ...S, minutes, direction: 'end' };
+  const cases: [number, PlanSettings['direction']][] = [];
+  for (const direction of ['juz', 'end'] as const) for (const minutes of [10, 20, 30, 45, 60]) cases.push([minutes, direction]);
+  test.each(cases)('%i minutes, order %s, a mid-mushaf goal and one at the end, mixed ratings, 180 days: the budget and the deadlines hold as without them', (minutes, direction) => {
+    // Run in the default order and in 'end', the order this was first calibrated in.
+    const settings: PlanSettings = { ...S, minutes, direction };
     const start = spread(27, 30, 0.9, 25);
     const agenda = withGoals(start, [{ unit: 'surah', n: 18 }, 60], [{ unit: 'hizb', n: 52 }, 120], [{ unit: 'amount', of: 'juz', count: 1 }, 150]);
     const plain = run(start, settings, NO_AGENDA, 180, { pattern: 'mixed' });
