@@ -75,6 +75,8 @@ export type SimDay = {
   before: Snapshot;
   outlook: Map<number, PassageOutlook>;
   skipped: Task[];
+  /** The settings the day was planned with (`settingsOn`, else `settings`). */
+  settings: PlanSettings;
 };
 
 export function simulate(opts: {
@@ -100,6 +102,8 @@ export function simulate(opts: {
   attend?: (day: number) => boolean;
   /** Called with each day recited (its local key), as the log's days would hold it. */
   onRecited?: (key: string) => void;
+  /** The settings for day `i` (a budget changed mid-run); absent: `settings` every day. */
+  settingsOn?: (day: number) => PlanSettings;
 }): { snapshot: Snapshot; agenda: Agenda } {
   let snapshot = opts.start;
   let agenda = opts.agenda ?? NO_AGENDA;
@@ -109,10 +113,11 @@ export function simulate(opts: {
     const time = noonOf(key);
     if (opts.away && i >= opts.away[0] && i < opts.away[0] + opts.away[1]) continue;
     if (opts.attend && !opts.attend(i)) continue;
+    const settings = opts.settingsOn?.(i) ?? opts.settings;
     if (opts.prepare) snapshot = opts.prepare(snapshot, time);
     if (opts.edit) agenda = opts.edit(agenda, i, snapshot, time);
-    agenda = settleAgenda(agenda, snapshot, opts.settings, time).agenda;
-    const plan = buildPlan(snapshot, opts.settings, time, agenda);
+    agenda = settleAgenda(agenda, snapshot, settings, time).agenda;
+    const plan = buildPlan(snapshot, settings, time, agenda);
     const planAgenda = agenda;
     let todo = plan;
     const skipped: Task[] = [];
@@ -126,7 +131,7 @@ export function simulate(opts: {
         }
       }
     }
-    opts.onDay?.({ day: i, key, time, plan, agenda: planAgenda, before: snapshot, outlook: new Map(passageOutlook(snapshot, opts.settings, time, agenda).map((p) => [p.passage, p])), skipped });
+    opts.onDay?.({ day: i, key, time, plan, agenda: planAgenda, before: snapshot, outlook: new Map(passageOutlook(snapshot, settings, time, agenda).map((p) => [p.passage, p])), skipped, settings });
     if (opts.pattern === 'partial') todo = todo.slice(0, 1);
     if (todo.length) opts.onRecited?.(key);
     for (const [k, task] of todo.entries()) {
@@ -143,7 +148,7 @@ export function simulate(opts: {
                 ? 'shaky'
                 : 'weak';
       opts.recited?.(task, rating, snapshot, time);
-      const done = applyRecitation({ snapshot, task, rating, time, startedAt: 0, day: key, settings: opts.settings, log: [] });
+      const done = applyRecitation({ snapshot, task, rating, time, startedAt: 0, day: key, settings: settings, log: [] });
       snapshot = done.after;
       agenda = withRecitation(agenda, { ...done, time });
     }

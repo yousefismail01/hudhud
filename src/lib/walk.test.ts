@@ -218,6 +218,39 @@ test('a third of three juz by heart, 180 days at 20 minutes: what is left is wal
   expect(report.days).toBe(180);
 });
 
+test('late material is paid first up to the whole day: a day that holds new work for it leaves no late passage out that its free minutes could read', () => {
+  // Ten juz reviewed up to 45 days ago, 30 minutes. On the first days back the first late piece read
+  // on through due material after it, used the minutes found for late material, and left other
+  // late passages out with 9 of 30 minutes unplanned and new work held (reciters.test).
+  const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 30 };
+  const problems: string[] = [];
+  let held = 0;
+  simulate({
+    start: mixedStart(21, 30),
+    settings,
+    days: 14,
+    pattern: 'mixed',
+    onDay: (d) => {
+      const old = d.plan.find((t) => t.kind === 'old');
+      if (!old?.holdsNew) return;
+      held++;
+      const free = settings.minutes - minutesOf(d.plan);
+      const read = new Set(d.plan.flatMap((t) => idsOf(t.ranges)));
+      for (const o of d.outlook.values()) {
+        if (o.tier === 'recent') continue;
+        const ids = idsOf([o.range]).filter((id) => d.before.state[id] === AyahState.Memorized && !read.has(id));
+        if (!ids.length) continue;
+        const oldest = Math.min(...ids.map((id) => d.before.reviewedAt[id]));
+        if (calendarDaysBetween(oldest, d.time) <= deadlineDays(o.tier, o.intervalDays)) continue;
+        // Its first ayah costs a few minutes at most (3 a line, the shaky pace): a day with more free could have begun it.
+        if (free > 3 + 1e-9) problems.push(`day ${d.day}: passage ${o.passage} late, ${free.toFixed(1)} of ${settings.minutes} minutes free, new work held`);
+      }
+    },
+  });
+  expect(held).toBeGreaterThan(0);
+  expect(problems).toEqual([]);
+});
+
 describeLong('A4: a day never runs past its budget by more than max(3 minutes, 10%)', () => {
   const RECITERS: Record<string, () => Snapshot> = {
     nothing: () => emptySnapshot(),

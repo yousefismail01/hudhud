@@ -2258,6 +2258,10 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // due, what is past its deadline, and what the walk would reach only after it, longest late first.
   type Pull = { takes: Take[]; role: 'overdue' | 'returned' | 'check' | 'assigned'; reason?: ReturnReason };
   const pulls: Pull[] = [];
+  // The day's free minutes beyond its older review and those found for late material (new work's time),
+  // and how much of them late passages that did not otherwise fit took (see the overdue pieces below).
+  const spare = Math.max(0, free - baseLeft - extra);
+  let spareUsed = 0;
   if (!skip.has('old')) {
     const candidates: { p: Scheduled; role: 'overdue' | 'returned'; reason?: ReturnReason; ids: number[]; late: number }[] = [];
     // No passage is in two pieces: one read as assigned review is not pulled again.
@@ -2335,6 +2339,13 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       !pulledPassages.has(p.passage) &&
       (pullable.has(p.passage) || (!resting(p, now) && isDueOn(p.dueDay, now)));
     let overduePieces = 0;
+    // Past-deadline material is paid first up to the whole day. The minutes found for it (`extra`) count
+    // late passages alone, but a late piece reads on through the due material after it and can use them
+    // up, leaving other late passages out while new work's time sits unplanned and new work is held. So
+    // a late passage that does not fit is read from that time too (`spare`), on its own and through the
+    // late material after it only: never due material on new work's time.
+    const lateOnes = new Set(candidates.filter((x) => x.role === 'overdue' && x.late > 0).map((x) => x.p.passage));
+    const lateJoins = (p: Scheduled) => lateOnes.has(p.passage) && joins(p);
     for (const late of candidates.filter((x) => x.role === 'overdue')) {
       // Material already past its deadline is paid first, in as many pieces as it takes; the cap is for the rest
       // (and does not hold the floor's due repair either).
@@ -2345,12 +2356,23 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       const first = AYAH_LINES[ids[0]] * late.p.perLine;
       const left = pullRoom - used;
       const room = left >= first - EPS ? left : pulls.length === 0 && afterRescue >= first - EPS ? first : 0;
-      if (room <= EPS) break;
-      const piece = walk(byNumber, ayahsOf, joins, ids[0], room, true);
+      let piece = room > EPS ? walk(byNumber, ayahsOf, joins, ids[0], room, true) : null;
+      let fromSpare = 0;
+      const whole = !!piece?.takes.length && piece.takes[0].passage === late.p.passage && !piece.takes[0].partial;
+      if (late.late > 0 && !whole && spare - spareUsed > EPS) {
+        const base = Math.max(0, left);
+        const wider = walk(byNumber, ayahsOf, lateJoins, ids[0], base + spare - spareUsed, true);
+        if (wider.minutes > (piece?.minutes ?? 0) + EPS) {
+          fromSpare = Math.max(0, wider.minutes - base);
+          piece = wider;
+        }
+      }
+      if (!piece) break;
       if (!piece.takes.length) continue;
       pulls.push({ takes: piece.takes, role: 'overdue' });
       overduePieces++;
-      used += piece.minutes;
+      used += piece.minutes - fromSpare;
+      spareUsed += fromSpare;
       block(piece.takes);
       for (const t of piece.takes) pulledPassages.add(t.passage);
     }
@@ -2363,13 +2385,15 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
 
   // Second pass: the run, with what is left.
   // Minutes kept for late material that pulled pieces did not use may finish a late passage the run ends in.
-  const lateLeft = Math.max(0, extra - pulled);
+  // (What late passages took of new work's time is beyond these minutes: it is not the run's to give.)
+  const pulledInRoom = pulled - spareUsed;
+  const lateLeft = Math.max(0, extra - pulledInRoom);
   const isLate = (p: Scheduled) => p.reviewedAt > 0 && ageOf(p) > deadlineOf(p);
   // The run ends before a passage read in a piece of its own today, so the two are one stretch
   // (joinSegments) rather than the run reading on either side of the piece.
   const pulledToday = new Set(pulls.flatMap((x) => x.takes.map((t) => t.passage)));
   const taken = (n: number) => pulledToday.has(n);
-  const runLimit = Math.max(0, afterRescue - extra - Math.max(0, pulled - extra));
+  const runLimit = Math.max(0, afterRescue - extra - Math.max(0, pulledInRoom - extra));
   let run = !skip.has('old') ? walk(byNumber, ayahsOf, eligible, begin, runLimit, false, early, lateLeft, isLate, taken) : null;
   // Late material in the first pass's reach was not counted as late material to pay first, since the
   // walk would read it. When rescue and pulled pieces leave the run too little to get there, it is paid
@@ -2387,7 +2411,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       const p = byNumber.get(t.passage);
       if (p && !read.has(t.passage) && !pulledToday.has(t.passage) && isLate(p)) owed = sum;
     }
-    const room = Math.max(0, free - baseLeft - extra);
+    const room = Math.max(0, spare - spareUsed);
     const short = Math.min(Math.max(0, owed - runLimit), room);
     if (short > EPS) {
       const longer = walk(byNumber, ayahsOf, eligible, begin, runLimit + short, false, early, lateLeft, isLate, taken);
