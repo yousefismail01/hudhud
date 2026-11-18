@@ -12,7 +12,9 @@
  *   - progress: every `ayah_progress` row, as runs of neighbouring ayahs that
  *     are alike (a recitation writes its whole range with one time, so a full
  *     Quran is a few hundred runs, not 6,236 rows). Lossless.
- *   - log: every `review_log` row.
+ *   - log: every `review_log` row, with what it keeps to be deleted exactly (lib/rewind): its
+ *     `seq` and `undo`, on rows saved from version 2 on.
+ *   - edits: every edit of what is memorized with what it replaced (`progress_edits`), version 2 on.
  *   - settings: every `settings` row as saved (plan settings, the agenda's
  *     keys, khatm, pace, freezes, holds, by heart, hints, sounds and haptics,
  *     the onboarded flag…), except what belongs to the phone (`isLocalKey`).
@@ -32,7 +34,7 @@ import type { LogRow, ProgressRow } from '@/lib/db';
 import type { AyahStateValue } from '@/lib/strength';
 
 /** The document's format. A reader refuses anything newer than it knows. */
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2;
 export const BACKUP_APP = 'hudhud';
 /** Saved day plans carried: today's and the one before. */
 export const PLAN_DAYS = 2;
@@ -42,15 +44,20 @@ export const MAX_BACKUP_BYTES = 4_000_000;
 /** Everything the four tables hold, as rows. What `exportAll` reads and `importAll` writes. */
 export type Dump = {
   progress: ProgressRow[];
-  log: LogRow[];
+  /** `seq` and `undo` on rows that keep them (lib/rewind); absent on older rows. */
+  log: (LogRow & { seq?: number; undo?: string | null })[];
   plans: { day: string; json: string }[];
   settings: { key: string; value: string }[];
+  /** Edits of what is memorized with what they replaced (lib/rewind); absent before version 2. */
+  edits?: { seq: number; at: number; data: string }[];
 };
 
 /** Neighbouring ayahs with the same row: first, last, state, strength, last reviewed, memorized, updated. */
 export type ProgressRun = [number, number, AyahStateValue, number, number, number, number];
-/** A log row: day, kind, title, rating, noor, at. */
-export type LogEntry = [string, string, string, string, number, number];
+/** A log row: day, kind, title, rating, noor, at; then, on rows that keep them, seq and undo (JSON or null). */
+export type LogEntry = [string, string, string, string, number, number] | [string, string, string, string, number, number, number, string | null];
+/** An edit of what is memorized: seq, at, what it wrote and replaced (lib/rewind `EditUndo`, JSON). */
+export type EditEntry = [number, number, string];
 
 export type Backup = {
   app: typeof BACKUP_APP;
@@ -65,6 +72,8 @@ export type Backup = {
   plans: [string, string][];
   /** [key, value], by key. */
   settings: [string, string][];
+  /** By seq. Absent in version 1. */
+  edits?: EditEntry[];
 };
 
 /**
@@ -140,7 +149,11 @@ export function snapshotOf(dump: Dump, meta: { at: number; device: string }): Ba
     log: dump.log
       .map((row, i) => ({ row, i }))
       .sort((a, b) => a.row.at - b.row.at || a.i - b.i)
-      .map(({ row }): LogEntry => [row.day, clean(row.kind), clean(row.title), clean(row.rating), row.noor, row.at]),
+      .map(({ row }): LogEntry =>
+        typeof row.seq === 'number'
+          ? [row.day, clean(row.kind), clean(row.title), clean(row.rating), row.noor, row.at, row.seq, row.undo == null ? null : clean(row.undo)]
+          : [row.day, clean(row.kind), clean(row.title), clean(row.rating), row.noor, row.at],
+      ),
     plans: [...dump.plans]
       .sort((a, b) => a.day.localeCompare(b.day))
       .slice(-PLAN_DAYS)
@@ -149,6 +162,7 @@ export function snapshotOf(dump: Dump, meta: { at: number; device: string }): Ba
       .filter((setting) => !isLocalKey(setting.key))
       .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
       .map((setting): [string, string] => [clean(setting.key), clean(setting.value)]),
+    edits: [...(dump.edits ?? [])].sort((a, b) => a.seq - b.seq).map((e): EditEntry => [e.seq, e.at, clean(e.data)]),
   };
 }
 
@@ -160,9 +174,10 @@ export function dumpOf(backup: Backup): Dump {
   }
   return {
     progress,
-    log: backup.log.map(([day, kind, title, rating, noor, at]) => ({ day, kind, title, rating, noor, at })),
+    log: backup.log.map(([day, kind, title, rating, noor, at, seq, undo]) => (typeof seq === 'number' ? { day, kind, title, rating, noor, at, seq, undo: undo ?? null } : { day, kind, title, rating, noor, at })),
     plans: backup.plans.map(([day, json]) => ({ day, json })),
     settings: backup.settings.map(([key, value]) => ({ key, value })),
+    ...(backup.edits?.length ? { edits: backup.edits.map(([seq, at, data]) => ({ seq, at, data })) } : {}),
   };
 }
 
@@ -234,9 +249,20 @@ export function readBackup(input: unknown): BackupRead {
       dropped++;
       continue;
     }
-    const [day, kind, title, rating, noor, at] = entry as unknown[];
+    const [day, kind, title, rating, noor, at, seq, undo] = entry as unknown[];
     if (isDay(day) && typeof kind === 'string' && typeof title === 'string' && typeof rating === 'string' && isCount(noor) && isCount(at)) {
-      log.push([day, kind, title, rating, noor, at]);
+      // What a row keeps for deletion is read only whole; without it the row is an older one, deleted as such.
+      if (Number.isInteger(seq) && (seq as number) > 0 && (undo === null || typeof undo === 'string')) log.push([day, kind, title, rating, noor, at, seq as number, undo]);
+      else log.push([day, kind, title, rating, noor, at]);
+    } else dropped++;
+  }
+
+  const edits: EditEntry[] = [];
+  const seqs = new Set<number>();
+  for (const edit of list(doc.edits)) {
+    if (Array.isArray(edit) && Number.isInteger(edit[0]) && edit[0] > 0 && !seqs.has(edit[0]) && isCount(edit[1]) && typeof edit[2] === 'string') {
+      seqs.add(edit[0]);
+      edits.push([edit[0], edit[1], edit[2]]);
     } else dropped++;
   }
 
@@ -254,7 +280,7 @@ export function readBackup(input: unknown): BackupRead {
   return {
     ok: true,
     dropped,
-    backup: { app: BACKUP_APP, v: doc.v, at: isCount(doc.at) ? doc.at : 0, device: typeof doc.device === 'string' ? doc.device : '', progress, log, plans, settings },
+    backup: { app: BACKUP_APP, v: doc.v, at: isCount(doc.at) ? doc.at : 0, device: typeof doc.device === 'string' ? doc.device : '', progress, log, plans, settings, ...(doc.edits !== undefined ? { edits } : {}) },
   };
 }
 
@@ -274,7 +300,7 @@ export function fingerprint(text: string): string {
 
 /** The content's fingerprint: the same for the same data whenever and wherever it was taken. */
 export function hashOf(backup: Backup): string {
-  return fingerprint(JSON.stringify([backup.v, backup.progress, backup.log, backup.plans, backup.settings]));
+  return fingerprint(JSON.stringify([backup.v, backup.progress, backup.log, backup.plans, backup.settings, ...(backup.edits?.length ? [backup.edits] : [])]));
 }
 
 /** The backup's weight as the server measures it, near enough: UTF-8 bytes of its JSON. */

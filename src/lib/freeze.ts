@@ -168,10 +168,11 @@ export function settleFreezes(
   }
 }
 
-function settle(state: FreezeState, recited: ReadonlySet<string>, active: boolean[] | undefined, today: string): FreezeChange {
+function settle(state: FreezeState, recited: ReadonlySet<string>, active: boolean[] | undefined, today: string, whole = false): FreezeChange {
   const unchanged: FreezeChange = { state, earned: [], spent: [], returned: [], changed: false };
   if (state.through !== null && state.through >= today) return unchanged;
-  const floor = shiftDay(today, -MAX_ABSENCE);
+  // `whole`: a replay of the whole history (`resettleFreezes`), however long ago it began.
+  const floor = whole ? '' : shiftDay(today, -MAX_ABSENCE);
   const start = state.through === null ? shiftDay(today, -1) : state.through < floor ? floor : state.through;
   // The newest settled point a late recitation could still replay from: two days back.
   const cutoff = shiftDay(today, -2);
@@ -182,7 +183,8 @@ function settle(state: FreezeState, recited: ReadonlySet<string>, active: boolea
   const earned: string[] = [];
   let through = start;
   let key = shiftDay(start, 1);
-  for (let step = 0; key <= today && step <= MAX_ABSENCE; step++) {
+  const steps = whole ? MAX_WALK * 10 : MAX_ABSENCE;
+  for (let step = 0; key <= today && step <= steps; step++) {
     if (recited.has(key)) {
       const count = streakAt(key, recited, active, frozen);
       if (count > 0 && count % FREEZE_EVERY === 0 && !milestones.has(key)) {
@@ -286,4 +288,40 @@ export function daysToNextFreeze(streak: number): number {
 export function unseenFreeze(state: FreezeState, seen: string | null): { day: string; count: number } | null {
   const unseen = state.frozen.filter((key) => seen === null || key > seen);
   return unseen.length ? { day: unseen[unseen.length - 1], count: unseen.length } : null;
+}
+
+/**
+ * Settles again from the first recited day, for a history that changed in the past (a deleted
+ * entry, lib/rewind): the state is exactly what settling night by night from the first recitation
+ * gives for this history, since each day depends only on the days before it. Freezes are earned and
+ * spent as they would have been without the day that changed; what is held now follows. The days on
+ * (`active`) and lighter days are today's, applied to all of it.
+ */
+export function resettleFreezes(
+  state: FreezeState,
+  recited: ReadonlySet<string>,
+  active: boolean[] | undefined,
+  today: string,
+  paused: ReadonlySet<string> = NO_DAYS,
+): FreezeChange {
+  const first = [...recited].filter((day) => DAY.test(day)).sort()[0] ?? today;
+  const from: FreezeState = { held: 0, frozen: [], milestones: [], through: shiftDay(first < today ? first : today, -1), base: null };
+  const before = passed;
+  passed = paused;
+  let replay: FreezeState;
+  try {
+    replay = settle(from, recited, active, today, true).state;
+  } finally {
+    passed = before;
+  }
+  const was = new Set(state.frozen);
+  const now = new Set(replay.frozen);
+  const wasMilestone = new Set(state.milestones);
+  return {
+    state: replay,
+    earned: replay.milestones.filter((day) => !wasMilestone.has(day)),
+    spent: replay.frozen.filter((day) => !was.has(day)),
+    returned: state.frozen.filter((day) => !now.has(day)),
+    changed: JSON.stringify(replay) !== JSON.stringify(state),
+  };
 }

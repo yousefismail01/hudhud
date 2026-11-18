@@ -16,6 +16,8 @@ export type ProgressRow = {
 };
 
 export type LogRow = {
+  /** The row's id on this phone (`deleteEntry`); absent on rows made in memory before they are saved. */
+  id?: number;
   day: string;
   kind: string;
   title: string;
@@ -62,6 +64,22 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
     version = 1;
   }
 
+  if (version < 2) {
+    // Deleting an entry exactly (lib/rewind): each change to progress keeps the rows it replaced, in one
+    // order across recitations (`review_log.seq`, `undo`) and edits of what is memorized (`progress_edits`).
+    await db.execAsync(`
+      ALTER TABLE review_log ADD COLUMN seq INTEGER;
+      ALTER TABLE review_log ADD COLUMN undo TEXT;
+      CREATE INDEX review_log_seq ON review_log (seq);
+      CREATE TABLE progress_edits (
+        seq INTEGER PRIMARY KEY NOT NULL,
+        at INTEGER NOT NULL,
+        data TEXT NOT NULL
+      );
+    `);
+    version = 2;
+  }
+
   await db.execAsync(`PRAGMA user_version = ${version}`);
 }
 
@@ -73,7 +91,16 @@ export function loadProgress(db: SQLiteDatabase): Promise<ProgressRow[]> {
 
 const SET_SETTING =
   'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value';
-const ADD_LOG = 'INSERT INTO review_log (day, kind, title, rating, noor, at) VALUES (?, ?, ?, ?, ?, ?)';
+const ADD_LOG = 'INSERT INTO review_log (day, kind, title, rating, noor, at, seq, undo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)';
+const ADD_EDIT = 'INSERT INTO progress_edits (seq, at, data) VALUES (?, ?, ?)';
+
+/** The next number in the one order recitations and edits share. Inside a transaction, through its handle. */
+async function nextSeq(txn: SQLiteDatabase): Promise<number> {
+  const row = await txn.getFirstAsync<{ n: number | null }>(
+    'SELECT max(n) AS n FROM (SELECT max(seq) AS n FROM review_log UNION ALL SELECT max(seq) AS n FROM progress_edits)',
+  );
+  return (row?.n ?? 0) + 1;
+}
 const SAVE_PLAN =
   'INSERT INTO daily_plan (day, json) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET json = excluded.json';
 
@@ -140,15 +167,89 @@ export async function saveRecitation(
     plans: { day: string; json: string }[];
     settings?: { key: string; value: string }[];
     freezes?: FreezeState;
+    /** What deleting the entry needs to undo it exactly (lib/rewind `Undo`, as JSON). */
+    undo?: string | null;
   },
-): Promise<void> {
+): Promise<number> {
+  let id = 0;
   // Everything inside uses `txn`, never `db`, which would run outside the transaction.
   await db.withExclusiveTransactionAsync(async (txn) => {
     await upsertProgress(txn, write.rows);
     const { entry } = write;
-    await txn.runAsync(ADD_LOG, entry.day, entry.kind, entry.title, entry.rating, entry.noor, entry.at);
+    const seq = await nextSeq(txn);
+    const added = await txn.runAsync(ADD_LOG, entry.day, entry.kind, entry.title, entry.rating, entry.noor, entry.at, seq, write.undo ?? null);
+    id = added?.lastInsertRowId ?? 0;
     for (const plan of write.plans) await txn.runAsync(SAVE_PLAN, plan.day, plan.json);
     for (const setting of write.settings ?? []) await txn.runAsync(SET_SETTING, setting.key, setting.value);
+    if (write.freezes) await txn.runAsync(SET_SETTING, FREEZES_KEY, JSON.stringify(write.freezes));
+  });
+  return id;
+}
+
+/**
+ * An edit of what is memorized, saved as one unit with what it replaced (lib/rewind `EditUndo`), so a
+ * later deletion can work it out again and a quick fix can be undone. Resolves the edit's `seq`.
+ */
+export async function saveEdit(db: SQLiteDatabase, rows: ProgressRow[], at: number, undo: string): Promise<number> {
+  let seq = 0;
+  if (rows.length === 0) return seq;
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await upsertProgress(txn, rows);
+    seq = await nextSeq(txn);
+    await txn.runAsync(ADD_EDIT, seq, at, undo);
+  });
+  return seq;
+}
+
+/** A log row with what it keeps for deletion. */
+export type KeptLog = LogRow & { id: number; seq: number | null; undo: string | null };
+
+export function loadEntry(db: SQLiteDatabase, id: number): Promise<KeptLog | null> {
+  return db.getFirstAsync<KeptLog>('SELECT id, day, kind, title, rating, noor, at, seq, undo FROM review_log WHERE id = ?', id);
+}
+
+/** Every recitation and edit after `seq` that keeps an undo, oldest first. */
+export async function loadLater(db: SQLiteDatabase, seq: number): Promise<{ logs: KeptLog[]; edits: { seq: number; at: number; data: string }[] }> {
+  const [logs, edits] = await Promise.all([
+    db.getAllAsync<KeptLog>('SELECT id, day, kind, title, rating, noor, at, seq, undo FROM review_log WHERE seq > ? AND undo IS NOT NULL ORDER BY seq', seq),
+    db.getAllAsync<{ seq: number; at: number; data: string }>('SELECT seq, at, data FROM progress_edits WHERE seq > ? ORDER BY seq', seq),
+  ]);
+  return { logs, edits };
+}
+
+/** The edit saved as `seq`, or null. */
+export function loadEdit(db: SQLiteDatabase, seq: number): Promise<{ seq: number; at: number; data: string } | null> {
+  return db.getFirstAsync<{ seq: number; at: number; data: string }>('SELECT seq, at, data FROM progress_edits WHERE seq = ?', seq);
+}
+
+/**
+ * A deleted entry (or an undone edit) as one unit: the log row (or edit) goes, progress is rewritten,
+ * the later entries' kept rows follow, and the plan, settings and freezes it changed are saved.
+ */
+export async function saveDeletion(
+  db: SQLiteDatabase,
+  write: {
+    logId?: number;
+    editSeq?: number;
+    upsert: ProgressRow[];
+    clear: number[];
+    logUndos: { id: number; undo: string }[];
+    editUndos: { seq: number; undo: string }[];
+    plans: { day: string; json: string }[];
+    settings: { key: string; value: string }[];
+    freezes?: FreezeState;
+  },
+): Promise<void> {
+  // Everything inside uses `txn`, never `db`.
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    if (write.logId !== undefined) await txn.runAsync('DELETE FROM review_log WHERE id = ?', write.logId);
+    if (write.editSeq !== undefined) await txn.runAsync('DELETE FROM progress_edits WHERE seq = ?', write.editSeq);
+    await upsertProgress(txn, write.upsert);
+    for (const id of write.clear) await txn.runAsync('DELETE FROM ayah_progress WHERE ayah_id = ?', id);
+    for (const u of write.logUndos) await txn.runAsync('UPDATE review_log SET undo = ? WHERE id = ?', u.undo, u.id);
+    for (const u of write.editUndos) await txn.runAsync('UPDATE progress_edits SET data = ? WHERE seq = ?', u.undo, u.seq);
+    for (const plan of write.plans) await txn.runAsync(SAVE_PLAN, plan.day, plan.json);
+    for (const setting of write.settings) await txn.runAsync(SET_SETTING, setting.key, setting.value);
     if (write.freezes) await txn.runAsync(SET_SETTING, FREEZES_KEY, JSON.stringify(write.freezes));
   });
 }
@@ -171,19 +272,11 @@ export async function saveDay(
 }
 
 export function loadLog(db: SQLiteDatabase): Promise<LogRow[]> {
-  return db.getAllAsync<LogRow>('SELECT day, kind, title, rating, noor, at FROM review_log ORDER BY at');
+  return db.getAllAsync<LogRow>('SELECT id, day, kind, title, rating, noor, at FROM review_log ORDER BY at, id');
 }
 
 export async function addLog(db: SQLiteDatabase, row: LogRow): Promise<void> {
-  await db.runAsync(
-    ADD_LOG,
-    row.day,
-    row.kind,
-    row.title,
-    row.rating,
-    row.noor,
-    row.at,
-  );
+  await db.runAsync(ADD_LOG, row.day, row.kind, row.title, row.rating, row.noor, row.at, null, null);
 }
 
 export async function loadPlan(db: SQLiteDatabase, day: string): Promise<string | null> {
@@ -197,7 +290,7 @@ export async function savePlan(db: SQLiteDatabase, day: string, json: string): P
 
 export async function wipe(db: SQLiteDatabase): Promise<void> {
   await db.execAsync(
-    'DELETE FROM ayah_progress; DELETE FROM review_log; DELETE FROM daily_plan; DELETE FROM settings;',
+    'DELETE FROM ayah_progress; DELETE FROM review_log; DELETE FROM daily_plan; DELETE FROM settings; DELETE FROM progress_edits; DELETE FROM sqlite_sequence;',
   );
 }
 
@@ -216,15 +309,18 @@ export async function setSetting(db: SQLiteDatabase, key: string, value: string)
  * on its plan queue, so no recitation or plan is half written while it reads.
  */
 export async function exportAll(db: SQLiteDatabase): Promise<Dump> {
-  const [progress, log, plans, settings] = await Promise.all([
+  const [progress, log, plans, settings, edits] = await Promise.all([
     db.getAllAsync<ProgressRow>(
       'SELECT ayah_id, state, strength, last_reviewed_at, memorized_at, updated_at FROM ayah_progress ORDER BY ayah_id',
     ),
-    db.getAllAsync<LogRow>('SELECT day, kind, title, rating, noor, at FROM review_log ORDER BY at, id'),
+    db.getAllAsync<LogRow & { seq: number | null; undo: string | null }>('SELECT day, kind, title, rating, noor, at, seq, undo FROM review_log ORDER BY at, id'),
     db.getAllAsync<{ day: string; json: string }>('SELECT day, json FROM daily_plan ORDER BY day'),
     db.getAllAsync<{ key: string; value: string }>('SELECT key, value FROM settings ORDER BY key'),
+    db.getAllAsync<{ seq: number; at: number; data: string }>('SELECT seq, at, data FROM progress_edits ORDER BY seq'),
   ]);
-  return { progress, log, plans, settings };
+  // Rows saved before entries kept anything carry neither field.
+  const kept = log.map(({ seq, undo, ...row }) => (seq == null ? row : { ...row, seq, undo }));
+  return { progress, log: kept, plans, settings, edits };
 }
 
 /**
@@ -239,7 +335,10 @@ export async function importAll(db: SQLiteDatabase, dump: Dump, local: (key: str
   await db.withExclusiveTransactionAsync(async (txn) => {
     await txn.runAsync('DELETE FROM ayah_progress');
     await txn.runAsync('DELETE FROM review_log');
+    // Ids start again from 1, so a restored log is numbered as the one it came from.
+    await txn.runAsync("DELETE FROM sqlite_sequence WHERE name = 'review_log'");
     await txn.runAsync('DELETE FROM daily_plan');
+    await txn.runAsync('DELETE FROM progress_edits');
     const keys = await txn.getAllAsync<{ key: string }>('SELECT key FROM settings');
     for (const { key } of keys) {
       if (!local(key)) await txn.runAsync('DELETE FROM settings WHERE key = ?', key);
@@ -247,13 +346,14 @@ export async function importAll(db: SQLiteDatabase, dump: Dump, local: (key: str
     await upsertProgress(txn, dump.progress);
     for (let i = 0; i < dump.log.length; i += CHUNK) {
       const chunk = dump.log.slice(i, i + CHUNK);
-      const params: (string | number)[] = [];
-      for (const r of chunk) params.push(r.day, r.kind, r.title, r.rating, r.noor, r.at);
+      const params: (string | number | null)[] = [];
+      for (const r of chunk) params.push(r.day, r.kind, r.title, r.rating, r.noor, r.at, r.seq ?? null, r.undo ?? null);
       await txn.runAsync(
-        `INSERT INTO review_log (day, kind, title, rating, noor, at) VALUES ${chunk.map(() => '(?, ?, ?, ?, ?, ?)').join(', ')}`,
+        `INSERT INTO review_log (day, kind, title, rating, noor, at, seq, undo) VALUES ${chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}`,
         params,
       );
     }
+    for (const edit of dump.edits ?? []) await txn.runAsync(ADD_EDIT, edit.seq, edit.at, edit.data);
     for (const plan of dump.plans) await txn.runAsync(SAVE_PLAN, plan.day, plan.json);
     for (const setting of dump.settings) {
       if (!local(setting.key)) await txn.runAsync(SET_SETTING, setting.key, setting.value);

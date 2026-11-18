@@ -27,13 +27,17 @@ import {
   exportAll,
   getSetting,
   importAll,
+  loadEdit,
+  loadEntry,
+  loadLater,
   loadLog,
   loadPlan,
   loadProgress,
   type LogRow,
   type ProgressRow,
+  saveDeletion,
+  saveEdit,
   saveOnboarding,
-  saveProgress,
   saveDay,
   saveRecitation,
   setSetting,
@@ -132,6 +136,20 @@ import { addGoal as withGoal, type GoalOutlook, goalRefusal, goalTitle, moveGoal
 import { endPause as withoutPause, pausedDays as pausedDaysOf, pausedOn, pauseMinutes, type PauseView, pauseView, startPause as withPause } from '@/lib/pause';
 import { LOG_REFUSAL, type SessionRequest, sessionTask } from '@/lib/log-session';
 import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
+import {
+  type DeletionCase,
+  deletion,
+  deletionCase,
+  editUndo,
+  eventOfEdit,
+  type LaterEdit,
+  type LaterLog,
+  readEditUndo,
+  readingUndo,
+  readUndo,
+  recitationUndo,
+  rewindProgress,
+} from '@/lib/rewind';
 import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapshot';
 import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight, resetDayCache } from '@/lib/strength';
 
@@ -232,16 +250,34 @@ export type Store = {
   setTodayOnly: (keep: TodayOnly['keep']) => Promise<boolean>;
   /** Takes back today's "Today only": what it skipped comes back. */
   clearTodayOnly: () => Promise<boolean>;
-  /** Set every ayah in the ranges to a state. Confidence applies to Memorized only. */
-  markRanges: (ranges: AyahRange[], state: AyahStateValue, confidence?: Confidence) => Promise<void>;
+  /**
+   * Set every ayah in the ranges to a state. Confidence applies to Memorized only. Resolves the edit's
+   * number (`undoEdit` takes it back exactly), 0 when nothing changed.
+   */
+  markRanges: (ranges: AyahRange[], state: AyahStateValue, confidence?: Confidence) => Promise<number>;
   /** Records everything the reciter already knows, each part with its own strength and last review. */
-  markParts: (parts: KnownPart[]) => Promise<void>;
+  markParts: (parts: KnownPart[]) => Promise<number>;
   /**
    * Saves a batch edit of what is memorized (lib/memorized `diffMemorized().rows`) in one transaction, then
    * rebuilds as any progress edit does: holds reconciled, completed tasks kept, pending ones rebuilt, by heart
    * and goals settled by the plan. If the save fails, nothing in memory has changed.
    */
-  editMemorized: (rows: ProgressRow[]) => Promise<void>;
+  editMemorized: (rows: ProgressRow[]) => Promise<number>;
+  /**
+   * Takes back an edit of what is memorized (a quick fix's Undo): its ayahs are as they were before it, and
+   * anything recited since is worked out again on top (lib/rewind). False when there is no such edit.
+   */
+  undoEdit: (seq: number) => Promise<boolean>;
+  /**
+   * Deletes a History entry (lib/rewind) as if it had never happened: the log row goes (its noor, its day for
+   * the streak and freezes), progress goes back to how the history without it gives (later entries worked out
+   * again), and with it the walk, goals it met, by heart it ended, a reading's khatm position, its pace sample,
+   * holds and today's plan (a task it completed today is pending again). An entry saved before entries kept
+   * anything comes off the log only. Resolves what was done (`DeletionCase`), or null when there is no such entry.
+   */
+  deleteEntry: (id: number) => Promise<DeletionCase | null>;
+  /** What deleting this entry would do, for the confirmation's words; null when there is no such entry. */
+  deletionOf: (id: number) => Promise<DeletionCase | null>;
   /** What has been asked outside setup, and when (lib/asks): the questions after a recitation and Today's by-heart line. */
   asks: Asks;
   /** Records a question as answered or dismissed today and resolves the new state. Saved, so each is asked once. */
@@ -778,13 +814,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         memorized_at: 0,
         updated_at: time,
       }));
-      await saveProgress(db, rows);
+      // Kept with what it replaced, so it can be undone and a later deletion can work it out again.
+      const seq = await saveEdit(db, rows, time, JSON.stringify(editUndo(rows, base)));
       const next = withRows(base, rows);
       latest.current = next;
       setSnapshot(next);
       setNow(time);
       await syncHolds(next, time);
       if (onboarded) await planNow(next, latestSettings.current, time, true, planFor(time));
+      return seq;
     }),
     [db, onboarded, planNow, planFor, syncHolds],
   );
@@ -793,30 +831,80 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (parts: KnownPart[]) => planQueue.current(async () => {
       const time = Date.now();
       const rows = rowsForParts(parts, time);
-      await saveProgress(db, rows);
+      const seq = await saveEdit(db, rows, time, JSON.stringify(editUndo(rows, latest.current)));
       const next = withRows(latest.current, rows);
       latest.current = next;
       setSnapshot(next);
       setNow(time);
       await syncHolds(next, time);
       if (onboarded) await planNow(next, latestSettings.current, time, true, planFor(time));
+      return seq;
     }),
     [db, onboarded, planNow, planFor, syncHolds],
   );
 
   const editMemorized = useCallback(
     (rows: ProgressRow[]) => planQueue.current(async () => {
-      if (!rows.length) return;
+      if (!rows.length) return 0;
       const time = Date.now();
-      await saveProgress(db, rows);
+      const seq = await saveEdit(db, rows, time, JSON.stringify(editUndo(rows, latest.current)));
       const next = withRows(latest.current, rows);
       latest.current = next;
       setSnapshot(next);
       setNow(time);
       await syncHolds(next, time);
       if (onboarded) await planNow(next, latestSettings.current, time, true, planFor(time));
+      return seq;
     }),
     [db, onboarded, planNow, planFor, syncHolds],
+  );
+
+  /** Later entries and edits that keep an undo, read for a replay (lib/rewind). Inside a plan queue job only. */
+  const laterOf = useCallback(
+    async (seq: number): Promise<{ logs: LaterLog[]; edits: LaterEdit[] }> => {
+      const later = await loadLater(db, seq);
+      const logs: LaterLog[] = [];
+      for (const l of later.logs) {
+        const undo = readUndo(l.undo);
+        if (undo && l.seq !== null) logs.push({ id: l.id, seq: l.seq, at: l.at, undo });
+      }
+      const edits: LaterEdit[] = [];
+      for (const e of later.edits) {
+        const undo = readEditUndo(e.data);
+        if (undo) edits.push({ seq: e.seq, undo });
+      }
+      return { logs, edits };
+    },
+    [db],
+  );
+
+  const undoEdit = useCallback(
+    (seq: number) => planQueue.current(async () => {
+      const row = await loadEdit(db, seq);
+      const undo = row ? readEditUndo(row.data) : null;
+      if (!undo) return false;
+      const time = Date.now();
+      // Compute: the edit's ayahs as they were, with anything since worked out again on top.
+      const r = rewindProgress(eventOfEdit(seq, undo), await laterOf(seq), latest.current, time);
+      // Commit.
+      await saveDeletion(db, {
+        editSeq: seq,
+        upsert: r.upsert,
+        clear: r.clear,
+        logUndos: r.logUndos.map((u) => ({ id: u.id, undo: JSON.stringify(u.undo) })),
+        editUndos: r.editUndos.map((u) => ({ seq: u.seq, undo: JSON.stringify(u.undo) })),
+        plans: [],
+        settings: [],
+      });
+      // Publish, then holds and today's plan as after any edit.
+      latest.current = r.snapshot;
+      setSnapshot(r.snapshot);
+      setNow(time);
+      await syncHolds(r.snapshot, time);
+      if (onboarded) await planNow(r.snapshot, latestSettings.current, time, true, planFor(time));
+      return true;
+    }),
+    [db, laterOf, onboarded, planNow, planFor, syncHolds],
   );
 
   const finishOnboarding = useCallback(
@@ -946,6 +1034,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const nextLog = [...log, entry];
         const recited = new Set(nextLog.map((row) => row.day));
         const freezeChange = settleRecitation(latestFreezes.current, recited, settings.days, today, entry.day, pausedDaysOf(latestAgenda.current.pause));
+        // What deleting it from History needs to undo it exactly (lib/rewind): cheap, the rows it wrote as they were.
+        const undo = recitationUndo({ task, rating, rows, before: snapshot, agendaBefore, agendaAfter: nextAgenda });
 
         // The one thing published early: the task counts as done in the plan from here,
         // so an edit arriving during the write cannot rebuild it as pending. Undone on failure.
@@ -954,13 +1044,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         planDay.current = day !== today ? today : day;
         try {
           // Commit: progress, log, plan and settings in one transaction.
-          await saveRecitation(db, {
+          const id = await saveRecitation(db, {
             rows,
             entry,
             plans,
             settings: extra,
             freezes: freezeChange.changed ? freezeChange.state : undefined,
+            undo: JSON.stringify(undo),
           });
+          nextLog[nextLog.length - 1] = { ...entry, id };
         } catch (error) {
           latestPlan.current = planBefore.tasks;
           planDay.current = planBefore.day;
@@ -1093,7 +1185,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const extra = [{ key: KHATM_KEY, value: JSON.stringify(reading.state) }];
         if (nextPace) extra.push({ key: PACE_KEY, value: JSON.stringify(nextPace) });
         // Commit: one transaction.
-        await saveRecitation(db, { rows: [], entry, plans: [], settings: extra, freezes: freezeChange.changed ? freezeChange.state : undefined });
+        // Kept so that deleting it puts the khatm back where it was (lib/rewind).
+        const id = await saveRecitation(db, { rows: [], entry, plans: [], settings: extra, freezes: freezeChange.changed ? freezeChange.state : undefined, undo: JSON.stringify({ k: readingUndo(before, reading.range.start, reading.state) ?? undefined }) });
+        nextLog[nextLog.length - 1] = { ...entry, id };
         // Publish.
         const noor = log.reduce((sum, row) => sum + row.noor, 0);
         latestLog.current = nextLog;
@@ -1384,6 +1478,93 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       });
     },
     [recite, doneCompleting, todayPlan],
+  );
+
+  const deletionOf = useCallback(
+    (id: number): Promise<DeletionCase | null> =>
+      planQueue.current(async () => {
+        const row = await loadEntry(db, id);
+        return row ? deletionCase(row, readUndo(row.undo), latestKhatm.current) : null;
+      }),
+    [db],
+  );
+
+  const deleteEntry = useCallback(
+    (id: number): Promise<DeletionCase | null> =>
+      planQueue.current(async () => {
+        // A freeze settlement already under way finishes first, so this one builds on it.
+        await freezeQueue.current;
+        const row = await loadEntry(db, id);
+        if (!row) return null;
+        const time = Date.now();
+        const today = dayKey(time);
+        // Today's plan in memory (a new day's built first), so a task the entry completed can be reopened.
+        if (onboarded && planDay.current !== today) await planNow(latest.current, latestSettings.current, time);
+        const undo = readUndo(row.undo);
+        // What came after it, worked out again on top (progress), or moved what it moved since (the walk).
+        const later = row.seq !== null && undo ? await laterOf(row.seq) : { logs: [], edits: [] };
+        const agendaBefore = latestAgenda.current;
+        const khatmBefore = latestKhatm.current;
+        // Compute: nothing is written or published yet.
+        const d = deletion({
+          entry: row,
+          undo,
+          later,
+          snapshot: latest.current,
+          agenda: agendaBefore,
+          khatm: khatmBefore,
+          pace: latestPace.current,
+          settings: latestSettings.current,
+          log: latestLog.current,
+          freezes: latestFreezes.current,
+          plan: latestPlan.current,
+          planDay: planDay.current,
+          time,
+          paused: pausedDaysOf(agendaBefore.pause),
+        });
+        const nextHolds = reconcileHolds(withHeart(d.snapshot, heartMask(d.agenda.byHeart)), latestHolds.current, time);
+        const settingsRows = agendaRows(agendaBefore, d.agenda);
+        if (d.khatm !== khatmBefore) settingsRows.push({ key: KHATM_KEY, value: JSON.stringify(d.khatm) });
+        if (d.pace) settingsRows.push({ key: PACE_KEY, value: JSON.stringify(d.pace) });
+        if (d.settings) settingsRows.push({ key: 'plan_settings', value: JSON.stringify(d.settings) });
+        if (nextHolds) settingsRows.push({ key: 'holds', value: JSON.stringify(nextHolds) });
+        // Commit: one transaction.
+        await saveDeletion(db, {
+          logId: id,
+          upsert: d.upsert,
+          clear: d.clear,
+          logUndos: d.logUndos.map((u) => ({ id: u.id, undo: JSON.stringify(u.undo) })),
+          editUndos: d.editUndos.map((u) => ({ seq: u.seq, undo: JSON.stringify(u.undo) })),
+          plans: d.plan ? [{ day: today, json: JSON.stringify(d.plan) }] : [],
+          settings: settingsRows,
+          freezes: d.freezes.changed ? d.freezes.state : undefined,
+        });
+        // Publish.
+        latest.current = d.snapshot;
+        latestLog.current = d.log;
+        latestAgenda.current = d.agenda;
+        latestKhatm.current = d.khatm;
+        if (d.pace) latestPace.current = d.pace;
+        if (d.settings) latestSettings.current = d.settings;
+        if (nextHolds) latestHolds.current = nextHolds;
+        if (d.freezes.changed) latestFreezes.current = d.freezes.state;
+        if (d.plan) {
+          latestPlan.current = d.plan;
+          planDay.current = today;
+        }
+        setSnapshot(d.snapshot);
+        setLog(d.log);
+        setAgenda(d.agenda);
+        setKhatmState(d.khatm);
+        if (d.pace) setPaceState(d.pace);
+        if (d.settings) setSettings(d.settings);
+        if (nextHolds) setHolds(nextHolds);
+        if (d.freezes.changed) setFreezeState(d.freezes.state);
+        if (d.plan) setPlan(d.plan);
+        setNow(time);
+        return d.case;
+      }),
+    [db, laterOf, onboarded, planNow],
   );
 
   const skipTask = useCallback(
@@ -1808,6 +1989,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       markRanges,
       markParts,
       editMemorized,
+      undoEdit,
+      deleteEntry,
+      deletionOf,
       finishOnboarding,
       completeTask,
       logSession,
@@ -1897,6 +2081,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       markRanges,
       markParts,
       editMemorized,
+      undoEdit,
+      deleteEntry,
+      deletionOf,
       finishOnboarding,
       completeTask,
       logSession,

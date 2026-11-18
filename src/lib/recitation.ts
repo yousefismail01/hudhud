@@ -3,7 +3,7 @@ import type { LogRow, ProgressRow } from '@/lib/db';
 import { type Agenda, logKindOf, noorFor, type PlanSettings, type Task } from '@/lib/plan';
 import { addSample, type PaceSample, type PaceState, sameSpeed, sampleOf, speedOf } from '@/lib/pace';
 import { type Snapshot, withRows } from '@/lib/snapshot';
-import { AyahState, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, dayKey, shiftDay, strengthAfter } from '@/lib/strength';
+import { AyahState, type AyahStateValue, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, dayKey, shiftDay, strengthAfter } from '@/lib/strength';
 
 /** One row per distinct ayah in the ranges, for each one `change` returns a row for. */
 export function rowsFor(ranges: AyahRange[], change: (id: number) => ProgressRow | null): ProgressRow[] {
@@ -24,6 +24,42 @@ function isComplete(snapshot: Snapshot, surah: number): boolean {
   const { start, end } = surahRange(surah);
   for (let id = start; id <= end; id++) if (snapshot.state[id] !== AyahState.Memorized) return false;
   return true;
+}
+
+/** One ayah's row as the plan reads it (the snapshot's four fields). All zero is the same as no row. */
+export type Prior = { state: AyahStateValue; strength: number; reviewedAt: number; memorizedAt: number };
+
+export const NO_PRIOR: Prior = { state: AyahState.NotStarted, strength: 0, reviewedAt: 0, memorizedAt: 0 };
+
+export const priorOf = (snapshot: Snapshot, id: number): Prior => ({
+  state: snapshot.state[id] as AyahStateValue,
+  strength: snapshot.strength[id],
+  reviewedAt: snapshot.reviewedAt[id],
+  memorizedAt: snapshot.memorizedAt[id],
+});
+
+/**
+ * What one recitation makes of one ayah, from that ayah's row alone (null: it writes nothing there).
+ * The whole of a recitation's effect on progress, ayah by ayah: `applyRecitation` and the replay that
+ * undoes a deleted entry (lib/rewind) both use it, so a replay is exactly what reciting gave.
+ */
+export function ayahAfter(prior: Prior, isNew: boolean, rating: Confidence, time: number): Prior | null {
+  const known = prior.state === AyahState.Memorized;
+  if (!isNew && !known) return null;
+  // Lines rated "Forgot" were not learned, so they are not counted memorized and weak.
+  if (isNew && !known && rating === 'weak') {
+    // Material once known (marked forgotten: Memorizing, never tried since) still waits to be relearned.
+    if (prior.state === AyahState.Memorizing && !prior.reviewedAt) return { state: AyahState.Memorizing, strength: 0, reviewedAt: 0, memorizedAt: 0 };
+    // Never learned: still new, with the try kept in `last_reviewed_at` (see `Task.retry`). The
+    // next new lesson begins with them again, as they are the first lines still to learn.
+    return { state: AyahState.NotStarted, strength: 0, reviewedAt: time, memorizedAt: 0 };
+  }
+  return {
+    state: AyahState.Memorized,
+    strength: known ? strengthAfter(prior.strength, rating, calendarDaysBetween(prior.reviewedAt, time)) : CONFIDENCE_STRENGTH[rating],
+    reviewedAt: time,
+    memorizedAt: known ? prior.memorizedAt : time,
+  };
 }
 
 export type Recitation = {
@@ -72,30 +108,13 @@ export function applyRecitation(input: {
 
   // A part of a long ayah before its last: recited, credited and logged, but not yet memorized.
   const inPart = task.kind === 'new' && task.part !== undefined && task.part.index < task.part.of;
-  const rows = inPart ? [] : rowsFor(task.ranges, (id) => {
-    const known = snapshot.state[id] === AyahState.Memorized;
-    if (task.kind !== 'new' && !known) return null;
-    // Lines rated "Forgot" were not learned, so they are not counted memorized and weak.
-    if (task.kind === 'new' && !known && rating === 'weak') {
-      // Material once known (marked forgotten: Memorizing, never tried since) still waits to be relearned.
-      if (snapshot.state[id] === AyahState.Memorizing && !snapshot.reviewedAt[id]) {
-        return { ayah_id: id, state: AyahState.Memorizing, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: time };
-      }
-      // Never learned: still new, with the try kept in `last_reviewed_at` (see `Task.retry`). The
-      // next new lesson begins with them again, as they are the first lines still to learn.
-      return { ayah_id: id, state: AyahState.NotStarted, strength: 0, last_reviewed_at: time, memorized_at: 0, updated_at: time };
-    }
-    return {
-      ayah_id: id,
-      state: AyahState.Memorized,
-      strength: known
-        ? strengthAfter(snapshot.strength[id], rating, calendarDaysBetween(snapshot.reviewedAt[id], time))
-        : CONFIDENCE_STRENGTH[rating],
-      last_reviewed_at: time,
-      memorized_at: known ? snapshot.memorizedAt[id] : time,
-      updated_at: time,
-    };
-  });
+  const isNew = task.kind === 'new';
+  const rows = inPart
+    ? []
+    : rowsFor(task.ranges, (id) => {
+        const next = ayahAfter(priorOf(snapshot, id), isNew, rating, time);
+        return next ? { ayah_id: id, state: next.state, strength: next.strength, last_reviewed_at: next.reviewedAt, memorized_at: next.memorizedAt, updated_at: time } : null;
+      });
   const earned = noorFor(task, rating);
   const entry: LogRow = { day, kind: logKindOf(task), title: task.title, rating, noor: earned, at: time };
   const doneTask: Task = { ...task, done: true, rating, earned };

@@ -108,7 +108,7 @@ describe('setup and the first plan', () => {
     expect(h.store.failure).toBeNull();
     expect(h.store.onboarded).toBe(false);
     expect(h.store.plan).toEqual([]);
-    expect(h.rows('PRAGMA user_version')).toEqual([{ user_version: 1 }]);
+    expect(h.rows('PRAGMA user_version')).toEqual([{ user_version: 2 }]);
     expect(tables(h)).toEqual({ progress: [], log: [], plans: [], settings: [] });
   });
 
@@ -1389,5 +1389,263 @@ describe('reading beside hifz', () => {
     expect(h.store.extras).toMatchObject({ new: null, review: null, left: 0 });
     await h.advanceTo(at(1));
     expect(h.store.plan).toEqual([]);
+  });
+});
+
+describe('deleting an entry', () => {
+  const naba = surahRange(78);
+  /** What progress looks like, to compare two histories by. */
+  const progressOf = (store: Store) => ({
+    state: Array.from(store.snapshot.state),
+    strength: Array.from(store.snapshot.strength),
+    reviewedAt: Array.from(store.snapshot.reviewedAt),
+    memorizedAt: Array.from(store.snapshot.memorizedAt),
+  });
+  const entryId = (store: Store, i: number) => store.log[i].id!;
+
+  test("today's recitation: progress back exactly, the task pending again, off the log, noor and streak; the same after a restart", async () => {
+    await setUp();
+    const before = progressOf(h.store);
+    const walk = h.store.agenda.walk;
+    const old = taskOf(h.store, 'old')!;
+    await h.act((s) => s.completeTask('old', 'solid', 0, 240));
+    expect(h.store.log).toHaveLength(1);
+    expect(h.store.streak).toBe(1);
+    expect(h.json<{ samples: unknown[] }>('pace')?.samples).toHaveLength(1);
+    const id = entryId(h.store, 0);
+    expect(await h.act((s) => s.deletionOf(id))).toBe('exact');
+
+    expect(await h.act((s) => s.deleteEntry(id))).toBe('exact');
+    expect(progressOf(h.store)).toEqual(before);
+    expect(h.store.log).toEqual([]);
+    expect(h.store.noor).toBe(0);
+    expect(h.store.streak).toBe(0);
+    expect(h.store.agenda.walk).toBe(walk);
+    expect(taskOf(h.store, 'old')).toMatchObject({ done: false, title: old.title });
+    // The pace sample went with it.
+    expect(h.json<{ samples: unknown[] }>('pace')?.samples).toHaveLength(0);
+    expect(count(h, 'review_log')).toBe(0);
+    expect(h.savedPlan(key(0))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+    // A row of zeros reads as no row, and no row is what there was.
+    expect(count(h, 'ayah_progress')).toBe(juzRange(30).end - juzRange(30).start + 1);
+
+    const shown = published(h.store);
+    await h.restart();
+    expect(published(h.store)).toEqual(shown);
+    // Nothing left to delete.
+    expect(await h.act((s) => s.deleteEntry(id))).toBeNull();
+  });
+
+  test("today's new lines: the lines are not memorized again and today's new task is the same as before", async () => {
+    await setUp();
+    const before = progressOf(h.store);
+    const fresh = taskOf(h.store, 'new')!;
+    await h.act((s) => s.completeTask('new', 'solid'));
+    expect(h.store.snapshot.state[fresh.ranges[0].start]).toBe(AyahState.Memorized);
+    await h.act((s) => s.deleteEntry(entryId(h.store, 0)));
+    expect(progressOf(h.store)).toEqual(before);
+    expect(taskOf(h.store, 'new')).toMatchObject({ done: false, title: fresh.title, ranges: fresh.ranges });
+  });
+
+  test('the middle of three reviews of one surah: the later one is worked out again, as if the middle never was', async () => {
+    // The reference: the same history without the middle review.
+    await setUp();
+    await h.act((s) => s.logSession({ kind: 'review', ranges: [naba], rating: 'solid' }));
+    await h.advanceTo(at(9));
+    await h.act((s) => s.logSession({ kind: 'review', ranges: [naba], rating: 'solid' }));
+    const reference = progressOf(h.store);
+    await closeStore(h);
+    opened = [];
+
+    await setUp();
+    await h.act((s) => s.logSession({ kind: 'review', ranges: [naba], rating: 'solid' }));
+    await h.advanceTo(at(2));
+    await h.act((s) => s.logSession({ kind: 'review', ranges: [naba], rating: 'shaky' }));
+    await h.advanceTo(at(9));
+    await h.act((s) => s.logSession({ kind: 'review', ranges: [naba], rating: 'solid' }));
+    // With the shaky review in the middle the last one could not lift it to firm.
+    expect(progressOf(h.store)).not.toEqual(reference);
+    const middle = h.store.log.find((r) => r.day === key(2))!.id!;
+    expect(await h.act((s) => s.deleteEntry(middle))).toBe('exact');
+    expect(progressOf(h.store)).toEqual(reference);
+    expect(h.store.log.map((r) => r.day)).toEqual([key(0), key(9)]);
+    // The later entry's kept rows were rewritten: deleting it now leaves only the first review.
+    await h.restart();
+    expect(progressOf(h.store)).toEqual(reference);
+    await h.act((s) => s.deleteEntry(h.store.log[1].id!));
+    expect(h.store.snapshot.reviewedAt[naba.start]).toBe(at(0));
+  });
+
+  test('the only entry of a day in the middle of a streak: the day is missed and the streak starts after it', async () => {
+    await setUp();
+    await reciteDaily(4);
+    expect(h.store.streak).toBe(4);
+    const second = h.store.log.find((r) => r.day === key(1))!.id!;
+    await h.act((s) => s.deleteEntry(second));
+    expect(h.store.log.map((r) => r.day)).toEqual([key(0), key(2), key(3)]);
+    expect(h.store.streak).toBe(2);
+    expect(h.store.bestStreak).toBe(2);
+    expect(h.store.noor).toBe(h.store.log.reduce((sum, r) => sum + r.noor, 0));
+    await h.restart();
+    expect(h.store.streak).toBe(2);
+  });
+
+  test('a freeze earned on a day whose entry is deleted is taken back: the streak no longer reached seven', async () => {
+    await setUp();
+    await reciteDaily(7);
+    expect(h.store.freezes).toBe(1);
+    // The seventh day's recitation earned it; deleting that day's only entry today takes it back.
+    await h.act((s) => s.deleteEntry(h.store.log[6].id!));
+    expect(h.store.freezes).toBe(0);
+    expect(h.store.streak).toBe(6);
+    await h.restart();
+    expect(h.store.freezes).toBe(0);
+  });
+
+  test('a relearning: the lines are forgotten again and relearned first', async () => {
+    await setUp({}, [...JUZ_30, { surahs: [67], confidence: 'weak', reviewedAt: at(-30) }]);
+    const relearn = taskOf(h.store, 'new')!;
+    expect(relearn.relearn).toBe(true);
+    const before = progressOf(h.store);
+    await h.act((s) => s.completeTask('new', 'solid'));
+    expect(h.store.log[0].kind).toBe('relearn');
+    await h.act((s) => s.deleteEntry(entryId(h.store, 0)));
+    expect(progressOf(h.store)).toEqual(before);
+    expect(h.store.snapshot.state[surahRange(67).start]).toBe(AyahState.Memorizing);
+    expect(taskOf(h.store, 'new')).toMatchObject({ done: false, relearn: true, title: relearn.title });
+  });
+
+  test('a logged session: it leaves the plan and its progress goes back; a later one gets its own id', async () => {
+    await setUp();
+    const before = progressOf(h.store);
+    await h.act((s) => s.logSession({ kind: 'review', ranges: [naba], rating: 'shaky' }));
+    expect(taskOf(h.store, 'extra-1')).toMatchObject({ logged: true, done: true });
+    await h.act((s) => s.logSession({ kind: 'review', ranges: [surahRange(79)], rating: 'solid' }));
+    expect(taskOf(h.store, 'extra-2')).toBeTruthy();
+    await h.act((s) => s.deleteEntry(h.store.log[0].id!));
+    expect(taskOf(h.store, 'extra-1')).toBeUndefined();
+    expect(h.store.snapshot.reviewedAt[naba.start]).toBe(before.reviewedAt[naba.start]);
+    expect(h.store.snapshot.strength[naba.start]).toBe(before.strength[naba.start]);
+    // A third logged session does not take extra-2's id.
+    await h.act((s) => s.logSession({ kind: 'review', ranges: [surahRange(80)], rating: 'solid' }));
+    expect(h.store.plan.filter((t) => t.extra).map((t) => t.id).sort()).toEqual(['extra-1', 'extra-2']);
+    await h.restart();
+    expect(h.store.log).toHaveLength(2);
+  });
+
+  test('a reading session: the khatm goes back to where it was; once read on from, it stays', async () => {
+    await setUp();
+    await h.act((s) => s.startReading({ by: 'amount', unit: 'juz', count: 1 }));
+    await h.act((s) => s.logReading(7));
+    expect(h.store.khatm.current?.position).toBe(8);
+    const first = entryId(h.store, 0);
+    expect(await h.act((s) => s.deletionOf(first))).toBe('reading');
+    expect(await h.act((s) => s.deleteEntry(first))).toBe('reading');
+    expect(h.store.khatm.current?.position).toBe(1);
+    expect(h.store.log).toEqual([]);
+    expect(h.json<{ current: { position: number } }>('khatm')?.current.position).toBe(1);
+
+    await h.act((s) => s.logReading(7));
+    await h.act((s) => s.logReading(20));
+    const earlier = entryId(h.store, 0);
+    expect(await h.act((s) => s.deletionOf(earlier))).toBe('reading-stays');
+    expect(await h.act((s) => s.deleteEntry(earlier))).toBe('reading-stays');
+    expect(h.store.khatm.current?.position).toBe(21);
+    // The last one now goes back to where it began.
+    expect(await h.act((s) => s.deleteEntry(entryId(h.store, 0)))).toBe('reading');
+    expect(h.store.khatm.current?.position).toBe(8);
+    await h.restart();
+    expect(h.store.khatm.current?.position).toBe(8);
+    expect(h.store.log).toEqual([]);
+  });
+
+  test('the entry that met a goal: the goal is open again', async () => {
+    await setUp();
+    await h.act((s) => s.addGoal({ unit: 'surah', n: 67 }, shiftDay(key(0), 30)));
+    const mulk = surahRange(67);
+    const logged = await h.act((s) => s.logSession({ kind: 'new', ranges: [mulk], rating: 'solid' }));
+    expect(logged.ok && logged.result.goalsMet).toEqual(['Al-Mulk']);
+    expect(h.store.goals[0].status).toBe('met');
+    await h.act((s) => s.deleteEntry(entryId(h.store, 0)));
+    expect(h.store.goals[0].status).not.toBe('met');
+    expect(h.json<{ goals: { met?: string }[] }>('goals')?.goals[0].met).toBeUndefined();
+    await h.restart();
+    expect(h.store.goals[0].status).not.toBe('met');
+  });
+
+  test('the Shaky check that ended by heart: by heart is back', async () => {
+    await setUp({}, [{ surahs: [78, 79, 80], confidence: 'solid', reviewedAt: at(-403) }], at(-400));
+    await h.act((s) => s.markByHeart({ unit: 'surah', n: 78 }));
+    await h.unmount();
+    await open(at(0), h.raw);
+    const check = h.store.plan.find((t) => t.heartCheck)!;
+    const result = await h.act((s) => s.completeTask(check.id, 'shaky'));
+    expect(result?.leftByHeart).toEqual(['An-Naba']);
+    expect(h.store.byHeart).toEqual([]);
+    await h.act((s) => s.deleteEntry(entryId(h.store, 0)));
+    expect(h.store.byHeart.map((v) => v.title)).toEqual(['An-Naba']);
+    expect(h.store.plan.find((t) => t.heartCheck)).toMatchObject({ done: false });
+    await h.restart();
+    expect(h.store.byHeart.map((v) => v.title)).toEqual(['An-Naba']);
+  });
+
+  test('an edit since the deleted entry is kept as it was made', async () => {
+    await setUp();
+    await h.act((s) => s.logSession({ kind: 'review', ranges: [naba], rating: 'solid' }));
+    // Marked forgotten by hand afterwards: the edit stands whatever is deleted before it.
+    await h.act((s) => s.markRanges([naba], AyahState.Memorizing));
+    await h.act((s) => s.deleteEntry(entryId(h.store, 0)));
+    expect(h.store.snapshot.state[naba.start]).toBe(AyahState.Memorizing);
+  });
+
+  test('an older entry, saved before entries kept anything: off the log, progress stays, and the words say so', async () => {
+    await setUp();
+    await h.act((s) => s.completeTask('old', 'solid'));
+    // As a phone that recited before version 2 holds it.
+    h.raw.prepare('UPDATE review_log SET seq = NULL, undo = NULL').run();
+    await h.restart();
+    const progress = progressOf(h.store);
+    const id = entryId(h.store, 0);
+    expect(await h.act((s) => s.deletionOf(id))).toBe('older');
+    expect(await h.act((s) => s.deleteEntry(id))).toBe('older');
+    expect(h.store.log).toEqual([]);
+    expect(h.store.streak).toBe(0);
+    expect(progressOf(h.store)).toEqual(progress);
+  });
+
+  test('backup and restore keep what entries keep: a restored entry deletes exactly', async () => {
+    await setUp();
+    const before = progressOf(h.store);
+    await h.act((s) => s.completeTask('old', 'shaky'));
+    await h.act((s) => s.markRanges([surahRange(114)], AyahState.Memorizing));
+    const dump = await h.act((s) => s.exportData());
+    expect(dump.log[0].undo).toBeTruthy();
+    expect(dump.edits).toHaveLength(1);
+    const read = readBackup(JSON.parse(JSON.stringify(snapshotOf(dump, { at: Date.now(), device: 'test' }))));
+    if (!read.ok) throw new Error(read.reason);
+    await h.act((s) => s.startOver());
+    expect(count(h, 'progress_edits')).toBe(0);
+    await h.act((s) => s.restoreFrom(read.backup));
+    expect(await h.act((s) => s.exportData())).toEqual(dump);
+    await h.act((s) => s.deleteEntry(entryId(h.store, 0)));
+    const after = progressOf(h.store);
+    const naas = surahRange(114);
+    for (let id = 1; id < after.state.length; id++) {
+      if (id >= naas.start && id <= naas.end) continue;
+      expect([id, after.strength[id], after.reviewedAt[id]]).toEqual([id, before.strength[id], before.reviewedAt[id]]);
+    }
+    expect(after.state[naas.start]).toBe(AyahState.Memorizing);
+  });
+
+  test('a quick fix and its undo: the rows exactly as they were', async () => {
+    await setUp();
+    const before = progressOf(h.store);
+    const seq = await h.act((s) => s.markRanges([naba], AyahState.NotStarted));
+    expect(seq).toBeGreaterThan(0);
+    expect(h.store.snapshot.state[naba.start]).toBe(AyahState.NotStarted);
+    expect(await h.act((s) => s.undoEdit(seq))).toBe(true);
+    expect(progressOf(h.store)).toEqual(before);
+    expect(count(h, 'progress_edits')).toBe(0);
+    expect(await h.act((s) => s.undoEdit(seq))).toBe(false);
   });
 });

@@ -47,7 +47,8 @@ export function createTestDb(
       if (open && !inTransaction) throw new Error('database is locked');
       statements.push(sql);
       if (failOn?.(sql, statements.length, params(p))) throw new Error('forced failure');
-      raw.prepare(sql).run(...params(p));
+      const done = raw.prepare(sql).run(...params(p)) as { changes?: number | bigint; lastInsertRowid?: number | bigint } | undefined;
+      return { changes: Number(done?.changes ?? 0), lastInsertRowId: Number(done?.lastInsertRowid ?? 0) };
     },
     getFirstAsync: async (sql: string, ...p: unknown[]) => raw.prepare(sql).get(...params(p)) ?? null,
     getAllAsync: async (sql: string, ...p: unknown[]) => raw.prepare(sql).all(...params(p)),

@@ -26,7 +26,7 @@
  * row is its kind's). Tomorrow simply continues from where it left off,
  * because nothing else moved.
  */
-import { type Agenda, buildPlan, EXTRA_PREFIX, NO_AGENDA, passageOutlook, type PlanSettings, sessionNew, type Task } from '@/lib/plan';
+import { type Agenda, buildPlan, EXTRA_PREFIX, NO_AGENDA, nextExtraId, passageOutlook, type PlanSettings, sessionNew, type Task } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { dayKey, weekdayOf } from '@/lib/strength';
 
@@ -109,6 +109,6 @@ export function addExtra(snapshot: Snapshot, settings: PlanSettings, now: number
   const chosen = kind === 'new' ? choices.new : choices.review;
   if (!chosen) return null;
   const { skippedTimes: _times, holdsNew: _held, holdsRelearn: _relearn, slowed: _slowed, ...rest } = chosen;
-  const task: Task = { ...rest, id: `${EXTRA_PREFIX}${plan.filter((t) => t.extra).length + 1}`, extra: true, done: false };
+  const task: Task = { ...rest, id: nextExtraId(plan), extra: true, done: false };
   return { plan: [...plan, task], task };
 }

@@ -23,6 +23,8 @@ import {
 } from '@/lib/backup';
 import { exportAll, importAll, type LogRow, migrate, type ProgressRow, setSetting } from '@/lib/db';
 import { DEFAULT_SETTINGS, type Task } from '@/lib/plan';
+import { applyRecitation } from '@/lib/recitation';
+import { recitationUndo, type Undo } from '@/lib/rewind';
 import { shiftDay } from '@/lib/strength';
 import { NOW } from '@/lib/testing';
 import { createTestDb } from '@/lib/testing-db';
@@ -406,21 +408,44 @@ describe('size', () => {
   /** A whole Quran recited for a while (real plans, mixed ratings), then two years of log with the plans' own titles. */
   function hafiz(): { dump: Dump; plans: Task[][] } {
     const plans: Task[][] = [];
+    // What each recitation keeps to be deleted exactly (lib/rewind), worked out from the day's real progress.
+    const undos: string[][] = [];
     const settings = { ...DEFAULT_SETTINGS, minutes: 60 };
-    const { snapshot, agenda } = simulate({ start: spread(1, 30, 0.9, 30), settings, days: 45, pattern: 'mixed', onDay: (d) => plans.push(d.plan) });
+    const { snapshot, agenda } = simulate({
+      start: spread(1, 30, 0.9, 30),
+      settings,
+      days: 45,
+      pattern: 'mixed',
+      onDay: (d) => {
+        plans.push(d.plan);
+        undos.push(
+          d.plan.map((task) => {
+            const done = applyRecitation({ snapshot: d.before, task, rating: 'solid', time: d.time, startedAt: 0, day: d.key, settings, log: [] });
+            const undo = recitationUndo({ task, rating: 'solid', rows: done.rows, before: d.before, agendaBefore: d.agenda, agendaAfter: { ...d.agenda, walk: task.resume ?? d.agenda.walk } });
+            return JSON.stringify(undo);
+          }),
+        );
+      },
+    });
     const progress: ProgressRow[] = [];
     for (let id = 1; id <= TOTAL_AYAHS; id++) {
       progress.push({ ayah_id: id, state: snapshot.state[id] as 0 | 1 | 2, strength: snapshot.strength[id], last_reviewed_at: snapshot.reviewedAt[id], memorized_at: snapshot.memorizedAt[id], updated_at: snapshot.reviewedAt[id] });
     }
-    const log: LogRow[] = [];
+    const log: Dump['log'] = [];
+    let seq = 0;
     for (let d = 0; d < 730; d++) {
       const day = shiftDay('2024-11-17', d);
-      for (const [k, task] of plans[d % plans.length].entries()) log.push({ day, kind: task.kind, title: task.title, rating: 'solid', noor: 40 + k, at: 1_731_800_000_000 + d * 86_400_000 + k * 600_000 });
+      const base = 1_731_800_000_000 + d * 86_400_000;
+      for (const [k, task] of plans[d % plans.length].entries())
+        log.push({ day, kind: task.kind, title: task.title, rating: 'solid', noor: 40 + k, at: base + k * 600_000, seq: ++seq, undo: undos[d % plans.length][k] });
       // A hafiz's days are mostly one long old review; add the recent block and new lines of someone still learning,
-      log.push({ day, kind: 'recent', title: 'Al-Mujaadila 1 to Al-Hashr 10', rating: 'shaky', noor: 30, at: 1_731_800_000_000 + d * 86_400_000 + 1_000_000 });
-      log.push({ day, kind: 'new', title: 'Al-Mursalaat 1–14, then 15–18', rating: 'solid', noor: 60, at: 1_731_800_000_000 + d * 86_400_000 + 2_000_000 });
+      const recent: Undo = { p: { n: 0, r: 'shaky', g: [[5150, 5189]], b: [[5150, 5170, 2, 0.9, base - 86_400_000, base - 9 * 86_400_000], [5171, 5189, 2, 0.6, base - 86_400_000, base - 4 * 86_400_000]] }, t: 'recent' };
+      log.push({ day, kind: 'recent', title: 'Al-Mujaadila 1 to Al-Hashr 10', rating: 'shaky', noor: 30, at: base + 1_000_000, seq: ++seq, undo: JSON.stringify(recent) });
+      const fresh: Undo = { p: { n: 1, r: 'solid', g: [[5673, 5690]], b: [[5673, 5690]] }, t: 'new' };
+      log.push({ day, kind: 'new', title: 'Al-Mursalaat 1–14, then 15–18', rating: 'solid', noor: 60, at: base + 2_000_000, seq: ++seq, undo: JSON.stringify(fresh) });
       // and a reading session a day.
-      log.push({ day, kind: 'read', title: 'Al-Baqara 142 to 176', rating: 'read', noor: 12, at: 1_731_800_000_000 + d * 86_400_000 + 3_000_000 });
+      const read: Undo = { k: { s: '2026-10-01', f: 1160 + d, t: 1196 + d, c: 3 } };
+      log.push({ day, kind: 'read', title: 'Al-Baqara 142 to 176', rating: 'read', noor: 12, at: base + 3_000_000, seq: ++seq, undo: JSON.stringify(read) });
     }
     const filler = (n: number) => JSON.stringify(Array.from({ length: n }, (_, i) => ({ kind: 'review', ratio: 1.01 + i / 100, at: 1_731_800_000_000 + i })));
     return {
@@ -429,6 +454,8 @@ describe('size', () => {
         progress,
         log,
         plans: plans.slice(-2).map((plan, i) => ({ day: shiftDay('2026-11-15', i), json: JSON.stringify(plan) })),
+        // An edit of what is memorized a week, each a juz marked by hand.
+        edits: Array.from({ length: 104 }, (_, i) => ({ seq: 100_000 + i, at: 1_731_800_000_000 + i * 7 * 86_400_000, data: JSON.stringify({ a: [[1 + i * 20, 200 + i * 20, 2, 0.9, 1_731_800_000_000, 0]], b: [[1 + i * 20, 200 + i * 20, 2, 0.6, 1_731_700_000_000, 0]] }) })),
         settings: [
           { key: 'onboarded', value: '1' },
           { key: 'plan_settings', value: JSON.stringify(settings) },
@@ -451,7 +478,7 @@ describe('size', () => {
     const part = (value: unknown) => JSON.stringify(value).length;
     // Printed for the record (CLAUDE.md quotes it): the whole, and each part.
     console.info(
-      `backup size: ${bytes} bytes; progress ${part(backup.progress)} (${backup.progress.length} runs for ${dump.progress.length} rows), log ${part(backup.log)} (${backup.log.length} rows), plans ${part(backup.plans)}, settings ${part(backup.settings)}`,
+      `backup size: ${bytes} bytes; progress ${part(backup.progress)} (${backup.progress.length} runs for ${dump.progress.length} rows), log ${part(backup.log)} (${backup.log.length} rows, of which what they keep to be deleted ${dump.log.reduce((n, r) => n + (r.undo?.length ?? 0), 0)}), edits ${part(backup.edits)}, plans ${part(backup.plans)}, settings ${part(backup.settings)}`,
     );
     expect(dump.log.length).toBeGreaterThan(2500);
     expect(bytes).toBeLessThan(MAX_BACKUP_BYTES / 4);

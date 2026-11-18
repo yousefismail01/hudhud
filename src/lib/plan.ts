@@ -2802,6 +2802,14 @@ export function tasksFromLog(rows: LogRow[]): Task[] {
 /** Extra tasks' ids are this and a number from 1 ("extra-1"): never one of the four kinds. */
 export const EXTRA_PREFIX = 'extra-';
 
+/** The next free extra id in a day's plan: never one already there (an extra can leave the plan, so a count would repeat one). */
+export function nextExtraId(plan: Pick<Task, 'id'>[]): string {
+  const taken = new Set(plan.map((t) => t.id));
+  let n = 1;
+  while (taken.has(`${EXTRA_PREFIX}${n}`)) n++;
+  return `${EXTRA_PREFIX}${n}`;
+}
+
 const KIND_ORDER: TaskKind[] = ['old', 'recent', 'new', 'rescue'];
 
 /**
