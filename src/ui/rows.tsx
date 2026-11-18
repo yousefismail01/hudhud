@@ -104,7 +104,9 @@ export function SwitchRow({ label, symbol, value, onChange }: { label: string; s
           onChange(on);
           feel.toggle();
         }}
-        trackColor={{ true: hue.emerald.base, false: color.hairline }} />
+        trackColor={{ true: hue.emerald.base, false: color.hairline }}
+        // React Native's iOS Switch sets alignSelf: 'flex-start', which pins it to the row's top; centre it with the label.
+        style={styles.switch} />
     </View>
   );
 }
@@ -146,6 +148,7 @@ const styles = StyleSheet.create({
   words: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.m },
   icon: { width: 24, height: 24 },
   label: { flexGrow: 1, flexShrink: 0, fontSize: 17 },
+  switch: { alignSelf: 'center' },
   value: { flexShrink: 1, textAlign: 'right', fontSize: 17 },
   rule: { height: 1, backgroundColor: color.hairline, marginHorizontal: ROW_MARGIN, marginVertical: space.m },
   footnote: { paddingHorizontal: ROW_MARGIN, paddingTop: space.m },

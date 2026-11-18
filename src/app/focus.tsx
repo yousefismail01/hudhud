@@ -345,6 +345,8 @@ function Focus() {
               trackColor={{ true: hue.emerald.base, false: color.hairline }}
               thumbColor={color.text}
               ios_backgroundColor={color.hairline}
+              // React Native's iOS Switch sets alignSelf: 'flex-start'; centre it with the label.
+              style={{ alignSelf: 'center' }}
             />
           </View>
           <Button label="Done" onPress={() => setSheet(false)} />
