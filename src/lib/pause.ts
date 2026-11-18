@@ -30,6 +30,7 @@
  * `until` comes, with nothing to clear.
  */
 import { parseJson } from '@/lib/json';
+import type { Ask } from '@/lib/menu';
 import { shiftDay } from '@/lib/strength';
 
 export const PAUSE_KEY = 'pause';
@@ -171,6 +172,9 @@ export function pausePill(view: PauseView, today: string): string {
 
 /** A new length chosen while a pause runs: counted from today. "3 days from today", "Until I end it". */
 export const pauseChangeLabel = (days: number | null) => (days === null ? 'Until I end it' : `${days} days from today`);
+
+/** "End now" is asked first (ui/confirm). */
+export const END_PAUSE_ASK: Ask = { title: 'End lighter days?', message: 'Today goes back to your usual plan.', confirm: 'End now', destructive: true };
 
 /** The sheet's line while a pause runs: "Until Thursday · 5 days left", "Last day today". An open one says its end too: it ends by itself at the cap. */
 export function pauseStanding(view: PauseView, today: string): string {

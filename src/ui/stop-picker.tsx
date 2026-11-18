@@ -76,7 +76,7 @@ export function StopPicker({
             return (
               <Pressable
                 key={stop.ayah}
-                accessibilityRole="radio"
+                accessibilityRole="button"
                 accessibilityLabel={`${label}. ${detail}`}
                 accessibilityState={{ selected: on }}
                 onPress={() => {

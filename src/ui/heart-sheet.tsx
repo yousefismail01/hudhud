@@ -58,9 +58,9 @@ export function HeartSheet({ visible, onClose }: { visible: boolean; onClose: ()
   return (
     <Sheet visible={visible} title="Recite these by heart?" message="No review needed. One check a year." onClose={onClose}>
       <ScrollView style={{ maxHeight: height * 0.42 }} contentContainerStyle={styles.rows} showsVerticalScrollIndicator={false}>
-        {choices.length > 1 ? <PillRow role="checkbox" label="Select all" selected={all} onPress={() => setPicked(all ? new Set() : new Set(choices))} /> : null}
+        {choices.length > 1 ? <PillRow label="Select all" selected={all} onPress={() => setPicked(all ? new Set() : new Set(choices))} /> : null}
         {choices.map((n) => (
-          <PillRow key={n} role="checkbox" label={surahs[n - 1].en} selected={on.has(n)} onPress={() => toggle(n)} />
+          <PillRow key={n} label={surahs[n - 1].en} selected={on.has(n)} onPress={() => toggle(n)} />
         ))}
       </ScrollView>
       <Button label="Mark by heart" kind="go" tone="gold" disabled={on.size === 0} busy={busy} onPress={mark} />

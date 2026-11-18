@@ -8,13 +8,13 @@ import { leave, SocialGate } from '@/components/social-gate';
 import { BOARD_TITLE, boardRows } from '@/lib/social/board';
 import type { GroupView } from '@/lib/social/decode';
 import { inviteMessage } from '@/lib/social/invite';
-import type { ReportReason } from '@/lib/social/types';
-import { goalWords, refusalOf, REPORT_CHOICES, REPORT_WORD, roleWord } from '@/lib/social/words';
+import { ASK, goalWords, refusalOf, roleWord } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
+import { actionMenu, reportMenu } from '@/ui/action-menu';
 import { Avatar } from '@/ui/avatar';
+import { confirm } from '@/ui/confirm';
 import { Card, IconButton } from '@/ui/core';
 import { Progress } from '@/ui/data';
-import { Choice, Sheet } from '@/ui/sheet';
 import { CodeCard, Empty, Glyph, Group, GroupMark, Loaded, nameOf, Page, Rank, Row, Say, Tag } from '@/ui/social';
 import { type Act, useAct, useLoad } from '@/ui/social-hooks';
 import { space } from '@/ui/tokens';
@@ -41,55 +41,32 @@ function GroupPage({ screen }: { screen: SocialScreen }) {
   const { groupView, ops } = screen.social;
   const view = useLoad(useCallback((fresh: boolean) => groupView(id, fresh), [groupView, id]));
   const act = useAct();
-  const [sheet, setSheet] = useState<'more' | 'leave' | 'report' | null>(null);
   const staff = view.value ? view.value.role !== 'member' : false;
+  // One native menu: settings for its owner and admins, leaving (confirmed), reporting.
+  const more = async () => {
+    if (!view.value) return;
+    const { role } = view.value;
+    const choice = await actionMenu(
+      [staff && { key: 'settings' as const, label: 'Group settings' }, { key: 'leave' as const, label: 'Leave group', destructive: true }, { key: 'report' as const, label: 'Report group' }],
+      { title: view.value.group.name },
+    );
+    if (choice === 'settings') screen.open('/group-settings', { id });
+    else if (choice === 'leave') {
+      if (await confirm(ASK.leave('group', role))) void act.run('leave', () => ops.leaveGroup(id), { then: leave });
+    } else if (choice === 'report') {
+      await reportMenu('this group', async (reason) => (await act.run('report', () => ops.report({ group: id }, reason), { refuse: (status) => refusalOf(status) })) !== null);
+    }
+  };
 
   return (
     <Page
       onBack={leave}
       load={view}
-      right={
-        view.value ? (
-          <View style={styles.nav}>
-            {staff ? <IconButton symbol="gearshape" label="Group settings" onPress={() => screen.open('/group-settings', { id })} /> : null}
-            <IconButton symbol="ellipsis" label="More" onPress={() => setSheet('more')} />
-          </View>
-        ) : undefined
-      }>
+      right={view.value ? <IconButton symbol="ellipsis" label="More" onPress={() => void more()} /> : undefined}>
       <Say notice={act.notice} />
       <Loaded load={view}>
         {(value) => (value ? <Body view={value} screen={screen} act={act} /> : <Empty symbol="person.3" title="Not a member" line="You may have left, or been removed." />)}
       </Loaded>
-
-      <Sheet visible={sheet === 'more'} title={view.value?.group.name ?? ''} onClose={() => setSheet(null)}>
-        <Choice label="Leave group" danger onPress={() => setSheet('leave')} />
-        <Choice label="Report group" onPress={() => setSheet('report')} />
-      </Sheet>
-      <Sheet
-        visible={sheet === 'leave'}
-        title="Leave this group?"
-        message={view.value?.role === 'owner' ? 'It passes to the longest-standing admin or member.' : 'You can join again with the code.'}
-        onClose={() => setSheet(null)}>
-        <Choice
-          label="Leave"
-          danger
-          disabled={act.busy !== null}
-          onPress={() => void act.run('leave', () => ops.leaveGroup(id), { then: leave }).then((ok) => ok ?? setSheet(null))}
-        />
-        <Choice label="Stay" onPress={() => setSheet(null)} />
-      </Sheet>
-      <Sheet visible={sheet === 'report'} title="Report this group" message="Only Hudhud’s team sees this." onClose={() => setSheet(null)}>
-        {REPORT_CHOICES.map((reason: ReportReason) => (
-          <Choice
-            key={reason}
-            label={REPORT_WORD[reason]}
-            onPress={() => {
-              setSheet(null);
-              void act.run('report', () => ops.report({ group: id }, reason), { refuse: (status) => refusalOf(status), said: 'Reported. Thank you.' });
-            }}
-          />
-        ))}
-      </Sheet>
     </Page>
   );
 }
@@ -178,7 +155,6 @@ function Body({ view, screen, act }: { view: GroupView; screen: SocialScreen; ac
 }
 
 const styles = StyleSheet.create({
-  nav: { flexDirection: 'row', marginRight: -space.xs },
   hero: { alignItems: 'center', gap: space.xs },
   goal: { gap: space.m },
   goalHead: { flexDirection: 'row', alignItems: 'center', gap: space.m },

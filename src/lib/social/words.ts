@@ -5,6 +5,7 @@
  */
 import { type AyahRange } from '@/data/quran';
 import { titleOfRanges } from '@/lib/labels';
+import type { Ask } from '@/lib/menu';
 
 import type { Assignment } from './assignments';
 import type { GoalProgress, GroupInfo, SharedSummary } from './decode';
@@ -175,8 +176,14 @@ export const REPORT_WORD: Record<ReportReason, string> = {
 };
 /** Every reason the server takes (`report_reason_ok`); 'photo' stays there for photos kept from earlier versions. */
 export const REPORT_REASONS: readonly ReportReason[] = ['name', 'photo', 'harassment', 'spam', 'impersonation', 'child_safety', 'other'];
-/** The reasons a report sheet offers: the app shows no photos, so not 'photo'. */
+/** The reasons every report menu offers, the same everywhere: the app shows no photos, so not 'photo'. */
 export const REPORT_CHOICES: readonly ReportReason[] = REPORT_REASONS.filter((reason) => reason !== 'photo');
+/** A report menu's head: "Report Amina", "Report this group". */
+export const reportTitle = (what: string) => `Report ${what}`;
+export const REPORT_LINE = 'Only Hudhud’s team sees this.';
+/** Said once a report went through. */
+export const REPORTED = { title: 'Reported', message: 'Thank you.' } as const;
+
 
 export const AUDIENCE_WORD: Record<Audience, string> = { friends: 'Friends', groups: 'Groups', classes: 'Classmates' };
 export const AUDIENCES: readonly Audience[] = ['friends', 'groups', 'classes'];
@@ -225,3 +232,64 @@ export function dueWord(due: string | null, today: string): string {
   if (dayDiff(today, due) === 1) return 'Due tomorrow';
   return `Due ${shortDate(due)}`;
 }
+
+/**
+ * The confirmations of the social screens (ui/confirm), each a title of 1–4
+ * words (a name counts as one), at most one line, a 1–3 word button.
+ * `destructive` marks what deletes, removes, bans, ends or cannot be undone.
+ */
+export const ASK = {
+  removeFriend: (name: string): Ask => ({ title: `Remove ${name}?`, message: 'You stop seeing each other’s progress.', confirm: 'Remove', destructive: true }),
+  block: (name: string): Ask => ({ title: `Block ${name}?`, message: 'They can’t find you, add you or see you.', confirm: 'Block', destructive: true }),
+  leave: (kind: 'group' | 'class', role: Role): Ask => ({
+    title: kind === 'class' ? 'Leave this class?' : 'Leave this group?',
+    message:
+      kind === 'class'
+        ? role === 'owner'
+          ? 'It passes to an assistant. With none, it is deleted.'
+          : role === 'admin'
+            ? 'You stop seeing its students.'
+            : 'Your teachers stop seeing your progress.'
+        : role === 'owner'
+          ? 'It passes to the longest-standing admin or member.'
+          : 'You can join again with the code.',
+    confirm: 'Leave',
+    destructive: true,
+  }),
+  role: (name: string, role: Role, kind: 'group' | 'class'): Ask => ({
+    title: `Make ${name} ${roleWord(role, kind).toLowerCase()}?`,
+    message: role === 'admin' ? (kind === 'class' ? 'They see every student.' : 'They can change settings and remove members.') : 'They stop helping run it.',
+    confirm: `Make ${roleWord(role, kind).toLowerCase()}`,
+  }),
+  transfer: (name: string, kind: 'group' | 'class'): Ask => ({
+    title: `Hand over to ${name}?`,
+    message: kind === 'class' ? 'They lead the class. You stay as an assistant.' : 'They own the group. You stay as an admin.',
+    confirm: 'Hand over',
+    destructive: true,
+  }),
+  remove: (name: string, ban: boolean): Ask =>
+    ban
+      ? { title: `Remove and ban ${name}?`, message: 'They can’t join again.', confirm: 'Remove and ban', destructive: true }
+      : { title: `Remove ${name}?`, message: 'They can join again with the code.', confirm: 'Remove', destructive: true },
+  unban: (name: string): Ask => ({ title: `Unban ${name}?`, message: 'They can join again with the code.', confirm: 'Unban' }),
+  deleteGroup: (kind: 'group' | 'class'): Ask => ({
+    title: kind === 'class' ? 'Delete this class?' : 'Delete this group?',
+    message: kind === 'class' ? 'Assignments and checks go with it.' : 'Everyone is removed. This can’t be undone.',
+    confirm: 'Delete',
+    destructive: true,
+  }),
+  deleteAssignment: (wholeClass: boolean): Ask => ({
+    title: 'Delete this assignment?',
+    message: wholeClass ? 'It goes for the whole class.' : 'It goes for this student.',
+    confirm: 'Delete',
+    destructive: true,
+  }),
+  deleteCheck: { title: 'Delete this check?', confirm: 'Delete', destructive: true } as Ask,
+  deleteAnnouncement: { title: 'Delete this announcement?', message: 'No one sees it again.', confirm: 'Delete', destructive: true } as Ask,
+  newCode: { title: 'Make a new code?', message: 'The old one stops working.', confirm: 'New code', destructive: true } as Ask,
+  stopSharing: { title: 'Turn off sharing?', message: STOP_SHARING, confirm: 'Turn off', destructive: true } as Ask,
+  handBack: (juz: number): Ask => ({ title: `Hand back Juz ${juz}?`, message: 'It is open for anyone again.', confirm: 'Hand back', destructive: true }),
+  reopen: (juz: number, name: string | null): Ask => ({ title: `Reopen Juz ${juz}?`, message: `${name ?? 'Whoever has it'} no longer has it.`, confirm: 'Reopen', destructive: true }),
+  shareOut: { title: 'Share out the juz?', message: 'The open juz, evenly among the members.', confirm: 'Share out' } as Ask,
+  endKhatm: { title: 'End this khatm?', message: 'What was read is not counted.', confirm: 'End it', destructive: true } as Ask,
+} as const;

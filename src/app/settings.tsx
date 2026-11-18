@@ -37,8 +37,6 @@ export default function SettingsScreen() {
   const account = useAccount();
   const hifz = settings.hifz !== false;
   const [open, setOpen] = useState<Open>(null);
-  const [leaving, setLeaving] = useState(false);
-  const [leaveError, setLeaveError] = useState<string | null>(null);
   const permission = useNotificationPermission();
   const pooled = usePooled();
   const close = () => setOpen(null);
@@ -55,14 +53,6 @@ export default function SettingsScreen() {
         },
       },
     ]);
-
-  const logOut = async () => {
-    setLeaving(true);
-    setLeaveError(null);
-    const result = await account.signOut();
-    setLeaving(false);
-    if (result.status === 'error') setLeaveError(result.message);
-  };
 
   const reminders = readReminders(settings.reminders);
   const timeOfDay = readTimeOfDay(settings.timeOfDay);
@@ -112,8 +102,7 @@ export default function SettingsScreen() {
         <Row symbol="flag" label="Report a problem" external onPress={() => void openReport().then((sent) => (sent ? null : setOpen('report')))} />
 
         <Rule />
-        {account.user ? <Row tone="quiet" bare label="Log out" busy={leaving} onPress={() => void logOut()} /> : null}
-        {leaveError ? <Footnote>{leaveError}</Footnote> : null}
+        {/* Log out lives in Account only, asked first there. */}
         <Row tone="quiet" label="Legal" onPress={() => router.push('/legal')} />
         <Row tone="quiet" bare label="Start over" accessibilityHint="Clears all progress after asking" onPress={confirmStartOver} />
         <Footnote>{versionText(APP)}</Footnote>

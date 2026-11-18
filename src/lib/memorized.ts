@@ -20,6 +20,7 @@
  */
 import { type AyahRange, juzOfAyah, juzRange, passageOfAyah, passageRange, surahOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
 import type { ProgressRow } from '@/lib/db';
+import type { Ask } from '@/lib/menu';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, type Confidence, CONFIDENCE_STRENGTH, DAY_MS } from '@/lib/strength';
 
@@ -198,3 +199,15 @@ export function diffMemorized(snapshot: Snapshot, edit: MemorizedEdit, now: numb
   if (said.length) out.summary = said.join(' · ').replace(/^./, (c) => c.toUpperCase());
   return out;
 }
+
+/**
+ * The confirmation before an edit is saved (ui/confirm): the summary is the
+ * line, and what the edit costs is said once beside it.
+ */
+export function applyAsk(diff: Pick<MemorizedDiff, 'summary' | 'removed' | 'changed'>): Ask {
+  const notes = [diff.removed.length ? 'What you remove leaves your plan. Your history stays.' : null, diff.changed.length ? 'Changed sections lose the strength they earned.' : null];
+  return { title: 'Apply these changes?', message: [`${diff.summary}.`, ...notes].filter(Boolean).join(' '), confirm: 'Apply' };
+}
+
+/** Said when the edit did not save. */
+export const NOT_SAVED = { title: 'Not saved', message: 'That did not save. Try again.' } as const;

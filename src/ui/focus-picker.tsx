@@ -85,7 +85,7 @@ export function FocusPicker({
 
   return (
     <View style={styles.picker}>
-      <View style={styles.tiles} accessibilityRole="radiogroup">
+      <View style={styles.tiles}>
         {FOCUSES.map((focus) => (
           <Tile key={focus} label={`${FOCUS_LABEL[focus]}. ${FOCUS_HINT[focus]}`} selected={value === focus} tone={TONE[focus]} onPress={() => onChange(focus)} style={styles.tile}>
             <Txt variant="label" center style={styles.tileLabel}>

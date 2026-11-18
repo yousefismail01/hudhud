@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { leave, SocialGate } from '@/components/social-gate';
@@ -10,12 +10,13 @@ import { STATUS_WORD, studentGlance } from '@/lib/social/glance';
 import { placeOf } from '@/lib/social/places';
 import { runsOf } from '@/lib/social/range';
 import { assignedWork } from '@/lib/social/assignments';
-import { assignmentKind, assignmentTitle, dateWord, dueWord, keptWord, RATING_WORD, refusalOf } from '@/lib/social/words';
+import { ASK, assignmentKind, assignmentTitle, dateWord, dueWord, keptWord, RATING_WORD, refusalOf } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
+import { actionMenu } from '@/ui/action-menu';
 import { Avatar } from '@/ui/avatar';
+import { confirm } from '@/ui/confirm';
 import { Button } from '@/ui/core';
 import { JuzGrid } from '@/ui/juz-grid';
-import { Choice, Sheet } from '@/ui/sheet';
 import { Empty, Figures, Glyph, Group, Loaded, nameOf, Page, Row, Say, STATUS_TONE, Tag } from '@/ui/social';
 import { type Act, type ClassData, useAct, useClass } from '@/ui/social-hooks';
 import { ratingHue, space } from '@/ui/tokens';
@@ -79,7 +80,22 @@ function Body({ data, studentId, screen, act, reload }: { data: ClassData; stude
   const checks = useMemo(() => data.checks.filter((c) => c.studentId === studentId).sort((a, b) => b.day.localeCompare(a.day)), [data.checks, studentId]);
   const positions = summary ? juzPositions(summary) : null;
   const here = summary ? (placeOf(summary)?.juz ?? currentJuz(summary)) : null;
-  const [picked, setPicked] = useState<{ assignment: Assignment } | { check: Check } | null>(null);
+  // An assignment's or a check's own menu: what it is, and deleting it (confirmed).
+  const pick = async (target: { assignment: Assignment } | { check: Check }) => {
+    const isCheck = 'check' in target;
+    const choice = await actionMenu(
+      [{ key: 'delete' as const, label: isCheck ? 'Delete check' : !target.assignment.studentId ? 'Delete for the class' : 'Delete assignment', destructive: true }],
+      isCheck
+        ? { title: titleOfRanges([target.check.range]), message: target.check.note ?? RATING_WORD[target.check.rating] }
+        : { title: assignmentTitle(target.assignment), message: target.assignment.note ?? dueWord(target.assignment.due, today) },
+    );
+    if (choice !== 'delete' || !(await confirm(isCheck ? ASK.deleteCheck : ASK.deleteAssignment(!target.assignment.studentId)))) return;
+    void act.run('delete', () => (isCheck ? ops.deleteCheck(target.check.id) : ops.deleteAssignment(target.assignment.id)), {
+      refuse: (status) => refusalOf(status, 'class'),
+      said: 'Deleted.',
+      then: reload,
+    });
+  };
 
   return (
     <>
@@ -148,7 +164,7 @@ function Body({ data, studentId, screen, act, reload }: { data: ClassData; stude
             title={assignmentTitle(a)}
             sub={`${assignmentKind(a)}${a.studentId ? '' : ' · Whole class'}`}
             note={open.has(a.id) ? { text: dueWord(a.due, today), tone: a.due !== null && a.due < today ? 'coral' : 'emerald' } : { text: 'Done', tone: 'emerald' }}
-            onPress={() => setPicked({ assignment: a })}
+            onPress={() => void pick({ assignment: a })}
           />
         ))}
       </Group>
@@ -160,34 +176,12 @@ function Body({ data, studentId, screen, act, reload }: { data: ClassData; stude
             title={titleOfRanges([c.range])}
             sub={c.note ? `${dateWord(c.day)} · ${c.note}` : dateWord(c.day)}
             right={<Tag label={RATING_WORD[c.rating]} tone={ratingHue[c.rating]} />}
-            onPress={() => setPicked({ check: c })}
+            onPress={() => void pick({ check: c })}
             accessibilityLabel={`${titleOfRanges([c.range])}, ${RATING_WORD[c.rating]}, ${dateWord(c.day)}`}
           />
         ))}
       </Group>
 
-      <Sheet
-        visible={!!picked}
-        title={picked ? ('assignment' in picked ? assignmentTitle(picked.assignment) : titleOfRanges([picked.check.range])) : ''}
-        message={picked ? ('assignment' in picked ? (picked.assignment.note ?? dueWord(picked.assignment.due, today)) : (picked.check.note ?? RATING_WORD[picked.check.rating])) : undefined}
-        onClose={() => setPicked(null)}>
-        <Choice
-          label={picked && 'check' in picked ? 'Delete check' : picked && 'assignment' in picked && !picked.assignment.studentId ? 'Delete for the class' : 'Delete assignment'}
-          danger
-          disabled={act.busy !== null}
-          onPress={() => {
-            const target = picked;
-            setPicked(null);
-            if (!target) return;
-            void act.run('delete', () => ('check' in target ? ops.deleteCheck(target.check.id) : ops.deleteAssignment(target.assignment.id)), {
-              refuse: (status) => refusalOf(status, 'class'),
-              said: 'Deleted.',
-              then: reload,
-            });
-          }}
-        />
-        <Choice label="Keep" onPress={() => setPicked(null)} />
-      </Sheet>
     </>
   );
 }

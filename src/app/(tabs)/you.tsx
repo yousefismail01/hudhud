@@ -142,12 +142,6 @@ function You() {
             </View>
           </View>
         ) : null}
-        <Group
-          title="App"
-          rows={[
-            { icon: 'settings', label: 'Settings', to: '/settings' },
-          ]}
-        />
       </ScrollView>
     </SafeAreaView>
   );

@@ -11,12 +11,12 @@ import { answerOf, mayApply } from '@/lib/checks';
 import { type Assignment, assignedWork } from '@/lib/social/assignments';
 import { classGlance, lateCounts, STATUS_WORD } from '@/lib/social/glance';
 import { inviteMessage } from '@/lib/social/invite';
-import type { ReportReason } from '@/lib/social/types';
-import { assignmentKind, assignmentTitle, dateWord, dueWord, RATING_WORD, refusalOf, REPORT_CHOICES, REPORT_WORD, roleWord, summaryLine } from '@/lib/social/words';
+import { ASK, assignmentKind, assignmentTitle, dateWord, dueWord, RATING_WORD, refusalOf, roleWord, summaryLine } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
 import { useStore } from '@/state/store';
+import { actionMenu, reportMenu } from '@/ui/action-menu';
+import { confirm } from '@/ui/confirm';
 import { Button, IconButton } from '@/ui/core';
-import { Choice, Sheet } from '@/ui/sheet';
 import { CodeCard, Empty, Figures, Glyph, Group, GroupMark, Loaded, nameOf, Page, PersonRow, Row, Say, STATUS_TONE, Tag } from '@/ui/social';
 import { type Act, type ClassData, useAct, useClass, useLoad } from '@/ui/social-hooks';
 import { ratingHue, space } from '@/ui/tokens';
@@ -44,22 +44,28 @@ function ClassPage({ screen }: { screen: SocialScreen }) {
   const { ops } = screen.social;
   const data = useClass(screen.social, id);
   const act = useAct();
-  const [sheet, setSheet] = useState<'more' | 'leave' | 'report' | null>(null);
   const view = data.value?.view ?? null;
   const staff = view ? view.role !== 'member' : false;
+  // One native menu: settings for its teachers, leaving (confirmed), reporting.
+  const more = async () => {
+    if (!view) return;
+    const choice = await actionMenu(
+      [staff && { key: 'settings' as const, label: 'Class settings' }, { key: 'leave' as const, label: 'Leave class', destructive: true }, { key: 'report' as const, label: 'Report class' }],
+      { title: view.group.name },
+    );
+    if (choice === 'settings') screen.open('/group-settings', { id });
+    else if (choice === 'leave') {
+      if (await confirm(ASK.leave('class', view.role))) void act.run('leave', () => ops.leaveGroup(id), { then: leave });
+    } else if (choice === 'report') {
+      await reportMenu('this class', async (reason) => (await act.run('report', () => ops.report({ group: id }, reason), { refuse: (status) => refusalOf(status) })) !== null);
+    }
+  };
 
   return (
     <Page
       onBack={leave}
       load={data}
-      right={
-        view ? (
-          <View style={styles.nav}>
-            {staff ? <IconButton symbol="gearshape" label="Class settings" onPress={() => screen.open('/group-settings', { id })} /> : null}
-            <IconButton symbol="ellipsis" label="More" onPress={() => setSheet('more')} />
-          </View>
-        ) : undefined
-      }>
+      right={view ? <IconButton symbol="ellipsis" label="More" onPress={() => void more()} /> : undefined}>
       <Say notice={act.notice} />
       <Loaded load={data}>
         {(value) =>
@@ -72,31 +78,6 @@ function ClassPage({ screen }: { screen: SocialScreen }) {
           )
         }
       </Loaded>
-
-      <Sheet visible={sheet === 'more'} title={view?.group.name ?? ''} onClose={() => setSheet(null)}>
-        <Choice label="Leave class" danger onPress={() => setSheet('leave')} />
-        <Choice label="Report class" onPress={() => setSheet('report')} />
-      </Sheet>
-      <Sheet
-        visible={sheet === 'leave'}
-        title="Leave this class?"
-        message={view?.role === 'owner' ? 'It passes to an assistant. With none, it is deleted.' : staff ? 'You stop seeing its students.' : 'Your teachers stop seeing your progress.'}
-        onClose={() => setSheet(null)}>
-        <Choice label="Leave" danger disabled={act.busy !== null} onPress={() => void act.run('leave', () => ops.leaveGroup(id), { then: leave }).then((ok) => ok ?? setSheet(null))} />
-        <Choice label="Stay" onPress={() => setSheet(null)} />
-      </Sheet>
-      <Sheet visible={sheet === 'report'} title="Report this class" message="Only Hudhud’s team sees this." onClose={() => setSheet(null)}>
-        {REPORT_CHOICES.map((reason: ReportReason) => (
-          <Choice
-            key={reason}
-            label={REPORT_WORD[reason]}
-            onPress={() => {
-              setSheet(null);
-              void act.run('report', () => ops.report({ group: id }, reason), { refuse: (status) => refusalOf(status), said: 'Reported. Thank you.' });
-            }}
-          />
-        ))}
-      </Sheet>
     </Page>
   );
 }
@@ -131,13 +112,22 @@ function Teacher({ data, screen, act, reload }: { data: ClassData; screen: Socia
   );
   const staffList = view.members.filter((m) => m.role !== 'member');
   const names = useMemo(() => new Map(view.members.map((m) => [m.profile.id, nameOf(m.profile)])), [view.members]);
-  const [picked, setPicked] = useState<Assignment | null>(null);
   const { groupCode } = ops;
   const code = useLoad(useCallback(() => groupCode(id, false), [groupCode, id]));
   const [fresh, setFresh] = useState<string | null>(null);
   const { groupExtras } = ops;
   const extras = useLoad(useCallback(() => groupExtras(id), [groupExtras, id]));
   const sorted = useMemo(() => [...data.assignments].sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || b.createdDay.localeCompare(a.createdDay)), [data.assignments]);
+
+  // An assignment's own menu: what it is, and deleting it (confirmed).
+  const pick = async (a: Assignment) => {
+    const choice = await actionMenu([{ key: 'delete' as const, label: 'Delete assignment', destructive: true }], {
+      title: assignmentTitle(a),
+      message: [assignmentKind(a), dueWord(a.due, today), a.note].filter(Boolean).join(' · '),
+    });
+    if (choice === 'delete' && (await confirm(ASK.deleteAssignment(!a.studentId))))
+      void act.run('delete', () => ops.deleteAssignment(a.id), { refuse: (status) => refusalOf(status, 'class'), said: 'Deleted.', then: reload });
+  };
 
   const doneOf = (a: Assignment) => {
     const who = a.studentId ? [a.studentId] : studentIds;
@@ -192,7 +182,7 @@ function Teacher({ data, screen, act, reload }: { data: ClassData; screen: Socia
               title={assignmentTitle(a)}
               sub={`${a.studentId ? (names.get(a.studentId) ?? 'A student') : 'Whole class'} · ${dueWord(a.due, today)}`}
               detail={`${count.done}/${count.of}`}
-              onPress={() => setPicked(a)}
+              onPress={() => void pick(a)}
               accessibilityLabel={`${assignmentKind(a)} ${assignmentTitle(a)}, ${dueWord(a.due, today)}, ${count.done} of ${count.of} done`}
             />
           );
@@ -215,23 +205,6 @@ function Teacher({ data, screen, act, reload }: { data: ClassData; screen: Socia
         onNew={() => void act.run('rotate', () => ops.groupCode(id, true), { then: setFresh, said: 'New code. The old one stopped working.' })}
       />
 
-      <Sheet
-        visible={!!picked}
-        title={picked ? assignmentTitle(picked) : ''}
-        message={picked ? [assignmentKind(picked), dueWord(picked.due, today), picked.note].filter(Boolean).join(' · ') : undefined}
-        onClose={() => setPicked(null)}>
-        <Choice
-          label="Delete assignment"
-          danger
-          disabled={act.busy !== null}
-          onPress={() => {
-            const target = picked;
-            setPicked(null);
-            if (target) void act.run('delete', () => ops.deleteAssignment(target.id), { refuse: (status) => refusalOf(status, 'class'), said: 'Deleted.', then: reload });
-          }}
-        />
-        <Choice label="Keep" onPress={() => setPicked(null)} />
-      </Sheet>
     </>
   );
 }
@@ -364,6 +337,5 @@ function Student({ data, screen, act, reload }: { data: ClassData; screen: Socia
 }
 
 const styles = StyleSheet.create({
-  nav: { flexDirection: 'row', marginRight: -space.xs },
   hero: { alignItems: 'center', gap: space.xs },
 });

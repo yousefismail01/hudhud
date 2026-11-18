@@ -24,7 +24,9 @@ import type { Failure } from '@/lib/social/api';
 import type { Card as Person } from '@/lib/social/decode';
 import type { StudentStatus } from '@/lib/social/glance';
 import { stackOf } from '@/lib/social/places';
+import { ASK } from '@/lib/social/words';
 import { Avatar } from '@/ui/avatar';
+import { confirm } from '@/ui/confirm';
 import { Button, feel, Lipped, NavBar } from '@/ui/core';
 import type { Load, Notice } from '@/ui/social-hooks';
 import { color, hue, type HueName, margin, outline, radius, space, usePalette } from '@/ui/tokens';
@@ -522,7 +524,8 @@ export function CodeCard({ title, code, message, hint, busy, onNew }: { title: s
           }}
           style={styles.fill}
         />
-        {onNew ? <Button kind="outline" small label="New code" busy={busy} disabled={!code} onPress={onNew} style={styles.fill} /> : null}
+        {/* The old code stops working: asked first. */}
+        {onNew ? <Button kind="outline" small label="New code" busy={busy} disabled={!code} onPress={() => void confirm(ASK.newCode).then((yes) => yes && onNew())} style={styles.fill} /> : null}
       </View>
     </View>
   );

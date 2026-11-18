@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { ALWAYS_SHARED, AUDIENCE_WORD, AUDIENCES, NEVER_SHARED, SHOW_ROWS, STOP_SHARING, TEACHERS_SEE } from '@/lib/social/words';
+import { ALWAYS_SHARED, ASK, AUDIENCE_WORD, AUDIENCES, NEVER_SHARED, SHOW_ROWS, TEACHERS_SEE } from '@/lib/social/words';
 import { type Audience, DEFAULT_SHOW, showsAll, type Visibility, withBits } from '@/lib/social/types';
 import type { SocialScreen } from '@/state/social-screen';
 import { Bird } from '@/ui/bird';
+import { confirm } from '@/ui/confirm';
 import { Button } from '@/ui/core';
-import { Choice, Sheet } from '@/ui/sheet';
 import { Group, Say, Segments, SwitchRow } from '@/ui/social';
 import { useAct } from '@/ui/social-hooks';
 import { space } from '@/ui/tokens';
@@ -23,7 +23,6 @@ export function SharingPanel({ screen, onTurnedOn }: { screen: SocialScreen; onT
   const [audience, setAudience] = useState<Audience>('friends');
   // Before sharing is on the choices are only a draft: nothing is saved or sent.
   const [draft, setDraft] = useState<Visibility>({ ...DEFAULT_SHOW });
-  const [confirmOff, setConfirmOff] = useState(false);
   const act = useAct();
   const show = on && social.sharing ? social.sharing.show : draft;
 
@@ -70,7 +69,12 @@ export function SharingPanel({ screen, onTurnedOn }: { screen: SocialScreen; onT
       </View>
 
       {on ? (
-        <Button kind="outline" label="Turn off sharing" onPress={() => setConfirmOff(true)} />
+        <Button
+          kind="outline"
+          label="Turn off sharing"
+          busy={act.busy === 'off'}
+          onPress={() => void confirm(ASK.stopSharing).then((yes) => yes && act.run('off', () => social.stopSharing(), { said: 'Sharing is off.' }))}
+        />
       ) : (
         <Button
           label="Turn on sharing"
@@ -78,19 +82,6 @@ export function SharingPanel({ screen, onTurnedOn }: { screen: SocialScreen; onT
           onPress={() => void act.run('on', () => social.startSharing(draft), { then: () => onTurnedOn?.() })}
         />
       )}
-
-      <Sheet visible={confirmOff} title="Turn off sharing?" message={STOP_SHARING} onClose={() => setConfirmOff(false)}>
-        <Choice
-          label="Turn off"
-          danger
-          disabled={act.busy !== null}
-          onPress={() => {
-            setConfirmOff(false);
-            void act.run('off', () => social.stopSharing(), { said: 'Sharing is off.' });
-          }}
-        />
-        <Choice label="Keep sharing" onPress={() => setConfirmOff(false)} />
-      </Sheet>
     </>
   );
 }

@@ -10,11 +10,13 @@ import { BOARD_HINT, BOARD_TITLE } from '@/lib/social/board';
 import type { Card as Person, GroupView, MemberEntry } from '@/lib/social/decode';
 import { PROBLEM_WORD, textProblem } from '@/lib/social/filter';
 import { BOARDS, LIMITS } from '@/lib/social/types';
-import { juzListWord, refusalOf, roleWord } from '@/lib/social/words';
+import { ASK, juzListWord, refusalOf, roleWord } from '@/lib/social/words';
 import { shiftDay } from '@/lib/strength';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
+import { actionMenu } from '@/ui/action-menu';
+import { confirm } from '@/ui/confirm';
 import { Button } from '@/ui/core';
-import { Choice, Sheet } from '@/ui/sheet';
+import { Choice } from '@/ui/sheet';
 import { Chips, Empty, Field, Group, Loaded, nameOf, Page, PersonRow, Say, SwitchRow } from '@/ui/social';
 import { type Act, useAct, useLoad } from '@/ui/social-hooks';
 import { space } from '@/ui/tokens';
@@ -84,8 +86,6 @@ function Body({ view, screen, act, reload }: { view: GroupView; screen: SocialSc
   const [goalJuz, setGoalJuz] = useState<number[]>(group.goalJuz ?? []);
   const [goalSections, setGoalSections] = useState<number>(group.goalSections ?? 50);
   const [goalDays, setGoalDays] = useState<number>(90);
-  const [picked, setPicked] = useState<MemberEntry | null>(null);
-  const [confirm, setConfirm] = useState<'delete' | 'transfer' | null>(null);
   const { groupBans } = ops;
   const bans = useLoad(useCallback(() => groupBans(group.id), [groupBans, group.id]));
   const banned: Person[] = bans.value ?? [];
@@ -97,8 +97,6 @@ function Body({ view, screen, act, reload }: { view: GroupView; screen: SocialSc
   const patch = (key: string, value: Parameters<typeof ops.updateGroup>[1], said?: string) =>
     void act.run(key, () => ops.updateGroup(group.id, value), { refuse: (status) => refusalOf(status, group.kind), then: reload, said });
   const member = (key: string, call: () => Promise<Result<string>>, said: string, after?: () => void) => {
-    setPicked(null);
-    setConfirm(null);
     void act.run(key, call, {
       refuse: (status) => (status === 'full' ? `At most ${LIMITS.staff} can help run it.` : refusalOf(status, group.kind)),
       said,
@@ -117,6 +115,47 @@ function Body({ view, screen, act, reload }: { view: GroupView; screen: SocialSc
   const goalReady = goalKind !== 'juz' || goalJuz.length > 0;
   const others = view.members.filter((m) => m.profile.id !== screen.me?.id);
   const mayChange = (m: MemberEntry) => owner || m.role === 'member';
+
+  // A member's native menu: what the viewer may change, each confirmed before it is sent.
+  const pick = async (m: MemberEntry) => {
+    const who = nameOf(m.profile);
+    const id = m.profile.id;
+    const choice = await actionMenu(
+      [
+        owner && m.role === 'member' && { key: 'admin' as const, label: isClass ? 'Make assistant' : 'Make admin' },
+        owner && m.role === 'admin' && { key: 'member' as const, label: isClass ? 'Make student' : 'Make member' },
+        owner && (!isClass || m.role === 'admin') && { key: 'transfer' as const, label: isClass ? 'Make lead teacher' : 'Make owner' },
+        { key: 'remove' as const, label: 'Remove', destructive: true },
+        { key: 'ban' as const, label: 'Remove and ban', destructive: true },
+      ],
+      { title: who, message: roleWord(m.role, group.kind) },
+    );
+    if (choice === 'admin' || choice === 'member') {
+      if (await confirm(ASK.role(who, choice, group.kind))) member('role', () => ops.setMemberRole(group.id, id, choice), 'Role changed.');
+    } else if (choice === 'transfer') {
+      if (await confirm(ASK.transfer(who, group.kind))) member('transfer', () => ops.transferOwnership(group.id, id), 'Handed over.');
+    } else if (choice === 'remove') {
+      if (await confirm(ASK.remove(who, false))) member('remove', () => ops.removeMember(group.id, id, false), 'Removed.');
+    } else if (choice === 'ban') {
+      if (await confirm(ASK.remove(who, true))) member('remove', () => ops.removeMember(group.id, id, true), 'Removed and banned.', bans.reload);
+    }
+  };
+  const unban = async (person: Person) => {
+    if (!(await confirm(ASK.unban(nameOf(person))))) return;
+    void act.run(`unban:${person.id}`, () => ops.unbanMember(group.id, person.id), {
+      refuse: (status) => refusalOf(status, group.kind),
+      said: `${nameOf(person)} can join again.`,
+      then: bans.reload,
+    });
+  };
+  const remove = async () => {
+    if (!(await confirm(ASK.deleteGroup(group.kind)))) return;
+    void act.run('delete', () => ops.deleteGroup(group.id), {
+      refuse: (status) => refusalOf(status, group.kind),
+      // Back past the group's own page, which no longer exists.
+      then: () => (router.canDismiss() ? router.dismiss(2) : screen.replace('/community')),
+    });
+  };
 
   return (
     <>
@@ -212,7 +251,7 @@ function Body({ view, screen, act, reload }: { view: GroupView; screen: SocialSc
 
       <Group title={isClass ? 'Teachers and students' : 'Members'}>
         {others.map((m) => (
-          <PersonRow key={m.profile.id} person={m.profile} sub={`${roleWord(m.role, group.kind)} · @${m.profile.handle}`} onPress={mayChange(m) ? () => setPicked(m) : undefined} />
+          <PersonRow key={m.profile.id} person={m.profile} sub={`${roleWord(m.role, group.kind)} · @${m.profile.handle}`} onPress={mayChange(m) ? () => void pick(m) : undefined} />
         ))}
       </Group>
       {others.length === 0 ? <Txt variant="caption">No one else has joined yet.</Txt> : null}
@@ -228,71 +267,15 @@ function Body({ view, screen, act, reload }: { view: GroupView; screen: SocialSc
                 kind="outline"
                 label="Unban"
                 disabled={act.busy !== null}
-                onPress={() =>
-                  void act.run(`unban:${person.id}`, () => ops.unbanMember(group.id, person.id), {
-                    refuse: (status) => refusalOf(status, group.kind),
-                    said: `${nameOf(person)} can join again.`,
-                    then: bans.reload,
-                  })
-                }
+                onPress={() => void unban(person)}
               />
             }
           />
         ))}
       </Group>
 
-      {owner ? <Button kind="outline" label={isClass ? 'Delete class' : 'Delete group'} onPress={() => setConfirm('delete')} /> : null}
+      {owner ? <Button kind="outline" label={isClass ? 'Delete class' : 'Delete group'} onPress={() => void remove()} /> : null}
 
-      <Sheet visible={!!picked && confirm === null} title={picked ? nameOf(picked.profile) : ''} message={picked ? roleWord(picked.role, group.kind) : undefined} onClose={() => setPicked(null)}>
-        {picked && owner && picked.role === 'member' ? (
-          <Choice
-            label={isClass ? 'Make assistant' : 'Make admin'}
-            hint={isClass ? 'Sees every student' : undefined}
-            onPress={() => member('role', () => ops.setMemberRole(group.id, picked.profile.id, 'admin'), 'Role changed.')}
-          />
-        ) : null}
-        {picked && owner && picked.role === 'admin' ? (
-          <Choice label={isClass ? 'Make student' : 'Make member'} onPress={() => member('role', () => ops.setMemberRole(group.id, picked.profile.id, 'member'), 'Role changed.')} />
-        ) : null}
-        {picked && owner && (!isClass || picked.role === 'admin') ? <Choice label={isClass ? 'Make lead teacher' : 'Make owner'} onPress={() => setConfirm('transfer')} /> : null}
-        {picked ? <Choice label="Remove" danger onPress={() => member('remove', () => ops.removeMember(group.id, picked.profile.id, false), 'Removed.')} /> : null}
-        {picked ? (
-          <Choice
-            label="Remove and ban"
-            danger
-            hint="Can’t rejoin"
-            onPress={() => member('remove', () => ops.removeMember(group.id, picked.profile.id, true), 'Removed and banned.', bans.reload)}
-          />
-        ) : null}
-      </Sheet>
-      <Sheet
-        visible={confirm === 'transfer'}
-        title={picked ? `Hand over to ${nameOf(picked.profile)}?` : ''}
-        message={isClass ? 'They lead the class. You stay as an assistant.' : 'They own the group. You stay as an admin.'}
-        onClose={() => setConfirm(null)}>
-        {picked ? <Choice label="Hand over" danger onPress={() => member('transfer', () => ops.transferOwnership(group.id, picked.profile.id), 'Handed over.')} /> : null}
-        <Choice label="Cancel" onPress={() => setConfirm(null)} />
-      </Sheet>
-      <Sheet
-        visible={confirm === 'delete'}
-        title={isClass ? 'Delete this class?' : 'Delete this group?'}
-        message={isClass ? 'Assignments and checks go with it.' : 'Everyone is removed. This can’t be undone.'}
-        onClose={() => setConfirm(null)}>
-        <Choice
-          label="Delete"
-          danger
-          disabled={act.busy !== null}
-          onPress={() => {
-            setConfirm(null);
-            void act.run('delete', () => ops.deleteGroup(group.id), {
-              refuse: (status) => refusalOf(status, group.kind),
-              // Back past the group's own page, which no longer exists.
-              then: () => (router.canDismiss() ? router.dismiss(2) : screen.replace('/community')),
-            });
-          }}
-        />
-        <Choice label="Keep" onPress={() => setConfirm(null)} />
-      </Sheet>
     </>
   );
 }
