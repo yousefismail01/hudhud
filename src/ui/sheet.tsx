@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { IsFocusedContext } from 'expo-router/build/react-navigation/core/useIsFocused';
+import { type ReactNode, use, useEffect, useState, useSyncExternalStore } from 'react';
 import { Animated, Easing, Keyboard, Modal, Platform, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -21,7 +22,14 @@ type SheetProps = {
  * A sheet that rises over the dimmed screen: a title, a line, the choices, and
  * an "×" to close. Tapping the dimmed screen closes it too.
  */
-export function Sheet({ visible, title, message, onClose, keyboard, children }: SheetProps) {
+export function Sheet({ visible: asked, title, message, onClose, keyboard, children }: SheetProps) {
+  // A sheet is a native modal over the whole window, not part of its screen: left open while another
+  // screen is pushed (a link, a notification's tap, a row that navigates), it stayed over the new screen,
+  // and outlived its own screen once that was removed. So it is shown only while its screen is focused;
+  // it closes as the screen is covered and rises again on return. Outside a navigator (the root's
+  // sheets) there is no focus to follow.
+  const focused = use(IsFocusedContext) ?? true;
+  const visible = asked && focused;
   const insets = useSafeAreaInsets();
   const rise = useAnimatedValue(0);
   const [id] = useState(sheetId);
