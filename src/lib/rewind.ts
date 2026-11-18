@@ -25,6 +25,7 @@
  */
 import type { AyahRange } from '@/data/quran';
 import { mergeRanges } from '@/lib/labels';
+import { type Evidence, evidenceOfAyahs, MAX_EVIDENCE, readEvidence } from '@/lib/memory-model';
 import type { LogRow, ProgressRow } from '@/lib/db';
 import { type FreezeChange, type FreezeState, resettleFreezes } from '@/lib/freeze';
 import { goalMet } from '@/lib/goals';
@@ -613,4 +614,58 @@ export function deletion(input: {
   }
 
   return { case: kind, upsert, clear, snapshot, logUndos, editUndos, agenda, khatm, pace, settings, log, freezes, plan };
+}
+
+/**
+ * The memory model's evidence in one recitation, from what its log row keeps to be deleted (`Recited`):
+ * the rows it replaced are the strengths before and the days since, the entry's time is when, and its
+ * rating (each part rated apart its own, `q`) is what was said. New lines and relearning (`n` 1) teach
+ * nothing about forgetting. One entry a rating, oldest ayah first; none when nothing was held before.
+ * By-heart ayahs (`heart`, when known) are left out, as the plan leaves them out of review.
+ */
+export function evidenceOfUndo(at: number, p: Recited | undefined, heart?: ArrayLike<number> | null): Evidence[] {
+  if (!p || p.n === 1) return [];
+  const priors = priorsOf(p.b);
+  const ratingOf = (id: number): Confidence => {
+    for (const [first, last, r] of p.q ?? []) if (id >= first && id <= last) return r;
+    return p.r;
+  };
+  const by = new Map<Confidence, number[]>();
+  for (const id of [...priors.keys()].sort((x, y) => x - y)) {
+    if (heart?.[id]) continue;
+    const r = ratingOf(id);
+    const list = by.get(r);
+    if (list) list.push(id);
+    else by.set(r, [id]);
+  }
+  const out: Evidence[] = [];
+  for (const [r, ids] of by) {
+    const e = evidenceOfAyahs(at, r, ids, (id) => {
+      const prior = priors.get(id);
+      return prior && prior.state === AyahState.Memorized ? [prior.strength, prior.reviewedAt] : null;
+    });
+    if (e) out.push(e);
+  }
+  return out;
+}
+
+/**
+ * The memory model's evidence, oldest first, worked out from the log: one record, not two. Each row
+ * that keeps undo data (lib/db `review_log.undo`) gives its own; a row from before undo data existed
+ * falls back to the retired `memory_log` setting (`legacy`), which existing phones and older backups
+ * still carry and nothing writes any more. Kept to the newest `MAX_EVIDENCE`.
+ */
+export function evidenceOfLog(rows: readonly { at: number; undo: string | null | undefined }[], legacy?: string | null, heart?: ArrayLike<number> | null): Evidence[] {
+  const out: Evidence[] = [];
+  const kept = new Set<number>();
+  for (const row of rows) {
+    if (!row.undo) continue;
+    const undo = readUndo(row.undo);
+    if (!undo) continue;
+    kept.add(row.at);
+    for (const e of evidenceOfUndo(row.at, undo.p, heart)) out.push(e);
+  }
+  if (legacy) for (const e of readEvidence(legacy)) if (!kept.has(e.at)) out.push(e);
+  out.sort((x, y) => x.at - y.at);
+  return out.slice(-MAX_EVIDENCE);
 }
