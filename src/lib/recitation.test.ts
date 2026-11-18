@@ -224,3 +224,77 @@ describe('applyRecitation pace samples', () => {
     expect(JSON.stringify(settings)).toBe(before);
   });
 });
+
+describe('applyRecitation rated part by part', () => {
+  const DAY_MS = 86_400_000;
+  // Al-Mulk's two passages (67:1–14 and 67:15–30), held at a chosen strength and last reviewed `ago` days back.
+  const WHOLE = surahRange(67);
+  const first = { start: WHOLE.start, end: WHOLE.start + 13 };
+  const second = { start: WHOLE.start + 14, end: WHOLE.end };
+  const held = (strength: number, ago: number) =>
+    withRows(emptySnapshot(), rowsFor([WHOLE], { state: AyahState.Memorized, strength, last_reviewed_at: NOW - ago * DAY_MS, memorized_at: 1, updated_at: 1 }));
+  const old = taskOf('old', [WHOLE]);
+  const rec = (snapshot: Snapshot, task: Task, rating: Confidence, parts: { ranges: Task['ranges']; rating: Confidence }[] | null) =>
+    applyRecitation({ snapshot, task, rating, time: NOW, startedAt: 0, day: DAY, settings, log: [], parts });
+  const byId = (out: ReturnType<typeof rec>) => new Map(out.rows.map((r) => [r.ayah_id, r]));
+
+  it('moves each part by its own rating, the rest by the task rating', () => {
+    const snapshot = held(0.9, 10);
+    const out = rec(snapshot, old, 'solid', [{ ranges: [second], rating: 'shaky' }]);
+    const rows = byId(out);
+    const gap = calendarDaysBetween(NOW - 10 * DAY_MS, NOW);
+    for (let id = first.start; id <= first.end; id++) expect(rows.get(id)!.strength).toBeCloseTo(strengthAfter(0.9, 'solid', gap), 6);
+    for (let id = second.start; id <= second.end; id++) expect(rows.get(id)!.strength).toBeCloseTo(strengthAfter(0.9, 'shaky', gap), 6);
+    expect(out.rows).toHaveLength(WHOLE.end - WHOLE.start + 1);
+  });
+
+  it('logs and keeps the worst as the overall rating, with the parts on the done task', () => {
+    const out = rec(held(0.9, 10), old, 'solid', [{ ranges: [second], rating: 'weak' }]);
+    expect(out.entry.rating).toBe('weak');
+    expect(out.doneTask.rating).toBe('weak');
+    expect(out.doneTask.parts).toEqual([{ ranges: [second], rating: 'weak' }]);
+    expect(out.doneTask.restRating).toBe('solid');
+    // Noor on the overall rating's scale.
+    expect(out.entry.noor).toBe(noorFor(old, 'weak'));
+  });
+
+  it('is exactly the single rating without parts, or with parts rated as the rest', () => {
+    const snapshot = held(0.6, 4);
+    const plain = rec(snapshot, old, 'shaky', null);
+    const same = rec(snapshot, old, 'shaky', [{ ranges: [first], rating: 'shaky' }]);
+    expect(same.rows).toEqual(plain.rows);
+    expect(same.entry).toEqual(plain.entry);
+    expect(same.doneTask).toEqual(plain.doneTask);
+    expect(plain.doneTask.parts).toBeUndefined();
+  });
+
+  it('rates nothing outside the task, and a rest no ayah is left to counts for nothing', () => {
+    const task = taskOf('old', [first]);
+    const out = rec(held(0.9, 10), task, 'shaky', [{ ranges: [first], rating: 'solid' }, { ranges: [second], rating: 'weak' }]);
+    // Every ayah of the task is in the solid part: the shaky rest and the forgotten part outside the task count for nothing.
+    expect(out.entry.rating).toBe('solid');
+    expect(out.rows.every((r) => r.ayah_id <= first.end)).toBe(true);
+    expect(out.doneTask.parts).toEqual([{ ranges: [first], rating: 'solid' }]);
+  });
+
+  it('keeps the spacing rules per part', () => {
+    // At 0.9, last reviewed FIRM_GAP_DAYS (5) back: Solid lifts it to 0.95; Shaky beside it drops to 0.6.
+    const firm = byId(rec(held(0.9, 5), old, 'solid', [{ ranges: [second], rating: 'shaky' }]));
+    expect(firm.get(first.start)!.strength).toBeCloseTo(0.95, 6);
+    expect(firm.get(second.start)!.strength).toBeCloseTo(CONFIDENCE_STRENGTH.shaky, 6);
+    // Too close together the solid part stays at 0.9: spacing is the ayah's own.
+    const close = byId(rec(held(0.9, 2), old, 'solid', [{ ranges: [second], rating: 'shaky' }]));
+    expect(close.get(first.start)!.strength).toBeCloseTo(0.9, 6);
+    // Settled needs a firm ayah and SETTLED_GAP_DAYS (14), per part too.
+    const settled = byId(rec(held(0.95, 14), old, 'solid', [{ ranges: [second], rating: 'weak' }]));
+    expect(settled.get(first.start)!.strength).toBeCloseTo(1, 6);
+    expect(settled.get(second.start)!.strength).toBeCloseTo(CONFIDENCE_STRENGTH.weak, 6);
+  });
+
+  it('on new lines, a part rated Forgot is not memorized while the rest is', () => {
+    const out = byId(rec(emptySnapshot(), taskOf('new', [WHOLE]), 'solid', [{ ranges: [second], rating: 'weak' }]));
+    expect(out.get(first.start)!.state).toBe(AyahState.Memorized);
+    expect(out.get(second.start)!.state).toBe(AyahState.NotStarted);
+    expect(out.get(second.start)!.last_reviewed_at).toBe(NOW);
+  });
+});

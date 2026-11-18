@@ -144,6 +144,8 @@ export type MotiveHints = {
   focusChanged: string | null;
   /** "You can now choose your focus" was dismissed, or the focus chosen from it. */
   focusAnnounced: boolean;
+  /** The day the recite screen last said "Timing helps the plan learn your pace." (lib/shown `showsTimerNote`). */
+  timerNoted?: string | null;
 };
 export const NO_HINTS: MotiveHints = {
   paceDismissed: null,
@@ -166,6 +168,7 @@ export function readHints(text: string | null): MotiveHints {
       focusDismissed: { 'more-review': dayOrNull(dismissed['more-review']), 'more-new': dayOrNull(dismissed['more-new']) },
       focusChanged: dayOrNull(value.focusChanged),
       focusAnnounced: value.focusAnnounced === true,
+      ...(dayOrNull(value.timerNoted) ? { timerNoted: dayOrNull(value.timerNoted) } : {}),
     };
   } catch {
     return NO_HINTS;

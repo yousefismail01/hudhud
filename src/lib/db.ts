@@ -136,7 +136,8 @@ export async function saveRecitation(
   db: SQLiteDatabase,
   write: {
     rows: ProgressRow[];
-    entry: LogRow;
+    /** Null for what changes progress without being a recitation of one's own (a teacher's check: lib/checks). */
+    entry: LogRow | null;
     plans: { day: string; json: string }[];
     settings?: { key: string; value: string }[];
     freezes?: FreezeState;
@@ -146,7 +147,7 @@ export async function saveRecitation(
   await db.withExclusiveTransactionAsync(async (txn) => {
     await upsertProgress(txn, write.rows);
     const { entry } = write;
-    await txn.runAsync(ADD_LOG, entry.day, entry.kind, entry.title, entry.rating, entry.noor, entry.at);
+    if (entry) await txn.runAsync(ADD_LOG, entry.day, entry.kind, entry.title, entry.rating, entry.noor, entry.at);
     for (const plan of write.plans) await txn.runAsync(SAVE_PLAN, plan.day, plan.json);
     for (const setting of write.settings ?? []) await txn.runAsync(SET_SETTING, setting.key, setting.value);
     if (write.freezes) await txn.runAsync(SET_SETTING, FREEZES_KEY, JSON.stringify(write.freezes));

@@ -109,6 +109,12 @@ export type TaskPiece = {
 /** Part of a piece chosen for another reason than the piece's role (see `TaskPiece.joined`). */
 export type PieceJoin = { role: 'overdue' | 'returned' | 'rescue' | 'check' | 'assigned'; ranges: AyahRange[]; reason?: ReturnReason };
 
+/**
+ * A part of a task rated apart from the rest ("Which parts?" on the recite screen): its ayahs
+ * move by this rating, the rest of the task by the task's `rating` (lib/recitation).
+ */
+export type PartRating = { ranges: AyahRange[]; rating: Confidence };
+
 export type Task = {
   id: string;
   kind: TaskKind;
@@ -121,8 +127,13 @@ export type Task = {
   /** How long the plan expects this to take. */
   minutes?: number;
   done: boolean;
+  /** Done: how it went overall, the worst of its parts when they were rated apart. */
   rating?: Confidence;
   earned?: number;
+  /** Done and rated part by part: the parts not rated as the rest was (the rest took `restRating`). */
+  parts?: PartRating[];
+  /** Done and rated part by part: what the ayahs outside `parts` were rated. */
+  restRating?: Confidence;
   /** 'passage' for tasks built by the passage engine; absent on tasks saved by the older page engine. */
   unit?: 'passage';
   /** Old review: the run and any pieces pulled forward, in that order. */
@@ -1870,6 +1881,15 @@ export function readTask(value: unknown): Task | null {
   if (typeof v.minutes === 'number' && Number.isFinite(v.minutes) && v.minutes >= 0) task.minutes = v.minutes;
   if (CONFIDENCES.includes(v.rating as Confidence)) task.rating = v.rating;
   if (typeof v.earned === 'number' && Number.isFinite(v.earned)) task.earned = v.earned;
+  if (Array.isArray(v.parts) && CONFIDENCES.includes(v.restRating as Confidence)) {
+    const parts = v.parts.filter(
+      (p): p is PartRating => !!p && typeof p === 'object' && CONFIDENCES.includes(p.rating) && Array.isArray(p.ranges) && p.ranges.length > 0 && p.ranges.every(isAyahRange),
+    );
+    if (parts.length) {
+      task.parts = parts.map((p) => ({ rating: p.rating, ranges: p.ranges.map(({ start, end }) => ({ start, end })) }));
+      task.restRating = v.restRating;
+    }
+  }
   if (v.unit === 'passage') task.unit = 'passage';
   if (Array.isArray(v.pieces)) {
     const pieces = v.pieces.filter(

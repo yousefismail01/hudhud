@@ -1,7 +1,7 @@
 import { juzRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { dayLine, foldedLine, foldsDone, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizeNow, showsTomorrow, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, SUMMARY_ROWS, tomorrowLine } from '@/lib/shown';
+import { dayLine, foldedLine, foldsDone, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizeNow, showsTimerNote, showsTomorrow, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, startLabel, SUMMARY_ROWS, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
 
@@ -159,5 +159,30 @@ describe("Today's summary", () => {
     expect(showsMemorizeNow(false, { new: task('new') })).toBe(false);
     expect(showsLogSession(true)).toBe(true);
     expect(showsLogSession(false)).toBe(false);
+  });
+});
+
+describe('the recite timer', () => {
+  it('is the primary, named for what it does, until the pace is the reciter’s own', () => {
+    expect(startLabel(false)).toBe('Start timer');
+    expect(startLabel(true)).toBe('Start');
+  });
+
+  it('says why timing helps after an untimed recitation, once a day, only while not sure', () => {
+    const base = { timed: false, sure: false, notedOn: null, today: TODAY };
+    expect(showsTimerNote(base)).toBe(true);
+    expect(showsTimerNote({ ...base, notedOn: '2026-11-15' })).toBe(true);
+    expect(showsTimerNote({ ...base, notedOn: TODAY })).toBe(false);
+    expect(showsTimerNote({ ...base, timed: true })).toBe(false);
+    expect(showsTimerNote({ ...base, sure: true })).toBe(false);
+    expect(TIMER_NOTE).toBe('Timing helps the plan learn your pace.');
+  });
+
+  it('asks about the pace of the task’s own kind', () => {
+    expect(timedKindOf(task('old'))).toBe('review');
+    expect(timedKindOf(task('recent'))).toBe('review');
+    expect(timedKindOf(task('rescue'))).toBe('review');
+    expect(timedKindOf(task('new'))).toBe('fresh');
+    expect(timedKindOf(task('new', { relearn: true }))).toBe('relearn');
   });
 });

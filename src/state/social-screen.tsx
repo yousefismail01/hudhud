@@ -98,6 +98,8 @@ const BROKEN: Failure = { ok: false, offline: false, message: MESSAGES.generic }
 function usePreview(state: string | null, today: string): SocialValue | null {
   const [on, setOn] = useState(state !== 'consent');
   const [show, setShow] = useState<Visibility>({ ...DEFAULT_SHOW });
+  // The checks answered in this preview (nothing is applied: the store is never touched).
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
   return useMemo(() => {
     if (!state) return null;
     const fail = state === 'offline' ? OFFLINE : state === 'error' ? BROKEN : null;
@@ -195,9 +197,15 @@ function usePreview(state: string | null, today: string): SocialValue | null {
       refreshGroups: () => answer(previewGroups(empty)),
       syncNow: () => {},
       ops,
+      newChecks: empty || fail ? [] : work.checks.filter((c) => c.studentId === PREVIEW_ME.id && !c.appliedOn && !answered.has(c.id)),
+      answerCheck: async (check) => {
+        await wait({ ok: true, value: true });
+        setAnswered((s) => new Set([...s, check.id]));
+        return true;
+      },
     };
     return value;
-  }, [state, today, on, show]);
+  }, [state, today, on, show, answered]);
 }
 
 export function useSocialScreen(): SocialScreen {

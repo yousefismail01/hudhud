@@ -33,6 +33,7 @@ import { createUploader, type Uploader } from '@/lib/social/uploader';
 import { supabase } from '@/lib/supabase';
 import { useAccount } from '@/state/account';
 import { useStore } from '@/state/store';
+import { type TeacherChecksValue, useTeacherChecks } from '@/state/teacher-checks';
 
 /** How long a fetched view is reused before a screen's focus fetches it again. */
 export const VIEW_CACHE_MS = 30_000;
@@ -124,7 +125,7 @@ type SocialValue = {
   /** Uploads now if sharing is on (after a recitation, say). Never blocks. */
   syncNow: () => void;
   ops: SocialOps;
-};
+} & TeacherChecksValue;
 
 const offline = async () => ({ ok: false, offline: false, message: MESSAGES.signedOut }) as api.Failure;
 
@@ -145,6 +146,8 @@ const UNAVAILABLE: SocialValue = {
   refreshGroups: offline,
   syncNow: () => {},
   ops: UNAVAILABLE_OPS,
+  newChecks: [],
+  answerCheck: async () => false,
 };
 
 const SocialContext = createContext<SocialValue>(UNAVAILABLE);
@@ -413,6 +416,9 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
     return out as SocialOps;
   }, [client, changed, refreshGroups]);
 
+  // A teacher's checks, applied to the student's own plan with their consent (lib/checks).
+  const classIds = useMemo(() => classes.map(([id]) => id), [classes]);
+  const { newChecks, answerCheck } = useTeacherChecks(client, userId, classIds, groupsKnown);
   const value = useMemo<SocialValue>(
     () => ({
       available: true,
@@ -431,8 +437,10 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
         if (sharingOn.current) uploader.current?.flush();
       },
       ops,
+      newChecks,
+      answerCheck,
     }),
-    [sharing, sharingFailure, loadSharing, startSharing, setVisibility, stopSharing, groups, friendsView, groupView, groupKhatm, refreshGroups, ops],
+    [sharing, sharingFailure, loadSharing, startSharing, setVisibility, stopSharing, groups, friendsView, groupView, groupKhatm, refreshGroups, ops, newChecks, answerCheck],
   );
   useEffect(() => {
     publish({ userId, value });

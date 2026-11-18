@@ -1391,3 +1391,125 @@ describe('reading beside hifz', () => {
     expect(h.store.plan).toEqual([]);
   });
 });
+
+describe('rating parts of a recitation', () => {
+  const progressOf = (id: number) => h.rows<{ strength: number; last_reviewed_at: number }>('SELECT strength, last_reviewed_at FROM ayah_progress WHERE ayah_id = ?', id)[0];
+
+  test('each part saves its own strength; the log keeps the worst; the plan keeps the parts through a restart', async () => {
+    await setUp();
+    const old = taskOf(h.store, 'old')!;
+    const [run] = old.ranges;
+    // The task's first ayah rated Forgot, the rest Solid.
+    const forgot = { start: run.start, end: run.start };
+    const result = await h.act((s) => s.completeTask('old', 'solid', 0, null, [{ ranges: [forgot], rating: 'weak' }]));
+    expect(result).not.toBeNull();
+    expect(progressOf(forgot.start).strength).toBeCloseTo(0.3, 6);
+    const rest = old.ranges.flatMap((r) => (r.end > forgot.end ? [Math.max(r.start, forgot.end + 1)] : []));
+    expect(rest.length).toBeGreaterThan(0);
+    for (const id of rest) expect(progressOf(id).strength).toBeGreaterThanOrEqual(0.9);
+    expect(h.rows('SELECT kind, rating FROM review_log')).toEqual([{ kind: 'old', rating: 'weak' }]);
+    const saved = h.savedPlan(key(0))!.find((t) => t.id === 'old') as unknown as Task;
+    expect(saved).toMatchObject({ done: true, rating: 'weak', restRating: 'solid', parts: [{ ranges: [forgot], rating: 'weak' }] });
+    await h.restart();
+    expect(taskOf(h.store, 'old')).toMatchObject({ done: true, rating: 'weak', restRating: 'solid', parts: [{ ranges: [forgot], rating: 'weak' }] });
+  });
+});
+
+describe('teacher checks', () => {
+  const NABA = surahRange(78);
+  const MULK = surahRange(67);
+  const progressOf = (id: number) => h.rows<{ state: number; strength: number; last_reviewed_at: number }>('SELECT state, strength, last_reviewed_at FROM ayah_progress WHERE ayah_id = ?', id)[0];
+
+  test('applies to memorized ayahs on the check’s day, with no log row, noor or streak, once', async () => {
+    await setUp();
+    const noor = h.store.noor;
+    const result = await h.act((s) => s.applyCheck({ id: 'c1', range: NABA, rating: 'weak', day: key(-1) }));
+    expect(result).toEqual({ status: 'applied', applied: NABA.end - NABA.start + 1, newer: 0, notMemorized: 0 });
+    for (const id of [NABA.start, NABA.end]) {
+      expect(progressOf(id)).toEqual({ state: AyahState.Memorized, strength: 0.3, last_reviewed_at: at(-1) });
+      expect(h.store.snapshot.reviewedAt[id]).toBe(at(-1));
+    }
+    expect(count(h, 'review_log')).toBe(0);
+    expect(h.store.noor).toBe(noor);
+    expect(h.store.streak).toBe(0);
+    expect(h.store.log).toEqual([]);
+    expect(h.json<{ answers: { id: string; how: string }[] }>('teacher_checks')?.answers).toEqual([{ id: 'c1', how: 'applied', on: key(0) }]);
+    expect(h.store.teacherChecks.answers.map((a) => a.id)).toEqual(['c1']);
+
+    // Once: a second apply writes nothing.
+    h.clearWrites();
+    expect(await h.act((s) => s.applyCheck({ id: 'c1', range: NABA, rating: 'solid', day: key(-1) }))).toEqual({ status: 'already' });
+    expect(h.written(/ayah_progress|settings/)).toEqual([]);
+    expect(progressOf(NABA.start).strength).toBe(0.3);
+
+    // A restart reads the same answer back.
+    await h.restart();
+    expect(h.store.teacherChecks.answers.map((a) => a.id)).toEqual(['c1']);
+  });
+
+  test('never marks anything memorized', async () => {
+    await setUp();
+    const result = await h.act((s) => s.applyCheck({ id: 'c2', range: MULK, rating: 'solid', day: key(-1) }));
+    expect(result).toMatchObject({ status: 'applied', applied: 0, notMemorized: MULK.end - MULK.start + 1 });
+    expect(h.rows('SELECT ayah_id FROM ayah_progress WHERE ayah_id BETWEEN ? AND ?', MULK.start, MULK.end)).toEqual([]);
+    expect(h.store.snapshot.state[MULK.start]).toBe(AyahState.NotStarted);
+  });
+
+  test('a check older than the student’s own recitation of those ayahs updates nothing', async () => {
+    await setUp();
+    const old = taskOf(h.store, 'old')!;
+    await h.act((s) => s.completeTask('old', 'solid'));
+    const [run] = old.ranges;
+    const before = progressOf(run.start);
+    const result = await h.act((s) => s.applyCheck({ id: 'c3', range: run, rating: 'weak', day: key(-1) }));
+    expect(result).toEqual({ status: 'applied', applied: 0, newer: run.end - run.start + 1, notMemorized: 0 });
+    expect(progressOf(run.start)).toEqual(before);
+    expect(h.store.snapshot.strength[run.start]).toBeCloseTo(before.strength, 6);
+  });
+
+  test('a commit that fails changes nothing, and it can be applied again', async () => {
+    await setUp();
+    const before = h.store;
+    const saved = tables(h);
+    h.failNext(/INSERT INTO ayah_progress/);
+    await expect(h.act((s) => s.applyCheck({ id: 'c4', range: NABA, rating: 'weak', day: key(-1) }))).rejects.toThrow('forced failure');
+    expect(h.store).toBe(before);
+    expect(tables(h)).toEqual(saved);
+    expect(await h.act((s) => s.applyCheck({ id: 'c4', range: NABA, rating: 'weak', day: key(-1) }))).toMatchObject({ status: 'applied' });
+  });
+
+  test('today’s pending tasks follow the new strengths; what is done stays as it was', async () => {
+    await setUp();
+    await h.act((s) => s.completeTask('new', 'solid'));
+    const done = taskOf(h.store, 'new');
+    await h.act((s) => s.applyCheck({ id: 'c5', range: juzRange(30), rating: 'weak', day: key(-1) }));
+    expect(taskOf(h.store, 'new')).toEqual(done);
+    expect(h.savedPlan(key(0))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+  });
+
+  test('"Not now" and the automatic switch are saved', async () => {
+    await setUp();
+    expect(h.store.teacherChecks).toEqual({ auto: false, answers: [] });
+    await h.act((s) => s.declineCheck('c6'));
+    await h.act((s) => s.setAutoChecks(true));
+    expect(h.json('teacher_checks')).toEqual({ auto: true, answers: [{ id: 'c6', how: 'declined', on: key(0) }] });
+    // Declined, it can still be applied.
+    expect(await h.act((s) => s.applyCheck({ id: 'c6', range: NABA, rating: 'shaky', day: key(-1) }))).toMatchObject({ status: 'applied' });
+    await h.restart();
+    expect(h.store.teacherChecks).toEqual({ auto: true, answers: [{ id: 'c6', how: 'applied', on: key(0) }] });
+    // Start over forgets it.
+    await h.act((s) => s.startOver());
+    expect(h.store.teacherChecks).toEqual({ auto: false, answers: [] });
+  });
+});
+
+describe('the timer line', () => {
+  test('is remembered for the day in the hints', async () => {
+    await setUp();
+    expect(h.store.motiveHints.timerNoted).toBeUndefined();
+    await h.act((s) => s.markTimerNoted());
+    expect(h.store.motiveHints.timerNoted).toBe(key(0));
+    await h.restart();
+    expect(h.store.motiveHints.timerNoted).toBe(key(0));
+  });
+});

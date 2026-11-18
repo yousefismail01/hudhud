@@ -4,8 +4,10 @@ import { StyleSheet, View } from 'react-native';
 
 import { AnnouncementsSection } from '@/components/announcements';
 import { GroupKhatm } from '@/components/group-khatm';
+import { NewChecks } from '@/components/teacher-check';
 import { leave, SocialGate } from '@/components/social-gate';
 import { assignmentReady } from '@/lib/assigned';
+import { answerOf, mayApply } from '@/lib/checks';
 import { type Assignment, assignedWork } from '@/lib/social/assignments';
 import { classGlance, lateCounts, STATUS_WORD } from '@/lib/social/glance';
 import { inviteMessage } from '@/lib/social/invite';
@@ -243,7 +245,7 @@ function Student({ data, screen, act, reload }: { data: ClassData; screen: Socia
   const me = screen.me?.id ?? '';
   const work = useMemo(() => assignedWork(data.assignments, data.done, me, today), [data.assignments, data.done, me, today]);
   // What the student's own recitations have covered (lib/assigned): offered as done, never sent by itself.
-  const { snapshot, agenda } = useStore();
+  const { snapshot, agenda, teacherChecks, settings } = useStore();
   const ready = useMemo(
     () => new Set(work.open.filter((a) => assignmentReady(a, snapshot, now, agenda.assigned)).map((a) => a.id)),
     [work.open, snapshot, now, agenda.assigned],
@@ -272,6 +274,8 @@ function Student({ data, screen, act, reload }: { data: ClassData; screen: Socia
 
       <AnnouncementsSection screen={screen} group={view.group} extras={extras.value} />
       <GroupKhatm screen={screen} group={view.group} members={view.members} />
+
+      <NewChecks social={screen.social} classId={classId} />
 
       {work.open.length === 0 ? (
         <Empty symbol="checkmark.circle" title="Nothing to do" line="Your teacher hasn’t set anything new." />
@@ -311,7 +315,22 @@ function Student({ data, screen, act, reload }: { data: ClassData; screen: Socia
             key={c.id}
             title={assignmentTitle({ memorize: c.range, review: null })}
             sub={c.note ? `${dateWord(c.day)} · ${c.note}` : dateWord(c.day)}
-            right={<Tag label={RATING_WORD[c.rating]} tone={ratingHue[c.rating]} />}
+            right={
+              // "Not now" on its card: it can still be applied from here, by the same path.
+              me && settings.hifz !== false && answerOf(teacherChecks, c.id) === 'declined' && mayApply(c, me, teacherChecks) ? (
+                <Button
+                  small
+                  kind="outline"
+                  label="Apply"
+                  accessibilityHint="Applies this check to your plan"
+                  busy={act.busy === `apply:${c.id}`}
+                  disabled={act.busy !== null}
+                  onPress={() => void act.run(`apply:${c.id}`, async () => ((await screen.social.answerCheck(c, true)) ? { ok: true as const, value: 'ok' } : { ok: false as const, offline: false, message: 'That did not save. Try again.' }), { then: reload })}
+                />
+              ) : (
+                <Tag label={RATING_WORD[c.rating]} tone={ratingHue[c.rating]} />
+              )
+            }
             accessibilityLabel={`${assignmentTitle({ memorize: c.range, review: null })}, ${RATING_WORD[c.rating]}, ${dateWord(c.day)}${c.note ? `. ${c.note}` : ''}`}
           />
         ))}
