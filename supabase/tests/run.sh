@@ -71,4 +71,8 @@ psql -q -d $DB -t -A -c "select case when exists (select 1 from pg_index i join 
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116280000_class_pause.sql 2>&1 | grep -v NOTICE || true
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116280000_class_pause.sql 2>&1 | grep -v NOTICE || true
 psql -q -d $DB -t -A -f supabase/tests/class_pause_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
+# Pooled ratings (anonymous, opt-in), twice, then their attacks.
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116300000_pooled_ratings.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261116300000_pooled_ratings.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -t -A -f supabase/tests/pooled_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
 psql -q -d postgres -c "drop database if exists $DB" >/dev/null
