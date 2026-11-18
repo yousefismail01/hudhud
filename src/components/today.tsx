@@ -1,5 +1,5 @@
 import { router } from '@/lib/router';
-import { SymbolView } from 'expo-symbols';
+import { type SFSymbol, SymbolView } from 'expo-symbols';
 import { createContext, type ReactNode, use, useMemo, useState } from 'react';
 import { type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,24 +13,28 @@ import { labelOf } from '@/lib/labels';
 import { restingMood } from '@/lib/bird-director';
 import { forecast } from '@/lib/forecast';
 import { overview } from '@/lib/overview';
-import { dayLine, foldedLine, foldsDone, type Nothing, type NothingAction, nextLine, nothingToday, restWord, showsLogSession, showsMemorizeNow, showsTomorrow, showsWeekAhead, showsWeeklyReview, type SummaryRow, tomorrowLine } from '@/lib/shown';
+import type { LogRow } from '@/lib/db';
+import { goalToSay } from '@/lib/goals';
+import { orderKeyOf } from '@/lib/order';
+import { dayLine, dayRing, dayWord, focusLine, type FocusLine, type FocusTarget, foldedLine, foldsDone, nearestJuz, type Nothing, type NothingAction, nextLine, nothingToday, restWord, showsLogSession, showsMemorizeNow, showsTomorrow, showsWeekAhead, showsWeeklyReview, type SummaryRow, surahToFinish, tomorrowLine, weekDots } from '@/lib/shown';
+import { DayRing, RING, RING_MIN, WeekDots } from '@/ui/day-glance';
 import { isActiveDay, type Task } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useProgress, useSettings, useStoreActions, useToday } from '@/state/store';
-import { Art, FinishArt } from '@/ui/art';
+import { Art, type ArtName, FinishArt } from '@/ui/art';
 import { Bird, BirdStage, useBirdEvent } from '@/ui/bird';
-import { MotiveNotes } from '@/ui/motive-notes';
+import { MAX_NOTES, MotiveNotes } from '@/ui/motive-notes';
 import { DoMore } from '@/ui/do-more';
 import { FocusSheet } from '@/ui/focus-picker';
 import { HeartSheet } from '@/ui/heart-sheet';
 import { LighterPill } from '@/ui/lighter-sheet';
 import { MemorizeNow } from '@/ui/memorize-now';
 import { TodayOnlyLine } from '@/ui/today-only';
-import { Button, Card, feel, Lipped, IconButton, Wash } from '@/ui/core';
+import { Button, Card, feel, Lipped, IconButton, PressCard, Wash } from '@/ui/core';
 import { StreakPill } from '@/ui/data';
 import { Sheet } from '@/ui/sheet';
 import { tabPillTop } from '@/ui/tab-bar';
-import { lookOf, READING, mainRanges, mainTitle, type Mark, marksOf, thenLine } from '@/ui/task-look';
+import { lookOf, lookOfKind, READING, mainRanges, mainTitle, type Mark, marksOf, thenLine } from '@/ui/task-look';
 import { color, hue, type HueName, margin, outline, radius, space } from '@/ui/tokens';
 import { TomorrowCard } from '@/ui/tomorrow';
 import { Txt } from '@/ui/type';
@@ -40,23 +44,24 @@ const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
 /**
  * How the first screen is shared. It is exactly the height between the status bar and the
  * tab pill (less PILL_CLEAR), so the card and its Start are always wholly above the pill.
- * The top row and the card take what they need (the card is measured). On a day with work,
- * of the room between them Hudhud takes BIRD_ROOM (at least BIRD_MIN while the room has it,
- * never more than BIRD_SHARE of the width), standing on the card's edge, and the next item's
- * art fills what is left, up to ART_SHARE of the width, not drawn below ART_MIN. On the other
- * days (finished, rest, nothing, no khatm) a page's words take what they need first and the art,
- * the podium or Hudhud asleep fills the rest. Nothing here depends on which phone
- * it is: a short phone, a long day or large text leaves less room, and the art gives it up first.
+ * From the top: the top row, the glance (the day's ring, its minutes and the week's dots), the
+ * one line (lib/shown `focusLine`), then the card; all take what they need. On a day with work
+ * the room left is spare, shared evenly above and below the glance: Hudhud stands small at the line's
+ * end, his feet on the card's edge, BIRD_MIN plus BIRD_ROOM of the lower spare (never more than BIRD_SHARE
+ * of the width), drawn out of the flow so he never holds room open. On the other days (finished,
+ * rest, nothing) the spare holds the podium or Hudhud asleep or awake, up to its share, not drawn
+ * below ART_MIN. Nothing here depends on which phone it is: a short phone, a long day or large
+ * text leaves less spare, and the art and Hudhud's extra size give it up first.
  */
 const PILL_CLEAR = 12;
 /** The top row's height. */
 const TOP = 60;
-/** Hudhud's share of the room, the least he keeps while there is room for it, and the most of the width he takes. */
-const BIRD_ROOM = 0.43;
-const BIRD_MIN = 84;
-const BIRD_SHARE = 0.4;
+/** Hudhud's share of the spare room, the size he always has, and the most of the width he takes. */
+const BIRD_ROOM = 0.6;
+const BIRD_MIN = 64;
+const BIRD_SHARE = 0.28;
 /** How far Hudhud's feet overlap the card's top edge. */
-const PERCH = 26;
+const PERCH = 16;
 /** The art's largest size, as a share of the width; and the podium's and the sleeping Hudhud's. */
 const ART_SHARE = 0.75;
 const ART_MAX = 320;
@@ -65,8 +70,15 @@ const FINISH_MAX = 400;
 const SLEEP_SHARE = 0.6;
 /** Art with less room than this is not drawn: a smudge says nothing. */
 const ART_MIN = 64;
-/** The card's height before it is measured. */
+/** Heights before they are measured: the card, the one line's row, the glance's words. And the glance's and card's gaps. */
 const CARD_GUESS = 300;
+const LINE_GUESS = 56;
+const TEXT_GUESS = 80;
+const GLANCE_GAPS = space.xs + space.m;
+const COMING_GUESS = 40;
+/** The ring's largest size as a share of the width, and the next task's art in the spare room. */
+const RING_SHARE = 0.28;
+const NEXT_ART_SHARE = 0.46;
 /** A task's art in its sheet. */
 const SHEET_ART = 132;
 
@@ -122,7 +134,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
   const insets = useSafeAreaInsets();
   const { markFreezeSeen, undoSkip, updateSettings, answerHeartSuggestion } = useStoreActions();
   const { asides, extras, plan, freezeNotice, agenda, skippedToday, status, reading, heartSuggestion, pause } = useToday();
-  const { streak, now, log, freezes, maxFreezes, snapshot } = useProgress();
+  const { streak, now, log, freezes, maxFreezes, snapshot, pausedDays, frozenDays } = useProgress();
   const { settings } = useSettings();
   const resting = !isActiveDay(settings, now);
   const pending = useMemo(() => plan.filter((task) => !task.done), [plan]);
@@ -206,14 +218,106 @@ function Today({ preview }: { preview?: TodayPreview }) {
 
   // The first screen ends above the tab pill; see the constants for how it is shared.
   const screen = height - insets.top - tabPillTop(insets.bottom) - PILL_CLEAR;
-  const [cardHeight, setCardHeight] = useState(CARD_GUESS);
-  const room = Math.max(0, screen - TOP - cardHeight + PERCH);
-  const bird = Math.round(Math.min(width * BIRD_SHARE, Math.max(room * BIRD_ROOM, Math.min(room, BIRD_MIN))));
-  const measureCard = (event: LayoutChangeEvent) => {
+  const [spare, setSpare] = useState(0);
+  const measureSpare = (event: LayoutChangeEvent) => {
+    const next = Math.max(0, Math.round(event.nativeEvent.layout.height));
+    if (Math.abs(next - spare) > 1) setSpare(next);
+  };
+  const bird = Math.round(Math.min(width * BIRD_SHARE, BIRD_MIN + spare * BIRD_ROOM));
+  // What gives way on a short phone, a long day or large text, measured (none of it depends on what it decides):
+  // first the one line moves below the first screen to the notes, then the ring shrinks, and below RING_MIN it is not drawn.
+  const [measured, setMeasured] = useState({ card: CARD_GUESS, line: LINE_GUESS, text: TEXT_GUESS, coming: COMING_GUESS });
+  const measure = (key: keyof typeof measured) => (event: LayoutChangeEvent) => {
     const next = Math.round(event.nativeEvent.layout.height);
-    if (Math.abs(next - cardHeight) > 1) setCardHeight(next);
+    setMeasured((was) => (Math.abs(was[key] - next) > 1 ? { ...was, [key]: next } : was));
   };
   const perched = mode.type === 'day' || mode.type === 'startRead';
+
+  // The glance (lib/shown): the day's minutes as a ring, filled in the colour of the last kind finished.
+  const rows: SummaryRow[] = useMemo(() => items.map((item) => ({ state: item.state, minutes: minutesOf(item) })), [items]);
+  const ring = mode.type === 'day' || mode.type === 'finished' ? dayRing(rows) : null;
+  const lastKind = useMemo(() => log.filter((row) => row.day === today).reduce<LogRow | null>((last, row) => (!last || row.at >= last.at ? row : last), null)?.kind, [log, today]);
+  const ringTone: HueName = lastKind ? lookOfKind(lastKind).tone : tone;
+  const dots = useMemo(
+    () => weekDots({ today, weekday: new Date(now).getDay(), recited: new Set(log.map((row) => row.day)), frozen: frozenDays, paused: pausedDays, days: settings.days }),
+    [today, now, log, frozenDays, pausedDays, settings.days],
+  );
+  // The one line: the single most useful thing now. It counts as one of Today's notes (MotiveNotes), and a goal it names is not said there again.
+  const reviewTask = pending.find((t) => t.kind === 'old' || t.kind === 'recent' || t.kind === 'rescue')?.id ?? null;
+  const newTask = pending.find((t) => t.kind === 'new') ?? null;
+  const goal = hifz ? goalToSay(status.goals) : null;
+  const finishing = useMemo(() => (hifz ? surahToFinish(snapshot, newTask, orderKeyOf(settings)) : null), [hifz, snapshot, newTask, settings]);
+  const nearest = useMemo(() => (hifz && mode.type === 'day' ? nearestJuz(snapshot) : null), [hifz, mode.type, snapshot]);
+  const line: FocusLine | null =
+    mode.type === 'rest' && !mode.resting
+      ? // An empty day: what comes next and when, from the forecast.
+        info.next
+        ? { kind: 'tomorrow', text: info.next, tone: 'blue', target: info.weekAhead ? { to: 'week' } : null }
+        : null
+      : mode.type === 'startRead'
+        ? null
+        : focusLine({
+            dayDone: mode.type === 'finished',
+            rest: mode.type === 'rest',
+            streak,
+            tomorrow: info.tomorrow,
+            away: hifz && away ? { reviewFirst: away.reviewFirst } : null,
+            behind: hifz ? status.behind : 0,
+            reviewTask,
+            goal: goal ? { id: goal.goal.id, title: goal.title, status: goal.status, by: dayWord(goal.goal.by, today) } : null,
+            finishing,
+            nearest,
+          });
+  const lineGo = (target: FocusTarget) => {
+    if (target.to === 'task') setOpened(target.id);
+    else if (target.to === 'goal') router.push({ pathname: '/goals', params: { id: target.id } });
+    else if (target.to === 'juz') router.push({ pathname: '/juz/[juz]', params: { juz: String(target.juz) } });
+    else router.push(target.to === 'week' ? '/week' : '/streak');
+  };
+  const glanceTitle = mode.type === 'finished' ? 'Today is done' : mode.type === 'rest' ? (mode.resting ? 'Rest day' : 'Nothing today') : 'Today';
+  const glanceLine =
+    mode.type === 'finished'
+      ? `+${mode.noor} noor${streak > 0 ? ` · ${streak}-day streak` : ''}`
+      : mode.type === 'rest'
+        ? mode.resting
+          ? restWord(streak)
+          : info.nothing.line
+        : ring
+          ? `${ring.done} of ${ring.total} min`
+          : null;
+  // The line's row is at least as tall as Hudhud stands above the card's edge on a day with work.
+  const glanceRoom = screen - TOP - measured.card - GLANCE_GAPS;
+  const rowNeed = (withLine: boolean) => Math.max(withLine && (line || undoable) ? measured.line : 0, mode.type === 'day' ? BIRD_MIN - PERCH : 0);
+  // An Undo stays where the skip happened, whatever the room: the glance gives way to it instead.
+  const lineFits = undoable || glanceRoom - rowNeed(true) - measured.text >= 0;
+  // Room left once the line has its row: "Coming up" (tomorrow, from the forecast already read) takes its row when it fits,
+  // and the ring grows with what is left, up to RING_SHARE of the width.
+  const afterLine = glanceRoom - rowNeed(lineFits);
+  const coming = mode.type === 'day' && hifz && ahead[1] && showsTomorrow(ahead[1], true) && ahead[1].tasks.length ? ahead[1] : null;
+  const comingFits = !!coming && afterLine - Math.max(measured.text, RING) - measured.coming - space.s >= 0;
+  const ringSize = Math.floor(Math.min(Math.max(RING, width * RING_SHARE), afterLine - (comingFits ? measured.coming + space.s : 0)));
+  // Last, the glance itself: its minutes are in the card's header and the streak in the top row, so nothing is lost.
+  const glanceFits = afterLine - measured.text >= 0;
+  // The line's slot: the Undo of a skip a moment ago (where the skip happened, as the reference's inline actions do), else the one line.
+  const lineSlot = undoable ? (
+    <View style={styles.undo} onLayout={measure('line')}>
+      <Txt variant="label" style={styles.itemTitle}>
+        Skipped
+      </Txt>
+      <Button
+        kind="outline"
+        small
+        label="Undo"
+        onPress={() => {
+          const t = lastSkip;
+          setLastSkip(null);
+          if (t) void undoSkip(t.id);
+        }}
+      />
+    </View>
+  ) : line ? (
+    <OneLine line={line} art={mode.type === 'day' && spare < ART_MIN + space.s && next && next.state === 'pending' ? (next.type === 'task' ? lookOf(next.task).art : READING.art) : undefined} onPress={line.target ? () => lineGo(line.target!) : undefined} onLayout={measure('line')} />
+  ) : null;
 
   return (
     <Info value={info}>
@@ -246,51 +350,52 @@ function Today({ preview }: { preview?: TodayPreview }) {
               <StreakPill days={streak} lit={recitedToday} freezes={freezes} onPress={() => router.push('/streak')} />
             </View>
 
+            {/* On a day with work the spare room is shared above and below the glance, so a tall phone does not leave one gap. */}
+            {mode.type === 'day' ? <View style={styles.spareTop} /> : null}
+            {mode.type === 'startRead' ? (
+              <Hero mode={mode} width={width} />
+            ) : !glanceFits ? null : (
+              // The glance: the day's ring (on a day with minutes), what the day is, and the week's dots.
+              <View style={styles.glance}>
+                {ring && ringSize >= RING_MIN ? <DayRing {...ring} size={ringSize} tone={ringTone} onPress={() => router.push('/week')} /> : null}
+                <View style={styles.glanceText} onLayout={measure('text')}>
+                  <Txt variant="title" accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={styles.headTitle}>
+                    {glanceTitle}
+                  </Txt>
+                  {glanceLine ? (
+                    <Txt variant="caption" tone="text" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.glanceLine}>
+                      {glanceLine}
+                    </Txt>
+                  ) : null}
+                  <WeekDots dots={dots} onPress={() => router.push('/streak')} />
+                </View>
+              </View>
+            )}
+            {glanceFits && comingFits && coming ? <ComingUp day={coming} onLayout={measure('coming')} /> : null}
+
             {mode.type === 'day' ? (
-              // The next item's art, in what Hudhud leaves.
-              <Stage max={Math.min(ART_MAX, width * ART_SHARE)}>
-                {(size) => <Rise distance={10}>{next?.type === 'read' ? <Art name={READING.art} size={size} /> : next ? <Art name={lookOf(next.task).art} size={size} style={next.state !== 'pending' ? styles.faded : undefined} /> : null}</Rise>}
-              </Stage>
-            ) : (
+              // Spare room: the next task's own art (its kind's picture), beside Hudhud, who grows into it too.
+              <View style={[styles.spare, { paddingRight: bird }]} onLayout={measureSpare}>
+                {next && next.state === 'pending' ? (
+                  <Stage max={width * NEXT_ART_SHARE}>{(size) => <Rise distance={10}>{<Art name={next.type === 'task' ? lookOf(next.task).art : READING.art} size={size} />}</Rise>}</Stage>
+                ) : null}
+              </View>
+            ) : mode.type === 'startRead' ? null : (
               <Hero mode={mode} width={width} />
             )}
 
             <View style={styles.cardWrap}>
-              {/* The finished page says it in its title and he stands on its podium (one bird per screen), and on a
-                  rest page he sleeps in the art: no line here, which would float beside an empty space. */}
-              {perched ? (
-                <View style={styles.cheer}>
-                  <Bird mood={welcome ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />
-                  {/* One line beside him: a longer one ("Welcome back! Review first") shrinks a little rather than leave a word alone on a second. */}
-                  <Txt variant="voice" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.cheerText, { marginBottom: bird * 0.32 }]}>
-                    {undoable
-                      ? 'Skipped'
-                      : welcome
-                        ? welcome
-                        : skippedToday.length && pending.length === 0 && !readLeft
-                          ? 'Skipped for today'
-                          : mode.type === 'startRead'
-                            ? // Nothing is planned because nothing is started: not a day of rest.
-                              'Ready when you are'
-                            : cheer(items.filter((i) => i.state === 'done').length, items.filter((i) => i.state !== 'skipped').length)}
-                  </Txt>
-                  {undoable ? (
-                    // The undo sits where the skip happened, as the reference's inline actions do.
-                    <Button
-                      kind="outline"
-                      small
-                      label="Undo"
-                      onPress={() => {
-                        const t = lastSkip;
-                        setLastSkip(null);
-                        if (t) void undoSkip(t.id);
-                      }}
-                      style={{ marginBottom: bird * 0.26, marginLeft: 'auto', marginRight: space.s }}
-                    />
-                  ) : null}
-                </View>
-              ) : null}
-              <View onLayout={measureCard}>
+              <View style={[styles.lineRow, perched && mode.type === 'day' && { minHeight: BIRD_MIN - PERCH, paddingRight: bird }]}>
+                {lineFits ? lineSlot : null}
+                {/* Hudhud, small, on the card's edge at the line's end; drawn out of the flow so he never holds room open.
+                    On the finished page he stands on the podium and on a rest or empty page in the art (one bird per screen). */}
+                {mode.type === 'day' ? (
+                  <View pointerEvents="box-none" style={[styles.perch, { width: bird, height: bird }]}>
+                    <Bird mood={welcome ? 'wave' : mood} size={bird} arrive greet tappable label="Hudhud" />
+                  </View>
+                ) : null}
+              </View>
+              <View onLayout={measure('card')}>
                 {mode.type === 'day' ? (
                   <DayCard items={items} next={next} onOpen={(task) => setOpened(task.id)} openMemorize={preview?.open === 'memorize'} />
                 ) : mode.type === 'finished' ? (
@@ -307,9 +412,19 @@ function Today({ preview }: { preview?: TodayPreview }) {
           <View style={styles.below}>
             {/* Only new work or only review, today (lib/agenda): one quiet line while both are pending. */}
             {hifz ? <TodayOnlyLine /> : null}
+            {/* The one line, when the first screen has no room for it (a short phone, a long day, large text). */}
+            {lineFits ? null : lineSlot}
             {/* Today's notes and suggestions: two at most in all, and one suggestion at a time. The by-heart card (below)
                 counts as one of the two and, while it shows, the focus suggestion waits (it is the rarer, one-time question). */}
-            <MotiveNotes onMinutes={() => setMinutesOpen(true)} onFocus={() => setFocusOpen(true)} onHeart={() => setHeartOpen(true)} room={hifz && heartSuggestion ? 1 : 2} suggesting={hifz && !!heartSuggestion} />
+            {/* The one line above the card counts as one of the two, and a goal it names is not said again. */}
+            <MotiveNotes
+              onMinutes={() => setMinutesOpen(true)}
+              onFocus={() => setFocusOpen(true)}
+              onHeart={() => setHeartOpen(true)}
+              room={MAX_NOTES - (hifz && heartSuggestion ? 1 : 0) - (line ? 1 : 0)}
+              suggesting={hifz && !!heartSuggestion}
+              saidGoal={line?.kind === 'goal'}
+            />
             {hifz && heartSuggestion ? (
               // Offered once, quietly: a short surah settled for months. Either answer puts it away.
               <Card style={styles.review}>
@@ -390,6 +505,68 @@ function Today({ preview }: { preview?: TodayPreview }) {
   );
 }
 
+/** "Coming up": tomorrow's tasks as their small art and the day's minutes; opens the week ahead. */
+function ComingUp({ day, onLayout }: { day: { tasks: Task[]; minutes: number }; onLayout: (event: LayoutChangeEvent) => void }) {
+  const minutes = Math.max(1, Math.round(day.minutes));
+  return (
+    <View onLayout={onLayout} style={styles.comingWrap}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Tomorrow: ${day.tasks.map((t) => lookOf(t).label).join(', ')}, about ${minutes} minutes`}
+        accessibilityHint="Opens the week ahead"
+        onPress={() => {
+          feel.select();
+          router.push('/week');
+        }}
+        style={({ pressed }) => [styles.coming, pressed && { opacity: 0.6 }]}>
+        <Txt variant="caption" style={styles.itemTitle}>
+          Tomorrow
+        </Txt>
+        <View style={styles.comingArt}>
+          {day.tasks.slice(0, 5).map((t) => (
+            <Art key={t.id} name={lookOf(t).art} size={COMING_ART} />
+          ))}
+        </View>
+        <Txt variant="caption" style={styles.grow} numberOfLines={1}>
+          {`${minutes} min`}
+        </Txt>
+        <SymbolView accessible={false} name="chevron.right" size={12} weight="semibold" tintColor={color.faint} />
+      </Pressable>
+    </View>
+  );
+}
+const COMING_ART = 26;
+
+/** The next task's art at the start of the one line: inside the line's own height, so it costs no room. */
+const LINE_ART = 30;
+/** The one line (lib/shown `focusLine`): a symbol, the words in its colour, and a chevron when it leads somewhere. */
+const LINE_SYMBOL: Record<FocusLine['kind'], SFSymbol> = { away: 'hand.wave', late: 'exclamationmark.arrow.triangle.2.circlepath', goal: 'target', finish: 'diamond.fill', progress: 'square.stack.3d.up', tomorrow: 'sunrise' };
+function OneLine({ line, art, onPress, onLayout }: { line: FocusLine; art?: ArtName; onPress?: () => void; onLayout: (event: LayoutChangeEvent) => void }) {
+  const body = (
+    <View style={styles.oneLine}>
+      {/* On a day with work, the next task's own art (the kind's picture, small): the big art above the card is gone. */}
+      {art ? <Art name={art} size={LINE_ART} /> : <SymbolView accessible={false} name={LINE_SYMBOL[line.kind]} size={16} weight="semibold" tintColor={hue[line.tone].text} />}
+      <Txt variant="label" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.grow, styles.itemTitle, { color: hue[line.tone].text }]}>
+        {line.text}
+      </Txt>
+      {onPress ? <SymbolView accessible={false} name="chevron.right" size={13} weight="semibold" tintColor={color.faint} /> : null}
+    </View>
+  );
+  return (
+    <View style={styles.grow} onLayout={onLayout}>
+      {onPress ? (
+        <PressCard label={line.text} onPress={onPress} faceStyle={styles.lineFace}>
+          {body}
+        </PressCard>
+      ) : (
+        <View accessible accessibilityRole="text" accessibilityLabel={line.text} style={styles.linePlain}>
+          {body}
+        </View>
+      )}
+    </View>
+  );
+}
+
 /** "Yesterday was covered", in plain words, whichever day it was. */
 function coveredTitle(notice: { day: string; count: number }, now: number) {
   if (notice.count > 1) return `${notice.count} days were covered`;
@@ -398,12 +575,6 @@ function coveredTitle(notice: { day: string; count: number }, now: number) {
   return `${new Date(`${notice.day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long' })} was covered`;
 }
 
-function cheer(done: number, total: number) {
-  if (total === 0) return 'Rest well';
-  if (done === 0) return 'Ready when you are';
-  if (done === total) return 'All done today!';
-  return 'Keep it going!';
-}
 
 /**
  * The room the words, the card and Hudhud leave: its child is told the largest square that fits
@@ -447,40 +618,17 @@ function Hero({ mode, width }: { mode: Exclude<Mode, { type: 'day' }>; width: nu
       </View>
     );
   }
+  // The finished, rest and empty pages: the glance says what the day is and the line what comes next;
+  // the room between holds the podium (he stands on it) or Hudhud asleep or awake.
   if (mode.type === 'finished') {
     return (
       <View style={styles.hero}>
-        <View style={styles.words}>
-          <Txt variant="display" center accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
-            Today is done
-          </Txt>
-          <Txt variant="micro" tone="emerald" center numberOfLines={1} style={styles.level}>
-            +{mode.noor} noor{info && info.streak > 0 ? ` · ${info.streak}-day streak` : ''}
-          </Txt>
-          {/* What comes tomorrow, when the forecast knows. */}
-          <Txt variant="caption" center numberOfLines={1} adjustsFontSizeToFit style={styles.why}>
-            {info?.tomorrow ?? ' '}
-          </Txt>
-        </View>
         <Stage max={Math.min(FINISH_MAX, width * FINISH_SHARE)}>{(size) => <FinishArt size={size} tone="emerald" bird />}</Stage>
       </View>
     );
   }
-  const resting = mode.resting;
   return (
     <View style={styles.hero}>
-      <View style={styles.words}>
-        <Txt variant="display" center accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
-          {resting ? 'Rest day' : 'Nothing today'}
-        </Txt>
-        <Txt variant="micro" tone="blue" center numberOfLines={1} style={styles.level}>
-          {resting ? restWord(info?.streak ?? 0) : (info?.nothing.line ?? 'Nothing is due today')}
-        </Txt>
-        {/* What comes next and when, from the forecast: never an empty promise. */}
-        <Txt variant="caption" center numberOfLines={1} adjustsFontSizeToFit style={styles.why}>
-          {(resting ? (info?.tomorrow ?? info?.next) : info?.next) ?? ' '}
-        </Txt>
-      </View>
       <Stage max={width * SLEEP_SHARE}>{(size) => <Bird mood={info?.night ?? 'idle'} size={size} tappable label="Hudhud" />}</Stage>
     </View>
   );
@@ -887,20 +1035,23 @@ const styles = StyleSheet.create({
   },
   markText: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 13 },
   minutes: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-  cardWrap: { paddingHorizontal: margin.screen, marginTop: 'auto' },
-  cheer: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: space.xs,
-    marginBottom: -PERCH,
-    marginLeft: space.xs,
-    zIndex: 1,
-  },
-  cheerText: {
-    flexShrink: 1,
-    fontFamily: 'HankenGrotesk_700Bold',
-    color: color.cheer,
-  },
+  cardWrap: { paddingHorizontal: margin.screen, marginTop: 'auto', gap: space.m },
+  glance: { flexDirection: 'row', alignItems: 'center', gap: space.l, paddingHorizontal: margin.screen, paddingTop: space.xs },
+  glanceText: { flex: 1, gap: space.xs },
+  glanceLine: { fontFamily: 'HankenGrotesk_700Bold' },
+  spare: { flex: 1 },
+  // A third of the spare above the glance, the rest below it for the next task's art.
+  spareTop: { flex: 0.5 },
+  comingWrap: { paddingHorizontal: margin.screen, paddingTop: space.s },
+  coming: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 36 },
+  comingArt: { flexDirection: 'row', gap: 2 },
+  // The line's row: the line, and Hudhud at its end with his feet over the card's edge.
+  lineRow: { flexDirection: 'row', alignItems: 'flex-end', zIndex: 1 },
+  perch: { position: 'absolute', right: 0, bottom: -PERCH - space.m, alignItems: 'center', justifyContent: 'flex-end' },
+  oneLine: { flexDirection: 'row', alignItems: 'center', gap: space.s },
+  lineFace: { paddingVertical: space.s, paddingHorizontal: space.l, minHeight: LINE_ART + 2 * space.s, justifyContent: 'center' },
+  linePlain: { paddingVertical: space.s, paddingHorizontal: space.l, minHeight: LINE_ART + 2 * space.s, justifyContent: 'center' },
+  undo: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s, paddingHorizontal: space.s },
   card: {
     backgroundColor: color.raised,
     borderRadius: 34,

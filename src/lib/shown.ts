@@ -7,10 +7,15 @@
  * And the day with nothing in it ("Nothing today"): why it is empty, in one line,
  * and what comes next, from the forecast. Pure; tests beside it.
  */
+import { surahOfAyah, surahRange } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import type { ForecastDay } from '@/lib/forecast';
-import type { PlanSettings, TaskKind } from '@/lib/plan';
-import { shiftDay } from '@/lib/strength';
+import { titleOfRanges } from '@/lib/labels';
+import { begunSurahs, type OrderKey } from '@/lib/order';
+import { juzCounts } from '@/lib/outline';
+import type { PlanSettings, Task, TaskKind } from '@/lib/plan';
+import type { Snapshot } from '@/lib/snapshot';
+import { AyahState, shiftDay } from '@/lib/strength';
 
 /** Recited days before a weekly review has anything to say (or one recitation in a week already over). */
 export const REVIEW_FROM_DAYS = 3;
@@ -255,4 +260,127 @@ export function showsTimerNote(input: { timed: boolean; sure: boolean; notedOn: 
  */
 export function estimateFirm(outlook: { firm: boolean }): boolean {
   return outlook.firm;
+}
+
+/**
+ * Today's first screen, above the day's card (owner's mock, 2026-11-17): a ring of the day's minutes,
+ * the week's dots and one line, the single most useful thing now. The line counts as one of Today's
+ * notes (MAX_NOTES in ui/motive-notes): a goal it names is not said again there.
+ */
+
+/** The ring: minutes done of the day's minutes (done tasks and reading, extras once added). Null on a day with no minutes. */
+export function dayRing(rows: readonly SummaryRow[]): { done: number; total: number; share: number; closed: boolean } | null {
+  const counted = rows.filter((row) => row.state !== 'skipped');
+  const sum = (list: readonly SummaryRow[]) => list.reduce((total, row) => total + Math.max(0, row.minutes), 0);
+  const total = Math.max(1, Math.round(sum(counted)));
+  if (!counted.length) return null;
+  const closed = counted.every((row) => row.state === 'done');
+  const done = closed ? total : Math.min(total, Math.round(sum(counted.filter((row) => row.state === 'done'))));
+  return { done, total, share: closed ? 1 : done / total, closed };
+}
+
+export type WeekDot = { day: string; state: 'recited' | 'frozen' | 'lighter' | 'rest' | 'missed' | 'ahead' | 'open'; today: boolean };
+
+/**
+ * The week's dots, Sunday first as the streak screen's week (`getDay`): recited, covered by a freeze,
+ * a lighter day (lib/pause), a rest day, missed, still ahead, or today not yet recited ('open').
+ * From the store's recited days, `frozenDays` and `pausedDays`: no state of its own.
+ */
+export function weekDots(input: { today: string; weekday: number; recited: ReadonlySet<string>; frozen: ReadonlySet<string>; paused: ReadonlySet<string>; days: readonly boolean[] }): WeekDot[] {
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = shiftDay(input.today, i - input.weekday);
+    const today = day === input.today;
+    const state: WeekDot['state'] = input.recited.has(day)
+      ? 'recited'
+      : input.paused.has(day)
+        ? 'lighter'
+        : input.frozen.has(day)
+          ? 'frozen'
+          : input.days[i] === false
+            ? 'rest'
+            : today
+              ? 'open'
+              : day > input.today
+                ? 'ahead'
+                : 'missed';
+    return { day, state, today };
+  });
+}
+
+/** Where the line leads: a task's sheet, a goal, a juz's path, the week ahead, the streak. */
+export type FocusTarget = { to: 'task'; id: string } | { to: 'goal'; id: string } | { to: 'juz'; juz: number } | { to: 'week' } | { to: 'streak' };
+export type FocusLine = { kind: 'away' | 'late' | 'goal' | 'finish' | 'progress' | 'tomorrow'; text: string; tone: 'coral' | 'emerald' | 'gold' | 'blue'; target: FocusTarget | null };
+
+export type FocusInput = {
+  /** Every item of the day is done (the finished page). */
+  dayDone: boolean;
+  /** A rest day with nothing in the plan. */
+  rest: boolean;
+  streak: number;
+  /** `tomorrowLine` of the forecast's tomorrow. */
+  tomorrow: string | null;
+  /** Back after days away (`status.away`). */
+  away: { reviewFirst: boolean } | null;
+  /** Passages already late (`status.behind`), and today's pending review task, if any. */
+  behind: number;
+  reviewTask: string | null;
+  /** The goal Today speaks of (lib/goals `goalToSay`), with its day in words. */
+  goal: { id: string; title: string; status: string; by: string } | null;
+  /** A begun surah today's new lines are finishing (`surahToFinish`). */
+  finishing: { title: string; left: number; task: string } | null;
+  /** The juz nearest complete (`nearestJuz`). */
+  nearest: { juz: number; left: number } | null;
+};
+
+const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/**
+ * The one line, most useful first: back after days away; late review; a goal late, behind or due
+ * soon (`goalToSay` chooses it, so the window is GOAL_SOON_DAYS); a begun surah being finished; a
+ * juz nearly complete. A finished day and a rest day say tomorrow instead. Null when there is
+ * nothing true to say.
+ */
+export function focusLine(input: FocusInput): FocusLine | null {
+  // A rest day and a finished day are said by the glance ("Rest day · Streak safe", "Today is done"): the line is tomorrow.
+  if (input.rest || input.dayDone) return input.tomorrow ? { kind: 'tomorrow', text: input.tomorrow, tone: 'emerald', target: { to: 'week' } } : null;
+  if (input.away) return { kind: 'away', text: input.away.reviewFirst ? 'Welcome back · review first' : 'Welcome back', tone: 'blue', target: input.reviewTask ? { to: 'task', id: input.reviewTask } : null };
+  if (input.behind > 0) return { kind: 'late', text: `${counted(input.behind, 'passage')} slipping · review first`, tone: 'coral', target: input.reviewTask ? { to: 'task', id: input.reviewTask } : { to: 'week' } };
+  const goal = input.goal;
+  if (goal && (goal.status === 'late' || goal.status === 'behind' || goal.status === 'on-track')) {
+    const word = goal.status === 'on-track' ? 'on track' : goal.status;
+    return { kind: 'goal', text: `${goal.title} by ${goal.by} · ${word}`, tone: goal.status === 'on-track' ? 'emerald' : 'coral', target: { to: 'goal', id: goal.id } };
+  }
+  if (input.finishing && input.finishing.left > 0)
+    return { kind: 'finish', text: `${input.finishing.title} · ${counted(input.finishing.left, 'ayah')} left to finish`, tone: 'gold', target: { to: 'task', id: input.finishing.task } };
+  if (input.nearest && input.nearest.left > 0)
+    return { kind: 'progress', text: `${counted(input.nearest.left, 'section')} from Juz ${input.nearest.juz} complete`, tone: 'emerald', target: { to: 'juz', juz: input.nearest.juz } };
+  return null;
+}
+
+/**
+ * The surah today's new lines are finishing, by the learning order's begun rule (lib/order
+ * `begunSurahs`: tried in the app or at least BEGUN_SHARE known): its name and the ayahs of it
+ * still to learn, today's included. Null when the new lines are not in a begun surah.
+ */
+export function surahToFinish(snapshot: Snapshot, task: Pick<Task, 'id' | 'ranges' | 'relearn'> | null, order: OrderKey): { title: string; left: number; task: string } | null {
+  if (!task || task.relearn || !task.ranges.length) return null;
+  const n = surahOfAyah(task.ranges[0].start).n;
+  const { start, end } = surahRange(n);
+  let left = 0;
+  for (let id = start; id <= end; id++) if (snapshot.state[id] !== AyahState.Memorized) left++;
+  if (left === 0) return null;
+  if (!begunSurahs(snapshot, (id) => id >= start && id <= end && snapshot.state[id] === AyahState.NotStarted, order).includes(n)) return null;
+  return { title: titleOfRanges([{ start, end }]), left, task: task.id };
+}
+
+/** The juz with fewest sections left among those begun (`juzCounts`, never counted again here). Null when none is begun and unfinished. */
+export function nearestJuz(snapshot: Snapshot): { juz: number; left: number } | null {
+  let best: { juz: number; left: number } | null = null;
+  for (let juz = 1; juz <= 30; juz++) {
+    const { passages } = juzCounts(snapshot, juz);
+    const left = passages.total - passages.kept;
+    if (passages.kept === 0 || left === 0) continue;
+    if (!best || left < best.left) best = { juz, left };
+  }
+  return best;
 }

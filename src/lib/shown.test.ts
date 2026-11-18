@@ -1,7 +1,7 @@
-import { juzRange } from '@/data/quran';
+import { juzRange, surahRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { dayLine, foldedLine, foldsDone, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, startLabel, SUMMARY_ROWS, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
+import { dayLine, dayRing, focusLine, type FocusInput, nearestJuz, surahToFinish, weekDots, foldedLine, foldsDone, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, startLabel, SUMMARY_ROWS, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
 
@@ -187,5 +187,60 @@ describe('the recite timer', () => {
     expect(timedKindOf(task('rescue'))).toBe('review');
     expect(timedKindOf(task('new'))).toBe('fresh');
     expect(timedKindOf(task('new', { relearn: true }))).toBe('relearn');
+  });
+});
+
+describe("Today's first screen: the ring, the week and the one line", () => {
+  const base: FocusInput = { dayDone: false, rest: false, streak: 4, tomorrow: null, away: null, behind: 0, reviewTask: null, goal: null, finishing: null, nearest: null };
+
+  it('the ring counts done minutes of the day, skips left out, and closes when all is done', () => {
+    expect(dayRing([])).toBeNull();
+    expect(dayRing([{ state: 'done', minutes: 18 }, { state: 'pending', minutes: 24 }, { state: 'skipped', minutes: 10 }])).toEqual({ done: 18, total: 42, share: 18 / 42, closed: false });
+    expect(dayRing([{ state: 'done', minutes: 18.4 }, { state: 'done', minutes: 23.8 }])).toMatchObject({ done: 42, total: 42, share: 1, closed: true });
+  });
+
+  it('the week: recited, frozen, lighter, rest, missed, today and ahead', () => {
+    // 2026-11-17 is a Tuesday (weekday 2): the week runs Sunday 15 to Saturday 21.
+    const dots = weekDots({ today: '2026-11-17', weekday: 2, recited: new Set(['2026-11-15']), frozen: new Set(['2026-11-16', '2026-11-19']), paused: new Set(['2026-11-19']), days: [true, true, true, true, true, true, false] });
+    expect(dots.map((d) => d.day)).toEqual(['2026-11-15', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21']);
+    expect(dots.map((d) => d.state)).toEqual(['recited', 'frozen', 'open', 'ahead', 'lighter', 'ahead', 'rest']);
+    expect(dots.filter((d) => d.today).map((d) => d.day)).toEqual(['2026-11-17']);
+    const missed = weekDots({ today: '2026-11-17', weekday: 2, recited: new Set(), frozen: new Set(), paused: new Set(), days: [true, true, true, true, true, true, true] });
+    expect(missed[1].state).toBe('missed');
+  });
+
+  it('the line, most useful first', () => {
+    const all: FocusInput = { ...base, away: { reviewFirst: true }, behind: 3, reviewTask: 'old', goal: { id: 'g', title: 'Al-Kahf', status: 'on-track', by: '30 Nov' }, finishing: { title: "Al-Ma'arij", left: 12, task: 'new' }, nearest: { juz: 29, left: 2 } };
+    expect(focusLine(all)).toMatchObject({ kind: 'away', text: 'Welcome back · review first', target: { to: 'task', id: 'old' } });
+    expect(focusLine({ ...all, away: null })).toMatchObject({ kind: 'late', text: '3 passages slipping · review first', tone: 'coral' });
+    expect(focusLine({ ...all, away: null, behind: 0 })).toMatchObject({ kind: 'goal', text: 'Al-Kahf by 30 Nov · on track', target: { to: 'goal', id: 'g' } });
+    expect(focusLine({ ...all, away: null, behind: 0, goal: { id: 'g', title: 'Al-Kahf', status: 'behind', by: '30 Nov' } })).toMatchObject({ text: 'Al-Kahf by 30 Nov · behind', tone: 'coral' });
+    expect(focusLine({ ...all, away: null, behind: 0, goal: null })).toMatchObject({ kind: 'finish', text: "Al-Ma'arij · 12 ayahs left to finish" });
+    expect(focusLine({ ...base, nearest: { juz: 29, left: 2 } })).toMatchObject({ kind: 'progress', text: '2 sections from Juz 29 complete', target: { to: 'juz', juz: 29 } });
+    expect(focusLine({ ...base, behind: 1 })?.text).toBe('1 passage slipping · review first');
+    expect(focusLine(base)).toBeNull();
+  });
+
+  it('a finished day and a rest day say tomorrow, and nothing without data', () => {
+    expect(focusLine({ ...base, dayDone: true, behind: 3, tomorrow: 'Tomorrow: about 25 min' })).toMatchObject({ kind: 'tomorrow', text: 'Tomorrow: about 25 min', target: { to: 'week' } });
+    expect(focusLine({ ...base, dayDone: true })).toBeNull();
+    expect(focusLine({ ...base, rest: true, away: { reviewFirst: true }, tomorrow: 'Tomorrow: about 20 min' })).toMatchObject({ kind: 'tomorrow' });
+    expect(focusLine({ ...base, rest: true })).toBeNull();
+  });
+
+  it('the surah being finished follows the begun rule, and the nearest juz is counted by juzCounts', () => {
+    const maarij = surahRange(70);
+    const half = { start: maarij.start, end: maarij.start + 34 };
+    const snap = snapshotOf([{ ranges: [half], strength: 0.9, reviewedDaysAgo: 1, learnedDaysAgo: 3 }]);
+    const task = { id: 'new', ranges: [{ start: half.end + 1, end: half.end + 4 }] };
+    expect(surahToFinish(snap, task, 'juz')).toMatchObject({ left: maarij.end - half.end, task: 'new' });
+    expect(surahToFinish(snap, { ...task, relearn: true }, 'juz')).toBeNull();
+    // A surah not begun: nothing to finish.
+    const kahf = surahRange(18);
+    expect(surahToFinish(snap, { id: 'new', ranges: [{ start: kahf.start, end: kahf.start + 3 }] }, 'juz')).toBeNull();
+    expect(nearestJuz(emptySnapshot())).toBeNull();
+    const near = nearestJuz(snap);
+    expect(near?.juz).toBe(29);
+    expect(near!.left).toBeGreaterThan(0);
   });
 });
