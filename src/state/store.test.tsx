@@ -15,6 +15,7 @@ import { DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
 import { AyahState, dayKey, shiftDay } from '@/lib/strength';
 import { memorizedRows } from '@/lib/testing';
 import { evidenceOfLog } from '@/lib/rewind';
+import { stoppedTask, stopPoints } from '@/lib/stopped';
 import type { Store } from '@/state/store';
 import { closeStore, type Harness, mountStore } from '@/state/testing-store';
 
@@ -1414,6 +1415,137 @@ describe('rating parts of a recitation', () => {
     expect(saved).toMatchObject({ done: true, rating: 'weak', restRating: 'solid', parts: [{ ranges: [forgot], rating: 'weak' }] });
     await h.restart();
     expect(taskOf(h.store, 'old')).toMatchObject({ done: true, rating: 'weak', restRating: 'solid', parts: [{ ranges: [forgot], rating: 'weak' }] });
+  });
+});
+
+describe('stopped early', () => {
+  const progressOf = (store: Store) => ({
+    state: Array.from(store.snapshot.state),
+    strength: Array.from(store.snapshot.strength),
+    reviewedAt: Array.from(store.snapshot.reviewedAt),
+    memorizedAt: Array.from(store.snapshot.memorizedAt),
+  });
+
+  test('new lines: only the ayahs before the stop are memorized; the rest are tomorrow’s first, and today builds no second new task', async () => {
+    await setUp();
+    const fresh = taskOf(h.store, 'new')!;
+    const first = fresh.ranges[0].start;
+    const stop = stopPoints(fresh)[1].upTo;
+    const result = await h.act((s) => s.completeTask('new', 'solid', 0, null, null, stop));
+    const trimmed = stoppedTask(fresh, stop)!;
+    expect(result?.earned).toBe(trimmed.noor);
+    expect(h.store.snapshot.state[first]).toBe(AyahState.Memorized);
+    expect(h.store.snapshot.state[stop]).toBe(AyahState.Memorized);
+    for (let id = stop + 1; id <= fresh.ranges[fresh.ranges.length - 1].end; id++) expect(h.store.snapshot.state[id]).toBe(AyahState.NotStarted);
+    // The plan holds the trimmed task, done; the log names what was recited.
+    expect(h.store.plan.filter((t) => t.kind === 'new')).toEqual([{ ...trimmed, done: true, rating: 'solid', earned: trimmed.noor }]);
+    expect(h.rows('SELECT kind, title, noor FROM review_log')).toEqual([{ kind: 'new', title: trimmed.title, noor: trimmed.noor }]);
+    expect(h.savedPlan(key(0))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+    // A rebuild today (a settings change) keeps it as recited and adds no second new task.
+    await h.act((s) => s.updateSettings({ ...s.settings, minutes: s.settings.minutes + 5 }));
+    expect(h.store.plan.filter((t) => t.kind === 'new')).toEqual([{ ...trimmed, done: true, rating: 'solid', earned: trimmed.noor }]);
+
+    await h.advanceTo(at(1));
+    expect(taskOf(h.store, 'new')!.ranges[0].start).toBe(stop + 1);
+  });
+
+  test('old review: the passages after the stop are not reviewed, and the walk goes on from the stop; the same after a restart', async () => {
+    await setUp();
+    const old = taskOf(h.store, 'old')!;
+    const stop = stopPoints(old)[0].upTo;
+    const before = progressOf(h.store);
+    await h.act((s) => s.completeTask('old', 'solid', 0, null, null, stop));
+    expect(h.store.agenda.walk).toBe(stop + 1);
+    expect(h.json<number>('review_walk')).toBe(stop + 1);
+    expect(h.store.snapshot.reviewedAt[stop]).toBe(at(0));
+    for (let id = stop + 1; id <= old.ranges[old.ranges.length - 1].end; id++) expect(h.store.snapshot.reviewedAt[id]).toBe(before.reviewedAt[id]);
+    const done = taskOf(h.store, 'old')!;
+    expect(done).toMatchObject({ done: true, ranges: [{ start: old.ranges[0].start, end: stop }], resume: stop + 1, subtitle: '1 section' });
+    const shown = published(h.store);
+    await h.restart();
+    expect(published(h.store)).toEqual(shown);
+
+    await h.advanceTo(at(1));
+    expect(taskOf(h.store, 'old')!.pieces![0].ranges[0].start).toBe(stop + 1);
+  });
+
+  test('recent review: the passages before the stop are reviewed, the rest still due', async () => {
+    await setUp();
+    // Al-Mulk, learned today (a logged session): recent review from tomorrow.
+    await h.act((s) => s.logSession({ kind: 'new', ranges: [surahRange(67)], rating: 'solid' }));
+    await h.advanceTo(at(1));
+    const recent = taskOf(h.store, 'recent')!;
+    const points = stopPoints(recent);
+    expect(points.length).toBeGreaterThan(1);
+    const before = progressOf(h.store);
+    const walk = h.store.agenda.walk;
+    await h.act((s) => s.completeTask('recent', 'solid', 0, null, null, points[0].upTo));
+    // Recent review never moves the walk.
+    expect(h.store.agenda.walk).toBe(walk);
+    const done = taskOf(h.store, 'recent')!;
+    expect(done).toMatchObject({ done: true, title: points[0].title, subtitle: '1 section' });
+    expect(h.store.snapshot.reviewedAt[points[0].upTo]).toBe(at(1));
+    expect(h.store.snapshot.reviewedAt[points[1].upTo]).toBe(before.reviewedAt[points[1].upTo]);
+  });
+
+  test('deleting a partial recitation gives exactly the history without it', async () => {
+    await setUp();
+    const before = progressOf(h.store);
+    const walk = h.store.agenda.walk;
+    const old = taskOf(h.store, 'old')!;
+    const fresh = taskOf(h.store, 'new')!;
+    await h.act((s) => s.completeTask('old', 'solid', 0, 240, null, stopPoints(old)[1].upTo));
+    await h.act((s) => s.completeTask('new', 'shaky', 0, null, null, stopPoints(fresh)[2].upTo));
+    expect(h.store.log).toHaveLength(2);
+    expect(await h.act((s) => s.deletionOf(h.store.log[1].id!))).toBe('exact');
+    await h.act((s) => s.deleteEntry(h.store.log[1].id!));
+    await h.act((s) => s.deleteEntry(h.store.log[0].id!));
+    expect(progressOf(h.store)).toEqual(before);
+    expect(h.store.agenda.walk).toBe(walk);
+    expect(h.store.log).toEqual([]);
+    expect(h.store.noor).toBe(0);
+    expect(h.json<{ samples: unknown[] }>('pace')?.samples).toHaveLength(0);
+    // Both tasks are pending again, whole, as they were planned.
+    expect(taskOf(h.store, 'old')).toMatchObject({ done: false, title: old.title, ranges: old.ranges });
+    expect(taskOf(h.store, 'new')).toMatchObject({ done: false, title: fresh.title, ranges: fresh.ranges });
+  });
+
+  test('at every stop point and rating, recite then delete is never having recited: progress, walk and plan', async () => {
+    await setUp();
+    const before = progressOf(h.store);
+    const plan = h.store.plan;
+    const walk = h.store.agenda.walk;
+    const ratings = ['solid', 'shaky', 'weak'] as const;
+    for (const id of ['old', 'new'] as const) {
+      const task = taskOf(h.store, id)!;
+      for (const [i, point] of stopPoints(task).entries()) {
+        await h.act((s) => s.completeTask(id, ratings[i % 3], 0, null, null, point.upTo));
+        expect(taskOf(h.store, id)!.done).toBe(true);
+        await h.act((s) => s.deleteEntry(h.store.log[0].id!));
+        expect(progressOf(h.store)).toEqual(before);
+        expect(h.store.agenda.walk).toBe(walk);
+        expect(h.store.plan).toEqual(plan);
+      }
+    }
+    expect(count(h, 'review_log')).toBe(0);
+    expect(h.savedPlan(key(0))).toEqual(JSON.parse(JSON.stringify(plan)));
+  });
+
+  test('a stop the task does not have credits nothing and writes nothing', async () => {
+    await setUp();
+    const saved = tables(h);
+    const old = taskOf(h.store, 'old')!;
+    expect(await h.act((s) => s.completeTask('old', 'solid', 0, null, null, old.ranges[0].start))).toBeNull();
+    expect(tables(h)).toEqual(saved);
+    expect(taskOf(h.store, 'old')!.done).toBe(false);
+  });
+
+  test('its last stop is the whole task, exactly as without one', async () => {
+    await setUp();
+    const fresh = taskOf(h.store, 'new')!;
+    const points = stopPoints(fresh);
+    await h.act((s) => s.completeTask('new', 'solid', 0, null, null, points[points.length - 1].upTo));
+    expect(taskOf(h.store, 'new')).toEqual({ ...fresh, done: true, rating: 'solid', earned: fresh.noor });
   });
 });
 

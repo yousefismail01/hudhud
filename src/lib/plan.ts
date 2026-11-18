@@ -1379,7 +1379,7 @@ function linesIn(ranges: AyahRange[]): number {
  * only begun or only finished keeps its ayah ("Al-Falaq 3 to Al-Ikhlaas 2"):
  * a bare surah name always means all of it.
  */
-function portionTitle(ranges: AyahRange[]): string {
+export function portionTitle(ranges: AyahRange[]): string {
   if (ranges.length === 1) return titleOf(ranges[0]);
   const first = ayahRef(ranges[0].start);
   const last = ayahRef(ranges[ranges.length - 1].end);
@@ -1401,7 +1401,7 @@ function portionTitle(ranges: AyahRange[]): string {
  * they go on in the surah the relearning ended in ("Al-Mursalaat 1–14, then
  * 15–18"), so one surah is named once; else their own title.
  */
-function thenTail(portion: AyahRange[], then: { title: string; ranges: AyahRange[] }): string {
+export function thenTail(portion: AyahRange[], then: { title: string; ranges: AyahRange[] }): string {
   const surah = surahOfAyah(portion[portion.length - 1].end);
   const next = then.ranges[0];
   const inside = surahOfAyah(next.start).n === surah.n && surahOfAyah(then.ranges[then.ranges.length - 1].end).n === surah.n;
@@ -1788,7 +1788,7 @@ function rangesInOrder(takes: Take[]): AyahRange[] {
  * A run that wraps past the end of what is memorized is named in two parts:
  * "Al-Mulk 1 to An-Naas 6, then Al-Fatiha".
  */
-function runTitle(ranges: AyahRange[]): string {
+export function runTitle(ranges: AyahRange[]): string {
   if (!ranges.length) return '';
   const cut = ranges.findIndex((r, i) => i > 0 && r.start < ranges[i - 1].end);
   if (cut < 0) return spanTitle(ranges);

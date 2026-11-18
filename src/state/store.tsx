@@ -169,6 +169,7 @@ import {
   evidenceOfUndo,
 } from '@/lib/rewind';
 import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapshot';
+import { stoppedTask } from '@/lib/stopped';
 import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight, resetDayCache } from '@/lib/strength';
 
 const NO_GOALS: GoalOutlook[] = [];
@@ -326,8 +327,17 @@ export type Store = {
    * `startedAt` is when the recitation began (it decides the day). `seconds` is the active time the
    * reciter timed, pauses and time away left out, or null when they did not time it: only a timed
    * recitation teaches the pace model (lib/pace), and the plan follows it from its next build.
+   * `upTo` ("Stopped early?", lib/stopped): the ayah the reciter stopped after; only what came before
+   * it is credited, as the task trimmed by `stoppedTask`. A stop point the task does not have credits nothing.
    */
-  completeTask: (taskId: string, rating: Confidence, startedAt?: number, seconds?: number | null, parts?: PartRating[] | null) => Promise<TaskResult | null>;
+  completeTask: (
+    taskId: string,
+    rating: Confidence,
+    startedAt?: number,
+    seconds?: number | null,
+    parts?: PartRating[] | null,
+    upTo?: number | null,
+  ) => Promise<TaskResult | null>;
   /** The recite screen said "Timing helps the plan learn your pace." today (lib/shown `showsTimerNote`): saved in the hints. */
   markTimerNoted: () => Promise<void>;
   /**
@@ -1047,7 +1057,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    * completed as any task, and the day's pending tasks rebuilt around it in the same save.
    */
   const recite = useCallback(
-    async (taskId: string, rating: Confidence, startedAt: number, seconds: number | null, logged: Task | null, parts: PartRating[] | null = null): Promise<TaskResult | null> => {
+    async (
+      taskId: string,
+      rating: Confidence,
+      startedAt: number,
+      seconds: number | null,
+      logged: Task | null,
+      parts: PartRating[] | null = null,
+      upTo: number | null = null,
+    ): Promise<TaskResult | null> => {
         // A freeze settlement already under way finishes first, so this one builds on it.
         await freezeQueue.current;
         const time = Date.now();
@@ -1060,7 +1078,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           dayPlan = Array.isArray(saved) ? saved : null;
         }
         if (logged && dayPlan) dayPlan = [...dayPlan, logged];
-        const task = dayPlan?.find((t) => t.id === taskId);
+        const planned = dayPlan?.find((t) => t.id === taskId);
+        // Stopped early: the task as far as it was recited (lib/stopped), read against progress now.
+        const task = planned && upTo !== null ? stoppedTask(planned, upTo, latest.current) : planned;
         if (!dayPlan || !task || task.done) {
           // Nothing to credit. Make sure the screens show today's plan, and write nothing.
           if (planDay.current !== today && onboarded) {
@@ -1201,13 +1221,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [syncFreezes]);
 
   const completeTask = useCallback(
-    async (taskId: string, rating: Confidence, startedAt = 0, seconds: number | null = null, parts: PartRating[] | null = null): Promise<TaskResult | null> => {
+    async (
+      taskId: string,
+      rating: Confidence,
+      startedAt = 0,
+      seconds: number | null = null,
+      parts: PartRating[] | null = null,
+      upTo: number | null = null,
+    ): Promise<TaskResult | null> => {
       // A second tap while one is being saved is ignored; anything else waits its turn on the plan queue.
       if (completing.current) return null;
       completing.current = true;
       return planQueue.current(async () => {
         try {
-          return await recite(taskId, rating, startedAt, seconds, null, parts);
+          // The trimming happens inside the job, on the plan and progress as they are by then.
+          return await recite(taskId, rating, startedAt, seconds, null, parts, upTo);
         } finally {
           doneCompleting();
         }
