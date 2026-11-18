@@ -52,7 +52,7 @@ describe('announcements in a group', () => {
     const mine = await page(member, group);
     expect(mine).toMatchObject({ more: false, canPost: false, unread: 2 });
     expect(mine.items.map((a) => a.body)).toEqual(['Circle moves to after Maghrib. السلام عليكم 🌙', 'Juz 30 by Friday,  in sha Allah.']);
-    expect(mine.items[0]).toMatchObject({ id: second, mine: false, canDelete: false, author: { id: admin1.id, displayName: 'Announce Admin', photo: null } });
+    expect(mine.items[0]).toMatchObject({ id: second, mine: false, canDelete: false, author: { id: admin1.id, displayName: 'Announce Admin' } });
     expect(mine.items[0].seq).toBeGreaterThan(mine.items[1].seq);
     expect(Math.abs(mine.items[0].at - Date.now())).toBeLessThan(60_000);
 
@@ -190,7 +190,7 @@ describe('announcements and the people around them', () => {
     expect(ok(await api.postAnnouncement(student.social, cls.id, 'Why not?'))).toEqual({ status: 'forbidden' });
     const seen = await page(student, cls.id);
     expect(seen.items).toHaveLength(1);
-    expect(seen.items[0]).toMatchObject({ id, body: 'No class on Eid', canDelete: false, author: { id: teacher.id, photo: null } });
+    expect(seen.items[0]).toMatchObject({ id, body: 'No class on Eid', canDelete: false, author: { id: teacher.id } });
     expect(seen.unread).toBe(1);
   });
 

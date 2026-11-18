@@ -14,7 +14,7 @@ import { befriend, shareAll, upload } from './scene';
 describe('a new account', () => {
   it('takes its name from the provider and gets a handle made from it', async () => {
     const a = await person('Yusuf Ali');
-    expect(a.profile).toMatchObject({ id: a.id, displayName: 'Yusuf Ali', photo: null });
+    expect(a.profile).toMatchObject({ id: a.id, displayName: 'Yusuf Ali' });
     // The first avatar is the person's initial on a colour the server picks from their id: the same one every time.
     expect(a.profile.avatar).toBeGreaterThanOrEqual(ART_AVATARS);
     expect(avatarColour(a.profile.avatar)).not.toBeNull();

@@ -9,7 +9,7 @@ type Account = ReturnType<typeof useAccount>;
  */
 export function previewOf(which: string, real: Account): Account {
   const wait = (result: AuthResult) => new Promise<AuthResult>((resolve) => setTimeout(() => resolve(result), 700));
-  const profile: AccountProfile = { id: 'preview', displayName: 'Maryam', handle: 'maryam_hifz', avatar: 7, photo: null, createdAt: '' };
+  const profile: AccountProfile = { id: 'preview', displayName: 'Maryam', handle: 'maryam_hifz', avatar: 7, createdAt: '' };
   const base: Account = {
     ...real,
     configured: which !== 'off',
@@ -33,9 +33,6 @@ export function previewOf(which: string, real: Account): Account {
     setPassword: () => wait(OK),
     signOut: () => wait(OK),
     updateProfile: () => wait(OK),
-    // The picker and the crop are real; nothing is uploaded.
-    setPhoto: () => wait(OK),
-    removePhoto: () => wait(OK),
     checkHandle: async (input) => (normalizeHandle(input) === 'taken' ? { status: 'bad', message: 'That one is taken.' } : { status: 'ok' }),
     deleteAccount: () => wait(OK),
     reloadProfile: async () => {},

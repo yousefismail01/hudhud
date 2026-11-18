@@ -1,11 +1,9 @@
 /**
- * The profile's database calls (supabase/migrations/…_profiles.sql and
- * …_profile_photos.sql), out of the React provider so they can be run against
+ * The profile's database calls (supabase/migrations/…_profiles.sql), out of the React provider so they can be run against
  * a real database (integration/profiles.test.ts). Each resolves a result and
  * never throws. The client is passed in; state/account.tsx gives it the app's.
  *
- * Auth itself (sign-in, codes, sessions) and Storage's bytes are not here:
- * those stay in the provider.
+ * Auth itself (sign-in, codes, sessions) is not here: it stays in the provider.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -24,7 +22,6 @@ import {
   PROFILE_COLUMNS,
   readProfile,
 } from '@/lib/account';
-import { photoFailure, readPhotoVersion } from '@/lib/photo';
 
 /** The parts of a Supabase client used here. */
 export type ProfileClient = Pick<SupabaseClient, 'from' | 'rpc'>;
@@ -37,16 +34,12 @@ const words = (error: unknown): string => {
   return result.status === 'error' ? result.message : MESSAGES.generic;
 };
 
-/** The signed-in person's own profile with their photo's version; `profile` null when the row is not there yet. */
+/** The signed-in person's own profile; `profile` null when the row is not there yet. */
 export async function fetchProfile(client: ProfileClient, id: string): Promise<{ ok: true; profile: AccountProfile | null } | { ok: false; message: string }> {
   try {
     const { data, error } = await client.from('profiles').select(PROFILE_COLUMNS).eq('id', id).maybeSingle();
     if (error) return { ok: false, message: words(error) };
-    const row = readProfile(data);
-    if (!row) return { ok: true, profile: null };
-    // Their own photo, if any. A project without the photo tables yet answers an error: no photo.
-    const photo = await client.from('profile_photos').select('version').eq('user_id', id).maybeSingle();
-    return { ok: true, profile: { ...row, photo: readPhotoVersion((photo?.data as { version?: unknown } | null)?.version) } };
+    return { ok: true, profile: readProfile(data) };
   } catch (error) {
     return { ok: false, message: words(error) };
   }
@@ -73,7 +66,7 @@ export async function checkHandle(client: ProfileClient, input: string, mine: st
   }
 }
 
-/** Changes the name, handle or avatar. `profile` is the row as saved (without the photo), or null when nothing was sent. */
+/** Changes the name, handle or avatar. `profile` is the row as saved, or null when nothing was sent. */
 export async function saveProfile(client: ProfileClient, id: string, edit: ProfileEdit): Promise<{ result: AuthResult; profile: AccountProfile | null }> {
   const patch: Record<string, string | number> = {};
   if (edit.displayName !== undefined) patch.display_name = cleanName(edit.displayName);
@@ -91,28 +84,6 @@ export async function saveProfile(client: ProfileClient, id: string, edit: Profi
     return { result: OK, profile: readProfile(data) };
   } catch (error) {
     return { result: authFailure(error), profile: null };
-  }
-}
-
-/** After the file is in Storage: show it. `version` is the photo's new version. */
-export async function showPhoto(client: ProfileClient): Promise<{ result: AuthResult; version: number | null }> {
-  try {
-    const { data, error } = await client.rpc('set_profile_photo');
-    if (error) return { result: photoFailure(error), version: null };
-    const version = readPhotoVersion(data);
-    return version ? { result: OK, version } : { result: failed(MESSAGES.photo), version: null };
-  } catch (error) {
-    return { result: photoFailure(error), version: null };
-  }
-}
-
-/** Back to the drawn avatar: the row goes, which is what hides the photo. */
-export async function hidePhoto(client: ProfileClient): Promise<AuthResult> {
-  try {
-    const { error } = await client.rpc('remove_profile_photo');
-    return error ? photoFailure(error) : OK;
-  } catch (error) {
-    return photoFailure(error);
   }
 }
 

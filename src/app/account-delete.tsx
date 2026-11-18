@@ -84,7 +84,6 @@ export default function AccountDeleteScreen() {
     handle: profile.handle,
     groups: previewing ? previewGroups() : social.groups,
     backup: previewing || backup.status !== 'off',
-    photo: profile.photo !== null,
     apple: appleLinked(user),
   });
   const confirmed = deleteConfirmed(typed);

@@ -5,12 +5,11 @@ import { StyleSheet, View } from 'react-native';
 import { AnnouncementsSection } from '@/components/announcements';
 import { GroupKhatm } from '@/components/group-khatm';
 import { leave, SocialGate } from '@/components/social-gate';
-import { photoOf } from '@/lib/photo';
 import { BOARD_TITLE, boardRows } from '@/lib/social/board';
 import type { GroupView } from '@/lib/social/decode';
 import { inviteMessage } from '@/lib/social/invite';
 import type { ReportReason } from '@/lib/social/types';
-import { goalWords, refusalOf, REPORT_REASONS, REPORT_WORD, roleWord } from '@/lib/social/words';
+import { goalWords, refusalOf, REPORT_CHOICES, REPORT_WORD, roleWord } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
 import { Avatar } from '@/ui/avatar';
 import { Card, IconButton } from '@/ui/core';
@@ -80,7 +79,7 @@ function GroupPage({ screen }: { screen: SocialScreen }) {
         <Choice label="Stay" onPress={() => setSheet(null)} />
       </Sheet>
       <Sheet visible={sheet === 'report'} title="Report this group" message="Only Hudhud’s team sees this." onClose={() => setSheet(null)}>
-        {REPORT_REASONS.map((reason: ReportReason) => (
+        {REPORT_CHOICES.map((reason: ReportReason) => (
           <Choice
             key={reason}
             label={REPORT_WORD[reason]}
@@ -154,7 +153,7 @@ function Body({ view, screen, act }: { view: GroupView; screen: SocialScreen; ac
             lead={
               <View style={styles.lead}>
                 <Rank n={row.rank} />
-                <Avatar avatar={row.profile.avatar} of={row.profile} photo={photoOf(row.profile)} size={40} />
+                <Avatar avatar={row.profile.avatar} of={row.profile} size={40} />
               </View>
             }
             title={row.you ? 'You' : nameOf(row.profile)}

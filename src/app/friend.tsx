@@ -4,11 +4,10 @@ import { StyleSheet, View } from 'react-native';
 
 import { juzOfAyah } from '@/data/quran';
 import { leave, SocialGate } from '@/components/social-gate';
-import { photoOf } from '@/lib/photo';
 import { currentJuz, juzPositions, todayOf } from '@/lib/social/decode';
 import { placeOf } from '@/lib/social/places';
 import type { ReportReason } from '@/lib/social/types';
-import { activeWord, dateWord, GOAL_WORD, refusalOf, REPORT_REASONS, REPORT_WORD, sharesNothing, TODAY_WORD } from '@/lib/social/words';
+import { activeWord, dateWord, GOAL_WORD, refusalOf, REPORT_CHOICES, REPORT_WORD, sharesNothing, TODAY_WORD } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
 import { Avatar } from '@/ui/avatar';
 import { IconButton } from '@/ui/core';
@@ -96,7 +95,7 @@ function FriendPage({ screen }: { screen: SocialScreen }) {
         <Choice label="Cancel" onPress={() => setSheet(null)} />
       </Sheet>
       <Sheet visible={sheet === 'report'} title={`Report ${name}`} message="Only Hudhud’s team sees this." onClose={() => setSheet(null)}>
-        {REPORT_REASONS.map((reason: ReportReason) => (
+        {REPORT_CHOICES.map((reason: ReportReason) => (
           <Choice
             key={reason}
             label={REPORT_WORD[reason]}
@@ -129,7 +128,7 @@ function Person({ found, screen, group }: { found: Found; screen: SocialScreen; 
   return (
     <>
       <View style={styles.hero}>
-        <Avatar avatar={profile.avatar} of={profile} photo={photoOf(profile)} size={104} />
+        <Avatar avatar={profile.avatar} of={profile} size={104} />
         <Txt variant="display" center accessibilityRole="header">
           {name}
         </Txt>

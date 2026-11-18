@@ -110,14 +110,6 @@
         }
       ],
       "expo-sharing",
-      [
-        "expo-image-picker",
-        {
-          "photosPermission": "Hudhud opens your photos only when you choose a profile photo.",
-          "cameraPermission": false,
-          "microphonePermission": false
-        }
-      ],
       "expo-asset"
     ],
     "experiments": {

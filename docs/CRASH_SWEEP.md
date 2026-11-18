@@ -4,6 +4,10 @@ A static sweep for release-only and device-only crashes after the first TestFlig
 Nothing here was run on a device or simulator. Each section gives the class, file:line, the verdict
 with library evidence, and the fix commit where there is one.
 
+> **Note, 2026-11-18:** profile photos were removed after this sweep. `expo-image-picker`,
+> `expo-image-manipulator`, `src/components/photo-pick.ts` and the photo in `Avatar` are gone;
+> the rows below that name them describe the code as it was then.
+
 ## Summary
 
 - No uncaught JavaScript throw was proven in any of the seven classes.

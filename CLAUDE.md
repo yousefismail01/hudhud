@@ -46,7 +46,7 @@ npm run version:bump     # only raise the version (app.json, package.json, packa
 | `src/lib/shown.ts` | What Today and You may show (`showsWeeklyReview`, `showsTomorrow`, `nothingToday`, …). |
 | `src/lib/backup.ts`, `backup-engine.ts`, `backup-api.ts` | Backup document, the `decide()` rule, the uploader. |
 | `src/lib/social/` | `api.ts` (every operation, resolves a `Result`, never throws), `decode.ts`, `summary.ts`, `types.ts`, `sync.ts`/`uploader.ts`, `filter.ts`, `invite.ts`, `board.ts`, `glance.ts`, `report.ts`, `words.ts`, `fixtures.ts`. |
-| `src/lib/` other | `reminders.ts`, `push.ts`, `photo.ts`, `account.ts` + `account-api.ts`, `crash-report.ts` / `crash-reporter.ts`, `pooled.ts`, `export.ts`, `asks.ts`, `router.ts`, `foreground.ts`, `sheet-gate.ts`, `appearance.ts`, `feedback.ts`, `queue.ts`. |
+| `src/lib/` other | `reminders.ts`, `push.ts`, `account.ts` + `account-api.ts`, `crash-report.ts` / `crash-reporter.ts`, `pooled.ts`, `export.ts`, `asks.ts`, `router.ts`, `foreground.ts`, `sheet-gate.ts`, `appearance.ts`, `feedback.ts`, `queue.ts`. |
 | `src/state/` | `store.tsx` (the only writer), `account.tsx`, `backup.tsx`, `social.tsx`, `social-screen.tsx`, `push.tsx`, `reminders.tsx`, `pooled.tsx`, `teacher-checks.ts`. |
 | `src/ui/` | Design system: `tokens.ts`, `type.tsx`, `core.tsx` (`feel`), `sheet.tsx`, `rows.tsx`, `art.tsx`, `bird.tsx`/`hudhud.tsx`, `avatar.tsx`, `tab-bar.tsx`, `task-look.ts`, `why-sheet.tsx`, `share-card.tsx`, `sound.ts`. |
 | `src/components/` | Screen-sized pieces: `today.tsx` (+ `today-fixtures.ts`), `onboarding.tsx`, `asks.tsx`, `memorized-picker.tsx`, `log-session.tsx`, backup UI, `invite.tsx`, `came-back.ts`, `export-data.tsx`. |
@@ -137,7 +137,7 @@ The heart of the app. It costs everything in minutes (per 15 Madinah lines, `AYA
 - **`friends_view` / `group_view` are patched in place** (photo line; `group_view`'s teacher pause line). A later migration that rewrites either view from an older copy must keep those lines (tests fail otherwise). Write new server calls that the app may reach before the owner applies the migration to treat `PGRST202` as `unsupported` (as `putPause`).
 - **Never run tests or scripts against the hosted project**: SQL tests and integration run on a throwaway local Postgres. `admin()` in the harness is for setting scenes, never for an assertion.
 - **Privacy by audience**: other people's data is read only through definer functions applying the owner's `SHOW` bits; a hidden field is absent, never zero; with every bit off an audience sees name, handle, avatar only. Teachers see their students in full (the one exception, said in the UI: `TEACHERS_SEE`). Never send ratings, weak spots, the log, titles or times finer than a day in the social summary. Sharing is on by default (owner's choice), but a turned-off choice (`sharing_off` metadata) is never undone.
-- **Photos** are seen by one rule, `social_sees_photo` (never through a class, never a blocked pair); the server never sends an address (`lib/photo.ts` builds it); not in backup or export.
+- **No photos**: the app has no profile photos (removed 2026-11-18); everyone shows their chosen avatar (`Avatar`: art or initial). The server's photo storage (`…170000_profile_photos.sql`, `social_sees_photo`, the `photo` field on cards) is legacy: `readCard` ignores the field, nothing uploads or loads a photo, `deleteAccount` still removes a legacy file. Don't add a photo back without the owner.
 - **No chat**: members never write to each other (only staff announcements); a test asserts no such function exists. Text is **refused, never masked** by the language filter; the server is the authority.
 - **Push** only for the listed events, never leaderboards, progress, streaks or marketing; in a class never the text, a rating or a student's name; allowed checked when queued and again when claimed; at most once. The app never asks for notification permission to register a push token.
 - **Edge Functions**: logic in `_shared/*.ts`, pure, everything injected, covered by the app's TS/lint/Jest; entry files are wiring only. Secrets from the function environment only. Account deletion never waits on Apple revocation beyond its timeout and always deletes.
@@ -146,7 +146,7 @@ The heart of the app. It costs everything in minutes (per 15 Madinah lines, `AYA
 - **Pooled ratings** are anonymous by construction: opt-in, sent signed out through their own anon client with a yearly random install key, queued outside the progress database; never add an account, time, title or id to a record.
 - **If anything sent off the phone changes, change `docs/APP_STORE.md` (App Privacy) and the site's privacy page with it.**
 - **Backup** (`lib/backup.ts`, `backup-engine.ts`): one rule, `decide()`. **No merging, ever**: last writer wins per whole backup, a phone never overwrites a backup it has not seen, and a phone with something to lose is asked. Every `settings` key travels except `isLocalKey` ones (add phone-only keys there). `readBackup` validates everything; **a newer `v` is refused whole and nothing local is touched**; raise `BACKUP_VERSION` for a format change and keep reading older versions. The round trip snapshot → `importAll` → `exportAll` → snapshot is property-tested and must stay identical. The database is read/written for backup only via `exportAll` / `importAll` through the store (`exportData`, `restoreFrom`); export uses the same reader. What the phone remembers about backups lives in localStorage (`hudhud.backup`), never the progress database.
-- Not in the backup: the photo, announcements, assignments, the pooled queue, appearance.
+- Not in the backup: announcements, assignments, the pooled queue, appearance.
 
 ### Process
 
@@ -162,7 +162,7 @@ The heart of the app. It costs everything in minutes (per 15 Madinah lines, `AYA
 - Review before new work; the plan is conservative. Balanced is the default focus. Setup asks the minimum.
 - Default learning order: Juz 'Amma first (from An-Naas), then each juz from the start.
 - Resets use a link on hudhudhifz.com; sign-up uses a code.
-- Sharing on by default; no chat; classes never show photos; teacher checks apply only with the student's consent and are not recitations.
+- Sharing on by default; no chat; no profile photos (removed; the server's photo storage is legacy); teacher checks apply only with the student's consent and are not recitations.
 - Backups restore by themselves when the phone has nothing to lose; never merge.
 - `MAX_GOALS` is 10; no review goal, no reading goal, no Hijri presets.
 - The learned forgetting curve and pooled priors stay off until their gates pass.

@@ -26,7 +26,6 @@ Needs once: `brew install postgresql@16 postgrest` (no Docker, no Supabase CLI).
 | `announcements.test.ts` | post / read / unread / delete / report, limits, paging |
 | `khatm.test.ts` | a group's khatm from start to completion, and what leaving does |
 | `reports.test.ts` | every way of reporting with every reason; blocks wherever two people meet; the server-only tables |
-| `photos.test.ts` | the photo row and which viewers are handed its version |
 | `push.test.ts` | registering this phone and the four switches (the calls `state/push.tsx` makes), what each trigger queues and for whom; every person in every other file has a phone registered, so all scenarios run with the push triggers queueing |
 | `backup.test.ts` | the real engine (`lib/backup-engine`) on the real functions; a real document through jsonb |
 | `scale.test.ts` | the hot views at their caps among thousands of other rows |
@@ -46,7 +45,7 @@ When the app gains a server call: add it to `api.ts` and `contract.test.ts` fail
 These need a hosted project; a second, staging Supabase project with the same migrations would cover all of them.
 
 - **Supabase Auth (GoTrue)**: sign-up and its emailed code, sign-in, password reset by link, Apple and Google, token refresh, the PKCE exchange, `updateUser`: everything in `state/account.tsx` that calls `client.auth.*`. Here a person is a row in `auth.users` and a token signed locally.
-- **Storage itself**: uploading `avatars/<id>/photo.jpg`, the bucket's 200 KB and JPEG-only limits, reading the bytes under the storage policies (the policies are attacked in `photo_test.sql`; the file is stood in for by the row Storage would write).
+- **Storage itself** (legacy: the app no longer uploads photos, the server still keeps the bucket): uploading `avatars/<id>/photo.jpg`, the bucket's 200 KB and JPEG-only limits, reading the bytes under the storage policies (the policies are attacked in `photo_test.sql`; the file is stood in for by the row Storage would write).
 - **The gateway**: the publishable key becoming the `anon` role, rate limits in front of PostgREST.
 - **Edge Functions** (`apple-token`, `report-alert`, `push-send`): Deno, Apple's servers, Resend, Expo's push service and its receipts, Vault, `pg_net`, `pg_cron`. Whether a push arrives on a phone needs a device as well. Their pure parts are unit-tested (`src/lib/server-functions.test.ts`), their tables and claims in `server_test.sql`.
 - **The `postgres` role as Supabase has it** (not a true superuser): the migrations are applied here by a superuser, so a statement needing more than Supabase's `postgres` may do would pass here and fail in the SQL editor.

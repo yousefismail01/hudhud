@@ -1,12 +1,7 @@
-import { Image as Photo } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
 import { type ColorValue, StyleSheet, Text, View } from 'react-native';
 
 import { ART_AVATARS, type AvatarColour, avatarColour, FALLBACK_AVATAR, initialOf } from '@/lib/account';
-import { type PhotoRef, photoSource } from '@/lib/photo';
-import { project } from '@/lib/supabase';
-import { useAccount } from '@/state/account';
 import { Picture } from '@/ui/picture';
 import { color } from '@/ui/tokens';
 import { face } from '@/ui/type';
@@ -47,23 +42,15 @@ type Props = {
   size: number;
   /** Whose it is, for the initial: the first character of the name, else of the handle; a person glyph when there is neither. */
   of?: { displayName?: string | null; handle?: string | null } | null;
-  /** Their own photo (`photoOf(person)`, lib/photo), drawn over the avatar where it can be loaded. A class passes none. */
-  photo?: PhotoRef | null;
   label?: string;
 };
 
 /**
  * A person's avatar: their initial in white on a flat colour (the default, as
- * the reference's leaderboard, #115), or one of the six illustrated avatars,
- * with their own photo over it when one is given and can be loaded. The avatar
- * is always underneath: it is what shows while a photo loads, when it fails,
- * and when Storage refuses it. Decorative unless given a label.
+ * the reference's leaderboard, #115), or one of the six illustrated avatars.
+ * Decorative unless given a label.
  */
-export function Avatar({ avatar, size, of, photo, label }: Props) {
-  const { session } = useAccount();
-  const source = photoSource(project, photo, session?.access_token);
-  // The photo that last failed to load: not tried again until it changes.
-  const [failed, setFailed] = useState<string | null>(null);
+export function Avatar({ avatar, size, of, label }: Props) {
   const art = AVATARS[avatar];
   const base = art ? (
     <Picture source={art.source} accessible={false} style={{ width: size, height: size }} />
@@ -73,17 +60,6 @@ export function Avatar({ avatar, size, of, photo, label }: Props) {
   return (
     <View accessible={!!label} accessibilityRole={label ? 'image' : undefined} accessibilityLabel={label} style={{ width: size, height: size }}>
       {base}
-      {source && failed !== source.cacheKey ? (
-        <Photo
-          accessible={false}
-          source={source}
-          contentFit="cover"
-          cachePolicy="disk"
-          transition={120}
-          onError={() => setFailed(source.cacheKey)}
-          style={[StyleSheet.absoluteFill, { borderRadius: size / 2 }]}
-        />
-      ) : null}
     </View>
   );
 }

@@ -39,7 +39,6 @@ function mockThenable(data: unknown) {
 const mockRows: Record<string, unknown> = {
   share_settings: [{ friends_show: 7, groups_show: 7, classes_show: 7, since: '2026-11-01' }],
   profiles: { id: 'u1', handle: 'owner', display_name: 'Owner', avatar: null },
-  profile_photos: null,
 };
 
 let mockHead: { rev: number; device: string; hash: string; at: number } | null = null;

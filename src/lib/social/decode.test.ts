@@ -174,17 +174,12 @@ describe('views', () => {
     expect(readCard({ ...CARD, display_name: 'x'.repeat(41) })!.displayName).toBe('');
   });
 
-  it('carries a photo version, and nothing else, as the photo', () => {
-    expect(readCard(CARD)!.photo).toBeNull();
-    expect(readCard({ ...CARD, photo: 1794855549 })!.photo).toBe(1794855549);
-    for (const bad of ['https://evil.example/a.jpg', -1, 1.5, '7', {}, 0]) expect(readCard({ ...CARD, photo: bad })!.photo).toBeNull();
-  });
-
-  it('never shows a photo in a class, whatever the server sent', () => {
+  it('ignores a photo the server still sends', () => {
+    expect(readCard({ ...CARD, photo: 1794855549 })).toEqual(readCard(CARD));
+    expect(readCard({ ...CARD, photo: 'https://evil.example/a.jpg' })).not.toHaveProperty('photo');
     const group = { id: ID, name: 'Circle', emblem: 1, colour: 2, board: 'days_week', peers_visible: true, joining_open: true };
     const members = [{ profile: { ...CARD, photo: 7 }, role: 'member', joined_day: TODAY }];
-    expect(readGroupView({ group: { ...group, kind: 'group' }, role: 'member', sharing: true, members })!.members[0].profile.photo).toBe(7);
-    expect(readGroupView({ group: { ...group, kind: 'class' }, role: 'member', sharing: true, members })!.members[0].profile.photo).toBeNull();
+    expect(readGroupView({ group: { ...group, kind: 'group' }, role: 'member', sharing: true, members })!.members[0].profile).not.toHaveProperty('photo');
   });
 
   it('reads a class as a teacher sees it', () => {

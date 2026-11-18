@@ -20,7 +20,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { photoOf } from '@/lib/photo';
 import type { Failure } from '@/lib/social/api';
 import type { Card as Person } from '@/lib/social/decode';
 import type { StudentStatus } from '@/lib/social/glance';
@@ -237,7 +236,7 @@ export function Row({ lead, title, sub, note, detail, right, onPress, you, acces
 
 /** A person as a row: avatar, name, handle or what they share. */
 export function PersonRow({ person, sub, size = 44, ...rest }: Omit<RowProps, 'title' | 'lead'> & { person: Person; size?: number }) {
-  return <Row lead={<Avatar avatar={person.avatar} of={person} photo={photoOf(person)} size={size} />} title={nameOf(person)} sub={sub ?? `@${person.handle}`} {...rest} />;
+  return <Row lead={<Avatar avatar={person.avatar} of={person} size={size} />} title={nameOf(person)} sub={sub ?? `@${person.handle}`} {...rest} />;
 }
 
 export const nameOf = (person: Person) => person.displayName || `@${person.handle}`;
@@ -442,7 +441,7 @@ export function AvatarStack({ people, size = 24, label }: { people: Person[]; si
     <View style={styles.stack} accessible={!!label} accessibilityRole={label ? 'image' : undefined} accessibilityLabel={label}>
       {shown.map((person, i) => (
         <View key={person.id} style={[styles.stackItem, { width: size + 4, height: size + 4, borderRadius: (size + 4) / 2, marginLeft: i === 0 ? 0 : -size * 0.3 }]}>
-          <Avatar avatar={person.avatar} of={person} photo={photoOf(person)} size={size} />
+          <Avatar avatar={person.avatar} of={person} size={size} />
         </View>
       ))}
       {more > 0 ? (

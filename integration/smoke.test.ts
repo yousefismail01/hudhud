@@ -8,7 +8,6 @@ describe('the harness itself', () => {
     expect(maryam.profile.displayName).toBe('Maryam Test');
     expect(maryam.profile.handle).toMatch(/^maryamtest\d{4}$/);
     expect(maryam.profile.avatar).toBeGreaterThan(0);
-    expect(maryam.profile.photo).toBeNull();
   });
 
   it('requests run as the token’s role and user, not as the database owner', async () => {

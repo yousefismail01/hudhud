@@ -78,7 +78,7 @@ export const NAME_MAX = 40;
  * src/ui/avatar.tsx). 6 to 11 are the person's initial on a flat colour, in the order of
  * `AVATAR_COLOURS`: the default, given by the server from the person's id
  * (supabase/migrations/20261116240000_initial_avatars.sql). Append, never reorder: the number is
- * what is saved. A photo of one's own is separate (lib/photo) and sits over either.
+ * what is saved.
  */
 export const ART_AVATARS = 6;
 export const AVATAR_COLOURS = ['blue', 'purple', 'magenta', 'teal', 'amber', 'coral'] as const;
@@ -231,8 +231,6 @@ export type AccountProfile = {
   displayName: string;
   handle: string;
   avatar: number;
-  /** The version of their own photo (lib/photo), or null: the drawn avatar. Read from `profile_photos`, not this row. */
-  photo: number | null;
   createdAt: string;
 };
 
@@ -249,7 +247,6 @@ export function readProfile(row: unknown): AccountProfile | null {
     handle: r.handle,
     displayName: typeof r.display_name === 'string' ? r.display_name : '',
     avatar: clampAvatar(r.avatar),
-    photo: null,
     createdAt: typeof r.created_at === 'string' ? r.created_at : '',
   };
 }
@@ -343,10 +340,6 @@ export const MESSAGES = {
   badCode: 'That code is wrong or has expired.',
   codeTries: 'Too many tries. Send a new code.',
   resendSoon: 'Wait a minute, then send again.',
-  // Profile photos.
-  photo: 'Could not save the photo. Try again.',
-  photoTooBig: 'That photo is too large.',
-  photosNotReady: 'Photos aren’t ready yet.',
 } as const;
 
 /** Codes that mean the reciter backed out: never shown as an error. */
@@ -574,7 +567,6 @@ export type DeletionFacts = {
   groups: readonly { kind: 'group' | 'class'; role: 'owner' | 'admin' | 'member' }[];
   /** A backup exists (they are signed in, so one is kept). */
   backup: boolean;
-  photo: boolean;
   apple: boolean;
 };
 
@@ -595,7 +587,6 @@ export function deletionList(facts: DeletionFacts): string[] {
     ...(owns('class') ? ['Classes you lead pass to another teacher, or close if there is none'] : []),
     ...(posts ? ['Announcements you posted stay, without your name'] : []),
     ...(facts.backup ? ['Your backup'] : []),
-    ...(facts.photo ? ['Your profile photo'] : []),
     ...(facts.apple ? ['The link to Sign in with Apple'] : []),
   ];
 }

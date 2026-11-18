@@ -186,10 +186,10 @@ describe('names and profiles', () => {
   });
 
   it('reads a profile row defensively', () => {
-    expect(readProfile({ id: 'u', handle: 'abc', display_name: 'A', avatar: 2, created_at: 't' })).toEqual({ id: 'u', handle: 'abc', displayName: 'A', avatar: 2, photo: null, createdAt: 't' });
-    expect(readProfile({ id: 'u', handle: 'abc', display_name: null, avatar: 99 })).toEqual({ id: 'u', handle: 'abc', displayName: '', avatar: FALLBACK_AVATAR, photo: null, createdAt: '' });
-    // The photo is never taken from the row: it comes from profile_photos.
-    expect(readProfile({ id: 'u', handle: 'abc', photo: 9 })!.photo).toBeNull();
+    expect(readProfile({ id: 'u', handle: 'abc', display_name: 'A', avatar: 2, created_at: 't' })).toEqual({ id: 'u', handle: 'abc', displayName: 'A', avatar: 2, createdAt: 't' });
+    expect(readProfile({ id: 'u', handle: 'abc', display_name: null, avatar: 99 })).toEqual({ id: 'u', handle: 'abc', displayName: '', avatar: FALLBACK_AVATAR, createdAt: '' });
+    // A photo the server once kept is never read.
+    expect(readProfile({ id: 'u', handle: 'abc', photo: 9 })).not.toHaveProperty('photo');
     expect(readProfile({ id: 'u' })).toBeNull();
     expect(readProfile(null)).toBeNull();
     expect(readProfile('row')).toBeNull();
@@ -464,14 +464,14 @@ describe('deleting the account', () => {
     expect(appleLinked(null)).toBe(false);
   });
 
-  const bare = { handle: 'maryam_h', groups: [], backup: false, photo: false, apple: false };
+  const bare = { handle: 'maryam_h', groups: [], backup: false, apple: false };
 
   it('always names the profile and what is shared', () => {
     expect(deletionList(bare)).toEqual(['Your profile, name and @maryam_h', 'Friends, memberships and all you share']);
   });
 
   it('adds only what applies', () => {
-    expect(deletionList({ ...bare, backup: true, photo: true, apple: true }).slice(2)).toEqual(['Your backup', 'Your profile photo', 'The link to Sign in with Apple']);
+    expect(deletionList({ ...bare, backup: true, apple: true }).slice(2)).toEqual(['Your backup', 'The link to Sign in with Apple']);
     // A plain member owns nothing and posts nothing.
     expect(deletionList({ ...bare, groups: [{ kind: 'group', role: 'member' }, { kind: 'class', role: 'member' }] })).toHaveLength(2);
   });
@@ -495,8 +495,8 @@ describe('deleting the account', () => {
   });
 
   it('keeps every line short', () => {
-    const all = deletionList({ handle: 'a_twenty_char_handle', groups: [{ kind: 'group', role: 'owner' }, { kind: 'class', role: 'owner' }], backup: true, photo: true, apple: true });
-    expect(all).toHaveLength(8);
+    const all = deletionList({ handle: 'a_twenty_char_handle', groups: [{ kind: 'group', role: 'owner' }, { kind: 'class', role: 'owner' }], backup: true, apple: true });
+    expect(all).toHaveLength(7);
     for (const line of all) expect(line.length).toBeLessThanOrEqual(70);
   });
 });

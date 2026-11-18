@@ -9,7 +9,7 @@ import { CODE_ALPHABET, LIMITS, SHOW_ALL, withShow } from '@/lib/social/types';
 import { admin, ok, people, person, serverDay } from './harness';
 import { befriend, share, shareAll, upload } from './scene';
 
-const card = (p: { id: string; name: string; profile: { handle: string; avatar: number } }) => ({ id: p.id, displayName: p.name, handle: p.profile.handle, avatar: p.profile.avatar, photo: null });
+const card = (p: { id: string; name: string; profile: { handle: string; avatar: number } }) => ({ id: p.id, displayName: p.name, handle: p.profile.handle, avatar: p.profile.avatar });
 
 describe('finding someone by handle', () => {
   it('finds a card and how the two stand; oneself and no one say so', async () => {
