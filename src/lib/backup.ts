@@ -298,7 +298,10 @@ function rowsOfWire(field: unknown[]): unknown[] | null {
  * `readBackup` reads it back to the same `Backup`.
  */
 export function wireOf(backup: Backup): Omit<Backup, 'log'> & { log: unknown[] } {
-  return { ...backup, v: Math.max(backup.v, BACKUP_VERSION), log: wireLog(backup.log) };
+  // Only a backup with a version and a log of rows is put in columns (and so marked version 3, which an older app refuses
+  // rather than misread); anything else goes as it is, for the server to refuse.
+  const good = Array.isArray(backup.log) && Number.isInteger(backup.v) && backup.v >= 1;
+  return good ? { ...backup, v: Math.max(backup.v, BACKUP_VERSION), log: wireLog(backup.log) } : backup;
 }
 
 /** The rows a backup restores. */
