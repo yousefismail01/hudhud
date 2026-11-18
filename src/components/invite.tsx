@@ -22,7 +22,7 @@ import { type Invite, type InviteKind, inviteOf, invitePath, parseInvite, PENDIN
 import { showsAll } from '@/lib/social/types';
 import { refusalOf, requestWord, SHOW_ROWS, TEACHERS_SEE } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
-import { useStore } from '@/state/store';
+import { useSettings } from '@/state/store';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button } from '@/ui/core';
 import { Empty, Group, Heading, nameOf, Page, PersonRow, Row, Say } from '@/ui/social';
@@ -109,7 +109,7 @@ const close = () => {
 /** `/join/[code]` and `/add/[code]`. */
 export function InviteScreen({ kind }: { kind: InviteKind }) {
   const screen = useSocialScreen();
-  const { onboarded } = useStore();
+  const { onboarded } = useSettings();
   const params = useLocalSearchParams<{ code?: string }>();
   const invite = inviteOf(kind, typeof params.code === 'string' ? params.code : null);
   const code = invite?.code ?? null;

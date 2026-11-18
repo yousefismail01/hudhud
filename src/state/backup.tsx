@@ -28,7 +28,7 @@ import { parseJson } from '@/lib/json';
 import type { Result } from '@/lib/social/api';
 import { supabase } from '@/lib/supabase';
 import { useAccount } from '@/state/account';
-import { useStore } from '@/state/store';
+import { useProgress, useStoreActions } from '@/state/store';
 
 export type BackupStatus = 'off' | Status;
 
@@ -143,13 +143,13 @@ export function BackupProvider({ children }: { children: ReactNode }) {
 
 function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: string; value: BackupValue }) => void }) {
   const client = supabase as unknown as BackupClient;
-  const store = useStore();
   const [state, setState] = useState<EngineState | null>(null);
   const [held, setHeld] = useState(false);
   const engine = useRef<Engine | null>(null);
 
   // What a backup is read from, as it stands when an upload runs (not on every render).
-  const { ready, exportData, restoreFrom, snapshot, now, streak, log, saved } = store;
+  const { exportData, restoreFrom } = useStoreActions();
+  const { ready, snapshot, now, streak, log, saved } = useProgress();
   const input = useRef({ ready, exportData, restoreFrom, snapshot, now, streak, log });
   useEffect(() => {
     input.current = { ready, exportData, restoreFrom, snapshot, now, streak, log };

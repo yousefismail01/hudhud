@@ -116,6 +116,7 @@ import { addEvidence, withoutEvidenceAt, type Evidence, evidenceOf, MEMORY_LOG_K
 import { addSample, NO_PACE, PACE_KEY, type PaceState, type PaceView, paceView, readPace, readSampleOf, readSpeedOf, speedOf, speedsFrom } from '@/lib/pace';
 import { type Queue, serialQueue } from '@/lib/queue';
 import { attendanceOf, outlookOf, paceSpread } from '@/lib/attendance';
+import { StoreSlices } from '@/state/store-slices';
 import { overview } from '@/lib/overview';
 import { biasOf, type EstimateRecord, ESTIMATES_KEY, readEstimates, recordDue, recordOf, withRecord } from '@/lib/selfcheck';
 import {
@@ -2464,7 +2465,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
-  return <StoreContext value={value}>{children}</StoreContext>;
+  return (
+    <StoreContext value={value}>
+      <StoreSlices value={value}>{children}</StoreSlices>
+    </StoreContext>
+  );
 }
 
 /**
@@ -2474,7 +2479,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
  */
 export function StoreFixture({ value, children }: { value: Store; children: React.ReactNode }) {
   const real = use(StoreContext);
-  return <StoreContext value={__DEV__ ? value : real}>{children}</StoreContext>;
+  const shown = __DEV__ || !real ? value : real;
+  return (
+    <StoreContext value={shown}>
+      <StoreSlices value={shown}>{children}</StoreSlices>
+    </StoreContext>
+  );
 }
 
 export function useStore(): Store {
@@ -2482,3 +2492,6 @@ export function useStore(): Store {
   if (!value) throw new Error('useStore must be used inside StoreProvider');
   return value;
 }
+
+export { useProgress, useSettings, useStoreActions, useToday } from '@/state/store-slices';
+export type { ProgressSlice, SettingsSlice, StoreActions, TodaySlice } from '@/state/store-slices';

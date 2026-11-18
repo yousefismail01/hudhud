@@ -32,7 +32,7 @@ import type { Board, Visibility } from '@/lib/social/types';
 import { createUploader, type Uploader } from '@/lib/social/uploader';
 import { supabase } from '@/lib/supabase';
 import { useAccount } from '@/state/account';
-import { useStore } from '@/state/store';
+import { useProgress, useSettings, useStoreActions, useToday } from '@/state/store';
 import { type TeacherChecksValue, useTeacherChecks } from '@/state/teacher-checks';
 
 /** How long a fetched view is reused before a screen's focus fetches it again. */
@@ -167,7 +167,8 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const [published, setPublished] = useState<{ userId: string; value: SocialValue } | null>(null);
   const on = !!supabase && !!userId;
   // Signed out (and known to be, not still reading the session): no class sets this phone anything.
-  const { ready, onboarded, setAssigned } = useStore();
+  const { ready, onboarded } = useToday();
+  const { setAssigned } = useStoreActions();
   const out = account.ready && !on;
   useEffect(() => {
     if (out && ready && onboarded) void setAssigned([]).catch(() => {});
@@ -183,7 +184,6 @@ export function SocialProvider({ children }: { children: ReactNode }) {
 
 function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: string; value: SocialValue }) => void }) {
   const client = supabase as unknown as api.SocialClient;
-  const store = useStore();
   const [sharing, setSharingState] = useState<api.Sharing | null>(null);
   const [sharingFailure, setSharingFailure] = useState<api.Failure | null>(null);
   const [groups, setGroups] = useState<GroupBrief[]>([]);
@@ -196,7 +196,9 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
   // What the summary is built from, read when an upload runs (not on every render).
   const isStudent = groups.some((g) => g.kind === 'class' && g.role === 'member');
   const input = useRef<SummaryInput | null>(null);
-  const { ready, onboarded, snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, pausedDays, agenda } = store;
+  const { ready, onboarded, plan, reading, agenda } = useToday();
+  const { snapshot, now, log, streak, bestStreak, noor, khatm, pausedDays } = useProgress();
+  const { settings } = useSettings();
   // The reciter's lighter days: a student's teachers are told the period (lib/social/summary buildPause), nobody else.
   const pause = agenda.pause;
   const paused = pausedDays.has(dayKey(now));
@@ -234,11 +236,11 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
   // writer; this only reads the server. Nothing is handed over until sharing and the groups are known,
   // and a read that fails (offline) leaves what the phone holds.
   const hifz = settings.hifz !== false;
-  const held = useRef<Assigned[] | undefined>(store.agenda.assigned);
+  const held = useRef<Assigned[] | undefined>(agenda.assigned);
   useEffect(() => {
-    held.current = store.agenda.assigned;
-  }, [store.agenda.assigned]);
-  const { setAssigned } = store;
+    held.current = agenda.assigned;
+  }, [agenda.assigned]);
+  const { setAssigned } = useStoreActions();
   const sharingKnown = sharing !== null;
   const shares = sharing?.on === true;
   const classes = useMemo(() => groups.filter((g) => g.kind === 'class' && g.role === 'member').map((g) => [g.id, g.name] as const), [groups]);

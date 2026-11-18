@@ -39,7 +39,7 @@ import { DEFAULT_SHOW, type Visibility } from '@/lib/social/types';
 import { dayKey } from '@/lib/strength';
 import { useAccount } from '@/state/account';
 import { type SocialOps, type SocialValue, useSocial } from '@/state/social';
-import { useStore } from '@/state/store';
+import { useProgress } from '@/state/store';
 
 export type Stage =
   /** No Supabase keys: accounts are not set up. */
@@ -213,7 +213,7 @@ export function useSocialScreen(): SocialScreen {
   const preview = __DEV__ && typeof params.preview === 'string' && params.preview ? params.preview : null;
   const account = useAccount();
   const real = useSocial();
-  const { now } = useStore();
+  const { now } = useProgress();
   const today = dayKey(now);
   const fake = usePreview(preview, today);
 

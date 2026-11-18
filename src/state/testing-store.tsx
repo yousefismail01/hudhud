@@ -25,7 +25,7 @@ import { createRoot } from 'test-renderer';
 import { migrate } from '@/lib/db';
 import { nextMidnight } from '@/lib/strength';
 import { createTestDb, openRaw } from '@/lib/testing-db';
-import { type Store, StoreProvider, useStore } from '@/state/store';
+import { type Store, StoreProvider, useProgress, useSettings, useStore, useStoreActions, useToday } from '@/state/store';
 
 // The provider asks expo-sqlite for the database in context; give it the test's.
 let current: SQLiteDatabase | null = null;
@@ -53,6 +53,8 @@ export type Harness = {
   readonly store: Store;
   /** How many times the provider has published a new value. */
   readonly renders: number;
+  /** How many times a screen reading only one of the narrow hooks (store-slices) has rendered. */
+  readonly sliceRenders: Readonly<Record<SliceName, number>>;
   raw: Raw;
   /** Every statement sent through `runAsync` since the last `restart` or `clearWrites`, with its parameters. */
   writes: Write[];
@@ -114,6 +116,15 @@ function Probe({ onValue }: { onValue: (store: Store) => void }) {
   return null;
 }
 
+export type SliceName = 'actions' | 'today' | 'progress' | 'settings';
+const SLICE_HOOKS: Record<SliceName, () => unknown> = { actions: useStoreActions, today: useToday, progress: useProgress, settings: useSettings };
+
+function SliceProbe({ name, onRender }: { name: SliceName; onRender: (name: SliceName) => void }) {
+  const slice = SLICE_HOOKS[name]();
+  useEffect(() => onRender(name), [slice, name, onRender]);
+  return null;
+}
+
 /** Mounts the provider on a new in-memory database (or `raw`, one already holding data) at `now`. */
 export async function mountStore(now: number, raw: Raw = openRaw()): Promise<Harness> {
   jest.useFakeTimers({ now, doNotFake: ['setImmediate', 'clearImmediate', 'nextTick', 'queueMicrotask', 'performance'] });
@@ -121,6 +132,10 @@ export async function mountStore(now: number, raw: Raw = openRaw()): Promise<Har
 
   let store: Store | null = null;
   let renders = 0;
+  const sliceRenders: Record<SliceName, number> = { actions: 0, today: 0, progress: 0, settings: 0 };
+  const onSlice = (name: SliceName) => {
+    sliceRenders[name]++;
+  };
   let root: ReturnType<typeof createRoot> | null = null;
   const writes: Write[] = [];
   const failing: { match: RegExp; skip: number; done: boolean }[] = [];
@@ -155,6 +170,9 @@ export async function mountStore(now: number, raw: Raw = openRaw()): Promise<Har
       root!.render(
         <StoreProvider>
           <Probe onValue={onValue} />
+          {(Object.keys(SLICE_HOOKS) as SliceName[]).map((name) => (
+            <SliceProbe key={name} name={name} onRender={onSlice} />
+          ))}
         </StoreProvider>,
       ),
     );
@@ -186,6 +204,9 @@ export async function mountStore(now: number, raw: Raw = openRaw()): Promise<Har
     },
     get renders() {
       return renders;
+    },
+    get sliceRenders() {
+      return { ...sliceRenders };
     },
     raw,
     writes,

@@ -14,7 +14,7 @@ import { showsQuranActions } from '@/lib/shown';
 import type { Card as Person } from '@/lib/social/decode';
 import { byJuz, hereWord } from '@/lib/social/places';
 import { useSocialScreen } from '@/state/social-screen';
-import { useStore } from '@/state/store';
+import { useProgress, useSettings, useToday } from '@/state/store';
 import { Button, feel, Lipped, Wash } from '@/ui/core';
 import { juzNode, type JuzSummary, NODE_WORD } from '@/ui/nodes';
 import { JuzBadge } from '@/ui/catalogue-art';
@@ -32,7 +32,9 @@ const PER_SECTION = 6;
  * with their platform and a thin line for how much is kept. A juz opens its path.
  */
 export default function QuranScreen() {
-  const { snapshot, now, settings, khatm, goals } = useStore();
+  const { goals } = useToday();
+  const { snapshot, now, khatm } = useProgress();
+  const { settings } = useSettings();
   // Where the khatm going stands: a reading mark on its juz, never a memorized state.
   const readingJuz = khatm.current ? juzOfAyah(khatm.current.position) : null;
   // Friends who share their place, by the juz they are working in (lib/social/places).

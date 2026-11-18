@@ -13,7 +13,7 @@ import { AppState, Platform } from 'react-native';
 
 import { diffReminders, planReminders, readReminders, readTimeOfDay, type Reminder, REMINDER_PREFIX, signatureOf, todayLine } from '@/lib/reminders';
 import { dayKey } from '@/lib/strength';
-import { useStore } from '@/state/store';
+import { useProgress, useSettings, useToday } from '@/state/store';
 
 // A reminder that arrives while the app is open still shows, quietly.
 Notifications.setNotificationHandler({
@@ -101,7 +101,9 @@ let running: Promise<void> = Promise.resolve();
  * reminders off or without permission, it clears every reminder of ours.
  */
 export function ReminderSync() {
-  const { ready, onboarded, settings, plan, log, streak, now, reading, khatm, pausedDays, lighterMinutes } = useStore();
+  const { ready, onboarded, plan, reading, lighterMinutes } = useToday();
+  const { log, streak, now, khatm, pausedDays } = useProgress();
+  const { settings } = useSettings();
   const { status } = useNotificationPermission();
   useEffect(() => {
     if (!ready || status === null) return;
