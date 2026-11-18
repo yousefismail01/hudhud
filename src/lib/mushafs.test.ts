@@ -78,19 +78,19 @@ describe.each(prints.map((m) => [m.id, m.layout!] as const))('%s', (name, layout
       const first = layout.pageOfAyah(range.start);
       const last = layout.pageOfAyah(range.end);
       const { title, place, pageRef } = labelOf(range, mushaf);
-      expect(pageRef).toBe(first === last ? `page ${first}` : `pages ${first}–${last}`);
+      expect(pageRef).toBe(first === last ? `page\u00A0${first}` : `pages\u00A0${first}\u2060–\u2060${last}`);
       expect(`${title} ${place}`).not.toMatch(/page/i);
     }
     // A stretch that begins and ends inside pages, and stretches given out of order.
     const page = layout.firstPage + 99;
     const { start, end } = layout.pageRange(page);
     const next = layout.pageRange(page + 1);
-    if (end > start) expect(pageRefOf([{ start: start + 1, end }], mushaf)).toBe(`page ${page}`);
-    expect(pageRefOf([{ start: end, end: next.start }], mushaf)).toBe(`pages ${page}–${page + 1}`);
-    expect(pageRefOf([{ start: next.start, end: next.start }, { start, end: start }], mushaf)).toBe(`pages ${page}–${page + 1}`);
+    if (end > start) expect(pageRefOf([{ start: start + 1, end }], mushaf)).toBe(`page\u00A0${page}`);
+    expect(pageRefOf([{ start: end, end: next.start }], mushaf)).toBe(`pages\u00A0${page}\u2060–\u2060${page + 1}`);
+    expect(pageRefOf([{ start: next.start, end: next.start }, { start, end: start }], mushaf)).toBe(`pages\u00A0${page}\u2060–\u2060${page + 1}`);
     expect(pageRefOf([], mushaf)).toBeNull();
-    expect(pageRefOf([surahRange(1)], mushaf)).toBe(`page ${layout.firstPage}`);
-    expect(pageRefOf([{ start: TOTAL_AYAHS, end: TOTAL_AYAHS }], mushaf)).toBe(`page ${layout.lastPage}`);
+    expect(pageRefOf([surahRange(1)], mushaf)).toBe(`page\u00A0${layout.firstPage}`);
+    expect(pageRefOf([{ start: TOTAL_AYAHS, end: TOTAL_AYAHS }], mushaf)).toBe(`page\u00A0${layout.lastPage}`);
   });
 });
 
@@ -171,7 +171,7 @@ describe('anchors, as checked in MUSHAFS.md', () => {
     expect(shifted.pageOfAyah(1)).toBe(2);
     expect(shifted.lastPage).toBe(605);
     expect(shifted.pageRange(2)).toEqual(MADINAH.pageRange(1));
-    expect(pageRefOf([juz(30)], { ...mushafOf(DEFAULT_MUSHAF), layout: shifted })).toBe('pages 583–605');
+    expect(pageRefOf([juz(30)], { ...mushafOf(DEFAULT_MUSHAF), layout: shifted })).toBe('pages\u00A0583\u2060–\u2060605');
   });
 });
 
