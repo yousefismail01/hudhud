@@ -17,6 +17,12 @@ export type Snapshot = {
    * never under solid. Absent: none. The plan reads by heart from the agenda, not from here.
    */
   heart?: Uint8Array | null;
+  /**
+   * The half-life multiplier per ayah the reciter's memory model learned
+   * (lib/memory-model `recallOf`), read by the plan and the screens alike.
+   * Absent or null: nothing learned, today's formula exactly.
+   */
+  recall?: Float32Array | null;
 };
 
 export function emptySnapshot(): Snapshot {
@@ -35,6 +41,7 @@ export function withRows(previous: Snapshot, rows: ProgressRow[]): Snapshot {
     reviewedAt: previous.reviewedAt.slice(),
     memorizedAt: previous.memorizedAt.slice(),
     ...(previous.heart ? { heart: previous.heart } : {}),
+    ...(previous.recall ? { recall: previous.recall } : {}),
   };
   for (const r of rows) {
     next.state[r.ayah_id] = r.state;
@@ -52,11 +59,18 @@ export function withHeart(snapshot: Snapshot, heart: Uint8Array | null): Snapsho
   return heart ? { ...rest, heart } : rest;
 }
 
+/** The same progress decayed by this half-life multiplier per ayah (null: today's formula). */
+export function withRecall(snapshot: Snapshot, recall: Float32Array | null): Snapshot {
+  if ((snapshot.recall ?? null) === recall) return snapshot;
+  const { recall: _old, ...rest } = snapshot;
+  return recall ? { ...rest, recall } : rest;
+}
+
 /** The strength an ayah is shown at now: decayed since its last review, except by heart (see `Snapshot.heart`). */
 export function strengthNow(snapshot: Snapshot, id: number, now: number): number {
   const recorded = snapshot.strength[id];
   if (snapshot.heart?.[id]) return Math.max(recorded, HEART_SHOWN);
-  return effectiveStrength(recorded, snapshot.reviewedAt[id], now);
+  return effectiveStrength(recorded, snapshot.reviewedAt[id], now, snapshot.recall?.[id] ?? 1);
 }
 
 export type RangeSummary = {

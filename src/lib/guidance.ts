@@ -71,7 +71,7 @@ export function slipping(snapshot: Snapshot, now: number, heart: readonly HeartI
     for (let id = start; id <= end; id++) {
       if (snapshot.state[id] !== AyahState.Memorized || known.has(id)) continue;
       n++;
-      sum += effectiveStrength(snapshot.strength[id], snapshot.reviewedAt[id], now);
+      sum += effectiveStrength(snapshot.strength[id], snapshot.reviewedAt[id], now, snapshot.recall?.[id] ?? 1);
       newest = Math.max(newest, snapshot.reviewedAt[id]);
     }
     if (!n) continue;

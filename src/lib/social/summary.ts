@@ -93,7 +93,7 @@ export function passageStrengths(snapshot: Snapshot, now: number): Uint8Array {
     let count = 0;
     for (let id = start; id <= end; id++) {
       if (snapshot.state[id] !== AyahState.Memorized) continue;
-      sum += effectiveStrength(snapshot.strength[id], snapshot.reviewedAt[id], now);
+      sum += effectiveStrength(snapshot.strength[id], snapshot.reviewedAt[id], now, snapshot.recall?.[id] ?? 1);
       count++;
     }
     if (count === 0) continue;
