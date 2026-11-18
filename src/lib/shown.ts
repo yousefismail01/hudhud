@@ -42,6 +42,38 @@ export function showsWeeklyReview(log: readonly Logged[], today: string): boolea
   return recitedDayCount(log) >= REVIEW_FROM_DAYS;
 }
 
+/** The first day anything was recited (the log's earliest day), or null before the first recitation. */
+export function beganOn(log: readonly Logged[]): string | null {
+  let first: string | null = null;
+  for (const row of log) if (first === null || row.day < first) first = row.day;
+  return first;
+}
+
+/**
+ * A day before the reciter began (before their first recitation, or any day before there is one) is
+ * not counted: the weekly review leaves it blank, never "missed". `began` from `beganOn`.
+ */
+export function beforeBeginning(day: string, began: string | null): boolean {
+  return began === null || day < began;
+}
+
+/**
+ * The streak screen's heading. With no streak now: "Start your streak" for someone who has never had
+ * one (best 0), "Begin again" only for someone who had one and lost it.
+ */
+export function streakWords(streak: number, best: number): { title: string; line: string } {
+  if (streak === 0) return { title: best > 0 ? 'Begin again' : 'Start your streak', line: 'Recite today to begin.' };
+  if (streak < 7) return { title: 'You stayed with it!', line: 'Rest days never break it.' };
+  if (streak < 30) return { title: 'Great work!', line: 'A habit is forming.' };
+  return { title: 'Steadfast', line: 'Few keep going this long.' };
+}
+
+/**
+ * By heart with nothing in it: how to mark something, the app's one path (the Quran tab, a juz, a surah
+ * or a section, "I know it by heart"), so the empty screen is never a dead end. Its button opens the Quran tab.
+ */
+export const BY_HEART_HOW = 'Open a surah in Quran and tap “I know it by heart”.';
+
 /** History's count on the You row: only once something is in it (the screen itself says "Nothing recited yet"). */
 export function showsHistoryCount(log: readonly Logged[]): boolean {
   return log.length > 0;
@@ -50,9 +82,11 @@ export function showsHistoryCount(log: readonly Logged[]): boolean {
 /**
  * Today's Tomorrow card: when tomorrow has something planned, or is a rest day for a reciter
  * who has a plan at all (something memorized or being learned). Never "Tomorrow: nothing planned".
+ * Not when the page in view already says tomorrow in its line (a rest day's "Tomorrow: about 47 min",
+ * the finished page's): tomorrow is said once.
  */
-export function showsTomorrow(tomorrow: Pick<ForecastDay, 'rest' | 'tasks'> | undefined, hasPlan: boolean): boolean {
-  if (!tomorrow) return false;
+export function showsTomorrow(tomorrow: Pick<ForecastDay, 'rest' | 'tasks'> | undefined, hasPlan: boolean, saidOnPage = false): boolean {
+  if (!tomorrow || saidOnPage) return false;
   return tomorrow.tasks.length > 0 || (tomorrow.rest && hasPlan);
 }
 
@@ -179,10 +213,11 @@ export function nothingToday(input: NothingInput): Nothing {
 export type DayRow = { state: 'pending' | 'done' | 'skipped'; minutes: number };
 
 /**
- * The day line in Today's top row, beside the streak: "4 tasks · 42 min · 18 done" (minutes done),
- * "4 tasks · 42 min" before anything is done, "2 tasks · 42 min · all done" once it all is. Skipped
- * work is not the day's any more, so it counts in nothing; null with nothing left in the day.
- * `short` drops the task count, for when a pill shares the row ("42 min · 18 done").
+ * The day line in Today's top row, beside the streak: "4 tasks · 42 min · 1 done" (tasks done, the
+ * same unit as the count before it), "4 tasks · 42 min" before anything is done, "2 tasks · 42 min ·
+ * all done" once it all is. Skipped work is not the day's any more, so it counts in nothing; null
+ * with nothing left in the day. `short` drops the task count, for when a pill shares the row
+ * ("42 min · 1 done").
  */
 export function dayLine(rows: readonly DayRow[], short = false): string | null {
   const counted = rows.filter((r) => r.state !== 'skipped');
@@ -190,7 +225,7 @@ export function dayLine(rows: readonly DayRow[], short = false): string | null {
   const sum = (list: readonly DayRow[]) => list.reduce((total, r) => total + Math.max(0, r.minutes), 0);
   const total = Math.max(1, Math.round(sum(counted)));
   const doneRows = counted.filter((r) => r.state === 'done');
-  const done = doneRows.length === counted.length ? 'all done' : doneRows.length ? `${Math.min(total, Math.round(sum(doneRows)))} done` : '';
+  const done = doneRows.length === counted.length ? 'all done' : doneRows.length ? `${doneRows.length} done` : '';
   const tasks = `${counted.length} ${counted.length === 1 ? 'task' : 'tasks'}`;
   return [short ? '' : tasks, `${total} min`, done].filter(Boolean).join(' · ');
 }
@@ -213,6 +248,14 @@ export function showsMemorizeNow(hifz: boolean, extras: { new: unknown; pendingN
 /** "Log a session" on Today and History: anyone doing hifz (new lines can be logged from the first day). */
 export function showsLogSession(hifz: boolean): boolean {
   return hifz;
+}
+
+/**
+ * History's "Recitations a week" chart: only when a week it covers has a recitation (of any kind, so a
+ * kind chosen under it can always be cleared). Ten empty weeks of bars say nothing.
+ */
+export function showsTrend(weeks: readonly { counts: readonly number[] }[]): boolean {
+  return weeks.some((week) => week.counts.some((n) => n > 0));
 }
 
 /**

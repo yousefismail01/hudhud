@@ -8,6 +8,7 @@ import { Rise } from '@/components/motion';
 import { periodOf, rowsIn } from '@/lib/history';
 import { kindOfLog, type TaskKind } from '@/lib/plan';
 import { lastMonth, lastMonthLine } from '@/lib/selfcheck';
+import { beforeBeginning, beganOn } from '@/lib/shown';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art, workArt } from '@/ui/art';
@@ -52,6 +53,8 @@ function Review() {
   const kinds = KINDS.map((kind) => ({ kind, count: rows.filter((r) => kindOfLog(r.kind) === kind).length })).filter((k) => k.count > 0);
   const cell = Math.floor((Math.min(width, 520) - margin.screen * 2 - space.l * 2 - 4) / 7);
   const empty = rows.length === 0;
+  // Days before the first recitation are not counted: blank, never missed (lib/shown).
+  const began = useMemo(() => beganOn(log), [log]);
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -82,12 +85,13 @@ function Review() {
               const frozen = frozenDays.has(key) && !lighter;
               const ahead = key > today;
               const rest = !settings.days[i] || lighter;
+              const before = !lit && beforeBeginning(key, began);
               return (
                 <Pressable
                   key={key}
                   disabled={ahead}
                   accessibilityRole="button"
-                  accessibilityLabel={`${key}, ${lit ? 'recited' : frozen ? 'covered by a freeze' : lighter ? 'lighter day' : ahead ? 'ahead' : rest ? 'rest day' : 'missed'}`}
+                  accessibilityLabel={`${key}, ${lit ? 'recited' : frozen ? 'covered by a freeze' : lighter ? 'lighter day' : ahead ? 'ahead' : before ? 'before you began' : rest ? 'rest day' : 'missed'}`}
                   onPress={() => {
                     feel.select();
                     router.push({ pathname: '/history', params: { day: key } });
@@ -98,7 +102,7 @@ function Review() {
                       <Art name="streakLit" size={cell - 14} />
                     ) : frozen ? (
                       <Art name="streakFreeze" size={cell - 12} />
-                    ) : rest ? (
+                    ) : before ? null : rest ? (
                       <View style={styles.dash} />
                     ) : ahead || key === today ? null : (
                       <Art name="streakUnlit" size={cell - 16} style={styles.unlit} />

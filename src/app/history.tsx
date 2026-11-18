@@ -11,7 +11,7 @@ import type { LogRow } from '@/lib/db';
 import { periodOf, rowsIn, type Span, stepPeriod } from '@/lib/history';
 import { READ_LOG } from '@/lib/khatm';
 import { DELETE_TITLE, DELETION_WORDS } from '@/lib/rewind';
-import { showsLogSession } from '@/lib/shown';
+import { showsLogSession, showsTrend } from '@/lib/shown';
 import { kindOfLog, type TaskKind } from '@/lib/plan';
 import { dayKey, shiftDay, weekdayOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -310,22 +310,24 @@ export default function HistoryScreen() {
           </View>
         ) : null}
 
-        {/* The trend, as the reference's bar chart (#76): flat bars on light gridlines, stacked by kind. */}
-        <Trend weeks={weeks} kind={filter.kind} width={inner - space.l * 2 - 4} anchorWeek={span === 'week' ? period.start : null} onWeek={(start) => setPeriod('week', start)}>
-          <View style={styles.chips}>
-            {KINDS.map((kind) => (
-              <Chip
-                key={kind}
-                tone={toneOf(kind)}
-                dot
-                label={KIND_SHORT[kind]}
-                accessibilityLabel={`Show ${KIND_LABEL[kind]}`}
-                on={filter.kind === kind}
-                onPress={() => pick({ ...filter, kind: filter.kind === kind ? undefined : kind })}
-              />
-            ))}
-          </View>
-        </Trend>
+        {/* The trend, as the reference's bar chart (#76): flat bars on light gridlines, stacked by kind. Not when every bar is empty. */}
+        {showsTrend(weeks) ? (
+          <Trend weeks={weeks} kind={filter.kind} width={inner - space.l * 2 - 4} anchorWeek={span === 'week' ? period.start : null} onWeek={(start) => setPeriod('week', start)}>
+            <View style={styles.chips}>
+              {KINDS.map((kind) => (
+                <Chip
+                  key={kind}
+                  tone={toneOf(kind)}
+                  dot
+                  label={KIND_SHORT[kind]}
+                  accessibilityLabel={`Show ${KIND_LABEL[kind]}`}
+                  on={filter.kind === kind}
+                  onPress={() => pick({ ...filter, kind: filter.kind === kind ? undefined : kind })}
+                />
+              ))}
+            </View>
+          </Trend>
+        ) : null}
 
         <View
           onLayout={(e) => {

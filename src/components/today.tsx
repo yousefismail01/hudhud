@@ -469,8 +469,11 @@ function Today({ preview }: { preview?: TodayPreview }) {
                 </View>
               </Card>
             ) : null}
-            {/* Tomorrow only when something is planned for it (or it is a rest day in a plan that has anything in it). */}
-            {hifz && ahead[1] && showsTomorrow(ahead[1], known > 0 || plan.length > 0) ? <TomorrowCard tomorrow={ahead[1]} /> : null}
+            {/* Tomorrow only when something is planned for it (or it is a rest day in a plan that has anything in it), and once:
+                not when the rest or finished page in view already says it. */}
+            {hifz && ahead[1] && showsTomorrow(ahead[1], known > 0 || plan.length > 0, !!info.tomorrow && ((page.type === 'rest' && page.resting) || page.type === 'finished')) ? (
+              <TomorrowCard tomorrow={ahead[1]} />
+            ) : null}
             {/* A week to look back on first: nothing for a reciter who joined today. */}
             {showsWeeklyReview(log, today) ? (
               <Rise>

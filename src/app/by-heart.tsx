@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { isDueOn } from '@/lib/plan';
+import { BY_HEART_HOW } from '@/lib/shown';
 import { useStore } from '@/state/store';
 import { Button, Card, feel, NavBar } from '@/ui/core';
 import { dateWord } from '@/ui/outlook';
@@ -40,7 +41,14 @@ export default function ByHeartScreen() {
         <Txt variant="body" tone="muted">
           {failed ? 'Not saved. Try again.' : 'No review. One check a year.'}
         </Txt>
-        {byHeart.length === 0 ? <Txt variant="label">Nothing by heart yet.</Txt> : null}
+        {byHeart.length === 0 ? (
+          // Never a dead end: how to mark something, and the way there (lib/shown BY_HEART_HOW).
+          <Card style={styles.empty}>
+            <Txt variant="label">Nothing by heart yet.</Txt>
+            <Txt variant="caption">{BY_HEART_HOW}</Txt>
+            <Button kind="outline" small symbol="book" label="Open Quran" onPress={() => router.navigate('/journey')} />
+          </Card>
+        ) : null}
         {byHeart.map((item) => {
           const key = item.passages.join('-');
           return (
@@ -65,5 +73,6 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxl, gap: space.m },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.l },
   grow: { flex: 1, gap: 2 },
+  empty: { gap: space.s, padding: space.l, alignItems: 'flex-start' },
   title: { fontFamily: 'HankenGrotesk_700Bold' },
 });
