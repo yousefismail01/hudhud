@@ -7,6 +7,8 @@ import { openPage } from '@/components/open-link';
 import { APP } from '@/constants/app';
 import { CREDITS_URL, PRIVACY_URL, TERMS_URL } from '@/constants/links';
 import { readLastError } from '@/lib/error-log';
+import { describeSession } from '@/lib/flight';
+import { readLastFlight } from '@/lib/flight-recorder';
 import { describeRecord } from '@/lib/last-error';
 import { versionText } from '@/lib/support';
 import { Wordmark } from '@/ui/art';
@@ -19,6 +21,8 @@ import { Txt } from '@/ui/type';
 export default function AboutScreen() {
   // The last error the app caught on this phone, if any: small, for a report.
   const [lastError] = useState(readLastError);
+  // What the app was doing before this launch (lib/flight): if iOS closed it, what grew.
+  const [lastFlight] = useState(readLastFlight);
   return (
     <SafeAreaView style={styles.screen}>
       <NavBar title="About" onBack={() => router.back()} />
@@ -41,6 +45,12 @@ export default function AboutScreen() {
           <>
             <Rule />
             <Footnote selectable>{`Last error: ${describeRecord(lastError)}`}</Footnote>
+          </>
+        ) : null}
+        {lastFlight ? (
+          <>
+            <Rule />
+            <Footnote selectable>{describeSession(lastFlight)}</Footnote>
           </>
         ) : null}
       </RowList>

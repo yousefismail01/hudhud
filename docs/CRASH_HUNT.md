@@ -173,3 +173,11 @@ What was found (`src/ui/bird.tsx`, `src/ui/hudhud.tsx`, `src/app/juz/[juz].tsx`)
 **Fixed**: `Bird` is `memo`ised, so a parent's render (a press state, a selection) never renders him unless his own props change; Hudhud gathers his frames' loads and applies them once a frame, with one stable `onLoad` per frame. Taps: 1,815 → 87 renders and frames over 50 ms 3 → 0; hops: renders nearly halved, time lost to long frames down a third.
 
 **Not proven.** No crash was seen, so the fix answers the extra work only he brings to that screen, not a known cause. On a phone the per-hop work (decodes on the main thread, the native graph rebuilt) is several times the Mac's. Left as they were: a hop still remounts him and decodes his frames (by design, one `Bird` per slot); the current node's row is taller by his height, so the path below shifts when he moves. Ask the owner which buttons were pressed before a crash, and for any `JetsamEvent-*.ips` from Analytics Data.
+
+## 2026-11-18 (evening): signed in, the app "just closes" (1.0.8)
+
+The 1.0.4 report (the only TestFlight crash; none since) is `EXC_CRASH` from `couldNotInstantiate` inside `-[NSURLRequest mutableCopyWithZone:]` as a POST started: an allocation failed, so the app was out of memory. A memory kill by iOS (jetsam) leaves no crash report and no "Last error", which fits every later "it just closes".
+
+Not a request loop in our code: a copy of the signed-in harness (`state/signed-in.test.tsx`: real store, account, backup and social providers) sat 40 minutes on Today with five trips to the background and three recitations and made 24 calls, 3 backups (under 3 KB each for a small reciter). supabase-js resolves `fetch` at each call; no realtime channel or interval runs while signed in. A signed-in Release run on the simulator was not possible (this Mac has no Simulator app to sign in with).
+
+**Added**: the flight recorder (`lib/flight.ts`), so the owner's phone says what grew before the next close: About shows the last session (how it ended, JS heap first → last and peak, requests and KB sent, memory warnings, the slowest moment and its screen, the busiest request paths, and a trail of samples). Checked on a Release bundle on the iPhone 17 Pro Max simulator: a sample every 10 s, the session before kept at relaunch. Next: read the owner's About after a close.

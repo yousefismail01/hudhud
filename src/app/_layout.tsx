@@ -1,3 +1,5 @@
+// First: the flight recorder counts requests, so its fetch must be in place before the Supabase client takes fetch.
+import '@/lib/flight-recorder';
 import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';

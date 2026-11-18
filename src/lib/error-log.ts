@@ -2,6 +2,8 @@ import Storage from 'expo-sqlite/kv-store';
 
 import { reportOf } from '@/lib/crash-report';
 import { sendReport, trailRoute } from '@/lib/crash-reporter';
+import { cleanPath } from '@/lib/flight';
+import { flightRoute } from '@/lib/flight-recorder';
 import { buildRecord, parseRecord, reportText, serializeRecord, type ErrorRecord, type ErrorSource } from '@/lib/last-error';
 
 /**
@@ -20,6 +22,8 @@ export function noteRoute(pathname: string | null | undefined): void {
   route = pathname || null;
   // The same change of screen, as a pattern, for the crash reporter's trail.
   trailRoute(route);
+  // And for the flight recorder, ids left out.
+  flightRoute(cleanPath(route));
 }
 
 // One thrown error can reach a boundary and the global handler both.
