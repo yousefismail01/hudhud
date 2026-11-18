@@ -107,6 +107,7 @@ import { parseJson } from '@/lib/json';
 import { DEFAULT_FEEDBACK, FEEDBACK_KEY, type Feedback, readFeedback } from '@/lib/feedback';
 import { withRecitation } from '@/lib/forecast';
 import { APPEARANCE_KEY, type AppearanceChoice, startAppearance, switchAppearance } from '@/lib/appearance';
+import { addEvidence, type Evidence, evidenceOf, MEMORY_LOG_KEY, readEvidence, writeEvidence } from '@/lib/memory-model';
 import { addSample, NO_PACE, PACE_KEY, type PaceState, type PaceView, paceView, readPace, readSampleOf, readSpeedOf, speedOf, speedsFrom } from '@/lib/pace';
 import { type Queue, serialQueue } from '@/lib/queue';
 import {
@@ -505,6 +506,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // The pace model; `settings.speed` is always what it gives (`speedOf`).
   const [paceState, setPaceState] = useState<PaceState>(NO_PACE);
   const latestPace = useRef<PaceState>(NO_PACE);
+  // What each review showed of how the reciter remembers (lib/memory-model): kept for the model's gate, not read by the plan.
+  const latestEvidence = useRef<readonly Evidence[]>([]);
   // True while a recitation is being saved; a second one started meanwhile is ignored.
   const completing = useRef(false);
   // The khatm (reading), beside the plan: settled each day with it, saved with its own rows.
@@ -639,6 +642,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         );
         // A class's assignments are a side feature too: unreadable means none.
         const savedAssigned = await getSetting(db, ASSIGNED_KEY).catch(() => null);
+        // The memory model's evidence is a side record too: unreadable means none.
+        const savedEvidence = await getSetting(db, MEMORY_LOG_KEY).catch(() => null);
         // A preference that cannot be read leaves sounds and haptics on.
         const savedFeedback = await getSetting(db, FEEDBACK_KEY).catch(() => null);
         if (!live()) return;
@@ -650,6 +655,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const loadedSettings: PlanSettings = { ...saved, speed: speedOf(loadedPace) };
         latestPace.current = loadedPace;
         setPaceState(loadedPace);
+        latestEvidence.current = readEvidence(savedEvidence);
         latest.current = loaded;
         setSnapshot(loaded);
         latestLog.current = logRows;
@@ -942,6 +948,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (nextHolds) extra.push({ key: 'holds', value: JSON.stringify(nextHolds) });
         if (nextPace) extra.push({ key: PACE_KEY, value: JSON.stringify(nextPace) });
         if (tunedSettings) extra.push({ key: 'plan_settings', value: JSON.stringify(tunedSettings) });
+        // A review's evidence about forgetting (strengths before, gaps, rating), saved with it: neither the log nor progress keeps it.
+        const evidenceBefore = latestEvidence.current;
+        const nextEvidence = task.kind === 'new' ? evidenceBefore : addEvidence(evidenceBefore, evidenceOf(snapshot, task.ranges, rating, time));
+        if (nextEvidence !== evidenceBefore) extra.push({ key: MEMORY_LOG_KEY, value: writeEvidence(nextEvidence) });
         // Freezes settle with the recitation in it: one earned now, or spent on days missed since the last settlement.
         const nextLog = [...log, entry];
         const recited = new Set(nextLog.map((row) => row.day));
@@ -976,6 +986,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (nextHolds) latestHolds.current = nextHolds;
         if (tunedSettings) latestSettings.current = tunedSettings;
         if (nextPace) latestPace.current = nextPace;
+        latestEvidence.current = nextEvidence;
         if (nextAgenda !== agendaBefore) {
           latestAgenda.current = nextAgenda;
           setAgenda(nextAgenda);
@@ -1278,6 +1289,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setSettings(DEFAULT_SETTINGS);
     latestPace.current = NO_PACE;
     setPaceState(NO_PACE);
+    latestEvidence.current = [];
     latestKhatm.current = NO_KHATM;
     setKhatmState(NO_KHATM);
     // `wipe` cleared the settings table, which holds the profile and friends too.
