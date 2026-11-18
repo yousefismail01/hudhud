@@ -46,7 +46,8 @@ installErrorHandler();
  * for anything that got past both, the layout itself included.
  */
 export { RootError as ErrorBoundary };
-export const unstable_settings = { screenErrorBoundary: ScreenError };
+// `anchor`: a screen opened cold by a link (/plan, /juz/30) has the tabs under it, so Back and the swipe go to Today.
+export const unstable_settings = { screenErrorBoundary: ScreenError, anchor: '(tabs)' };
 
 function RootLayout() {
   const scheme = useScheme();
