@@ -14,7 +14,7 @@ import { mushafOf } from '@/data/mushafs';
 import { reconcileHolds } from '@/emblems/tiers';
 import { asideViews, settleAgenda } from '@/lib/agenda';
 import { awayOf } from '@/lib/away';
-import { hashOf, snapshotOf } from '@/lib/backup';
+import { bytesOf, hashOf, snapshotOf } from '@/lib/backup';
 import { buildExport } from '@/lib/export';
 import { extraChoices } from '@/lib/extra';
 import { forecast, restingWell, weakSpots } from '@/lib/forecast';
@@ -60,6 +60,9 @@ export type Bench = { name: string; when: When; run: (r: Reciter) => unknown; wa
 const SURAH_RANGES = Array.from({ length: 114 }, (_, i) => surahRange(i + 1));
 const PASSAGE_RANGES = Array.from({ length: TOTAL_PASSAGES }, (_, i) => passageRange(i + 1));
 
+/** A count that makes each 'backup hash (changed)' run's content new. */
+let changes = 0;
+
 export const BENCHES: Bench[] = [
   // What the store derives on every change (store.tsx's useMemos), and what Today and its cards compute.
   { name: 'planStatus', when: 'render', run: (r) => planStatus(r.snapshot, r.settings, r.now, r.agenda) },
@@ -102,6 +105,17 @@ export const BENCHES: Bench[] = [
   { name: 'sessionNew', when: 'action', run: (r) => sessionNew(r.snapshot, r.settings, r.now, r.agenda, r.plan) },
   { name: 'explainPlan', when: 'action', run: (r) => explainPlan(r.snapshot, r.settings, r.now, r.plan, r.agenda) },
   { name: 'backup snapshot+hash', when: 'action', run: (r) => hashOf(snapshotOf(r.dump, { at: r.now, device: 'bench' })) },
+  // The same with the content changed every run, so the remembered last answer never serves it (a recitation's upload).
+  {
+    name: 'backup hash (changed)',
+    when: 'action',
+    run: (r) => {
+      const b = snapshotOf(r.dump, { at: r.now, device: 'bench' });
+      return hashOf({ ...b, plans: [...b.plans, ['9999-01-01', String(++changes)]] });
+    },
+  },
+  // The document as it goes up (the log in columns), weighed against the cap.
+  { name: 'backup wire+bytes', when: 'action', run: (r) => bytesOf(snapshotOf(r.dump, { at: r.now, device: 'bench' })) },
   // What opening a screen runs once.
   { name: 'forecast 7 (Week)', when: 'open', run: (r) => forecast(r.snapshot, r.settings, r.now, r.plan, 7, r.agenda) },
   { name: 'projectCurve', when: 'open', run: (r) => projectCurve(r.snapshot, r.settings, r.now, r.agenda) },
@@ -247,7 +261,9 @@ export const PERF_BUDGETS: Record<string, number> = {
   sessionNew: 3,
   explainPlan: 4,
   // Hermes hashes this faster than Node (12 ms against 19 at 30 juz with two years of log), and it runs debounced after a change.
-  'backup snapshot+hash': 28,
+  'backup snapshot+hash': 5,
+  'backup hash (changed)': 5,
+  'backup wire+bytes': 15,
   // open
   'forecast 7 (Week)': 15,
   projectCurve: 10,

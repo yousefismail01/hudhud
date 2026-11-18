@@ -13,7 +13,8 @@
  *     are alike (a recitation writes its whole range with one time, so a full
  *     Quran is a few hundred runs, not 6,236 rows). Lossless.
  *   - log: every `review_log` row, with what it keeps to be deleted exactly (lib/rewind): its
- *     `seq` and `undo`, on rows saved from version 2 on.
+ *     `seq` and `undo`, on rows saved from version 2 on. From version 3 it travels in columns
+ *     (`wireOf`, `wireLog`); in memory it is rows either way.
  *   - edits: every edit of what is memorized with what it replaced (`progress_edits`), version 2 on.
  *   - settings: every `settings` row as saved (plan settings, the agenda's
  *     keys, khatm, pace, freezes, holds, by heart, hints, sounds and haptics,
@@ -33,8 +34,11 @@ import { TOTAL_AYAHS } from '@/data/quran';
 import type { LogRow, ProgressRow } from '@/lib/db';
 import type { AyahStateValue } from '@/lib/strength';
 
-/** The document's format. A reader refuses anything newer than it knows. */
-export const BACKUP_VERSION = 2;
+/**
+ * The document's format. A reader refuses anything newer than it knows. 3: the log goes up in
+ * columns (`wireOf`); versions 1 and 2, with the log as rows, are still read.
+ */
+export const BACKUP_VERSION = 3;
 export const BACKUP_APP = 'hudhud';
 /** Saved day plans carried: today's and the one before. */
 export const PLAN_DAYS = 2;
@@ -166,6 +170,137 @@ export function snapshotOf(dump: Dump, meta: { at: number; device: string }): Ba
   };
 }
 
+/**
+ * The log as it travels (version 3 on), in columns rather than one array a row: the log is nine
+ * tenths of a backup, and most of a row is the same few words (kind, rating, day, title) and
+ * timestamps close to each other. Lossless: `logOfWire(wireLog(log))` is `log` exactly.
+ *
+ *   ['cols', words, days, kinds, titles, ratings, noor, at, seq, undo]
+ *
+ * `words` is each distinct string once; `days` runs of [word, count]; `kinds`, `titles` and
+ * `ratings` index `words`; `at` is each time less the one before (the first as it is); `seq` each
+ * less the previous row's that has one, null for a row without (an older row, with no undo either);
+ * `undo` the undo text with its quotes swapped (`"` and `'`, so it needs no escaping inside the
+ * document) and every 12–13 digit whole number, the timestamps, written as its distance from the
+ * row's own time in base 36 (`~` before it, `!` after; a `~` or `!` already there doubles as `~~`, `~!`).
+ */
+type WireLog = ['cols', string[], (string | number)[], number[], number[], number[], number[], number[], (number | null)[], (string | null)[]];
+
+// Not a number followed by a letter or digit (inside a word), so a written distance always ends where the next character cannot continue it.
+const STAMP = /~|!|(?<![0-9.\-eE])[1-9][0-9]{11,12}(?![0-9a-zA-Z.])/g;
+const swapQuotes = (text: string) => text.replace(/["']/g, (c) => (c === '"' ? "'" : '"'));
+
+function packUndo(undo: string, at: number): string {
+  return swapQuotes(undo).replace(STAMP, (m) => {
+    if (m === '~') return '~~';
+    if (m === '!') return '~!';
+    const d = at - Number(m);
+    return d >= 0 ? `~${d.toString(36)}` : `!${(-d).toString(36)}`;
+  });
+}
+
+function unpackUndo(text: string, at: number): string {
+  const out = text.replace(/~~|~!|~[0-9a-z]+|![0-9a-z]+/g, (m) => {
+    if (m === '~~') return '~';
+    if (m === '~!') return '!';
+    const n = parseInt(m.slice(1), 36);
+    return String(m[0] === '~' ? at - n : at + n);
+  });
+  return swapQuotes(out);
+}
+
+/** The log in columns (see `WireLog`). */
+export function wireLog(log: LogEntry[]): WireLog {
+  const words: string[] = [];
+  const index = new Map<string, number>();
+  const word = (w: string) => {
+    let i = index.get(w);
+    if (i === undefined) {
+      i = words.length;
+      words.push(w);
+      index.set(w, i);
+    }
+    return i;
+  };
+  const days: (string | number)[] = [];
+  const kinds: number[] = [];
+  const titles: number[] = [];
+  const ratings: number[] = [];
+  const noor: number[] = [];
+  const at: number[] = [];
+  const seq: (number | null)[] = [];
+  const undo: (string | null)[] = [];
+  let lastAt = 0;
+  let lastSeq = 0;
+  let lastDay = -1;
+  for (const [day, kind, title, rating, n, time, s, u] of log) {
+    const d = word(day);
+    if (d === lastDay) (days[days.length - 1] as number)++;
+    else days.push(d, 1);
+    lastDay = d;
+    kinds.push(word(kind));
+    titles.push(word(title));
+    ratings.push(word(rating));
+    noor.push(n);
+    at.push(time - lastAt);
+    lastAt = time;
+    if (typeof s === 'number') {
+      seq.push(s - lastSeq);
+      lastSeq = s;
+      undo.push(u == null ? null : packUndo(u, time));
+    } else {
+      seq.push(null);
+      undo.push(null);
+    }
+  }
+  return ['cols', words, days, kinds, titles, ratings, noor, at, seq, undo];
+}
+
+const isWire = (field: unknown): field is unknown[] => Array.isArray(field) && field[0] === 'cols';
+
+/**
+ * The rows of a log in columns, as `wireLog` wrote them; anything that does not add up (a column
+ * of the wrong length, a word out of range) reads as no log at all and is counted once as dropped.
+ * Each row is then checked as a row of an older backup is.
+ */
+function rowsOfWire(field: unknown[]): unknown[] | null {
+  const [, words, days, kinds, titles, ratings, noor, at, seq, undo] = field as unknown[][];
+  if (![words, days, kinds, titles, ratings, noor, at, seq, undo].every(Array.isArray)) return null;
+  const n = kinds.length;
+  if (![titles, ratings, noor, at, seq, undo].every((c) => c.length === n) || !words.every((w) => typeof w === 'string')) return null;
+  const wordOf = (i: unknown) => (Number.isInteger(i) && (i as number) >= 0 && (i as number) < words.length ? (words[i as number] as string) : null);
+  const dayOf: (string | null)[] = [];
+  for (let i = 0; i + 1 < days.length; i += 2) {
+    const count = days[i + 1];
+    if (!Number.isInteger(count) || (count as number) < 1 || dayOf.length + (count as number) > n) return null;
+    for (let k = 0; k < (count as number); k++) dayOf.push(wordOf(days[i]));
+  }
+  if (dayOf.length !== n) return null;
+  const rows: unknown[] = [];
+  let time = 0;
+  let lastSeq = 0;
+  for (let i = 0; i < n; i++) {
+    if (typeof at[i] !== 'number') return null;
+    time += at[i] as number;
+    const row: unknown[] = [dayOf[i], wordOf(kinds[i]), wordOf(titles[i]), wordOf(ratings[i]), noor[i], time];
+    if (typeof seq[i] === 'number') {
+      lastSeq += seq[i] as number;
+      const u = undo[i];
+      row.push(lastSeq, typeof u === 'string' ? unpackUndo(u, time) : u);
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+/**
+ * The document as it goes to the server: the log in columns (`wireLog`), everything else as it is.
+ * `readBackup` reads it back to the same `Backup`.
+ */
+export function wireOf(backup: Backup): Omit<Backup, 'log'> & { log: unknown[] } {
+  return { ...backup, v: Math.max(backup.v, BACKUP_VERSION), log: wireLog(backup.log) };
+}
+
 /** The rows a backup restores. */
 export function dumpOf(backup: Backup): Dump {
   const progress: ProgressRow[] = [];
@@ -244,7 +379,13 @@ export function readBackup(input: unknown): BackupRead {
   }
 
   const log: LogEntry[] = [];
-  for (const entry of list(doc.log)) {
+  let logRows: unknown[] = list(doc.log);
+  if (isWire(doc.log)) {
+    const rows = rowsOfWire(doc.log);
+    if (!rows) dropped++;
+    logRows = rows ?? [];
+  }
+  for (const entry of logRows) {
     if (!Array.isArray(entry) || entry.length < 6) {
       dropped++;
       continue;
@@ -284,28 +425,73 @@ export function readBackup(input: unknown): BackupRead {
   };
 }
 
-/** A short fingerprint of a string (two 32-bit mixes, 16 hex digits): for telling a changed backup from an unchanged one, nothing more. */
+const encoder = typeof TextEncoder === 'function' ? new TextEncoder() : null;
+
+/**
+ * A short fingerprint of a string (two 32-bit mixes, 16 hex digits): for telling a changed backup
+ * from an unchanged one, nothing more. The text is taken as UTF-8 four bytes at a step (the encoding
+ * is native, the loop a quarter as long as one a character), then the bytes left over and the length;
+ * where there is no `TextEncoder`, a character at a step. Little-endian, as every phone is. Shifts and
+ * adds in the loop, not `Math.imul`: a call a step is most of the time where builtins are not inlined.
+ */
 export function fingerprint(text: string): string {
-  let a = 0xdeadbeef;
-  let b = 0x41c6ce57;
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    a = Math.imul(a ^ code, 2654435761);
-    b = Math.imul(b ^ code, 1597334677);
+  let a = 0xdeadbeef | 0;
+  let b = 0x41c6ce57 | 0;
+  let length = text.length;
+  if (encoder) {
+    const bytes = encoder.encode(text);
+    length = bytes.length;
+    const words = new Int32Array(bytes.buffer, bytes.byteOffset, length >> 2);
+    // Shifts and adds only in the loop (no call a step): two one-at-a-time mixes, kept apart.
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      a = (a + w) | 0;
+      a = (a + (a << 10)) | 0;
+      a ^= a >>> 6;
+      b = (b ^ w) | 0;
+      b = (b + (b << 3) + (b << 15)) | 0;
+      b ^= b >>> 11;
+    }
+    for (let i = words.length << 2; i < length; i++) {
+      a = Math.imul(a ^ bytes[i], -1640531535);
+      b = Math.imul(b ^ bytes[i], 1597334677);
+    }
+  } else {
+    for (let i = 0; i < length; i++) {
+      const code = text.charCodeAt(i);
+      a = (a + code) | 0;
+      a = (a + (a << 10)) | 0;
+      a ^= a >>> 6;
+      b = (b ^ code) | 0;
+      b = (b + (b << 3) + (b << 15)) | 0;
+      b ^= b >>> 11;
+    }
   }
+  a = Math.imul(a ^ length, 2246822507);
   a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
   b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
   return (b >>> 0).toString(16).padStart(8, '0') + (a >>> 0).toString(16).padStart(8, '0');
 }
 
-/** The content's fingerprint: the same for the same data whenever and wherever it was taken. */
+/** The last content fingerprinted and its fingerprint: an unchanged backup (the usual look) is compared, not hashed again. */
+let lastHash: { text: string; hash: string } | null = null;
+
+/**
+ * The content's fingerprint: the same for the same data whenever and wherever it was taken. The
+ * content is its JSON text (cheap, native); when that is the text hashed last time, the answer is
+ * the one given then (a string comparison), so only a change is hashed.
+ */
 export function hashOf(backup: Backup): string {
-  return fingerprint(JSON.stringify([backup.v, backup.progress, backup.log, backup.plans, backup.settings, ...(backup.edits?.length ? [backup.edits] : [])]));
+  const text = JSON.stringify([backup.v, backup.progress, backup.log, backup.plans, backup.settings, ...(backup.edits?.length ? [backup.edits] : [])]);
+  if (lastHash?.text === text) return lastHash.hash;
+  const hash = fingerprint(text);
+  lastHash = { text, hash };
+  return hash;
 }
 
-/** The backup's weight as the server measures it, near enough: UTF-8 bytes of its JSON. */
+/** The backup's weight as the server measures it, near enough: UTF-8 bytes of its JSON as sent (`wireOf`). */
 export function bytesOf(backup: Backup): number {
-  const text = JSON.stringify(backup);
+  const text = JSON.stringify(wireOf(backup));
   let bytes = text.length;
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);

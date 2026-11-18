@@ -98,6 +98,24 @@ export function reciterLog(days: number, now: number = PERF_NOW, today = false):
   return out;
 }
 
+/**
+ * What each row keeps to be deleted exactly (lib/rewind `Undo`), shaped as a real one: a review's
+ * rows replaced in a few runs (strength, last reviewed some days before, memorized long before), the
+ * task, the walk; new lines' rows that were empty. With `seq`, as rows saved since version 2 are.
+ */
+export function withUndo(log: LogRow[]): (LogRow & { seq: number; undo: string })[] {
+  return log.map((row, i) => {
+    const start = 1 + Math.floor(draw(i * 17) * 6000);
+    if (row.kind === 'new') return { ...row, seq: i + 1, undo: JSON.stringify({ p: { n: 1, r: row.rating, b: [[start, start + 8]] }, t: 'new' }) };
+    const runs = 3 + Math.floor(draw(i * 19) * 6);
+    const b = Array.from({ length: runs }, (_, k) => {
+      const first = Math.min(6230, start + k * 12);
+      return [first, first + 10, 2, k % 3 ? 0.9 : 0.6, row.at - (3 + Math.floor(draw(i * 23 + k) * 40)) * DAY_MS, row.at - 400 * DAY_MS];
+    });
+    return { ...row, seq: i + 1, undo: JSON.stringify({ p: { n: 0, r: row.rating, b }, t: row.kind, ...(row.kind === 'old' ? { w: [start, start + runs * 12] } : {}) }) };
+  });
+}
+
 /** Every recorded ayah as the database holds it. */
 export function progressRows(snapshot: Snapshot, now: number): ProgressRow[] {
   const rows: ProgressRow[] = [];
@@ -119,7 +137,7 @@ function reciter(name: string, juzCount: number, logDays: number, settings: Part
   const khatm = reading ? startKhatm(NO_KHATM, { by: 'amount', unit: 'juz', count: 1 }, dayKey(now), full.days) : NO_KHATM;
   const dump: Dump = {
     progress: progressRows(snapshot, now),
-    log,
+    log: withUndo(log),
     plans: [{ day: dayKey(now), json: JSON.stringify(plan) }],
     settings: [
       { key: 'onboarded', value: '1' },

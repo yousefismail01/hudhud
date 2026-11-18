@@ -20,6 +20,8 @@ import {
   snapshotOf,
   type Standing,
   standingOf,
+  wireLog,
+  wireOf,
 } from '@/lib/backup';
 import { exportAll, importAll, type LogRow, migrate, type ProgressRow, setSetting } from '@/lib/db';
 import { DEFAULT_SETTINGS, type Task } from '@/lib/plan';
@@ -156,6 +158,28 @@ describe('hashOf', () => {
     expect(new Set([base, ...hashes]).size).toBe(5);
   });
 
+  it('changes with any one change to any field, and the remembered last answer never hides one', () => {
+    for (let n = 0; n < 60; n++) {
+      const dump = randomDump(n);
+      const base = hashOf(snapshotOf(dump, META));
+      expect(hashOf(snapshotOf(dump, META))).toBe(base);
+      const i = Math.floor(rand(n * 3) * dump.log.length);
+      const row = dump.log[i];
+      const variants: Dump[] = [
+        { ...dump, log: dump.log.map((r, k) => (k === i ? { ...r, noor: r.noor + 1 } : r)) },
+        { ...dump, log: dump.log.map((r, k) => (k === i ? { ...r, at: r.at + 1 } : r)) },
+        { ...dump, log: dump.log.map((r, k) => (k === i ? { ...r, title: r.title + 'x' } : r)) },
+        { ...dump, log: dump.log.map((r, k) => (k === i ? { ...r, seq: (row.seq ?? 0) + 1, undo: (row.undo ?? '') + ' ' } : r)) },
+        { ...dump, log: [...dump.log].reverse() },
+      ];
+      for (const v of variants) {
+        if (JSON.stringify(snapshotOf(v, META).log) === JSON.stringify(snapshotOf(dump, META).log)) continue;
+        expect(hashOf(snapshotOf(v, META))).not.toBe(base);
+        expect(hashOf(snapshotOf(dump, META))).toBe(base);
+      }
+    }
+  });
+
   it('does not change with the phone’s own settings', () => {
     const themed = { ...SMALL, settings: SMALL.settings.map((s) => (s.key === 'appearance' ? { ...s, value: 'light' } : s)) };
     expect(hashOf(snapshotOf(themed, META))).toBe(hashOf(snapshotOf(SMALL, META)));
@@ -250,7 +274,7 @@ describe('round trip through the database', () => {
     for (let n = 0; n < 25; n++) {
       const first = snapshotOf(randomDump(n), META);
       // As it travels: JSON text out, JSON text back.
-      const read = readBackup(JSON.parse(JSON.stringify(first)));
+      const read = readBackup(JSON.parse(JSON.stringify(wireOf(first))));
       if (!read.ok) throw new Error('unreadable');
       expect(read.dropped).toBe(0);
       const { db } = await filled(dumpOf(read.backup));
@@ -476,6 +500,7 @@ describe('size', () => {
     const backup = snapshotOf(dump, META);
     const bytes = bytesOf(backup);
     const part = (value: unknown) => JSON.stringify(value).length;
+    console.info(`as rows (version 2) it would be ${JSON.stringify(backup).length} bytes; the log in columns is ${part(wireLog(backup.log))}`);
     // Printed for the record (CLAUDE.md quotes it): the whole, and each part.
     console.info(
       `backup size: ${bytes} bytes; progress ${part(backup.progress)} (${backup.progress.length} runs for ${dump.progress.length} rows), log ${part(backup.log)} (${backup.log.length} rows, of which what they keep to be deleted ${dump.log.reduce((n, r) => n + (r.undo?.length ?? 0), 0)}), edits ${part(backup.edits)}, plans ${part(backup.plans)}, settings ${part(backup.settings)}`,
@@ -488,5 +513,61 @@ describe('size', () => {
     const worst = snapshotOf({ ...dump, progress: dump.progress.map((r, i) => ({ ...r, updated_at: r.updated_at + i })) }, META);
     expect(worst.progress).toHaveLength(TOTAL_AYAHS);
     expect(bytesOf(worst)).toBeLessThan(MAX_BACKUP_BYTES / 3);
+  });
+});
+
+describe('the log in columns (version 3)', () => {
+  const at = 1_731_800_000_000;
+  const tricky = [
+    JSON.stringify({ p: { n: 0, r: 'solid', b: [[1, 7, 2, 0.9, at - 86_400_000, at - 9 * 86_400_000], [8, 9]] }, t: 'old', w: [12, 40] }),
+    JSON.stringify({ m: ['g1731800000000x', '~!~~!', 'Al-An\'aam "quoted"', '1731800000000', 'x 999999999999 y', '-1731800000000', '1731800000000.5'], h: [{ at: at + 5_000 }] }),
+    '~1z!0~~!!',
+    '',
+  ];
+  const log = (): Dump['log'] => [
+    { day: '2026-11-14', kind: 'old', title: 'Al-Mulk', rating: 'solid', noor: 40, at, seq: 7, undo: tricky[0] },
+    { day: '2026-11-14', kind: 'read', title: 'Al-Mulk', rating: 'read', noor: 0, at, seq: 9, undo: tricky[1] },
+    { day: '2026-11-14', kind: 'old', title: 'Old row', rating: 'shaky', noor: 3, at: at + 1 },
+    { day: '2026-11-15', kind: 'recent', title: '~"\'', rating: 'weak', noor: 0, at: at + 86_400_000, seq: 8, undo: tricky[2] },
+    { day: '2026-11-13', kind: 'new', title: '', rating: 'solid', noor: 1, at: at + 86_400_001, seq: 12, undo: tricky[3] },
+    { day: '2026-11-15', kind: 'new', title: 'x', rating: 'solid', noor: 1, at: at + 86_400_002, seq: 13, undo: null },
+  ];
+  const of = (rows: Dump['log']) => snapshotOf({ progress: [], log: rows, plans: [], settings: [] }, META);
+
+  it('reads back exactly what was written, through JSON', () => {
+    const backup = of(log());
+    const read = readBackup(JSON.parse(JSON.stringify(wireOf(backup))));
+    if (!read.ok) throw new Error('unreadable');
+    expect(read.dropped).toBe(0);
+    expect(read.backup.log).toEqual(backup.log);
+    expect(dumpOf(read.backup).log).toEqual(dumpOf(backup).log);
+  });
+
+  it('random undo text survives', () => {
+    const chars = ['~', '!', '"', "'", '\\', '1', '0', 'a', 'z', '.', '-', 'e', ',', '[', ']'];
+    for (let n = 0; n < 300; n++) {
+      let text = '';
+      for (let i = 0; i < 40; i++) {
+        const r = rand(n * 1000 + i);
+        text += r < 0.15 ? String(at + Math.floor(rand(n * 31 + i) * 1e9) - 5e8) : chars[Math.floor(rand(n * 7 + i * 13) * chars.length)];
+      }
+      const backup = of([{ day: '2026-11-14', kind: 'old', title: text, rating: 'solid', noor: 0, at, seq: 1, undo: text }]);
+      const read = readBackup(JSON.parse(JSON.stringify(wireOf(backup))));
+      if (!read.ok) throw new Error('unreadable');
+      expect(read.backup.log).toEqual(backup.log);
+    }
+  });
+
+  it('a damaged column reads as no log, counted once; versions 1 and 2 still read as rows', () => {
+    const wire = wireOf(of(log())) as unknown as { log: unknown[][] };
+    wire.log[3] = wire.log[3].slice(1);
+    const read = readBackup(JSON.parse(JSON.stringify(wire)));
+    expect(read.ok && read.backup.log).toEqual([]);
+    expect(read.ok && read.dropped).toBe(1);
+    const rows = of(log());
+    for (const v of [1, 2]) {
+      const old = readBackup(JSON.parse(JSON.stringify({ ...rows, v })));
+      expect(old.ok && old.backup.log).toEqual(rows.log);
+    }
   });
 });
