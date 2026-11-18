@@ -1,7 +1,8 @@
 import { Redirect, Stack } from 'expo-router';
 
 /**
- * The benches under /dev exist in development only. In a release build every
+ * The benches under /dev exist in development only: a release bundle leaves the
+ * folder out altogether (metro.config.js). Should one still be reached, every
  * one of them (also by a `hifzapp://dev/…` link) goes to Today, whatever the
  * screen itself checks.
  */
