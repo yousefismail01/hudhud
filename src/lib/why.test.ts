@@ -126,7 +126,8 @@ test('examples from the three-juz reciter', () => {
   // A third of what is memorized needs repair, so new work is halved: that is the reason given.
   expect(fresh.summary).toBe('Halved while 32% of what you know needs repair.');
   expect(fresh.short).toBe('Halved for repair');
-  if (fresh.kind === 'new') expect(fresh.begins).toBe('Al-Hadid');
+  // Juz 27 from its first surah (Adh-Dhaariyat begins in Juz 26, so it is placed there).
+  if (fresh.kind === 'new') expect(fresh.begins).toBe('At-Tur');
 });
 
 test('the second day of the walk continues from where the first ended', () => {

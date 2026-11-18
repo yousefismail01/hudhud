@@ -49,9 +49,10 @@
  * class page then offers "Done": the same call its Done button always made.
  * Until the server says done the entry stays, asking for nothing more.
  */
-import { type AyahRange, TOTAL_AYAHS } from '@/data/quran';
+import { type AyahRange, surahRange, TOTAL_AYAHS } from '@/data/quran';
 import type { DatedGoal } from '@/lib/goals';
 import { parseJson } from '@/lib/json';
+import type { LearnOrder } from '@/lib/order';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, dayKey } from '@/lib/strength';
 
@@ -154,13 +155,27 @@ export function assignedGoals(list: Assigned[] | undefined): DatedGoal[] {
     .map((a) => ({ id: `${ASSIGNED_GOAL_PREFIX}${a.id}`, target: { unit: 'range' as const, start: a.range.start, end: a.range.end }, by: a.due ?? NO_DUE, from: a.from }));
 }
 
+/** Ids of "Memorize next" pins (lib/order) among the goals new work is ordered by. */
+export const PIN_GOAL_PREFIX = 'pin:';
+
+/**
+ * "Memorize next" pins as goals with no day (lib/order): after every dated goal and
+ * assignment, in the order chosen, and in the plan's goal whatever the overall goal says.
+ */
+export function pinGoals(order: LearnOrder | undefined): DatedGoal[] {
+  return (order?.next ?? []).map((n) => {
+    const { start, end } = surahRange(n);
+    return { id: `${PIN_GOAL_PREFIX}${n}`, target: { unit: 'range' as const, start, end }, by: NO_DUE, from: NO_DUE };
+  });
+}
+
 /**
  * The goals the order of new work is read from: the reciter's own dated goals
- * with assigned memorization among them. With nothing assigned to memorize it
- * is `goals` itself, untouched.
+ * with assigned memorization among them, then the surahs pinned "Memorize next".
+ * With nothing assigned or pinned it is `goals` itself, untouched.
  */
-export function orderGoals(agenda: { goals?: DatedGoal[]; assigned?: Assigned[] }): DatedGoal[] | undefined {
-  const extra = assignedGoals(agenda.assigned);
+export function orderGoals(agenda: { goals?: DatedGoal[]; assigned?: Assigned[]; order?: LearnOrder }): DatedGoal[] | undefined {
+  const extra = [...assignedGoals(agenda.assigned), ...pinGoals(agenda.order)];
   return extra.length ? [...(agenda.goals ?? []), ...extra] : agenda.goals;
 }
 

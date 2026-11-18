@@ -146,15 +146,16 @@ describe('rebuildPlan', () => {
     const afterRecital = recite(snapshot, done, 'solid');
     const before = rebuildPlan(afterRecital, settings, NOW, plan);
 
-    const edited = withRows(afterRecital, memorizedRows({ ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 0 }));
+    const edited = withRows(afterRecital, memorizedRows({ ranges: [juz(26)], strength: 0.9, reviewedDaysAgo: 0 }));
     const rebuilt = rebuildPlan(edited, settings, NOW, plan);
     expect(rebuilt.find((t) => t.kind === 'old')).toEqual(done);
     expect(before.find((t) => t.kind === 'new')).toBeDefined();
     const newTask = rebuilt.find((t) => t.kind === 'new')!;
     expect(newTask).toBeDefined();
     expect(newTask).not.toEqual(before.find((t) => t.kind === 'new'));
-    const juz30 = ayahsOf([{ ...done, ranges: [juz(30)] }]);
-    expect([...ayahsOf([newTask])].some((id) => juz30.has(id))).toBe(false);
+    // Juz 26 holds the first half of Adh-Dhaariyat, the begun surah new work was finishing (lib/order).
+    const marked = ayahsOf([{ ...done, ranges: [juz(26)] }]);
+    expect([...ayahsOf([newTask])].some((id) => marked.has(id))).toBe(false);
   });
 
   test('a pending task whose ranges are marked Not memorized changes or disappears; completed are untouched', () => {

@@ -105,7 +105,7 @@ function Juz() {
   const { width } = useWindowDimensions();
   const { juz: param, sheet } = useLocalSearchParams<{ juz: string; sheet?: string }>();
   const juz = Math.min(30, Math.max(1, Math.floor(Number(param)) || 1));
-  const { snapshot, settings, now, markRanges, undoEdit, logSession, logRead, reciteNow, plan, streak, log, agenda, setAside, asides, bringBack, asideWarning, khatm, markByHeart, reviewAgain, goals } = useStore();
+  const { snapshot, settings, now, markRanges, undoEdit, logSession, logRead, reciteNow, plan, streak, log, agenda, setAside, asides, bringBack, asideWarning, khatm, markByHeart, reviewAgain, goals, order, pinNext, pushLater, clearOrder } = useStore();
   const [target, setTarget] = useState<Target | null>(null);
   const [mode, setMode] = useState<'set' | 'aside' | 'heart' | 'log' | null>(null);
   // "Reviewed today" or "Memorized today": the rating, and it is logged (lib/log-session).
@@ -326,6 +326,29 @@ function Juz() {
   };
   const surahGoal = target?.aside.unit === 'surah' ? goalOf('surah', target.aside.n, surahRange(target.aside.n)) : null;
   const juzGoalOffer = goalOf('juz', juz, within);
+  // "Memorize next" / "Later" act on the surah the heading or section is in, while some of it is not memorized.
+  const steerSurah = useMemo(() => {
+    if (!target || settings.hifz === false || (target.aside.unit !== 'surah' && target.aside.unit !== 'passage')) return null;
+    const n = surahOfAyah(target.range.start).n;
+    const { start, end } = surahRange(n);
+    for (let id = start; id <= end; id++) if (snapshot.state[id] !== AyahState.Memorized) return n;
+    return null;
+  }, [target, settings.hifz, snapshot]);
+  const steerTo = async (change: () => Promise<boolean>) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      if (await change()) {
+        feel.commit();
+        setMode(null);
+      } else setProblem('Not saved. Try again.');
+    } catch {
+      feel.error();
+      setProblem('Not saved. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
   const heartTo = async (next: HeartTarget | 'again') => {
     if (!target) return;
     setBusy(true);
@@ -573,6 +596,17 @@ function Juz() {
         ) : null}
         {target && hifz ? <Button kind="text" label="Edit in full" onPress={editInFull} /> : null}
         {target ? <Button kind="text" label="Set aside instead" onPress={() => setMode('aside')} /> : null}
+        {/* The order of new lines (lib/order), by the surah this is in: only while some of it is still to learn. */}
+        {target && steerSurah ? (
+          order.next.includes(steerSurah) || order.later.includes(steerSurah) ? (
+            <Button kind="text" label="Back in order" onPress={() => void steerTo(() => clearOrder(steerSurah))} />
+          ) : (
+            <>
+              <Button kind="text" label="Memorize next" onPress={() => void steerTo(() => pinNext(steerSurah))} />
+              <Button kind="text" label="Later" onPress={() => void steerTo(() => pushLater(steerSurah))} />
+            </>
+          )
+        ) : null}
         {target && surahGoal ? <Button kind="text" label={surahGoal === 'none' ? 'Set a goal' : 'See its goal'} onPress={() => toGoal('surah', target.aside.n)} /> : null}
         {target && heartTarget(target) && (byHeartNow || knownIn(target.range)) ? (
           <Button kind="text" label={byHeartNow ? 'Review it again' : 'I know it by heart'} onPress={() => setMode('heart')} />

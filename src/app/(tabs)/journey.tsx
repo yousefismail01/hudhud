@@ -39,7 +39,7 @@ export default function QuranScreen() {
   const places = useFriendPlaces(useSocialScreen().social);
   const friendsIn = useMemo(() => byJuz(places), [places]);
   const order = useMemo(
-    () => Array.from({ length: TOTAL_JUZ }, (_, i) => (settings.direction === 'end' ? TOTAL_JUZ - i : i + 1)),
+    () => Array.from({ length: TOTAL_JUZ }, (_, i) => (settings.direction !== 'start' ? TOTAL_JUZ - i : i + 1)),
     [settings.direction],
   );
   // The counts are the juz screen's own (sections kept in full), so the two never disagree.

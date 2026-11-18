@@ -53,13 +53,16 @@ import {
   type GoalOutlook,
   goalTitle,
   learningOrder,
+  learningPlaces,
+  type Steer,
 } from '@/lib/goals';
-import { type Assigned, assignedIn, assignedReviews, orderGoals, reviewWaits, sinceOf } from '@/lib/assigned';
+import { ASSIGNED_GOAL_PREFIX, type Assigned, assignedIn, assignedReviews, orderGoals, PIN_GOAL_PREFIX, reviewWaits, sinceOf } from '@/lib/assigned';
 import { type ByHeart, checkDayOf, checkIds, checkIntervalOf, type HeartItem, SHORT_SURAHS } from '@/lib/heart';
 import { ayahsCount, describeRange, mergeRanges, sectionsCount, spanTitle, titleOf, titleOfRanges } from '@/lib/labels';
 import { BALANCED_CYCLE_MAX, type Focus, focusOf, planLevers, type PlanLevers } from '@/lib/focus';
 
 import { type Pause, pausedOn, pauseMinutes } from '@/lib/pause';
+import { begunSurahs, DEFAULT_DIRECTION, type Direction, type LearnOrder } from '@/lib/order';
 import type { ReminderSettings, TimeOfDay } from '@/lib/reminders';
 import type { Snapshot } from '@/lib/snapshot';
 import {
@@ -233,8 +236,17 @@ export type Task = {
 export type Goal = 'all' | 'parts' | 'keep';
 
 export type PlanSettings = {
-  /** 'end' starts at An-Nas and works backward by surah; 'start' begins at Al-Fatiha. */
-  direction: 'end' | 'start';
+  /**
+   * The order of whole surahs for new lines (lib/order): 'juz' (the default) is Juz 30
+   * from An-Nas back, then each juz from its first surah, Juz 29 down to Juz 1; 'end'
+   * every surah from An-Nas back; 'start' from Al-Fatiha forward.
+   */
+  direction: Direction;
+  /**
+   * The reciter picked the order on Your plan → Order. Until then a saved 'end' was the
+   * old default and reads as 'juz' (`migrateDirection`). Never set except by that choice.
+   */
+  orderChosen?: boolean;
   /** The whole Quran, chosen juz only, or just keeping what is memorized. */
   goal: Goal;
   /** The juz to memorize when the goal is 'parts'. */
@@ -288,7 +300,7 @@ export type PlanSettings = {
 };
 
 export const DEFAULT_SETTINGS: PlanSettings = {
-  direction: 'end',
+  direction: DEFAULT_DIRECTION,
   goal: 'all',
   goalJuz: [],
   days: [true, true, true, true, true, true, true],
@@ -367,6 +379,12 @@ export type Agenda = {
    * Only `compose` reads it: intervals, due days, the status and the projection do not.
    */
   pause?: Pause;
+  /**
+   * What the reciter asked of the order of new lines (lib/order, Up next): surahs
+   * pinned "Memorize next" (goals with no day, `orderGoals`) and pushed "Later".
+   * Review never reads it. Absent means none. Saved in its own setting, `learn_order`.
+   */
+  order?: LearnOrder;
 };
 
 export type TodayOnly = { day: string; keep: 'new' | 'review'; kinds: TaskKind[] };
@@ -666,6 +684,8 @@ type Masks = {
   goal: Uint8Array | null;
   /** The dated goals, and a class's assigned memorization among them (`orderGoals`), for the order of new work. */
   goals?: DatedGoal[];
+  /** Surahs pushed "Later" (lib/order): last in the order of new work. */
+  later?: readonly number[];
 };
 const NO_MASKS: Masks = { review: null, memorize: null, goal: null };
 
@@ -711,7 +731,8 @@ function buildMasks(agenda: Agenda, now: number): Masks {
   const ordered = orderGoals(agenda);
   const goal = goalMask(ordered);
   const goals = activeGoals(ordered).length ? ordered : undefined;
-  if (agenda.asides.length === 0 && heart.length === 0) return goals ? { review: null, memorize: null, goal, goals } : NO_MASKS;
+  const later = agenda.order?.later.length ? agenda.order.later : undefined;
+  if (agenda.asides.length === 0 && heart.length === 0) return goals || later ? { review: null, memorize: null, goal, ...(goals ? { goals } : {}), ...(later ? { later } : {}) } : NO_MASKS;
   let review: Uint8Array | null = null;
   let memorize: Uint8Array | null = null;
   // By heart is out of ordinary review, as review set aside is; its yearly check is a piece of its own (`compose`).
@@ -724,7 +745,7 @@ function buildMasks(agenda: Agenda, now: number): Masks {
     const mask = aside.purpose === 'review' ? (review ??= new Uint8Array(TOTAL_AYAHS + 2)) : (memorize ??= new Uint8Array(TOTAL_AYAHS + 2));
     mask.fill(1, Math.max(1, aside.range.start), Math.min(TOTAL_AYAHS, aside.range.end) + 1);
   }
-  return { review, memorize, goal, goals };
+  return { review, memorize, goal, goals, ...(later ? { later } : {}) };
 }
 
 function inGoal(settings: PlanSettings, juz: ReadonlySet<number>, id: number): boolean {
@@ -1211,6 +1232,11 @@ function wantedFor(snapshot: Snapshot, settings: PlanSettings, relearning: boole
       : snapshot.state[id] === AyahState.NotStarted && (inGoal(settings, goalJuz, id) || !!dated?.[id]));
 }
 
+/** What the reciter's progress and choices add to the order of new lines (lib/order): begun surahs, and "Later". */
+function steerOf(snapshot: Snapshot, settings: PlanSettings, fresh: (id: number) => boolean, later: readonly number[] | undefined): Steer {
+  return { begun: begunSurahs(snapshot, fresh, settings.direction), ...(later?.length ? { later } : {}) };
+}
+
 /**
  * The next ayahs to learn, about `lines` long (see NEW_END_UNDER) and never
  * past `ceiling` lines (see NEW_OVER_MAX). Forgotten material is relearned
@@ -1233,9 +1259,10 @@ function nextPortion(
   mask: Uint8Array | null,
   room: number = ceiling,
   goals?: DatedGoal[],
+  later?: readonly number[],
 ): Portion {
   const wanted = wantedFor(snapshot, settings, relearning, mask, goalMask(goals));
-  const order = relearning ? learningOrder('start', undefined) : learningOrder(settings.direction, goals);
+  const order = relearning ? learningOrder('start', undefined) : learningOrder(settings.direction, goals, steerOf(snapshot, settings, wanted, later));
   // With dated goals an ayah can be in the order twice (its goal, then its surah): the first time counts.
   const once = order.length > surahs.length ? new Set<number>() : null;
   // Wanted ayahs in learning order, with the running size after each, as far as the latest end allowed.
@@ -2439,7 +2466,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     const wanted = wantedFor(snapshot, settings, load.relearning, masks.memorize, masks.goal);
     // An ayah longer than a day's new work, already begun, carries on before anything else (relearned the same way).
     const going = agenda.longAyah && wanted(agenda.longAyah.ayah) ? agenda.longAyah : null;
-    const found = going ? null : nextPortion(snapshot, settings, lines, ceiling, load.relearning, masks.memorize, room, masks.goals);
+    const found = going ? null : nextPortion(snapshot, settings, lines, ceiling, load.relearning, masks.memorize, room, masks.goals, masks.later);
     const single = found && found.long && found.ranges.length === 1 && found.ranges[0].start === found.ranges[0].end ? found.ranges[0].start : 0;
     // Lines tried before and not learned: new lines again, said so (see `Task.retry`).
     const tried = (ranges: AyahRange[]) =>
@@ -2492,7 +2519,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         if (freshLines >= 1) {
           const freshRoom = (budget - reviewAll - portionMinutes + dayAllowance(budget)) / freshPerLine;
           const freshCeiling = Math.min(freshLines * (1 + NEW_OVER_MAX), freshRoom);
-          const next = nextPortion(snapshot, settings, freshLines, freshCeiling, false, masks.memorize, freshRoom, masks.goals);
+          const next = nextPortion(snapshot, settings, freshLines, freshCeiling, false, masks.memorize, freshRoom, masks.goals, masks.later);
           if (next.ranges.length && !next.long) {
             then = { title: portionTitle(next.ranges), ranges: next.ranges, minutes: linesIn(next.ranges) * freshPerLine };
             if (trace?.new && next.cutShort) trace.new.cutShort = true;
@@ -2601,12 +2628,14 @@ function goalMarksOf(snapshot: Snapshot, settings: PlanSettings, agenda: Agenda,
   const active = activeGoals(agenda.goals);
   if (!active.length) return [];
   // Counted along the order new work is learned in, which assigned memorization is part of.
+  const fresh = wantedFor(snapshot, settings, false, masks.memorize, masks.goal);
   const needs = goalNeeds(
     masks.goals ?? agenda.goals,
     snapshot,
     settings.direction,
     wantedFor(snapshot, settings, true, masks.memorize, masks.goal),
-    wantedFor(snapshot, settings, false, masks.memorize, masks.goal),
+    fresh,
+    steerOf(snapshot, settings, fresh, masks.later),
   );
   return active.map((goal) => {
     const need = needs.get(goal.id)!;
@@ -2871,6 +2900,61 @@ export function sessionNew(snapshot: Snapshot, settings: PlanSettings, now: numb
   if (!task) return null;
   const { skippedTimes: _times, slowed: _slowed, ...rest } = task;
   return rest;
+}
+
+/** Why a stretch is where it is in Up next. */
+export type UpNextWhy = 'goal' | 'assigned' | 'pin' | 'begun' | 'order' | 'later';
+/** A stretch new work will learn, in order: what is still to learn of one surah (or of a goal's part of it). */
+export type UpNextItem = { surah: number; ranges: AyahRange[]; title: string; lines: number; why: UpNextWhy };
+export type UpNext = {
+  /** Forgotten material waits to be relearned: it comes before every item. */
+  relearning: boolean;
+  /** The next stretches of new lines, in the order the plan takes them (at most `count`). */
+  items: UpNextItem[];
+};
+
+/**
+ * What new work will learn next, stretch by stretch, read from the same order
+ * `nextPortion` walks (`learningOrder` through `learningPlaces`), with the same
+ * wanted ayahs: so the first item begins where today's new task begins (tested).
+ * Review is not in it.
+ */
+export function upNext(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA, count = 6): UpNext {
+  const masks = masksOf(agenda, now);
+  const fresh = wantedFor(snapshot, settings, false, masks.memorize, masks.goal);
+  const relearn = wantedFor(snapshot, settings, true, masks.memorize);
+  let relearning = false;
+  for (let id = 1; id <= TOTAL_AYAHS && !relearning; id++) if (relearn(id)) relearning = true;
+  const places = learningPlaces(settings.direction, masks.goals, steerOf(snapshot, settings, fresh, masks.later));
+  const seen = new Uint8Array(TOTAL_AYAHS + 2);
+  const items: UpNextItem[] = [];
+  for (const place of places) {
+    if (items.length >= count) break;
+    const ranges: AyahRange[] = [];
+    let lines = 0;
+    for (let id = place.range.start; id <= place.range.end; id++) {
+      if (seen[id] || !fresh(id)) continue;
+      seen[id] = 1;
+      lines += AYAH_LINES[id];
+      const last = ranges[ranges.length - 1];
+      if (last && last.end === id - 1) last.end = id;
+      else ranges.push({ start: id, end: id });
+    }
+    if (!ranges.length) continue;
+    const why: UpNextWhy =
+      place.from !== 'goal' ? place.from : place.goal?.startsWith(PIN_GOAL_PREFIX) ? 'pin' : place.goal?.startsWith(ASSIGNED_GOAL_PREFIX) ? 'assigned' : 'goal';
+    const surah = surahOfAyah(ranges[0].start).n;
+    const prev = items[items.length - 1];
+    // A goal's part of a surah followed straight by the rest of it is one stretch.
+    if (prev && prev.surah === surah && prev.why === why) {
+      prev.ranges = mergeRanges([...prev.ranges, ...ranges]);
+      prev.lines += lines;
+      prev.title = titleOfRanges(prev.ranges);
+      continue;
+    }
+    items.push({ surah, ranges, title: titleOfRanges(ranges), lines, why });
+  }
+  return { relearning, items };
 }
 
 function planWithTrace(snapshot: Snapshot, settings: PlanSettings, now: number, previous: Task[], agenda: Agenda, trace?: PlanTrace): Task[] {

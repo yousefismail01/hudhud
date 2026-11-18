@@ -104,6 +104,7 @@ import { type Asked, ASKED_BEFORE, type Asks, ASKS_KEY, newAsks, readAsks, withA
 import { addExtra, type ExtraChoices, extraChoices, type ExtraKind } from '@/lib/extra';
 import { type AppStatus, cameBack, clockStale } from '@/lib/foreground';
 import { type Focus, migrateFocus } from '@/lib/focus';
+import { clearOrder as withoutPlace, type LearnOrder, migrateDirection, movePin as withPinMoved, NO_ORDER, ORDER_KEY, pinNext as withPin, pushLater as withLater } from '@/lib/order';
 import { dismissGuidance as dismissedHints, focusMoved, type Guidance, guidanceOf } from '@/lib/guidance';
 import { type KnownPart, rowsForParts } from '@/lib/parts';
 import { type Holds, reconcileHolds } from '@/emblems/tiers';
@@ -137,6 +138,8 @@ import {
   type Task,
   tasksFromLog,
   type TodayOnly,
+  type UpNext,
+  upNext as upNextOf,
   withFocus,
 } from '@/lib/plan';
 import { type Assigned, assignedText, cleanAssigned } from '@/lib/assigned';
@@ -166,6 +169,7 @@ import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapsho
 import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight, resetDayCache } from '@/lib/strength';
 
 const NO_GOALS: GoalOutlook[] = [];
+const NO_UP_NEXT: UpNext = { relearning: false, items: [] };
 
 export type TaskResult = {
   earned: number;
@@ -423,6 +427,21 @@ export type Store = {
   /** Removes a goal, met or not. */
   removeGoal: (id: string) => Promise<boolean>;
   /**
+   * The order of new lines as the reciter steered it (lib/order): surahs pinned "Memorize next"
+   * and pushed "Later". Review never reads it.
+   */
+  order: LearnOrder;
+  /** What new work will learn next, in order (`upNext` in lib/plan): Your plan → Up next. Empty for a reader. */
+  upNext: UpNext;
+  /** Pins a surah to the front of new work, after any pinned before. Today is replanned only while nothing is recited. */
+  pinNext: (surah: number) => Promise<boolean>;
+  /** Moves a surah behind everything else in new work, until taken back. */
+  pushLater: (surah: number) => Promise<boolean>;
+  /** Takes a surah out of "Memorize next" or "Later": back to its place in the reciter's order. */
+  clearOrder: (surah: number) => Promise<boolean>;
+  /** Moves a pin one place earlier (-1) or later (+1). */
+  movePin: (surah: number, by: -1 | 1) => Promise<boolean>;
+  /**
    * A class's open assignments as the plan is to see them (lib/assigned): the whole list each
    * time, from the social layer, which reads the server; an empty list when signed out, not
    * sharing or in no class. Checked entry by entry, saved on the phone only, and carried as
@@ -519,12 +538,13 @@ const StoreContext = createContext<Store | null>(null);
 const NOT_READY: PlanStatus = { overloaded: false, neededMinutes: 0, behind: 0, slowed: 'none', repairPercent: 0, relearning: false, targetMissed: false, finishAt: null, goals: [] };
 
 function readSettings(saved: string | null, oldDirection: string | null): PlanSettings {
-  const base: PlanSettings = { ...DEFAULT_SETTINGS, direction: oldDirection === 'start' ? 'start' : 'end' };
+  const base: PlanSettings = { ...DEFAULT_SETTINGS, direction: oldDirection === 'start' ? 'start' : DEFAULT_SETTINGS.direction };
   if (!saved) return base;
   try {
     const parsed = JSON.parse(saved) as Partial<PlanSettings>;
     // "Stop forgetting old parts" is the focus dial's Keep it strong now (lib/focus).
-    return migrateFocus({ ...base, ...parsed, speed: { ...base.speed, ...parsed.speed } });
+    // A saved 'end' nobody chose was the old default: "Juz 'Amma first" now (lib/order).
+    return migrateDirection(migrateFocus({ ...base, ...parsed, speed: { ...base.speed, ...parsed.speed } }));
   } catch {
     return base;
   }
@@ -740,6 +760,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const savedAssigned = await getSetting(db, ASSIGNED_KEY).catch(() => null);
         // The memory model's evidence is a side record too: unreadable means none.
         const savedEvidence = await getSetting(db, MEMORY_LOG_KEY).catch(() => null);
+        // The order of new lines (lib/order) is a side feature too: unreadable means the reciter's direction alone.
+        const savedOrder = await getSetting(db, ORDER_KEY).catch(() => null);
         // A preference that cannot be read leaves sounds and haptics on.
         const savedFeedback = await getSetting(db, FEEDBACK_KEY).catch(() => null);
         // Teacher checks too: unreadable is off with nothing answered.
@@ -772,7 +794,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setFreezeState(latestFreezes.current);
         latestFreezeSeen.current = savedSeen;
         setFreezeSeen(savedSeen);
-        latestAgenda.current = readAgenda(savedWalk, savedSkips, savedAside, savedLong, savedHeart, savedGoals, savedPause, savedAssigned);
+        latestAgenda.current = readAgenda(savedWalk, savedSkips, savedAside, savedLong, savedHeart, savedGoals, savedPause, savedAssigned, savedOrder);
         setAgenda(latestAgenda.current);
         // Unreadable reads as no khatm, never a failure to open.
         latestKhatm.current = readKhatm(savedKhatm);
@@ -1970,6 +1992,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [commitGoals, todayPlan],
   );
 
+  /** The order of new lines changed (lib/order): saved and replanned as a change of goals is. */
+  const steer = useCallback(
+    (change: (order: LearnOrder | undefined) => LearnOrder | null): Promise<boolean> =>
+      planQueue.current(async () => {
+        if (latestSettings.current.hifz === false) return false;
+        const time = Date.now();
+        await todayPlan(time);
+        const next = change(latestAgenda.current.order);
+        if (!next) return false;
+        const { order: _before, ...rest } = latestAgenda.current;
+        await commitOrder(next.next.length || next.later.length ? { ...rest, order: next } : rest, time);
+        return true;
+      }),
+    [commitOrder, todayPlan],
+  );
+  const pinNext = useCallback((surah: number) => steer((o) => withPin(o, surah)), [steer]);
+  const pushLater = useCallback((surah: number) => steer((o) => withLater(o, surah)), [steer]);
+  const clearOrder = useCallback((surah: number) => steer((o) => withoutPlace(o, surah)), [steer]);
+  const movePin = useCallback((surah: number, by: -1 | 1) => steer((o) => withPinMoved(o, surah, by)), [steer]);
+
   /** Lighter days (lib/pause) from today: today's pending tasks are rebuilt small; what is recited stays. */
   const startPause = useCallback(
     (lengthDays: number | null): Promise<boolean> =>
@@ -2123,6 +2165,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const lighterMinutes = pauseMinutes(settings.minutes);
   const status = useMemo<StoreStatus>(() => ({ ...planState, away }), [planState, away]);
   const goals = settings.hifz === false ? NO_GOALS : planState.goals;
+  const order = agenda.order ?? NO_ORDER;
+  const upNext = useMemo(() => (settings.hifz === false ? NO_UP_NEXT : upNextOf(snapshot, settings, now, agenda)), [snapshot, settings, now, agenda]);
   const offered = useMemo(() => focusOffered(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
   const guidance = useMemo(
     () => guidanceOf({ snapshot, settings, log, now, hints: motiveHints, offered, newGoing: planState.slowed !== 'paused' && !planState.relearning, heart: agenda.byHeart?.items }),
@@ -2280,6 +2324,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       addGoal,
       updateGoal,
       removeGoal,
+      order,
+      upNext,
+      pinNext,
+      pushLater,
+      clearOrder,
+      movePin,
       setAssigned,
       asideWarning,
       status,
@@ -2381,6 +2431,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       addGoal,
       updateGoal,
       removeGoal,
+      order,
+      upNext,
+      pinNext,
+      pushLater,
+      clearOrder,
+      movePin,
       setAssigned,
       asideWarning,
       status,

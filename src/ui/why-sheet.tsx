@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { router } from '@/lib/router';
 import { SKIP_FLAG_AFTER, type Task } from '@/lib/plan';
 import { backLine, groupPassages, type PassageWhy, type Why, whyOf } from '@/lib/why';
 import { useStore } from '@/state/store';
@@ -86,6 +87,16 @@ export function WhySheet({ task, onClose }: { task: Task | null; onClose: () => 
             </>
           )}
         </ScrollView>
+      ) : null}
+      {task?.kind === 'new' ? (
+        <Button
+          kind="text"
+          label="Up next"
+          onPress={() => {
+            onClose();
+            router.push('/up-next');
+          }}
+        />
       ) : null}
       <Button label="Got it" onPress={onClose} />
     </Sheet>
