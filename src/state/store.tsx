@@ -132,6 +132,7 @@ import { addGoal as withGoal, type GoalOutlook, goalRefusal, goalTitle, moveGoal
 import { endPause as withoutPause, pausedDays as pausedDaysOf, pausedOn, pauseMinutes, type PauseView, pauseView, startPause as withPause } from '@/lib/pause';
 import { LOG_REFUSAL, type SessionRequest, sessionTask } from '@/lib/log-session';
 import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
+import { emitRecited } from '@/lib/recited';
 import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapshot';
 import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight, resetDayCache } from '@/lib/strength';
 
@@ -991,6 +992,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (tunedSettings) setSettings(tunedSettings);
         if (nextPace) setPaceState(nextPace);
         setNow(time);
+        // Told after it is saved (pooled ratings listens, when the reciter opted in); nothing it does can change this.
+        emitRecited({ task, snapshot, now: time, seconds, rating });
 
         return {
           earned: entry.noor,
