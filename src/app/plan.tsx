@@ -11,7 +11,7 @@ import { attendanceOf } from '@/lib/attendance';
 import { aboutLines } from '@/lib/estimate-words';
 import { FOCUS_LABEL, focusOf } from '@/lib/focus';
 import { daysWord, GOAL_WORD, GOALS_FULL, MAX_GOALS } from '@/lib/goals';
-import { DIRECTION_LABEL, DIRECTION_VALUE, DIRECTIONS } from '@/lib/order';
+import { type AmmaFrom, DIRECTION_LABEL, DIRECTION_VALUE, DIRECTIONS, readAmmaFrom } from '@/lib/order';
 import { overview } from '@/lib/overview';
 import { pauseValue } from '@/lib/pause';
 import { hasMotive, knownMotives, MOTIVE_LABEL, MOTIVES, toggleMotive } from '@/lib/motives';
@@ -47,6 +47,12 @@ type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'hifz' 
  * what shapes it, each row a short sheet. A change replans today only while
  * nothing has been recited; after that the sheets say "Applies from tomorrow."
  */
+/** Where Juz 'Amma begins under the 'juz' order (lib/order `AmmaFrom`). */
+const AMMA_FROM: { value: AmmaFrom; label: string }[] = [
+  { value: 'end', label: 'From An-Naas' },
+  { value: 'start', label: 'From An-Naba' },
+];
+
 export default function PlanScreen() {
   const { width } = useWindowDimensions();
   const { snapshot, settings, now, updateSettings, log, agenda, byHeart, focusOffered, goals, pause, teacherChecks, setAutoChecks, outlook, estimates, pausedDays, upNext, order } = useStore();
@@ -191,8 +197,25 @@ export default function PlanScreen() {
 
       <Sheet visible={open === 'order'} title="Order" message={when} onClose={close}>
         {DIRECTIONS.map((d) => (
-          <Choice key={d} label={DIRECTION_LABEL[d]} hint={d === 'juz' ? 'Recommended' : undefined} selected={settings.direction === d} onPress={() => pick({ ...settings, direction: d, orderChosen: true })} />
+          <Choice
+            key={d}
+            label={DIRECTION_LABEL[d]}
+            hint={d === 'juz' ? 'Recommended' : undefined}
+            selected={settings.direction === d}
+            // 'juz' stays open for where Juz 'Amma begins.
+            onPress={() => (d === 'juz' ? save({ ...settings, direction: d, orderChosen: true }) : pick({ ...settings, direction: d, orderChosen: true }))}
+          />
         ))}
+        {settings.direction === 'juz' ? (
+          <>
+            <Txt variant="micro" tone="muted" accessibilityRole="header">
+              Juz &apos;Amma
+            </Txt>
+            {AMMA_FROM.map((a) => (
+              <Choice key={a.value} label={a.label} selected={readAmmaFrom(settings.ammaFrom) === a.value} onPress={() => pick({ ...settings, ammaFrom: a.value, orderChosen: true })} />
+            ))}
+          </>
+        ) : null}
       </Sheet>
 
       <Sheet visible={open === 'target'} title="Finish date" message={when} onClose={close}>

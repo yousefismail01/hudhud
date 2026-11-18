@@ -62,7 +62,7 @@ import { ayahsCount, describeRange, mergeRanges, sectionsCount, spanTitle, title
 import { BALANCED_CYCLE_MAX, type Focus, focusOf, planLevers, type PlanLevers } from '@/lib/focus';
 
 import { type Pause, pausedOn, pauseMinutes } from '@/lib/pause';
-import { begunSurahs, DEFAULT_DIRECTION, type Direction, type LearnOrder } from '@/lib/order';
+import { type AmmaFrom, begunSurahs, DEFAULT_DIRECTION, type Direction, type LearnOrder, orderKeyOf } from '@/lib/order';
 import type { ReminderSettings, TimeOfDay } from '@/lib/reminders';
 import type { Snapshot } from '@/lib/snapshot';
 import {
@@ -247,6 +247,8 @@ export type PlanSettings = {
    * old default and reads as 'juz' (`migrateDirection`). Never set except by that choice.
    */
   orderChosen?: boolean;
+  /** Under the 'juz' order, where Juz 'Amma begins (lib/order `AmmaFrom`; absent = 'end', from An-Naas). Set only on Your plan → Order. */
+  ammaFrom?: AmmaFrom;
   /** The whole Quran, chosen juz only, or just keeping what is memorized. */
   goal: Goal;
   /** The juz to memorize when the goal is 'parts'. */
@@ -1234,7 +1236,7 @@ function wantedFor(snapshot: Snapshot, settings: PlanSettings, relearning: boole
 
 /** What the reciter's progress and choices add to the order of new lines (lib/order): begun surahs, and "Later". */
 function steerOf(snapshot: Snapshot, settings: PlanSettings, fresh: (id: number) => boolean, later: readonly number[] | undefined): Steer {
-  return { begun: begunSurahs(snapshot, fresh, settings.direction), ...(later?.length ? { later } : {}) };
+  return { begun: begunSurahs(snapshot, fresh, orderKeyOf(settings)), ...(later?.length ? { later } : {}) };
 }
 
 /**
@@ -1262,7 +1264,7 @@ function nextPortion(
   later?: readonly number[],
 ): Portion {
   const wanted = wantedFor(snapshot, settings, relearning, mask, goalMask(goals));
-  const order = relearning ? learningOrder('start', undefined) : learningOrder(settings.direction, goals, steerOf(snapshot, settings, wanted, later));
+  const order = relearning ? learningOrder('start', undefined) : learningOrder(orderKeyOf(settings), goals, steerOf(snapshot, settings, wanted, later));
   // With dated goals an ayah can be in the order twice (its goal, then its surah): the first time counts.
   const once = order.length > surahs.length ? new Set<number>() : null;
   // Wanted ayahs in learning order, with the running size after each, as far as the latest end allowed.
@@ -2632,7 +2634,7 @@ function goalMarksOf(snapshot: Snapshot, settings: PlanSettings, agenda: Agenda,
   const needs = goalNeeds(
     masks.goals ?? agenda.goals,
     snapshot,
-    settings.direction,
+    orderKeyOf(settings),
     wantedFor(snapshot, settings, true, masks.memorize, masks.goal),
     fresh,
     steerOf(snapshot, settings, fresh, masks.later),
@@ -2925,7 +2927,7 @@ export function upNext(snapshot: Snapshot, settings: PlanSettings, now: number, 
   const relearn = wantedFor(snapshot, settings, true, masks.memorize);
   let relearning = false;
   for (let id = 1; id <= TOTAL_AYAHS && !relearning; id++) if (relearn(id)) relearning = true;
-  const places = learningPlaces(settings.direction, masks.goals, steerOf(snapshot, settings, fresh, masks.later));
+  const places = learningPlaces(orderKeyOf(settings), masks.goals, steerOf(snapshot, settings, fresh, masks.later));
   const seen = new Uint8Array(TOTAL_AYAHS + 2);
   const items: UpNextItem[] = [];
   for (const place of places) {

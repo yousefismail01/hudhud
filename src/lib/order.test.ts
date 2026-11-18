@@ -13,6 +13,7 @@ import {
   migrateDirection,
   movePin,
   NO_ORDER,
+  orderKeyOf,
   ORDER_KEY,
   orderText,
   pinNext,
@@ -88,6 +89,56 @@ describe('the direction', () => {
     // Idempotent.
     const once = migrateDirection({ ...S, direction: 'end' as const });
     expect(migrateDirection(once)).toBe(once);
+  });
+});
+
+describe("where Juz 'Amma begins (settings.ammaFrom)", () => {
+  const AMMA = Array.from({ length: 37 }, (_, i) => 78 + i);
+  test("'end' (and absent) from An-Naas back; 'start' from An-Naba forward; the rest unchanged", () => {
+    expect(orderKeyOf({ direction: 'juz' })).toBe('juz');
+    expect(orderKeyOf({ direction: 'juz', ammaFrom: 'end' })).toBe('juz');
+    expect(orderKeyOf({ direction: 'end', ammaFrom: 'start' })).toBe('end');
+    const back = surahOrder(orderKeyOf({ direction: 'juz', ammaFrom: 'end' }));
+    const front = surahOrder(orderKeyOf({ direction: 'juz', ammaFrom: 'start' }));
+    expect(back.slice(0, 37)).toEqual([...AMMA].reverse());
+    expect(front.slice(0, 37)).toEqual(AMMA);
+    expect(front.slice(37)).toEqual(back.slice(37));
+  });
+
+  test.each([
+    ['end', 114, 113],
+    ['start', 78, 79],
+  ] as const)('%s: a reciter with nothing memorized begins with %s, then %s', (ammaFrom, first, second) => {
+    const settings = { ...S, ammaFrom };
+    expect(firstSurah(newOf(buildPlan(snapshotOf([]), settings, NOW)))).toBe(first);
+    const seen: number[] = [];
+    simulate({
+      start: snapshotOf([]),
+      settings,
+      days: 20,
+      pattern: 'solid',
+      onDay: (d) => {
+        const n = firstSurah(newOf(d.plan));
+        if (n !== null && seen[seen.length - 1] !== n) seen.push(n);
+      },
+    });
+    expect(seen.slice(0, 2)).toEqual([first, second]);
+  });
+
+  test.each(['end', 'start'] as const)("%s: the owner's begun surah still comes first, then Juz 29 on", (ammaFrom) => {
+    const view = upNext(OWNER(), { ...S, ammaFrom }, NOW);
+    expect(view.items.map((i) => i.surah)).toEqual([70, 71, 72, 73, 74, 75]);
+    expect(view.items[0].why).toBe('begun');
+  });
+
+  test('review is the same whichever end Juz \'Amma begins at', () => {
+    const snapshot = snapshotOf([{ ranges: [surahRange(67), surahRange(114), surahRange(113)], strength: 0.9, reviewedDaysAgo: 9 }]);
+    const review = (ammaFrom: 'end' | 'start') =>
+      buildPlan(snapshot, { ...S, ammaFrom }, NOW)
+        .filter((t) => t.kind !== 'new')
+        .map((t) => [t.id, t.ranges, t.minutes]);
+    expect(review('start')).toEqual(review('end'));
+    expect(review('end').length).toBeGreaterThan(0);
   });
 });
 

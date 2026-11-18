@@ -68,22 +68,43 @@ export function migrateDirection<T extends { direction: Direction; orderChosen?:
   return direction === settings.direction ? settings : { ...settings, direction };
 }
 
+/**
+ * Where Juz 'Amma begins under 'juz' (`settings.ammaFrom`, absent = 'end'): 'end' from An-Naas back to
+ * An-Naba (the short surahs first), 'start' from An-Naba forward to An-Naas. The rest is the same.
+ */
+export type AmmaFrom = 'end' | 'start';
+export const readAmmaFrom = (v: unknown): AmmaFrom => (v === 'start' ? 'start' : 'end');
+
+/** The sequence the engine reads: the direction, with 'juz' split by where Juz 'Amma begins. Never saved. */
+export type OrderKey = Direction | 'juz-amma-start';
+const readOrderKey = (v: unknown): OrderKey => (v === 'juz-amma-start' ? v : readDirection(v));
+
+/** The order key of the reciter's settings: what every reader of the order is handed. */
+export const orderKeyOf = (settings: { direction: Direction; ammaFrom?: AmmaFrom }): OrderKey =>
+  readDirection(settings.direction) === 'juz' && readAmmaFrom(settings.ammaFrom) === 'start' ? 'juz-amma-start' : readDirection(settings.direction);
+
 /** The juz a surah begins in. */
 const juzOfSurah = (n: number) => juzOfAyah(surahRange(n).start);
 
-function surahSequence(direction: Direction): number[] {
+function surahSequence(direction: OrderKey): number[] {
   const all = surahs.map((s) => s.n);
   if (direction === 'start') return all;
   if (direction === 'end') return [...all].reverse();
-  const out = all.filter((n) => juzOfSurah(n) === TOTAL_JUZ).reverse();
+  const amma = all.filter((n) => juzOfSurah(n) === TOTAL_JUZ);
+  const out = direction === 'juz-amma-start' ? amma : amma.reverse();
   for (let j = TOTAL_JUZ - 1; j >= 1; j--) out.push(...all.filter((n) => juzOfSurah(n) === j));
   return out;
 }
 
-const SEQUENCES: Record<Direction, number[]> = { juz: surahSequence('juz'), end: surahSequence('end'), start: surahSequence('start') };
+const SEQUENCES: Record<OrderKey, number[]> = {
+  juz: surahSequence('juz'),
+  'juz-amma-start': surahSequence('juz-amma-start'),
+  end: surahSequence('end'),
+  start: surahSequence('start'),
+};
 
 /** Every surah number in the direction's order. Shared: never change what it hands back. */
-export const surahOrder = (direction: Direction): readonly number[] => SEQUENCES[readDirection(direction)];
+export const surahOrder = (direction: OrderKey): readonly number[] => SEQUENCES[readOrderKey(direction)];
 
 /** What the reciter asked of the order: pinned first ("Memorize next"), and pushed last ("Later"). By surah. */
 export type LearnOrder = { next: number[]; later: number[] };
@@ -165,7 +186,7 @@ export const BEGUN_SHARE = 0.25;
  * was tried as new lines in the app or is at least BEGUN_SHARE known. The most
  * recently worked on first, then the most progressed, then `direction`'s order.
  */
-export function begunSurahs(snapshot: Snapshot, fresh: (id: number) => boolean, direction: Direction): number[] {
+export function begunSurahs(snapshot: Snapshot, fresh: (id: number) => boolean, direction: OrderKey): number[] {
   const found: { n: number; last: number; share: number; rank: number }[] = [];
   const rank = new Map(surahOrder(direction).map((n, i) => [n, i]));
   for (const s of surahs) {
@@ -203,7 +224,7 @@ export function begunSurahs(snapshot: Snapshot, fresh: (id: number) => boolean, 
  * with no day, `pinGoals`): begun surahs, then the direction, with `later` ones
  * at the very end in the order pushed. Each once.
  */
-export function steeredSurahs(direction: Direction, begun: readonly number[] = [], later: readonly number[] = []): readonly number[] {
+export function steeredSurahs(direction: OrderKey, begun: readonly number[] = [], later: readonly number[] = []): readonly number[] {
   if (!begun.length && !later.length) return surahOrder(direction);
   const late = new Set(later);
   const placed = new Set<number>();
