@@ -1,5 +1,5 @@
 import { useSQLiteContext } from 'expo-sqlite';
-import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, use, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import type { AyahRange } from '@/data/quran';
@@ -1679,7 +1679,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // planStatus projects the plan forward, so it is kept apart from the cheap absence check.
   // Not before the launch has read what is saved: the empty progress the store starts with would be projected as a
   // beginner's sixty years, for no one (Gate shows nothing until `ready`), on every launch.
-  const planState = useMemo(() => (ready ? planStatus(snapshot, settings, now, agenda) : NOT_READY), [ready, snapshot, settings, now, agenda]);
+  // The plan's status projects years ahead (about 20 ms on a phone for a learner): worked out from
+  // deferred inputs, so a tap's own update is drawn first and the status follows in a second render.
+  const statusInputs = useDeferredValue(useMemo(() => ({ snapshot, settings, now, agenda }), [snapshot, settings, now, agenda]));
+  const planState = useMemo(
+    () => (ready ? planStatus(statusInputs.snapshot, statusInputs.settings, statusInputs.now, statusInputs.agenda) : NOT_READY),
+    [ready, statusInputs],
+  );
   const away = useMemo(() => awayOf(days, now, settings.days, plan, pausedDays), [days, now, settings.days, plan, pausedDays]);
   const pause = useMemo(() => (settings.hifz === false ? null : pauseView(agenda.pause, dayKey(now))), [agenda.pause, now, settings.hifz]);
   const lighterMinutes = pauseMinutes(settings.minutes);
