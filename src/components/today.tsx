@@ -296,6 +296,10 @@ function Today({ preview }: { preview?: TodayPreview }) {
 
   // The first screen ends above the tab pill; see the constants for how it is shared.
   const screen = height - insets.top - tabPillTop(insets.bottom) - PILL_CLEAR;
+  // What is below the first screen starts under the tab pill, at the bottom edge, so none of it shows through the pill on first paint.
+  // (Only when there is something below: an empty block leaves no blank stretch to scroll into.)
+  const [belowHeight, setBelowHeight] = useState(0);
+  const fold = belowHeight > space.l + 1 ? tabPillTop(insets.bottom) + PILL_CLEAR : 0;
   const [lower, setLower] = useState(LOWER_GUESS);
   const [chipsHeight, setChipsHeight] = useState(CHIPS_GUESS);
   const measured = (set: (n: number) => void, was: number) => (event: LayoutChangeEvent) => {
@@ -310,7 +314,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
     <Info value={info}>
       <SafeAreaView style={styles.screen} edges={['top']}>
         <ToneWash tone={tone} top={height * 0.42} reduced={reduced} />
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} contentOffset={preview?.below ? { x: 0, y: screen } : undefined}>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} contentOffset={preview?.below ? { x: 0, y: screen + fold } : undefined}>
           <View style={{ minHeight: screen }}>
             <View style={styles.top}>
               <IconButton symbol="gearshape" label="Settings" onPress={() => router.push('/settings')} />
@@ -438,7 +442,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
             </View>
           </View>
 
-          <View style={styles.below}>
+          <View onLayout={measured(setBelowHeight, belowHeight)} style={[styles.below, { marginTop: fold }]}>
             {/* Only new work or only review, today (lib/agenda): one quiet line while both are pending. */}
             {hifz ? <TodayOnlyLine /> : null}
             {/* Today's notes and suggestions: two at most in all, and one suggestion at a time. The by-heart card (below)
