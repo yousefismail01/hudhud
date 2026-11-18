@@ -5,6 +5,7 @@
  * person's own khatm (lib/khatm.ts) and is not in their log. Pure.
  */
 import { TOTAL_JUZ } from '@/data/quran';
+import { type MenuItem, menuItems } from '@/lib/menu';
 
 import type { Card, GroupKhatmView, OpenKhatm } from './decode';
 
@@ -69,6 +70,34 @@ export function cellWord(cell: KhatmCell): string {
   if (cell.mine) return `Juz ${cell.juz}, yours, ${cell.state === 'read' ? 'read' : 'not read yet'}`;
   if (cell.state === 'read') return `Juz ${cell.juz}, read${name ? ` by ${name}` : ''}`;
   return `Juz ${cell.juz}, taken${name ? ` by ${name}` : ''}`;
+}
+
+/** What the viewer may do with one juz of the board. */
+export type JuzAction = 'claim' | 'done' | 'release' | 'undone' | 'give' | 'reopen';
+
+/**
+ * The juz's menu, only what applies: an open juz may be taken; one's own
+ * marked read, handed back, or marked not read; staff give an unread juz to
+ * someone and reopen someone else's. Often none (a member tapping someone
+ * else's juz): then nothing opens.
+ */
+export function juzActions(cell: KhatmCell, staff: boolean): MenuItem<JuzAction>[] {
+  return menuItems<JuzAction>([
+    cell.state === 'open' && { key: 'claim', label: 'I’ll read it' },
+    cell.mine && cell.state === 'taken' && { key: 'done', label: 'Mark read' },
+    cell.mine && cell.state === 'taken' && { key: 'release', label: 'Hand back' },
+    cell.mine && cell.state === 'read' && { key: 'undone', label: 'Not read yet' },
+    staff && cell.state !== 'read' && { key: 'give', label: cell.state === 'open' ? 'Give to someone' : 'Give to someone else' },
+    staff && cell.state === 'taken' && !cell.mine && { key: 'reopen', label: 'Reopen' },
+  ]);
+}
+
+/** The menu's one line under "Juz N": who has it. */
+export function cellLine(cell: KhatmCell): string {
+  if (cell.state === 'open') return 'The group sees who has each juz.';
+  if (cell.mine) return cell.state === 'read' ? 'You read this.' : 'Yours to read.';
+  const name = cell.who ? cell.who.displayName || `@${cell.who.handle}` : 'Someone';
+  return `${name} ${cell.state === 'read' ? 'read this.' : 'is reading this.'}`;
 }
 
 /** A finished khatm is celebrated for this long after it completes, once per member per phone. */

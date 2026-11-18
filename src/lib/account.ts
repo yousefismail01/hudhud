@@ -6,6 +6,8 @@
  * `supabase/migrations/` exactly; change both together.
  */
 
+import type { Ask } from '@/lib/menu';
+
 export type SupabaseConfig = { url: string; key: string };
 
 /**
@@ -590,6 +592,9 @@ export function deletionList(facts: DeletionFacts): string[] {
     ...(facts.apple ? ['The link to Sign in with Apple'] : []),
   ];
 }
+
+/** Logging out is asked first (ui/confirm); only Account offers it. */
+export const LOG_OUT_ASK: Ask = { title: 'Log out?', message: 'Your progress stays on this phone.', confirm: 'Log out', destructive: true };
 
 /** What stays, and how to remove that too. */
 export const DELETION_KEEPS = 'Your progress on this phone stays. To remove it too, use Start over in Settings, or delete the app.';
