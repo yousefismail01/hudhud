@@ -168,6 +168,8 @@ type RowProps = {
   lead?: ReactNode;
   title: string;
   sub?: string;
+  /** How many lines the sub line may take before it is cut (2 unless said). */
+  subLines?: number;
   /** A second small line in a colour: a status. */
   note?: { text: string; tone: HueName };
   /** At the right, before the chevron. */
@@ -180,7 +182,7 @@ type RowProps = {
 };
 
 /** A row: pressable (with a chevron) when it leads somewhere, plain when it does not. */
-export function Row({ lead, title, sub, note, detail, right, onPress, you, accessibilityLabel }: RowProps) {
+export function Row({ lead, title, sub, subLines = 2, note, detail, right, onPress, you, accessibilityLabel }: RowProps) {
   const body = (
     <>
       {lead}
@@ -189,7 +191,7 @@ export function Row({ lead, title, sub, note, detail, right, onPress, you, acces
           {title}
         </Txt>
         {sub ? (
-          <Txt variant="caption" numberOfLines={2}>
+          <Txt variant="caption" numberOfLines={subLines}>
             {sub}
           </Txt>
         ) : null}
@@ -297,6 +299,8 @@ export function SwitchRow({ label, hint, value, disabled, onChange }: { label: s
           onChange(on);
         }}
         trackColor={{ true: hue.emerald.base, false: color.hairline }}
+        // React Native's iOS Switch sets alignSelf: 'flex-start'; centre it with the words.
+        style={{ alignSelf: 'center' }}
       />
     </View>
   );
