@@ -175,41 +175,31 @@ export function nothingToday(input: NothingInput): Nothing {
   return { cause: 'kept', line: 'Nothing is due today', actions: two([...extra, 'goal', 'add']) };
 }
 
-/**
- * Today's summary card lists every item of the day, one row each. Past SUMMARY_ROWS rows, what
- * is done and skipped folds into one row ("2 done · 1 skipped", which opens in place), so the
- * card and its Start stay above the tab pill: pending work is never folded.
- */
-export const SUMMARY_ROWS = 5;
-
-export type SummaryRow = { state: 'pending' | 'done' | 'skipped'; minutes: number };
-
-/** Whether the done and skipped rows fold into one. */
-export function foldsDone(rows: readonly SummaryRow[]): boolean {
-  return rows.length > SUMMARY_ROWS && rows.filter((r) => r.state !== 'pending').length > 1;
-}
-
-/** "2 done · 1 skipped": the folded row's words. */
-export function foldedLine(rows: readonly SummaryRow[]): string {
-  const done = rows.filter((r) => r.state === 'done').length;
-  const skipped = rows.filter((r) => r.state === 'skipped').length;
-  return [done ? `${done} done` : '', skipped ? `${skipped} skipped` : ''].filter(Boolean).join(' · ');
-}
+/** A page of Today's carousel, as the day line and the chips count it: pending, done or skipped, and its minutes. */
+export type DayRow = { state: 'pending' | 'done' | 'skipped'; minutes: number };
 
 /**
- * The summary's one line on the day: "25 min · 3 tasks" before anything is done, then
- * "12 of 25 min left"; null with nothing pending (the finished and empty days say it their own way).
- * Skipped work is not the day's any more, so it counts in neither.
+ * The day line in Today's top row, beside the streak: "4 tasks · 42 min · 18 done" (minutes done),
+ * "4 tasks · 42 min" before anything is done, "2 tasks · 42 min · all done" once it all is. Skipped
+ * work is not the day's any more, so it counts in nothing; null with nothing left in the day.
+ * `short` drops the task count, for when a pill shares the row ("42 min · 18 done").
  */
-export function dayLine(rows: readonly SummaryRow[]): string | null {
+export function dayLine(rows: readonly DayRow[], short = false): string | null {
   const counted = rows.filter((r) => r.state !== 'skipped');
-  const pending = counted.filter((r) => r.state === 'pending');
-  if (pending.length === 0) return null;
-  const round = (n: number) => Math.max(1, Math.round(n));
-  const total = round(counted.reduce((sum, r) => sum + r.minutes, 0));
-  const left = round(pending.reduce((sum, r) => sum + r.minutes, 0));
-  if (pending.length === counted.length) return `${total} min · ${counted.length} ${counted.length === 1 ? 'task' : 'tasks'}`;
-  return `${Math.min(left, total)} of ${total} min left`;
+  if (counted.length === 0) return null;
+  const sum = (list: readonly DayRow[]) => list.reduce((total, r) => total + Math.max(0, r.minutes), 0);
+  const total = Math.max(1, Math.round(sum(counted)));
+  const doneRows = counted.filter((r) => r.state === 'done');
+  const done = doneRows.length === counted.length ? 'all done' : doneRows.length ? `${Math.min(total, Math.round(sum(doneRows)))} done` : '';
+  const tasks = `${counted.length} ${counted.length === 1 ? 'task' : 'tasks'}`;
+  return [short ? '' : tasks, `${total} min`, done].filter(Boolean).join(' · ');
+}
+
+/** A chip's words over Today's carousel: the kind's first word and its minutes ("Old 11m"), or that it was skipped. */
+export function chipWord(label: string, row: DayRow): string {
+  const name = label.split(' ')[0];
+  if (row.state === 'skipped') return `${name} · skipped`;
+  return `${name} ${Math.max(1, Math.round(row.minutes))}m`;
 }
 
 /**
@@ -263,49 +253,9 @@ export function estimateFirm(outlook: { firm: boolean }): boolean {
 }
 
 /**
- * Today's first screen, above the day's card (owner's mock, 2026-11-17): a ring of the day's minutes,
- * the week's dots and one line, the single most useful thing now. The line counts as one of Today's
- * notes (MAX_NOTES in ui/motive-notes): a goal it names is not said again there.
+ * The one line beside Hudhud on Today's first screen: the single most useful thing now. It counts
+ * as one of Today's notes (MAX_NOTES in ui/motive-notes): a goal it names is not said again there.
  */
-
-/** The ring: minutes done of the day's minutes (done tasks and reading, extras once added). Null on a day with no minutes. */
-export function dayRing(rows: readonly SummaryRow[]): { done: number; total: number; share: number; closed: boolean } | null {
-  const counted = rows.filter((row) => row.state !== 'skipped');
-  const sum = (list: readonly SummaryRow[]) => list.reduce((total, row) => total + Math.max(0, row.minutes), 0);
-  const total = Math.max(1, Math.round(sum(counted)));
-  if (!counted.length) return null;
-  const closed = counted.every((row) => row.state === 'done');
-  const done = closed ? total : Math.min(total, Math.round(sum(counted.filter((row) => row.state === 'done'))));
-  return { done, total, share: closed ? 1 : done / total, closed };
-}
-
-export type WeekDot = { day: string; state: 'recited' | 'frozen' | 'lighter' | 'rest' | 'missed' | 'ahead' | 'open'; today: boolean };
-
-/**
- * The week's dots, Sunday first as the streak screen's week (`getDay`): recited, covered by a freeze,
- * a lighter day (lib/pause), a rest day, missed, still ahead, or today not yet recited ('open').
- * From the store's recited days, `frozenDays` and `pausedDays`: no state of its own.
- */
-export function weekDots(input: { today: string; weekday: number; recited: ReadonlySet<string>; frozen: ReadonlySet<string>; paused: ReadonlySet<string>; days: readonly boolean[] }): WeekDot[] {
-  return Array.from({ length: 7 }, (_, i) => {
-    const day = shiftDay(input.today, i - input.weekday);
-    const today = day === input.today;
-    const state: WeekDot['state'] = input.recited.has(day)
-      ? 'recited'
-      : input.paused.has(day)
-        ? 'lighter'
-        : input.frozen.has(day)
-          ? 'frozen'
-          : input.days[i] === false
-            ? 'rest'
-            : today
-              ? 'open'
-              : day > input.today
-                ? 'ahead'
-                : 'missed';
-    return { day, state, today };
-  });
-}
 
 /** Where the line leads: a task's sheet, a goal, a juz's path, the week ahead, the streak. */
 export type FocusTarget = { to: 'task'; id: string } | { to: 'goal'; id: string } | { to: 'juz'; juz: number } | { to: 'week' } | { to: 'streak' };

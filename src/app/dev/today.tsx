@@ -18,7 +18,7 @@ const TABS = { index: 0, routes: ['index', 'journey', 'community', 'you'].map((n
  * Development only: the real Today screen in every state it can be in, over fixtures
  * (components/today-fixtures), with the tab pill drawn where the tabs put it.
  * `/dev/today` lists the states; `/dev/today?state=finished&top=busy&away=review`
- * opens one (`open`: a task's id to open in its sheet, or `memorize` for the Memorize now sheet, or `log`
+ * opens one (`page`: the carousel page to open on; `done`: a done task's id, whose chip plays its check; `open`: a task's id to open in its sheet, or `memorize` for the Memorize now sheet, or `log`
  * for the Log a session screen over the same day; `top`: `busy` or `zero`; `away`: `plain` or `review`;
  * `below=1`: scrolled to what is under the first screen).
  * Skip and Undo work, on the fixture only: nothing is saved.
@@ -31,14 +31,14 @@ export default function TodayBench() {
   const params = useLocalSearchParams<Asked & { remote?: string }>();
   const followed = useRemote(__DEV__ ? params.remote : undefined);
   if (!__DEV__) return <Redirect href="/" />;
-  const { state, open, top, away, below } = params.remote ? (followed ?? {}) : params;
+  const { state, open, top, away, below, page, done } = params.remote ? (followed ?? {}) : params;
   const known = TODAY_STATES.find((name) => name === state);
   if (!known) return <Index />;
   const options: TodayOptions = { top: top === 'busy' || top === 'zero' ? top : undefined, away: away === 'plain' || away === 'review' ? away : undefined };
-  return <Preview key={`${known}-${open}-${top}-${away}-${below}`} state={known} open={open} below={below === '1'} options={options} />;
+  return <Preview key={`${known}-${open}-${top}-${away}-${below}-${page}-${done}`} state={known} open={open} below={below === '1'} page={page ? Number(page) : undefined} justDone={done} options={options} />;
 }
 
-type Asked = { state?: string; open?: string; top?: string; away?: string; below?: string };
+type Asked = { state?: string; open?: string; top?: string; away?: string; below?: string; page?: string; done?: string };
 
 /** What the script's file asks for now; null until it has been read. */
 function useRemote(port: string | undefined): Asked | null {
@@ -54,7 +54,7 @@ function useRemote(port: string | undefined): Asked | null {
         const value = JSON.parse(text) as Record<string, unknown>;
         const word = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : undefined);
         setSeen(text);
-        setAsked({ state: word(value.state), open: word(value.open), top: word(value.top), away: word(value.away), below: word(value.below) });
+        setAsked({ state: word(value.state), open: word(value.open), top: word(value.top), away: word(value.away), below: word(value.below), page: word(value.page), done: word(value.done) });
       } catch {
         // No file yet, or half written: the next read has it.
       }
@@ -69,7 +69,7 @@ function useRemote(port: string | undefined): Asked | null {
   return asked;
 }
 
-function Preview({ state, open, below, options }: { state: TodayState; open?: string; below: boolean; options: TodayOptions }) {
+function Preview({ state, open, below, page, justDone, options }: { state: TodayState; open?: string; below: boolean; page?: number; justDone?: string; options: TodayOptions }) {
   const real = useStore();
   const [now] = useState(() => Date.now());
   const fixture = useMemo(() => todayFixture(state, now, real, options), [state, now, real, options]);
@@ -114,7 +114,7 @@ function Preview({ state, open, below, options }: { state: TodayState; open?: st
         <LogSession prefill={plan.find((t) => !t.done)?.id} onDone={() => {}} />
       ) : (
         <>
-          <TodayScreen preview={{ open, skipped: fixture.skipped, below }} />
+          <TodayScreen preview={{ open, skipped: fixture.skipped, below, page, justDone }} />
           <FloatingBar state={TABS as never} navigateToTab={() => {}} />
         </>
       )}
@@ -127,7 +127,7 @@ function Index() {
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.list}>
         <Txt variant="title">Today, every state</Txt>
-        <Txt variant="caption">Add &open=old|new|memorize|log, &top=busy|zero, &away=plain|review, &below=1.</Txt>
+        <Txt variant="caption">Add &page=N, &done=ID (its chip checks), &open=old|new|memorize|log, &top=busy|zero, &away=plain|review, &below=1.</Txt>
         {TODAY_STATES.map((name) => (
           <Link key={name} href={{ pathname: '/dev/today', params: { state: name } }} accessibilityRole="button">
             <View style={styles.row}>
