@@ -94,5 +94,9 @@ export function useTeacherChecks(client: api.SocialClient, userId: string, class
     }
   }, [auto, asked, answerCheck]);
 
-  return { newChecks: auto ? [] : asked, answerCheck };
+  // One empty list for good: a new `[]` each render would make the social value new each render, and its publish
+  // effect would re-render the provider forever.
+  return { newChecks: auto ? NONE : asked, answerCheck };
 }
+
+const NONE: Check[] = [];

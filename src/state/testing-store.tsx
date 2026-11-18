@@ -18,7 +18,7 @@
  * - `restart()` unmounts and mounts a new provider on the same database: a relaunch.
  */
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { act, useEffect } from 'react';
+import { act, type ReactNode, useEffect } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 import { createRoot } from 'test-renderer';
 
@@ -125,8 +125,8 @@ function SliceProbe({ name, onRender }: { name: SliceName; onRender: (name: Slic
   return null;
 }
 
-/** Mounts the provider on a new in-memory database (or `raw`, one already holding data) at `now`. */
-export async function mountStore(now: number, raw: Raw = openRaw()): Promise<Harness> {
+/** Mounts the provider on a new in-memory database (or `raw`, one already holding data) at `now`, with `children` inside it (other providers under test). */
+export async function mountStore(now: number, raw: Raw = openRaw(), children?: ReactNode): Promise<Harness> {
   jest.useFakeTimers({ now, doNotFake: ['setImmediate', 'clearImmediate', 'nextTick', 'queueMicrotask', 'performance'] });
   standInAppState();
 
@@ -173,6 +173,7 @@ export async function mountStore(now: number, raw: Raw = openRaw()): Promise<Har
           {(Object.keys(SLICE_HOOKS) as SliceName[]).map((name) => (
             <SliceProbe key={name} name={name} onRender={onSlice} />
           ))}
+          {children}
         </StoreProvider>,
       ),
     );
