@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Animated, FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ayahRef, surahRange, surahs } from '@/data/quran';
+import { ayahRef, surahRange, surahs, TOTAL_AYAHS } from '@/data/quran';
 import { play, usePlayer } from '@/lib/ayah-player';
 import { highlightMap, isBookmarked } from '@/lib/marks';
 import { ayahHifz, tasksOnPage } from '@/lib/mushaf-hifz';
@@ -26,12 +26,12 @@ import { themeOf, themeShade } from '@/lib/mushaf-shade';
 import { similarIn } from '@/lib/similar';
 import { passageOutlook, type PassageOutlook } from '@/lib/plan';
 import { QCF_PAGES, qcfPageOf, qcfPageRange, qcfPlaceOf, readPage } from '@/lib/qcf';
-import { downloadMushaf } from '@/lib/qcf-fonts';
+import { downloadMushaf, PREFETCH_PAGES, prefetchQcfFonts } from '@/lib/qcf-fonts';
 import { router } from '@/lib/router';
 import { AyahState } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { AyahSheet } from '@/ui/ayah-sheet';
-import { PlayerCard } from '@/ui/player-card';
+import { PlayerBar, PlayerCard } from '@/ui/player-card';
 import { Glass } from '@/ui/glass';
 import { feel, IconButton } from '@/ui/core';
 import { MushafPage, mushafHeight } from '@/ui/mushaf-page';
@@ -79,6 +79,10 @@ export default function MushafScreen() {
   useEffect(() => {
     void downloadMushaf(style);
   }, [style]);
+  // The fonts of the pages around this one, registered ahead so a swipe lands on a page already in its own font.
+  useEffect(() => {
+    prefetchQcfFonts(page, style);
+  }, [page, style]);
   useEffect(() => {
     Animated.timing(shown, {
       toValue: chrome ? 1 : 0,
@@ -176,12 +180,12 @@ export default function MushafScreen() {
           index: i,
         })}
         initialNumToRender={1}
-        windowSize={3}
-        maxToRenderPerBatch={1}
+        windowSize={5}
+        maxToRenderPerBatch={2}
         scrollEventThrottle={64}
         onScroll={(e) => settle(e.nativeEvent.contentOffset.x)}
         renderItem={({ item }) => {
-          const near = Math.abs(item - page) <= 1;
+          const near = Math.abs(item - page) <= PREFETCH_PAGES;
           return prefs.mode === 'translation' ? (
             <TranslationPage
               page={item}
@@ -258,7 +262,12 @@ export default function MushafScreen() {
             </Pressable>
           </Glass>
         ) : null}
-        <PlayerCard player={player} />
+        {/* Playing: the card. Closed (or not begun): the bar, Play reciting from this page on, the pages following. */}
+        {player.queue ? (
+          <PlayerCard player={player} />
+        ) : (
+          <PlayerBar reciter={prefs.reciter} surah={ayahRef(qcfPageRange(page).start).surah.n} onPlay={() => play(qcfPageRange(page).start, TOTAL_AYAHS, prefs.reciter)} />
+        )}
         <View style={styles.stripRow}>
           <Glass round={radius.full}>
             <IconButton symbol="magnifyingglass" label="Search" onPress={() => router.push('/mushaf-search')} />

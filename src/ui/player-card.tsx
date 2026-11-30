@@ -9,6 +9,8 @@ import { type ColorValue, Pressable, StyleSheet, View } from 'react-native';
 import { ayahRef } from '@/data/quran';
 import { next, nextRate, nextTimes, pause, previous, type PlayerState, resume, stop, useProgress } from '@/lib/ayah-player';
 import { reciterOf } from '@/lib/audio-reciters';
+import { router } from '@/lib/router';
+import { surahAudio, useSurahAudioVersion } from '@/lib/surah-audio';
 import { feel } from '@/ui/core';
 import { Glass } from '@/ui/glass';
 import { color, hue, radius, space } from '@/ui/tokens';
@@ -18,24 +20,40 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 
 export function PlayerCard({ player }: { player: PlayerState }) {
   const { time, duration } = useProgress();
+  // Redrawn as this surah's download moves on.
+  useSurahAudioVersion();
   if (!player.queue) return null;
   const { surah, ayah } = ayahRef(player.queue.ayah);
   const share = duration > 0 ? Math.min(1, time / duration) : 0;
   const repeating = player.queue.times > 1;
+  const download = surahAudio(player.reciter, surah.n);
   return (
     <Glass round={28} style={styles.card}>
       <View style={styles.head}>
         <View style={styles.side} />
-        <View style={styles.flex}>
-          <Txt variant="label" center numberOfLines={1} style={styles.bold}>
-            {reciterOf(player.reciter).name}
-          </Txt>
+        {/* The reciter's name opens every reciter, with whether this surah is downloaded in each (app/reciters.tsx). */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Reciter: ${reciterOf(player.reciter).name}`}
+          accessibilityHint="Choose another reciter"
+          onPress={() => {
+            feel.select();
+            router.push({ pathname: '/reciters', params: { surah: String(surah.n) } });
+          }}
+          hitSlop={6}
+          style={({ pressed }) => [styles.flex, pressed && styles.pressed]}>
+          <View style={styles.name}>
+            <Txt variant="label" center numberOfLines={1} style={[styles.bold, styles.shrink]}>
+              {reciterOf(player.reciter).name}
+            </Txt>
+            <SymbolView accessible={false} name="chevron.down" size={11} weight="semibold" tintColor={color.muted} />
+          </View>
           <Txt variant="caption" center numberOfLines={1}>
             {surah.en}: {ayah}
             {repeating ? ` · ${player.queue.round + 1} of ${player.queue.times}` : ''}
-            {player.failed ? ' · needs a connection' : ''}
+            {player.failed ? ' · needs a connection' : download?.state === 'downloading' ? ` · downloading ${download.have} of ${download.total}` : ''}
           </Txt>
-        </View>
+        </Pressable>
         <Control symbol="xmark" label="Stop" size={14} round onPress={stop} />
       </View>
 
@@ -66,6 +84,42 @@ export function PlayerCard({ player }: { player: PlayerState }) {
   );
 }
 
+/**
+ * The player closed (owner's design, 2026-11-30): a slim glass bar with the reciter's name and Play, so a
+ * recitation is one tap away. The name opens the reciters, as on the card; Play recites from the page in view.
+ */
+export function PlayerBar({ reciter, surah, onPlay }: { reciter: string; surah: number; onPlay: () => void }) {
+  const name = reciterOf(reciter).name;
+  return (
+    <Glass round={radius.full} style={styles.bar}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Reciter: ${name}`}
+        accessibilityHint="Choose another reciter"
+        onPress={() => {
+          feel.select();
+          router.push({ pathname: '/reciters', params: { surah: String(surah) } });
+        }}
+        style={({ pressed }) => [styles.barName, pressed && styles.pressed]}>
+        <Txt variant="label" numberOfLines={1} style={styles.bold}>
+          {name}
+        </Txt>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Play from this page"
+        onPress={() => {
+          feel.commit();
+          onPlay();
+        }}
+        hitSlop={8}
+        style={({ pressed }) => [styles.control, pressed && styles.pressed]}>
+        <SymbolView accessible={false} name="play.fill" size={24} tintColor={color.text} />
+      </Pressable>
+    </Glass>
+  );
+}
+
 function Control({ symbol, label, size, tint, round, onPress }: { symbol: SFSymbol; label: string; size: number; tint?: ColorValue; round?: boolean; onPress: () => void }) {
   return (
     <Pressable
@@ -83,10 +137,14 @@ function Control({ symbol, label, size, tint, round, onPress }: { symbol: SFSymb
 }
 
 const styles = StyleSheet.create({
+  bar: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.l, paddingRight: space.s, minHeight: 52 },
+  barName: { flex: 1, paddingVertical: space.s },
   card: { paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.s, gap: space.s },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   side: { width: 32 },
   flex: { flex: 1 },
+  name: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs },
+  shrink: { flexShrink: 1 },
   bold: { fontFamily: 'HankenGrotesk_700Bold' },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   time: { minWidth: 40, textAlign: 'center', fontVariant: ['tabular-nums'] },

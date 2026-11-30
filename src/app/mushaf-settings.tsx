@@ -30,7 +30,7 @@ export default function MushafSettingsScreen() {
   const done = download.have >= download.total;
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <NavBar title="Mushaf" close onBack={() => router.back()} />
+      <NavBar title="Mushaf" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content}>
         <Section title="View">
           <Segmented

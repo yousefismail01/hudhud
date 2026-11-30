@@ -1,6 +1,6 @@
 import { surahRange } from '@/data/quran';
 
-import { ayahAudioUrl, RECITERS, reciterOf, stepQueue } from './audio-reciters';
+import { ayahAudioUrl, movePin, RECITERS, reciterOf, reciterSections, stepQueue, togglePin } from './audio-reciters';
 
 describe('reciters', () => {
   it('points each ayah at its file', () => {
@@ -18,5 +18,26 @@ describe('reciters', () => {
     q = stepQueue(q!);
     expect(q).toEqual({ ayah: 11, end: 11, times: 2, round: 1 });
     expect(stepQueue(q!)).toBeNull();
+  });
+});
+
+describe('the reciter list (reciterSections, togglePin, movePin)', () => {
+  test('pinned first in their order, the rest after, search on both, unknown ids dropped', () => {
+    const { pinned, rest } = reciterSections(['Husary_128kbps', 'gone_reciter', 'Alafasy_128kbps']);
+    expect(pinned.map((r) => r.id)).toEqual(['Husary_128kbps', 'Alafasy_128kbps']);
+    expect(rest).toHaveLength(RECITERS.length - 2);
+    expect(rest.some((r) => r.id === 'Husary_128kbps')).toBe(false);
+    const found = reciterSections(['Husary_128kbps'], 'minsh');
+    expect(found.pinned).toEqual([]);
+    expect(found.rest.length).toBeGreaterThan(0);
+    expect(found.rest.every((r) => r.name.toLowerCase().includes('minsh'))).toBe(true);
+    expect(reciterSections([], 'teaching').rest.length).toBeGreaterThan(0);
+  });
+  test('pinning adds to the end, unpinning removes; moving keeps everything once', () => {
+    expect(togglePin(['a'], 'b')).toEqual(['a', 'b']);
+    expect(togglePin(['a', 'b'], 'a')).toEqual(['b']);
+    expect(movePin(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b']);
+    expect(movePin(['a', 'b', 'c'], 0, 9)).toEqual(['b', 'c', 'a']);
+    expect(movePin(['a'], 3, 0)).toEqual(['a']);
   });
 });

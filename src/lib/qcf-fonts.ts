@@ -7,9 +7,9 @@
  */
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Font from 'expo-font';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
-import { QCF_PAGES, qcfFamily, qcfFontUrl, type QcfStyle } from './qcf';
+import { BISMILLAH_PAGE, QCF_PAGES, qcfFamily, qcfFontUrl, type QcfStyle } from './qcf';
 
 const loading = new Map<string, Promise<void>>();
 const fetching = new Map<string, Promise<File>>();
@@ -132,8 +132,29 @@ export function useMushafDownload(style: QcfStyle): MushafDownload {
 
 export type FontState = 'ready' | 'loading' | 'failed';
 
-/** A page's font for a screen: loads it while `wanted`; `retry` tries a failed page again. `offline`: never downloads. */
-export function useQcfFont(page: number, wanted: boolean, offline = false, style: QcfStyle = 'plain'): { state: FontState; retry: () => void } {
+/** Pages either side of the one in view whose fonts are registered ahead, so a swipe never lands on one still loading. */
+export const PREFETCH_PAGES = 3;
+
+/**
+ * Registers the fonts of the pages around `page` (and the opening bismillah's) that are already on the
+ * phone, nearest first. Registering a downloaded font takes a moment; done ahead, a page is drawn in its
+ * own font the first time it is seen. Pages not yet downloaded are left to the background download.
+ */
+export function prefetchQcfFonts(page: number, style: QcfStyle): void {
+  const pages = [page, BISMILLAH_PAGE];
+  for (let d = 1; d <= PREFETCH_PAGES; d++) pages.push(page + d, page - d);
+  for (const p of pages) {
+    if (p < 1 || p > QCF_PAGES || qcfFontReady(p, style) || !onPhone(p, style)) continue;
+    loadQcfFont(p, false, style).catch(() => undefined);
+  }
+}
+
+/**
+ * A page's font for a screen: loads it while `wanted`; `retry` tries a failed page again. `offline`: never downloads.
+ * `local`: the font file is on the phone, so 'loading' is a moment's registering, not a download (the page
+ * waits for it rather than drawing the bundled text in another font first).
+ */
+export function useQcfFont(page: number, wanted: boolean, offline = false, style: QcfStyle = 'plain'): { state: FontState; local: boolean; retry: () => void } {
   const [attempt, setAttempt] = useState(0);
   // What the last load for this page and attempt came to; while none has, the page is loading.
   const [outcome, setOutcome] = useState<{ page: number; attempt: number; failed: boolean } | null>(null);
@@ -149,5 +170,8 @@ export function useQcfFont(page: number, wanted: boolean, offline = false, style
     };
   }, [page, wanted, attempt, offline, style]);
   const state: FontState = qcfFontReady(page, style) ? 'ready' : outcome && outcome.page === page && outcome.attempt === attempt && outcome.failed ? 'failed' : 'loading';
-  return { state, retry: () => setAttempt((n) => n + 1) };
+  // Asked of the file system only while the font is not ready, once per page and style.
+  const ready = state === 'ready';
+  const local = useMemo(() => !ready && onPhone(page, style), [ready, page, style]);
+  return { state, local, retry: () => setAttempt((n) => n + 1) };
 }

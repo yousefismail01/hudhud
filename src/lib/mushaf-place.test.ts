@@ -10,7 +10,9 @@ describe('reader preferences', () => {
   });
 
   it('keeps what is valid', () => {
-    expect(readPrefs('{"mode":"translation","translation":85,"reciter":"Husary_128kbps","shade":"off"}')).toEqual({ mode: 'translation', translation: 85, reciter: 'Husary_128kbps', shade: 'off', script: 'tajweed' });
+    expect(readPrefs('{"mode":"translation","translation":85,"reciter":"Husary_128kbps","shade":"off"}')).toEqual({ mode: 'translation', translation: 85, reciter: 'Husary_128kbps', shade: 'off', script: 'tajweed', pinned: [] });
+    // Pinned reciters: kept in order, each once, anything malformed dropped.
+    expect(readPrefs('{"pinned":["Husary_128kbps",3,"../x","Alafasy_128kbps","Husary_128kbps"]}').pinned).toEqual(['Husary_128kbps', 'Alafasy_128kbps']);
     expect(readPrefs('{"shade":"hifz"}').shade).toBe('themes');
   });
 });

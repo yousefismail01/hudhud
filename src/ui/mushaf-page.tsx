@@ -10,7 +10,7 @@
  * the page comes near; until then the page keeps its size and says so.
  */
 import { memo, useMemo, useState } from 'react';
-import { FlatList, PixelRatio, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ColorValue, FlatList, PixelRatio, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { type AyahRange, ayahRef } from '@/data/quran';
 import { BISMILLAH_GLYPHS, BISMILLAH_PAGE, inRanges, QCF_LINE, QCF_WIDEST, qcfFamily, qcfPageRange, type QcfLine, qcfPage, qcfPagesOf, qcfPills, type QcfStyle } from '@/lib/qcf';
@@ -59,7 +59,33 @@ type Touch = {
   onHold?: (ayah: number) => void;
 };
 
-function Line({ line, page, size, width, ranges, bismillahReady, blocks, style = 'plain', highlights, active, onTap, onHold }: { line: QcfLine; page: number; size: number; width: number; ranges: readonly AyahRange[] | null; bismillahReady: boolean; blocks: Block[] } & Omit<Touch, 'shade'>) {
+/** One line's part of a block, behind the words, its own corners rounded. */
+function BlockView({ block: b, tint }: { block: Block; tint: ColorValue }) {
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        styles.pill,
+        {
+          left: b.left,
+          width: b.width,
+          top: 0,
+          bottom: 0,
+          backgroundColor: tint,
+          borderTopRightRadius: b.round.tr ? BLOCK_ROUND : 0,
+          borderTopLeftRadius: b.round.tl ? BLOCK_ROUND : 0,
+          borderBottomRightRadius: b.round.br ? BLOCK_ROUND : 0,
+          borderBottomLeftRadius: b.round.bl ? BLOCK_ROUND : 0,
+        },
+      ]}
+    />
+  );
+}
+
+/** The group of the ayah in hand or being recited, apart from any highlight colour. */
+const ACTIVE = 'active';
+
+function Line({ line, page, size, width, ranges, bismillahReady, blocks, marks, style = 'plain', onTap, onHold }: { line: QcfLine; page: number; size: number; width: number; ranges: readonly AyahRange[] | null; bismillahReady: boolean; blocks: Block[]; marks: Block[] } & Omit<Touch, 'shade' | 'highlights' | 'active'>) {
   // Whole pixels, so a theme's bands on lines one under another meet with no seam.
   const height = PixelRatio.roundToNearestPixel(size * QCF_LINE);
   if (line.kind === 'title') {
@@ -86,35 +112,11 @@ function Line({ line, page, size, width, ranges, bismillahReady, blocks, style =
     <View style={[styles.line, { height }]}>
       {/* Behind the text: the themes' blocks, then the marks' pills. */}
       {blocks.map((b) => (
-        <View
-          key={`b${b.left}`}
-          pointerEvents="none"
-          style={[
-            styles.pill,
-            {
-              left: b.left,
-              width: b.width,
-              top: 0,
-              bottom: 0,
-              backgroundColor: color.themeShade,
-              borderTopRightRadius: b.round.tr ? BLOCK_ROUND : 0,
-              borderTopLeftRadius: b.round.tl ? BLOCK_ROUND : 0,
-              borderBottomRightRadius: b.round.br ? BLOCK_ROUND : 0,
-              borderBottomLeftRadius: b.round.bl ? BLOCK_ROUND : 0,
-            },
-          ]}
-        />
+        <BlockView key={`b${b.left}`} block={b} tint={color.themeShade} />
       ))}
-      {qcfPills(line, width, fit, spread).map((pill) => {
-        const tint = pill.ayah === active ? color.ayahGlass : highlights?.get(pill.ayah) ? hue[highlights.get(pill.ayah)!].wash : null;
-        return tint ? (
-          <View
-            key={pill.ayah}
-            pointerEvents="none"
-            style={[styles.pill, { left: pill.left - PILL_PAD, width: pill.width + PILL_PAD * 2, top: height * PILL_INSET, bottom: height * PILL_INSET, borderRadius: 12, backgroundColor: tint }]}
-          />
-        ) : null;
-      })}
+      {marks.map((b) => (
+        <BlockView key={`m${b.left}`} block={b} tint={b.group === ACTIVE ? color.ayahGlass : hue[b.group as HighlightColor].wash} />
+      ))}
       <Text allowFontScaling={false} numberOfLines={1} style={[styles.glyphs, { fontFamily: qcfFamily(page, style), fontSize: fit, lineHeight: height }]}>
         {line.words.map((w, i) => {
           const faint = ranges !== null && !inRanges(w.ayah, ranges);
@@ -149,52 +151,52 @@ function setOf(line: Extract<QcfLine, { kind: 'ayahs' }>, width: number, size: n
 /** Points kept clear at each end of a justified line. */
 const INK = 4;
 
-/** A theme's part of one line, and which of its corners are the block's own (rounded) rather than joined. */
-type Block = { theme: number; left: number; width: number; round: { tl: boolean; tr: boolean; bl: boolean; br: boolean } };
+/**
+ * A group's part of one line (a theme, or a highlight colour, or the ayah in hand), and which of its corners
+ * are the block's own (rounded) rather than joined to the same group on the line above or below.
+ */
+type Block = { group: string; left: number; width: number; round: { tl: boolean; tr: boolean; bl: boolean; br: boolean } };
 const BLOCK_ROUND = 16;
 /** Room either side of a theme's words. */
 const BLOCK_PAD = 6;
 
 /**
- * Each line's theme blocks: a shaded theme's ayahs on a line joined into one band, and a corner rounded only
- * where the same theme does not carry on past it on the line above or below, so a theme reads as one block.
+ * Each line's blocks for a grouping of ayahs (`groupOf`: a theme, a highlight colour; null for none): a group's
+ * ayahs on a line joined into one band, and a corner rounded only where the same group does not carry on past
+ * it on the line above or below, so a group reads as one block across its lines (owner: highlights as the
+ * themes are, not a pill a line).
  */
-function blocksOf(lines: readonly QcfLine[], shade: ReadonlyMap<number, number> | undefined, width: number, size: number): Block[][] {
+function blocksOf(lines: readonly QcfLine[], groupOf: ((ayah: number) => string | null) | null, width: number, size: number): Block[][] {
   const rows: Block[][] = lines.map((line) => {
-    if (!shade || line.kind !== 'ayahs') return [];
+    if (!groupOf || line.kind !== 'ayahs') return [];
     const { fit, spread } = setOf(line, width, size);
     const out: Block[] = [];
     for (const pill of qcfPills(line, width, fit, spread)) {
-      const theme = shade.get(pill.ayah);
-      if (theme === undefined) continue;
+      const group = groupOf(pill.ayah);
+      if (group === null) continue;
       const last = out[out.length - 1];
-      if (last && last.theme === theme) {
+      if (last && last.group === group) {
         last.width = last.left + last.width - (pill.left - BLOCK_PAD);
         last.left = pill.left - BLOCK_PAD;
-      } else out.push({ theme, left: pill.left - BLOCK_PAD, width: pill.width + BLOCK_PAD * 2, round: { tl: true, tr: true, bl: true, br: true } });
+      } else out.push({ group, left: pill.left - BLOCK_PAD, width: pill.width + BLOCK_PAD * 2, round: { tl: true, tr: true, bl: true, br: true } });
     }
     return out;
   });
   // A corner is joined when the same theme's block on the next line runs past it.
-  const covers = (other: Block[] | undefined, theme: number, x: number) => !!other?.some((o) => o.theme === theme && o.left <= x + 1 && o.left + o.width >= x - 1);
+  const covers = (other: Block[] | undefined, group: string, x: number) => !!other?.some((o) => o.group === group && o.left <= x + 1 && o.left + o.width >= x - 1);
   rows.forEach((row, i) =>
     row.forEach((b) => {
       const right = b.left + b.width;
       b.round = {
-        tl: !covers(rows[i - 1], b.theme, b.left) || !covers(rows[i - 1], b.theme, b.left + BLOCK_ROUND),
-        tr: !covers(rows[i - 1], b.theme, right) || !covers(rows[i - 1], b.theme, right - BLOCK_ROUND),
-        bl: !covers(rows[i + 1], b.theme, b.left) || !covers(rows[i + 1], b.theme, b.left + BLOCK_ROUND),
-        br: !covers(rows[i + 1], b.theme, right) || !covers(rows[i + 1], b.theme, right - BLOCK_ROUND),
+        tl: !covers(rows[i - 1], b.group, b.left) || !covers(rows[i - 1], b.group, b.left + BLOCK_ROUND),
+        tr: !covers(rows[i - 1], b.group, right) || !covers(rows[i - 1], b.group, right - BLOCK_ROUND),
+        bl: !covers(rows[i + 1], b.group, b.left) || !covers(rows[i + 1], b.group, b.left + BLOCK_ROUND),
+        br: !covers(rows[i + 1], b.group, right) || !covers(rows[i + 1], b.group, right - BLOCK_ROUND),
       };
     }),
   );
   return rows;
 }
-
-/** The room a mark's pill takes either side of its words, and its inset from the line's top and foot. */
-const PILL_PAD = 4;
-/** None: the pills of one ayah on lines one under another meet, and read as one rounded shape. */
-const PILL_INSET = 0;
 
 /**
  * One page at a width. `ranges`: the ayahs in full ink, the rest faint (null: all in full ink). `wanted`:
@@ -205,16 +207,22 @@ export const MushafPage = memo(function MushafPage({ page, width, ranges = null,
   const lines = qcfPage(page);
   const opening = useQcfFont(BISMILLAH_PAGE, wanted && lines.some((l) => l.kind === 'bismillah'), offline, style);
   const size = mushafType(width);
-  const blocks = useMemo(() => blocksOf(lines, shade, width, size), [lines, shade, width, size]);
+  const blocks = useMemo(() => blocksOf(lines, shade ? (a) => (shade.has(a) ? `t${shade.get(a)}` : null) : null, width, size), [lines, shade, width, size]);
+  // Highlights and the ayah in hand, as blocks the same way: one shape per ayah (or run of one colour) across its lines.
+  const marks = useMemo(
+    () => blocksOf(lines, highlights?.size || active ? (a) => (a === active ? ACTIVE : (highlights?.get(a) ?? null)) : null, width, size),
+    [lines, highlights, active, width, size],
+  );
   return (
     <Pressable style={[styles.page, { width }]} onPress={onTap} disabled={!onTap} accessible accessibilityRole="text" accessibilityLabel={spokenPage(page)}>
       <View style={[styles.lines, { height: mushafHeight(width) }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         {font.state === 'ready'
           ? lines.map((line, i) => (
-              <Line key={i} line={line} page={page} size={size} width={width} ranges={ranges} bismillahReady={opening.state === 'ready'} blocks={blocks[i]} style={style} highlights={highlights} active={active} onTap={onTap} onHold={onHold} />
+              <Line key={i} line={line} page={page} size={size} width={width} ranges={ranges} bismillahReady={opening.state === 'ready'} blocks={blocks[i]} marks={marks[i]} style={style} onTap={onTap} onHold={onHold} />
             ))
           : null}
-        {font.state !== 'ready' ? <PlainPage page={page} size={size} ranges={ranges} /> : null}
+        {/* The bundled text only while the font is still to download (or failed): one on the phone is a moment away, and the page waits for it rather than flashing another font. */}
+        {font.state === 'failed' || (font.state === 'loading' && !font.local) ? <PlainPage page={page} size={size} ranges={ranges} /> : null}
       </View>
       <Txt variant="caption" center style={styles.number}>
         {page}

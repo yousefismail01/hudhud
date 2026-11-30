@@ -69,3 +69,31 @@ export function stepQueue(q: Queue): Queue | null {
 
 /** How many times each ayah is recited: the choices offered. */
 export const REPEATS = [1, 3, 5, 10] as const;
+
+/**
+ * The reciter list's two sections (app/reciters.tsx): the pinned, in the reciter's order, then every other
+ * reciter in the list's order. `query` keeps those whose name or note has it (any case); unknown pinned ids
+ * (a reciter since removed) are dropped.
+ */
+export function reciterSections(pinned: readonly string[], query = ''): { pinned: Reciter[]; rest: Reciter[] } {
+  const q = query.trim().toLowerCase();
+  const matches = (r: Reciter) => !q || r.name.toLowerCase().includes(q) || (r.note?.toLowerCase().includes(q) ?? false);
+  const byId = new Map(RECITERS.map((r) => [r.id, r]));
+  const top = pinned.map((id) => byId.get(id)).filter((r): r is Reciter => !!r);
+  const isPinned = new Set(top.map((r) => r.id));
+  return { pinned: top.filter(matches), rest: RECITERS.filter((r) => !isPinned.has(r.id) && matches(r)) };
+}
+
+/** Pinned or unpinned: pinning adds to the end. */
+export function togglePin(pinned: readonly string[], id: string): string[] {
+  return pinned.includes(id) ? pinned.filter((p) => p !== id) : [...pinned, id];
+}
+
+/** The pinned order with the one at `from` moved to `to` (clamped). */
+export function movePin(pinned: readonly string[], from: number, to: number): string[] {
+  if (from < 0 || from >= pinned.length) return [...pinned];
+  const out = [...pinned];
+  const [id] = out.splice(from, 1);
+  out.splice(Math.max(0, Math.min(out.length, to)), 0, id);
+  return out;
+}

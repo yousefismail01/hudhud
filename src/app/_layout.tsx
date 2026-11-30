@@ -178,20 +178,23 @@ function Screens() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="juz/[juz]" />
       <Stack.Screen name="collection" />
-      <Stack.Screen name="streak" options={{ animation: 'slide_from_bottom' }} />
-      <Stack.Screen name="review" options={{ animation: 'slide_from_bottom' }} />
-      <Stack.Screen name="settings" options={{ animation: 'slide_from_bottom' }} />
+      {/* Screens opened from a tab push in from the side, with Back (owner's choice, 2026-11-30: no drawers from the bottom). */}
+      <Stack.Screen name="streak" />
+      <Stack.Screen name="review" />
+      <Stack.Screen name="settings" />
       <Stack.Screen name="by-heart" />
       <Stack.Screen name="goals" />
-      <Stack.Screen name="week" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="week" />
       <Stack.Screen name="recite" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="read" options={{ animation: 'fade', gestureEnabled: false }} />
-      <Stack.Screen name="khatm" options={{ animation: 'slide_from_bottom' }} />
-      <Stack.Screen name="log-session" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="khatm" />
+      <Stack.Screen name="log-session" />
       {/* Swiping right turns the page (right to left, as printed), so the edge swipe back is off: Back is in the header. */}
       <Stack.Screen name="mushaf" options={{ gestureEnabled: false, animation: 'fade' }} />
       <Stack.Screen name="mushaf-index" options={{ animation: 'slide_from_bottom' }} />
-      <Stack.Screen name="mushaf-settings" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="mushaf-settings" />
+      {/* Choose reciter: a sheet over the reader, as the owner's design (its own Close). */}
+      <Stack.Screen name="reciters" options={{ presentation: 'modal' }} />
       <Stack.Screen name="mushaf-search" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="join/[code]" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="add/[code]" options={{ animation: 'slide_from_bottom' }} />

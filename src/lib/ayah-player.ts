@@ -11,6 +11,7 @@ import { type AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-aud
 import { useSyncExternalStore } from 'react';
 
 import { ayahAudioUrl, type Queue, stepQueue } from './audio-reciters';
+import { keptAyahUri } from './surah-audio';
 
 export type PlayerState = { queue: Queue | null; reciter: string; paused: boolean; failed: boolean; rate: number };
 
@@ -50,7 +51,8 @@ function start(queue: Queue, reciter: string) {
   publish({ queue, reciter, paused: false, failed: false, rate: state.rate });
   publishProgress({ time: 0, duration: 0 });
   try {
-    p.replace({ uri: ayahAudioUrl(reciter, queue.ayah) });
+    // A surah kept on the phone (lib/surah-audio) plays from there; otherwise the ayah is streamed.
+    p.replace({ uri: keptAyahUri(reciter, queue.ayah) ?? ayahAudioUrl(reciter, queue.ayah) });
     p.setPlaybackRate(state.rate);
     p.play();
   } catch {
@@ -99,6 +101,17 @@ export function previous(): void {
     return;
   }
   start({ ...state.queue, ayah: state.queue.ayah - 1, round: 0 }, state.reciter);
+}
+
+/** Another reciter for what is being recited: the ayah in hand starts again in the new voice (still paused if it was). */
+export function setReciter(reciter: string): void {
+  if (!state.queue) {
+    publish({ ...state, reciter });
+    return;
+  }
+  const paused = state.paused;
+  start({ ...state.queue, round: 0 }, reciter);
+  if (paused) pause();
 }
 
 /** The speeds offered, in turn. */
