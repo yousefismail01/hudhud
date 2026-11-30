@@ -252,7 +252,8 @@ export function whyOf(
 ): Why {
   const why = withAssigned(reasonsOf(task, snapshot, settings, now, today, agenda), task, agenda);
   // An extra, and the floor where it overrode a setting, say so first: in a few words.
-  if (task.extra) return { ...why, summary: 'An extra, beyond today’s plan.', short: 'Extra today' };
+  // The page already says Extra: no second label saying the same.
+  if (task.extra) return { ...why, summary: 'An extra, beyond today’s plan.', short: '' };
   if (task.floor) return { ...why, summary: 'Yesterday’s lines are always reviewed, even on new-only days.', short: 'Yesterday’s lines' };
   if (task.repairFirst) return { ...why, summary: 'Slipping parts come first, even on New first.', short: 'Repair comes first' };
   return why;

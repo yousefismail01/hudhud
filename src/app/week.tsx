@@ -17,7 +17,7 @@ import { Button, feel, IconButton, NavBar } from '@/ui/core';
 import { dateWord, rangeWord } from '@/ui/outlook';
 import { Sheet } from '@/ui/sheet';
 import { lookOf, mainTitle, marksOf, READING, thenLine } from '@/ui/task-look';
-import { color, hue, margin, radius, ratingHue, readHue, space } from '@/ui/tokens';
+import { color, hue, outline, margin, radius, ratingHue, readHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 import { useShortWhy } from '@/ui/why-sheet';
 
@@ -367,7 +367,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxxl, gap: space.l },
   grow: { flex: 1, gap: 2 },
-  card: { borderRadius: radius.card, borderWidth: 2, borderBottomWidth: 4, borderColor: color.hairline, padding: space.l, gap: space.s },
+  card: { borderRadius: radius.card, borderWidth: outline, borderColor: color.hairline, padding: space.l, gap: space.s },
   bars: { flexDirection: 'row', justifyContent: 'space-between' },
   barCol: { flex: 1, alignItems: 'center', gap: 6, minHeight: 44 },
   barValue: { fontSize: 12, lineHeight: 15, height: 15 },
@@ -382,7 +382,7 @@ const styles = StyleSheet.create({
   monthBar: { flex: 1, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
   budgetLine: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: color.muted, opacity: 0.6 },
   restDash: { width: 14, height: 3, borderRadius: 2, backgroundColor: color.faint, marginBottom: 4 },
-  letter: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
+  letter: { width: 36, height: 36, borderRadius: 18, borderWidth: outline, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
   letterOn: { backgroundColor: hue.emerald.solid, borderColor: hue.emerald.solid },
   letterText: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 14 },
   dayHead: { gap: 2, marginTop: space.s },
@@ -395,8 +395,7 @@ const styles = StyleSheet.create({
     minHeight: 72,
     padding: space.m,
     borderRadius: radius.tile,
-    borderWidth: 2,
-    borderBottomWidth: 4,
+    borderWidth: outline,
     borderColor: color.hairline,
   },
   faded: { opacity: 0.5 },
@@ -404,7 +403,7 @@ const styles = StyleSheet.create({
   section: { gap: space.s, marginTop: space.s },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   sectionTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 18 },
-  sectionCard: { borderRadius: radius.card, borderWidth: 2, borderColor: color.hairline, overflow: 'hidden' },
+  sectionCard: { borderRadius: radius.card, borderWidth: outline, borderColor: color.hairline, overflow: 'hidden' },
   emptyLine: { padding: space.l },
   stretch: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 56, paddingHorizontal: space.l, borderTopWidth: 1, borderTopColor: color.rule, marginTop: -1 },
   pill: { borderRadius: radius.full, paddingHorizontal: space.m, paddingVertical: 4 },

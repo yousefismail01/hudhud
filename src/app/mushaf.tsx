@@ -137,10 +137,16 @@ export default function MushafScreen() {
   useEffect(() => {
     pageNow.current = page;
   }, [page]);
+  // The ayah being recited when the reader opened: opening at a page (a link, Continue) stays there until the
+  // recitation moves on to its next ayah.
+  const recitingAtOpen = useRef(reciting);
   useEffect(() => {
-    if (reciting === null) return;
+    if (reciting === null || reciting === recitingAtOpen.current) return;
+    recitingAtOpen.current = null;
     const at = qcfPageOf(reciting);
-    if (at !== pageNow.current) goTo(at, true);
+    // Slides only to the page beside it: a long animated scroll outruns the list's rendering and can rest on a
+    // page the header has already moved past (seen on a phone), so anything further is a jump.
+    if (at !== pageNow.current) goTo(at, Math.abs(at - pageNow.current) === 1);
   }, [reciting, goTo]);
   // The strip keeps the page in view.
   useEffect(() => {

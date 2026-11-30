@@ -128,7 +128,7 @@ describe('an extra lives in today’s plan under its own id', () => {
     expect(done).toMatchObject({ id: 'extra-1', done: true, rating: 'solid', earned: task.noor });
     expect(rebuildPlan(after.snapshot, settings, NOW, after.plan, after.agenda)).toEqual(after.plan);
     // Its reason says what it is.
-    expect(whyOf(done, after.snapshot, settings, NOW, after.plan, after.agenda).short).toBe('Extra today');
+    expect(whyOf(done, after.snapshot, settings, NOW, after.plan, after.agenda).short).toBe(''); // the page says Extra already
   });
 
   test('extra review is capped at MAX_EXTRAS; new lines never are', () => {

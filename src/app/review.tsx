@@ -17,7 +17,7 @@ import { Art, workArt } from '@/ui/art';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button, feel, NavBar } from '@/ui/core';
 import { Progress } from '@/ui/data';
-import { color, hue, type HueName, kindHue, margin, radius, ratingHue, space } from '@/ui/tokens';
+import { color, hue, outline, type HueName, kindHue, margin, radius, ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const KINDS: TaskKind[] = ['old', 'recent', 'new', 'rescue'];
@@ -284,21 +284,21 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxxl, gap: space.l },
   hero: { alignItems: 'center', gap: space.xs },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  tile: { flexBasis: '48%', flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 96, borderRadius: radius.tile, borderWidth: 2, borderBottomWidth: 4 },
+  tile: { flexBasis: '48%', flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 96, borderRadius: radius.tile, borderWidth: outline },
   tileRow: { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
   tileValue: { fontSize: 30, lineHeight: 36 },
-  card: { borderRadius: radius.card, borderWidth: 2, borderBottomWidth: 4, borderColor: color.hairline, padding: space.l, gap: space.m },
+  card: { borderRadius: radius.card, borderWidth: outline, borderColor: color.hairline, padding: space.l, gap: space.m },
   week: { flexDirection: 'row' },
   day: { alignItems: 'center', gap: 4, minHeight: 44 },
-  mark: { borderRadius: 999, borderWidth: 2, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
+  mark: { borderRadius: 999, borderWidth: outline, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
   markLit: { borderWidth: 0, backgroundColor: hue.gold.wash },
-  markToday: { borderWidth: 2, borderColor: color.text },
+  markToday: { borderWidth: outline, borderColor: color.text },
   unlit: { opacity: 0.5 },
   dash: { width: 12, height: 3, borderRadius: 2, backgroundColor: color.faint },
   letter: { fontSize: 13, fontFamily: 'HankenGrotesk_700Bold' },
   stack: { height: 14, borderRadius: 7, overflow: 'hidden', flexDirection: 'row', gap: 3 },
   list: { gap: space.s },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 68, padding: space.s, paddingRight: space.l, borderRadius: radius.tile, borderWidth: 2, borderBottomWidth: 4, borderColor: color.hairline },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 68, padding: space.s, paddingRight: space.l, borderRadius: radius.tile, borderWidth: outline, borderColor: color.hairline },
   rowTitle: { flex: 1, fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
   rowCount: { fontSize: 22 },
   levelCard: { gap: space.s },
