@@ -597,10 +597,6 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
           play(held, held, readerPrefs().reciter, LISTEN_TIMES);
           setHeld(null);
         }}
-        onLibrary={() => {
-          setHeld(null);
-          router.push('/mushaf-settings');
-        }}
       />
       <Sheet visible={asking} title="Skip everything?" message="Nothing recited today counts as a missed day." onClose={() => setAsking(false)}>
         <Button label="Keep it" onPress={() => setAsking(false)} />
