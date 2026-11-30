@@ -3139,6 +3139,8 @@ function projectFinish(
    * still moves week by week), so they cost about half and land within a week of a weekly run.
    */
   allocateEvery = 1,
+  /** Filled week by week with a day's review minutes in the split (`reviewOutlook`). */
+  reviewTrace?: number[],
 ): number | null {
   const strong = STRONG_PAGE_MINUTES * settings.speed.review;
   const held: Record<OldTier, number> = { repair: 0, standard: 0, firm: 0, settled: 0 };
@@ -3207,6 +3209,7 @@ function projectFinish(
       cost.standard - held.standard * strong > 0.5 ||
       cost.firm - held.firm * strong > 0.5 ||
       cost.settled - held.settled * strong > 0.5;
+    reviewTrace?.push(split.reviewMinutes);
     if (split.newMinutes <= 0 && !lighter) return null;
 
     let minutes = split.newMinutes * days;
@@ -3455,6 +3458,21 @@ export function projectCurve(
   const finishAt = projectFinish(survey(snapshot, settings, now, masksOf(agenda, now)), settings, now, trace, undefined, undefined, undefined, pace);
   const pages = trace.slice(0, 521);
   return { juz: pages.map((p) => (p * LINES_PER_PAGE) / LINES_PER_JUZ), pages, finishAt };
+}
+
+/**
+ * The day's review minutes, week by week, as the projection sees them while new lines are still being
+ * learned (owner's request, 2026-11-30: the Week ahead's workload forecast). The projection's own figures,
+ * so as conservative as it is; at most a year. `strainWeek`: the first week review alone would take more
+ * than the day's minutes, null when it never does in that time.
+ */
+export function reviewOutlook(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): { weeks: number[]; strainWeek: number | null } {
+  const trace: number[] = [];
+  const reviews: number[] = [];
+  projectFinish(survey(snapshot, settings, now, masksOf(agenda, now)), settings, now, trace, now + 53 * WEEK_MS, undefined, undefined, EVERY_DAY, 1, reviews);
+  const weeks = reviews.slice(0, 52);
+  const strain = weeks.findIndex((m) => m > settings.minutes + OVERLOAD_SLACK);
+  return { weeks, strainWeek: strain < 0 ? null : strain };
 }
 
 const RATING_SHARE: Record<Confidence, number> = { solid: 1, shaky: 0.6, weak: 0.3 };

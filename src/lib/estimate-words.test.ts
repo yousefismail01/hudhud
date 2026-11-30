@@ -1,4 +1,4 @@
-import { aboutLines, contrastLine, FIRMS_UP, momentWord, windowWords } from '@/lib/estimate-words';
+import { aboutLines, contrastLine, FIRMS_UP, momentWord, windowWords, workloadLine } from '@/lib/estimate-words';
 import type { Window } from '@/lib/plan';
 import { estimateFirm } from '@/lib/shown';
 import { DAY_MS } from '@/lib/strength';
@@ -52,5 +52,17 @@ describe('what an estimate rests on', () => {
     ]);
     expect(estimateFirm({ firm: false })).toBe(false);
     expect(estimateFirm({ firm: true })).toBe(true);
+  });
+});
+
+describe('the workload line (workloadLine)', () => {
+  const NOW_AT = new Date(2026, 10, 30, 12).getTime();
+  test('within the minutes, over them already, over them later, or nothing to say', () => {
+    expect(workloadLine({ weeks: Array(52).fill(10), strainWeek: null }, 30, NOW_AT)).toBe('Review stays within your 30 min for the next year.');
+    expect(workloadLine({ weeks: [10, 12], strainWeek: null }, 30, NOW_AT)).toBe('Review stays within your 30 min while you learn.');
+    expect(workloadLine({ weeks: [40], strainWeek: 0 }, 30, NOW_AT)).toBe('Review alone already needs more than 30 min a day.');
+    expect(workloadLine({ weeks: Array(30).fill(31), strainWeek: 5 }, 30, NOW_AT)).toBe('In about 5 weeks, review alone may need more than 30 min a day.');
+    expect(workloadLine({ weeks: Array(40).fill(31), strainWeek: 30 }, 30, NOW_AT)).toMatch(/^From [A-Z][a-z]+ 2027, review alone/);
+    expect(workloadLine({ weeks: [], strainWeek: null }, 30, NOW_AT)).toBeNull();
   });
 });

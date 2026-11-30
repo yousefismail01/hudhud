@@ -5,9 +5,10 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { juzOfAyah } from '@/data/quran';
+import { workloadLine } from '@/lib/estimate-words';
 import { type ForecastDay, forecast, restingWell, weakSpots } from '@/lib/forecast';
 import { amountWord, linesOf, type ReadingDay, readingAhead, readTitle } from '@/lib/khatm';
-import type { Task } from '@/lib/plan';
+import { reviewOutlook, type Task } from '@/lib/plan';
 import { weekdayOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art } from '@/ui/art';
@@ -24,6 +25,8 @@ const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const CONFIDENCE_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Slipping' } as const;
 const SHOWN = 5;
+/** The workload chart's height. */
+const MONTH_CHART = 72;
 
 const noonOf = (key: string) => {
   const [year, month, day] = key.split('-').map(Number);
@@ -55,7 +58,7 @@ export default function WeekScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <NavBar title="Week ahead" onBack={() => router.back()} close right={<IconButton symbol="info.circle" label="How later days are planned" onPress={() => setInfo(true)} />} />
+      <NavBar title="Week ahead" onBack={() => router.back()} right={<IconButton symbol="info.circle" label="How later days are planned" onPress={() => setInfo(true)} />} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.card}>
           <View style={styles.bars} accessibilityRole="tablist">
@@ -64,8 +67,8 @@ export default function WeekScreen() {
               const read = readOf(i);
               const minutes = total(i);
               const h = d.rest || (d.tasks.length === 0 && !read) ? 0 : Math.max(8, (minutes / top) * 110);
-              // Reading's share of the bar, in its own colour, on top of hifz.
-              const readH = read && minutes > 0 ? (h * read.minutes) / minutes : 0;
+              // The bar in layers, one per kind of work in its colour (old, recent, new, rescue), reading on top.
+              const layers = stackOf(d, read);
               return (
                 <Pressable
                   key={d.day}
@@ -82,8 +85,10 @@ export default function WeekScreen() {
                   </Txt>
                   <View style={styles.barTrack}>
                     {h ? (
-                      <View style={[styles.bar, { height: h }, on ? { backgroundColor: hue.emerald.base } : { backgroundColor: hue.emerald.bright, opacity: 0.6 }]}>
-                        {readH ? <View style={[styles.readPart, { height: readH, backgroundColor: on ? hue[readHue].base : hue[readHue].bright }]} /> : null}
+                      <View style={[styles.bar, { height: h }, !on && styles.barOff]}>
+                        {layers.map((layer) => (
+                          <View key={layer.key} style={{ height: minutes > 0 ? (h * layer.minutes) / minutes : 0, backgroundColor: hue[layer.tone].base }} />
+                        ))}
                       </View>
                     ) : (
                       <View style={styles.restDash} />
@@ -98,19 +103,28 @@ export default function WeekScreen() {
               );
             })}
           </View>
-          <Txt variant="caption" center>
-            Minutes a day
-          </Txt>
+          {/* The key to the layers: only the kinds this week has. */}
+          <View style={styles.legend}>
+            {legendOf(days, reads).map((l) => (
+              <View key={l.key} style={styles.legendItem}>
+                <View style={[styles.legendDot, { backgroundColor: hue[l.tone].base }]} />
+                <Txt variant="caption">{l.label}</Txt>
+              </View>
+            ))}
+          </View>
         </View>
 
         <View style={styles.dayHead}>
           <Txt variant="title" accessibilityRole="header">
             {dayName(chosen, day.day)}
+            {day.rest && !readOf(chosen) ? '' : ` · ${Math.round(total(chosen))} min`}
           </Txt>
           {/* A lighter day (lib/pause) says so: its plan is smaller by the reciter's own choice. */}
           <Txt variant="caption">{day.lighter && !day.rest ? `${dateWord(noonOf(day.day))} · Lighter day` : dateWord(noonOf(day.day))}</Txt>
         </View>
         <DayList day={day} today={chosen === 0} read={readOf(chosen)} />
+
+        {hifz ? <Workload /> : null}
 
         {hifz ? (
         <>
@@ -151,6 +165,67 @@ export default function WeekScreen() {
         <Button label="Got it" onPress={() => setInfo(false)} />
       </Sheet>
     </SafeAreaView>
+  );
+}
+
+/** Each kind's share of a day: hifz by task kind (relearning as rescue's coral, never new's gold), then reading. */
+type Layer = { key: string; label: string; tone: keyof typeof hue; minutes: number };
+const LAYERS: { key: string; label: string; tone: keyof typeof hue }[] = [
+  { key: 'old', label: 'Old', tone: 'blue' },
+  { key: 'recent', label: 'Recent', tone: 'emerald' },
+  { key: 'new', label: 'New', tone: 'gold' },
+  { key: 'rescue', label: 'Repair', tone: 'coral' },
+  { key: 'read', label: 'Reading', tone: readHue },
+];
+function stackOf(d: ForecastDay, read: ReadingDay | null): Layer[] {
+  const by = new Map<string, number>();
+  for (const t of d.tasks) {
+    const key = t.kind === 'new' && t.relearn ? 'rescue' : t.kind;
+    by.set(key, (by.get(key) ?? 0) + Math.max(0, t.minutes ?? 0));
+  }
+  if (read) by.set('read', read.minutes);
+  // Top of the bar first: reading, then repair, new, recent, old at the foot.
+  return [...LAYERS].reverse().filter((l) => (by.get(l.key) ?? 0) > 0).map((l) => ({ ...l, minutes: by.get(l.key)! }));
+}
+function legendOf(days: ForecastDay[], reads: (ReadingDay | null | undefined)[]): Layer[] {
+  const seen = new Set(days.flatMap((d, i) => stackOf(d, reads[i]?.range ? reads[i]! : null).map((l) => l.key)));
+  return LAYERS.filter((l) => seen.has(l.key)).map((l) => ({ ...l, minutes: 0 }));
+}
+
+/**
+ * The workload ahead (lib/plan `reviewOutlook`): whether review alone stays inside the day's minutes as more
+ * is memorized, a small chart of it month by month against the minutes, and Manage plan (Your plan: minutes,
+ * pace, focus, order). Changes there move review dates, and the line under the button says so.
+ */
+function Workload() {
+  const { snapshot, settings, now, agenda } = useStore();
+  const outlook = useMemo(() => reviewOutlook(snapshot, settings, now, agenda), [snapshot, settings, now, agenda]);
+  const line = workloadLine(outlook, settings.minutes, now);
+  // Every fourth week: about a month a bar, a year at most.
+  const months = outlook.weeks.filter((_, i) => i % 4 === 0).slice(0, 13);
+  const top = Math.max(settings.minutes * 1.25, ...months);
+  return (
+    <View style={styles.workload}>
+      <Txt variant="label" style={styles.sectionTitle} accessibilityRole="header">
+        Workload ahead
+      </Txt>
+      {line ? <Txt variant="body">{line}</Txt> : <Txt variant="body">Review stays as it is today while nothing new is learned.</Txt>}
+      {months.length > 1 ? (
+        <View style={styles.monthChart} accessible accessibilityLabel={`Review minutes a day, month by month: ${months.map((m) => Math.round(m)).join(', ')}. Your day is ${settings.minutes} minutes.`}>
+          <View style={[styles.budgetLine, { bottom: (settings.minutes / top) * MONTH_CHART }]} />
+          {months.map((m, i) => (
+            <View key={i} style={[styles.monthBar, { height: Math.max(3, (m / top) * MONTH_CHART), backgroundColor: m > settings.minutes + 0.5 ? hue.coral.base : hue.blue.base }]} />
+          ))}
+        </View>
+      ) : null}
+      {months.length > 1 ? (
+        <Txt variant="caption">Review a day, month by month · the line is your {settings.minutes} min</Txt>
+      ) : null}
+      <Button label="Manage plan" kind="outline" onPress={() => router.push('/plan')} />
+      <Txt variant="caption" center>
+        Minutes, pace and focus. Changing them moves review dates.
+      </Txt>
+    </View>
   );
 }
 
@@ -298,7 +373,14 @@ const styles = StyleSheet.create({
   barValue: { fontSize: 12, lineHeight: 15, height: 15 },
   barTrack: { height: 110, justifyContent: 'flex-end', alignItems: 'center' },
   bar: { width: 22, borderTopLeftRadius: 6, borderTopRightRadius: 6, overflow: 'hidden' },
-  readPart: { width: 22 },
+  barOff: { opacity: 0.55 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.m },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  legendDot: { width: 8, height: 8, borderRadius: 4 },
+  workload: { gap: space.s, marginTop: space.s, padding: space.l, borderRadius: radius.card, borderWidth: 1, borderColor: color.hairline },
+  monthChart: { height: MONTH_CHART, flexDirection: 'row', alignItems: 'flex-end', gap: 4, marginTop: space.s },
+  monthBar: { flex: 1, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
+  budgetLine: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: color.muted, opacity: 0.6 },
   restDash: { width: 14, height: 3, borderRadius: 2, backgroundColor: color.faint, marginBottom: 4 },
   letter: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
   letterOn: { backgroundColor: hue.emerald.solid, borderColor: hue.emerald.solid },

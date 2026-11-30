@@ -71,7 +71,7 @@ function You() {
     // The editor of what is memorized, a tap from here (also on the Quran tab, each juz path and Your plan).
     ...(showsMemorizedRow(settings.hifz) ? [{ icon: 'checklist', tint: 'emerald', label: 'What you’ve memorized', detail: `${sections} ${sections === 1 ? 'section' : 'sections'}`, to: '/memorized' } as Row] : []),
     { icon: 'history', label: 'History', detail: showsHistoryCount(log) ? `${recitedDays} ${recitedDays === 1 ? 'day' : 'days'}` : undefined, to: '/history' },
-    ...(showsWeeklyReview(log, dayKey(now)) ? [{ icon: 'chart.bar.fill', label: 'Weekly review', to: '/review' } as Row] : []),
+    ...(showsWeeklyReview(log, dayKey(now)) ? [{ icon: 'chart.bar.fill', label: 'Weekly insights', to: '/review' } as Row] : []),
     ...(showsWeekAheadRow(known, plan.length) ? [{ icon: 'week', label: 'Week ahead', to: '/week' } as Row] : []),
   ];
   const rewards: Row[] = [

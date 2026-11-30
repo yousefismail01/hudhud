@@ -104,3 +104,18 @@ export function aboutLines(attendance: { days: number; recited: number; firm: bo
   lines.push(month ? `${month}.` : 'It checks itself after four weeks.');
   return lines;
 }
+
+/**
+ * The Week ahead's workload line, from `reviewOutlook`: whether review alone stays inside the day's minutes
+ * over the coming year while new lines are learned, and if not, from about when it would not. Null when
+ * there is nothing to say (nothing being learned, so review is what it is today).
+ */
+export function workloadLine(outlook: { weeks: readonly number[]; strainWeek: number | null }, minutes: number, now: number): string | null {
+  if (!outlook.weeks.length) return null;
+  if (outlook.strainWeek === 0) return `Review alone already needs more than ${minutes} min a day.`;
+  if (outlook.strainWeek !== null) {
+    const when = momentWord(now + outlook.strainWeek * 7 * DAY_MS, now);
+    return `${/week/.test(when) ? `In about ${when}` : `From ${when}`}, review alone may need more than ${minutes} min a day.`;
+  }
+  return outlook.weeks.length >= 52 ? `Review stays within your ${minutes} min for the next year.` : `Review stays within your ${minutes} min while you learn.`;
+}

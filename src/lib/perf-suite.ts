@@ -27,7 +27,7 @@ import { NO_HINTS } from '@/lib/motives';
 import { orderKeyOf } from '@/lib/order';
 import { themeShade } from '@/lib/mushaf-shade';
 import { qcfPage, qcfPageRange, qcfPagesOf } from '@/lib/qcf';
-import { nearestJuz, surahToFinish } from '@/lib/shown';
+import { nearestJuz, surahToFinish, weekGlance } from '@/lib/shown';
 import { juzCounts, juzOutline, surahCounts } from '@/lib/outline';
 import { overview } from '@/lib/overview';
 import { type Reciter } from '@/lib/perf-fixtures';
@@ -41,6 +41,7 @@ import {
   projectCurve,
   type Outlook,
   rebuildPlan,
+  reviewOutlook,
   sessionNew,
   summarizePlan,
 } from '@/lib/plan';
@@ -82,6 +83,7 @@ export const BENCHES: Bench[] = [
   },
   { name: 'awayOf', when: 'render', run: (r) => awayOf(r.days, r.now, r.settings.days, r.plan) },
   // Today's glance and one line (lib/shown): the juz nearest complete and the surah being finished.
+  { name: 'weekGlance', when: 'render', run: (r) => weekGlance(r.log, r.snapshot, dayKey(r.now), r.settings.days) },
   { name: 'nearestJuz + surahToFinish', when: 'render', run: (r) => [nearestJuz(r.snapshot), surahToFinish(r.snapshot, r.plan.find((t) => t.kind === 'new') ?? null, orderKeyOf(r.settings))] },
   { name: 'streakFor + longest', when: 'render', run: (r) => streakFor(r.days, r.now, r.settings.days) + longestStreak(r.days, r.settings.days) },
   { name: 'readingToday', when: 'render', run: (r) => readingToday(r.khatm, dayKey(r.now), r.settings.days) },
@@ -145,6 +147,7 @@ export const BENCHES: Bench[] = [
   { name: 'projectCurve', when: 'open', run: (r) => projectCurve(r.snapshot, r.settings, r.now, r.agenda) },
   // Your plan, the focus picker, the goals: the status's projection and three more (the window's ends, every day).
   { name: 'finishWindow (3 days in 5)', when: 'open', run: (r) => finishWindow(r.snapshot, r.settings, r.now, r.agenda, LATELY) },
+  { name: 'reviewOutlook (Week ahead)', when: 'open', run: (r) => reviewOutlook(r.snapshot, r.settings, r.now, r.agenda) },
   { name: 'passageOutlook', when: 'open', run: (r) => passageOutlook(r.snapshot, r.settings, r.now, r.agenda) },
   { name: 'restingWell', when: 'open', run: (r) => restingWell(r.snapshot, r.settings, r.now, 3, r.agenda) },
   { name: 'juzOutline × 30', when: 'open', run: () => { for (let j = 1; j <= TOTAL_JUZ; j++) juzOutline(j); } },
@@ -261,6 +264,7 @@ export const PERF_BUDGETS: Record<string, number> = {
   guidanceOf: 0.5,
   awayOf: 0.5,
   'nearestJuz + surahToFinish': 1,
+  weekGlance: 1,
   'streakFor + longest': 1,
   readingToday: 0.5,
   'qcfPagesOf + qcfPage (a juz)': 0.5,
@@ -297,6 +301,7 @@ export const PERF_BUDGETS: Record<string, number> = {
   'forecast 7 (Week)': 15,
   projectCurve: 10,
   'finishWindow (3 days in 5)': 35,
+  'reviewOutlook (Week ahead)': 10,
   passageOutlook: 2,
   restingWell: 5,
   'juzOutline × 30': 1,
