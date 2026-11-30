@@ -29,7 +29,6 @@ type Props = {
   onPlay?: () => void;
   /** This ayah recited again and again (hifz). */
   onRepeat?: () => void;
-  onLibrary: () => void;
   /** Where the ayah stands in the reciter's hifz (lib/mushaf-hifz), and the theme it is in. */
   hifz?: AyahHifz | null;
   theme?: string | null;
@@ -42,12 +41,14 @@ type Props = {
   onLogReview?: () => void;
   /** A khatm is going and this ayah is ahead of it: read to here. */
   onReadToHere?: () => void;
+  /** The ayah's tafsir (app/tafsir.tsx). */
+  onTafsir?: () => void;
   /** Verses this one resembles (lib/similar), each opening that ayah. */
   similar?: readonly AyahRange[];
   onOpenAyah?: (ayah: number) => void;
 };
 
-export function AyahSheet({ ayah, translation, saved, highlight, onClose, onSave, onHighlight, onPlay, onRepeat, onLibrary, hifz, theme, onStartTask, onMemorizeNext, onMarkMemorized, onLogReview, onReadToHere, similar, onOpenAyah }: Props) {
+export function AyahSheet({ ayah, translation, saved, highlight, onClose, onSave, onHighlight, onPlay, onRepeat, hifz, theme, onStartTask, onMemorizeNext, onMarkMemorized, onLogReview, onReadToHere, onTafsir, similar, onOpenAyah }: Props) {
   const text = useTranslation(translation, ayah !== null);
   const meaning = ayah !== null && text.state === 'ready' ? text.texts[ayah - 1] : null;
   const ref = ayah !== null ? ayahRef(ayah) : null;
@@ -70,11 +71,8 @@ export function AyahSheet({ ayah, translation, saved, highlight, onClose, onSave
             <Txt variant="label" tone={hifz.tone === 'muted' ? 'muted' : hifz.tone} style={styles.bold}>
               {hifz.line}
             </Txt>
-            {theme ? (
-              <Txt variant="caption" numberOfLines={2}>
-                {theme}
-              </Txt>
-            ) : null}
+            {/* The theme in full, however long (owner: a cut theme said too little). */}
+            {theme ? <Txt variant="caption">{theme}</Txt> : null}
           </View>
         </View>
       ) : null}
@@ -91,6 +89,7 @@ export function AyahSheet({ ayah, translation, saved, highlight, onClose, onSave
         <Action symbol={saved ? 'bookmark.fill' : 'bookmark'} label={saved ? 'Saved' : 'Save'} tone="coral" selected={saved} onPress={onSave} />
         {onPlay ? <Action symbol="play.fill" label="Play" tone="emerald" onPress={onPlay} /> : null}
         {onRepeat ? <Action symbol="repeat" label="Repeat" tone="emerald" onPress={onRepeat} /> : null}
+        {onTafsir ? <Action symbol="text.book.closed" label="Tafsir" tone="blue" onPress={onTafsir} /> : null}
       </View>
 
       <View style={styles.card}>
@@ -100,14 +99,14 @@ export function AyahSheet({ ayah, translation, saved, highlight, onClose, onSave
               {ref.ayah}.{' '}
             </Txt>
           ) : null}
-          {meaning ?? (text.state === 'failed' ? 'The translation needs a connection the first time.' : 'Loading…')}
+          {meaning ?? (text.state === 'failed' ? 'The translation could not be read.' : 'Loading…')}
         </Txt>
-        <Pressable accessibilityRole="button" accessibilityHint="Choose another translation" onPress={onLibrary} style={styles.source}>
+        {/* One translation (Saheeh International, from QUL): named, nothing to choose. */}
+        <View style={styles.source}>
           <Txt variant="label" tone="emerald" style={styles.flex}>
             {translationOf(translation).name}
           </Txt>
-          <SymbolView accessible={false} name="chevron.right" size={14} tintColor={hue.emerald.text} />
-        </Pressable>
+        </View>
       </View>
 
       {similar?.length && onOpenAyah ? (

@@ -6,6 +6,7 @@
 import Storage from 'expo-sqlite/kv-store';
 
 import { type ShadeBy } from './mushaf-shade';
+import { TRANSLATIONS } from './translations';
 import { type QcfStyle, readPage } from './qcf';
 
 const KEY = 'hudhud.mushaf.page';
@@ -43,7 +44,8 @@ export function readPrefs(text: string | null): ReaderPrefs {
     const raw = text ? (JSON.parse(text) as Partial<ReaderPrefs>) : {};
     return {
       mode: raw.mode === 'translation' ? 'translation' : 'page',
-      translation: Number.isInteger(raw.translation) ? (raw.translation as number) : DEFAULT_PREFS.translation,
+      // Only a translation the app has (Saheeh alone since 2026-11-30): an earlier choice reads as the default.
+      translation: TRANSLATIONS.some((t) => t.id === raw.translation) ? (raw.translation as number) : DEFAULT_PREFS.translation,
       reciter: typeof raw.reciter === 'string' && RECITER_ID.test(raw.reciter) ? raw.reciter : DEFAULT_PREFS.reciter,
       // 'hifz' (shading by hifz state, dropped) reads as the default.
       shade: raw.shade === 'off' ? 'off' : DEFAULT_PREFS.shade,

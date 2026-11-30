@@ -10,7 +10,9 @@ describe('reader preferences', () => {
   });
 
   it('keeps what is valid', () => {
-    expect(readPrefs('{"mode":"translation","translation":85,"reciter":"Husary_128kbps","shade":"off"}')).toEqual({ mode: 'translation', translation: 85, reciter: 'Husary_128kbps', shade: 'off', script: 'tajweed', pinned: [] });
+    expect(readPrefs('{"mode":"translation","translation":20,"reciter":"Husary_128kbps","shade":"off"}')).toEqual({ mode: 'translation', translation: 20, reciter: 'Husary_128kbps', shade: 'off', script: 'tajweed', pinned: [] });
+    // A translation the app no longer has (Abdel Haleem was downloaded from Quran.com) reads as Saheeh.
+    expect(readPrefs('{"translation":85}').translation).toBe(20);
     // Pinned reciters: kept in order, each once, anything malformed dropped.
     expect(readPrefs('{"pinned":["Husary_128kbps",3,"../x","Alafasy_128kbps","Husary_128kbps"]}').pinned).toEqual(['Husary_128kbps', 'Alafasy_128kbps']);
     expect(readPrefs('{"shade":"hifz"}').shade).toBe('themes');
