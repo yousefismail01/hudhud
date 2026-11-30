@@ -12,8 +12,12 @@ import { surahs, TOTAL_JUZ } from '@/data/quran';
 import { qcfJuzPage, qcfPlaceOf, qcfSurahPage, readPage } from '@/lib/qcf';
 import { router } from '@/lib/router';
 import { feel, NavBar } from '@/ui/core';
-import { color, margin, space } from '@/ui/tokens';
+import { hasSurahNameArt, SurahNameArt } from '@/ui/surah-name-art';
+import { color, hue, margin, space, useScheme } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
+
+/** The calligraphic names' height in a row. */
+const NAME_ART = 30;
 
 type Entry = { key: string; number: number; name: string; detail: string; arabic?: string; page: number };
 
@@ -27,6 +31,7 @@ export default function MushafIndexScreen() {
   const params = useLocalSearchParams<{ page?: string }>();
   const here = readPage(params.page);
   const [by, setBy] = useState<'surah' | 'juz'>('surah');
+  const scheme = useScheme();
   const list = by === 'surah' ? SURAHS : JUZ;
   // The surah or juz in view in the reader, marked.
   const current = here ? (by === 'surah' ? qcfPlaceOf(here).surah : qcfPlaceOf(here).juz) : null;
@@ -48,7 +53,10 @@ export default function MushafIndexScreen() {
           ]}
         />
       </View>
+      {/* The scroll bar shows (owner's request); on iOS it can be held and dragged to move through the list fast. */}
       <FlatList
+        showsVerticalScrollIndicator
+        indicatorStyle={scheme === 'dark' ? 'white' : 'black'}
         data={list}
         keyExtractor={(e) => e.key}
         initialNumToRender={20}
@@ -74,7 +82,10 @@ export default function MushafIndexScreen() {
                   {item.detail} · page {item.page}
                 </Txt>
               </View>
-              {item.arabic ? (
+              {/* The surah's calligraphic name (QUL's surah-name font) where the font has it, else the name in type. */}
+              {by === 'surah' && hasSurahNameArt(surahs[item.number - 1]) ? (
+                <SurahNameArt surah={item.number} size={NAME_ART} color={on ? hue.emerald.text : color.text} />
+              ) : item.arabic ? (
                 <Txt variant="arabic" tone="muted" numberOfLines={1}>
                   {item.arabic}
                 </Txt>

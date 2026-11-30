@@ -18,7 +18,7 @@ import { arabicDigits } from '@/lib/arabic';
 import { type HighlightColor } from '@/lib/marks';
 import { useQcfFont } from '@/lib/qcf-fonts';
 import { ayahText } from '@/lib/quran-text';
-import { SurahHeader } from '@/ui/surah';
+import { SurahFrame } from '@/ui/surah-frame';
 import { color, hue, space } from '@/ui/tokens';
 import { ARABIC, Txt } from '@/ui/type';
 
@@ -28,6 +28,17 @@ const AHEAD = 1;
 /** Type size for a page width: the widest justified line just fits. */
 // Room for the glyphs' ink past their advance (the tajweed fonts' marks reach a little beyond it).
 export const mushafType = (width: number) => Math.floor((width / (QCF_WIDEST + 0.45)) * 10) / 10;
+
+/**
+ * A line's row when the page spreads over `fill` points of height (owner's request: the page takes more of the
+ * screen's top and bottom): the type stays sized by the width, and the 15 rows share the height, at most half as
+ * tall again as a line's own height so the lines never drift apart. A whole pixel, so blocks on rows meet.
+ */
+export function rowOf(width: number, fill: number): number {
+  const line = PixelRatio.roundToNearestPixel(mushafType(width) * QCF_LINE);
+  return Math.floor(Math.max(line, Math.min(line * MAX_ROW_SHARE, fill / 15)));
+}
+const MAX_ROW_SHARE = 1.5;
 
 /** The height a page's lines take at a width: 15 lines (the first two pages are shorter and centred in the same room). */
 export const mushafHeight = (width: number) => Math.ceil(PixelRatio.roundToNearestPixel(mushafType(width) * QCF_LINE) * 15);
@@ -57,6 +68,8 @@ type Touch = {
   onTap?: () => void;
   /** A long press on an ayah's words. */
   onHold?: (ayah: number) => void;
+  /** A long press on a surah's title. */
+  onHoldSurah?: (surah: number) => void;
 };
 
 /** One line's part of a block, behind the words, its own corners rounded. */
@@ -85,19 +98,24 @@ function BlockView({ block: b, tint }: { block: Block; tint: ColorValue }) {
 /** The group of the ayah in hand or being recited, apart from any highlight colour. */
 const ACTIVE = 'active';
 
-function Line({ line, page, size, width, ranges, bismillahReady, blocks, marks, style = 'plain', onTap, onHold }: { line: QcfLine; page: number; size: number; width: number; ranges: readonly AyahRange[] | null; bismillahReady: boolean; blocks: Block[]; marks: Block[] } & Omit<Touch, 'shade' | 'highlights' | 'active'>) {
+function Line({ line, page, size, width, rowHeight, ranges, bismillahReady, blocks, marks, style = 'plain', onTap, onHold, onHoldSurah }: { line: QcfLine; page: number; size: number; width: number; rowHeight?: number; ranges: readonly AyahRange[] | null; bismillahReady: boolean; blocks: Block[]; marks: Block[] } & Omit<Touch, 'shade' | 'highlights' | 'active'>) {
   // Whole pixels, so a theme's bands on lines one under another meet with no seam.
+  // The words' own line, and the row it sits centred in (taller when the page is spread over the screen, `rowOf`).
   const height = PixelRatio.roundToNearestPixel(size * QCF_LINE);
+  const row = Math.max(height, rowHeight ?? 0);
   if (line.kind === 'title') {
     return (
-      <View style={[styles.line, { height }]}>
-        <SurahHeader surah={line.surah} details={false} height={Math.round(height * 0.94)} style={styles.title} />
+      <View style={[styles.line, { height: row }]}>
+        {/* The owner's frame (ui/surah-frame.tsx) across the line, as tall as the row allows; held, the surah's introduction. */}
+        <Pressable onPress={onTap} onLongPress={onHoldSurah ? () => onHoldSurah(line.surah) : undefined} disabled={!onHoldSurah && !onTap} accessibilityHint={onHoldSurah ? 'Hold for this surah’s introduction' : undefined}>
+          <SurahFrame surah={line.surah} width={width} height={Math.round(row * 0.96)} />
+        </Pressable>
       </View>
     );
   }
   if (line.kind === 'bismillah') {
     return (
-      <View style={[styles.line, { height }]}>
+      <View style={[styles.line, { height: row }]}>
         {bismillahReady ? (
           <Text allowFontScaling={false} style={[styles.glyphs, { fontFamily: qcfFamily(BISMILLAH_PAGE, style), fontSize: size, lineHeight: height }]}>
             {BISMILLAH_GLYPHS.join('')}
@@ -109,7 +127,7 @@ function Line({ line, page, size, width, ranges, bismillahReady, blocks, marks, 
   const { fit, spread } = setOf(line, width, size);
   const gaps = line.words.length - 1;
   return (
-    <View style={[styles.line, { height }]}>
+    <View style={[styles.line, { height: row }]}>
       {/* Behind the text: the themes' blocks, then the marks' pills. */}
       {blocks.map((b) => (
         <BlockView key={`b${b.left}`} block={b} tint={color.themeShade} />
@@ -171,15 +189,26 @@ function blocksOf(lines: readonly QcfLine[], groupOf: ((ayah: number) => string 
     if (!groupOf || line.kind !== 'ayahs') return [];
     const { fit, spread } = setOf(line, width, size);
     const out: Block[] = [];
-    for (const pill of qcfPills(line, width, fit, spread)) {
+    const pills = qcfPills(line, width, fit, spread);
+    pills.forEach((pill, i) => {
       const group = groupOf(pill.ayah);
-      if (group === null) continue;
+      if (group === null) return;
+      // Room either side of the words, never past halfway to the ayah beside it: a block never reaches into
+      // its neighbour's words (on a tight line the gap is only the word spacing, sometimes none). Pills run
+      // right to left: the one before is to the right, the one after to the left.
+      const toRight = i > 0 ? pills[i - 1].left - (pill.left + pill.width) : Infinity;
+      const toLeft = i < pills.length - 1 ? pill.left - (pills[i + 1].left + pills[i + 1].width) : Infinity;
+      const padRight = Math.max(0, Math.min(BLOCK_PAD, toRight / 2));
+      const padLeft = Math.max(0, Math.min(BLOCK_PAD, toLeft / 2));
+      const left = pill.left - padLeft;
+      const right = pill.left + pill.width + padRight;
       const last = out[out.length - 1];
-      if (last && last.group === group) {
-        last.width = last.left + last.width - (pill.left - BLOCK_PAD);
-        last.left = pill.left - BLOCK_PAD;
-      } else out.push({ group, left: pill.left - BLOCK_PAD, width: pill.width + BLOCK_PAD * 2, round: { tl: true, tr: true, bl: true, br: true } });
-    }
+      // The block to the right in the same group runs on through this ayah (they are next to each other).
+      if (last && last.group === group && groupOf(pills[i - 1]?.ayah) === group) {
+        last.width = last.left + last.width - left;
+        last.left = left;
+      } else out.push({ group, left, width: right - left, round: { tl: true, tr: true, bl: true, br: true } });
+    });
     return out;
   });
   // A corner is joined when the same theme's block on the next line runs past it.
@@ -202,11 +231,12 @@ function blocksOf(lines: readonly QcfLine[], groupOf: ((ayah: number) => string 
  * One page at a width. `ranges`: the ayahs in full ink, the rest faint (null: all in full ink). `wanted`:
  * load its font now. `offline` (dev previews): only a font already on the phone, never a download.
  */
-export const MushafPage = memo(function MushafPage({ page, width, ranges = null, wanted = true, offline = false, style = 'plain', shade, highlights, active, onTap, onHold }: { page: number; width: number; ranges?: readonly AyahRange[] | null; wanted?: boolean; offline?: boolean } & Touch) {
+export const MushafPage = memo(function MushafPage({ page, width, fill, numbered = true, ranges = null, wanted = true, offline = false, style = 'plain', shade, highlights, active, onTap, onHold, onHoldSurah }: { page: number; width: number; /** Height the 15 lines may spread over (the reader: the screen less its edges). */ fill?: number; /** The page number under it (the reader draws its own footer). */ numbered?: boolean; ranges?: readonly AyahRange[] | null; wanted?: boolean; offline?: boolean } & Touch) {
   const font = useQcfFont(page, wanted, offline, style);
   const lines = qcfPage(page);
   const opening = useQcfFont(BISMILLAH_PAGE, wanted && lines.some((l) => l.kind === 'bismillah'), offline, style);
   const size = mushafType(width);
+  const rowHeight = fill ? rowOf(width, fill) : undefined;
   const blocks = useMemo(() => blocksOf(lines, shade ? (a) => (shade.has(a) ? `t${shade.get(a)}` : null) : null, width, size), [lines, shade, width, size]);
   // Highlights and the ayah in hand, as blocks the same way: one shape per ayah (or run of one colour) across its lines.
   const marks = useMemo(
@@ -215,18 +245,20 @@ export const MushafPage = memo(function MushafPage({ page, width, ranges = null,
   );
   return (
     <Pressable style={[styles.page, { width }]} onPress={onTap} disabled={!onTap} accessible accessibilityRole="text" accessibilityLabel={spokenPage(page)}>
-      <View style={[styles.lines, { height: mushafHeight(width) }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      <View style={[styles.lines, { height: rowHeight ? rowHeight * 15 : mushafHeight(width) }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         {font.state === 'ready'
           ? lines.map((line, i) => (
-              <Line key={i} line={line} page={page} size={size} width={width} ranges={ranges} bismillahReady={opening.state === 'ready'} blocks={blocks[i]} marks={marks[i]} style={style} onTap={onTap} onHold={onHold} />
+              <Line key={i} line={line} page={page} size={size} width={width} ranges={ranges} bismillahReady={opening.state === 'ready'} rowHeight={rowHeight} blocks={blocks[i]} marks={marks[i]} style={style} onTap={onTap} onHold={onHold} onHoldSurah={onHoldSurah} />
             ))
           : null}
         {/* The bundled text only while the font is still to download (or failed): one on the phone is a moment away, and the page waits for it rather than flashing another font. */}
         {font.state === 'failed' || (font.state === 'loading' && !font.local) ? <PlainPage page={page} size={size} ranges={ranges} /> : null}
       </View>
-      <Txt variant="caption" center style={styles.number}>
-        {page}
-      </Txt>
+      {numbered ? (
+        <Txt variant="caption" center style={styles.number}>
+          {page}
+        </Txt>
+      ) : null}
     </Pressable>
   );
 });
@@ -292,7 +324,6 @@ const styles = StyleSheet.create({
   glyphs: { color: color.text, textAlign: 'center', writingDirection: 'rtl' },
   faint: { color: color.faint },
   pill: { position: 'absolute' },
-  title: { alignSelf: 'stretch' },
   waiting: { ...StyleSheet.absoluteFill },
   plain: { flexGrow: 1, justifyContent: 'center', paddingVertical: space.s },
   plainText: { fontFamily: ARABIC, color: color.text, textAlign: 'justify', writingDirection: 'rtl' },

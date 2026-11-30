@@ -16,6 +16,7 @@ import {
   juzOfAyah,
   juzRange,
   quarterOfAyah,
+  startsQuarter,
   quarterRange,
   surahOfAyah,
   surahRange,
@@ -166,4 +167,21 @@ export function sectionsCount(n: number): string {
 export function ayahsCount(ranges: AyahRange[]): string {
   const n = ranges.reduce((sum, r) => sum + r.end - r.start + 1, 0);
   return n === 1 ? '1 ayah' : `${n} ayahs`;
+}
+
+/**
+ * Where an ayah sits by hizb, as a printed mushaf's margin marks it: "Hizb 59" in its first quarter, then
+ * "1/4 Hizb 59", "1/2 Hizb 59", "3/4 Hizb 59" (the reader's page footer, for the page's first ayah).
+ */
+export function hizbMark(ayah: number): string {
+  const quarter = quarterOfAyah(ayah);
+  const hizb = Math.ceil(quarter / 4);
+  const part = ['', '1/4 ', '1/2 ', '3/4 '][(quarter - 1) % 4];
+  return `${part}Hizb ${hizb}`;
+}
+
+/** The hizb mark of the quarter that begins in a range (a page), or null when none begins there: shown only where it changes. */
+export function hizbMarkIn(range: AyahRange): string | null {
+  for (let id = range.start; id <= range.end; id++) if (startsQuarter(id)) return hizbMark(id);
+  return null;
 }

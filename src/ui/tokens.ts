@@ -95,8 +95,15 @@ const neutrals = {
   /** The same pill as Liquid Glass (iOS 26): a faint tint of the pill's face over the glass, and a highlight that lets it show through. */
   pillGlass: ['rgba(255,255,255,0.28)', 'rgba(34,31,43,0.32)'],
   pillGlassOn: ['rgba(20,16,28,0.08)', 'rgba(255,255,255,0.14)'],
-  /** The mushaf's ayah in hand or being recited: a frosted wash over the text, as the controls' glass. */
-  ayahGlass: ['rgba(64,110,255,0.14)', 'rgba(150,175,255,0.20)'],
+  /**
+   * The mushaf's ayah in hand or being recited: a lighter shade of the page, no colour (owner, 2026-11-30), a
+   * step past the theme shading so the two are told apart.
+   */
+  ayahGlass: ['rgba(20,16,28,0.11)', 'rgba(255,255,255,0.17)'],
+  /** The mushaf's surah-title frame (the owner's art, ui/surah-frame.tsx): its line, its band, its cartouche and medallions. */
+  surahFrameLine: ['#000000', '#D7DBE3'],
+  surahFrameBand: ['#FFFFFF', '#161A20'],
+  surahFrameField: ['#F2F2F2', '#2A313D'],
   /** The mushaf's theme shading: every other theme in this one soft tint. */
   themeShade: ['rgba(20,16,28,0.06)', 'rgba(255,255,255,0.09)'],
   /** The face of the streak pill. */

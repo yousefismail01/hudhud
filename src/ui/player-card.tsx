@@ -4,7 +4,8 @@
  * overlay: hidden with it by a tap on the page.
  */
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { type ColorValue, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, type ColorValue, Easing, Pressable, StyleSheet, View } from 'react-native';
 
 import { ayahRef } from '@/data/quran';
 import { next, nextRate, nextTimes, pause, previous, type PlayerState, resume, stop, useProgress } from '@/lib/ayah-player';
@@ -61,9 +62,7 @@ export function PlayerCard({ player }: { player: PlayerState }) {
         <Txt variant="caption" style={styles.time}>
           {clock(time)}
         </Txt>
-        <View style={styles.track}>
-          <View style={[styles.fill, { width: `${share * 100}%` }]} />
-        </View>
+        <SmoothTrack share={share} />
         <Txt variant="caption" style={styles.time}>
           -{clock(Math.max(0, duration - time))}
         </Txt>
@@ -119,6 +118,28 @@ export function PlayerBar({ reciter, surah, onPlay }: { reciter: string; surah: 
     </Glass>
   );
 }
+
+/**
+ * The ayah's progress, gliding: the player reports its place four times a second, and the fill moves to each
+ * report over that quarter second (native driver) instead of jumping. Back to the start at once on a new ayah.
+ */
+function SmoothTrack({ share }: { share: number }) {
+  const [width, setWidth] = useState(0);
+  const [x] = useState(() => new Animated.Value(0));
+  const was = useRef(0);
+  useEffect(() => {
+    if (share < was.current) x.setValue(share);
+    else Animated.timing(x, { toValue: share, duration: PROGRESS_EVERY_MS, easing: Easing.linear, useNativeDriver: true }).start();
+    was.current = share;
+  }, [share, x]);
+  return (
+    <View style={styles.track} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <Animated.View style={[styles.fill, { width, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-width, 0], extrapolate: 'clamp' }) }] }]} />
+    </View>
+  );
+}
+/** How often the player reports its place (lib/ayah-player `updateInterval`). */
+const PROGRESS_EVERY_MS = 250;
 
 function Control({ symbol, label, size, tint, round, onPress }: { symbol: SFSymbol; label: string; size: number; tint?: ColorValue; round?: boolean; onPress: () => void }) {
   return (

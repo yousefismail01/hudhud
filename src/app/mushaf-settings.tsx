@@ -1,5 +1,5 @@
 /**
- * The mushaf's settings (app/mushaf.tsx): the view, the translation (each downloaded once, lib/translations),
+ * The mushaf's settings (app/mushaf.tsx): the view (the translation is Saheeh International alone, lib/translations),
  * the reciter (lib/reciters), and the whole mushaf for offline reading (lib/qcf-fonts). Preferences of this
  * phone (lib/mushaf-place `ReaderPrefs`), read again by the reader when it comes back into view.
  */
@@ -13,7 +13,6 @@ import { keepPrefs, type ReaderPrefs, readerPrefs, styleOf } from '@/lib/mushaf-
 import { downloadMushaf, useMushafDownload } from '@/lib/qcf-fonts';
 import { RECITERS } from '@/lib/audio-reciters';
 import { router } from '@/lib/router';
-import { TRANSLATIONS } from '@/lib/translations';
 import { Button, feel, NavBar } from '@/ui/core';
 import { color, hue, margin, space, useScheme } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -75,11 +74,7 @@ export default function MushafSettingsScreen() {
           ) : null}
         </Section>
 
-        <Section title="Translation">
-          {TRANSLATIONS.map((t) => (
-            <Choice key={t.id} label={t.name} detail={t.language} selected={prefs.translation === t.id} onPress={() => change({ translation: t.id })} />
-          ))}
-        </Section>
+
 
         <Section title="Reciter">
           {RECITERS.map((r) => (

@@ -12,6 +12,8 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { BISMILLAH_PAGE, QCF_PAGES, qcfFamily, qcfFontUrl, type QcfStyle } from './qcf';
 
 const loading = new Map<string, Promise<void>>();
+/** How long after it is asked the whole-mushaf download begins. */
+const DOWNLOAD_AFTER_MS = 800;
 const fetching = new Map<string, Promise<File>>();
 
 function folder(style: QcfStyle): Directory {
@@ -73,14 +75,35 @@ const publish = (next: MushafDownload) => {
   listeners.forEach((l) => l());
 };
 
+/** Pages on the phone, per style, once counted (604 file checks: never on a tap). */
+const tallies = new Map<QcfStyle, number>();
+const counting = new Set<QcfStyle>();
+const pending = new Map<QcfStyle, MushafDownload>();
+
 function counted(style: QcfStyle = progress.style): MushafDownload {
-  if (progress.have < 0 || progress.style !== style) {
-    if (progress.running) return progress;
-    let have = 0;
-    for (let p = 1; p <= QCF_PAGES; p++) if (onPhone(p, style)) have++;
-    progress = { ...progress, style, have, failed: false };
+  if (progress.have >= 0 && progress.style === style) return progress;
+  if (progress.running) return progress;
+  const known = tallies.get(style);
+  if (known !== undefined) {
+    progress = { ...progress, style, have: known, failed: false };
+    return progress;
   }
-  return progress;
+  // Counted a moment later, off the tap that asked (switching the script felt slow): unknown meanwhile.
+  if (!counting.has(style)) {
+    counting.add(style);
+    setTimeout(() => {
+      let have = 0;
+      for (let p = 1; p <= QCF_PAGES; p++) if (onPhone(p, style)) have++;
+      tallies.set(style, have);
+      counting.delete(style);
+      if (!progress.running) publish({ ...progress, style, have, failed: false });
+    }, 0);
+  }
+  if (progress.style === style) return progress;
+  // One object per style while it is counted: a store's reading must not change between asks.
+  let waiting = pending.get(style);
+  if (!waiting) pending.set(style, (waiting = { style, have: -1, total: QCF_PAGES, running: false, failed: false }));
+  return waiting;
 }
 
 /** Fetches every page not yet on the phone, four at a time. Safe to call again: one run at a time. */
@@ -95,6 +118,8 @@ function removeV2(): void {
 }
 
 export async function downloadMushaf(style: QcfStyle): Promise<void> {
+  // A moment after the reader opens or the script changes: its 604 file checks never hold up that tap.
+  await new Promise((resolve) => setTimeout(resolve, DOWNLOAD_AFTER_MS));
   removeV2();
   const now = counted(style);
   if (now.style !== style) return;
@@ -110,6 +135,7 @@ export async function downloadMushaf(style: QcfStyle): Promise<void> {
         try {
           await fetchFont(page, style);
           publish({ ...progress, have: progress.have + 1 });
+          tallies.set(style, progress.have);
         } catch {
           failures++;
         }
