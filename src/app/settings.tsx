@@ -92,6 +92,8 @@ export default function SettingsScreen() {
         ) : null}
         <SwitchRow symbol="speaker.wave.2" label="Sounds" value={feedback.sounds} onChange={(sounds) => void setFeedback({ ...feedback, sounds })} />
         <SwitchRow symbol="iphone.radiowaves.left.and.right" label="Haptics" value={feedback.haptics} onChange={(haptics) => void setFeedback({ ...feedback, haptics })} />
+        {/* Off: Begin on the recite screen goes straight to the rating, and the pace learns only from Lock in. */}
+        {hifz ? <SwitchRow symbol="stopwatch" label="Time my recitations" value={feedback.timer} onChange={(timer) => void setFeedback({ ...feedback, timer })} /> : null}
         {paceKinds.length ? <Row symbol="timer" label="Your pace" value={paceSure ? 'Learned' : 'Learning'} onPress={() => setOpen('pace')} /> : null}
         {/* Opt-in anonymous ratings (state/pooled), signed in or out. Only with the project set up: there is nowhere to send without it. */}
         {pooled.configured ? <Row symbol="chart.bar" label="Help improve Hudhud" value={pooled.on ? 'On' : 'Off'} onPress={() => setOpen('pooled')} /> : null}

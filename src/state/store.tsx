@@ -510,7 +510,7 @@ export type Store = {
    * is nothing to record (no khatm, or `to` before the position).
    */
   logReading: (to: number, startedAt?: number, seconds?: number | null) => Promise<ReadResult | null>;
-  /** The Sounds and Haptics switches (lib/feedback), both on by default. */
+  /** The Sounds, Haptics and Time my recitations switches (lib/feedback), all on by default. */
   feedback: Feedback;
   setFeedback: (next: Feedback) => Promise<void>;
   /** Everything saved on this phone, read only: what a backup is made from (lib/backup `snapshotOf`). */
@@ -2239,7 +2239,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [db],
   );
 
-  /** Saves the Sounds and Haptics switches. Not on the plan queue: they never touch the plan. */
+  /** Saves the Sounds, Haptics and timer switches. Not on the plan queue: they never touch the plan. */
   const setFeedback = useCallback(
     async (next: Feedback) => {
       await setSetting(db, FEEDBACK_KEY, JSON.stringify(next));

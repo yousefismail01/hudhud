@@ -14,10 +14,12 @@ import { type Store, StoreFixture, type TaskResult, useStore } from '@/state/sto
 import { color, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-const STATES = ['read', 'rate', 'parts', 'forgot', 'note', 'stop', 'stop-new', 'stop-parts', 'checks'] as const;
+const STATES = ['read', 'read-new', 'untimed', 'rate', 'parts', 'forgot', 'note', 'stop', 'stop-new', 'stop-parts', 'checks'] as const;
 type State = (typeof STATES)[number];
 const LINE: Record<State, string> = {
-  read: 'The passage, the pace not yet sure: “Start timer”',
+  read: 'The passage: header, its pages, the player bar, Begin and Lock in',
+  'read-new': 'New lines: the gold header, the bar plays each ayah 3×',
+  untimed: '“Time my recitations” off: Done instead of Begin',
   rate: 'How did it go? Shaky chosen',
   parts: 'Which parts? after Shaky',
   forgot: 'Which parts? after Forgot',
@@ -74,7 +76,8 @@ function Bench({ state }: { state: Exclude<State, 'checks'> }) {
   );
   const value: Store = {
     ...real,
-    plan: [state === 'stop-new' ? NEW_TASK : TASK],
+    plan: [state === 'stop-new' || state === 'read-new' ? NEW_TASK : TASK],
+    feedback: state === 'untimed' ? { ...real.feedback, timer: false } : real.feedback,
     // The pace is not yet the reciter's own, and the line was not shown today.
     pace: { ...real.pace, review: { ...real.pace.review, sure: false } },
     motiveHints: { ...real.motiveHints, timerNoted: null },
@@ -101,7 +104,7 @@ function Bench({ state }: { state: Exclude<State, 'checks'> }) {
                   : undefined;
   return (
     <StoreFixture value={value}>
-      <ReciteBench task={state === 'stop-new' ? 'new' : 'old'} preview={preview} />
+      <ReciteBench task={state === 'stop-new' || state === 'read-new' ? 'new' : 'old'} preview={preview} />
     </StoreFixture>
   );
 }

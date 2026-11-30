@@ -7,8 +7,9 @@ describe('readFeedback', () => {
   });
 
   it('reads what was turned off', () => {
-    expect(readFeedback(JSON.stringify({ sounds: false, haptics: true }))).toEqual({ sounds: false, haptics: true });
-    expect(readFeedback(JSON.stringify({ sounds: true, haptics: false }))).toEqual({ sounds: true, haptics: false });
+    expect(readFeedback(JSON.stringify({ sounds: false, haptics: true }))).toEqual({ sounds: false, haptics: true, timer: true });
+    expect(readFeedback(JSON.stringify({ sounds: true, haptics: false }))).toEqual({ sounds: true, haptics: false, timer: true });
+    expect(readFeedback(JSON.stringify({ sounds: true, haptics: true, timer: false }))).toEqual({ sounds: true, haptics: true, timer: false });
   });
 
   it('treats damaged or partial values as on', () => {
@@ -16,6 +17,6 @@ describe('readFeedback', () => {
     expect(readFeedback('null')).toEqual(DEFAULT_FEEDBACK);
     expect(readFeedback('7')).toEqual(DEFAULT_FEEDBACK);
     expect(readFeedback(JSON.stringify({ sounds: 'no' }))).toEqual(DEFAULT_FEEDBACK);
-    expect(readFeedback(JSON.stringify({ haptics: false }))).toEqual({ sounds: true, haptics: false });
+    expect(readFeedback(JSON.stringify({ haptics: false }))).toEqual({ sounds: true, haptics: false, timer: true });
   });
 });

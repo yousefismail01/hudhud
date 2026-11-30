@@ -119,7 +119,7 @@ const raised = (n: string) => [...n].map((d) => SUPERSCRIPT[d] ?? d).join('');
  * `footnotesOf`): a small raised number after the word a note is on; a tap opens the note under the ayah,
  * a second tap closes it. Inline rather than a sheet (owner: fewer sheets). Without footnotes, the text alone.
  */
-function Noted({ text, footnotes, rtl, label }: { text: string; footnotes: Footnote[]; rtl: boolean; label: string }) {
+export function Noted({ text, footnotes, rtl, label }: { text: string; footnotes: Footnote[]; rtl: boolean; label: string }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!footnotes.length)
     return (

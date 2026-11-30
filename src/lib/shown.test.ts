@@ -1,7 +1,7 @@
 import { juzRange, surahRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { BY_HEART_HOW, beforeBeginning, companionLine, companionOfNew, beganOn, streakWords, chipWord, dayLine, dayShare, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsTrend, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, startLabel, timedKindOf, TIMER_NOTE, tomorrowLine, weekGlance } from '@/lib/shown';
+import { BY_HEART_HOW, beforeBeginning, companionLine, companionOfNew, beganOn, streakWords, chipWord, dayLine, dayShare, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsTrend, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, timedKindOf, TIMER_NOTE, tomorrowLine, weekGlance } from '@/lib/shown';
 import { calendarDaysBetween, dayKey, shiftDay } from '@/lib/strength';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
@@ -173,18 +173,14 @@ describe("Today's day line and chips", () => {
 });
 
 describe('the recite timer', () => {
-  it('is the primary, named for what it does, until the pace is the reciter’s own', () => {
-    expect(startLabel(false)).toBe('Start timer');
-    expect(startLabel(true)).toBe('Start');
-  });
-
-  it('says why timing helps after an untimed recitation, once a day, only while not sure', () => {
+  it('says why timing helps after an untimed recitation, once a day, only while not sure and timing is on', () => {
     const base = { timed: false, sure: false, notedOn: null, today: TODAY };
     expect(showsTimerNote(base)).toBe(true);
     expect(showsTimerNote({ ...base, notedOn: '2026-11-15' })).toBe(true);
     expect(showsTimerNote({ ...base, notedOn: TODAY })).toBe(false);
     expect(showsTimerNote({ ...base, timed: true })).toBe(false);
     expect(showsTimerNote({ ...base, sure: true })).toBe(false);
+    expect(showsTimerNote({ ...base, timerOff: true })).toBe(false);
     expect(TIMER_NOTE).toBe('Timing helps the plan learn your pace.');
   });
 

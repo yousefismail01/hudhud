@@ -3,19 +3,19 @@ import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useActiveClock } from '@/components/active-clock';
 import { Rise } from '@/components/motion';
 import { AskFlow, useNextAsk } from '@/components/asks';
-import { type AyahRange, ayahRef, juzOfAyah, surahOfAyah, surahRange } from '@/data/quran';
+import { surahOfAyah } from '@/data/quran';
 import { mushafOf } from '@/data/mushafs';
 import { clockText, heldClock, IDLE_CLOCK, spokenClock } from '@/lib/clock';
-import { labelOf, mergeRanges, titleOf } from '@/lib/labels';
+import { mergeRanges, pageRefOf } from '@/lib/labels';
 import type { Ask } from '@/lib/asks';
 import { offersParts, partsOf, ratingsFor } from '@/lib/rate-parts';
-import { showsTimerNote, startLabel, TIMER_NOTE, timedKindOf } from '@/lib/shown';
+import { showsTimerNote, TIMER_NOTE, timedKindOf } from '@/lib/shown';
 import { offersStop, STOP_WORDS, stopLabel, stoppedTask, stopPoints, stopSummary } from '@/lib/stopped';
 import { type Confidence, dayKey } from '@/lib/strength';
 import { type TaskResult, useStore } from '@/state/store';
@@ -23,43 +23,31 @@ import { Bolt } from '@/ui/art';
 import { Bird, BirdStage, useBird, useBirdEvent, useBirdQuiet } from '@/ui/bird';
 import { DoMore } from '@/ui/do-more';
 import { CompletionMoment } from '@/ui/completion';
-import { Button, feel, IconButton, KeyChip, Lipped } from '@/ui/core';
+import { Button, feel, IconButton, Lipped } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, GoalMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
-import { play, usePlayer } from '@/lib/ayah-player';
+import { play, stop as stopAudio, usePlayer } from '@/lib/ayah-player';
+import { qcfPageOf } from '@/lib/qcf';
 import { highlightMap, isBookmarked } from '@/lib/marks';
 import { readerPrefs } from '@/lib/mushaf-place';
 import { MushafPages } from '@/ui/mushaf-page';
+import { TaskMeaning } from '@/ui/task-meaning';
 import { AyahSheet } from '@/ui/ayah-sheet';
-import { PlayerCard } from '@/ui/player-card';
-import { PlaceLine } from '@/ui/mushaf-sheet';
+import { PlayerBar, PlayerCard } from '@/ui/player-card';
 import { Sheet } from '@/ui/sheet';
 import { Chips } from '@/ui/social';
-import { SurahHeader } from '@/ui/surah';
+import { actionMenu } from '@/ui/action-menu';
 import { WhySheet } from '@/ui/why-sheet';
-import { inThen, lookOf, mainRanges, mainTitle, thenLine } from '@/ui/task-look';
-import { color, hue, margin, outline, radius, ratingHue, space } from '@/ui/tokens';
+import { lookOf, mainRanges, mainTitle, thenLine } from '@/ui/task-look';
+import { color, hue, margin, radius, ratingHue, space } from '@/ui/tokens';
 import { RatingTiles } from '@/ui/rating-tiles';
 import { Txt } from '@/ui/type';
-
-/**
- * "Ayahs 1–10" of one surah, or "Whole surah": the surah is named by the
- * heading above. One chip per stretch read straight through, however many
- * sections it spans, so a whole surah is one chip, never one per section.
- */
-function ayahSpan({ start, end }: AyahRange): string {
-  const whole = surahRange(surahOfAyah(start).n);
-  if (whole.start === start && whole.end === end && whole.end > whole.start) return 'Whole surah';
-  const a = ayahRef(start).ayah;
-  const b = ayahRef(end).ayah;
-  return a === b ? `Ayah ${a}` : `Ayahs ${a}–${b}`;
-}
 
 /** Surah names keep their hyphen on one line ("At-Talaaq"), so a title never breaks inside a name. */
 const unbroken = (text: string) => text.replace(/-/g, '\u2011');
 
 const KEEP_AWAKE_TAG = 'hifz-recite-timer';
-/** Listen and Repeat play each ayah this many times. */
+/** New lines are played each ayah this many times (the player bar), as is Repeat in the ayah's sheet. */
 const LISTEN_TIMES = 3;
 
 /** Arriving from a Lock in session the passage has already been recited, so the lesson opens on the question. */
@@ -75,7 +63,8 @@ const NOT_YET = { title: 'Not yet.', line: 'Back tomorrow to learn.' };
 
 /**
  * Reciting one task, in the reference's lesson form: close, the day's progress
- * and the bolt across the top; the passage as a lesson card; the three ratings
+ * and the bolt across the top; the kind and passage in two lines (⋯ for Not today, Why this?, Open in
+ * mushaf), its mushaf pages or their meaning (translation, tafsir), the player bar, and Begin (the timer) with Lock in; then the three ratings
  * as tiles; Complete beside Hudhud. Then a result sheet rises tinted by the
  * rating, then the completion screen, then the streak moment, then at most
  * two questions a day (lib/asks): a streak goal, reminders, a free profile.
@@ -107,7 +96,7 @@ export function ReciteBench({ task, preview }: { task: string; preview?: ReciteP
 
 function Recite({ params, preview }: { params: { task: string; started?: string; reps?: string; active?: string }; preview?: RecitePreview }) {
   const { task: taskId, started, reps, active } = params;
-  const { plan, completeTask, settings, snapshot, log, now, freezes, maxFreezes, skipTask, skipMissesDay, pace, motiveHints, markTimerNoted } = useStore();
+  const { plan, completeTask, settings, snapshot, log, now, freezes, maxFreezes, skipTask, skipMissesDay, pace, motiveHints, markTimerNoted, feedback } = useStore();
   const nextAsk = useNextAsk();
   // Captured once, so a rollover or rebuild while this screen is open cannot swap or remove it.
   const [task] = useState(() => plan.find((t) => t.id === taskId));
@@ -163,6 +152,13 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const player = usePlayer();
   const { marks, toggleBookmark, setHighlight } = useStore();
   const [held, setHeld] = useState<number | null>(null);
+  // The reading step's middle: the mushaf pages, or the ayahs' meaning (translation and tafsir) before memorizing.
+  const [view, setView] = useState<'mushaf' | 'meaning'>('mushaf');
+  const openTafsir = (ayah: number) => router.push({ pathname: '/tafsir', params: { ayah: String(ayah) } });
+  // Whatever was left playing elsewhere (the reader, another task) stops as the screen opens: Play here is this task's.
+  useEffect(() => {
+    if (!preview) stopAudio();
+  }, [preview]);
   const rateBird = Math.round(width * 0.36);
   const [whyOpen, setWhyOpen] = useState(false);
   const bird = useBird();
@@ -242,7 +238,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
       const result = await completeTask(task.id, rated.rating, timer.clock.started || openedAt, seconds, rated.parts, stop);
       if (result) {
         feel.rated(choice);
-        const note = showsTimerNote({ timed: seconds !== null, sure: paceSure, notedOn: motiveHints.timerNoted, today: dayKey(now) });
+        const note = showsTimerNote({ timed: seconds !== null, sure: paceSure, notedOn: motiveHints.timerNoted, today: dayKey(now), timerOff: !feedback.timer });
         setTimerNote(note);
         if (note) void markTimerNoted();
         setRated({ rating: choice, result });
@@ -316,25 +312,25 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
     );
   }
 
-  // The passages lead to their juz, where each section's strength can be seen and set.
-  const openJuz = (ayah: number) => router.push({ pathname: '/juz/[juz]', params: { juz: String(juzOfAyah(ayah)) } });
-  const label = labelOf(mainRanges(task), mushafOf(settings.mushaf));
-  // The task's stretches, grouped under the surah each lies in, for the mushaf-style headings: relearning
-  // and the new lines after it (`then`) stay apart, as they are coloured apart.
-  const bySurah: { surah: number; ranges: AyahRange[] }[] = [];
+  // The task's stretches, relearning and the new lines after it (`then`) together, in mushaf order.
   const stretches = [...mergeRanges(mainRanges(task)), ...mergeRanges(task.then?.ranges ?? [])].sort((a, b) => a.start - b.start);
-  for (const range of stretches) {
-    for (let id = range.start; id <= range.end; ) {
-      const surah = surahOfAyah(id);
-      const end = Math.min(range.end, surahRange(surah.n).end);
-      const last = bySurah[bySurah.length - 1];
-      if (last && last.surah === surah.n) last.ranges.push({ start: id, end });
-      else bySurah.push({ surah: surah.n, ranges: [{ start: id, end }] });
-      id = end + 1;
-    }
-  }
+  // "Page 562" in the chosen print (lib/labels: a separate reference, never in the title); none without a print.
+  const pageRef = pageRefOf(mainRanges(task), mushafOf(settings.mushaf));
+  const pageWord = pageRef ? pageRef.charAt(0).toUpperCase() + pageRef.slice(1) : null;
   const minutes = Math.max(1, Math.round(task.minutes ?? 0));
-  const time = new Date(openedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  // New lines are heard each ayah three times, then recited back; review once through.
+  const listen = () => play(stretches[0].start, stretches[stretches.length - 1].end, readerPrefs().reciter, task.kind === 'new' ? LISTEN_TIMES : 1);
+  const openMenu = async () => {
+    feel.select();
+    const picked = await actionMenu([
+      { key: 'skip', label: 'Not today' },
+      { key: 'why', label: 'Why this?' },
+      { key: 'mushaf', label: 'Open in mushaf' },
+    ]);
+    if (picked === 'skip') skip();
+    else if (picked === 'why') setWhyOpen(true);
+    else if (picked === 'mushaf') router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(stretches[0].start)) } });
+  };
   const next = plan.find((t) => !t.done && t.id !== task.id && t.kind !== 'rescue');
   const progress = rated ? 1 : step === 'parts' ? 0.8 : step === 'rate' ? 0.6 : 0.25;
   const others = plan.filter((t) => t.id !== task.id);
@@ -355,62 +351,50 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
       <ScrollView ref={body} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         {step === 'read' ? (
           <>
-        <Rise style={styles.headBlock}>
-          <Txt variant="micro" tone={tone}>
-            {look.label}
-          </Txt>
-          <Txt variant="display" accessibilityRole="header">
-            {unbroken(mainTitle(task))}
-          </Txt>
-          {thenLine(task) ? (
-            <Txt variant="label" tone="gold" style={styles.bold}>
-              {thenLine(task)}
+        {/* Two lines: the kind and what it covers in the kind's colour, then the page and minutes; the rest behind ⋯. */}
+        <Rise style={styles.head}>
+          <View style={styles.flex}>
+            <Txt variant="voice" tone={tone} style={styles.bold} accessibilityRole="header">
+              {look.label} · {unbroken(mainTitle(task))}
             </Txt>
-          ) : null}
-          <PlaceLine place={label.place} pageRef={label.pageRef} />
-          <View style={styles.metaRow}>
-            {/* One line, never squeezed: the buttons wrap under it when the row is full. */}
-            <Txt variant="caption" numberOfLines={1} style={styles.meta}>
-              {time} · {minutes} min{fromFocus ? ` · ${repetitions}×` : ''}
-            </Txt>
-            {!rated ? (
-              <>
-                <Button kind="outline" small label="Not today" onPress={skip} />
-                <Button kind="outline" small label="Why?" onPress={() => setWhyOpen(true)} />
-                {/* New lines: hear them first, each ayah three times, then recite them back. */}
-                {task.kind === 'new' && !preview ? (
-                  <Button kind="outline" small symbol="headphones" label="Listen" onPress={() => play(stretches[0].start, stretches[stretches.length - 1].end, readerPrefs().reciter, LISTEN_TIMES)} />
-                ) : null}
-              </>
+            {thenLine(task) ? (
+              <Txt variant="caption" tone="gold" style={styles.bold}>
+                {thenLine(task)}
+              </Txt>
             ) : null}
+            <Txt variant="caption" numberOfLines={1}>
+              {[pageWord, `${minutes} min`, fromFocus ? `${repetitions}×` : null].filter(Boolean).join(' · ')}
+            </Txt>
           </View>
+          <IconButton symbol="ellipsis" label="More" onPress={openMenu} />
         </Rise>
 
-        {/* The mushaf: the task's pages as printed, its ayahs in full ink. */}
-        <Rise delay={100} style={styles.mushaf}>
-          <MushafPages ranges={stretches} width={width - margin.screen * 2} offline={!!preview} active={player.queue?.ayah ?? held} onHold={setHeld} />
-        </Rise>
-
-        <Rise delay={180} style={styles.lessonCard}>
-          {bySurah.map((group) => (
-            <View key={group.surah} style={styles.cardBody}>
-              <SurahHeader surah={group.surah} tone={inThen(task, group.ranges[0].start) ? 'gold' : tone} details={false} />
-              <View style={styles.chips}>
-                {group.ranges.map((range) => (
-                  <KeyChip
-                    key={`${range.start}-${range.end}`}
-                    tone={inThen(task, range.start) ? 'gold' : tone}
-                    label={ayahSpan(range)}
-                    hint={`${titleOf(range)}. Opens its juz`}
-                    onPress={() => openJuz(range.start)}
-                  />
-                ))}
-              </View>
-            </View>
+        {/* The mushaf: the task's pages as printed, its ayahs in full ink. Or what they mean: translation and tafsir. */}
+        <Rise delay={60} style={styles.views}>
+          {(['mushaf', 'meaning'] as const).map((v) => (
+            <Pressable
+              key={v}
+              accessibilityRole="button"
+              accessibilityState={{ selected: view === v }}
+              onPress={() => {
+                if (view === v) return;
+                feel.select();
+                setView(v);
+              }}
+              style={[styles.viewTab, view === v && styles.viewOn]}>
+              <Txt variant="caption" tone={view === v ? 'text' : 'muted'} style={styles.bold}>
+                {v === 'mushaf' ? 'Mushaf' : 'Meaning'}
+              </Txt>
+            </Pressable>
           ))}
         </Rise>
-
-
+        <Rise delay={100}>
+          {view === 'mushaf' ? (
+            <MushafPages ranges={stretches} width={width - margin.screen * 2} offline={!!preview} active={player.queue?.ayah ?? held} onHold={setHeld} />
+          ) : (
+            <TaskMeaning ranges={stretches} translation={readerPrefs().translation} active={player.queue?.ayah ?? held} onTafsir={openTafsir} onHold={setHeld} />
+          )}
+        </Rise>
           </>
         ) : step === 'parts' && choice ? (
         <View style={styles.question}>
@@ -485,9 +469,14 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         )}
       </ScrollView>
 
-      {step === 'read' && player.queue ? (
+      {/* The slim bar, the card only while something plays. A preview never plays (no network). */}
+      {step === 'read' && !rated ? (
         <View style={styles.player}>
-          <PlayerCard player={player} />
+          {player.queue ? (
+            <PlayerCard player={player} />
+          ) : (
+            <PlayerBar reciter={readerPrefs().reciter} surah={surahOfAyah(stretches[0].start).n} playLabel="Play these ayahs" onPlay={preview ? () => {} : listen} />
+          )}
         </View>
       ) : null}
       {rated ? (
@@ -543,22 +532,30 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
               <Button label="Done" onPress={toRate} feedback={feel.done} style={styles.flex} />
             </View>
           ) : step === 'read' ? (
-            <>
-              <View style={styles.actions}>
-                <Bird mood="reading" size={Math.round(width * 0.24)} style={styles.footBird} />
-                {fromFocus ? null : (
-                  <Button
-                    kind="outline"
-                    label="Lock in"
-                    accessibilityHint="A focused session with a timer and repetitions"
-                    onPress={() => router.replace({ pathname: '/focus', params: { task: task.id, from: 'recite' } })}
-                  />
-                )}
-                {/* No play symbol: beside Hudhud and Lock in, "Start timer" needs the room on an SE. */}
-                <Button label={startLabel(paceSure)} accessibilityHint="Starts the timer" onPress={timer.start} feedback={feel.start} style={styles.flex} />
-              </View>
-              <Button kind="text" small label="Skip timer" accessibilityHint="Rate it without timing" onPress={toRate} style={styles.skipTimer} />
-            </>
+            <View style={styles.actions}>
+              {/* Begin starts the timer; with "Time my recitations" off (Settings) it is Done, straight to the rating. */}
+              {feedback.timer ? (
+                <Button kind="go" tone={tone} label="Begin" accessibilityHint="Starts the timer" onPress={timer.start} feedback={feel.start} style={styles.flex} />
+              ) : (
+                <Button kind="go" tone={tone} label="Done" accessibilityHint="Rate how it went" onPress={toRate} feedback={feel.done} style={styles.flex} />
+              )}
+              {fromFocus ? null : (
+                <Lipped
+                  accessibilityRole="button"
+                  accessibilityLabel="Lock in"
+                  accessibilityHint="A focused session with a timer and repetitions"
+                  onPress={() => {
+                    feel.select();
+                    router.replace({ pathname: '/focus', params: { task: task.id, from: 'recite' } });
+                  }}
+                  face={color.raised}
+                  edge={color.hairline}
+                  depth={3}
+                  faceStyle={styles.control}>
+                  <SymbolView accessible={false} name="lock.fill" size={18} weight="semibold" tintColor={color.text} />
+                </Lipped>
+              )}
+            </View>
           ) : step === 'parts' ? (
             <View style={styles.actions}>
               <Button kind="outline" label="All of it" disabled={busy} onPress={() => complete(true)} feedback={feel.hush} />
@@ -596,6 +593,12 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
           if (held === null) return;
           play(held, held, readerPrefs().reciter, LISTEN_TIMES);
           setHeld(null);
+        }}
+        onTafsir={() => {
+          if (held === null) return;
+          const at = held;
+          setHeld(null);
+          openTafsir(at);
         }}
       />
       <Sheet visible={asking} title="Skip everything?" message="Nothing recited today counts as a missed day." onClose={() => setAsking(false)}>
@@ -674,24 +677,16 @@ const styles = StyleSheet.create({
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl, gap: space.l },
   wide: { alignSelf: 'stretch' },
   body: { paddingHorizontal: margin.screen, paddingBottom: space.xl, gap: space.l },
-  mushaf: { marginTop: space.xs },
-  headBlock: { gap: space.s },
-  lessonCard: { borderRadius: radius.tile, borderWidth: outline, borderColor: color.hairline, overflow: 'hidden', marginTop: space.s },
-  cardBody: { padding: space.l, gap: space.m },
-  line: { flexDirection: 'row', alignItems: 'center', gap: space.m },
-  lineNo: { width: 14, textAlign: 'center' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  metaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s },
-  meta: { flexGrow: 1, flexShrink: 0 },
-  section: { gap: space.m, marginTop: space.s },
+  head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s },
+  views: { flexDirection: 'row', alignSelf: 'flex-start', padding: 3, borderRadius: radius.full, backgroundColor: color.surface, marginTop: -space.s },
+  viewTab: { paddingHorizontal: space.l, paddingVertical: 6, borderRadius: radius.full },
+  viewOn: { backgroundColor: color.pillOn },
   question: { flex: 1, gap: space.xl, paddingTop: space.s },
   askRow: { alignItems: 'center', gap: space.s, paddingHorizontal: space.l },
   stop: { gap: space.m },
   stopAsk: { alignSelf: 'center' },
   stopBody: { gap: space.m },
-  footBird: { marginVertical: -10 },
   player: { paddingHorizontal: margin.screen - 6, paddingBottom: space.xs },
-  skipTimer: { alignSelf: 'center' },
   control: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.hairline },
   clockBox: { minWidth: 92, alignItems: 'center' },
   clock: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
@@ -700,10 +695,4 @@ const styles = StyleSheet.create({
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: margin.screen, paddingTop: space.l, paddingBottom: space.xl, gap: space.l },
   sheetHead: { flexDirection: 'row', alignItems: 'flex-end', gap: space.m },
   sheetTitleRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.s },
-  finish: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: margin.screen, gap: space.l },
-  finishTitle: { fontSize: 34, lineHeight: 40 },
-  stats: { flexDirection: 'row', gap: space.m, alignSelf: 'stretch', marginTop: space.s },
-  stat: { flex: 1, height: 150, borderRadius: radius.card, borderWidth: outline, alignItems: 'center', justifyContent: 'center', gap: space.s, overflow: 'hidden', backgroundColor: color.raised },
-  statRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  statValue: { fontSize: 44, lineHeight: 50, letterSpacing: -1 },
 });

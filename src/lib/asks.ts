@@ -39,7 +39,8 @@ export type Asks = {
   account: boolean;
   /** Today's by-heart line was taken or dismissed. */
   heart: boolean;
-  /** "Different mushaf?" was shown under a page reference: offered once, on the first recitation that has one. */
+  /** "Different mushaf?" was shown under a page reference on the recite screen. No longer offered (the reading step's
+   * header has no place line since 2026-11-30; the print is chosen in Your plan); kept so saved rows still read. */
   mushaf: boolean;
   /** The day setup finished (YYYY-MM-DD); null for a reciter set up before this existed. */
   since: string | null;

@@ -85,9 +85,10 @@ export function PlayerCard({ player }: { player: PlayerState }) {
 
 /**
  * The player closed (owner's design, 2026-11-30): a slim glass bar with the reciter's name and Play, so a
- * recitation is one tap away. The name opens the reciters, as on the card; Play recites from the page in view.
+ * recitation is one tap away. The name opens the reciters, as on the card; Play recites from the page in view
+ * (the reader) or the task's ayahs (Recite), `playLabel` saying which.
  */
-export function PlayerBar({ reciter, surah, onPlay }: { reciter: string; surah: number; onPlay: () => void }) {
+export function PlayerBar({ reciter, surah, onPlay, playLabel = 'Play from this page' }: { reciter: string; surah: number; onPlay: () => void; playLabel?: string }) {
   const name = reciterOf(reciter).name;
   return (
     <Glass round={radius.full} style={styles.bar}>
@@ -106,7 +107,7 @@ export function PlayerBar({ reciter, surah, onPlay }: { reciter: string; surah: 
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Play from this page"
+        accessibilityLabel={playLabel}
         onPress={() => {
           feel.commit();
           onPlay();

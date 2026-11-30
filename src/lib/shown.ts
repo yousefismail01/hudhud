@@ -271,15 +271,10 @@ export function showsTrend(weeks: readonly { counts: readonly number[] }[]): boo
 }
 
 /**
- * The recite screen's timer. Only a timed recitation teaches the pace model, and its figure is the
- * reciter's own (`paceView().sure`) only after SUFFICIENT_SAMPLES of them: until then the footer's
- * primary says what it does ("Start timer"), "Skip timer" staying quieter beside it.
+ * The line after an untimed recitation, while the pace is not yet the reciter's own. Only a timed recitation
+ * teaches the pace model (Begin on the recite screen starts the timer), and its figure is the reciter's own
+ * (`paceView().sure`) only after SUFFICIENT_SAMPLES of them.
  */
-export function startLabel(sure: boolean): string {
-  return sure ? 'Start' : 'Start timer';
-}
-
-/** The line after an untimed recitation, while the pace is not yet the reciter's own. */
 export const TIMER_NOTE = 'Timing helps the plan learn your pace.';
 
 /** The pace kind a task's timing would teach: new lines, relearning or review (as lib/pace mostly attributes it). */
@@ -290,10 +285,11 @@ export function timedKindOf(task: { kind: TaskKind; relearn?: boolean }): 'revie
 
 /**
  * `TIMER_NOTE` is shown after a recitation that was not timed, while the pace for its kind is not
- * sure, at most once a day (`notedOn`: the day it was last shown, from the `motive_hints` setting).
+ * sure, at most once a day (`notedOn`: the day it was last shown, from the `motive_hints` setting), and
+ * never to someone who turned "Time my recitations" off (`timerOff`): they chose not to time.
  */
-export function showsTimerNote(input: { timed: boolean; sure: boolean; notedOn: string | null | undefined; today: string }): boolean {
-  return !input.timed && !input.sure && input.notedOn !== input.today;
+export function showsTimerNote(input: { timed: boolean; sure: boolean; notedOn: string | null | undefined; today: string; timerOff?: boolean }): boolean {
+  return !input.timed && !input.sure && !input.timerOff && input.notedOn !== input.today;
 }
 
 /**

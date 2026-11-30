@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { type Mushaf, MUSHAFS, mushafOf, type ScriptStyle } from '@/data/mushafs';
 import { useStore } from '@/state/store';
@@ -91,52 +90,7 @@ export function MushafSheet({ visible, onClose }: { visible: boolean; onClose: (
   );
 }
 
-/**
- * The line under a recitation's title: where it is and, in the chosen print,
- * its page. The first time a new reciter sees a page reference a small
- * "Different mushaf?" sits under it and opens the same sheet as Your plan;
- * it is offered on that one recitation only (lib/asks, `mushaf`).
- */
-export function PlaceLine({ place, pageRef }: { place: string; pageRef: string | null }) {
-  const { asks, markAsked } = useStore();
-  const [open, setOpen] = useState(false);
-  // Latched for this screen: marking it as offered must not take it away while it is being read.
-  const [offer, setOffer] = useState(false);
-  const wanted = !asks.mushaf && !!pageRef;
-  if (wanted && !offer) setOffer(true);
-  const marked = useRef(false);
-  useEffect(() => {
-    if (!wanted || marked.current) return;
-    marked.current = true;
-    void markAsked('mushaf');
-  }, [wanted, markAsked]);
-  return (
-    <View style={styles.place}>
-      <Txt variant="caption">{[place, pageRef].filter(Boolean).join(' · ')}</Txt>
-      {offer ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Different mushaf?"
-          accessibilityHint="Choose the print page numbers come from"
-          hitSlop={12}
-          onPress={() => {
-            feel.press();
-            setOpen(true);
-          }}>
-          <Txt variant="caption" tone="text" style={styles.link}>
-            Different mushaf?
-          </Txt>
-        </Pressable>
-      ) : null}
-      {offer ? <MushafSheet visible={open} onClose={() => setOpen(false)} /> : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  // The link has a line of its own under the place, on every phone: beside it, it fit on some and dropped on others.
-  place: { alignItems: 'flex-start', gap: space.xs },
-  link: { textDecorationLine: 'underline', fontFamily: 'HankenGrotesk_700Bold' },
   choice: {
     minHeight: 60,
     borderWidth: outline,

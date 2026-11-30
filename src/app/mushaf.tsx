@@ -645,7 +645,7 @@ const styles = StyleSheet.create({
   },
   stripRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   strip: { paddingVertical: 4, borderRadius: radius.full },
-  tileLines: { gap: 2, alignItems: 'center' },
+  tileLines: { gap: 0, alignItems: 'center' },
   tileRow: { width: 16, height: PIE, flexDirection: 'row', alignItems: 'center', gap: 2 },
   tileRowReverse: { flexDirection: 'row-reverse' },
   tileLine: { flex: 1, height: 2.5, borderRadius: 1.25 },
@@ -664,5 +664,5 @@ const styles = StyleSheet.create({
   frame: { position: 'absolute', top: 2, width: TILE + 2, height: 48, borderRadius: 9, borderWidth: 2, borderColor: color.text, alignItems: 'center', justifyContent: 'flex-end' },
   frameNumber: { color: color.canvas, fontFamily: 'HankenGrotesk_700Bold' },
   frameBadge: { marginBottom: -1, paddingHorizontal: 5, borderRadius: 6, backgroundColor: color.text },
-  tileNumber: { fontSize: 10, lineHeight: 12, letterSpacing: 0, fontVariant: ['tabular-nums'] },
+  tileNumber: { fontSize: 9, lineHeight: 11, letterSpacing: 0, fontVariant: ['tabular-nums'] },
 });
