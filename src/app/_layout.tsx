@@ -195,6 +195,8 @@ function Screens() {
       <Stack.Screen name="mushaf-settings" />
       {/* Choose reciter: a sheet over the reader, as the owner's design (its own Close). */}
       <Stack.Screen name="reciters" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="surah-info" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="tafsir" options={{ presentation: 'modal' }} />
       <Stack.Screen name="mushaf-search" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="join/[code]" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="add/[code]" options={{ animation: 'slide_from_bottom' }} />

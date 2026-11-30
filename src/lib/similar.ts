@@ -9,24 +9,9 @@
  */
 import data from '@/data/mutashabihat.json';
 import { type AyahRange, ayahRef, TOTAL_AYAHS } from '@/data/quran';
-import type { Snapshot } from '@/lib/snapshot';
-import { AyahState } from '@/lib/strength';
 
 /** A verse (or passage) and the verses it resembles, both in mushaf order. */
 export type Similar = { verse: AyahRange; like: AyahRange[] };
-/** One verse in the passage and one verse it resembles. */
-export type Resemblance = { verse: AyahRange; like: AyahRange; known: boolean };
-export type Watch = {
-  /** Resemblances whose other verse the reciter has memorized: the real risk. */
-  known: Resemblance[];
-  /** Resemblances whose other verse is not memorized yet: worth knowing. */
-  unknown: Resemblance[];
-  /** How many more there were beyond the cap. */
-  hidden: number;
-};
-
-/** Rows shown before the rest are counted rather than listed. */
-export const WATCH_LIMIT = 12;
 
 type Link = { verse: AyahRange; like: AyahRange[] };
 
@@ -91,35 +76,6 @@ export function countSimilarAyahs(ranges: AyahRange[]): number {
     for (let id = Math.max(1, start); id <= Math.min(TOTAL_AYAHS, end); id++) if (at[id].length) seen.add(id);
   }
   return seen.size;
-}
-
-function memorized(snapshot: Snapshot, range: AyahRange): boolean {
-  for (let id = range.start; id <= range.end; id++) if (snapshot.state[id] !== AyahState.Memorized) return false;
-  return true;
-}
-
-/**
- * What to watch for in a passage about to be recited: each resemblance between
- * a verse in it and a verse elsewhere, split by whether the reciter has already
- * memorized that other verse. Known ones come first and take the cap first; a
- * long review would otherwise produce a wall.
- */
-export function watchFor(ranges: AyahRange[], snapshot: Snapshot, limit: number = WATCH_LIMIT): Watch {
-  const known: Resemblance[] = [];
-  const unknown: Resemblance[] = [];
-  for (const { verse, like } of similarIn(ranges)) {
-    for (const other of like) {
-      const isKnown = memorized(snapshot, other);
-      (isKnown ? known : unknown).push({ verse, like: other, known: isKnown });
-    }
-  }
-  const keepKnown = Math.min(known.length, limit);
-  const keepUnknown = Math.min(unknown.length, limit - keepKnown);
-  return {
-    known: known.slice(0, keepKnown),
-    unknown: unknown.slice(0, keepUnknown),
-    hidden: known.length - keepKnown + unknown.length - keepUnknown,
-  };
 }
 
 /** "Al-Baqara 2:35", or "Al-Baqara 2:47–48" for a passage. */

@@ -4,6 +4,9 @@ const { getDefaultConfig } = require('expo/metro-config');
 
 const config = getDefaultConfig(__dirname);
 
+// The tafsir ships as a read-only SQLite file (assets/tafsir/, src/lib/tafsir.ts).
+config.resolver.assetExts = [...config.resolver.assetExts, 'db'];
+
 /**
  * The /dev benches (src/app/dev) are for development only. A release bundle
  * (`expo export`, and `expo export:embed --dev false`, which Xcode and EAS Build

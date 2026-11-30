@@ -41,7 +41,7 @@ export default function AboutScreen() {
         <Footnote>Quran data from Tanzil, CC BY 3.0.</Footnote>
         <Footnote>Page tables from DigitalKhatt, MIT.</Footnote>
         <Footnote>Mushaf fonts and layout by KFGQPC, via Quran.com and QUL.</Footnote>
-        <Footnote>Uthmani text from Tanzil (tanzil.net), CC BY 3.0. Translations via Quran.com; recitation via EveryAyah.</Footnote>
+        <Footnote>Uthmani text from Tanzil (tanzil.net), CC BY 3.0. Saheeh International and surah introductions (Tafhim al-Qur&apos;an) via QUL; recitation via EveryAyah.</Footnote>
         <Footnote>Ayah themes from QUL (qul.tarteel.ai).</Footnote>
         <Footnote>Emblem symbols adapted from Lucide, ISC.</Footnote>
         {lastError ? (
