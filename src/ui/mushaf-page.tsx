@@ -98,7 +98,7 @@ function BlockView({ block: b, tint }: { block: Block; tint: ColorValue }) {
 /** The group of the ayah in hand or being recited, apart from any highlight colour. */
 const ACTIVE = 'active';
 
-function Line({ line, page, size, width, rowHeight, ranges, bismillahReady, blocks, marks, style = 'plain', onTap, onHold, onHoldSurah }: { line: QcfLine; page: number; size: number; width: number; rowHeight?: number; ranges: readonly AyahRange[] | null; bismillahReady: boolean; blocks: Block[]; marks: Block[] } & Omit<Touch, 'shade' | 'highlights' | 'active'>) {
+function Line({ line, page, size, width, rowHeight, ranges, bismillahReady, blocks, marks, style = 'plain', onTap, onHold, onHoldSurah, onPressing }: { line: QcfLine; page: number; size: number; width: number; rowHeight?: number; onPressing?: (ayah: number | null) => void; ranges: readonly AyahRange[] | null; bismillahReady: boolean; blocks: Block[]; marks: Block[] } & Omit<Touch, 'shade' | 'highlights' | 'active'>) {
   // Whole pixels, so a theme's bands on lines one under another meet with no seam.
   // The words' own line, and the row it sits centred in (taller when the page is spread over the screen, `rowOf`).
   const height = PixelRatio.roundToNearestPixel(size * QCF_LINE);
@@ -144,6 +144,9 @@ function Line({ line, page, size, width, rowHeight, ranges, bismillahReady, bloc
               style={faint ? styles.faint : undefined}
               onPress={onTap}
               onLongPress={onHold ? () => onHold(w.ayah) : undefined}
+              // The ayah under the finger lights up as it is held (owner's request), before its sheet opens.
+              onPressIn={onHold && onPressing ? () => onPressing(w.ayah) : undefined}
+              onPressOut={onHold && onPressing ? () => onPressing(null) : undefined}
               suppressHighlighting>
               {w.glyphs.slice(0, -1)}
               <Text style={i < gaps && spread ? { letterSpacing: spread } : undefined}>{w.glyphs.slice(-1)}</Text>
@@ -237,18 +240,20 @@ export const MushafPage = memo(function MushafPage({ page, width, fill, numbered
   const opening = useQcfFont(BISMILLAH_PAGE, wanted && lines.some((l) => l.kind === 'bismillah'), offline, style);
   const size = mushafType(width);
   const rowHeight = fill ? rowOf(width, fill) : undefined;
+  // The ayah a finger is on, lit while it is held.
+  const [pressing, setPressing] = useState<number | null>(null);
   const blocks = useMemo(() => blocksOf(lines, shade ? (a) => (shade.has(a) ? `t${shade.get(a)}` : null) : null, width, size), [lines, shade, width, size]);
   // Highlights and the ayah in hand, as blocks the same way: one shape per ayah (or run of one colour) across its lines.
   const marks = useMemo(
-    () => blocksOf(lines, highlights?.size || active ? (a) => (a === active ? ACTIVE : (highlights?.get(a) ?? null)) : null, width, size),
-    [lines, highlights, active, width, size],
+    () => blocksOf(lines, highlights?.size || active || pressing ? (a) => (a === active || a === pressing ? ACTIVE : (highlights?.get(a) ?? null)) : null, width, size),
+    [lines, highlights, active, pressing, width, size],
   );
   return (
     <Pressable style={[styles.page, { width }]} onPress={onTap} disabled={!onTap} accessible accessibilityRole="text" accessibilityLabel={spokenPage(page)}>
       <View style={[styles.lines, { height: rowHeight ? rowHeight * 15 : mushafHeight(width) }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         {font.state === 'ready'
           ? lines.map((line, i) => (
-              <Line key={i} line={line} page={page} size={size} width={width} ranges={ranges} bismillahReady={opening.state === 'ready'} rowHeight={rowHeight} blocks={blocks[i]} marks={marks[i]} style={style} onTap={onTap} onHold={onHold} onHoldSurah={onHoldSurah} />
+              <Line key={i} line={line} page={page} size={size} width={width} ranges={ranges} bismillahReady={opening.state === 'ready'} rowHeight={rowHeight} blocks={blocks[i]} marks={marks[i]} style={style} onTap={onTap} onHold={onHold} onHoldSurah={onHoldSurah} onPressing={setPressing} />
             ))
           : null}
         {/* The bundled text only while the font is still to download (or failed): one on the phone is a moment away, and the page waits for it rather than flashing another font. */}
