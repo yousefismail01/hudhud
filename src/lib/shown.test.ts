@@ -1,7 +1,8 @@
 import { juzRange, surahRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { BY_HEART_HOW, beforeBeginning, beganOn, streakWords, chipWord, dayLine, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsTrend, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, startLabel, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
+import { BY_HEART_HOW, beforeBeginning, companionLine, companionOfNew, beganOn, streakWords, chipWord, dayLine, dayShare, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsTrend, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, startLabel, timedKindOf, TIMER_NOTE, tomorrowLine, weekGlance } from '@/lib/shown';
+import { calendarDaysBetween, dayKey, shiftDay } from '@/lib/strength';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
 
@@ -143,14 +144,16 @@ describe("Today's day line and chips", () => {
   it('says the day in one line: tasks, minutes, and the tasks done', () => {
     expect(dayLine([row('pending', 12), row('pending', 8.4)])).toBe('2 tasks · 20 min');
     expect(dayLine([row('pending', 0.2)])).toBe('1 task · 1 min');
-    expect(dayLine([row('done', 18), row('pending', 11), row('pending', 8), row('pending', 5)])).toBe('4 tasks · 42 min · 1 done');
-    expect(dayLine([row('done', 12), row('done', 8)])).toBe('2 tasks · 20 min · all done');
-    // Tasks, never sections or minutes, beside a count of tasks.
-    expect(dayLine([row('done', 5), row('done', 5), row('pending', 20)])).toBe('3 tasks · 30 min · 2 done');
+    // Once begun, how much is left.
+    expect(dayLine([row('done', 18), row('pending', 11), row('pending', 8), row('pending', 5)])).toBe('1 of 4 done · 24 min left');
+    expect(dayLine([row('done', 12), row('done', 8)])).toBe('All 2 done');
+    expect(dayLine([row('done', 5), row('done', 5), row('pending', 20)])).toBe('2 of 3 done · 20 min left');
     // With a pill beside it, the count goes.
-    expect(dayLine([row('done', 18), row('pending', 24)], true)).toBe('42 min · 1 done');
+    expect(dayLine([row('done', 18), row('pending', 24)], true)).toBe('24 min left');
     // Skipped work is not the day's any more.
     expect(dayLine([row('skipped', 30), row('pending', 8)])).toBe('1 task · 8 min');
+    expect(dayShare([row('done', 30), row('pending', 10), row('skipped', 50)])).toBe(0.75);
+    expect(dayShare([row('skipped', 5)])).toBeNull();
     expect(dayLine([row('skipped')])).toBeNull();
     expect(dayLine([])).toBeNull();
   });
@@ -270,5 +273,52 @@ describe('By heart, empty', () => {
     expect(named).toBe('I know it by heart');
     expect(juzScreen).toContain(`'${named}'`);
     expect(BY_HEART_HOW.split(' ').length).toBeLessThanOrEqual(12);
+  });
+});
+
+describe('Hudhud’s line for the page in view (companionLine)', () => {
+  test('each kind of work has its own words and pose', () => {
+    expect(companionLine({ kind: 'old' }).pose).toBe('reciting');
+    expect(companionLine({ kind: 'recent' }).pose).toBe('encourage');
+    expect(companionLine({ kind: 'rescue' }).pose).toBe('determined');
+    expect(companionLine({ kind: 'done' })).toEqual({ text: 'Alhamdulillah! You’ve completed today’s journey.', pose: 'proud' });
+    const texts = new Set((['old', 'recent', 'rescue', 'read', 'skipped', 'done'] as const).map((kind) => companionLine({ kind }).text));
+    expect(texts.size).toBe(6);
+  });
+
+  test('new lines name the surah: beginning it, finishing it, or more of it; relearning never says new', () => {
+    const nuh = surahRange(71);
+    const fresh = emptySnapshot();
+    expect(companionLine(companionOfNew(fresh, { ranges: [{ start: nuh.start, end: nuh.start + 4 }] })).text).toBe('Ready to begin Nooh?');
+    expect(companionLine(companionOfNew(fresh, { ranges: [{ start: nuh.start + 5, end: nuh.start + 9 }] })).text).toBe('Ready for more of Nooh?');
+    const most = snapshotOf([{ ranges: [{ start: nuh.start, end: nuh.end - 3 }], strength: 0.9, reviewedDaysAgo: 1 }]);
+    expect(companionLine(companionOfNew(most, { ranges: [{ start: nuh.end - 2, end: nuh.end }] })).text).toBe('3 ayahs left of Nooh. Let’s finish it!');
+    const relearn = companionLine(companionOfNew(fresh, { ranges: [{ start: nuh.start, end: nuh.start + 4 }], relearn: true }));
+    expect(relearn.text).not.toMatch(/new|begin/i);
+  });
+});
+
+describe('the weekly card’s figures (weekGlance)', () => {
+  test('days of the planned days so far, the share rated Solid, and ayahs memorized this week', () => {
+    const today = dayKey(NOW);
+    const start = shiftDay(today, -new Date(NOW).getDay());
+    const log = [
+      { day: start, kind: 'old', rating: 'solid' },
+      { day: start, kind: 'new', rating: 'shaky' },
+      { day: today, kind: 'recent', rating: 'solid' },
+      { day: today, kind: 'read', rating: 'solid' },
+      { day: shiftDay(start, -1), kind: 'old', rating: 'weak' },
+    ];
+    const snapshot = snapshotOf([
+      { ranges: [{ start: 1, end: 7 }], strength: 0.9, reviewedDaysAgo: 0, learnedDaysAgo: 0 },
+      { ranges: [{ start: 8, end: 20 }], strength: 0.9, reviewedDaysAgo: 0, learnedDaysAgo: 30 },
+    ]);
+    const all = [true, true, true, true, true, true, true];
+    const g = weekGlance(log, snapshot, today, all);
+    expect(g.days).toBe(start === today ? 1 : 2);
+    expect(g.planned).toBe(calendarDaysBetween(new Date(`${start}T12:00`).getTime(), NOW) + 1);
+    expect(g.solidShare).toBeCloseTo(2 / 3);
+    expect(g.ayahs).toBe(7);
+    expect(weekGlance([], snapshot, today, all).solidShare).toBeNull();
   });
 });

@@ -15,10 +15,12 @@ import { heartPassages, type HeartTarget } from '@/lib/heart';
 import { pageRefOf } from '@/lib/labels';
 import { countWord, juzCounts, juzOutline, type PassageEntry } from '@/lib/outline';
 import { type AsidePurpose, passageOutlook, type Task } from '@/lib/plan';
+import { qcfPageOf } from '@/lib/qcf';
 import { byPassage, hereWord } from '@/lib/social/places';
 import { useSocialScreen } from '@/state/social-screen';
 import { AyahState, type AyahStateValue, type Confidence, dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
+import { actionMenu } from '@/ui/action-menu';
 import { Bird, BirdStage } from '@/ui/bird';
 import { JuzBadge } from '@/ui/catalogue-art';
 import { Button, feel, Lipped, NavBar } from '@/ui/core';
@@ -28,7 +30,6 @@ import { outlookLine } from '@/ui/outlook';
 import { PathNode, type PathNodeState } from '@/ui/path-node';
 import { RatingTiles } from '@/ui/rating-tiles';
 import { Choice, Sheet } from '@/ui/sheet';
-import { SimilarOnPage } from '@/ui/similar';
 import { AvatarStack } from '@/ui/social';
 import { useFriendPlaces } from '@/ui/social-hooks';
 import { SurahHeader } from '@/ui/surah';
@@ -334,6 +335,39 @@ function Juz() {
     for (let id = start; id <= end; id++) if (snapshot.state[id] !== AyahState.Memorized) return n;
     return null;
   }, [target, settings.hifz, snapshot]);
+  // What the update sheet keeps behind More: logging, the order of new lines, a goal, by heart, set aside, the full editor.
+  const more = async () => {
+    if (!target) return;
+    const steered = steerSurah ? order.next.includes(steerSurah) || order.later.includes(steerSurah) : false;
+    const heartOffer = !!heartTarget(target) && (byHeartNow || knownIn(target.range));
+    const picked = await actionMenu(
+      [
+        hifz && knownIn(target.range) && { key: 'reviewed', label: 'Reviewed today' },
+        hifz && !allKnown(target.range) && { key: 'memorized', label: 'Memorized today' },
+        { key: 'read', label: 'Read today' },
+        !!steerSurah && steered && { key: 'inOrder', label: 'Back in order' },
+        !!steerSurah && !steered && { key: 'next', label: 'Memorize next' },
+        !!steerSurah && !steered && { key: 'later', label: 'Later' },
+        !!surahGoal && { key: 'goal', label: surahGoal === 'none' ? 'Set a goal' : 'See its goal' },
+        heartOffer && { key: 'heart', label: byHeartNow ? 'Review it again' : 'I know it by heart' },
+        { key: 'aside', label: 'Set aside' },
+        hifz && { key: 'edit', label: 'Edit in full' },
+      ],
+      { title: target.title },
+    );
+    if (picked === 'reviewed' || picked === 'memorized') {
+      setLogKind(picked === 'reviewed' ? 'review' : 'new');
+      setProblem(null);
+      setMode('log');
+    } else if (picked === 'read') void readIt();
+    else if (picked === 'inOrder' && steerSurah) void steerTo(() => clearOrder(steerSurah));
+    else if (picked === 'next' && steerSurah) void steerTo(() => pinNext(steerSurah));
+    else if (picked === 'later' && steerSurah) void steerTo(() => pushLater(steerSurah));
+    else if (picked === 'goal' && target.aside.unit === 'surah') toGoal('surah', target.aside.n);
+    else if (picked === 'heart') setMode('heart');
+    else if (picked === 'aside') setMode('aside');
+    else if (picked === 'edit') editInFull();
+  };
   const steerTo = async (change: () => Promise<boolean>) => {
     setBusy(true);
     setProblem(null);
@@ -505,9 +539,12 @@ function Juz() {
                 accessibilityRole="button"
                 accessibilityLabel={`${ayahsWord(range)}, ${heart.has(entry.passage) ? 'known by heart' : STATE_WORD[state]}${entry.sajdas.length ? ', has a sajda' : ''}${isCurrent ? ', on today’s plan' : ''}${friendsAt.has(entry.passage) ? `. ${hereWord(friendsAt.get(entry.passage)!)}` : ''}`}
                 accessibilityState={{ selected: on }}
+                accessibilityHint={on ? 'Opens it in the mushaf' : undefined}
                 onPress={() => {
                   feel.select();
-                  setSelected(entry.passage);
+                  // The first tap selects it; a tap on the one selected opens it in the mushaf.
+                  if (on) openInMushaf(range);
+                  else setSelected(entry.passage);
                 }}
                 style={[styles.node, { width: nodeSize }]}>
                 {({ pressed }) => (
@@ -562,14 +599,26 @@ function Juz() {
           </View>
         ) : null}
         <View style={styles.dockCard}>
-          <Txt variant="title" center numberOfLines={1}>
-            {passageTarget(selectedNode).title}
-          </Txt>
-          <Txt variant="caption" center numberOfLines={1}>
-            {[selectedAside ? backWord(selectedAside.returnsOn) : null, selectedOutlook && selectedState !== 'locked' ? outlookLine(selectedOutlook, now).split('.')[1]?.trim() || STATE_WORD[selectedState] : STATE_WORD[selectedState], pageRefOf([selectedNode.range], print)]
-              .filter(Boolean)
-              .join(' · ')}
-          </Txt>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint="Opens it in the mushaf"
+            onPress={() => {
+              feel.select();
+              openInMushaf(selectedNode.range);
+            }}
+            style={({ pressed }) => pressed && { opacity: 0.7 }}>
+            <Txt variant="title" center numberOfLines={1}>
+              {passageTarget(selectedNode).title}
+            </Txt>
+            <View style={styles.dockLine}>
+              <Txt variant="caption" center numberOfLines={1} style={styles.shrink}>
+                {[selectedAside ? backWord(selectedAside.returnsOn) : null, selectedOutlook && selectedState !== 'locked' ? outlookLine(selectedOutlook, now).split('.')[1]?.trim() || STATE_WORD[selectedState] : STATE_WORD[selectedState], pageRefOf([selectedNode.range], print)]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Txt>
+              <SymbolView accessible={false} name="book" size={13} weight="semibold" tintColor={color.muted} />
+            </View>
+          </Pressable>
           <View style={styles.dockActions}>
             {selectedTask ? (
               <Button kind="go" tone={lookOf(selectedTask).tone} label="Start" onPress={() => router.push({ pathname: '/recite', params: { task: selectedTask.id } })} style={styles.flex} />
@@ -594,35 +643,15 @@ function Juz() {
       </View>
 
       <Sheet visible={mode === 'set'} title={target?.title ?? ''} message={problem ?? target?.message} onClose={close}>
-        {target?.similar ? <SimilarOnPage key={target.title} range={target.range} snapshot={snapshot} onLeave={() => setMode(null)} /> : null}
+        {/* One question here, how well it is known; everything else is behind More (owner: the sheet was too busy). */}
         {hifz
           ? CHOICES.map((choice) => <Choice key={choice.key} label={choice.label} danger={choice.key === 'none'} disabled={busy} onPress={() => void choose(choice)} />)
           : null}
-        {/* Done away from the app today, or start it now (lib/log-session, the store's reciteNow and logRead). */}
         {target ? (
           <View style={styles.quick}>
-            {hifz && knownIn(target.range) ? <Button kind="outline" small label="Reviewed today" disabled={busy} onPress={() => (setLogKind('review'), setProblem(null), setMode('log'))} /> : null}
-            {hifz && !allKnown(target.range) ? <Button kind="outline" small label="Memorized today" disabled={busy} onPress={() => (setLogKind('new'), setProblem(null), setMode('log'))} /> : null}
-            <Button kind="outline" small label="Read today" disabled={busy} onPress={() => void readIt()} />
-            {hifz ? <Button kind="outline" small label="Recite now" disabled={busy} onPress={() => void reciteIt()} /> : null}
+            {hifz ? <Button kind="outline" small label="Recite now" disabled={busy} onPress={() => void reciteIt()} style={styles.flex} /> : null}
+            <Button kind="outline" small symbol="ellipsis" label="More" disabled={busy} onPress={() => void more()} style={styles.flex} />
           </View>
-        ) : null}
-        {target && hifz ? <Button kind="text" label="Edit in full" onPress={editInFull} /> : null}
-        {target ? <Button kind="text" label="Set aside instead" onPress={() => setMode('aside')} /> : null}
-        {/* The order of new lines (lib/order), by the surah this is in: only while some of it is still to learn. */}
-        {target && steerSurah ? (
-          order.next.includes(steerSurah) || order.later.includes(steerSurah) ? (
-            <Button kind="text" label="Back in order" onPress={() => void steerTo(() => clearOrder(steerSurah))} />
-          ) : (
-            <>
-              <Button kind="text" label="Memorize next" onPress={() => void steerTo(() => pinNext(steerSurah))} />
-              <Button kind="text" label="Later" onPress={() => void steerTo(() => pushLater(steerSurah))} />
-            </>
-          )
-        ) : null}
-        {target && surahGoal ? <Button kind="text" label={surahGoal === 'none' ? 'Set a goal' : 'See its goal'} onPress={() => toGoal('surah', target.aside.n)} /> : null}
-        {target && heartTarget(target) && (byHeartNow || knownIn(target.range)) ? (
-          <Button kind="text" label={byHeartNow ? 'Review it again' : 'I know it by heart'} onPress={() => setMode('heart')} />
         ) : null}
       </Sheet>
       <Sheet visible={mode === 'log'} title={logKind === 'review' ? 'Reviewed today' : 'Memorized today'} message={problem ?? target?.title} onClose={close}>
@@ -671,6 +700,11 @@ function HeartBadge({ size, node }: { size: number; node: number }) {
       <SymbolView accessible={false} name="star.fill" size={Math.round(size * 0.6)} tintColor={hue.gold.base} />
     </View>
   );
+}
+
+/** A passage opens in the mushaf on the page its first ayah begins on (as Today's "Open in mushaf"). */
+function openInMushaf(range: AyahRange) {
+  router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(range.start)) } });
 }
 
 function RoundButton({ symbol, label, onPress }: { symbol: 'slider.horizontal.3' | 'moon.zzz' | 'star' | 'star.fill'; label: string; onPress: () => void }) {
@@ -731,6 +765,8 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 6 },
   },
+  dockLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs },
+  shrink: { flexShrink: 1 },
   dockActions: { flexDirection: 'row', alignItems: 'center', gap: space.m, marginTop: space.m },
   quick: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   note: {

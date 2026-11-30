@@ -223,11 +223,23 @@ export function dayLine(rows: readonly DayRow[], short = false): string | null {
   const counted = rows.filter((r) => r.state !== 'skipped');
   if (counted.length === 0) return null;
   const sum = (list: readonly DayRow[]) => list.reduce((total, r) => total + Math.max(0, r.minutes), 0);
-  const total = Math.max(1, Math.round(sum(counted)));
   const doneRows = counted.filter((r) => r.state === 'done');
-  const done = doneRows.length === counted.length ? 'all done' : doneRows.length ? `${doneRows.length} done` : '';
-  const tasks = `${counted.length} ${counted.length === 1 ? 'task' : 'tasks'}`;
-  return [short ? '' : tasks, `${total} min`, done].filter(Boolean).join(' · ');
+  // How much of the day is left (owner's notes, 2026-11-30): before anything, the day; once begun, what remains.
+  if (doneRows.length === counted.length) return counted.length === 1 || short ? 'All done' : `All ${counted.length} done`;
+  if (doneRows.length === 0) {
+    const total = Math.max(1, Math.round(sum(counted)));
+    return [short ? '' : `${counted.length} ${counted.length === 1 ? 'task' : 'tasks'}`, `${total} min`].filter(Boolean).join(' · ');
+  }
+  const left = `${Math.max(1, Math.round(sum(counted.filter((r) => r.state !== 'done'))))} min left`;
+  return short ? left : `${doneRows.length} of ${counted.length} done · ${left}`;
+}
+
+/** The share of the day's minutes recited (skipped work left out), 0 to 1; null with nothing in the day. Today's thin bar. */
+export function dayShare(rows: readonly DayRow[]): number | null {
+  const counted = rows.filter((r) => r.state !== 'skipped');
+  const total = counted.reduce((t, r) => t + Math.max(0, r.minutes), 0);
+  if (!counted.length || total <= 0) return null;
+  return counted.filter((r) => r.state === 'done').reduce((t, r) => t + Math.max(0, r.minutes), 0) / total;
 }
 
 /** A chip's words over Today's carousel: the kind's first word and its minutes ("Old 11m"), or that it was skipped. */
@@ -376,4 +388,72 @@ export function nearestJuz(snapshot: Snapshot): { juz: number; left: number } | 
     if (!best || left < best.left) best = { juz, left };
   }
   return best;
+}
+
+/**
+ * Hudhud as a companion (owner's notes, 2026-11-30): beside him on Today, a line for the page in
+ * view, said in his voice, and the pose that goes with it: reciting for review, reading for new
+ * lines, determined for catching up, encouraging for fresh material, proud once the day is done.
+ * A greeting ("Welcome back") is said once, on the first page before anything is recited; the
+ * pages after it speak for themselves, so the same words are never on every page.
+ */
+export type CompanionPose = 'reciting' | 'reading' | 'determined' | 'encourage' | 'proud' | 'wave' | 'idle';
+export type CompanionInput =
+  | { kind: 'old' | 'recent' | 'rescue' }
+  | { kind: 'new'; relearn: boolean; surah: string; begins: boolean; left: number | null }
+  | { kind: 'read' | 'skipped' | 'done' };
+
+export function companionLine(input: CompanionInput): { text: string; pose: CompanionPose } {
+  switch (input.kind) {
+    case 'old':
+      return { text: 'Let’s strengthen what you’ve already learned.', pose: 'reciting' };
+    case 'recent':
+      return { text: 'These ayahs are still fresh. Let’s keep them that way!', pose: 'encourage' };
+    case 'rescue':
+      return { text: 'These are slipping. Let’s catch them now.', pose: 'determined' };
+    case 'new':
+      if (input.relearn) return { text: 'Let’s bring these ayahs back.', pose: 'determined' };
+      if (input.begins) return { text: `Ready to begin ${input.surah}?`, pose: 'reading' };
+      if (input.left !== null && input.left > 0 && input.left <= 20) return { text: `${input.left} ${input.left === 1 ? 'ayah' : 'ayahs'} left of ${input.surah}. Let’s finish it!`, pose: 'reading' };
+      return { text: `Ready for more of ${input.surah}?`, pose: 'reading' };
+    case 'read':
+      return { text: 'Ready when you are', pose: 'idle' };
+    case 'skipped':
+      return { text: 'Skipped for today', pose: 'idle' };
+    case 'done':
+      return { text: 'Alhamdulillah! You’ve completed today’s journey.', pose: 'proud' };
+  }
+}
+
+/** What `companionLine` needs of a new-lines task: the surah it is in, whether it begins it, and the ayahs of it still to learn. */
+export function companionOfNew(snapshot: Snapshot, task: Pick<Task, 'ranges' | 'relearn'>): CompanionInput {
+  const first = task.ranges[0]?.start ?? 1;
+  const n = surahOfAyah(first).n;
+  const { start, end } = surahRange(n);
+  let left = 0;
+  for (let id = start; id <= end; id++) if (snapshot.state[id] !== AyahState.Memorized) left++;
+  return { kind: 'new', relearn: !!task.relearn, surah: titleOfRanges([{ start, end }]), begins: first === start, left };
+}
+
+/**
+ * The weekly card's three figures (owner's notes, 2026-11-30: insights on the card itself), this week so far:
+ * consistency (days recited of the planned days up to today), retention (the share of rated recitations that
+ * were Solid; reading is never rated), and ayahs memorized this week. A figure with nothing behind it is null.
+ */
+export type WeekGlance = { days: number; planned: number; solidShare: number | null; ayahs: number };
+
+export function weekGlance(log: readonly Pick<LogRow, 'day' | 'kind' | 'rating'>[], snapshot: Pick<Snapshot, 'memorizedAt' | 'state'>, today: string, activeDays: readonly boolean[]): WeekGlance {
+  const start = weekStart(today);
+  const rows = log.filter((r) => r.day >= start && r.day <= today);
+  const days = new Set(rows.map((r) => r.day)).size;
+  let planned = 0;
+  for (let key = start, i = 0; key <= today && i < 7; key = shiftDay(key, 1), i++) if (activeDays[i] !== false) planned++;
+  const rated = rows.filter((r) => r.kind !== 'read' && (r.rating === 'solid' || r.rating === 'shaky' || r.rating === 'weak'));
+  const solidShare = rated.length ? rated.filter((r) => r.rating === 'solid').length / rated.length : null;
+  // The day an ayah was memorized, from its time: the week's start at local midnight is the bound.
+  const [y, m, d] = start.split('-').map(Number);
+  const from = new Date(y, m - 1, d).getTime();
+  let ayahs = 0;
+  for (let id = 1; id < snapshot.memorizedAt.length; id++) if (snapshot.state[id] === AyahState.Memorized && snapshot.memorizedAt[id] >= from) ayahs++;
+  return { days, planned: Math.max(planned, days), solidShare, ayahs };
 }

@@ -51,6 +51,22 @@ export function mainTitle(task: Pick<Task, 'title' | 'then'>): string {
   return cut > 0 ? task.title.slice(0, cut) : task.title;
 }
 
+/**
+ * The card's short name for what a task covers: its first stretch, and how many more after it
+ * ("Al-Baqarah 1–20 +3 more"). The task's sheet lists them all.
+ */
+export function shortTitle(task: Pick<Task, 'title' | 'then' | 'ranges'>, titleOf: (ranges: Task['ranges']) => string): string {
+  const ranges = mainRanges(task);
+  if (ranges.length <= 1) return mainTitle(task);
+  return `${titleOf([ranges[0]])} +${ranges.length - 1} more`;
+}
+
+/** Start, said for what it starts. */
+export function startWord(task: Pick<Task, 'kind' | 'relearn'>): string {
+  if (task.kind === 'new') return task.relearn ? 'Start relearning' : 'Start memorizing';
+  return 'Start review';
+}
+
 /** The task's own ranges without the new lines that follow (`then`), for its page reference and place. */
 export function mainRanges(task: Pick<Task, 'ranges' | 'then'>): Task['ranges'] {
   if (!task.then) return task.ranges;
@@ -77,12 +93,15 @@ export type Mark = { word: string; tone: HueName };
  * status: new work held for repair, shown on a review task because there is
  * no new task to carry it.
  */
-export function marksOf(task: Task, extra: { newPaused?: boolean } = {}): Mark[] {
+export function marksOf(task: Task, extra: { newPaused?: boolean; behind?: number } = {}): Mark[] {
   const marks: Mark[] = [];
+  // Catching up says how much: the sections late now (`status.behind`), when known.
+  const behind = extra.behind ?? 0;
+  const lateWord = behind > 0 ? `${behind} overdue` : null;
   if ((task.skippedTimes ?? 0) >= SKIP_FLAG_AFTER) marks.push({ word: `Skipped ${task.skippedTimes}×`, tone: 'coral' });
   if (task.holdsNew) marks.push({ word: task.holdsRelearn ? 'Relearn waits' : 'New waits', tone: 'coral' });
-  else if (task.catchUp) marks.push({ word: 'Catching up', tone: 'coral' });
-  if (task.overdue) marks.push({ word: 'Overdue', tone: 'coral' });
+  else if (task.catchUp) marks.push({ word: lateWord ?? 'Catching up', tone: 'coral' });
+  if (task.overdue && !(task.catchUp && lateWord)) marks.push({ word: lateWord ?? 'Overdue', tone: 'coral' });
   if (task.returnedEarly?.length) marks.push({ word: 'Back early', tone: 'blue' });
   // A class's teacher set this (lib/assigned): one small mark; the "Why?" sheet names the class.
   if (task.assigned) marks.push({ word: 'Assigned', tone: 'blue' });

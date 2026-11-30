@@ -22,15 +22,15 @@ export type Scheme = 'light' | 'dark';
 
 /** Neutrals, light then dark. */
 const neutrals = {
-  canvas: ['#FFFFFF', '#16131D'],
+  canvas: ['#FFFFFF', '#14131B'],
   /** A pale lilac-grey page, for settings-like screens and the bottom of flow screens. */
   mist: ['#F4F2F7', '#110F17'],
   /** Unselected option tiles and quiet fills. */
   surface: ['#F5F5F7', '#221F2B'],
   /** White cards that sit on a tinted page. */
-  raised: ['#FFFFFF', '#1F1C28'],
+  raised: ['#FFFFFF', '#1E1D28'],
   /** The 2-pt outline of cards, tiles and pills. */
-  hairline: ['#E6E4E9', '#332F3E'],
+  hairline: ['#E6E4E9', '#302E3C'],
   /** The thicker bottom edge of an outlined card. */
   ledge: ['#D9D6DE', '#3B3647'],
   text: ['#121014', '#F4F1F8'],
@@ -200,38 +200,41 @@ type Role = 'bright' | 'base' | 'solid' | 'deep' | 'wash' | 'ink' | 'text' | 'ch
  * mark is the check on a chosen tile: deep on light, the readable tint on dark.
  */
 const hues: Record<HueName, Record<Role, readonly [string, string]>> = {
+  /** Recent review, solid and progress: a softer teal (owner's palette, 2026-11-30: #2DD4BF on the dark canvas). */
   emerald: {
-    bright: ['#6EE6C4', '#5BD9B5'],
-    base: ['#17C79E', '#17BF98'],
-    solid: ['#0E9C82', '#0E9C82'],
-    deep: ['#0A6E70', '#05504A'],
-    wash: ['#DFF7F0', '#11302B'],
+    bright: ['#5EEAD4', '#5EEAD4'],
+    base: ['#14B8A6', '#2DD4BF'],
+    solid: ['#0D9488', '#14A08F'],
+    deep: ['#0F766E', '#0B5A53'],
+    wash: ['#E0F7F3', '#112E2B'],
     ink: ['#FFFFFF', '#FFFFFF'],
-    text: ['#0A6E64', '#4FD9B5'],
-    mark: ['#0A6E70', '#4FD9B5'],
-    chosen: ['#6EE6C4', '#176352'],
+    text: ['#0F766E', '#5EEAD4'],
+    mark: ['#0F766E', '#5EEAD4'],
+    chosen: ['#5EEAD4', '#16584F'],
   },
+  /** New ayahs and reward (#F5BD42 on the dark canvas). */
   gold: {
-    bright: ['#FFD75E', '#F7CC55'],
-    base: ['#FFB612', '#F5AE14'],
-    solid: ['#FFB612', '#F2AD16'],
-    deep: ['#C77F00', '#8F5C06'],
-    wash: ['#FFF4D6', '#33280F'],
+    bright: ['#FAD176', '#F8D06F'],
+    base: ['#F5BD42', '#F5BD42'],
+    solid: ['#F2B533', '#F0B53A'],
+    deep: ['#B7800F', '#8A6012'],
+    wash: ['#FEF4DC', '#30270F'],
     ink: ['#3A2600', '#3A2600'],
-    text: ['#8A5A00', '#F5C04D'],
-    mark: ['#C77F00', '#F5C04D'],
-    chosen: ['#FFD75E', '#6A4D0E'],
+    text: ['#875A00', '#F5C55A'],
+    mark: ['#B7800F', '#F5C55A'],
+    chosen: ['#FAD176', '#66500F'],
   },
+  /** Old review: a soft indigo (#818CF8 on the dark canvas); the name stays 'blue' for every caller. */
   blue: {
-    bright: ['#8EA6FF', '#8299F7'],
-    base: ['#4469F6', '#5274F3'],
-    solid: ['#3D63F5', '#3D63F0'],
-    deep: ['#2340B8', '#1D3290'],
-    wash: ['#E7ECFF', '#1A2045'],
+    bright: ['#A5B4FC', '#A5B4FC'],
+    base: ['#6366F1', '#818CF8'],
+    solid: ['#5B5EEA', '#6366F1'],
+    deep: ['#4338CA', '#3730A3'],
+    wash: ['#EEF0FF', '#1D1F3E'],
     ink: ['#FFFFFF', '#FFFFFF'],
-    text: ['#2F55E0', '#9AACFF'],
-    mark: ['#2340B8', '#9AACFF'],
-    chosen: ['#8EA6FF', '#2B3C8E'],
+    text: ['#4F46E5', '#A5B4FC'],
+    mark: ['#4338CA', '#A5B4FC'],
+    chosen: ['#A5B4FC', '#383C8A'],
   },
   coral: {
     bright: ['#FF9F92', '#F59486'],
@@ -330,8 +333,11 @@ export const radius = { tile: 18, card: 28, panel: 36, full: 999 } as const;
 export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 24, xxl: 32, xxxl: 48 } as const;
 /** Text and controls sit 16 from the screen edge; panels sit 12 from it. */
 export const margin = { screen: 16, panel: 12 } as const;
-/** The darker lip under every chunky control, and the outline around cards. */
-export const lip = 4;
-export const outline = 2;
+/**
+ * The darker lip under every chunky control, and the outline around cards: lighter than the first
+ * Brilliant-style build (owner's notes, 2026-11-30: thin borders, layered surfaces, less heavy shadow).
+ */
+export const lip = 3;
+export const outline = 1;
 
 export const motion = { enter: 420, step: 320, fill: 900, breathe: 5000 } as const;

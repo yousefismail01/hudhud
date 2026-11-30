@@ -54,12 +54,13 @@ type TxtProps = TextProps & {
 const family: Record<Variant, string> = {
   numeral: face.bold,
   display: face.bold,
-  title: face.bold,
-  voice: face.bold,
+  // More than one weight (owner's notes, 2026-11-30): bold only for the page's one heading; titles semibold, Hudhud's voice medium.
+  title: face.semibold,
+  voice: face.medium,
   body: face.regular,
   label: face.semibold,
   caption: face.regular,
-  micro: face.bold,
+  micro: face.semibold,
   arabic: ARABIC,
 };
 
@@ -80,8 +81,8 @@ export function Txt({ variant = 'body', tone, inkOf, center, style, ...rest }: T
 const styles = StyleSheet.create({
   numeral: { fontSize: 96, lineHeight: 100, letterSpacing: -2.5 },
   display: { fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
-  title: { fontSize: 24, lineHeight: 30, letterSpacing: -0.4 },
-  voice: { fontSize: 20, lineHeight: 26, letterSpacing: -0.3 },
+  title: { fontSize: 22, lineHeight: 28, letterSpacing: -0.3 },
+  voice: { fontSize: 18, lineHeight: 24, letterSpacing: -0.2 },
   body: { fontSize: 16, lineHeight: 23, letterSpacing: -0.1 },
   label: { fontSize: 16, lineHeight: 21, letterSpacing: -0.1 },
   caption: { fontSize: 14, lineHeight: 19 },

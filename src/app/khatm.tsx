@@ -48,7 +48,7 @@ export default function KhatmScreen() {
     const pace = choosing ?? { by: 'date' as const, finish: finishIn(today, 30) };
     return (
       <SafeAreaView style={styles.screen}>
-        <NavBar close title="Reading" onBack={() => router.back()} />
+        <NavBar title="Reading" onBack={() => router.back()} />
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <Rise style={styles.hero}>
             <Art name={READING.art} size={150} />
@@ -74,7 +74,7 @@ export default function KhatmScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <NavBar close title="Reading" onBack={() => router.back()} />
+      <NavBar title="Reading" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Rise style={[styles.card, { borderColor: tone.wash }]}>
           <View style={styles.cardHead}>

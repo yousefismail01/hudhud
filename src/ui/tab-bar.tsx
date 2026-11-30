@@ -4,11 +4,12 @@ import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useEffect } from 'react';
 import { Animated, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { useReducedMotion } from '@/components/motion';
 import { feel } from '@/ui/core';
 import { useGlass } from '@/ui/glass';
-import { color, outline, useScheme } from '@/ui/tokens';
+import { color, outline, usePalette, useScheme } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const ICONS: Record<string, { symbol: SFSymbol; label: string }> = {
@@ -17,10 +18,13 @@ const ICONS: Record<string, { symbol: SFSymbol; label: string }> = {
   community: { symbol: 'person.2', label: 'Community' },
   you: { symbol: 'person', label: 'You' },
 };
-// Four slots: a 342-pt pill, which leaves a 375-pt phone (iPhone SE) 16 pt each side; "Community" fits a slot at the label's size.
-const SLOT = 82;
-const PAD = 5;
-const HEIGHT = 56;
+// Four slots: a 312-pt pill, slimmer than before (owner's notes, 2026-11-30), 31 pt each side on a 375-pt phone;
+// "Community" fits a slot at the label's size (and shrinks rather than break at larger text).
+const SLOT = 76;
+const PAD = 4;
+const HEIGHT = 48;
+/** How far above the pill the fade behind it begins. */
+const SCRIM_RISE = 16;
 
 /** How far the pill sits above the bottom edge of the screen. */
 const pillBottom = (insetBottom: number) => Math.max(insetBottom - 6, 10);
@@ -42,6 +46,7 @@ export function FloatingBar({ state, navigateToTab }: Pick<BottomTabBarProps, 's
   const reduced = useReducedMotion();
   const glass = useGlass();
   const scheme = useScheme();
+  const palette = usePalette();
   const position = useAnimatedValue(state.index);
 
   useEffect(() => {
@@ -69,7 +74,7 @@ export function FloatingBar({ state, navigateToTab }: Pick<BottomTabBarProps, 's
               navigateToTab(route.key);
             }}
             style={({ pressed }) => [styles.slot, { opacity: pressed ? 0.55 : 1 }]}>
-            <SymbolView accessible={false} name={icon.symbol} size={22} weight={focused ? 'semibold' : 'regular'} tintColor={color.text} />
+            <SymbolView accessible={false} name={icon.symbol} size={20} weight={focused ? 'semibold' : 'regular'} tintColor={color.text} />
             {/* One line in its slot at any text size: "Community" shrinks rather than break in two. */}
             <Txt variant="caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.label, focused && styles.labelOn]}>
               {icon.label}
@@ -81,21 +86,37 @@ export function FloatingBar({ state, navigateToTab }: Pick<BottomTabBarProps, 's
   );
 
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, { bottom: pillBottom(insets.bottom) }]}>
-      {glass ? (
-        // The glass follows the app's theme (a fixed Light or Dark too), not only the phone's.
-        <GlassView glassEffectStyle="regular" colorScheme={scheme} tintColor={color.pillGlass} isInteractive style={[styles.bar, styles.glass]}>
-          {tabs}
-        </GlassView>
-      ) : (
-        <View style={[styles.bar, styles.solid]}>{tabs}</View>
-      )}
-    </View>
+    <>
+      {/* What scrolls under the pill fades into the canvas, so nothing peeks out beside the slimmer pill. */}
+      <View pointerEvents="none" style={[styles.scrim, { height: tabPillTop(insets.bottom) + SCRIM_RISE }]}>
+        <Svg width="100%" height="100%">
+          <Defs>
+            <LinearGradient id="tab-scrim" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={palette.color.canvas} stopOpacity={0} />
+              <Stop offset="0.3" stopColor={palette.color.canvas} stopOpacity={1} />
+              <Stop offset="1" stopColor={palette.color.canvas} stopOpacity={1} />
+            </LinearGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100%" height="100%" fill="url(#tab-scrim)" />
+        </Svg>
+      </View>
+      <View pointerEvents="box-none" style={[styles.wrap, { bottom: pillBottom(insets.bottom) }]}>
+        {glass ? (
+          // The glass follows the app's theme (a fixed Light or Dark too), not only the phone's.
+          <GlassView glassEffectStyle="regular" colorScheme={scheme} tintColor={color.pillGlass} isInteractive style={[styles.bar, styles.glass]}>
+            {tabs}
+          </GlassView>
+        ) : (
+          <View style={[styles.bar, styles.solid]}>{tabs}</View>
+        )}
+      </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  scrim: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   bar: { flexDirection: 'row', padding: PAD, borderRadius: 999, borderWidth: outline },
   solid: {
     backgroundColor: color.pill,
@@ -110,6 +131,6 @@ const styles = StyleSheet.create({
   highlight: { position: 'absolute', left: PAD, top: PAD, width: SLOT, height: HEIGHT, borderRadius: HEIGHT / 2, backgroundColor: color.pillOn },
   highlightGlass: { backgroundColor: color.pillGlassOn },
   slot: { width: SLOT, height: HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  label: { fontSize: 12, lineHeight: 14, color: color.text, fontFamily: 'HankenGrotesk_500Medium' },
+  label: { fontSize: 11, lineHeight: 13, color: color.text, fontFamily: 'HankenGrotesk_500Medium' },
   labelOn: { fontFamily: 'HankenGrotesk_600SemiBold' },
 });

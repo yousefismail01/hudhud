@@ -393,7 +393,8 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
       short = newRound ? 'Starts a new round' : `Continues ${surahWord(begin)}`;
     } else {
       summary = overdue.length ? 'Longest waiting first, plus some that waited too long.' : 'Starts with what has waited longest.';
-      short = 'Due for review';
+      // Nothing to add to the page's own name ("Old review"): no words rather than the same ones again.
+      short = '';
     }
     const minutes = Math.round(task.minutes ?? 0);
     const dayMinutes = Math.round(traced?.old?.limit ?? task.minutes ?? 0);
@@ -424,7 +425,7 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
     return {
       kind: 'recent',
       summary: skipFlag ? skipLine : 'Learned in the last two weeks, so recited daily.',
-      short: skipFlag ? skipShort : 'Learned recently',
+      short: skipFlag ? skipShort : '',
       skippedTimes,
       passages: numbers.map(passageWhy),
       recentDays: RECENT_DAYS,
@@ -490,7 +491,7 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
   return {
     kind: 'rescue',
     summary: skipFlag ? skipLine : `Slipping; last recited ${daysAgo(passage.lastRecitedDays)}.`,
-    short: skipFlag ? skipShort : 'Slipping',
+    short: skipFlag ? skipShort : '',
     skippedTimes,
     passage,
   };

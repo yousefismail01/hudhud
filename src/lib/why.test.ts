@@ -122,7 +122,8 @@ test('examples from the three-juz reciter', () => {
   const fresh = whyOf(plan.find((t) => t.kind === 'new')!, snapshot, s, NOW);
   // No walk recited yet: it starts with what has waited longest; juz 28 needs repair, so some comes forward too.
   expect(old.summary).toBe('Longest waiting first, plus some that waited too long.');
-  expect(old.short).toBe('Due for review');
+  // The page already says "Old review": no second label that says the same.
+  expect(old.short).toBe('');
   // A third of what is memorized needs repair, so new work is halved: that is the reason given.
   expect(fresh.summary).toBe('Halved while 32% of what you know needs repair.');
   expect(fresh.short).toBe('Halved for repair');

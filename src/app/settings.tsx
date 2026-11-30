@@ -78,7 +78,7 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <NavBar close title="Settings" onBack={() => router.back()} />
+      <NavBar title="Settings" onBack={() => router.back()} />
       <RowList>
         <Row symbol="person" label="Account" value={accountValue} onPress={() => router.push('/account')} />
         {/* What friends, groups and classmates see. Only with accounts set up: there is nothing to share without one. */}

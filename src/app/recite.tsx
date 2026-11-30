@@ -13,7 +13,6 @@ import { type AyahRange, ayahRef, juzOfAyah, surahOfAyah, surahRange } from '@/d
 import { mushafOf } from '@/data/mushafs';
 import { clockText, heldClock, IDLE_CLOCK, spokenClock } from '@/lib/clock';
 import { labelOf, mergeRanges, titleOf } from '@/lib/labels';
-import { watchFor } from '@/lib/similar';
 import type { Ask } from '@/lib/asks';
 import { offersParts, partsOf, ratingsFor } from '@/lib/rate-parts';
 import { showsTimerNote, startLabel, TIMER_NOTE, timedKindOf } from '@/lib/shown';
@@ -38,7 +37,6 @@ import { Sheet } from '@/ui/sheet';
 import { Chips } from '@/ui/social';
 import { SurahHeader } from '@/ui/surah';
 import { WhySheet } from '@/ui/why-sheet';
-import { ResemblanceRow } from '@/ui/similar';
 import { inThen, lookOf, mainRanges, mainTitle, thenLine } from '@/ui/task-look';
 import { color, hue, margin, outline, radius, ratingHue, space } from '@/ui/tokens';
 import { RatingTiles } from '@/ui/rating-tiles';
@@ -114,7 +112,6 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   // Captured once, so a rollover or rebuild while this screen is open cannot swap or remove it.
   const [task] = useState(() => plan.find((t) => t.id === taskId));
   // Read once as the screen opens, against what the reciter knew before this recitation.
-  const [watch] = useState(() => (task ? watchFor(task.ranges, snapshot) : null));
   const [choice, setChoice] = useState<Confidence | null>(preview?.choice ?? null);
   // The lesson's steps: the passage, then the question of how it went, then (Shaky or Forgot on several passages) which parts.
   const [step, setStep] = useState<'read' | 'rate' | 'parts'>(preview?.step ?? (fromFocusParam(reps) ? 'rate' : 'read'));
@@ -413,24 +410,6 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
           ))}
         </Rise>
 
-        {watch && watch.known.length + watch.unknown.length > 0 ? (
-          <Rise delay={240} style={styles.section}>
-            <View style={styles.watchHead}>
-              <View style={styles.flex}>
-                <Txt variant="label" style={styles.bold}>
-                  Similar verses to watch
-                </Txt>
-
-              </View>
-            </View>
-            <View>
-              {[...watch.known, ...watch.unknown].map((item) => (
-                <ResemblanceRow key={`${item.verse.start}-${item.verse.end}>${item.like.start}-${item.like.end}`} item={item} />
-              ))}
-            </View>
-            {watch.hidden > 0 ? <Txt variant="caption">+{watch.hidden} more</Txt> : null}
-          </Rise>
-        ) : null}
 
           </>
         ) : step === 'parts' && choice ? (
@@ -709,7 +688,6 @@ const styles = StyleSheet.create({
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s },
   meta: { flexGrow: 1, flexShrink: 0 },
   section: { gap: space.m, marginTop: space.s },
-  watchHead: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   question: { flex: 1, gap: space.xl, paddingTop: space.s },
   askRow: { alignItems: 'center', gap: space.s, paddingHorizontal: space.l },
   stop: { gap: space.m },

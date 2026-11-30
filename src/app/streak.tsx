@@ -163,7 +163,7 @@ function Streak() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <NavBar close title="Streak" onBack={() => router.back()} />
+      <NavBar title="Streak" onBack={() => router.back()} />
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
