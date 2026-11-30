@@ -7,7 +7,9 @@
  * named by surah and ayah, never by page.
  *
  * Everything is costed in minutes. Review is paid for first: the recent block
- * every day, plus a slice of older material. Older material is reviewed on a
+ * every day (what was learned in the last two weeks, and on its days what was
+ * learned in the two weeks before that, "young": see YOUNG_DAYS), plus a slice
+ * of older material. Older material is reviewed on a
  * cycle of 7 to 30 days, and each passage comes round at its own interval: the
  * cycle shortened for passages needing repair, lengthened for passages recited
  * solidly after days away (see TIER_FACTOR). Whatever time is left goes to new
@@ -59,7 +61,7 @@ import {
 import { ASSIGNED_GOAL_PREFIX, type Assigned, assignedIn, assignedReviews, orderGoals, PIN_GOAL_PREFIX, reviewWaits, sinceOf } from '@/lib/assigned';
 import { type ByHeart, checkDayOf, checkIds, checkIntervalOf, type HeartItem, SHORT_SURAHS } from '@/lib/heart';
 import { ayahsCount, describeRange, mergeRanges, sectionsCount, spanTitle, titleOf, titleOfRanges } from '@/lib/labels';
-import { BALANCED_CYCLE_MAX, type Focus, focusOf, planLevers, type PlanLevers } from '@/lib/focus';
+import { BALANCED_CYCLE_MAX, BALANCED_YOUNG_EVERY, type Focus, focusOf, planLevers, type PlanLevers } from '@/lib/focus';
 
 import { type Pause, pausedOn, pauseMinutes } from '@/lib/pause';
 import { type AmmaFrom, begunSurahs, DEFAULT_DIRECTION, type Direction, type LearnOrder, orderKeyOf } from '@/lib/order';
@@ -409,6 +411,18 @@ const STRONG_FROM = 0.75;
 /** Material memorized within this many calendar days is in the recent block, recited daily. */
 export const RECENT_DAYS = 14;
 /**
+ * The step down from the recent block (owner's decision, 2026-11-30, after the hifz research):
+ * material memorized RECENT_DAYS to YOUNG_DAYS ago is "young". It comes back every YOUNG_EVERY
+ * days in the recent task, as a teacher's sabqi keeps the last weeks close, rather than falling
+ * from daily straight to the cycle (New first: every six, its `youngEvery`, lib/focus). The walk,
+ * rescue and pulled pieces step over it; it joins old review on day YOUNG_DAYS. Its daily cost is
+ * in the recent minutes (`loadOf`, `projectFinish`), so the split pays it first. A day takes at most
+ * its average share, stalest first, and less on a day too short for the recent block, the cycle's
+ * older review and late material, never past a young passage's own deadline (see `compose`).
+ */
+export const YOUNG_DAYS = 30;
+export const YOUNG_EVERY = BALANCED_YOUNG_EVERY;
+/**
  * The plain plan's cycle runs from 7 to 30 days and is chosen so review aims
  * within half the day while there is still new material to learn. The focus
  * dial moves the share and the range (lib/focus, `planLevers`); "Fix my weak
@@ -661,6 +675,8 @@ type PassageInfo = {
   /** The oldest review among its memorized ayahs: a passage recited in part is as due as its oldest ayah. */
   reviewedAt: number;
   recent: boolean;
+  /** Memorized RECENT_DAYS to YOUNG_DAYS ago: back every YOUNG_EVERY days in the recent task, never in the walk. */
+  young: boolean;
   /** Minutes to recite the memorized part of this passage. */
   minutes: number;
   /** Minutes a line of it takes at the reciter's pace. */
@@ -761,6 +777,13 @@ function isRecent(newest: number, now: number): boolean {
   return newest > 0 && calendarDaysBetween(newest, now) < RECENT_DAYS;
 }
 
+/** True when the newest memorization was RECENT_DAYS to YOUNG_DAYS calendar days ago (see YOUNG_DAYS). */
+function isYoung(newest: number, now: number): boolean {
+  if (newest <= 0) return false;
+  const days = calendarDaysBetween(newest, now);
+  return days >= RECENT_DAYS && days < YOUNG_DAYS;
+}
+
 const perLineOf = (strength: number, settings: PlanSettings) =>
   ((strength >= STRONG_FROM ? STRONG_PAGE_MINUTES : SHAKY_PAGE_MINUTES) * settings.speed.review) / LINES_PER_PAGE;
 
@@ -839,6 +862,7 @@ function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks
       tier: tierOf(recent, strength, recorded),
       reviewedAt: oldest,
       recent,
+      young: !recent && isYoung(newest, now),
       share: memorized / (end - start + 1),
       size,
       perLine,
@@ -903,8 +927,9 @@ function passageJitter(passage: number): number {
  * nudged by `passageJitter`, never above the tier's cap (a nudge past it is
  * mirrored below) and never under a day.
  */
-function passageInterval(tier: ReviewTier, cycle: number, passage: number, lv?: Pick<PlanLevers, 'standardMax' | 'firmMax'>): number {
+function passageInterval(tier: ReviewTier, cycle: number, passage: number, lv?: Pick<PlanLevers, 'standardMax' | 'firmMax' | 'youngEvery'>, young = false): number {
   if (tier === 'recent') return 1;
+  if (young) return Math.min(lv?.youngEvery ?? YOUNG_EVERY, passageInterval(tier, cycle, passage, lv));
   const base = intervalDays(tier, cycle, lv);
   const nudge = INTERVAL_SPREAD * passageJitter(passage);
   const days = base * (1 + nudge) > capOf(tier, lv) ? base * (1 - Math.abs(nudge)) : base * (1 + nudge);
@@ -1124,23 +1149,28 @@ function allocate(load: Load, settings: PlanSettings, floorCycle = 0, recitedDay
   return { cycle, oldMinutes, reviewMinutes, newMinutes, slowed: slowedOf(load), overloaded: reviewMinutes > budget + OVERLOAD_SLACK, levers, ramped };
 }
 
-function loadOf(found: Survey): Load {
+function loadOf(found: Survey, settings: PlanSettings): Load {
   let recentMinutes = 0;
+  let youngMinutes = 0;
   const old: Record<OldTier, number> = { repair: 0, standard: 0, firm: 0, settled: 0 };
   let total = 0;
   let weak = 0;
   for (const passage of found.passages) {
     if (passage.tier === 'recent') recentMinutes += passage.minutes;
+    else if (passage.young) youngMinutes += passage.minutes;
     else old[passage.tier] += passage.minutes;
     total += passage.size;
     if (passage.strength < REPAIR_BELOW) weak += passage.size;
   }
+  const learning = found.freshLines + found.relearnLines > 0.01;
+  // Young material is recited every `youngEvery` days: its daily share is in the recent minutes.
+  if (youngMinutes) recentMinutes += youngMinutes / leversFor({ learning, size: total }, settings).youngEvery;
   return {
     recentMinutes,
     old,
     weakShare: total ? weak / total : 0,
     size: total,
-    learning: found.freshLines + found.relearnLines > 0.01,
+    learning,
     relearning: found.relearnLines > 0.01,
   };
 }
@@ -1492,10 +1522,10 @@ function nextActiveDayAfter(settings: PlanSettings, time: number): string {
  */
 function scheduleOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks = NO_MASKS, heart: HeartItem[] = []): Schedule {
   const found = survey(snapshot, settings, now, masks);
-  const load = loadOf(found);
+  const load = loadOf(found, settings);
   const split = allocate(load, settings, rampFloor(settings, now));
   const passages = found.passages.map((p): Scheduled => {
-    const interval = passageInterval(p.tier, split.cycle, p.passage, split.levers);
+    const interval = passageInterval(p.tier, split.cycle, p.passage, split.levers, p.young);
     const dueDay = p.tier === 'recent' ? nextActiveDayAfter(settings, p.reviewedAt) : dueDayOf(p.reviewedAt, interval);
     return { ...p, interval, dueDay };
   });
@@ -1543,6 +1573,8 @@ export type PassageOutlook = {
    * strength (never decayed), `tier` 'settled'.
    */
   byHeart?: true;
+  /** Memorized RECENT_DAYS to YOUNG_DAYS ago: back every YOUNG_EVERY days in the recent task, not the walk. */
+  young?: true;
 };
 
 /** A by-heart passage as the outlook gives it (see `PassageOutlook.byHeart`). */
@@ -1572,6 +1604,7 @@ export function passageOutlook(snapshot: Snapshot, settings: PlanSettings, now: 
     intervalDays: p.interval,
     dueDay: p.dueDay,
     dueAt: startOf(p.dueDay),
+    ...(p.young ? { young: true as const } : {}),
   }));
   if (!checks.length) return out;
   // A passage partly by heart keeps its ordinary entry for the rest.
@@ -1613,8 +1646,9 @@ export function rangeHealth(
     if (!n) continue;
     sum += s;
     count += n;
-    const tier = tierOf(isRecent(newest, now), s / n, rec / n);
-    if (oldest && calendarDaysBetween(oldest, now) > 2 * passageInterval(tier, split.cycle, p, split.levers)) overdue = true;
+    const recentNow = isRecent(newest, now);
+    const tier = tierOf(recentNow, s / n, rec / n);
+    if (oldest && calendarDaysBetween(oldest, now) > 2 * passageInterval(tier, split.cycle, p, split.levers, !recentNow && isYoung(newest, now))) overdue = true;
   }
   return { strength: count ? sum / count : null, overdue };
 }
@@ -2004,7 +2038,7 @@ function lapDays(passages: Scheduled[], perDay: number, settings: PlanSettings, 
   const horizon = shiftDay(dayKey(now), cycle);
   let minutes = 0;
   for (const p of passages) {
-    if (p.recent) continue;
+    if (p.recent || p.young) continue;
     if (!resting(p, now) || p.dueDay <= horizon) minutes += p.minutes;
   }
   const days = ((minutes / perDay) * 7 * LAP_MARGIN) / activeDays(settings);
@@ -2084,6 +2118,11 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   };
   const tasks: Task[] = [];
 
+  // The floor (REPAIR_FLOOR): under "New first", whose older review is smaller, due repair the walk
+  // does not reach is paid first (below), so it never waits for new work's sake. So too while a long
+  // cycle is being phased down after the dial moved: the walk is still as slow as it was.
+  const repairFloor = REPAIR_FLOOR && (split.levers.focus === 'new' || split.ramped);
+
   // The recent block, every day, stalest first when the day cannot hold it all; listed in mushaf order.
   // When it cannot all fit, the floor's lines (memorized in the last FLOOR_RECENT_DAYS days) go first.
   const recentTakes: Take[] = [];
@@ -2094,13 +2133,35 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   if (!skip.has('recent')) {
     const stalest = (a: Scheduled, b: Scheduled) =>
       dayKey(a.reviewedAt) < dayKey(b.reviewedAt) ? -1 : dayKey(a.reviewedAt) > dayKey(b.reviewedAt) ? 1 : a.passage - b.passage;
-    const recent = passages.filter((p) => p.recent && !exclude.has(p.passage));
+    // Young material (see YOUNG_DAYS) joins on its due days, after the recent when the day cannot hold both.
+    const recent = passages.filter((p) => (p.recent || (p.young && isDueOn(p.dueDay, now))) && !exclude.has(p.passage));
     const room = Math.max(0, budget - spentReview);
     const all = recent.reduce((s, p) => s + ayahsOf(p.passage, 0).reduce((m, id) => m + AYAH_LINES[id] * p.perLine, 0), 0);
     const floorFirst = (p: Scheduled) => (ayahsOf(p.passage, 0).some(inFloor) ? 0 : 1);
-    const order = [...recent].sort((a, b) => (all > room + EPS ? floorFirst(a) - floorFirst(b) : 0) || stalest(a, b));
+    const youngLast = (p: Scheduled) => (p.young ? 1 : 0);
+    const order = [...recent].sort((a, b) => (all > room + EPS ? floorFirst(a) - floorFirst(b) || youngLast(a) - youngLast(b) : 0) || stalest(a, b));
     let used = 0;
+    // Young material takes its average day (its minutes over `youngEvery`, as `loadOf` costs it), stalest
+    // first, never a lump: passages reviewed together come due together, and older review is sized on the average.
+    const youngDay = passages.reduce((m, p) => (p.young && !exclude.has(p.passage) ? m + p.minutes / split.levers.youngEvery : m), 0);
+    // It is closeness beyond what keeps the material, so it yields on a day too short for what is paid
+    // before new work: the recent block, the cycle's older review, what is past its deadline and the
+    // floor's due repair (below). A young passage at its own deadline waits no longer, so the step-down
+    // never leaves it later than the walk would have.
+    let ahead = Math.max(0, split.oldMinutes - spentOld);
+    for (const p of passages) {
+      if (exclude.has(p.passage)) continue;
+      if (p.recent) ahead += p.minutes;
+      else if (p.young || !p.reviewedAt) continue;
+      else if (calendarDaysBetween(p.reviewedAt, now) > deadlineDays(p.tier, p.interval)) ahead += p.minutes;
+      else if (repairFloor && p.tier === 'repair' && isDueOn(p.dueDay, now)) ahead += p.minutes;
+    }
+    const youngRoom = Math.min(youngDay, Math.max(0, room - ahead));
+    const squeezed = youngRoom < youngDay - EPS;
+    const youngLate = (p: Scheduled) => !!p.reviewedAt && calendarDaysBetween(p.reviewedAt, now) >= deadlineDays(p.tier, p.interval);
+    let youngUsed = 0;
     for (const p of order) {
+      if (p.young && !youngLate(p) && (squeezed || youngUsed > 0) && youngUsed + p.minutes > youngRoom + EPS) continue;
       const every = ayahsOf(p.passage, 0);
       const ids = only === 'new' || lighter ? every.filter(inFloor) : every;
       if (only === 'new') for (const id of every) if (!inFloor(id)) recentDropped += AYAH_LINES[id] * p.perLine;
@@ -2109,6 +2170,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       if (!fit.ids.length) break;
       recentTakes.push({ passage: p.passage, ids: fit.ids, minutes: fit.minutes, partial: fit.ids.length < ids.length });
       used += fit.minutes;
+      if (p.young) youngUsed += fit.minutes;
       if (used > room + EPS) recentLong = true;
       if (fit.ids.length < ids.length) break;
     }
@@ -2117,7 +2179,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const recentTaken = minutesIn(recentTakes) + Math.min(recentDropped, Math.max(0, budget - spentReview - minutesIn(recentTakes)));
 
   // Older review: the day's minutes, from the cycle, or more while a backlog is due (up to the review cap).
-  const old = passages.filter((p) => !p.recent && !exclude.has(p.passage));
+  const old = passages.filter((p) => !p.recent && !p.young && !exclude.has(p.passage));
   const deadlineOf = (p: Scheduled) => deadlineDays(p.tier, p.interval);
   const ageOf = (p: Scheduled) => (p.reviewedAt ? calendarDaysBetween(p.reviewedAt, now) : 0);
   let backlog = 0;
@@ -2131,7 +2193,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // How far round the walk comes each day, and so which resting passages it must take as it passes.
   const lap = lapDays(old, Math.max(split.oldMinutes, baseLeft), settings, split.cycle, now);
   const lapEnd = shiftDay(today, lap);
-  const eligible = (p: Scheduled) => !p.recent && !exclude.has(p.passage) && (!resting(p, now) || p.dueDay <= lapEnd);
+  const eligible = (p: Scheduled) => !p.recent && !p.young && !exclude.has(p.passage) && (!resting(p, now) || p.dueDay <= lapEnd);
   const early = (p: Scheduled) => resting(p, now);
 
   // Where the walk begins: where the last recited old review left off, or (before there is one) the material reviewed longest ago.
@@ -2157,10 +2219,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   let pastDue = 0;
   const wholeInReach = new Set(reach?.takes.filter((t) => !t.partial).map((t) => t.passage) ?? []);
   for (const p of old) if (!wholeInReach.has(p.passage) && p.reviewedAt && ageOf(p) > deadlineOf(p)) pastDue += p.minutes;
-  // The floor (REPAIR_FLOOR): under "New first", whose older review is smaller, due repair the walk
-  // does not reach is paid first in the same way, so it never waits for new work's sake. So too while a
-  // long cycle is being phased down after the dial moved: the walk is still as slow as it was.
-  const repairFloor = REPAIR_FLOOR && (split.levers.focus === 'new' || split.ramped);
+  // The floor's due repair (`repairFloor`, above) the walk does not reach is paid first in the same way.
   const floorDue = (p: Scheduled) => repairFloor && p.tier === 'repair' && p.reviewedAt > 0 && isDueOn(p.dueDay, now) && ageOf(p) <= deadlineOf(p);
   let repairOwed = 0;
   for (const p of old) if (!wholeInReach.has(p.passage) && floorDue(p)) repairOwed += p.minutes;
@@ -2232,7 +2291,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       const since = sinceOf(a);
       for (let n = passageOfAyah(a.range.start); n <= passageOfAyah(a.range.end); n++) {
         const p = byNumber.get(n);
-        if (!p || p.recent || exclude.has(n) || inReach.has(n) || assignedPassages.has(n) || rescue?.take.passage === n) continue;
+        if (!p || p.recent || p.young || exclude.has(n) || inReach.has(n) || assignedPassages.has(n) || rescue?.take.passage === n) continue;
         const whole = passageRange(n);
         const ids: number[] = [];
         for (let id = Math.max(whole.start, a.range.start); id <= Math.min(whole.end, a.range.end); id++) {
@@ -2271,7 +2330,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       const since = startOf(back.day);
       for (let n = passageOfAyah(back.range.start); n <= passageOfAyah(back.range.end); n++) {
         const p = byNumber.get(n);
-        if (!p || p.recent || exclude.has(n) || inReach.has(n) || seen.has(n) || rescue?.take.passage === n) continue;
+        if (!p || p.recent || p.young || exclude.has(n) || inReach.has(n) || seen.has(n) || rescue?.take.passage === n) continue;
         const ids = ayahsOf(n, back.range.start).filter((id) => id <= back.range.end && snapshot.reviewedAt[id] < since);
         if (!ids.length) continue;
         seen.add(n);
@@ -2334,6 +2393,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     for (const n of assignedPassages) pulledPassages.add(n);
     const joins = (p: Scheduled) =>
       !p.recent &&
+      !p.young &&
       !exclude.has(p.passage) &&
       !inReach.has(p.passage) &&
       !pulledPassages.has(p.passage) &&
@@ -2854,7 +2914,7 @@ export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: numb
  */
 export function focusOffered(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): boolean {
   if (settings.hifz === false || settings.goal === 'keep') return false;
-  return dialOffered(loadOf(survey(snapshot, settings, now, masksOf(agenda, now))));
+  return dialOffered(loadOf(survey(snapshot, settings, now, masksOf(agenda, now)), settings));
 }
 
 /** The cycle (days for older material to come round) the plan uses on the day of `now`. */
@@ -3150,11 +3210,19 @@ function projectFinish(
   let recentMinutes = 0;
   // Recent material needing repair counts toward the weak share this week, as it does in `loadOf`.
   let recentWeak = 0;
+  // Young material (YOUNG_DAYS): every `youngEvery` days, costed in the recent minutes as `loadOf` does.
+  let youngSize = 0;
+  let youngMinutes = 0;
+  let youngWeak = 0;
   for (const p of found.passages) {
     if (p.tier === 'recent') {
       recentSize += p.size;
       recentMinutes += p.minutes;
       if (p.strength < REPAIR_BELOW) recentWeak += p.size;
+    } else if (p.young) {
+      youngSize += p.size;
+      youngMinutes += p.minutes;
+      if (p.strength < REPAIR_BELOW) youngWeak += p.size;
     } else {
       held[p.tier] += p.size;
       cost[p.tier] += p.minutes;
@@ -3167,6 +3235,10 @@ function projectFinish(
   let weekBefore = recentSize / 2;
   // The recent block above the solid pace this week (shaky recent material): recited daily, so solid after it.
   let recentExtra = Math.max(0, recentMinutes - recentSize * strong);
+  // The two weeks after that, young: their minutes over `youngEvery` a day.
+  let weekThree = youngSize / 2;
+  let weekFour = youngSize / 2;
+  let youngExtra = Math.max(0, youngMinutes - youngSize * strong);
   // Days a week actually recited: review is sized over them (a missed day's review falls to the
   // days that are recited, as the walk does), and new work is learned on them only.
   const days = activeDays(settings) * pace.attendance;
@@ -3178,7 +3250,7 @@ function projectFinish(
 
   let kept: ReturnType<typeof allocate> | null = null;
   for (let week = 0; week < MAX_WEEKS; week++) {
-    const total = held.repair + held.standard + held.firm + held.settled + lastWeek + weekBefore;
+    const total = held.repair + held.standard + held.firm + held.settled + lastWeek + weekBefore + weekThree + weekFour;
     trace?.push(total);
     if (fresh + relearn <= 0.01) {
       // Everything is learned: whatever a goal still needed (a rounding's worth) is learned too.
@@ -3187,12 +3259,13 @@ function projectFinish(
     }
     // Past `until` it is a miss whatever comes after: the caller only asks whether it is reached by then.
     if (until !== undefined && now + week * WEEK_MS > until) return null;
+    const youngEvery = leversFor({ learning: true, size: total }, settings).youngEvery;
     const split = (kept = kept && week % allocateEvery !== 0 ? kept : allocate(
       {
-        recentMinutes: (lastWeek + weekBefore) * strong + recentExtra,
+        recentMinutes: (lastWeek + weekBefore) * strong + recentExtra + ((weekThree + weekFour) * strong + youngExtra) / youngEvery,
         // Read, never kept or changed, by `allocate`: no copy needed each week.
         old: cost,
-        weakShare: total ? (held.repair + recentWeak) / total : 0,
+        weakShare: total ? (held.repair + recentWeak + youngWeak) / total : 0,
         size: total,
         learning: true,
         relearning: relearn > 0.01,
@@ -3206,6 +3279,8 @@ function projectFinish(
       held.repair >= 0.5 ||
       recentExtra > EPS ||
       recentWeak > EPS ||
+      youngExtra > EPS ||
+      youngWeak > EPS ||
       cost.standard - held.standard * strong > 0.5 ||
       cost.firm - held.firm * strong > 0.5 ||
       cost.settled - held.settled * strong > 0.5;
@@ -3264,10 +3339,14 @@ function projectFinish(
     cost.firm = held.firm * strong + extraFirm * (1 - seen('firm'));
     const extraSettled = Math.max(0, cost.settled - held.settled * strong);
     cost.settled = held.settled * strong + extraSettled * (1 - seen('settled'));
-    held.standard += repaired + weekBefore;
-    cost.standard += (repaired + weekBefore) * strong;
+    held.standard += repaired + weekFour;
+    cost.standard += (repaired + weekFour) * strong;
     recentExtra = 0;
     recentWeak = 0;
+    youngExtra = 0;
+    youngWeak = 0;
+    weekFour = weekThree;
+    weekThree = weekBefore;
     weekBefore = lastWeek;
     lastWeek = learned / LINES_PER_PAGE;
   }
@@ -3338,7 +3417,7 @@ function projected(snapshot: Snapshot, settings: PlanSettings, now: number, agen
 export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA, outlook: Outlook = NO_OUTLOOK): PlanSummary {
   const masks = masksOf(agenda, now);
   const found = survey(snapshot, settings, now, masks);
-  const load = loadOf(found);
+  const load = loadOf(found, settings);
   const split = allocate(load, settings, rampFloor(settings, now));
   const lines = Math.min(MAX_NEW_LINES, split.newMinutes / lineMinutes(settings, load.relearning));
   // Dated goals behind are in the figure here as in `planStatus`: one number everywhere (and one projection).
@@ -3410,7 +3489,7 @@ const windowMemo: Memo<Survey, FinishWindow> = new WeakMap();
 export function finishWindow(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA, outlook: Outlook = NO_OUTLOOK): FinishWindow {
   const masks = masksOf(agenda, now);
   const found = survey(snapshot, settings, now, masks);
-  const load = loadOf(found);
+  const load = loadOf(found, settings);
   const { point, early, late, firm } = outlook;
   return remembered(windowMemo, found, [settings, now, agenda, masks, point.attendance, point.rate, early.attendance, early.rate, late.attendance, late.rate, firm], () => {
     const base = projected(snapshot, settings, now, agenda, masks, found, load, point);

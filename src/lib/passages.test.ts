@@ -52,10 +52,13 @@ const THREE_JUZ: Part[] = [
 ];
 
 describe('minutes for the same ayahs are those of the page engine', () => {
-  // Recorded from the page-based engine (commit 7f89091) for the same fixture and day.
+  // Recorded from the page-based engine (commit 7f89091) for the same fixture and day. The finish
+  // at 45 minutes moved once since, on purpose: the young step-down (plan.ts YOUNG_DAYS, 2026-11-30)
+  // reviews what was learned 14 to 30 days ago every few days, and the projection pays for it each
+  // week (2031-09-08 before). Today's figures are unchanged: nothing in the fixture is young.
   test.each([
     [20, { cycle: 19, review: 9.7, lines: 1, finish: null }],
-    [45, { cycle: 9, review: 20.5, lines: 3, finish: '2031-09-08' }],
+    [45, { cycle: 9, review: 20.5, lines: 3, finish: '2031-12-15' }],
   ])('three juz at %i minutes: same cycle, review load, new lines and finish', (minutes, before) => {
     const s = summarizePlan(snapshotOf(THREE_JUZ), { ...DEFAULT_SETTINGS, minutes }, NOW);
     expect(s.cycle).toBe(before.cycle);

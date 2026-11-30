@@ -176,5 +176,6 @@ export function walkMaySkip(d: SimDay, id: number, pulled: ReadonlySet<number>, 
   // Recited within FRESH_SHARE of its interval: not asked for again yet.
   const fresh = Math.floor(o.intervalDays * FRESH_SHARE);
   if (fresh > 0 && d.before.reviewedAt[id] && calendarDaysBetween(d.before.reviewedAt[id], d.time) < fresh) return true;
-  return o.tier === 'recent' || ((o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time) && o.dueDay > lapEnd);
+  // Recent and young material is the recent task's, never the walk's.
+  return o.tier === 'recent' || !!o.young || ((o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time) && o.dueDay > lapEnd);
 }
