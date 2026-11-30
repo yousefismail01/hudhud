@@ -95,6 +95,10 @@ const neutrals = {
   /** The same pill as Liquid Glass (iOS 26): a faint tint of the pill's face over the glass, and a highlight that lets it show through. */
   pillGlass: ['rgba(255,255,255,0.28)', 'rgba(34,31,43,0.32)'],
   pillGlassOn: ['rgba(20,16,28,0.08)', 'rgba(255,255,255,0.14)'],
+  /** The mushaf's ayah in hand or being recited: a frosted wash over the text, as the controls' glass. */
+  ayahGlass: ['rgba(64,110,255,0.14)', 'rgba(150,175,255,0.20)'],
+  /** The mushaf's theme shading: every other theme in this one soft tint. */
+  themeShade: ['rgba(20,16,28,0.06)', 'rgba(255,255,255,0.09)'],
   /** The face of the streak pill. */
   pillFace: ['#FAFAFA', '#1F1C28'],
   /** Soft drop shadows. Shadows hardly show on a dark page, so dark gives them black. */

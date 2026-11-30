@@ -1,0 +1,153 @@
+/**
+ * The mushaf's page fonts (lib/qcf.ts, QPC V4, woff2: plain ~25 KB a page, tajweed ~100 KB; per style): each downloaded once
+ * from the Quran.com CDN into the documents directory (kept, so the whole mushaf works offline once it is
+ * there) and registered with expo-font under `qcfFamily(page)`. `downloadMushaf` fetches every page in the
+ * background (the reader starts it); a page still missing is drawn from the bundled text meanwhile
+ * (ui/mushaf-page.tsx). The requests carry nothing about the reciter: plain GETs of public files.
+ */
+import { Directory, File, Paths } from 'expo-file-system';
+import * as Font from 'expo-font';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+
+import { QCF_PAGES, qcfFamily, qcfFontUrl, type QcfStyle } from './qcf';
+
+const loading = new Map<string, Promise<void>>();
+const fetching = new Map<string, Promise<File>>();
+
+function folder(style: QcfStyle): Directory {
+  const dir = new Directory(Paths.document, `mushaf-qpc-v4-${style}`);
+  if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+  return dir;
+}
+
+const fileOf = (page: number, style: QcfStyle) => new File(folder(style), `p${page}.woff2`);
+const onPhone = (page: number, style: QcfStyle) => {
+  const file = fileOf(page, style);
+  return file.exists && !!file.size;
+};
+
+/** The page's font file in a style, downloaded if it is not on the phone yet. */
+function fetchFont(page: number, style: QcfStyle): Promise<File> {
+  const file = fileOf(page, style);
+  if (file.exists && file.size) return Promise.resolve(file);
+  const key = `${style}${page}`;
+  const known = fetching.get(key);
+  if (known) return known;
+  const job = (async () => {
+    // Downloaded beside, then moved: a download cut short never leaves a broken font in place.
+    const part = new File(folder(style), `p${page}.woff2.part`);
+    if (part.exists) part.delete();
+    await File.downloadFileAsync(qcfFontUrl(page, style), part);
+    part.move(file);
+    return file;
+  })();
+  fetching.set(key, job);
+  job.catch(() => undefined).finally(() => fetching.delete(key));
+  return job;
+}
+
+export function qcfFontReady(page: number, style: QcfStyle = 'plain'): boolean {
+  return Font.isLoaded(qcfFamily(page, style));
+}
+
+/** `download` false: only a font already on the phone (dev previews never touch the network). */
+export function loadQcfFont(page: number, download = true, style: QcfStyle = 'plain'): Promise<void> {
+  if (qcfFontReady(page, style)) return Promise.resolve();
+  const key = `${style}${page}`;
+  const known = loading.get(key);
+  if (known) return known;
+  if (!download && !onPhone(page, style)) return Promise.reject(new Error('not on the phone'));
+  const job = fetchFont(page, style).then((file) => Font.loadAsync({ [qcfFamily(page, style)]: file.uri }));
+  loading.set(key, job);
+  job.catch(() => undefined).finally(() => loading.delete(key));
+  return job;
+}
+
+/** How far the whole mushaf's download has come. */
+export type MushafDownload = { style: QcfStyle; have: number; total: number; running: boolean; failed: boolean };
+
+let progress: MushafDownload = { style: 'plain', have: -1, total: QCF_PAGES, running: false, failed: false };
+const listeners = new Set<() => void>();
+const publish = (next: MushafDownload) => {
+  progress = next;
+  listeners.forEach((l) => l());
+};
+
+function counted(style: QcfStyle = progress.style): MushafDownload {
+  if (progress.have < 0 || progress.style !== style) {
+    if (progress.running) return progress;
+    let have = 0;
+    for (let p = 1; p <= QCF_PAGES; p++) if (onPhone(p, style)) have++;
+    progress = { ...progress, style, have, failed: false };
+  }
+  return progress;
+}
+
+/** Fetches every page not yet on the phone, four at a time. Safe to call again: one run at a time. */
+/** The V2 page fonts of earlier builds (up to ~94 MB), no longer read: removed once. */
+function removeV2(): void {
+  try {
+    const old = new Directory(Paths.document, 'mushaf-qcf-v2');
+    if (old.exists) old.delete();
+  } catch {
+    // Only space: tried again next time.
+  }
+}
+
+export async function downloadMushaf(style: QcfStyle): Promise<void> {
+  removeV2();
+  const now = counted(style);
+  if (now.style !== style) return;
+  if (now.running || now.have >= QCF_PAGES) return;
+  publish({ ...now, running: true, failed: false });
+  const missing = Array.from({ length: QCF_PAGES }, (_, i) => i + 1).filter((p) => !onPhone(p, style));
+  let failures = 0;
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      while (next < missing.length && failures < 8) {
+        const page = missing[next++];
+        try {
+          await fetchFont(page, style);
+          publish({ ...progress, have: progress.have + 1 });
+        } catch {
+          failures++;
+        }
+      }
+    }),
+  );
+  publish({ ...progress, running: false, failed: progress.have < QCF_PAGES });
+}
+
+/** The whole mushaf's download, for a screen. */
+export function useMushafDownload(style: QcfStyle): MushafDownload {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => counted(style),
+  );
+}
+
+export type FontState = 'ready' | 'loading' | 'failed';
+
+/** A page's font for a screen: loads it while `wanted`; `retry` tries a failed page again. `offline`: never downloads. */
+export function useQcfFont(page: number, wanted: boolean, offline = false, style: QcfStyle = 'plain'): { state: FontState; retry: () => void } {
+  const [attempt, setAttempt] = useState(0);
+  // What the last load for this page and attempt came to; while none has, the page is loading.
+  const [outcome, setOutcome] = useState<{ page: number; attempt: number; failed: boolean } | null>(null);
+  useEffect(() => {
+    if (!wanted || qcfFontReady(page, style)) return;
+    let live = true;
+    loadQcfFont(page, !offline, style).then(
+      () => live && setOutcome({ page, attempt, failed: false }),
+      () => live && setOutcome({ page, attempt, failed: true }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [page, wanted, attempt, offline, style]);
+  const state: FontState = qcfFontReady(page, style) ? 'ready' : outcome && outcome.page === page && outcome.attempt === attempt && outcome.failed ? 'failed' : 'loading';
+  return { state, retry: () => setAttempt((n) => n + 1) };
+}

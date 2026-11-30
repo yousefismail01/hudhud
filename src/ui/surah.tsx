@@ -23,7 +23,7 @@ import Svg, { Circle, Defs, G, Line, Path, Pattern, Rect } from 'react-native-sv
 
 import { surahs, type Surah } from '@/data/quran';
 import { arabicDigits, surahTitle } from '@/lib/arabic';
-import { hasSurahNameArt, SURAH_NAME_GLYPHS, SURAH_NAMES_FONT, surahNameArtWidth } from '@/ui/surah-name-art';
+import { hasSurahNameArt, SURAH_NAME_GLYPHS, SURAH_NAME_SCALE, SURAH_NAMES_FONT, surahNameArtWidth } from '@/ui/surah-name-art';
 import { color, type HueName, palettes, type Scheme, useScheme } from '@/ui/tokens';
 import { ARABIC, ARABIC_TITLE, face, Txt, type Variant } from '@/ui/type';
 
@@ -152,12 +152,19 @@ function lozenge(cx: number, cy: number, rx: number, ry: number): string {
   return `M ${cx - rx} ${cy} L ${cx} ${cy - ry} L ${cx + rx} ${cy} L ${cx} ${cy + ry} Z`;
 }
 
+/**
+ * The band's frame inset and cartouche height: the usual 60–88 pt band keeps 11 pt above and below its cartouche;
+ * a band one mushaf line tall (under 60) gets a thin frame and a cartouche nearly its height, as printed.
+ */
+function bandGeometry(H: number): { inset: number; ch: number } {
+  return H >= 60 ? { inset: 5, ch: H - 2 * 11 } : { inset: 2, ch: H - 8 };
+}
+
 function Band({ width, height, inner, p }: { width: number; height: number; inner: number; p: Palette }) {
   const W = width;
   const H = height;
   const cy = H / 2;
-  const inset = 5;
-  const ch = H - 2 * 11; // cartouche height
+  const { inset, ch } = bandGeometry(H);
   const tipGap = 7;
   const fieldStart = inset + 6;
   const fieldEnd = (W - inner) / 2 - tipGap;
@@ -226,6 +233,8 @@ type SurahHeaderProps = {
   tone?: HueName;
   /** On the dark Lock in canvas. */
   night?: boolean;
+  /** A fixed band height (the mushaf's title line); otherwise sized from the width. */
+  height?: number;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -233,7 +242,7 @@ type SurahHeaderProps = {
  * The mushaf-style chapter heading: an ornamental band with the Arabic name
  * in a cartouche at its centre. Fills its container's width.
  */
-export function SurahHeader({ surah, details = true, prefix = true, tone = 'emerald', night = false, style }: SurahHeaderProps) {
+export function SurahHeader({ surah, details = true, prefix = true, tone = 'emerald', night = false, height: fixedHeight, style }: SurahHeaderProps) {
   const s = resolve(surah);
   // The calligraphic name (QUL's surah-name font, "سورة …" drawn as one glyph) where the set has it; Al-Fatiha is not in it and keeps the type.
   const art = prefix && hasSurahNameArt(s);
@@ -245,13 +254,16 @@ export function SurahHeader({ surah, details = true, prefix = true, tone = 'emer
   const perPoint = art ? surahNameArtWidth(s, 1) : measured;
   const p = palette(tone, night, useScheme());
 
-  const height = Math.round(Math.min(88, Math.max(60, width * 0.2)));
-  const ch = height - 22;
+  const height = fixedHeight ?? Math.round(Math.min(88, Math.max(60, width * 0.2)));
+  // The cartouche leaves the band a margin in proportion (11 pt each side at the usual 60–88).
+  const { ch } = bandGeometry(height);
   const ends = ch * 0.62 * 2; // the pointed ends hold no text
   // Narrow bands give the side fields up to the name.
   const maxInner = width < 260 ? width - 26 : width * 0.74;
   const minInner = Math.min(width * 0.6, maxInner);
-  let size = Math.round(height * (art ? 0.62 : 0.37));
+  // In a band one mushaf line tall (`height` given) the name is sized to the cartouche inside it, with a margin,
+  // so it reads as large as it can without touching the frame.
+  let size = fixedHeight && art ? Math.floor((ch - 6) * 0.86) : Math.round(height * (art ? 0.62 : 0.37));
   if (perPoint > 0) {
     const room = maxInner - ends - 8;
     size = Math.min(size, Math.floor(room / perPoint));
@@ -297,8 +309,8 @@ export function SurahHeader({ surah, details = true, prefix = true, tone = 'emer
                   // Naskh ink sits below the middle of its line box; lift it to look centred.
                   transform: [{ translateY: -size * 0.08 }],
                 },
-                // The glyph's ink is centred in a line box of exactly its size.
-                art && { fontFamily: SURAH_NAMES_FONT, lineHeight: size, transform: [], writingDirection: 'ltr' },
+                // The artwork `size` tall: its line box is exactly its ink (ui/surah-name-art).
+                art && { fontFamily: SURAH_NAMES_FONT, fontSize: size * SURAH_NAME_SCALE, lineHeight: size, transform: [], writingDirection: 'ltr' },
               ]}>
               {title}
             </Text>

@@ -1,3 +1,13 @@
+# Surah name artwork
+
+`surah-names.ttf` is built by `scripts/build-surah-names.py` from QUL's surah-name font
+"QCF_FullSurah_HD_COLOR" (Quranic Universal Library, qul.tarteel.ai), kept as
+`scripts/mushaf-sources/qul-surah-names.woff2`: the 114 names only, the colour layer dropped (outlines drawn
+in the text colour), the line box set to the ink. Used by `src/ui/surah-name-art.tsx`.
+
+It replaces "Surah name header font" (Naveed Ahmad and Muath Ahmed Ibn-Hassan, QUL, CC BY 4.0), which had no
+Al-Fatiha. Previous notes on that font:
+
 # Surah name header artwork
 
 | File | Size | SHA-256 |

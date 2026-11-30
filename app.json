@@ -19,7 +19,10 @@
       },
       "usesAppleSignIn": true,
       "infoPlist": {
-        "NSPhotoLibraryAddUsageDescription": "Hudhud saves your streak card to your photos only when you choose Save Image."
+        "NSPhotoLibraryAddUsageDescription": "Hudhud saves your streak card to your photos only when you choose Save Image.",
+        "UIBackgroundModes": [
+          "audio"
+        ]
       },
       "privacyManifests": {
         "NSPrivacyTracking": false,

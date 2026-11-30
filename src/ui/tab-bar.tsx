@@ -1,12 +1,13 @@
-import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { GlassView } from 'expo-glass-effect';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Platform, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
+import { useEffect } from 'react';
+import { Animated, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useReducedMotion } from '@/components/motion';
 import { feel } from '@/ui/core';
+import { useGlass } from '@/ui/glass';
 import { color, outline, useScheme } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -31,24 +32,6 @@ const pillBottom = (insetBottom: number) => Math.max(insetBottom - 6, 10);
 export const tabPillTop = (insetBottom: number) => pillBottom(insetBottom) + HEIGHT + 2 * PAD + 2 * outline;
 
 /** Whether this build and phone draw Liquid Glass at all (iOS 26, built with its SDK, the API really there). Fixed for the run. */
-const GLASS = Platform.OS === 'ios' && isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
-
-/** Liquid Glass unless the phone can't draw it or the reciter turned on Reduce Transparency (then the solid pill, exactly as before). */
-function useGlass(): boolean {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    if (!GLASS) return;
-    let live = true;
-    AccessibilityInfo.isReduceTransparencyEnabled().then((on) => live && setReduce(on), () => {});
-    const sub = AccessibilityInfo.addEventListener('reduceTransparencyChanged', setReduce);
-    return () => {
-      live = false;
-      sub.remove();
-    };
-  }, []);
-  return GLASS && !reduce;
-}
-
 /**
  * A small pill floating above the content, icon over label; a pale capsule slides to the chosen tab.
  * On iOS 26 its face is Liquid Glass (content passes beneath it, blurred); elsewhere, or with Reduce

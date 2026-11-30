@@ -22,6 +22,7 @@ import {
   stopKhatm,
   withPace,
 } from '@/lib/khatm';
+import { type HighlightColor, type Marks, MARKS_KEY, NO_MARKS, readMarks, withBookmark, withHighlight } from '@/lib/marks';
 import { type Backup, type Dump, dumpOf, isLocalKey } from '@/lib/backup';
 import {
   exportAll,
@@ -356,6 +357,12 @@ export type Store = {
   declineCheck: (id: string) => Promise<void>;
   /** "Apply teacher checks automatically", off by default. */
   setAutoChecks: (on: boolean) => Promise<void>;
+  /** The mushaf's bookmarks and highlights (lib/marks): the reciter's own, backed up with everything else. */
+  marks: Marks;
+  /** Bookmarks an ayah, or takes its bookmark off. */
+  toggleBookmark: (ayah: number) => Promise<void>;
+  /** Highlights an ayah in a colour, or clears it with null. */
+  setHighlight: (ayah: number, color: HighlightColor | null) => Promise<void>;
   /**
    * Records a session recited outside the app today (lib/log-session): new lines or review of a stretch,
    * rated, optionally with its minutes. Completed through the recitation's own path (progress, log, noor,
@@ -637,6 +644,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Teacher checks (lib/checks): the automatic switch and this phone's answers.
   const [teacherChecks, setTeacherChecks] = useState<TeacherChecks>(NO_CHECKS);
   const latestChecks = useRef<TeacherChecks>(NO_CHECKS);
+  const [marks, setMarks] = useState<Marks>(NO_MARKS);
+  const latestMarks = useRef<Marks>(NO_MARKS);
 
   /**
    * Settles streak freezes up to `time`: covers missed active days found once a day
@@ -772,7 +781,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const savedFeedback = await getSetting(db, FEEDBACK_KEY).catch(() => null);
         // Teacher checks too: unreadable is off with nothing answered.
         const savedChecks = await getSetting(db, TEACHER_CHECKS_KEY).catch(() => null);
+        // The mushaf's marks too: unreadable is none.
+        const savedMarks = await getSetting(db, MARKS_KEY).catch(() => null);
         if (!live()) return;
+        latestMarks.current = readMarks(savedMarks);
+        setMarks(latestMarks.current);
         latestChecks.current = readTeacherChecks(savedChecks);
         setTeacherChecks(latestChecks.current);
         setFeedbackState(readFeedback(savedFeedback));
@@ -1317,6 +1330,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
   const setAutoChecks = useCallback((on: boolean) => planQueue.current(() => saveChecks({ ...latestChecks.current, auto: on })), [saveChecks]);
 
+  /** Saves changed marks, then publishes them. They never touch the plan; the queue only keeps writes in order. */
+  const commitMarks = useCallback(
+    (change: (marks: Marks, day: string) => Marks) =>
+      planQueue.current(async () => {
+        const next = change(latestMarks.current, dayKey(Date.now()));
+        await setSetting(db, MARKS_KEY, JSON.stringify(next));
+        latestMarks.current = next;
+        setMarks(next);
+      }),
+    [db],
+  );
+  const toggleBookmark = useCallback((ayah: number) => commitMarks((m, day) => withBookmark(m, ayah, day)), [commitMarks]);
+  const setHighlight = useCallback((ayah: number, color: HighlightColor | null) => commitMarks((m, day) => withHighlight(m, ayah, color, day)), [commitMarks]);
+
   /** Saves a changed khatm, then publishes it. Inside a plan queue job only. */
   const commitKhatm = useCallback(
     async (next: KhatmState) => {
@@ -1606,6 +1633,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setAsks(ASKED_BEFORE);
     latestChecks.current = NO_CHECKS;
     setTeacherChecks(NO_CHECKS);
+    latestMarks.current = NO_MARKS;
+    setMarks(NO_MARKS);
     latestEstimates.current = [];
     setEstimates([]);
     setEstimatesRead(false);
@@ -2277,6 +2306,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       applyCheck,
       declineCheck,
       setAutoChecks,
+      marks,
+      toggleBookmark,
+      setHighlight,
       logSession,
       pace,
       resetPace,
@@ -2379,6 +2411,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       applyCheck,
       declineCheck,
       setAutoChecks,
+      marks,
+      toggleBookmark,
+      setHighlight,
       logSession,
       pace,
       resetPace,

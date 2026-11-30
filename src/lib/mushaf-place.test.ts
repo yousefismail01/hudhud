@@ -1,0 +1,16 @@
+import { DEFAULT_PREFS, readPrefs } from './mushaf-place';
+
+jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: () => null, setItemSync: () => undefined } }));
+
+describe('reader preferences', () => {
+  it('reads damage or nothing as the defaults', () => {
+    expect(readPrefs(null)).toEqual(DEFAULT_PREFS);
+    expect(readPrefs('nope')).toEqual(DEFAULT_PREFS);
+    expect(readPrefs('{"mode":"sideways","translation":"x","reciter":"../etc","shade":"rainbow"}')).toEqual(DEFAULT_PREFS);
+  });
+
+  it('keeps what is valid', () => {
+    expect(readPrefs('{"mode":"translation","translation":85,"reciter":"Husary_128kbps","shade":"off"}')).toEqual({ mode: 'translation', translation: 85, reciter: 'Husary_128kbps', shade: 'off', script: 'tajweed' });
+    expect(readPrefs('{"shade":"hifz"}').shade).toBe('themes');
+  });
+});

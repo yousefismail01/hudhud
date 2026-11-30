@@ -194,13 +194,17 @@ Off by default; one switch, Settings > Help improve Hudhud. While on, once a wee
 
 Third parties that receive data: **Supabase** (accounts, backup, sharing), **Apple / Google** (sign-in), **Expo** (push delivery; crash and error reports).
 
-Not collected (verified against `package.json`: no analytics or ads package; the network clients are `@supabase/supabase-js` and `expo-observe`):
+Not collected (verified against `package.json`: no analytics or ads package; the network clients are `@supabase/supabase-js`, `expo-observe` and the mushaf's downloads):
 
 - No advertising data, no analytics beyond the crash reporter's rows and the opt-in anonymous ratings above.
 - No precise location (and no location permission), Contacts, Health, Financial Info, Purchases, Browsing or Search History, Audio.
 - No Sensitive Info: the app never asks for or stores a statement of belief. (**check**: Apple lists "religious or philosophical beliefs" under Sensitive Info; using a Quran app is not that, and comparable apps do not declare it.)
 - No Customer Support data: "Report a problem" opens the phone's mail app (`src/lib/support.ts`); the app sends nothing itself.
 - Passwords go to Supabase Auth and are stored hashed; Apple has no data type for them.
+- The mushaf (all plain GETs of public resources; no identifier, account, progress or anything typed is sent; each service sees the IP address as for any download; nothing is collected in Apple's sense; listed on the privacy page):
+  - page fonts (QPC V4 woff2) from `static.qurancdn.com` (plain, ~15 MB for 604) or `verses.quran.foundation` (tajweed light/dark, ~60 MB each), downloaded in the background once the reader opens and kept in Documents (`src/lib/qcf-fonts.ts`);
+  - a chosen translation from `api.quran.com` (`src/lib/translation-files.ts`), once, kept;
+  - recitation audio streamed per ayah from `everyayah.com` (`src/lib/ayah-player.ts`), only when the reciter presses Play.
 - Reminders are local notifications. Push goes through Expo's push service, which receives the token and the notification's text to deliver it; it is a processor, not a tracker.
 
 **Tracking:** No. `NSPrivacyTracking` is false in the privacy manifest.

@@ -20,13 +20,19 @@ import { showsTimerNote, startLabel, TIMER_NOTE, timedKindOf } from '@/lib/shown
 import { offersStop, STOP_WORDS, stopLabel, stoppedTask, stopPoints, stopSummary } from '@/lib/stopped';
 import { type Confidence, dayKey } from '@/lib/strength';
 import { type TaskResult, useStore } from '@/state/store';
-import { Art, Bolt } from '@/ui/art';
+import { Bolt } from '@/ui/art';
 import { Bird, BirdStage, useBird, useBirdEvent, useBirdQuiet } from '@/ui/bird';
 import { DoMore } from '@/ui/do-more';
 import { CompletionMoment } from '@/ui/completion';
 import { Button, feel, IconButton, KeyChip, Lipped } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, GoalMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
+import { play, usePlayer } from '@/lib/ayah-player';
+import { highlightMap, isBookmarked } from '@/lib/marks';
+import { readerPrefs } from '@/lib/mushaf-place';
+import { MushafPages } from '@/ui/mushaf-page';
+import { AyahSheet } from '@/ui/ayah-sheet';
+import { PlayerCard } from '@/ui/player-card';
 import { PlaceLine } from '@/ui/mushaf-sheet';
 import { Sheet } from '@/ui/sheet';
 import { Chips } from '@/ui/social';
@@ -55,6 +61,8 @@ function ayahSpan({ start, end }: AyahRange): string {
 const unbroken = (text: string) => text.replace(/-/g, '\u2011');
 
 const KEEP_AWAKE_TAG = 'hifz-recite-timer';
+/** Listen and Repeat play each ayah this many times. */
+const LISTEN_TIMES = 3;
 
 /** Arriving from a Lock in session the passage has already been recited, so the lesson opens on the question. */
 const fromFocusParam = (reps?: string) => reps !== undefined && Number.isFinite(Number(reps));
@@ -155,6 +163,9 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const lock = useRef(false);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const player = usePlayer();
+  const { marks, toggleBookmark, setHighlight } = useStore();
+  const [held, setHeld] = useState<number | null>(null);
   const rateBird = Math.round(width * 0.36);
   const [whyOpen, setWhyOpen] = useState(false);
   const bird = useBird();
@@ -347,10 +358,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
       <ScrollView ref={body} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         {step === 'read' ? (
           <>
-        <Rise style={styles.hero}>
-          <Art name={look.art} size={190} />
-        </Rise>
-        <Rise delay={100} style={styles.headBlock}>
+        <Rise style={styles.headBlock}>
           <Txt variant="micro" tone={tone}>
             {look.label}
           </Txt>
@@ -364,16 +372,26 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
           ) : null}
           <PlaceLine place={label.place} pageRef={label.pageRef} />
           <View style={styles.metaRow}>
-            <Txt variant="caption" style={styles.flex}>
+            {/* One line, never squeezed: the buttons wrap under it when the row is full. */}
+            <Txt variant="caption" numberOfLines={1} style={styles.meta}>
               {time} · {minutes} min{fromFocus ? ` · ${repetitions}×` : ''}
             </Txt>
             {!rated ? (
               <>
                 <Button kind="outline" small label="Not today" onPress={skip} />
                 <Button kind="outline" small label="Why?" onPress={() => setWhyOpen(true)} />
+                {/* New lines: hear them first, each ayah three times, then recite them back. */}
+                {task.kind === 'new' && !preview ? (
+                  <Button kind="outline" small symbol="headphones" label="Listen" onPress={() => play(stretches[0].start, stretches[stretches.length - 1].end, readerPrefs().reciter, LISTEN_TIMES)} />
+                ) : null}
               </>
             ) : null}
           </View>
+        </Rise>
+
+        {/* The mushaf: the task's pages as printed, its ayahs in full ink. */}
+        <Rise delay={100} style={styles.mushaf}>
+          <MushafPages ranges={stretches} width={width - margin.screen * 2} offline={!!preview} active={player.queue?.ayah ?? held} onHold={setHeld} />
         </Rise>
 
         <Rise delay={180} style={styles.lessonCard}>
@@ -488,6 +506,11 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         )}
       </ScrollView>
 
+      {step === 'read' && player.queue ? (
+        <View style={styles.player}>
+          <PlayerCard player={player} />
+        </View>
+      ) : null}
       {rated ? (
         <ResultSheet
           words={notYet ? NOT_YET : RESULT[rated.rating]}
@@ -574,6 +597,32 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         </View>
       )}
       <WhySheet task={whyOpen ? task : null} onClose={() => setWhyOpen(false)} />
+      <AyahSheet
+        ayah={held}
+        translation={readerPrefs().translation}
+        saved={held !== null && isBookmarked(marks, held)}
+        highlight={held !== null ? (highlightMap(marks).get(held) ?? null) : null}
+        onClose={() => setHeld(null)}
+        onSave={() => held !== null && void toggleBookmark(held)}
+        onHighlight={(c) => {
+          if (held !== null) void setHighlight(held, c);
+          setHeld(null);
+        }}
+        onPlay={() => {
+          if (held === null) return;
+          play(held, stretches[stretches.length - 1].end, readerPrefs().reciter);
+          setHeld(null);
+        }}
+        onRepeat={() => {
+          if (held === null) return;
+          play(held, held, readerPrefs().reciter, LISTEN_TIMES);
+          setHeld(null);
+        }}
+        onLibrary={() => {
+          setHeld(null);
+          router.push('/mushaf-settings');
+        }}
+      />
       <Sheet visible={asking} title="Skip everything?" message="Nothing recited today counts as a missed day." onClose={() => setAsking(false)}>
         <Button label="Keep it" onPress={() => setAsking(false)} />
         <Button
@@ -650,14 +699,15 @@ const styles = StyleSheet.create({
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl, gap: space.l },
   wide: { alignSelf: 'stretch' },
   body: { paddingHorizontal: margin.screen, paddingBottom: space.xl, gap: space.l },
-  hero: { alignItems: 'flex-start', marginTop: space.s },
+  mushaf: { marginTop: space.xs },
   headBlock: { gap: space.s },
   lessonCard: { borderRadius: radius.tile, borderWidth: outline, borderColor: color.hairline, overflow: 'hidden', marginTop: space.s },
   cardBody: { padding: space.l, gap: space.m },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   lineNo: { width: 14, textAlign: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
+  metaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s },
+  meta: { flexGrow: 1, flexShrink: 0 },
   section: { gap: space.m, marginTop: space.s },
   watchHead: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   question: { flex: 1, gap: space.xl, paddingTop: space.s },
@@ -666,6 +716,7 @@ const styles = StyleSheet.create({
   stopAsk: { alignSelf: 'center' },
   stopBody: { gap: space.m },
   footBird: { marginVertical: -10 },
+  player: { paddingHorizontal: margin.screen - 6, paddingBottom: space.xs },
   skipTimer: { alignSelf: 'center' },
   control: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.hairline },
   clockBox: { minWidth: 92, alignItems: 'center' },

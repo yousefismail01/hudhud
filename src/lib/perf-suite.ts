@@ -9,7 +9,7 @@
  * is set against: `render` on a store change or a render of a mounted screen,
  * `action` once per tap that changes something, `open` when a screen opens.
  */
-import { passageRange, surahRange, TOTAL_JUZ, TOTAL_PASSAGES } from '@/data/quran';
+import { juzRange, passageRange, surahRange, TOTAL_JUZ, TOTAL_PASSAGES } from '@/data/quran';
 import { mushafOf } from '@/data/mushafs';
 import { reconcileHolds } from '@/emblems/tiers';
 import { asideViews, settleAgenda } from '@/lib/agenda';
@@ -25,8 +25,10 @@ import { readingToday } from '@/lib/khatm';
 import { labelOf, titleOfRanges } from '@/lib/labels';
 import { NO_HINTS } from '@/lib/motives';
 import { orderKeyOf } from '@/lib/order';
+import { themeShade } from '@/lib/mushaf-shade';
+import { qcfPage, qcfPageRange, qcfPagesOf } from '@/lib/qcf';
 import { nearestJuz, surahToFinish } from '@/lib/shown';
-import { juzCounts, juzOutline } from '@/lib/outline';
+import { juzCounts, juzOutline, surahCounts } from '@/lib/outline';
 import { overview } from '@/lib/overview';
 import { type Reciter } from '@/lib/perf-fixtures';
 import {
@@ -88,6 +90,12 @@ export const BENCHES: Bench[] = [
   { name: 'forecast 2 after 8 (warm)', when: 'render', warm: true, run: (r) => { forecast(r.snapshot, r.settings, r.now, r.plan, 8, r.agenda); return forecast(r.snapshot, r.settings, r.now, r.plan, 2, r.agenda); } },
   { name: 'whyOf × tasks', when: 'render', run: (r) => r.plan.map((task) => whyOf(task, r.snapshot, r.settings, r.now, r.plan, r.agenda)) },
   { name: 'whyOf × tasks (warm)', when: 'render', warm: true, run: (r) => r.plan.map((task) => whyOf(task, r.snapshot, r.settings, r.now, r.plan, r.agenda)) },
+  // Recite's mushaf: a juz of old review's pages and their lines (qcfPage keeps each page's lines once built).
+  // The Quran tab's rows: every surah's sections kept, and every juz's.
+  { name: 'surahCounts × 114 + juzCounts × 30', when: 'render', run: (r) => [Array.from({ length: 114 }, (_, i) => surahCounts(r.snapshot, i + 1)), Array.from({ length: 30 }, (_, i) => juzCounts(r.snapshot, i + 1))] },
+  // The mushaf's theme shading, a juz of pages (cached per page once drawn).
+  { name: 'themeShade (a juz of pages)', when: 'render', run: () => qcfPagesOf([juzRange(2)]).map((p) => themeShade(qcfPageRange(p))) },
+  { name: 'qcfPagesOf + qcfPage (a juz)', when: 'render', run: () => qcfPagesOf([juzRange(15)]).map(qcfPage) },
   { name: 'weakSpots', when: 'render', run: (r) => weakSpots(r.snapshot, r.now, 3) },
   { name: 'summarizePlan', when: 'render', run: (r) => summarizePlan(r.snapshot, r.settings, r.now, r.agenda) },
   { name: 'buildSummary (social)', when: 'render', run: (r) => buildSummary({ snapshot: r.snapshot, now: r.now, settings: r.settings, plan: r.plan, log: r.log, streak: 5, bestStreak: 9, noor: 1000, khatm: r.khatm, reading: null }) },
@@ -255,6 +263,9 @@ export const PERF_BUDGETS: Record<string, number> = {
   'nearestJuz + surahToFinish': 1,
   'streakFor + longest': 1,
   readingToday: 0.5,
+  'qcfPagesOf + qcfPage (a juz)': 0.5,
+  'themeShade (a juz of pages)': 2,
+  'surahCounts × 114 + juzCounts × 30': 8,
   'forecast 2 (Tomorrow)': 5,
   'forecast 8 (Today)': 15,
   'forecast 2 after 8 (warm)': 0.1,

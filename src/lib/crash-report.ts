@@ -28,7 +28,7 @@ export const CRASH_REPORTING = true;
  */
 export const FILTERED_ROUTE_PARAMS: readonly string[] = [
   // Screens (useLocalSearchParams).
-  'active', 'add', 'auto', 'class', 'code', 'compact', 'day', 'end', 'entry', 'from', 'go', 'group', 'id', 'juz', 'kind', 'many', 'mode',
+  'active', 'add', 'auto', 'ayah', 'class', 'code', 'compact', 'day', 'end', 'entry', 'from', 'go', 'group', 'id', 'juz', 'kind', 'many', 'mode',
   'more', 'n', 'only', 'preview', 'remote', 'reps', 'show', 'start', 'started', 'student', 'surah', 'task', 'unit', 'week',
   // Development previews.
   'state', 'page', 'top', 'below', 'away', 'skipped', 'screen', 'sheet',

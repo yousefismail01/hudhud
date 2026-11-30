@@ -1637,6 +1637,29 @@ describe('teacher checks', () => {
   });
 });
 
+describe('mushaf marks', () => {
+  test('bookmarks and highlights are saved, read back, and cleared by start over, without touching the plan', async () => {
+    await setUp();
+    const plan = h.store.plan;
+    expect(h.store.marks).toEqual({ bookmarks: [], highlights: [] });
+    await h.act((s) => s.toggleBookmark(10));
+    await h.act((s) => s.toggleBookmark(20));
+    await h.act((s) => s.toggleBookmark(10));
+    await h.act((s) => s.setHighlight(5, 'gold'));
+    await h.act((s) => s.setHighlight(5, 'blue'));
+    await h.act((s) => s.setHighlight(6, 'coral'));
+    await h.act((s) => s.setHighlight(6, null));
+    const expected = { bookmarks: [{ ayah: 20, day: key(0) }], highlights: [{ ayah: 5, color: 'blue', day: key(0) }] };
+    expect(h.store.marks).toEqual(expected);
+    expect(h.json('mushaf_marks')).toEqual(expected);
+    expect(h.store.plan).toEqual(plan);
+    await h.restart();
+    expect(h.store.marks).toEqual(expected);
+    await h.act((s) => s.startOver());
+    expect(h.store.marks).toEqual({ bookmarks: [], highlights: [] });
+  });
+});
+
 describe('the timer line', () => {
   test('is remembered for the day in the hints', async () => {
     await setUp();

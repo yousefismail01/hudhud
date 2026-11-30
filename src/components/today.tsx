@@ -16,6 +16,7 @@ import { forecast } from '@/lib/forecast';
 import { overview } from '@/lib/overview';
 import { goalToSay } from '@/lib/goals';
 import { orderKeyOf } from '@/lib/order';
+import { qcfPageOf } from '@/lib/qcf';
 import { chipWord, dayLine, type DayRow, dayWord, focusLine, type FocusLine, type FocusTarget, nearestJuz, type Nothing, type NothingAction, nextLine, nothingToday, restWord, showsLogSession, showsMemorizeNow, showsTomorrow, showsWeekAhead, showsWeeklyReview, surahToFinish, tomorrowLine } from '@/lib/shown';
 import { isActiveDay, type Task } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
@@ -54,6 +55,8 @@ const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
  * loss, and a page with more words takes it from its art.
  */
 const PILL_CLEAR = 12;
+/** How far the quiet row's tap room reaches into PILL_CLEAR (it never reaches the pill). */
+const QUIET_TUCK = 10;
 /** The top row's height. */
 const TOP = 60;
 /** A plain page's title, line and why: what Hudhud and the art do not share. */
@@ -296,10 +299,10 @@ function Today({ preview }: { preview?: TodayPreview }) {
 
   // The first screen ends above the tab pill; see the constants for how it is shared.
   const screen = height - insets.top - tabPillTop(insets.bottom) - PILL_CLEAR;
-  // What is below the first screen starts under the tab pill, at the bottom edge, so none of it shows through the pill on first paint.
-  // (Only when there is something below: an empty block leaves no blank stretch to scroll into.)
+  // What is below the first screen follows it after ordinary section spacing (a pill-high gap read as an empty hole
+  // once scrolled; the glass pill may show the first card faintly through it on first paint).
   const [belowHeight, setBelowHeight] = useState(0);
-  const fold = belowHeight > space.l + 1 ? tabPillTop(insets.bottom) + PILL_CLEAR : 0;
+  const fold = belowHeight > space.l + 1 ? space.xl : 0;
   const [lower, setLower] = useState(LOWER_GUESS);
   const [chipsHeight, setChipsHeight] = useState(CHIPS_GUESS);
   const measured = (set: (n: number) => void, was: number) => (event: LayoutChangeEvent) => {
@@ -379,7 +382,9 @@ function Today({ preview }: { preview?: TodayPreview }) {
               contentContainerStyle={{ paddingRight: peek }}
               contentOffset={{ x: first * pageWidth, y: 0 }}>
               {pages.map((p, i) => (
-                <View key={keyOf(p)} style={{ width: pageWidth }} accessibilityElementsHidden={i !== index} importantForAccessibility={i === index ? 'auto' : 'no-hide-descendants'}>
+                // The page's left inset matches the peek on the right, so its words and art centre on the screen
+                // (and over the card), not on the narrower page.
+                <View key={keyOf(p)} style={{ width: pageWidth, paddingLeft: peek }} accessibilityElementsHidden={i !== index} importantForAccessibility={i === index ? 'auto' : 'no-hide-descendants'}>
                   <Hero
                     page={p}
                     first={i === 0}
@@ -685,10 +690,12 @@ type Fade = Animated.AnimatedInterpolation<number>;
 /**
  * A page's art, drawn toward the page's left edge while the page is the next one, so a sliver of it
  * shows in the peek at the screen's right edge; centred once it is in view. The shift is worked out
- * from the art's own size, so it never reaches over the page in view.
+ * from the art's own size, so it never reaches over the page in view. `width` is the page's; its content
+ * sits inside a left inset of `peek` (centred on the screen), half a peek right of the page's centre,
+ * hence the extra half peek.
  */
 function Peeking({ size, width, peek, peeking, children }: { size: number; width: number; peek: number; peeking: Fade; children: ReactNode }) {
-  const shift = Math.max(0, Math.min(width - size - peek, (width - size) / 2 - peek * PEEK_SHOWN - size * ART_PAD));
+  const shift = Math.max(0, Math.min(width - size - peek, (width - size) / 2 - peek * PEEK_SHOWN - size * ART_PAD) + peek / 2);
   return <Animated.View style={{ transform: [{ translateX: Animated.multiply(peeking, -shift) }] }}>{children}</Animated.View>;
 }
 
@@ -1013,6 +1020,17 @@ function TaskSheet({ task, skipped, newPaused, onClose, onWhy, onSkipped }: { ta
           </Lipped>
         </View>
       )}
+      {t.ranges.length ? (
+        <Button
+          kind="text"
+          label="Open in mushaf"
+          accessibilityHint="Its pages in the mushaf"
+          onPress={() => {
+            onClose();
+            router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(t.ranges[0].start)) } });
+          }}
+        />
+      ) : null}
       {!t.done && !skipped ? (
         <Button
           kind="text"
@@ -1259,7 +1277,9 @@ const styles = StyleSheet.create({
   },
   rowText: { flex: 1, gap: 2 },
   rowTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
-  quiet: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
+  // The text buttons' own tap room (44 high around 21 of words) reaches into PILL_CLEAR, so the words sit
+  // PILL_CLEAR above the pill rather than PILL_CLEAR plus that room; the buttons stay full size.
+  quiet: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginBottom: -QUIET_TUCK },
   sheetTop: { alignItems: 'center', gap: space.s },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   grow: { flex: 1 },

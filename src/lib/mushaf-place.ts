@@ -1,0 +1,69 @@
+/**
+ * Where the reader (app/mushaf.tsx) was left: the last page open, kept on this phone only (the key-value
+ * store, like the flight recorder), never in the progress database, the backup or the export. A damaged
+ * or missing value reads as no place.
+ */
+import Storage from 'expo-sqlite/kv-store';
+
+import { type ShadeBy } from './mushaf-shade';
+import { type QcfStyle, readPage } from './qcf';
+
+const KEY = 'hudhud.mushaf.page';
+
+export function lastPage(): number | null {
+  try {
+    return readPage(Storage.getItemSync(KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function keepPage(page: number): void {
+  try {
+    Storage.setItemSync(KEY, String(page));
+  } catch {
+    // Only a convenience: the reader opens at the start next time.
+  }
+}
+
+/** How the reader shows the Quran and with what: a preference of this phone's. */
+/** `script`: the pages in tajweed colour (light or dark with the app's theme) or plain. */
+export type ReaderPrefs = { mode: 'page' | 'translation'; translation: number; reciter: string; shade: ShadeBy; script: 'tajweed' | 'plain' };
+export const DEFAULT_PREFS: ReaderPrefs = { mode: 'page', translation: 20, reciter: 'Alafasy_128kbps', shade: 'themes', script: 'tajweed' };
+const PREFS_KEY = 'hudhud.mushaf.prefs';
+
+/** The page fonts' style for these preferences and the theme being drawn. */
+export const styleOf = (prefs: ReaderPrefs, scheme: 'light' | 'dark'): QcfStyle => (prefs.script === 'plain' ? 'plain' : scheme === 'dark' ? 'tajweed-dark' : 'tajweed-light');
+
+/** Saved preferences, any damaged or missing field read as its default. */
+export function readPrefs(text: string | null): ReaderPrefs {
+  try {
+    const raw = text ? (JSON.parse(text) as Partial<ReaderPrefs>) : {};
+    return {
+      mode: raw.mode === 'translation' ? 'translation' : 'page',
+      translation: Number.isInteger(raw.translation) ? (raw.translation as number) : DEFAULT_PREFS.translation,
+      reciter: typeof raw.reciter === 'string' && /^[\w.-]+$/.test(raw.reciter) ? raw.reciter : DEFAULT_PREFS.reciter,
+      // 'hifz' (shading by hifz state, dropped) reads as the default.
+      shade: raw.shade === 'off' ? 'off' : DEFAULT_PREFS.shade,
+      script: raw.script === 'plain' ? 'plain' : DEFAULT_PREFS.script,
+    };
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+export function readerPrefs(): ReaderPrefs {
+  try {
+    return readPrefs(Storage.getItemSync(PREFS_KEY));
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+export function keepPrefs(prefs: ReaderPrefs): void {
+  try {
+    Storage.setItemSync(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // A convenience only.
+  }
+}

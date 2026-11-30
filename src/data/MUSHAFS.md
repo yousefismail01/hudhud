@@ -157,6 +157,27 @@ has 610 pages and the layout numbers them from 2 (`makeLayout(…, 2)`).
 
 No data: no page references are shown.
 
+## The mushaf (text, not page numbers)
+
+Recite and the reader (`/mushaf`) draw the Madinah mushaf with the King Fahd Complex's **QPC V4** page fonts
+(`src/lib/qcf.ts`, `src/ui/mushaf-page.tsx`). Separate from the page-number tables above and from
+`settings.mushaf`.
+
+- **Layout** `src/data/mushaf-qcf.json`, built by `python3 scripts/build-qcf.py` (`--check`) from QUL's two V4
+  tables alone: `scripts/mushaf-sources/qpc-v4-15-lines.db` (layout) and `qpc-v4-words.db` (each word's glyphs).
+  Checked: all 83,668 words once, in order; every ayah in order; each page's first ayah equals the
+  `madinah-1421` table above; 114 titles; every glyph in its page's font (widths measured with the plain fonts).
+  Pages 1–2 are drawn with every line centred (QUL justifies one line of page 2).
+- **Fonts** (woff2, not bundled, downloaded in the background once the reader opens, kept in Documents per
+  style, `src/lib/qcf-fonts.ts`): tajweed colour (OpenType-SVG, light and dark sets, Quran Foundation's CDN,
+  ~100 KB a page) or plain (Quran.com's CDN, ~25 KB a page, drawn in the text colour; Recite always uses plain
+  so it can fade around a task). A page not yet on the phone reads from the bundled Uthmani text (Tanzil).
+- QUL's surah-name colour font (`images/surah_names.woff2`, `QCF_FullSurah_HD_COLOR`) is not used yet.
+- **Themes**: QUL's "Ayah themes" (`scripts/mushaf-sources/ayah-themes.db`, every row twice in the download), built by `scripts/build-themes.py` into `src/data/ayah-themes.json` (1,049 themes, 6,200 ayahs). Every other theme is shaded as one soft block (`lib/mushaf-shade.ts`, `ui/mushaf-page.tsx`). Shading by hifz state was tried and dropped (owner, 2026-11-30: cluttered); an ayah's hifz is in its sheet (`lib/mushaf-hifz.ts`).
+- **Licence**: KFGQPC publishes no licence for the QPC fonts or their layout; QUL's licence tabs say none is
+  available. The owner decided on 2026-11-30 to use them with credit to KFGQPC, Quran.com and QUL
+  (Credits, About). Written permission was recommended; record it here if it comes.
+
 ## Same pagination, no new table
 
 Sizes and bindings of one print (pocket, large, colour-coded tajweed reprints

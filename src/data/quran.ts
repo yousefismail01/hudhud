@@ -44,6 +44,9 @@ export const TOTAL_MANZILS = manzilStarts.length;
 /** The ayahs of prostration, as Tanzil lists them (15; schools differ on some, notably 22:77). */
 export const SAJDA_AYAHS: readonly number[] = markers.sajdas;
 
+/** The surahs revealed in Madinah (Tanzil's quran-data.xml `type`); every other surah is Meccan. */
+export const MEDINAN: ReadonlySet<number> = new Set([2, 3, 4, 5, 8, 9, 13, 22, 24, 33, 47, 48, 49, 55, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 76, 98, 99, 110]);
+
 const pageStarts: number[] = meta.pageStarts;
 const juzStarts: number[] = meta.juzStarts;
 /** Pages in the Madinah print. */

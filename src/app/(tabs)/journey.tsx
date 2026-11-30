@@ -1,227 +1,254 @@
-import { router } from '@/lib/router';
+/**
+ * The Quran tab: the mushaf's home. "Continue" opens the reader where it was left; under it the contents
+ * (Surah, Juz) and the reciter's saved and marked ayahs. A surah row opens the mushaf at its first page
+ * and carries a small ring for how much of it is memorized (sections kept, lib/outline `surahCounts`); a
+ * juz row opens that juz's sections (app/juz/[juz].tsx), or the mushaf for a reading-only reciter.
+ * Editing what is memorized and logging a session are in the ⋯ menu, for anyone doing hifz.
+ */
+import { useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Circle } from 'react-native-svg';
 
-import { Rise } from '@/components/motion';
+import { Segmented } from '@/components/onboarding-parts';
 import { TabInset } from '@/constants/theme';
-import { juzOfAyah, juzRange, surahOfAyah, TOTAL_JUZ } from '@/data/quran';
-import { goalFor } from '@/lib/goal-words';
-import { type GoalOutlook, GOAL_WORD } from '@/lib/goals';
-import { juzComplete, juzCounts } from '@/lib/outline';
+import { ayahRef, juzOfAyah, MEDINAN, surahs, TOTAL_JUZ } from '@/data/quran';
+import { type HighlightColor } from '@/lib/marks';
+import { lastPage } from '@/lib/mushaf-place';
+import { juzCounts, surahCounts } from '@/lib/outline';
+import { qcfJuzPage, qcfPageOf, qcfPlaceOf, qcfSurahPage } from '@/lib/qcf';
+import { router } from '@/lib/router';
 import { showsQuranActions } from '@/lib/shown';
-import type { Card as Person } from '@/lib/social/decode';
-import { byJuz, hereWord } from '@/lib/social/places';
-import { useSocialScreen } from '@/state/social-screen';
-import { useProgress, useSettings, useToday } from '@/state/store';
-import { Button, feel, Lipped, Wash } from '@/ui/core';
-import { juzNode, type JuzSummary, NODE_WORD } from '@/ui/nodes';
-import { JuzBadge } from '@/ui/catalogue-art';
-import { PathNode } from '@/ui/path-node';
-import { AvatarStack } from '@/ui/social';
-import { useFriendPlaces } from '@/ui/social-hooks';
-import { color, hue, margin, outline, radius, readHue, space } from '@/ui/tokens';
+import { useProgress, useSettings, useStore } from '@/state/store';
+import { actionMenu } from '@/ui/action-menu';
+import { feel, IconButton, Lipped } from '@/ui/core';
+import { color, hue, margin, radius, readHue, space, usePalette } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-const PER_SECTION = 6;
+type Shown = 'surah' | 'juz' | 'saved' | 'marked';
 
-/**
- * The Quran tab, in the reference's catalogue form: sections of six juz as
- * tiles across the top, the chosen section's header, then its juz as cards
- * with their platform and a thin line for how much is kept. A juz opens its path.
- */
+type Row = { key: string; number: number | null; title: string; detail: string; page: number; share: number | null; dot?: HighlightColor; onPress: () => void; hint?: string };
+
+const openPage = (page: number) => router.push({ pathname: '/mushaf', params: { page: String(page) } });
+
 export default function QuranScreen() {
-  const { goals } = useToday();
-  const { snapshot, now, khatm } = useProgress();
+  const { snapshot, khatm } = useProgress();
   const { settings } = useSettings();
-  // Where the khatm going stands: a reading mark on its juz, never a memorized state.
-  const readingJuz = khatm.current ? juzOfAyah(khatm.current.position) : null;
-  // Friends who share their place, by the juz they are working in (lib/social/places).
-  const places = useFriendPlaces(useSocialScreen().social);
-  const friendsIn = useMemo(() => byJuz(places), [places]);
-  const order = useMemo(
-    () => Array.from({ length: TOTAL_JUZ }, (_, i) => (settings.direction !== 'start' ? TOTAL_JUZ - i : i + 1)),
-    [settings.direction],
-  );
-  // The counts are the juz screen's own (sections kept in full), so the two never disagree.
-  const all = useMemo(
+  const { marks } = useStore();
+  const hifz = showsQuranActions(settings.hifz);
+  const [shown, setShown] = useState<Shown>('surah');
+  // Where the reader was left, read again each time the tab comes into view.
+  const [left, setLeft] = useState<number | null>(() => lastPage());
+  useFocusEffect(useCallback(() => setLeft(lastPage()), []));
+
+  const surahRows = useMemo<Row[]>(
     () =>
-      new Map(
-        order.map((juz) => {
-          const { kept, total } = juzCounts(snapshot, juz).passages;
-          // Complete is the count (every section kept), never the node's colour: a slipping juz is still complete.
-          return [juz, { ...juzNode(snapshot, juz, now), kept, total, complete: juzComplete(snapshot, juz) }];
-        }),
-      ),
-    [order, snapshot, now],
+      surahs.map((s) => {
+        const { kept, total } = surahCounts(snapshot, s.n);
+        const page = qcfSurahPage(s.n);
+        return {
+          key: `s${s.n}`,
+          number: s.n,
+          title: s.en,
+          detail: `${s.ayahs} ayahs · ${MEDINAN.has(s.n) ? 'Medinan' : 'Meccan'}`,
+          page,
+          share: hifz ? kept / total : null,
+          onPress: () => openPage(page),
+        };
+      }),
+    [snapshot, hifz],
   );
-  const sections = useMemo(
-    () => Array.from({ length: TOTAL_JUZ / PER_SECTION }, (_, s) => order.slice(s * PER_SECTION, s * PER_SECTION + PER_SECTION).map((juz) => all.get(juz)!)),
-    [order, all],
+  const juzRows = useMemo<Row[]>(
+    () =>
+      Array.from({ length: TOTAL_JUZ }, (_, i) => {
+        const juz = i + 1;
+        const page = qcfJuzPage(juz);
+        const { kept, total } = juzCounts(snapshot, juz).passages;
+        const reading = !!khatm.current && juzOfAyah(khatm.current.position) === juz;
+        return {
+          key: `j${juz}`,
+          number: juz,
+          title: `Juz ${juz}`,
+          detail: `${surahs[qcfPlaceOf(page).surah - 1].en}${hifz ? ` · ${kept}/${total} sections` : ''}${reading ? ' · reading' : ''}`,
+          page,
+          share: hifz ? kept / total : null,
+          onPress: () => (hifz ? router.push({ pathname: '/juz/[juz]', params: { juz: String(juz) } }) : openPage(page)),
+          hint: hifz ? 'Opens its sections' : undefined,
+        };
+      }),
+    [snapshot, hifz, khatm],
   );
-  // Open on the section where the reciter is now: the first with a juz not yet complete.
-  // A reader who does no hifz opens where their khatm is.
-  const [chosen, setChosen] = useState(() =>
-    settings.hifz === false && readingJuz
-      ? Math.max(0, sections.findIndex((list) => list.some((j) => j.juz === readingJuz)))
-      : Math.max(0, sections.findIndex((list) => list.some((j) => !j.complete))),
+  const markRows = (list: readonly { ayah: number; color?: HighlightColor }[]): Row[] =>
+    list.map((m) => {
+      const { surah, ayah } = ayahRef(m.ayah);
+      const page = qcfPageOf(m.ayah);
+      return { key: `m${m.ayah}`, number: null, title: `${surah.en} ${ayah}`, detail: `Juz ${juzOfAyah(m.ayah)}`, page, share: null, dot: m.color, onPress: () => openPage(page) };
+    });
+
+  const rows = shown === 'surah' ? surahRows : shown === 'juz' ? juzRows : shown === 'saved' ? markRows(marks.bookmarks) : markRows(marks.highlights);
+
+  const more = async () => {
+    const picked = await actionMenu([
+      { key: 'memorized', label: 'Edit memorized' },
+      { key: 'log', label: 'Log a session' },
+    ]);
+    if (picked === 'memorized') router.push('/memorized');
+    else if (picked === 'log') router.push('/log-session');
+  };
+
+  const head = (
+    <View style={styles.head}>
+      <View style={styles.titleRow}>
+        <Txt variant="title" accessibilityRole="header" style={styles.flex}>
+          Quran
+        </Txt>
+        {hifz ? <IconButton symbol="ellipsis" label="More" onPress={() => void more()} /> : null}
+      </View>
+      <Continue page={left} />
+      <Segmented
+        label="Show"
+        value={shown}
+        onPick={setShown}
+        options={[
+          { value: 'surah', label: 'Surah' },
+          { value: 'juz', label: 'Juz' },
+          { value: 'saved', label: 'Saved' },
+          { value: 'marked', label: 'Marked' },
+        ]}
+      />
+    </View>
   );
-  const section = sections[chosen];
-  const complete = section.filter((j) => j.complete).length;
-  const first = section[0].juz;
-  const last = section[section.length - 1].juz;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} stickyHeaderIndices={[0]}>
-        <View style={styles.chipsWrap}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-            {sections.map((list, i) => {
-              const on = i === chosen;
-              const a = list[0].juz;
-              const b = list[list.length - 1].juz;
-              const lead = list.find((j) => j.state !== 'locked') ?? list[0];
-              return (
-                <View key={i} style={styles.chip}>
-                  <Lipped
-                    accessibilityRole="tab"
-                    accessibilityLabel={`Juz ${a} to ${b}`}
-                    accessibilityState={{ selected: on }}
-                    onPress={() => {
-                      feel.select();
-                      setChosen(i);
-                    }}
-                    face={on ? color.mintCard : color.raised}
-                    edge={on ? hue.emerald.base : color.hairline}
-                    depth={0}
-                    round={20}
-                    faceStyle={[styles.chipFace, on && styles.chipOn]}>
-                    <PathNode state={lead.state} size={58} />
-                  </Lipped>
-                  <Txt variant="caption" tone="text" style={styles.chipLabel}>
-                    {a}–{b}
-                  </Txt>
-                  <View style={[styles.underline, on && { backgroundColor: hue.emerald.base }]} />
-                </View>
-              );
-            })}
-          </ScrollView>
-        </View>
-
-        <View style={styles.header}>
-          <Wash from={color.mint} to={color.canvas} />
-          <View style={styles.headerText}>
-            <Txt variant="title" accessibilityRole="header">
-              Juz {first} to {last}
-            </Txt>
-            <Txt variant="body" tone="muted">
-              {complete} of {section.length} complete
-            </Txt>
-            {/* What you have memorized, edited here; something recited away from the app, logged here. */}
-            {showsQuranActions(settings.hifz) ? (
-              <View style={styles.actions}>
-                <Button kind="outline" small symbol="pencil" label="Edit memorized" onPress={() => router.push('/memorized')} />
-                <Button kind="outline" small symbol="plus" label="Log a session" onPress={() => router.push('/log-session')} />
-              </View>
-            ) : null}
-          </View>
-          <PathNode state={complete === section.length ? 'juzComplete' : (section.find((j) => j.state !== 'locked') ?? section[0]).state} size={96} />
-        </View>
-
-        <View style={styles.list}>
-          {section.map((item, i) => (
-            <Rise key={item.juz} delay={i * 40}>
-              {i > 0 ? <View style={styles.connector} /> : null}
-              <JuzCard item={item} reading={item.juz === readingJuz} goal={goalFor(goals, 'juz', item.juz)} friends={friendsIn.get(item.juz) ?? NO_ONE} />
-            </Rise>
-          ))}
-        </View>
-      </ScrollView>
+      <FlatList
+        data={rows}
+        keyExtractor={(r) => r.key}
+        ListHeaderComponent={head}
+        ListEmptyComponent={<Empty>{shown === 'saved' ? 'Hold an ayah in the mushaf to save it.' : 'Hold an ayah in the mushaf to mark it.'}</Empty>}
+        ItemSeparatorComponent={Rule}
+        initialNumToRender={16}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        renderItem={({ item }) => <ContentsRow row={item} />}
+      />
     </SafeAreaView>
   );
 }
 
-const NO_ONE: Person[] = [];
-
-/** `goal`: the open dated goal for this juz (lib/goals), marked on the card; set one from the juz's path. */
-function JuzCard({ item, reading, goal, friends }: { item: JuzSummary; reading: boolean; goal: GoalOutlook | null; friends: Person[] }) {
-  const opens = surahOfAyah(juzRange(item.juz).start);
-  const share = item.total ? item.kept / item.total : 0;
+/** Opens the mushaf where it was left, or at the start. */
+function Continue({ page }: { page: number | null }) {
+  const place = qcfPlaceOf(page ?? 1);
   return (
     <Lipped
       accessibilityRole="button"
-      accessibilityLabel={`Juz ${item.juz}, from ${opens.en}. ${NODE_WORD[item.state]}, ${item.kept} of ${item.total} sections kept${item.slipping ? `, ${item.slipping} slipping` : ''}${reading ? '. Your khatm is here' : ''}${goal ? `. Goal, ${GOAL_WORD[goal.status]}` : ''}${friends.length ? `. ${hereWord(friends)}` : ''}. Opens its path`}
+      accessibilityLabel={page ? `Continue reading, ${surahs[place.surah - 1].en}, page ${page}` : 'Open the mushaf'}
+      onPress={() => {
+        feel.press();
+        router.push({ pathname: '/mushaf', params: page ? { page: String(page) } : {} });
+      }}
+      face={hue[readHue].wash}
+      edge={hue[readHue].base}
+      depth={3}
+      round={radius.tile}
+      faceStyle={styles.continue}>
+      <SymbolView accessible={false} name="book.fill" size={26} tintColor={hue[readHue].text} />
+      <View style={styles.flex}>
+        <Txt variant="micro" tone={readHue}>
+          {page ? 'Continue' : 'Open the mushaf'}
+        </Txt>
+        <Txt variant="label" style={styles.bold} numberOfLines={1}>
+          {surahs[place.surah - 1].en}
+        </Txt>
+        <Txt variant="caption">
+          Page {page ?? 1} · Juz {place.juz}
+        </Txt>
+      </View>
+      <SymbolView accessible={false} name="chevron.right" size={16} tintColor={hue[readHue].text} />
+    </Lipped>
+  );
+}
+
+function ContentsRow({ row }: { row: Row }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${row.title}, ${row.detail}, page ${row.page}${row.share !== null ? `, ${Math.round(row.share * 100)}% memorized` : ''}`}
+      accessibilityHint={row.hint}
       onPress={() => {
         feel.select();
-        router.push({ pathname: '/juz/[juz]', params: { juz: String(item.juz) } });
+        row.onPress();
       }}
-      face={color.raised}
-      edge={color.ledge}
-      depth={4}
-      round={radius.card}
-      faceStyle={styles.card}>
-      <JuzBadge juz={item.juz} size={68} />
-      <View style={styles.cardText}>
-        <View style={styles.titleRow}>
-          <Txt variant="label" style={styles.cardTitle}>
-            Juz {item.juz}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+      {row.number !== null ? (
+        <View style={styles.badge}>
+          <Txt variant="caption" tone="text" style={styles.badgeText}>
+            {row.number}
           </Txt>
-          {reading ? (
-            <View style={styles.readMark}>
-              <SymbolView accessible={false} name="book.fill" size={12} tintColor={hue[readHue].text} />
-              <Txt variant="caption" style={styles.readMarkText}>
-                Reading
-              </Txt>
-            </View>
-          ) : null}
-          {goal ? (
-            <View style={styles.goalMark}>
-              <SymbolView accessible={false} name="target" size={12} tintColor={hue.gold.text} />
-              <Txt variant="caption" style={styles.goalMarkText}>
-                Goal
-              </Txt>
-            </View>
-          ) : null}
         </View>
-        <Txt variant="caption">
-          {opens.en} · {item.kept}/{item.total} sections
+      ) : (
+        <View style={[styles.badge, row.dot && { backgroundColor: hue[row.dot].wash, borderColor: hue[row.dot].base }]}>
+          <SymbolView accessible={false} name={row.dot ? 'highlighter' : 'bookmark.fill'} size={14} tintColor={row.dot ? hue[row.dot].text : color.text} />
+        </View>
+      )}
+      <View style={styles.flex}>
+        <Txt variant="label" style={styles.bold} numberOfLines={1}>
+          {row.title}
         </Txt>
-        {item.kept > 0 ? (
-          <View style={styles.line}>
-            <View style={[styles.lineFill, { width: `${Math.max(4, share * 100)}%`, backgroundColor: item.slipping ? hue.coral.base : hue.emerald.base }]} />
-          </View>
-        ) : null}
+        <Txt variant="caption" numberOfLines={1}>
+          {row.detail}
+        </Txt>
       </View>
-      {/* Small and at the edge: who else is in this juz, never more than three faces. */}
-      <AvatarStack people={friends} size={26} />
-    </Lipped>
+      {row.share !== null ? <Ring share={row.share} /> : null}
+      <Txt variant="caption" style={styles.page}>
+        {row.page}
+      </Txt>
+    </Pressable>
+  );
+}
+
+/** How much is memorized: an empty ring, a part, or full. */
+function Ring({ share }: { share: number }) {
+  const p = usePalette();
+  const r = 8;
+  const c = 2 * Math.PI * r;
+  return (
+    <Svg width={22} height={22} accessible={false}>
+      <Circle cx={11} cy={11} r={r} stroke={p.color.hairline} strokeWidth={3} fill="none" />
+      {share > 0 ? (
+        <Circle cx={11} cy={11} r={r} stroke={p.hue.emerald.base} strokeWidth={3} fill="none" strokeDasharray={`${c * share} ${c}`} strokeLinecap="round" transform="rotate(-90 11 11)" />
+      ) : null}
+    </Svg>
+  );
+}
+
+function Rule() {
+  return <View style={styles.rule} />;
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return (
+    <Txt variant="caption" center style={styles.empty}>
+      {children}
+    </Txt>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  content: { paddingBottom: TabInset + space.xl },
-  chipsWrap: { backgroundColor: color.canvas, paddingTop: space.s },
-  chips: { paddingHorizontal: margin.screen, gap: space.m },
-  chip: { alignItems: 'center', gap: 6 },
-  chipFace: { width: 88, height: 64, alignItems: 'center', justifyContent: 'center', borderWidth: outline, borderColor: color.hairline },
-  chipOn: { borderWidth: 3, borderColor: hue.emerald.base },
-  chipLabel: { fontFamily: 'HankenGrotesk_500Medium', fontSize: 14 },
-  underline: { width: 64, height: 4, borderRadius: 2, backgroundColor: 'transparent' },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: margin.screen + space.s, paddingVertical: space.xl, gap: space.m },
-  headerText: { flex: 1, gap: space.xs },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, marginTop: space.s },
-  list: { paddingHorizontal: margin.screen },
-  connector: { width: 2, height: 14, backgroundColor: color.hairline, alignSelf: 'center' },
-  card: { flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.m, paddingRight: space.l, minHeight: 100, borderWidth: outline, borderColor: color.hairline },
-  cardText: { flex: 1, gap: 4 },
-  cardTitle: { fontSize: 17, fontFamily: 'HankenGrotesk_600SemiBold' },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-  readMark: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radius.full, paddingHorizontal: space.s, paddingVertical: 2, backgroundColor: hue[readHue].wash },
-  readMarkText: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 12, lineHeight: 16, color: hue[readHue].text },
-  goalMark: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radius.full, paddingHorizontal: space.s, paddingVertical: 2, backgroundColor: hue.gold.wash },
-  goalMarkText: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 12, lineHeight: 16, color: hue.gold.text },
-  line: { height: 4, borderRadius: 2, backgroundColor: color.trackSoft, marginTop: 6, width: '80%', overflow: 'hidden' },
-  lineFill: { height: 4, borderRadius: 2 },
+  content: { paddingHorizontal: margin.screen, paddingBottom: TabInset + space.xl },
+  head: { gap: space.m, paddingTop: space.s, paddingBottom: space.s },
+  titleRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
+  flex: { flex: 1 },
+  bold: { fontFamily: 'HankenGrotesk_700Bold' },
+  continue: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.m },
+  pressed: { opacity: 0.6 },
+  badge: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
+  badgeText: { fontFamily: 'HankenGrotesk_700Bold', fontVariant: ['tabular-nums'] },
+  page: { minWidth: 30, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  rule: { height: StyleSheet.hairlineWidth, backgroundColor: color.hairline, marginLeft: 34 + space.m },
+  empty: { paddingVertical: space.xl },
 });

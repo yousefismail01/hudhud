@@ -188,6 +188,11 @@ function Screens() {
       <Stack.Screen name="read" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="khatm" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="log-session" options={{ animation: 'slide_from_bottom' }} />
+      {/* Swiping right turns the page (right to left, as printed), so the edge swipe back is off: Back is in the header. */}
+      <Stack.Screen name="mushaf" options={{ gestureEnabled: false, animation: 'fade' }} />
+      <Stack.Screen name="mushaf-index" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="mushaf-settings" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="mushaf-search" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="join/[code]" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="add/[code]" options={{ animation: 'slide_from_bottom' }} />
     </Stack>

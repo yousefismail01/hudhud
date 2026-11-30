@@ -15,6 +15,7 @@ import {
   quarterOfAyah,
   quarterRange,
   SAJDA_AYAHS,
+  surahRange,
   TOTAL_MANZILS,
 } from '@/data/quran';
 import { quarterName, titleOf } from '@/lib/labels';
@@ -111,6 +112,19 @@ export function juzCounts(snapshot: Snapshot, juz: number): { hizb: Count; quart
     quarters: { kept: quarters.filter((q) => kept(snapshot, q.range)).length, total: quarters.length },
     passages: { kept: passages.filter((p) => kept(snapshot, p.range)).length, total: passages.length },
   };
+}
+
+/**
+ * How much of a surah is kept, in sections (passages: each lies inside one surah), by the same rule as
+ * `juzCounts`. For the Quran tab's surah rows; never counted again on a screen.
+ */
+export function surahCounts(snapshot: Snapshot, surah: number): Count {
+  const range = surahRange(surah);
+  const first = passageOfAyah(range.start);
+  const last = passageOfAyah(range.end);
+  let keptCount = 0;
+  for (let p = first; p <= last; p++) if (kept(snapshot, passageRange(p))) keptCount++;
+  return { kept: keptCount, total: last - first + 1 };
 }
 
 /**
