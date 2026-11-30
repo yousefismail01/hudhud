@@ -1,7 +1,9 @@
-import { AYAH_LINES, pageRange, passageOfAyah, TOTAL_AYAHS } from '@/data/quran';
+import { AYAH_LINES, juzRange, pageRange, passageOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
 import { afterDay, afterDayWith } from '@/lib/forecast';
+import { NEW_YOUNG_EVERY } from '@/lib/focus';
 import {
   buildPlan,
+  deadlineDays,
   DEFAULT_SETTINGS,
   explainPlan,
   isDueOn,
@@ -11,6 +13,7 @@ import {
   type ReviewTier,
   summarizePlan,
   type Task,
+  YOUNG_EVERY,
 } from '@/lib/plan';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
 import {
@@ -342,7 +345,9 @@ describe('passageOutlook agrees with buildPlan', () => {
       const recent = new Set(passagesIn(plan.find((t) => t.kind === 'recent')));
       const byPassage = new Map(outlook.map((p) => [p.passage, p]));
 
-      expect([...recent].sort((a, b) => a - b)).toEqual(outlook.filter((p) => p.tier === 'recent').map((p) => p.passage));
+      // The recent task: every recent passage, and young ones only when due (YOUNG_DAYS; a day takes young material's average share, stalest first).
+      expect([...recent].filter((n) => !byPassage.get(n)!.young).sort((a, b) => a - b)).toEqual(outlook.filter((p) => p.tier === 'recent').map((p) => p.passage));
+      for (const n of recent) if (byPassage.get(n)!.young) expect(isDueOn(byPassage.get(n)!.dueDay, time)).toBe(true);
 
       // Resting means not due, and not coming due before the walk is back round (its lap): those it takes as it passes.
       const lapEnd = shiftDay(dayKey(time), trace.old?.lap ?? 0);
@@ -350,6 +355,7 @@ describe('passageOutlook agrees with buildPlan', () => {
       for (const passage of old) {
         const p = byPassage.get(passage)!;
         expect(p.tier).not.toBe('recent');
+        expect(p.young).toBeUndefined();
         expect(resting(p)).toBe(false);
         if (p.tier === 'firm' || p.tier === 'settled') firmOrSettledSeen++;
       }
@@ -447,5 +453,45 @@ describe('the finish estimate does not promise more than the plan does', () => {
     }
     expect(simulated).toBeGreaterThan(0);
     expect(projected).toBeGreaterThanOrEqual(simulated - 7 * DAY_MS);
+  });
+});
+
+describe('young material: the step down from the recent block (YOUNG_DAYS)', () => {
+  // Juz 30 and the rest of juz 29 known long ago; Al-Mulk learned 20 days ago (young), Al-Qalam 5 days ago (recent).
+  const mulk = surahRange(67);
+  const qalam = surahRange(68);
+  const known = [juz(30), { start: surahRange(69).start, end: juzRange(29).end }];
+  const parts = (mulkReviewed: number, oldReviewed = 6): Part[] => [
+    { ranges: known, strength: 0.9, reviewedDaysAgo: oldReviewed },
+    { ranges: [mulk], strength: 0.9, reviewedDaysAgo: mulkReviewed, learnedDaysAgo: 20 },
+    { ranges: [qalam], strength: 0.9, reviewedDaysAgo: 1, learnedDaysAgo: 5 },
+  ];
+  const mulkPassages = new Set<number>();
+  for (let n = passageOfAyah(mulk.start); n <= passageOfAyah(mulk.end); n++) mulkPassages.add(n);
+  const hasMulk = (task: Task | undefined) => passagesIn(task).some((n) => mulkPassages.has(n));
+
+  test('comes back every YOUNG_EVERY days in the recent task, never in older review; the outlook says so', () => {
+    const s: PlanSettings = { ...settings, minutes: 40 };
+    const outlook = passageOutlook(snapshotOf(parts(YOUNG_EVERY)), s, NOW).filter((o) => mulkPassages.has(o.passage));
+    expect(outlook.length).toBe(mulkPassages.size);
+    for (const o of outlook) expect(o).toMatchObject({ young: true, intervalDays: YOUNG_EVERY });
+    const due = buildPlan(snapshotOf(parts(YOUNG_EVERY)), s, NOW);
+    expect(hasMulk(due.find((t) => t.kind === 'recent'))).toBe(true);
+    for (const t of due) if (t.kind !== 'recent') expect(hasMulk(t)).toBe(false);
+    // Recited yesterday: not back today, and not in the walk either.
+    for (const t of buildPlan(snapshotOf(parts(1)), s, NOW)) expect(hasMulk(t)).toBe(false);
+  });
+
+  test('New first spaces it further (NEW_YOUNG_EVERY)', () => {
+    const s: PlanSettings = { ...settings, minutes: 40, focus: 'new' };
+    for (const o of passageOutlook(snapshotOf(parts(1)), s, NOW)) if (mulkPassages.has(o.passage)) expect(o.intervalDays).toBe(NEW_YOUNG_EVERY);
+  });
+
+  test('yields on a day too short for late older material, but never past its own deadline', () => {
+    const s: PlanSettings = { ...settings, minutes: 10 };
+    // Older material long past its deadline fills the day: young material due today waits.
+    expect(hasMulk(buildPlan(snapshotOf(parts(YOUNG_EVERY, 50)), s, NOW).find((t) => t.kind === 'recent'))).toBe(false);
+    // At its own deadline (its interval and the slack) it is taken however short the day.
+    expect(hasMulk(buildPlan(snapshotOf(parts(deadlineDays('standard', YOUNG_EVERY), 50)), s, NOW).find((t) => t.kind === 'recent'))).toBe(true);
   });
 });

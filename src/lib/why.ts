@@ -423,7 +423,7 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
   if (task.kind === 'recent') {
     return {
       kind: 'recent',
-      summary: skipFlag ? skipLine : 'Learned in the last two weeks, so recited daily.',
+      summary: skipFlag ? skipLine : 'Learned this month: daily at first, then every few days.',
       short: skipFlag ? skipShort : 'Learned recently',
       skippedTimes,
       passages: numbers.map(passageWhy),

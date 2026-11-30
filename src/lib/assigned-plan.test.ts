@@ -143,7 +143,10 @@ describe('assigned memorization: five juz known, learning from the end, Al-Kahf 
   test('the next new lines are the assigned ones, flagged as assigned, until it is whole; then the usual order', () => {
     expect(plain.titles[0]).toMatch(/^Al-Jaathiya/);
     expect(given.titles[0]).toMatch(/^Al-Kahf 1–/);
-    const whole = given.days.findIndex(({ plan }) => !within(plan.find((t) => t.kind === 'new'), kahf));
+    // The day the last of it is learned may go on into the usual order in the same task (as any portion
+    // does): that task still carries assigned lines, so it is flagged. Whole is the first day with none.
+    const touches = (task: Task | undefined) => !!task && task.ranges.some((r) => r.end >= kahf.start && r.start <= kahf.end);
+    const whole = given.days.findIndex(({ plan }) => !touches(plan.find((t) => t.kind === 'new')));
     expect(whole).toBeGreaterThan(5);
     for (const { day, plan } of given.days) {
       const task = plan.find((t) => t.kind === 'new');

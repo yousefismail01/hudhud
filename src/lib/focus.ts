@@ -13,6 +13,7 @@
  *   NEW_CYCLE_MIN days), and no standard passage waits more than
  *   NEW_WAIT_MAX_DAYS. Firm and settled keep their own longer rests, and
  *   material needing repair keeps the plain plan's interval (the floor, below).
+ *   Young material (plan.ts YOUNG_DAYS) comes back every NEW_YOUNG_EVERY days (six), not three.
  * - `keep` ("Keep it strong"): review may take up to KEEP_REVIEW_SHARE of the
  *   day, on the shorter cycle that share allows, and older review a day is a
  *   notch longer than the cycle asks (KEEP_OLD_BOOST), so the walk comes round sooner.
@@ -60,6 +61,17 @@ export const NEW_CYCLE_MIN = 14;
 export const NEW_WAIT_MAX_DAYS = 45;
 export const NEW_CYCLE_MAX = NEW_WAIT_MAX_DAYS - 7;
 
+/** The plain plan: young material (plan.ts YOUNG_DAYS, 14 to 30 days old) comes back every this many days. */
+export const BALANCED_YOUNG_EVERY = 3;
+/**
+ * "New first": young material every this many days, twice the plain plan's as its shortest cycle is
+ * twice the plain plan's (NEW_CYCLE_MIN). Its cycle is usually at its longest already, so the young
+ * step-down's cost would otherwise come out of new work alone where the plain plan pays it with a
+ * longer cycle; at the plain three days (or four) New first gave no more new lines than Balanced
+ * (focus.test.ts, the large reciter over 60 days), against the dial's whole point.
+ */
+export const NEW_YOUNG_EVERY = (BALANCED_YOUNG_EVERY * NEW_CYCLE_MIN) / BALANCED_CYCLE_MIN;
+
 /** "Keep it strong": review may take up to this share of the day while there is new work. */
 export const KEEP_REVIEW_SHARE = 0.65;
 /**
@@ -85,6 +97,8 @@ export type FocusLevers = {
   firmMax: number;
   /** Older review a day as a multiple of what the cycle asks, while learning; 1 is as asked. */
   oldBoost: number;
+  /** Days between reviews of young material (plan.ts YOUNG_DAYS), in the recent task. */
+  youngEvery: number;
 };
 
 const BALANCED: FocusLevers = {
@@ -95,6 +109,7 @@ const BALANCED: FocusLevers = {
   standardMax: NEW_CYCLE_MAX,
   firmMax: 40,
   oldBoost: 1,
+  youngEvery: BALANCED_YOUNG_EVERY,
 };
 const NEW: FocusLevers = {
   focus: 'new',
@@ -104,6 +119,7 @@ const NEW: FocusLevers = {
   standardMax: NEW_CYCLE_MAX,
   firmMax: NEW_CYCLE_MAX,
   oldBoost: 1,
+  youngEvery: NEW_YOUNG_EVERY,
 };
 const KEEP: FocusLevers = {
   focus: 'keep',
@@ -113,6 +129,7 @@ const KEEP: FocusLevers = {
   standardMax: NEW_CYCLE_MAX,
   firmMax: 40,
   oldBoost: KEEP_OLD_BOOST,
+  youngEvery: BALANCED_YOUNG_EVERY,
 };
 
 /** The saved focus, read tolerantly: anything else is balanced. */
