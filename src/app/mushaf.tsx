@@ -759,14 +759,14 @@ const PageHeader = memo(function PageHeader({ page, top, hidden }: { page: numbe
   );
 });
 
-/** The owner's page markers (images/mushaf-page-markers, 2026-12-01): one frame per width, light and dark, never stretched. */
+/** The owner's page markers (images/mushaf-page-markers-compact, 2026-12-01: white and black in light, charcoal in dark): one frame per width, never stretched. */
 const MARKERS = {
   light: { small: require('../../assets/mushaf/page-marker-light-small.png'), medium: require('../../assets/mushaf/page-marker-light-medium.png'), large: require('../../assets/mushaf/page-marker-light-large.png') },
   dark: { small: require('../../assets/mushaf/page-marker-dark-small.png'), medium: require('../../assets/mushaf/page-marker-dark-medium.png'), large: require('../../assets/mushaf/page-marker-dark-large.png') },
 } as const;
-/** The frames' drawn height, and each one's width at it (they are 42 points tall as supplied: 112, 232 and 272 wide). */
+/** The frames' drawn height, and each one's width at it (they are 42 points tall as supplied: 112, 176 and 204 wide). */
 const MARKER_HEIGHT = 24;
-const MARKER_WIDTH = { small: (112 * MARKER_HEIGHT) / 42, medium: (232 * MARKER_HEIGHT) / 42, large: (272 * MARKER_HEIGHT) / 42 } as const;
+const MARKER_WIDTH = { small: (112 * MARKER_HEIGHT) / 42, medium: (176 * MARKER_HEIGHT) / 42, large: (204 * MARKER_HEIGHT) / 42 } as const;
 
 /**
  * A page's foot: its number in the owner's marker, with the hizb mark beside it only on a page where a quarter
@@ -810,7 +810,7 @@ const styles = StyleSheet.create({
   reading: { flex: 1 },
   footer: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   // Clear of the ornament at each end (24 points of the 42-point frame, at the drawn height).
-  footerWords: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.l + space.xxs },
+  footerWords: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.m + space.xxs },
   footerAlone: { justifyContent: 'center' },
   footerMirrored: { flexDirection: 'row-reverse' },
   footerLeft: { left: margin.screen + space.xs },
