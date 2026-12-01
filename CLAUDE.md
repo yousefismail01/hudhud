@@ -170,6 +170,33 @@ The heart of the app. It costs everything in minutes (per 15 Madinah lines, `AYA
 - Dev previews (`?preview=…`, `/dev/*`) never touch the network or real data; add a state for any new screen state (`/dev/today`, `/dev/recite`, social `?preview=`, `/account?preview=`).
 - Test every state on the smallest and largest iPhone, light and dark; say what was not seen.
 
+## Specialist subagents (`.claude/agents/`)
+
+Seven read-only reviewers, each with its own standards and one report format (scope, findings with severity, `Verified` or `Potential`, file and line, impact, fix; shared fixes; for the owner; not checked). **The main agent is the lead product engineer**: it sets the scope, delegates, weighs the reports, decides between conflicting recommendations, implements, and answers for cohesion and quality. A subagent never edits the repository and never introduces a new design language.
+
+| Subagent | Owns | Invoke when |
+|---|---|---|
+| `ui-designer` | hierarchy, spacing, type, colour, icons, component consistency | a screen or shared component is added or changes its look |
+| `ux-specialist` | journeys, navigation, discoverability, states, cognitive load | a flow, navigation or a screen's composition changes; a new feature |
+| `ios-specialist` | HIG, presentation, gestures, permissions, audio, system behaviour | navigation or presentation options, gestures, native modules, permissions, notifications, audio; before a release |
+| `ux-copywriter` | every user-facing word, the glossary | strings are added or changed (more than a word or two), errors, notifications, store text |
+| `accessibility-auditor` | VoiceOver, Dynamic Type, contrast, targets, Reduce Motion, Arabic and RTL | a screen or interactive component is added or changed; before a release |
+| `qa-engineer` | correctness, persistence, edge cases, error and offline states, regressions; runs the suites | after a feature or fix touching logic, the store, the engine or the server; before a release |
+| `architecture-reviewer` | reuse, tokens, state, performance, duplication, complexity | a new module or shared component, a state or data-flow change, perf-sensitive work, a large diff |
+
+**How much to invoke.** A small change takes only the specialists it concerns (a string: `ux-copywriter`; a style fix: none or `ui-designer`; a pure-lib fix: `qa-engineer`); a one-line fix with a test takes none. A feature takes the table's matches. A comprehensive audit, a major feature, a significant redesign or a pre-release validation takes all that apply, in this order:
+
+1. Inspect the app and set the scope (screens, flows, files) yourself.
+2. Delegate the investigations in parallel (one message, several Agent calls), each with the scope, what is already known or ruled out, and the files to read.
+3. Require evidence: affected screen, file path, severity, user impact, recommended fix; verified apart from potential.
+4. Consolidate: merge duplicates, resolve conflicts (the standards in `docs/` decide; where they are silent, you decide and say why), drop what an owner decision already settles.
+5. Plan the implementation as one coordinated change list.
+6. Shared components, tokens and pure libs first; screens after.
+7. Implement without conflicting edits: one writer per file at a time. Independent pieces may go to agents in isolated worktrees (`isolation: "worktree"`); shared files (`src/ui/*`, `tokens.ts`, `CLAUDE.md`, the store) are changed by the lead only.
+8. Have the finished change reviewed independently (`qa-engineer`, and `architecture-reviewer` for larger diffs; the specialist whose findings drove it for its own area), giving them the diff, not your conclusion.
+9. Validate: typecheck, lint, tests (long and bench where they apply), the simulator on the smallest and largest phone in light and dark, and what could be exercised by hand.
+10. Report what was verified and what was not. A test is passed only if it was run; a screen is seen only if it was looked at.
+
 ## Owner decisions (not obvious from code)
 
 - The visual reference is the Brilliant iOS app (`docs/REFERENCE_BRILLIANT.md`); in-app copy is short and plain.
