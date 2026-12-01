@@ -778,16 +778,25 @@ const PageFooter = memo(function PageFooter({ page, bottom }: { page: number; bo
   const mark = hizbMarkIn(qcfPageRange(page));
   // "Hizb 47" fits the medium frame; a quarter's fraction before it needs the large one.
   const size = !mark ? 'small' : mark.startsWith('Hizb') ? 'medium' : 'large';
+  const right = page % 2 === 1;
   return (
     <View
       pointerEvents="none"
-      style={[styles.footer, page % 2 === 1 ? styles.footerRight : styles.footerLeft, { bottom, width: MARKER_WIDTH[size], height: MARKER_HEIGHT }]}
+      style={[styles.footer, right ? styles.footerRight : styles.footerLeft, { bottom, width: MARKER_WIDTH[size], height: MARKER_HEIGHT }]}
       accessible
       accessibilityLabel={[`Page ${page}`, mark].filter(Boolean).join(', ')}>
       <Picture accessible={false} source={MARKERS[scheme][size]} style={StyleSheet.absoluteFill} />
-      <Txt variant="small" allowFontScaling={false} numberOfLines={1} style={[styles.footerNumber, { color: ink.text }]}>
-        {mark ? `${page}   ${mark}` : page}
-      </Txt>
+      {/* The number at the frame's outer end, the hizb at its inner end (owner, 2026-12-01): mirrored with the page's side. */}
+      <View style={[styles.footerWords, !mark && styles.footerAlone, mark && right ? styles.footerMirrored : null]}>
+        <Txt variant="small" allowFontScaling={false} numberOfLines={1} style={[styles.footerNumber, { color: ink.text }]}>
+          {page}
+        </Txt>
+        {mark ? (
+          <Txt variant="small" allowFontScaling={false} numberOfLines={1} style={{ color: ink.text }}>
+            {mark}
+          </Txt>
+        ) : null}
+      </View>
     </View>
   );
 });
@@ -800,6 +809,10 @@ const styles = StyleSheet.create({
   // The translation view: the text scrolls between the header's line and the page number's.
   reading: { flex: 1 },
   footer: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
+  // Clear of the ornament at each end (24 points of the 42-point frame, at the drawn height).
+  footerWords: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.l + space.xxs },
+  footerAlone: { justifyContent: 'center' },
+  footerMirrored: { flexDirection: 'row-reverse' },
   footerLeft: { left: margin.screen + space.xs },
   footerRight: { right: margin.screen + space.xs },
   // The page's foot is `small`, a little smaller than a caption (owner's request): not a line to read.
