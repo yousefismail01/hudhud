@@ -6,7 +6,7 @@ import type { SocialScreen } from '@/state/social-screen';
 import { Avatar } from '@/ui/avatar';
 import { Button, Card } from '@/ui/core';
 import { Glyph } from '@/ui/social';
-import { color, hue, space } from '@/ui/tokens';
+import { color, hue, space, useLines } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 /** Who posted and when, then what they said. The group's admins write these; members only read. */
@@ -34,6 +34,7 @@ export function AnnouncementBody({ item, now, lines }: { item: Announcement; now
  * a member sees nothing at all (no empty box).
  */
 export function AnnouncementsSection({ screen, group, extras }: { screen: SocialScreen; group: { id: string }; extras: GroupExtras | null }) {
+  const lines = useLines();
   if (!extras) return null;
   const all = () => screen.open('/announcements', { id: group.id });
   if (extras.latest.length === 0) {
@@ -54,7 +55,7 @@ export function AnnouncementsSection({ screen, group, extras }: { screen: Social
         ) : null}
       </View>
       {extras.latest.map((item, i) => (
-        <View key={item.id} style={i > 0 && styles.rule}>
+        <View key={item.id} style={i > 0 && [styles.rule, { borderTopColor: lines.rule }]}>
           <AnnouncementBody item={item} now={screen.now} lines={3} />
         </View>
       ))}
@@ -75,7 +76,7 @@ const styles = StyleSheet.create({
   item: { gap: space.xs },
   by: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   who: { flex: 1, fontFamily: face.bold },
-  rule: { borderTopWidth: 1, borderTopColor: color.rule, paddingTop: space.m },
+  rule: { borderTopWidth: 1, paddingTop: space.m },
   actions: { flexDirection: 'row', gap: space.s },
   fill: { flex: 1 },
 });

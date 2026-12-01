@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { JuzPosition } from '@/lib/social/decode';
 import { feel, Lipped } from '@/ui/core';
-import { color, hue, outline, space } from '@/ui/tokens';
+import { color, hue, outline, space, useLines } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 /**
@@ -12,6 +12,7 @@ import { face, Txt } from '@/ui/type';
  * are working in is ringed. A cell opens that juz's path.
  */
 export function JuzGrid({ positions, current, name, onOpen }: { positions: JuzPosition[]; current: number | null; name: string; onOpen: (juz: number) => void }) {
+  const lines = useLines();
   return (
     <View style={styles.grid}>
       {positions.map((p) => {
@@ -30,8 +31,8 @@ export function JuzGrid({ positions, current, name, onOpen }: { positions: JuzPo
               edge={p.complete ? hue.emerald.deep : here ? hue.emerald.base : color.tileLip}
               depth={3}
               round={14}
-              faceStyle={[styles.cell, here && styles.here]}>
-              {!p.complete && share > 0 ? <View style={[styles.fill, { height: `${Math.max(12, share * 100)}%` }]} /> : null}
+              faceStyle={[styles.cell, { borderColor: lines.surface }, here && [styles.here, { borderColor: lines.hue.emerald.base }]]}>
+              {!p.complete && share > 0 ? <View style={[[styles.fill, { borderTopColor: lines.hue.emerald.bright }], { height: `${Math.max(12, share * 100)}%` }]} /> : null}
               <Txt variant="label" style={[styles.number, p.complete && { color: hue.emerald.ink }]}>
                 {p.juz}
               </Txt>
@@ -47,8 +48,8 @@ export function JuzGrid({ positions, current, name, onOpen }: { positions: JuzPo
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -space.xs, rowGap: space.s },
   cellWrap: { width: `${100 / 6}%`, paddingHorizontal: space.xs },
-  cell: { height: 52, alignItems: 'center', justifyContent: 'center', gap: 1, borderWidth: outline, borderColor: color.surface },
-  here: { borderColor: hue.emerald.base },
-  fill: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: hue.emerald.wash, borderTopWidth: outline, borderTopColor: hue.emerald.bright },
+  cell: { height: 52, alignItems: 'center', justifyContent: 'center', gap: 1, borderWidth: outline },
+  here: { },
+  fill: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: hue.emerald.wash, borderTopWidth: outline },
   number: { fontFamily: face.bold, fontSize: 16 },
 });

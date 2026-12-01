@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Pop, Rise } from '@/components/motion';
@@ -11,8 +11,10 @@ import { Bird, useBirdEvent } from '@/ui/bird';
 import { Confetti } from '@/ui/confetti';
 import { Button, feel, Wash } from '@/ui/core';
 import { ShareCorner } from '@/ui/share-card';
-import { color, hue, margin, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { WeekStrip } from '@/ui/stats';
+import { color, hue, margin, space, useLines } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
+import { WEEKDAY_NAMES } from '@/lib/shown';
 
 function title(streak: number): string {
   if (streak <= 1) return 'You started a streak!';
@@ -30,12 +32,14 @@ const INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 export function StreakMoment({ streak, onDone }: { streak: number; onDone: () => void }) {
   const { log, now, settings, frozenDays, pausedDays } = useStore();
   useBirdEvent('streakUp');
+  const lines = useLines();
   const week = useMemo(() => {
     const recited = new Set(log.map((row) => row.day));
     const today = new Date(now).getDay();
     const key = dayKey(now);
     return Array.from({ length: 7 }, (_, i) => ({
       initial: INITIALS[i],
+      name: WEEKDAY_NAMES[i],
       today: i === today,
       ahead: i > today,
       // A lighter day (lib/pause) with nothing recited is a day off, not a spent freeze.
@@ -54,48 +58,57 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
     <SafeAreaView style={styles.screen}>
       <Confetti />
       <Wash from={hue.gold.chosen} to={color.canvas} style={styles.wash} />
-      <View style={styles.art}>
-        {/* The art pops in; Hudhud stands outside the scaled view, so the stage can measure where he lands. */}
-        <View style={styles.boltWrap}>
-          <Pop style={styles.fill}>
-            <View style={styles.glow}>
-              <Glow size={320} color={color.glow} strength={0.85} />
+      {/* Scrolls at large text; the button stays at the foot. */}
+      <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <View style={styles.art}>
+          {/* The art pops in; Hudhud stands outside the scaled view, so the stage can measure where he lands. */}
+          <View style={styles.boltWrap}>
+            <Pop style={styles.fill}>
+              <View style={styles.glow}>
+                <Glow size={320} color={color.glow} strength={0.85} />
+              </View>
+              <View style={styles.centre}>
+                <Bolt size={240} />
+              </View>
+              <View style={styles.spark1}>
+                <Sparkle size={22} color={color.white} />
+              </View>
+              <View style={styles.spark2}>
+                <Sparkle size={14} color={hue.gold.base} />
+              </View>
+            </Pop>
+            <View style={styles.bird}>
+              <Bird mood={streak >= 7 ? 'proud' : 'celebrate'} size={150} arrive from="right" />
             </View>
-            <View style={styles.centre}>
-              <Bolt size={240} />
-            </View>
-            <View style={styles.spark1}>
-              <Sparkle size={22} color={color.white} />
-            </View>
-            <View style={styles.spark2}>
-              <Sparkle size={14} color={hue.gold.base} />
-            </View>
-          </Pop>
-          <View style={styles.bird}>
-            <Bird mood={streak >= 7 ? 'proud' : 'celebrate'} size={150} arrive from="right" />
           </View>
         </View>
-      </View>
-      <Rise delay={200} style={styles.words}>
-        <Txt variant="numeral" center accessibilityLabel={`${streak} day streak`}>
-          {streak}
-        </Txt>
-        <Txt variant="title" center accessibilityRole="header">
-          {title(streak)}
-        </Txt>
-      </Rise>
-      <Rise delay={320} style={styles.week}>
-        {week.map((day, i) => (
-          <View key={i} style={styles.day} accessible accessibilityLabel={`${day.initial}${day.lit && !day.ahead ? ', kept' : day.frozen ? ', covered by a freeze' : day.lighter ? ', lighter day' : ''}`}>
-            <View style={[styles.dot, day.lit && !day.ahead ? styles.dotLit : (day.ahead || day.rest) && styles.dotAhead]}>
-              {day.lit && !day.ahead ? <Bolt size={26} /> : day.frozen ? <Art name="streakFreeze" size={26} /> : null}
-            </View>
-            <Txt variant="label" style={[styles.initial, (day.ahead || !day.lit) && { color: color.faint }]}>
-              {day.initial}
-            </Txt>
-          </View>
-        ))}
-      </Rise>
+        <Rise delay={200} style={styles.words}>
+          <Txt variant="numeral" center accessibilityLabel={`${streak} day streak`}>
+            {streak}
+          </Txt>
+          <Txt variant="title" center accessibilityRole="header">
+            {title(streak)}
+          </Txt>
+        </Rise>
+        <Rise delay={320} style={styles.weekWrap}>
+          <WeekStrip
+            days={week}
+            style={styles.week}
+            dayStyle={styles.day}
+            slotOf={(day) => ({ accessibilityLabel: `${day.name}${day.lit && !day.ahead ? ', kept' : day.frozen ? ', covered by a freeze' : day.lighter ? ', lighter day' : ''}` })}
+            renderDay={(day) => (
+              <>
+                <View style={[styles.dot, { borderColor: lines.dotRing }, day.lit && !day.ahead ? styles.dotLit : (day.ahead || day.rest) && { borderColor: lines.dotAhead }]}>
+                  {day.lit && !day.ahead ? <Bolt size={26} /> : day.frozen ? <Art name="streakFreeze" size={26} /> : null}
+                </View>
+                <Txt variant="label" style={[styles.initial, (day.ahead || !day.lit) && { color: color.faint }]}>
+                  {day.initial}
+                </Txt>
+              </>
+            )}
+          />
+        </Rise>
+      </ScrollView>
       <View style={styles.footer}>
         <Button label="Continue" onPress={onDone} />
       </View>
@@ -106,7 +119,9 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   wash: { bottom: '45%' },
-  art: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  flex: { flex: 1 },
+  scroll: { flexGrow: 1 },
+  art: { flexGrow: 1, alignItems: 'center', justifyContent: 'center' },
   boltWrap: { width: 280, height: 280, alignItems: 'center', justifyContent: 'center' },
   glow: { position: 'absolute', left: -20, top: -20 },
   bird: { position: 'absolute', right: -44, top: -40 },
@@ -115,12 +130,12 @@ const styles = StyleSheet.create({
   spark1: { position: 'absolute', left: 36, top: 44 },
   spark2: { position: 'absolute', left: 64, bottom: 30 },
   words: { gap: space.xs, paddingHorizontal: margin.screen },
-  week: { flexDirection: 'row', justifyContent: 'center', gap: space.s, marginTop: space.xl, marginBottom: space.xxl },
+  weekWrap: { marginTop: space.xl, marginBottom: space.xxl },
+  week: { flex: 0, flexDirection: 'row', justifyContent: 'center', gap: space.s },
   day: { alignItems: 'center', gap: 6 },
-  dot: { width: 40, height: 40, borderRadius: 20, borderWidth: 2.5, borderColor: color.dotRing, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 40, height: 40, borderRadius: 20, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center' },
   dotLit: { borderWidth: 0, backgroundColor: hue.gold.wash },
-  dotAhead: { borderColor: color.dotAhead },
-  initial: { fontSize: 13, fontFamily: 'HankenGrotesk_700Bold' },
+  initial: { fontSize: 13, fontFamily: face.bold },
   footer: { paddingHorizontal: margin.screen, paddingBottom: space.s },
 });
 
@@ -137,20 +152,23 @@ export function GoalMoment({ titles, onDone }: { titles: string[]; onDone: () =>
     <SafeAreaView style={styles.screen}>
       <Confetti />
       <Wash from={hue.gold.wash} to={color.canvas} style={styles.wash} />
-      <View style={styles.art}>
-        <Pop>
-          <FinishArt size={280} />
-        </Pop>
-      </View>
-      <Rise delay={200} style={styles.words}>
-        <Txt variant="title" center accessibilityRole="header">
-          Goal met!
-        </Txt>
-        <Txt variant="body" tone="muted" center>
-          {titles[0]}
-          {more > 0 ? ` and ${more} more` : ''}, memorized.
-        </Txt>
-      </Rise>
+      {/* Scrolls at large text; the button stays at the foot. */}
+      <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <View style={styles.art}>
+          <Pop>
+            <FinishArt size={280} />
+          </Pop>
+        </View>
+        <Rise delay={200} style={styles.words}>
+          <Txt variant="title" center accessibilityRole="header">
+            Goal met!
+          </Txt>
+          <Txt variant="body" tone="muted" center>
+            {titles[0]}
+            {more > 0 ? ` and ${more} more` : ''}, memorized.
+          </Txt>
+        </Rise>
+      </ScrollView>
       <View style={[styles.footer, { marginTop: space.xxl }]}>
         <Button label="Continue" onPress={onDone} />
       </View>
@@ -171,29 +189,32 @@ export function FreezeMoment({ held, max, onDone }: { held: number; max: number;
     <SafeAreaView style={styles.screen}>
       <Confetti />
       <Wash from={hue.emerald.wash} to={color.canvas} style={styles.wash} />
-      <View style={styles.art}>
-        <View style={styles.boltWrap}>
-          <Pop style={styles.fill}>
-            <View style={styles.glow}>
-              <Glow size={320} color={color.glow} strength={0.85} />
+      {/* Scrolls at large text; the button stays at the foot. */}
+      <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <View style={styles.art}>
+          <View style={styles.boltWrap}>
+            <Pop style={styles.fill}>
+              <View style={styles.glow}>
+                <Glow size={320} color={color.glow} strength={0.85} />
+              </View>
+              <View style={styles.centre}>
+                <Art name="streakFreeze" size={220} />
+              </View>
+            </Pop>
+            <View style={styles.bird}>
+              <Bird mood="proud" size={150} arrive from="right" />
             </View>
-            <View style={styles.centre}>
-              <Art name="streakFreeze" size={220} />
-            </View>
-          </Pop>
-          <View style={styles.bird}>
-            <Bird mood="proud" size={150} arrive from="right" />
           </View>
         </View>
-      </View>
-      <Rise delay={200} style={styles.words}>
-        <Txt variant="title" center accessibilityRole="header">
-          Streak freeze earned!
-        </Txt>
-        <Txt variant="body" tone="muted" center>
-          Covers a missed day. {held} of {max} held.
-        </Txt>
-      </Rise>
+        <Rise delay={200} style={styles.words}>
+          <Txt variant="title" center accessibilityRole="header">
+            Streak freeze earned!
+          </Txt>
+          <Txt variant="body" tone="muted" center>
+            Covers a missed day. {held} of {max} held.
+          </Txt>
+        </Rise>
+      </ScrollView>
       <View style={[styles.footer, { marginTop: space.xxl }]}>
         <Button label="Continue" onPress={onDone} />
       </View>
@@ -215,33 +236,36 @@ export function LevelUpMoment({ level, needed, onDone }: { level: number; needed
     <SafeAreaView style={styles.screen}>
       <Confetti />
       <Wash from={hue.gold.wash} to={color.canvas} style={styles.wash} />
-      <ShareCorner art={(size) => <Art name="levelUpBadge" size={size} />} line={shareLine({ kind: 'level', level })} message={shareMessage({ kind: 'level', level })} />
-      <View style={styles.art}>
-        <View style={styles.boltWrap}>
-          <Pop style={styles.fill}>
-            <View style={styles.glow}>
-              <Glow size={320} color={color.glow} strength={0.85} />
+      {/* Scrolls at large text; the button stays at the foot. */}
+      <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <ShareCorner art={(size) => <Art name="levelUpBadge" size={size} />} line={shareLine({ kind: 'level', level })} message={shareMessage({ kind: 'level', level })} />
+        <View style={styles.art}>
+          <View style={styles.boltWrap}>
+            <Pop style={styles.fill}>
+              <View style={styles.glow}>
+                <Glow size={320} color={color.glow} strength={0.85} />
+              </View>
+              <View style={styles.centre}>
+                <Art name="levelUpBadge" size={230} />
+              </View>
+            </Pop>
+            <View style={styles.bird}>
+              <Bird mood="celebrate" size={150} arrive from="right" />
             </View>
-            <View style={styles.centre}>
-              <Art name="levelUpBadge" size={230} />
-            </View>
-          </Pop>
-          <View style={styles.bird}>
-            <Bird mood="celebrate" size={150} arrive from="right" />
           </View>
         </View>
-      </View>
-      <Rise delay={200} style={styles.words}>
-        <Txt variant="numeral" center accessibilityLabel={`Level ${level}`}>
-          {level}
-        </Txt>
-        <Txt variant="title" center accessibilityRole="header">
-          Level up!
-        </Txt>
-        <Txt variant="body" tone="muted" center>
-          {needed} noor to the next
-        </Txt>
-      </Rise>
+        <Rise delay={200} style={styles.words}>
+          <Txt variant="numeral" center accessibilityLabel={`Level ${level}`}>
+            {level}
+          </Txt>
+          <Txt variant="title" center accessibilityRole="header">
+            Level up!
+          </Txt>
+          <Txt variant="body" tone="muted" center>
+            {needed} noor to the next
+          </Txt>
+        </Rise>
+      </ScrollView>
       <View style={[styles.footer, { marginTop: space.xxl }]}>
         <Button label="Continue" onPress={onDone} />
       </View>

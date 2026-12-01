@@ -15,7 +15,7 @@ export const FONTS = {
   SurahNames: require('../../assets/surah-banners/surah-names.ttf'),
 };
 
-/** One geometric grotesk throughout, bold for headings. */
+/** One geometric grotesk throughout, bold for headings. Screens take a weight from here, never a font-family string. */
 export const face = {
   regular: 'HankenGrotesk_400Regular',
   medium: 'HankenGrotesk_500Medium',
@@ -39,7 +39,11 @@ export function TypeProvider({ children }: { children: ReactNode }) {
 }
 export const useType = () => use(TypeContext);
 
-export type Variant = 'numeral' | 'display' | 'title' | 'voice' | 'body' | 'label' | 'caption' | 'micro' | 'arabic';
+/**
+ * The scale (DESIGN_STANDARDS §4). heading is a page heading (26), card a card's or row group's heading (17 bold),
+ * small a caption under a caption (12). The older variants keep their sizes: every screen is drawn with them.
+ */
+export type Variant = 'numeral' | 'display' | 'heading' | 'title' | 'voice' | 'card' | 'body' | 'label' | 'caption' | 'small' | 'micro' | 'arabic';
 type Tone = 'text' | 'muted' | 'faint' | 'onAction' | 'nightText' | 'nightMuted' | HueName;
 
 type TxtProps = TextProps & {
@@ -54,6 +58,9 @@ type TxtProps = TextProps & {
 const family: Record<Variant, string> = {
   numeral: face.bold,
   display: face.bold,
+  heading: face.bold,
+  card: face.bold,
+  small: face.regular,
   // More than one weight (owner's notes, 2026-11-30): bold only for the page's one heading; titles semibold, Hudhud's voice medium.
   title: face.semibold,
   voice: face.medium,
@@ -66,13 +73,13 @@ const family: Record<Variant, string> = {
 
 /** Text at the app's sizes. */
 export function Txt({ variant = 'body', tone, inkOf, center, style, ...rest }: TxtProps) {
-  const fallback: Tone = variant === 'caption' ? 'muted' : 'text';
+  const fallback: Tone = variant === 'caption' || variant === 'small' ? 'muted' : 'text';
   const chosen = tone ?? fallback;
   const tint = inkOf ? hue[inkOf].ink : chosen in hue ? hue[chosen as HueName].text : color[chosen as keyof typeof color];
   return (
     <Text
       {...rest}
-      maxFontSizeMultiplier={variant === 'numeral' ? 1 : variant === 'display' ? 1.3 : 1.6}
+      maxFontSizeMultiplier={rest.maxFontSizeMultiplier ?? (variant === 'numeral' ? 1 : variant === 'display' ? 1.3 : 1.6)}
       style={[styles[variant], { fontFamily: family[variant], color: tint }, center && styles.center, style]}
     />
   );
@@ -81,11 +88,14 @@ export function Txt({ variant = 'body', tone, inkOf, center, style, ...rest }: T
 const styles = StyleSheet.create({
   numeral: { fontSize: 96, lineHeight: 100, letterSpacing: -2.5 },
   display: { fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
+  heading: { fontSize: 26, lineHeight: 32, letterSpacing: -0.4 },
   title: { fontSize: 22, lineHeight: 28, letterSpacing: -0.3 },
   voice: { fontSize: 18, lineHeight: 24, letterSpacing: -0.2 },
+  card: { fontSize: 17, lineHeight: 22, letterSpacing: -0.1 },
   body: { fontSize: 16, lineHeight: 23, letterSpacing: -0.1 },
   label: { fontSize: 16, lineHeight: 21, letterSpacing: -0.1 },
   caption: { fontSize: 14, lineHeight: 19 },
+  small: { fontSize: 12, lineHeight: 16 },
   micro: { fontSize: 13, lineHeight: 16, letterSpacing: 0.6, textTransform: 'uppercase' },
   // Arabic set to look the size of a label beside it: larger, with room for dots and hamzas (see SurahName).
   arabic: { fontSize: 21, lineHeight: 33, writingDirection: 'rtl' },

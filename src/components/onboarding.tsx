@@ -2,22 +2,21 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Animated, BackHandler, Easing, ScrollView, StyleSheet, useAnimatedValue, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { THE_PRINT } from '@/data/mushafs';
 import { Rise, useReducedMotion } from '@/components/motion';
 import {
   type Answer,
   AnswerGrid,
   Building,
-  Cell,
-  FadingScroll,
-  PillRow,
   ProgressChart,
   Question,
   TopBar,
 } from '@/components/onboarding-parts';
-import { HowWell, JuzPickGrid, MemorizedPicker, type PickKind, pickerStyles, REVIEW_DAYS, type Reviewed, sectionsWord } from '@/components/memorized-picker';
-import { passagesOf } from '@/components/onboarding-pages';
+import { Cell, FadingScroll, PillRow } from '@/ui/controls';
+import { HowWell, JuzPickGrid, MEMORIZED_LINE, MemorizedPicker, type PickKind, pickerStyles, REVIEW_DAYS, type Reviewed } from '@/components/memorized-picker';
+import { allKnown, knownByJuz, knownPassages, knownShare, partlyKnown, withKnown, withSections } from '@/lib/memorized';
 import { PlanPreview } from '@/components/plan-preview';
-import { juzRange, surahRange, surahs } from '@/data/quran';
+import { juzRange, surahRange, TOTAL_AYAHS } from '@/data/quran';
 import { amountWord, type KhatmPace, khatmOutlook, NO_KHATM, READ_SECONDS_PER_LINE, shortDate, startKhatm } from '@/lib/khatm';
 import { type KnownPart, partRanges, rowsForParts } from '@/lib/parts';
 import { newOutlook } from '@/lib/attendance';
@@ -128,11 +127,8 @@ function Flow() {
   const [forwards, setForwards] = useState(true);
   // The goal starts with nothing chosen, so Continue stays pale until one is.
   const [goalChosen, setGoalChosen] = useState(false);
-  const [juzSelected, setJuzSelected] = useState<ReadonlySet<number>>(new Set());
-  const [surahsSelected, setSurahsSelected] = useState<ReadonlySet<number>>(new Set());
-  // Sections (passages) picked from a juz or a surah that is only partly known (a whole one lives in the sets above).
-  const [juzPicks, setJuzPicks] = useState<Record<number, number[]>>({});
-  const [surahPicks, setSurahPicks] = useState<Record<number, number[]>>({});
+  // What they know, ayah by ayah: the one record both the juz and the surah views read and write (lib/memorized).
+  const [known, setKnown] = useState<Uint8Array>(() => new Uint8Array(TOTAL_AYAHS + 1));
   const [strengths, setStrengths] = useState<Record<string, Confidence>>({});
   const [reviews, setReviews] = useState<Record<string, Reviewed>>({});
   const [goalJuz, setGoalJuz] = useState<ReadonlySet<number>>(new Set());
@@ -158,24 +154,11 @@ function Flow() {
   const questionBird = Math.round(Math.min(width, 480) * 0.3);
   const keeping = settings.goal === 'keep' && !readingOnly;
 
-  // Each juz or surah they picked, whole or in part, is a part they rate on its own.
+  // Each juz they know all or some of is a part they rate on its own.
   const picked = useMemo(() => {
     if (readingOnly) return [];
-    const numbers = (record: Record<number, number[]>) => Object.keys(record).map(Number).sort((a, b) => a - b);
-    const juz = [...juzSelected].sort((a, b) => a - b).map((n) => ({ key: `j${n}`, label: `Juz ${n}`, known: { juz: [n] } }));
-    const someJuz = numbers(juzPicks).map((n) => ({
-      key: `jp${n}`,
-      label: `Juz ${n}, ${sectionsWord(juzPicks[n].length, passagesOf(juzRange(n)).length)}`,
-      known: { sections: [{ within: juzRange(n), passages: juzPicks[n] }] },
-    }));
-    const whole = [...surahsSelected].sort((a, b) => a - b).map((n) => ({ key: `s${n}`, label: surahs[n - 1].en, known: { surahs: [n] } }));
-    const someSurahs = numbers(surahPicks).map((n) => ({
-      key: `sp${n}`,
-      label: `${surahs[n - 1].en}, ${sectionsWord(surahPicks[n].length, passagesOf(surahRange(n)).length)}`,
-      known: { sections: [{ within: surahRange(n), passages: surahPicks[n] }] },
-    }));
-    return [...juz, ...someJuz, ...whole, ...someSurahs];
-  }, [readingOnly, juzSelected, surahsSelected, juzPicks, surahPicks]);
+    return knownByJuz(known).map(({ juz, ranges, whole }) => ({ key: `j${juz}`, label: whole ? `Juz ${juz}` : `Juz ${juz}, part`, known: { ranges } }));
+  }, [readingOnly, known]);
   const size = useMemo(() => measureRanges(picked.flatMap((part) => partRanges({ ...part.known, confidence: 'solid', reviewedAt: 0 }))), [picked]);
   const hasMemorized = picked.length > 0;
   const strengthOf = (key: string): Confidence => strengths[key] ?? 'solid';
@@ -284,22 +267,10 @@ function Flow() {
       <AnswerGrid answers={answers} isOn={isOn} onPick={pick} multiple={multiple} width={inner} height={tileHeight} />
     </FadingScroll>
   );
-  /** Pick sections of a juz or surah: all of them is the whole, none is nothing, anything between is a part. */
-  const setSections = (kind: PickKind, n: number, chosen: ReadonlySet<number>, every: number) => {
-    const whole = chosen.size === every;
-    (kind === 'juz' ? setJuzSelected : setSurahsSelected)((set) => {
-      const next = new Set(set);
-      if (whole) next.add(n);
-      else next.delete(n);
-      return next;
-    });
-    (kind === 'juz' ? setJuzPicks : setSurahPicks)((record) => {
-      const next = { ...record };
-      delete next[n];
-      if (!whole && chosen.size > 0) next[n] = [...chosen].sort((a, b) => a - b);
-      return next;
-    });
-  };
+  const rangeOf = (kind: PickKind, n: number) => (kind === 'juz' ? juzRange(n) : surahRange(n));
+  /** The sections a sheet changed; one left alone keeps its ayahs. */
+  const setSections = (kind: PickKind, n: number, chosen: ReadonlySet<number>, _every: number, before: ReadonlySet<number>) =>
+    setKnown((mask) => withSections(mask, rangeOf(kind, n), chosen, before));
   if (step === 'front') {
     return (
       <Front onStart={next} />
@@ -349,25 +320,20 @@ function Flow() {
   }
 
   if (step === 'memorized') {
-    const toggleWhole = (kind: PickKind, n: number) => {
-      const set = kind === 'juz' ? juzSelected : surahsSelected;
-      (kind === 'juz' ? setJuzSelected : setSurahsSelected)(toggled(set, n));
-      (kind === 'juz' ? setJuzPicks : setSurahPicks)((record) => {
-        const next = { ...record };
-        delete next[n];
-        return next;
-      });
-    };
+    const toggleWhole = (kind: PickKind, n: number) => setKnown((mask) => withKnown(mask, [rangeOf(kind, n)], !allKnown(mask, rangeOf(kind, n))));
     return question(
       'What have you memorized?',
-      'Include what you have forgotten.',
+      MEMORIZED_LINE,
       <MemorizedPicker
         width={inner}
-        whole={(kind, n) => (kind === 'juz' ? juzSelected : surahsSelected).has(n)}
-        picks={(kind, n) => (kind === 'juz' ? juzPicks : surahPicks)[n] ?? []}
+        whole={(kind, n) => allKnown(known, rangeOf(kind, n))}
+        picks={(kind, n) => knownPassages(known, rangeOf(kind, n))}
         onWhole={toggleWhole}
         onSections={setSections}
-        mushaf={settings.mushaf}
+        shareOf={(kind, n) => knownShare(known, rangeOf(kind, n))}
+        partOf={(passage, range) => partlyKnown(known, passage, range)}
+        onRange={(range) => setKnown((mask) => withKnown(mask, [range], true))}
+        mushaf={THE_PRINT}
       />,
       // When keeping, the button waits for a choice, so it says Continue rather than offering a disabled "Nothing yet".
       hasMemorized || keeping ? 'Continue' : 'Nothing yet',
@@ -434,11 +400,11 @@ function Flow() {
         <Txt variant="label" style={[styles.sectionTitle, styles.sectionGap]}>
           Minutes on those days
         </Txt>
-        <View style={[styles.cells, { gap }]} accessibilityRole="radiogroup">
+        <View style={[styles.cells, { gap }]}>
           {MINUTES.map((minutes) => (
             <Cell
               key={minutes}
-              role="radio"
+              many={false}
               size={minute}
               label={String(minutes)}
               sub="min"

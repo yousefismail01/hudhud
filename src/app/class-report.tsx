@@ -8,8 +8,10 @@ import type { Result } from '@/lib/social/api';
 import { STATUS_WORD } from '@/lib/social/glance';
 import { type ClassWeek, classReport, rangeWord, type ReportSort, reportText, sectionsLine, sortReport, trendLine, weekLine } from '@/lib/social/report';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
+import { SegmentedControl } from '@/ui/controls';
 import { Button } from '@/ui/core';
-import { Chips, Empty, Figures, Group, Loaded, nameOf, Page, PersonRow, Say, STATUS_TONE, Tag } from '@/ui/social';
+import { Empty, Figures, Group, Loaded, nameOf, Page, PersonRow, STATUS_TONE, Tag } from '@/ui/social';
+import { Notice } from '@/ui/states';
 import { type ClassData, useClass, useLoad } from '@/ui/social-hooks';
 import { space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -20,10 +22,10 @@ import { Txt } from '@/ui/type';
  */
 const NO_SHARE_SHEET = Platform.OS === 'ios' && !Device.isDevice;
 
-const SORTS: readonly { key: ReportSort; label: string }[] = [
-  { key: 'attention', label: 'Needs attention' },
-  { key: 'days', label: 'Most days' },
-  { key: 'name', label: 'Name' },
+const SORTS: { value: ReportSort; label: string }[] = [
+  { value: 'attention', label: 'Needs attention' },
+  { value: 'days', label: 'Most days' },
+  { value: 'name', label: 'Name' },
 ];
 
 /**
@@ -59,8 +61,11 @@ function Report({ screen }: { screen: SocialScreen }) {
         {(value) => (
           <Loaded load={week}>
             {(days) =>
-              !value.view || value.view.role === 'member' || !days ? (
+              !value.view || value.view.role === 'member' ? (
                 <Empty symbol="lock" title="Teachers only" line="A class’s teachers see its week." />
+              ) : !days ? (
+                // A teacher whose class has no week to show yet: said as such, never "Teachers only".
+                <Empty symbol="calendar" title="No week yet" line="It fills in as your students recite." />
               ) : (
                 <Body data={value} week={days} screen={screen} />
               )
@@ -114,7 +119,7 @@ function Body({ data, week, screen }: { data: ClassData; week: ClassWeek; screen
       </Group>
 
       <View style={styles.block}>
-        <Chips options={SORTS} value={sort} onChange={setSort} />
+        <SegmentedControl options={SORTS} value={sort} onChange={setSort} accessibilityLabel="Sort by" />
         <Group>
           {rows.map((s) => (
             <PersonRow
@@ -131,7 +136,8 @@ function Body({ data, week, screen }: { data: ClassData; week: ClassWeek; screen
         <Txt variant="caption">Days are what each student’s app has sent. Nothing is emailed.</Txt>
       </View>
 
-      {note ? <Say notice={{ text: note, tone: 'emerald' }} /> : null}
+      {/* A failure to share is a failure: coral, and spoken (ui/states Notice). */}
+      <Notice text={note} />
       <Button kind="outline" symbol="square.and.arrow.up" label="Share report" onPress={share} />
     </>
   );

@@ -12,7 +12,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type ColorValue, FlatList, PixelRatio, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { type AyahRange, ayahRef } from '@/data/quran';
+import { type AyahRange, ayahRef, surahs } from '@/data/quran';
 import { BISMILLAH_GLYPHS, BISMILLAH_PAGE, inRanges, QCF_LINE, QCF_WIDEST, qcfFamily, qcfPageRange, type QcfLine, qcfPage, qcfPagesOf, qcfPills, type QcfStyle } from '@/lib/qcf';
 import { arabicDigits } from '@/lib/arabic';
 import { type HighlightColor } from '@/lib/marks';
@@ -106,11 +106,21 @@ function Line({ line, page, size, width, rowHeight, ranges, bismillahReady, bloc
   // The words' own line, and the row it sits centred in (taller when the page is spread over the screen, `rowOf`).
   const height = PixelRatio.roundToNearestPixel(size * QCF_LINE);
   const row = Math.max(height, rowHeight ?? 0);
+  // The text's own box reaches BLEED of the size past the line above and below, taken back by its margins: the marks
+  // set high over a word (the stop signs) are drawn whole instead of cut at the line's edge, and nothing moves.
+  const bleed = PixelRatio.roundToNearestPixel(size * BLEED);
+  const tall = { lineHeight: height + bleed * 2, marginVertical: -bleed };
   if (line.kind === 'title') {
     return (
       <View style={[styles.line, { height: row }]}>
         {/* The owner's frame (ui/surah-frame.tsx) across the line, as tall as the row allows; held, the surah's introduction. */}
-        <Pressable onPress={onTap} onLongPress={onHoldSurah ? () => onHoldSurah(line.surah) : undefined} disabled={!onHoldSurah && !onTap} accessibilityHint={onHoldSurah ? 'Hold for this surah’s introduction' : undefined}>
+        <Pressable
+          onPress={onTap}
+          onLongPress={onHoldSurah ? () => onHoldSurah(line.surah) : undefined}
+          disabled={!onHoldSurah && !onTap}
+          accessibilityRole={onHoldSurah || onTap ? 'button' : undefined}
+          accessibilityLabel={`Surah ${surahs[line.surah - 1].en}`}
+          accessibilityHint={onHoldSurah ? 'Hold for this surah’s introduction' : undefined}>
           <SurahFrame surah={line.surah} width={width} height={Math.round(row * 0.96)} />
         </Pressable>
       </View>
@@ -120,7 +130,7 @@ function Line({ line, page, size, width, rowHeight, ranges, bismillahReady, bloc
     return (
       <View style={[styles.line, { height: row }]}>
         {bismillahReady ? (
-          <Text allowFontScaling={false} style={[styles.glyphs, { color: ink.color.text, fontFamily: qcfFamily(BISMILLAH_PAGE, style), fontSize: size, lineHeight: height }]}>
+          <Text allowFontScaling={false} style={[styles.glyphs, { color: ink.color.text, fontFamily: qcfFamily(BISMILLAH_PAGE, style), fontSize: size }, tall]}>
             {BISMILLAH_GLYPHS.join('')}
           </Text>
         ) : null}
@@ -138,7 +148,7 @@ function Line({ line, page, size, width, rowHeight, ranges, bismillahReady, bloc
       {marks.map((b) => (
         <BlockView key={`m${b.left}`} block={b} tint={b.group === ACTIVE ? ink.color.ayahGlass : ink.hue[b.group as HighlightColor].wash} />
       ))}
-      <Text allowFontScaling={false} numberOfLines={1} style={[styles.glyphs, { color: ink.color.text, fontFamily: qcfFamily(page, style), fontSize: fit, lineHeight: height }]}>
+      <Text allowFontScaling={false} numberOfLines={1} style={[styles.glyphs, { color: ink.color.text, fontFamily: qcfFamily(page, style), fontSize: fit }, tall]}>
         {line.words.map((w, i) => {
           const faint = ranges !== null && !inRanges(w.ayah, ranges);
           return (
@@ -171,6 +181,9 @@ function setOf(line: Extract<QcfLine, { kind: 'ayahs' }>, width: number, size: n
   const spread = line.centred || gaps < 1 ? 0 : Math.max(0, Math.floor(((room - line.width * fit) / gaps) * 100) / 100);
   return { fit, spread };
 }
+
+/** How far past its line, as a share of the type size, a line's text may draw (marks set high over a word). */
+const BLEED = 0.35;
 
 /** Points kept clear at each end of a justified line. */
 const INK = 4;
@@ -263,8 +276,26 @@ export const MushafPage = memo(function MushafPage({ page, width, fill, numbered
     () => blocksOf(lines, highlights?.size || active || pressing ? (a) => (a === active || a === pressing ? ACTIVE : (highlights?.get(a) ?? null)) : null, width, size),
     [lines, highlights, active, pressing, width, size],
   );
+  const ayahActions = useMemo(() => {
+    const { start, end } = qcfPageRange(page);
+    return Array.from({ length: end - start + 1 }, (_, i) => {
+      const ref = ayahRef(start + i);
+      return { name: `ayah-${start + i}`, label: `${ref.surah.en}, ayah ${ref.ayah}` };
+    });
+  }, [page]);
   return (
-    <Pressable style={[styles.page, { width }]} onPress={onTap} disabled={!onTap} accessible accessibilityRole="text" accessibilityLabel={spokenPage(page)}>
+    <Pressable
+      style={[styles.page, { width }]}
+      onPress={onTap}
+      disabled={!onTap}
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={spokenPage(page)}
+      // VoiceOver reaches each ayah's sheet (tafsir, play, save, highlight) through the actions rotor, as a hold does
+      // (UI audit P0-1, 2026-12-01): the page itself is one element, its glyphs not words to read out.
+      accessibilityHint={onHold ? 'Actions: an ayah, to open it' : undefined}
+      accessibilityActions={onHold ? ayahActions : undefined}
+      onAccessibilityAction={onHold ? (e) => onHold(Number(e.nativeEvent.actionName.slice(5))) : undefined}>
       <View style={[styles.lines, { height: rowHeight ? rowHeight * 15 : mushafHeight(width) }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         {font.state === 'ready'
           ? lines.map((line, i) => (

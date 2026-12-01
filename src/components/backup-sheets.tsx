@@ -20,7 +20,7 @@ import { useBackup } from '@/state/backup';
 import { useStore } from '@/state/store';
 import { Button, PressCard } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
-import { color, outline, radius, space } from '@/ui/tokens';
+import { color, outline, radius, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 /** The three facts, as short phrases: "40 sections", "12-day streak", "Last recited 16 Nov". */
@@ -63,9 +63,10 @@ export function RestoreBody({
   onRestore: () => void;
   onLater: () => void;
 }) {
+  const lines = useLines();
   return (
     <View style={styles.body}>
-      <View style={styles.card}>
+      <View style={[styles.card, { borderColor: lines.hairline }]}>
         <Txt variant="micro" tone="muted">
           BACKED UP {agoText(prompt.remoteAt, now).toUpperCase()}
         </Txt>
@@ -215,7 +216,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.tile,
     borderCurve: 'continuous',
     borderWidth: outline,
-    borderColor: color.hairline,
     backgroundColor: color.raised,
   },
   side: { gap: space.s, padding: space.l },

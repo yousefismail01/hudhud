@@ -8,7 +8,7 @@ import { useStore } from '@/state/store';
 import { Button } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
 import { color, hue, type HueName, radius, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { face, Txt } from '@/ui/type';
 
 const CONFIDENCE_TONE: Record<PassageWhy['confidence'], HueName> = { solid: 'emerald', shaky: 'sand', slipping: 'coral' };
 const CONFIDENCE_WORD: Record<PassageWhy['confidence'], string> = { solid: 'Solid', shaky: 'Shaky', slipping: 'Slipping' };
@@ -154,9 +154,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.tile,
     backgroundColor: color.well,
   },
-  title: { fontFamily: 'HankenGrotesk_700Bold' },
+  title: { fontFamily: face.bold },
   pill: { borderRadius: radius.full, paddingHorizontal: space.m, paddingVertical: 4 },
-  pillText: { fontFamily: 'HankenGrotesk_700Bold' },
-  factLabel: { width: 110, color: color.muted },
-  factValue: { flex: 1, fontFamily: 'HankenGrotesk_700Bold' },
+  pillText: { fontFamily: face.bold },
+  // A share of the row, not a fixed 110 pt: at large text the label wraps instead of squeezing the value.
+  factLabel: { flexBasis: '35%', flexShrink: 0, color: color.muted },
+  factValue: { flex: 1, fontFamily: face.bold },
 });

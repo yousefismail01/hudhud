@@ -1,7 +1,7 @@
 import { juzRange, surahRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { BY_HEART_HOW, beforeBeginning, companionLine, companionOfNew, beganOn, streakWords, chipWord, dayLine, dayShare, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsTrend, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, timedKindOf, TIMER_NOTE, tomorrowLine, weekGlance } from '@/lib/shown';
+import { BY_HEART_HOW, daySpoken, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, beganOn, streakWords, chipWord, dayLine, dayShare, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsTrend, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine, weekGlance } from '@/lib/shown';
 import { calendarDaysBetween, dayKey, shiftDay } from '@/lib/strength';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
@@ -316,5 +316,36 @@ describe('the weekly card’s figures (weekGlance)', () => {
     expect(g.solidShare).toBeCloseTo(2 / 3);
     expect(g.ayahs).toBe(7);
     expect(weekGlance([], snapshot, today, all).solidShare).toBeNull();
+  });
+});
+
+describe('You: this week', () => {
+  test('Monday to Sunday around today, recited days checked (reading too), the days ahead marked', () => {
+    const { days, active } = thisWeek([{ day: '2026-11-15' }, { day: '2026-11-16' }, { day: '2026-11-16' }, { day: '2026-11-17' }], '2026-11-17');
+    expect(days.map((d) => d.day)).toEqual(['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21', '2026-11-22']);
+    expect(days.map((d) => d.letter).join('')).toBe('MTWTFSS');
+    expect(days.filter((d) => d.recited).map((d) => d.day)).toEqual(['2026-11-16', '2026-11-17']);
+    expect(days.find((d) => d.today)?.day).toBe('2026-11-17');
+    expect(days.filter((d) => d.ahead)).toHaveLength(5);
+    // Sunday the 15th belongs to the week before.
+    expect(active).toBe(2);
+    // A Sunday is its week's last day.
+    expect(thisWeek([], '2026-11-22').days[0].day).toBe('2026-11-16');
+  });
+
+  test('nothing recited: seven open days', () => {
+    expect(thisWeek([], TODAY).active).toBe(0);
+  });
+});
+
+describe('day words for calendars', () => {
+  it('speaks a day key as a weekday and date, never the ISO key', () => {
+    const spoken = daySpoken('2026-12-01');
+    expect(spoken.startsWith('Tuesday, ')).toBe(true);
+    expect(spoken).not.toContain('2026-12-01');
+    expect(WEEKDAY_NAMES).toHaveLength(7);
+  });
+  it('names a day with nothing recited neutrally', () => {
+    expect(NO_RECITATION.toLowerCase()).not.toContain('miss');
   });
 });

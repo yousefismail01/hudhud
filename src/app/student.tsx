@@ -165,6 +165,7 @@ function Body({ data, studentId, screen, act, reload }: { data: ClassData; stude
             sub={`${assignmentKind(a)}${a.studentId ? '' : ' · Whole class'}`}
             note={open.has(a.id) ? { text: dueWord(a.due, today), tone: a.due !== null && a.due < today ? 'coral' : 'emerald' } : { text: 'Done', tone: 'emerald' }}
             onPress={() => void pick({ assignment: a })}
+            menu
           />
         ))}
       </Group>
@@ -177,6 +178,7 @@ function Body({ data, studentId, screen, act, reload }: { data: ClassData; stude
             sub={c.note ? `${dateWord(c.day)} · ${c.note}` : dateWord(c.day)}
             right={<Tag label={RATING_WORD[c.rating]} tone={ratingHue[c.rating]} />}
             onPress={() => void pick({ check: c })}
+            menu
             accessibilityLabel={`${titleOfRanges([c.range])}, ${RATING_WORD[c.rating]}, ${dateWord(c.day)}`}
           />
         ))}

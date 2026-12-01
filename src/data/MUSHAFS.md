@@ -157,6 +157,15 @@ has 610 pages and the layout numbers them from 2 (`makeLayout(…, 2)`).
 
 No data: no page references are shown.
 
+## One print for now (owner, 2026-12-01)
+
+Every page number in the app is `THE_PRINT`'s (`src/data/mushafs.ts`): the Madinah mushaf's 1441 AH print, the one
+the reader draws (QPC V4). Its page breaks are the `madinah-1421` table above (QPC V4's page starts equal it on all
+604 pages; quran-ios reads its 1421–1441 prints from one table), so the id stays `madinah-1421`: an id keeps its
+table. Before this, Today, Recite and the juz path used the print chosen in Your plan; with the default
+(`madinah-15`) 56 ayahs got a different page from the reader's. The other prints stay defined for when a choice
+returns; `settings.mushaf` is kept and read tolerantly but chooses nothing, and Your plan no longer offers it.
+
 ## The mushaf (text, not page numbers)
 
 Recite and the reader (`/mushaf`) draw the Madinah mushaf with the King Fahd Complex's **QPC V4** page fonts

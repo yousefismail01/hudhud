@@ -36,7 +36,7 @@ export function RatingTiles({
   const large = size === 'large';
   const compact = size === 'compact';
   return (
-    <View style={large ? styles.tilesLarge : compact ? styles.tilesRow : styles.tiles} accessibilityRole="radiogroup">
+    <View style={large ? styles.tilesLarge : compact ? styles.tilesRow : styles.tiles}>
       {RATINGS.map((option, index) => {
         const on = value === option.value;
         const dim = value !== null && !on;

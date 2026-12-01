@@ -8,15 +8,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, type ColorValue, Easing, Pressable, StyleSheet, View } from 'react-native';
 
 import { ayahRef } from '@/data/quran';
-import { next, nextRate, nextTimes, pause, previous, type PlayerState, resume, stop, usePlayer, useProgress } from '@/lib/ayah-player';
+import { next, nextRate, nextTimes, pause, play, previous, type PlayerState, resume, seekInAyah, stop, usePlayer, useProgress } from '@/lib/ayah-player';
 import { readerPrefs } from '@/lib/mushaf-place';
 import { reciterOf } from '@/lib/audio-reciters';
 import { router } from '@/lib/router';
 import { surahAudio, useSurahAudioVersion } from '@/lib/surah-audio';
 import { feel } from '@/ui/core';
 import { Glass } from '@/ui/glass';
-import { color, hue, radius, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { color, hue, opacity, radius, space } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -27,10 +27,11 @@ export function PlayerCard({ player }: { player: PlayerState }) {
   if (!player.queue) return null;
   const { surah, ayah } = ayahRef(player.queue.ayah);
   const share = duration > 0 ? Math.min(1, time / duration) : 0;
+  const seekable = duration > 0 && !player.basmala;
   const repeating = player.queue.times > 1;
   const download = surahAudio(player.reciter, surah.n);
   return (
-    <Glass round={28} style={styles.card}>
+    <Glass round={radius.card} style={styles.card}>
       <View style={styles.head}>
         <View style={styles.side} />
         {/* The reciter's name opens every reciter, with whether this surah is downloaded in each (app/reciters.tsx). */}
@@ -59,11 +60,11 @@ export function PlayerCard({ player }: { player: PlayerState }) {
         <Control symbol="xmark" label="Stop" size={14} round onPress={stop} />
       </View>
 
-      <View style={styles.progressRow} accessible accessibilityLabel={`${clock(time)} of ${clock(duration)}`}>
+      <View style={styles.progressRow}>
         <Txt variant="caption" style={styles.time}>
           {clock(time)}
         </Txt>
-        <SmoothTrack share={share} />
+        <SmoothTrack share={share} label={`${clock(time)} of ${clock(duration)}`} onSeek={seekable ? seekInAyah : undefined} />
         <Txt variant="caption" style={styles.time}>
           -{clock(Math.max(0, duration - time))}
         </Txt>
@@ -76,7 +77,12 @@ export function PlayerCard({ player }: { player: PlayerState }) {
           </Txt>
         </Pressable>
         <Control symbol="backward.fill" label="Previous ayah" size={26} onPress={previous} />
-        <Control symbol={player.paused ? 'play.fill' : 'pause.fill'} label={player.paused ? 'Play' : 'Pause'} size={34} onPress={() => (player.paused ? resume() : pause())} />
+        {/* The ayah could not be loaded (no connection): Play becomes Try again, the same ayah from its start. */}
+        {player.failed ? (
+          <Control symbol="arrow.clockwise" label="Try again" size={30} onPress={() => player.queue && play(player.queue.ayah, player.queue.end, player.queue.times)} />
+        ) : (
+          <Control symbol={player.paused ? 'play.fill' : 'pause.fill'} label={player.paused ? 'Play' : 'Pause'} size={34} onPress={() => (player.paused ? resume() : pause())} />
+        )}
         <Control symbol="forward.fill" label="Next ayah" size={26} onPress={next} />
         <Control symbol={repeating ? 'repeat.1' : 'repeat'} label={`Each ayah ${player.queue.times} times`} size={22} tint={repeating ? hue.emerald.text : undefined} onPress={nextTimes} />
       </View>
@@ -126,19 +132,45 @@ export function PlayerBar({ surah, onPlay, playLabel = 'Play from this page' }: 
 /**
  * The ayah's progress, gliding: the player reports its place four times a second, and the fill moves to each
  * report over that quarter second (native driver) instead of jumping. Back to the start at once on a new ayah.
+ * With `onSeek`, a tap or a drag along it moves within the ayah (owner, 2026-12-01): the fill follows the finger,
+ * and the recitation moves there as the finger lifts.
  */
-function SmoothTrack({ share }: { share: number }) {
+function SmoothTrack({ share, label, onSeek }: { share: number; label: string; onSeek?: (share: number) => void }) {
   const [width, setWidth] = useState(0);
   const [x] = useState(() => new Animated.Value(0));
   const was = useRef(0);
+  const [dragging, setDragging] = useState<number | null>(null);
+  const shown = dragging ?? share;
   useEffect(() => {
-    if (share < was.current) x.setValue(share);
-    else Animated.timing(x, { toValue: share, duration: PROGRESS_EVERY_MS, easing: Easing.linear, useNativeDriver: true }).start();
-    was.current = share;
-  }, [share, x]);
+    if (dragging !== null || shown < was.current) x.setValue(shown);
+    else Animated.timing(x, { toValue: shown, duration: PROGRESS_EVERY_MS, easing: Easing.linear, useNativeDriver: true }).start();
+    was.current = shown;
+  }, [shown, dragging, x]);
+  const at = (locationX: number) => (width > 0 ? Math.max(0, Math.min(1, locationX / width)) : 0);
   return (
-    <View style={styles.track} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <Animated.View style={[styles.fill, { width, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-width, 0], extrapolate: 'clamp' }) }] }]} />
+    <View
+      style={styles.trackTouch}
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      accessible
+      accessibilityRole={onSeek ? 'adjustable' : undefined}
+      accessibilityLabel={label}
+      accessibilityActions={onSeek ? [{ name: 'increment' }, { name: 'decrement' }] : undefined}
+      onAccessibilityAction={(e) => onSeek?.(Math.max(0, Math.min(1, share + (e.nativeEvent.actionName === 'increment' ? 0.1 : -0.1))))}
+      onStartShouldSetResponder={() => !!onSeek}
+      onMoveShouldSetResponder={() => !!onSeek}
+      onResponderTerminationRequest={() => false}
+      onResponderGrant={(e) => setDragging(at(e.nativeEvent.locationX))}
+      onResponderMove={(e) => setDragging(at(e.nativeEvent.locationX))}
+      onResponderRelease={(e) => {
+        const to = at(e.nativeEvent.locationX);
+        setDragging(null);
+        feel.select();
+        onSeek?.(to);
+      }}
+      onResponderTerminate={() => setDragging(null)}>
+      <View pointerEvents="none" style={[styles.track, dragging !== null && styles.trackHeld]}>
+        <Animated.View style={[styles.fill, dragging !== null && styles.trackHeld, { width, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-width, 0], extrapolate: 'clamp' }) }] }]} />
+      </View>
     </View>
   );
 }
@@ -170,14 +202,16 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   name: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs },
   shrink: { flexShrink: 1 },
-  bold: { fontFamily: 'HankenGrotesk_700Bold' },
+  bold: { fontFamily: face.bold },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   time: { minWidth: 40, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  track: { flex: 1, height: 5, borderRadius: radius.full, backgroundColor: color.hairline, overflow: 'hidden' },
+  trackTouch: { flex: 1, paddingVertical: space.s, justifyContent: 'center' },
+  trackHeld: { height: 8 },
+  track: { height: 5, borderRadius: radius.full, backgroundColor: color.hairline, overflow: 'hidden' },
   fill: { height: 5, borderRadius: radius.full, backgroundColor: color.text },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rate: { minWidth: 48, height: 44, alignItems: 'center', justifyContent: 'center' },
   control: { minWidth: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  round: { minWidth: 32, width: 32, height: 32, borderRadius: 16, backgroundColor: color.pillOn },
-  pressed: { opacity: 0.5 },
+  round: { minWidth: 32, width: 32, height: 32, borderRadius: radius.full, backgroundColor: color.pillOn },
+  pressed: { opacity: opacity.pressed },
 });

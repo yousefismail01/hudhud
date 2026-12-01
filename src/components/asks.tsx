@@ -14,6 +14,7 @@ import { useAccount } from '@/state/account';
 import { useNotificationPermission } from '@/state/reminders';
 import { useStore } from '@/state/store';
 import { Button } from '@/ui/core';
+import { announce } from '@/ui/states';
 import { OnboardingArt, remindersArt } from '@/ui/onboarding-art';
 import { color, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -70,6 +71,7 @@ export function AskFlow({ first, onDone }: { first: Ask; onDone: () => void }) {
     return (
       <StreakGoal
         onDone={async (days) => {
+          // A goal that did not save throws: StreakGoal says so and the question stays, to try again.
           await updateSettings({ ...settings, streakGoal: days });
           await answered('goal');
         }}
@@ -139,6 +141,8 @@ function ReminderAsk({ recommended, onDone }: { recommended: boolean; onDone: (c
           onPress={async () => {
             setBusy(true);
             const granted = permission.status === 'granted' || (permission.status !== 'denied' && (await permission.ask()) === 'granted');
+            // A denied permission is said, not swallowed: the time is still kept, reminders stay off.
+            if (!granted) announce('Notifications are off. You can turn them on in Settings.');
             await onDone({ time, on: granted });
             setBusy(false);
           }}

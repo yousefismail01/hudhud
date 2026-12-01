@@ -26,7 +26,7 @@
  * Length is measured in lines of the Madinah print (`AYAH_LINES`), the hidden
  * measure the plan engine uses too; it is never shown.
  */
-import { AYAH_LINES, type AyahRange, juzOfAyah, passageRange, quarterOfAyah, quarterRange, TOTAL_AYAHS, TOTAL_PASSAGES, TOTAL_QUARTERS } from '@/data/quran';
+import { AYAH_LINES, type AyahRange, juzOfAyah, juzRange, passageRange, quarterOfAyah, quarterRange, TOTAL_AYAHS, TOTAL_PASSAGES, TOTAL_QUARTERS } from '@/data/quran';
 import { describeRange, titleOf } from '@/lib/labels';
 import { dayKey, shiftDay, weekdayOf } from '@/lib/strength';
 
@@ -429,6 +429,33 @@ export function khatmOutlook(state: KhatmState, day: string, days: boolean[], sp
   const last = ahead.findIndex((d) => d.range?.end === TOTAL_AYAHS);
   const finish = left <= 0 ? day : last >= 0 ? ahead[last].day : null;
   return { share, juz: juzOfAyah(Math.min(k.position, TOTAL_AYAHS)), finish, perDay, late, suggest, planned };
+}
+
+/** The pages of the Madinah print, for "145 of 604 pages". */
+export const KHATM_PAGES = 604;
+
+export type KhatmTally = {
+  /** The share read as pages of the Madinah print, rounded down. */
+  pages: number;
+  /** Juz read to their end. */
+  juzRead: number;
+  /** Days with reading logged since the khatm began. */
+  daysActive: number;
+  /** Calendar days to the finish day, today counted; null when not known. */
+  daysLeft: number | null;
+};
+
+/** The khatm screen's figures (owner's design, 2026-12-01), from where the khatm stands, its outlook and the log. */
+export function khatmTally(k: Khatm, outlook: Pick<KhatmOutlook, 'share' | 'finish'>, log: readonly { day: string; kind: string }[], today: string): KhatmTally {
+  let juzRead = 0;
+  for (let j = 1; j <= 30; j++) if (juzRange(j).end < k.position) juzRead = j;
+  const days = new Set(log.filter((r) => r.kind === READ_LOG && r.day >= k.started).map((r) => r.day));
+  return {
+    pages: Math.floor(outlook.share * KHATM_PAGES),
+    juzRead,
+    daysActive: days.size,
+    daysLeft: outlook.finish ? Math.max(0, daysSpan(today, outlook.finish)) : null,
+  };
 }
 
 /** "1 juz", "2 hizb", "3 quarters", "half a juz": an amount of lines in the Quran's own units, rounded. */

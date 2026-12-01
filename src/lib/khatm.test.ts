@@ -3,6 +3,7 @@ import { settleFreezes, NO_FREEZES } from '@/lib/freeze';
 import { streakFor } from '@/lib/game';
 import { addSample, NO_PACE, paceView, readPace, readSampleOf, readSpeedOf, speedOf, SUFFICIENT_SAMPLES } from '@/lib/pace';
 import {
+  khatmTally,
   amountLines,
   amountWord,
   finishIn,
@@ -397,5 +398,22 @@ describe('reading pace', () => {
     expect(readSampleOf({ lines: 300, seconds: 60, at: NOW })).toBeNull();
     expect(readSampleOf({ lines: 2, seconds: 600, at: NOW })).toBeNull();
     expect(readSpeedOf(NO_PACE)).toBe(1);
+  });
+});
+
+describe('the khatm screen\'s figures', () => {
+  test('pages and juz read, reading days since it began, days to the finish', () => {
+    const k = { started: '2026-11-10', position: juzRange(6).start, pace: { by: 'date' as const, finish: '2026-12-20' }, today: null };
+    const log = [
+      { day: '2026-11-09', kind: 'read' },
+      { day: '2026-11-10', kind: 'read' },
+      { day: '2026-11-10', kind: 'read' },
+      { day: '2026-11-12', kind: 'old' },
+      { day: '2026-11-14', kind: 'read' },
+    ];
+    const t = khatmTally(k, { share: 0.24, finish: '2026-12-20' }, log, '2026-12-01');
+    expect(t).toEqual({ pages: 144, juzRead: 5, daysActive: 2, daysLeft: 20 });
+    expect(khatmTally(k, { share: 0, finish: null }, [], '2026-12-01').daysLeft).toBeNull();
+    expect(khatmTally({ ...k, position: 1 }, { share: 0, finish: null }, [], '2026-12-01').juzRead).toBe(0);
   });
 });

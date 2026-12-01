@@ -6,7 +6,7 @@ import Svg, { Circle, Defs, G, LinearGradient, Stop } from 'react-native-svg';
 import { PressScale, useReducedMotion } from '@/components/motion';
 import { Art, Bolt } from '@/ui/art';
 import { feel, Lipped } from '@/ui/core';
-import { color, hue, type HueName, motion, outline, radius, usePalette } from '@/ui/tokens';
+import { color, hue, type HueName, motion, outline, radius, usePalette, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -238,6 +238,7 @@ type Day = {
 
 /** The week across the top: each recited day shows the colours of what was recited. */
 export function WeekDots({ days, onPress }: { days: Day[]; onPress?: (index: number) => void }) {
+  const lines = useLines();
   // SVG strokes and stops take the theme's plain strings.
   const { hue } = usePalette();
   const recited = days.filter((d) => d.tones.length > 0).length;
@@ -261,7 +262,7 @@ export function WeekDots({ days, onPress }: { days: Day[]; onPress?: (index: num
           <Txt variant="micro" tone={day.today ? 'text' : 'faint'}>
             {INITIALS[i]}
           </Txt>
-          <View style={[styles.dot, day.today && styles.dotToday, ((day.rest && day.tones.length === 0) || ahead(i)) && { opacity: 0.4 }]}>
+          <View style={[styles.dot, day.today && [styles.dotToday, { borderColor: lines.text }], ((day.rest && day.tones.length === 0) || ahead(i)) && { opacity: 0.4 }]}>
             {day.tones.length > 0 ? (
               <Svg width={36} height={36}>
                 <Defs>
@@ -342,6 +343,7 @@ export function LessonBar({ value, dots }: { value: number; dots: boolean[] }) {
 
 /** The streak count in an outlined pill with the bolt, top right of Home. It opens Streak. */
 export function StreakPill({ days, lit, freezes = 0, onPress }: { days: number; lit: boolean; freezes?: number; onPress: () => void }) {
+  const lines = useLines();
   return (
     <Lipped
       accessibilityRole="button"
@@ -354,7 +356,7 @@ export function StreakPill({ days, lit, freezes = 0, onPress }: { days: number; 
       face={color.raised}
       edge={color.hairline}
       depth={3}
-      faceStyle={styles.streak}>
+      faceStyle={[styles.streak, { borderColor: lines.hairline }]}>
       <Txt variant="label" style={styles.streakCount}>
         {days}
       </Txt>
@@ -398,7 +400,6 @@ const styles = StyleSheet.create({
     paddingLeft: 16,
     paddingRight: 12,
     borderWidth: outline,
-    borderColor: color.hairline,
     backgroundColor: color.pillFace,
   },
   pillFreezes: { flexDirection: 'row', marginLeft: 2 },
@@ -413,6 +414,6 @@ const styles = StyleSheet.create({
   week: { flexDirection: 'row', justifyContent: 'space-between' },
   day: { alignItems: 'center', gap: 8, width: 40 },
   dot: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center' },
-  dotToday: { borderWidth: 1.5, borderColor: color.text, backgroundColor: color.canvas },
+  dotToday: { borderWidth: 1.5, backgroundColor: color.canvas },
   pill: { flexDirection: 'row', overflow: 'hidden', backgroundColor: color.raised, gap: 2, borderCurve: 'continuous', borderRadius: radius.full },
 });

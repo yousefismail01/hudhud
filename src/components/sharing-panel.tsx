@@ -70,7 +70,7 @@ export function SharingPanel({ screen, onTurnedOn }: { screen: SocialScreen; onT
 
       {on ? (
         <Button
-          kind="outline"
+          kind="destructive"
           label="Turn off sharing"
           busy={act.busy === 'off'}
           onPress={() => void confirm(ASK.stopSharing).then((yes) => yes && act.run('off', () => social.stopSharing(), { said: 'Sharing is off.' }))}

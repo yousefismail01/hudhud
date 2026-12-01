@@ -287,7 +287,7 @@ export type PlanSettings = {
    * `relearn` is relearning forgotten lines; absent, it follows `fresh`.
    */
   speed: { review: number; fresh: number; relearn?: number };
-  /** The print page references come from (an id in `MUSHAFS`). Only labels read it; the plan never does. */
+  /** A print id, kept and read tolerantly but choosing nothing for now: every page reference is `THE_PRINT`'s (owner, 2026-12-01). The plan never reads it. */
   mushaf: string;
   /**
    * False for a reader who only reads (a khatm, lib/khatm) and does no hifz: the store then

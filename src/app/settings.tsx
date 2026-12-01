@@ -20,8 +20,8 @@ import { useStore } from '@/state/store';
 import { Button, NavBar } from '@/ui/core';
 import { Footnote, Row, RowList, Rule, SwitchRow } from '@/ui/rows';
 import { Choice, Sheet } from '@/ui/sheet';
-import { color, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { color, space, useLines } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
 
 type Open = 'reminders' | 'appearance' | 'pace' | 'report' | 'pooled' | null;
 
@@ -33,6 +33,7 @@ const PACE_LABEL: Record<PaceCategory, string> = { review: 'Review', fresh: 'New
  * own settings are one row deep, in `/plan`.
  */
 export default function SettingsScreen() {
+  const lines = useLines();
   const { settings, startOver, pace, resetPace, khatm, feedback, setFeedback, appearance, setAppearance } = useStore();
   const account = useAccount();
   const hifz = settings.hifz !== false;
@@ -105,8 +106,7 @@ export default function SettingsScreen() {
 
         <Rule />
         {/* Log out lives in Account only, asked first there. */}
-        <Row tone="quiet" label="Legal" onPress={() => router.push('/legal')} />
-        <Row tone="quiet" bare label="Start over" accessibilityHint="Clears all progress after asking" onPress={confirmStartOver} />
+        <Row tone="danger" bare label="Start over" accessibilityHint="Clears all progress after asking" onPress={confirmStartOver} />
         <Footnote>{versionText(APP)}</Footnote>
       </RowList>
 
@@ -128,7 +128,7 @@ export default function SettingsScreen() {
       <Sheet visible={open === 'pace'} title="Your pace" message={paceSure ? 'From your timer.' : 'Still learning. Time a few more.'} onClose={close}>
         <View>
           {paceKinds.map((k) => (
-            <View key={k} style={styles.paceRow} accessible accessibilityLabel={`${PACE_LABEL[k]}, ${pace[k].sure ? '' : 'about '}${perLineText(pace[k].secondsPerLine)} a line`}>
+            <View key={k} style={[styles.paceRow, { borderBottomColor: lines.hairline }]} accessible accessibilityLabel={`${PACE_LABEL[k]}, ${pace[k].sure ? '' : 'about '}${perLineText(pace[k].secondsPerLine)} a line`}>
               <Txt variant="body" style={styles.fill}>
                 {PACE_LABEL[k]}
               </Txt>
@@ -163,7 +163,7 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   fill: { flex: 1 },
-  bold: { fontFamily: 'HankenGrotesk_700Bold' },
-  paceRow: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 48, borderBottomWidth: 1, borderBottomColor: color.hairline },
+  bold: { fontFamily: face.bold },
+  paceRow: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 48, borderBottomWidth: 1 },
   address: { fontSize: 18, paddingVertical: space.s },
 });

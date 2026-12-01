@@ -15,6 +15,12 @@
  *   or last recited (a recitation is a check: the reciter recited it), nudged
  *   by up to BY_HEART_SPREAD_DAYS from its number so passages marked together
  *   do not all come up on one day.
+ * - By itself (owner's decision, 2026-12-01): Al-Fatiha and every short surah
+ *   known before the app are by heart without asking, as review of what is
+ *   recited in every prayer asks for nothing (`autoHeart`). Each surah once
+ *   only (`auto`): returned to review, by a rating or by hand, it stays there.
+ *   Not while any of it is weak (known but rusty is reviewed), and Al-Fatiha
+ *   learned in the app only FATIHA_SETTLE_DAYS after it was memorized.
  * - It holds while every ayah stays memorized and nothing has rated or set it
  *   below solid since it was marked: a Shaky or Forgot recitation (the check or
  *   any other) or an edit ends it, and it is back in ordinary review at the
@@ -61,9 +67,14 @@ export type ByHeart = {
   settledSince: Record<number, string>;
   /** Surahs whose suggestion was declined, and the day. */
   declined: Record<number, string>;
+  /** Surahs made by heart by themselves or seen by heart (`autoHeart`), and the day: never made so by themselves again. */
+  auto: Record<number, string>;
 };
 
-export const NO_HEART: ByHeart = { items: [], settledSince: {}, declined: {} };
+export const NO_HEART: ByHeart = { items: [], settledSince: {}, declined: {}, auto: {} };
+
+/** Al-Fatiha learned in the app is by heart this many days after it was memorized (the recent review first). */
+export const FATIHA_SETTLE_DAYS = 7;
 
 export type HeartTarget = { unit: 'surah' | 'passage'; n: number };
 
@@ -100,7 +111,7 @@ export function readByHeart(text: string | null): ByHeart {
     items.push({ passage: passage as number, ranges: kept.map(({ start, end }) => ({ start, end })), at });
   }
   items.sort((a, b) => a.passage - b.passage);
-  return { items, settledSince: readDays(raw.settledSince, surahs.length), declined: readDays(raw.declined, surahs.length) };
+  return { items, settledSince: readDays(raw.settledSince, surahs.length), declined: readDays(raw.declined, surahs.length), auto: readDays(raw.auto, surahs.length) };
 }
 
 export const heartText = (h: ByHeart | undefined) => JSON.stringify(h ?? NO_HEART);
@@ -256,6 +267,37 @@ export function declineHeart(h: ByHeart | undefined, surah: number, now: number)
   return { ...base, declined: { ...base.declined, [surah]: dayKey(now) } };
 }
 
+/**
+ * The surahs by heart by themselves now: Al-Fatiha, and the short surahs known
+ * before the app (`heartKnownBefore`), wholly memorized and none of it weak; not
+ * by heart already, never made so by themselves before, not declined.
+ */
+export function autoHeartSurahs(h: ByHeart, snapshot: Snapshot, now: number): number[] {
+  const known = new Set(heartKnownBefore(snapshot));
+  const fatiha = wholly(snapshot, 1, (id) => snapshot.memorizedAt[id] === 0 || calendarDaysBetween(snapshot.memorizedAt[id], now) >= FATIHA_SETTLE_DAYS);
+  if (fatiha) known.add(1);
+  return [...known]
+    .filter((n) => !h.auto[n] && !h.declined[n] && !surahByHeart(h, n) && wholly(snapshot, n, (id) => snapshot.strength[id] >= HEART_HOLD_FROM))
+    .sort((a, b) => a - b);
+}
+
+/**
+ * By heart by itself, as the store plans a day (after `settleAgenda`): every
+ * surah by heart now is recorded in `auto` (so, once it leaves by a rating or by
+ * hand, it is never made by heart again by itself), then `autoHeartSurahs` are
+ * marked and recorded. Null when nothing changed; `added` the surahs marked.
+ */
+export function autoHeart(h: ByHeart | undefined, snapshot: Snapshot, now: number): { heart: ByHeart; added: number[] } | null {
+  const base = h ?? NO_HEART;
+  const today = dayKey(now);
+  const seen = base.items.map((i) => surahOfAyah(i.ranges[0].start).n).filter((n) => !base.auto[n]);
+  let heart: ByHeart = seen.length ? { ...base, auto: { ...base.auto, ...Object.fromEntries(seen.map((n) => [n, today])) } } : base;
+  const added = autoHeartSurahs(heart, snapshot, now);
+  for (const n of added) heart = markHeart(heart, { unit: 'surah', n }, snapshot, now) ?? heart;
+  if (added.length) heart = { ...heart, auto: { ...heart.auto, ...Object.fromEntries(added.map((n) => [n, today])) } };
+  return heart === base ? null : { heart, added };
+}
+
 const sameDays = (a: Record<number, string>, b: Record<number, string>) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
@@ -275,7 +317,7 @@ export function settleHeart(h: ByHeart, snapshot: Snapshot, now: number): { hear
   const declined: Record<number, string> = {};
   for (const [n, day] of Object.entries(h.declined)) if (day > floor) declined[Number(n)] = day;
   if (!left.length && sameDays(settledSince, h.settledSince) && sameDays(declined, h.declined)) return { heart: h, left };
-  return { heart: { items: left.length ? h.items.filter((i) => !left.includes(i)) : h.items, settledSince, declined }, left };
+  return { heart: { ...h, items: left.length ? h.items.filter((i) => !left.includes(i)) : h.items, settledSince, declined }, left };
 }
 
 /** By heart for the whole of a surah's passages. */

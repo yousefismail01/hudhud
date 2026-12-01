@@ -10,6 +10,8 @@ import * as Font from 'expo-font';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { BISMILLAH_PAGE, QCF_PAGES, qcfFamily, qcfFontUrl, type QcfStyle } from './qcf';
+import { bytesIn } from './files';
+import { setFlightGauge } from './flight-recorder';
 
 const loading = new Map<string, Promise<void>>();
 /** How long after it is asked the whole-mushaf download begins. */
@@ -162,6 +164,14 @@ function removeV2(): void {
     // Only space: tried again next time.
   }
 }
+
+/** The mushaf's page fonts on the phone, every style, in bytes. */
+export function mushafBytes(): number {
+  return (['plain', 'tajweed-light', 'tajweed-dark'] as const).reduce((n, style) => n + bytesIn(new Directory(Paths.document, `mushaf-qpc-v4-${style}`)), 0);
+}
+
+// The flight recorder's gauge (lib/flight): page fonts registered now (KEEP_FONTS at most, beside those drawn pages hold).
+setFlightGauge('fonts', () => recent.size);
 
 export async function downloadMushaf(style: QcfStyle): Promise<void> {
   // A moment after the reader opens or the script changes: its 604 file checks never hold up that tap.

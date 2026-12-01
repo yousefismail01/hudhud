@@ -7,9 +7,10 @@ import { useStore } from '@/state/store';
 import { Art } from '@/ui/art';
 import { Button } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
+import { Notice } from '@/ui/states';
 import { lookOf } from '@/ui/task-look';
 import { space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { face, Txt } from '@/ui/type';
 
 /** "Al-Mulk 1–10 · 12 min": what the lines are and how long. */
 export const linesLine = (task: Pick<Task, 'title' | 'minutes'>) => `${task.title} · ${Math.max(1, Math.round(task.minutes ?? 0))} min`;
@@ -21,27 +22,31 @@ export const linesLine = (task: Pick<Task, 'title' | 'minutes'>) => `${task.titl
  * as an extra (`doMore('new')`, no daily count) and opens it. Nothing at all when nothing is left
  * to learn, or for a reciter who does no hifz.
  */
-export function MemorizeNow({ kind = 'text', style, startOpen }: { kind?: 'text' | 'outline' | 'primary'; style?: StyleProp<ViewStyle>; startOpen?: boolean }) {
+export function MemorizeNow({ kind = 'text', style, startOpen, maxScale }: { kind?: 'text' | 'outline' | 'primary'; style?: StyleProp<ViewStyle>; startOpen?: boolean; maxScale?: number }) {
   const { extras, doMore, settings } = useStore();
   const [open, setOpen] = useState(!!startOpen);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const task = extras.pendingNew ?? extras.new;
   if (settings.hifz === false || !task) return null;
   const look = lookOf(task);
   const start = async () => {
     if (busy) return;
     setBusy(true);
+    setFailed(null);
     try {
       const id = extras.pendingNew ? extras.pendingNew.id : await doMore('new');
       setOpen(false);
       if (id) router.push({ pathname: '/recite', params: { task: id } });
+    } catch {
+      setFailed('Couldn’t start it. Please try again.');
     } finally {
       setBusy(false);
     }
   };
   return (
     <>
-      <Button kind={kind} label="Memorize now" accessibilityHint={linesLine(task)} onPress={() => setOpen(true)} style={style} />
+      <Button kind={kind} label="Memorize now" accessibilityHint={linesLine(task)} onPress={() => setOpen(true)} maxScale={maxScale} style={style} />
       <Sheet visible={open} title="Memorize now" message={extras.pendingNew ? 'Today’s new lines.' : 'The next lines.'} onClose={() => setOpen(false)}>
         <View style={styles.what}>
           <Art name={look.art} size={72} />
@@ -54,6 +59,7 @@ export function MemorizeNow({ kind = 'text', style, startOpen }: { kind?: 'text'
             </Txt>
           </View>
         </View>
+        <Notice text={failed} />
         <Button kind="go" tone={look.tone} label="Start" busy={busy} onPress={() => void start()} />
       </Sheet>
     </>
@@ -62,6 +68,6 @@ export function MemorizeNow({ kind = 'text', style, startOpen }: { kind?: 'text'
 
 const styles = StyleSheet.create({
   what: { flexDirection: 'row', alignItems: 'center', gap: space.m },
-  words: { flex: 1, gap: 2 },
-  title: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
+  words: { flex: 1, gap: space.xxs },
+  title: { fontFamily: face.bold, fontSize: 17 },
 });

@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Alert, Pressable, StyleSheet } from 'react-native';
 
 import { END_PAUSE_ASK, PAUSE_LENGTHS, PAUSE_MAX_DAYS, pauseChangeLabel, pauseLengthLabel, pausePill, pauseStanding } from '@/lib/pause';
 import { dayKey } from '@/lib/strength';
@@ -8,8 +8,8 @@ import { useStore } from '@/state/store';
 import { confirm } from '@/ui/confirm';
 import { Button, feel } from '@/ui/core';
 import { Choice, Sheet } from '@/ui/sheet';
-import { hue, radius, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { control, hue, opacity, radius, space } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
 
 /**
  * Lighter days (lib/pause), for travel or illness: the one sheet that turns them on and
@@ -37,7 +37,7 @@ export function LighterSheet({ visible, onClose }: { visible: boolean; onClose: 
             hint={days === null ? `${PAUSE_MAX_DAYS} days at most` : undefined}
             onPress={() => {
               onClose();
-              void startPause(days);
+              void startPause(days).catch(failed);
             }}
           />
         ))}
@@ -49,7 +49,7 @@ export function LighterSheet({ visible, onClose }: { visible: boolean; onClose: 
             void confirm(END_PAUSE_ASK).then((yes) => {
               if (!yes) return;
               onClose();
-              void endPause();
+              void endPause().catch(failed);
             })
           }
         />
@@ -65,12 +65,18 @@ export function LighterSheet({ visible, onClose }: { visible: boolean; onClose: 
           hint={days === null ? `${PAUSE_MAX_DAYS} days at most` : undefined}
           onPress={() => {
             onClose();
-            void startPause(days);
+            void startPause(days).catch(failed);
           }}
         />
       ))}
     </Sheet>
   );
+}
+
+/** The sheet has closed by the time a change is saved, so a failure is said in an alert (VoiceOver reads it). */
+function failed() {
+  const text = 'Lighter days couldn’t be changed. Please try again.';
+  Alert.alert('Not saved', text);
 }
 
 /**
@@ -93,7 +99,7 @@ export function LighterPill() {
             feel.select();
             setOpen(true);
           }}
-          style={({ pressed }) => [styles.pill, pressed && { opacity: 0.6 }]}>
+          style={({ pressed }) => [styles.pill, pressed && { opacity: opacity.pressedFace }]}>
           <SymbolView accessible={false} name="leaf" size={13} weight="semibold" tintColor={hue.sand.text} />
           <Txt variant="caption" numberOfLines={1} style={styles.pillText}>
             {text}
@@ -107,6 +113,6 @@ export function LighterPill() {
 }
 
 const styles = StyleSheet.create({
-  pill: { flexDirection: 'row', alignItems: 'center', gap: space.xs, borderRadius: radius.full, paddingHorizontal: space.m, minHeight: 32, backgroundColor: hue.sand.wash },
-  pillText: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 13, color: hue.sand.text },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: space.xs, borderRadius: radius.full, paddingHorizontal: space.m, minHeight: control.minTouch - space.m, backgroundColor: hue.sand.wash },
+  pillText: { fontFamily: face.bold, fontSize: 13, color: hue.sand.text },
 });

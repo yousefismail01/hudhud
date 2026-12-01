@@ -94,6 +94,7 @@ function Hub({ screen }: { screen: SocialScreen }) {
   const [board, setBoard] = useState<Board>('noor_week');
   const friends = useLoad(useCallback((fresh: boolean) => friendsView(board, fresh), [friendsView, board]));
   const groups = useLoad(useCallback(() => refreshGroups(), [refreshGroups]));
+  const bothFailed = !friends.ready && !groups.ready && !!friends.failure && !!groups.failure;
   // Beside the list: which groups are public, and how many announcements are unread. Quiet when it cannot be read.
   const { myGroupExtras } = social.ops;
   const extras = useLoad(useCallback(() => myGroupExtras(), [myGroupExtras]));
@@ -125,15 +126,28 @@ function Hub({ screen }: { screen: SocialScreen }) {
       />
       <Say notice={act.notice} />
       <NewChecks social={social} />
-      <Loaded load={friends}>{(view) => <Friends view={view} board={board} setBoard={setBoard} screen={screen} act={act} reload={friends.reload} />}</Loaded>
-      <Loaded load={groups}>
-        {(list) => (
-          <>
-            <Circles kind="group" list={list} briefs={briefs} screen={screen} />
-            <Circles kind="class" list={list} briefs={briefs} screen={screen} />
-          </>
-        )}
-      </Loaded>
+      {/* Both reads failing is one failure (offline, the server down): said once, one Try again for both. */}
+      {bothFailed && friends.failure ? (
+        <Problem
+          failure={friends.failure}
+          onRetry={() => {
+            friends.refresh();
+            groups.refresh();
+          }}
+        />
+      ) : (
+        <>
+          <Loaded load={friends}>{(view) => <Friends view={view} board={board} setBoard={setBoard} screen={screen} act={act} reload={friends.reload} />}</Loaded>
+          <Loaded load={groups}>
+            {(list) => (
+              <>
+                <Circles kind="group" list={list} briefs={briefs} screen={screen} />
+                <Circles kind="class" list={list} briefs={briefs} screen={screen} />
+              </>
+            )}
+          </Loaded>
+        </>
+      )}
       {friends.value ? <Others view={friends.value} screen={screen} act={act} reload={friends.reload} /> : null}
     </ScrollView>
   );

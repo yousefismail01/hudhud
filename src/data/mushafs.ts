@@ -72,6 +72,13 @@ export type Mushaf = {
 export const DEFAULT_MUSHAF: MushafId = 'madinah-15';
 export const NO_PAGES: MushafId = 'none';
 
+/**
+ * The one print the app uses for now (owner, 2026-12-01): the newer Madinah print, the reader's own pages (QPC V4,
+ * lib/qcf), so a page number said anywhere is the page the reader opens. `settings.mushaf` is still kept and read
+ * tolerantly but chooses nothing; the other prints stay defined (an id keeps its table) for when a choice returns.
+ */
+export const THE_PRINT: MushafId = 'madinah-1421';
+
 const NONE: Mushaf = { id: NO_PAGES, name: 'No page numbers', description: 'Another print. Everything is by surah and ayah.', script: null, layout: null };
 
 /**
@@ -110,3 +117,6 @@ export function mushafOf(id: MushafId | undefined | null): Mushaf {
   if (id === undefined || id === null || id === '') return MUSHAFS[0];
   return MUSHAFS.find((m) => m.id === id) ?? NONE;
 }
+
+/** The app's print (`THE_PRINT`), for every page reference. */
+export const thePrint = (): Mushaf => mushafOf(THE_PRINT);

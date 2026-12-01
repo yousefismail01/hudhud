@@ -165,7 +165,7 @@ export function Emblem({ surah, size, tier = 'seed', locked, dim, bare }: Emblem
               borderRadius: badge,
               backgroundColor: color.lockedFace,
               borderWidth: Math.max(1.5, size * 0.02),
-              borderColor: color.lockedRing,
+              borderColor: palette.color.lockedRing,
               alignItems: 'center',
               justifyContent: 'center',
             },

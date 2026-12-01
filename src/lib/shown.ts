@@ -42,6 +42,24 @@ export function showsWeeklyReview(log: readonly Logged[], today: string): boolea
   return recitedDayCount(log) >= REVIEW_FROM_DAYS;
 }
 
+/** One day of You's This week: recited (anything, reading too), and whether it is today or still ahead. */
+export type WeekDay = { day: string; letter: string; recited: boolean; today: boolean; ahead: boolean };
+
+/**
+ * You's This week (owner's design, 2026-12-01): the seven days of the week `today` is in, Monday first as the
+ * owner's mock has it, each recited or not, and how many were.
+ */
+export function thisWeek(log: readonly Logged[], today: string): { days: WeekDay[]; active: number } {
+  const [y, m, d] = today.split('-').map(Number);
+  const start = shiftDay(today, -((new Date(y, m - 1, d, 12).getDay() + 6) % 7));
+  const recited = new Set(log.map((row) => row.day));
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const day = shiftDay(start, i);
+    return { day, letter: 'MTWTFSS'[i], recited: recited.has(day), today: day === today, ahead: day > today };
+  });
+  return { days, active: days.filter((d) => d.recited).length };
+}
+
 /** The first day anything was recited (the log's earliest day), or null before the first recitation. */
 export function beganOn(log: readonly Logged[]): string | null {
   let first: string | null = null;
@@ -124,6 +142,22 @@ export function showsQuranActions(hifz: boolean | undefined): boolean {
 }
 
 const KIND_WORD: Record<TaskKind, string> = { old: 'Old review', recent: 'Recent review', new: 'New lines', rescue: 'Rescue' };
+
+/**
+ * A planned day with no recitation, in one word for every calendar and week (History, Streak, Weekly insights):
+ * neutral, never "missed" (DESIGN_STANDARDS §17, no shame).
+ */
+export const NO_RECITATION = 'No recitation';
+
+/** The days of the week, Sunday first, as VoiceOver should say them (the dots show initials). */
+export const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
+
+/** A day key as words for VoiceOver: "Monday, 1 December" (never "2026-12-01"). */
+export function daySpoken(day: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  const date = new Date(y, m - 1, d, 12);
+  return `${WEEKDAY_NAMES[date.getDay()]}, ${date.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`;
+}
 
 /** "tomorrow", "Thursday", or "3 March" past a week. */
 export function dayWord(day: string, today: string): string {

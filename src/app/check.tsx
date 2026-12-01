@@ -13,7 +13,7 @@ import { Button, Tile } from '@/ui/core';
 import { Empty, Field, Heading, Loaded, nameOf, Page, Say } from '@/ui/social';
 import { useAct, useLoad } from '@/ui/social-hooks';
 import { ratingHue, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { face, Txt } from '@/ui/type';
 
 const RATINGS: readonly Rating[] = ['solid', 'shaky', 'weak'];
 
@@ -91,5 +91,5 @@ const styles = StyleSheet.create({
   block: { gap: space.m },
   tiles: { flexDirection: 'row', gap: space.s },
   tile: { flex: 1 },
-  tileText: { fontFamily: 'HankenGrotesk_700Bold' },
+  tileText: { fontFamily: face.bold },
 });

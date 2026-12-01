@@ -85,7 +85,7 @@ jest.mock('./mushaf-place', () => ({
 jest.mock('./surah-audio', () => ({ keptSurahUri: () => null, keptAyahUri: () => null }));
 
 // eslint-disable-next-line import/first
-import { next, play, previous, stop, usePlayer } from './ayah-player';
+import { next, play, previous, seekInAyah, stop, usePlayer, useProgress } from './ayah-player';
 
 const S112 = surahRange(112).start;
 const flush = () => new Promise<void>((r) => setImmediate(() => r()));
@@ -101,11 +101,24 @@ const loadAll = async () => {
   }
   await flush();
 };
-/** The reciting fake's clock moves to `ms`. */
+/** The reciting fake's clock moves to `ms`, reporting every 100 ms on the way as the native player does. */
 const clock = async (ms: number, ended = false) => {
   const f = reciting()!;
+  for (let t = Math.floor(f.at / 100) * 100 + 100; t < ms; t += 100) {
+    if (reciting() !== f) return;
+    f.at = t;
+    f.listener?.({ isLoaded: true, currentTime: t / 1000, didJustFinish: false });
+    await flush();
+    if (f.at !== t) return; // it sought elsewhere
+  }
+  if (reciting() !== f) return;
   f.at = ms;
   f.listener?.({ isLoaded: true, currentTime: ms / 1000, didJustFinish: ended });
+  await flush();
+};
+/** A report from the reciting fake at `ms` without moving its clock: one sent before a seek landed. */
+const stale = async (ms: number) => {
+  reciting()!.listener?.({ isLoaded: true, currentTime: ms / 1000, didJustFinish: false });
   await flush();
 };
 
@@ -207,6 +220,50 @@ describe('the gapless player', () => {
     expect(state.queue?.ayah).toBe(S112);
     expect(reciting()!.at).toBe(3000);
     expect(reciting()!.replaces).toBe(replaces);
+  });
+
+  it('playing an earlier ayah while a later one plays: reports from the old place never step it on', async () => {
+    play(S112 + 1, S112 + 3);
+    await flush();
+    await loadAll();
+    await clock(9000); // into ayah 4
+    read();
+    expect(state.queue?.ayah).toBe(S112 + 3);
+    play(S112 + 1, S112 + 3); // ayah 2 again, the same file: a seek back
+    await flush();
+    expect(reciting()!.at).toBe(2700);
+    await stale(9100); // sent before the seek landed
+    await stale(9200);
+    read();
+    expect(state.queue?.ayah).toBe(S112 + 1);
+    await clock(3000);
+    read();
+    expect(state.queue?.ayah).toBe(S112 + 1);
+  });
+
+  it('catches up when reports come far apart (the screen locked)', async () => {
+    play(S112, S112 + 3);
+    await flush();
+    await loadAll();
+    await clock(4000);
+    await loadAll();
+    await clock(500);
+    await stale(8500); // one report, two ayahs on
+    read();
+    expect(state.queue?.ayah).toBe(S112 + 3);
+  });
+
+  it('the bar dragged moves within the ayah', async () => {
+    play(S112 + 1, S112 + 3);
+    await flush();
+    await loadAll();
+    await clock(3000);
+    seekInAyah(0.5); // ayah 2 is 2700 to 5000
+    await flush();
+    expect(reciting()!.at).toBe(3850);
+    expect(useProgress().time).toBeCloseTo(1.15);
+    read();
+    expect(state.queue?.ayah).toBe(S112 + 1);
   });
 
   it('stops when the last ayah of the queue ends', async () => {

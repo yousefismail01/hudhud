@@ -17,7 +17,7 @@ import { useStore } from '@/state/store';
 import { actionMenu, reportMenu } from '@/ui/action-menu';
 import { confirm } from '@/ui/confirm';
 import { Button, IconButton } from '@/ui/core';
-import { CodeCard, Empty, Figures, Glyph, Group, GroupMark, Loaded, nameOf, Page, PersonRow, Row, Say, STATUS_TONE, Tag } from '@/ui/social';
+import { CodeCard, Empty, Figures, Glyph, Group, GroupMark, Loaded, nameOf, Page, PersonRow, Problem, Row, Say, STATUS_TONE, Tag } from '@/ui/social';
 import { type Act, type ClassData, useAct, useClass, useLoad } from '@/ui/social-hooks';
 import { ratingHue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -42,7 +42,7 @@ function ClassPage({ screen }: { screen: SocialScreen }) {
   const params = useLocalSearchParams<{ id?: string }>();
   const id = typeof params.id === 'string' ? params.id : '';
   const { ops } = screen.social;
-  const data = useClass(screen.social, id);
+  const data = useClass(screen.social, id, true);
   const act = useAct();
   const view = data.value?.view ?? null;
   const staff = view ? view.role !== 'member' : false;
@@ -172,22 +172,27 @@ function Teacher({ data, screen, act, reload }: { data: ClassData; screen: Socia
         </>
       )}
 
-      <Group title="Assignments">
-        {sorted.map((a) => {
-          const count = doneOf(a);
-          return (
-            <Row
-              key={a.id}
-              lead={<Glyph symbol={a.memorize ? 'plus' : 'arrow.counterclockwise'} tone={a.memorize ? 'gold' : 'blue'} />}
-              title={assignmentTitle(a)}
-              sub={`${a.studentId ? (names.get(a.studentId) ?? 'A student') : 'Whole class'} · ${dueWord(a.due, today)}`}
-              detail={`${count.done}/${count.of}`}
-              onPress={() => void pick(a)}
-              accessibilityLabel={`${assignmentKind(a)} ${assignmentTitle(a)}, ${dueWord(a.due, today)}, ${count.done} of ${count.of} done`}
-            />
-          );
-        })}
-      </Group>
+      {data.missing?.assignments ? (
+        <Problem failure={data.missing.assignments} onRetry={reload} />
+      ) : (
+        <Group title="Assignments">
+          {sorted.map((a) => {
+            const count = doneOf(a);
+            return (
+              <Row
+                key={a.id}
+                lead={<Glyph symbol={a.memorize ? 'plus' : 'arrow.counterclockwise'} tone={a.memorize ? 'gold' : 'blue'} />}
+                title={assignmentTitle(a)}
+                sub={`${a.studentId ? (names.get(a.studentId) ?? 'A student') : 'Whole class'} · ${dueWord(a.due, today)}`}
+                detail={`${count.done}/${count.of}`}
+                onPress={() => void pick(a)}
+                menu
+                accessibilityLabel={`${assignmentKind(a)} ${assignmentTitle(a)}, ${dueWord(a.due, today)}, ${count.done} of ${count.of} done`}
+              />
+            );
+          })}
+        </Group>
+      )}
       <Button label="New assignment" onPress={() => screen.open('/assign', { class: id })} />
 
       <Group title="Teachers">
@@ -250,7 +255,9 @@ function Student({ data, screen, act, reload }: { data: ClassData; screen: Socia
 
       <NewChecks social={screen.social} classId={classId} />
 
-      {work.open.length === 0 ? (
+      {data.missing?.assignments ? (
+        <Problem failure={data.missing.assignments} onRetry={reload} />
+      ) : work.open.length === 0 ? (
         <Empty symbol="checkmark.circle" title="Nothing to do" line="Your teacher hasn’t set anything new." />
       ) : (
         <Group title="To do">
@@ -270,45 +277,53 @@ function Student({ data, screen, act, reload }: { data: ClassData; screen: Socia
         </Group>
       )}
 
-      <Group title="Done">
-        {finished.map(({ assignment, on }) => (
-          <Row
-            key={assignment.id}
-            lead={<Glyph symbol="checkmark" tone="emerald" />}
-            title={assignmentTitle(assignment)}
-            sub={`${assignmentKind(assignment)} · ${dateWord(on)}`}
-            right={<Button small kind="outline" label="Undo" busy={act.busy === `done:${assignment.id}`} disabled={act.busy !== null} onPress={() => mark(assignment, false)} />}
-          />
-        ))}
-      </Group>
+      {data.missing?.assignments ? null : (
+        <Group title="Done">
+          {finished.map(({ assignment, on }) => (
+            <Row
+              key={assignment.id}
+              lead={<Glyph symbol="checkmark" tone="emerald" />}
+              title={assignmentTitle(assignment)}
+              sub={`${assignmentKind(assignment)} · ${dateWord(on)}`}
+              right={<Button small kind="outline" label="Undo" busy={act.busy === `done:${assignment.id}`} disabled={act.busy !== null} onPress={() => mark(assignment, false)} />}
+            />
+          ))}
+        </Group>
+      )}
 
-      <Group title="Checks">
-        {checks.map((c) => (
-          <Row
-            key={c.id}
-            title={assignmentTitle({ memorize: c.range, review: null })}
-            sub={c.note ? `${dateWord(c.day)} · ${c.note}` : dateWord(c.day)}
-            right={
-              // "Not now" on its card: it can still be applied from here, by the same path.
-              me && settings.hifz !== false && answerOf(teacherChecks, c.id) === 'declined' && mayApply(c, me, teacherChecks) ? (
-                <Button
-                  small
-                  kind="outline"
-                  label="Apply"
-                  accessibilityHint="Applies this check to your plan"
-                  busy={act.busy === `apply:${c.id}`}
-                  disabled={act.busy !== null}
-                  onPress={() => void act.run(`apply:${c.id}`, async () => ((await screen.social.answerCheck(c, true)) ? { ok: true as const, value: 'ok' } : { ok: false as const, offline: false, message: 'That did not save. Try again.' }), { then: reload })}
-                />
-              ) : (
-                <Tag label={RATING_WORD[c.rating]} tone={ratingHue[c.rating]} />
-              )
-            }
-            accessibilityLabel={`${assignmentTitle({ memorize: c.range, review: null })}, ${RATING_WORD[c.rating]}, ${dateWord(c.day)}${c.note ? `. ${c.note}` : ''}`}
-          />
-        ))}
-      </Group>
-      {checks.length === 0 ? <Txt variant="caption">No checks yet. Your teacher records them.</Txt> : null}
+      {data.missing?.checks ? (
+        <Problem failure={data.missing.checks} onRetry={reload} />
+      ) : (
+        <>
+          <Group title="Checks">
+            {checks.map((c) => (
+              <Row
+                key={c.id}
+                title={assignmentTitle({ memorize: c.range, review: null })}
+                sub={c.note ? `${dateWord(c.day)} · ${c.note}` : dateWord(c.day)}
+                right={
+                  // "Not now" on its card: it can still be applied from here, by the same path.
+                  me && settings.hifz !== false && answerOf(teacherChecks, c.id) === 'declined' && mayApply(c, me, teacherChecks) ? (
+                    <Button
+                      small
+                      kind="outline"
+                      label="Apply"
+                      accessibilityHint="Applies this check to your plan"
+                      busy={act.busy === `apply:${c.id}`}
+                      disabled={act.busy !== null}
+                      onPress={() => void act.run(`apply:${c.id}`, async () => ((await screen.social.answerCheck(c, true)) ? { ok: true as const, value: 'ok' } : { ok: false as const, offline: false, message: 'That did not save. Try again.' }), { then: reload })}
+                    />
+                  ) : (
+                    <Tag label={RATING_WORD[c.rating]} tone={ratingHue[c.rating]} />
+                  )
+                }
+                accessibilityLabel={`${assignmentTitle({ memorize: c.range, review: null })}, ${RATING_WORD[c.rating]}, ${dateWord(c.day)}${c.note ? `. ${c.note}` : ''}`}
+              />
+            ))}
+          </Group>
+          {checks.length === 0 ? <Txt variant="caption">No checks yet. Your teacher records them.</Txt> : null}
+        </>
+      )}
 
       <Group title="Teachers">
         {teachers.map((m) => (

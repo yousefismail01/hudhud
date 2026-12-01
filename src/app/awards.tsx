@@ -14,9 +14,10 @@ import { hasMedal, MedalArt } from '@/ui/badges';
 import { Button, feel, NavBar } from '@/ui/core';
 import { Progress } from '@/ui/data';
 import { ShareCardButton } from '@/ui/share-card';
+import { StatTile } from '@/ui/stats';
 import { Sheet } from '@/ui/sheet';
-import { color, hue, type HueName, margin, radius, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { color, hue, type HueName, margin, radius, space, useLines } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
 
 /**
  * Milestones, in the reference's profile and completion parts (#39, #114):
@@ -24,6 +25,7 @@ import { Txt } from '@/ui/type';
  * grid of medals that open to say what earns them, and the emblem shelf.
  */
 export default function AwardsScreen() {
+  const lines = useLines();
   const { snapshot, log, now, level, streak, settings, holds, frozenDays } = useStore();
   const emblems = useMemo(() => Array.from({ length: 114 }, (_, i) => emblemState(snapshot, holds, i + 1, now)).filter((e) => e.earned), [snapshot, holds, now]);
   const awards = useMemo(() => awardsFor(snapshot, log, now, settings.days, frozenDays), [snapshot, log, now, settings.days, frozenDays]);
@@ -36,36 +38,32 @@ export default function AwardsScreen() {
       <NavBar title="Milestones" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.tiles}>
-          <Pressable
-            accessibilityRole="button"
+          <StatTile
+            layout="tinted"
+            large
+            lipped
+            tone="gold"
+            icon={<Art name={streak > 0 ? 'streakLit' : 'streakUnlit'} size={64} />}
+            value={streak}
+            label="Day streak"
             accessibilityLabel={`${streak} day streak. Open streak`}
             onPress={() => router.push('/streak')}
-            style={({ pressed }) => [styles.tile, { borderColor: hue.gold.bright, backgroundColor: hue.gold.wash }, pressed && styles.pressed]}>
-            <Art name={streak > 0 ? 'streakLit' : 'streakUnlit'} size={64} />
-            <Txt variant="title" style={styles.tileValue}>
-              {streak}
-            </Txt>
-            <Txt variant="micro" tone="muted">
-              Day streak
-            </Txt>
-          </Pressable>
+          />
           {/* It looks like the streak tile beside it, so it acts like it: noor comes from recitations, in History. */}
-          <Pressable
-            accessibilityRole="button"
+          <StatTile
+            layout="tinted"
+            large
+            lipped
+            tone="emerald"
+            icon={<Art name="levelUpBadge" size={64} />}
+            value={level.level}
+            label="Level"
             accessibilityLabel={`Level ${level.level}, ${level.into} of ${level.needed} noor. Open History`}
-            onPress={() => router.push('/history')}
-            style={({ pressed }) => [styles.tile, { borderColor: hue.emerald.bright, backgroundColor: hue.emerald.wash }, pressed && styles.pressed]}>
-            <Art name="levelUpBadge" size={64} />
-            <Txt variant="title" style={styles.tileValue}>
-              {level.level}
-            </Txt>
-            <Txt variant="micro" tone="muted">
-              Level
-            </Txt>
+            onPress={() => router.push('/history')}>
             <View style={styles.levelBar}>
               <Progress value={level.needed ? level.into / level.needed : 0} tone="gold" />
             </View>
-          </Pressable>
+          </StatTile>
         </View>
 
         <View style={styles.records}>
@@ -105,7 +103,7 @@ export default function AwardsScreen() {
           accessibilityRole="button"
           accessibilityLabel={`Collection, ${emblems.length} emblems. Open`}
           onPress={() => router.push('/collection')}
-          style={({ pressed }) => [styles.shelf, pressed && styles.pressed]}>
+          style={({ pressed }) => [[styles.shelf, { borderColor: lines.hairline }], pressed && styles.pressed]}>
           <View style={styles.grow}>
             <Txt variant="label" style={styles.sectionTitle}>
               Collection
@@ -145,9 +143,10 @@ export default function AwardsScreen() {
 
 /** A medal: the owner's drawn medal where the award has one; otherwise a gold disc when earned, a pale one waiting, with a symbol naming the award. */
 function Medal({ id, symbol, earned, size = 76 }: { id: string; symbol: string; earned: boolean; size?: number }) {
+  const lines = useLines();
   if (hasMedal(id)) return <MedalArt id={id} earned={earned} size={size} />;
   return (
-    <View style={[styles.medal, { width: size, height: size, borderRadius: size / 2 }, earned ? styles.medalOn : styles.medalOff]}>
+    <View style={[styles.medal, { width: size, height: size, borderRadius: size / 2 }, earned ? [styles.medalOn, { borderColor: lines.hue.gold.deep }] : [styles.medalOff, { borderColor: lines.medalOffLine }]]}>
       <View style={[styles.medalInner, { width: size * 0.72, height: size * 0.72, borderRadius: size }, earned ? { backgroundColor: hue.gold.bright } : { backgroundColor: color.dot }]}>
         <SymbolView accessible={false} name={symbol as SFSymbol} size={size * 0.34} weight="bold" tintColor={earned ? hue.gold.deep : color.faint} />
       </View>
@@ -174,22 +173,20 @@ const styles = StyleSheet.create({
   grow: { flex: 1, gap: 2 },
   pressed: { opacity: 0.7 },
   tiles: { flexDirection: 'row', gap: space.m },
-  tile: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: space.l, paddingHorizontal: space.m, borderRadius: radius.card, borderWidth: 2, borderBottomWidth: 4 },
-  tileValue: { fontSize: 34, lineHeight: 40 },
   levelBar: { alignSelf: 'stretch', flexDirection: 'row', marginTop: space.s },
   records: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   record: { width: '48.5%', padding: space.m, borderRadius: radius.tile, backgroundColor: color.well, gap: 2 },
   recordValue: { fontSize: 24, lineHeight: 30 },
   sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: space.s },
-  sectionTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 18 },
+  sectionTitle: { fontFamily: face.bold, fontSize: 18 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.l },
   badge: { width: '33.33%', alignItems: 'center', gap: space.xs, paddingHorizontal: 4, minHeight: 44 },
-  badgeTitle: { color: color.text, fontFamily: 'HankenGrotesk_600SemiBold' },
+  badgeTitle: { color: color.text, fontFamily: face.semibold },
   medal: { alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderBottomWidth: 6 },
-  medalOn: { backgroundColor: hue.gold.base, borderColor: hue.gold.deep },
-  medalOff: { backgroundColor: color.medalOff, borderColor: color.medalOffLine },
+  medalOn: { backgroundColor: hue.gold.base },
+  medalOff: { backgroundColor: color.medalOff },
   medalInner: { alignItems: 'center', justifyContent: 'center' },
-  shelf: { flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.l, borderRadius: radius.card, borderWidth: 2, borderBottomWidth: 4, borderColor: color.hairline, marginTop: space.s },
+  shelf: { flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.l, borderRadius: radius.card, borderWidth: 2, borderBottomWidth: 4, marginTop: space.s },
   stack: { flexDirection: 'row' },
   overlap: { marginLeft: -14 },
   sheetMedal: { alignItems: 'center' },

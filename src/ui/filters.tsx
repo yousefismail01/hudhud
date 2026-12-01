@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { PressScale } from '@/components/motion';
 import { feel } from '@/ui/core';
-import { color, hue, type HueName, radius, space } from '@/ui/tokens';
+import { color, hue, type HueName, radius, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 export type Part<K extends string> = { key: K; tone: HueName; share: number; label: string };
@@ -63,6 +63,7 @@ export function LegendChips<K extends string>({
   onPick: (key: K | undefined) => void;
   unit: string;
 }) {
+  const lines = useLines();
   return (
     <View style={styles.legend}>
       {items.map((item) => {
@@ -78,8 +79,8 @@ export function LegendChips<K extends string>({
               feel.select();
               onPick(on ? undefined : item.key);
             }}
-            style={[styles.chip, on && styles.chipOn, picked && !on && styles.faded]}>
-            <View style={[styles.dot, item.tone ? { backgroundColor: hue[item.tone].base } : styles.hollow]} />
+            style={[styles.chip, { borderColor: lines.raised }, on && [styles.chipOn, { borderColor: lines.text }], picked && !on && styles.faded]}>
+            <View style={[styles.dot, item.tone ? { backgroundColor: hue[item.tone].base } : [styles.hollow, { borderColor: lines.muted }]]} />
             <Txt variant="micro" tone="text">
               {item.label} <Txt variant="micro">({item.count})</Txt>
             </Txt>
@@ -102,10 +103,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     backgroundColor: color.raised,
     borderWidth: 1,
-    borderColor: color.raised,
   },
-  chipOn: { borderColor: color.text },
+  chipOn: { },
   faded: { opacity: 0.45 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  hollow: { borderWidth: 1, borderColor: color.muted },
+  hollow: { borderWidth: 1 },
 });

@@ -1,12 +1,13 @@
 import { router } from '@/lib/router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { isDueOn } from '@/lib/plan';
 import { BY_HEART_HOW } from '@/lib/shown';
 import { useStore } from '@/state/store';
 import { Button, Card, feel, NavBar } from '@/ui/core';
+import { GroupedList, ListRow } from '@/ui/list';
 import { dateWord } from '@/ui/outlook';
 import { color, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -49,20 +50,21 @@ export default function ByHeartScreen() {
             <Button kind="outline" small symbol="book" label="Open Quran" onPress={() => router.navigate('/journey')} />
           </Card>
         ) : null}
-        {byHeart.map((item) => {
-          const key = item.passages.join('-');
-          return (
-            <Card key={key} style={styles.row}>
-              <View style={styles.grow}>
-                <Txt variant="label" style={styles.title}>
-                  {item.title}
-                </Txt>
-                <Txt variant="caption">{isDueOn(item.checkDay, now) ? 'Check due' : `Check around ${dateWord(item.checkAt)}`}</Txt>
-              </View>
-              <Button kind="outline" small label="Review again" busy={busy === key} disabled={busy !== null} onPress={() => void back(item.passages, key)} />
-            </Card>
-          );
-        })}
+        {byHeart.length > 0 ? (
+          <GroupedList>
+            {byHeart.map((item) => {
+              const key = item.passages.join('-');
+              return (
+                <ListRow
+                  key={key}
+                  title={item.title}
+                  subtitle={isDueOn(item.checkDay, now) ? 'Check due' : `Check around ${dateWord(item.checkAt)}`}
+                  trailing={<Button kind="outline" small label="Review again" busy={busy === key} disabled={busy !== null} onPress={() => void back(item.passages, key)} />}
+                />
+              );
+            })}
+          </GroupedList>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -71,8 +73,5 @@ export default function ByHeartScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxl, gap: space.m },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.l },
-  grow: { flex: 1, gap: 2 },
   empty: { gap: space.s, padding: space.l, alignItems: 'flex-start' },
-  title: { fontFamily: 'HankenGrotesk_700Bold' },
 });

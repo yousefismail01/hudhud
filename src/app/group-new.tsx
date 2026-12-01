@@ -8,8 +8,9 @@ import { PROBLEM_WORD, textProblem } from '@/lib/social/filter';
 import { LIMITS } from '@/lib/social/types';
 import { refusalOf, TEACHERS_SEE } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
+import { SegmentedControl } from '@/ui/controls';
 import { Button } from '@/ui/core';
-import { Chips, Field, Heading, Page, Say } from '@/ui/social';
+import { Field, Heading, Page, Say } from '@/ui/social';
 import { useAct } from '@/ui/social-hooks';
 import { space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -58,7 +59,7 @@ function Create({ screen, kind }: { screen: SocialScreen; kind: 'group' | 'class
       onBack={leave}
       close
       footer={<Button label={isClass ? 'Start class' : 'Create group'} busy={act.busy === 'create'} disabled={clean.length === 0 || problem !== null} onPress={create} />}>
-      <Heading title={isClass ? 'Start a class' : 'Start a group'} line={isClass ? 'You’ll be its teacher.' : 'Private by code, or public.'} />
+      <Heading title="Give it a name" line={isClass ? 'You’ll be its teacher.' : 'Private by code, or public.'} />
       <Say notice={act.notice ?? (problem ? { text: PROBLEM_WORD[problem], tone: 'coral' } : null)} />
       <Field label="Name" placeholder={isClass ? 'Sunday class' : 'Fajr circle'} value={name} onChangeText={setName} maxLength={LIMITS.nameLength} autoCapitalize="sentences" returnKeyType="done" />
       <Field
@@ -71,13 +72,14 @@ function Create({ screen, kind }: { screen: SocialScreen; kind: 'group' | 'class
       />
       {isClass ? null : (
         <View style={styles.block}>
-          <Chips
+          <SegmentedControl
             options={[
-              { key: 'private', label: 'Private' },
-              { key: 'public', label: 'Public' },
+              { value: 'private', label: 'Private' },
+              { value: 'public', label: 'Public' },
             ]}
             value={open}
             onChange={setOpen}
+            accessibilityLabel="Who can join"
           />
           <Txt variant="caption">{open === 'public' ? `Listed for anyone to find and join. Up to ${LIMITS.publicGroupMembers}.` : `Joined with a code only. Up to ${LIMITS.groupMembers}.`}</Txt>
         </View>

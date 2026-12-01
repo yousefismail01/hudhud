@@ -10,8 +10,10 @@ import {
   BY_HEART_CHECK_DAYS,
   BY_HEART_KEY,
   BY_HEART_SPREAD_DAYS,
+  autoHeart,
   type ByHeart,
   checkDayOf,
+  FATIHA_SETTLE_DAYS,
   declineHeart,
   HEART_PRESELECT,
   heartChoices,
@@ -343,6 +345,48 @@ describe('the suggestion', () => {
   });
 });
 
+describe('by heart by itself', () => {
+  const row = (id: number, at: number, strength = 0.9) => ({ ayah_id: id, state: AyahState.Memorized, strength, last_reviewed_at: NOW, memorized_at: at, updated_at: NOW });
+  const rows = (n: number, at: number, strength = 0.9) => idsOf([surahRange(n)]).map((id) => row(id, at, strength));
+  const surahsOf = (h: ByHeart) => [...new Set(h.items.map((i) => SHORT_SURAHS.find((n) => surahRange(n).start <= i.ranges[0].start && i.ranges[0].start <= surahRange(n).end)))];
+
+  test('Al-Fatiha and the short surahs known before the app, never one learned here or known weakly', () => {
+    // Known: Al-Fatiha, Al-Ikhlaas, Al-Falaq (rusty: Shaky). Learned here today: An-Naas.
+    const s = withRows(emptySnapshot(), [...rows(1, 0), ...rows(112, 0), ...rows(113, 0, 0.6), ...rows(114, NOW)]);
+    const result = autoHeart(undefined, s, NOW)!;
+    expect(result.added).toEqual([1, 112]);
+    expect(surahsOf(result.heart)).toEqual([1, 112]);
+    expect(Object.keys(result.heart.auto).map(Number)).toEqual([1, 112]);
+    // Already done: nothing more.
+    expect(autoHeart(result.heart, s, NOW + DAY_MS)).toBeNull();
+    expect(autoHeart(undefined, emptySnapshot(), NOW)).toBeNull();
+  });
+
+  test('Al-Fatiha learned in the app, a week after it was memorized', () => {
+    const s = withRows(emptySnapshot(), rows(1, NOW));
+    expect(autoHeart(undefined, s, NOW + (FATIHA_SETTLE_DAYS - 1) * DAY_MS)).toBeNull();
+    expect(autoHeart(undefined, s, NOW + FATIHA_SETTLE_DAYS * DAY_MS)?.added).toEqual([1]);
+  });
+
+  test('once only: returned to review (by hand or a rating), it stays there; marked by hand is recorded too', () => {
+    const s = withRows(emptySnapshot(), [...rows(112, 0), ...rows(113, 0)]);
+    const first = autoHeart(undefined, s, NOW)!.heart;
+    const back = unmarkHeart(first, [passageOfAyah(surahRange(112).start)])!;
+    expect(autoHeart(back, s, NOW + DAY_MS)).toBeNull();
+    // Marked by hand, then let go before the step saw it auto: recorded as it is seen, never added back.
+    const byHand = markHeart({ ...NO_HEART, auto: { 112: '2026-01-01' } }, { unit: 'surah', n: 113 }, s, NOW)!;
+    const seen = autoHeart(byHand, s, NOW)!;
+    expect(seen.added).toEqual([]);
+    expect(seen.heart.auto[113]).toBeDefined();
+    expect(autoHeart(unmarkHeart(seen.heart, [passageOfAyah(surahRange(113).start)])!, s, NOW + DAY_MS)).toBeNull();
+  });
+
+  test('a declined suggestion is respected', () => {
+    const s = withRows(emptySnapshot(), rows(112, 0));
+    expect(autoHeart(declineHeart(undefined, 112, NOW), s, NOW)).toBeNull();
+  });
+});
+
 describe('reading it back', () => {
   test('tolerant: anything malformed is dropped, the rest kept', () => {
     expect(readByHeart(null)).toEqual(NO_HEART);
@@ -355,7 +399,7 @@ describe('reading it back', () => {
       settledSince: { 112: '2026-01-01', 0: '2026-01-01', 113: 'soon' },
       declined: 'nope',
     });
-    expect(readByHeart(text)).toEqual({ items: [good], settledSince: { 112: '2026-01-01' }, declined: {} });
+    expect(readByHeart(text)).toEqual({ items: [good], settledSince: { 112: '2026-01-01' }, declined: {}, auto: {} });
   });
 
   test('saved with the agenda, read back the same; an agenda without it reads as before', () => {

@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { clockText, stepTime } from '@/lib/reminders';
 import { feel, Lipped } from '@/ui/core';
-import { color, outline, space } from '@/ui/tokens';
+import { color, outline, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 /** The clock, large, over an hour stepper and a quarter-hour stepper. Used wherever a reminder time is set. */
@@ -44,8 +44,9 @@ function Stepper({ label, value, onStep }: { label: string; value: string; onSte
 }
 
 function StepButton({ symbol, onPress }: { symbol: 'minus' | 'plus'; onPress: () => void }) {
+  const lines = useLines();
   return (
-    <Lipped onPress={onPress} repeat face={color.raised} edge={color.hairline} depth={3} faceStyle={styles.stepButton} accessible={false}>
+    <Lipped onPress={onPress} repeat face={color.raised} edge={color.hairline} depth={3} faceStyle={[styles.stepButton, { borderColor: lines.hairline }]} accessible={false}>
       <SymbolView accessible={false} name={symbol} size={18} weight="bold" tintColor={color.text} />
     </Lipped>
   );
@@ -56,5 +57,5 @@ const styles = StyleSheet.create({
   clockSmall: { fontSize: 34, lineHeight: 40, letterSpacing: -0.5 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   stepLabel: { flex: 1, fontSize: 17 },
-  stepButton: { width: 56, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: outline, borderColor: color.hairline },
+  stepButton: { width: 56, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: outline },
 });

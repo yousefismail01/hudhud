@@ -10,6 +10,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
 
 import { reciterOf } from './audio-reciters';
+import { bytesIn } from './files';
 import { recitationOf } from './recitations';
 
 const pad = (n: number) => String(n).padStart(3, '0');
@@ -127,6 +128,34 @@ export async function downloadSurah(reciter: string, surah: number): Promise<boo
     return false;
   }
   publish(key, { state: 'kept' });
+  return true;
+}
+
+const audioRoot = () => new Directory(Paths.document, 'surah-audio');
+
+/** Every recitation kept on the phone, in bytes. */
+export function keptAudioBytes(): number {
+  return bytesIn(audioRoot());
+}
+
+/** Whether a download is running (nothing is cleared meanwhile). */
+export const downloadingAudio = () => [...jobs.values()].some((j) => j.state === 'downloading');
+
+/**
+ * Removes every kept recitation (Mushaf settings, Storage): each streams again, and can be downloaded again. Refused
+ * (false) while a download runs. The caller stops the recitation first.
+ */
+export function clearKeptAudio(): boolean {
+  if (downloadingAudio()) return false;
+  try {
+    const root = audioRoot();
+    if (root.exists) root.delete();
+  } catch {
+    return false;
+  }
+  jobs.clear();
+  version++;
+  listeners.forEach((l) => l());
   return true;
 }
 

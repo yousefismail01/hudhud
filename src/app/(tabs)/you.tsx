@@ -1,36 +1,38 @@
 import { type Href } from 'expo-router';
-import { router } from '@/lib/router';
-import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { useMemo } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { type ReactNode, useMemo } from 'react';
+import { Pressable, ScrollView, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
+import { TOTAL_PASSAGES } from '@/data/quran';
+import { goalsRowDetail } from '@/lib/goal-words';
 import { khatmOutlook } from '@/lib/khatm';
 import { overview } from '@/lib/overview';
-import { goalsRowDetail } from '@/lib/goal-words';
-import { recitedDayCount, showsGoalsRow, showsHistoryCount, showsMemorizedRow, showsWeekAheadRow, showsWeeklyReview } from '@/lib/shown';
+import { router } from '@/lib/router';
+import { showsGoalsRow, showsWeeklyReview, thisWeek } from '@/lib/shown';
 import { dayKey } from '@/lib/strength';
 import { useAccount } from '@/state/account';
 import { useProgress, useSettings, useStoreActions, useToday } from '@/state/store';
-import { Bolt } from '@/ui/art';
+import { Bolt, Sparkle } from '@/ui/art';
+import { Avatar } from '@/ui/avatar';
 import { Bird, BirdStage } from '@/ui/bird';
-import { SectionIcon, type SectionName } from '@/ui/catalogue-art';
-import { Button, feel, IconButton, Lipped } from '@/ui/core';
+import { SectionIcon } from '@/ui/catalogue-art';
+import { Button, feel, HeaderButton } from '@/ui/core';
 import { Progress } from '@/ui/data';
-import { color, hue, type HueName, margin, outline, radius, readHue, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
-
-const SECTIONS: readonly string[] = ['history', 'friends', 'awards', 'collection', 'settings', 'week'];
-const isSection = (icon: string): icon is SectionName => SECTIONS.includes(icon);
-
-type Row = { icon: SectionName | SFSymbol; label: string; detail?: string; to: Href; tint?: HueName };
+import { color, control, hue, icon, margin, radius, space, useLines, usePalette } from '@/ui/tokens';
+import { SectionHeader, StatTile, WeekStrip } from '@/ui/stats';
+import { face, Txt } from '@/ui/type';
+import { YouArt } from '@/ui/you-art';
 
 /**
- * You: the reference's profile. A header with your level and the settings
- * gear; a card with Hudhud, your level and noor, and your streak; then
- * everything about your progress as plain rows with chevrons.
+ * You (owner's design, 2026-12-01): the title and the settings gear; who you are (the account, when accounts are set
+ * up); your level beside Hudhud; streak, noor and what is kept as three tiles; your Quran journey (the sections
+ * memorized as a ring, and your goal); this week, day by day; the khatm as a banner; achievements. What used to be
+ * plain rows is reached from these: View progress (what you've memorized), View insights (the weekly review), a day
+ * of the week (history).
  */
 export default function YouScreen() {
   return (
@@ -42,104 +44,200 @@ export default function YouScreen() {
 
 function You() {
   const { bringBack } = useStoreActions();
-  const { plan, asides, goals } = useToday();
-  const { level, noor, streak, snapshot, now, log, khatm, readSpeed } = useProgress();
+  // Borders in the app's own theme (tokens `useLines`).
+  const lines = useLines();
+  const edge = { borderColor: lines.hairline };
+  const { asides, goals } = useToday();
+  const { level, noor, streak, bestStreak, snapshot, now, log, khatm, readSpeed } = useProgress();
   const { settings } = useSettings();
   const hifz = settings.hifz !== false;
-  // The khatm going: how far, and how many are done.
-  const outlook = useMemo(() => khatmOutlook(khatm, dayKey(now), settings.days, readSpeed), [khatm, now, settings.days, readSpeed]);
-  const reading: Row[] = [
-    {
-      icon: 'book.fill',
-      tint: readHue,
-      label: outlook ? 'Khatm' : 'Start a khatm',
-      detail: outlook ? `${Math.floor(outlook.share * 100)}%${khatm.completed ? ` · ${khatm.completed} done` : ''}` : khatm.completed ? `${khatm.completed} done` : undefined,
-      to: '/khatm',
-    },
-  ];
+  const today = dayKey(now);
+  const outlook = useMemo(() => khatmOutlook(khatm, today, settings.days, readSpeed), [khatm, today, settings.days, readSpeed]);
   // One unit everywhere: sections (passages) kept in full, the same count as each juz's.
-  const { sections, ayahs: known } = useMemo(() => overview(snapshot, now), [snapshot, now]);
-  const { profile: account } = useAccount();
-  const recitedToday = log.some((row) => row.day === dayKey(now));
+  const { sections } = useMemo(() => overview(snapshot, now), [snapshot, now]);
+  const account = useAccount();
+  const week = useMemo(() => thisWeek(log, today), [log, today]);
+  const recitedToday = week.days.some((d) => d.today && d.recited);
   const steady = streak >= 7;
+  const go = (to: Href) => {
+    feel.select();
+    router.push(to);
+  };
 
-  // Nothing without data behind it (lib/shown): a reciter who joined today has no week to review yet.
-  const recitedDays = recitedDayCount(log);
-  const progress: Row[] = [
-    // Dated goals (lib/goals): the nearest and how it stands, or a way to set one.
-    ...(showsGoalsRow(settings.hifz) ? [{ icon: 'target', tint: 'gold', label: 'Goals', detail: goalsRowDetail(goals), to: '/goals' } as Row] : []),
-    // The editor of what is memorized, a tap from here (also on the Quran tab, each juz path and Your plan).
-    ...(showsMemorizedRow(settings.hifz) ? [{ icon: 'checklist', tint: 'emerald', label: 'What you’ve memorized', detail: `${sections} ${sections === 1 ? 'section' : 'sections'}`, to: '/memorized' } as Row] : []),
-    { icon: 'history', label: 'History', detail: showsHistoryCount(log) ? `${recitedDays} ${recitedDays === 1 ? 'day' : 'days'}` : undefined, to: '/history' },
-    ...(showsWeeklyReview(log, dayKey(now)) ? [{ icon: 'chart.bar.fill', label: 'Weekly insights', to: '/review' } as Row] : []),
-    ...(showsWeekAheadRow(known, plan.length) ? [{ icon: 'week', label: 'Week ahead', to: '/week' } as Row] : []),
-  ];
-  const rewards: Row[] = [
-    { icon: 'bolt.fill', label: 'Streak', detail: `${streak} ${streak === 1 ? 'day' : 'days'}`, to: '/streak' },
-    { icon: 'awards', label: 'Milestones', to: '/awards' },
-    { icon: 'collection', label: 'Collection', to: '/collection' },
-  ];
+  const first = account.profile?.displayName?.trim().split(/\s+/)[0];
+  const share = level.needed ? level.into / level.needed : 0;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.head}>
-          <View style={styles.avatar} accessible accessibilityLabel={`Level ${level.level}`}>
-            <Txt variant="title" style={styles.avatarText}>
-              {level.level}
-            </Txt>
-          </View>
-          <Txt variant="title" style={styles.name} accessibilityRole="header">
+          <Txt variant="display" style={styles.flex} accessibilityRole="header">
             You
           </Txt>
-          <IconButton symbol="gearshape" label="Settings" ring onPress={() => router.push('/settings')} />
+          <HeaderButton symbol="gearshape" label="Settings" size={icon.l} onPress={() => go('/settings')} />
         </View>
 
-        <Rise style={styles.card}>
-          <Bird mood={steady ? 'proud' : 'idle'} size={190} arrive tappable label="Hudhud" />
-          <Txt variant="display" center>
-            Level {level.level}
-          </Txt>
-          <Txt variant="body" tone="muted" center>
-            {level.into} of {level.needed} noor to level {level.level + 1}
-          </Txt>
-          <View style={styles.bar}>
-            <Progress value={level.needed ? level.into / level.needed : 0} tone="gold" />
-          </View>
-          <View style={styles.stats}>
-            <Stat value={String(streak)} label="Day streak" icon={<Bolt size={22} lit={recitedToday} />} onPress={() => router.push('/streak')} />
-            <Stat value={String(noor)} label="Noor" onPress={() => router.push('/awards')} />
-            {hifz ? (
-              <Stat value={String(sections)} label="Sections kept" onPress={() => router.push('/journey')} />
+        {/* Who you are: only where accounts are set up. */}
+        {account.configured ? (
+          <Tap label={account.profile ? `${account.profile.displayName || 'Account'}, @${account.profile.handle}` : 'Sign in'} onPress={() => go('/account')} style={[styles.panel, edge, styles.profile]}>
+            {account.profile ? (
+              <Avatar avatar={account.profile.avatar} of={account.profile} size={44} />
             ) : (
-              <Stat value={String(khatm.completed)} label={khatm.completed === 1 ? 'Khatm' : 'Khatms'} onPress={() => router.push('/khatm')} />
+              <View style={styles.signIn}>
+                <SymbolView accessible={false} name="person.fill" size={20} tintColor={color.white} />
+              </View>
             )}
+            <View style={styles.flex}>
+              <Txt variant="label" numberOfLines={1} style={styles.profileName}>
+                {account.profile ? account.profile.displayName || 'Account' : 'Sign in'}
+              </Txt>
+              <Txt variant="caption" numberOfLines={account.profile ? 1 : 3}>
+                {account.profile ? `@${account.profile.handle}` : 'Back up and join friends'}
+              </Txt>
+            </View>
+            <Chevron />
+          </Tap>
+        ) : null}
+
+        <Rise style={[styles.panel, edge, styles.level]}>
+          <View style={styles.levelBird}>
+            {/* Hudhud, live (never a still picture), with the mock's sparkles beside him. */}
+            <Bird mood={steady ? 'proud' : 'idle'} size={112} arrive tappable label="Hudhud" />
+            <View style={[styles.spark, styles.sparkBig]} pointerEvents="none">
+              <Sparkle size={14} color={hue.gold.base} />
+            </View>
+            <View style={[styles.spark, styles.sparkSmall]} pointerEvents="none">
+              <Sparkle size={9} color={hue.gold.base} />
+            </View>
+          </View>
+          <View style={styles.levelRule} />
+          <View style={[styles.flex, styles.levelWords]}>
+            <Txt variant="small" style={styles.kicker}>
+              Your journey
+            </Txt>
+            <Txt variant="heading">
+              Level {level.level}
+            </Txt>
+            <Txt variant="caption">
+              {Math.max(0, level.needed - level.into)} Noor until Level {level.level + 1}
+            </Txt>
+            <View style={styles.levelBar}>
+              <Progress value={share} tone="gold" />
+            </View>
           </View>
         </Rise>
 
-        <Group title="Account" rows={[{ icon: 'person.crop.circle.fill', label: account ? account.displayName || 'Account' : 'Sign in', detail: account ? `@${account.handle}` : undefined, to: '/account' }]} />
-        <Group title="Reading" rows={reading} />
-        <Group title="Progress" rows={progress} />
-        <Group title="Rewards" rows={rewards} />
-        {asides.length ? (
-          <View style={styles.group}>
-            <Txt variant="micro" tone="muted" style={styles.groupTitle}>
-              Set aside
-            </Txt>
-            <View style={styles.list}>
-              {asides.map((a, i) => (
-                <View key={a.id} style={[styles.row, i > 0 && styles.rowLine]}>
-                  <SymbolView accessible={false} name="moon.zzz.fill" size={20} tintColor={hue.blue.base} style={styles.rowIcon} />
-                  <View style={styles.flex}>
-                    <Txt variant="body">{a.title}</Txt>
-                    <Txt variant="caption">
-                      {a.returnsOn ? `Back ${new Date(`${a.returnsOn}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'Until you bring it back'}
-                    </Txt>
-                  </View>
-                  <Button kind="outline" small label="Bring back" onPress={() => void bringBack(a.id)} />
+        <View style={styles.stats}>
+          <StatTile value={streak} label="Day streak" icon={<YouArt name="streak" size={40} />} onPress={() => go('/streak')} />
+          <StatTile value={noor} label="Total Noor" icon={<YouArt name="noor" size={40} />} onPress={() => go('/awards')} />
+          {hifz ? (
+            <StatTile value={sections} label="Sections kept" icon={<YouArt name="kept" size={40} />} onPress={() => go('/memorized')} />
+          ) : (
+            <StatTile value={khatm.completed} label={khatm.completed === 1 ? 'Khatm' : 'Khatms'} icon={<YouArt name="kept" size={40} />} onPress={() => go('/khatm')} />
+          )}
+        </View>
+
+        {hifz ? (
+          <View style={[styles.panel, edge]}>
+            {/* One card, one destination: the header's link and the card both open the Quran tab (Sections kept opens /memorized). */}
+            <SectionHeader title="Your Quran journey" link="View progress" onPress={() => go('/journey')} />
+            <Tap label={`${sections} ${sections === 1 ? 'section' : 'sections'} memorized`} onPress={() => go('/journey')} style={[styles.journey, edge]}>
+              <Ring share={sections / TOTAL_PASSAGES} value={sections} unit={sections === 1 ? 'section' : 'sections'} />
+              <View style={styles.journeyRule} />
+              <View style={[styles.flex, styles.journeyWords]}>
+                <Txt variant="label" numberOfLines={1} style={styles.name}>
+                  Memorization
+                </Txt>
+                <Txt variant="small" numberOfLines={2}>
+                  {sections} {sections === 1 ? 'section' : 'sections'} memorized
+                </Txt>
+                <Txt variant="small" numberOfLines={2}>
+                  Keep going{first ? `, ${first}` : ''}.
+                </Txt>
+              </View>
+              <YouArt name="journey" size={144} style={styles.mountain} />
+            </Tap>
+            {showsGoalsRow(settings.hifz) ? (
+              <View style={styles.goal}>
+                <YouArt name="goal" size={30} />
+                <View style={styles.flex}>
+                  <Txt variant="label" numberOfLines={2} style={styles.name}>
+                    Memorization goal
+                  </Txt>
+                  <Txt variant="small" numberOfLines={2}>
+                    {goals.length ? goalsRowDetail(goals) : 'Build a consistent routine'}
+                  </Txt>
                 </View>
-              ))}
+                <Pressable accessibilityRole="button" hitSlop={space.s} onPress={() => go('/goals')} style={({ pressed }) => [styles.goalButton, { borderColor: lines.hue.emerald.deep }, pressed && styles.pressed]}>
+                  <Txt variant="caption" tone="emerald" style={styles.goalText}>
+                    {goals.length ? 'View' : 'Set goal'}
+                  </Txt>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        <View style={[styles.panel, edge]}>
+          <SectionHeader title="This week" link={showsWeeklyReview(log, today) ? 'View insights' : undefined} onPress={() => go('/review')} />
+          <Tap label={`${week.active} ${week.active === 1 ? 'day' : 'days'} active this week. Opens your history`} onPress={() => go('/history')} style={styles.week}>
+            <WeekStrip days={week.days.map((d) => ({ day: d.day, recited: d.recited, label: d.letter }))} />
+            <View style={styles.weekRule} />
+            <View style={styles.weekSum}>
+              <Txt variant="card" tone="emerald">
+                {week.active} {week.active === 1 ? 'day' : 'days'}
+              </Txt>
+              <Txt variant="small">
+                active this week
+              </Txt>
             </View>
+          </Tap>
+        </View>
+
+        {/* The khatm, as a banner on a violet wash: begin one, or how far the one going is. */}
+        <Tap label={outlook ? `Your khatm, ${Math.floor(outlook.share * 100)}% read` : 'Begin a khatm'} onPress={() => go('/khatm')} style={[styles.khatm, { borderColor: lines.hue.violet.deep }]}>
+          <Wash />
+          <View style={[styles.flex, styles.khatmWords]}>
+            <Txt variant="voice" style={styles.khatmTitle}>
+              {outlook ? 'Your khatm' : 'Begin a khatm'}
+            </Txt>
+            <Txt variant="caption" style={styles.khatmLine}>
+              {outlook ? `${Math.floor(outlook.share * 100)}% read${khatm.completed ? ` · ${khatm.completed} done` : ''}` : 'Read the entire Quran at your own pace.'}
+            </Txt>
+            <View style={styles.khatmButton}>
+              <Txt variant="caption" style={[styles.goalText, styles.khatmButtonText]}>
+                {outlook ? 'Continue' : 'Start a khatm'}
+              </Txt>
+              <SymbolView accessible={false} name="arrow.right" size={14} weight="bold" tintColor={color.onArt} />
+            </View>
+          </View>
+          <YouArt name="khatm" size={178} style={styles.khatmArt} />
+        </Tap>
+
+        <View style={[styles.panel, edge]}>
+          <SectionHeader title="Achievements" link="View all" onPress={() => go('/awards')} />
+          <View style={styles.awards}>
+            <Award art={<Bolt size={32} lit={recitedToday} />} title="Best streak" detail={`${bestStreak} ${bestStreak === 1 ? 'day' : 'days'}`} onPress={() => go('/streak')} />
+            <Award art={<SectionIcon name="awards" size={32} />} title="Milestones" detail="Explore" onPress={() => go('/awards')} />
+            <Award art={<SectionIcon name="collection" size={32} />} title="Collection" detail="Explore" onPress={() => go('/collection')} />
+          </View>
+        </View>
+
+        {asides.length ? (
+          <View style={[styles.panel, edge]}>
+            <SectionHeader title="Set aside" />
+            {asides.map((a) => (
+              <View key={a.id} style={styles.aside}>
+                <SymbolView accessible={false} name="moon.zzz.fill" size={20} tintColor={hue.blue.base} />
+                <View style={styles.flex}>
+                  <Txt variant="body">{a.title}</Txt>
+                  <Txt variant="caption">
+                    {a.returnsOn ? `Back ${new Date(`${a.returnsOn}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'Until you bring it back'}
+                  </Txt>
+                </View>
+                <Button kind="outline" small label="Bring back" onPress={() => void bringBack(a.id)} />
+              </View>
+            ))}
           </View>
         ) : null}
       </ScrollView>
@@ -147,108 +245,130 @@ function You() {
   );
 }
 
-function Stat({ value, label, icon, onPress }: { value: string; label: string; icon?: React.ReactNode; onPress: () => void }) {
+/** The khatm banner's wash: deep violet at the left, fading to the card's own at the right. */
+function Wash() {
+  const ink = usePalette();
   return (
-    <Lipped
-      accessibilityRole="button"
-      accessibilityLabel={`${value} ${label}`}
-      onPress={() => {
-        feel.select();
-        onPress();
-      }}
-      face={color.surface}
-      edge={color.statLip}
-      depth={3}
-      round={radius.tile}
-      style={styles.flex}
-      faceStyle={styles.stat}>
-      <View style={styles.statRow}>
-        <Txt variant="title" style={styles.statValue}>
-          {value}
-        </Txt>
-        {icon}
-      </View>
-      <Txt variant="caption" style={styles.statLabel}>
-        {label}
-      </Txt>
-    </Lipped>
+    <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100" accessible={false}>
+      <Defs>
+        <LinearGradient id="wash" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={ink.hue.violet.deep} />
+          <Stop offset="1" stopColor={ink.hue.violet.wash} />
+        </LinearGradient>
+      </Defs>
+      <Rect x="0" y="0" width="100" height="100" fill="url(#wash)" />
+    </Svg>
   );
 }
 
-function Group({ title, rows }: { title: string; rows: Row[] }) {
+/** Something that opens a page, giving under the finger. */
+function Tap({ label, onPress, style, children }: { label: string; onPress: () => void; style?: StyleProp<ViewStyle>; children: ReactNode }) {
   return (
-    <View style={styles.group}>
-      <Txt variant="micro" tone="muted" style={styles.groupTitle}>
-        {title}
-      </Txt>
-      <View style={styles.list}>
-        {rows.map((row, i) => (
-          <Lipped
-            key={row.label}
-            accessibilityRole="button"
-            accessibilityLabel={row.detail ? `${row.label}, ${row.detail}` : row.label}
-            onPress={() => {
-              feel.select();
-              router.push(row.to);
-            }}
-            face={color.raised}
-            edge={color.raised}
-            depth={0}
-            round={0}
-            faceStyle={[styles.row, i > 0 && styles.rowLine]}>
-            {isSection(row.icon) ? (
-              <SectionIcon name={row.icon} size={36} />
-            ) : row.icon === 'bolt.fill' ? (
-              // The owner's streak mark, the same one the streak pill and moments use.
-              <View style={styles.iconBox}>
-                <Bolt size={30} />
-              </View>
-            ) : (
-              <View style={styles.iconBox}>
-                <SymbolView accessible={false} name={row.icon} size={20} weight="semibold" tintColor={hue[row.tint ?? 'blue'].base} />
-              </View>
-            )}
-            <Txt variant="body" style={styles.flex}>
-              {row.label}
-            </Txt>
-            {row.detail ? <Txt variant="caption">{row.detail}</Txt> : null}
-            <SymbolView accessible={false} name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
-          </Lipped>
-        ))}
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [style, pressed && styles.pressed]}>
+      {children}
+    </Pressable>
+  );
+}
+
+const Chevron = () => <SymbolView accessible={false} name="chevron.right" size={14} weight="semibold" tintColor={color.muted} />;
+
+/** The share of the Quran's sections memorized, as a ring with the count in it. */
+function Ring({ share, value, unit }: { share: number; value: number; unit: string }) {
+  const ink = usePalette();
+  const size = 72;
+  const stroke = 8;
+  const r = (size - stroke) / 2;
+  const around = 2 * Math.PI * r;
+  return (
+    <View style={{ width: size, height: size }} accessible={false}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={ink.hue.emerald.wash} strokeWidth={stroke} fill="none" />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke={ink.hue.emerald.base}
+          strokeWidth={stroke}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${around * Math.max(0.01, Math.min(1, share))} ${around}`}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </Svg>
+      <View style={styles.ringWords}>
+        <Txt variant="title" style={styles.ringValue}>
+          {value}
+        </Txt>
+        <Txt variant="small" style={styles.ringUnit}>
+          {unit}
+        </Txt>
       </View>
     </View>
   );
 }
 
+function Award({ art, title, detail, onPress }: { art: ReactNode; title: string; detail: string; onPress: () => void }) {
+  return (
+    <Tap label={`${title}, ${detail}`} onPress={onPress} style={[styles.award, { borderColor: useLines().hairline }]}>
+      {art}
+      <View style={styles.awardWords}>
+        <Txt variant="caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={styles.awardTitle}>
+          {title}
+        </Txt>
+        <Txt variant="small" numberOfLines={2}>
+          {detail}
+        </Txt>
+      </View>
+    </Tap>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  content: { paddingHorizontal: margin.screen, paddingBottom: TabInset + space.xl, gap: space.xl },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.m, height: 64 },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: hue.emerald.solid, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: color.white, fontSize: 20 },
-  name: { flex: 1, fontSize: 22 },
-  card: {
-    alignItems: 'center',
-    gap: space.s,
-    padding: space.xl,
-    borderRadius: radius.panel,
-    borderWidth: outline,
-    borderBottomWidth: outline + 2,
-    borderColor: color.hairline,
-    backgroundColor: color.raised,
-  },
-  bar: { alignSelf: 'stretch', flexDirection: 'row', marginTop: space.s },
-  stats: { flexDirection: 'row', gap: space.s, alignSelf: 'stretch', marginTop: space.l },
-  stat: { flexGrow: 1, paddingVertical: space.m, alignItems: 'center', gap: 2 },
-  statRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  statValue: { fontSize: 22 },
-  statLabel: { fontSize: 12 },
+  content: { paddingHorizontal: margin.screen + 2, paddingBottom: TabInset + space.xl, gap: space.m - 2 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 60, marginBottom: 2 },
   flex: { flex: 1 },
-  group: { gap: space.s },
-  groupTitle: { marginLeft: space.xs },
-  list: { borderRadius: radius.card, borderWidth: outline, borderColor: color.hairline, overflow: 'hidden', backgroundColor: color.raised },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 56, paddingHorizontal: space.l },
-  rowLine: { borderTopWidth: 1, borderTopColor: color.rule },
-  rowIcon: { width: 24, height: 24 },
-  iconBox: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  flexShrink: { flexShrink: 1 },
+  bold: { fontFamily: face.bold },
+  name: { fontFamily: face.bold },
+  pressed: { opacity: 0.7 },
+  panel: { padding: space.m + 2, gap: space.m - 2, borderRadius: radius.round, borderWidth: StyleSheet.hairlineWidth, backgroundColor: color.raised },
+  profile: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s + 2 },
+  profileName: { fontFamily: face.bold },
+  signIn: { width: control.minTouch, height: control.minTouch, borderRadius: radius.full, backgroundColor: hue.emerald.solid, alignItems: 'center', justifyContent: 'center' },
+  level: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s + 2 },
+  levelBird: { width: 100, height: 100, alignItems: 'center', justifyContent: 'center' },
+  spark: { position: 'absolute' },
+  sparkBig: { left: 2, top: 14 },
+  sparkSmall: { left: 18, top: 4 },
+  levelRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', marginVertical: space.s, backgroundColor: color.hairline },
+  levelWords: { gap: 2 },
+  kicker: { fontFamily: face.semibold, letterSpacing: 1.2, textTransform: 'uppercase', color: color.muted },
+  levelBar: { flexDirection: 'row', marginTop: space.xs, marginBottom: 2 },
+  stats: { flexDirection: 'row', gap: space.s },
+  journey: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingLeft: space.m, paddingRight: 88, paddingVertical: space.s, borderRadius: radius.soft, backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', minHeight: 88 },
+  journeyRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', marginVertical: space.s, backgroundColor: color.hairline },
+  journeyWords: { gap: 2 },
+  mountain: { position: 'absolute', right: -34, bottom: -22 },
+  ringWords: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  ringValue: { lineHeight: 25 },
+  ringUnit: { lineHeight: 14 },
+  goal: { flexDirection: 'row', alignItems: 'center', gap: space.m },
+  goalText: { fontFamily: face.bold },
+  goalButton: { paddingHorizontal: space.m + 2, paddingVertical: 6, borderRadius: radius.full, backgroundColor: hue.emerald.wash, borderWidth: StyleSheet.hairlineWidth },
+  week: { flexDirection: 'row', alignItems: 'center', gap: space.m },
+  weekRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: color.hairline },
+  weekSum: { minWidth: 88 },
+  khatm: { flexDirection: 'row', alignItems: 'center', minHeight: 116, paddingLeft: space.l + 2, borderRadius: radius.round, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', backgroundColor: hue.violet.wash },
+  khatmWords: { gap: space.xs, paddingVertical: space.m, maxWidth: '54%' },
+  khatmTitle: { fontFamily: face.semibold },
+  khatmLine: { color: color.text },
+  khatmButton: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: space.xs, marginTop: space.s, paddingHorizontal: space.l, paddingVertical: 7, borderRadius: radius.full, backgroundColor: hue.violet.bright },
+  khatmButtonText: { color: color.onArt },
+  khatmArt: { position: 'absolute', right: -14, bottom: -6 },
+  awards: { flexDirection: 'row', gap: space.s },
+  award: { flex: 1, alignItems: 'center', gap: 6, paddingHorizontal: 6, paddingVertical: space.m, borderRadius: radius.field, backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth },
+  awardWords: { alignItems: 'center', alignSelf: 'stretch' },
+  awardTitle: { color: color.text, fontFamily: face.bold },
+  aside: { flexDirection: 'row', alignItems: 'center', gap: space.m },
 });

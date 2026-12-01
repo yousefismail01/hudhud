@@ -101,7 +101,13 @@ export default function UpNextScreen() {
         {upNext.items.map((it, i) => (
           <Row key={`${it.surah}-${i}`} symbol={i === 0 ? 'play.circle' : 'circle'} label={it.title} value={WHY[it.why] || undefined} onPress={() => void openItem(it)} />
         ))}
-        {!upNext.items.length ? <Row label="Nothing to learn" /> : null}
+        {!upNext.items.length ? (
+          // A next step rather than a dead end (UI_AUDIT P3): what is counted as known is where to look.
+          <>
+            <Row label="Nothing to learn" />
+            <Row symbol="checklist" label="Check what you know" onPress={() => router.push('/memorized')} />
+          </>
+        ) : null}
         {order.later.length ? (
           <>
             <Rule />

@@ -12,6 +12,7 @@ import type { Card, GroupView, SharedSummary, TeacherDetail } from '@/lib/social
 import { type Place, placesOf } from '@/lib/social/places';
 import type { SocialValue } from '@/state/social';
 import { feel } from '@/ui/core';
+import { announce } from '@/ui/states';
 
 export type Found = {
   profile: Card;
@@ -154,20 +155,31 @@ export function useAct(): Act {
     if (!result.ok) {
       feel.error();
       setNotice({ text: result.message, tone: 'coral' });
+      announce(result.message);
       return null;
     }
     const refusal = options?.refuse?.(result.value) ?? null;
     if (refusal) {
       feel.error();
       setNotice({ text: refusal, tone: 'coral' });
+      announce(refusal);
       return null;
     }
-    if (options?.said) setNotice({ text: options.said, tone: 'emerald' });
+    // Spoken as well as shown: a result that closes the screen (`then` going back) is still heard.
+    if (options?.said) {
+      setNotice({ text: options.said, tone: 'emerald' });
+      announce(options.said);
+    }
     options?.then?.(result.value);
     return result.value;
   }, []);
 
-  return { busy, notice, say: setNotice, run };
+  const say = useCallback((next: Notice | null) => {
+    setNotice(next);
+    if (next) announce(next.text);
+  }, []);
+
+  return { busy, notice, say, run };
 }
 
 export type ClassData = {
@@ -176,21 +188,40 @@ export type ClassData = {
   assignments: Assignment[];
   done: AssignmentDone[];
   checks: Check[];
+  /**
+   * With `partial` (the class page): a section whose read failed, shown as its own error while the rest is shown.
+   * Assignments covers both assignment reads (the list and who has done them). Absent without `partial`.
+   */
+  missing?: { assignments: Failure | null; checks: Failure | null };
 };
 
 /** A class with its assignments, who has done them, and its checks, as the viewer may see them (a student only their own). */
-export function useClass(social: Pick<SocialValue, 'groupView' | 'ops'>, id: string): Load<ClassData> {
+export function useClass(social: Pick<SocialValue, 'groupView' | 'ops'>, id: string, partial = false): Load<ClassData> {
   const { groupView, ops } = social;
   const read = useCallback(
     async (fresh: boolean): Promise<Result<ClassData>> => {
       const [view, assignments, done, checks] = await Promise.all([groupView(id, fresh), ops.assignments(id), ops.assignmentsDone(id), ops.checks(id)]);
       if (!view.ok) return view;
+      if (partial) {
+        // The class itself must load; its assignments and checks may each fail on their own (the page says which).
+        const lists = assignments.ok && done.ok;
+        return {
+          ok: true,
+          value: {
+            view: view.value,
+            assignments: lists ? assignments.value : [],
+            done: lists ? done.value : [],
+            checks: checks.ok ? checks.value : [],
+            missing: { assignments: !assignments.ok ? assignments : !done.ok ? done : null, checks: checks.ok ? null : checks },
+          },
+        };
+      }
       if (!assignments.ok) return assignments;
       if (!done.ok) return done;
       if (!checks.ok) return checks;
       return { ok: true, value: { view: view.value, assignments: assignments.value, done: done.value, checks: checks.value } };
     },
-    [groupView, ops, id],
+    [groupView, ops, id, partial],
   );
   return useLoad(read);
 }

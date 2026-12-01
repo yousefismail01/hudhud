@@ -35,7 +35,7 @@ function start(shaky = false): { snapshot: Snapshot; agenda: Agenda } {
   ]);
   snapshot = withRows(snapshot, rowsFor(HEART_SURAHS.map(surahRange), { state: AyahState.Memorized, strength: 1, last_reviewed_at: NOW - 400 * DAY_MS, memorized_at: 0, updated_at: NOW }));
   const items: HeartItem[] = HEART_SURAHS.map((n) => ({ passage: passageOfAyah(surahRange(n).start), ranges: [surahRange(n)], at: NOW - 420 * DAY_MS }));
-  return { snapshot, agenda: { ...NO_AGENDA, byHeart: { items, settledSince: {}, declined: {} } } };
+  return { snapshot, agenda: { ...NO_AGENDA, byHeart: { items, settledSince: {}, declined: {}, auto: {} } } };
 }
 
 /** By-heart ayahs a plan asks for outside a yearly check. */

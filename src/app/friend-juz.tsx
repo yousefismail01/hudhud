@@ -17,8 +17,8 @@ import { PathNode, type PathNodeState } from '@/ui/path-node';
 import { Empty, Loading, nameOf, Problem } from '@/ui/social';
 import { type Found, usePerson } from '@/ui/social-hooks';
 import { SurahHeader } from '@/ui/surah';
-import { color, hue, margin, outline, radius, space, usePalette } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { color, margin, outline, radius, space, usePalette, useLines } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
 
 /** A shared section as a platform: nothing of a rating or a weak spot, only how far along it is. */
 const NODE: Record<PassageShareState, PathNodeState> = { none: 'locked', learning: 'memorizing', kept: 'solid', settled: 'settled' };
@@ -68,7 +68,10 @@ function FriendJuz({ screen }: { screen: SocialScreen }) {
         ) : (
           <Loading />
         )
-      ) : !person.value?.summary?.passages ? (
+      ) : !person.value ? (
+        // Gone from the list (a removed friend, or left the group): not the same as a place kept private.
+        <Empty symbol="person.crop.circle.badge.xmark" title="Not found" line="They’re no longer in your friends or this group." />
+      ) : !person.value.summary?.passages ? (
         <Empty symbol="eye.slash" title="Nothing to show" line="Their place isn’t shared." />
       ) : (
         <Path found={person.value} juz={juz} refresh={<RefreshControl refreshing={person.refreshing} onRefresh={person.refresh} tintColor={palette.color.muted} />} />
@@ -78,6 +81,7 @@ function FriendJuz({ screen }: { screen: SocialScreen }) {
 }
 
 function Path({ found, juz, refresh }: { found: Found; juz: number; refresh: React.ReactElement<React.ComponentProps<typeof RefreshControl>> }) {
+  const lines = useLines();
   const { width } = useWindowDimensions();
   const summary = found.summary!;
   const name = nameOf(found.profile);
@@ -133,7 +137,7 @@ function Path({ found, juz, refresh }: { found: Found; juz: number; refresh: Rea
       {rows.map((row) => {
         if (row.type === 'hizb') {
           return (
-            <View key={`h${row.hizb}`} style={styles.banner} accessibilityRole="header">
+            <View key={`h${row.hizb}`} style={[styles.banner, { borderColor: lines.hue.emerald.base }]} accessibilityRole="header">
               <Txt variant="micro" tone="emerald">
                 Hizb {row.hizb}
               </Txt>
@@ -178,7 +182,7 @@ function Path({ found, juz, refresh }: { found: Found; juz: number; refresh: Rea
             <View style={[styles.node, { width: nodeSize }]}>
               {isHere ? (
                 // Their avatar stands on the platform's top face, as Hudhud does on the reciter's own path.
-                <View style={[styles.face, { width: face + 8, height: face + 8, borderRadius: (face + 8) / 2, marginBottom: -Math.round(nodeSize * 0.42) }]}>
+                <View style={[[styles.face, { borderColor: lines.hue.emerald.base }], { width: face + 8, height: face + 8, borderRadius: (face + 8) / 2, marginBottom: -Math.round(nodeSize * 0.42) }]}>
                   <Avatar avatar={found.profile.avatar} of={found.profile} size={face} />
                 </View>
               ) : null}
@@ -212,15 +216,14 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     borderWidth: outline,
     borderBottomWidth: outline + 3,
-    borderColor: hue.emerald.base,
     backgroundColor: color.raised,
   },
   quarter: { marginVertical: space.s },
   surah: { marginVertical: space.s },
   nodeRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center' },
   node: { alignItems: 'center', justifyContent: 'flex-end' },
-  face: { zIndex: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: color.raised, borderWidth: outline, borderColor: hue.emerald.base },
+  face: { zIndex: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: color.raised, borderWidth: outline },
   nodeLabel: { position: 'absolute', left: '50%', bottom: space.l, width: 150 },
   nodeLabelLeft: { left: undefined, right: '50%', marginLeft: 0, alignItems: 'flex-end' },
-  nodeText: { fontFamily: 'HankenGrotesk_700Bold' },
+  nodeText: { fontFamily: face.bold },
 });

@@ -1,6 +1,6 @@
-import { surahRange } from '@/data/quran';
+import { surahRange, surahs } from '@/data/quran';
 
-import { foldArabic, MAX_HITS, searchMushaf } from './mushaf-search';
+import { foldArabic, MAX_HITS, searchMushaf, surahMatches } from './mushaf-search';
 import { allAyahText } from './quran-text';
 
 const text = allAyahText();
@@ -31,5 +31,22 @@ describe('mushaf search', () => {
     expect(searchMushaf('ever-living', text, english).find((h) => h.kind === 'translation')?.ayah).toBe(255);
     expect(searchMushaf('ever-living', text, null).some((h) => h.kind === 'translation')).toBe(false);
     expect(searchMushaf('  ', text, english)).toEqual([]);
+  });
+});
+
+describe('the surah list\'s search', () => {
+  const find = (q: string) => surahs.filter((s) => surahMatches(q, s)).map((s) => s.n);
+  test('by number, English with common spellings, Arabic and meaning', () => {
+    expect(find('2')).toContain(2);
+    expect(find('67')).toEqual([67]);
+    expect(find('baqarah')).toEqual([2]);
+    expect(find('Al-Baqara')).toEqual([2]);
+    expect(find('mulk')).toEqual([67]);
+    expect(find('yaseen')).toEqual([36]);
+    expect(find('ikhlas')).toEqual([112]);
+    expect(find('naas')).toContain(114);
+    expect(find('the cow')).toEqual([2]);
+    expect(find('البقرة')).toEqual([2]);
+    expect(find('')).toHaveLength(114);
   });
 });

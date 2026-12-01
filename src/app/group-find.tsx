@@ -104,7 +104,7 @@ function Find({ screen }: { screen: SocialScreen }) {
                     title={group.name}
                     sub={group.description ?? BOARD_TITLE[group.board]}
                     note={group.member ? { text: 'Joined', tone: 'emerald' } : group.full ? { text: 'Full', tone: 'sand' } : !group.joinable ? { text: 'Closed', tone: 'sand' } : undefined}
-                    detail={`${group.members}`}
+                    detail={group.members === 1 ? '1 member' : `${group.members} members`}
                     onPress={() => (group.member ? screen.open('/group', { id: group.id }) : setPicked(group))}
                     accessibilityLabel={`${group.name}, ${group.members} members${group.description ? `. ${group.description}` : ''}`}
                   />

@@ -12,7 +12,7 @@ import { FinishArt, Sparkle } from '@/ui/art';
 import { Confetti } from '@/ui/confetti';
 import { Wash } from '@/ui/core';
 import { Progress } from '@/ui/data';
-import { color, hue, margin, outline, radius, space } from '@/ui/tokens';
+import { color, hue, margin, outline, radius, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 export function CompletionMoment({
@@ -33,6 +33,7 @@ export function CompletionMoment({
   note?: string | null;
   children: ReactNode;
 }) {
+  const lines = useLines();
   const { width, height } = useWindowDimensions();
   const art = Math.round(Math.min(320, width * 0.82, height * 0.38));
   return (
@@ -53,7 +54,7 @@ export function CompletionMoment({
             </Txt>
           ) : null}
         </Rise>
-        <Rise delay={240} style={styles.card}>
+        <Rise delay={240} style={[styles.card, { borderColor: lines.hairline }]}>
           <View style={styles.cell} accessible accessibilityLabel={`${earned} noor earned`}>
             <View style={styles.earned}>
               <Txt variant="numeral" style={styles.value}>
@@ -107,7 +108,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     borderCurve: 'continuous',
     borderWidth: outline,
-    borderColor: color.hairline,
     backgroundColor: color.raised,
     paddingVertical: space.l,
   },

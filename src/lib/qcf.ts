@@ -7,8 +7,9 @@
  * (about 250 MB for 604 pages): `qcf-fonts.ts` downloads a page's font the first time it is drawn and
  * keeps it. Fonts and layout are by KFGQPC, served by Quran.com / QUL (credited in Credits; MUSHAFS.md).
  *
- * Pure: what pages a task needs and what is on them. Reading the text never changes the plan: the page
- * a task is shown on is the 1421 print's, whatever `settings.mushaf` names for page references.
+ * Pure: what pages a task needs and what is on them. Reading the text never changes the plan. The V4 fonts are the
+ * Complex's 1441 print, whose page breaks are the `madinah-1421` table's (MUSHAFS.md); every page number in the app
+ * is that print's (`THE_PRINT`, data/mushafs.ts), so a page said anywhere is the page the reader opens.
  */
 import data from '@/data/mushaf-qcf.json';
 import { type AyahRange, juzOfAyah, juzRange, surahOfAyah, surahRange, surahs } from '@/data/quran';

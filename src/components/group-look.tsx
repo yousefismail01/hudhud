@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { feel, Lipped } from '@/ui/core';
 import { GROUP_HUES, GROUP_SYMBOLS, GroupMark, groupHue } from '@/ui/social';
-import { color, hue, outline, space } from '@/ui/tokens';
+import { color, hue, outline, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const HUE_WORD = ['Teal', 'Gold', 'Blue', 'Coral', 'Sand', 'Violet'];
@@ -11,6 +11,7 @@ const SYMBOL_WORD = ['Book', 'Cap', 'Moon', 'Sunrise', 'Star', 'Leaf', 'Flame', 
 
 /** A group's look: one of twelve symbols on one of six colours, with the mark as it will be shown. */
 export function GroupLook({ emblem, colour, onChange }: { emblem: number; colour: number; onChange: (look: { emblem: number; colour: number }) => void }) {
+  const lines = useLines();
   const tone = groupHue(colour);
   return (
     <View style={styles.wrap}>
@@ -36,7 +37,7 @@ export function GroupLook({ emblem, colour, onChange }: { emblem: number; colour
               face={hue[name].solid}
               edge={hue[name].deep}
               depth={3}
-              faceStyle={[styles.swatch, on && styles.swatchOn]}>
+              faceStyle={[styles.swatch, on && [styles.swatchOn, { borderColor: lines.text }]]}>
               {on ? <SymbolView accessible={false} name="checkmark" size={16} weight="bold" tintColor={hue[name].ink} /> : null}
             </Lipped>
           );
@@ -77,6 +78,6 @@ const styles = StyleSheet.create({
   preview: { alignItems: 'center', paddingVertical: space.s },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   swatch: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: outline, borderColor: 'transparent' },
-  swatchOn: { borderColor: color.text },
+  swatchOn: { },
   symbol: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderWidth: outline },
 });

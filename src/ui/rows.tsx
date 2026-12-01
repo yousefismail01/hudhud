@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, type ScrollViewProps, StyleSh
 
 import { useGuardedPress } from '@/ui/press-guard';
 import { feel } from '@/ui/core';
-import { color, hue, margin, space } from '@/ui/tokens';
+import { color, hue, margin, opacity, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 /**
@@ -86,19 +86,47 @@ export function Row({ label, symbol, value, right, onPress, external, tone = 'te
   );
 }
 
-/** A row that is its own answer: the label and a switch (#116's Sounds and Haptics). */
-export function SwitchRow({ label, symbol, value, onChange }: { label: string; symbol?: SFSymbol; value: boolean; onChange: (on: boolean) => void }) {
+/**
+ * A row that is its own answer: the label and a switch (#116's Sounds and Haptics). An optional grey line under the
+ * label says what it does; disabled, the row dims and the switch cannot be moved.
+ */
+export function SwitchRow({
+  label,
+  symbol,
+  value,
+  onChange,
+  hint,
+  disabled,
+}: {
+  label: string;
+  symbol?: SFSymbol;
+  value: boolean;
+  onChange: (on: boolean) => void;
+  hint?: string;
+  disabled?: boolean;
+}) {
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, disabled && styles.off]}>
       {/* The switch speaks the label; the icon and words beside it are for the eye. */}
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.words}>
         {symbol ? <SymbolView accessible={false} name={symbol} size={22} weight="regular" tintColor={color.text} style={styles.icon} /> : null}
-        <Txt variant="body" numberOfLines={1} style={styles.label}>
-          {label}
-        </Txt>
+        {hint ? (
+          <View style={styles.stack}>
+            <Txt variant="body" numberOfLines={1} style={styles.labelText}>
+              {label}
+            </Txt>
+            <Txt variant="caption">{hint}</Txt>
+          </View>
+        ) : (
+          <Txt variant="body" numberOfLines={1} style={styles.label}>
+            {label}
+          </Txt>
+        )}
       </View>
       <Switch
         accessibilityLabel={label}
+        accessibilityHint={hint}
+        disabled={disabled}
         value={value}
         onValueChange={(on) => {
           onChange(on);
@@ -149,6 +177,9 @@ const styles = StyleSheet.create({
   icon: { width: 24, height: 24 },
   label: { flexGrow: 1, flexShrink: 0, fontSize: 17 },
   switch: { alignSelf: 'center' },
+  off: { opacity: opacity.disabled },
+  stack: { flex: 1, paddingVertical: space.s, gap: space.xxs },
+  labelText: { fontSize: 17 },
   value: { flexShrink: 1, textAlign: 'right', fontSize: 17 },
   rule: { height: 1, backgroundColor: color.hairline, marginHorizontal: ROW_MARGIN, marginVertical: space.m },
   footnote: { paddingHorizontal: ROW_MARGIN, paddingTop: space.m },

@@ -12,7 +12,7 @@ import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
-import { Segmented } from '@/components/onboarding-parts';
+import { Segmented } from '@/ui/controls';
 import { TabInset } from '@/constants/theme';
 import { ayahRef, juzOfAyah, MEDINAN, surahs, TOTAL_JUZ } from '@/data/quran';
 import { type HighlightColor } from '@/lib/marks';
@@ -24,8 +24,8 @@ import { showsQuranActions } from '@/lib/shown';
 import { useProgress, useSettings, useStore } from '@/state/store';
 import { actionMenu } from '@/ui/action-menu';
 import { feel, IconButton, Lipped } from '@/ui/core';
-import { color, hue, margin, radius, readHue, space, usePalette } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { color, hue, margin, radius, readHue, space, stroke, useLines, usePalette } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
 
 type Shown = 'surah' | 'juz' | 'saved' | 'marked';
 
@@ -172,6 +172,7 @@ function Continue({ page }: { page: number | null }) {
 }
 
 function ContentsRow({ row }: { row: Row }) {
+  const lines = useLines();
   return (
     <Pressable
       accessibilityRole="button"
@@ -183,13 +184,13 @@ function ContentsRow({ row }: { row: Row }) {
       }}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
       {row.number !== null ? (
-        <View style={styles.badge}>
+        <View style={[styles.badge, { borderColor: lines.hairline }]}>
           <Txt variant="caption" tone="text" style={styles.badgeText}>
             {row.number}
           </Txt>
         </View>
       ) : (
-        <View style={[styles.badge, row.dot && { backgroundColor: hue[row.dot].wash, borderColor: hue[row.dot].base }]}>
+        <View style={[styles.badge, { borderColor: lines.hairline }, row.dot && { backgroundColor: hue[row.dot].wash, borderColor: hue[row.dot].base }]}>
           <SymbolView accessible={false} name={row.dot ? 'highlighter' : 'bookmark.fill'} size={14} tintColor={row.dot ? hue[row.dot].text : color.text} />
         </View>
       )}
@@ -242,12 +243,12 @@ const styles = StyleSheet.create({
   head: { gap: space.m, paddingTop: space.s, paddingBottom: space.s },
   titleRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   flex: { flex: 1 },
-  bold: { fontFamily: 'HankenGrotesk_700Bold' },
+  bold: { fontFamily: face.bold },
   continue: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.m },
   pressed: { opacity: 0.6 },
-  badge: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
-  badgeText: { fontFamily: 'HankenGrotesk_700Bold', fontVariant: ['tabular-nums'] },
+  badge: { width: 34, height: 34, borderRadius: radius.full, borderWidth: stroke.chosen, alignItems: 'center', justifyContent: 'center' },
+  badgeText: { fontFamily: face.bold, fontVariant: ['tabular-nums'] },
   page: { minWidth: 30, textAlign: 'right', fontVariant: ['tabular-nums'] },
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: color.hairline, marginLeft: 34 + space.m },
   empty: { paddingVertical: space.xl },

@@ -44,9 +44,16 @@ async function open(time = at(0), raw?: Harness['raw']): Promise<Harness> {
   return h;
 }
 
-/** A new database, set up through `finishOnboarding` on day 0. */
-async function setUp(settings: Partial<PlanSettings> = {}, parts: KnownPart[] = JUZ_30, time = at(0)): Promise<Harness> {
+/** By heart's automatic step (lib/heart `autoHeart`) already spent on every surah: the plain plan, for tests of anything else. */
+const NO_AUTO_HEART = JSON.stringify({ items: [], settledSince: {}, declined: {}, auto: Object.fromEntries(Array.from({ length: 114 }, (_, i) => [i + 1, '2000-01-01'])) });
+
+/** A new database, set up through `finishOnboarding` on day 0; with `autoHeart`, known short surahs become by heart as they would. */
+async function setUp(settings: Partial<PlanSettings> = {}, parts: KnownPart[] = JUZ_30, time = at(0), autoHeart = false): Promise<Harness> {
   await open(time);
+  if (!autoHeart) {
+    h.corrupt('by_heart', NO_AUTO_HEART);
+    await h.restart();
+  }
   await h.act((s) => s.finishOnboarding({ ...DEFAULT_SETTINGS, ...GOAL, ...settings }, parts));
   return h;
 }
@@ -973,6 +980,23 @@ describe('set aside, goals and by heart', () => {
     expect(h.json<{ goals: { met?: string }[] }>('goals')?.goals[0].met).toBe(dayKey(Date.now()));
     await h.restart();
     expect(h.store.goals).toMatchObject([{ status: 'met' }]);
+  });
+
+  test('by heart by itself: the short surahs known at setup leave daily review; one returned by hand stays returned', async () => {
+    await setUp({}, JUZ_30, at(0), true);
+    const titles = h.store.byHeart.map((v) => v.title);
+    expect(titles).toContain('An-Naas');
+    expect(titles).toContain('Al-Ikhlaas');
+    const naas = surahRange(114);
+    const has = (plan: Task[], r: { start: number; end: number }) => plan.some((t) => t.ranges.some((x) => x.start <= r.end && x.end >= r.start));
+    expect(has(h.store.plan, naas)).toBe(false);
+    expect(h.json<{ auto: Record<string, string> }>('by_heart')?.auto[114]).toBe(key(0));
+    const passages = h.store.byHeart.find((v) => v.title === 'An-Naas')!.passages;
+    expect(await h.act((s) => s.reviewAgain(passages))).toBe(true);
+    await h.advanceTo(at(1));
+    await h.restart();
+    expect(h.store.byHeart.map((v) => v.title)).not.toContain('An-Naas');
+    expect(h.store.byHeart.map((v) => v.title)).toContain('Al-Ikhlaas');
   });
 
   test('by heart: out of review, shown as held, checked after a year, and ended by a Shaky rating', async () => {

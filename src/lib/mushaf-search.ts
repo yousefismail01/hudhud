@@ -29,6 +29,30 @@ export function foldArabic(text: string): string {
 
 const foldLatin = (text: string) => text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, '');
 
+/** A surah name folded for matching: no article, apostrophes or doubled vowels ("Al-Baqarah", "baqara", "Yaseen", "Yasin" alike). */
+function foldName(text: string): string {
+  return foldLatin(text.replace(/['’`-]/g, ' '))
+    .replace(/^(al|an|ar|as|ash|at|ad|adh|az|aal|ad) /, '')
+    .replace(/ /g, '')
+    .replace(/ee/g, 'i')
+    .replace(/oo|ou/g, 'u')
+    .replace(/([a-z])\1+/g, '$1')
+    .replace(/h$/, '');
+}
+
+/**
+ * Whether a surah matches what was typed in a surah list's search: its number ("2", "67"), its name in English with
+ * common spellings ("baqarah", "al-mulk", "yaseen"), in Arabic, or its meaning ("the cow").
+ */
+export function surahMatches(query: string, surah: { n: number; en: string; ar: string; meaning: string }): boolean {
+  const q = query.trim();
+  if (!q) return true;
+  if (/^\d+$/.test(q)) return String(surah.n).startsWith(q);
+  if (ARABIC.test(q)) return foldArabic(surah.ar).replace(/^سوره ?/, '').includes(foldArabic(q).replace(/^سوره ?/, ''));
+  const name = foldName(q);
+  return (!!name && foldName(surah.en).includes(name)) || foldLatin(surah.meaning).includes(foldLatin(q));
+}
+
 let folded: string[] | null = null;
 let foldedFrom: readonly string[] | null = null;
 

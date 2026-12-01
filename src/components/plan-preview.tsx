@@ -6,7 +6,7 @@ import { MAX_MINUTES, MIN_MINUTES, monthYear, planRows, STEP } from '@/component
 import { type Agenda, finishWindow, NO_OUTLOOK, type Outlook, type PlanSettings, summarizePlan } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { Button, Card, IconButton } from '@/ui/core';
-import { color, hue, space } from '@/ui/tokens';
+import { color, hue, space, useLines } from '@/ui/tokens';
 import { PathNode, type PathNodeState } from '@/ui/path-node';
 import { Txt } from '@/ui/type';
 
@@ -39,6 +39,7 @@ const NODE_FOR: Record<string, PathNodeState> = {
  * as the older `PlanSummaryCard` that Awards still shows, so all three say the same thing.
  */
 export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, outlook = NO_OUTLOOK, onAbout }: PreviewProps) {
+  const lines = useLines();
   const plan = useMemo(() => summarizePlan(snapshot, settings, now, agenda, outlook), [snapshot, settings, now, agenda, outlook]);
   // The finish as a window: two projections more than the summary, only while there is a finish to say.
   const estimate = useMemo(
@@ -78,7 +79,7 @@ export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, o
       ) : (
         <View>
           {rows.map((row) => (
-            <View key={row.symbol} style={styles.row} accessible accessibilityLabel={`${row.title}. ${row.detail}`}>
+            <View key={row.symbol} style={[styles.row, { borderTopColor: lines.hairline }]} accessible accessibilityLabel={`${row.title}. ${row.detail}`}>
               <SymbolView accessible={false} name={row.symbol} size={18} weight="light" tintColor={row.warn ? hue.coral.base : hue.emerald.base} style={styles.rowIcon} />
               <View style={styles.grow}>
                 <Txt variant="label" tone={row.warn ? 'coral' : 'text'}>
@@ -119,7 +120,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   preview: { gap: space.l },
   minutes: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-  row: { flexDirection: 'row', gap: space.m, paddingVertical: space.m, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.hairline },
+  row: { flexDirection: 'row', gap: space.m, paddingVertical: space.m, borderTopWidth: StyleSheet.hairlineWidth },
   rowIcon: { marginTop: 2 },
   target: { gap: space.s },
   pathRow: { flexDirection: 'row', alignItems: 'center', gap: space.m },

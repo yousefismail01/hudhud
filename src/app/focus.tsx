@@ -18,8 +18,8 @@ import { Bird, BirdStage } from '@/ui/bird';
 import { Button, feel, IconButton, Lipped } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
 import { lookOf, mainTitle } from '@/ui/task-look';
-import { color, hue, type HueName, margin, motion, radius, space, usePalette } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { color, control, hue, type HueName, margin, motion, radius, space, stroke, useLines, usePalette } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
 
 const MIN = 1;
 const MAX = 50;
@@ -136,6 +136,7 @@ const reps = (n: number) => `${n} repetition${n === 1 ? '' : 's'}`;
 
 /** A round − or + beside the big numeral. */
 function Step({ symbol, label, disabled, onPress }: { symbol: 'minus' | 'plus'; label: string; disabled: boolean; onPress: () => void }) {
+  const lines = useLines();
   return (
     <Lipped
       accessibilityRole="button"
@@ -151,7 +152,7 @@ function Step({ symbol, label, disabled, onPress }: { symbol: 'minus' | 'plus'; 
       edge={color.hairline}
       depth={3}
       style={disabled && styles.off}
-      faceStyle={styles.step}>
+      faceStyle={[styles.step, { borderColor: lines.hairline }]}>
       <SymbolView accessible={false} name={symbol} size={20} weight="bold" tintColor={color.text} />
     </Lipped>
   );
@@ -173,6 +174,7 @@ export default function FocusScreen() {
 function Focus() {
   const { task: taskId, from } = useLocalSearchParams<{ task: string; from?: string }>();
   const { plan } = useStore();
+  const lines = useLines();
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   // Captured once, as on the recite screen, so a plan rebuild cannot swap it out mid-session.
@@ -306,7 +308,7 @@ function Focus() {
               face={color.nightSurface}
               edge={color.nightLine}
               depth={3}
-              faceStyle={styles.targetRow}>
+              faceStyle={[styles.targetRow, { borderColor: lines.nightLine }]}>
               <SymbolView accessible={false} name="repeat" size={14} weight="semibold" tintColor={color.nightText} />
               <Txt variant="label" tone="nightText" style={styles.bold}>
                 {reps(target)}
@@ -409,7 +411,7 @@ function Focus() {
             edge={color.nightLine}
             depth={3}
             style={count === 0 && styles.off}
-            faceStyle={styles.control}>
+            faceStyle={[styles.control, { borderColor: lines.nightLine }]}>
             <SymbolView accessible={false} name="arrow.uturn.backward" size={18} weight="semibold" tintColor={color.nightText} />
           </Lipped>
           <Lipped
@@ -419,7 +421,7 @@ function Focus() {
             face={color.nightSurface}
             edge={color.nightLine}
             depth={3}
-            faceStyle={styles.control}>
+            faceStyle={[styles.control, { borderColor: lines.nightLine }]}>
             <SymbolView accessible={false} name={paused ? 'play.fill' : 'pause.fill'} size={18} weight="semibold" tintColor={color.nightText} />
           </Lipped>
           <Button
@@ -449,13 +451,13 @@ const styles = StyleSheet.create({
   introText: { alignItems: 'center', gap: space.s },
   introLine: { maxWidth: 320 },
   introHelp: { maxWidth: 300, marginTop: space.xs },
-  targetRow: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44, paddingHorizontal: space.l, borderWidth: 2, borderColor: color.nightLine },
-  bold: { fontFamily: 'HankenGrotesk_700Bold' },
+  targetRow: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: control.minTouch, paddingHorizontal: space.l, borderWidth: stroke.strong },
+  bold: { fontFamily: face.bold },
   glow: { position: 'absolute', top: '-15%', left: '-15%' },
   footer: { paddingHorizontal: margin.screen, paddingBottom: space.m, paddingTop: space.s },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: space.m },
   sheetNumeral: { fontSize: 120, lineHeight: 124, minWidth: 160 },
-  step: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.hairline },
+  step: { width: control.primary, height: control.primary, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', borderWidth: stroke.strong },
   off: { opacity: 0.35 },
   switchRow: {
     flexDirection: 'row',
@@ -466,7 +468,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
     marginBottom: space.s,
   },
-  switchLabel: { flex: 1, fontSize: 16 },
+  switchLabel: { flex: 1 },
   sessionNav: { height: 52, paddingHorizontal: margin.screen, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   navSpacer: { width: 44 },
   tapArea: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s },
@@ -475,6 +477,6 @@ const styles = StyleSheet.create({
   count: { fontSize: 120, lineHeight: 124 },
   word: { marginTop: space.l },
   controls: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: margin.screen, paddingBottom: space.m, paddingTop: space.s },
-  control: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.nightLine },
+  control: { width: control.primary, height: control.primary, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', borderWidth: stroke.strong },
   finish: { flex: 1 },
 });

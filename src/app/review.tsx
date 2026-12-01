@@ -10,15 +10,15 @@ import { periodOf, rowsIn } from '@/lib/history';
 import { kindOfLog, passageOutlook, type TaskKind } from '@/lib/plan';
 import { lastMonth, lastMonthLine } from '@/lib/selfcheck';
 import { HEALTH_WORD, type Health, retentionHealth, weekReflection } from '@/lib/health';
-import { beforeBeginning, beganOn, weekGlance } from '@/lib/shown';
+import { beforeBeginning, beganOn, daySpoken, NO_RECITATION, weekGlance } from '@/lib/shown';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art, workArt } from '@/ui/art';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button, feel, NavBar } from '@/ui/core';
-import { Progress } from '@/ui/data';
-import { color, hue, outline, type HueName, kindHue, margin, radius, ratingHue, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { StatTile, WeekStrip } from '@/ui/stats';
+import { color, hue, outline, type HueName, kindHue, margin, opacity, radius, ratingHue, space, useLines } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
 
 const KINDS: TaskKind[] = ['old', 'recent', 'new', 'rescue'];
 /** Retention groups' colours: solid emerald, developing sand, needs attention coral (colour carries meaning). */
@@ -45,7 +45,7 @@ export default function ReviewScreen() {
 
 function Review() {
   const { width } = useWindowDimensions();
-  const { log, now, settings, frozenDays, pausedDays, level, estimates, snapshot, agenda, streak } = useStore();
+  const { log, now, settings, frozenDays, pausedDays, estimates, snapshot, agenda, streak } = useStore();
   // How last month's finish estimate did (lib/selfcheck): one line, once four weeks have been checked.
   const checked = useMemo(() => {
     const month = lastMonth(estimates);
@@ -65,6 +65,7 @@ function Review() {
   const began = useMemo(() => beganOn(log), [log]);
   const glance = useMemo(() => weekGlance(log, snapshot, today, settings.days), [log, snapshot, today, settings.days]);
   const hifz = settings.hifz !== false;
+  const lines = useLines();
   const health = useMemo(() => (hifz ? retentionHealth(passageOutlook(snapshot, settings, now, agenda)) : []), [hifz, snapshot, settings, now, agenda]);
   const reflection = weekReflection(glance, health);
 
@@ -85,10 +86,10 @@ function Review() {
           Your week
         </Txt>
         <View style={styles.grid}>
-          <Tile value={`${rows.length}`} label="Sessions" tone="blue" />
-          <Tile value={`${glance.ayahs}`} label="Ayahs learned" tone="gold" />
-          <Tile value={`${streak}`} sub={streak === 1 ? ' day' : ' days'} label="Streak" tone="coral" />
-          <Tile value={`${glance.days}`} sub={`/${glance.planned}`} label="Days recited" tone="emerald" />
+          <StatTile layout="tinted" style={styles.tile} value={`${rows.length}`} label="Sessions" tone="blue" />
+          {hifz ? <StatTile layout="tinted" style={styles.tile} value={`${glance.ayahs}`} label="Ayahs learned" tone="gold" /> : null}
+          <StatTile layout="tinted" style={styles.tile} value={`${streak}`} sub={streak === 1 ? ' day' : ' days'} label="Streak" tone="coral" />
+          <StatTile layout="tinted" style={styles.tile} value={`${glance.days}`} sub={`/${glance.planned}`} label="Days recited" tone="emerald" />
         </View>
         {noor > 0 ? (
           <Txt variant="caption" center>
@@ -100,9 +101,29 @@ function Review() {
           Consistency
         </Txt>
 
-        <View style={styles.card}>
-          <View style={styles.week}>
-            {days.map((key, i) => {
+        <View style={[styles.card, { borderColor: lines.hairline }]}>
+          <WeekStrip
+            days={days}
+            style={styles.week}
+            keyOf={(key) => key}
+            slotOf={(key, i) => {
+              const lit = recited.has(key);
+              const lighter = pausedDays.has(key);
+              const frozen = frozenDays.has(key) && !lighter;
+              const ahead = key > today;
+              const rest = !settings.days[i] || lighter;
+              const before = !lit && beforeBeginning(key, began);
+              return {
+                disabled: ahead,
+                accessibilityLabel: `${daySpoken(key)}, ${lit ? 'recited' : frozen ? 'covered by a freeze' : lighter ? 'lighter day' : ahead ? 'ahead' : before ? 'before you began' : rest ? 'rest day' : NO_RECITATION.toLowerCase()}`,
+                onPress: () => {
+                  feel.select();
+                  router.push({ pathname: '/history', params: { day: key } });
+                },
+                style: [styles.day, { width: cell }],
+              };
+            }}
+            renderDay={(key, i) => {
               const lit = recited.has(key);
               // A lighter day (lib/pause) with nothing recited is a day off: not a spent freeze, and not missed.
               const lighter = pausedDays.has(key);
@@ -111,34 +132,25 @@ function Review() {
               const rest = !settings.days[i] || lighter;
               const before = !lit && beforeBeginning(key, began);
               return (
-                <Pressable
-                  key={key}
-                  disabled={ahead}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${key}, ${lit ? 'recited' : frozen ? 'covered by a freeze' : lighter ? 'lighter day' : ahead ? 'ahead' : before ? 'before you began' : rest ? 'rest day' : 'missed'}`}
-                  onPress={() => {
-                    feel.select();
-                    router.push({ pathname: '/history', params: { day: key } });
-                  }}
-                  style={({ pressed }) => [styles.day, { width: cell }, pressed && { opacity: 0.6 }]}>
-                  <View style={[styles.mark, { width: cell - 4, height: cell - 4 }, lit && styles.markLit, key === today && styles.markToday]}>
-                    {lit ? (
-                      <Art name="streakLit" size={cell - 14} />
-                    ) : frozen ? (
-                      <Art name="streakFreeze" size={cell - 12} />
-                    ) : before ? null : rest ? (
-                      <View style={styles.dash} />
-                    ) : ahead || key === today ? null : (
-                      <Art name="streakUnlit" size={cell - 16} style={styles.unlit} />
-                    )}
-                  </View>
-                  <Txt variant="label" style={[styles.letter, (ahead || !lit) && { color: color.faint }]}>
-                    {LETTERS[i]}
-                  </Txt>
-                </Pressable>
+                <>
+                      <View style={[styles.mark, { borderColor: lines.hairline }, { width: cell - 4, height: cell - 4 }, lit && styles.markLit, key === today && [styles.markToday, { borderColor: lines.text }]]}>
+                        {lit ? (
+                          <Art name="streakLit" size={cell - 14} />
+                        ) : frozen ? (
+                          <Art name="streakFreeze" size={cell - 12} />
+                        ) : before ? null : rest ? (
+                          <View style={styles.dash} />
+                        ) : ahead || key === today ? null : (
+                          <Art name="streakUnlit" size={cell - 16} style={styles.unlit} />
+                        )}
+                      </View>
+                      <Txt variant="micro" style={[styles.letter, (ahead || !lit) && { color: color.faint }]}>
+                        {LETTERS[i]}
+                      </Txt>
+                </>
               );
-            })}
-          </View>
+            }}
+          />
           {!empty ? (
             <>
               <View style={styles.stack} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -166,12 +178,12 @@ function Review() {
                   feel.select();
                   router.push({ pathname: '/history', params: { week: week.start } });
                 }}
-                style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.surface }]}>
+                style={({ pressed }) => [styles.row, { borderColor: lines.hairline }, pressed && { backgroundColor: color.surface }]}>
                 <Art name={workArt[kind]} size={52} />
-                <Txt variant="label" style={[styles.rowTitle, { color: hue[kindHue[kind]].text }]}>
+                <Txt variant="card" style={[styles.rowTitle, { color: hue[kindHue[kind]].text }]}>
                   {KIND_LABEL[kind]}
                 </Txt>
-                <Txt variant="title" style={styles.rowCount}>
+                <Txt variant="title">
                   {count}
                 </Txt>
                 <SymbolView accessible={false} name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
@@ -190,7 +202,7 @@ function Review() {
               const list = health.filter((x) => x.health === h);
               if (!list.length) return null;
               return (
-                <View key={h} style={styles.card}>
+                <View key={h} style={[styles.card, { borderColor: lines.hairline }]}>
                   <View style={styles.healthHead}>
                     <View style={[styles.healthDot, { backgroundColor: hue[HEALTH_TONE[h]].base }]} />
                     <Txt variant="label" style={styles.grow}>
@@ -208,7 +220,9 @@ function Review() {
                           feel.select();
                           router.push({ pathname: '/juz/[juz]', params: { juz: String(juzOfAyah(surahRange(x.surah).start)) } });
                         }}
-                        style={({ pressed }) => [styles.chip, { backgroundColor: hue[HEALTH_TONE[h]].wash }, pressed && { opacity: 0.6 }]}>
+                        // The chip stays small to the eye; its target reaches 44 pt.
+                        hitSlop={{ top: space.s + 1, bottom: space.s + 1 }}
+                        style={({ pressed }) => [styles.chip, { backgroundColor: hue[HEALTH_TONE[h]].wash }, pressed && { opacity: opacity.pressedFace }]}>
                         <Txt variant="caption" style={{ color: hue[HEALTH_TONE[h]].text }}>
                           {x.name}
                         </Txt>
@@ -224,7 +238,7 @@ function Review() {
 
         {reflection ? (
           // Hudhud's one observation on the week, from its own figures (lib/health weekReflection).
-          <View style={[styles.card, styles.reflection]}>
+          <View style={[styles.card, { borderColor: lines.hairline }, styles.reflection]}>
             <Bird mood={health.some((h) => h.health === 'attention') ? 'encourage' : 'proud'} size={Math.round(width * 0.22)} />
             <Txt variant="voice" style={styles.grow}>
               {reflection}
@@ -233,7 +247,7 @@ function Review() {
         ) : null}
 
         {checked ? (
-          <View style={[styles.card, styles.checkCard]} accessible accessibilityLabel={checked}>
+          <View style={[styles.card, { borderColor: lines.hairline }, styles.checkCard]} accessible accessibilityLabel={checked}>
             <SymbolView accessible={false} name="flag" size={17} weight="semibold" tintColor={hue.emerald.text} />
             <Txt variant="label" style={styles.grow}>
               {checked}
@@ -241,74 +255,38 @@ function Review() {
           </View>
         ) : null}
 
-        <View style={[styles.card, styles.levelCard]}>
-          <View style={styles.levelHead}>
-            <Txt variant="micro" tone="gold">
-              Level {level.level}
-            </Txt>
-            <Txt variant="caption">
-              {level.into}/{level.needed} noor
-            </Txt>
-          </View>
-          <Progress value={level.needed ? level.into / level.needed : 0} tone="gold" />
-        </View>
-
         <Button label={empty ? 'Go to Today' : 'See it in History'} onPress={() => (empty ? router.navigate('/') : router.push({ pathname: '/history', params: { week: week.start } }))} />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-function Tile({ value, sub, label, tone }: { value: string; sub?: string; label: string; tone: HueName }) {
-  return (
-    <View style={[styles.tile, { borderColor: hue[tone].bright, backgroundColor: hue[tone].wash }]} accessible accessibilityLabel={`${value}${sub ?? ''} ${label}`}>
-      <View style={styles.tileRow}>
-        <Txt variant="title" style={styles.tileValue}>
-          {value}
-        </Txt>
-        {sub ? (
-          <Txt variant="label" style={{ color: hue[tone].text }}>
-            {sub}
-          </Txt>
-        ) : null}
-      </View>
-      <Txt variant="micro" tone="muted">
-        {label}
-      </Txt>
-    </View>
-  );
-}
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxxl, gap: space.l },
   hero: { alignItems: 'center', gap: space.xs },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  tile: { flexBasis: '48%', flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 96, borderRadius: radius.tile, borderWidth: outline },
-  tileRow: { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
-  tileValue: { fontSize: 30, lineHeight: 36 },
-  card: { borderRadius: radius.card, borderWidth: outline, borderColor: color.hairline, padding: space.l, gap: space.m },
-  week: { flexDirection: 'row' },
+  tile: { flexBasis: '48%', flexGrow: 1, minHeight: 96 },
+  card: { borderRadius: radius.card, borderWidth: outline, padding: space.l, gap: space.m },
+  week: { flex: 0, justifyContent: 'flex-start' },
   day: { alignItems: 'center', gap: 4, minHeight: 44 },
-  mark: { borderRadius: 999, borderWidth: outline, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
+  mark: { borderRadius: radius.full, borderWidth: outline, alignItems: 'center', justifyContent: 'center' },
   markLit: { borderWidth: 0, backgroundColor: hue.gold.wash },
-  markToday: { borderWidth: outline, borderColor: color.text },
+  markToday: { borderWidth: outline },
   unlit: { opacity: 0.5 },
-  dash: { width: 12, height: 3, borderRadius: 2, backgroundColor: color.faint },
-  letter: { fontSize: 13, fontFamily: 'HankenGrotesk_700Bold' },
-  stack: { height: 14, borderRadius: 7, overflow: 'hidden', flexDirection: 'row', gap: 3 },
+  dash: { width: 12, height: 3, borderRadius: radius.full, backgroundColor: color.faint },
+  letter: { fontFamily: face.bold },
+  stack: { height: 14, borderRadius: space.xs + 3, overflow: 'hidden', flexDirection: 'row', gap: 3 },
   list: { gap: space.s },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 68, padding: space.s, paddingRight: space.l, borderRadius: radius.tile, borderWidth: outline, borderColor: color.hairline },
-  rowTitle: { flex: 1, fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
-  rowCount: { fontSize: 22 },
-  levelCard: { gap: space.s },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 68, padding: space.s, paddingRight: space.l, borderRadius: radius.tile, borderWidth: outline },
+  rowTitle: { flex: 1 },
   checkCard: { flexDirection: 'row', alignItems: 'center' },
   grow: { flex: 1 },
   sectionHead: { marginTop: space.s },
   healthHead: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-  healthDot: { width: 10, height: 10, borderRadius: 5 },
+  healthDot: { width: 10, height: 10, borderRadius: radius.full },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, alignItems: 'center' },
   chip: { borderRadius: radius.full, paddingHorizontal: space.m, paddingVertical: 4 },
   reflection: { flexDirection: 'row', alignItems: 'center' },
-  levelHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });

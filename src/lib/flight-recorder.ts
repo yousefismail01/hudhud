@@ -27,6 +27,22 @@ function save() {
   } catch {}
 }
 
+/**
+ * The mushaf's load, read at each sample: lib/qcf-fonts and lib/ayah-player set these when they are first
+ * loaded, so this file (loaded first of all) imports neither.
+ */
+const gauges: { fonts?: () => number; audio?: () => number } = {};
+export function setFlightGauge(name: keyof typeof gauges, read: () => number): void {
+  gauges[name] = read;
+}
+const gauge = (name: keyof typeof gauges) => {
+  try {
+    return gauges[name]?.();
+  } catch {
+    return undefined;
+  }
+};
+
 /** The screen now, from the root layout (through error-log's `noteRoute`). */
 export function flightRoute(pathname: string | null): void {
   route = pathname;
@@ -106,6 +122,8 @@ function start() {
       kb: Math.round(bytes / 1000),
       warn: warnings,
       lag,
+      fonts: gauge('fonts'),
+      audio: gauge('audio'),
     });
     save();
   }

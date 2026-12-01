@@ -4,7 +4,7 @@
  * small controls. Everything is tokens; nothing here knows a colour.
  */
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { Children, type ReactNode, useState } from 'react';
+import { Children, type ReactNode, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -13,8 +13,6 @@ import {
   ScrollView,
   Share,
   StyleSheet,
-  Switch,
-  TextInput,
   type TextInputProps,
   View,
 } from 'react-native';
@@ -28,8 +26,12 @@ import { ASK } from '@/lib/social/words';
 import { Avatar } from '@/ui/avatar';
 import { confirm } from '@/ui/confirm';
 import { Button, feel, Lipped, NavBar } from '@/ui/core';
+import { SegmentedControl } from '@/ui/controls';
+import { OutlinedField } from '@/ui/fields';
+import { SwitchRow as SharedSwitchRow } from '@/ui/rows';
+import { EmptyState, ErrorState, Notice as NoticeLine, Skeleton } from '@/ui/states';
 import type { Load, Notice } from '@/ui/social-hooks';
-import { color, hue, type HueName, margin, outline, radius, space, usePalette } from '@/ui/tokens';
+import { color, control, hue, icon, type HueName, margin, outline, radius, space, useLines, usePalette } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 // ---------------------------------------------------------------- the page
@@ -43,12 +45,20 @@ type PageProps = {
   load?: Pick<Load<unknown>, 'refreshing' | 'refresh'>;
   /** Pinned under the scrolling content: the page's one main action. */
   footer?: ReactNode;
+  /** Called when the content's end comes within a screen of view (paged lists load more); the caller guards against a second call while one is loading. */
+  onNearEnd?: () => void;
   children: ReactNode;
 };
 
 /** A pushed screen: nav bar, scrolling content that keeps clear of the keyboard, pull to refresh. */
-export function Page({ title, onBack, close, right, load, footer, children }: PageProps) {
+export function Page({ title, onBack, close, right, load, footer, onNearEnd, children }: PageProps) {
   const palette = usePalette();
+  // The viewport's height, and whether the end is in reach: a list shorter than the screen counts as reached.
+  const view = useRef(0);
+  const offset = useRef(0);
+  const near = (height: number) => {
+    if (onNearEnd && view.current && offset.current + view.current >= height - view.current) onNearEnd();
+  };
   return (
     <SafeAreaView style={styles.screen} edges={footer ? ['top', 'bottom'] : ['top']}>
       <NavBar title={title} onBack={onBack} close={close} right={right} />
@@ -57,6 +67,17 @@ export function Page({ title, onBack, close, right, load, footer, children }: Pa
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          scrollEventThrottle={onNearEnd ? 100 : undefined}
+          onLayout={onNearEnd ? (e) => (view.current = e.nativeEvent.layout.height) : undefined}
+          onScroll={
+            onNearEnd
+              ? (e) => {
+                  offset.current = e.nativeEvent.contentOffset.y;
+                  near(e.nativeEvent.contentSize.height);
+                }
+              : undefined
+          }
+          onContentSizeChange={onNearEnd ? (_w, h) => near(h) : undefined}
           refreshControl={load ? <RefreshControl refreshing={load.refreshing} onRefresh={load.refresh} tintColor={palette.color.muted} /> : undefined}>
           {children}
         </ScrollView>
@@ -69,44 +90,20 @@ export function Page({ title, onBack, close, right, load, footer, children }: Pa
 /** While the first read is under way. */
 export function Loading() {
   return (
-    <View style={styles.state} accessible accessibilityLabel="Loading" accessibilityRole="progressbar">
-      <ActivityIndicator color={color.muted} />
+    <View style={styles.loading}>
+      <Skeleton blocks={[64, 64, 64]} />
     </View>
   );
 }
 
-/** A read that failed with nothing to show: says which kind, and offers to try again. */
-export function Problem({ failure, onRetry }: { failure: Failure; onRetry: () => void }) {
-  return (
-    <View style={styles.state}>
-      <SymbolView accessible={false} name={failure.offline ? 'wifi.slash' : 'exclamationmark.triangle'} size={34} weight="semibold" tintColor={color.faint} />
-      <Txt variant="title" center accessibilityRole="header">
-        {failure.offline ? 'No connection' : 'Something went wrong'}
-      </Txt>
-      <Txt variant="body" tone="muted" center>
-        {failure.offline ? 'Check it and try again.' : failure.message}
-      </Txt>
-      <Button kind="outline" label="Try again" onPress={onRetry} style={styles.stateButton} />
-    </View>
-  );
+/** A read that failed with nothing to show: says which kind, and offers to try again (ui/states `ErrorState`). */
+export function Problem({ failure, onRetry }: { failure: Failure; onRetry: () => unknown }) {
+  return <ErrorState offline={failure.offline} message={failure.message} onRetry={onRetry} />;
 }
 
-/** Nothing here yet: a title, one line, and the way to change that. */
+/** Nothing here yet: a title, one line, and the way to change that (ui/states `EmptyState`). */
 export function Empty({ symbol, title, line, action }: { symbol: SFSymbol; title: string; line?: string; action?: ReactNode }) {
-  return (
-    <View style={styles.state}>
-      <SymbolView accessible={false} name={symbol} size={34} weight="semibold" tintColor={color.faint} />
-      <Txt variant="title" center accessibilityRole="header">
-        {title}
-      </Txt>
-      {line ? (
-        <Txt variant="body" tone="muted" center>
-          {line}
-        </Txt>
-      ) : null}
-      {action ? <View style={styles.stateButton}>{action}</View> : null}
-    </View>
-  );
+  return <EmptyState symbol={symbol} title={title} line={line} action={action} />;
 }
 
 /**
@@ -120,28 +117,22 @@ export function Loaded<T>({ load, children }: { load: Load<T>; children: (value:
   }
   return (
     <>
-      {load.failure ? <Say notice={{ text: load.failure.offline ? 'No connection. Showing the last update.' : load.failure.message, tone: 'coral' }} /> : null}
+      {load.failure ? <NoticeLine text={load.failure.offline ? 'No connection. Showing the last update.' : load.failure.message} /> : null}
       {children(load.value as T)}
     </>
   );
 }
 
-/** One line about what just happened: coral when it did not go through. */
+/** One line about what just happened, near the action: coral when it did not go through; spoken as it appears (ui/states `Notice`). */
 export function Say({ notice }: { notice: Notice | null }) {
-  if (!notice) return null;
-  return (
-    <View style={[styles.say, { backgroundColor: hue[notice.tone].wash }]} accessibilityRole="alert">
-      <Txt variant="caption" tone={notice.tone} style={styles.sayText}>
-        {notice.text}
-      </Txt>
-    </View>
-  );
+  return <NoticeLine text={notice?.text ?? null} tone={notice?.tone} quiet />;
 }
 
 // ---------------------------------------------------------------- lists
 
 /** A titled list in one outlined card, rows divided by thin rules. */
 export function Group({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) {
+  const lines = useLines();
   const rows = Children.toArray(children);
   if (rows.length === 0) return null;
   return (
@@ -154,9 +145,9 @@ export function Group({ title, action, children }: { title?: string; action?: Re
           {action}
         </View>
       ) : null}
-      <View style={styles.list}>
+      <View style={[[styles.list, { borderColor: lines.hairline }], { borderColor: lines.hairline }]}>
         {rows.map((row, i) => (
-          <View key={i} style={i > 0 && styles.rowLine}>
+          <View key={i} style={i > 0 && [styles.rowLine, { borderTopColor: lines.rule }]}>
             {row}
           </View>
         ))}
@@ -181,10 +172,14 @@ type RowProps = {
   /** The viewer's own row on a board. */
   you?: boolean;
   accessibilityLabel?: string;
+  /** The press opens a menu of actions (delete, undo) rather than a screen: a trailing ⋯, never a chevron. */
+  menu?: boolean;
 };
 
-/** A row: pressable (with a chevron) when it leads somewhere, plain when it does not. */
-export function Row({ lead, title, sub, subLines = 2, note, detail, right, onPress, you, accessibilityLabel }: RowProps) {
+/** A row: pressable (with a chevron, or ⋯ when it opens a menu) when it leads somewhere, plain when it does not. */
+export function Row({ lead, title, sub, subLines = 2, note, detail, right, onPress, you, accessibilityLabel, menu }: RowProps) {
+  // A flat row has no lip to press into: its face darkens under the finger instead.
+  const [pressed, setPressed] = useState(false);
   const body = (
     <>
       {lead}
@@ -209,7 +204,7 @@ export function Row({ lead, title, sub, subLines = 2, note, detail, right, onPre
         </Txt>
       ) : null}
       {right}
-      {onPress ? <SymbolView accessible={false} name="chevron.right" size={13} weight="semibold" tintColor={color.faint} /> : null}
+      {onPress ? <SymbolView accessible={false} name={menu ? 'ellipsis' : 'chevron.right'} size={icon.xs} weight="semibold" tintColor={menu ? color.muted : color.faint} /> : null}
     </>
   );
   const label = accessibilityLabel ?? [title, sub, note?.text, detail].filter(Boolean).join(', ');
@@ -228,7 +223,10 @@ export function Row({ lead, title, sub, subLines = 2, note, detail, right, onPre
         feel.select();
         onPress();
       }}
-      face={you ? color.you : color.raised}
+      accessibilityHint={menu ? 'Shows actions' : undefined}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
+      face={pressed ? color.surface : you ? color.you : color.raised}
       edge={you ? color.you : color.raised}
       depth={0}
       round={0}
@@ -282,69 +280,12 @@ export function Tag({ label, tone }: { label: string; tone: HueName }) {
 
 // ---------------------------------------------------------------- controls
 
-export function SwitchRow({ label, hint, value, disabled, onChange }: { label: string; hint?: string; value: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <View style={styles.row}>
-      <View style={styles.rowText}>
-        <Txt variant="label" style={styles.rowTitle}>
-          {label}
-        </Txt>
-        {hint ? <Txt variant="caption">{hint}</Txt> : null}
-      </View>
-      <Switch
-        accessibilityLabel={label}
-        accessibilityHint={hint}
-        value={value}
-        disabled={disabled}
-        onValueChange={(on) => {
-          feel.toggle();
-          onChange(on);
-        }}
-        trackColor={{ true: hue.emerald.base, false: color.hairline }}
-        // React Native's iOS Switch sets alignSelf: 'flex-start'; centre it with the words.
-        style={{ alignSelf: 'center' }}
-      />
-    </View>
-  );
-}
+/** A switch with its label and an optional line: the shared rows `SwitchRow`, kept under this name for social screens. */
+export const SwitchRow = SharedSwitchRow;
 
-/** Two or three views of one screen, as a segmented pill. */
-export function Segments<K extends string>({ options, value, onChange }: { options: readonly { key: K; label: string; count?: number }[]; value: K; onChange: (key: K) => void }) {
-  return (
-    <View style={styles.segments} accessibilityRole="tablist">
-      {options.map((option) => {
-        const on = option.key === value;
-        return (
-          <Lipped
-            key={option.key}
-            accessibilityRole="button"
-            accessibilityLabel={option.count ? `${option.label}, ${option.count}` : option.label}
-            accessibilityState={{ selected: on }}
-            onPress={() => {
-              feel.select();
-              onChange(option.key);
-            }}
-            face={on ? color.raised : color.surface}
-            edge={on ? color.raised : color.surface}
-            depth={0}
-            round={radius.full}
-            style={styles.fill}
-            faceStyle={[styles.segment, on && styles.segmentOn]}>
-            <Txt variant="label" tone={on ? 'text' : 'muted'} style={styles.segmentText}>
-              {option.label}
-            </Txt>
-            {option.count ? (
-              <View style={styles.badge}>
-                <Txt variant="caption" style={styles.badgeText}>
-                  {option.count}
-                </Txt>
-              </View>
-            ) : null}
-          </Lipped>
-        );
-      })}
-    </View>
-  );
+/** Two or three views of one screen: the shared `SegmentedControl` (tabs to VoiceOver), kept under this name. */
+export function Segments<K extends string>({ options, value, onChange, label }: { options: readonly { key: K; label: string }[]; value: K; onChange: (key: K) => void; label?: string }) {
+  return <SegmentedControl options={options.map((o) => ({ value: o.key, label: o.label }))} value={value} onChange={onChange} accessibilityLabel={label} />;
 }
 
 /** One of a few short answers (or, with `chosen`, several), as chips in a wrapping row. */
@@ -392,33 +333,8 @@ export function Chips<K extends string | number>({
 }
 
 /** An outlined text field with its label above; focused, the outline turns dark. */
-export function Field({ label, hint, style, ...rest }: TextInputProps & { label: string; hint?: string }) {
-  const [focused, setFocused] = useState(false);
-  return (
-    <View style={styles.fieldWrap}>
-      <Txt variant="micro" tone="muted" style={styles.groupTitle}>
-        {label}
-      </Txt>
-      <View style={[styles.field, focused && styles.fieldFocused]}>
-        <TextInput
-          accessibilityLabel={label}
-          placeholderTextColor={color.muted}
-          selectionColor={color.text}
-          {...rest}
-          onFocus={(event) => {
-            setFocused(true);
-            rest.onFocus?.(event);
-          }}
-          onBlur={(event) => {
-            setFocused(false);
-            rest.onBlur?.(event);
-          }}
-          style={[styles.input, style]}
-        />
-      </View>
-      {hint ? <Txt variant="caption">{hint}</Txt> : null}
-    </View>
-  );
+export function Field(props: TextInputProps & { label: string; hint?: string }) {
+  return <OutlinedField {...props} />;
 }
 
 /** A heading over a part of a form. */
@@ -441,6 +357,7 @@ export function Heading({ title, line }: { title: string; line?: string }) {
 
 /** Up to three small avatars overlapping, then a count: who is at a place. */
 export function AvatarStack({ people, size = 24, label }: { people: Person[]; size?: number; label?: string }) {
+  const lines = useLines();
   if (people.length === 0) return null;
   const { shown, more } = stackOf(people);
   return (
@@ -451,7 +368,7 @@ export function AvatarStack({ people, size = 24, label }: { people: Person[]; si
         </View>
       ))}
       {more > 0 ? (
-        <View style={[styles.stackMore, { height: size + 4, minWidth: size + 4, borderRadius: (size + 4) / 2, marginLeft: -size * 0.3 }]}>
+        <View style={[styles.stackMore, { borderColor: lines.raised,  height: size + 4, minWidth: size + 4, borderRadius: (size + 4) / 2, marginLeft: -size * 0.3 }]}>
           <Txt variant="caption" tone="text" style={styles.stackMoreText}>
             +{more}
           </Txt>
@@ -491,8 +408,9 @@ export function GroupMark({ emblem, colour, size = 44 }: { emblem: number; colou
 
 /** A code to pass on: large and selectable, with Share (the share sheet has Copy). `message` is what goes out: the invite link, with the code after it for typing (lib/social/invite). `code` null is still loading; '' could not be read. */
 export function CodeCard({ title, code, message, hint, busy, onNew }: { title: string; code: string | null; message: (code: string) => string; hint?: string; busy?: boolean; onNew?: () => void }) {
+  const lines = useLines();
   return (
-    <View style={styles.code}>
+    <View style={[styles.code, { borderColor: lines.hairline }]}>
       <Txt variant="micro" tone="muted">
         {title}
       </Txt>
@@ -554,17 +472,15 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { paddingHorizontal: margin.screen, paddingTop: space.s, paddingBottom: space.xxxl, gap: space.xl },
   footer: { paddingHorizontal: margin.screen, paddingTop: space.s, paddingBottom: space.s, gap: space.s, backgroundColor: color.canvas },
+  loading: { paddingVertical: space.l, paddingHorizontal: margin.screen },
   state: { alignItems: 'center', gap: space.s, paddingVertical: space.xxxl, paddingHorizontal: space.xl },
-  stateButton: { alignSelf: 'stretch', marginTop: space.m },
-  say: { borderRadius: radius.tile, paddingVertical: space.m, paddingHorizontal: space.l },
-  sayText: { fontFamily: face.semibold },
   group: { gap: space.s },
   groupHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 20 },
   groupTitle: { marginLeft: space.xs },
-  list: { borderRadius: radius.card, borderWidth: outline, borderColor: color.hairline, overflow: 'hidden', backgroundColor: color.raised },
+  list: { borderRadius: radius.card, borderWidth: outline, overflow: 'hidden', backgroundColor: color.raised },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 64, paddingHorizontal: space.l, paddingVertical: space.s },
   rowYou: { backgroundColor: color.you },
-  rowLine: { borderTopWidth: 1, borderTopColor: color.rule },
+  rowLine: { borderTopWidth: 1 },
   rowText: { flex: 1, gap: 2 },
   rowTitle: { fontSize: 17, fontFamily: face.bold },
   noteText: { fontFamily: face.semibold },
@@ -574,32 +490,13 @@ const styles = StyleSheet.create({
   rankText: { fontFamily: face.bold },
   tag: { borderRadius: radius.full, paddingHorizontal: space.m, paddingVertical: 3 },
   tagText: { fontFamily: face.bold, fontSize: 13, lineHeight: 17 },
-  segments: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: radius.full, backgroundColor: color.surface },
-  segment: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: outline, borderColor: color.surface },
-  segmentOn: { borderColor: color.hairline },
-  segmentText: { fontFamily: face.bold, fontSize: 15 },
-  badge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: hue.coral.solid },
-  badgeText: { color: color.white, fontFamily: face.bold, fontSize: 12, lineHeight: 16 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  chip: { minHeight: 40, paddingHorizontal: space.l, justifyContent: 'center', borderWidth: outline },
+  chip: { minHeight: control.minTouch, paddingHorizontal: space.l, justifyContent: 'center', borderWidth: outline },
   chipText: { fontFamily: face.bold, fontSize: 15 },
-  fieldWrap: { gap: space.s },
-  field: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 54,
-    borderRadius: 12,
-    borderWidth: outline,
-    borderColor: color.hairline,
-    backgroundColor: color.raised,
-    paddingHorizontal: space.l - outline,
-  },
-  fieldFocused: { borderColor: color.text },
-  input: { flex: 1, fontSize: 17, color: color.text, paddingVertical: space.m, fontFamily: face.regular },
   heading: { gap: space.xs },
   stack: { flexDirection: 'row', alignItems: 'center' },
   stackItem: { alignItems: 'center', justifyContent: 'center', backgroundColor: color.raised },
-  stackMore: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, backgroundColor: color.surface, borderWidth: outline, borderColor: color.raised },
+  stackMore: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, backgroundColor: color.surface, borderWidth: outline },
   stackMoreText: { fontFamily: face.bold, fontSize: 12, lineHeight: 15 },
   mark: { alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3 },
   code: {
@@ -609,7 +506,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     borderWidth: outline,
     borderBottomWidth: outline + 2,
-    borderColor: color.hairline,
     backgroundColor: color.raised,
   },
   codeText: { fontSize: 28, lineHeight: 36, letterSpacing: 4 },

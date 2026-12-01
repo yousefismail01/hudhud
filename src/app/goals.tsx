@@ -4,7 +4,7 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Cell, Segmented } from '@/components/onboarding-parts';
+import { Cell, Segmented } from '@/ui/controls';
 import { juzOfAyah, juzRange, surahOfAyah, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
 import { countLine, fixLabel, fixOf, goalFor, moveDays, paceLine, paceTone, prefillOf, previewGoal, standingLine, suggestedDays } from '@/lib/goal-words';
 import { type AmountUnit, daysWord, GOAL_PRESETS, GOAL_WORD, type GoalOutlook, GOALS_FULL, goalTitle, MAX_GOALS, type NewGoal } from '@/lib/goals';
@@ -15,7 +15,7 @@ import { Button, feel, NavBar, PressCard } from '@/ui/core';
 import { Progress } from '@/ui/data';
 import { Choice, Sheet } from '@/ui/sheet';
 import { color, hue, type HueName, margin, radius, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { face, Txt } from '@/ui/type';
 
 const AMOUNTS: Record<AmountUnit, number[]> = { juz: [1, 2, 3, 5, 10], sections: [5, 10, 20, 40] };
 const TONE: Record<GoalOutlook['status'], HueName> = { met: 'gold', 'on-track': 'emerald', behind: 'coral', late: 'coral', aside: 'sand' };
@@ -227,8 +227,8 @@ export default function GoalsScreen() {
                     label={String(n)}
                     selected={false}
                     disabled={juzDone(n) || taken({ unit: 'juz', n })}
-                    role="radio"
-                    accessibilityLabel={`Juz ${n}${juzDone(n) ? ', memorized' : ''}`}
+                    many={false}
+                    accessibilityLabel={`Juz ${n}${juzDone(n) ? ', memorized' : taken({ unit: 'juz', n }) ? ', already a goal' : ''}`}
                     onPress={() => setOpen(whenFor({ unit: 'juz', n }, { k: 'juz' }))}
                   />
                 ))}
@@ -467,8 +467,8 @@ const styles = StyleSheet.create({
   fix: { flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.m, borderRadius: radius.card, backgroundColor: hue.coral.wash },
   card: { padding: space.l, gap: space.s },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-  title: { flex: 1, fontFamily: 'HankenGrotesk_700Bold' },
-  word: { fontFamily: 'HankenGrotesk_700Bold' },
+  title: { flex: 1, fontFamily: face.bold },
+  word: { fontFamily: face.bold },
   grow: { flex: 1 },
   section: { marginTop: space.l },
   empty: { gap: space.s, paddingTop: space.m },

@@ -36,12 +36,12 @@ import { PlayerBar, PlayerCard } from '@/ui/player-card';
 import { Glass } from '@/ui/glass';
 import { feel, IconButton } from '@/ui/core';
 import { MushafPage, mushafHeight } from '@/ui/mushaf-page';
-import { color, margin, palettes, radius, space, usePalette, useScheme } from '@/ui/tokens';
+import { color, control, margin, opacity, palettes, radius, space, stroke, usePalette, useScheme } from '@/ui/tokens';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useReducedMotion } from '@/components/motion';
 import { HideStatusBar } from '@/ui/status-bar';
 import { TranslationPage } from '@/ui/translation-page';
-import { Txt } from '@/ui/type';
+import { face, Txt } from '@/ui/type';
 
 /** Last page first: page 1 sits at the right end, and each next page is swiped in from the left, as printed. */
 const PAGES = Array.from({ length: QCF_PAGES }, (_, i) => QCF_PAGES - i);
@@ -55,6 +55,14 @@ const HEADER_RISE = 34;
 const FOOTER_SINK = 12;
 /** The page strip's tiles, set in pairs as a book's facing pages: a hair between the two, a gap between spreads. */
 const TILE = 30;
+/** A strip tile's corners; the frame over the middle tile is a point wider each side, its corners a point rounder (concentric). */
+const TILE_RADIUS = 8;
+/** The strip's glide: how much of its speed a flick keeps each millisecond (iOS's list is 0.998). */
+const STRIP_GLIDE = 0.9995;
+/** The strip slides to a page this many tiles away or fewer; further, it is put there at once. */
+const STRIP_SLIDE_TILES = 12;
+/** Below this speed (points per ms) the strip readies the fonts of the page under its frame. */
+const STRIP_WARM_SPEED = 0.6;
 const SPREAD_IN = 0;
 const SPREAD_OUT = 8;
 // Index 0 is page 604 (the strip runs as the book does, right to left): an even index is a spread's left page.
@@ -70,19 +78,26 @@ function tileAt(x: number): number {
 const REPEAT_TIMES = 5;
 
 export default function MushafScreen() {
-  // `ayah` opens on that ayah with its sheet up; `mode=translation` opens the translation view.
+  // `ayah` opens on that ayah with its sheet up; `active` opens on that ayah and marks it a moment (a search result);
+  // `mode=translation` opens the translation view.
   const params = useLocalSearchParams<{
     page?: string;
     ayah?: string;
+    active?: string;
     mode?: string;
   }>();
-  const asked = Number(params.ayah);
-  const openAyah = Number.isInteger(asked) && asked >= 1 && asked <= 6236 ? asked : null;
+  const ayahParam = (value: string | undefined) => {
+    const n = Number(value);
+    return Number.isInteger(n) && n >= 1 && n <= TOTAL_AYAHS ? n : null;
+  };
+  const openAyah = ayahParam(params.ayah);
+  const markAyah = ayahParam(params.active);
+  const startAyah = openAyah ?? markAyah;
   const { width, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { marks, toggleBookmark, setHighlight, snapshot, now, settings, agenda, plan, khatm, pinNext, markRanges, undoEdit, logReading } = useStore();
   const player = usePlayer();
-  const [first] = useState(() => (openAyah ? qcfPageOf(openAyah) : null) ?? readPage(params.page) ?? lastPage() ?? 1);
+  const [first] = useState(() => (startAyah ? qcfPageOf(startAyah) : null) ?? readPage(params.page) ?? lastPage() ?? 1);
   const [page, setPage] = useState(first);
   const [prefs, setPrefs] = useState<ReaderPrefs>(() => (params.mode === 'translation' ? { ...readerPrefs(), mode: 'translation' } : readerPrefs()));
   const [chrome, setChrome] = useState(true);
@@ -136,8 +151,8 @@ export default function MushafScreen() {
   // Today's tasks on the page in view: one line under the top controls.
   const today = settings.hifz !== false ? (tasksOnPage(plan, qcfPageRange(page))[0] ?? null) : null;
   const reciting = player.queue?.ayah ?? null;
-  // A similar verse opened from the sheet is marked for a moment where it lands (`landed`), the sheet closed.
-  const [landed, setLanded] = useState<number | null>(null);
+  // A similar verse opened from the sheet, or a search result (`active`), is marked for a moment where it lands (`landed`).
+  const [landed, setLanded] = useState<number | null>(openAyah === null ? markAyah : null);
   useEffect(() => {
     if (landed === null) return;
     const done = setTimeout(() => setLanded(null), LANDED_MS);
@@ -196,20 +211,36 @@ export default function MushafScreen() {
     // page the header has already moved past (seen on a phone), so anything further is a jump.
     if (at !== pageNow.current) goTo(at, Math.abs(at - pageNow.current) === 1);
   }, [reciting, goTo]);
+  // Where the strip's frame is, as a tile index (kept from its scroll), for how far a move would go.
+  const stripAt = useRef(indexOf(first));
+  /**
+   * The strip to a page's tile: slid when it is a few tiles away, else put there at once. A long slide outruns
+   * the list's drawing and could rest on tiles not drawn until touched (owner, 2026-12-01).
+   */
+  const stripTo = useCallback((target: number) => {
+    const i = indexOf(target);
+    strip.current?.scrollToOffset({ offset: tileOffset(i), animated: Math.abs(i - stripAt.current) <= STRIP_SLIDE_TILES });
+    stripAt.current = i;
+  }, []);
   // The strip keeps the page in view.
   useEffect(() => {
-    if (chrome)
-      strip.current?.scrollToOffset({ offset: tileOffset(indexOf(page)), animated: true });
+    if (chrome) stripTo(page);
     stripCount.current?.(page);
-  }, [page, chrome]);
+  }, [page, chrome, stripTo]);
 
   const toggleChrome = useCallback(() => setChrome((c) => !c), []);
   // The strip: where a drag came to rest picks the page, which the reader fades to.
   const [stripWidth, setStripWidth] = useState(0);
   // Once the strip is laid out, put it at the page at once: a list opened far into the book draws only the tiles
   // near its start until it is scrolled (seen after choosing a surah in the index).
+  // A point off and back: a placement alone sends the list no scroll, and it draws its tiles from scrolls (seen: none
+  // drawn on one side of the frame until the strip was touched).
   useEffect(() => {
-    if (stripWidth) strip.current?.scrollToOffset({ offset: tileOffset(indexOf(pageNow.current)), animated: false });
+    if (!stripWidth) return;
+    const offset = tileOffset(indexOf(pageNow.current));
+    strip.current?.scrollToOffset({ offset: offset + 1, animated: false });
+    const frame = requestAnimationFrame(() => strip.current?.scrollToOffset({ offset, animated: false }));
+    return () => cancelAnimationFrame(frame);
   }, [stripWidth]);
   const reducedMotion = useReducedMotion();
   const stripDragged = useRef(false);
@@ -223,7 +254,7 @@ export default function MushafScreen() {
     if (!target) return;
     // Back on the page in view: the strip settles its tile under the frame again.
     if (target === pageNow.current) {
-      strip.current?.scrollToOffset({ offset: tileOffset(indexOf(target)), animated: true });
+      stripTo(target);
       return;
     }
     feel.select();
@@ -243,15 +274,29 @@ export default function MushafScreen() {
     feel.press();
     setHeld(ayah);
   }, []);
-  // The view changes under a fade (owner's request): out, the other view, back in.
+  // The view changes under a fade (owner's request): out; then only the page in view is drawn in the other view
+  // (`only`), and once it is on screen it fades in; the pages either side are drawn after, out of sight. Fading in
+  // before the new view is drawn showed the old one again for a moment, then the new one popping in.
+  const [only, setOnly] = useState<number | null>(null);
+  const fadeIn = useRef(false);
   const setMode = (mode: ReaderPrefs['mode']) => {
     const next = { ...prefs, mode };
     Animated.timing(pageFade, { toValue: 0, duration: reducedMotion ? 0 : 140, useNativeDriver: true }).start(() => {
+      fadeIn.current = true;
+      setOnly(pageNow.current);
       setPrefs(next);
       keepPrefs(next);
-      Animated.timing(pageFade, { toValue: 1, duration: reducedMotion ? 0 : 220, useNativeDriver: true }).start();
     });
   };
+  useEffect(() => {
+    if (!fadeIn.current) return;
+    fadeIn.current = false;
+    // A frame after the commit: the page in view is drawn.
+    const frame = requestAnimationFrame(() =>
+      Animated.timing(pageFade, { toValue: 1, duration: reducedMotion ? 0 : 220, useNativeDriver: true }).start(() => setOnly(null)),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [prefs.mode, pageFade, reducedMotion]);
 
   return (
     <View style={[styles.screen, { backgroundColor: ink.canvas }]}>
@@ -261,7 +306,7 @@ export default function MushafScreen() {
       <FlatList
         ref={list}
         data={PAGES}
-        extraData={`${prefs.mode}${prefs.translation}${prefs.shade}${style}${active}`}
+        extraData={`${prefs.mode}${prefs.translation}${prefs.shade}${style}${active}${only}`}
         keyExtractor={(p) => String(p)}
         horizontal
         pagingEnabled
@@ -280,6 +325,8 @@ export default function MushafScreen() {
         scrollEventThrottle={64}
         onScroll={(e) => settle(e.nativeEvent.contentOffset.x)}
         renderItem={({ item }) => {
+          // While the view changes, the pages either side wait (blank, out of sight) until the page in view has faded in.
+          if (only !== null && item !== only) return <View style={{ width }} />;
           const near = Math.abs(item - page) <= PREFETCH_PAGES;
           // The ayah in hand or recited only for the page it is on: the others' props stay the same, so as the
           // recitation moves only that page draws again (the pages are memoised).
@@ -296,9 +343,11 @@ export default function MushafScreen() {
               shade={shadeOf(item)}
               highlights={highlights}
               active={mine}
-              follow={followed}
+              // The ayah being recited, else one just landed on (a search result, a similar verse), scrolled into view.
+              follow={followed ?? (landed !== null && landed >= range.start && landed <= range.end ? landed : null)}
               onTap={toggleChrome}
               onHold={hold}
+              onHoldSurah={holdSurah}
             />
           ) : (
             <View style={[styles.slot, { width, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
@@ -311,11 +360,11 @@ export default function MushafScreen() {
                 accessibilityLabel={[`Page ${item}`, hizbMarkIn(qcfPageRange(item))].filter(Boolean).join(', ')}>
                 {/* Only on the page a new quarter begins (owner's request). */}
                 {hizbMarkIn(qcfPageRange(item)) ? (
-                  <Txt variant="caption" style={[styles.footerText, { color: ink.text }]}>
+                  <Txt variant="small" style={{ color: ink.text }}>
                     {hizbMarkIn(qcfPageRange(item))}
                   </Txt>
                 ) : null}
-                <Txt variant="caption" style={[styles.footerNumber, { color: ink.text }]}>
+                <Txt variant="small" style={[styles.footerNumber, { color: ink.text }]}>
                   {item}
                 </Txt>
               </View>
@@ -327,7 +376,7 @@ export default function MushafScreen() {
 
       {/* The controls: fade with a tap, and never take touches while hidden. */}
       </Animated.View>
-      <Animated.View pointerEvents={chrome ? 'box-none' : 'none'} style={[styles.top, { paddingTop: insets.top + space.xs, opacity: shown }]}>
+      <Animated.View accessibilityElementsHidden={!chrome} importantForAccessibility={chrome ? 'auto' : 'no-hide-descendants'} pointerEvents={chrome ? 'box-none' : 'none'} style={[styles.top, { paddingTop: insets.top + space.xs, opacity: shown }]}>
         <Glass round={radius.full}>
           {/* The menu, not Back (owner's choice): the Quran tab, the mushaf's home, wherever the reader was opened from. */}
           <IconButton symbol="list.bullet" label="Menu" onPress={() => router.navigate('/journey')} />
@@ -362,7 +411,7 @@ export default function MushafScreen() {
         </Glass>
       </Animated.View>
 
-      <Animated.View pointerEvents={chrome ? 'box-none' : 'none'} style={[styles.bottom, { paddingBottom: insets.bottom + space.xs, opacity: shown }]}>
+      <Animated.View accessibilityElementsHidden={!chrome} importantForAccessibility={chrome ? 'auto' : 'no-hide-descendants'} pointerEvents={chrome ? 'box-none' : 'none'} style={[styles.bottom, { paddingBottom: insets.bottom + space.xs, opacity: shown }]}>
         {today ? (
           <Glass round={radius.full} style={styles.todayFace}>
             <Txt variant="caption" tone="text" numberOfLines={1} style={styles.flex}>
@@ -396,7 +445,18 @@ export default function MushafScreen() {
             <IconButton symbol="magnifyingglass" label="Search" onPress={() => router.push('/mushaf-search')} />
           </Glass>
           <Glass round={radius.full} style={styles.flex}>
-            <View onLayout={(e) => setStripWidth(e.nativeEvent.layout.width)}>
+            {/* One adjustable control for VoiceOver (swipe up or down a page), not 604 stops (UI audit, 2026-12-01). */}
+            <View
+              onLayout={(e) => setStripWidth(e.nativeEvent.layout.width)}
+              accessible
+              accessibilityRole="adjustable"
+              accessibilityLabel="Pages"
+              accessibilityValue={{ text: `Page ${page} of ${QCF_PAGES}` }}
+              accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+              onAccessibilityAction={(e) => {
+                const target = Math.max(1, Math.min(QCF_PAGES, page + (e.nativeEvent.actionName === 'increment' ? 1 : -1)));
+                if (target !== page) goTo(target);
+              }}>
               <FlatList
                 ref={strip}
                 data={PAGES}
@@ -408,16 +468,24 @@ export default function MushafScreen() {
                 contentContainerStyle={{ paddingHorizontal: Math.max(0, stripWidth / 2 - TILE / 2) }}
                 getItemLayout={(_, i) => ({ length: TILE + gapAfter(i), offset: tileOffset(i), index: i })}
                 initialNumToRender={24}
-                windowSize={7}
+                // Tiles are small and a flick crosses many: drawn well ahead so a fast glide never shows a gap.
+                windowSize={21}
+                maxToRenderPerBatch={60}
+                // Opened at the page, drawn there (a starting offset alone drew only the tiles near the list's start).
+                initialScrollIndex={indexOf(first)}
                 contentOffset={{ x: tileOffset(indexOf(first)), y: 0 }}
-                // Loose (owner's request): a flick carries on and slows as a list does, no tile-by-tile snapping on the
-                // way; where it comes to rest picks the page, and the strip then settles that tile under the frame.
-                decelerationRate="normal"
+                // Loose (owner's request): a flick carries on and slows, no tile-by-tile snapping on the way; where it
+                // comes to rest picks the page, and the strip then settles that tile under the frame. It glides about four
+                // times as far as a list (iOS's "normal" is 0.998): 604 pages are a few flicks end to end (owner, 2026-12-01).
+                decelerationRate={STRIP_GLIDE}
                 scrollEventThrottle={32}
                 onScroll={(e) => {
-                  const under = PAGES[tileAt(e.nativeEvent.contentOffset.x + TILE / 2)] ?? page;
+                  stripAt.current = tileAt(e.nativeEvent.contentOffset.x + TILE / 2);
+                  const under = PAGES[stripAt.current] ?? page;
                   stripCount.current?.(under);
-                  if (stripDragged.current) warm(under);
+                  // Fonts readied only as it slows: a fast glide passes pages it will not stop on.
+                  const speed = Math.abs(e.nativeEvent.velocity?.x ?? 0);
+                  if (stripDragged.current && speed < STRIP_WARM_SPEED) warm(under);
                 }}
                 // A drag turns no page until it comes to rest; then the page fades to the tile under the frame.
                 onScrollBeginDrag={() => {
@@ -543,7 +611,7 @@ const PageTile = memo(function PageTile({ page, index, onPress }: { page: number
       accessibilityRole="button"
       accessibilityLabel={`Page ${page}${starts ? `, ${starts === 1 ? 'a surah begins' : `${starts} surahs begin`}` : ''}${quarter ? `, ${quarter.fill === 4 ? 'a hizb' : 'a quarter'} begins` : ''}`}
       onPress={onPress}
-      style={[styles.tile, { marginRight: gapAfter(index) }, left ? styles.tileLeft : styles.tileRight]}>
+      style={[styles.tile, { marginRight: gapAfter(index) }, left ? [styles.tileLeft, { borderRightColor: palette.color.hairline }] : styles.tileRight]}>
       <View style={styles.tileLines}>
         {[0, 1, 2].map((i) => {
           const pie = quarter?.line === i ? quarter : null;
@@ -568,6 +636,7 @@ const PageTile = memo(function PageTile({ page, index, onPress }: { page: number
  */
 function StripFrame({ first, countRef, left }: { first: number; countRef: React.RefObject<((page: number) => void) | null>; left: number }) {
   const [n, setN] = useState(first);
+  const edge = usePalette().color.text;
   useEffect(() => {
     countRef.current = (page: number) => setN((was) => (was === page ? was : page));
     return () => {
@@ -575,7 +644,7 @@ function StripFrame({ first, countRef, left }: { first: number; countRef: React.
     };
   }, [countRef]);
   return (
-    <View pointerEvents="none" style={[styles.frame, { left }]} accessibilityElementsHidden>
+    <View pointerEvents="none" style={[styles.frame, { left, borderColor: edge }]} accessibilityElementsHidden>
       <View style={styles.frameBadge}>
         <Txt variant="micro" style={[styles.tileNumber, styles.frameNumber]}>
           {n}
@@ -663,15 +732,14 @@ const styles = StyleSheet.create({
   header: { position: 'absolute', left: margin.screen + space.xs, right: margin.screen + space.xs, flexDirection: 'row', alignItems: 'center' },
   headerSide: { flex: 1 },
   headerEnd: { textAlign: 'right' },
-  clock: { fontFamily: 'HankenGrotesk_600SemiBold' },
-  footer: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.s + 2, paddingVertical: 1, borderRadius: radius.full, borderWidth: 1 },
+  clock: { fontFamily: face.semibold },
+  footer: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.s + 2, paddingVertical: 1, borderRadius: radius.full, borderWidth: stroke.hair },
   footerLeft: { left: margin.screen + space.xs },
   footerRight: { right: margin.screen + space.xs },
-  // A little smaller than a caption (owner's request): the page's foot, not a line to read.
-  footerText: { fontSize: 12, lineHeight: 16 },
-  footerNumber: { fontSize: 12, lineHeight: 16, fontVariant: ['tabular-nums'], fontFamily: 'HankenGrotesk_600SemiBold' },
-  todayFace: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingLeft: space.l, paddingRight: space.xs, minHeight: 44 },
-  todayStart: { paddingHorizontal: space.m, minHeight: 40, justifyContent: 'center' },
+  // The page's foot is `small`, a little smaller than a caption (owner's request): not a line to read.
+  footerNumber: { fontVariant: ['tabular-nums'], fontFamily: face.semibold },
+  todayFace: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingLeft: space.l, paddingRight: space.xs, minHeight: control.minTouch },
+  todayStart: { paddingHorizontal: space.m, minHeight: control.minTouch, justifyContent: 'center' },
   slot: { alignItems: 'center', justifyContent: 'center' },
   top: {
     position: 'absolute',
@@ -689,8 +757,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.m,
   },
   buttons: { flexDirection: 'row' },
-  pressed: { opacity: 0.6 },
-  bold: { fontFamily: 'HankenGrotesk_700Bold' },
+  pressed: { opacity: opacity.pressedFace },
+  bold: { fontFamily: face.bold },
   flex: { flex: 1 },
   playerSlot: { paddingHorizontal: space.s },
   bottom: {
@@ -710,25 +778,25 @@ const styles = StyleSheet.create({
     paddingVertical: space.xs,
   },
   stripRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  strip: { paddingVertical: 4, borderRadius: radius.full },
+  strip: { paddingVertical: space.xs, borderRadius: radius.full },
   tileLines: { gap: 0, alignItems: 'center' },
   tileRow: { width: 16, height: PIE, flexDirection: 'row', alignItems: 'center', gap: 2 },
   tileRowReverse: { flexDirection: 'row-reverse' },
-  tileLine: { flex: 1, height: 2.5, borderRadius: 1.25 },
+  tileLine: { flex: 1, height: 2.5, borderRadius: radius.full },
   tile: {
     width: TILE,
-    height: 44,
-    borderRadius: 8,
+    height: control.minTouch,
+    borderRadius: TILE_RADIUS,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
     backgroundColor: color.surface,
   },
   // A spread's two pages touch, a hairline between: rounded only at the spread's outer corners.
-  tileLeft: { borderTopRightRadius: 0, borderBottomRightRadius: 0, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: color.hairline },
+  tileLeft: { borderTopRightRadius: 0, borderBottomRightRadius: 0, borderRightWidth: StyleSheet.hairlineWidth },
   tileRight: { borderTopLeftRadius: 0, borderBottomLeftRadius: 0 },
-  frame: { position: 'absolute', top: 2, width: TILE + 2, height: 48, borderRadius: 9, borderWidth: 2, borderColor: color.text, alignItems: 'center', justifyContent: 'flex-end' },
-  frameNumber: { color: color.canvas, fontFamily: 'HankenGrotesk_700Bold' },
+  frame: { position: 'absolute', top: 2, width: TILE + 2, height: 48, borderRadius: TILE_RADIUS + 1, borderWidth: stroke.strong, alignItems: 'center', justifyContent: 'flex-end' },
+  frameNumber: { color: color.canvas, fontFamily: face.bold },
   frameBadge: { marginBottom: -1, paddingHorizontal: 5, borderRadius: 6, backgroundColor: color.text },
   tileNumber: { fontSize: 9, lineHeight: 11, letterSpacing: 0, fontVariant: ['tabular-nums'] },
 });

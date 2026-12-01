@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { type AyahRange, ayahRef, juzRange, passageOfAyah, surahOfAyah, surahRange, surahs } from '@/data/quran';
-import { mushafOf } from '@/data/mushafs';
+import { thePrint } from '@/data/mushafs';
 import { type AsideTarget, rangeOfTarget } from '@/lib/agenda';
 import { goalFor } from '@/lib/goal-words';
 import { GOAL_WORD } from '@/lib/goals';
@@ -34,8 +34,8 @@ import { AvatarStack } from '@/ui/social';
 import { useFriendPlaces } from '@/ui/social-hooks';
 import { SurahHeader } from '@/ui/surah';
 import { lookOf } from '@/ui/task-look';
-import { color, hue, margin, outline, radius, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { color, control, hue, icon, margin, outline, radius, space, useLines } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
 
 type Level = Confidence | 'none';
 
@@ -113,6 +113,9 @@ function Juz() {
   const [logKind, setLogKind] = useState<'review' | 'new'>('review');
   // The line after a quick change, with Undo for an edit while it shows.
   const [note, setNote] = useState<{ text: string; undo?: number } | null>(null);
+  // The dock's measured height: the path scrolls clear of it (a first guess until it lays out).
+  const [dockHeight, setDockHeight] = useState(280);
+  const lines = useLines();
   useEffect(() => {
     if (!note) return;
     const timer = setTimeout(() => setNote(null), UNDO_MS);
@@ -123,7 +126,7 @@ function Juz() {
   const within = juzRange(juz);
   // Where the khatm going stands, when it is in this juz: a reading mark, never a memorized state.
   const readingAt = khatm.current && khatm.current.position >= within.start && khatm.current.position <= within.end ? khatm.current.position : null;
-  const print = mushafOf(settings.mushaf);
+  const print = thePrint();
   // Friends who share their place, by the section they are on: small avatars beside its label.
   const places = useFriendPlaces(useSocialScreen().social);
   const friendsAt = useMemo(() => byPassage(places), [places]);
@@ -454,7 +457,7 @@ function Juz() {
       <NavBar title={headGone ? `Juz ${juz}` : undefined} onBack={() => router.back()} right={<StreakPill days={streak} lit={log.some((r) => r.day === dayKey(now))} onPress={() => router.push('/streak')} />} />
       <ScrollView
         ref={scroller}
-        contentContainerStyle={[styles.content, { paddingBottom: 280 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: dockHeight + space.l }]}
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={32}
         onScroll={(event) => {
@@ -486,7 +489,7 @@ function Juz() {
         {rows.map((row) => {
           if (row.type === 'hizb') {
             return (
-              <View key={`h${row.hizb}`} style={[styles.banner]} accessibilityRole="header">
+              <View key={`h${row.hizb}`} style={[[styles.banner, { borderColor: lines.hue.emerald.base }]]} accessibilityRole="header">
                 <Txt variant="micro" tone="emerald">
                   Hizb {row.hizb}
                 </Txt>
@@ -589,16 +592,16 @@ function Juz() {
         })}
       </ScrollView>
 
-      <View style={styles.dock}>
+      <View style={styles.dock} onLayout={(e) => setDockHeight(Math.round(e.nativeEvent.layout.height))}>
         {note ? (
-          <View style={styles.note} accessibilityLiveRegion="polite">
+          <View style={[styles.note, { borderColor: lines.hairline }]} accessibilityLiveRegion="polite">
             <Txt variant="label" style={styles.flex} numberOfLines={2}>
               {note.text}
             </Txt>
             {note.undo ? <Button kind="text" small label="Undo" onPress={() => void undo(note.undo!)} /> : null}
           </View>
         ) : null}
-        <View style={styles.dockCard}>
+        <View style={[styles.dockCard, { borderColor: lines.hairline }]}>
           <Pressable
             accessibilityRole="button"
             accessibilityHint="Opens it in the mushaf"
@@ -694,9 +697,10 @@ function Juz() {
  * shoulder, drawn in code until the owner supplies a by-heart platform.
  */
 function HeartBadge({ size, node }: { size: number; node: number }) {
+  const edges = useLines();
   // Measured from the platform's foot, so Hudhud standing on it never covers the mark.
   return (
-    <View pointerEvents="none" style={[styles.badge, { width: size, height: size, borderRadius: size / 2, bottom: node * 0.5, right: 0 }]}>
+    <View pointerEvents="none" style={[[styles.badge, { borderColor: edges.hue.gold.deep }], { width: size, height: size, borderRadius: size / 2, bottom: node * 0.5, right: 0 }]}>
       <SymbolView accessible={false} name="star.fill" size={Math.round(size * 0.6)} tintColor={hue.gold.base} />
     </View>
   );
@@ -708,6 +712,7 @@ function openInMushaf(range: AyahRange) {
 }
 
 function RoundButton({ symbol, label, onPress }: { symbol: 'slider.horizontal.3' | 'moon.zzz' | 'star' | 'star.fill'; label: string; onPress: () => void }) {
+  const lines = useLines();
   return (
     <Lipped
       accessibilityRole="button"
@@ -719,8 +724,8 @@ function RoundButton({ symbol, label, onPress }: { symbol: 'slider.horizontal.3'
       face={color.raised}
       edge={color.hairline}
       depth={3}
-      faceStyle={styles.round}>
-      <SymbolView accessible={false} name={symbol} size={18} weight="semibold" tintColor={color.text} />
+      faceStyle={[styles.round, { borderColor: lines.hairline }]}>
+      <SymbolView accessible={false} name={symbol} size={icon.m} weight="semibold" tintColor={color.text} />
     </Lipped>
   );
 }
@@ -739,7 +744,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     borderWidth: outline,
     borderBottomWidth: outline + 3,
-    borderColor: hue.emerald.base,
     backgroundColor: color.raised,
   },
   quarter: { marginVertical: space.s },
@@ -748,15 +752,14 @@ const styles = StyleSheet.create({
   node: { alignItems: 'center', justifyContent: 'flex-end' },
   nodeLabel: { position: 'absolute', left: '50%', bottom: space.l, width: 150 },
   nodeLabelLeft: { left: undefined, right: '50%', marginLeft: 0, alignItems: 'flex-end' },
-  nodeText: { fontFamily: 'HankenGrotesk_700Bold' },
-  readingLine: { fontFamily: 'HankenGrotesk_700Bold' },
+  nodeText: { fontFamily: face.bold },
+  readingLine: { fontFamily: face.bold },
   friendsHere: { marginTop: 2 },
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: margin.screen, paddingBottom: space.xxl },
   dockCard: {
     backgroundColor: color.raised,
-    borderRadius: 34,
+    borderRadius: radius.panel,
     borderWidth: outline,
-    borderColor: color.hairline,
     padding: space.l,
     paddingTop: space.xl,
     gap: space.xs,
@@ -779,7 +782,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     backgroundColor: color.raised,
     borderWidth: outline,
-    borderColor: color.hairline,
   },
   badge: {
     position: 'absolute',
@@ -787,7 +789,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: color.raised,
     borderWidth: outline,
-    borderColor: hue.gold.deep,
   },
-  round: { width: 48, height: 48, borderRadius: 24, borderWidth: outline, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
+  round: { width: control.field, height: control.field, borderRadius: radius.full, borderWidth: outline, alignItems: 'center', justifyContent: 'center' },
 });

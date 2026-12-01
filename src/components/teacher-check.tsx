@@ -14,7 +14,7 @@ import type { SocialValue } from '@/state/social';
 import { useStore } from '@/state/store';
 import { Button, Card } from '@/ui/core';
 import { ratingHue, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { face, Txt } from '@/ui/type';
 
 /** The words on the card: the check's title and rating. */
 export function checkLine(check: Pick<Check, 'range' | 'rating'>): string {
@@ -83,7 +83,7 @@ export function NewChecks({ social, classId }: { social: Pick<SocialValue, 'newC
 const styles = StyleSheet.create({
   wrap: { gap: space.xs },
   card: { gap: space.s },
-  bold: { fontFamily: 'HankenGrotesk_700Bold' },
+  bold: { fontFamily: face.bold },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.s, marginTop: space.xs },
   flex: { flex: 1 },
 });

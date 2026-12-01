@@ -1,19 +1,20 @@
 import { useLocalSearchParams } from 'expo-router';
 
+import { THE_PRINT } from '@/data/mushafs';
 import { router } from '@/lib/router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { HowWell, MemorizedPicker, type PickKind, pickerStyles, REVIEW_DAYS, type Reviewed, STRENGTHS } from '@/components/memorized-picker';
-import { FadingScroll, PillRow, Segmented } from '@/components/onboarding-parts';
-import { type AyahRange, juzRange, passageRange, surahRange, TOTAL_JUZ } from '@/data/quran';
-import { allKnown, applyAsk, diffMemorized, type Hold, type HoldChange, knownMask, knownPassages, NOT_SAVED, withKnown } from '@/lib/memorized';
+import { HowWell, MEMORIZED_LINE, MemorizedPicker, type PickKind, pickerStyles, REVIEW_DAYS, type Reviewed, STRENGTHS } from '@/components/memorized-picker';
+import { FadingScroll, PillRow, Segmented } from '@/ui/controls';
+import { type AyahRange, juzRange, surahRange, TOTAL_JUZ } from '@/data/quran';
+import { allKnown, applyAsk, diffMemorized, type Hold, type HoldChange, knownMask, knownPassages, knownShare, NOT_SAVED, partlyKnown, withKnown, withSections } from '@/lib/memorized';
 import { AyahState, type Confidence, DAY_MS } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { confirm, tell } from '@/ui/confirm';
-import { Button, NavBar } from '@/ui/core';
-import { color, type HueName, margin, space } from '@/ui/tokens';
+import { Button, feel, NavBar } from '@/ui/core';
+import { color, type HueName, margin, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 type Change = 'same' | Confidence;
@@ -88,12 +89,9 @@ export default function MemorizedScreen() {
   }, [snapshot, known, addedParts, existing, strengths, reviews, changes, now]);
 
   const toggleWhole = (kind: PickKind, n: number) => setKnown((mask) => withKnown(mask, [rangeOf(kind, n)], !allKnown(mask, rangeOf(kind, n))));
-  const setSections = (kind: PickKind, n: number, chosen: ReadonlySet<number>) =>
-    setKnown((mask) => {
-      const range = rangeOf(kind, n);
-      const on = [...chosen].map((p) => ({ start: Math.max(passageRange(p).start, range.start), end: Math.min(passageRange(p).end, range.end) }));
-      return withKnown(withKnown(mask, [range], false), on, true);
-    });
+  // Only the sections the sheet changed: one left alone keeps its ayahs (a custom range inside it).
+  const setSections = (kind: PickKind, n: number, chosen: ReadonlySet<number>, _every: number, before: ReadonlySet<number>) =>
+    setKnown((mask) => withSections(mask, rangeOf(kind, n), chosen, before));
 
   // Asked natively with the summary as its line; nothing is saved until Apply.
   const apply = async () => {
@@ -109,11 +107,26 @@ export default function MemorizedScreen() {
     }
   };
 
+  // Closing with choices made asks first: nothing here is saved until Apply.
+  const leave = async () => {
+    if (diff.rows.length > 0 && !(await confirm({ title: 'Discard changes?', message: 'What you chose here is not saved.', confirm: 'Discard', destructive: true }))) return;
+    router.back();
+  };
+
   // A reader who does no hifz has nothing to edit here.
   if (settings.hifz === false) {
     return (
       <SafeAreaView style={styles.screen}>
         <NavBar close title="What you’ve memorized" onBack={() => router.back()} />
+        <View style={styles.off}>
+          <Txt variant="title" center accessibilityRole="header">
+            Reading only
+          </Txt>
+          <Txt variant="body" tone="muted" center>
+            Memorization is off. Turn it on in Your plan, under Memorization.
+          </Txt>
+          <Button kind="outline" label="Open Your plan" onPress={() => router.replace('/plan')} />
+        </View>
       </SafeAreaView>
     );
   }
@@ -122,20 +135,26 @@ export default function MemorizedScreen() {
   const nothing = diff.rows.length === 0;
   return (
     <SafeAreaView style={styles.screen}>
-      <NavBar close={step === 'pick'} title="What you’ve memorized" onBack={() => (step === 'hold' ? setStep('pick') : router.back())} />
+      <NavBar close={step === 'pick'} title="What you’ve memorized" onBack={() => (step === 'hold' ? setStep('pick') : void leave())} />
       <View style={styles.body}>
         {step === 'pick' ? (
           <>
-            <Txt variant="caption" center>
-              {also ? `Include what you have forgotten. ${also}.` : 'Include what you have forgotten.'}
-            </Txt>
+            <View style={styles.intro}>
+              <Txt variant="heading" accessibilityRole="header">
+                What have you memorized?
+              </Txt>
+              <Txt variant="caption">{also ? `${MEMORIZED_LINE} ${also}.` : MEMORIZED_LINE}</Txt>
+            </View>
             <MemorizedPicker
               width={inner}
               whole={(kind, n) => allKnown(known, rangeOf(kind, n))}
               picks={(kind, n) => knownPassages(known, rangeOf(kind, n))}
               onWhole={toggleWhole}
               onSections={setSections}
-              mushaf={settings.mushaf}
+              shareOf={(kind, n) => knownShare(known, rangeOf(kind, n))}
+              partOf={(passage, range) => partlyKnown(known, passage, range)}
+              onRange={(range) => setKnown((mask) => withKnown(mask, [range], true))}
+              mushaf={THE_PRINT}
               start={start}
             />
           </>
@@ -143,7 +162,7 @@ export default function MemorizedScreen() {
           <FadingScroll contentContainerStyle={pickerStyles.ratings} showsVerticalScrollIndicator={false}>
             {addedParts.length ? (
               <>
-                <Txt variant="label" style={styles.heading}>
+                <Txt variant="card">
                   How well do you hold what you added?
                 </Txt>
                 <HowWell
@@ -162,7 +181,7 @@ export default function MemorizedScreen() {
             {changing
               ? existing.map(({ juz }) => (
                   <View key={juz} style={styles.change}>
-                    <Txt variant="label" style={styles.changeTitle}>
+                    <Txt variant="card" style={styles.changeTitle}>
                       Juz {juz}
                     </Txt>
                     <Segmented
@@ -186,11 +205,14 @@ export default function MemorizedScreen() {
         )}
       </View>
       <View style={styles.footer}>
-        <Txt variant="caption" center accessibilityLiveRegion="polite">
-          {diff.summary}
-        </Txt>
+        {/* What changes, once anything does (the total above is the progress). */}
+        {nothing ? null : (
+          <Txt variant="caption" center accessibilityLiveRegion="polite">
+            {diff.summary}
+          </Txt>
+        )}
         {step === 'pick' ? (
-          <Button label="Continue" onPress={() => setStep('hold')} />
+          <Button kind="accent" label="Continue" feedback={feel.select} onPress={() => setStep('hold')} />
         ) : (
           <Button label={nothing ? 'No changes' : 'Review'} disabled={nothing} busy={busy} onPress={() => void apply()} />
         )}
@@ -203,7 +225,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   body: { flex: 1, gap: space.m, paddingHorizontal: margin.screen },
   footer: { gap: space.s, paddingHorizontal: margin.screen, paddingTop: space.s, paddingBottom: space.s },
-  heading: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
-  change: { gap: space.s, padding: space.m, borderRadius: 18, backgroundColor: color.wellSoft },
-  changeTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17, paddingHorizontal: space.xs },
+  intro: { gap: space.xxs },
+  change: { gap: space.s, padding: space.m, borderRadius: radius.tile, backgroundColor: color.wellSoft },
+  changeTitle: { paddingHorizontal: space.xs },
+  off: { flex: 1, justifyContent: 'center', gap: space.m, paddingHorizontal: space.xl, paddingBottom: space.huge },
 });

@@ -10,7 +10,7 @@
  * `action` once per tap that changes something, `open` when a screen opens.
  */
 import { juzRange, passageRange, surahRange, TOTAL_JUZ, TOTAL_PASSAGES } from '@/data/quran';
-import { mushafOf } from '@/data/mushafs';
+import { mushafOf, THE_PRINT } from '@/data/mushafs';
 import { reconcileHolds } from '@/emblems/tiers';
 import { asideViews, settleAgenda } from '@/lib/agenda';
 import { awayOf } from '@/lib/away';
@@ -103,7 +103,7 @@ export const BENCHES: Bench[] = [
   { name: 'buildSummary (social)', when: 'render', run: (r) => buildSummary({ snapshot: r.snapshot, now: r.now, settings: r.settings, plan: r.plan, log: r.log, streak: 5, bestStreak: 9, noor: 1000, khatm: r.khatm, reading: null }) },
   { name: 'overview', when: 'render', run: (r) => overview(r.snapshot, r.now) },
   { name: 'juzCounts × 30', when: 'render', run: (r) => { for (let j = 1; j <= TOTAL_JUZ; j++) juzCounts(r.snapshot, j); } },
-  { name: 'labelOf × 556 passages', when: 'render', run: (r) => { const m = mushafOf(r.settings.mushaf); for (const range of PASSAGE_RANGES) labelOf(range, m); } },
+  { name: 'labelOf × 556 passages', when: 'render', run: (r) => { const m = mushafOf(THE_PRINT); for (const range of PASSAGE_RANGES) labelOf(range, m); } },
   { name: 'titleOfRanges × 114 surahs', when: 'render', run: () => { for (const range of SURAH_RANGES) titleOfRanges([range]); } },
   // The recite screen's "Stopped early?": where one can stop, and the task trimmed at its middle stop.
   {

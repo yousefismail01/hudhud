@@ -38,10 +38,10 @@ export default function AboutScreen() {
         <Row label="Privacy" external onPress={() => void openPage(PRIVACY_URL)} />
         <Row label="Terms" external onPress={() => void openPage(TERMS_URL)} />
         <Rule />
-        <Footnote>Quran data from Tanzil, CC BY 3.0.</Footnote>
+        <Footnote>Quran text and data (surahs, juz, hizb, ruku&apos;) from Tanzil (tanzil.net), CC BY 3.0.</Footnote>
         <Footnote>Page tables from DigitalKhatt, MIT.</Footnote>
         <Footnote>Mushaf fonts and layout by KFGQPC, via Quran.com and QUL.</Footnote>
-        <Footnote>Uthmani text from Tanzil (tanzil.net), CC BY 3.0. Saheeh International, surah introductions (Tafhim al-Qur&apos;an), Tafsir Ibn Kathir and the recitations&apos; timings via QUL; recitation audio from Tarteel and QuranicAudio.</Footnote>
+        <Footnote>Saheeh International, surah introductions (Tafhim al-Qur&apos;an), Tafsir Ibn Kathir and the recitations&apos; timings via QUL; recitation audio from Tarteel and QuranicAudio.</Footnote>
         <Footnote>Ayah themes from QUL (qul.tarteel.ai).</Footnote>
         <Footnote>Emblem symbols adapted from Lucide, ISC.</Footnote>
         {lastError ? (

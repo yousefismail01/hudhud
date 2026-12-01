@@ -2,7 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, type ScrollViewInstance, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { previewOf } from '@/components/account-preview';
@@ -13,9 +13,10 @@ import { useAccount } from '@/state/account';
 import { useBackup } from '@/state/backup';
 import { useSocial } from '@/state/social';
 import { Button, feel, NavBar } from '@/ui/core';
+import { OutlinedField } from '@/ui/fields';
 import { Row, ROW_MARGIN, Rule } from '@/ui/rows';
-import { color, hue, outline, radius, space } from '@/ui/tokens';
-import { face, Txt } from '@/ui/type';
+import { color, hue, space } from '@/ui/tokens';
+import { Txt } from '@/ui/type';
 
 /**
  * Delete account (Account → Delete account; reference #121–#124): one full
@@ -35,7 +36,6 @@ export default function AccountDeleteScreen() {
   const backup = useBackup();
   const scroll = useRef<ScrollViewInstance>(null);
   const [typed, setTyped] = useState('');
-  const [focused, setFocused] = useState(false);
   const [busy, setBusy] = useState<'delete' | 'leave' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -163,7 +163,7 @@ export default function AccountDeleteScreen() {
             <Txt variant="label" nativeID="delete-word">
               Type {DELETE_WORD} to confirm
             </Txt>
-            <TextInput
+            <OutlinedField
               value={typed}
               onChangeText={(text) => {
                 setTyped(text);
@@ -171,7 +171,6 @@ export default function AccountDeleteScreen() {
               }}
               placeholder={DELETE_WORD}
               placeholderTextColor={color.faint}
-              selectionColor={color.text}
               accessibilityLabel={`Type ${DELETE_WORD} to confirm`}
               autoCapitalize="characters"
               autoCorrect={false}
@@ -179,13 +178,11 @@ export default function AccountDeleteScreen() {
               autoComplete="off"
               returnKeyType="done"
               editable={!busy}
+              weight="semibold"
               onFocus={() => {
-                setFocused(true);
                 // After the keyboard has risen: the field and the button under it, in view.
                 setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 280);
               }}
-              onBlur={() => setFocused(false)}
-              style={[styles.input, focused && styles.inputFocused]}
             />
             {error ? (
               <Txt variant="caption" tone="coral" accessibilityRole="alert" accessibilityLiveRegion="polite">
@@ -208,19 +205,6 @@ const styles = StyleSheet.create({
   block: { paddingHorizontal: ROW_MARGIN, gap: space.m },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: space.m },
   mark: { width: 20, height: 20, marginTop: 2 },
-  input: {
-    minHeight: 52,
-    paddingHorizontal: space.l,
-    borderRadius: radius.tile,
-    borderCurve: 'continuous',
-    borderWidth: outline,
-    borderColor: color.hairline,
-    backgroundColor: color.raised,
-    fontSize: 17,
-    color: color.text,
-    fontFamily: face.semibold,
-  },
-  inputFocused: { borderColor: color.text },
   done: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.m, paddingHorizontal: space.xl },
   foot: { paddingHorizontal: ROW_MARGIN, paddingBottom: space.l },
 });

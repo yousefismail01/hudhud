@@ -1,11 +1,11 @@
 import { IsFocusedContext } from 'expo-router/build/react-navigation/core/useIsFocused';
-import { type ReactNode, use, useEffect, useState, useSyncExternalStore } from 'react';
-import { Animated, Easing, Keyboard, Modal, Platform, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
+import { type ReactNode, use, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Animated, Easing, Keyboard, Modal, PanResponder, Platform, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { sheetGate, sheetId } from '@/lib/sheet-gate';
 import { feel, IconButton, Lipped } from '@/ui/core';
-import { color, hue, margin, outline, radius, space } from '@/ui/tokens';
+import { color, hue, margin, outline, radius, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 type SheetProps = {
@@ -15,6 +15,12 @@ type SheetProps = {
   onClose: () => void;
   /** The sheet holds a text field: it rides up with the keyboard. */
   keyboard?: boolean;
+  /**
+   * The sheet can be dragged by its top (the grabber and title): up to grow (`onExpand(true)`), down to shrink and,
+   * once small, to close. Without it the top does not drag (most sheets are short).
+   */
+  onExpand?: (expand: boolean) => void;
+  expanded?: boolean;
   children: ReactNode;
 };
 
@@ -22,7 +28,7 @@ type SheetProps = {
  * A sheet that rises over the dimmed screen: a title, a line, the choices, and
  * an "×" to close. Tapping the dimmed screen closes it too.
  */
-export function Sheet({ visible: asked, title, message, onClose, keyboard, children }: SheetProps) {
+export function Sheet({ visible: asked, title, message, onClose, keyboard, onExpand, expanded, children }: SheetProps) {
   // A sheet is a native modal over the whole window, not part of its screen: left open while another
   // screen is pushed (a link, a notification's tap, a row that navigates), it stayed over the new screen,
   // and outlived its own screen once that was removed. So it is shown only while its screen is focused;
@@ -92,6 +98,23 @@ export function Sheet({ visible: asked, title, message, onClose, keyboard, child
     });
   }, [visible, mounted, rise]);
 
+  const drag = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_e, g) => !!onExpand && Math.abs(g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+        onPanResponderRelease: (_e, g) => {
+          if (!onExpand) return;
+          if (g.dy < -30) onExpand(true);
+          else if (g.dy > 30) {
+            if (expanded) onExpand(false);
+            else onClose();
+          }
+        },
+      }),
+    [expanded, onExpand, onClose],
+  );
+
+  // Dragging the top: a short flick decides (no tracking under the finger, so nothing jumps).
   return (
     <Modal visible={mounted} transparent animationType="none" statusBarTranslucent onRequestClose={onClose} onDismiss={() => sheetGate.closed(id)}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.dim, { opacity: rise }]}>
@@ -104,6 +127,7 @@ export function Sheet({ visible: asked, title, message, onClose, keyboard, child
           { paddingBottom: Math.max(insets.bottom, space.l) + space.s },
           { transform: [{ translateY: Animated.add(rise.interpolate({ inputRange: [0, 1], outputRange: [520, 0] }), lift) }] },
         ]}>
+        <View {...(onExpand ? drag.panHandlers : {})}>
         <View style={styles.grabber} />
         <View style={styles.head}>
           <View style={styles.headText}>
@@ -117,6 +141,7 @@ export function Sheet({ visible: asked, title, message, onClose, keyboard, child
             ) : null}
           </View>
           <IconButton symbol="xmark" label="Close" onPress={onClose} />
+        </View>
         </View>
         <View style={styles.choices}>{children}</View>
       </Animated.View>
@@ -137,6 +162,7 @@ type ChoiceProps = {
 
 /** One answer in a sheet or a question screen: a full-width outlined pill that turns white when chosen. */
 export function Choice({ label, onPress, selected, danger, disabled, hint }: ChoiceProps) {
+  const lines = useLines();
   return (
     <Lipped
       accessibilityRole="button"
@@ -152,7 +178,7 @@ export function Choice({ label, onPress, selected, danger, disabled, hint }: Cho
       depth={3}
       round={radius.tile}
       style={disabled && styles.off}
-      faceStyle={[styles.choice, selected && styles.chosen]}>
+      faceStyle={[styles.choice, { borderColor: selected ? lines.hue.emerald.base : lines.hairline }]}>
       <Txt variant="label" tone={selected ? 'emerald' : danger ? 'coral' : 'text'} style={styles.choiceLabel}>
         {label}
       </Txt>
@@ -188,13 +214,11 @@ const styles = StyleSheet.create({
   choice: {
     minHeight: 52,
     borderWidth: outline,
-    borderColor: color.hairline,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: space.l,
   },
-  chosen: { borderColor: hue.emerald.base },
   off: { opacity: 0.35 },
   choiceLabel: { fontSize: 16, fontFamily: 'HankenGrotesk_700Bold' },
 });

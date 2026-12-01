@@ -18,7 +18,7 @@
  *   on the path does (reviewed now), and is counted in the summary.
  * A no-op edit gives no rows.
  */
-import { type AyahRange, juzOfAyah, juzRange, passageOfAyah, passageRange, surahOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
+import { AYAH_LINES, type AyahRange, juzOfAyah, juzRange, passageOfAyah, passageRange, surahOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
 import type { ProgressRow } from '@/lib/db';
 import type { Ask } from '@/lib/menu';
 import type { Snapshot } from '@/lib/snapshot';
@@ -61,6 +61,57 @@ export function knownPassages(mask: Uint8Array, within: AyahRange): number[] {
   for (let p = passageOfAyah(within.start); p <= passageOfAyah(within.end); p++) {
     const r = passageRange(p);
     if (allKnown(mask, { start: Math.max(r.start, within.start), end: Math.min(r.end, within.end) })) out.push(p);
+  }
+  return out;
+}
+
+/** The share of a stretch in the mask, by length (lines of the Madinah print), 0 to 1. */
+export function knownShare(mask: Uint8Array, { start, end }: AyahRange): number {
+  let known = 0;
+  let all = 0;
+  for (let id = start; id <= end; id++) {
+    all += AYAH_LINES[id];
+    if (mask[id]) known += AYAH_LINES[id];
+  }
+  return all ? known / all : 0;
+}
+
+/** Some, not all, of a passage's part inside `within` is in the mask (a custom range inside it). */
+export function partlyKnown(mask: Uint8Array, passage: number, within: AyahRange): boolean {
+  const r = passageRange(passage);
+  let some = false;
+  let every = true;
+  for (let id = Math.max(r.start, within.start); id <= Math.min(r.end, within.end); id++) {
+    if (mask[id]) some = true;
+    else every = false;
+  }
+  return some && !every;
+}
+
+/**
+ * A stretch's sections as the picker's sheet applied them: those switched on are known, those switched off are not,
+ * and those left as they were keep their ayahs (a custom range inside one stays).
+ */
+export function withSections(mask: Uint8Array, within: AyahRange, chosen: ReadonlySet<number>, before: ReadonlySet<number>): Uint8Array {
+  const clip = (p: number) => ({ start: Math.max(passageRange(p).start, within.start), end: Math.min(passageRange(p).end, within.end) });
+  const on = [...chosen].filter((p) => !before.has(p)).map(clip);
+  const off = [...before].filter((p) => !chosen.has(p)).map(clip);
+  return withKnown(withKnown(mask, off, false), on, true);
+}
+
+/** What the mask holds, juz by juz: its ranges in each juz, and whether that is all of the juz. */
+export function knownByJuz(mask: Uint8Array): { juz: number; ranges: AyahRange[]; whole: boolean }[] {
+  const out: { juz: number; ranges: AyahRange[]; whole: boolean }[] = [];
+  for (let juz = 1; juz <= 30; juz++) {
+    const { start, end } = juzRange(juz);
+    const ranges: AyahRange[] = [];
+    for (let id = start; id <= end; id++) {
+      if (!mask[id]) continue;
+      const last = ranges[ranges.length - 1];
+      if (last && last.end === id - 1) last.end = id;
+      else ranges.push({ start: id, end: id });
+    }
+    if (ranges.length) out.push({ juz, ranges, whole: ranges.length === 1 && ranges[0].start === start && ranges[0].end === end });
   }
   return out;
 }

@@ -1,3 +1,4 @@
+import { shortDate } from '@/lib/khatm';
 import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
 import { useCallback, useState } from 'react';
@@ -85,7 +86,10 @@ function Body({ view, screen, act, reload }: { view: GroupView; screen: SocialSc
   const [goalKind, setGoalKind] = useState<GoalKind>(group.goalJuz?.length ? 'juz' : group.goalSections ? 'sections' : 'none');
   const [goalJuz, setGoalJuz] = useState<number[]>(group.goalJuz ?? []);
   const [goalSections, setGoalSections] = useState<number>(group.goalSections ?? 50);
-  const [goalDays, setGoalDays] = useState<number>(90);
+  // A saved goal keeps its deadline (and a sections goal its start) until a new deadline or kind is chosen: re-saving
+  // it must never quietly move the date or restart its progress (UI audit P0-3, 2026-12-01).
+  const savedKind: GoalKind = group.goalJuz?.length ? 'juz' : group.goalSections ? 'sections' : 'none';
+  const [goalDays, setGoalDays] = useState<number | null>(group.goalDate ? null : 90);
   const { groupBans } = ops;
   const bans = useLoad(useCallback(() => groupBans(group.id), [groupBans, group.id]));
   const banned: Person[] = bans.value ?? [];
@@ -108,8 +112,10 @@ function Body({ view, screen, act, reload }: { view: GroupView; screen: SocialSc
   };
 
   const saveGoal = () => {
-    const until = shiftDay(screen.today, goalDays);
-    const goal = goalKind === 'juz' ? { juz: goalJuz, until } : goalKind === 'sections' ? { sections: goalSections, from: screen.today, until } : {};
+    const keepsDate = goalDays === null && !!group.goalDate;
+    const until = keepsDate ? group.goalDate! : shiftDay(screen.today, goalDays ?? 90);
+    const from = goalKind === savedKind && group.goalFrom ? group.goalFrom : screen.today;
+    const goal = goalKind === 'juz' ? { juz: goalJuz, until } : goalKind === 'sections' ? { sections: goalSections, from, until } : {};
     void act.run('goal', () => ops.setGroupGoal(group.id, goal), { refuse: (status) => refusalOf(status, group.kind), then: reload, said: goalKind === 'none' ? 'Goal cleared.' : 'Goal saved.' });
   };
   const goalReady = goalKind !== 'juz' || goalJuz.length > 0;
@@ -213,7 +219,7 @@ function Body({ view, screen, act, reload }: { view: GroupView; screen: SocialSc
           {goalKind === 'sections' ? <Chips options={SECTION_GOALS} value={goalSections} onChange={setGoalSections} tone="gold" /> : null}
           {goalKind !== 'none' ? (
             <>
-              <Txt variant="caption">Within</Txt>
+              <Txt variant="caption">{goalDays === null && group.goalDate ? `By ${shortDate(group.goalDate, screen.today)}, or within` : 'Within'}</Txt>
               <Chips options={DEADLINES} value={goalDays} onChange={setGoalDays} tone="gold" />
             </>
           ) : null}
@@ -274,7 +280,7 @@ function Body({ view, screen, act, reload }: { view: GroupView; screen: SocialSc
         ))}
       </Group>
 
-      {owner ? <Button kind="outline" label={isClass ? 'Delete class' : 'Delete group'} onPress={() => void remove()} /> : null}
+      {owner ? <Button kind="destructive" label={isClass ? 'Delete class' : 'Delete group'} onPress={() => void remove()} /> : null}
 
     </>
   );

@@ -8,7 +8,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Rise, useReducedMotion } from '@/components/motion';
 import { MAX_MINUTES, MIN_MINUTES, STEP } from '@/components/plan-summary';
 import { TabInset } from '@/constants/theme';
-import { mushafOf } from '@/data/mushafs';
+import { thePrint } from '@/data/mushafs';
 import { amountWord, linesOf, READ_LOG, readNoor, readTitle, type ReadingToday } from '@/lib/khatm';
 import { labelOf, titleOfRanges } from '@/lib/labels';
 import { type BirdMood, restingMood } from '@/lib/bird-director';
@@ -37,10 +37,10 @@ import { Sheet } from '@/ui/sheet';
 import { tabPillTop } from '@/ui/tab-bar';
 import { lookOf, READING, mainRanges, mainTitle, type Mark, marksOf, shortTitle, startWord, thenLine } from '@/ui/task-look';
 import { actionMenu } from '@/ui/action-menu';
-import { color, hue, type HueName, margin, outline, radius, space, usePalette } from '@/ui/tokens';
+import { color, control, hue, type HueName, margin, outline, radius, space, useLines, usePalette } from '@/ui/tokens';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { TomorrowCard } from '@/ui/tomorrow';
-import { Txt } from '@/ui/type';
+import { face, Txt } from '@/ui/type';
 import { useShortWhy, WhySheet } from '@/ui/why-sheet';
 
 const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
@@ -68,6 +68,10 @@ const BIRD_ROOM = 0.4;
 const BIRD_SHARE = 0.34;
 /** How far Hudhud's feet overlap the card's top edge. */
 const PERCH = 22;
+/** The space between Hudhud and his line, as a share of his size (at the largest text the line had crowded him). */
+const CHEER_GAP = 0.08;
+/** How far his line grows with the reader's text size: it wraps to two lines beside him, never under his wing. */
+const CHEER_SCALE = 1.3;
 /** The art's largest size, as a share of the width; and the podium's and the sleeping Hudhud's. */
 const ART_SHARE = 0.45;
 const ART_MAX = 200;
@@ -447,7 +451,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
               {/* The finished page says it in its title and he stands on its podium (one bird per screen), and on a
                   rest page he sleeps in the art: no line here, which would float beside an empty space. */}
               {page.type !== 'rest' && page.type !== 'finished' ? (
-                <View style={styles.cheer}>
+                <View style={[styles.cheer, { gap: Math.max(space.xs, Math.round(bird * CHEER_GAP)) }]}>
                   <Bird mood={birdMood} size={bird} arrive greet tappable label="Hudhud" />
                   {/* One line beside him: the one line (lib/shown focusLine) when there is one; it leads where it says. */}
                   <Pressable
@@ -459,7 +463,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
                       lineGo(shownFocus.target);
                     }}
                     style={({ pressed }) => [styles.cheerPress, { marginBottom: bird * 0.32 }, pressed && { opacity: 0.6 }]}>
-                    <Txt variant="voice" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.cheerText, shownFocus && !undoable ? { color: hue[shownFocus.tone].text } : null]}>
+                    <Txt variant="voice" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={CHEER_SCALE} style={[styles.cheerText, shownFocus && !undoable ? { color: hue[shownFocus.tone].text } : null]}>
                       {cheerWords}
                     </Txt>
                   </Pressable>
@@ -504,7 +508,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
             {hifz && heartSuggestion ? (
               // Offered once, quietly: a short surah settled for months. Either answer puts it away.
               <Card style={styles.review}>
-                <Txt variant="title" style={styles.reviewLine}>
+                <Txt variant="title">
                   {heartSuggestion.title} has been solid for {heartSuggestion.months} months. Stop reviewing it?
                 </Txt>
                 <Txt variant="caption">By heart: one check a year.</Txt>
@@ -523,7 +527,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
             {showsWeeklyReview(log, today) ? (
               <Rise>
                 <Card style={styles.review}>
-                  <Txt variant="title" style={styles.reviewLine}>
+                  <Txt variant="title">
                     This week
                   </Txt>
                   {/* The week at a glance on the card itself (lib/shown weekGlance): consistency, retention, ayahs memorized. */}
@@ -720,6 +724,7 @@ function Chip({ page, current, pop, onPress }: { page: Page; current: boolean; p
   const kind = page.type === 'task' || page.type === 'skipped' ? (page.task.kind === 'new' && page.task.relearn ? 'relearn' : page.task.kind) : page.type;
   const tone: HueName = look?.tone ?? 'emerald';
   const done = row?.state === 'done' || page.type === 'finished';
+  const edges = useLines();
   const words = page.type === 'finished' ? 'Done' : page.type === 'rest' ? 'Rest' : page.type === 'startRead' ? 'Reading' : row && look ? chipWord(look.label, row) : (look?.label.split(' ')[0] ?? '');
   return (
     <Pressable
@@ -730,17 +735,19 @@ function Chip({ page, current, pop, onPress }: { page: Page; current: boolean; p
         feel.select();
         onPress();
       }}
-      style={({ pressed }) => [styles.chip, current ? { backgroundColor: hue[tone].wash, borderColor: hue[tone].base } : null, pressed && { opacity: 0.6 }]}>
-      {done ? (
-        <Animated.View style={{ transform: [{ scale }] }}>
-          <SymbolView accessible={false} name="checkmark.circle.fill" size={16} tintColor={hue[tone].mark} />
-        </Animated.View>
-      ) : (
-        <SymbolView accessible={false} name={KIND_SYMBOL[kind] ?? 'circle'} size={14} weight="semibold" tintColor={row?.state === 'skipped' ? color.faint : hue[tone].text} />
-      )}
-      <Txt variant="caption" numberOfLines={1} style={[styles.chipText, { color: current ? hue[tone].text : row?.state === 'skipped' || done ? color.muted : color.text }]}>
-        {words}
-      </Txt>
+      style={({ pressed }) => [styles.chipTouch, pressed && { opacity: 0.6 }]}>
+      <View style={[styles.chip, { borderColor: edges.hairline }, current ? { backgroundColor: hue[tone].wash, borderColor: edges.hue[tone].base } : null]}>
+        {done ? (
+          <Animated.View style={{ transform: [{ scale }] }}>
+            <SymbolView accessible={false} name="checkmark.circle.fill" size={16} tintColor={hue[tone].mark} />
+          </Animated.View>
+        ) : (
+          <SymbolView accessible={false} name={KIND_SYMBOL[kind] ?? 'circle'} size={14} weight="semibold" tintColor={row?.state === 'skipped' ? color.faint : hue[tone].text} />
+        )}
+        <Txt variant="caption" numberOfLines={1} style={[styles.chipText, { color: current ? hue[tone].text : row?.state === 'skipped' || done ? color.muted : color.text }]}>
+          {words}
+        </Txt>
+      </View>
     </Pressable>
   );
 }
@@ -829,7 +836,7 @@ function Hero({ page, first, current, width, peek, onWhy, newPaused, words, pict
           <Txt variant="display" center accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
             {look.label}
           </Txt>
-          <Txt variant="micro" tone={look.tone} center numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} style={styles.level}>
+          <Txt variant="caption" tone={look.tone} center numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} style={styles.level}>
             {line || ' '}
           </Txt>
           {then ? (
@@ -870,7 +877,7 @@ function Hero({ page, first, current, width, peek, onWhy, newPaused, words, pict
           <Txt variant="display" center accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
             {READING.label}
           </Txt>
-          <Txt variant="micro" tone={READING.tone} center numberOfLines={1} adjustsFontSizeToFit style={styles.level}>
+          <Txt variant="caption" tone={READING.tone} center numberOfLines={1} adjustsFontSizeToFit style={styles.level}>
             {line}
           </Txt>
         </Animated.View>
@@ -896,7 +903,7 @@ function Hero({ page, first, current, width, peek, onWhy, newPaused, words, pict
           <Txt variant="caption" center numberOfLines={1} adjustsFontSizeToFit>
             {companionLine({ kind: 'done' }).text.replace('Alhamdulillah! ', '')}
           </Txt>
-          <Txt variant="micro" tone="emerald" center numberOfLines={1} style={styles.level}>
+          <Txt variant="caption" tone="emerald" center numberOfLines={1} style={styles.level}>
             +{page.noor} noor{info && info.streak > 0 ? ` · ${info.streak}-day streak` : ''}
           </Txt>
           {/* What comes tomorrow, when the forecast knows. */}
@@ -917,7 +924,7 @@ function Hero({ page, first, current, width, peek, onWhy, newPaused, words, pict
         <Txt variant="display" center accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
           {resting ? 'Rest day' : 'Nothing today'}
         </Txt>
-        <Txt variant="micro" tone="blue" center numberOfLines={1} style={styles.level}>
+        <Txt variant="caption" tone="blue" center numberOfLines={1} style={styles.level}>
           {resting ? restWord(info?.streak ?? 0) : (info?.nothing.line ?? 'Nothing is due today')}
         </Txt>
         {/* What comes next and when, from the forecast: never an empty promise. */}
@@ -939,14 +946,14 @@ function Hero({ page, first, current, width, peek, onWhy, newPaused, words, pict
  */
 function TaskCard({ page, onWhy, onSkipped, onOpen }: { page: Page; onWhy: (task: Task) => void; onSkipped: (task: Task) => void; onOpen: (task: Task) => void }) {
   const { skipTask, undoSkip, skipMissesDay } = useStoreActions();
-  const { settings } = useSettings();
+  const edges = useLines();
   const [asking, setAsking] = useState<Task | null>(null);
   if (page.type === 'task' || page.type === 'skipped') {
     const { task } = page;
     const { tone } = lookOf(task);
     const minutes = Math.max(1, Math.round(task.minutes ?? 0));
     const skipped = page.type === 'skipped';
-    const label = labelOf(mainRanges(task), mushafOf(settings.mushaf));
+    const label = labelOf(mainRanges(task), thePrint());
     const covers = [shortTitle(task, titleOfRanges), label.pageRef].filter(Boolean).join(' · ');
     const detail = task.done ? `${RATING_WORD[task.rating ?? 'solid']} · +${task.earned ?? 0} noor` : [task.subtitle, `${minutes} min`, `${task.noor} noor`].filter(Boolean).join(' · ');
     const skip = () => {
@@ -957,7 +964,7 @@ function TaskCard({ page, onWhy, onSkipped, onOpen }: { page: Page; onWhy: (task
       }
     };
     return (
-      <View style={styles.card}>
+      <View style={[styles.card, { borderColor: edges.hairline }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${covers}, ${detail}`}
@@ -969,7 +976,7 @@ function TaskCard({ page, onWhy, onSkipped, onOpen }: { page: Page; onWhy: (task
           style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
           <PathNode state={task.done ? 'solid' : skipped ? 'locked' : 'current'} size={56} />
           <View style={styles.rowText}>
-            <Txt variant="label" numberOfLines={2} style={[styles.rowTitle, (task.done || skipped) && { color: color.muted }]}>
+            <Txt variant="card" numberOfLines={2} style={(task.done || skipped) && { color: color.muted }}>
               {covers}
             </Txt>
             <Txt variant="caption" numberOfLines={1}>
@@ -1002,7 +1009,7 @@ function TaskCard({ page, onWhy, onSkipped, onOpen }: { page: Page; onWhy: (task
               face={color.raised}
               edge={color.hairline}
               depth={3}
-              faceStyle={styles.round}>
+              faceStyle={[styles.round, { borderColor: edges.hairline }]}>
               <SymbolView accessible={false} name="ellipsis" size={19} weight="bold" tintColor={color.text} />
             </Lipped>
           </View>
@@ -1031,13 +1038,17 @@ function TaskCard({ page, onWhy, onSkipped, onOpen }: { page: Page; onWhy: (task
 function FinishedCard() {
   const { extras } = useToday();
   const info = use(Info);
+  const edges = useLines();
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { borderColor: edges.hairline }]}>
       <DoMore kind="primary" onAdded={(id) => router.push({ pathname: '/recite', params: { task: id } })} />
       {info?.weekAhead ? <Button label="Week ahead" kind={extras.new || extras.review ? 'outline' : 'primary'} onPress={() => router.push('/week')} /> : null}
     </View>
   );
 }
+
+/** Today's first screen is measured to the tab pill: the quiet row stays one line (shrunk to fit) at the largest text sizes (seen clipped on an SE at AX5). */
+const QUIET_SCALE = 1.4;
 
 /** "Memorize now" and "Log a session", side by side under the card, for anyone doing hifz. */
 function QuietActions({ hifz, openMemorize }: { hifz: boolean; openMemorize?: boolean }) {
@@ -1046,8 +1057,8 @@ function QuietActions({ hifz, openMemorize }: { hifz: boolean; openMemorize?: bo
   if (!memorize && !showsLogSession(hifz)) return null;
   return (
     <View style={styles.quiet}>
-      {memorize ? <MemorizeNow startOpen={openMemorize} style={styles.grow} /> : null}
-      {showsLogSession(hifz) ? <Button kind="text" label="Log a session" accessibilityHint="Records something recited away from the app" onPress={() => router.push('/log-session')} style={styles.grow} /> : null}
+      {memorize ? <MemorizeNow startOpen={openMemorize} maxScale={QUIET_SCALE} style={styles.grow} /> : null}
+      {showsLogSession(hifz) ? <Button kind="text" label="Log a session" maxScale={QUIET_SCALE} accessibilityHint="Records something recited away from the app" onPress={() => router.push('/log-session')} style={styles.grow} /> : null}
     </View>
   );
 }
@@ -1059,7 +1070,7 @@ function QuietActions({ hifz, openMemorize }: { hifz: boolean; openMemorize?: bo
 function TaskSheet({ task, skipped, newPaused, onClose, onWhy, onSkipped }: { task: Task | null; skipped: boolean; newPaused: boolean; onClose: () => void; onWhy: (task: Task) => void; onSkipped: (task: Task) => void }) {
   const info = use(Info);
   const { skipTask, undoSkip, skipMissesDay } = useStoreActions();
-  const { settings } = useSettings();
+  const edges = useLines();
   const [asking, setAsking] = useState<Task | null>(null);
   // Kept while the sheet slides away, so its words do not vanish under it.
   const [shown, setShown] = useState<Task | null>(task);
@@ -1068,7 +1079,7 @@ function TaskSheet({ task, skipped, newPaused, onClose, onWhy, onSkipped }: { ta
   const short = useShortWhy(task && !task.done && !skipped ? task : null);
   if (!t) return <Sheet visible={false} title="" onClose={onClose}>{null}</Sheet>;
   const look = lookOf(t);
-  const label = labelOf(mainRanges(t), mushafOf(settings.mushaf));
+  const label = labelOf(mainRanges(t), thePrint());
   const then = thenLine(t);
   const marks = t.done || skipped ? [] : marksOf(t, { newPaused, behind: info?.behind });
 
@@ -1126,7 +1137,7 @@ function TaskSheet({ task, skipped, newPaused, onClose, onWhy, onSkipped }: { ta
             feedback={feel.commit}
             style={styles.grow}
           />
-          <Lipped accessibilityRole="button" accessibilityLabel={t.extra ? 'Remove this extra' : 'Not today'} accessibilityHint={t.extra ? undefined : 'Skips this for today'} onPress={skip} face={color.raised} edge={color.hairline} depth={3} faceStyle={styles.round}>
+          <Lipped accessibilityRole="button" accessibilityLabel={t.extra ? 'Remove this extra' : 'Not today'} accessibilityHint={t.extra ? undefined : 'Skips this for today'} onPress={skip} face={color.raised} edge={color.hairline} depth={3} faceStyle={[styles.round, { borderColor: edges.hairline }]}>
             <SymbolView accessible={false} name="forward.end.fill" size={17} tintColor={color.text} />
           </Lipped>
           <Lipped
@@ -1139,7 +1150,7 @@ function TaskSheet({ task, skipped, newPaused, onClose, onWhy, onSkipped }: { ta
             face={color.raised}
             edge={color.hairline}
             depth={3}
-            faceStyle={styles.round}>
+            faceStyle={[styles.round, { borderColor: edges.hairline }]}>
             <SymbolView accessible={false} name="questionmark" size={19} weight="bold" tintColor={color.text} />
           </Lipped>
         </View>
@@ -1202,10 +1213,11 @@ const WAYS: Record<Exclude<NothingAction, 'more' | 'read'>, { label: string; go:
 function RestCard({ resting }: { resting: boolean }) {
   const info = use(Info);
   const { reading, extras } = useToday();
+  const edges = useLines();
   if (resting || !info) {
     return (
-      <View style={styles.card}>
-        <Txt variant="label" center style={styles.rowTitle}>
+      <View style={[styles.card, { borderColor: edges.hairline }]}>
+        <Txt variant="card" center>
           Rest today.
         </Txt>
         {/* A rest day is a day off, never a locked one: a session can still be started. */}
@@ -1215,7 +1227,7 @@ function RestCard({ resting }: { resting: boolean }) {
     );
   }
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { borderColor: edges.hairline }]}>
       {info.nothing.actions.map((action, i) => {
         const kind = i === 0 ? 'primary' : 'outline';
         if (action === 'more') return <DoMore key={action} kind={kind} onAdded={(id) => router.push({ pathname: '/recite', params: { task: id } })} />;
@@ -1231,11 +1243,11 @@ function RestCard({ resting }: { resting: boolean }) {
  * Start (or Read more once it is read, or on a rest day). The book opens the khatm.
  */
 function ReadCard({ reading }: { reading: ReadingToday | null }) {
-  const { settings } = useSettings();
+  const edges = useLines();
   if (!reading) {
     return (
-      <View style={styles.card}>
-        <Txt variant="label" center style={styles.rowTitle}>
+      <View style={[styles.card, { borderColor: edges.hairline }]}>
+        <Txt variant="card" center>
           Al-Fatiha to An-Nas
         </Txt>
         <Button kind="go" tone={READING.tone} label="Start a khatm" onPress={() => router.push('/khatm')} />
@@ -1246,14 +1258,14 @@ function ReadCard({ reading }: { reading: ReadingToday | null }) {
   const lines = shown ? linesOf(shown.start, shown.end) : 0;
   const minutes = Math.max(1, Math.round(reading.minutes));
   const more = !reading.left;
-  const label = shown ? labelOf(shown, mushafOf(settings.mushaf)) : null;
+  const label = shown ? labelOf(shown, thePrint()) : null;
   const covers = reading.rest ? 'No reading today' : shown ? [readTitle(shown), label?.pageRef].filter(Boolean).join(' · ') : `About ${amountWord(lines)}`;
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { borderColor: edges.hairline }]}>
       <View style={styles.row}>
         <Art name={READING.art} size={56} style={more ? { opacity: 0.6 } : undefined} />
         <View style={styles.rowText}>
-          <Txt variant="label" numberOfLines={2} style={[styles.rowTitle, more && { color: color.muted }]}>
+          <Txt variant="card" numberOfLines={2} style={more && { color: color.muted }}>
             {covers}
           </Txt>
           <Txt variant="caption" numberOfLines={1}>
@@ -1278,7 +1290,7 @@ function ReadCard({ reading }: { reading: ReadingToday | null }) {
           face={color.raised}
           edge={color.hairline}
           depth={3}
-          faceStyle={styles.round}>
+          faceStyle={[styles.round, { borderColor: edges.hairline }]}>
           <SymbolView accessible={false} name="book" size={19} weight="semibold" tintColor={color.text} />
         </Lipped>
       </View>
@@ -1322,8 +1334,10 @@ const styles = StyleSheet.create({
     height: TOP,
   },
   topMiddle: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.s },
-  dayLine: { flexShrink: 1, fontFamily: 'HankenGrotesk_600SemiBold', textAlign: 'right' },
-  chips: { gap: space.s, paddingHorizontal: margin.screen, paddingVertical: space.xs },
+  dayLine: { flexShrink: 1, fontFamily: face.semibold, textAlign: 'right' },
+  // Each chip's touch area is a full 44 (control.minTouch) around its 34-pt face, so the row needs no padding of its own.
+  chips: { gap: space.s, paddingHorizontal: margin.screen },
+  chipTouch: { minHeight: control.minTouch, justifyContent: 'center' },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1332,10 +1346,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.m,
     borderRadius: radius.full,
     borderWidth: outline,
-    borderColor: color.hairline,
     backgroundColor: color.raised,
   },
-  chipText: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 14 },
+  chipText: { fontFamily: face.bold },
   hero: {
     flex: 1,
     alignItems: 'center',
@@ -1347,7 +1360,7 @@ const styles = StyleSheet.create({
   staged: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   faded: { opacity: 0.5 },
   words: { alignSelf: 'stretch', alignItems: 'center' },
-  level: { marginTop: space.m, fontSize: 15, lineHeight: 18 },
+  level: { marginTop: space.m, fontFamily: face.semibold, letterSpacing: 0.6, textTransform: 'uppercase' },
   why: { marginTop: space.xs },
   then: { marginTop: 2 },
   marks: {
@@ -1363,7 +1376,7 @@ const styles = StyleSheet.create({
     minHeight: 28,
     justifyContent: 'center',
   },
-  markText: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 13 },
+  markText: { fontFamily: face.bold },
   minutes: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   cardWrap: { paddingHorizontal: margin.screen, marginTop: 'auto' },
   lower: { gap: space.xs },
@@ -1376,15 +1389,11 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   cheerPress: { flexShrink: 1 },
-  cheerText: {
-    fontFamily: 'HankenGrotesk_500Medium',
-    color: color.cheer,
-  },
+  cheerText: { color: color.cheer },
   card: {
     backgroundColor: color.raised,
-    borderRadius: 34,
+    borderRadius: radius.panel,
     borderWidth: outline,
-    borderColor: color.hairline,
     padding: space.l,
     paddingTop: space.xl,
     gap: space.m,
@@ -1400,7 +1409,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xs,
   },
   rowText: { flex: 1, gap: 2 },
-  rowTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
   // The text buttons' own tap room (44 high around 21 of words) reaches into PILL_CLEAR, so the words sit
   // PILL_CLEAR above the pill rather than PILL_CLEAR plus that room; the buttons stay full size.
   quiet: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginBottom: -QUIET_TUCK },
@@ -1410,19 +1418,18 @@ const styles = StyleSheet.create({
   // The longer of two labels side by side gets the room to stay on one line on a narrow phone.
   wider: { flex: 1.5 },
   round: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: control.field,
+    height: control.field,
+    borderRadius: radius.full,
     borderWidth: outline,
-    borderColor: color.hairline,
     alignItems: 'center',
     justifyContent: 'center',
   },
   noticeArt: { alignItems: 'center', gap: space.s },
   overloaded: { backgroundColor: hue.coral.wash, minHeight: 32 },
   dayLineWrap: { flexShrink: 1, alignItems: 'center', gap: space.xs },
-  dayBar: { width: 96, height: 4, borderRadius: 2, backgroundColor: color.track, overflow: 'hidden' },
-  dayBarFill: { height: 4, borderRadius: 2 },
+  dayBar: { width: 96, height: 4, borderRadius: radius.full, backgroundColor: color.track, overflow: 'hidden' },
+  dayBarFill: { height: 4, borderRadius: radius.full },
   below: {
     gap: space.l,
     paddingHorizontal: margin.screen,
@@ -1431,6 +1438,5 @@ const styles = StyleSheet.create({
   review: { padding: space.xl, gap: space.l },
   glance: { flexDirection: 'row', gap: space.s },
   glanceItem: { flex: 1, alignItems: 'center', gap: 2 },
-  reviewLine: { fontSize: 22, lineHeight: 28 },
   heartActions: { flexDirection: 'row', gap: space.m },
 });

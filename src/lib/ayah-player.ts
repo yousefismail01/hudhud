@@ -26,6 +26,7 @@ import { useSyncExternalStore } from 'react';
 import { ayahRef, surahRange } from '@/data/quran';
 
 import { ayahIndexAt, basmalaIn, opensWithBasmala, type Queue, reciterOf, stepQueue } from './audio-reciters';
+import { setFlightGauge } from './flight-recorder';
 import { keepPrefs, readerPrefs, SPEEDS } from './mushaf-place';
 import { recitationOf, type SurahRecitation } from './recitations';
 import { keptAyahUri, keptSurahUri } from './surah-audio';
@@ -50,6 +51,9 @@ const publishProgress = (next: Progress) => {
   progressListeners.forEach((l) => l());
 };
 
+// The flight recorder's gauge (lib/flight): 1 while a recitation plays.
+setFlightGauge('audio', () => (state.queue && !state.paused ? 1 : 0));
+
 /** The two players: `current` recites; the other may hold the next file, loaded. */
 let players: AudioPlayer[] = [];
 let current = 0;
@@ -57,6 +61,28 @@ let current = 0;
 const loaded: (string | null)[] = [null, null];
 /** A seek waiting for a player's file to load, and whether to play once there. */
 const waiting: ({ ms: number; play: boolean } | null)[] = [null, null];
+/**
+ * A seek in each player, until the player's clock is there: reports made before it landed (the old place) are not
+ * the recitation's, and would step the ayah on from where it was (a tap back to an earlier ayah, highlighted ahead).
+ * `ms` is where it goes; `by` is when to stop waiting for a report there (a report may never land on it exactly).
+ */
+const sought: ({ ms: number; by: number } | null)[] = [null, null];
+const SEEK_WAIT_MS = 1500;
+/** Whether a report at `ms` from player `i` is the recitation's: no seek is on its way, or it has landed. */
+function settled(i: number, ms: number): boolean {
+  const s = sought[i];
+  if (!s) return true;
+  if ((ms >= s.ms - 300 && ms <= s.ms + 1000) || Date.now() > s.by) {
+    sought[i] = null;
+    return true;
+  }
+  return false;
+}
+function seek(i: number, ms: number): Promise<void> {
+  sought[i] = { ms, by: Date.now() + SEEK_WAIT_MS };
+  return players[i].seekTo(ms / 1000, 0, 0);
+}
+
 /** The surah being recited in the current player, or null while the basmala from Al-Fatihah plays. */
 let rec: SurahRecitation | null = null;
 /** The basmala from Al-Fatihah: it ends at `end` ms, then `then` (the surah, loaded in the other player) plays from `at`, ayah `index`. */
@@ -81,12 +107,13 @@ function makePlayer(i: number): AudioPlayer {
     const pending = waiting[i];
     if (pending && status.isLoaded) {
       waiting[i] = null;
-      void p.seekTo(pending.ms / 1000, 0, 0).then(() => {
+      void seek(i, pending.ms).then(() => {
         if (pending.play && i === current && !state.paused) p.play();
       });
       return;
     }
-    if (i !== current || !state.queue) return;
+    if (i !== current || !state.queue || waiting[i]) return;
+    if (!settled(i, (status.currentTime ?? 0) * 1000) && !status.didJustFinish) return;
     tick((status.currentTime ?? 0) * 1000, !!status.didJustFinish, (status.duration ?? 0) * 1000);
   });
   return p;
@@ -103,13 +130,14 @@ function cue(i: number, r: SurahRecitation, ms: number, play: boolean, index: nu
   p.setPlaybackRate(state.rate);
   if (loaded[i] === key && p.isLoaded) {
     waiting[i] = null;
-    void p.seekTo(ms / 1000, 0, 0).then(() => {
+    void seek(i, ms).then(() => {
       if (play && i === current && !state.paused) p.play();
     });
     return;
   }
   p.pause();
   loaded[i] = key;
+  sought[i] = null;
   waiting[i] = { ms, play };
   p.replace({ uri: uriOf(r, index) });
 }
@@ -183,6 +211,13 @@ function tick(ms: number, ended: boolean, fileMs: number) {
   if (state.basmala) {
     publishProgress({ time: ms / 1000, duration: from / 1000 });
     if (ms >= from) publish({ ...state, basmala: false });
+    return;
+  }
+  // The clock past the next ayah too (reports come further apart with the screen locked): the queue catches up.
+  const there = ayahIndexAt(rec.ayahs, ms);
+  if (queue.times === 1 && there > index + 1 && queue.ayah + (there - index) <= queue.end && ms < rec.ayahs[there][1]) {
+    publish({ ...state, queue: { ...queue, ayah: queue.ayah + (there - index), round: 0 } });
+    if (there + 1 === rec.ayahs.length) readyNextSurah(state.queue!);
     return;
   }
   publishProgress({ time: Math.max(0, (ms - from) / 1000), duration: (to - from) / 1000 });
@@ -293,6 +328,18 @@ export function play(from: number, to: number, times = 1): void {
   void start({ ayah: from, end: Math.max(from, to), times: Math.max(1, times), round: 0 });
 }
 
+/** Moves within the ayah being recited to `share` (0 to 1) of it: the player card's bar, dragged. */
+export function seekInAyah(share: number): void {
+  const queue = state.queue;
+  if (!queue || !rec || clip || state.basmala) return;
+  const index = indexOf(rec, queue.ayah);
+  const at = Math.max(0, Math.min(0.98, share));
+  const durationMs = rec.files ? progress.duration * 1000 : (rec.ayahs[index]?.[1] ?? 0) - (rec.ayahs[index]?.[0] ?? 0);
+  if (durationMs <= 0) return;
+  cue(current, rec, atOf(rec, index) + at * durationMs, !state.paused, index);
+  publishProgress({ time: (at * durationMs) / 1000, duration: durationMs / 1000 });
+}
+
 export function pause(): void {
   players[current]?.pause();
   publish({ ...state, paused: true });
@@ -310,6 +357,7 @@ export function stop(): void {
   clip = null;
   basmalaFor = null;
   waiting[0] = waiting[1] = null;
+  sought[0] = sought[1] = null;
   publish({ ...state, queue: null, basmala: false, paused: false });
   void setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers', shouldPlayInBackground: false, allowsRecording: false }).catch(() => {});
 }

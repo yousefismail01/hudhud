@@ -5,8 +5,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Rise } from '@/components/motion';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button, feel, Lipped, Wash } from '@/ui/core';
-import { color, hue, margin, radius, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { Notice } from '@/ui/states';
+import { color, control, hue, margin, radius, space } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
 
 const GOALS: { days: number; word: string }[] = [
   { days: 7, word: 'A good start' },
@@ -21,7 +22,7 @@ const GOALS: { days: number; word: string }[] = [
  * wash when chosen, and a button that wakes once one is. "Not now" goes on
  * without one; Settings can set it later.
  */
-export function StreakGoal({ onDone, onSkip }: { onDone: (days: number) => void; onSkip: () => void }) {
+export function StreakGoal({ onDone, onSkip }: { onDone: (days: number) => unknown; onSkip: () => void }) {
   return (
     <BirdStage>
       <Goal onDone={onDone} onSkip={onSkip} />
@@ -29,8 +30,23 @@ export function StreakGoal({ onDone, onSkip }: { onDone: (days: number) => void;
   );
 }
 
-function Goal({ onDone, onSkip }: { onDone: (days: number) => void; onSkip: () => void }) {
+function Goal({ onDone, onSkip }: { onDone: (days: number) => unknown; onSkip: () => void }) {
   const [days, setDays] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Saving can fail: it is said under the goals and the button wakes again, never swallowed.
+  const commit = async () => {
+    if (days === null || busy) return;
+    setBusy(true);
+    setFailed(null);
+    try {
+      await onDone(days);
+    } catch {
+      setFailed('Couldn’t save your goal. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <SafeAreaView style={styles.screen}>
       {/* Scrolls when a short phone (or large text) has no room for all of it, so nothing overlaps the question. */}
@@ -44,7 +60,7 @@ function Goal({ onDone, onSkip }: { onDone: (days: number) => void; onSkip: () =
             Rest days never break it.
           </Txt>
         </Rise>
-        <View style={styles.answers} accessibilityRole="radiogroup">
+        <View style={styles.answers}>
           {GOALS.map((option, index) => {
             const on = days === option.days;
             const dim = days !== null && !on;
@@ -77,7 +93,8 @@ function Goal({ onDone, onSkip }: { onDone: (days: number) => void; onSkip: () =
         </View>
       </ScrollView>
       <View style={styles.footer}>
-        <Button label="Commit to this goal" disabled={days === null} onPress={() => days !== null && onDone(days)} />
+        <Notice text={failed} />
+        <Button label="Commit to this goal" disabled={days === null} busy={busy} onPress={() => void commit()} />
         <Button kind="text" label="Not now" onPress={onSkip} />
       </View>
     </SafeAreaView>
@@ -90,8 +107,8 @@ const styles = StyleSheet.create({
   title: { marginTop: space.s },
   body: { flexGrow: 1 },
   answers: { flex: 1, justifyContent: 'center', paddingHorizontal: margin.screen, paddingVertical: space.s, gap: space.m },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 56, paddingHorizontal: space.l },
-  bold: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: control.primary, paddingVertical: space.s, gap: space.s, paddingHorizontal: space.l },
+  bold: { fontFamily: face.bold, fontSize: 17, flexShrink: 1 },
   dim: { color: color.muted },
   footer: { paddingHorizontal: margin.screen, paddingBottom: space.s, gap: space.xs },
 });

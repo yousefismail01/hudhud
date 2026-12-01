@@ -27,7 +27,7 @@ import { Bird, BirdStage } from '@/ui/bird';
 import { Button } from '@/ui/core';
 import { Empty, Group, Heading, nameOf, Page, PersonRow, Row, Say } from '@/ui/social';
 import { useAct } from '@/ui/social-hooks';
-import { color, outline, radius, space } from '@/ui/tokens';
+import { color, outline, radius, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 // ---------------------------------------------------------------- an invite that waits
@@ -190,8 +190,9 @@ export function InviteScreen({ kind }: { kind: InviteKind }) {
 
 /** The code the link carried, small: what is about to be used. */
 function CodeLine({ kind, code }: { kind: InviteKind; code: string }) {
+  const lines = useLines();
   return (
-    <View style={styles.code} accessible accessibilityLabel={`${kind === 'join' ? 'Invite code' : 'Friend code'}: ${code.split('').join(' ')}`}>
+    <View style={[styles.code, { borderColor: lines.hairline }]} accessible accessibilityLabel={`${kind === 'join' ? 'Invite code' : 'Friend code'}: ${code.split('').join(' ')}`}>
       <Txt variant="micro" tone="muted">
         {kind === 'join' ? 'Invite code' : 'Friend code'}
       </Txt>
@@ -304,7 +305,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     borderWidth: outline,
     borderBottomWidth: outline + 2,
-    borderColor: color.hairline,
     backgroundColor: color.raised,
   },
   codeText: { fontSize: 26, lineHeight: 34, letterSpacing: 3 },

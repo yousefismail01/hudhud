@@ -13,13 +13,14 @@ import { Art, Glow } from '@/ui/art';
 import { Confetti } from '@/ui/confetti';
 import { Button, feel, Wash } from '@/ui/core';
 import { ShareCorner } from '@/ui/share-card';
-import { color, hue, margin, outline, radius, readHue, space } from '@/ui/tokens';
+import { color, hue, margin, outline, radius, readHue, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 export { ordinal };
 
 export function KhatmMoment({ count, earned, onNext, onDone }: { count: number; earned: number; onNext: () => void; onDone: () => void }) {
   const tone = hue[readHue];
+  const lines = useLines();
   // As the recitation's completion screen: the art takes a share of the height, so on a short phone the figures and both buttons still fit.
   const { width, height } = useWindowDimensions();
   const art = Math.round(Math.min(300, width * 0.8, height * 0.36));
@@ -50,7 +51,7 @@ export function KhatmMoment({ count, earned, onNext, onDone }: { count: number; 
           </Txt>
         </Rise>
         <Rise delay={260} style={styles.stats}>
-          <View style={[styles.stat, { borderColor: tone.wash }]} accessible accessibilityLabel={`Your ${ordinal(count)} khatm`}>
+          <View style={[styles.stat, { borderColor: lines.hue[readHue].wash }]} accessible accessibilityLabel={`Your ${ordinal(count)} khatm`}>
             <Wash from={color.raised} to={tone.wash} />
             <Txt variant="numeral" style={styles.value}>
               {count}
@@ -59,7 +60,7 @@ export function KhatmMoment({ count, earned, onNext, onDone }: { count: number; 
               {count === 1 ? 'Khatm' : 'Khatms'}
             </Txt>
           </View>
-          <View style={[styles.stat, { borderColor: hue.gold.wash }]} accessible accessibilityLabel={`${earned} noor earned`}>
+          <View style={[styles.stat, { borderColor: lines.hue.gold.wash }]} accessible accessibilityLabel={`${earned} noor earned`}>
             <Wash from={color.raised} to={hue.gold.wash} />
             <Txt variant="numeral" style={styles.value}>
               {earned}

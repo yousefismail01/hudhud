@@ -5,23 +5,25 @@ import { type ComponentRef, type ReactNode, useMemo, useRef, useState } from 're
 import { Alert, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Segmented } from '@/components/onboarding-parts';
+import { Segmented } from '@/ui/controls';
 import { juzOfAyah, pageRange, surahs } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import { periodOf, rowsIn, type Span, stepPeriod } from '@/lib/history';
 import { READ_LOG } from '@/lib/khatm';
 import { DELETE_TITLE, DELETION_WORDS } from '@/lib/rewind';
-import { showsLogSession, showsTrend } from '@/lib/shown';
+import { NO_RECITATION, showsLogSession, showsTrend } from '@/lib/shown';
 import { kindOfLog, type TaskKind } from '@/lib/plan';
 import { dayKey, shiftDay, weekdayOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art } from '@/ui/art';
 import { Scene } from '@/ui/catalogue-art';
 import { Button, feel, IconButton, NavBar } from '@/ui/core';
+import { StatTile } from '@/ui/stats';
 import { Sheet } from '@/ui/sheet';
 import { lookOfKind } from '@/ui/task-look';
-import { color, hue, type HueName, kindHue, margin, radius, ratingHue, readHue, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { color, hue, type HueName, kindHue, margin, radius, ratingHue, readHue, space, useLines } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
+import { CalendarLegend, DayMark, type DayState } from '@/ui/calendar';
 
 /** The kinds History tells apart: the four of hifz, and reading (a khatm), which is not a task. */
 type Kind = TaskKind | 'read';
@@ -77,7 +79,19 @@ function juzOfTitle(title: string): number | null {
  * questions: did I keep my days, what did I recite and how did it go, am I
  * getting stronger. Every mark, bar, chip and card narrows the list or opens.
  */
+/** A History day's state as the shared calendar mark (ui/calendar): a lighter day is drawn as rest, "missed" as no recitation. */
+const MARK_OF: Record<'recited' | 'frozen' | 'future' | 'lighter' | 'rest' | 'missed' | 'open', DayState> = {
+  recited: 'recited',
+  frozen: 'frozen',
+  future: 'future',
+  lighter: 'rest',
+  rest: 'rest',
+  missed: 'none',
+  open: 'open',
+};
+
 export default function HistoryScreen() {
+  const lines = useLines();
   const { width } = useWindowDimensions();
   const { log, now, settings, frozenDays, pausedDays, deleteEntry, deletionOf } = useStore();
   const { day: dayParam, week: weekParam, entry: entryParam } = useLocalSearchParams<{ day?: string; week?: string; entry?: string }>();
@@ -199,13 +213,13 @@ export default function HistoryScreen() {
 
         {/* Three tiles, as the reference's completion stats (#39). */}
         <View style={styles.tiles}>
-          <StatTile value={stats.days} label={stats.days === 1 ? 'Day' : 'Days'} tone="emerald" />
-          <StatTile value={stats.recitations} label="Recited" tone="blue" />
-          <StatTile value={stats.noor} label="Noor" tone="gold" />
+          <StatTile layout="tinted" lipped value={stats.days} label={stats.days === 1 ? 'Day' : 'Days'} tone="emerald" />
+          <StatTile layout="tinted" lipped value={stats.recitations} label="Recited" tone="blue" />
+          <StatTile layout="tinted" lipped value={stats.noor} label="Noor" tone="gold" />
         </View>
 
         {span !== 'all' ? (
-          <View style={styles.card}>
+          <View style={[styles.card, { borderColor: lines.hairline }]}>
             <View style={styles.weekLetters}>
               {LETTERS.map((letter, i) => (
                 <Txt key={i} variant="caption" center style={{ width: cell }}>
@@ -230,7 +244,7 @@ export default function HistoryScreen() {
                   const missed = !recited && !frozen && !future && key !== today && planned && key >= firstDay;
                   const state = recited ? 'recited' : frozen ? 'frozen' : future ? 'future' : lighter ? 'lighter' : !planned ? 'rest' : missed ? 'missed' : 'open';
                   const selected = filter.day === key;
-                  const words = { recited: 'recited', frozen: 'streak kept by a freeze', future: 'ahead', lighter: 'lighter day', rest: 'rest day', missed: 'missed', open: 'nothing yet' }[state];
+                  const words = { recited: 'recited', frozen: 'streak kept by a freeze', future: 'ahead', lighter: 'lighter day', rest: 'rest day', missed: NO_RECITATION.toLowerCase(), open: 'nothing yet' }[state];
                   return (
                     <Pressable
                       key={key}
@@ -244,20 +258,10 @@ export default function HistoryScreen() {
                         style={[
                           styles.mark,
                           { width: cell - 4, height: cell - 4, borderRadius: cell },
-                          selected && styles.markSelected,
-                          key === today && styles.markToday,
+                          selected && [styles.markSelected, { borderColor: lines.hue.emerald.base }],
+                          key === today && [styles.markToday, { borderColor: lines.text }],
                         ]}>
-                        {state === 'recited' ? (
-                          <Art name="streakLit" size={cell - 10} />
-                        ) : state === 'frozen' ? (
-                          <Art name="streakFreeze" size={cell - 10} />
-                        ) : state === 'missed' ? (
-                          <Art name="streakUnlit" size={cell - 14} style={styles.unlit} />
-                        ) : state === 'rest' || state === 'lighter' ? (
-                          <View style={styles.restDash} />
-                        ) : (
-                          <View style={[styles.emptyDot, future && styles.futureDot]} />
-                        )}
+                        <DayMark state={MARK_OF[state]} size={cell - 10} />
                       </View>
                       <Txt variant="caption" center style={[styles.dayNumber, future && { color: color.faint }, selected && styles.dayNumberOn]}>
                         {Number(key.slice(8))}
@@ -267,22 +271,14 @@ export default function HistoryScreen() {
                 });
               })()}
             </View>
-            <View style={styles.key} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              <KeyItem art="streakLit" label="Recited" />
-              <KeyItem art="streakUnlit" label="Missed" />
-              <KeyItem art="streakFreeze" label="Freeze" />
-              <View style={styles.keyItem}>
-                <View style={styles.restDash} />
-                <Txt variant="caption">Rest</Txt>
-              </View>
-            </View>
+            <CalendarLegend states={['recited', 'none', 'frozen', 'rest']} />
           </View>
         ) : null}
 
         {/* How it went: one stacked bar, each part a filter. */}
         {/* Reading is never rated: with nothing rated, there is nothing to say how it went. */}
         {ratingCounts.some((r) => r.count > 0) ? (
-          <View style={styles.card}>
+          <View style={[styles.card, { borderColor: lines.hairline }]}>
             <Txt variant="label" style={styles.cardTitle}>
               How it went
             </Txt>
@@ -377,27 +373,6 @@ export default function HistoryScreen() {
   );
 }
 
-function StatTile({ value, label, tone }: { value: number; label: string; tone: HueName }) {
-  return (
-    <View style={[styles.tile, { borderColor: hue[tone].bright, backgroundColor: hue[tone].wash }]} accessible accessibilityLabel={`${value} ${label}`}>
-      <Txt variant="title" style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>
-        {value}
-      </Txt>
-      <Txt variant="micro" tone="muted">
-        {label}
-      </Txt>
-    </View>
-  );
-}
-
-function KeyItem({ art, label }: { art: 'streakLit' | 'streakUnlit' | 'streakFreeze'; label: string }) {
-  return (
-    <View style={styles.keyItem}>
-      <Art name={art} size={18} />
-      <Txt variant="caption">{label}</Txt>
-    </View>
-  );
-}
 
 function Chip({
   label,
@@ -420,6 +395,7 @@ function Chip({
   dot?: boolean;
   disabled?: boolean;
 }) {
+  const edges = useLines();
   return (
     <Pressable
       accessibilityRole="button"
@@ -428,7 +404,7 @@ function Chip({
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
-        styles.chip,
+        [styles.chip, { borderColor: edges.hairline }],
         grow && styles.chipGrow,
         on && { backgroundColor: hue[tone].wash, borderColor: hue[tone].base },
         (pressed || disabled) && { opacity: disabled ? 0.4 : 0.6 },
@@ -458,13 +434,14 @@ function Trend({
   anchorWeek: string | null;
   onWeek: (start: string) => void;
 }) {
+  const lines = useLines();
   const totals = weeks.map((w) => (kind ? w.counts[KINDS.indexOf(kind)] : w.counts.reduce((a, b) => a + b, 0)));
   const top = Math.max(4, Math.ceil(Math.max(...totals) / 4) * 4);
   const chart = 140;
   const axis = 24;
   const bar = Math.floor((width - axis) / weeks.length);
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { borderColor: lines.hairline }]}>
       <Txt variant="label" style={styles.cardTitle}>
         Recitations a week
       </Txt>
@@ -496,7 +473,7 @@ function Trend({
                     onWeek(w.start);
                   }}
                   style={({ pressed }) => [{ width: bar, height: chart + 22, alignItems: 'center', justifyContent: 'flex-end' }, pressed && { opacity: 0.6 }]}>
-                  <View style={[styles.bar, { width: bar - 8, height: Math.max(total ? 6 : 2, (total / top) * chart) }, on && styles.barOn]}>
+                  <View style={[styles.bar, { width: bar - 8, height: Math.max(total ? 6 : 2, (total / top) * chart) }, on && [styles.barOn, { borderColor: lines.text }]]}>
                     {total === 0 ? <View style={styles.zero} /> : parts.map((p) => <View key={p.k} style={{ flex: p.n, backgroundColor: hue[toneOf(p.k)].base }} />)}
                   </View>
                   <Txt variant="caption" style={[styles.barLabel, on && { color: color.text }]} numberOfLines={1}>
@@ -515,6 +492,7 @@ function Trend({
 
 /** One recitation as a list card: its art, what was recited, how it went in word and mark, noor and time. */
 function Entry({ row, onPress, onLongPress }: { row: LogRow; onPress: () => void; onLongPress?: () => void }) {
+  const lines = useLines();
   // A relearning logged as 'relearn' reads as relearning, not as new lines.
   const look = lookOfKind(row.kind);
   const rating = isRating(row.rating) ? row.rating : 'solid';
@@ -533,7 +511,7 @@ function Entry({ row, onPress, onLongPress }: { row: LogRow; onPress: () => void
         onPress();
       }}
       onLongPress={onLongPress}
-      style={({ pressed }) => [styles.entry, pressed && { backgroundColor: color.surface }]}>
+      style={({ pressed }) => [[styles.entry, { borderColor: lines.hairline }], pressed && { backgroundColor: color.surface }]}>
       <Art name={look.art} size={56} />
       <View style={styles.grow}>
         <Txt variant="label" style={styles.entryTitle} numberOfLines={1}>
@@ -598,44 +576,25 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxxl, gap: space.l },
   grow: { flex: 1 },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: -space.s },
-  stepperLabel: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 18 },
+  stepperLabel: { fontFamily: face.bold, fontSize: 18 },
   iconSpace: { width: 44, height: 44 },
   tiles: { flexDirection: 'row', gap: space.s },
-  tile: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-    minHeight: 92,
-    borderRadius: radius.tile,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    paddingHorizontal: space.s,
-  },
-  tileValue: { fontSize: 30, lineHeight: 36 },
   card: {
     borderRadius: radius.card,
     borderWidth: 2,
     borderBottomWidth: 4,
-    borderColor: color.hairline,
     padding: space.l,
     gap: space.m,
   },
-  cardTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
+  cardTitle: { fontFamily: face.bold, fontSize: 17 },
   weekLetters: { flexDirection: 'row' },
   month: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.xs },
   day: { alignItems: 'center', gap: 2, minHeight: 44 },
   mark: { alignItems: 'center', justifyContent: 'center' },
-  markSelected: { backgroundColor: hue.emerald.wash, borderWidth: 2, borderColor: hue.emerald.base },
-  markToday: { borderWidth: 2, borderColor: color.text },
-  unlit: { opacity: 0.55 },
-  restDash: { width: 12, height: 3, borderRadius: 2, backgroundColor: color.faint },
-  emptyDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.hairline },
-  futureDot: { backgroundColor: color.future },
+  markSelected: { backgroundColor: hue.emerald.wash, borderWidth: 2 },
+  markToday: { borderWidth: 2 },
   dayNumber: { fontSize: 12, lineHeight: 15 },
-  dayNumberOn: { color: hue.emerald.text, fontFamily: 'HankenGrotesk_700Bold' },
-  key: { flexDirection: 'row', flexWrap: 'wrap', gap: space.l, justifyContent: 'center' },
-  keyItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dayNumberOn: { color: hue.emerald.text, fontFamily: face.bold },
   stack: { height: 16, borderRadius: 8, overflow: 'hidden', flexDirection: 'row', gap: 3 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   chip: {
@@ -646,15 +605,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.m - 2,
     borderRadius: radius.full,
     borderWidth: 2,
-    borderColor: color.hairline,
   },
   chipGrow: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: space.s },
   chipDot: { width: 10, height: 10, borderRadius: 5 },
-  chipLabel: { color: color.text, fontFamily: 'HankenGrotesk_600SemiBold' },
+  chipLabel: { color: color.text, fontFamily: face.semibold },
   axis: { fontSize: 11, lineHeight: 13, marginTop: -6 },
   grid: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: color.grid },
   bar: { borderTopLeftRadius: 4, borderTopRightRadius: 4, overflow: 'hidden', flexDirection: 'column-reverse' },
-  barOn: { borderWidth: 2, borderColor: color.text },
+  barOn: { borderWidth: 2 },
   zero: { flex: 1, backgroundColor: color.hairline },
   barLabel: { fontSize: 11, lineHeight: 16, marginTop: 4 },
   list: { gap: space.s },
@@ -672,9 +630,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.tile,
     borderWidth: 2,
     borderBottomWidth: 4,
-    borderColor: color.hairline,
   },
-  entryTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
+  entryTitle: { fontFamily: face.bold, fontSize: 17 },
   entryLine: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: space.l },
   sheetFacts: { gap: space.xs },

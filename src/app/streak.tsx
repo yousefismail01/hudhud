@@ -12,7 +12,7 @@ import { captureRef } from "react-native-view-shot";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { PressScale, Rise } from "@/components/motion";
-import { streakWords } from "@/lib/shown";
+import { NO_RECITATION, streakWords } from "@/lib/shown";
 import { dayKey, shiftDay } from "@/lib/strength";
 import { useStore } from "@/state/store";
 import { Art, StreakMark } from "@/ui/art";
@@ -20,8 +20,10 @@ import { Bird, BirdStage } from "@/ui/bird";
 import { Card, feel, IconButton, NavBar, Panel } from "@/ui/core";
 import { Choice, Sheet } from "@/ui/sheet";
 import { Beads } from "@/ui/beads";
-import { color, hue, margin, radius, space } from "@/ui/tokens";
-import { Txt } from "@/ui/type";
+import { CalendarLegend, DayMark } from "@/ui/calendar";
+import { WeekStrip } from "@/ui/stats";
+import { color, control, hue, margin, radius, space, useLines } from "@/ui/tokens";
+import { face, Txt } from "@/ui/type";
 
 const INITIALS = ["S", "M", "T", "W", "T", "F", "S"];
 const STREAK_GOALS = [7, 14, 30, 50] as const;
@@ -45,6 +47,7 @@ export default function StreakScreen() {
 }
 
 function Streak() {
+  const lines = useLines();
   const { width } = useWindowDimensions();
   const {
     streak,
@@ -193,7 +196,7 @@ function Streak() {
               <Txt variant="numeral" center style={styles.cardCount}>
                 {streak}
               </Txt>
-              <Txt variant="label" center style={styles.cardWord}>
+              <Txt variant="voice" center style={styles.cardWord}>
                 day streak
               </Txt>
               <View style={styles.cardBird}>
@@ -223,39 +226,43 @@ function Streak() {
           </Txt>
         </Rise>
 
-        <Rise delay={140} style={styles.week}>
-          {week.map((day, i) => (
-            <View
-              key={i}
-              style={styles.weekDay}
-              accessible
-              accessibilityLabel={`${day.name}, ${day.kept ? "kept" : day.frozen ? "covered by a freeze" : day.lighter ? "lighter day" : day.ahead ? "still to come" : day.rest ? "rest day" : "not recited"}`}
-            >
-              <View
-                style={[
-                  styles.weekDot,
-                  (day.kept || day.frozen) && styles.weekDotLit,
-                  day.frozen && styles.weekDotFrozen,
-                  (day.ahead || day.rest) && !day.kept && styles.weekDotAhead,
-                ]}
-              >
-                {day.kept ? (
-                  <StreakMark size={26} />
-                ) : day.frozen ? (
-                  <Art name="streakFreeze" size={26} />
-                ) : null}
-              </View>
-              <Txt
-                variant="label"
-                style={[
-                  styles.weekInitial,
-                  !day.kept && { color: color.faint },
-                ]}
-              >
-                {day.initial}
-              </Txt>
-            </View>
-          ))}
+        <Rise delay={140} style={styles.weekWrap}>
+          <WeekStrip
+            days={week}
+            style={styles.week}
+            dayStyle={styles.weekDay}
+            slotOf={(day) => ({
+              accessibilityLabel: `${day.name}, ${day.kept ? "kept" : day.frozen ? "covered by a freeze" : day.lighter ? "lighter day" : day.ahead ? "still to come" : day.rest ? "rest day" : NO_RECITATION.toLowerCase()}`,
+            })}
+            renderDay={(day) => (
+              <>
+                <View
+                  style={[
+                    styles.weekDot,
+                    { borderColor: lines.dotRing },
+                    (day.kept || day.frozen) && styles.weekDotLit,
+                    day.frozen && styles.weekDotFrozen,
+                    (day.ahead || day.rest) && !day.kept && { borderColor: lines.dotAhead },
+                  ]}
+                >
+                  {day.kept ? (
+                    <StreakMark size={26} />
+                  ) : day.frozen ? (
+                    <Art name="streakFreeze" size={26} />
+                  ) : null}
+                </View>
+                <Txt
+                  variant="micro"
+                  style={[
+                    styles.weekInitial,
+                    !day.kept && { color: color.faint },
+                  ]}
+                >
+                  {day.initial}
+                </Txt>
+              </>
+            )}
+          />
         </Rise>
 
         <Rise delay={160} style={styles.stats}>
@@ -278,7 +285,7 @@ function Streak() {
           </View>
         </Rise>
 
-        <Rise delay={190} style={styles.freezeCard}>
+        <Rise delay={190} style={[styles.freezeCard, { borderColor: lines.hairline }]}>
           <View
             style={styles.freezeShields}
             accessible
@@ -362,7 +369,7 @@ function Streak() {
               <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Previous month"
-                hitSlop={12}
+                hitSlop={space.xs}
                 onPress={() => step(-1)}
                 style={styles.arrow}
               >
@@ -382,6 +389,7 @@ function Streak() {
                   feel.select();
                   setOffset(0);
                 }}
+                style={styles.monthButton}
               >
                 <Txt variant="micro" tone="text">
                   {month.name}
@@ -392,7 +400,7 @@ function Streak() {
                 accessibilityLabel="Next month"
                 accessibilityState={{ disabled: offset >= 0 }}
                 disabled={offset >= 0}
-                hitSlop={12}
+                hitSlop={space.xs}
                 onPress={() => step(1)}
                 style={styles.arrow}
               >
@@ -424,7 +432,7 @@ function Streak() {
                   <View key={cell.key} style={styles.cell}>
                     <PressScale
                       accessibilityRole="button"
-                      accessibilityLabel={`${new Date(`${cell.key}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}, ${cell.recited ? "recited" : pausedDays.has(cell.key) ? "lighter day" : frozenDays.has(cell.key) ? "covered by a freeze" : cell.rest ? "rest day" : "not recited"}. Open in History`}
+                      accessibilityLabel={`${new Date(`${cell.key}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}, ${cell.recited ? "recited" : pausedDays.has(cell.key) ? "lighter day" : frozenDays.has(cell.key) ? "covered by a freeze" : cell.rest ? "rest day" : NO_RECITATION.toLowerCase()}. Open in History`}
                       accessibilityState={{ disabled: cell.future }}
                       disabled={cell.future}
                       onPress={() => openDay(cell.key)}
@@ -441,7 +449,7 @@ function Streak() {
                           style={[
                             styles.day,
                             cell.recited && styles.dayRecited,
-                            cell.today && !cell.recited && styles.dayToday,
+                            cell.today && !cell.recited && [styles.dayToday, { borderColor: lines.text }],
                             cell.future && styles.dayAhead,
                           ]}
                         >
@@ -449,15 +457,10 @@ function Streak() {
                             <StreakMark size={22} />
                           ) : frozenDays.has(cell.key) &&
                             !pausedDays.has(cell.key) ? (
-                            <Art name="streakFreeze" size={22} />
+                            <DayMark state="frozen" size={22} />
                           ) : (cell.rest || pausedDays.has(cell.key)) &&
                             !cell.future ? (
-                            <SymbolView
-                              accessible={false}
-                              name="moon"
-                              size={12}
-                              tintColor={color.faint}
-                            />
+                            <DayMark state="rest" size={22} />
                           ) : null}
                         </View>
                       </View>
@@ -474,22 +477,7 @@ function Streak() {
                 );
               })}
             </View>
-            <View
-              style={styles.key}
-              accessible
-              accessibilityLabel="A tick is a recited day, a moon is a rest day"
-            >
-              <View style={styles.keyItem}>
-                <View
-                  style={[styles.speck, { backgroundColor: hue.emerald.base }]}
-                />
-                <Txt variant="caption">recited</Txt>
-              </View>
-              <View style={styles.keyItem}>
-                <SymbolView accessible={false} name="moon" size={11} tintColor={color.faint} />
-                <Txt variant="caption">rest day</Txt>
-              </View>
-            </View>
+            <CalendarLegend states={["recited", "frozen", "rest"]} />
           </Panel>
         </Rise>
       </ScrollView>
@@ -524,7 +512,7 @@ const styles = StyleSheet.create({
   cardWrap: { alignItems: "center", marginTop: space.s },
   shareButton: { position: "absolute", top: space.m, right: space.m },
   streakCard: {
-    borderRadius: 28,
+    borderRadius: radius.card,
     overflow: "hidden",
     alignItems: "center",
     paddingTop: space.xl,
@@ -533,8 +521,7 @@ const styles = StyleSheet.create({
   cardCount: { color: color.white, fontSize: 110, lineHeight: 114 },
   cardWord: {
     color: color.onStreak,
-    fontFamily: "HankenGrotesk_700Bold",
-    fontSize: 18,
+    fontFamily: face.bold,
     marginTop: -space.s,
   },
   cardBird: { position: "absolute", right: space.l, bottom: space.m },
@@ -543,24 +530,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: margin.screen + space.l,
     marginTop: space.l,
   },
-  week: {
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: space.s,
-    marginTop: space.l,
-  },
+  weekWrap: { marginTop: space.l },
+  week: { flex: 0, flexDirection: "row", justifyContent: "center", gap: space.s },
   weekDay: { alignItems: "center", gap: 6 },
   weekDot: {
     width: 42,
     height: 42,
-    borderRadius: 21,
+    borderRadius: radius.full,
     borderWidth: 2.5,
-    borderColor: color.dotRing,
     alignItems: "center",
     justifyContent: "center",
   },
   weekDotLit: { borderWidth: 0, backgroundColor: hue.gold.wash },
-  weekDotAhead: { borderColor: color.dotAhead },
   weekDotFrozen: { backgroundColor: hue.emerald.wash },
   freezeCard: {
     flexDirection: "row",
@@ -571,13 +552,12 @@ const styles = StyleSheet.create({
     padding: space.l,
     borderRadius: radius.card,
     borderWidth: 2,
-    borderColor: color.hairline,
   },
   freezeShields: { flexDirection: "row", gap: 2 },
   shieldEmpty: { opacity: 0.25 },
   freezeText: { flex: 1, gap: 2 },
-  freezeTitle: { fontFamily: "HankenGrotesk_700Bold" },
-  weekInitial: { fontSize: 13, fontFamily: "HankenGrotesk_700Bold" },
+  freezeTitle: { fontFamily: face.bold },
+  weekInitial: { fontFamily: face.bold },
   statHalf: { flex: 1, alignItems: "center", paddingVertical: space.l, gap: 2 },
   statRule: {
     width: 1,
@@ -615,9 +595,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     backgroundColor: color.raised,
   },
+  monthButton: { minHeight: control.minTouch, justifyContent: "center", paddingHorizontal: space.xs },
   arrow: {
-    width: 28,
-    height: 28,
+    width: control.minTouch,
+    height: control.minTouch,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -638,7 +619,7 @@ const styles = StyleSheet.create({
   day: {
     width: 38,
     height: 38,
-    borderRadius: 19,
+    borderRadius: radius.full,
     backgroundColor: color.raised,
     alignItems: "center",
     justifyContent: "center",
@@ -646,7 +627,6 @@ const styles = StyleSheet.create({
   dayRecited: { backgroundColor: hue.emerald.base },
   dayToday: {
     borderWidth: 1.5,
-    borderColor: color.text,
     backgroundColor: color.canvas,
   },
   dayAhead: { opacity: 0.4 },
@@ -658,7 +638,4 @@ const styles = StyleSheet.create({
   },
   linkLeft: { left: 0, right: "50%" },
   linkRight: { left: "50%", right: 0 },
-  key: { flexDirection: "row", gap: space.l },
-  keyItem: { flexDirection: "row", alignItems: "center", gap: 6 },
-  speck: { width: 8, height: 8, borderRadius: 4 },
 });

@@ -336,8 +336,14 @@ export const ratingHue: Record<Confidence, HueName> = { solid: 'emerald', shaky:
 /** Reading's one colour, wherever reading is shown. */
 export const readHue: HueName = 'violet';
 
-export const radius = { tile: 18, card: 28, panel: 36, full: 999 } as const;
-export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 24, xxl: 32, xxxl: 48 } as const;
+/**
+ * Corners. control 12 (small buttons, chips, inputs' inner parts), field 14 (text and search fields, small tiles),
+ * soft 16 (list cards, stat tiles), round 20 (content cards), sheet 28 (a sheet's top corners); tile, card and panel
+ * are the chunky controls' own and keep their values.
+ */
+export const radius = { control: 12, field: 14, soft: 16, tile: 18, round: 20, sheet: 28, card: 28, panel: 36, full: 999 } as const;
+/** The four-point scale (DESIGN_STANDARDS §5): 2, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64. */
+export const space = { xxs: 2, xs: 4, s: 8, m: 12, l: 16, ml: 20, xl: 24, xxl: 32, wide: 40, xxxl: 48, huge: 64 } as const;
 /** Text and controls sit 16 from the screen edge; panels sit 12 from it. */
 export const margin = { screen: 16, panel: 12 } as const;
 /**
@@ -347,4 +353,61 @@ export const margin = { screen: 16, panel: 12 } as const;
 export const lip = 3;
 export const outline = 1;
 
-export const motion = { enter: 420, step: 320, fill: 900, breathe: 5000 } as const;
+/** Durations in ms: entrances, steps, fills and breathing; a sheet's in and out, and a plain fade. */
+export const motion = { enter: 420, step: 320, fill: 900, breathe: 5000, sheetIn: 200, sheetOut: 150, fade: 200 } as const;
+
+/** Meaning by role, so a screen says what it means: success is the solid teal, warning sand, error coral. */
+export const status = { success: 'emerald', warning: 'sand', error: 'coral' } as const satisfies Record<string, HueName>;
+/** How far a pressed glyph or text fades, a pressed filled face, and a control that cannot be used yet. */
+export const opacity = { pressed: 0.5, pressedFace: 0.7, disabled: 0.4 } as const;
+/** SF Symbol sizes in use: a small mark beside a caption, inline with a label, a row's icon, a header glyph, a large icon. */
+export const icon = { xs: 13, s: 16, m: 18, l: 20, xl: 24 } as const;
+/** Control heights: the touch minimum, a small button, a field or a standard button, the primary action. */
+export const control = { minTouch: 44, small: 44, field: 48, button: 52, primary: 56 } as const;
+/** Border widths: the hairline outline, a chosen control's edge, a strong ring. */
+export const stroke = { hair: 1, chosen: 1.5, strong: 2 } as const;
+
+/**
+ * Sign-in providers' own colours, as their guidelines fix them (light, dark: equal, they never change with the theme).
+ * Google's light button: white fill, a 1 pt #747775 stroke, #1F1F1F words, and its four-colour G
+ * (developers.google.com/identity/branding-guidelines). Apple's white-outline button: black outline and words on white.
+ */
+const brandPairs = {
+  googleFill: ['#FFFFFF', '#FFFFFF'],
+  googleStroke: ['#747775', '#747775'],
+  googleText: ['#1F1F1F', '#1F1F1F'],
+  googleRed: ['#EA4335', '#EA4335'],
+  googleBlue: ['#4285F4', '#4285F4'],
+  googleYellow: ['#FBBC05', '#FBBC05'],
+  googleGreen: ['#34A853', '#34A853'],
+  appleFill: ['#FFFFFF', '#FFFFFF'],
+  appleLine: ['#000000', '#000000'],
+} as const satisfies Record<string, readonly [string, string]>;
+/** The brand colours as plain strings (both themes are the same), so svg fills and borders can read them. */
+export const brand = mapValues(brandPairs, ([light]) => light as string);
+
+/**
+ * Border colours as plain strings in the app's own theme. iOS resolves a dynamic colour for a border once, when the
+ * view is first drawn, against the phone's appearance rather than the app's: with the app set to Light on a phone in
+ * Dark (or the reverse) borders drawn after launch took the other theme's colour (UI audit, 2026-12-01). Shared
+ * components set their borders from this; backgrounds and text follow the app's appearance and need nothing.
+ */
+export function useLines() {
+  const { color: c, hue: h } = usePalette();
+  return {
+    hairline: c.hairline,
+    rule: c.rule,
+    pillLine: c.pillLine,
+    text: c.text,
+    muted: c.muted,
+    faint: c.faint,
+    surface: c.surface,
+    raised: c.raised,
+    dotRing: c.dotRing,
+    dotAhead: c.dotAhead,
+    medalOffLine: c.medalOffLine,
+    lockedRing: c.lockedRing,
+    nightLine: c.nightLine,
+    hue: h,
+  };
+}

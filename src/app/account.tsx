@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, TextInput, type TextInputProps, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, TextInput, type TextInputProps, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BackupRow, SIGN_OUT_NOTE } from '@/components/backup-row';
@@ -26,10 +26,12 @@ import { Bird, BirdStage } from '@/ui/bird';
 import { confirm } from '@/ui/confirm';
 import { Button, Card, feel, NavBar } from '@/ui/core';
 import { AuthPanel } from '@/ui/email-auth';
+import { OutlinedField } from '@/ui/fields';
 import { Footnote, Row, Rule } from '@/ui/rows';
 import { Sheet } from '@/ui/sheet';
-import { color, margin, outline, radius, space } from '@/ui/tokens';
-import { face, Txt } from '@/ui/type';
+import { Skeleton } from '@/ui/states';
+import { color, margin, radius, space, useLines } from '@/ui/tokens';
+import { Txt } from '@/ui/type';
 
 type Account = ReturnType<typeof useAccount>;
 
@@ -59,7 +61,7 @@ export default function AccountScreen() {
                 <LocalData />
               </>
             ) : !account.ready ? (
-              <ActivityIndicator style={styles.loading} color={color.muted} />
+              <Skeleton blocks={[96, 52, 52]} style={styles.loading} />
             ) : account.user ? (
               <>
                 {account.recovering ? (
@@ -185,12 +187,12 @@ function SignedIn({ account }: { account: Account }) {
             <Txt variant="body" tone="muted" center>
               {profileError}
             </Txt>
-            <Button kind="outline" label="Try again" onPress={() => void account.reloadProfile()} />
+            <RetryProfile reload={account.reloadProfile} />
             <LogOutRow account={account} />
         <Footnote>{SIGN_OUT_NOTE}</Footnote>
           </>
         ) : (
-          <ActivityIndicator style={styles.loading} color={color.muted} />
+          <Skeleton blocks={[96, 52, 52]} style={styles.loading} />
         )}
       </View>
     );
@@ -253,33 +255,8 @@ const avatarWord = (avatar: number) => {
 type EditProps = { visible: boolean; account: Account; profile: AccountProfile; onClose: () => void };
 
 /** An outlined field in a sheet; focused, its outline turns dark (as the sign-in form's). */
-function Field({ prefix, style, onFocus, onBlur, ...rest }: TextInputProps & { prefix?: string }) {
-  const [focused, setFocused] = useState(false);
-  return (
-    <View style={[styles.field, focused && styles.fieldFocused]}>
-      {prefix ? (
-        <Txt variant="body" tone="muted" style={styles.prefix}>
-          {prefix}
-        </Txt>
-      ) : null}
-      <TextInput
-        placeholderTextColor={color.muted}
-        selectionColor={color.text}
-        autoCorrect={false}
-        returnKeyType="done"
-        {...rest}
-        onFocus={(event) => {
-          setFocused(true);
-          onFocus?.(event);
-        }}
-        onBlur={(event) => {
-          setFocused(false);
-          onBlur?.(event);
-        }}
-        style={[styles.input, style]}
-      />
-    </View>
-  );
+function Field(props: TextInputProps & { prefix?: string }) {
+  return <OutlinedField autoCorrect={false} returnKeyType="done" {...props} />;
 }
 
 function NameSheet({ visible, account, profile, onClose }: EditProps) {
@@ -418,6 +395,7 @@ function HandleSheet({ visible, account, profile, onClose }: EditProps) {
 
 /** The six colours (an initial on each) and the six drawn avatars. */
 function AvatarSheet({ visible, account, profile, onClose }: EditProps) {
+  const lines = useLines();
   // The avatar just tapped, shown at once while it saves.
   const [picked, setPicked] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -456,7 +434,7 @@ function AvatarSheet({ visible, account, profile, onClose }: EditProps) {
               accessibilityLabel={`Avatar: ${colourName(colour)}`}
               accessibilityState={{ selected: on }}
               onPress={() => void pick(n)}
-              style={({ pressed }) => [swatch, on && styles.swatchOn, pressed && styles.dim]}>
+              style={({ pressed }) => [swatch, on && [styles.swatchOn, { borderColor: lines.text }], pressed && styles.dim]}>
               <Avatar avatar={n} of={profile} size={cell - 10} />
             </Pressable>
           );
@@ -472,7 +450,7 @@ function AvatarSheet({ visible, account, profile, onClose }: EditProps) {
               accessibilityLabel={`Avatar: ${a.name}`}
               accessibilityState={{ selected: on }}
               onPress={() => void pick(i)}
-              style={({ pressed }) => [swatch, on && styles.swatchOn, pressed && styles.dim]}>
+              style={({ pressed }) => [swatch, on && [styles.swatchOn, { borderColor: lines.text }], pressed && styles.dim]}>
               <Avatar avatar={i} size={cell - 10} />
             </Pressable>
           );
@@ -573,28 +551,31 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { flexGrow: 1, paddingBottom: space.xxl, gap: space.xl },
   pad: { paddingHorizontal: margin.screen, gap: space.xl },
-  loading: { marginTop: space.xxxl },
+  loading: { marginTop: space.l, paddingHorizontal: margin.screen },
   hero: { alignItems: 'center', gap: space.s, paddingTop: space.l },
   topRule: { height: StyleSheet.hairlineWidth, backgroundColor: color.ledge, marginBottom: space.s },
   dim: { opacity: 0.5 },
   swatches: { flexDirection: 'row', justifyContent: 'space-between' },
   swatch: { borderRadius: radius.full, borderWidth: 3, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
-  swatchOn: { borderColor: color.text },
+  swatchOn: { },
   form: { gap: space.s },
   newTitle: { fontSize: 17 },
   newInput: { fontSize: 20, lineHeight: 26, color: color.text, paddingVertical: space.s, minHeight: 44 },
-  field: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 52,
-    paddingHorizontal: space.l,
-    borderRadius: radius.tile,
-    borderCurve: 'continuous',
-    borderWidth: outline,
-    borderColor: color.hairline,
-    backgroundColor: color.raised,
-  },
-  fieldFocused: { borderColor: color.text },
-  prefix: { fontSize: 17, marginRight: 2 },
-  input: { flex: 1, fontSize: 17, color: color.text, paddingVertical: space.m, fontFamily: face.regular },
 });
+
+/** Try again on a profile that did not load: busy while the reload runs (UI_AUDIT §2 P2). */
+function RetryProfile({ reload }: { reload: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      kind="outline"
+      label="Try again"
+      busy={busy}
+      onPress={() => {
+        if (busy) return;
+        setBusy(true);
+        void reload().finally(() => setBusy(false));
+      }}
+    />
+  );
+}

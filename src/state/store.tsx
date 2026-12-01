@@ -95,6 +95,7 @@ import {
   type HeartTarget,
   type HeartView,
   heartViews,
+  autoHeart,
   markHeart,
   NO_HEART,
   unmarkHeart,
@@ -695,7 +696,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const day = dayKey(time);
       // The agenda as it stands today: asides whose time is up (or that must come back early) return, yesterday's skips clear.
       const before = latestAgenda.current;
-      const { agenda: settled, replan } = settleAgenda(before, current, currentSettings, time);
+      const settledDay = settleAgenda(before, current, currentSettings, time);
+      let settled = settledDay.agenda;
+      let replan = settledDay.replan;
+      // Al-Fatiha and the short surahs known before the app are by heart by themselves (lib/heart `autoHeart`).
+      const auto = currentSettings.hifz === false ? null : autoHeart(settled.byHeart, current, time);
+      if (auto) {
+        settled = { ...settled, byHeart: auto.heart };
+        if (auto.added.length) replan = true;
+      }
       // Today's reading portion is fixed as the day begins, beside the plan (lib/khatm).
       const khatmBefore = latestKhatm.current;
       const khatm = settleKhatm(khatmBefore, day, currentSettings.days, readSpeedOf(latestPace.current));
@@ -730,8 +739,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       latestPlan.current = tasks;
       planDay.current = day;
       setPlan(tasks);
+      // Emblem holds read by heart as held: settled with what became by heart.
+      if (auto?.added.length) await syncHolds(current, time);
     },
-    [db],
+    [db, syncHolds],
   );
 
   /** `planNow` as its own job on the plan queue, for the launch, the foreground and midnight. */

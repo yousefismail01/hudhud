@@ -6,7 +6,9 @@
  *
  * Every `SAMPLE_MS` the recorder adds a sample: the screen, the JavaScript heap,
  * requests made and bytes sent so far, iOS memory warnings so far, and how late
- * the sample's own timer fired (a busy JavaScript thread fires it late). Only
+ * the sample's own timer fired (a busy JavaScript thread fires it late), and the
+ * mushaf's load: page fonts registered and whether a recitation plays (`gauges`,
+ * set by the reader's modules, so a memory end in the mushaf says why). Only
  * the last `MAX_SAMPLES` are kept. Request paths are counted with anything that
  * looks like an id or code replaced, so no account or group is named.
  *
@@ -33,6 +35,9 @@ export type Sample = {
   warn: number;
   /** How late this sample's timer fired, ms. */
   lag: number;
+  /** Mushaf page fonts registered, and 1 while a recitation plays (absent in older sessions). */
+  fonts?: number;
+  audio?: number;
 };
 
 export type Session = {
@@ -48,6 +53,8 @@ export type Session = {
   peakHeap: number;
   peakLag: number;
   peakLagRoute: string | null;
+  /** Most page fonts registered at once. */
+  peakFonts?: number;
 };
 
 export function newSession(at: number, version: string): Session {
@@ -82,6 +89,7 @@ export function withSample(session: Session, sample: Sample): Session {
     peakHeap: Math.max(session.peakHeap, sample.heap),
     peakLag: slower ? sample.lag : session.peakLag,
     peakLagRoute: slower ? sample.route : session.peakLagRoute,
+    peakFonts: Math.max(session.peakFonts ?? 0, sample.fonts ?? 0),
   };
 }
 
@@ -100,6 +108,7 @@ export function readSession(text: string | null): Session | null {
       peakHeap: typeof v.peakHeap === 'number' ? v.peakHeap : 0,
       peakLag: typeof v.peakLag === 'number' ? v.peakLag : 0,
       peakLagRoute: typeof v.peakLagRoute === 'string' ? v.peakLagRoute : null,
+      peakFonts: typeof v.peakFonts === 'number' ? v.peakFonts : 0,
     };
   } catch {
     return null;
@@ -127,12 +136,13 @@ export function describeSession(session: Session): string {
     `Memory ${first.heap} → ${last.heap} MB (peak ${session.peakHeap}). Requests ${last.req}, ${last.kb} KB sent. Memory warnings ${last.warn}.`,
     `Slowest moment ${(session.peakLag / 1000).toFixed(1)} s late, on ${session.peakLagRoute ?? '?'}.`,
   ];
+  if (session.peakFonts) lines.push(`Mushaf: up to ${session.peakFonts} page fonts at once${last.fonts !== undefined ? `, ${last.fonts} at the end` : ''}${last.audio ? ', reciting' : ''}.`);
   const top = Object.entries(session.paths)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
     .map(([p, n]) => `${p} ×${n}`);
   if (top.length) lines.push(`Busiest: ${top.join(', ')}.`);
-  const trail = session.samples.filter((_, i, all) => (all.length - 1 - i) % 3 === 0).map((x) => `${x.s}s ${x.heap}MB ${x.req}r${x.warn ? ` ${x.warn}w` : ''}${x.lag > 1000 ? ` ${Math.round(x.lag / 100) / 10}s-late` : ''} ${x.route ?? ''}`);
+  const trail = session.samples.filter((_, i, all) => (all.length - 1 - i) % 3 === 0).map((x) => `${x.s}s ${x.heap}MB ${x.req}r${x.warn ? ` ${x.warn}w` : ''}${x.lag > 1000 ? ` ${Math.round(x.lag / 100) / 10}s-late` : ''}${x.fonts ? ` ${x.fonts}f` : ''}${x.audio ? ' ♪' : ''} ${x.route ?? ''}`);
   lines.push(trail.join(' · '));
   return lines.join('\n');
 }

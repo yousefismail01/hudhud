@@ -42,6 +42,8 @@ GROUPS = [
     ('catalogue/section_*.png', 192, 'SectionIcon: 48 pt (its default; drawn at 32-36)'),
     ('catalogue/league_*.png', 256, 'Shield: 48 pt (its default; an emblem badge is 36% of 120)'),
     ('catalogue/empty_*.png', 672, 'Scene: 220 pt (its default; drawn at up to 200)'),
+    ('you/icon_*.png', 192, 'You: a stat tile or the goal row, 30-34 pt'),
+    ('you/scene_*.png', 540, 'You: the journey card and the khatm banner, up to 180 pt wide'),
 ]
 
 

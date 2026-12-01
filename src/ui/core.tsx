@@ -18,8 +18,8 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { useGuardedPress } from '@/ui/press-guard';
 import { playSound, setSoundsOn, type SoundName } from '@/ui/sound';
-import { color, hue, type HueName, lip, outline, radius, resolve, space, useScheme } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { color, control, hue, type HueName, icon, lip, opacity, outline, radius, resolve, space, useScheme, useLines } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
 
 let hapticsOn = true;
 /** The Haptics and Sounds settings, from the store. */
@@ -164,12 +164,17 @@ export function Lipped({ face, edge, depth = lip, round = radius.full, faceStyle
 
 type ButtonProps = {
   label: string;
+  /** The text kind only: how far its label grows with the phone’s text size, kept to one line, where the layout cannot grow (Today’s quiet row). */
+  maxScale?: number;
   onPress: () => void;
   /**
    * primary: the near-black action. go: the action in the subject's colour.
    * outline: its quieter white partner. text: a way out, with no body.
+   * accent: a flat light-teal face with dark words (the memorization picker's Apply and Continue).
+   * reading: the same in lavender, reading's colour (khatm's Start and Continue reading).
+   * destructive: the go button in coral, for an action that removes something (confirm or undo it).
    */
-  kind?: 'primary' | 'go' | 'outline' | 'text';
+  kind?: 'primary' | 'go' | 'outline' | 'text' | 'accent' | 'reading' | 'destructive';
   /** The colour of a go button; emerald unless the subject says otherwise. */
   tone?: HueName;
   /** On a night screen: primary turns white. */
@@ -186,11 +191,17 @@ type ButtonProps = {
   style?: StyleProp<ViewStyle>;
 };
 
-export function Button({ label, onPress, kind = 'primary', tone = 'emerald', night, symbol, small, disabled, busy, accessibilityHint, feedback, repeat, style }: ButtonProps) {
+export function Button({ label, onPress, kind = 'primary', tone = 'emerald', night, symbol, small, disabled, busy, accessibilityHint, feedback, repeat, maxScale, style }: ButtonProps) {
+  const lines = useLines();
   const off = disabled || busy;
   // The text kind is its own Pressable: guarded here, as Lipped guards the rest.
   const textPress = useGuardedPress(() => {
     (feedback ?? feel.select)();
+    onPress();
+  }, repeat);
+  // The flat kinds commit, as the lavender and teal actions they replace did.
+  const flatPress = useGuardedPress(() => {
+    (feedback ?? feel.commit)();
     onPress();
   }, repeat);
   const height = small ? 40 : 48;
@@ -205,16 +216,44 @@ export function Button({ label, onPress, kind = 'primary', tone = 'emerald', nig
         hitSlop={8}
         onPress={textPress}
         style={({ pressed }) => [styles.textButton, { opacity: pressed ? 0.5 : off ? 0.4 : 1 }, style]}>
-        <Txt variant="label" tone={night ? 'nightText' : 'text'} style={styles.buttonLabel}>
+        <Txt variant="label" tone={night ? 'nightText' : 'text'} style={styles.buttonLabel} maxFontSizeMultiplier={maxScale} numberOfLines={maxScale ? 1 : undefined} adjustsFontSizeToFit={!!maxScale}>
           {label}
         </Txt>
       </Pressable>
     );
   }
-  const ramp = hue[tone];
+  if (kind === 'accent' || kind === 'reading') {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={accessibilityHint}
+        accessibilityState={{ disabled: off, busy }}
+        disabled={off}
+        onPress={flatPress}
+        style={({ pressed }) => [
+          styles.flatButton,
+          { minHeight: small ? control.small : control.button, backgroundColor: off ? color.disabled : kind === 'reading' ? hue.violet.bright : hue.emerald.bright },
+          pressed && { opacity: opacity.pressedFace },
+          style,
+        ]}>
+        {busy ? (
+          <ActivityIndicator color={off ? color.onDisabled : color.onArt} />
+        ) : (
+          <View style={styles.buttonRow}>
+            {symbol ? <SymbolView accessible={false} name={symbol} size={icon.s} weight="semibold" tintColor={off ? color.onDisabled : color.onArt} /> : null}
+            <Txt variant="label" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.buttonLabel, { color: off ? color.onDisabled : color.onArt }, small && { fontSize: 15 }]}>
+              {label}
+            </Txt>
+          </View>
+        )}
+      </Pressable>
+    );
+  }
+  const ramp = hue[kind === 'destructive' ? 'coral' : tone];
   const [face, edge, ink] = off
     ? [night ? color.nightSurface : color.disabled, night ? color.nightSurface : color.disabled, night ? color.nightMuted : color.onDisabled]
-    : kind === 'go'
+    : kind === 'go' || kind === 'destructive'
       ? [ramp.solid, ramp.deep, ramp.ink]
       : kind === 'outline'
         ? night
@@ -243,7 +282,7 @@ export function Button({ label, onPress, kind = 'primary', tone = 'emerald', nig
       faceStyle={[
         styles.button,
         { minHeight: height },
-        kind === 'outline' && !off && { borderWidth: outline, borderColor: night ? color.nightLine : color.hairline },
+        kind === 'outline' && !off && { borderWidth: outline, borderColor: night ? lines.nightLine : lines.hairline },
       ]}>
       {busy ? (
         <ActivityIndicator color={ink} />
@@ -300,6 +339,7 @@ export function IconButton({
   /** Draw it as an outlined white circle, for a control that floats over content. */
   ring?: boolean;
 }) {
+  const lines = useLines();
   const guarded = useGuardedPress(() => {
     feel.select();
     onPress();
@@ -310,8 +350,30 @@ export function IconButton({
       accessibilityLabel={label}
       hitSlop={4}
       onPress={guarded}
-      style={({ pressed }) => [styles.icon, ring && styles.iconRing, { opacity: pressed ? 0.45 : 1 }]}>
+      style={({ pressed }) => [styles.icon, ring && [styles.iconRing, { borderColor: lines.hairline }], ring && { borderColor: lines.hairline }, { opacity: pressed ? 0.45 : 1 }]}>
       <SymbolView accessible={false} name={symbol} size={ring ? 18 : 20} weight="semibold" tintColor={night ? color.nightText : color.text} />
+    </Pressable>
+  );
+}
+
+/**
+ * A round 40-pt header button on a raised face with a hairline (back, close, ⋯ over a page's own header), its touch
+ * area 52 pt with the slop. IconButton is the bodiless glyph; this is the one with a body.
+ */
+export function HeaderButton({ symbol, label, onPress, size = 17 }: { symbol: SFSymbol; label: string; onPress: () => void; /** The glyph's size. */ size?: number }) {
+  const lines = useLines();
+  const guarded = useGuardedPress(() => {
+    feel.select();
+    onPress();
+  });
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
+      onPress={guarded}
+      style={({ pressed }) => [styles.headerButton, { borderColor: lines.hairline }, pressed && { opacity: opacity.pressedFace }]}>
+      <SymbolView accessible={false} name={symbol} size={size} weight="semibold" tintColor={color.text} />
     </Pressable>
   );
 }
@@ -326,13 +388,15 @@ type CardProps = ViewProps & {
 
 /** A white card with a 2-pt outline and a slightly heavier bottom edge. */
 export function Card({ tint, night, style, children, ...rest }: CardProps) {
+  const lines = useLines();
   return (
     <View
       {...rest}
       style={[
-        styles.card,
-        tint && { backgroundColor: hue[tint].wash, borderColor: hue[tint].bright },
-        night && { backgroundColor: color.nightSurface, borderColor: color.nightLine },
+        [styles.card, { borderColor: lines.hairline }],
+        { borderColor: lines.hairline },
+        tint && { backgroundColor: hue[tint].wash, borderColor: lines.hue[tint].bright },
+        night && { backgroundColor: color.nightSurface, borderColor: lines.nightLine },
         style,
       ]}>
       {children}
@@ -342,8 +406,9 @@ export function Card({ tint, night, style, children, ...rest }: CardProps) {
 
 /** A large white sheet of content that nearly fills the width. */
 export function Panel({ style, children, ...rest }: ViewProps & { children: ReactNode }) {
+  const lines = useLines();
   return (
-    <View {...rest} style={[styles.panel, style]}>
+    <View {...rest} style={[[styles.panel, { borderColor: lines.hairline }], { borderColor: lines.hairline }, style]}>
       {children}
     </View>
   );
@@ -369,6 +434,7 @@ export function PressCard({
   faceStyle?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
+  const lines = useLines();
   const ramp = tint ? hue[tint] : null;
   return (
     <Lipped
@@ -384,7 +450,7 @@ export function PressCard({
       edge={ramp && selected ? ramp.base : color.hairline}
       round={radius.card}
       style={style}
-      faceStyle={[styles.pressCard, { borderColor: ramp && selected ? ramp.base : color.hairline }, faceStyle]}>
+      faceStyle={[styles.pressCard, { borderColor: ramp && selected ? lines.hue[tint ?? 'emerald'].base : lines.hairline }, faceStyle]}>
       {children}
     </Lipped>
   );
@@ -400,7 +466,7 @@ export function Tile({
   hint,
   selected,
   tone = 'emerald',
-  role = 'radio',
+  role = 'choice',
   compact,
   style,
   children,
@@ -410,7 +476,8 @@ export function Tile({
   hint?: string;
   selected?: boolean;
   tone?: HueName;
-  role?: 'radio' | 'checkbox' | 'button';
+  /** choice: a tile picked among others, read with its selected state; button: a plain action. */
+  role?: 'choice' | 'button';
   /** Less height and padding: tiles that share a row on a screen with more to fit. */
   compact?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -444,6 +511,7 @@ export function Tile({
  * the hue's colour. The reference's program blocks; here, passages and pages that open their juz.
  */
 export function KeyChip({ label, onPress, hint, tone = 'blue' }: { label: string; onPress: () => void; hint?: string; tone?: HueName }) {
+  const lines = useLines();
   return (
     <Lipped
       accessibilityRole="button"
@@ -457,7 +525,7 @@ export function KeyChip({ label, onPress, hint, tone = 'blue' }: { label: string
       edge={color.hairline}
       depth={3}
       round={10}
-      faceStyle={styles.keyChip}>
+      faceStyle={[[styles.keyChip, { borderColor: lines.hairline }], { borderColor: lines.hairline }]}>
       <Txt variant="label" style={[styles.keyLabel, { color: hue[tone].text }]}>
         {label}
       </Txt>
@@ -479,6 +547,7 @@ export function StatChip({
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
+  const lines = useLines();
   const body = (
     <>
       <Txt variant="title" tone={tone} style={styles.statValue}>
@@ -491,7 +560,7 @@ export function StatChip({
   );
   if (!onPress) {
     return (
-      <View accessible accessibilityLabel={accessibilityLabel ?? `${value} ${label}`} style={[styles.stat, styles.statFace]}>
+      <View accessible accessibilityLabel={accessibilityLabel ?? `${value} ${label}`} style={[styles.stat, [styles.statFace, { borderColor: lines.hairline }], { borderColor: lines.hairline }]}>
         {body}
       </View>
     );
@@ -507,7 +576,7 @@ export function StatChip({
       face={color.raised}
       edge={color.hairline}
       depth={3}
-      faceStyle={[styles.stat, styles.statFace]}>
+      faceStyle={[styles.stat, [styles.statFace, { borderColor: lines.hairline }], { borderColor: lines.hairline }]}>
       {body}
     </Lipped>
   );
@@ -517,21 +586,22 @@ const styles = StyleSheet.create({
   navBar: { height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.s },
   navSide: { width: 52, alignItems: 'flex-start' },
   navRight: { alignItems: 'flex-end' },
-  navTitle: { flex: 1, textAlign: 'center', fontSize: 18, fontFamily: 'HankenGrotesk_700Bold' },
+  navTitle: { flex: 1, textAlign: 'center', fontSize: 18, fontFamily: face.bold },
   flexOne: { flex: 1 },
   button: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl },
   buttonRow: { flexDirection: 'row', alignItems: 'center', gap: space.s, flexShrink: 1 },
+  flatButton: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl, borderRadius: radius.soft, borderCurve: 'continuous' },
   textButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.l },
-  buttonLabel: { fontSize: 17, fontFamily: 'HankenGrotesk_700Bold' },
+  buttonLabel: { fontSize: 17, fontFamily: face.bold },
   icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  iconRing: { backgroundColor: color.raised, borderWidth: outline, borderColor: color.hairline },
+  headerButton: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: color.raised, borderWidth: StyleSheet.hairlineWidth },
+  iconRing: { backgroundColor: color.raised, borderWidth: outline },
   card: {
     borderRadius: radius.card,
     padding: space.l,
     backgroundColor: color.raised,
     borderWidth: outline,
     borderBottomWidth: outline + 2,
-    borderColor: color.hairline,
   },
   panel: {
     borderRadius: radius.panel,
@@ -539,15 +609,14 @@ const styles = StyleSheet.create({
     backgroundColor: color.raised,
     borderWidth: outline,
     borderBottomWidth: outline + 2,
-    borderColor: color.hairline,
   },
   pressCard: { borderWidth: outline, padding: space.l },
   tile: { minHeight: 96, padding: space.l, alignItems: 'center', justifyContent: 'center' },
   tileCompact: { minHeight: 72, paddingVertical: space.s, paddingHorizontal: space.s },
   stat: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 52, paddingLeft: space.l, paddingRight: space.xl, borderRadius: radius.full },
-  statFace: { backgroundColor: color.raised, borderWidth: outline, borderColor: color.hairline },
-  keyChip: { minHeight: 40, paddingHorizontal: space.m, justifyContent: 'center', borderWidth: outline, borderColor: color.hairline },
-  keyLabel: { fontFamily: 'HankenGrotesk_700Bold' },
+  statFace: { backgroundColor: color.raised, borderWidth: outline },
+  keyChip: { minHeight: 40, paddingHorizontal: space.m, justifyContent: 'center', borderWidth: outline },
+  keyLabel: { fontFamily: face.bold },
   statValue: { fontSize: 24, lineHeight: 28 },
   statLabel: { maxWidth: 84 },
 });

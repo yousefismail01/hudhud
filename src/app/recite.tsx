@@ -3,14 +3,14 @@ import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useActiveClock } from '@/components/active-clock';
 import { Rise } from '@/components/motion';
 import { AskFlow, useNextAsk } from '@/components/asks';
 import { surahOfAyah } from '@/data/quran';
-import { mushafOf } from '@/data/mushafs';
+import { thePrint } from '@/data/mushafs';
 import { clockText, heldClock, IDLE_CLOCK, spokenClock } from '@/lib/clock';
 import { mergeRanges, pageRefOf } from '@/lib/labels';
 import type { Ask } from '@/lib/asks';
@@ -39,9 +39,10 @@ import { Chips } from '@/ui/social';
 import { actionMenu } from '@/ui/action-menu';
 import { WhySheet } from '@/ui/why-sheet';
 import { lookOf, mainRanges, mainTitle, thenLine } from '@/ui/task-look';
-import { color, hue, margin, radius, ratingHue, space } from '@/ui/tokens';
+import { color, control, hue, icon, margin, radius, ratingHue, space, stroke, useLines } from '@/ui/tokens';
 import { RatingTiles } from '@/ui/rating-tiles';
-import { Txt } from '@/ui/type';
+import { face, Txt } from '@/ui/type';
+import { SegmentedControl } from '@/ui/controls';
 
 /** Surah names keep their hyphen on one line ("At-Talaaq"), so a title never breaks inside a name. */
 const unbroken = (text: string) => text.replace(/-/g, '\u2011');
@@ -96,8 +97,9 @@ export function ReciteBench({ task, preview }: { task: string; preview?: ReciteP
 
 function Recite({ params, preview }: { params: { task: string; started?: string; reps?: string; active?: string }; preview?: RecitePreview }) {
   const { task: taskId, started, reps, active } = params;
-  const { plan, completeTask, settings, snapshot, log, now, freezes, maxFreezes, skipTask, skipMissesDay, pace, motiveHints, markTimerNoted, feedback } = useStore();
+  const { plan, completeTask, snapshot, log, now, freezes, maxFreezes, skipTask, skipMissesDay, pace, motiveHints, markTimerNoted, feedback } = useStore();
   const nextAsk = useNextAsk();
+  const lines = useLines();
   // Captured once, so a rollover or rebuild while this screen is open cannot swap or remove it.
   const [task] = useState(() => plan.find((t) => t.id === taskId));
   // Read once as the screen opens, against what the reciter knew before this recitation.
@@ -315,7 +317,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   // The task's stretches, relearning and the new lines after it (`then`) together, in mushaf order.
   const stretches = [...mergeRanges(mainRanges(task)), ...mergeRanges(task.then?.ranges ?? [])].sort((a, b) => a.start - b.start);
   // "Page 562" in the chosen print (lib/labels: a separate reference, never in the title); none without a print.
-  const pageRef = pageRefOf(mainRanges(task), mushafOf(settings.mushaf));
+  const pageRef = pageRefOf(mainRanges(task), thePrint());
   const pageWord = pageRef ? pageRef.charAt(0).toUpperCase() + pageRef.slice(1) : null;
   const minutes = Math.max(1, Math.round(task.minutes ?? 0));
   // New lines are heard each ayah three times, then recited back; review once through.
@@ -371,22 +373,17 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
 
         {/* The mushaf: the task's pages as printed, its ayahs in full ink. Or what they mean: translation and tafsir. */}
         <Rise delay={60} style={styles.views}>
-          {(['mushaf', 'meaning'] as const).map((v) => (
-            <Pressable
-              key={v}
-              accessibilityRole="button"
-              accessibilityState={{ selected: view === v }}
-              onPress={() => {
-                if (view === v) return;
-                feel.select();
-                setView(v);
-              }}
-              style={[styles.viewTab, view === v && styles.viewOn]}>
-              <Txt variant="caption" tone={view === v ? 'text' : 'muted'} style={styles.bold}>
-                {v === 'mushaf' ? 'Mushaf' : 'Meaning'}
-              </Txt>
-            </Pressable>
-          ))}
+          <SegmentedControl
+            options={[
+              { value: 'mushaf', label: 'Mushaf' },
+              { value: 'meaning', label: 'Meaning' },
+            ]}
+            value={view}
+            onChange={(v) => {
+              if (view !== v) setView(v);
+            }}
+            accessibilityLabel="Show"
+          />
         </Rise>
         <Rise delay={100}>
           {view === 'mushaf' ? (
@@ -515,8 +512,8 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
                 face={color.raised}
                 edge={color.hairline}
                 depth={3}
-                faceStyle={styles.control}>
-                <SymbolView accessible={false} name={timer.state === 'paused' ? 'play.fill' : 'pause.fill'} size={18} weight="semibold" tintColor={color.text} />
+                faceStyle={[styles.control, { borderColor: lines.hairline }]}>
+                <SymbolView accessible={false} name={timer.state === 'paused' ? 'play.fill' : 'pause.fill'} size={icon.m} weight="semibold" tintColor={color.text} />
               </Lipped>
               <View
                 style={styles.clockBox}
@@ -551,8 +548,8 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
                   face={color.raised}
                   edge={color.hairline}
                   depth={3}
-                  faceStyle={styles.control}>
-                  <SymbolView accessible={false} name="lock.fill" size={18} weight="semibold" tintColor={color.text} />
+                  faceStyle={[styles.control, { borderColor: lines.hairline }]}>
+                  <SymbolView accessible={false} name="lock.fill" size={icon.m} weight="semibold" tintColor={color.text} />
                 </Lipped>
               )}
             </View>
@@ -672,27 +669,25 @@ const styles = StyleSheet.create({
   nav: { height: 52, paddingHorizontal: margin.screen - 6, flexDirection: 'row', alignItems: 'center', gap: space.s },
   bolt: { width: 36, alignItems: 'center' },
   flex: { flex: 1 },
-  bold: { fontFamily: 'HankenGrotesk_700Bold' },
+  bold: { fontFamily: face.bold },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl, gap: space.l },
   wide: { alignSelf: 'stretch' },
   body: { paddingHorizontal: margin.screen, paddingBottom: space.xl, gap: space.l },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s },
-  views: { flexDirection: 'row', alignSelf: 'flex-start', padding: 3, borderRadius: radius.full, backgroundColor: color.surface, marginTop: -space.s },
-  viewTab: { paddingHorizontal: space.l, paddingVertical: 6, borderRadius: radius.full },
-  viewOn: { backgroundColor: color.pillOn },
+  views: { marginTop: -space.s },
   question: { flex: 1, gap: space.xl, paddingTop: space.s },
   askRow: { alignItems: 'center', gap: space.s, paddingHorizontal: space.l },
   stop: { gap: space.m },
   stopAsk: { alignSelf: 'center' },
   stopBody: { gap: space.m },
   player: { paddingHorizontal: margin.screen - 6, paddingBottom: space.xs },
-  control: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.hairline },
+  control: { width: control.primary, height: control.primary, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', borderWidth: stroke.strong },
   clockBox: { minWidth: 92, alignItems: 'center' },
   clock: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
   sheetBird: { marginBottom: -8 },
   footer: { paddingHorizontal: margin.screen, paddingBottom: space.m, paddingTop: space.s, gap: space.s },
-  sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: margin.screen, paddingTop: space.l, paddingBottom: space.xl, gap: space.l },
+  sheet: { borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, paddingHorizontal: margin.screen, paddingTop: space.l, paddingBottom: space.xl, gap: space.l },
   sheetHead: { flexDirection: 'row', alignItems: 'flex-end', gap: space.m },
   sheetTitleRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.s },
 });

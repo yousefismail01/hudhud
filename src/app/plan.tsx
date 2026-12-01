@@ -3,9 +3,8 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Cell } from '@/components/onboarding-parts';
+import { Cell } from '@/ui/controls';
 import { PlanPreview } from '@/components/plan-preview';
-import { mushafOf } from '@/data/mushafs';
 import { TOTAL_JUZ } from '@/data/quran';
 import { attendanceOf } from '@/lib/attendance';
 import { aboutLines } from '@/lib/estimate-words';
@@ -23,7 +22,6 @@ import { useStore } from '@/state/store';
 import { Button, NavBar } from '@/ui/core';
 import { FocusSheet } from '@/ui/focus-picker';
 import { LighterSheet } from '@/ui/lighter-sheet';
-import { MushafSheet } from '@/ui/mushaf-sheet';
 import { Footnote, Row, RowList, ROW_MARGIN, Rule, SwitchRow } from '@/ui/rows';
 import { Choice, Sheet } from '@/ui/sheet';
 import { color, margin, space } from '@/ui/tokens';
@@ -40,7 +38,7 @@ const STREAK_GOALS = [7, 14, 30, 50];
 /** Goals named on this screen; the rest are a tap away on Goals. */
 const GOAL_ROWS = 3;
 
-type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'mushaf' | 'hifz' | 'motives' | 'focus' | 'lighter' | 'estimate' | null;
+type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'hifz' | 'motives' | 'focus' | 'lighter' | 'estimate' | null;
 
 /**
  * Your plan (Settings → Your plan): the plan in words with its minutes, then
@@ -136,7 +134,6 @@ export default function PlanScreen() {
         {/* What matters to them (lib/motives); each toggle replans as other settings do. */}
         <Row symbol="heart" label="What matters" value={motives ? `${motives} chosen` : 'None'} onPress={() => setOpen('motives')} />
         <Row symbol="bolt" label="Streak goal" value={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
-        <Row symbol="book.closed" label="Mushaf" value={mushafOf(settings.mushaf).name} onPress={() => setOpen('mushaf')} />
         {hifz && byHeart.length ? <Row symbol="star" label="By heart" value={String(byHeart.length)} onPress={() => router.push('/by-heart')} /> : null}
         {hifz && student ? <SwitchRow symbol="checkmark.message" label="Apply checks automatically" value={teacherChecks.auto} onChange={(on) => void setAutoChecks(on)} /> : null}
       </RowList>
@@ -256,7 +253,6 @@ export default function PlanScreen() {
 
       <LighterSheet visible={open === 'lighter'} onClose={close} />
 
-      <MushafSheet visible={open === 'mushaf'} onClose={close} />
     </SafeAreaView>
   );
 }

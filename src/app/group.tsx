@@ -18,7 +18,7 @@ import { Progress } from '@/ui/data';
 import { CodeCard, Empty, Glyph, Group, GroupMark, Loaded, nameOf, Page, Rank, Row, Say, Tag } from '@/ui/social';
 import { type Act, useAct, useLoad } from '@/ui/social-hooks';
 import { space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { face, Txt } from '@/ui/type';
 
 /**
  * A group: its board by the measure the group chose (your row marked), the
@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
   goal: { gap: space.m },
   goalHead: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   goalText: { flex: 1, gap: 2 },
-  bold: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
+  bold: { fontFamily: face.bold, fontSize: 17 },
   bar: { flexDirection: 'row' },
   lead: { flexDirection: 'row', alignItems: 'center', gap: space.s },
 });

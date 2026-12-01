@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { Linking, StyleSheet, Switch, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 
-import { Segmented } from '@/components/onboarding-parts';
+import { Segmented } from '@/ui/controls';
 import { TimeSteppers } from '@/components/time-steppers';
 import { DAY_PARTS, type DayPart, PART_ORDER, readReminders, readTimeOfDay, type ReminderSettings, type TimeOfDay } from '@/lib/reminders';
 import { PUSH_SWITCHES } from '@/lib/push';
 import { usePushSettings } from '@/state/push';
 import { type Permission, scheduleTestReminder } from '@/state/reminders';
 import { useStore } from '@/state/store';
-import { Button, feel } from '@/ui/core';
+import { Button } from '@/ui/core';
+import { SwitchRow } from '@/ui/rows';
+import { Notice } from '@/ui/states';
 import { Sheet } from '@/ui/sheet';
-import { color, hue, space } from '@/ui/tokens';
+import { space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const SHORT: Record<DayPart, string> = { fajr: 'Fajr', midday: 'Midday', evening: 'Evening', other: 'Other' };
@@ -38,16 +40,22 @@ export function RemindersSheet({
   const denied = permission.status === 'denied';
   const on = switches.on && !denied;
 
-  const save = (next: { reminders?: ReminderSettings; timeOfDay?: TimeOfDay }) =>
-    void updateSettings({ ...settings, reminders: switches, timeOfDay: time, ...next });
+  const [failed, setFailed] = useState<string | null>(null);
+  const save = (next: { reminders?: ReminderSettings; timeOfDay?: TimeOfDay }) => {
+    setFailed(null);
+    void updateSettings({ ...settings, reminders: switches, timeOfDay: time, ...next }).catch(() => setFailed('Couldn’t save. Please try again.'));
+  };
 
   const turn = async (want: boolean) => {
     if (want && permission.status !== 'granted') {
       // The switch is the reciter's own ask: the system prompt follows it, once.
       const answer = permission.status === 'undetermined' ? await permission.ask() : permission.status;
-      if (answer !== 'granted') return;
+      // Said, not swallowed: the switch stays off and the "Open Settings" line appears.
+      if (answer !== 'granted') {
+        setFailed('Notifications are off for Hudhud. Turn them on in Settings.');
+        return;
+      }
     }
-    feel.select();
     save({ reminders: { ...switches, on: want } });
   };
 
@@ -61,6 +69,7 @@ export function RemindersSheet({
           <Button kind="outline" label="Open Settings" onPress={() => void Linking.openSettings()} />
         </View>
       ) : null}
+      <Notice text={failed} />
       <SwitchRow label="Reminders" value={on} disabled={denied} onChange={(next) => void turn(next)} />
       {on ? (
         <>
@@ -90,10 +99,7 @@ export function RemindersSheet({
               label={row.label}
               hint={row.hint}
               value={push.settings![row.key]}
-              onChange={(next) => {
-                feel.select();
-                push.set(row.key, next);
-              }}
+              onChange={(next) => push.set(row.key, next)}
             />
           ))}
         </>
@@ -120,31 +126,7 @@ export function RemindersSheet({
   );
 }
 
-function SwitchRow({ label, hint, value, disabled, onChange }: { label: string; hint?: string; value: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <View style={styles.row}>
-      <View style={styles.words}>
-        <Txt variant="label" style={styles.label}>
-          {label}
-        </Txt>
-        {hint ? <Txt variant="caption">{hint}</Txt> : null}
-      </View>
-      <Switch
-        accessibilityLabel={label}
-        accessibilityHint={hint}
-        value={value}
-        disabled={disabled}
-        onValueChange={onChange}
-        trackColor={{ true: hue.emerald.base, false: color.hairline }}
-      />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   blocked: { gap: space.s },
   heading: { marginTop: space.m },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 52 },
-  words: { flex: 1, gap: 2 },
-  label: { fontSize: 17 },
 });

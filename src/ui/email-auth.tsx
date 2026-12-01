@@ -1,7 +1,7 @@
 import * as WebBrowser from 'expo-web-browser';
 import { SymbolView } from 'expo-symbols';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { type HostInstance, Pressable, type ScrollViewInstance, StyleSheet, TextInput, type TextInputInstance, type TextInputProps, View } from 'react-native';
+import { type HostInstance, Pressable, type ScrollViewInstance, StyleSheet, type TextInputInstance, type TextInputProps, View } from 'react-native';
 
 import { Rise } from '@/components/motion';
 import { PRIVACY_URL, TERMS_URL } from '@/constants/links';
@@ -20,8 +20,9 @@ import {
 } from '@/lib/account';
 import { useAccount } from '@/state/account';
 import { Button, feel } from '@/ui/core';
+import { OutlinedField } from '@/ui/fields';
 import { SignInButtons } from '@/ui/sign-in';
-import { color, outline, radius, space } from '@/ui/tokens';
+import { color, radius, space } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 type Props = {
@@ -440,43 +441,31 @@ type FieldProps = TextInputProps & {
 };
 
 /** An outlined field; focused, its outline turns thick and dark (reference #21). */
-function Field({ ref, secret, onFocusField, onFocus, onBlur, style, ...rest }: FieldProps) {
-  const [focused, setFocused] = useState(false);
+function Field({ secret, onFocusField, ...rest }: FieldProps) {
   const [shown, setShown] = useState(false);
   const box = useRef<HostInstance>(null);
   return (
-    <View ref={box} style={[styles.field, focused && styles.fieldFocused]}>
-      <TextInput
-        ref={ref}
-        {...rest}
-        secureTextEntry={secret && !shown}
-        placeholderTextColor={color.muted}
-        selectionColor={color.text}
-        onFocus={(event) => {
-          setFocused(true);
-          onFocusField?.(box.current);
-          onFocus?.(event);
-        }}
-        onBlur={(event) => {
-          setFocused(false);
-          onBlur?.(event);
-        }}
-        style={[styles.input, style]}
-      />
-      {secret ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={shown ? 'Hide password' : 'Show password'}
-          hitSlop={8}
-          onPress={() => {
-            feel.select();
-            setShown((on) => !on);
-          }}
-          style={({ pressed }) => [styles.eye, pressed && styles.pressed]}>
-          <SymbolView accessible={false} name={shown ? 'eye.slash' : 'eye'} size={20} tintColor={color.muted} />
-        </Pressable>
-      ) : null}
-    </View>
+    <OutlinedField
+      {...rest}
+      boxRef={box}
+      onFocusBox={() => onFocusField?.(box.current)}
+      secureTextEntry={secret && !shown}
+      trailing={
+        secret ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={shown ? 'Hide password' : 'Show password'}
+            hitSlop={8}
+            onPress={() => {
+              feel.select();
+              setShown((on) => !on);
+            }}
+            style={({ pressed }) => [styles.eye, pressed && styles.pressed]}>
+            <SymbolView accessible={false} name={shown ? 'eye.slash' : 'eye'} size={20} tintColor={color.muted} />
+          </Pressable>
+        ) : null
+      }
+    />
   );
 }
 
@@ -487,18 +476,6 @@ const styles = StyleSheet.create({
   code: { fontSize: 26, textAlign: 'center', fontFamily: face.bold, fontVariant: ['tabular-nums'] },
   or: { flexDirection: 'row', alignItems: 'center', gap: space.m, marginVertical: space.xs },
   hairline: { flex: 1, height: 1, backgroundColor: color.hairline },
-  field: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 54,
-    borderRadius: 12,
-    borderWidth: outline,
-    borderColor: color.hairline,
-    backgroundColor: color.raised,
-    paddingHorizontal: space.l - outline,
-  },
-  fieldFocused: { borderColor: color.text },
-  input: { flex: 1, fontSize: 17, color: color.text, paddingVertical: space.m, fontFamily: face.regular },
   eye: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginRight: -space.s },
   legal: { paddingHorizontal: space.l },
   link: { textDecorationLine: 'underline', color: color.text },

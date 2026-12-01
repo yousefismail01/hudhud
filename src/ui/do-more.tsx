@@ -5,6 +5,7 @@ import type { Task } from '@/lib/plan';
 import { useStore } from '@/state/store';
 import { Button } from '@/ui/core';
 import { Choice, Sheet } from '@/ui/sheet';
+import { Notice } from '@/ui/states';
 
 /** "6 ayahs · 9 min": what an extra asks for. */
 const sizeOf = (task: Task) => [task.subtitle, `${Math.max(1, Math.round(task.minutes ?? 0))} min`].filter(Boolean).join(' · ');
@@ -22,14 +23,18 @@ export function DoMore({ onAdded, kind = 'outline', label }: { onAdded: (id: str
   const title = first ? 'Start a session' : 'Do more';
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   if (!extras.new && !extras.review) return null;
   const choose = async (which: ExtraKind) => {
     if (busy) return;
     setBusy(true);
+    setFailed(null);
     try {
       const id = await doMore(which);
       setOpen(false);
       if (id) onAdded(id);
+    } catch {
+      setFailed('Couldn’t add it. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -38,9 +43,13 @@ export function DoMore({ onAdded, kind = 'outline', label }: { onAdded: (id: str
     <>
       <Button kind={kind} label={label ?? title} accessibilityHint={first ? 'Chooses what to recite now' : 'Adds one more for today'} onPress={() => setOpen(true)} />
       {/* Extra review has a daily count (MAX_EXTRAS); new lines have none, so the count is said only beside review. */}
-      <Sheet visible={open} title={title} onClose={() => setOpen(false)}>
+      <Sheet visible={open} title={title} onClose={() => {
+          setOpen(false);
+          setFailed(null);
+        }}>
         {extras.new ? <Choice label={first ? 'New lines' : 'More new lines'} hint={sizeOf(extras.new)} disabled={busy} onPress={() => void choose('new')} /> : null}
         {extras.review ? <Choice label={first ? 'Review' : 'More review'} hint={first ? sizeOf(extras.review) : `${sizeOf(extras.review)} · ${extras.left} of ${MAX_EXTRAS} left today`} disabled={busy} onPress={() => void choose('review')} /> : null}
+        <Notice text={failed} />
       </Sheet>
     </>
   );

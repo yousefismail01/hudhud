@@ -1,8 +1,8 @@
-import { juzRange, passageOfAyah, passageRange, surahRange } from '@/data/quran';
+import { juzRange, passageOfAyah, passageRange, surahRange, TOTAL_AYAHS } from '@/data/quran';
 import { settleAgenda } from '@/lib/agenda';
 import { goalMet } from '@/lib/goals';
 import { markHeart } from '@/lib/heart';
-import { allKnown, diffMemorized, knownMask, knownPassages, sizeWord, withKnown } from '@/lib/memorized';
+import { allKnown, diffMemorized, knownMask, knownPassages, knownShare, partlyKnown, sizeWord, withKnown, withSections } from '@/lib/memorized';
 import { buildPlan, DEFAULT_SETTINGS, NO_AGENDA, rebuildPlan } from '@/lib/plan';
 import { withRows } from '@/lib/snapshot';
 import { AyahState, DAY_MS } from '@/lib/strength';
@@ -161,3 +161,28 @@ function snapshotRows(range: { start: number; end: number }, strength: number, r
   }
   return rows;
 }
+
+describe('the picker\'s figures', () => {
+  const mask = (ranges: { start: number; end: number }[]) => withKnown(new Uint8Array(TOTAL_AYAHS + 1), ranges, true);
+  test('share by length, a passage partly known, sections applied without losing a custom range', () => {
+    const mulk = surahRange(67);
+    expect(knownShare(mask([mulk]), mulk)).toBe(1);
+    expect(knownShare(mask([]), mulk)).toBe(0);
+    const half = knownShare(mask([{ start: mulk.start, end: mulk.start + 14 }]), mulk);
+    expect(half).toBeGreaterThan(0.3);
+    expect(half).toBeLessThan(0.7);
+    // Al-Baqara 1-3 known: its first passage (1-7) is partly known.
+    const baqara = surahRange(2);
+    const m = mask([{ start: baqara.start, end: baqara.start + 2 }]);
+    const first = passageOfAyah(baqara.start);
+    expect(partlyKnown(m, first, baqara)).toBe(true);
+    expect(partlyKnown(m, first + 1, baqara)).toBe(false);
+    // The second passage switched on, the first left as it was: Al-Baqara 1-3 stays.
+    const applied = withSections(m, baqara, new Set([first + 1]), new Set());
+    expect(applied[baqara.start + 2]).toBe(1);
+    expect(applied[baqara.start + 3]).toBe(0);
+    expect(allKnown(applied, passageRange(first + 1))).toBe(true);
+    // Switched off: gone.
+    expect(allKnown(withSections(applied, baqara, new Set(), new Set([first + 1])), passageRange(first + 1))).toBe(false);
+  });
+});

@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
 
 import { AnnouncementBody } from '@/components/announcements';
 import { leave, SocialGate } from '@/components/social-gate';
@@ -13,7 +13,7 @@ import { confirm } from '@/ui/confirm';
 import { Button, IconButton, Lipped } from '@/ui/core';
 import { Empty, Loaded, Page, Say } from '@/ui/social';
 import { useAct, useLoad } from '@/ui/social-hooks';
-import { color, outline, radius, space } from '@/ui/tokens';
+import { color, outline, radius, space, useLines, usePalette } from '@/ui/tokens';
 
 /**
  * A group's or class's announcements, newest first. Its admins (a class's
@@ -31,6 +31,8 @@ export default function AnnouncementsScreen() {
 }
 
 function List({ screen }: { screen: SocialScreen }) {
+  const lines = useLines();
+  const palette = usePalette();
   const params = useLocalSearchParams<{ id?: string }>();
   const id = typeof params.id === 'string' ? params.id : '';
   const { ops } = screen.social;
@@ -52,15 +54,20 @@ function List({ screen }: { screen: SocialScreen }) {
     void markAnnouncementsRead(id);
   }, [unread, id, markAnnouncementsRead]);
 
+  // The next page loads by itself as the list's end comes near: one read at a time.
+  const loading = useRef(false);
   const loadOlder = () => {
     const last = items[items.length - 1];
-    if (!last) return;
-    void act.run('older', () => ops.announcements(id, last.seq), {
-      then: (next) => {
-        setOlder((list) => [...list, ...(next?.items ?? [])]);
-        setMore(next?.more ?? false);
-      },
-    });
+    if (!hasMore || loading.current || !last) return;
+    loading.current = true;
+    void act
+      .run('older', () => ops.announcements(id, last.seq), {
+        then: (next) => {
+          setOlder((list) => [...list, ...(next?.items ?? [])]);
+          setMore(next?.more ?? false);
+        },
+      })
+      .finally(() => (loading.current = false));
   };
   // One native menu on a card: delete (confirmed) what the viewer may, report what is not theirs.
   const pick = async (item: Announcement) => {
@@ -88,6 +95,7 @@ function List({ screen }: { screen: SocialScreen }) {
       title="Announcements"
       onBack={leave}
       load={page}
+      onNearEnd={page.ready ? loadOlder : undefined}
       right={page.value?.canPost ? <IconButton symbol="square.and.pencil" label="Post an announcement" onPress={() => screen.open('/announce', { id })} /> : undefined}>
       <Say notice={act.notice} />
       <Loaded load={page}>
@@ -114,11 +122,11 @@ function List({ screen }: { screen: SocialScreen }) {
                   edge={color.ledge}
                   depth={3}
                   round={radius.card}
-                  faceStyle={styles.card}>
+                  faceStyle={[styles.card, { borderColor: lines.hairline }]}>
                   <AnnouncementBody item={item} now={screen.now} />
                 </Lipped>
               ))}
-              {hasMore ? <Button kind="outline" label="Older" busy={act.busy === 'older'} onPress={loadOlder} /> : null}
+              {act.busy === 'older' ? <ActivityIndicator accessibilityLabel="Loading older" color={palette.color.muted} /> : null}
               <Button kind="text" label="Community rules" onPress={() => void Linking.openURL(RULES_URL).catch(() => {})} />
             </View>
           )
@@ -131,5 +139,5 @@ function List({ screen }: { screen: SocialScreen }) {
 
 const styles = StyleSheet.create({
   list: { gap: space.m },
-  card: { padding: space.l, borderWidth: outline, borderColor: color.hairline },
+  card: { padding: space.l, borderWidth: outline },
 });

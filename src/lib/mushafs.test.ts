@@ -4,7 +4,8 @@
  * input, right at the anchors listed in MUSHAFS.md; one rule for a page
  * reference in every print; and no print changing anything the plan schedules.
  */
-import { DEFAULT_MUSHAF, type Layout, MADINAH, makeLayout, MUSHAFS, mushafOf, NO_PAGES } from '@/data/mushafs';
+import { DEFAULT_MUSHAF, type Layout, MADINAH, makeLayout, MUSHAFS, mushafOf, NO_PAGES, thePrint } from '@/data/mushafs';
+import { qcfPageOf } from '@/lib/qcf';
 import { type AyahRange, juzRange, passageRange, surahRange, TOTAL_AYAHS, TOTAL_PASSAGES } from '@/data/quran';
 import meta from '@/data/quran-meta.json';
 import { afterDay } from '@/lib/forecast';
@@ -203,5 +204,13 @@ describe('the print never changes the plan', () => {
     }
     const summary = summarizePlan(snapshot, { ...base, mushaf: DEFAULT_MUSHAF }, noonOf(key));
     for (const mushaf of choices) expect(summarizePlan(snapshot, { ...base, mushaf }, noonOf(key))).toEqual(summary);
+  });
+});
+
+describe('one print (owner, 2026-12-01)', () => {
+  test('every page number the app says is the page the reader opens', () => {
+    const differ: number[] = [];
+    for (let a = 1; a <= TOTAL_AYAHS; a++) if (thePrint().layout!.pageOfAyah(a) !== qcfPageOf(a)) differ.push(a);
+    expect(differ).toEqual([]);
   });
 });

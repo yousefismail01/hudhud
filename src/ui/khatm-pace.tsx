@@ -42,7 +42,7 @@ export function PacePicker({ value, onChange, today }: { value: KhatmPace | null
   const span = value?.by === 'date' ? daysSpan(today, value.finish) : 0;
   const minutes = value?.by === 'amount' && value.unit === 'minutes' ? value.count : 20;
   return (
-    <View style={styles.list} accessibilityRole="radiogroup">
+    <View style={styles.list}>
       {DAYS.map((d) => (
         <Choice key={d.days} label={d.label} hint={d.hint} selected={kind === `days${d.days}`} onPress={() => onChange({ by: 'date', finish: finishIn(today, d.days) })} />
       ))}

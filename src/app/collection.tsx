@@ -1,9 +1,10 @@
 import { useLocalSearchParams } from "expo-router";
 import { router } from "@/lib/router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { useReducedMotion } from "@/components/motion";
 import { surahs } from "@/data/quran";
 import { Emblem } from "@/emblems/emblem";
 import { emblemState, TIERS } from "@/emblems/tiers";
@@ -14,8 +15,8 @@ import { Shield } from "@/ui/catalogue-art";
 import { feel, NavBar } from "@/ui/core";
 import { ShareCardButton } from "@/ui/share-card";
 import { SurahName } from "@/ui/surah";
-import { color, hue, margin, radius, space } from "@/ui/tokens";
-import { Txt } from "@/ui/type";
+import { color, hue, margin, radius, space, useLines } from "@/ui/tokens";
+import { face, Txt } from "@/ui/type";
 
 /**
  * The emblem collection, in the reference's catalogue form (#111, #63): the
@@ -23,6 +24,7 @@ import { Txt } from "@/ui/type";
  * row of shields, then every emblem in a grid. The surah's number and name are text.
  */
 export default function CollectionScreen() {
+  const lines = useLines();
   const { surah: param } = useLocalSearchParams<{ surah?: string }>();
   const { snapshot, holds, now, settings } = useStore();
   const emblems = useMemo(() => {
@@ -35,6 +37,8 @@ export default function CollectionScreen() {
   const [selected, setSelected] = useState(
     Number(param) || earned[0]?.surah || emblems[0].surah,
   );
+  const list = useRef<FlatList<(typeof emblems)[number]>>(null);
+  const reduced = useReducedMotion();
   const current = emblems.find((e) => e.surah === selected) ?? emblems[0];
   const surah = surahs[current.surah - 1];
 
@@ -43,6 +47,7 @@ export default function CollectionScreen() {
       <NavBar title="Collection" onBack={() => router.back()} />
       {/* The grid is a list of rows, so only the emblems near the screen are drawn (each is an image, two when locked). */}
       <FlatList
+        ref={list}
         data={emblems}
         keyExtractor={(emblem) => String(emblem.surah)}
         numColumns={4}
@@ -101,8 +106,10 @@ export default function CollectionScreen() {
               ) : null}
             </View>
 
+            {/* One element for VoiceOver: a label alone on a plain view is never read. */}
             <View
               style={styles.tiers}
+              accessible
               accessibilityLabel="Tiers: Seed, Bronze at 7 days, Silver at 30, Gold at 90, Radiant at 365"
             >
               {TIERS.map(({ tier, label, days }) => (
@@ -139,10 +146,12 @@ export default function CollectionScreen() {
               onPress={() => {
                 feel.select();
                 setSelected(emblem.surah);
+                // The emblem shows in the header: bring it into view, wherever in the grid this one was.
+                list.current?.scrollToOffset({ offset: 0, animated: !reduced });
               }}
               style={({ pressed }) => [
                 styles.cell,
-                on && styles.cellOn,
+                on && [styles.cellOn, { borderColor: lines.hue.emerald.base }],
                 pressed && { opacity: 0.7 },
               ]}
             >
@@ -199,21 +208,21 @@ const styles = StyleSheet.create({
     backgroundColor: hue.gold.wash,
     marginTop: space.xs,
   },
-  tierText: { fontFamily: "HankenGrotesk_700Bold", color: hue.gold.text },
+  tierText: { fontFamily: face.bold, color: hue.gold.text },
   tiers: {
     flexDirection: "row",
     justifyContent: "space-between",
     paddingHorizontal: space.xs,
   },
   tier: { alignItems: "center", gap: 2 },
-  tierLabel: { color: color.text, fontFamily: "HankenGrotesk_600SemiBold" },
+  tierLabel: { color: color.text, fontFamily: face.semibold },
   tierDays: { fontSize: 12, lineHeight: 15 },
   sectionHead: {
     flexDirection: "row",
     alignItems: "baseline",
     justifyContent: "space-between",
   },
-  sectionTitle: { fontFamily: "HankenGrotesk_700Bold", fontSize: 18 },
+  sectionTitle: { fontFamily: face.bold, fontSize: 18 },
   cell: {
     width: "25%",
     alignItems: "center",
@@ -223,6 +232,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: "transparent",
   },
-  cellOn: { borderColor: hue.emerald.base, backgroundColor: hue.emerald.wash },
+  cellOn: { backgroundColor: hue.emerald.wash },
   cellName: { color: color.text, paddingHorizontal: 2 },
 });

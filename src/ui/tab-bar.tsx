@@ -9,7 +9,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useReducedMotion } from '@/components/motion';
 import { feel } from '@/ui/core';
 import { useGlass } from '@/ui/glass';
-import { color, outline, usePalette, useScheme } from '@/ui/tokens';
+import { color, outline, usePalette, useScheme, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const ICONS: Record<string, { symbol: SFSymbol; label: string }> = {
@@ -42,6 +42,7 @@ export const tabPillTop = (insetBottom: number) => pillBottom(insetBottom) + HEI
  * Transparency, it is the solid white pill.
  */
 export function FloatingBar({ state, navigateToTab }: Pick<BottomTabBarProps, 'state' | 'navigateToTab'>) {
+  const lines = useLines();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const glass = useGlass();
@@ -107,7 +108,7 @@ export function FloatingBar({ state, navigateToTab }: Pick<BottomTabBarProps, 's
             {tabs}
           </GlassView>
         ) : (
-          <View style={[styles.bar, styles.solid]}>{tabs}</View>
+          <View style={[styles.bar, [styles.solid, { borderColor: lines.pillLine }]]}>{tabs}</View>
         )}
       </View>
     </>
@@ -120,7 +121,6 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', padding: PAD, borderRadius: 999, borderWidth: outline },
   solid: {
     backgroundColor: color.pill,
-    borderColor: color.pillLine,
     shadowColor: color.shadow,
     shadowOpacity: 0.1,
     shadowRadius: 16,

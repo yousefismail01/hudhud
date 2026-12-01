@@ -3,16 +3,17 @@ import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useActiveClock } from '@/components/active-clock';
 import { Rise } from '@/components/motion';
 import { type AyahRange, ayahRef, quarterOfAyah, quarterRange, TOTAL_AYAHS } from '@/data/quran';
-import { mushafOf } from '@/data/mushafs';
+import { thePrint } from '@/data/mushafs';
 import { clockText, spokenClock } from '@/lib/clock';
 import { isStop, linesOf, nextPace, readMinutes, readTitle, stopsBetween } from '@/lib/khatm';
 import { labelOf, pageRefOf, quarterName } from '@/lib/labels';
+import { qcfPageOf } from '@/lib/qcf';
 import { dayKey } from '@/lib/strength';
 import { type ReadResult, useStore } from '@/state/store';
 import { Art, Bolt } from '@/ui/art';
@@ -25,8 +26,8 @@ import { KhatmMoment } from '@/ui/khatm-moment';
 import { FreezeMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
 import { StopPicker } from '@/ui/stop-picker';
 import { READING } from '@/ui/task-look';
-import { color, hue, margin, radius, readHue, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { color, control, hue, icon, margin, radius, readHue, space, stroke, useLines } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
 
 const KEEP_AWAKE_TAG = 'hifz-read-timer';
 
@@ -56,8 +57,9 @@ export default function ReadScreen() {
 }
 
 function Read() {
+  const lines = useLines();
   const { more } = useLocalSearchParams<{ more?: string }>();
-  const { khatm, reading, settings, readSpeed, logReading, startReading, log, now, freezes, maxFreezes } = useStore();
+  const { khatm, reading, readSpeed, logReading, startReading, log, now, freezes, maxFreezes } = useStore();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   // Captured once: a day rolling over while the screen is open does not move what is being read.
@@ -117,9 +119,9 @@ function Read() {
 
   const tone = hue[readHue];
   const portion: AyahRange = { start: plan.from, end: plan.end };
-  const label = labelOf(portion, mushafOf(settings.mushaf));
+  const label = labelOf(portion, thePrint());
   const minutes = Math.max(1, Math.round(readMinutes(portion, readSpeed)));
-  const openAt = pageRefOf([{ start: plan.from, end: plan.from }], mushafOf(settings.mushaf));
+  const openAt = pageRefOf([{ start: plan.from, end: plan.from }], thePrint());
   const recitedToday = log.some((row) => row.day === dayKey(now));
 
   const save = async () => {
@@ -168,6 +170,11 @@ function Read() {
   }
 
   const shown = stop ?? plan.end;
+  // The app's mushaf at where this reading begins, whenever it is wanted.
+  const openMushaf = () => {
+    feel.select();
+    router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(plan.from)) } });
+  };
   const choice: 'end' | 'earlier' | 'further' = shown === plan.end ? 'end' : shown < plan.end ? 'earlier' : 'further';
 
   return (
@@ -181,6 +188,7 @@ function Read() {
         <View style={styles.flex}>
           <Progress value={plan.share} tone={readHue} />
         </View>
+        <IconButton symbol="book" label="Open the mushaf" onPress={openMushaf} />
         <View style={styles.bolt} accessible accessibilityLabel={recitedToday ? 'Streak kept today' : 'Streak not yet kept today'}>
           <Bolt size={24} lit={recitedToday || !!done} />
         </View>
@@ -201,15 +209,22 @@ function Read() {
               <Txt variant="caption">{[label.place, label.pageRef].filter(Boolean).join(' · ')}</Txt>
               <Txt variant="caption">About {minutes} min</Txt>
             </Rise>
-            {/* The app shows no Quran text: it says where to open the mushaf and where to stop. */}
-            <Rise delay={150} style={styles.mushaf}>
-              <SymbolView accessible={false} name="book" size={18} weight="semibold" tintColor={tone.text} />
-              <Txt variant="label" style={styles.mushafText}>
-                Open your mushaf at {ref(plan.from)}
-                {openAt ? `, ${openAt}` : ''}
-              </Txt>
+            {/* Where to read from, opening the app's own mushaf there (owner: the mushaf a tap away at any point). */}
+            <Rise delay={150}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityHint="Opens the mushaf there"
+                onPress={openMushaf}
+                style={({ pressed }) => [styles.mushaf, pressed && styles.pressedMushaf]}>
+                <SymbolView accessible={false} name="book" size={icon.m} weight="semibold" tintColor={tone.text} />
+                <Txt variant="label" style={styles.mushafText}>
+                  Open the mushaf at {ref(plan.from)}
+                  {openAt ? `, ${openAt}` : ''}
+                </Txt>
+                <SymbolView accessible={false} name="chevron.right" size={13} weight="semibold" tintColor={tone.text} />
+              </Pressable>
             </Rise>
-            <Rise delay={180} style={styles.card}>
+            <Rise delay={180} style={[styles.card, { borderColor: lines.hairline }]}>
               <View style={styles.cardRow}>
                 <Txt variant="micro" tone="muted" style={styles.cardKey}>
                   From
@@ -243,7 +258,7 @@ function Read() {
                 Where did you stop?
               </Txt>
             </Rise>
-            <View style={styles.tiles} accessibilityRole="radiogroup">
+            <View style={styles.tiles}>
               <Tile label={`At ${ref(plan.end)}`} hint={more === '1' ? stopWord(plan.end) : 'The end of today’s reading'} selected={choice === 'end'} tone={readHue} onPress={() => !done && setStop(plan.end)} style={styles.tile}>
                 <TileBody title={`At ${ref(plan.end)}`} detail={more === '1' ? stopWord(plan.end) : 'Today’s reading'} on={choice === 'end'} />
               </Tile>
@@ -311,8 +326,8 @@ function Read() {
                 face={color.raised}
                 edge={color.hairline}
                 depth={3}
-                faceStyle={styles.control}>
-                <SymbolView accessible={false} name={timer.state === 'paused' ? 'play.fill' : 'pause.fill'} size={18} weight="semibold" tintColor={color.text} />
+                faceStyle={[styles.control, { borderColor: lines.hairline }]}>
+                <SymbolView accessible={false} name={timer.state === 'paused' ? 'play.fill' : 'pause.fill'} size={icon.m} weight="semibold" tintColor={color.text} />
               </Lipped>
               <View style={styles.clockBox} accessible accessibilityLabel={`${spokenClock(timer.elapsed)}${timer.state === 'paused' ? ', paused' : ''}`}>
                 <Txt variant="numeral" style={styles.clock}>
@@ -370,7 +385,7 @@ function TileBody({ title, detail, on }: { title: string; detail: string; on: bo
   return (
     <View style={styles.tileBody}>
       <View style={styles.flex}>
-        <Txt variant="label" style={styles.tileTitle}>
+        <Txt variant="voice" style={styles.tileTitle}>
           {title}
         </Txt>
         <Txt variant="caption">{detail}</Txt>
@@ -385,15 +400,16 @@ const styles = StyleSheet.create({
   nav: { height: 52, paddingHorizontal: margin.screen - 6, flexDirection: 'row', alignItems: 'center', gap: space.s },
   bolt: { width: 36, alignItems: 'center' },
   flex: { flex: 1 },
-  bold: { fontFamily: 'HankenGrotesk_700Bold' },
+  bold: { fontFamily: face.bold },
   wide: { alignSelf: 'stretch' },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl, gap: space.l },
   body: { paddingHorizontal: margin.screen, paddingBottom: space.xl, gap: space.l },
   hero: { alignItems: 'flex-start', marginTop: space.s },
   headBlock: { gap: space.s },
   mushaf: { flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m, borderRadius: radius.tile, backgroundColor: color.well },
-  mushafText: { flex: 1, fontFamily: 'HankenGrotesk_700Bold' },
-  card: { borderRadius: radius.tile, borderWidth: 2, borderColor: color.hairline, padding: space.l, gap: space.m },
+  mushafText: { flex: 1, fontFamily: face.bold },
+  pressedMushaf: { opacity: 0.7 },
+  card: { borderRadius: radius.tile, borderWidth: stroke.strong, padding: space.l, gap: space.m },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   cardKey: { width: 48 },
   line: { height: 1, backgroundColor: color.hairline },
@@ -402,15 +418,15 @@ const styles = StyleSheet.create({
   tiles: { gap: space.m },
   tile: { minHeight: 80 },
   tileBody: { flexDirection: 'row', alignItems: 'center', gap: space.l, alignSelf: 'stretch' },
-  tileTitle: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 18 },
+  tileTitle: { fontFamily: face.bold },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   footBird: { marginVertical: -10 },
   skipTimer: { alignSelf: 'center' },
-  control: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.hairline },
+  control: { width: control.primary, height: control.primary, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', borderWidth: stroke.strong },
   clockBox: { minWidth: 92, alignItems: 'center' },
   clock: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
   footer: { paddingHorizontal: margin.screen, paddingBottom: space.m, paddingTop: space.s, gap: space.s },
-  sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: margin.screen, paddingTop: space.l, paddingBottom: space.xl, gap: space.l },
+  sheet: { borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, paddingHorizontal: margin.screen, paddingTop: space.l, paddingBottom: space.xl, gap: space.l },
   sheetHead: { flexDirection: 'row', alignItems: 'flex-end', gap: space.m },
   sheetBird: { marginBottom: -8 },
   sheetTitleRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.s },

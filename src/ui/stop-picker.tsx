@@ -12,7 +12,7 @@ import { stopsBetween } from '@/lib/khatm';
 import { quarterName } from '@/lib/labels';
 import { feel, Button, IconButton } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
-import { color, hue, radius, readHue, space } from '@/ui/tokens';
+import { hue, radius, readHue, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const ref = (id: number) => {
@@ -38,6 +38,7 @@ export function StopPicker({
   onPick: (ayah: number) => void;
   onClose: () => void;
 }) {
+  const lines = useLines();
   const [picked, setPicked] = useState(initial);
   const [juz, setJuz] = useState(() => juzOfAyah(initial));
   // Opened again with another start: begin from it.
@@ -83,7 +84,7 @@ export function StopPicker({
                   feel.select();
                   setPicked(stop.ayah);
                 }}
-                style={({ pressed }) => [styles.row, on && { backgroundColor: tone.wash, borderColor: tone.base }, pressed && { opacity: 0.6 }]}>
+                style={({ pressed }) => [[styles.row, { borderColor: lines.hairline }], on && { backgroundColor: tone.wash, borderColor: tone.base }, pressed && { opacity: 0.6 }]}>
                 <View style={styles.grow}>
                   <Txt variant="label" style={[styles.bold, on && { color: tone.text }]}>
                     {label}
@@ -133,7 +134,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.m,
     borderRadius: radius.tile,
     borderWidth: 2,
-    borderColor: color.hairline,
   },
   exact: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   space: { width: 44, height: 44 },

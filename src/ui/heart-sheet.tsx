@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 
-import { PillRow } from '@/components/onboarding-parts';
+import { PillRow } from '@/ui/controls';
 import { passageOfAyah, surahRange, surahs } from '@/data/quran';
 import { heartNudge } from '@/lib/asks';
 import { heartKnownBefore, heartPassages, HEART_PRESELECT, inHeartOrder } from '@/lib/heart';
@@ -9,6 +9,7 @@ import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Button } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
+import { Notice } from '@/ui/states';
 import { space } from '@/ui/tokens';
 
 /**
@@ -38,6 +39,7 @@ export function HeartSheet({ visible, onClose }: { visible: boolean; onClose: ()
   const { choices } = useHeartOffer();
   const [picked, setPicked] = useState<ReadonlySet<number> | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const on = useMemo(() => new Set([...(picked ?? HEART_PRESELECT)].filter((n) => choices.includes(n))), [picked, choices]);
   const all = choices.length > 0 && on.size === choices.length;
   const toggle = (n: number) => {
@@ -47,10 +49,14 @@ export function HeartSheet({ visible, onClose }: { visible: boolean; onClose: ()
   };
   const mark = async () => {
     setBusy(true);
+    setFailed(null);
     try {
       for (const n of on) await markByHeart({ unit: 'surah', n });
       await markAsked('heart');
       onClose();
+    } catch {
+      // Surahs marked before the failure stay marked (each is its own commit); say so and let them try the rest.
+      setFailed('Couldn’t mark them all. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -63,6 +69,7 @@ export function HeartSheet({ visible, onClose }: { visible: boolean; onClose: ()
           <PillRow key={n} label={surahs[n - 1].en} selected={on.has(n)} onPress={() => toggle(n)} />
         ))}
       </ScrollView>
+      <Notice text={failed} />
       <Button label="Mark by heart" kind="go" tone="gold" disabled={on.size === 0} busy={busy} onPress={mark} />
     </Sheet>
   );
