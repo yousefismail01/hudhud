@@ -51,9 +51,9 @@ export function ayahHifz(snapshot: Snapshot, ayah: number, now: number, outlook:
   if (node === 'slipping') return { ...base, line: 'Slipping', tone: 'coral' };
   const tone = node === 'shaky' ? 'sand' : 'emerald';
   if (!o || !o.dueAt) return { ...base, line: 'Memorized', tone };
-  if (isDueOn(o.dueDay, now)) return { ...base, line: 'Memorized · due', tone };
+  if (isDueOn(o.dueDay, now)) return { ...base, line: 'Memorized, due for review', tone };
   const days = calendarDaysBetween(now, o.dueAt);
-  return { ...base, line: `Memorized · back ${days <= 1 ? 'tomorrow' : `in ${days} days`}`, tone };
+  return { ...base, line: `Memorized, back ${days <= 1 ? 'tomorrow' : `in ${days} days`}`, tone };
 }
 
 /** The surah an ayah is in, by number (what Memorize next pins). */

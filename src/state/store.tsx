@@ -404,7 +404,8 @@ export type Store = {
    */
   asideWarning: (target: AsideTarget, purpose?: AsidePurpose) => 'weak' | 'overdue' | null;
   /**
-   * Whether the daily minutes can keep everything memorized within its deadlines: `overloaded`,
+   * Whether the daily minutes are enough: `overloaded` (lib/plan `overloadedOf`: also below the
+   * needed figure, or while late material is still being paid),
    * the one "minutes a day needed" figure (`neededMinutes`, the summary's), and how many passages
    * are already late (`behind`). Why new work is slowed (`slowed`, `repairPercent`) or given to
    * relearning (`relearning`). And `away`: the absence before today, when there was one (see
@@ -705,6 +706,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         settled = { ...settled, byHeart: auto.heart };
         if (auto.added.length) replan = true;
       }
+      // The share of set days lately recited (lib/attendance, audit M2): the day's plan finds its cycle for
+      // the days really recited. Kept in memory only (never in `agendaRows`); today is left out, so it holds all day.
+      const recitedDays = new Set(latestLog.current.map((row) => row.day));
+      const paused = new Set([...pausedDaysOf(settled.pause)].filter((d) => !recitedDays.has(d)));
+      const attendance = attendanceOf(recitedDays, currentSettings.days, time, paused).share;
+      if (attendance !== (settled.attendance ?? 1)) settled = { ...settled, attendance };
       // Today's reading portion is fixed as the day begins, beside the plan (lib/khatm).
       const khatmBefore = latestKhatm.current;
       const khatm = settleKhatm(khatmBefore, day, currentSettings.days, readSpeedOf(latestPace.current));
@@ -1284,7 +1291,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const agendaBefore = latestAgenda.current;
         // Compute.
         const outcome = checkOutcome({ snapshot, check, settings, now: time });
-        const nextAgenda = outcome.rows.length ? withRecitation(agendaBefore, { walk: null, longAyah: undefined, after: outcome.after, time }) : agendaBefore;
+        const nextAgenda = outcome.rows.length ? withRecitation(agendaBefore, { walk: null, longAyah: undefined, after: outcome.after, time, belowSolid: outcome.belowSolid }) : agendaBefore;
         const nextChecks = withAnswer(latestChecks.current, check.id, 'applied', today);
         // Today's pending tasks follow the new strengths, as after any edit; what is done stays as it was.
         const rebuilt = outcome.rows.length && onboarded && planDay.current === today ? rebuildPlan(outcome.after, settings, time, latestPlan.current, nextAgenda) : null;

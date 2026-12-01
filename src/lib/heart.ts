@@ -24,7 +24,11 @@
  * - It holds while every ayah stays memorized and nothing has rated or set it
  *   below solid since it was marked: a Shaky or Forgot recitation (the check or
  *   any other) or an edit ends it, and it is back in ordinary review at the
- *   strength that rating gave (`settleHeart`).
+ *   strength that rating gave. An edit, a Forgot or a Shaky on what was below
+ *   firm leaves a strength under HEART_HOLD_FROM (`settleHeart`); a Shaky on
+ *   firm material leaves 0.9 (lib/strength, owner's decision 2026-12-01), so
+ *   the rating itself ends it: the recitation names what it rated below Solid
+ *   (`Recitation.belowSolid`, `heartRated`, lib/forecast `withRecitation`).
  */
 import { AYAH_LINES, type AyahRange, LINES_PER_PAGE, passageOfAyah, passageRange, surahOfAyah, surahRange, surahs, TOTAL_AYAHS, TOTAL_PASSAGES } from '@/data/quran';
 import { parseJson } from '@/lib/json';
@@ -38,8 +42,9 @@ export const BY_HEART_CHECK_DAYS = 365;
 /** Each passage's check is moved by up to this many days either way, by a fixed amount from its number. */
 export const BY_HEART_SPREAD_DAYS = 30;
 /**
- * A recorded strength under this (the Shaky and Forgot ratings give 0.6 and 0.3;
- * Solid never goes below 0.87) set after marking ends by heart.
+ * A recorded strength under this (Forgot gives 0.3, Shaky 0.6 below firm; Solid
+ * never goes below 0.87) set after marking ends by heart. A Shaky on firm
+ * material gives 0.9 and ends it by its rating instead (`heartRated`).
  */
 export const HEART_HOLD_FROM = 0.75;
 /** By-heart material is shown at its recorded strength, never decayed, and never under solid (0.9: `strengthNow` in lib/snapshot). */
@@ -178,6 +183,11 @@ export function stillHeld(item: HeartItem, snapshot: Snapshot): boolean {
     }
   }
   return true;
+}
+
+/** True when a recitation rated some of this item's ayahs below Solid (`ranges`): it is by heart no longer. */
+export function heartRated(item: HeartItem, ranges: readonly AyahRange[]): boolean {
+  return item.ranges.some((a) => ranges.some((b) => a.start <= b.end && b.start <= a.end));
 }
 
 /** A surah that is one passage and fits on one page. */

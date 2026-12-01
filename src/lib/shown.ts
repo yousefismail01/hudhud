@@ -81,9 +81,9 @@ export function beforeBeginning(day: string, began: string | null): boolean {
  */
 export function streakWords(streak: number, best: number): { title: string; line: string } {
   if (streak === 0) return { title: best > 0 ? 'Begin again' : 'Start your streak', line: 'Recite today to begin.' };
-  if (streak < 7) return { title: 'You stayed with it!', line: 'Rest days never break it.' };
-  if (streak < 30) return { title: 'Great work!', line: 'A habit is forming.' };
-  return { title: 'Steadfast', line: 'Few keep going this long.' };
+  if (streak < 7) return { title: 'You stayed with it', line: 'Rest days never break it.' };
+  if (streak < 30) return { title: 'Keeping steady', line: 'A habit is forming.' };
+  return { title: 'Steadfast', line: 'A lasting habit.' };
 }
 
 /**
@@ -236,7 +236,7 @@ export function nothingToday(input: NothingInput): Nothing {
   if (settings.goal === 'parts' && settings.goalJuz.length === 0) return { cause: 'noGoal', line: 'No juz chosen yet', actions: two([...more, 'plan', ...read]) };
   if (known === 0 && (settings.goal === 'keep' || !learning)) return { cause: 'empty', line: 'Nothing memorized yet', actions: two([...more, 'add', 'plan']) };
   // A lighter day holds new lines back whatever else is true: say that, and offer the plan (where it is ended).
-  if (lighter) return { cause: 'lighter', line: 'Lighter day · nothing due', actions: two([...extra, 'plan']) };
+  if (lighter) return { cause: 'lighter', line: 'Nothing due on a lighter day', actions: two([...extra, 'plan']) };
   if (learning && !paused && asides === 0) return { cause: 'noLines', line: 'No new lines fit today', actions: two([...more, 'plan', ...read]) };
   if (asides > 0 && (known === 0 || !learning || !paused)) return { cause: 'aside', line: 'The rest is set aside', actions: two([...more, 'asides', ...read]) };
   if (learning && paused) return { cause: 'held', line: 'New lines wait for review', actions: two([...extra, 'plan']) };
@@ -279,7 +279,7 @@ export function dayShare(rows: readonly DayRow[]): number | null {
 /** A chip's words over Today's carousel: the kind's first word and its minutes ("Old 11m"), or that it was skipped. */
 export function chipWord(label: string, row: DayRow): string {
   const name = label.split(' ')[0];
-  if (row.state === 'skipped') return `${name} · skipped`;
+  if (row.state === 'skipped') return `${name} skipped`;
   return `${name} ${Math.max(1, Math.round(row.minutes))}m`;
 }
 
@@ -324,6 +324,29 @@ export function timedKindOf(task: { kind: TaskKind; relearn?: boolean }): 'revie
  */
 export function showsTimerNote(input: { timed: boolean; sure: boolean; notedOn: string | null | undefined; today: string; timerOff?: boolean }): boolean {
   return !input.timed && !input.sure && !input.timerOff && input.notedOn !== input.today;
+}
+
+/**
+ * Today's minutes pill, beside the day line, when the plan is overloaded (lib/plan
+ * `overloadedOf`). "Needs N min" only while the day's minutes are under the needed
+ * figure; since audit M1 a late backlog alone also raises `overloaded` with the
+ * minutes already enough, and then the pill says so ("Catching up") rather than
+ * name a figure at or under the current minutes. `sheet` is the line in the minutes
+ * sheet the pill opens (the reason). Null: no pill.
+ */
+export function minutesPill(
+  status: { overloaded: boolean; neededMinutes: number; behind: number; targetMissed?: boolean },
+  minutes: number,
+): { text: string; label: string; sheet: string } | null {
+  if (!status.overloaded) return null;
+  if (status.neededMinutes > minutes) {
+    return {
+      text: `Needs ${status.neededMinutes} min`,
+      label: `Needs about ${status.neededMinutes} minutes a day`,
+      sheet: status.targetMissed ? `About ${status.neededMinutes} meets your date.` : `About ${status.neededMinutes} keeps everything.`,
+    };
+  }
+  return { text: 'Catching up', label: 'Catching up on late review', sheet: 'Your minutes are enough. Late review is being caught up.' };
 }
 
 /**
@@ -378,15 +401,15 @@ const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 export function focusLine(input: FocusInput): FocusLine | null {
   // A rest day and a finished day are said by the glance ("Rest day · Streak safe", "Today is done"): the line is tomorrow.
   if (input.rest || input.dayDone) return input.tomorrow ? { kind: 'tomorrow', text: input.tomorrow, tone: 'emerald', target: { to: 'week' } } : null;
-  if (input.away) return { kind: 'away', text: input.away.reviewFirst ? 'Welcome back · review first' : 'Welcome back', tone: 'blue', target: input.reviewTask ? { to: 'task', id: input.reviewTask } : null };
-  if (input.behind > 0) return { kind: 'late', text: `${counted(input.behind, 'passage')} slipping · review first`, tone: 'coral', target: input.reviewTask ? { to: 'task', id: input.reviewTask } : { to: 'week' } };
+  if (input.away) return { kind: 'away', text: input.away.reviewFirst ? 'Welcome back. Review first.' : 'Welcome back', tone: 'blue', target: input.reviewTask ? { to: 'task', id: input.reviewTask } : null };
+  if (input.behind > 0) return { kind: 'late', text: `${counted(input.behind, 'section')} slipping. Review first.`, tone: 'coral', target: input.reviewTask ? { to: 'task', id: input.reviewTask } : { to: 'week' } };
   const goal = input.goal;
   if (goal && (goal.status === 'late' || goal.status === 'behind' || goal.status === 'on-track')) {
     const word = goal.status === 'on-track' ? 'on track' : goal.status;
-    return { kind: 'goal', text: `${goal.title} by ${goal.by} · ${word}`, tone: goal.status === 'on-track' ? 'emerald' : 'coral', target: { to: 'goal', id: goal.id } };
+    return { kind: 'goal', text: `${goal.title} by ${goal.by} is ${word}`, tone: goal.status === 'on-track' ? 'emerald' : 'coral', target: { to: 'goal', id: goal.id } };
   }
   if (input.finishing && input.finishing.left > 0)
-    return { kind: 'finish', text: `${input.finishing.title} · ${counted(input.finishing.left, 'ayah')} left to finish`, tone: 'gold', target: { to: 'task', id: input.finishing.task } };
+    return { kind: 'finish', text: `${counted(input.finishing.left, 'ayah')} left to finish ${input.finishing.title}`, tone: 'gold', target: { to: 'task', id: input.finishing.task } };
   if (input.nearest && input.nearest.left > 0)
     return { kind: 'progress', text: `${counted(input.nearest.left, 'section')} from Juz ${input.nearest.juz} complete`, tone: 'emerald', target: { to: 'juz', juz: input.nearest.juz } };
   return null;
@@ -436,22 +459,22 @@ export type CompanionInput =
 export function companionLine(input: CompanionInput): { text: string; pose: CompanionPose } {
   switch (input.kind) {
     case 'old':
-      return { text: 'Let’s strengthen what you’ve already learned.', pose: 'reciting' };
+      return { text: 'Time to review what you know.', pose: 'reciting' };
     case 'recent':
-      return { text: 'These ayahs are still fresh. Let’s keep them that way!', pose: 'encourage' };
+      return { text: 'These ayahs are new. Reviewing now helps them stay.', pose: 'encourage' };
     case 'rescue':
-      return { text: 'These are slipping. Let’s catch them now.', pose: 'determined' };
+      return { text: 'These are slipping. Review them first.', pose: 'determined' };
     case 'new':
-      if (input.relearn) return { text: 'Let’s bring these ayahs back.', pose: 'determined' };
+      if (input.relearn) return { text: 'These ayahs need learning again.', pose: 'determined' };
       if (input.begins) return { text: `Ready to begin ${input.surah}?`, pose: 'reading' };
-      if (input.left !== null && input.left > 0 && input.left <= 20) return { text: `${input.left} ${input.left === 1 ? 'ayah' : 'ayahs'} left of ${input.surah}. Let’s finish it!`, pose: 'reading' };
+      if (input.left !== null && input.left > 0 && input.left <= 20) return { text: `${input.left} ${input.left === 1 ? 'ayah' : 'ayahs'} left of ${input.surah}.`, pose: 'reading' };
       return { text: `Ready for more of ${input.surah}?`, pose: 'reading' };
     case 'read':
       return { text: 'Ready when you are', pose: 'idle' };
     case 'skipped':
       return { text: 'Skipped for today', pose: 'idle' };
     case 'done':
-      return { text: 'Alhamdulillah! You’ve completed today’s journey.', pose: 'proud' };
+      return { text: 'Alhamdulillah. Today is done.', pose: 'proud' };
   }
 }
 

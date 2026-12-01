@@ -85,15 +85,16 @@ export function sharesNothing(summary: SharedSummary | null): boolean {
 }
 
 /**
- * A person's row in a list: only what they share, most telling first.
+ * A person's row in a list: only what they share, most telling first, never a zero streak or "Not yet today".
  * "12 day streak · Done today · 43 sections · 1 juz". Empty when nothing has come yet.
  */
 export function summaryLine(summary: SharedSummary | null, now: number): string {
   if (!summary) return '';
   const parts: string[] = [];
-  if (summary.streak !== undefined) parts.push(`${summary.streak} day streak`);
+  // Never a zero or a "not yet": a list of people is for encouragement (docs/COMMUNITY_SPEC.md).
+  if (summary.streak) parts.push(`${summary.streak.toLocaleString('en-US')} day streak`);
   const today = todayOf(summary, now);
-  if (today) parts.push(TODAY_WORD[today]);
+  if (today && today !== 'none') parts.push(TODAY_WORD[today]);
   const kept = keptWord(summary);
   if (kept) parts.push(kept);
   if (parts.length === 0 && summary.level !== undefined) parts.push(`Level ${summary.level}`);
@@ -239,8 +240,9 @@ export function dueWord(due: string | null, today: string): string {
  * `destructive` marks what deletes, removes, bans, ends or cannot be undone.
  */
 export const ASK = {
-  removeFriend: (name: string): Ask => ({ title: `Remove ${name}?`, message: 'You stop seeing each other’s progress.', confirm: 'Remove', destructive: true }),
-  block: (name: string): Ask => ({ title: `Block ${name}?`, message: 'They can’t find you, add you or see you.', confirm: 'Block', destructive: true }),
+  removeFriend: (name: string): Ask => ({ title: `Remove ${name}?`, message: 'You stop seeing each other’s progress, and any partnership ends.', confirm: 'Remove', destructive: true }),
+  endPartner: (name: string): Ask => ({ title: `End partnership with ${name}?`, message: 'You stay friends. Your aims and encouragement are removed.', confirm: 'End', destructive: true }),
+  block: (name: string): Ask => ({ title: `Block ${name}?`, message: 'They can’t find you, add you or see you. Any partnership ends.', confirm: 'Block', destructive: true }),
   leave: (kind: 'group' | 'class', role: Role): Ask => ({
     title: kind === 'class' ? 'Leave this class?' : 'Leave this group?',
     message:

@@ -19,9 +19,28 @@
  * While it plays, the audio session is the recitation's (heard with the ringer off, other audio paused, and on
  * in the background); when it stops, the interface sounds' own session (ui/sound.ts: silent with the ringer off,
  * mixing) is put back. The request for each file carries nothing about the reciter: a plain GET of a public file.
+ *
+ * Now Playing (lock screen, Control Center): the reciting player (`current`) is the lock screen's, with the ayah
+ * ("Al-Baqarah, ayah 5", or "Bismillah" while it plays), the reciter's name and "Hudhud". It is told only when one of
+ * those changes (from `publish` and wherever `current` changes hands, `takeTurn`), never per clock report; when `current`
+ * changes, the new player takes the lock screen (only one player holds it). Stop clears it. No artwork: expo-audio
+ * fetches it from a URL, and nothing bundled has one. expo-audio's lock screen acts on the native player itself and
+ * tells JS nothing: play/pause and the scrubber come from it. A pause or play from there is learned
+ * from the player's reports (`fromOutside`: a playing ↔ paused turn the app did not make), and a jump on the scrubber
+ * by the clock: the queue follows it back or on when each ayah is recited once.
+ *
+ * Previous / next ayah from the lock screen: expo-audio wires next/previous track for a playlist only, so the app's own
+ * module (modules/now-playing-commands, iOS) shows ⏮ ⏭ and hides the ±seek buttons. expo-audio turns them off again
+ * whenever it (re)takes the lock screen (`setActiveForLockScreen`, `updateLockScreenMetadata`), so `nowPlaying` enables
+ * them after each of those, and disables them once the lock screen is cleared. ⏭ is `next()`: the next ayah, or past
+ * the basmala. ⏮ is the ayah before, from its start (not this ayah again, as the card's Back is once past an ayah's
+ * first seconds), or the basmala again while it plays. Without the module (Expo Go, Jest, Android) there are no track
+ * buttons; play/pause and the scrubber are expo-audio's either way.
  */
-import { type AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
+import { type AudioLockScreenOptions, type AudioPlayer, type AudioStatus, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { useSyncExternalStore } from 'react';
+
+import commands from '../../modules/now-playing-commands';
 
 import { ayahRef, surahRange } from '@/data/quran';
 
@@ -38,6 +57,7 @@ let state: PlayerState = { queue: null, basmala: false, reciter: '', paused: fal
 const listeners = new Set<() => void>();
 const publish = (next: PlayerState) => {
   state = next;
+  nowPlaying();
   listeners.forEach((l) => l());
 };
 
@@ -79,6 +99,7 @@ function settled(i: number, ms: number): boolean {
   return false;
 }
 function seek(i: number, ms: number): Promise<void> {
+  own();
   sought[i] = { ms, by: Date.now() + SEEK_WAIT_MS };
   return players[i].seekTo(ms / 1000, 0, 0);
 }
@@ -86,7 +107,7 @@ function seek(i: number, ms: number): Promise<void> {
 /** The surah being recited in the current player, or null while the basmala from Al-Fatihah plays. */
 let rec: SurahRecitation | null = null;
 /** The basmala from Al-Fatihah: it ends at `end` ms, then `then` (the surah, loaded in the other player) plays from `at`, ayah `index`. */
-let clip: { end: number; then: SurahRecitation; at: number; index: number } | null = null;
+let clip: { voice: SurahRecitation; from: number; end: number; then: SurahRecitation; at: number; index: number } | null = null;
 /** Bumped by every new start: an answer from an older one (a file read) is dropped. */
 let epoch = 0;
 /** The surah's first ayah whose basmala has been recited while the recitation stays on it; null once it moves on. */
@@ -108,15 +129,86 @@ function makePlayer(i: number): AudioPlayer {
     if (pending && status.isLoaded) {
       waiting[i] = null;
       void seek(i, pending.ms).then(() => {
+        own();
         if (pending.play && i === current && !state.paused) p.play();
       });
       return;
     }
+    const was = wasPlaying[i];
+    wasPlaying[i] = !!status.playing;
     if (i !== current || !state.queue || waiting[i]) return;
-    if (!settled(i, (status.currentTime ?? 0) * 1000) && !status.didJustFinish) return;
-    tick((status.currentTime ?? 0) * 1000, !!status.didJustFinish, (status.duration ?? 0) * 1000);
+    fromOutside(status, was);
+    const ms = (status.currentTime ?? 0) * 1000;
+    if (!settled(i, ms) && !status.didJustFinish) return;
+    tick(ms, !!status.didJustFinish, (status.duration ?? 0) * 1000);
   });
   return p;
+}
+
+/** Until when a play, pause or seek the app made may still be reported: a turn then is the app's, not the lock screen's. */
+let ownUntil = 0;
+const OWN_MS = 2000;
+const own = () => {
+  ownUntil = Date.now() + OWN_MS;
+};
+/** Whether each player's last report said it was playing. */
+const wasPlaying = [false, false];
+
+/** A play or pause from the lock screen or Control Center (it acts on the native player): the state follows it. */
+function fromOutside(status: AudioStatus, was: boolean) {
+  if (Date.now() < ownUntil || !status.isLoaded || status.didJustFinish || status.isBuffering) return;
+  if (status.playing && !was && state.paused) {
+    publish({ ...state, paused: false });
+    return;
+  }
+  const atEnd = status.duration > 0 && status.currentTime >= status.duration - 0.5;
+  if (!status.playing && was && !state.paused && status.timeControlStatus === 'paused' && !atEnd) publish({ ...state, paused: true });
+}
+
+/** The lock screen's controls: play/pause and the scrubber (expo-audio's); ⏮ ⏭ are the module's (see the doc comment). */
+const LOCK_OPTIONS: AudioLockScreenOptions = { showNextTrack: false, showPreviousTrack: false, showSeekForward: false, showSeekBackward: false };
+/** ⏮ ⏭ from the lock screen, listened to once (the module outlives every recitation). */
+let heard = false;
+function listen() {
+  if (heard || !commands) return;
+  heard = true;
+  commands.addListener('onNext', () => next());
+  commands.addListener('onPrevious', () => back(true));
+}
+/** What the lock screen shows now, and which player holds it. */
+let shown: { player: number; title: string; artist: string } | null = null;
+
+/** Tells the lock screen what is recited, when that or the reciting player changed; clears it once nothing is. */
+function nowPlaying() {
+  if (!players.length) return;
+  try {
+    if (!state.queue) {
+      if (shown) {
+        players[shown.player].clearLockScreenControls();
+        commands?.disable();
+      }
+      shown = null;
+      return;
+    }
+    const { surah, ayah } = ayahRef(state.queue.ayah);
+    const title = state.basmala ? 'Bismillah' : `${surah.en}, ayah ${ayah}`;
+    const artist = reciterOf(state.reciter).name;
+    if (shown && shown.player === current && shown.title === title && shown.artist === artist) return;
+    const metadata = { title, artist, albumTitle: 'Hudhud' };
+    if (shown?.player === current) players[current].updateLockScreenMetadata(metadata);
+    else players[current].setActiveForLockScreen(true, metadata, LOCK_OPTIONS);
+    listen();
+    commands?.enable();
+    shown = { player: current, title, artist };
+  } catch {
+    // The lock screen is a courtesy: the recitation goes on without it.
+  }
+}
+
+/** Player `i` recites from now on (and takes the lock screen). */
+function takeTurn(i: number) {
+  current = i;
+  nowPlaying();
 }
 
 function ensurePlayers() {
@@ -127,6 +219,7 @@ function ensurePlayers() {
 function cue(i: number, r: SurahRecitation, ms: number, play: boolean, index: number) {
   const p = players[i];
   const key = keyOf(r, index);
+  own();
   p.setPlaybackRate(state.rate);
   if (loaded[i] === key && p.isLoaded) {
     waiting[i] = null;
@@ -159,7 +252,7 @@ function playAyahFile(r: SurahRecitation, index: number) {
   const other = 1 - current;
   if (loaded[other] === keyOf(r, index) && players[other].isLoaded) {
     players[current].pause();
-    current = other;
+    takeTurn(other);
   }
   cue(current, r, 0, !state.paused, index);
   preloadAyah(r, index + 1);
@@ -175,7 +268,7 @@ function tick(ms: number, ended: boolean, fileMs: number) {
       const { then, at, index } = clip;
       clip = null;
       players[current].pause();
-      current = 1 - current;
+      takeTurn(1 - current);
       rec = then;
       publish({ ...state, basmala: false });
       cue(current, then, at, true, index);
@@ -218,6 +311,12 @@ function tick(ms: number, ended: boolean, fileMs: number) {
   if (queue.times === 1 && there > index + 1 && queue.ayah + (there - index) <= queue.end && ms < rec.ayahs[there][1]) {
     publish({ ...state, queue: { ...queue, ayah: queue.ayah + (there - index), round: 0 } });
     if (there + 1 === rec.ayahs.length) readyNextSurah(state.queue!);
+    return;
+  }
+  // The clock well before this ayah (the lock screen's scrubber, dragged back): the queue goes back with it.
+  if (queue.times === 1 && there < index && ms < from - 1000 && queue.ayah - (index - there) >= 1) {
+    basmalaFor = null;
+    publish({ ...state, queue: { ...queue, ayah: queue.ayah - (index - there), round: 0 } });
     return;
   }
   publishProgress({ time: Math.max(0, (ms - from) / 1000), duration: (to - from) / 1000 });
@@ -283,7 +382,7 @@ async function start(queue: Queue) {
   // The file in the other player already (the next surah, readied): it takes over.
   if (loaded[current] !== keyOf(r, index) && loaded[1 - current] === keyOf(r, index)) {
     players[current].pause();
-    current = 1 - current;
+    takeTurn(1 - current);
   }
   if (!wanted) {
     rec = r;
@@ -309,7 +408,7 @@ async function start(queue: Queue) {
   }
   const [bFrom, bTo] = fatihah.ayahs[0];
   rec = null;
-  clip = { end: bTo, then: r, at, index };
+  clip = { voice: fatihah, from: bFrom, end: bTo, then: r, at, index };
   cue(current, fatihah, bFrom, true, 0);
   cue(1 - current, r, at, false, index);
 }
@@ -341,18 +440,21 @@ export function seekInAyah(share: number): void {
 }
 
 export function pause(): void {
+  own();
   players[current]?.pause();
   publish({ ...state, paused: true });
 }
 
 export function resume(): void {
   if (!state.queue) return;
+  own();
   publish({ ...state, paused: false });
   if (!waiting[current]) players[current]?.play();
 }
 
 export function stop(): void {
   epoch++;
+  own();
   players.forEach((p) => p.pause());
   clip = null;
   basmalaFor = null;
@@ -397,10 +499,23 @@ export function next(): void {
 
 /** Back to the start of this ayah (past its first seconds, or at the queue's first), else to the ayah before. */
 export function previous(): void {
+  back(false);
+}
+
+/**
+ * Back: the basmala again while it plays; else the ayah before from its start (`before`: the lock screen's ⏮,
+ * always), or this ayah's start past its first seconds (the card's Back). At Al-Fatihah 1:1, its start.
+ */
+function back(before: boolean) {
   const queue = state.queue;
-  if (!queue || !rec || clip) return;
+  if (!queue) return;
+  if (clip) {
+    if (before) cue(current, clip.voice, clip.from, !state.paused, 0);
+    return;
+  }
+  if (!rec) return;
   const index = indexOf(rec, queue.ayah);
-  if (progress.time > 2 || queue.ayah <= 1 || state.basmala) {
+  if ((!before && progress.time > 2) || queue.ayah <= 1 || state.basmala) {
     cue(current, rec, state.basmala ? 0 : atOf(rec, index), !state.paused, index);
     return;
   }

@@ -43,3 +43,18 @@ describe('the active clock', () => {
     expect(spokenClock(61_000)).toBe('1 minute 1 second');
   });
 });
+
+describe('leaving a timer', () => {
+  const { holdsTime, leaveTimerWords, IDLE_CLOCK: idle } = jest.requireActual('./clock') as typeof import('./clock');
+  it('asks only when the timer holds time', () => {
+    expect(holdsTime(idle, 10_000)).toBe(false);
+    expect(holdsTime({ started: 1000, banked: 0, runFrom: 1000 }, 1000)).toBe(false);
+    expect(holdsTime({ started: 1000, banked: 0, runFrom: 1000 }, 2000)).toBe(true);
+    expect(holdsTime({ started: 1000, banked: 5000, runFrom: null }, 99_000)).toBe(true);
+  });
+  it('names the minutes lost', () => {
+    expect(leaveTimerWords(20_000).title).toBe('Stop the timer?');
+    expect(leaveTimerWords(3 * 60_000 + 5_000).title).toBe('Stop and lose 3 min?');
+    expect(leaveTimerWords(60_000).keep).toBe('Keep going');
+  });
+});

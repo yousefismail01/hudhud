@@ -14,6 +14,8 @@ import {
   type Task,
 } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
+import { attendanceOf } from '@/lib/attendance';
+import { pausedDays } from '@/lib/pause';
 import { heartMask } from '@/lib/heart';
 import { type Snapshot, withHeart } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, dayKey, shiftDay } from '@/lib/strength';
@@ -104,10 +106,13 @@ export function simulate(opts: {
   onRecited?: (key: string) => void;
   /** The settings for day `i` (a budget changed mid-run); absent: `settings` every day. */
   settingsOn?: (day: number) => PlanSettings;
+  /** Plan with the reciter's attendance, as the store does (`Agenda.attendance`, audit M2). Default true. */
+  attendance?: boolean;
 }): { snapshot: Snapshot; agenda: Agenda } {
   let snapshot = opts.start;
   let agenda = opts.agenda ?? NO_AGENDA;
   const start = dayKey(opts.now ?? NOW);
+  const recitedDays = new Set<string>();
   for (let i = 0; i < opts.days; i++) {
     const key = shiftDay(start, i);
     const time = noonOf(key);
@@ -117,6 +122,12 @@ export function simulate(opts: {
     if (opts.prepare) snapshot = opts.prepare(snapshot, time);
     if (opts.edit) agenda = opts.edit(agenda, i, snapshot, time);
     agenda = settleAgenda(agenda, snapshot, settings, time).agenda;
+    // The store sets the share as it plans the day (lib/attendance over the log's days, lighter days left out).
+    if (opts.attendance !== false) {
+      const paused = new Set([...pausedDays(agenda.pause)].filter((day) => !recitedDays.has(day)));
+      const share = attendanceOf(recitedDays, settings.days, time, paused).share;
+      if (share !== (agenda.attendance ?? 1)) agenda = { ...agenda, attendance: share };
+    }
     const plan = buildPlan(snapshot, settings, time, agenda);
     const planAgenda = agenda;
     let todo = plan;
@@ -133,7 +144,10 @@ export function simulate(opts: {
     }
     opts.onDay?.({ day: i, key, time, plan, agenda: planAgenda, before: snapshot, outlook: new Map(passageOutlook(snapshot, settings, time, agenda).map((p) => [p.passage, p])), skipped, settings });
     if (opts.pattern === 'partial') todo = todo.slice(0, 1);
-    if (todo.length) opts.onRecited?.(key);
+    if (todo.length) {
+      recitedDays.add(key);
+      opts.onRecited?.(key);
+    }
     for (const [k, task] of todo.entries()) {
       const h = hash(i * 7 + k);
       const rating: Confidence = opts.rate

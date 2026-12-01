@@ -2,8 +2,9 @@
  * A leaderboard as the screens draw it: who is where, the viewer's row marked,
  * and each figure in plain words. Pure.
  */
-import { type Card, type FriendsView, ranked } from './decode';
+import { type Card, type FriendsView, ranked, type SharedSummary, todayOf } from './decode';
 import type { Board } from './types';
+import { keptWord, TODAY_WORD } from './words';
 
 export const BOARD_TITLE: Record<Board, string> = {
   streak: 'Streak',
@@ -56,4 +57,26 @@ export function boardRows(entries: { profile: Card; metric: number | null }[], m
 /** The board among friends, the viewer included with their own figure. */
 export function friendsBoard(view: FriendsView, me: Card): BoardRow[] {
   return boardRows([...view.friends.map((f) => ({ profile: f.profile, metric: f.metric })), { profile: me, metric: view.me }], me.id, view.board);
+}
+
+/**
+ * The one line under a friend's name on a board: what they share that the figure does not already say, most telling
+ * for that board first ("Done today", "43 sections · 1 juz", "12 day streak"). Null when they share nothing of it:
+ * the row then shows their handle. Never a zero or a "not yet": a board is for encouragement.
+ */
+export function boardLine(board: Board, summary: SharedSummary | null, now: number): string | null {
+  if (!summary) return null;
+  const today = todayOf(summary, now);
+  const parts = {
+    today: today && today !== 'none' ? TODAY_WORD[today] : '',
+    kept: keptWord(summary),
+    streak: summary.streak ? `${summary.streak.toLocaleString('en-US')} day streak` : '',
+  };
+  const order: Record<Board, (keyof typeof parts)[]> = {
+    noor_week: ['today', 'kept', 'streak'],
+    streak: ['today', 'kept'],
+    sections_month: ['kept', 'today'],
+    days_week: ['streak', 'today', 'kept'],
+  };
+  return order[board].map((key) => parts[key]).find(Boolean) ?? null;
 }

@@ -30,7 +30,7 @@ const ref = (id: number) => {
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /**
- * Reading (owner's design, 2026-12-01). Before a khatm: the night scene, Begin a Khatm, what it offers, Start (the
+ * Reading (owner's design, 2026-12-01). Before a khatm: the night scene, what a khatm is and what it does, Start (the
  * pace chosen in a sheet), and the last khatm finished. During one: Active Khatm, how far (percent, pages, the bar),
  * juz read, days read and days left, Continue reading; the reading plan (its pace), where you are (opens the mushaf
  * there) and the reading days (Your plan); this week's reading days. Stopping is under ⋯. Reached from Today, You
@@ -82,7 +82,7 @@ export default function KhatmScreen() {
       <Button
         kind={k ? 'primary' : 'go'}
         tone={readHue}
-        label={k ? 'Done' : 'Start a Khatm'}
+        label={k ? 'Done' : 'Start a khatm'}
         onPress={() => {
           if (k) {
             if (choosing) void setReadingPace(choosing);
@@ -102,20 +102,20 @@ export default function KhatmScreen() {
           <Rise style={styles.hero}>
             <YouArt name="khatm" size={300} />
             <Txt variant="display" center accessibilityRole="header" style={styles.heroTitle}>
-              Begin a Khatm
+              Read the whole Quran
             </Txt>
             <Txt variant="body" tone="muted" center>
-              Read the entire Quran at your own pace.
+              Cover to cover, at your own pace.
             </Txt>
           </Rise>
           <View style={[styles.panel, edge]}>
-            <Offer symbol="book" tint={hue.violet.base} title="Complete the Quran" line="Track your reading from start to finish" />
-            <Offer symbol="calendar" tint={hue.violet.base} title="Set your pace" line="Choose a timeline that fits your routine" />
-            <Offer symbol="chart.bar.xaxis.ascending" tint={hue.emerald.base} title="Stay consistent" line="Track progress and build a daily habit" />
+            <Offer symbol="book" tint={hue.violet.base} title="A portion each day" line="Sized to your pace or your finish date" />
+            <Offer symbol="calendar" tint={hue.violet.base} title="Your place is kept" line="Continue from where you stopped" />
+            <Offer symbol="chart.bar.xaxis.ascending" tint={hue.emerald.base} title="Beside your memorization" line="Reading never changes your review plan" />
             <Button
               kind="reading"
               style={styles.lavender}
-              label="Start a Khatm"
+              label="Start a khatm"
               onPress={() => {
                 setChoosing(null);
                 setPacing(true);
@@ -169,7 +169,7 @@ export default function KhatmScreen() {
               Your Khatm
             </Txt>
             <Txt variant="caption">
-              {done ? `Khatm ${done + 1} · a complete reading` : 'A complete reading of the Quran'}
+              {done ? `Khatm ${done + 1}, a complete reading` : 'A complete reading of the Quran'}
             </Txt>
           </View>
           <YouArt name="khatm" size={150} style={styles.topArt} />

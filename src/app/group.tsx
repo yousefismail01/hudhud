@@ -6,16 +6,17 @@ import { AnnouncementsSection } from '@/components/announcements';
 import { GroupKhatm } from '@/components/group-khatm';
 import { leave, SocialGate } from '@/components/social-gate';
 import { BOARD_TITLE, boardRows } from '@/lib/social/board';
+import { NOOR_NOTE, standingNote, standingOf } from '@/lib/social/hub';
 import type { GroupView } from '@/lib/social/decode';
 import { inviteMessage } from '@/lib/social/invite';
 import { ASK, goalWords, refusalOf, roleWord } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
 import { actionMenu, reportMenu } from '@/ui/action-menu';
-import { Avatar } from '@/ui/avatar';
+import { BoardEntry } from '@/ui/board';
 import { confirm } from '@/ui/confirm';
 import { Card, IconButton } from '@/ui/core';
 import { Progress } from '@/ui/data';
-import { CodeCard, Empty, Glyph, Group, GroupMark, Loaded, nameOf, Page, Rank, Row, Say, Tag } from '@/ui/social';
+import { CodeCard, Empty, Glyph, Group, GroupMark, Loaded, Page, Row, Say, Tag } from '@/ui/social';
 import { type Act, useAct, useLoad } from '@/ui/social-hooks';
 import { space } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
@@ -75,7 +76,8 @@ function Body({ view, screen, act }: { view: GroupView; screen: SocialScreen; ac
   const { group } = view;
   const { ops } = screen.social;
   const staff = view.role !== 'member';
-  const rows = useMemo(() => boardRows(view.members, screen.me?.id ?? null, group.board), [view.members, screen.me, group.board]);
+  const standing = useMemo(() => standingOf(boardRows(view.members, screen.me?.id ?? null, group.board)), [view.members, screen.me, group.board]);
+  const note = standingNote(standing, 'member');
   const roles = useMemo(() => new Map(view.members.map((m) => [m.profile.id, m.role])), [view.members]);
   const goal = goalWords(group, view.goal);
   const { groupCode } = ops;
@@ -122,25 +124,28 @@ function Body({ view, screen, act }: { view: GroupView; screen: SocialScreen; ac
 
       <GroupKhatm screen={screen} group={group} members={view.members} isPublic={extras.value?.public === true} />
 
-      <Group title={BOARD_TITLE[group.board]}>
-        {rows.map((row) => (
-          <Row
-            key={row.profile.id}
-            you={row.you}
-            lead={
-              <View style={styles.lead}>
-                <Rank n={row.rank} />
-                <Avatar avatar={row.profile.avatar} of={row.profile} size={40} />
-              </View>
-            }
-            title={row.you ? 'You' : nameOf(row.profile)}
-            sub={roles.get(row.profile.id) !== 'member' ? roleWord(roles.get(row.profile.id) ?? 'member', 'group') : `@${row.profile.handle}`}
-            detail={row.text}
-            onPress={row.you ? undefined : () => screen.open('/friend', { id: row.profile.id, group: group.id })}
-            accessibilityLabel={`${row.rank ? `${row.rank}. ` : ''}${row.you ? 'You' : nameOf(row.profile)}, ${row.text}`}
-          />
-        ))}
-      </Group>
+      <View style={styles.board}>
+        <Group title={BOARD_TITLE[group.board]}>
+          {standing.ranked.map((row) => {
+            const role = roles.get(row.profile.id) ?? 'member';
+            return (
+              <BoardEntry
+                key={row.profile.id}
+                row={row}
+                sub={role !== 'member' ? roleWord(role, 'group') : null}
+                onPress={() => screen.open('/friend', { id: row.profile.id, group: group.id })}
+              />
+            );
+          })}
+        </Group>
+        {[note, standing.youPrivate ? 'You keep this private, so you’re not on the board.' : null, group.board === 'noor_week' ? NOOR_NOTE : null]
+          .filter(Boolean)
+          .map((line) => (
+            <Txt key={line} variant="caption" style={styles.boardNote}>
+              {line}
+            </Txt>
+          ))}
+      </View>
 
       <CodeCard
         title="Invite code"
@@ -161,5 +166,6 @@ const styles = StyleSheet.create({
   goalText: { flex: 1, gap: 2 },
   bold: { fontFamily: face.bold, fontSize: 17 },
   bar: { flexDirection: 'row' },
-  lead: { flexDirection: 'row', alignItems: 'center', gap: space.s },
+  board: { gap: space.s },
+  boardNote: { paddingHorizontal: space.xs },
 });

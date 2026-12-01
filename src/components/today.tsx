@@ -17,7 +17,7 @@ import { overview } from '@/lib/overview';
 import { goalToSay } from '@/lib/goals';
 import { orderKeyOf } from '@/lib/order';
 import { qcfPageOf } from '@/lib/qcf';
-import { chipWord, companionLine, dayShare, weekGlance, companionOfNew, type CompanionInput, dayLine, type DayRow, dayWord, focusLine, type FocusLine, type FocusTarget, nearestJuz, type Nothing, type NothingAction, nextLine, nothingToday, restWord, showsLogSession, showsMemorizeNow, showsTomorrow, showsWeekAhead, showsWeeklyReview, surahToFinish, tomorrowLine } from '@/lib/shown';
+import { chipWord, companionLine, minutesPill, dayShare, weekGlance, companionOfNew, type CompanionInput, dayLine, type DayRow, dayWord, focusLine, type FocusLine, type FocusTarget, nearestJuz, type Nothing, type NothingAction, nextLine, nothingToday, restWord, showsLogSession, showsMemorizeNow, showsTomorrow, showsWeekAhead, showsWeeklyReview, surahToFinish, tomorrowLine } from '@/lib/shown';
 import { isActiveDay, type Task } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useProgress, useSettings, useStoreActions, useToday } from '@/state/store';
@@ -27,7 +27,8 @@ import { MAX_NOTES, MotiveNotes } from '@/ui/motive-notes';
 import { DoMore } from '@/ui/do-more';
 import { FocusSheet } from '@/ui/focus-picker';
 import { HeartSheet } from '@/ui/heart-sheet';
-import { LighterPill } from '@/ui/lighter-sheet';
+import { LighterPill, LighterSheet } from '@/ui/lighter-sheet';
+import { awayLine } from '@/lib/away';
 import { MemorizeNow } from '@/ui/memorize-now';
 import { TodayOnlyLine } from '@/ui/today-only';
 import { Button, Card, feel, Lipped, IconButton } from '@/ui/core';
@@ -169,6 +170,8 @@ function Today({ preview }: { preview?: TodayPreview }) {
   const [why, setWhy] = useState<Task | null>(null);
   const [lastSkip, setLastSkip] = useState<Task | null>(() => skippedToday.find((t) => t.id === preview?.skipped) ?? null);
   const [minutesOpen, setMinutesOpen] = useState(false);
+  // Lighter days, offered where they help: beside the welcome back and in the minutes sheet (UX_JOURNEY_AUDIT 4).
+  const [lighterOpen, setLighterOpen] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
   const [heartOpen, setHeartOpen] = useState(false);
   const [opened, setOpened] = useState<string | null>(preview?.open && preview.open !== 'memorize' ? preview.open : null);
@@ -257,9 +260,9 @@ function Today({ preview }: { preview?: TodayPreview }) {
   }, [done, readDone, reading]);
 
   useBirdEvent(page.type === 'rest' && page.resting ? 'restDay' : null);
-  // Back after days away: one warm line, never scolding; it says what today is when the absence changed it.
+  // Back after days away: one warm line, never scolding; it says what the absence changed (lib/away awayLine).
   const away = status.away;
-  const welcome = away ? (away.reviewFirst ? 'Welcome back! Review first' : 'Welcome back!') : null;
+  const welcome = away ? awayLine(away) : null;
   // New work held for repair has no task to carry the mark, so the first review task carries it.
   const newPaused = status.slowed === 'paused' && !plan.some((t) => t.kind === 'new');
   const mood = restingMood({ now: new Date(now), dayDone: pending.length === 0 && !readLeft && (done.length > 0 || readDone), restDay: resting });
@@ -268,7 +271,12 @@ function Today({ preview }: { preview?: TodayPreview }) {
 
   // The day line beside the streak (lib/shown): shorter when a pill shares the row.
   const rows = useMemo(() => pages.map(rowOf).filter((r): r is DayRow => !!r), [pages]);
-  const pill = hifz && (!!pause || status.overloaded);
+  // The minutes pill (lib/shown `minutesPill`): "Needs N min", or "Catching up" when the minutes are enough and only a late backlog is left.
+  // After an absence the welcome speaks first (it offers lighter days); the minutes ask waits for the next day.
+  const minutesNote = away ? null : minutesPill(status, settings.minutes);
+  // Back after days away (and no lighter days yet): the pill offers them, one tap from Today (UX_JOURNEY_AUDIT 4).
+  const easeIn = hifz && !!away && !pause;
+  const pill = hifz && (!!pause || !!minutesNote || easeIn);
   const line = hifz || reading ? dayLine(rows, pill) : null;
   const share = line ? dayShare(rows) : null;
   const week = useMemo(() => weekGlance(log, snapshot, today, settings.days), [log, snapshot, today, settings.days]);
@@ -361,11 +369,26 @@ function Today({ preview }: { preview?: TodayPreview }) {
                 {pause && hifz ? (
                   // Lighter days (lib/pause): said on the first screen, in place of the minutes nag (the reciter chose a small day).
                   <LighterPill />
-                ) : status.overloaded && hifz ? (
-                  // More to keep than the day's minutes allow: one compact line that opens the minutes.
+                ) : easeIn ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Needs about ${status.neededMinutes} minutes a day`}
+                    accessibilityLabel="Lighter days"
+                    accessibilityHint="A third of your minutes, review only"
+                    hitSlop={{ top: 8, bottom: 8 }}
+                    onPress={() => {
+                      feel.select();
+                      setLighterOpen(true);
+                    }}
+                    style={({ pressed }) => [styles.mark, styles.easeIn, pressed && { opacity: 0.6 }]}>
+                    <Txt variant="caption" numberOfLines={1} style={[styles.markText, { color: hue.emerald.text }]}>
+                      Lighter days?
+                    </Txt>
+                  </Pressable>
+                ) : minutesNote && hifz ? (
+                  // More to keep than the day's minutes allow, or a late backlog being paid: one compact line that opens the minutes.
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={minutesNote.label}
                     accessibilityHint="Opens your daily minutes"
                     hitSlop={{ top: 8, bottom: 8 }}
                     onPress={() => {
@@ -374,7 +397,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
                     }}
                     style={({ pressed }) => [styles.mark, styles.overloaded, pressed && { opacity: 0.6 }]}>
                     <Txt variant="caption" numberOfLines={1} style={[styles.markText, { color: hue.coral.text }]}>
-                      Needs {status.neededMinutes} min
+                      {minutesNote.text}
                     </Txt>
                   </Pressable>
                 ) : null}
@@ -463,7 +486,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
                       lineGo(shownFocus.target);
                     }}
                     style={({ pressed }) => [styles.cheerPress, { marginBottom: bird * 0.32 }, pressed && { opacity: 0.6 }]}>
-                    <Txt variant="voice" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={CHEER_SCALE} style={[styles.cheerText, shownFocus && !undoable ? { color: hue[shownFocus.tone].text } : null]}>
+                    <Txt variant="voice" numberOfLines={greeting ? 3 : 2} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={CHEER_SCALE} style={[styles.cheerText, shownFocus && !undoable ? { color: hue[shownFocus.tone].text } : null]}>
                       {cheerWords}
                     </Txt>
                   </Pressable>
@@ -569,7 +592,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
         <WhySheet task={why} onClose={() => setWhy(null)} />
         <FocusSheet visible={focusOpen} onClose={() => setFocusOpen(false)} />
         <HeartSheet visible={heartOpen} onClose={() => setHeartOpen(false)} />
-        <Sheet visible={minutesOpen} title="Minutes a day" message={recitedToday ? 'Applies from tomorrow.' : status.targetMissed ? `About ${status.neededMinutes} meets your date.` : `About ${status.neededMinutes} keeps everything.`} onClose={() => setMinutesOpen(false)}>
+        <Sheet visible={minutesOpen} title="Minutes a day" message={recitedToday ? 'Applies from tomorrow.' : (minutesNote?.sheet ?? (status.targetMissed ? `About ${status.neededMinutes} meets your date.` : `About ${status.neededMinutes} keeps everything.`))} onClose={() => setMinutesOpen(false)}>
           <Card style={styles.minutes}>
             <Txt variant="title" style={styles.grow}>
               {settings.minutes} min
@@ -588,7 +611,19 @@ function Today({ preview }: { preview?: TodayPreview }) {
           ) : (
             <Button label="Done" onPress={() => setMinutesOpen(false)} />
           )}
+          {/* More than the minutes allow: lighter days are the other way through a hard stretch (the sheet gate waits for this one to close). */}
+          {!pause ? (
+            <Button
+              kind="text"
+              label="Lighter days"
+              onPress={() => {
+                setMinutesOpen(false);
+                setLighterOpen(true);
+              }}
+            />
+          ) : null}
         </Sheet>
+        <LighterSheet visible={lighterOpen} onClose={() => setLighterOpen(false)} />
       </SafeAreaView>
     </Info>
   );
@@ -605,8 +640,8 @@ function coveredTitle(notice: { day: string; count: number }, now: number) {
 function cheer(done: number, total: number) {
   if (total === 0) return 'Rest well';
   if (done === 0) return 'Ready when you are';
-  if (done === total) return 'All done today!';
-  return 'Keep it going!';
+  if (done === total) return 'All done today';
+  return 'Keep going';
 }
 
 /** One figure of the weekly card: the number in its colour, a word under it. */
@@ -898,10 +933,10 @@ function Hero({ page, first, current, width, peek, onWhy, newPaused, words, pict
       <View style={styles.hero}>
         <Animated.View style={[styles.words, { opacity: words }]}>
           <Txt variant="display" center accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
-            Alhamdulillah!
+            Alhamdulillah
           </Txt>
           <Txt variant="caption" center numberOfLines={1} adjustsFontSizeToFit>
-            {companionLine({ kind: 'done' }).text.replace('Alhamdulillah! ', '')}
+            {companionLine({ kind: 'done' }).text.replace('Alhamdulillah. ', '')}
           </Txt>
           <Txt variant="caption" tone="emerald" center numberOfLines={1} style={styles.level}>
             +{page.noor} noor{info && info.streak > 0 ? ` · ${info.streak}-day streak` : ''}
@@ -954,7 +989,9 @@ function TaskCard({ page, onWhy, onSkipped, onOpen }: { page: Page; onWhy: (task
     const minutes = Math.max(1, Math.round(task.minutes ?? 0));
     const skipped = page.type === 'skipped';
     const label = labelOf(mainRanges(task), thePrint());
-    const covers = [shortTitle(task, titleOfRanges), label.pageRef].filter(Boolean).join(' · ');
+    // The place in bold and its pages after it in the quiet weight: type sets them apart, no separator to strand at a line's end.
+    const place = shortTitle(task, titleOfRanges);
+    const covers = [place, label.pageRef].filter(Boolean).join(', ');
     const detail = task.done ? `${RATING_WORD[task.rating ?? 'solid']} · +${task.earned ?? 0} noor` : [task.subtitle, `${minutes} min`, `${task.noor} noor`].filter(Boolean).join(' · ');
     const skip = () => {
       if (skipMissesDay(task.id)) setAsking(task);
@@ -976,10 +1013,15 @@ function TaskCard({ page, onWhy, onSkipped, onOpen }: { page: Page; onWhy: (task
           style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
           <PathNode state={task.done ? 'solid' : skipped ? 'locked' : 'current'} size={56} />
           <View style={styles.rowText}>
-            <Txt variant="card" numberOfLines={2} style={(task.done || skipped) && { color: color.muted }}>
-              {covers}
+            <Txt variant="card" numberOfLines={3} style={(task.done || skipped) && { color: color.muted }}>
+              {place}
+              {label.pageRef ? (
+                <Txt variant="label" tone="muted">
+                  {`  ${label.pageRef}`}
+                </Txt>
+              ) : null}
             </Txt>
-            <Txt variant="caption" numberOfLines={1}>
+            <Txt variant="caption" numberOfLines={2}>
               {detail}
             </Txt>
           </View>
@@ -1093,7 +1135,7 @@ function TaskSheet({ task, skipped, newPaused, onClose, onWhy, onSkipped }: { ta
     }
   };
   return (
-    <Sheet visible={!!task} title={look.label} message={t.extra && !t.logged ? `Extra · ${mainTitle(t)}` : mainTitle(t)} onClose={onClose}>
+    <Sheet visible={!!task} title={look.label} message={t.extra && !t.logged ? `Extra: ${mainTitle(t)}` : mainTitle(t)} onClose={onClose}>
       <View style={styles.sheetTop}>
         <Art name={look.art} size={SHEET_ART} style={t.done || skipped ? styles.faded : undefined} />
         {then ? (
@@ -1199,7 +1241,7 @@ const SHEET_ART = 132;
 /** Where each way on from an empty day leads (lib/shown decides which fit). */
 const WAYS: Record<Exclude<NothingAction, 'more' | 'read'>, { label: string; go: () => void }> = {
   // The memorized editor: mark what is already known.
-  add: { label: 'Add what you know', go: () => router.push('/memorized') },
+  add: { label: 'What you’ve memorized', go: () => router.push('/memorized') },
   plan: { label: 'Change your plan', go: () => router.push('/plan') },
   goal: { label: 'Set a goal', go: () => router.push('/goals') },
   // The You tab lists what is set aside, each with Bring back.
@@ -1427,6 +1469,7 @@ const styles = StyleSheet.create({
   },
   noticeArt: { alignItems: 'center', gap: space.s },
   overloaded: { backgroundColor: hue.coral.wash, minHeight: 32 },
+  easeIn: { backgroundColor: hue.emerald.wash, minHeight: 32 },
   dayLineWrap: { flexShrink: 1, alignItems: 'center', gap: space.xs },
   dayBar: { width: 96, height: 4, borderRadius: radius.full, backgroundColor: color.track, overflow: 'hidden' },
   dayBarFill: { height: 4, borderRadius: radius.full },

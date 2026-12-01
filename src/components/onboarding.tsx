@@ -333,6 +333,11 @@ function Flow() {
         shareOf={(kind, n) => knownShare(known, rangeOf(kind, n))}
         partOf={(passage, range) => partlyKnown(known, passage, range)}
         onRange={(range) => setKnown((mask) => withKnown(mask, [range], true))}
+        onAll={() => {
+          const before = known;
+          setKnown((mask) => withKnown(mask, [{ start: 1, end: TOTAL_AYAHS }], true));
+          return () => setKnown(before);
+        }}
         mushaf={THE_PRINT}
       />,
       // When keeping, the button waits for a choice, so it says Continue rather than offering a disabled "Nothing yet".

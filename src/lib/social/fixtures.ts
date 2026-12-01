@@ -8,6 +8,9 @@
 import { juzOfAyah, juzRange, passageRange, surahRange, TOTAL_JUZ, TOTAL_PASSAGES } from '@/data/quran';
 import { shiftDay } from '@/lib/strength';
 
+import { type Feed, readFeed } from './activity';
+import { type PartnersView, readPartnersView } from './partners';
+
 import { type Assignment, type AssignmentDone, type Check, readAssignments, readChecks, readDone } from './assignments';
 import {
   type AnnouncementsPage,
@@ -36,7 +39,7 @@ import { type Board, PassageShare, PassageStrength } from './types';
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 export const PREVIEW_ME: Card = { id: uid(1), displayName: 'Yousef', handle: 'yousef', avatar: 6 };
-export const PREVIEW_IDS = { group: uid(101), teaching: uid(102), attending: uid(103) } as const;
+export const PREVIEW_IDS = { group: uid(101), teaching: uid(102), attending: uid(103), circle: uid(104) } as const;
 export const PREVIEW_FRIEND_CODE = 'HUDHUD2345';
 export const PREVIEW_GROUP_CODE = 'QURAN234';
 
@@ -56,6 +59,8 @@ const PEOPLE = {
   safiya: card(11, 'Safiya', 'safiya', 11),
   nuh: card(12, 'Nuh', 'nuh_a', 7),
   ruqayya: card(13, 'Ruqayya', 'ruqayya', 8),
+  // The longest a name runs (40 letters), to see rows cut cleanly.
+  abdurrahman: card(14, 'Abdurrahman ibn Abdillah al-Qurashi', 'abdurrahman_q', 2),
 };
 
 type Shape = {
@@ -141,13 +146,14 @@ const SHAPES: Record<string, Shape> = {
   zayd: { part: { juz: 30, sections: 3 }, show: 127, streak: 1, noor: 150, today: 'done', minutes: 10 },
   // On lighter days (travelling): last recited five days ago, which without the pause would read as absent.
   ruqayya: { part: { juz: 30, sections: 14 }, show: 127, streak: 6, noor: 900, today: 'rest', away: 5 },
+  abdurrahman: { kept: [30, 29, 28, 27], settled: [30, 29], part: { juz: 26, sections: 4 }, show: 127, streak: 7, noor: 21500, today: 'done', minutes: 45 },
 };
 
 const METRICS: Record<Board, Record<string, number | null>> = {
-  noor_week: { me: 310, maryam: 420, yusuf: 180, aisha: 260, bilal: 310, omar: 0, hamza: 95, zayd: 60 },
-  streak: { me: 9, maryam: 12, yusuf: 3, aisha: null, bilal: 40, omar: 0, hamza: 5, zayd: 1 },
-  sections_month: { me: 6, maryam: 9, yusuf: 10, aisha: 5, bilal: null, omar: 2, hamza: 4, zayd: 3 },
-  days_week: { me: 6, maryam: 7, yusuf: 3, aisha: null, bilal: 6, omar: 0, hamza: 4, zayd: 2 },
+  noor_week: { me: 310, maryam: 420, yusuf: 180, aisha: 260, bilal: 310, omar: 0, hamza: 95, zayd: 60, abdurrahman: 200 },
+  streak: { me: 9, maryam: 12, yusuf: 3, aisha: null, bilal: 40, omar: 0, hamza: 5, zayd: 1, abdurrahman: 7 },
+  sections_month: { me: 6, maryam: 9, yusuf: 10, aisha: 5, bilal: null, omar: 2, hamza: 4, zayd: 3, abdurrahman: 7 },
+  days_week: { me: 6, maryam: 7, yusuf: 3, aisha: null, bilal: 6, omar: 0, hamza: 4, zayd: 2, abdurrahman: 5 },
 };
 
 export function previewFriends(today: string, board: Board = 'noor_week', empty = false): FriendsView {
@@ -163,7 +169,7 @@ export function previewFriends(today: string, board: Board = 'noor_week', empty 
         sharing: true,
         board,
         me: METRICS[board].me,
-        friends: [friend('maryam', 200), friend('yusuf', 90), friend('aisha', 60), friend('bilal', 30), friend('khadija', 12), friend('omar', 8), friend('hamza', 5), friend('zayd', 2)],
+        friends: [friend('maryam', 200), friend('yusuf', 90), friend('aisha', 60), friend('bilal', 30), friend('khadija', 12), friend('omar', 8), friend('hamza', 5), friend('zayd', 2), friend('abdurrahman', 1)],
         incoming: [{ profile: PEOPLE.safiya, day: shiftDay(today, -1) }],
         outgoing: [{ profile: PEOPLE.nuh, day: shiftDay(today, -3) }],
         blocked: [card(13, 'Someone', 'someone_else', 6)],
@@ -177,6 +183,8 @@ export function previewGroups(empty = false): GroupBrief[] {
     { id: PREVIEW_IDS.group, kind: 'group', name: 'Fajr circle', emblem: 3, colour: 1, role: 'owner', members: 5 },
     { id: PREVIEW_IDS.teaching, kind: 'class', name: 'Sunday class', emblem: 1, colour: 2, role: 'owner', members: 6 },
     { id: PREVIEW_IDS.attending, kind: 'class', name: 'Sheikh Idris’s class', emblem: 5, colour: 0, role: 'member', members: 14 },
+    // A long name (40 letters, the most a name takes) in a group joined as a member.
+    { id: PREVIEW_IDS.circle, kind: 'group', name: 'Weekend hifz circle at Masjid an-Noor', emblem: 8, colour: 4, role: 'member', members: 38 },
   ]);
 }
 
@@ -294,6 +302,8 @@ export function previewAttending(today: string): GroupView {
 
 export function previewGroupView(id: string, today: string, asMember = false): GroupView | null {
   if (id === PREVIEW_IDS.group) return previewGroup(today, asMember);
+  // The long-named group is drawn as the group, seen as a member.
+  if (id === PREVIEW_IDS.circle) return previewGroup(today, true);
   if (id === PREVIEW_IDS.teaching) return previewTeaching(today);
   if (id === PREVIEW_IDS.attending) return previewAttending(today);
   return null;
@@ -484,6 +494,7 @@ export function previewExtraBriefs(): GroupExtraBrief[] {
     { id: PREVIEW_IDS.group, public: true, unread: 0 },
     { id: PREVIEW_IDS.teaching, public: false, unread: 0 },
     { id: PREVIEW_IDS.attending, public: false, unread: 1 },
+    { id: PREVIEW_IDS.circle, public: true, unread: 3 },
   ]);
 }
 
@@ -505,5 +516,69 @@ export function previewWeek(today: string): ClassWeek {
       id,
       days: [...ago].reverse().map((d) => ({ day: shiftDay(today, -d), recited: true, minutes, sections: d % 2 === 0 ? sections : 0 })),
     })),
+  })!;
+}
+
+/**
+ * Partners for a preview: Maryam (both close to their aims, she cheered today), Yusuf (keeps his days private), an
+ * invite from Bilal, one sent to Aisha. Through the same reader as the server's answer.
+ */
+export function previewPartners(today: string, empty = false): PartnersView {
+  const days = (...back: number[]) => back.map((n) => shiftDay(today, -n));
+  const raw = empty
+    ? { sharing: true, today, partners: [], incoming: [], outgoing: [] }
+    : {
+        sharing: true,
+        today,
+        partners: [
+          {
+            profile: PEOPLE.maryam,
+            since: shiftDay(today, -40),
+            my_days: 5,
+            their_days: 5,
+            my_week: days(0, 1, 3, 4),
+            their_week: days(0, 1, 2, 3, 5),
+            from_them: { kind: 'keep_going', day: today },
+            from_me: { kind: 'mashaallah', day: shiftDay(today, -2) },
+          },
+          { profile: PEOPLE.yusuf, since: shiftDay(today, -9), my_days: 3, their_days: 4, my_week: days(0, 1, 3, 4), their_week: null, from_them: null, from_me: null },
+        ],
+        incoming: [{ profile: PEOPLE.bilal, day: shiftDay(today, -1) }],
+        outgoing: [{ profile: PEOPLE.aisha, day: shiftDay(today, -2) }],
+      };
+  return readPartnersView(raw, today)!;
+}
+
+/**
+ * A feed for a preview: Maryam's Juz 30 today (reacted to by the viewer), Zayd's three short surahs yesterday (one
+ * entry), the viewer's own 50 sections with two reactions, Bilal's 30-day streak, Abdurrahman's khatm.
+ */
+export function previewFeed(today: string, empty = false): Feed {
+  if (empty) return readFeed({ sharing: true, feed: true, items: [] })!;
+  const item = (id: number, who: Record<string, unknown>, kind: string, value: number, back: number, extra: Record<string, unknown> = {}) => ({
+    id,
+    profile: who,
+    mine: false,
+    kind,
+    value,
+    day: shiftDay(today, -back),
+    reactions: {},
+    my_reaction: null,
+    reactors: null,
+    ...extra,
+  });
+  const me = { id: PREVIEW_ME.id, display_name: PREVIEW_ME.displayName, handle: PREVIEW_ME.handle, avatar: PREVIEW_ME.avatar };
+  return readFeed({
+    sharing: true,
+    feed: true,
+    items: [
+      item(1, PEOPLE.maryam, 'juz', 30, 0, { reactions: { mashaallah: 3, barakallah: 1 }, my_reaction: 'mashaallah' }),
+      item(2, me, 'sections', 50, 0, { mine: true, reactions: { mashaallah: 2 }, reactors: [PEOPLE.maryam, PEOPLE.yusuf] }),
+      item(3, PEOPLE.zayd, 'surah', 112, 1, { reactions: { keep_going: 1 } }),
+      item(4, PEOPLE.zayd, 'surah', 113, 1),
+      item(5, PEOPLE.zayd, 'surah', 114, 1),
+      item(6, PEOPLE.bilal, 'streak', 30, 2),
+      item(7, PEOPLE.abdurrahman, 'khatm', 1, 4, { reactions: { barakallah: 4 } }),
+    ],
   })!;
 }

@@ -100,7 +100,7 @@ export default function PlanScreen() {
         ) : null}
         <Row symbol="calendar" label="Days" value={days === 7 ? 'Every day' : `${days} a week`} onPress={() => setOpen('days')} />
         {hifz ? (
-          <Row symbol="scope" label="Goal" value={GOALS.find((g) => g.value === settings.goal)?.label} onPress={() => setOpen('goal')} />
+          <Row symbol="scope" label="Aim" value={GOALS.find((g) => g.value === settings.goal)?.label} onPress={() => setOpen('goal')} />
         ) : (
           <Row symbol="scope" label="Memorization" value="Off" onPress={() => setOpen('hifz')} />
         )}
@@ -133,7 +133,7 @@ export default function PlanScreen() {
         {hifz ? <Row symbol="leaf" label="Lighter days" value={pauseValue(pause, dayKey(now))} onPress={() => setOpen('lighter')} /> : null}
         {/* What matters to them (lib/motives); each toggle replans as other settings do. */}
         <Row symbol="heart" label="What matters" value={motives ? `${motives} chosen` : 'None'} onPress={() => setOpen('motives')} />
-        <Row symbol="bolt" label="Streak goal" value={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
+        <Row symbol="bolt" label="Streak target" value={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
         {hifz && byHeart.length ? <Row symbol="star" label="By heart" value={String(byHeart.length)} onPress={() => router.push('/by-heart')} /> : null}
         {hifz && student ? <SwitchRow symbol="checkmark.message" label="Apply checks automatically" value={teacherChecks.auto} onChange={(on) => void setAutoChecks(on)} /> : null}
       </RowList>
@@ -160,7 +160,7 @@ export default function PlanScreen() {
         <Button label="Done" onPress={close} />
       </Sheet>
 
-      <Sheet visible={open === 'goal'} title="Goal" message={when} onClose={close}>
+      <Sheet visible={open === 'goal'} title="Aim" message={when} onClose={close}>
         {GOALS.map((g) => (
           <Choice key={g.value} label={g.label} selected={settings.goal === g.value} onPress={() => (g.value === 'parts' ? save({ ...settings, goal: g.value }) : pick({ ...settings, goal: g.value }))} />
         ))}
@@ -186,9 +186,17 @@ export default function PlanScreen() {
         ) : null}
       </Sheet>
 
-      <Sheet visible={open === 'hifz'} title="Add memorization" message="Mark what you know on the Quran tab." onClose={close}>
+      {/* Turning memorization on goes straight on to what they know (the editor), not to another tab to find it. */}
+      <Sheet visible={open === 'hifz'} title="Add memorization" message="Then mark what you’ve memorized." onClose={close}>
         {GOALS.map((g) => (
-          <Choice key={g.value} label={g.label} onPress={() => pick({ ...settings, hifz: true, goal: g.value })} />
+          <Choice
+            key={g.value}
+            label={g.label}
+            onPress={() => {
+              pick({ ...settings, hifz: true, goal: g.value });
+              router.push('/memorized');
+            }}
+          />
         ))}
       </Sheet>
 
@@ -226,7 +234,7 @@ export default function PlanScreen() {
         ))}
       </Sheet>
 
-      <Sheet visible={open === 'streak'} title="Streak goal" onClose={close}>
+      <Sheet visible={open === 'streak'} title="Streak target" onClose={close}>
         {STREAK_GOALS.map((d) => (
           <Choice key={d} label={`${d}-day streak`} selected={settings.streakGoal === d} onPress={() => pick({ ...settings, streakGoal: d })} />
         ))}

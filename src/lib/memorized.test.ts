@@ -90,7 +90,7 @@ describe('diffMemorized', () => {
   it('says everything together', () => {
     const known = withKnown(withKnown(knownMask(base), [juzRange(28)], true), [surahRange(114)], false);
     const diff = diffMemorized(base, { known, changed: [{ ranges: [surahRange(67)], confidence: 'weak' }] }, NOW);
-    expect(diff.summary).toBe('Adds 1 juz · removes 1 surah · 2 sections set to Forgotten');
+    expect(diff.summary).toBe('Adds 1 juz · removes 1 surah · 2 sections set to Forgot');
   });
 
   it('forgotten material is relearned in the next plan', () => {

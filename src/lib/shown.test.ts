@@ -1,7 +1,7 @@
 import { juzRange, surahRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { BY_HEART_HOW, daySpoken, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, beganOn, streakWords, chipWord, dayLine, dayShare, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsTrend, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine, weekGlance } from '@/lib/shown';
+import { BY_HEART_HOW, daySpoken, minutesPill, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, beganOn, streakWords, chipWord, dayLine, dayShare, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsTrend, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine, weekGlance } from '@/lib/shown';
 import { calendarDaysBetween, dayKey, shiftDay } from '@/lib/strength';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
@@ -96,8 +96,8 @@ describe('a day with nothing in it', () => {
 
   it('a lighter day says so, never that new lines do not fit or wait', () => {
     // Without the pause these read "No new lines fit today" and "New lines wait for review".
-    expect(nothingToday({ ...base, known: 500, lighter: true })).toEqual({ cause: 'lighter', line: 'Lighter day · nothing due', actions: ['read', 'plan'] });
-    expect(nothingToday({ ...base, known: 500, paused: true, lighter: true, canRead: false })).toEqual({ cause: 'lighter', line: 'Lighter day · nothing due', actions: ['plan'] });
+    expect(nothingToday({ ...base, known: 500, lighter: true })).toEqual({ cause: 'lighter', line: 'Nothing due on a lighter day', actions: ['read', 'plan'] });
+    expect(nothingToday({ ...base, known: 500, paused: true, lighter: true, canRead: false })).toEqual({ cause: 'lighter', line: 'Nothing due on a lighter day', actions: ['plan'] });
     expect(nothingToday({ ...base, known: 500, asides: 2, lighter: true }).cause).toBe('lighter');
     // What is truer still comes first: nothing memorized, no juz chosen.
     expect(nothingToday({ ...base, settings: { goal: 'keep', goalJuz: [] }, learning: false, lighter: true }).cause).toBe('empty');
@@ -160,7 +160,7 @@ describe("Today's day line and chips", () => {
   it('names a chip by its kind and minutes', () => {
     expect(chipWord('Old review', row('pending', 11.4))).toBe('Old 11m');
     expect(chipWord('New ayahs', row('done', 0.3))).toBe('New 1m');
-    expect(chipWord('Rescue', row('skipped', 4))).toBe('Rescue · skipped');
+    expect(chipWord('Rescue', row('skipped', 4))).toBe('Rescue skipped');
   });
   it('offers Memorize now with lines to learn, and Log a session to anyone doing hifz', () => {
     expect(showsMemorizeNow(true, { new: task('new') })).toBe(true);
@@ -198,13 +198,13 @@ describe("Today's one line", () => {
 
   it('the line, most useful first', () => {
     const all: FocusInput = { ...base, away: { reviewFirst: true }, behind: 3, reviewTask: 'old', goal: { id: 'g', title: 'Al-Kahf', status: 'on-track', by: '30 Nov' }, finishing: { title: "Al-Ma'arij", left: 12, task: 'new' }, nearest: { juz: 29, left: 2 } };
-    expect(focusLine(all)).toMatchObject({ kind: 'away', text: 'Welcome back · review first', target: { to: 'task', id: 'old' } });
-    expect(focusLine({ ...all, away: null })).toMatchObject({ kind: 'late', text: '3 passages slipping · review first', tone: 'coral' });
-    expect(focusLine({ ...all, away: null, behind: 0 })).toMatchObject({ kind: 'goal', text: 'Al-Kahf by 30 Nov · on track', target: { to: 'goal', id: 'g' } });
-    expect(focusLine({ ...all, away: null, behind: 0, goal: { id: 'g', title: 'Al-Kahf', status: 'behind', by: '30 Nov' } })).toMatchObject({ text: 'Al-Kahf by 30 Nov · behind', tone: 'coral' });
-    expect(focusLine({ ...all, away: null, behind: 0, goal: null })).toMatchObject({ kind: 'finish', text: "Al-Ma'arij · 12 ayahs left to finish" });
+    expect(focusLine(all)).toMatchObject({ kind: 'away', text: 'Welcome back. Review first.', target: { to: 'task', id: 'old' } });
+    expect(focusLine({ ...all, away: null })).toMatchObject({ kind: 'late', text: '3 sections slipping. Review first.', tone: 'coral' });
+    expect(focusLine({ ...all, away: null, behind: 0 })).toMatchObject({ kind: 'goal', text: 'Al-Kahf by 30 Nov is on track', target: { to: 'goal', id: 'g' } });
+    expect(focusLine({ ...all, away: null, behind: 0, goal: { id: 'g', title: 'Al-Kahf', status: 'behind', by: '30 Nov' } })).toMatchObject({ text: 'Al-Kahf by 30 Nov is behind', tone: 'coral' });
+    expect(focusLine({ ...all, away: null, behind: 0, goal: null })).toMatchObject({ kind: 'finish', text: "12 ayahs left to finish Al-Ma'arij" });
     expect(focusLine({ ...base, nearest: { juz: 29, left: 2 } })).toMatchObject({ kind: 'progress', text: '2 sections from Juz 29 complete', target: { to: 'juz', juz: 29 } });
-    expect(focusLine({ ...base, behind: 1 })?.text).toBe('1 passage slipping · review first');
+    expect(focusLine({ ...base, behind: 1 })?.text).toBe('1 section slipping. Review first.');
     expect(focusLine(base)).toBeNull();
   });
 
@@ -255,8 +255,8 @@ describe('a new reciter, by day', () => {
   it('asks someone who never had a streak to start one, and only someone who lost one to begin again', () => {
     expect(streakWords(0, 0).title).toBe('Start your streak');
     expect(streakWords(0, 5).title).toBe('Begin again');
-    expect(streakWords(3, 3).title).toBe('You stayed with it!');
-    expect(streakWords(12, 12).title).toBe('Great work!');
+    expect(streakWords(3, 3).title).toBe('You stayed with it');
+    expect(streakWords(12, 12).title).toBe('Keeping steady');
     expect(streakWords(40, 40).title).toBe('Steadfast');
   });
 });
@@ -277,7 +277,7 @@ describe('Hudhud’s line for the page in view (companionLine)', () => {
     expect(companionLine({ kind: 'old' }).pose).toBe('reciting');
     expect(companionLine({ kind: 'recent' }).pose).toBe('encourage');
     expect(companionLine({ kind: 'rescue' }).pose).toBe('determined');
-    expect(companionLine({ kind: 'done' })).toEqual({ text: 'Alhamdulillah! You’ve completed today’s journey.', pose: 'proud' });
+    expect(companionLine({ kind: 'done' })).toEqual({ text: 'Alhamdulillah. Today is done.', pose: 'proud' });
     const texts = new Set((['old', 'recent', 'rescue', 'read', 'skipped', 'done'] as const).map((kind) => companionLine({ kind }).text));
     expect(texts.size).toBe(6);
   });
@@ -288,7 +288,7 @@ describe('Hudhud’s line for the page in view (companionLine)', () => {
     expect(companionLine(companionOfNew(fresh, { ranges: [{ start: nuh.start, end: nuh.start + 4 }] })).text).toBe('Ready to begin Nooh?');
     expect(companionLine(companionOfNew(fresh, { ranges: [{ start: nuh.start + 5, end: nuh.start + 9 }] })).text).toBe('Ready for more of Nooh?');
     const most = snapshotOf([{ ranges: [{ start: nuh.start, end: nuh.end - 3 }], strength: 0.9, reviewedDaysAgo: 1 }]);
-    expect(companionLine(companionOfNew(most, { ranges: [{ start: nuh.end - 2, end: nuh.end }] })).text).toBe('3 ayahs left of Nooh. Let’s finish it!');
+    expect(companionLine(companionOfNew(most, { ranges: [{ start: nuh.end - 2, end: nuh.end }] })).text).toBe('3 ayahs left of Nooh.');
     const relearn = companionLine(companionOfNew(fresh, { ranges: [{ start: nuh.start, end: nuh.start + 4 }], relearn: true }));
     expect(relearn.text).not.toMatch(/new|begin/i);
   });
@@ -347,5 +347,31 @@ describe('day words for calendars', () => {
   });
   it('names a day with nothing recited neutrally', () => {
     expect(NO_RECITATION.toLowerCase()).not.toContain('miss');
+  });
+});
+
+describe("Today's minutes pill (minutesPill)", () => {
+  it('shows nothing while the plan is not overloaded', () => {
+    expect(minutesPill({ overloaded: false, neededMinutes: 40, behind: 0 }, 30)).toBeNull();
+  });
+  it('names the minutes only when they are more than the day has', () => {
+    const pill = minutesPill({ overloaded: true, neededMinutes: 40, behind: 3 }, 30)!;
+    expect(pill.text).toBe('Needs 40 min');
+    expect(pill.sheet).toBe('About 40 keeps everything.');
+    expect(minutesPill({ overloaded: true, neededMinutes: 40, behind: 0, targetMissed: true }, 30)!.sheet).toBe('About 40 meets your date.');
+  });
+  it('says catching up when only a late backlog keeps it overloaded (audit M1)', () => {
+    for (const needed of [20, 30]) {
+      const pill = minutesPill({ overloaded: true, neededMinutes: needed, behind: 12 }, 30)!;
+      expect(pill.text).toBe('Catching up');
+      expect(pill.text).not.toMatch(/\d/);
+      expect(pill.sheet).not.toMatch(/\d/);
+    }
+  });
+  it('keeps the copy short', () => {
+    for (const pill of [minutesPill({ overloaded: true, neededMinutes: 45, behind: 1 }, 30)!, minutesPill({ overloaded: true, neededMinutes: 30, behind: 1 }, 30)!]) {
+      expect(pill.text.split(' ').length).toBeLessThanOrEqual(3);
+      expect(pill.sheet.split(' ').length).toBeLessThanOrEqual(10);
+    }
   });
 });

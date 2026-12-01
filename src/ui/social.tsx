@@ -156,11 +156,33 @@ export function Group({ title, action, children }: { title?: string; action?: Re
   );
 }
 
+/**
+ * One row of a virtualized list drawn as ui/social `Group` draws its rows: one outlined surface, rounded at the
+ * first and last row, thin rules between. For FlatList / SectionList cells, where `Group` cannot wrap them.
+ */
+export function GroupCell({ index, count, children }: { index: number; count: number; children: ReactNode }) {
+  const lines = useLines();
+  return (
+    <View
+      style={[
+        styles.cell,
+        { borderColor: lines.hairline },
+        index === 0 && styles.cellFirst,
+        index === count - 1 && styles.cellLast,
+        index > 0 && { borderTopColor: lines.rule, borderTopWidth: 1 },
+      ]}>
+      {children}
+    </View>
+  );
+}
+
 type RowProps = {
   /** What stands at the left: an avatar, a mark, a symbol. */
   lead?: ReactNode;
   title: string;
   sub?: string;
+  /** Lines the title may take (1 unless said): 2 where cutting a name would lose it (a board, a directory). */
+  titleLines?: number;
   /** How many lines the sub line may take before it is cut (2 unless said). */
   subLines?: number;
   /** A second small line in a colour: a status. */
@@ -177,14 +199,14 @@ type RowProps = {
 };
 
 /** A row: pressable (with a chevron, or ⋯ when it opens a menu) when it leads somewhere, plain when it does not. */
-export function Row({ lead, title, sub, subLines = 2, note, detail, right, onPress, you, accessibilityLabel, menu }: RowProps) {
+export function Row({ lead, title, titleLines = 1, sub, subLines = 2, note, detail, right, onPress, you, accessibilityLabel, menu }: RowProps) {
   // A flat row has no lip to press into: its face darkens under the finger instead.
   const [pressed, setPressed] = useState(false);
   const body = (
     <>
       {lead}
       <View style={styles.rowText}>
-        <Txt variant="label" numberOfLines={1} style={styles.rowTitle}>
+        <Txt variant="label" numberOfLines={titleLines} style={styles.rowTitle}>
           {title}
         </Txt>
         {sub ? (
@@ -480,6 +502,9 @@ const styles = StyleSheet.create({
   list: { borderRadius: radius.card, borderWidth: outline, overflow: 'hidden', backgroundColor: color.raised },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 64, paddingHorizontal: space.l, paddingVertical: space.s },
   rowYou: { backgroundColor: color.you },
+  cell: { overflow: 'hidden', borderLeftWidth: outline, borderRightWidth: outline, backgroundColor: color.raised },
+  cellFirst: { borderTopWidth: outline, borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card },
+  cellLast: { borderBottomWidth: outline, borderBottomLeftRadius: radius.card, borderBottomRightRadius: radius.card },
   rowLine: { borderTopWidth: 1 },
   rowText: { flex: 1, gap: 2 },
   rowTitle: { fontSize: 17, fontFamily: face.bold },

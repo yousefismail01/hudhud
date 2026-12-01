@@ -19,7 +19,7 @@ const TABS = { index: 0, routes: ['index', 'journey', 'community', 'you'].map((n
  * (components/today-fixtures), with the tab pill drawn where the tabs put it.
  * `/dev/today` lists the states; `/dev/today?state=finished&top=busy&away=review`
  * opens one (`page`: the carousel page to open on; `done`: a done task's id, whose chip plays its check; `open`: a task's id to open in its sheet, or `memorize` for the Memorize now sheet, or `log`
- * for the Log a session screen over the same day; `top`: `busy` or `zero`; `away`: `plain` or `review`;
+ * for the Log a session screen over the same day; `top`: `busy` or `zero`; `away`: `plain`, `review`, `week` or `month`;
  * `below=1`: scrolled to what is under the first screen).
  * Skip and Undo work, on the fixture only: nothing is saved.
  *
@@ -34,7 +34,7 @@ export default function TodayBench() {
   const { state, open, top, away, below, page, done } = params.remote ? (followed ?? {}) : params;
   const known = TODAY_STATES.find((name) => name === state);
   if (!known) return <Index />;
-  const options: TodayOptions = { top: top === 'busy' || top === 'zero' ? top : undefined, away: away === 'plain' || away === 'review' ? away : undefined };
+  const options: TodayOptions = { top: top === 'busy' || top === 'zero' ? top : undefined, away: away === 'plain' || away === 'review' || away === 'week' || away === 'month' ? away : undefined };
   return <Preview key={`${known}-${open}-${top}-${away}-${below}-${page}-${done}`} state={known} open={open} below={below === '1'} page={page ? Number(page) : undefined} justDone={done} options={options} />;
 }
 
@@ -127,7 +127,7 @@ function Index() {
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.list}>
         <Txt variant="title">Today, every state</Txt>
-        <Txt variant="caption">Add &page=N, &done=ID (its chip checks), &open=old|new|memorize|log, &top=busy|zero, &away=plain|review, &below=1.</Txt>
+        <Txt variant="caption">Add &page=N, &done=ID (its chip checks), &open=old|new|memorize|log, &top=busy|zero, &away=plain|review|week|month, &below=1.</Txt>
         {TODAY_STATES.map((name) => (
           <Link key={name} href={{ pathname: '/dev/today', params: { state: name } }} accessibilityRole="button">
             <View style={styles.row}>

@@ -125,6 +125,16 @@ const SOCIAL: Record<string, (c: api.SocialClient) => unknown> = {
   checks: (c) => api.checks(c, ID),
   classWeek: (c) => api.classWeek(c, ID),
   report: (c) => api.report(c, { user: ID }, 'spam'),
+  partnersView: (c) => api.partnersView(c, '2026-11-16'),
+  invitePartner: (c) => api.invitePartner(c, ID),
+  respondPartnerInvite: (c) => api.respondPartnerInvite(c, ID, true),
+  cancelPartnerInvite: (c) => api.cancelPartnerInvite(c, ID),
+  endPartnership: (c) => api.endPartnership(c, ID),
+  setPartnerAim: (c) => api.setPartnerAim(c, ID, 4),
+  cheerPartner: (c) => api.cheerPartner(c, ID, 'keep_going', '2026-11-16'),
+  activityFeed: (c) => api.activityFeed(c),
+  reactMilestone: (c) => api.reactMilestone(c, 1, 'mashaallah'),
+  setFeed: (c) => api.setFeed(c, true),
 };
 
 /** Exports of api.ts that are not operations on a client. */

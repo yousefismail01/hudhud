@@ -105,7 +105,7 @@ export default function UpNextScreen() {
           // A next step rather than a dead end (UI_AUDIT P3): what is counted as known is where to look.
           <>
             <Row label="Nothing to learn" />
-            <Row symbol="checklist" label="Check what you know" onPress={() => router.push('/memorized')} />
+            <Row symbol="checklist" label="What you’ve memorized" onPress={() => router.push('/memorized')} />
           </>
         ) : null}
         {order.later.length ? (

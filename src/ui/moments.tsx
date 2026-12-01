@@ -17,10 +17,10 @@ import { face, Txt } from '@/ui/type';
 import { WEEKDAY_NAMES } from '@/lib/shown';
 
 function title(streak: number): string {
-  if (streak <= 1) return 'You started a streak!';
-  if (streak < 7) return 'Your streak is growing!';
-  if (streak < 30) return 'A habit is taking hold!';
-  return 'Steadfast!';
+  if (streak <= 1) return 'You started a streak';
+  if (streak < 7) return 'Your streak is growing';
+  if (streak < 30) return 'A habit is taking hold';
+  return 'Steadfast';
 }
 
 const INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -161,7 +161,7 @@ export function GoalMoment({ titles, onDone }: { titles: string[]; onDone: () =>
         </View>
         <Rise delay={200} style={styles.words}>
           <Txt variant="title" center accessibilityRole="header">
-            Goal met!
+            Goal met
           </Txt>
           <Txt variant="body" tone="muted" center>
             {titles[0]}
@@ -208,7 +208,7 @@ export function FreezeMoment({ held, max, onDone }: { held: number; max: number;
         </View>
         <Rise delay={200} style={styles.words}>
           <Txt variant="title" center accessibilityRole="header">
-            Streak freeze earned!
+            Streak freeze earned
           </Txt>
           <Txt variant="body" tone="muted" center>
             Covers a missed day. {held} of {max} held.
@@ -259,7 +259,7 @@ export function LevelUpMoment({ level, needed, onDone }: { level: number; needed
             {level}
           </Txt>
           <Txt variant="title" center accessibilityRole="header">
-            Level up!
+            Level up
           </Txt>
           <Txt variant="body" tone="muted" center>
             {needed} noor to the next

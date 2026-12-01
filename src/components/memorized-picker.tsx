@@ -34,9 +34,9 @@ export type Reviewed = 'week' | 'month' | 'longer';
 
 /** Each answer takes the colour that rating has everywhere in the app. */
 export const STRENGTHS: { value: Confidence; label: string; tone: HueName }[] = [
-  { value: 'solid', label: 'Strong', tone: ratingHue.solid },
+  { value: 'solid', label: 'Solid', tone: ratingHue.solid },
   { value: 'shaky', label: 'Shaky', tone: ratingHue.shaky },
-  { value: 'weak', label: 'Forgotten', tone: ratingHue.weak },
+  { value: 'weak', label: 'Forgot', tone: ratingHue.weak },
 ];
 export const REVIEWS: { value: Reviewed; label: string }[] = [
   { value: 'week', label: 'This week' },
@@ -146,9 +146,12 @@ export function MemorizedPicker({
   shareOf,
   partOf,
   onRange,
+  onAll,
   mushaf,
   start,
 }: {
+  /** "All 30 juz" for a hafiz: chooses the whole Quran and returns how to undo it (back to what was chosen before). */
+  onAll?: () => () => void;
   /** Open on this juz or surah, its sections showing (`/memorized?juz=3`, `?surah=67`). */
   start?: { kind: PickKind; n: number } | null;
   width: number;
@@ -166,7 +169,10 @@ export function MemorizedPicker({
   const [sheetOpen, setSheetOpen] = useState(!!start);
   const [custom, setCustom] = useState(false);
   const [query, setQuery] = useState('');
+  // Undo after "All 30 juz", as after Clear all; any other change takes it away.
+  const [undoAll, setUndoAll] = useState<(() => void) | null>(null);
   const open = (kind: PickKind, n: number) => {
+    setUndoAll(null);
     feel.select();
     setOpened({ kind, n });
     setSheetOpen(true);
@@ -206,6 +212,34 @@ export function MemorizedPicker({
       <View style={styles.grow}>
         {mode === 'juz' ? (
           <FadingScroll contentContainerStyle={styles.tiles} showsVerticalScrollIndicator={false}>
+            {/* The whole Quran in one tap for a hafiz (thirty tiles one by one was the longest setup); Undo puts back what was chosen. */}
+            {onAll && (undoAll || juzDone < TOTAL_JUZ) ? (
+              <View style={styles.allRow}>
+                {undoAll ? (
+                  <Button
+                    kind="outline"
+                    small
+                    label="Undo"
+                    onPress={() => {
+                      undoAll();
+                      setUndoAll(null);
+                    }}
+                  />
+                ) : (
+                  <Button
+                    kind="outline"
+                    small
+                    label="All 30 juz"
+                    accessibilityHint="Chooses the whole Quran"
+                    onPress={() => {
+                      feel.select();
+                      const undo = onAll();
+                      setUndoAll(() => undo);
+                    }}
+                  />
+                )}
+              </View>
+            ) : null}
             <View style={[styles.grid, { gap: GAP }]}>
               {juzShares.map((s, i) => (
                 <JuzTile key={i} juz={i + 1} share={s} width={tile} onPress={() => open('juz', i + 1)} />
@@ -730,7 +764,7 @@ function quarters(within: AyahRange, passages: number[]): { quarter: number; pas
 }
 
 /**
- * "How well do you hold it?": one answer for all of it (Strong / Shaky /
+ * "How well do you hold it?": one answer for all of it (Solid / Shaky /
  * Forgotten, and when it was last reviewed), with each part's own answer a tap
  * away. Forgotten has no last review: it is relearned.
  */
@@ -813,6 +847,7 @@ const styles = StyleSheet.create({
   tileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   accentText: { color: hue.emerald.text },
   tileShare: { color: hue.emerald.text, fontFamily: face.semibold },
+  allRow: { flexDirection: 'row', justifyContent: 'flex-end' },
   legendRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: space.s },
   legend: { flexDirection: 'row', gap: space.m },
   key: { flexDirection: 'row', alignItems: 'center', gap: 6 },

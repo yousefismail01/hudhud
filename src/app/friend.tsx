@@ -5,6 +5,7 @@ import { juzOfAyah } from '@/data/quran';
 import { leave, SocialGate } from '@/components/social-gate';
 import { currentJuz, juzPositions, todayOf } from '@/lib/social/decode';
 import { placeOf } from '@/lib/social/places';
+import { inviteWord, partnerRefusal } from '@/lib/social/partners';
 import { activeWord, ASK, dateWord, GOAL_WORD, refusalOf, sharesNothing, TODAY_WORD } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
 import { actionMenu, reportMenu } from '@/ui/action-menu';
@@ -50,10 +51,17 @@ function FriendPage({ screen }: { screen: SocialScreen }) {
   // One native menu, then a native confirm for what cannot be taken back.
   const more = async () => {
     const choice = await actionMenu(
-      [found?.friend && { key: 'remove' as const, label: 'Remove friend', destructive: true }, { key: 'block' as const, label: 'Block', destructive: true }, { key: 'report' as const, label: 'Report' }],
+      [
+        found?.friend && { key: 'partner' as const, label: 'Invite as partner' },
+        found?.friend && { key: 'remove' as const, label: 'Remove friend', destructive: true }, { key: 'block' as const, label: 'Block', destructive: true }, { key: 'report' as const, label: 'Report' }],
       { title: name },
     );
-    if (choice === 'remove') {
+    if (choice === 'partner') {
+      void act.run('partner', () => ops.invitePartner(id), {
+        refuse: partnerRefusal,
+        then: (status) => act.say({ text: inviteWord(status) ?? 'Done.', tone: 'emerald' }),
+      });
+    } else if (choice === 'remove') {
       if (await confirm(ASK.removeFriend(name))) void act.run('remove', () => ops.removeFriend(id), { then: () => gone('Removed.') });
     } else if (choice === 'block') {
       if (await confirm(ASK.block(name))) void act.run('block', () => ops.blockUser(id), { refuse: (status) => refusalOf(status, 'friend'), then: () => gone('Blocked.') });
@@ -138,7 +146,7 @@ function Person({ found, screen, group }: { found: Found; screen: SocialScreen; 
 
           <Group>
             {summary.streak !== undefined ? <Row title="Streak" detail={`${summary.streak} ${summary.streak === 1 ? 'day' : 'days'}`} /> : null}
-            {today ? <Row title="Today" detail={summary.todayMinutes && today !== 'none' && today !== 'rest' ? `${TODAY_WORD[today]} · ${summary.todayMinutes} min` : TODAY_WORD[today]} /> : null}
+            {today && today !== 'none' ? <Row title="Today" detail={summary.todayMinutes && today !== 'rest' ? `${TODAY_WORD[today]} · ${summary.todayMinutes} min` : TODAY_WORD[today]} /> : null}
             {summary.noor !== undefined ? <Row title="Noor" detail={summary.noor.toLocaleString('en-US')} /> : null}
             {summary.goal ? <Row title="Goal" detail={GOAL_WORD[summary.goal]} /> : null}
             {summary.khatmPosition ? (

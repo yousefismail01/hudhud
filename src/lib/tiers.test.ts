@@ -9,6 +9,7 @@ import {
   isDueOn,
   NO_AGENDA,
   passageOutlook,
+  REPAIR_BELOW,
   type PlanSettings,
   type ReviewTier,
   summarizePlan,
@@ -25,8 +26,10 @@ import {
   FIRM_GAP_DAYS,
   FIRM_STRENGTH,
   halfLifeDays,
+  isSoftened,
   SETTLED_GAP_DAYS,
   shiftDay,
+  SOFTENED_STRENGTH,
   strengthAfter,
 } from '@/lib/strength';
 import { juz, memorizedRows, NOW, type Part, pages, snapshotOf } from '@/lib/testing';
@@ -96,8 +99,29 @@ describe('strengthAfter: above 0.9 is earned by spaced solid recitations', () =>
   test('a solid review at a short gap never lowers what was earned; anything else drops it', () => {
     expect(strengthAfter(1, 'solid', 1)).toBe(1);
     expect(strengthAfter(FIRM_STRENGTH, 'solid', 0)).toBe(FIRM_STRENGTH);
-    expect(strengthAfter(1, 'shaky', 30)).toBe(0.6);
     expect(strengthAfter(1, 'weak', 30)).toBe(0.3);
+    expect(strengthAfter(FIRM_STRENGTH, 'weak', 30)).toBe(0.3);
+  });
+
+  test('Shaky on firm or settled material is a slip: standard (softened, 0.89), above repair; below firm it is repair (M4)', () => {
+    // Owner's decision 2026-12-01: it comes back soon (lib/plan `softenedInterval`), not into repair.
+    expect(strengthAfter(1, 'shaky', 30)).toBe(SOFTENED_STRENGTH);
+    expect(strengthAfter(FIRM_STRENGTH, 'shaky', 0)).toBe(SOFTENED_STRENGTH);
+    expect(strengthAfter(Float32Array.of(FIRM_STRENGTH)[0], 'shaky', 3)).toBe(SOFTENED_STRENGTH);
+    expect(isSoftened(Float32Array.of(SOFTENED_STRENGTH)[0])).toBe(true);
+    expect([0.3, 0.6, 0.87, 0.9, FIRM_STRENGTH, 1].some((x) => isSoftened(Float32Array.of(x)[0]))).toBe(false);
+    // The next Solid, spaced, makes it firm again; close together, 0.9.
+    expect(strengthAfter(Float32Array.of(SOFTENED_STRENGTH)[0], 'solid', FIRM_GAP_DAYS)).toBe(FIRM_STRENGTH);
+    expect(strengthAfter(Float32Array.of(SOFTENED_STRENGTH)[0], 'solid', 1)).toBeCloseTo(0.9);
+    expect(strengthAfter(1, 'shaky', 30)).toBeGreaterThanOrEqual(REPAIR_BELOW);
+    // Anything below firm drops to 0.6 as before, under the repair line.
+    expect(strengthAfter(0.9, 'shaky', 30)).toBe(0.6);
+    expect(strengthAfter(Float32Array.of(0.9)[0], 'shaky', 30)).toBe(0.6);
+    expect(strengthAfter(0.94, 'shaky', 30)).toBe(0.6);
+    expect(strengthAfter(0.6, 'shaky', 1)).toBe(0.6);
+    expect(strengthAfter(0.6, 'shaky', 1)).toBeLessThan(REPAIR_BELOW);
+    // A second Shaky on what the first left softened is repair.
+    expect(strengthAfter(strengthAfter(1, 'shaky', 30), 'shaky', 2)).toBe(0.6);
   });
 
   test('the gap is counted in calendar days, across a clock change', () => {

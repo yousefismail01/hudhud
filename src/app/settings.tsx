@@ -86,6 +86,8 @@ export default function SettingsScreen() {
         {account.configured ? <Row symbol="person.2" label="Sharing" onPress={() => router.push('/sharing')} /> : null}
         <Row symbol="checklist" label="Your plan" value={hifz ? `${settings.minutes} min` : days === 7 ? 'Every day' : `${days} days`} onPress={() => router.push('/plan')} />
         <Row symbol="book" label="Reading" value={khatm.current ? paceWord(khatm.current.pace) : 'Off'} onPress={() => router.push('/khatm')} />
+        {/* Every preference is reachable from here: the reader's own settings too (UX_JOURNEY_AUDIT 13). */}
+        <Row symbol="text.book.closed" label="Mushaf" onPress={() => router.push('/mushaf-settings')} />
         <Row symbol="bell" label="Reminders" value={remindersValue} onPress={() => setOpen('reminders')} />
         {/* Only iOS has the dark theme. */}
         {Platform.OS === 'ios' ? (

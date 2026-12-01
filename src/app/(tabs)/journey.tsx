@@ -91,7 +91,7 @@ export default function QuranScreen() {
 
   const more = async () => {
     const picked = await actionMenu([
-      { key: 'memorized', label: 'Edit memorized' },
+      { key: 'memorized', label: 'What you’ve memorized' },
       { key: 'log', label: 'Log a session' },
     ]);
     if (picked === 'memorized') router.push('/memorized');

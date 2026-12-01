@@ -8,7 +8,7 @@ import { BY_HEART_HOW } from '@/lib/shown';
 import { useStore } from '@/state/store';
 import { Button, Card, feel, NavBar } from '@/ui/core';
 import { GroupedList, ListRow } from '@/ui/list';
-import { dateWord } from '@/ui/outlook';
+import { shortDate } from '@/lib/khatm';
 import { color, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -58,7 +58,7 @@ export default function ByHeartScreen() {
                 <ListRow
                   key={key}
                   title={item.title}
-                  subtitle={isDueOn(item.checkDay, now) ? 'Check due' : `Check around ${dateWord(item.checkAt)}`}
+                  subtitle={isDueOn(item.checkDay, now) ? 'Check due' : `Check around ${shortDate(item.checkDay)}`}
                   trailing={<Button kind="outline" small label="Review again" busy={busy === key} disabled={busy !== null} onPress={() => void back(item.passages, key)} />}
                 />
               );

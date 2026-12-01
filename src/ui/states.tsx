@@ -61,7 +61,7 @@ export function ErrorState({
 }: {
   offline?: boolean;
   message?: string;
-  /** Overrides the title ("No connection" / "Something went wrong"). */
+  /** Overrides the title ("No connection" / "Couldn’t load this"). */
   title?: string;
   onRetry?: () => unknown;
   style?: StyleProp<ViewStyle>;
@@ -90,10 +90,11 @@ export function ErrorState({
     <View style={[styles.state, style]}>
       <SymbolView accessible={false} name={offline ? 'wifi.slash' : 'exclamationmark.triangle'} size={icon.xl + space.s + space.xxs} weight="semibold" tintColor={color.faint} />
       <Txt variant="title" center accessibilityRole="header">
-        {title ?? (offline ? 'No connection' : 'Something went wrong')}
+        {title ?? (offline ? 'No connection' : 'Couldn’t load this')}
       </Txt>
       <Txt variant="body" tone="muted" center>
-        {offline ? 'Check it and try again.' : message || 'Please try again.'}
+        {/* The catch-all message would only repeat the title: say the way on instead. */}
+        {offline ? 'Check your connection and try again.' : message && !/^Something went wrong/.test(message) ? message : 'Try again in a moment.'}
       </Txt>
       {onRetry ? <Button kind="outline" label="Try again" onPress={retry} busy={busy} style={styles.action} /> : null}
     </View>

@@ -73,18 +73,39 @@ export const SETTLED_GAP_DAYS = 14;
 export const FIRM_STRENGTH = 0.95;
 /** Strengths are stored as 32-bit floats, so 0.9 reads back a hair under. */
 const EPSILON = 1e-4;
+/**
+ * What a Shaky on firm material gives (owner's decision 2026-12-01, audit M4):
+ * the standard tier, a hair under SOLID_CEILING so the plan can tell a softened
+ * passage from one that climbed to 0.9 (no Solid recitation gives this value)
+ * and bring it back sooner (lib/plan `scheduleOf`, `isSoftened`). The next
+ * Solid treats it as held at the ceiling: spaced, it is firm again.
+ */
+export const SOFTENED_STRENGTH = 0.89;
+
+/** True for a recorded (not decayed) strength left by a Shaky on firm material and not recited since. */
+export function isSoftened(recorded: number): boolean {
+  return Math.abs(recorded - SOFTENED_STRENGTH) < EPSILON;
+}
 
 /**
  * Strength after a review, `gapDays` calendar days after the one before (0
- * when unknown). A solid recitation climbs towards 0.9 as before (0.6 to 0.87
- * to 0.9), and climbs past it only when spaced, as above. A solid recitation
- * never lowers what was already earned; anything else resets the page to
- * that level.
+ * when unknown). `previous` is the recorded strength (not decayed). A solid
+ * recitation climbs towards 0.9 as before (0.6 to 0.87 to 0.9), and climbs
+ * past it only when spaced, as above, and never lowers what was already
+ * earned. Forgot resets the page to 0.3, and Shaky to 0.6 (repair) with one
+ * exception (owner's decision, 2026-12-01, audit M4): Shaky on material whose
+ * recorded strength had reached firm gives SOFTENED_STRENGTH (0.89), the
+ * standard tier, above the plan's repair line. One shaky recital of
+ * long-settled material is a slip, not forgetting: it comes back soon (a short
+ * interval in lib/plan `scheduleOf`), not into repair.
+ * By heart still ends on any Shaky (lib/heart: the recitation names what it
+ * rated below Solid, `Recitation.belowSolid`), not through this strength.
  */
 export function strengthAfter(previous: number, rating: Confidence, gapDays = 0): number {
+  if (rating === 'shaky' && previous >= FIRM_STRENGTH - EPSILON) return SOFTENED_STRENGTH;
   if (rating !== 'solid') return CONFIDENCE_STRENGTH[rating];
   let next = Math.min(SOLID_CEILING, Math.max(previous, 0.8) + 0.07);
-  if (previous >= SOLID_CEILING - EPSILON && gapDays >= FIRM_GAP_DAYS) next = FIRM_STRENGTH;
+  if (previous >= SOFTENED_STRENGTH - EPSILON && gapDays >= FIRM_GAP_DAYS) next = FIRM_STRENGTH;
   if (previous >= FIRM_STRENGTH - EPSILON && gapDays >= SETTLED_GAP_DAYS) next = 1;
   return Math.max(previous, next);
 }

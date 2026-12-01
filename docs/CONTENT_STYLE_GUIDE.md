@@ -1,0 +1,69 @@
+# Hudhud content style guide
+
+How Hudhud writes: every heading, button, line, notification, error and accessibility label. `src/lib/voice.test.ts` and `src/lib/terms.test.ts` scan the app for the patterns and retired names below, so a slip fails the tests.
+
+## Voice
+
+Natural, concise, warm, calm, encouraging, respectful, mature and spiritually mindful. Hudhud sounds like a thoughtful person, not an advertisement.
+
+- **Say something useful.** A line tells the reciter what is true or what to do next. If it does neither, cut it.
+- **Be direct and affirmative.** "Review 5 ayahs each day." Not a contrast ("consistency, not perfection"), not a slogan ("Small steps. Big rewards."), not a rhetorical question ("Ready to take the next step?").
+- **Keep encouragement in proportion.** Praise what happened: "You reached your daily goal." A week of recitation earns a warm line; one tap does not.
+- **Never pressure, shame or compare.** No "missed", "failed", "behind your friends", no zero dressed as news ("0 day streak"). A day with nothing recited is "No recitation". Absence is welcomed back plainly.
+- **Be accurate about religion.** Use terms correctly and respectfully. Never invent a quotation, a ruling or a promise of reward. Noor is the app's activity score and is never described as reward or standing. Quranic text, Arabic spelling, translations and attributed quotations are never edited for style.
+
+## Rules
+
+| Rule | Avoid | Prefer |
+|---|---|---|
+| No exclamation marks | Great work! | A full stop, or nothing. |
+| No em dashes | Review — then new lines | A comma, a colon, or two sentences. |
+| No stock phrases | Your journey starts here. Let's keep going! | Set your memorization goal. |
+| No contrast formulas | It's about consistency, not perfection. | Build a daily habit. |
+| No forced capitals | YOUR ACCOUNT | Sentence case everywhere, headings and buttons included. |
+| No dot joining clauses | Welcome back · review first | Welcome back. Review first. |
+| No filler subtitles | A heading with a line that repeats it | The heading alone. |
+| Errors say what and how | Oops! Something went wrong. | Couldn't load this. Try again in a moment. |
+
+**The middle dot (·)** is allowed only between two short facts in a metadata line, where it saves a row: "5 sections · 15 min · 80 noor". It never joins a clause, a call to action or a question, and it never follows a label with its count (write "Friends (2)"). When type can set two things apart (a bold place and its muted page reference), use type.
+
+**Length.** Titles 1–4 words. One short supporting line at most. Buttons 1–3 words that say what happens ("Save", "Start review"). Reasons go behind "Why?" or ⓘ, not on the screen.
+
+**Sentences.** Whole, plain sentences. No fragments stacked like a slogan. Contractions are fine. Numbers as digits. "min" for minutes in metadata, "minutes" in sentences and for VoiceOver.
+
+**Accessibility labels** are words too: say the thing, then its state ("Maryam, recited today"), in the same voice. Spell out what the eye gets from layout ("3 of 5 days").
+
+## Hudhud's own lines
+
+Hudhud speaks one line at a time and says what the work is: "Time to review what you know." "These are slipping. Review them first." "Alhamdulillah. Today is done." Not "Let's…", not cheerleading.
+
+## Glossary: one name per concept
+
+| Concept | Name | Never |
+|---|---|---|
+| A ruku', the unit of work | section | passage (on screens) |
+| What is memorized, and its editor | What you've memorized | Edit memorized, Check what you know |
+| Ratings | Solid / Shaky / Forgot | Strong, Forgotten |
+| The kinds of work | Old review, Recent review, New ayahs, Relearning (shown with review's coral, never as "New") | |
+| What the plan works toward | Aim | Goal (that is a dated goal) |
+| A dated goal | Goal | |
+| The streak's number of days | Streak target | Streak goal |
+| Reading cover to cover | khatm; "Start a khatm" | Begin a khatm |
+| The rating's confirm | Save | Check |
+| Reward points | Noor | points, XP |
+| Easier days for travel or illness | Lighter days | pause, break |
+| A day with nothing recited | No recitation | missed |
+| Known so well it leaves review | By heart | |
+| The Quran tab and reader | Quran, the mushaf | |
+| People | friend, partner, group, class, teacher, student | follower, buddy |
+| The friends' ranking | board ("Noor this week") | league |
+| A friend's achievement in the feed | milestone | |
+
+Add a row when a new concept gets a name, and a pattern to `terms.test.ts` when a name is retired.
+
+## Before shipping a string
+
+1. Does it say something the screen does not already show?
+2. Would a person say it this way out loud?
+3. Is every term the glossary's?
+4. Read it at the largest text size and with VoiceOver's ear.

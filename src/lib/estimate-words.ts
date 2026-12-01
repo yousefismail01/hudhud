@@ -86,7 +86,7 @@ export function contrastLine(w: Window, now: number): string | null {
   const recent = momentWord(w.point, now);
   const every = momentWord(w.everyDay, now);
   if (recent === every) return null;
-  return `At your recent pace: ${recent} · Every day: ${every}`;
+  return `At your recent pace: ${recent}. Reciting every day: ${every}.`;
 }
 
 /** Said beside an estimate that rests on less than a couple of weeks of history (lib/shown `estimateFirm`). */

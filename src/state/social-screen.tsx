@@ -25,6 +25,8 @@ import {
   PREVIEW_ME,
   previewFriends,
   previewGroups,
+  previewPartners,
+  previewFeed,
   previewAnnouncements,
   previewBans,
   previewDirectory,
@@ -74,6 +76,10 @@ export type SocialRoute =
   | '/community'
   | '/sharing'
   | '/friend'
+  | '/friends'
+  | '/leaderboard'
+  | '/partner'
+  | '/activity'
   | '/friend-add'
   | '/friend-juz'
   | '/group'
@@ -166,6 +172,16 @@ function usePreview(state: string | null, today: string): SocialValue | null {
       checks: (classId) => answer(empty ? [] : work.checks.filter((c) => !classId || c.classId === classId)),
       classWeek: (id) => answer(id === PREVIEW_IDS.teaching ? (empty ? { today, students: new Map() } : previewWeek(today)) : null),
       report: said('ok'),
+      partnersView: () => answer(state === 'unsupported' ? null : previewPartners(today, empty)),
+      invitePartner: said('sent'),
+      respondPartnerInvite: (_from, accept) => answer(accept ? 'accepted' : 'declined'),
+      cancelPartnerInvite: said('ok'),
+      endPartnership: said('ok'),
+      setPartnerAim: said('ok'),
+      cheerPartner: said('ok'),
+      activityFeed: () => answer(state === 'unsupported' ? null : previewFeed(today, empty)),
+      reactMilestone: said('ok'),
+      setFeed: said('ok'),
     };
     const value: SocialValue = {
       available: state !== 'off' && state !== 'out',

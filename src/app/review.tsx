@@ -75,22 +75,27 @@ function Review() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Rise style={styles.hero}>
           <Txt variant="display" center accessibilityRole="header">
-            {empty ? 'A quiet week' : recited.size >= 5 ? 'A strong week!' : 'Good going!'}
+            {empty ? 'A quiet week' : recited.size >= 5 ? 'A strong week' : 'Your week'}
           </Txt>
           <Txt variant="body" tone="muted" center>
             {week.label}
           </Txt>
         </Rise>
 
-        <Txt variant="title" style={styles.sectionHead} accessibilityRole="header">
-          Your week
-        </Txt>
-        <View style={styles.grid}>
-          <StatTile layout="tinted" style={styles.tile} value={`${rows.length}`} label="Sessions" tone="blue" />
-          {hifz ? <StatTile layout="tinted" style={styles.tile} value={`${glance.ayahs}`} label="Ayahs learned" tone="gold" /> : null}
-          <StatTile layout="tinted" style={styles.tile} value={`${streak}`} sub={streak === 1 ? ' day' : ' days'} label="Streak" tone="coral" />
-          <StatTile layout="tinted" style={styles.tile} value={`${glance.days}`} sub={`/${glance.planned}`} label="Days recited" tone="emerald" />
-        </View>
+        {/* A week with nothing in it shows no tiles of zeros: the heading has already said it. */}
+        {empty ? null : (
+          <Txt variant="title" style={styles.sectionHead} accessibilityRole="header">
+            Your week
+          </Txt>
+        )}
+        {empty ? null : (
+          <View style={styles.grid}>
+            <StatTile layout="tinted" style={styles.tile} value={`${rows.length}`} label="Sessions" tone="blue" />
+            {hifz ? <StatTile layout="tinted" style={styles.tile} value={`${glance.ayahs}`} label="Ayahs learned" tone="gold" /> : null}
+            <StatTile layout="tinted" style={styles.tile} value={`${streak}`} sub={streak === 1 ? ' day' : ' days'} label="Streak" tone="coral" />
+            <StatTile layout="tinted" style={styles.tile} value={`${glance.days}`} sub={`/${glance.planned}`} label="Days recited" tone="emerald" />
+          </View>
+        )}
         {noor > 0 ? (
           <Txt variant="caption" center>
             +{noor} noor this week
@@ -197,7 +202,7 @@ function Review() {
             <Txt variant="title" style={styles.sectionHead} accessibilityRole="header">
               Retention health
             </Txt>
-            <Txt variant="caption">From how your recitations went, not how long ago you learned.</Txt>
+            <Txt variant="caption">Based on how your recitations went.</Txt>
             {(['attention', 'developing', 'strong'] as const).map((h) => {
               const list = health.filter((x) => x.health === h);
               if (!list.length) return null;

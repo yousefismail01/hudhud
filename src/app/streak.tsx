@@ -317,8 +317,8 @@ function Streak() {
             accessibilityRole="button"
             accessibilityLabel={
               goal > 0
-                ? `Streak goal ${goal} days, ${Math.min(streak, goal)} kept. Change goal`
-                : "Set a streak goal"
+                ? `Streak target ${goal} days, ${Math.min(streak, goal)} kept. Change target`
+                : "Set a streak target"
             }
             onPress={() => {
               feel.select();
@@ -330,11 +330,11 @@ function Streak() {
               <View style={styles.goalHead}>
                 <View style={styles.goalText}>
                   <Txt variant="micro" tone="gold">
-                    Streak goal
+                    Streak target
                   </Txt>
                   <Txt variant="title">
                     {goal === 0
-                      ? "Choose a goal"
+                      ? "Choose a target"
                       : streak >= goal
                         ? `${goal} days reached`
                         : `${goal - streak} ${goal - streak === 1 ? "day" : "days"} to go`}
@@ -484,7 +484,7 @@ function Streak() {
 
       <Sheet
         visible={goalOpen}
-        title="Your streak goal"
+        title="Your streak target"
         message={
           problem ??
           "How many days in a row will you keep? Rest days do not count against you."

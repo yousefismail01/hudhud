@@ -391,7 +391,8 @@ describe('the one minutes figure, with goals', () => {
             asked++;
             const adopted: PlanSettings = { ...settings, minutes: status.neededMinutes };
             const after = planStatus(snapshot, adopted, NOW, agenda);
-            expect([where, after.overloaded]).toEqual([where, false]);
+            // Overloaded also while late material is still being paid (lib/plan `overloadedOf`): the minutes clear it, a backlog does not.
+            expect([where, after.overloaded]).toEqual([where, after.behind > 0]);
             expect([where, after.neededMinutes <= adopted.minutes]).toEqual([where, true]);
             for (const g of status.goals.filter((x) => x.canMeet)) {
               expect([where, g.title, after.goals.find((x) => x.goal.id === g.goal.id)!.status]).toEqual([where, g.title, 'on-track']);

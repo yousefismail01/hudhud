@@ -68,7 +68,7 @@ export function RestoreBody({
     <View style={styles.body}>
       <View style={[styles.card, { borderColor: lines.hairline }]}>
         <Txt variant="micro" tone="muted">
-          BACKED UP {agoText(prompt.remoteAt, now).toUpperCase()}
+          Backed up {agoText(prompt.remoteAt, now)}
         </Txt>
         <FactsList facts={prompt.remote} now={now} />
       </View>
@@ -127,7 +127,7 @@ export function ConflictSheet({ visible, prompt, now, busy, error, onKeepPhone, 
         <View style={styles.body}>
           <PressCard label="This phone" hint={factLines(shown.local, now).join(', ')} tint="emerald" selected={side === 'phone'} onPress={() => setSide('phone')} faceStyle={styles.side}>
             <Txt variant="micro" tone={side === 'phone' ? 'emerald' : 'muted'}>
-              THIS PHONE
+              This phone
             </Txt>
             <FactsList facts={shown.local} now={now} tone={side === 'phone' ? 'emerald' : undefined} />
           </PressCard>
@@ -139,7 +139,7 @@ export function ConflictSheet({ visible, prompt, now, busy, error, onKeepPhone, 
             onPress={() => setSide('account')}
             faceStyle={styles.side}>
             <Txt variant="micro" tone={side === 'account' ? 'emerald' : 'muted'}>
-              YOUR ACCOUNT · {agoText(shown.remoteAt, now).toUpperCase()}
+              Your account, backed up {agoText(shown.remoteAt, now)}
             </Txt>
             <FactsList facts={shown.remote} now={now} tone={side === 'account' ? 'emerald' : undefined} />
           </PressCard>

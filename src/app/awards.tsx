@@ -67,7 +67,8 @@ export default function AwardsScreen() {
         </View>
 
         <View style={styles.records}>
-          {records.slice(0, 4).map((record) => (
+          {/* A record of nothing is not a record: only what has happened is shown. */}
+          {records.slice(0, 4).filter((record) => record.value !== '0').map((record) => (
             <Record key={record.id} value={record.value} label={record.title} tone="blue" />
           ))}
         </View>

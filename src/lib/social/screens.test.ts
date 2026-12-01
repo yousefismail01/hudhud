@@ -3,7 +3,8 @@ import { dayKey, shiftDay } from '@/lib/strength';
 import { NOW } from '@/lib/testing';
 
 import { assignedWork } from './assignments';
-import { boardRows, friendsBoard, metricText } from './board';
+import { boardLine, boardRows, friendsBoard, metricText } from './board';
+import { circleOf } from './hub';
 import { currentJuz, juzPositions, type MemberEntry, readGroupKhatm, slippingPassages } from './decode';
 import { PREVIEW_IDS, PREVIEW_ME, previewAttending, previewFriends, previewGroup, previewGroups, previewKhatm, previewTeaching, previewWork } from './fixtures';
 import { CELEBRATE_DAYS, cellWord, countWord, khatmCells, khatmCount, khatmToCelebrate, khatmWords, mineWord, myJuz, readSeen, withSeen } from './khatm-board';
@@ -18,7 +19,7 @@ const TODAY = dayKey(NOW);
 describe('the preview fixtures', () => {
   it('pass the same decoders as the server’s answers', () => {
     const friends = previewFriends(TODAY);
-    expect(friends.friends).toHaveLength(8);
+    expect(friends.friends).toHaveLength(9);
     expect(friends.incoming).toHaveLength(1);
     expect(friends.outgoing).toHaveLength(1);
     expect(friends.blocked).toHaveLength(1);
@@ -26,7 +27,7 @@ describe('the preview fixtures', () => {
     expect(friends.friends.filter((f) => !f.summary)).toEqual([]);
     expect(friends.friends.filter((f) => sharesNothing(f.summary)).map((f) => f.profile.displayName)).toEqual(['Khadija']);
     expect(previewFriends(TODAY, 'streak', true).friends).toHaveLength(0);
-    expect(previewGroups()).toHaveLength(3);
+    expect(previewGroups()).toHaveLength(4);
     expect(previewGroup(TODAY).members).toHaveLength(5);
     expect(previewGroup(TODAY, true).role).toBe('member');
     expect(previewTeaching(TODAY).members.filter((m) => m.teacher)).toHaveLength(6);
@@ -219,7 +220,7 @@ describe('where friends are', () => {
   const places = placesOf(friends);
 
   it('places only those who show their map and have begun', () => {
-    expect(places.map((p) => p.profile.displayName).sort()).toEqual(['Aisha', 'Hamza', 'Maryam', 'Omar', 'Yusuf', 'Zayd']);
+    expect(places.map((p) => p.profile.displayName).sort()).toEqual(['Abdurrahman ibn Abdillah al-Qurashi', 'Aisha', 'Hamza', 'Maryam', 'Omar', 'Yusuf', 'Zayd']);
     expect(placeOf(null)).toBeNull();
   });
 
@@ -278,14 +279,16 @@ describe('words', () => {
     expect(line('Maryam')).toBe('12 day streak · Done today · 70 sections · 2 juz');
     expect(line('Aisha')).not.toMatch(/streak|today/i);
     // Bilal keeps what he has memorized private: no sections, no juz, in any line.
-    expect(line('Bilal')).toBe('40 day streak · Not yet today');
+    expect(line('Bilal')).toBe('40 day streak');
     expect(line('Khadija')).toBe('');
     expect(keptWord({ sectionsKept: 1, juzComplete: 0 })).toBe('1 section');
   });
 
   it('reads an old summary as nothing today', () => {
     const omar = previewFriends(TODAY).friends.find((f) => f.profile.displayName === 'Omar')!.summary!;
-    expect(summaryLine({ ...omar, today: 'done' }, NOW)).toMatch(/Not yet today/);
+    // Read as nothing today, and so not said at all: never "Not yet today", never a zero streak.
+    expect(summaryLine({ ...omar, today: 'done' }, NOW)).not.toMatch(/today|^0| 0 /i);
+    expect(summaryLine({ ...omar, streak: 0 }, NOW)).not.toMatch(/streak/);
     expect(activeWord(omar.lastActive, TODAY)).toBe('Active 6 days ago');
     expect(activeWord(TODAY, TODAY)).toBe('Active today');
     expect(activeWord(shiftDay(TODAY, -1), TODAY)).toBe('Active yesterday');
@@ -437,5 +440,30 @@ describe('choosing a stretch', () => {
     expect(rangeOfPick(67, 'x', '3')).toBeNull();
     expect(rangeOfPick(null)).toBeNull();
     expect(rangeOfPick(115)).toBeNull();
+  });
+});
+
+describe('the friends board’s lines', () => {
+  const view = previewFriends(TODAY);
+  const summaryOf = (name: string) => view.friends.find((f) => f.profile.displayName === name)!.summary;
+
+  it('say what the figure does not, never a zero or a “not yet”', () => {
+    expect(boardLine('noor_week', summaryOf('Maryam'), NOW)).toBe('Done today');
+    expect(boardLine('sections_month', summaryOf('Maryam'), NOW)).toMatch(/sections/);
+    expect(boardLine('days_week', summaryOf('Maryam'), NOW)).toBe('12 day streak');
+    // Omar: no streak, not yet today: what he keeps instead.
+    expect(boardLine('noor_week', summaryOf('Omar'), NOW)).toMatch(/section/);
+    expect(boardLine('days_week', summaryOf('Omar'), NOW)).not.toMatch(/^0|Not yet/);
+    // Everything hidden, or nothing come yet: no line (the row shows the handle).
+    expect(boardLine('noor_week', summaryOf('Khadija'), NOW)).toBeNull();
+    expect(boardLine('streak', null, NOW)).toBeNull();
+  });
+
+  it('count only friends who share that they recited today', () => {
+    const names = circleOf(view, NOW).filter((c) => c.recited).map((c) => c.profile.displayName);
+    expect(names).toEqual(expect.arrayContaining(['Maryam', 'Yusuf', 'Zayd']));
+    expect(names).not.toContain('Khadija');
+    expect(names).not.toContain('Omar');
+    expect(names).not.toContain('Hamza');
   });
 });

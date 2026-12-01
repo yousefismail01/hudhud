@@ -119,8 +119,8 @@ export type TodayState = (typeof TODAY_STATES)[number];
 export type TodayOptions = {
   /** The top row: `busy` is the minutes pill with a long streak and freezes; `zero` a streak of 0. */
   top?: 'busy' | 'zero';
-  /** Back after days away, with or without "Review first". */
-  away?: 'plain' | 'review';
+  /** Back after days away: with or without "Review first"; `week` 7 days with late review first, `month` 30 days with new lines held. */
+  away?: 'plain' | 'review' | 'week' | 'month';
 };
 
 const NOTES: Record<TodayState, string> = {
@@ -497,7 +497,11 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
     merged.streak = 0;
     merged.freezes = 0;
   }
-  if (options.away) merged.status = { ...(merged.status ?? status), away: { days: 9, missedDays: 8, reviewFirst: options.away === 'review', newHeld: options.away === 'review' } };
+  if (options.away) {
+    const days = options.away === 'week' ? 7 : options.away === 'month' ? 30 : 9;
+    const reviewFirst = options.away !== 'plain';
+    merged.status = { ...(merged.status ?? status), away: { days, missedDays: days - 1, reviewFirst, newHeld: reviewFirst && options.away !== 'week' } };
+  }
   return { note: NOTES[state], values: merged, skipped };
 }
 

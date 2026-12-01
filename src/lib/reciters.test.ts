@@ -353,7 +353,9 @@ describeLong('real reciters over months', () => {
     const base: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 60, goal: 'keep' };
     const needed = planStatus(mixedStart(1, 30), base, NOW).neededMinutes;
     const settings = { ...base, minutes: needed };
-    expect(planStatus(mixedStart(1, 30), settings, NOW).overloaded).toBe(false);
+    // At the needed minutes the budget is enough: overloaded only for the late backlog it starts with (lib/plan `overloadedOf`).
+    const start = planStatus(mixedStart(1, 30), settings, NOW);
+    expect([start.overloaded, start.neededMinutes]).toEqual([start.behind > 0, needed]);
     const r = run({ name: `hafiz at ${needed}`, start: () => mixedStart(1, 30), settings, days: 240 });
     results.push(summary(`hafiz at the needed ${needed} min`, r));
     expect(r.problems).toEqual([]);

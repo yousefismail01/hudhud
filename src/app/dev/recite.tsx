@@ -14,12 +14,13 @@ import { type Store, StoreFixture, type TaskResult, useStore } from '@/state/sto
 import { color, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-const STATES = ['read', 'read-new', 'untimed', 'rate', 'parts', 'forgot', 'note', 'stop', 'stop-new', 'stop-parts', 'checks'] as const;
+const STATES = ['read', 'read-new', 'untimed', 'done-already', 'rate', 'parts', 'forgot', 'note', 'stop', 'stop-new', 'stop-parts', 'checks'] as const;
 type State = (typeof STATES)[number];
 const LINE: Record<State, string> = {
-  read: 'The passage: header, its pages, the player bar, Begin and Lock in',
+  read: 'The passage: header, its pages, the player bar, Begin and Done already',
   'read-new': 'New lines: the gold header, the bar plays each ayah 3×',
   untimed: '“Time my recitations” off: Done instead of Begin',
+  'done-already': 'Done already: How did it go? untimed, nothing chosen yet',
   rate: 'How did it go? Shaky chosen',
   parts: 'Which parts? after Shaky',
   forgot: 'Which parts? after Forgot',
@@ -87,9 +88,11 @@ function Bench({ state }: { state: Exclude<State, 'checks'> }) {
     skipMissesDay: () => false,
   };
   const preview: RecitePreview | undefined =
-    state === 'rate'
-      ? { step: 'rate', choice: 'shaky' }
-      : state === 'parts'
+    state === 'done-already'
+      ? { step: 'rate' }
+      : state === 'rate'
+        ? { step: 'rate', choice: 'shaky' }
+        : state === 'parts'
         ? { step: 'parts', choice: 'shaky' }
         : state === 'forgot'
           ? { step: 'parts', choice: 'weak' }

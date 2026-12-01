@@ -243,7 +243,7 @@ export function readFriendsView(v: unknown): FriendsView | null {
   };
 }
 
-function readRequest(item: unknown): RequestEntry | null {
+export function readRequest(item: unknown): RequestEntry | null {
   if (!isObject(item)) return null;
   const profile = readCard(item.profile);
   return profile ? { profile, day: isDay(item.day) ? item.day : null } : null;

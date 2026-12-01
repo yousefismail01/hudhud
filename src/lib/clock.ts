@@ -44,3 +44,15 @@ export function spokenClock(ms: number): string {
   const s = total % 60;
   return `${m} minute${m === 1 ? '' : 's'} ${s} second${s === 1 ? '' : 's'}`;
 }
+
+/** Whether leaving now would lose timed work: the timer was started (running or paused) and holds more than 0 s. */
+export const holdsTime = (c: Clock, t: number): boolean => c.started > 0 && activeMs(c, t) > 0;
+
+/**
+ * The one question asked before leaving a timed recitation or reading (Recite, Read; Lock in asks its own):
+ * "Stop and lose 3 min?" with Keep going first. Under a minute it says "Stop the timer?".
+ */
+export function leaveTimerWords(ms: number): { title: string; keep: string; leave: string } {
+  const minutes = Math.round(ms / 60000);
+  return { title: minutes >= 1 ? `Stop and lose ${minutes} min?` : 'Stop the timer?', keep: 'Keep going', leave: 'Stop' };
+}

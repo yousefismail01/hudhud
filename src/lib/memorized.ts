@@ -38,7 +38,7 @@ export type MemorizedEdit = {
   changed?: HoldChange[];
 };
 
-const WORD: Record<Confidence, string> = { solid: 'Strong', shaky: 'Shaky', weak: 'Forgotten' };
+const WORD: Record<Confidence, string> = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' };
 /** "This week", as setup takes it. */
 const DEFAULT_REVIEW_DAYS = 3;
 

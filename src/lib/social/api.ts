@@ -42,6 +42,8 @@ import {
   readGroupView,
 } from './decode';
 import { FILTER_CODES, PROBLEM_WORD } from './filter';
+import { type Feed, type Reaction, readFeed } from './activity';
+import { type Cheer, type PartnersView, readPartnersView } from './partners';
 import { type ClassWeek, readClassWeek } from './report';
 import { activityArgs, type Activity, pauseArgs, type Summary, summaryArgs } from './summary';
 import { type Board, DEFAULT_SHOW, type GroupKind, type Rating, type ReportReason, type SharedPause, SHOW_ALL, type Visibility } from './types';
@@ -225,6 +227,71 @@ export function redeemFriendCode(client: SocialClient, code: string): Promise<Re
 
 export function friendsView(client: SocialClient, board: Board = 'noor_week'): Promise<Result<FriendsView>> {
   return call(client, 'friends_view', { p_board: board }, readFriendsView);
+}
+
+// ---------------------------------------------------------------- partners
+
+/**
+ * Accountability partners (lib/social/partners). The owner applies migrations by hand, so the app may reach a server
+ * without them: `partnersView` answers null then (the section stays hidden), which is not a failure.
+ */
+export async function partnersView(client: SocialClient, today: string): Promise<Result<PartnersView | null>> {
+  try {
+    const { data, error } = await client.rpc('partners_view', { p_today: today });
+    if (error) return noSuchFunction(error) ? ok<PartnersView | null>(null) : failure(error);
+    const value = readPartnersView(data, today);
+    return value === null ? { ok: false, offline: false, message: MESSAGES.generic } : ok<PartnersView | null>(value);
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export function invitePartner(client: SocialClient, to: string) {
+  return call(client, 'invite_partner', { p_to: to }, word('sent', 'accepted', 'pending', 'partners', 'full', 'limited', 'unavailable', 'sharing_off'));
+}
+
+export function respondPartnerInvite(client: SocialClient, from: string, accept: boolean) {
+  return call(client, 'respond_partner_invite', { p_from: from, p_accept: accept }, word('accepted', 'declined', 'none', 'full', 'sharing_off'));
+}
+
+export function cancelPartnerInvite(client: SocialClient, to: string) {
+  return call(client, 'cancel_partner_invite', { p_to: to }, word('ok'));
+}
+
+export function endPartnership(client: SocialClient, who: string) {
+  return call(client, 'end_partnership', { p_who: who }, word('ok'));
+}
+
+export function setPartnerAim(client: SocialClient, who: string, days: number) {
+  return call(client, 'set_partner_aim', { p_who: who, p_days: days }, word('ok', 'bad', 'none'));
+}
+
+export function cheerPartner(client: SocialClient, to: string, kind: Cheer, day: string) {
+  return call(client, 'cheer_partner', { p_to: to, p_kind: kind, p_day: day }, word('ok', 'already', 'bad', 'none'));
+}
+
+// ---------------------------------------------------------------- the activity feed
+
+/** Milestones of the caller and their friends (lib/social/activity); null from a server without the migration. */
+export async function activityFeed(client: SocialClient): Promise<Result<Feed | null>> {
+  try {
+    const { data, error } = await client.rpc('activity_feed');
+    if (error) return noSuchFunction(error) ? ok<Feed | null>(null) : failure(error);
+    const value = readFeed(data);
+    return value === null ? { ok: false, offline: false, message: MESSAGES.generic } : ok<Feed | null>(value);
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/** React to a friend's milestone, or take the reaction back (null). */
+export function reactMilestone(client: SocialClient, id: number, kind: Reaction | null) {
+  return call(client, 'react_milestone', { p_id: id, p_kind: kind }, word('ok', 'none', 'bad', 'limited', 'sharing_off'));
+}
+
+/** Whether friends see the caller's milestones. */
+export function setFeed(client: SocialClient, on: boolean) {
+  return call(client, 'set_feed', { p_on: on }, word('ok', 'bad', 'sharing_off'));
 }
 
 // ---------------------------------------------------------------- groups and classes

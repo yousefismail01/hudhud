@@ -81,7 +81,7 @@ export function MotiveNotes({
     const fix = status.neededMinutes > settings.minutes;
     all.push({
       key: 'date',
-      text: fix ? `Behind · ${status.neededMinutes} min a day meets it` : 'Behind your finish date',
+      text: fix ? `Behind: ${status.neededMinutes} min a day meets it` : 'Behind your finish date',
       spoken: fix ? `Behind your finish date. ${status.neededMinutes} minutes a day would meet it.` : 'Behind your finish date',
       hint: fix ? 'Opens your daily minutes' : 'Opens your plan',
       symbol: 'flag',
@@ -130,7 +130,7 @@ export function MotiveNotes({
       const review = guidance.kind === 'more-review';
       all.push({
         key: 'focus',
-        text: review ? `${guidance.count} sections slipped · Review more?` : 'Holding well · More new lines?',
+        text: review ? `${guidance.count} sections slipped. Review more?` : 'Holding well. More new lines?',
         spoken: review ? `${guidance.count} sections slipped this month. Review a little more?` : 'You’re holding well. Room for more new lines?',
         hint: `Changes your focus to ${FOCUS_LABEL[guidance.to]}`,
         symbol: review ? 'arrow.triangle.2.circlepath' : 'leaf',

@@ -25,7 +25,7 @@ export default function TafsirScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
-      <ModalHeader title={`Tafsir · ${ref.surah.en} ${span}`} onClose={() => router.back()} slot={56} />
+      <ModalHeader title={`Tafsir: ${ref.surah.en} ${span}`} onClose={() => router.back()} slot={56} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator indicatorStyle={scheme === 'dark' ? 'white' : 'black'}>
         <TafsirText passage={passage} />
       </ScrollView>

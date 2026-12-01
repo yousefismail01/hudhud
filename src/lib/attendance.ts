@@ -1,7 +1,9 @@
 /**
  * How the reciter really goes, for the estimates (finish dates, goals' landing
- * days, the minutes a target needs). The day's plan never reads any of this:
- * `buildPlan` still plans every active day in full.
+ * days, the minutes a target needs) and, through the share alone, the day's
+ * plan: the store sets `Agenda.attendance` to `share` as it plans the day, and
+ * lib/plan `scheduleOf` finds the cycle for the days really recited (audit M2).
+ * The window and the self-check's bias stay with the estimates.
  *
  * Attendance is the share of active days actually recited over the last
  * ATTENDANCE_WINDOW_DAYS (28) calendar days, today left out (it is not over).

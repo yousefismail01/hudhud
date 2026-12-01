@@ -284,7 +284,7 @@ function Moment({ name, isPublic, count, mine, canStart, onNext, onDone }: { nam
         </Rise>
         <Rise delay={140}>
           <Txt variant="display" center accessibilityRole="header" style={styles.momentTitle}>
-            Khatm complete!
+            Khatm complete
           </Txt>
         </Rise>
         <Rise delay={200}>

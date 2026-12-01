@@ -74,8 +74,10 @@ import {
   DAY_MS,
   dayKey,
   effectiveStrength,
+  FIRM_GAP_DAYS,
   halfLifeDays,
   shiftDay,
+  SOFTENED_STRENGTH,
   weekdayOf,
 } from '@/lib/strength';
 
@@ -389,7 +391,26 @@ export type Agenda = {
    * Review never reads it. Absent means none. Saved in its own setting, `learn_order`.
    */
   order?: LearnOrder;
+  /**
+   * The share of active days the reciter has lately recited (lib/attendance `attendanceOf`'s
+   * `share`, audit M2), set by the store as the day is planned and never saved (not in
+   * `agendaRows`, the backup or the export). `scheduleOf` reads it (`attendedOf`) for the day's plan
+   * and everything that says what it does (`passageOutlook`, `explainPlan`, `cycleOn`): the cycle
+   * is found for the days really recited. The status, the needed minutes and the projection do not
+   * (the projection has its own `Pace.attendance`). Absent (or 1) is every active day: exactly the
+   * plain plan.
+   */
+  attendance?: number;
 };
+
+/** The share is never taken below this (as lib/attendance's ATTENDANCE_MIN): lower is an absence, met by the catch-up on return (lib/away). */
+const ATTENDED_MIN = 0.2;
+
+/** The agenda's attendance for planning: absent, malformed or above 1 is every day (1). */
+export function attendedOf(agenda: Agenda): number {
+  const a = agenda.attendance;
+  return typeof a === 'number' && Number.isFinite(a) && a < 1 ? Math.max(ATTENDED_MIN, a) : 1;
+}
 
 export type TodayOnly = { day: string; keep: 'new' | 'review'; kinds: TaskKind[] };
 
@@ -571,6 +592,17 @@ const SPLIT_FROM = 0.5;
  */
 const PULL_SHARE = 0.5;
 /**
+ * When the day is overloaded (`allocate`'s `overloaded`: older review needs more than the budget),
+ * rescue, by-heart checks, assigned review and pieces pulled forward (due repair, late material)
+ * take at most this share of the day's older review between them, and rescue alone at most
+ * OVERLOADED_RESCUE_SHARE (still at least one ayah), so the walk keeps the rest and comes round to
+ * everything (audit H1, owner's decision 2026-12-01). With half (each) the walk was left a quarter
+ * of the day and the oldest material went twice a plain rotation unreviewed. The floor's due repair
+ * still never waits for new work; it may wait for the walk.
+ */
+const OVERLOADED_PULL_SHARE = 0.25;
+const OVERLOADED_RESCUE_SHARE = 0.125;
+/**
  * A due passage is pulled forward once the walk, at today's pace, would reach
  * it only after its deadline; and only within this many days of that deadline,
  * so a far-off estimate does not pull material out of the walk too soon.
@@ -589,7 +621,8 @@ export const DEADLINE_SLACK_DAYS = 7;
  * the day's older-review minutes, at the reciter's active days. A resting
  * passage the walk passes that comes due before the walk is back is taken now
  * rather than left a whole lap. The estimate is stretched by LAP_MARGIN so a
- * slow week does not leave it short, and held between 1 and LAP_MAX_DAYS.
+ * slow week does not leave it short, and held between 1 and LAP_MAX_DAYS (when
+ * overloaded, sized to the minutes there are and up to LAP_MAX_OVERLOADED).
  */
 const LAP_MARGIN = 1.25;
 /**
@@ -604,6 +637,12 @@ export const FRESH_SHARE = 0.5;
  */
 const MAX_OVERDUE_PIECES = 3;
 const LAP_MAX_DAYS = 60;
+/**
+ * When the day is overloaded the lap is sized to the minutes there are, not the cycle's (which the
+ * budget cannot pay), and may run past LAP_MAX_DAYS up to this: a rotation the reciter can finish
+ * reaches everything, where a 60-day lap would leave most of it waiting on pieces (audit H1).
+ */
+const LAP_MAX_OVERLOADED = 400;
 
 /**
  * How often an older passage comes round, as a multiple of the cycle. A passage
@@ -677,6 +716,8 @@ type PassageInfo = {
   recent: boolean;
   /** Memorized RECENT_DAYS to YOUNG_DAYS ago: back every YOUNG_EVERY days in the recent task, never in the walk. */
   young: boolean;
+  /** Some ayah was rated Shaky while firm and not recited since (lib/strength `isSoftened`): back soon (`scheduleOf`). */
+  softened: boolean;
   /** Minutes to recite the memorized part of this passage. */
   minutes: number;
   /** Minutes a line of it takes at the reciter's pace. */
@@ -784,6 +825,10 @@ function isYoung(newest: number, now: number): boolean {
   return days >= RECENT_DAYS && days < YOUNG_DAYS;
 }
 
+/** The float32 window around SOFTENED_STRENGTH (lib/strength `isSoftened`), read once per ayah in `surveyOf`. */
+const SOFT_LOW = SOFTENED_STRENGTH - 1e-4;
+const SOFT_HIGH = SOFTENED_STRENGTH + 1e-4;
+
 const perLineOf = (strength: number, settings: PlanSettings) =>
   ((strength >= STRONG_FROM ? STRONG_PAGE_MINUTES : SHAKY_PAGE_MINUTES) * settings.speed.review) / LINES_PER_PAGE;
 
@@ -820,6 +865,7 @@ function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks
     let recordedSum = 0;
     let oldest = 0;
     let newest = 0;
+    let softened = false;
     // One multiplier for the whole passage (`recallOf`); a change of it starts a new decay.
     const scale = recall ? recall[start] : 1;
     if (recall) lastStrength = NaN;
@@ -838,6 +884,7 @@ function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks
         }
         strengthSum += lastEffective;
         recordedSum += recorded;
+        if (recorded > SOFT_LOW && recorded < SOFT_HIGH) softened = true;
         if (reviewed && (!oldest || reviewed < oldest)) oldest = reviewed;
         if (learned[id] > newest) newest = learned[id];
       } else if (memorize?.[id]) {
@@ -863,6 +910,7 @@ function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks
       reviewedAt: oldest,
       recent,
       young: !recent && isYoung(newest, now),
+      softened,
       share: memorized / (end - start + 1),
       size,
       perLine,
@@ -934,6 +982,35 @@ function passageInterval(tier: ReviewTier, cycle: number, passage: number, lv?: 
   const nudge = INTERVAL_SPREAD * passageJitter(passage);
   const days = base * (1 + nudge) > capOf(tier, lv) ? base * (1 - Math.abs(nudge)) : base * (1 + nudge);
   return Math.max(1, Math.round(days));
+}
+
+/**
+ * A softened passage's interval as a share of its standard one (`softenedInterval`),
+ * and the inverse of the weight its minutes carry in the standard tier's load
+ * (`loadOf`: minutes / share at the standard interval is exactly its cost at the
+ * shorter one). Tuned 2026-12-01 over the long suites: at a half (repair's
+ * interval) the 22-day deadlines it gives on the 30-day cycle crowd PULL_SHARE
+ * and lateness rises (15 juz at 30 min back from three weeks away in 46 days,
+ * ten juz at 30 four days late with "steady"); 0.7, 0.75 and 0.85 each leave one
+ * to five long comparisons a day over (goals, focus "New first", motives at 10
+ * minutes); at 0.8 every long test holds and the passage still comes back about
+ * a week before the walk's lap. A narrow optimum: re-run `npm run test:long` on any change.
+ */
+const SOFTENED_SHARE = 0.8;
+
+/**
+ * A passage softened by a Shaky on firm material (lib/strength `isSoftened`,
+ * owner's decision 2026-12-01, audit M4) stays in the standard tier but comes
+ * back sooner: at SOFTENED_SHARE of its standard interval (about 24 days on
+ * the 30-day cycle), never under FIRM_GAP_DAYS so a Solid then lifts it straight
+ * back to firm, never over its standard interval. Its deadline follows
+ * (`deadlineDays`); once due `compose` pulls it forward within PULL_SHARE as
+ * it does due repair, and `loadOf` costs it at this interval: not repair, no
+ * rescue, no repair share, and no wait for the walk's whole lap.
+ */
+function softenedInterval(cycle: number, passage: number, lv?: Pick<PlanLevers, 'standardMax' | 'firmMax' | 'youngEvery'>): number {
+  const standard = passageInterval('standard', cycle, passage, lv);
+  return Math.min(standard, Math.max(FIRM_GAP_DAYS, Math.round(standard * SOFTENED_SHARE)));
 }
 
 /** The calendar day a passage reviewed at `reviewedAt` comes due, or '' (due already) when never reviewed. */
@@ -1104,7 +1181,8 @@ function overAtEveryCycle(load: Load, cap: number, cycleMax: number, days: numbe
 }
 
 function allocate(load: Load, settings: PlanSettings, floorCycle = 0, recitedDays?: number): Allocation {
-  // `recitedDays`: the projection's days a week actually recited (active days × attendance, lib/attendance); the day's plan never passes it.
+  // `recitedDays`: days a week actually recited (active days × attendance, lib/attendance): the projection's
+  // `Pace.attendance`, or the day's plan's `Agenda.attendance` (audit M2, `scheduleOf`).
   const days = recitedDays ?? activeDays(settings);
   const budget = settings.minutes;
   const levers = leversFor(load, settings);
@@ -1158,6 +1236,8 @@ function loadOf(found: Survey, settings: PlanSettings): Load {
   for (const passage of found.passages) {
     if (passage.tier === 'recent') recentMinutes += passage.minutes;
     else if (passage.young) youngMinutes += passage.minutes;
+    // A softened passage comes back at SOFTENED_SHARE of its standard interval (`softenedInterval`): costed so.
+    else if (passage.softened && passage.tier === 'standard') old.standard += passage.minutes / SOFTENED_SHARE;
     else old[passage.tier] += passage.minutes;
     total += passage.size;
     if (passage.strength < REPAIR_BELOW) weak += passage.size;
@@ -1520,12 +1600,17 @@ function nextActiveDayAfter(settings: PlanSettings, time: number): string {
  * time; and each passage known by heart its yearly check (it is out of the
  * survey, so it costs nothing in the cycle, the lap or any minutes figure).
  */
-function scheduleOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks = NO_MASKS, heart: HeartItem[] = []): Schedule {
+function scheduleOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks = NO_MASKS, heart: HeartItem[] = [], attended = 1): Schedule {
   const found = survey(snapshot, settings, now, masks);
   const load = loadOf(found, settings);
-  const split = allocate(load, settings, rampFloor(settings, now));
+  // Missed days (audit M2, `Agenda.attendance`): the cycle is found for the days really recited, so
+  // with fewer of them it lengthens (and the intervals and the day's older review with it) and new work
+  // gets less. Whether the day is overloaded (the H1 rotation) is still asked of the set days: missed
+  // days alone never switch to it, where rescue's smaller share left the weakest material later.
+  let split = allocate(load, settings, rampFloor(settings, now), attended < 1 ? activeDays(settings) * attended : undefined);
+  if (attended < 1) split = { ...split, overloaded: allocate(load, settings, rampFloor(settings, now)).overloaded };
   const passages = found.passages.map((p): Scheduled => {
-    const interval = passageInterval(p.tier, split.cycle, p.passage, split.levers, p.young);
+    const interval = p.softened && p.tier === 'standard' ? softenedInterval(split.cycle, p.passage, split.levers) : passageInterval(p.tier, split.cycle, p.passage, split.levers, p.young);
     const dueDay = p.tier === 'recent' ? nextActiveDayAfter(settings, p.reviewedAt) : dueDayOf(p.reviewedAt, interval);
     return { ...p, interval, dueDay };
   });
@@ -1595,7 +1680,7 @@ const heartOutlook = (c: HeartScheduled): PassageOutlook => ({
  * known by heart is listed with its yearly check (`byHeart`).
  */
 export function passageOutlook(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): PassageOutlook[] {
-  const { passages, checks } = scheduleOf(snapshot, settings, now, masksOf(agenda, now), agenda.byHeart?.items);
+  const { passages, checks } = scheduleOf(snapshot, settings, now, masksOf(agenda, now), agenda.byHeart?.items, attendedOf(agenda));
   const out: PassageOutlook[] = passages.map((p) => ({
     passage: p.passage,
     range: passageRange(p.passage),
@@ -1820,12 +1905,16 @@ function rangesInOrder(takes: Take[]): AyahRange[] {
 /**
  * "Al-Mujaadila 1 to Al-Hashr 10": a run named from its first ayah to its last.
  * A run that wraps past the end of what is memorized is named in two parts:
- * "Al-Mulk 1 to An-Naas 6, then Al-Fatiha".
+ * "Al-Mulk 1 to An-Naas 6, then Al-Fatiha". A wrapped run whose parts meet
+ * (Al-Humaza to Al-Fil, then Al-Asr just before it) is one stretch, named once
+ * ("Al-Asr to Al-Fil").
  */
 export function runTitle(ranges: AyahRange[]): string {
   if (!ranges.length) return '';
   const cut = ranges.findIndex((r, i) => i > 0 && r.start < ranges[i - 1].end);
   if (cut < 0) return spanTitle(ranges);
+  const merged = mergeRanges(ranges);
+  if (merged.length === 1) return spanTitle(merged);
   return `${spanTitle(ranges.slice(0, cut))}, then ${spanTitle(ranges.slice(cut))}`;
 }
 
@@ -2033,8 +2122,9 @@ export function readPlan(text: string | null): Task[] | null {
  * Calendar days the walk takes to come round (see LAP_MARGIN): the minutes it
  * will take in a lap over the day's older-review minutes.
  */
-function lapDays(passages: Scheduled[], perDay: number, settings: PlanSettings, cycle: number, now: number): number {
-  if (perDay <= EPS) return LAP_MAX_DAYS;
+function lapDays(passages: Scheduled[], perDay: number, settings: PlanSettings, cycle: number, now: number, overloaded = false): number {
+  const most = overloaded ? LAP_MAX_OVERLOADED : LAP_MAX_DAYS;
+  if (perDay <= EPS) return most;
   const horizon = shiftDay(dayKey(now), cycle);
   let minutes = 0;
   for (const p of passages) {
@@ -2042,7 +2132,7 @@ function lapDays(passages: Scheduled[], perDay: number, settings: PlanSettings, 
     if (!resting(p, now) || p.dueDay <= horizon) minutes += p.minutes;
   }
   const days = ((minutes / perDay) * 7 * LAP_MARGIN) / activeDays(settings);
-  return Math.max(1, Math.min(LAP_MAX_DAYS, Math.ceil(days)));
+  return Math.max(1, Math.min(most, Math.ceil(days)));
 }
 
 /**
@@ -2065,7 +2155,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   if (!session && !isActiveDay(settings, now)) return [];
   const today = dayKey(now);
   const masks = session ? withHeld(masksOf(agenda, now), extras) : masksOf(agenda, now);
-  const { load, split, passages, checks } = scheduleOf(snapshot, settings, now, masks, agenda.byHeart?.items);
+  const { load, split, passages, checks } = scheduleOf(snapshot, settings, now, masks, agenda.byHeart?.items, attendedOf(agenda));
   if (trace) {
     trace.slowed = split.slowed;
     trace.weakShare = load.weakShare;
@@ -2191,7 +2281,11 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const baseLeft = Math.max(0, Math.min(oldDay - spentOld, free));
 
   // How far round the walk comes each day, and so which resting passages it must take as it passes.
-  const lap = lapDays(old, Math.max(split.oldMinutes, baseLeft), settings, split.cycle, now);
+  // Overloaded (audit H1): sized to the minutes there are, which may run past LAP_MAX_DAYS, and
+  // rescue and pulled pieces take a smaller share (OVERLOADED_PULL_SHARE) so the walk comes round.
+  const tight = split.overloaded;
+  const pullShare = tight ? OVERLOADED_PULL_SHARE : PULL_SHARE;
+  const lap = tight ? lapDays(old, baseLeft, settings, split.cycle, now, true) : lapDays(old, Math.max(split.oldMinutes, baseLeft), settings, split.cycle, now);
   const lapEnd = shiftDay(today, lap);
   const eligible = (p: Scheduled) => !p.recent && !p.young && !exclude.has(p.passage) && (!resting(p, now) || p.dueDay <= lapEnd);
   const early = (p: Scheduled) => resting(p, now);
@@ -2234,8 +2328,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       .sort((a, b) => a.strength - b.strength || a.passage - b.passage)[0];
     if (slipping && oldLeft > EPS) {
       const ids = ayahsOf(slipping.passage, 0);
-      // At most PULL_SHARE of the day, so the walk keeps moving; the rest of a long passage comes next time.
-      const fit = prefix(ids, slipping.perLine, oldLeft * PULL_SHARE, true);
+      // At most PULL_SHARE of the day (overloaded: OVERLOADED_RESCUE_SHARE), so the walk keeps moving; the rest of a long passage comes next time.
+      const fit = prefix(ids, slipping.perLine, oldLeft * (tight ? OVERLOADED_RESCUE_SHARE : PULL_SHARE), true);
       if (fit.ids.length) {
         rescue = { take: { passage: slipping.passage, ids: fit.ids, minutes: fit.minutes, partial: fit.ids.length < ids.length }, info: slipping };
         block([rescue.take]);
@@ -2243,13 +2337,16 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     }
   }
   const afterRescueAll = Math.max(0, oldLeft - (rescue?.take.minutes ?? 0));
+  // Overloaded: rescue, checks, assigned review and pulled pieces share one OVERLOADED_PULL_SHARE of
+  // the day's older review between them (beyond the minutes found for late material), never more.
+  const piecesLeft = (spent: number) => (tight ? Math.max(0, oldLeft * OVERLOADED_PULL_SHARE - (rescue?.take.minutes ?? 0) - spent) : Infinity);
 
   // By heart at its yearly check: read as part of old review, from the day's older review (never
   // from the minutes kept for late material), at most PULL_SHARE of it, soonest due first. A check
   // that does not fit today, or fits only in part, is first in line tomorrow (it stays due).
   const checkTakes: Take[] = [];
   if (!skip.has('old')) {
-    const room = Math.max(0, afterRescueAll - extra) * PULL_SHARE;
+    const room = Math.min(Math.max(0, afterRescueAll - extra) * pullShare, piecesLeft(0));
     let used = 0;
     const due = checks
       .filter((c) => isDueOn(c.dueDay, now) && !exclude.has(c.passage))
@@ -2285,7 +2382,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       const p = byNumber.get(t.passage);
       if (p && p.reviewedAt > 0 && ageOf(p) > deadlineOf(p)) reachLate = sum;
     }
-    const room = Math.min(Math.max(0, afterRescueAll - extra) * PULL_SHARE, Math.max(0, afterRescueAll - extra - reachLate)) - minutesIn(checkTakes);
+    const room = Math.min(Math.max(0, afterRescueAll - extra) * pullShare, Math.max(0, afterRescueAll - extra - reachLate), piecesLeft(0)) - minutesIn(checkTakes);
     let used = 0;
     fill: for (const a of assignedReviews(agenda.assigned)) {
       const since = sinceOf(a);
@@ -2362,8 +2459,11 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       const deadline = split.cycle > CYCLE_MAX && p.tier === 'standard' ? Math.min(deadlineOf(p), repairDayOf(p.recorded, snapshot.recall?.[passageRange(p.passage).start] ?? 1)) : deadlineOf(p);
       const age = ageOf(p);
       // Material needing repair is never left to the lap: once due (or, for "Fix my weak spots",
-      // part-way there), it comes forward. Sorted after anything later than it, as all early pieces are.
-      const repairDue = p.tier === 'repair' && (isDueOn(p.dueDay, now) || (repairFrom !== null && age >= Math.ceil(p.interval * repairFrom)));
+      // part-way there), it comes forward; so does a passage softened by a Shaky on firm material
+      // (`softenedInterval`) once due. Sorted after anything later than it, as all early pieces are.
+      const repairDue =
+        (p.tier === 'repair' && (isDueOn(p.dueDay, now) || (repairFrom !== null && age >= Math.ceil(p.interval * repairFrom)))) ||
+        (p.softened && p.tier === 'standard' && isDueOn(p.dueDay, now));
       // Calendar days until the walk gets there; a passage it cannot reach at all counts as far off.
       const wait = perWeek > EPS ? Math.floor(((ahead.get(p.passage) ?? Infinity) / perWeek) * 7) : Infinity;
       const late = age + wait - deadline;
@@ -2372,7 +2472,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       if (ids.length) candidates.push({ p, role: 'overdue', ids, late: age - deadline });
     }
     candidates.sort((a, b) => (a.role === b.role ? b.late - a.late || a.p.passage - b.p.passage : a.role === 'returned' ? -1 : 1));
-    const pullRoom = Math.max(0, (afterRescue - extra) * PULL_SHARE) + extra;
+    const pullRoom = Math.min(Math.max(0, (afterRescue - extra) * pullShare), piecesLeft(checked)) + extra;
     let used = 0;
     // Back early from being set aside: each its own piece.
     for (const c of candidates.filter((x) => x.role === 'returned')) {
@@ -2714,7 +2814,13 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
 }
 
 export type PlanStatus = {
-  /** The daily minutes cannot keep everything memorized within its deadlines, even at the longest cycle. */
+  /**
+   * The daily minutes are not enough (owner's decision 2026-12-01, audit M1; `overloadedOf`):
+   * they cannot keep everything memorized within its deadlines even at the longest
+   * cycle, or they are below `neededMinutes`, or memorized material is still past
+   * its deadline (`behind`: a late backlog being paid off). Adopting
+   * `neededMinutes` with nothing late clears it.
+   */
   overloaded: boolean;
   /**
    * The one "minutes a day needed" figure, the same number `summarizePlan` gives
@@ -2786,6 +2892,30 @@ function keepMinutes(load: Load, settings: PlanSettings): number {
 
 /** A day may be planned this far over the budget before it counts as overloaded (`overloaded`). */
 const OVERLOAD_SLACK = 0.5;
+
+/**
+ * The one overloaded rule, for `planStatus` and `summarizePlan` alike (owner's
+ * decision 2026-12-01, audit M1): the budget cannot keep what is memorized
+ * (`keep`, at the longest cycle), or it is below the needed figure (`needed`,
+ * `minutesNeeded`: so "needs N minutes" is never said beside "not overloaded"),
+ * or memorized passages are past their deadline (`behind`, `deadlineDays`): a
+ * late backlog is still being paid, and the reciter is told so until it is.
+ * `needed` is never below `keepFigure(keep)`, so adopting it with nothing late
+ * clears all three.
+ */
+function overloadedOf(keep: number, minutes: number, needed: number | null, behind: number): boolean {
+  return keep > minutes + OVERLOAD_SLACK || (needed !== null && minutes < needed) || behind > 0;
+}
+
+/** Memorized passages (not recent, reviewed before) past their deadline (`deadlineDays`) at `now`: `planStatus().behind`. */
+function behindCount(passages: Scheduled[], now: number): number {
+  let behind = 0;
+  for (const p of passages) {
+    if (p.recent || !p.reviewedAt) continue;
+    if (calendarDaysBetween(p.reviewedAt, now) > deadlineDays(p.tier, p.interval)) behind++;
+  }
+  return behind;
+}
 
 /** The fewest whole minutes that `keep` does not overload: `overloaded` is false there and true a minute less. */
 function keepFigure(keep: number): number {
@@ -2888,13 +3018,9 @@ export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: numb
   const asked = behindOf(marks);
   const canMeet = new Map(asked.map((m, i) => [m.goal.id, need.goalsMet[i]]));
   const needed = need.minutes;
-  let behind = 0;
-  for (const p of passages) {
-    if (p.recent || !p.reviewedAt) continue;
-    if (calendarDaysBetween(p.reviewedAt, now) > deadlineDays(p.tier, p.interval)) behind++;
-  }
+  const behind = behindCount(passages, now);
   return {
-    overloaded: keep > settings.minutes + OVERLOAD_SLACK,
+    overloaded: overloadedOf(keep, settings.minutes, needed, behind),
     neededMinutes: needed ?? keepFigure(keep),
     behind,
     slowed: slowedOf(load),
@@ -2919,7 +3045,7 @@ export function focusOffered(snapshot: Snapshot, settings: PlanSettings, now: nu
 
 /** The cycle (days for older material to come round) the plan uses on the day of `now`. */
 export function cycleOn(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): number {
-  return scheduleOf(snapshot, settings, now, masksOf(agenda, now)).split.cycle;
+  return scheduleOf(snapshot, settings, now, masksOf(agenda, now), [], attendedOf(agenda)).split.cycle;
 }
 
 /**
@@ -3104,7 +3230,7 @@ export function explainPlan(snapshot: Snapshot, settings: PlanSettings, now: num
 function explained(snapshot: Snapshot, settings: PlanSettings, now: number, today: Task[], agenda: Agenda): Explained {
   const trace: PlanTrace = { slowed: 'none', weakShare: 0 };
   const tasks = planWithTrace(snapshot, settings, now, today, agenda, trace);
-  const schedule = scheduleOf(snapshot, settings, now, masksOf(agenda, now), agenda.byHeart?.items);
+  const schedule = scheduleOf(snapshot, settings, now, masksOf(agenda, now), agenda.byHeart?.items, attendedOf(agenda));
   const outlook = new Map(
     schedule.passages.map((p) => [
       p.passage,
@@ -3376,6 +3502,7 @@ export type PlanSummary = {
   cycle: number;
   reviewMinutes: number;
   slowed: Slowed;
+  /** The same answer as `planStatus().overloaded` (`overloadedOf`). */
   overloaded: boolean;
   /** Estimated finish, or null when the goal is never reached at this budget. */
   finishAt: number | null;
@@ -3416,9 +3543,7 @@ function projected(snapshot: Snapshot, settings: PlanSettings, now: number, agen
 /** The plan in plain figures, for the summary shown to the reciter. */
 export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA, outlook: Outlook = NO_OUTLOOK): PlanSummary {
   const masks = masksOf(agenda, now);
-  const found = survey(snapshot, settings, now, masks);
-  const load = loadOf(found, settings);
-  const split = allocate(load, settings, rampFloor(settings, now));
+  const { found, load, split, passages } = scheduleOf(snapshot, settings, now, masks);
   const lines = Math.min(MAX_NEW_LINES, split.newMinutes / lineMinutes(settings, load.relearning));
   // Dated goals behind are in the figure here as in `planStatus`: one number everywhere (and one projection).
   const { finishAt, need: needed, seen } = projected(snapshot, settings, now, agenda, masks, found, load, outlook.point);
@@ -3440,7 +3565,8 @@ export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: n
     cycle: split.cycle,
     reviewMinutes: split.reviewMinutes,
     slowed: split.slowed,
-    overloaded: split.overloaded,
+    // The same rule as `planStatus` (`overloadedOf`), so the summary and Today never disagree.
+    overloaded: overloadedOf(keepMinutes(load, settings), settings.minutes, needed.minutes, behindCount(passages, now)),
     finishAt,
     targetMissed,
     neededMinutes,

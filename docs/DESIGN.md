@@ -320,3 +320,21 @@ Also: every remaining bare `Pressable` moves to `PressScale` or gains pressed st
 - The glowing-object language, the ball chooser, the path, the ring, the coins.
 - The serif voice and the copy tone.
 - `T`, `Card`, `Button`, `Rise`, `Pop`, `PressScale` as the primitives; they are extended, not replaced.
+
+## Glossary: one name per concept (2026-12-01)
+
+The current glossary, with the voice rules, is in `docs/CONTENT_STYLE_GUIDE.md`; this table is the record of what was retired.
+
+What the reciter reads, one word each (`docs/UX_JOURNEY_AUDIT.md`, terminology table). `src/lib/terms.test.ts` keeps the retired names out of `src/app`, `src/components` and `src/ui`.
+
+| Concept | Name | Retired |
+|---|---|---|
+| A ruku', the unit of work | section | passage (on screens) |
+| What is memorized, and its editor | What you’ve memorized | Edit memorized, Edit this juz, Check what you know, Add what you know |
+| Ratings (recitation, setup, the editor, the juz path) | Solid / Shaky / Forgot | Strong, Forgotten |
+| What the plan works toward (Your plan) | Aim | Goal |
+| A dated goal | Goal(s), Add a goal | |
+| The streak's number of days | Streak target | Streak goal |
+| Starting a khatm | Start a khatm | Begin a khatm, Start a Khatm |
+| The rating's confirm | Save | Check |
+| Reward points | Noor (capitalised in titles and amounts) | |

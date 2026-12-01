@@ -230,7 +230,7 @@ describe('the plan on a lighter day', () => {
     const tomorrow = shiftDay(TODAY, 1);
     expect(plain.some((r) => r.id === `reminder:streak:${tomorrow}`)).toBe(true);
     expect(light.some((r) => r.id === `reminder:streak:${tomorrow}`)).toBe(false);
-    expect(light.find((r) => r.id === `reminder:daily:${tomorrow}`)).toMatchObject({ title: 'A lighter day', body: 'A lighter day · 15 min' });
+    expect(light.find((r) => r.id === `reminder:daily:${tomorrow}`)).toMatchObject({ title: 'A lighter day', body: 'A lighter day, 15 min' });
     expect(light.find((r) => r.id === `reminder:daily:${shiftDay(TODAY, 4)}`)).toMatchObject({ title: 'Time to recite', body: 'Your plan is ready · 45 min' });
   });
 });
@@ -330,18 +330,18 @@ describe('the words', () => {
     const week = pauseView(startPause(undefined, TODAY, 7)!, TODAY)!;
     expect(week.lastDay).toBe('2026-11-22');
     expect(pauseValue(week, TODAY)).toBe('Until Sun');
-    expect(pausePill(week, TODAY)).toBe('Lighter · until Sun');
+    expect(pausePill(week, TODAY)).toBe('Lighter until Sun');
     expect(pauseChangeLabel(3)).toBe('3 days from today');
     expect(pauseChangeLabel(null)).toBe('Until I end it');
-    expect(pauseStanding(week, TODAY)).toBe('Until Sunday · 7 days left');
+    expect(pauseStanding(week, TODAY)).toBe('Until Sunday, 7 days left');
     // Its last day, and the day before.
     const three = startPause(undefined, TODAY, 3)!;
-    expect(pausePill(pauseView(three, shiftDay(TODAY, 1))!, shiftDay(TODAY, 1))).toBe('Lighter · until tomorrow');
+    expect(pausePill(pauseView(three, shiftDay(TODAY, 1))!, shiftDay(TODAY, 1))).toBe('Lighter until tomorrow');
     // A new length while one runs is counted from today: the days before stay paused.
     const longer = startPause(three, shiftDay(TODAY, 1), 7)!;
     expect(pauseView(longer, shiftDay(TODAY, 1))!.daysLeft).toBe(7);
     expect(pausedDays(longer).has(TODAY)).toBe(true);
-    expect(pauseStanding(pauseView(three, shiftDay(TODAY, 1))!, shiftDay(TODAY, 1))).toBe('Until tomorrow · 2 days left');
+    expect(pauseStanding(pauseView(three, shiftDay(TODAY, 1))!, shiftDay(TODAY, 1))).toBe('Until tomorrow, 2 days left');
     expect(pauseValue(pauseView(three, shiftDay(TODAY, 2))!, shiftDay(TODAY, 2))).toBe('Until today');
     expect(pauseStanding(pauseView(three, shiftDay(TODAY, 2))!, shiftDay(TODAY, 2))).toBe('Last day today');
     expect(pauseView(three, shiftDay(TODAY, 3))).toBeNull();

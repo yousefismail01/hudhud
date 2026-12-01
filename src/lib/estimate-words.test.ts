@@ -36,10 +36,10 @@ describe('windowWords', () => {
 
 describe('contrastLine', () => {
   it('only when every day lands meaningfully sooner', () => {
-    expect(contrastLine(w(day(150), day(200), day(260), day(120)), NOW)).toBe('At your recent pace: June 2027 · Every day: March 2027');
+    expect(contrastLine(w(day(150), day(200), day(260), day(120)), NOW)).toBe('At your recent pace: June 2027. Reciting every day: March 2027.');
     expect(contrastLine(w(day(150), day(200), day(260), day(190)), NOW)).toBeNull();
     expect(contrastLine(w(day(150), day(200), day(260), day(200)), NOW)).toBeNull();
-    expect(contrastLine(w(day(20), day(45), day(50), day(21)), NOW)).toBe('At your recent pace: 6 weeks · Every day: 3 weeks');
+    expect(contrastLine(w(day(20), day(45), day(50), day(21)), NOW)).toBe('At your recent pace: 6 weeks. Reciting every day: 3 weeks.');
   });
 });
 

@@ -123,7 +123,8 @@ describe('the minutes figure at real attendance', () => {
       if (!before.targetMissed || before.neededMinutes === null) continue;
       const after = planStatus(c.snapshot, { ...settings, minutes: before.neededMinutes }, NOW, c.agenda, outlook);
       expect(after.targetMissed).toBe(false);
-      expect(after.overloaded).toBe(false);
+      // Overloaded also while late material is still being paid (lib/plan `overloadedOf`): the minutes clear it, a backlog does not.
+      expect(after.overloaded).toBe(after.behind > 0);
       checked++;
     }
     expect(checked).toBeGreaterThan(0);

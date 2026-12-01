@@ -68,3 +68,15 @@ export function awayOf(recitedDays: ReadonlySet<string>, now: number, weekDays: 
     newHeld: old?.holdsNew === true,
   };
 }
+
+/**
+ * Today's one line after an absence (UX_JOURNEY_AUDIT recommendation 3): the welcome and what the
+ * absence changed, from `Away` alone, plainly and without "missed". New work held says it comes after review;
+ * late review first says so; otherwise today is the usual day. The streak is said only when active
+ * days went by (lighter days alone keep it): it starts again today.
+ */
+export function awayLine(away: Away): string {
+  const change = away.newHeld ? 'Review first, then new lines.' : away.reviewFirst ? 'Late review first today.' : 'A usual day today.';
+  const streak = away.missedDays > 0 ? ' New streak today.' : '';
+  return `Welcome back. ${change}${streak}`;
+}

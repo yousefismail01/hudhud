@@ -52,7 +52,7 @@ export function WhySheet({ task, onClose }: { task: Task | null; onClose: () => 
         <ScrollView style={{ maxHeight: height * 0.45 }} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
           {/* What the engine flagged comes first; the passages follow. */}
           {(why.assigned ? (why.assigned.titles.length ? why.assigned.titles : ['Your class']) : []).map((title) => (
-            <Fact key={`assigned-${title}`} label={title} value={why?.assigned?.className ? `Assigned · ${why.assigned.className}` : 'Assigned'} tone="blue" />
+            <Fact key={`assigned-${title}`} label={title} value={why?.assigned?.className ? `Assigned in ${why.assigned.className}` : 'Assigned'} tone="blue" />
           ))}
           {why.kind === 'old' && why.pieces.length > 1
             ? why.pieces.filter((p) => p.role === 'run').map((p) => <Fact key={`run-${p.title}`} label="In order" value={p.title} />)

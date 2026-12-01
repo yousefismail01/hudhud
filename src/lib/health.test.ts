@@ -38,8 +38,8 @@ describe('Hudhud’s reflection', () => {
   const strong = [{ surah: 114, name: 'An-Naas', health: 'strong' as const }];
   test('said only from the figures, most useful first', () => {
     expect(weekReflection(week(5, 5, 12, 1), [{ surah: 67, name: 'Al-Mulk', health: 'attention' }])).toBe('Al-Mulk needs a little extra review.');
-    expect(weekReflection(week(5, 5, 12, 1), strong)).toBe('MashaAllah! You recited every planned day and learned 12 ayahs.');
-    expect(weekReflection(week(5, 5, 0, 1), strong)).toBe('MashaAllah! You recited every planned day this week.');
+    expect(weekReflection(week(5, 5, 12, 1), strong)).toBe('MashaAllah, you recited every planned day and learned 12 ayahs.');
+    expect(weekReflection(week(5, 5, 0, 1), strong)).toBe('MashaAllah, you recited every planned day this week.');
     expect(weekReflection(week(3, 5, 1, null), strong)).toBe('You learned 1 new ayah this week.');
     expect(weekReflection(week(3, 5, 0, 0.9), strong)).toBe('90% of your recitations were Solid.');
     expect(weekReflection(week(2, 5, 0, 0.5), strong)).toBe('You recited on 2 of 5 days. A short session still counts.');

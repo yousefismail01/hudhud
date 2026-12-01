@@ -42,7 +42,7 @@ export function KhatmMoment({ count, earned, onNext, onDone }: { count: number; 
         </Rise>
         <Rise delay={140}>
           <Txt variant="display" center accessibilityRole="header" style={styles.title}>
-            Khatm complete!
+            Khatm complete
           </Txt>
         </Rise>
         <Rise delay={200}>

@@ -23,7 +23,7 @@ import {
 } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import { settleGoals } from '@/lib/goals';
-import { heartMask, settleHeart } from '@/lib/heart';
+import { heartMask, heartRated, settleHeart } from '@/lib/heart';
 import { pausedOn } from '@/lib/pause';
 import { type Snapshot, strengthNow, withHeart } from '@/lib/snapshot';
 import { AyahState, type Confidence, confidenceOf, dayKey, shiftDay } from '@/lib/strength';
@@ -84,14 +84,18 @@ export function afterDay(snapshot: Snapshot, settings: PlanSettings, tasks: Task
 /**
  * The agenda after a recitation: the walk moved on, a long ayah's parts counted,
  * and anything by heart that the recitation rated below solid back in ordinary
- * review (lib/heart). Unchanged when none applies.
+ * review (lib/heart). By heart ends on the rating itself (`belowSolid`), since a
+ * Shaky on firm material leaves it at 0.9 (lib/strength `strengthAfter`), and
+ * on what no longer holds (`settleHeart`). Unchanged when none applies.
  */
 export function withRecitation(
   agenda: Agenda,
-  done: { walk: number | null; longAyah: Agenda['longAyah'] | undefined; after?: Snapshot; time?: number },
+  done: { walk: number | null; longAyah: Agenda['longAyah'] | undefined; after?: Snapshot; time?: number; belowSolid?: AyahRange[] },
 ): Agenda {
   const heart = agenda.byHeart?.items.length && done.after ? settleHeart(agenda.byHeart, done.after, done.time ?? 0) : null;
-  const dropped = heart && heart.left.length ? { ...agenda.byHeart!, items: agenda.byHeart!.items.filter((i) => !heart.left.includes(i)) } : null;
+  const rated = done.belowSolid?.length ? agenda.byHeart?.items.filter((i) => heartRated(i, done.belowSolid!)) : undefined;
+  const left = new Set([...(heart?.left ?? []), ...(rated ?? [])]);
+  const dropped = left.size ? { ...agenda.byHeart!, items: agenda.byHeart!.items.filter((i) => !left.has(i)) } : null;
   // A dated goal this recitation completed is met, on the day it was recited (lib/goals).
   const goals = agenda.goals?.length && done.after && done.time ? settleGoals(agenda.goals, done.after, dayKey(done.time)) : null;
   const met = goals && goals.met.length ? goals.goals : null;

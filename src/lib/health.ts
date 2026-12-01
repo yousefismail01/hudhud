@@ -45,8 +45,8 @@ export function weekReflection(week: WeekGlance, health: readonly SurahHealth[])
   const all = week.planned > 0 && week.days >= week.planned;
   if (attention.length === 1) return `${attention[0].name} needs a little extra review.`;
   if (attention.length > 1) return `${attention.length} surahs need a little extra review, ${attention[0].name} first.`;
-  if (all && week.ayahs > 0) return `MashaAllah! You recited every planned day and learned ${week.ayahs} ${week.ayahs === 1 ? 'ayah' : 'ayahs'}.`;
-  if (all) return 'MashaAllah! You recited every planned day this week.';
+  if (all && week.ayahs > 0) return `MashaAllah, you recited every planned day and learned ${week.ayahs} ${week.ayahs === 1 ? 'ayah' : 'ayahs'}.`;
+  if (all) return 'MashaAllah, you recited every planned day this week.';
   if (week.ayahs > 0) return `You learned ${week.ayahs} new ${week.ayahs === 1 ? 'ayah' : 'ayahs'} this week.`;
   if (week.solidShare !== null && week.solidShare >= 0.8) return `${Math.round(week.solidShare * 100)}% of your recitations were Solid.`;
   if (week.days > 0) return `You recited on ${week.days} of ${week.planned} days. A short session still counts.`;

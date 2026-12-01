@@ -53,12 +53,12 @@ const STATE_WORD: Record<PathNodeState, string> = {
 
 /**
  * What you know of a section or surah, applied at once with an Undo (the store's `markRanges`, then
- * `undoEdit`): the editor's own answers (Strong, Shaky, Forgotten: relearned first), or not memorized.
+ * `undoEdit`): the editor's own answers (Solid, Shaky, Forgot: relearned first), or not memorized.
  */
 const CHOICES: { key: Level; label: string; word: string; state: AyahStateValue; confidence?: Confidence }[] = [
-  { key: 'solid', label: 'Memorized · Strong', word: 'Strong', state: AyahState.Memorized, confidence: 'solid' },
+  { key: 'solid', label: 'Memorized · Solid', word: 'Solid', state: AyahState.Memorized, confidence: 'solid' },
   { key: 'shaky', label: 'Memorized · Shaky', word: 'Shaky', state: AyahState.Memorized, confidence: 'shaky' },
-  { key: 'weak', label: 'Forgotten', word: 'Forgotten', state: AyahState.Memorizing },
+  { key: 'weak', label: 'Forgot', word: 'Forgot', state: AyahState.Memorizing },
   { key: 'none', label: 'Not memorized', word: 'Not memorized', state: AyahState.NotStarted },
 ];
 /** How long the line with Undo stays after a quick change. */
@@ -479,9 +479,9 @@ function Juz() {
               </Txt>
             ) : null}
             <View style={styles.headActions}>
-              {hifz ? <Button kind="outline" small symbol="pencil" label="Edit this juz" onPress={() => router.push({ pathname: '/memorized', params: { juz: String(juz) } })} /> : null}
+              {hifz ? <Button kind="outline" small symbol="pencil" label="What you’ve memorized" onPress={() => router.push({ pathname: '/memorized', params: { juz: String(juz) } })} /> : null}
               <Button kind="outline" small label="Set the whole juz" onPress={() => open({ title: `Juz ${juz}`, range: within, aside: { unit: 'juz', n: juz } }, 'set')} />
-              {juzGoalOffer ? <Button kind="outline" small symbol="target" label={juzGoal ? `Goal · ${GOAL_WORD[juzGoal.status]}` : 'Set a goal'} onPress={() => toGoal('juz', juz)} /> : null}
+              {juzGoalOffer ? <Button kind="outline" small symbol="target" label={juzGoal ? `Goal: ${GOAL_WORD[juzGoal.status]}` : 'Set a goal'} onPress={() => toGoal('juz', juz)} /> : null}
             </View>
           </Rise>
         </View>

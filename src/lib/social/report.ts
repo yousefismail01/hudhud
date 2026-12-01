@@ -199,7 +199,7 @@ export function trendLine(s: Pick<StudentWeek, 'thisWeek' | 'lastWeek'> & Partia
 
 /** The class's sections this week against last: "12 sections kept · 9 last week". */
 export function sectionsLine(report: Pick<ClassReport, 'thisWeek' | 'lastWeek'>): string {
-  return `${count(report.thisWeek.sections, 'section', 'sections')} kept · ${report.lastWeek.sections} last week`;
+  return `${count(report.thisWeek.sections, 'section', 'sections')} kept, ${report.lastWeek.sections} last week`;
 }
 
 const shortDate = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });

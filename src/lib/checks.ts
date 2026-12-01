@@ -98,6 +98,8 @@ export type CheckOutcome = {
   notMemorized: number;
   /** When it was credited (`checkTime`). */
   time: number;
+  /** The ayahs it rated Shaky or Forgot (`Recitation.belowSolid`): by heart over them ends. */
+  belowSolid: AyahRange[];
 };
 
 /**
@@ -124,12 +126,12 @@ export function applyCheck(input: { snapshot: Snapshot; check: CheckInput; setti
     if (last && last.end === id - 1) last.end = id;
     else ranges.push({ start: id, end: id });
   }
-  if (!ranges.length) return { rows: [], after: snapshot, applied: 0, newer, notMemorized, time };
+  if (!ranges.length) return { rows: [], after: snapshot, applied: 0, newer, notMemorized, time, belowSolid: [] };
   const task: Task = { id: 'check', kind: 'old', title: '', subtitle: '', ranges, noor: 0, done: false };
   const done = applyRecitation({ snapshot, task, rating: check.rating, time, startedAt: time, day: check.day, settings, log: [] });
   // A review never names an ayah that is not memorized, so nothing here becomes memorized.
   const rows = done.rows.filter((row) => snapshot.state[row.ayah_id] === AyahState.Memorized);
-  return { rows, after: done.after, applied: rows.length, newer, notMemorized, time };
+  return { rows, after: done.after, applied: rows.length, newer, notMemorized, time, belowSolid: done.belowSolid };
 }
 
 /** The checks to ask about: the student's own, in their classes, not applied on the server nor answered on this phone; oldest first. */

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ALWAYS_SHARED, ASK, AUDIENCE_WORD, AUDIENCES, NEVER_SHARED, SHOW_ROWS, TEACHERS_SEE } from '@/lib/social/words';
@@ -8,7 +8,7 @@ import { Bird } from '@/ui/bird';
 import { confirm } from '@/ui/confirm';
 import { Button } from '@/ui/core';
 import { Group, Say, Segments, SwitchRow } from '@/ui/social';
-import { useAct } from '@/ui/social-hooks';
+import { useAct, useLoad } from '@/ui/social-hooks';
 import { space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -25,6 +25,9 @@ export function SharingPanel({ screen, onTurnedOn }: { screen: SocialScreen; onT
   const [draft, setDraft] = useState<Visibility>({ ...DEFAULT_SHOW });
   const act = useAct();
   const show = on && social.sharing ? social.sharing.show : draft;
+  // The milestones switch (lib/social/activity): friends only, once sharing is on and the server has the feed.
+  const { activityFeed, setFeed } = social.ops;
+  const feed = useLoad(useCallback(() => activityFeed(), [activityFeed]), on);
 
   const flip = (key: string, bits: number, value: boolean) => {
     const mask = withBits(show[audience], bits, value);
@@ -59,6 +62,15 @@ export function SharingPanel({ screen, onTurnedOn }: { screen: SocialScreen; onT
               onChange={(value) => flip(row.key, row.bits, value)}
             />
           ))}
+          {audience === 'friends' && on && feed.value ? (
+            <SwitchRow
+              label="Milestones"
+              hint="Surahs, juz and streaks you reach"
+              value={feed.value.feed}
+              disabled={act.busy !== null}
+              onChange={(value) => void act.run('feed', () => setFeed(value), { then: feed.reload })}
+            />
+          ) : null}
         </Group>
         {audience === 'classes' ? <Txt variant="caption">{TEACHERS_SEE}</Txt> : null}
       </View>

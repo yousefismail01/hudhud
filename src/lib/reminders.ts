@@ -180,7 +180,7 @@ export function planReminders(input: ReminderInput): Reminder[] {
       // Today's plan is built at launch and midnight: nothing pending (all done, or skipped) means no reminder.
       const lighter = !readingOnly && paused?.(id) === true;
       const line =
-        d === 0 ? todayLine(today, reading) : readingOnly ? "Today's reading is ready" : lighter ? `A lighter day · ${lighterMinutes ?? minutes} min` : `Your plan is ready · ${minutes} min`;
+        d === 0 ? todayLine(today, reading) : readingOnly ? "Today's reading is ready" : lighter ? `A lighter day, ${lighterMinutes ?? minutes} min` : `Your plan is ready · ${minutes} min`;
       if (line) out.push({ id: `${REMINDER_PREFIX}daily:${id}`, at: dailyAt, kind: 'daily', title: lighter ? 'A lighter day' : 'Time to recite', body: line });
     }
 

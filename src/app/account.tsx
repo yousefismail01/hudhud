@@ -115,13 +115,10 @@ function SignedOut({ account, scroll }: { account: Account; scroll: RefObject<Sc
     <>
       <View style={styles.hero}>
         <Bird mood="idle" size={120} arrive label="Hudhud" />
-        <Txt variant="body" tone="muted" center>
-          Back up your progress and recite with friends.
-        </Txt>
       </View>
       <AuthPanel account={account} titles={{ signUp: 'Create a free profile', signIn: 'Sign in' }} scroll={scroll} />
       <Txt variant="caption" center>
-        The app works the same without one.
+        A profile backs up your progress and lets you recite with friends. The app works the same without one.
       </Txt>
     </>
   );

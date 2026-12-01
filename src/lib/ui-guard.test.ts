@@ -15,7 +15,7 @@ const path = jest.requireActual<{ join: (...parts: string[]) => string; relative
 
 /** [fontSize, borderRadius, font-family strings] per file, recorded 2026-12-01. */
 const BASELINE: Record<string, [number, number, number]> = {
-  'src/app/(tabs)/community.tsx': [1, 0, 0],
+  'src/app/(tabs)/community.tsx': [0, 0, 0],
   'src/app/account.tsx': [2, 0, 0],
   'src/app/awards.tsx': [2, 0, 0],
   'src/app/collection.tsx': [2, 0, 0],

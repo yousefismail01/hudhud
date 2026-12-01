@@ -415,7 +415,7 @@ export default function MushafScreen() {
         {today ? (
           <Glass round={radius.full} style={styles.todayFace}>
             <Txt variant="caption" tone="text" numberOfLines={1} style={styles.flex}>
-              Today · {today.title}
+              Today: {today.title}
             </Txt>
             <Pressable
               accessibilityRole="button"

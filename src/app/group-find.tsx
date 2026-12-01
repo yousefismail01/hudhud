@@ -102,9 +102,11 @@ function Find({ screen }: { screen: SocialScreen }) {
                     key={group.id}
                     lead={<GroupMark emblem={group.emblem} colour={group.colour} />}
                     title={group.name}
-                    sub={group.description ?? BOARD_TITLE[group.board]}
+                    titleLines={2}
+                    // Its size sits under the name, above its line, so the name keeps the row's width at any text size.
+                    sub={`${group.members === 1 ? '1 member' : `${group.members.toLocaleString('en-US')} members`}\n${group.description ?? BOARD_TITLE[group.board]}`}
+                    subLines={3}
                     note={group.member ? { text: 'Joined', tone: 'emerald' } : group.full ? { text: 'Full', tone: 'sand' } : !group.joinable ? { text: 'Closed', tone: 'sand' } : undefined}
-                    detail={group.members === 1 ? '1 member' : `${group.members} members`}
                     onPress={() => (group.member ? screen.open('/group', { id: group.id }) : setPicked(group))}
                     accessibilityLabel={`${group.name}, ${group.members} members${group.description ? `. ${group.description}` : ''}`}
                   />

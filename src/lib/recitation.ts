@@ -113,6 +113,11 @@ export type Recitation = {
    * recited and the ayah is memorized); undefined when this recitation does not touch it.
    */
   longAyah: Agenda['longAyah'] | undefined;
+  /**
+   * Memorized ayahs this recitation rated Shaky or Forgot (and wrote): by heart over any of them ends
+   * (`withRecitation`), whatever strength the rating left (a Shaky on firm material keeps 0.9).
+   */
+  belowSolid: AyahRange[];
 };
 
 /**
@@ -162,6 +167,14 @@ export function applyRecitation(input: {
   const entry: LogRow = { day, kind: logKindOf(task), title: task.title, rating, noor: earned, at: time };
   const doneTask: Task = { ...task, done: true, rating, earned, ...(parts.length ? { parts, restRating: input.rating } : {}) };
   const after = withRows(snapshot, rows);
+  const belowSolid: AyahRange[] = [];
+  for (const row of rows) {
+    const id = row.ayah_id;
+    if (snapshot.state[id] !== AyahState.Memorized || ratingOf(id) === 'solid') continue;
+    const last = belowSolid[belowSolid.length - 1];
+    if (last && last.end === id - 1) last.end = id;
+    else belowSolid.push({ start: id, end: id });
+  }
 
   // A surah is newly complete if this recitation filled its last gap.
   const touched = new Set(rows.map((row) => surahOfAyah(row.ayah_id).n));
@@ -176,7 +189,7 @@ export function applyRecitation(input: {
   const walk = task.kind === 'old' && task.resume ? task.resume : null;
   const longAyah: Agenda['longAyah'] | undefined =
     task.kind !== 'new' || !task.part ? undefined : inPart ? { ayah: task.part.ayah, parts: task.part.of, done: task.part.index } : null;
-  return { rows, entry, doneTask, after, newEmblems, sample, pace, tunedSettings, walk, longAyah };
+  return { rows, entry, doneTask, after, newEmblems, sample, pace, tunedSettings, walk, longAyah, belowSolid };
 }
 
 /**

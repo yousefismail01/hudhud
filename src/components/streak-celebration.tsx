@@ -54,7 +54,7 @@ function Goal({ onDone, onSkip }: { onDone: (days: number) => unknown; onSkip: (
         <Rise style={styles.head}>
           <Bird mood="guide" size={140} />
           <Txt variant="display" center accessibilityRole="header" style={styles.title}>
-            Choose a streak goal
+            Choose a streak target
           </Txt>
           <Txt variant="body" tone="muted" center>
             Rest days never break it.
@@ -94,7 +94,7 @@ function Goal({ onDone, onSkip }: { onDone: (days: number) => unknown; onSkip: (
       </ScrollView>
       <View style={styles.footer}>
         <Notice text={failed} />
-        <Button label="Commit to this goal" disabled={days === null} busy={busy} onPress={() => void commit()} />
+        <Button label="Commit to this target" disabled={days === null} busy={busy} onPress={() => void commit()} />
         <Button kind="text" label="Not now" onPress={onSkip} />
       </View>
     </SafeAreaView>

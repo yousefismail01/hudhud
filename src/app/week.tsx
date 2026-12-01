@@ -220,7 +220,7 @@ function Workload() {
         </View>
       ) : null}
       {months.length > 1 ? (
-        <Txt variant="caption">Review a day, month by month · the line is your {settings.minutes} min</Txt>
+        <Txt variant="caption">Review a day, month by month. The line is your {settings.minutes} min.</Txt>
       ) : null}
       <Button label="Manage plan" kind="outline" onPress={() => router.push('/plan')} />
       <Txt variant="caption" center>

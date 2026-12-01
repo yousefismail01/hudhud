@@ -443,3 +443,16 @@ Each migration screen goes through §20's workflow: before and after screenshots
 - The P3 list.
 - Contrast measured with a tool on every token pair.
 - A VoiceOver walkthrough of each main flow on a device.
+
+## App-wide pass (2026-12-01, evening)
+
+Built on the two audits above; the standards it produced are `DESIGN_SYSTEM.md`, `COMPONENT_STANDARDS.md`, `UX_GUIDELINES.md`, `CONTENT_STYLE_GUIDE.md` and `QA_CHECKLIST.md`.
+
+- **Voice:** every exclamation mark, "Let's…" line and "journey" removed; about 30 middle dots that joined clauses or a label and its count rewritten; `micro` (list section titles) is sentence case; forced capitals removed (backup sheets, You's kicker). `src/lib/voice.test.ts` keeps it so.
+- **Errors:** `ErrorState` says "Couldn't load this" with one way on, no longer the catch-all twice.
+- **Zeros:** Weekly insights shows no tiles for an empty week; Milestones shows only records that exist.
+- **Screens:** the khatm start says what a khatm does (three facts, not three slogans) under one name; Account's line follows its heading; By heart dates no longer wrap; You's "Keep going" filler is gone; Today's card sets the page reference apart by weight; Find a group shows a group's whole name with its size beneath; Settings has a Mushaf row (journey 13); Read's timer starts with "Begin" like Recite and Lock in (journey 15).
+- **Large text (accessibility-large on an SE):** Today's card, the partner week and board rows no longer clip.
+- **Seen:** 42 screens on an SE in light mode as contact sheets; 12 of them again at accessibility-large text; Settings, Community, the partner screen and Activity in dark on a 17 Pro.
+- **Not seen:** VoiceOver, Reduce Motion, right to left, a real device, anything behind a tap (sheets, the recitation's steps, moments in motion), dark mode for most screens.
+- **Left open:** one index from the reader without stacking readers (journey 12: needs a tap-tested change to how the reader takes a new page); the return day after Shaky or Forgot (journey 10); fewer sheets on Your plan (16, owner's call); Today's reading card still joins title and page with a dot.

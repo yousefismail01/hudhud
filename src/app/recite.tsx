@@ -3,10 +3,11 @@ import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { BackHandler, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useActiveClock } from '@/components/active-clock';
+import { useTimerGuard } from '@/components/timer-guard';
 import { Rise } from '@/components/motion';
 import { AskFlow, useNextAsk } from '@/components/asks';
 import { surahOfAyah } from '@/data/quran';
@@ -23,6 +24,7 @@ import { Bolt } from '@/ui/art';
 import { Bird, BirdStage, useBird, useBirdEvent, useBirdQuiet } from '@/ui/bird';
 import { DoMore } from '@/ui/do-more';
 import { CompletionMoment } from '@/ui/completion';
+import { type Moment, type MomentFacts, nextMoment, noorOnSheet } from '@/lib/moments';
 import { Button, feel, IconButton, Lipped } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, GoalMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
@@ -40,7 +42,7 @@ import { actionMenu } from '@/ui/action-menu';
 import { WhySheet } from '@/ui/why-sheet';
 import { lookOf, mainRanges, mainTitle, thenLine } from '@/ui/task-look';
 import { color, control, hue, icon, margin, radius, ratingHue, space, stroke, useLines } from '@/ui/tokens';
-import { RatingTiles } from '@/ui/rating-tiles';
+import { RatingChoices } from '@/ui/rating-choice';
 import { face, Txt } from '@/ui/type';
 import { SegmentedControl } from '@/ui/controls';
 
@@ -55,19 +57,28 @@ const LISTEN_TIMES = 3;
 const fromFocusParam = (reps?: string) => reps !== undefined && Number.isFinite(Number(reps));
 /** What the result sheet says, by rating. Warm whichever way it went. */
 const RESULT: Record<Confidence, { title: string; line: string }> = {
-  solid: { title: 'Solid!', line: 'Holding well.' },
+  solid: { title: 'Solid.', line: 'Holding well.' },
   shaky: { title: 'Kept.', line: 'Back again soon.' },
   weak: { title: 'Noted.', line: 'Back sooner. It gets easier.' },
 };
+/** Material that was by heart and came back into review with this recitation, in one line, or null. */
+const backInReview = (result: TaskResult): string | null =>
+  result.leftByHeart.length
+    ? `${result.leftByHeart[0]}${result.leftByHeart.length > 1 ? ` and ${result.leftByHeart.length - 1} more` : ''} is back in review.`
+    : null;
 /** New lines rated Forgot are not memorized yet: they come back tomorrow to learn, so nothing here says they were kept. */
 const NOT_YET = { title: 'Not yet.', line: 'Back tomorrow to learn.' };
 
 /**
  * Reciting one task, in the reference's lesson form: close, the day's progress
  * and the bolt across the top; the kind and passage in two lines (⋯ for Not today, Why this?, Open in
- * mushaf), its mushaf pages or their meaning (translation, tafsir), the player bar, and Begin (the timer) with Lock in; then the three ratings
- * as tiles; Complete beside Hudhud. Then a result sheet rises tinted by the
- * rating, then the completion screen, then the streak moment, then at most
+ * mushaf), its mushaf pages or their meaning (translation, tafsir), the player bar, and Begin (the timer) with
+ * Done already beside it (recited away from the timer: straight to the rating, untimed, so no pace sample);
+ * then "How was your recitation?": the three ratings as full-width cards (ui/rating-choice, none chosen first), Hudhud
+ * answering the one chosen, Continue pinned with "I stopped early." under it. Back (the labelled pill, Android's back)
+ * steps from the rating to the passage, the timer paused as it was and nothing saved. Then a result sheet rises tinted by the
+ * rating (the task's one confirmation; the completion screen only for the day's last task, lib/moments),
+ * then a goal, level, streak or freeze moment when one happened, then at most
  * two questions a day (lib/asks): a streak goal, reminders, a free profile.
  */
 export default function ReciteScreen() {
@@ -113,7 +124,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const [stop, setStop] = useState<number | null>(preview?.stop ?? null);
   // Where one can say they stopped (none for a task of one stop point or a long ayah's day), and
   // the task as far as it was recited: what the rating, "Which parts?" and the finish speak of.
-  // The body scrolls; opening "Stopped early?" brings its choices into view above the pinned Check.
+  // The body scrolls; opening "Stopped early?" brings its choices into view above the pinned Save.
   const body = useRef<ComponentRef<typeof ScrollView>>(null);
   const points = useMemo(() => (task && offersStop(task) ? stopPoints(task) : []), [task]);
   const credited = useMemo(() => (task && stop !== null ? (stoppedTask(task, stop, snapshot) ?? task) : task), [task, stop, snapshot]);
@@ -125,7 +136,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   // What follows the result sheet, one screen at a time, and where to go afterwards.
-  const [after, setAfter] = useState<{ step: 'complete' | 'goal' | 'level' | 'streak' | 'freeze'; next: string | null } | { step: 'ask'; ask: Ask; next: string | null } | null>(null);
+  const [after, setAfter] = useState<{ step: Moment; next: string | null } | { step: 'ask'; ask: Ask; next: string | null } | null>(null);
   // Arriving from a Lock in session, the recitation began when the session did.
   const [openedAt] = useState(() => {
     const from = Number(started);
@@ -135,6 +146,8 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   // session hands on its own active time, paused, so the rating reads the same measurement.
   const timer = useActiveClock(fromFocusParam(reps) ? heldClock(openedAt, Number(active) || 0) : IDLE_CLOCK);
   const timing = timer.state !== 'idle';
+  // Close (or any exit) with time on the timer asks first; after the rating is saved nothing asks.
+  const release = useTimerGuard(timer.clock, !rated && !preview, 'This recitation is saved only once you rate it.');
   // Reciting from the mushaf, the phone sits untouched: keep the screen on while the timer runs,
   // or it would lock, send the app to the background and pause the timer.
   const keepAwake = timer.state === 'running';
@@ -161,9 +174,9 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   useEffect(() => {
     if (!preview) stopAudio();
   }, [preview]);
-  const rateBird = Math.round(width * 0.36);
   const [whyOpen, setWhyOpen] = useState(false);
   const bird = useBird();
+  // Done (the timer's) or Done already (no timer: nothing started, so no pace sample) to the question.
   const toRate = () => {
     timer.pause();
     setStep('rate');
@@ -179,12 +192,23 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const [lastOfDay] = useState(() => plan.filter((t) => !t.done).length <= 1);
   // An extra ("Do more") comes after the day was already done: it is a task's finish, never the day's again.
   const dayFinish = lastOfDay && !task?.extra;
-  useBirdEvent(after?.step === 'complete' ? (dayFinish ? 'dayDone' : 'taskDone') : null);
+  useBirdEvent(after?.step === 'complete' ? 'dayDone' : null);
   const completing = after?.step === 'complete';
   useEffect(() => {
-    if (completing) (dayFinish ? feel.day : feel.task)();
-  }, [completing, dayFinish]);
+    if (completing) feel.day();
+  }, [completing]);
   const [asking, setAsking] = useState(false);
+  // Android's back on the rating (or "Which parts?") steps back as the chevron does, saving nothing;
+  // on the passage it leaves the screen (the timer guard asks first when time is on the timer).
+  const backSteps = step !== 'read' && !rated;
+  useEffect(() => {
+    if (!backSteps) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setStep((s) => (s === 'parts' ? 'rate' : 'read'));
+      return true;
+    });
+    return () => sub.remove();
+  }, [backSteps]);
 
   if (!task) {
     return (
@@ -206,7 +230,11 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const notYet = rated?.rating === 'weak' && task.kind === 'new';
   const skip = () => {
     if (skipMissesDay(task.id)) setAsking(true);
-    else void skipTask(task.id).then(() => router.back());
+    else
+      void skipTask(task.id).then(() => {
+        release();
+        router.back();
+      });
   };
   const recitedToday = log.some((row) => row.day === dayKey(now));
   // The pace this task's timing would teach is not yet the reciter's own: the timer is the gentle default.
@@ -220,9 +248,9 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   };
   const toggleStop = () => {
     if (rated) return;
-    // Closed again, the whole task counts.
+    // Closed again, the whole task counts. Opened, its choices scroll into view once laid out (the
+    // `onLayout` below): scrolling before they existed left them under the fold, so the tap seemed to do nothing.
     if (stopOpen) setStop(null);
-    else requestAnimationFrame(() => body.current?.scrollToEnd({ animated: true }));
     setStopOpen(!stopOpen);
     setPicked(new Set());
   };
@@ -245,7 +273,10 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         if (note) void markTimerNoted();
         setRated({ rating: choice, result });
         bird.react(choice === 'weak' ? 'forgot' : choice);
-      } else router.back();
+      } else {
+        release();
+        router.back();
+      }
     } catch {
       feel.error();
       setFailed(true);
@@ -257,59 +288,49 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
 
   const leave = (nextId: string | null) => (nextId ? router.replace({ pathname: '/recite', params: { task: nextId } }) : router.back());
 
+  // What follows the result sheet (lib/moments): the completion screen for the day's last task only,
+  // then a goal met, a new level, the streak and a freeze, each only when it happened.
+  const facts: MomentFacts | null = rated
+    ? {
+        dayFinish,
+        goalsMet: rated.result.goalsMet.length,
+        levelUp: rated.result.levelAfter.level > rated.result.levelBefore.level,
+        streakGrew: rated.result.streakGrew,
+        freezeEarned: rated.result.freezeEarned,
+      }
+    : null;
+  // From the sheet or a moment to the next one; when they are over, a question if the rule allows one now (lib/asks), else on.
+  const onward = (from: 'rated' | Moment, next: string | null) => {
+    if (!facts) return;
+    const moment = nextMoment(from, facts);
+    if (moment) return setAfter({ step: moment, next });
+    const ask = nextAsk(facts.streakGrew);
+    if (ask) setAfter({ step: 'ask', ask, next });
+    else leave(next);
+  };
+
   if (rated && after) {
     const { result } = rated;
-    // The moments are over: a question if the rule allows one now (lib/asks), else on.
-    const finish = (next: string | null, afterStreak: boolean) => {
-      const ask = nextAsk(afterStreak);
-      if (ask) setAfter({ step: 'ask', ask, next });
-      else leave(next);
-    };
     if (after.step === 'ask') return <AskFlow first={after.ask} onDone={() => leave(after.next)} />;
-    if (after.step === 'streak') {
-      return <StreakMoment streak={result.streak} onDone={() => (result.freezeEarned ? setAfter({ step: 'freeze', next: after.next }) : finish(after.next, true))} />;
-    }
+    if (after.step === 'streak') return <StreakMoment streak={result.streak} onDone={() => onward('streak', after.next)} />;
     if (after.step === 'level') {
-      const toStreak = () => (result.streakGrew ? setAfter({ step: 'streak', next: after.next }) : finish(after.next, false));
-      return <LevelUpMoment level={result.levelAfter.level} needed={result.levelAfter.needed - result.levelAfter.into} onDone={toStreak} />;
+      return <LevelUpMoment level={result.levelAfter.level} needed={result.levelAfter.needed - result.levelAfter.into} onDone={() => onward('level', after.next)} />;
     }
-    if (after.step === 'freeze') {
-      return <FreezeMoment held={freezes} max={maxFreezes} onDone={() => finish(after.next, true)} />;
-    }
-    // After the completion screen (and a goal's moment): a new level, then the day's first recitation's streak.
-    const onward = (next: string | null) =>
-      result.levelAfter.level > result.levelBefore.level
-        ? setAfter({ step: 'level', next })
-        : result.streakGrew
-          ? setAfter({ step: 'streak', next })
-          : finish(next, false);
-    if (after.step === 'goal') return <GoalMoment titles={result.goalsMet} onDone={() => onward(after.next)} />;
-    // The completion screen. A dated goal this recitation met gets its moment first (lib/goals).
-    // `next` is where to go after the moments: the next task, an extra just added ("Do more"), or back.
-    const proceed = (next: string | null = after.next) =>
-      result.goalsMet.length
-        ? setAfter({ step: 'goal', next })
-        : result.levelAfter.level > result.levelBefore.level
-        ? setAfter({ step: 'level', next })
-        : result.streakGrew
-          ? setAfter({ step: 'streak', next })
-          : finish(next, false);
+    if (after.step === 'freeze') return <FreezeMoment held={freezes} max={maxFreezes} onDone={() => onward('freeze', after.next)} />;
+    if (after.step === 'goal') return <GoalMoment titles={result.goalsMet} onDone={() => onward('goal', after.next)} />;
+    // The completion screen: the day's last task only. `next` is where to go after the moments: an extra just added ("Do more"), or back.
     const lvl = result.levelAfter;
     return (
       <CompletionMoment
-        title={notYet ? 'Good effort!' : dayFinish ? 'Done for today!' : 'Recitation complete!'}
+        title={notYet ? 'Good effort' : 'Done for today'}
         line={notYet ? 'Back tomorrow to learn.' : mainTitle(recited)}
         earned={result.earned}
         level={lvl}
-        confetti={dayFinish && rated?.rating !== 'weak'}
-        note={
-          result.leftByHeart.length
-            ? `${result.leftByHeart[0]}${result.leftByHeart.length > 1 ? ` and ${result.leftByHeart.length - 1} more` : ''} is back in review.`
-            : null
-        }>
-        <Button label="Continue" onPress={() => proceed()} />
-        {/* The day's last task: one more for today (lib/extra), after the moments; nothing when none can be added. */}
-        {lastOfDay ? <DoMore kind="text" onAdded={(id) => proceed(id)} /> : null}
+        confetti={rated?.rating !== 'weak'}
+        note={backInReview(result)}>
+        <Button label="Continue" onPress={() => onward('complete', after.next)} />
+        {/* One more for today (lib/extra), after the moments; nothing when none can be added. */}
+        <DoMore kind="text" onAdded={(id) => onward('complete', id)} />
       </CompletionMoment>
     );
   }
@@ -340,11 +361,25 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.nav}>
-        <IconButton
-          symbol={step !== 'read' && !rated ? 'chevron.left' : 'xmark'}
-          label={step === 'parts' && !rated ? 'Back to the rating' : step === 'rate' && !rated ? 'Back to the passage' : 'Close'}
-          onPress={() => (step === 'parts' && !rated ? setStep('rate') : step === 'rate' && !rated ? setStep('read') : router.back())}
-        />
+        {backSteps ? (
+          // Back a step, said in words beside the chevron: the bare chevron was missed (owner's notes, 2026-12-01).
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={step === 'parts' ? 'Back to the rating' : 'Back to the ayahs'}
+            hitSlop={space.xs}
+            onPress={() => {
+              feel.select();
+              setStep(step === 'parts' ? 'rate' : 'read');
+            }}
+            style={({ pressed }) => [styles.back, { borderColor: lines.hairline }, pressed && styles.backPressed]}>
+            <SymbolView accessible={false} name="chevron.left" size={icon.s} weight="semibold" tintColor={color.text} />
+            <Txt variant="label" tone="text" maxFontSizeMultiplier={1.3}>
+              Back
+            </Txt>
+          </Pressable>
+        ) : (
+          <IconButton symbol="xmark" label="Close" onPress={() => router.back()} />
+        )}
         <LessonBar value={progress} dots={others.map((t) => t.done)} />
         <View style={styles.bolt} accessible accessibilityLabel={recitedToday ? 'Streak kept today' : 'Streak not yet kept today'}>
           <Bolt size={24} lit={recitedToday || !!rated} />
@@ -396,7 +431,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         ) : step === 'parts' && choice ? (
         <View style={styles.question}>
           <Rise style={styles.askRow}>
-            {rated ? <View style={{ height: Math.round(rateBird * 0.6) }} /> : <Bird mood="guide" size={Math.round(rateBird * 0.6)} arrive />}
+            {rated ? <View style={{ height: Math.round(RATE_BIRD * 0.8) }} /> : <Bird mood="guide" size={Math.round(RATE_BIRD * 0.8)} arrive />}
             <Txt variant="title" center accessibilityRole="header">
               Which parts?
             </Txt>
@@ -423,44 +458,35 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         ) : (
         <View style={styles.question}>
           <Rise style={styles.askRow}>
-            {/* Once the result sheet rises it takes Hudhud; nothing is drawn here then, so there is never a second bird. */}
-            {rated ? <View style={{ height: rateBird }} /> : <Bird mood={choice ? 'guide' : 'listening'} size={rateBird} arrive />}
-            <Txt variant="title" center accessibilityRole="header">
-              How did it go?
+            {/* Hudhud in a fixed box, so changing the rating never moves the page; he answers the rating chosen
+                (proud, encouraging, comforting: never let down). Once the result sheet rises it takes him. */}
+            <View style={styles.birdBox}>
+              {rated ? null : <Bird mood={choice === 'solid' ? 'proud' : choice === 'shaky' ? 'encourage' : choice === 'weak' ? 'comfort' : 'listening'} size={RATE_BIRD} arrive />}
+            </View>
+            <Txt variant="caption" tone={tone} center style={styles.bold} numberOfLines={2}>
+              {look.label} · {unbroken(mainTitle(recited))}
+            </Txt>
+            <Txt variant="heading" center accessibilityRole="header">
+              How was your recitation?
+            </Txt>
+            <Txt variant="body" tone="muted" center>
+              Rate how well you recalled these ayahs.
             </Txt>
           </Rise>
-          {/* With "Stopped early?" under them the tiles sit side by side (compact), so it and its choices fit above
-              the pinned Check on a short phone; otherwise the large tiles, one a row. */}
-          <RatingTiles
-            value={choice}
-            onChange={(rating) => !rated && choose(rating)}
-            size={points.length > 1 ? 'compact' : 'large'}
-            wrap={(tile, index) => (
-              <Rise delay={80 + index * 60} style={points.length > 1 ? styles.flex : undefined}>
-                {tile}
-              </Rise>
-            )}
-          />
-          {points.length > 1 ? (
-            <Rise delay={280} style={styles.stop}>
-              <Button
-                kind="text"
-                small
-                label={STOP_WORDS.ask}
-                accessibilityHint={stopOpen ? 'Counts all of it again' : 'Say where you stopped'}
-                onPress={toggleStop}
-                style={styles.stopAsk}
-              />
-              {stopOpen ? (
-                <View style={styles.stopBody}>
-                  <Txt variant="caption" center>
-                    {stop !== null ? `${stopSummary(task, stop)}.` : STOP_WORDS.where}
-                  </Txt>
-                  {/* The last stop point is all of it: not a choice here. */}
-                  <Chips options={points.slice(0, -1).map((p) => ({ key: p.upTo, label: stopLabel(task, p) }))} value={stop} onChange={chooseStop} tone={tone} />
-                </View>
-              ) : null}
-            </Rise>
+          <Rise delay={80}>
+            <RatingChoices value={choice} onChange={(rating) => !rated && choose(rating)} disabled={!!rated} />
+          </Rise>
+          <Txt variant="caption" tone="muted" center>
+            Your rating helps determine your next review.
+          </Txt>
+          {points.length > 1 && stopOpen ? (
+            <View style={styles.stopBody} onLayout={preview ? undefined : () => body.current?.scrollToEnd({ animated: true })}>
+              <Txt variant="caption" center>
+                {stop !== null ? `${stopSummary(task, stop)}.` : STOP_WORDS.where}
+              </Txt>
+              {/* The last stop point is all of it: not a choice here. */}
+              <Chips options={points.slice(0, -1).map((p) => ({ key: p.upTo, label: stopLabel(task, p) }))} value={stop} onChange={chooseStop} tone={tone} />
+            </View>
           ) : null}
         </View>
         )}
@@ -480,11 +506,11 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         <ResultSheet
           words={notYet ? NOT_YET : RESULT[rated.rating]}
           rating={rated.rating}
-          earned={rated.result.earned}
-          note={timerNote ? TIMER_NOTE : null}
+          earned={facts && noorOnSheet(facts) ? rated.result.earned : null}
+          note={[timerNote ? TIMER_NOTE : null, dayFinish ? null : backInReview(rated.result)].filter(Boolean).join(' ') || null}
           nextTitle={next?.title ?? null}
-          onNext={() => setAfter({ step: 'complete', next: next ? next.id : null })}
-          onDone={() => setAfter({ step: 'complete', next: null })}
+          onNext={() => onward('rated', next ? next.id : null)}
+          onDone={() => onward('rated', null)}
           bottom={insets.bottom}
           bird={Math.round(width * 0.32)}
         />
@@ -530,27 +556,15 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
             </View>
           ) : step === 'read' ? (
             <View style={styles.actions}>
-              {/* Begin starts the timer; with "Time my recitations" off (Settings) it is Done, straight to the rating. */}
+              {/* Begin starts the timer; with "Time my recitations" off (Settings) it is Done, straight to the rating.
+                  Done already: recited away from the timer, to the rating untimed (no pace sample). */}
               {feedback.timer ? (
-                <Button kind="go" tone={tone} label="Begin" accessibilityHint="Starts the timer" onPress={timer.start} feedback={feel.start} style={styles.flex} />
+                <>
+                  <Button kind="go" tone={tone} label="Begin" accessibilityHint="Starts the timer" onPress={timer.start} feedback={feel.start} style={styles.flex} />
+                  <Button kind="text" small label="Done already" accessibilityHint="Rate it without the timer" onPress={toRate} feedback={feel.done} />
+                </>
               ) : (
                 <Button kind="go" tone={tone} label="Done" accessibilityHint="Rate how it went" onPress={toRate} feedback={feel.done} style={styles.flex} />
-              )}
-              {fromFocus ? null : (
-                <Lipped
-                  accessibilityRole="button"
-                  accessibilityLabel="Lock in"
-                  accessibilityHint="A focused session with a timer and repetitions"
-                  onPress={() => {
-                    feel.select();
-                    router.replace({ pathname: '/focus', params: { task: task.id, from: 'recite' } });
-                  }}
-                  face={color.raised}
-                  edge={color.hairline}
-                  depth={3}
-                  faceStyle={[styles.control, { borderColor: lines.hairline }]}>
-                  <SymbolView accessible={false} name="lock.fill" size={icon.m} weight="semibold" tintColor={color.text} />
-                </Lipped>
               )}
             </View>
           ) : step === 'parts' ? (
@@ -559,13 +573,24 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
               <Button label="Save" disabled={picked.size === 0} busy={busy} onPress={() => complete(false)} feedback={feel.hush} style={styles.flex} />
             </View>
           ) : (
-            <Button
-              label="Check"
-              disabled={!choice}
-              busy={busy}
-              onPress={() => (offersParts(recited, choice) ? setStep('parts') : complete())}
-              feedback={offersParts(recited, choice) ? feel.press : feel.hush}
-            />
+            <>
+              <Button
+                label="Continue"
+                disabled={!choice}
+                busy={busy}
+                onPress={() => (busy ? undefined : offersParts(recited, choice) ? setStep('parts') : complete())}
+                feedback={offersParts(recited, choice) ? feel.press : feel.hush}
+              />
+              {/* A toggle: closing it again counts the whole task. Its stop points open above, under the cards. */}
+              {points.length > 1 ? (
+                <Button
+                  kind="text"
+                  label={stopOpen ? 'Count all of it' : 'I stopped early.'}
+                  accessibilityHint={stopOpen ? 'Counts all of it again' : 'Say where you stopped'}
+                  onPress={toggleStop}
+                />
+              ) : null}
+            </>
           )}
         </View>
       )}
@@ -598,14 +623,17 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
           openTafsir(at);
         }}
       />
-      <Sheet visible={asking} title="Skip everything?" message="Nothing recited today counts as a missed day." onClose={() => setAsking(false)}>
+      <Sheet visible={asking} title="Skip everything?" message="Your streak needs one recitation a day." onClose={() => setAsking(false)}>
         <Button label="Keep it" onPress={() => setAsking(false)} />
         <Button
           label="Skip anyway"
           kind="text"
           onPress={() => {
             setAsking(false);
-            void skipTask(task.id).then(() => router.back());
+            void skipTask(task.id).then(() => {
+              release();
+              router.back();
+            });
           }}
         />
       </Sheet>
@@ -631,7 +659,8 @@ function ResultSheet({
   bird: number;
   bottom: number;
   rating: Confidence;
-  earned: number;
+  /** The noor earned, or null when the completion screen that follows says it (lib/moments). */
+  earned: number | null;
   nextTitle: string | null;
   onNext: () => void;
   onDone: () => void;
@@ -639,16 +668,18 @@ function ResultSheet({
   const ramp = hue[ratingHue[rating]];
   return (
     <Rise distance={60} style={[styles.sheet, { backgroundColor: ramp.wash, paddingBottom: bottom + space.s }]}>
-      <View style={styles.sheetHead} accessible accessibilityRole="alert" accessibilityLabel={`${words.title} Plus ${earned} noor. ${words.line}${note ? ` ${note}` : ''}`}>
+      <View style={styles.sheetHead} accessible accessibilityRole="alert" accessibilityLabel={`${words.title}${earned !== null ? ` Plus ${earned} Noor.` : ''} ${words.line}${note ? ` ${note}` : ''}`}>
         <Bird mood={rating === 'solid' ? 'celebrate' : rating === 'shaky' ? 'encourage' : 'comfort'} size={bird} priority={1} arrive from="above" style={[styles.sheetBird, { marginTop: -bird * 0.55 }]} />
         <View style={styles.flex}>
           <View style={styles.sheetTitleRow}>
             <Txt variant="title" style={{ color: ramp.text }}>
               {words.title}
             </Txt>
-            <Txt variant="label" style={[styles.bold, { color: hue.gold.text }]}>
-              +{earned} noor
-            </Txt>
+            {earned !== null ? (
+              <Txt variant="label" style={[styles.bold, { color: hue.gold.text }]}>
+                +{earned} Noor
+              </Txt>
+            ) : null}
           </View>
           <Txt variant="caption" tone="text">
             {words.line}
@@ -664,6 +695,9 @@ function ResultSheet({
   );
 }
 
+/** Hudhud's box on the rating step: fixed, so a change of rating (and of his pose) never shifts the page. */
+const RATE_BIRD = 112;
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   nav: { height: 52, paddingHorizontal: margin.screen - 6, flexDirection: 'row', alignItems: 'center', gap: space.s },
@@ -676,10 +710,11 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: margin.screen, paddingBottom: space.xl, gap: space.l },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s },
   views: { marginTop: -space.s },
-  question: { flex: 1, gap: space.xl, paddingTop: space.s },
-  askRow: { alignItems: 'center', gap: space.s, paddingHorizontal: space.l },
-  stop: { gap: space.m },
-  stopAsk: { alignSelf: 'center' },
+  question: { flex: 1, gap: space.l, marginHorizontal: space.xl - margin.screen },
+  askRow: { alignItems: 'center', gap: space.xs },
+  birdBox: { width: RATE_BIRD, height: RATE_BIRD, alignItems: 'center', justifyContent: 'flex-end', marginBottom: space.xs },
+  back: { minHeight: control.minTouch, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingLeft: space.s, paddingRight: space.m, borderRadius: radius.full, borderWidth: stroke.hair, backgroundColor: color.raised },
+  backPressed: { backgroundColor: color.surface },
   stopBody: { gap: space.m },
   player: { paddingHorizontal: margin.screen - 6, paddingBottom: space.xs },
   control: { width: control.primary, height: control.primary, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', borderWidth: stroke.strong },

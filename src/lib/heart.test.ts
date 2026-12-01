@@ -229,7 +229,8 @@ describe('the yearly check', () => {
   });
 
   test.each<[Confidence, number]>([
-    ['shaky', 0.6],
+    // Settled material rated Shaky is softened, 0.89 (lib/strength, M4); by heart still ends, on the rating.
+    ['shaky', 0.89],
     ['weak', 0.3],
   ])('%s: it leaves by heart, back in ordinary review at the strength the rating gives', (rating, strength) => {
     const { item, after, agenda } = reciteCheck(rating);
@@ -256,6 +257,21 @@ describe('it drops out by itself', () => {
     // Solid by choice keeps it, and counts as its check.
     const solid = applyRecitation({ snapshot: start, task, rating: 'solid', time, startedAt: 0, day: dayKey(time), settings, log: [] });
     expect(withRecitation(agendaWith(heart), { ...solid, time }).byHeart!.items.some((i) => i.passage === ikhlas)).toBe(true);
+  });
+
+  test('settled by heart rated Shaky: out, though the strength stays softened, 0.89 (M4)', () => {
+    const settled = snapshotOf([{ ranges: [juzRange(30)], strength: 1, reviewedDaysAgo: 3 }]);
+    const h = shortByHeart(settled);
+    const task: Task = { id: 'old', kind: 'old', title: 'Al-Ikhlaas', subtitle: '', ranges: [surahRange(112)], noor: 80, done: false };
+    const time = NOW + DAY_MS;
+    const done = applyRecitation({ snapshot: settled, task, rating: 'shaky', time, startedAt: 0, day: dayKey(time), settings, log: [] });
+    expect(done.after.strength[surahRange(112).start]).toBeCloseTo(0.89);
+    expect(done.belowSolid).toEqual([surahRange(112)]);
+    expect(withRecitation(agendaWith(h), { ...done, time }).byHeart!.items.some((i) => i.passage === ikhlas)).toBe(false);
+    // Solid keeps it.
+    const solid = applyRecitation({ snapshot: settled, task, rating: 'solid', time, startedAt: 0, day: dayKey(time), settings, log: [] });
+    expect(solid.belowSolid).toEqual([]);
+    expect(withRecitation(agendaWith(h), { ...solid, time }).byHeart!.items.some((i) => i.passage === ikhlas)).toBe(true);
   });
 
   test('an edit that lowers it, or unmarks it, takes it out when the agenda settles, and the plan is rebuilt', () => {

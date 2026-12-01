@@ -96,7 +96,8 @@ const styles = StyleSheet.create({
   label: { fontSize: 16, lineHeight: 21, letterSpacing: -0.1 },
   caption: { fontSize: 14, lineHeight: 19 },
   small: { fontSize: 12, lineHeight: 16 },
-  micro: { fontSize: 13, lineHeight: 16, letterSpacing: 0.6, textTransform: 'uppercase' },
+  // A section's small heading, in sentence case as iOS draws its own (DESIGN_SYSTEM.md: no forced uppercase).
+  micro: { fontSize: 13, lineHeight: 16, letterSpacing: 0.1 },
   // Arabic set to look the size of a label beside it: larger, with room for dots and hamzas (see SurahName).
   arabic: { fontSize: 21, lineHeight: 33, writingDirection: 'rtl' },
   center: { textAlign: 'center' },

@@ -77,6 +77,8 @@ Still open, for the owner:
 >
 > • Your progress is backed up and restored on a new phone
 > • Friends: add by handle or code, and see each other's progress if you both share
+> • Accountability partners: a friend you agree to keep going with, each with your own weekly aim
+> • Recent activity: friends' milestones (a surah, a juz, a streak) with a MashaAllah
 > • Groups: private by code or public, with a leaderboard, announcements from the admins, and a shared khatm
 > • Classes: a teacher sets assignments and records checks for students
 > • Invite links for friends, groups and classes
@@ -153,9 +155,9 @@ Apple's "collect" means data sent off the device and kept. Without an account no
 | Contact Info → Email Address | The sign-in email (typed, or from Apple or Google) | `src/state/account.tsx` (`signUpWithEmail`, `signInWithApple`, `signInWithGoogle`) |
 | Contact Info → Name | Display name on the profile | `src/state/account.tsx` (`updateProfile`), `supabase/migrations/20261116000000_profiles.sql` |
 | Identifiers → User ID | Account id and the chosen handle | same files (`checkHandle`, `profiles.handle`) |
-| User Content → Other User Content | Group and class names and descriptions, announcements, teachers' assignment and check notes, reports sent to us (also emailed to support by the `report-alert` function) | `src/lib/social/api.ts` (`createGroup`, `updateGroup`, `postAnnouncement`, `createAssignment`, `recordCheck`, `report`) |
+| User Content → Other User Content | Group and class names and descriptions, announcements, teachers' assignment and check notes, reports sent to us (also emailed to support by the `report-alert` function); accountability partners' words of encouragement (one of four fixed phrases, never free text) | `src/lib/social/api.ts` (`createGroup`, `updateGroup`, `postAnnouncement`, `createAssignment`, `recordCheck`, `report`, `cheerPartner`) |
 | Identifiers → Device ID | The Expo push token of a signed-in phone, kept so the server can send the notifications listed in the description; sent through Expo's push service | `supabase/migrations/20261116250000_push.sql` (`push_devices`, `register_push_device`); **check**: declared on the cautious reading that a push token is a device-level id |
-| Usage Data → Product Interaction | (a) The backup: what is memorized and how strong, the recitation and reading log, plan settings, reading position, pace. (b) While sharing is on (the default once signed in; off in Settings > Sharing): the progress summary and one activity row a day. (c) Which announcements were opened. | `src/lib/backup.ts`, `src/state/backup.tsx`; `src/lib/social/summary.ts`, `src/lib/social/uploader.ts`; `api.ts` (`markAnnouncementsRead`) |
+| Usage Data → Product Interaction | (a) The backup: what is memorized and how strong, the recitation and reading log, plan settings, reading position, pace. (b) While sharing is on (the default once signed in; off in Settings > Sharing): the progress summary and one activity row a day. (c) Which announcements were opened. (d) Accountability partners: who partners with whom and each one's aim in days a week; a partner reads the other's recited days of the last week from (b). (e) Milestones the server notes from (b) (a surah, juz, section count, streak or khatm reached, with its day; kept 60 days) and friends' reactions to them, one of three fixed words. | `src/lib/backup.ts`, `src/state/backup.tsx`; `src/lib/social/summary.ts`, `src/lib/social/uploader.ts`; `api.ts` (`markAnnouncementsRead`, `invitePartner`, `setPartnerAim`, `reactMilestone`, `setFeed`), `supabase/migrations/20261201100000_partners.sql`, `20261201110000_activity.sql` |
 
 Photos or Videos is **no longer collected**: profile photos were removed from the app (2026-11-18), nothing picks or uploads a photo. Untick User Content → Photos or Videos in App Store Connect with the first build without them. Every photo uploaded by earlier builds was deleted from the server on 2026-11-18 (bucket emptied, `…20261118100000_remove_photos.sql`), and the server refuses new ones.
 

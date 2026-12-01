@@ -167,7 +167,7 @@ export function pauseValue(view: PauseView | null, today: string): string {
 
 /** Today's pill in the top row: "Lighter · until Thu". */
 export function pausePill(view: PauseView, today: string): string {
-  return `Lighter · until ${pauseUntilWord(view, today)}`;
+  return `Lighter until ${pauseUntilWord(view, today)}`;
 }
 
 /** A new length chosen while a pause runs: counted from today. "3 days from today", "Until I end it". */
@@ -179,5 +179,5 @@ export const END_PAUSE_ASK: Ask = { title: 'End lighter days?', message: 'Today 
 /** The sheet's line while a pause runs: "Until Thursday · 5 days left", "Last day today". An open one says its end too: it ends by itself at the cap. */
 export function pauseStanding(view: PauseView, today: string): string {
   if (view.daysLeft <= 1) return 'Last day today';
-  return `Until ${pauseUntilWord(view, today, true)} · ${view.daysLeft} days left`;
+  return `Until ${pauseUntilWord(view, today, true)}, ${view.daysLeft} days left`;
 }

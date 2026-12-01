@@ -22,7 +22,7 @@ describe('the mushaf and the plan', () => {
     expect(ayahHifz(none, 1, NOW, outlookOf(none), [])).toMatchObject({ line: 'Not memorized yet', notStarted: true, section: passageRange(passageOfAyah(1)) });
     const held = snapshotOf([{ ranges: [juzRange(30)], strength: 0.9, reviewedDaysAgo: 1 }]);
     const line = ayahHifz(held, naba.start, NOW, outlookOf(held), []).line;
-    expect(line).toMatch(/^Memorized( · (due|back (tomorrow|in \d+ days)))?$/);
+    expect(line).toMatch(/^Memorized(, (due for review|back (tomorrow|in \d+ days)))?$/);
     const slipping = snapshotOf([{ ranges: [juzRange(30)], strength: 0.15, reviewedDaysAgo: 40 }]);
     expect(ayahHifz(slipping, naba.start, NOW, outlookOf(slipping), []).line).toBe('Slipping');
     expect(ayahHifz(held, naba.start, NOW, outlookOf(held), [task('old', naba.start, naba.end)])).toMatchObject({ line: "In today's old review", tone: 'emerald' });

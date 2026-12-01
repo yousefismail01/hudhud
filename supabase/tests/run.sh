@@ -80,4 +80,12 @@ psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/tests/photos_removed_before.sql 2>
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261118100000_remove_photos.sql 2>&1 | grep -v NOTICE || true
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261118100000_remove_photos.sql 2>&1 | grep -v NOTICE || true
 psql -q -d $DB -t -A -f supabase/tests/photos_removed_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
+# Accountability partners, twice, then their attacks.
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261201100000_partners.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261201100000_partners.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -t -A -f supabase/tests/partners_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
+# The activity feed, twice, then its attacks.
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261201110000_activity.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261201110000_activity.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -t -A -f supabase/tests/activity_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
 psql -q -d postgres -c "drop database if exists $DB" >/dev/null

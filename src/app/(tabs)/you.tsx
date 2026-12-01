@@ -64,7 +64,6 @@ function You() {
     router.push(to);
   };
 
-  const first = account.profile?.displayName?.trim().split(/\s+/)[0];
   const share = level.needed ? level.into / level.needed : 0;
 
   return (
@@ -113,7 +112,7 @@ function You() {
           <View style={styles.levelRule} />
           <View style={[styles.flex, styles.levelWords]}>
             <Txt variant="small" style={styles.kicker}>
-              Your journey
+              Your progress
             </Txt>
             <Txt variant="heading">
               Level {level.level}
@@ -140,7 +139,7 @@ function You() {
         {hifz ? (
           <View style={[styles.panel, edge]}>
             {/* One card, one destination: the header's link and the card both open the Quran tab (Sections kept opens /memorized). */}
-            <SectionHeader title="Your Quran journey" link="View progress" onPress={() => go('/journey')} />
+            <SectionHeader title="Your Quran" link="View progress" onPress={() => go('/journey')} />
             <Tap label={`${sections} ${sections === 1 ? 'section' : 'sections'} memorized`} onPress={() => go('/journey')} style={[styles.journey, edge]}>
               <Ring share={sections / TOTAL_PASSAGES} value={sections} unit={sections === 1 ? 'section' : 'sections'} />
               <View style={styles.journeyRule} />
@@ -150,9 +149,6 @@ function You() {
                 </Txt>
                 <Txt variant="small" numberOfLines={2}>
                   {sections} {sections === 1 ? 'section' : 'sections'} memorized
-                </Txt>
-                <Txt variant="small" numberOfLines={2}>
-                  Keep going{first ? `, ${first}` : ''}.
                 </Txt>
               </View>
               <YouArt name="journey" size={144} style={styles.mountain} />
@@ -195,11 +191,11 @@ function You() {
         </View>
 
         {/* The khatm, as a banner on a violet wash: begin one, or how far the one going is. */}
-        <Tap label={outlook ? `Your khatm, ${Math.floor(outlook.share * 100)}% read` : 'Begin a khatm'} onPress={() => go('/khatm')} style={[styles.khatm, { borderColor: lines.hue.violet.deep }]}>
+        <Tap label={outlook ? `Your khatm, ${Math.floor(outlook.share * 100)}% read` : 'Start a khatm'} onPress={() => go('/khatm')} style={[styles.khatm, { borderColor: lines.hue.violet.deep }]}>
           <Wash />
           <View style={[styles.flex, styles.khatmWords]}>
             <Txt variant="voice" style={styles.khatmTitle}>
-              {outlook ? 'Your khatm' : 'Begin a khatm'}
+              {outlook ? 'Your khatm' : 'Start a khatm'}
             </Txt>
             <Txt variant="caption" style={styles.khatmLine}>
               {outlook ? `${Math.floor(outlook.share * 100)}% read${khatm.completed ? ` · ${khatm.completed} done` : ''}` : 'Read the entire Quran at your own pace.'}
@@ -343,7 +339,7 @@ const styles = StyleSheet.create({
   sparkSmall: { left: 18, top: 4 },
   levelRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', marginVertical: space.s, backgroundColor: color.hairline },
   levelWords: { gap: 2 },
-  kicker: { fontFamily: face.semibold, letterSpacing: 1.2, textTransform: 'uppercase', color: color.muted },
+  kicker: { fontFamily: face.semibold, color: color.muted },
   levelBar: { flexDirection: 'row', marginTop: space.xs, marginBottom: 2 },
   stats: { flexDirection: 'row', gap: space.s },
   journey: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingLeft: space.m, paddingRight: 88, paddingVertical: space.s, borderRadius: radius.soft, backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', minHeight: 88 },

@@ -116,7 +116,9 @@ describe('"needs N minutes" is a fixed point', () => {
     const at30 = planStatus(snapshot, { ...settings, minutes: 30 }, NOW);
     expect(at30.overloaded).toBe(true);
     expect(at30.neededMinutes).toBe(82);
-    expect(planStatus(snapshot, { ...settings, minutes: 82 }, NOW).overloaded).toBe(false);
+    // Overloaded at 82 only while late material is still being paid (lib/plan `overloadedOf`).
+    const at82 = planStatus(snapshot, { ...settings, minutes: 82 }, NOW);
+    expect([at82.overloaded, at82.neededMinutes]).toEqual([at82.behind > 0, 82]);
     expect(planStatus(snapshot, { ...settings, minutes: 81 }, NOW).overloaded).toBe(true);
   });
 
@@ -138,11 +140,13 @@ function fixedPoint(cases: number, budgets: number[]): number {
     const { snapshot, settings } = reciter(c);
     for (const minutes of budgets) {
       const status = planStatus(snapshot, { ...settings, minutes }, NOW);
-      if (!status.overloaded) continue;
+      // Overloaded for a late backlog alone (the minutes are enough: needed ≤ minutes) asks for no minutes: not this check.
+      if (!status.overloaded || status.neededMinutes <= minutes) continue;
       overloaded++;
       const needed = status.neededMinutes;
       const adopted = planStatus(snapshot, { ...settings, minutes: needed }, NOW);
-      expect(adopted.overloaded).toBe(false);
+      // Overloaded also while late material is still being paid (lib/plan `overloadedOf`): the minutes clear it, a backlog does not.
+      expect(adopted.overloaded).toBe(adopted.behind > 0);
       expect(adopted.neededMinutes).toBeLessThanOrEqual(needed);
       // Not wildly above what it has to be: the least that reaches the end (this budget, or more
       // in the summary's steps of 5), or else the least that clears the overload.

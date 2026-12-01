@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { HowWell, MEMORIZED_LINE, MemorizedPicker, type PickKind, pickerStyles, REVIEW_DAYS, type Reviewed, STRENGTHS } from '@/components/memorized-picker';
 import { FadingScroll, PillRow, Segmented } from '@/ui/controls';
-import { type AyahRange, juzRange, surahRange, TOTAL_JUZ } from '@/data/quran';
+import { type AyahRange, juzRange, surahRange, TOTAL_AYAHS, TOTAL_JUZ } from '@/data/quran';
 import { allKnown, applyAsk, diffMemorized, type Hold, type HoldChange, knownMask, knownPassages, knownShare, NOT_SAVED, partlyKnown, withKnown, withSections } from '@/lib/memorized';
 import { AyahState, type Confidence, DAY_MS } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -18,7 +18,7 @@ import { color, type HueName, margin, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 type Change = 'same' | Confidence;
-// Four across: 'Forgotten' is too long for a quarter of a small phone, so it takes the rating's own word.
+// Four across: each answer takes the rating's own word (Solid, Shaky, Forgot), short enough for a quarter of a small phone.
 const CHANGES: { value: Change; label: string; tone?: HueName }[] = [{ value: 'same', label: 'As is' }, ...STRENGTHS.map((o) => (o.value === 'weak' ? { ...o, label: 'Forgot' } : o))];
 const rangeOf = (kind: PickKind, n: number) => (kind === 'juz' ? juzRange(n) : surahRange(n));
 
@@ -154,6 +154,11 @@ export default function MemorizedScreen() {
               shareOf={(kind, n) => knownShare(known, rangeOf(kind, n))}
               partOf={(passage, range) => partlyKnown(known, passage, range)}
               onRange={(range) => setKnown((mask) => withKnown(mask, [range], true))}
+              onAll={() => {
+                const before = known;
+                setKnown((mask) => withKnown(mask, [{ start: 1, end: TOTAL_AYAHS }], true));
+                return () => setKnown(before);
+              }}
               mushaf={THE_PRINT}
               start={start}
             />

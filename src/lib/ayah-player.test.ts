@@ -17,8 +17,17 @@ type MockFake = {
   pause: () => void;
   setPlaybackRate: () => void;
   addListener: (event: string, fn: MockFake['listener']) => void;
+  setActiveForLockScreen: (active: boolean, metadata?: { title?: string; artist?: string; albumTitle?: string }, options?: object) => void;
+  updateLockScreenMetadata: (metadata: { title?: string; artist?: string; albumTitle?: string }) => void;
+  clearLockScreenControls: () => void;
 };
 const mockFakes: MockFake[] = [];
+/** The lock screen as the fakes were told: which fake holds it and what it shows (null once cleared). */
+type MockLock = { fake: MockFake; title?: string; artist?: string; albumTitle?: string } | null;
+let mockLock: MockLock = null;
+const mockLockCalls: string[] = [];
+/** The lock screen's options as last given. */
+let mockLockOptions: Record<string, unknown> | undefined;
 
 jest.mock('expo-audio', () => ({
   setAudioModeAsync: () => Promise.resolve(),
@@ -48,6 +57,19 @@ jest.mock('expo-audio', () => ({
       setPlaybackRate() {},
       addListener(_e, fn) {
         this.listener = fn;
+      },
+      setActiveForLockScreen(active, metadata, options) {
+        mockLockCalls.push('active');
+        mockLockOptions = options as Record<string, unknown> | undefined;
+        mockLock = active ? { fake: this, ...metadata } : null;
+      },
+      updateLockScreenMetadata(metadata) {
+        mockLockCalls.push('update');
+        if (mockLock?.fake === this) mockLock = { fake: this, ...metadata };
+      },
+      clearLockScreenControls() {
+        mockLockCalls.push('clear');
+        if (mockLock?.fake === this) mockLock = null;
       },
     };
     mockFakes.push(f);
@@ -81,6 +103,20 @@ jest.mock('./mushaf-place', () => ({
   SPEEDS: [0.75, 1, 1.25, 1.5],
   readerPrefs: () => ({ reciter: mockReciter, rate: 1 }),
   keepPrefs: () => {},
+}));
+/** The lock screen's ⏮ ⏭ (modules/now-playing-commands): calls made, and the listeners it was given. */
+const mockCommandCalls: string[] = [];
+const mockCommandListeners: Record<string, () => void> = {};
+jest.mock('../../modules/now-playing-commands', () => ({
+  __esModule: true,
+  default: {
+    enable: () => mockCommandCalls.push('enable'),
+    disable: () => mockCommandCalls.push('disable'),
+    addListener: (event: string, fn: () => void) => {
+      mockCommandListeners[event] = fn;
+      return { remove() {} };
+    },
+  },
 }));
 jest.mock('./surah-audio', () => ({ keptSurahUri: () => null, keptAyahUri: () => null }));
 
@@ -121,6 +157,12 @@ const stale = async (ms: number) => {
   reciting()!.listener?.({ isLoaded: true, currentTime: ms / 1000, didJustFinish: false });
   await flush();
 };
+/** A full report from the reciting fake at `ms`, as the native player sends it (the lock screen's skip moves it untold). */
+const report = async (ms: number, extra: object = {}) => {
+  (reciting()!.listener as unknown as (s: object) => void)({ isLoaded: true, currentTime: ms / 1000, didJustFinish: false, ...extra });
+  await flush();
+};
+const S1 = surahRange(1).start;
 
 // usePlayer is a hook over the player's store; here React's store hook just reads it, outside any component.
 let state: ReturnType<typeof usePlayer>;
@@ -299,5 +341,117 @@ describe('the gapless player', () => {
     read();
     expect(state.queue?.ayah).toBe(S112 + 1);
     expect(reciting()!.uri).toBe('husary-mujawwad/112/2.mp3');
+  });
+});
+
+describe('the lock screen', () => {
+  test('shows the ayah, the reciter and Hudhud, per ayah not per report, in the reciting player; cleared on stop', async () => {
+    play(S112, S112 + 3);
+    await flush();
+    await loadAll();
+    expect(mockLock).toMatchObject({ fake: reciting(), title: 'Bismillah', albumTitle: 'Hudhud' });
+    expect(mockLock?.artist).toBe('Mishary Alafasy');
+    // The basmala from Al-Fatihah ends: the surah's player takes the lock screen.
+    await clock(4000);
+    await loadAll();
+    expect(mockLock).toMatchObject({ fake: reciting(), title: 'Al-Ikhlaas, ayah 1' });
+    mockLockCalls.length = 0;
+    await clock(2000);
+    expect(mockLockCalls).toEqual([]);
+    await clock(2800);
+    expect(mockLock).toMatchObject({ fake: reciting(), title: 'Al-Ikhlaas, ayah 2' });
+    expect(mockLockCalls).toEqual(['update']);
+    stop();
+    expect(mockLock).toBeNull();
+    expect(mockLockCalls).toContain('clear');
+  });
+
+  test('a pause and a play from the lock screen (the native player, untold) are followed', async () => {
+    const now = jest.spyOn(Date, 'now');
+    play(S112 + 1, S112 + 3);
+    await flush();
+    await loadAll();
+    const f = reciting()!;
+    const report = (playing: boolean) =>
+      (f.listener as unknown as (s: object) => void)({ isLoaded: true, currentTime: 3, duration: 30, didJustFinish: false, playing, isBuffering: false, timeControlStatus: playing ? 'playing' : 'paused' });
+    report(true);
+    now.mockReturnValue(Date.now() + 10_000);
+    report(false);
+    expect(read().paused).toBe(true);
+    report(true);
+    expect(read().paused).toBe(false);
+    now.mockRestore();
+  });
+});
+
+describe('the lock screen’s ⏮ ⏭: previous / next ayah', () => {
+  test('track buttons, no ±seek: enabled each time the lock screen is taken or told, disabled on stop', async () => {
+    mockCommandCalls.length = 0;
+    play(S112 + 1, S112 + 3);
+    await flush();
+    await loadAll();
+    expect(mockLockOptions).toMatchObject({ showSeekForward: false, showSeekBackward: false, showNextTrack: false, showPreviousTrack: false });
+    expect(mockCommandCalls).toContain('enable');
+    expect(mockCommandCalls).not.toContain('disable');
+    mockCommandCalls.length = 0;
+    next(); // the metadata changes: expo-audio turns the track buttons off again, so they are enabled again
+    await flush();
+    expect(mockLockCalls[mockLockCalls.length - 1]).toBe('update');
+    expect(mockCommandCalls).toEqual(['enable']);
+    stop();
+    expect(mockCommandCalls[mockCommandCalls.length - 1]).toBe('disable');
+  });
+
+  test('⏭ is the next ayah, from its start', async () => {
+    play(S1 + 1, S1 + 6); // 1:2 is 4000 to 8000
+    await flush();
+    await loadAll();
+    await clock(4500);
+    mockCommandListeners.onNext();
+    read();
+    expect(state.queue?.ayah).toBe(S1 + 2);
+    expect(reciting()!.at).toBe(8000);
+  });
+
+  test('⏮ is the ayah before, from its start, even well into this ayah', async () => {
+    play(S1 + 3, S1 + 6); // 1:4 is 12000 to 16000
+    await flush();
+    await loadAll();
+    await clock(17500); // into 1:5, 1.5 s in
+    read();
+    expect(state.queue?.ayah).toBe(S1 + 4);
+    mockCommandListeners.onPrevious();
+    read();
+    expect(state.queue?.ayah).toBe(S1 + 3);
+    expect(reciting()!.at).toBe(12000);
+  });
+
+  test('in the basmala: ⏮ starts it again, ⏭ skips it', async () => {
+    play(S112, S112 + 3); // the basmala from Al-Fatihah 1:1, 1000 to 4000
+    await flush();
+    await loadAll();
+    await clock(2500);
+    mockCommandListeners.onPrevious();
+    read();
+    expect(state.basmala).toBe(true);
+    expect(reciting()!.at).toBe(1000);
+    await clock(1500);
+    mockCommandListeners.onNext();
+    await loadAll();
+    read();
+    expect(state.basmala).toBe(false);
+    expect(state.queue?.ayah).toBe(S112);
+    expect(reciting()!.uri).toBe('afasy/112.mp3');
+  });
+
+  test('a scrub moves by the clock', async () => {
+    play(S1 + 1, S1 + 6);
+    await flush();
+    await loadAll();
+    await clock(4500);
+    await report(19_500); // 15 s on: into 1:5, followed, not sought
+    read();
+    expect(state.queue?.ayah).toBe(S1 + 4);
+    expect(reciting()!.at).toBe(4500);
   });
 });

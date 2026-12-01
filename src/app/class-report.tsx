@@ -114,7 +114,7 @@ function Body({ data, week, screen }: { data: ClassData; week: ClassWeek; screen
 
       <Group>
         <PlainRow title="Sections" detail={sectionsLine(report)} />
-        <PlainRow title="Days recited" detail={`${report.thisWeek.days} · ${report.lastWeek.days} last week`} />
+        <PlainRow title="Days recited" detail={`${report.thisWeek.days}, ${report.lastWeek.days} last week`} />
         {report.attention.length ? <PlainRow title="See first" detail={report.attention.slice(0, 3).map((s) => nameOf(s.member.profile)).join(', ')} /> : null}
       </Group>
 

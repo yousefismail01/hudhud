@@ -7,6 +7,7 @@ import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 're
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useActiveClock } from '@/components/active-clock';
+import { useTimerGuard } from '@/components/timer-guard';
 import { Rise } from '@/components/motion';
 import { type AyahRange, ayahRef, quarterOfAyah, quarterRange, TOTAL_AYAHS } from '@/data/quran';
 import { thePrint } from '@/data/mushafs';
@@ -90,6 +91,8 @@ function Read() {
   };
   const timer = useActiveClock();
   const timing = timer.state !== 'idle';
+  // Close (or any exit) with time on the timer asks first; once the reading is logged nothing asks.
+  const release = useTimerGuard(timer.clock, !done, 'Nothing is logged until you say where you stopped.');
   const lock = useRef(false);
   const bird = useBird();
   useBirdQuiet(step === 'read' && !done);
@@ -137,7 +140,10 @@ function Read() {
         bird.react('solid');
         setDone(result);
         setAfter('sheet');
-      } else router.back();
+      } else {
+        release();
+        router.back();
+      }
     } catch {
       feel.error();
       setFailed(true);
@@ -284,7 +290,7 @@ function Read() {
             <View style={styles.flex}>
               <View style={styles.sheetTitleRow}>
                 <Txt variant="title" style={{ color: tone.text }}>
-                  {done.finished ? 'Khatm!' : 'Read.'}
+                  {done.finished ? 'Khatm complete.' : 'Read.'}
                 </Txt>
                 <Txt variant="label" style={[styles.bold, { color: hue.gold.text }]}>
                   +{done.earned} noor
@@ -351,7 +357,7 @@ function Read() {
             <>
               <View style={styles.actions}>
                 <Bird mood="reading" size={Math.round(width * 0.24)} style={styles.footBird} />
-                <Button label="Start" symbol="play.fill" accessibilityHint="Starts the timer" onPress={timer.start} feedback={feel.start} style={styles.flex} />
+                <Button label="Begin" symbol="play.fill" accessibilityHint="Starts the timer" onPress={timer.start} feedback={feel.start} style={styles.flex} />
               </View>
               <Button kind="text" small label="Skip timer" accessibilityHint="Say where you stopped without timing" onPress={() => setStep('stop')} style={styles.skipTimer} />
             </>

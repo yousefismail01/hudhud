@@ -328,6 +328,12 @@ export function eventOfEdit(seq: number, u: KeptEdit, at = 0): HistoryEvent {
 const ratingIn = (recite: { rating: Confidence; parts?: [number, number, Confidence][] }, id: number): Confidence =>
   recite.parts?.find(([start, end]) => start <= id && id <= end)?.[2] ?? recite.rating;
 
+/** True when a recitation rated some ayah from `start` to `end` below Solid (none when `start` > `end`). */
+function belowSolidIn(recite: { rating: Confidence; parts?: [number, number, Confidence][] }, start: number, end: number): boolean {
+  for (let id = start; id <= end; id++) if (ratingIn(recite, id) !== 'solid') return true;
+  return false;
+}
+
 const inRanges = (id: number, ranges: AyahRange[]) => ranges.some((r) => id >= r.start && id <= r.end);
 
 /**
@@ -561,11 +567,22 @@ export function deletion(input: {
       }),
     };
   }
-  // By heart this entry ended comes back, when it still holds without it.
+  // By heart this entry ended comes back, when it still holds without it: every ayah held, and no
+  // later recitation or check rated any of it below Solid (a Shaky on firm material leaves 0.9, which
+  // the strength alone does not show: lib/strength `strengthAfter`).
   if (undo?.h?.length) {
     const heart = agenda.byHeart ?? NO_HEART;
     const have = new Set(heart.items.map((i) => i.passage));
-    const back = undo.h.filter((i) => !have.has(i.passage) && stillHeld(i, snapshot));
+    const after = (seq: number) => typeof entry.seq !== 'number' || seq > entry.seq;
+    const recited = [
+      ...later.logs.filter((l) => after(l.seq) && l.undo.p).map((l) => eventOfUndo(l.seq, l.at, l.undo.p!)),
+      ...later.edits.filter((e) => after(e.seq) && isCheckUndo(e.undo)).map((e) => eventOfEdit(e.seq, e.undo, e.at)),
+    ];
+    const ratedSince = (i: HeartItem) =>
+      recited.some(
+        (e) => 'recite' in e && e.recite.time > i.at && i.ranges.some((r) => e.recite.ranges.some((q) => belowSolidIn(e.recite, Math.max(r.start, q.start), Math.min(r.end, q.end)))),
+      );
+    const back = undo.h.filter((i) => !have.has(i.passage) && stillHeld(i, snapshot) && !ratedSince(i));
     if (back.length) agenda = { ...agenda, byHeart: { ...heart, items: [...heart.items, ...back].sort((a, b) => a.passage - b.passage) } };
   }
 
