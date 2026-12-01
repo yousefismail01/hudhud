@@ -3,18 +3,18 @@
  * on a darker lip, and colour that always means the same thing.
  * Measured from the reference at 3 px per point: see docs/REFERENCE_BRILLIANT.md.
  *
- * Every colour has a light and a dark value. While the app follows the phone,
- * `color` and `hue` hold them as native dynamic colours (iOS), which follow a
- * change of appearance by themselves inside any style, static stylesheets
- * included. When the reciter fixed Light or Dark, they are that theme's plain
- * colours, fixed when the app opens (changing the choice reopens the app).
+ * Every colour has a light and a dark value. On iOS `color` and `hue` hold them
+ * as native dynamic colours, which follow a change of appearance by themselves
+ * inside any style, static stylesheets included. The reciter's Light or Dark is
+ * the app's own appearance override (lib/appearance `applyAppearance`), so a
+ * change of theme is drawn at once, nothing reopened (owner, 2026-12-01).
  * Where a colour is read in JavaScript instead (SVG fills and gradient stops,
  * Animated colour interpolation, string alpha), take plain strings from
  * `usePalette()` or `resolve()`. Android and web stay on the light palette.
  */
 import { DynamicColorIOS, useColorScheme, type ColorValue } from 'react-native';
 
-import { startAppearance, THEMED } from '@/lib/appearance';
+import { THEMED } from '@/lib/appearance';
 import type { TaskKind } from '@/lib/plan';
 import type { Confidence } from '@/lib/strength';
 
@@ -281,8 +281,8 @@ const hues: Record<HueName, Record<Role, readonly [string, string]>> = {
 
 /** Light and dark kept beside each dynamic colour, so JavaScript can resolve one. */
 const pairs = new WeakMap<object, readonly [string, string]>();
-/** A theme fixed by the reciter (or by the platform), or null while the app follows the phone. */
-const fixed: Scheme | null = !THEMED ? 'light' : startAppearance === 'system' ? null : startAppearance;
+/** Android and web stay light; iOS follows the app's appearance (the phone's, or the reciter's override). */
+const fixed: Scheme | null = THEMED ? null : 'light';
 
 /** A colour that follows the phone natively (iOS), or the fixed theme's value. */
 function themed(pair: readonly [string, string]): ColorValue {

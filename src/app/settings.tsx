@@ -112,7 +112,7 @@ export default function SettingsScreen() {
 
       <RemindersSheet visible={open === 'reminders'} permission={permission} onClose={close} />
       <PooledSheet visible={open === 'pooled'} onClose={close} />
-      <Sheet visible={open === 'appearance'} title="Appearance" message="The app reopens to change it." onClose={close}>
+      <Sheet visible={open === 'appearance'} title="Appearance" onClose={close}>
         {APPEARANCES.map((a) => (
           <Choice
             key={a.value}

@@ -1,4 +1,3 @@
-import { reloadAppAsync } from 'expo';
 import { openDatabaseSync } from 'expo-sqlite';
 import { Appearance, Platform } from 'react-native';
 
@@ -26,10 +25,10 @@ export const THEMED = Platform.OS === 'ios';
 
 /**
  * The choice as the app opened with it, read synchronously before any style is
- * made, so the first frame is already in the chosen theme. A fixed Light or Dark
- * is baked into the tokens as plain colours: iOS resolves some native colours
- * (borders, shadows) against the phone's own appearance rather than an app's
- * override, so an override alone would leave them in the wrong theme.
+ * made and applied at launch (app/_layout.tsx), so the first frame is already in
+ * the chosen theme. Until 2026-12-01 a fixed theme was baked into the tokens and a
+ * change reopened the app, for fear some native colours (borders, shadows) would
+ * follow the phone rather than the override; now the override is the one way.
  */
 export const startAppearance: AppearanceChoice = (() => {
   if (!THEMED) return 'light';
@@ -58,15 +57,10 @@ export function applyAppearance(choice: AppearanceChoice): void {
 }
 
 /**
- * A changed choice takes effect by reopening the app (in about a second), since
- * the tokens are fixed when it opens. Following the phone needs no reload while
- * the app already follows it.
+ * A changed choice takes effect at once (owner, 2026-12-01): the override changes the app's appearance, the
+ * native dynamic colours follow it, and `useScheme` (React Native's colour scheme, which reports the override)
+ * redraws whatever reads colours in JavaScript.
  */
 export function switchAppearance(choice: AppearanceChoice): void {
-  if (choice === startAppearance) {
-    applyAppearance(choice);
-    return;
-  }
   applyAppearance(choice);
-  void reloadAppAsync('Appearance changed').catch(() => {});
 }
