@@ -55,7 +55,7 @@ const LANDED_MS = 2200;
 /** How far into the status bar's room the page's header sits (the status bar is hidden with the controls), and how far into the home indicator's the footer. */
 /** The page's header sits just under the island (owner, 2026-12-01): this far above the safe area's edge. */
 const HEADER_RISE = 10;
-/** A header's or footer's line with its breathing room: what the translation view's text stays clear of. */
+/** The header's line with its breathing room: what the translation view's text stays clear of. */
 const EDGE_LINE = 26;
 const FOOTER_SINK = 12;
 /** After a jump from the strip, how long the page in view is drawn alone before its neighbours. */
@@ -388,9 +388,9 @@ export default function MushafScreen() {
           const headTop = Math.max(space.s, insets.top - HEADER_RISE);
           const footBottom = Math.max(space.s, insets.bottom - FOOTER_SINK);
           return prefs.mode === 'translation' ? (
-            // The ayahs scroll between the header's line and the page number, which floats where a printed page has it:
-            // the page's last ayah comes to rest at the foot (owner, 2026-12-01).
-            <View style={[styles.reading, { width, paddingTop: headTop + EDGE_LINE, paddingBottom: footBottom + EDGE_LINE }]}>
+            // The ayahs scroll from under the header's line to the screen's foot; the page number floats over them where a
+            // printed page has it, always in view (owner, 2026-12-01). Scrolled to its end, the page's last ayah rests just above it.
+            <View style={[styles.reading, { width, paddingTop: headTop + EDGE_LINE }]}>
               <PageHeader page={item} top={headTop} hidden={shown} />
               <TranslationPage
                 page={item}
@@ -402,6 +402,7 @@ export default function MushafScreen() {
                 highlights={highlights}
                 active={mine}
                 size={prefs.size}
+                foot={footBottom + MARKER_HEIGHT + space.s}
                 // The ayah being recited, else one just landed on (a search result, a similar verse), scrolled into view.
                 follow={followed ?? (landed !== null && landed >= range.start && landed <= range.end ? landed : null)}
                 onTap={toggleChrome}
