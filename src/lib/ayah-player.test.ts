@@ -17,13 +17,13 @@ type MockFake = {
   pause: () => void;
   setPlaybackRate: () => void;
   addListener: (event: string, fn: MockFake['listener']) => void;
-  setActiveForLockScreen: (active: boolean, metadata?: { title?: string; artist?: string; albumTitle?: string }, options?: object) => void;
-  updateLockScreenMetadata: (metadata: { title?: string; artist?: string; albumTitle?: string }) => void;
+  setActiveForLockScreen: (active: boolean, metadata?: { title?: string; artist?: string; albumTitle?: string; artworkUrl?: string }, options?: object) => void;
+  updateLockScreenMetadata: (metadata: { title?: string; artist?: string; albumTitle?: string; artworkUrl?: string }) => void;
   clearLockScreenControls: () => void;
 };
 const mockFakes: MockFake[] = [];
 /** The lock screen as the fakes were told: which fake holds it and what it shows (null once cleared). */
-type MockLock = { fake: MockFake; title?: string; artist?: string; albumTitle?: string } | null;
+type MockLock = { fake: MockFake; title?: string; artist?: string; albumTitle?: string; artworkUrl?: string } | null;
 let mockLock: MockLock = null;
 const mockLockCalls: string[] = [];
 /** The lock screen's options as last given. */
@@ -118,6 +118,7 @@ jest.mock('../../modules/now-playing-commands', () => ({
     },
   },
 }));
+jest.mock('expo-asset', () => ({ Asset: { fromModule: () => ({ localUri: 'file:///now-playing.png', downloadAsync: () => Promise.resolve() }) } }));
 jest.mock('./surah-audio', () => ({ keptSurahUri: () => null, keptAyahUri: () => null }));
 
 // eslint-disable-next-line import/first
@@ -351,6 +352,8 @@ describe('the lock screen', () => {
     await loadAll();
     expect(mockLock).toMatchObject({ fake: reciting(), title: 'Bismillah', albumTitle: 'Hudhud' });
     expect(mockLock?.artist).toBe('Mishary Alafasy');
+    // The app's mark, from the bundled file: nothing fetched.
+    expect(mockLock?.artworkUrl).toBe('file:///now-playing.png');
     // The basmala from Al-Fatihah ends: the surah's player takes the lock screen.
     await clock(4000);
     await loadAll();

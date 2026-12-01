@@ -9,7 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ayahRef } from '@/data/quran';
 import { searchMushaf } from '@/lib/mushaf-search';
-import { readerPrefs } from '@/lib/mushaf-place';
+import { choosePlace, readerPrefs } from '@/lib/mushaf-place';
 import { qcfPageOf } from '@/lib/qcf';
 import { allAyahText } from '@/lib/quran-text';
 import { router } from '@/lib/router';
@@ -91,7 +91,8 @@ export default function MushafSearchScreen() {
               accessibilityLabel={`${surah.en} ${ayah}, page ${page}`}
               onPress={() => {
                 feel.select();
-                router.replace({ pathname: '/mushaf', params: { page: String(page), active: String(item.ayah) } });
+                if (choosePlace({ page, ayah: item.ayah })) router.back();
+                else router.replace({ pathname: '/mushaf', params: { page: String(page), active: String(item.ayah) } });
               }}
               style={({ pressed }) => [styles.row, { borderBottomColor: lines.hairline }, pressed && styles.pressed]}>
               <Txt variant="label" style={styles.bold}>

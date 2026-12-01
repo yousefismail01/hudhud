@@ -1,4 +1,4 @@
-import { DEFAULT_PREFS, readPrefs } from './mushaf-place';
+import { choosePlace, DEFAULT_PREFS, readerOpened, readPrefs, takePlace } from './mushaf-place';
 
 jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: () => null, setItemSync: () => undefined } }));
 
@@ -21,5 +21,22 @@ describe('reader preferences', () => {
     // Ones the app no longer has dropped.
     expect(readPrefs('{"pinned":["Husary_128kbps","Alafasy_128kbps","afasy"]}').pinned).toEqual(['afasy']);
     expect(readPrefs('{"shade":"hifz"}').shade).toBe('themes');
+  });
+});
+
+describe('a place chosen for the open reader', () => {
+  it('is kept only while a reader is open, and taken once', () => {
+    expect(choosePlace({ page: 5 })).toBe(false);
+    expect(takePlace()).toBeNull();
+    const close = readerOpened();
+    expect(choosePlace({ page: 5, ayah: 30 })).toBe(true);
+    expect(takePlace()).toEqual({ page: 5, ayah: 30 });
+    expect(takePlace()).toBeNull();
+    // A reader that closes with a place untaken leaves nothing for the next one.
+    expect(choosePlace({ page: 9 })).toBe(true);
+    close();
+    close();
+    expect(takePlace()).toBeNull();
+    expect(choosePlace({ page: 9 })).toBe(false);
   });
 });

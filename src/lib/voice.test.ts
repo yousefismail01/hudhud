@@ -48,6 +48,11 @@ describe('the voice', () => {
     expect(files.length).toBeGreaterThan(200);
   });
 
+  it('forces no capitals in a style', () => {
+    const found = files.filter((file) => /textTransform:\s*['"]uppercase['"]/.test(fs.readFileSync(file, 'utf8'))).map((file) => path.relative(ROOT, file));
+    expect(found).toEqual([]);
+  });
+
   for (const rule of RULES) {
     it(`has no ${rule.name}`, () => {
       const found: string[] = [];

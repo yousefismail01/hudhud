@@ -218,7 +218,9 @@ const raised = (n: string) => [...n].map((d) => SUPERSCRIPT[d] ?? d).join('');
 /**
  * An ayah's translation with its footnotes (Saheeh International's, bundled: lib/translation-files
  * `footnotesOf`): a small raised number after the word a note is on; a tap opens the note under the ayah,
- * a second tap closes it. Inline rather than a sheet (owner: fewer sheets). Without footnotes, the text alone.
+ * a second tap closes it. The word the note is on is part of the tap (owner, 2026-12-01: the number alone was
+ * too easy to miss), and nothing is boxed while pressed. Inline rather than a sheet (owner: fewer sheets).
+ * Without footnotes, the text alone.
  */
 export function Noted({ text, footnotes, rtl, label }: { text: string; footnotes: Footnote[]; rtl: boolean; label: string }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -235,21 +237,27 @@ export function Noted({ text, footnotes, rtl, label }: { text: string; footnotes
   const parts: React.ReactNode[] = [];
   let from = 0;
   for (const f of footnotes) {
-    parts.push(text.slice(from, f.at));
+    // The word before the number (back to the last space, never past the previous note) is tapped with it.
+    const before = text.slice(from, f.at);
+    const cut = before.search(/\S+\s*$/);
+    const word = cut < 0 ? '' : before.slice(cut);
+    parts.push(cut < 0 ? before : before.slice(0, cut));
     parts.push(
-      <Txt
+      <Text
         key={f.n}
-        variant="voice"
         accessibilityRole="button"
-        accessibilityLabel={`Footnote ${f.n}`}
+        accessibilityLabel={`${word.trim()}, footnote ${f.n}`}
         accessibilityState={{ expanded: open === f.n }}
+        suppressHighlighting
         onPress={() => {
           feel.select();
           setOpen((o) => (o === f.n ? null : f.n));
-        }}
-        style={[styles.mark, accent]}>
-        {raised(f.n)}
-      </Txt>,
+        }}>
+        {word}
+        <Txt variant="voice" style={[styles.mark, accent]}>
+          {raised(f.n)}
+        </Txt>
+      </Text>,
     );
     from = f.at;
   }

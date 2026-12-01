@@ -1,7 +1,7 @@
 import { juzRange, surahRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { BY_HEART_HOW, daySpoken, minutesPill, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, beganOn, streakWords, chipWord, dayLine, dayShare, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsTrend, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine, weekGlance } from '@/lib/shown';
+import { BY_HEART_HOW, daySpoken, minutesPill, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, beganOn, streakWords, chipWord, dayLine, dayShare, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsTrend, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine, weekGlance } from '@/lib/shown';
 import { calendarDaysBetween, dayKey, shiftDay } from '@/lib/strength';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
@@ -373,5 +373,23 @@ describe("Today's minutes pill (minutesPill)", () => {
       expect(pill.text.split(' ').length).toBeLessThanOrEqual(3);
       expect(pill.sheet.split(' ').length).toBeLessThanOrEqual(10);
     }
+  });
+});
+
+describe('when a passage returns', () => {
+  const today = dayKey(NOW);
+  const at = (start: number, end: number, dueDay: string, byHeart?: true) => ({ range: { start, end }, dueDay, ...(byHeart ? { byHeart } : {}) });
+  it('names the earliest day among what was recited', () => {
+    const outlook = [at(1, 7, shiftDay(today, 9)), at(8, 20, shiftDay(today, 3)), at(21, 30, shiftDay(today, 1))];
+    expect(returnLine(outlook, [{ start: 5, end: 12 }], today)).toMatch(/^Back around \w+\.$/);
+    expect(returnLine(outlook, [{ start: 1, end: 7 }], today)).toMatch(/^Back around \d+ \w+|^Back around \w+ \d+/);
+    expect(returnLine(outlook, [{ start: 1, end: 30 }], today)).toBe('Back tomorrow.');
+  });
+  it('promises no day for what is due now, by heart or never reviewed', () => {
+    expect(returnLine([at(1, 7, today)], [{ start: 1, end: 7 }], today)).toBeNull();
+    expect(returnLine([at(1, 7, shiftDay(today, -4))], [{ start: 1, end: 7 }], today)).toBeNull();
+    expect(returnLine([at(1, 7, shiftDay(today, 200), true)], [{ start: 1, end: 7 }], today)).toBeNull();
+    expect(returnLine([at(1, 7, '')], [{ start: 1, end: 7 }], today)).toBeNull();
+    expect(returnLine([at(1, 7, shiftDay(today, 3))], [{ start: 8, end: 9 }], today)).toBeNull();
   });
 });

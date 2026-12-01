@@ -272,4 +272,6 @@ Seen on iPhone 17 Pro, dark: `/dev/today?state=plan&away=month`, `/dev/recite?st
 
 Fixed later the same day: 13 (a Mushaf row in Settings) and 15 (Read's timer starts with "Begin"); 14 was already met by the goal sheet's presets, and 9 by the reader's own "log reading".
 
-Still open: 6's aim wording is a placeholder for the owner ("Aim"); 9 (khatm readers in the mushaf), 10 (a day for Shaky / Forgot), 12–16, the new-work and relearning names (journey 5), "Done for now" vs Continue (P2), Read's timer words (15).
+Fixed after 1.0.15: 10 (below Solid, the result line names the day from the plan's outlook, "Back around Thursday."; nothing is promised for what is due now: `lib/shown.ts` `returnLine`) and 12's stacking (the index and search hand the place to the open reader and go back: `lib/mushaf-place.ts` `choosePlace` / `takePlace`; seen on the iPhone SE with a timed choice, page 50 to 400, one reader). The reader still has two index buttons.
+
+Still open: 6's aim wording is a placeholder for the owner ("Aim"); the second index button (12), 16, the new-work and relearning names (journey 5), "Done for now" vs Continue (P2), Read's timer words (15).

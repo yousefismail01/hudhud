@@ -16,7 +16,8 @@ import { clockText, heldClock, IDLE_CLOCK, spokenClock } from '@/lib/clock';
 import { mergeRanges, pageRefOf } from '@/lib/labels';
 import type { Ask } from '@/lib/asks';
 import { offersParts, partsOf, ratingsFor } from '@/lib/rate-parts';
-import { showsTimerNote, TIMER_NOTE, timedKindOf } from '@/lib/shown';
+import { passageOutlook } from '@/lib/plan';
+import { returnLine, showsTimerNote, TIMER_NOTE, timedKindOf } from '@/lib/shown';
 import { offersStop, STOP_WORDS, stopLabel, stoppedTask, stopPoints, stopSummary } from '@/lib/stopped';
 import { type Confidence, dayKey } from '@/lib/strength';
 import { type TaskResult, useStore } from '@/state/store';
@@ -108,7 +109,7 @@ export function ReciteBench({ task, preview }: { task: string; preview?: ReciteP
 
 function Recite({ params, preview }: { params: { task: string; started?: string; reps?: string; active?: string }; preview?: RecitePreview }) {
   const { task: taskId, started, reps, active } = params;
-  const { plan, completeTask, snapshot, log, now, freezes, maxFreezes, skipTask, skipMissesDay, pace, motiveHints, markTimerNoted, feedback } = useStore();
+  const { plan, completeTask, snapshot, settings, agenda, log, now, freezes, maxFreezes, skipTask, skipMissesDay, pace, motiveHints, markTimerNoted, feedback } = useStore();
   const nextAsk = useNextAsk();
   const lines = useLines();
   // Captured once, so a rollover or rebuild while this screen is open cannot swap or remove it.
@@ -132,6 +133,11 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const [timerNote, setTimerNote] = useState(preview?.note === true);
   const [rated, setRated] = useState<{ rating: Confidence; result: TaskResult } | null>(
     preview?.rated && preview.choice ? { rating: preview.choice, result: preview.rated } : null,
+  );
+  // Below Solid: the day it comes back, from the plan's outlook as the store has it after the recitation (the juz path's dates).
+  const backLine = useMemo(
+    () => (rated && rated.rating !== 'solid' && credited && !preview ? returnLine(passageOutlook(snapshot, settings, now, agenda), credited.ranges, dayKey(now)) : null),
+    [rated, credited, preview, snapshot, settings, now, agenda],
   );
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -504,7 +510,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
       ) : null}
       {rated ? (
         <ResultSheet
-          words={notYet ? NOT_YET : RESULT[rated.rating]}
+          words={notYet ? NOT_YET : backLine ? { title: RESULT[rated.rating].title, line: rated.rating === 'weak' ? `${backLine} It gets easier.` : backLine } : RESULT[rated.rating]}
           rating={rated.rating}
           earned={facts && noorOnSheet(facts) ? rated.result.earned : null}
           note={[timerNote ? TIMER_NOTE : null, dayFinish ? null : backInReview(rated.result)].filter(Boolean).join(' ') || null}

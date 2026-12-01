@@ -28,6 +28,42 @@ export function keepPage(page: number): void {
   }
 }
 
+/**
+ * A place chosen in the index or search for the reader under it. The reader says it is open (`readerOpened`), the
+ * index hands the place over (`choosePlace`) and goes back, and the reader takes it as it comes back into focus
+ * (`takePlace`): choosing a surah or a result moves the reader there instead of stacking a second one. With no
+ * reader open nothing is kept (`choosePlace` answers false and the caller opens one). In memory only.
+ */
+export type ChosenPlace = { page: number; ayah?: number };
+let readers = 0;
+let chosen: ChosenPlace | null = null;
+
+/** A reader mounted; call what it returns as it unmounts. */
+export function readerOpened(): () => void {
+  readers += 1;
+  let open = true;
+  return () => {
+    if (!open) return;
+    open = false;
+    readers -= 1;
+    if (readers === 0) chosen = null;
+  };
+}
+
+/** Hands a place to the open reader. False when there is none: nothing is kept. */
+export function choosePlace(place: ChosenPlace): boolean {
+  if (readers === 0) return false;
+  chosen = place;
+  return true;
+}
+
+/** The place handed over, once. */
+export function takePlace(): ChosenPlace | null {
+  const place = chosen;
+  chosen = null;
+  return place;
+}
+
 /** How the reader shows the Quran and with what: a preference of this phone's. */
 /** `script`: the pages in tajweed colour (light or dark with the app's theme) or plain. */
 /** `pinned`: reciters pinned to the top of the reciter list (app/reciters.tsx), in the order the reciter arranged them. */

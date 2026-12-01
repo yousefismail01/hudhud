@@ -6,6 +6,8 @@
  * after, each row drawn once (`Row`, memoised).
  */
 import { useLocalSearchParams } from 'expo-router';
+
+import { choosePlace } from '@/lib/mushaf-place';
 import { memo, useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -40,7 +42,9 @@ export default function MushafIndexScreen() {
   const current = here ? (by === 'surah' ? qcfPlaceOf(here).surah : qcfPlaceOf(here).juz) : null;
   const open = useCallback((page: number) => {
     feel.select();
-    router.replace({ pathname: '/mushaf', params: { page: String(page) } });
+    // The reader under this index goes to the page; only an index opened by itself opens a reader.
+    if (choosePlace({ page })) router.back();
+    else router.replace({ pathname: '/mushaf', params: { page: String(page) } });
   }, []);
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>

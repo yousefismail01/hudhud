@@ -1301,7 +1301,9 @@ function ReadCard({ reading }: { reading: ReadingToday | null }) {
   const minutes = Math.max(1, Math.round(reading.minutes));
   const more = !reading.left;
   const label = shown ? labelOf(shown, thePrint()) : null;
-  const covers = reading.rest ? 'No reading today' : shown ? [readTitle(shown), label?.pageRef].filter(Boolean).join(' · ') : `About ${amountWord(lines)}`;
+  // The place in the card's weight, its pages muted beside it, as on a task's card.
+  const covers = reading.rest ? 'No reading today' : shown ? readTitle(shown) : `About ${amountWord(lines)}`;
+  const pages = !reading.rest && shown ? (label?.pageRef ?? null) : null;
   return (
     <View style={[styles.card, { borderColor: edges.hairline }]}>
       <View style={styles.row}>
@@ -1309,6 +1311,11 @@ function ReadCard({ reading }: { reading: ReadingToday | null }) {
         <View style={styles.rowText}>
           <Txt variant="card" numberOfLines={2} style={more && { color: color.muted }}>
             {covers}
+            {pages ? (
+              <Txt variant="label" tone="muted">
+                {`  ${pages}`}
+              </Txt>
+            ) : null}
           </Txt>
           <Txt variant="caption" numberOfLines={1}>
             {reading.rest ? 'Rest day' : reading.done ? 'Read today' : `About ${amountWord(lines)} · ${minutes} min · ${shown ? readNoor(shown) : 0} noor`}
@@ -1402,7 +1409,8 @@ const styles = StyleSheet.create({
   staged: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   faded: { opacity: 0.5 },
   words: { alignSelf: 'stretch', alignItems: 'center' },
-  level: { marginTop: space.m, fontFamily: face.semibold, letterSpacing: 0.6, textTransform: 'uppercase' },
+  // Sentence case (docs/CONTENT_STYLE_GUIDE.md: no forced capitals).
+  level: { marginTop: space.m, fontFamily: face.semibold },
   why: { marginTop: space.xs },
   then: { marginTop: 2 },
   marks: {

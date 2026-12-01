@@ -1,7 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { LayoutAnimation, StyleSheet, View } from 'react-native';
 
+import { useReducedMotion } from '@/components/motion';
 import { leave, SocialGate } from '@/components/social-gate';
 import type { FriendsView } from '@/lib/social/decode';
 import {
@@ -29,7 +30,7 @@ import { Button, Card, IconButton } from '@/ui/core';
 import { PartnerWeek } from '@/ui/partner';
 import { Chips, Empty, Group, Heading, Loaded, nameOf, Page, PersonRow, Say } from '@/ui/social';
 import { type Act, useAct, useLoad } from '@/ui/social-hooks';
-import { radius, space, stroke, useLines } from '@/ui/tokens';
+import { motion, radius, space, stroke, useLines } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 /**
@@ -203,6 +204,14 @@ function Choose({ view, screen, act, reload }: { view: PartnersView; screen: Soc
   const full = view.partners.length >= MAX_PARTNERS;
   const candidates = useMemo(() => candidatesOf(friends.value, view), [friends.value, view]);
   const busy = act.busy !== null;
+  // An invite sent, accepted or cancelled moves its row between the lists: eased, not a jump (none with Reduce Motion).
+  const reduced = useReducedMotion();
+  const shape = `${view.incoming.length}:${view.outgoing.length}:${candidates.length}`;
+  const [was, setWas] = useState(shape);
+  if (was !== shape) {
+    setWas(shape);
+    if (!reduced) LayoutAnimation.configureNext(LayoutAnimation.create(motion.step, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
+  }
 
   return (
     <>

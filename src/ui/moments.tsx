@@ -236,9 +236,10 @@ export function LevelUpMoment({ level, needed, onDone }: { level: number; needed
     <SafeAreaView style={styles.screen}>
       <Confetti />
       <Wash from={hue.gold.wash} to={color.canvas} style={styles.wash} />
+      {/* In the screen's corner like every moment's, not in the scrolling content (there it sat an inset lower, over Hudhud). */}
+      <ShareCorner art={(size) => <Art name="levelUpBadge" size={size} />} line={shareLine({ kind: 'level', level })} message={shareMessage({ kind: 'level', level })} />
       {/* Scrolls at large text; the button stays at the foot. */}
       <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <ShareCorner art={(size) => <Art name="levelUpBadge" size={size} />} line={shareLine({ kind: 'level', level })} message={shareMessage({ kind: 'level', level })} />
         <View style={styles.art}>
           <View style={styles.boltWrap}>
             <Pop style={styles.fill}>

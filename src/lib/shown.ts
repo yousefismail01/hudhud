@@ -7,13 +7,13 @@
  * And the day with nothing in it ("Nothing today"): why it is empty, in one line,
  * and what comes next, from the forecast. Pure; tests beside it.
  */
-import { surahOfAyah, surahRange } from '@/data/quran';
+import { type AyahRange, surahOfAyah, surahRange } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import type { ForecastDay } from '@/lib/forecast';
 import { titleOfRanges } from '@/lib/labels';
 import { begunSurahs, type OrderKey } from '@/lib/order';
 import { juzCounts } from '@/lib/outline';
-import type { PlanSettings, Task, TaskKind } from '@/lib/plan';
+import type { PassageOutlook, PlanSettings, Task, TaskKind } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, shiftDay } from '@/lib/strength';
 
@@ -166,6 +166,22 @@ export function dayWord(day: string, today: string): string {
   const date = new Date(y, m - 1, d, 12);
   if (day < shiftDay(today, 7)) return date.toLocaleDateString(undefined, { weekday: 'long' });
   return date.toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+}
+
+/**
+ * After a rating below Solid: when what was recited next comes back, from the plan's own outlook (`passageOutlook`
+ * read after the recitation, the dates the juz path shows): the earliest due day among the passages recited.
+ * Null when that is unknown or already due (repair comes as the plan can fit it, so no day is promised).
+ */
+export function returnLine(outlook: readonly Pick<PassageOutlook, 'range' | 'dueDay' | 'byHeart'>[], ranges: readonly AyahRange[], today: string): string | null {
+  let first = '';
+  for (const o of outlook) {
+    if (o.byHeart || !o.dueDay) continue;
+    if (!ranges.some((r) => r.start <= o.range.end && r.end >= o.range.start)) continue;
+    if (!first || o.dueDay < first) first = o.dueDay;
+  }
+  if (!first || first <= today) return null;
+  return first === shiftDay(today, 1) ? 'Back tomorrow.' : `Back around ${dayWord(first, today)}.`;
 }
 
 /** What comes next and when, from the forecast (its first day is today): "Old review returns Thursday · 12 min". Null when nothing is ahead. */

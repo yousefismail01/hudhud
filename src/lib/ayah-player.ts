@@ -23,8 +23,10 @@
  * Now Playing (lock screen, Control Center): the reciting player (`current`) is the lock screen's, with the ayah
  * ("Al-Baqarah, ayah 5", or "Bismillah" while it plays), the reciter's name and "Hudhud". It is told only when one of
  * those changes (from `publish` and wherever `current` changes hands, `takeTurn`), never per clock report; when `current`
- * changes, the new player takes the lock screen (only one player holds it). Stop clears it. No artwork: expo-audio
- * fetches it from a URL, and nothing bundled has one. expo-audio's lock screen acts on the native player itself and
+ * changes, the new player takes the lock screen (only one player holds it). Stop clears it. The picture is the app's
+ * mark, bundled (assets/images/now-playing.png, the icon at 600 px): expo-audio loads artwork from a URL, so it is
+ * given the bundled file's own (`findArtwork`, a file on the phone: nothing is fetched), and the lock screen is told
+ * again once that is known. expo-audio's lock screen acts on the native player itself and
  * tells JS nothing: play/pause and the scrubber come from it. A pause or play from there is learned
  * from the player's reports (`fromOutside`: a playing ↔ paused turn the app did not make), and a jump on the scrubber
  * by the clock: the queue follows it back or on when each ayah is recited once.
@@ -37,6 +39,7 @@
  * first seconds), or the basmala again while it plays. Without the module (Expo Go, Jest, Android) there are no track
  * buttons; play/pause and the scrubber are expo-audio's either way.
  */
+import { Asset } from 'expo-asset';
 import { type AudioLockScreenOptions, type AudioPlayer, type AudioStatus, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { useSyncExternalStore } from 'react';
 
@@ -175,8 +178,27 @@ function listen() {
   commands.addListener('onNext', () => next());
   commands.addListener('onPrevious', () => back(true));
 }
+/** The lock screen's picture as a file on the phone, once found; null until then, and for good if it cannot be. */
+let artwork: string | null = null;
+let artworkAsked = false;
+function findArtwork() {
+  if (artworkAsked) return;
+  artworkAsked = true;
+  try {
+    const asset = Asset.fromModule(require('../../assets/images/now-playing.png'));
+    asset
+      .downloadAsync()
+      .then(() => {
+        artwork = asset.localUri ?? null;
+        if (artwork) nowPlaying();
+      })
+      .catch(() => {});
+  } catch {
+    // No picture: the words are still shown.
+  }
+}
 /** What the lock screen shows now, and which player holds it. */
-let shown: { player: number; title: string; artist: string } | null = null;
+let shown: { player: number; title: string; artist: string; artwork: string | null } | null = null;
 
 /** Tells the lock screen what is recited, when that or the reciting player changed; clears it once nothing is. */
 function nowPlaying() {
@@ -193,13 +215,14 @@ function nowPlaying() {
     const { surah, ayah } = ayahRef(state.queue.ayah);
     const title = state.basmala ? 'Bismillah' : `${surah.en}, ayah ${ayah}`;
     const artist = reciterOf(state.reciter).name;
-    if (shown && shown.player === current && shown.title === title && shown.artist === artist) return;
-    const metadata = { title, artist, albumTitle: 'Hudhud' };
+    findArtwork();
+    if (shown && shown.player === current && shown.title === title && shown.artist === artist && shown.artwork === artwork) return;
+    const metadata = { title, artist, albumTitle: 'Hudhud', ...(artwork ? { artworkUrl: artwork } : {}) };
     if (shown?.player === current) players[current].updateLockScreenMetadata(metadata);
     else players[current].setActiveForLockScreen(true, metadata, LOCK_OPTIONS);
     listen();
     commands?.enable();
-    shown = { player: current, title, artist };
+    shown = { player: current, title, artist, artwork };
   } catch {
     // The lock screen is a courtesy: the recitation goes on without it.
   }

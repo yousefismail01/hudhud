@@ -20,7 +20,7 @@ import { ayahRef, juzOfAyah, surahRange, surahs, TOTAL_AYAHS } from '@/data/qura
 import { play, usePlayer } from '@/lib/ayah-player';
 import { highlightMap, isBookmarked } from '@/lib/marks';
 import { ayahHifz, tasksOnPage } from '@/lib/mushaf-hifz';
-import { keepPage, keepPrefs, lastPage, type ReaderPrefs, readerPrefs, styleOf } from '@/lib/mushaf-place';
+import { keepPage, keepPrefs, lastPage, type ReaderPrefs, readerOpened, readerPrefs, styleOf, takePlace } from '@/lib/mushaf-place';
 import { themeOf, themeShade } from '@/lib/mushaf-shade';
 import { similarIn } from '@/lib/similar';
 import { passageOutlook, type PassageOutlook } from '@/lib/plan';
@@ -200,6 +200,21 @@ export default function MushafScreen() {
   useEffect(() => {
     pageNow.current = page;
   }, [page]);
+  // A surah, juz or search result chosen in the index or search over this reader (lib/mushaf-place): gone to as the
+  // reader comes back into view, the result marked a moment where it lands.
+  useEffect(() => readerOpened(), []);
+  useFocusEffect(
+    useCallback(() => {
+      const chosen = takePlace();
+      if (!chosen) return;
+      if (chosen.page !== pageNow.current) {
+        goTo(chosen.page);
+        setPage(chosen.page);
+        keepPage(chosen.page);
+      }
+      if (chosen.ayah) setLanded(chosen.ayah);
+    }, [goTo]),
+  );
   // The ayah being recited when the reader opened: opening at a page (a link, Continue) stays there until the
   // recitation moves on to its next ayah.
   const recitingAtOpen = useRef(reciting);
@@ -788,7 +803,9 @@ const styles = StyleSheet.create({
     height: control.minTouch,
     borderRadius: TILE_RADIUS,
     alignItems: 'center',
-    justifyContent: 'center',
+    // The lines sit toward the tile's top, as a page's do (owner, 2026-12-01), clear of the number at the frame's foot.
+    justifyContent: 'flex-start',
+    paddingTop: space.s,
     gap: 2,
     backgroundColor: color.surface,
   },
