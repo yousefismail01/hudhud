@@ -68,8 +68,13 @@ export function takePlace(): ChosenPlace | null {
 /** `script`: the pages in tajweed colour (light or dark with the app's theme) or plain. */
 /** `pinned`: reciters pinned to the top of the reciter list (app/reciters.tsx), in the order the reciter arranged them. */
 /** `rate`: the recitation's speed (lib/ayah-player), one of `SPEEDS`. */
-export type ReaderPrefs = { mode: 'page' | 'translation'; translation: number; reciter: string; shade: ShadeBy; script: 'tajweed' | 'plain'; pinned: string[]; rate: number };
-export const DEFAULT_PREFS: ReaderPrefs = { mode: 'page', translation: 20, reciter: DEFAULT_RECITER, shade: 'themes', script: 'tajweed', pinned: [], rate: 1 };
+/** `size`: the translation view's text size as a share of the standard (a pinch changes it), `SIZE_MIN` to `SIZE_MAX`. */
+export type ReaderPrefs = { mode: 'page' | 'translation'; translation: number; reciter: string; shade: ShadeBy; script: 'tajweed' | 'plain'; pinned: string[]; rate: number; size: number };
+export const DEFAULT_PREFS: ReaderPrefs = { mode: 'page', translation: 20, reciter: DEFAULT_RECITER, shade: 'themes', script: 'tajweed', pinned: [], rate: 1, size: 1 };
+export const SIZE_MIN = 0.8;
+export const SIZE_MAX = 1.8;
+/** A pinch's scale applied to a size, kept in range and to a tenth (so a pinch redraws a handful of times, not every frame). */
+export const sizeAfter = (size: number, pinch: number): number => Math.round(Math.max(SIZE_MIN, Math.min(SIZE_MAX, size * pinch)) * 10) / 10;
 /** The recitation speeds offered, slowest first (Mushaf settings; the player card steps through them). */
 export const SPEEDS = [0.75, 1, 1.25, 1.5] as const;
 const RECITER_ID = /^[\w.-]+$/;
@@ -94,6 +99,7 @@ export function readPrefs(text: string | null): ReaderPrefs {
       // Each id once, in order; anything else dropped.
       pinned: Array.isArray(raw.pinned) ? [...new Set(raw.pinned.filter((id): id is string => typeof id === 'string' && RECITER_ID.test(id)).map(knownReciter).filter((id): id is string => id !== null))] : [],
       rate: SPEEDS.some((s) => s === raw.rate) ? (raw.rate as number) : DEFAULT_PREFS.rate,
+      size: typeof raw.size === 'number' && raw.size >= SIZE_MIN && raw.size <= SIZE_MAX ? sizeAfter(raw.size, 1) : DEFAULT_PREFS.size,
     };
   } catch {
     return DEFAULT_PREFS;

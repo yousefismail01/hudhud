@@ -4,6 +4,9 @@
  * under it. A surah begins as on the printed page: its frame (ui/surah-frame.tsx) and the basmala (none
  * before At-Tawbah, and Al-Fatihah's is its first ayah). While the reader recites, the ayah being recited is
  * scrolled into view (`follow`). Tap anywhere shows or hides the reader's controls; holding an ayah opens its sheet.
+ * The page ends on its last ayah; its number floats over it in the reader (app/mushaf.tsx), always in view. `size`
+ * scales the Arabic and the translation alike (the reader's pinch). A page whose font is on the phone waits the
+ * moment it takes to register rather than drawing the bundled text first and changing under the eye.
  *
  * The recite screen's Meaning (ui/task-meaning.tsx) draws its ayahs with the same pieces (`SurahOpening`,
  * `ThemeBreak`, `TranslatedAyah`), so the two read alike (owner, 2026-12-01).
@@ -45,6 +48,10 @@ type Props = {
   style?: QcfStyle;
   highlights?: ReadonlyMap<number, HighlightColor>;
   active?: number | null;
+  /** The text's size as a share of the standard (lib/mushaf-place `size`). */
+  size?: number;
+  /** Room left clear at the list's foot (the floating page number). */
+  foot?: number;
   /** The ayah being recited: scrolled into view when it is on this page. */
   follow?: number | null;
   onTap: () => void;
@@ -58,7 +65,7 @@ const FOLLOW_TOP = 140;
 /** The frame's height over a surah's first ayah. */
 const FRAME_HEIGHT = 64;
 
-export const TranslationPage = memo(function TranslationPage({ page, width, translation, wanted, shade, style = 'plain', highlights, active, follow, onTap, onHold, onHoldSurah }: Props) {
+export const TranslationPage = memo(function TranslationPage({ page, width, translation, wanted, shade, style = 'plain', highlights, active, follow, size = 1, foot = 0, onTap, onHold, onHoldSurah }: Props) {
   const font = useQcfFont(page, wanted, false, style);
   const opening = useQcfFont(BISMILLAH_PAGE, wanted, false, style);
   // Each ayah's place in the list, to bring the one being recited into view (once laid out, if it is not yet).
@@ -89,8 +96,9 @@ export const TranslationPage = memo(function TranslationPage({ page, width, tran
   const ink = usePalette();
   const c = ink.color;
   return (
-    <ScrollView ref={list} style={{ width }} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
-      {Array.from({ length: end - start + 1 }, (_, i) => start + i).map((id) => {
+    <ScrollView ref={list} style={{ width }} contentContainerStyle={[styles.list, { paddingBottom: foot }]} showsVerticalScrollIndicator={false}>
+      {/* The font is on the phone and registering: a moment, then the page once, in its own glyphs. */}
+      {font.local && font.state === 'loading' ? null : Array.from({ length: end - start + 1 }, (_, i) => start + i).map((id) => {
         const ref = ayahRef(id);
         // Themes section the ayahs here (owner's choice): a break with the theme's words where one begins (or carries
         // on from the page before), then its ayahs; no shading, which is the page view's way.
@@ -101,13 +109,10 @@ export const TranslationPage = memo(function TranslationPage({ page, width, tran
           <View key={id} onLayout={placed(id)}>
             {ref.ayah === 1 ? <SurahOpening surah={ref.surah.n} width={width - margin.screen * 2} style={style} ready={opening.state === 'ready'} onTap={onTap} onHold={onHoldSurah} /> : null}
             {opens ? <ThemeBreak text={theme.text} /> : null}
-            <TranslatedAyah id={id} glyphs={glyphs?.get(id)} family={qcfFamily(page, style)} text={text} translation={translation} tint={tint} onTap={onTap} onHold={onHold} />
+            <TranslatedAyah id={id} glyphs={glyphs?.get(id)} family={qcfFamily(page, style)} text={text} translation={translation} tint={tint} size={size} onTap={onTap} onHold={onHold} />
           </View>
         );
       })}
-      <Txt variant="caption" center style={[styles.number, { color: c.muted }]}>
-        {page}
-      </Txt>
     </ScrollView>
   );
 });
@@ -159,7 +164,7 @@ export function ThemeBreak({ text }: { text: string }) {
  * One ayah: its number (and, with `onTafsir`, a Tafsir button beside it), the ayah in its page's glyphs (`glyphs`
  * in `family`; the bundled text until the font is in), then the translation with its footnotes.
  */
-export function TranslatedAyah({ id, glyphs, family, text, translation, tint, onTap, onHold, onTafsir }: { id: number; glyphs?: string; family: string; text: TranslationState; translation: number; tint?: string; onTap?: () => void; onHold?: (ayah: number) => void; onTafsir?: (ayah: number) => void }) {
+export function TranslatedAyah({ id, glyphs, family, text, translation, tint, size = 1, onTap, onHold, onTafsir }: { id: number; glyphs?: string; family: string; text: TranslationState; translation: number; tint?: string; /** The text's size as a share of the standard. */ size?: number; onTap?: () => void; onHold?: (ayah: number) => void; onTafsir?: (ayah: number) => void }) {
   const ink = usePalette();
   const c = ink.color;
   const ref = ayahRef(id);
@@ -193,16 +198,16 @@ export function TranslatedAyah({ id, glyphs, family, text, translation, tint, on
         ) : null}
       </View>
       {glyphs ? (
-        <Text allowFontScaling={false} style={[styles.glyphs, { color: c.text, fontFamily: family }]}>
+        <Text allowFontScaling={false} style={[styles.glyphs, { color: c.text, fontFamily: family }, scaled(GLYPHS, size)]}>
           {glyphs}
         </Text>
       ) : (
-        <Text style={[styles.plain, { color: c.text }]}>
+        <Text style={[styles.plain, { color: c.text }, scaled(PLAIN, size)]}>
           {ayahText(id)} ﴿{arabicDigits(ref.ayah)}﴾
         </Text>
       )}
       {text.state === 'ready' ? (
-        <Noted text={text.texts[id - 1]} footnotes={footnotesOf(translation, id)} rtl={rtl} label={`${ref.surah.en} ${ref.ayah}`} />
+        <Noted text={text.texts[id - 1]} footnotes={footnotesOf(translation, id)} rtl={rtl} label={`${ref.surah.en} ${ref.ayah}`} size={size} />
       ) : (
         <Txt variant="body" style={[{ color: c.text }, rtl ? styles.rtl : undefined]}>
           {text.state === 'failed' ? 'The translation could not be read.' : ' '}
@@ -211,6 +216,14 @@ export function TranslatedAyah({ id, glyphs, family, text, translation, tint, on
     </Pressable>
   );
 }
+
+/** The standard sizes (the styles' own, and the type scale's body, voice and caption), scaled together by `size`. */
+const GLYPHS = [26, 50] as const;
+const PLAIN = [22, 44] as const;
+const BODY = [16, 23] as const;
+const MARK = [18, 24] as const;
+const NOTE = [14, 19] as const;
+const scaled = ([font, line]: readonly [number, number], size: number) => (size === 1 ? null : { fontSize: Math.round(font * size), lineHeight: Math.round(line * size) });
 
 const SUPERSCRIPT: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
 const raised = (n: string) => [...n].map((d) => SUPERSCRIPT[d] ?? d).join('');
@@ -222,11 +235,11 @@ const raised = (n: string) => [...n].map((d) => SUPERSCRIPT[d] ?? d).join('');
  * too easy to miss), and nothing is boxed while pressed. Inline rather than a sheet (owner: fewer sheets).
  * Without footnotes, the text alone.
  */
-export function Noted({ text, footnotes, rtl, label }: { text: string; footnotes: Footnote[]; rtl: boolean; label: string }) {
+export function Noted({ text, footnotes, rtl, label, size = 1 }: { text: string; footnotes: Footnote[]; rtl: boolean; label: string; size?: number }) {
   const [open, setOpen] = useState<string | null>(null);
   
   const ink = usePalette();
-  const body = [{ color: ink.color.text }, rtl ? styles.rtl : undefined];
+  const body = [{ color: ink.color.text }, rtl ? styles.rtl : undefined, scaled(BODY, size)];
   const accent = { color: ink.hue.emerald.text };
   if (!footnotes.length)
     return (
@@ -254,7 +267,7 @@ export function Noted({ text, footnotes, rtl, label }: { text: string; footnotes
           setOpen((o) => (o === f.n ? null : f.n));
         }}>
         {word}
-        <Txt variant="voice" style={[styles.mark, accent]}>
+        <Txt variant="voice" style={[styles.mark, accent, scaled(MARK, size)]}>
           {raised(f.n)}
         </Txt>
       </Text>,
@@ -270,7 +283,7 @@ export function Noted({ text, footnotes, rtl, label }: { text: string; footnotes
       </Txt>
       {note ? (
         <View style={[styles.note, { borderLeftColor: ink.hue.emerald.base }]} accessible accessibilityLabel={`${label}, footnote ${note.n}: ${note.note}`}>
-          <Txt variant="caption" style={{ color: ink.color.text }}>
+          <Txt variant="caption" style={[{ color: ink.color.text }, scaled(NOTE, size)]}>
             <Text style={[styles.noteNumber, accent]}>{note.n}. </Text>
             {note.note}
           </Txt>
@@ -284,7 +297,7 @@ const styles = StyleSheet.create({
   mark: { fontFamily: face.bold },
   note: { borderLeftWidth: 2, paddingLeft: space.m, paddingVertical: space.xs },
   noteNumber: { fontFamily: face.bold },
-  list: { paddingHorizontal: margin.screen, paddingTop: 72, paddingBottom: 120, gap: space.xs },
+  list: { paddingHorizontal: margin.screen, gap: space.xs },
   opening: { alignItems: 'center', gap: space.s, marginTop: space.l, marginBottom: space.s },
   bismillah: { fontSize: 26, lineHeight: 50, textAlign: 'center', writingDirection: 'rtl' },
   center: { textAlign: 'center' },
@@ -292,10 +305,9 @@ const styles = StyleSheet.create({
   themeRule: { flex: 1, height: StyleSheet.hairlineWidth },
   themeText: { flexShrink: 1, maxWidth: '78%', fontFamily: face.semibold },
   ayah: { gap: space.s, paddingVertical: space.m, paddingHorizontal: space.s, borderRadius: radius.field, borderBottomWidth: StyleSheet.hairlineWidth },
-  glyphs: { fontSize: 26, lineHeight: 50, textAlign: 'right', writingDirection: 'rtl' },
-  plain: { fontFamily: ARABIC, fontSize: 22, lineHeight: 44, textAlign: 'right', writingDirection: 'rtl' },
+  glyphs: { fontSize: GLYPHS[0], lineHeight: GLYPHS[1], textAlign: 'right', writingDirection: 'rtl' },
+  plain: { fontFamily: ARABIC, fontSize: PLAIN[0], lineHeight: PLAIN[1], textAlign: 'right', writingDirection: 'rtl' },
   rtl: { textAlign: 'right', writingDirection: 'rtl' },
-  number: { marginTop: space.m },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 22 },
   tafsir: { paddingHorizontal: space.s, paddingVertical: space.xxs, borderRadius: radius.full },
   bold: { fontFamily: face.bold },

@@ -1,4 +1,4 @@
-import { choosePlace, DEFAULT_PREFS, readerOpened, readPrefs, takePlace } from './mushaf-place';
+import { choosePlace, DEFAULT_PREFS, readerOpened, readPrefs, SIZE_MAX, SIZE_MIN, sizeAfter, takePlace } from './mushaf-place';
 
 jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: () => null, setItemSync: () => undefined } }));
 
@@ -11,7 +11,7 @@ describe('reader preferences', () => {
   });
 
   it('keeps what is valid', () => {
-    expect(readPrefs('{"mode":"translation","translation":20,"reciter":"muaiqly","shade":"off"}')).toEqual({ mode: 'translation', translation: 20, reciter: 'muaiqly', shade: 'off', script: 'tajweed', pinned: [], rate: 1 });
+    expect(readPrefs('{"mode":"translation","translation":20,"reciter":"muaiqly","shade":"off"}')).toEqual({ mode: 'translation', translation: 20, reciter: 'muaiqly', shade: 'off', script: 'tajweed', pinned: [], rate: 1, size: 1 });
     // A reciter the app no longer has (any pre-QUL id) reads as the default.
     expect(readPrefs('{"reciter":"Husary_128kbps"}').reciter).toBe('afasy');
     // A translation the app no longer has (Abdel Haleem was downloaded from Quran.com) reads as Saheeh.
@@ -38,5 +38,16 @@ describe('a place chosen for the open reader', () => {
     close();
     expect(takePlace()).toBeNull();
     expect(choosePlace({ page: 9 })).toBe(false);
+  });
+});
+
+describe('the translation view\'s text size', () => {
+  it('follows a pinch, in range and to a tenth', () => {
+    expect(sizeAfter(1, 1.26)).toBe(1.3);
+    expect(sizeAfter(1, 5)).toBe(SIZE_MAX);
+    expect(sizeAfter(1, 0.1)).toBe(SIZE_MIN);
+    expect(readPrefs('{"size":1.4}').size).toBe(1.4);
+    expect(readPrefs('{"size":9}').size).toBe(1);
+    expect(readPrefs('{"size":"big"}').size).toBe(1);
   });
 });

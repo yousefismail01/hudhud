@@ -12,15 +12,16 @@
  * Reading here records nothing (no log row, no khatm, no plan change).
  */
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Animated, FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ayahRef, juzOfAyah, surahRange, surahs, TOTAL_AYAHS } from '@/data/quran';
 import { play, usePlayer } from '@/lib/ayah-player';
 import { highlightMap, isBookmarked } from '@/lib/marks';
 import { ayahHifz, tasksOnPage } from '@/lib/mushaf-hifz';
-import { keepPage, keepPrefs, lastPage, type ReaderPrefs, readerOpened, readerPrefs, styleOf, takePlace } from '@/lib/mushaf-place';
+import { keepPage, keepPrefs, lastPage, type ReaderPrefs, readerOpened, readerPrefs, sizeAfter, styleOf, takePlace } from '@/lib/mushaf-place';
 import { themeOf, themeShade } from '@/lib/mushaf-shade';
 import { similarIn } from '@/lib/similar';
 import { passageOutlook, type PassageOutlook } from '@/lib/plan';
@@ -51,8 +52,13 @@ const NUMBER_ROOM = 28;
 /** How long a verse reached from the sheet's similar verses stays marked. */
 const LANDED_MS = 2200;
 /** How far into the status bar's room the page's header sits (the status bar is hidden with the controls), and how far into the home indicator's the footer. */
-const HEADER_RISE = 34;
+/** The page's header sits just under the island (owner, 2026-12-01): this far above the safe area's edge. */
+const HEADER_RISE = 10;
+/** A header's or footer's line with its breathing room: what the translation view's text stays clear of. */
+const EDGE_LINE = 26;
 const FOOTER_SINK = 12;
+/** After a jump from the strip, how long the page in view is drawn alone before its neighbours. */
+const JUMP_SETTLE_MS = 120;
 /** The page strip's tiles, set in pairs as a book's facing pages: a hair between the two, a gap between spreads. */
 const TILE = 30;
 /** A strip tile's corners; the frame over the middle tile is a point wider each side, its corners a point rounder (concentric). */
@@ -110,7 +116,8 @@ export default function MushafScreen() {
   const ink = palettes[scheme].color;
 
   // Settings may change while the reader is under them.
-  useFocusEffect(useCallback(() => setPrefs(readerPrefs()), []));
+  // The view it is in stays (it may have been opened in the translation by a link; a change of view is kept as it is made).
+  useFocusEffect(useCallback(() => setPrefs((p) => ({ ...readerPrefs(), mode: p.mode })), []));
   // The whole mushaf, in the background: pages not yet on the phone read from the bundled text meanwhile.
   useEffect(() => {
     void downloadMushaf(style);
@@ -294,6 +301,33 @@ export default function MushafScreen() {
   // before the new view is drawn showed the old one again for a moment, then the new one popping in.
   const [only, setOnly] = useState<number | null>(null);
   const fadeIn = useRef(false);
+  // A page chosen on the strip (owner, 2026-12-01: at once, no stutter): that page alone is drawn first, the pages
+  // either side a moment after, out of sight; its font is asked for as the finger lands, before it lifts.
+  const jumped = useRef(false);
+  const jumpTo = (target: number) => {
+    if (target === pageNow.current) return;
+    jumped.current = true;
+    setOnly(target);
+    goTo(target);
+    setPage(target);
+    keepPage(target);
+  };
+  useEffect(() => {
+    if (!jumped.current) return;
+    jumped.current = false;
+    const after = setTimeout(() => setOnly(null), JUMP_SETTLE_MS);
+    return () => clearTimeout(after);
+  }, [page]);
+  // Two fingers change the translation view's text size (lib/mushaf-place `sizeAfter`: by tenths, kept when the pinch ends).
+  const translating = prefs.mode === 'translation';
+  const resize = useCallback((size: number) => {
+    setPrefs((p) => {
+      const kept = { ...p, size };
+      keepPrefs(kept);
+      return kept;
+    });
+  }, []);
+  const pinch = useMemo(() => sizePinch(translating, resize), [translating, resize]);
   const setMode = (mode: ReaderPrefs['mode']) => {
     const next = { ...prefs, mode };
     Animated.timing(pageFade, { toValue: 0, duration: reducedMotion ? 0 : 140, useNativeDriver: true }).start(() => {
@@ -317,11 +351,13 @@ export default function MushafScreen() {
     <View style={[styles.screen, { backgroundColor: ink.canvas }]}>
       {/* The page's header takes the status bar's place while the controls are hidden: only the mushaf shows. */}
       <HideStatusBar hidden={!chrome} />
+      <GestureHandlerRootView style={styles.flex}>
+      <GestureDetector gesture={pinch}>
       <Animated.View style={[styles.flex, { opacity: pageFade }]}>
       <FlatList
         ref={list}
         data={PAGES}
-        extraData={`${prefs.mode}${prefs.translation}${prefs.shade}${style}${active}${only}`}
+        extraData={`${prefs.mode}${prefs.translation}${prefs.shade}${prefs.size}${style}${active}${only}`}
         keyExtractor={(p) => String(p)}
         horizontal
         pagingEnabled
@@ -348,49 +384,45 @@ export default function MushafScreen() {
           const range = qcfPageRange(item);
           const mine = active !== null && active >= range.start && active <= range.end ? active : null;
           const followed = reciting !== null && reciting >= range.start && reciting <= range.end ? reciting : null;
+          const headTop = Math.max(space.s, insets.top - HEADER_RISE);
+          const footBottom = Math.max(space.s, insets.bottom - FOOTER_SINK);
           return prefs.mode === 'translation' ? (
-            <TranslationPage
-              page={item}
-              width={width}
-              translation={prefs.translation}
-              wanted={near}
-              style={style}
-              shade={shadeOf(item)}
-              highlights={highlights}
-              active={mine}
-              // The ayah being recited, else one just landed on (a search result, a similar verse), scrolled into view.
-              follow={followed ?? (landed !== null && landed >= range.start && landed <= range.end ? landed : null)}
-              onTap={toggleChrome}
-              onHold={hold}
-              onHoldSurah={holdSurah}
-            />
+            // The ayahs scroll between the header's line and the page number, which floats where a printed page has it:
+            // the page's last ayah comes to rest at the foot (owner, 2026-12-01).
+            <View style={[styles.reading, { width, paddingTop: headTop + EDGE_LINE, paddingBottom: footBottom + EDGE_LINE }]}>
+              <PageHeader page={item} top={headTop} hidden={shown} />
+              <TranslationPage
+                page={item}
+                width={width}
+                translation={prefs.translation}
+                wanted={near}
+                style={style}
+                shade={shadeOf(item)}
+                highlights={highlights}
+                active={mine}
+                size={prefs.size}
+                // The ayah being recited, else one just landed on (a search result, a similar verse), scrolled into view.
+                follow={followed ?? (landed !== null && landed >= range.start && landed <= range.end ? landed : null)}
+                onTap={toggleChrome}
+                onHold={hold}
+                onHoldSurah={holdSurah}
+              />
+              <PageFooter page={item} bottom={footBottom} />
+            </View>
           ) : (
             <View style={[styles.slot, { width, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-              {/* The printed page's frame (owner's reference): its surah, the time and its juz above; its number below. */}
-              <PageHeader page={item} top={Math.max(space.s, insets.top - HEADER_RISE)} hidden={shown} />
-              {/* As a printed page: the hizb mark and the number, on the page's outer side (odd pages are the book's right). */}
-              <View
-                style={[styles.footer, item % 2 === 1 ? styles.footerRight : styles.footerLeft, { borderColor: ink.muted, bottom: Math.max(space.s, insets.bottom - FOOTER_SINK) }]}
-                accessible
-                accessibilityLabel={[`Page ${item}`, hizbMarkIn(qcfPageRange(item))].filter(Boolean).join(', ')}>
-                {/* Only on the page a new quarter begins (owner's request). */}
-                {hizbMarkIn(qcfPageRange(item)) ? (
-                  <Txt variant="small" style={{ color: ink.text }}>
-                    {hizbMarkIn(qcfPageRange(item))}
-                  </Txt>
-                ) : null}
-                <Txt variant="small" style={[styles.footerNumber, { color: ink.text }]}>
-                  {item}
-                </Txt>
-              </View>
+              <PageHeader page={item} top={headTop} hidden={shown} />
+              <PageFooter page={item} bottom={footBottom} />
               <MushafPage page={item} width={pageWidth} fill={pageFill} numbered={false} onHoldSurah={holdSurah} wanted={near} style={style} shade={shadeOf(item)} highlights={highlights} active={mine} onTap={toggleChrome} onHold={hold} />
             </View>
           );
         }}
       />
 
-      {/* The controls: fade with a tap, and never take touches while hidden. */}
       </Animated.View>
+      </GestureDetector>
+      </GestureHandlerRootView>
+      {/* The controls: fade with a tap, and never take touches while hidden. */}
       <Animated.View accessibilityElementsHidden={!chrome} importantForAccessibility={chrome ? 'auto' : 'no-hide-descendants'} pointerEvents={chrome ? 'box-none' : 'none'} style={[styles.top, { paddingTop: insets.top + space.xs, opacity: shown }]}>
         <Glass round={radius.full}>
           {/* The menu, not Back (owner's choice): the Quran tab, the mushaf's home, wherever the reader was opened from. */}
@@ -514,12 +546,11 @@ export default function MushafScreen() {
                   <PageTile
                     page={item}
                     index={index}
+                    onPressIn={() => warm(item)}
                     onPress={() => {
                       feel.select();
                       // At once: no slide; the strip brings the tile under the frame.
-                      goTo(item);
-                      setPage(item);
-                      keepPage(item);
+                      jumpTo(item);
                     }}
                   />
                 )}
@@ -613,11 +644,32 @@ export default function MushafScreen() {
 }
 
 /**
+ * Two fingers on the translation view: the text's size follows the pinch by tenths (lib/mushaf-place `sizeAfter`),
+ * from the size kept when it began. Each step is kept as it is made (a handful of small writes a pinch).
+ */
+function sizePinch(enabled: boolean, resize: (size: number) => void) {
+  let from = 1;
+  let now = 1;
+  return Gesture.Pinch()
+    .runOnJS(true)
+    .enabled(enabled)
+    .onStart(() => {
+      from = now = readerPrefs().size;
+    })
+    .onUpdate((e) => {
+      const next = sizeAfter(from, e.scale);
+      if (next === now) return;
+      now = next;
+      resize(next);
+    });
+}
+
+/**
  * A page in the strip (owner's design): three short lines, one lit for each surah beginning on it, and a small
  * pie where a hizb quarter begins (lib/page-glyph), at that line's beginning (its right) or end. Only the page in
  * view is outlined and carries its number.
  */
-const PageTile = memo(function PageTile({ page, index, onPress }: { page: number; index: number; onPress: () => void }) {
+const PageTile = memo(function PageTile({ page, index, onPress, onPressIn }: { page: number; index: number; onPress: () => void; onPressIn?: () => void }) {
   const left = index % 2 === 0;
   const palette = usePalette();
   const { starts, quarter } = pageGlyph(page);
@@ -626,6 +678,7 @@ const PageTile = memo(function PageTile({ page, index, onPress }: { page: number
       accessibilityRole="button"
       accessibilityLabel={`Page ${page}${starts ? `, ${starts === 1 ? 'a surah begins' : `${starts} surahs begin`}` : ''}${quarter ? `, ${quarter.fill === 4 ? 'a hizb' : 'a quarter'} begins` : ''}`}
       onPress={onPress}
+      onPressIn={onPressIn}
       style={[styles.tile, { marginRight: gapAfter(index) }, left ? [styles.tileLeft, { borderRightColor: palette.color.hairline }] : styles.tileRight]}>
       <View style={styles.tileLines}>
         {[0, 1, 2].map((i) => {
@@ -685,69 +738,50 @@ function Pie({ fill, color: ink }: { fill: 1 | 2 | 3 | 4; color: string }) {
 const PIE = 6;
 
 /**
- * A page's header, as a printed mushaf's (owner's reference): its surah on the left, the time in the middle (the
- * status bar is hidden while the controls are), its juz on the right. Beneath the controls when they show.
+ * A page's header (owner, 2026-12-01): its surah and its juz in one line, centred directly under the island, nothing
+ * in the corners. Shown while the controls (and the status bar with them) are hidden: the reverse of their fade.
  */
 const PageHeader = memo(function PageHeader({ page, top, hidden }: { page: number; top: number; hidden: Animated.Value }) {
   const first = qcfPageRange(page).start;
-  // Out of the way while the controls (and the status bar with them) show: the reverse of their fade.
   const opacity = hidden.interpolate({ inputRange: [0, 1], outputRange: [1, 0], extrapolate: 'clamp' });
   const ink = { color: usePalette().color.text };
   return (
     <Animated.View style={[styles.header, { top, opacity }]} pointerEvents="none" accessible accessibilityLabel={`${ayahRef(first).surah.en}, juz ${juzOfAyah(first)}`}>
-      <Txt variant="caption" numberOfLines={1} style={[styles.headerSide, ink]}>
-        {ayahRef(first).surah.en}
-      </Txt>
-      <Clock />
-      <Txt variant="caption" numberOfLines={1} style={[styles.headerSide, styles.headerEnd, ink]}>
-        Juz {juzOfAyah(first)}
+      <Txt variant="caption" numberOfLines={1} center style={[styles.headerText, ink]}>
+        {ayahRef(first).surah.en} · Juz {juzOfAyah(first)}
       </Txt>
     </Animated.View>
   );
 });
 
-/** One clock for every page's header: a timer only while a header is drawn, read every 15 s. */
-let clockNow = Date.now();
-const clockListeners = new Set<() => void>();
-let clockTimer: ReturnType<typeof setInterval> | null = null;
-function subscribeClock(listener: () => void) {
-  clockListeners.add(listener);
-  if (!clockTimer) {
-    clockNow = Date.now();
-    clockTimer = setInterval(() => {
-      const next = Math.floor(Date.now() / 60_000);
-      if (next === Math.floor(clockNow / 60_000)) return;
-      clockNow = Date.now();
-      clockListeners.forEach((l) => l());
-    }, 15_000);
-  }
-  return () => {
-    clockListeners.delete(listener);
-    if (!clockListeners.size && clockTimer) {
-      clearInterval(clockTimer);
-      clockTimer = null;
-    }
-  };
-}
-
-/** The time, hours and minutes, kept to the minute. */
-function Clock() {
-  const now = useSyncExternalStore(subscribeClock, () => clockNow);
-  const d = new Date(now);
-  const ink = usePalette().color.text;
+/** A page's foot, as a printed page's: the hizb mark (only where a quarter begins) and the number, on the page's outer side (odd pages are the book's right). Fixed: always in view. */
+const PageFooter = memo(function PageFooter({ page, bottom }: { page: number; bottom: number }) {
+  const ink = usePalette().color;
+  const mark = hizbMarkIn(qcfPageRange(page));
   return (
-    <Txt variant="caption" accessible={false} style={[styles.clock, { color: ink }]}>
-      {`${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`}
-    </Txt>
+    <View
+      pointerEvents="none"
+      style={[styles.footer, page % 2 === 1 ? styles.footerRight : styles.footerLeft, { borderColor: ink.muted, backgroundColor: ink.canvas, bottom }]}
+      accessible
+      accessibilityLabel={[`Page ${page}`, mark].filter(Boolean).join(', ')}>
+      {mark ? (
+        <Txt variant="small" style={{ color: ink.text }}>
+          {mark}
+        </Txt>
+      ) : null}
+      <Txt variant="small" style={[styles.footerNumber, { color: ink.text }]}>
+        {page}
+      </Txt>
+    </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { position: 'absolute', left: margin.screen + space.xs, right: margin.screen + space.xs, flexDirection: 'row', alignItems: 'center' },
-  headerSide: { flex: 1 },
-  headerEnd: { textAlign: 'right' },
-  clock: { fontFamily: face.semibold },
+  header: { position: 'absolute', left: margin.screen + space.xs, right: margin.screen + space.xs, alignItems: 'center' },
+  headerText: { fontFamily: face.semibold },
+  // The translation view: the text scrolls between the header's line and the page number's.
+  reading: { flex: 1 },
   footer: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.s + 2, paddingVertical: 1, borderRadius: radius.full, borderWidth: stroke.hair },
   footerLeft: { left: margin.screen + space.xs },
   footerRight: { right: margin.screen + space.xs },
