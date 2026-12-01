@@ -5,38 +5,23 @@
  */
 import { useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ayahRef, TOTAL_AYAHS } from '@/data/quran';
 import { router } from '@/lib/router';
-import { TAFSIRS, tafsirFor, type TafsirPassage } from '@/lib/tafsir';
 import { color, margin, space, useScheme } from '@/ui/tokens';
-import { ARABIC, Txt } from '@/ui/type';
-
-const TAFSIR = TAFSIRS[0];
-
-const STYLE = [undefined, { fontFamily: 'HankenGrotesk_700Bold' }, { color: color.muted }];
+import { TafsirText, useTafsir } from '@/ui/tafsir-text';
+import { Txt } from '@/ui/type';
 
 export default function TafsirScreen() {
   const params = useLocalSearchParams<{ ayah?: string }>();
   const asked = Number(params.ayah);
   const scheme = useScheme();
   const ayah = Number.isInteger(asked) && asked >= 1 && asked <= TOTAL_AYAHS ? asked : 1;
-  const [passage, setPassage] = useState<{ ayah: number; value: TafsirPassage | null } | null>(null);
-  useEffect(() => {
-    let live = true;
-    tafsirFor(TAFSIR.id, ayah).then(
-      (value) => live && setPassage({ ayah, value }),
-      () => live && setPassage({ ayah, value: null }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [ayah]);
+  const passage = useTafsir(ayah);
   const ref = ayahRef(ayah);
-  const shown = passage && passage.ayah === ayah ? passage.value : null;
+  const shown = passage?.value ?? null;
   const span = shown && shown.end > shown.start ? `${ayahRef(shown.start).ayah}–${ayahRef(shown.end).ayah}` : String(ref.ayah);
 
   return (
@@ -53,40 +38,7 @@ export default function TafsirScreen() {
         </Pressable>
       </View>
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator indicatorStyle={scheme === 'dark' ? 'white' : 'black'}>
-          {!passage ? <ActivityIndicator color={color.muted} /> : null}
-          {passage && !shown ? (
-            <Txt variant="body" tone="muted" center>
-              No tafsir for this ayah.
-            </Txt>
-          ) : null}
-          {shown?.blocks.map((b, i) =>
-            b[0] === 'h' ? (
-              <Txt key={i} variant="label" accessibilityRole="header" style={styles.heading}>
-                {b[1]}
-              </Txt>
-            ) : b[0] === 't' ? (
-              <Txt key={i} variant="body" style={styles.translation}>
-                {b[1]}
-              </Txt>
-            ) : b[0] === 'ar' ? (
-              <Text key={i} style={styles.arabic} accessibilityLanguage="ar">
-                {b[1]}
-              </Text>
-            ) : (
-              <Txt key={i} variant="body">
-                {b[1].map(([text, style], j) => (
-                  <Text key={j} style={STYLE[style]}>
-                    {text}
-                  </Text>
-                ))}
-              </Txt>
-            ),
-          )}
-          {shown ? (
-            <Txt variant="caption" center style={styles.source}>
-              Tafsir Ibn Kathir (abridged), via QUL.
-            </Txt>
-          ) : null}
+          <TafsirText passage={passage} />
         </ScrollView>
     </SafeAreaView>
   );
@@ -101,8 +53,4 @@ const styles = StyleSheet.create({
   close: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxxl, gap: space.m },
-  heading: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 18, marginTop: space.s },
-  translation: { fontStyle: 'italic' },
-  arabic: { color: color.text, fontFamily: ARABIC, fontSize: 22, lineHeight: 42, textAlign: 'right', writingDirection: 'rtl' },
-  source: { marginTop: space.xl },
 });
