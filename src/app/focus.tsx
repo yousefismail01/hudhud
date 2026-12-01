@@ -2,6 +2,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Stack, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { router } from '@/lib/router';
 import { StatusBar } from 'expo-status-bar';
+import { HideStatusBar } from '@/ui/status-bar';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, Alert, Animated, Easing, Pressable, StyleSheet, Switch, useAnimatedValue, useWindowDimensions, View } from 'react-native';
@@ -359,7 +360,7 @@ function Focus() {
   return (
     <View style={styles.night}>
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <StatusBar hidden />
+      <HideStatusBar hidden />
       <KeepAwake />
       <SafeAreaView style={styles.flex}>
         <View style={styles.sessionNav}>

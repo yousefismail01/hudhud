@@ -203,7 +203,7 @@ Not collected (verified against `package.json`: no analytics or ads package; the
 - Passwords go to Supabase Auth and are stored hashed; Apple has no data type for them.
 - The mushaf (all plain GETs of public resources; no identifier, account, progress or anything typed is sent; each service sees the IP address as for any download; nothing is collected in Apple's sense; listed on the privacy page):
   - page fonts (QPC V4 woff2) from `static.qurancdn.com` (plain, ~15 MB for 604) or `verses.quran.foundation` (tajweed light/dark, ~60 MB each), downloaded in the background once the reader opens and kept in Documents (`src/lib/qcf-fonts.ts`);
-  - recitation audio streamed per ayah from `everyayah.com` (`src/lib/ayah-player.ts`), only when the reciter presses Play, or a surah's ayahs downloaded from there and kept when the reciter chooses a reciter for it (`src/lib/surah-audio.ts`);
+  - recitation audio streamed a surah at a time from `audio-cdn.tarteel.ai` or `download.quranicaudio.com` (QUL's surah-by-surah recitations, `src/lib/recitations.ts`, `src/lib/ayah-player.ts`), only when the reciter presses Play, or a surah's file downloaded from there and kept when the reciter chooses a reciter for it (`src/lib/surah-audio.ts`);
   - the translation (Saheeh International) and the tafsir (Ibn Kathir), both from QUL, are bundled: nothing is fetched for them.
 - Reminders are local notifications. Push goes through Expo's push service, which receives the token and the notification's text to deliver it; it is a processor, not a tracker.
 

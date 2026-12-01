@@ -83,7 +83,8 @@ export function Sheet({ visible: asked, title, message, onClose, keyboard, child
     if (!mounted) return;
     Animated.timing(rise, {
       toValue: visible ? 1 : 0,
-      duration: visible ? 320 : 220,
+      // Quick (owner: a drawer should open at once): long enough to read as rising, never a wait.
+      duration: visible ? 200 : 150,
       easing: visible ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
       useNativeDriver: true,
     }).start(({ finished }) => {

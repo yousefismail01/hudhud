@@ -1,40 +1,51 @@
 /**
- * A surah's recitation kept on the phone, per reciter (owner's request, 2026-11-30): chosen from the mini
- * player's reciter list, every ayah's file of that surah is fetched from EveryAyah (lib/audio-reciters) into
- * the documents directory and kept, so it plays offline; the player (lib/ayah-player) plays a kept file when
- * there is one and streams otherwise. Each file is downloaded beside its place and moved in once whole, and a
- * surah counts as downloaded only once every ayah is there (a marker written last). The requests carry nothing
- * about the reciter: plain GETs of public files, as streaming already makes.
+ * A surah's recitation kept on the phone, per reciter (owner's request, 2026-11-30): chosen from the mini player's
+ * reciter list, the surah's one gapless file (lib/recitations: QUL's surah-by-surah recitations, 2026-12-01), or for
+ * a reciter recited ayah by ayah every ayah's file (a folder per surah, counted kept once the last is in, a marker
+ * written last), is fetched into the documents directory and kept, so it plays offline; the player (lib/ayah-player) plays a kept file
+ * when there is one and streams otherwise. The file is downloaded beside its place and moved in once whole. The
+ * request carries nothing about the reciter: a plain GET of a public file, as streaming already makes.
  */
 import { Directory, File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
 
-import { ayahRef, surahRange, surahs } from '@/data/quran';
-
-import { ayahAudioUrl, reciterOf } from './audio-reciters';
-
-/** Files fetched at once for one surah. */
-const AT_ONCE = 4;
+import { reciterOf } from './audio-reciters';
+import { recitationOf } from './recitations';
 
 const pad = (n: number) => String(n).padStart(3, '0');
 
-/** A surah's folder for a reciter; made only when a download needs it (asking whether a file is there never makes one). */
-function folderOf(reciter: string, surah: number, make = false): Directory {
-  const dir = new Directory(Paths.document, 'recitations', reciterOf(reciter).id, pad(surah));
+/** A reciter's folder; made only when a download needs it (asking whether a file is there never makes one). */
+function folderOf(reciter: string, make = false): Directory {
+  const dir = new Directory(Paths.document, 'surah-audio', reciterOf(reciter).id);
   if (make && !dir.exists) dir.create({ intermediates: true, idempotent: true });
   return dir;
 }
 
-const fileOf = (reciter: string, ayah: number, make = false) => {
-  const { surah, ayah: n } = ayahRef(ayah);
-  return new File(folderOf(reciter, surah.n, make), `${pad(n)}.mp3`);
-};
-const markerOf = (reciter: string, surah: number) => new File(folderOf(reciter, surah), 'complete');
+const fileOf = (reciter: string, surah: number, make = false) => new File(folderOf(reciter, make), `${pad(surah)}.mp3`);
 
-/** A kept ayah file's uri, or null to stream it. */
-export function keptAyahUri(reciter: string, ayah: number): string | null {
+/** Ayah by ayah: a surah's folder, an ayah's file in it, and the marker written once every ayah is in. */
+function ayahFolderOf(reciter: string, surah: number, make = false): Directory {
+  const dir = new Directory(folderOf(reciter, make), pad(surah));
+  if (make && !dir.exists) dir.create({ intermediates: true, idempotent: true });
+  return dir;
+}
+const ayahFileOf = (reciter: string, surah: number, ayah: number, make = false) => new File(ayahFolderOf(reciter, surah, make), `${pad(ayah)}.mp3`);
+const markerOf = (reciter: string, surah: number) => new File(ayahFolderOf(reciter, surah), 'complete');
+
+/** Ayah by ayah: a kept ayah file's uri (`ayah` within its surah), or null to stream it. */
+export function keptAyahUri(reciter: string, surah: number, ayah: number): string | null {
   try {
-    const file = fileOf(reciter, ayah);
+    const file = ayahFileOf(reciter, surah, ayah);
+    return file.exists && file.size ? file.uri : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A kept surah file's uri, or null to stream it. */
+export function keptSurahUri(reciter: string, surah: number): string | null {
+  try {
+    const file = fileOf(reciter, surah);
     return file.exists && file.size ? file.uri : null;
   } catch {
     return null;
@@ -42,7 +53,7 @@ export function keptAyahUri(reciter: string, ayah: number): string | null {
 }
 
 /** Where a surah's download stands for a reciter. */
-export type SurahAudio = { state: 'none' | 'downloading' | 'kept' | 'failed'; have: number; total: number };
+export type SurahAudio = { state: 'none' | 'downloading' | 'kept' | 'failed' };
 
 const jobs = new Map<string, SurahAudio>();
 let version = 0;
@@ -54,8 +65,9 @@ const publish = (key: string, next: SurahAudio) => {
 };
 const keyOf = (reciter: string, surah: number) => `${reciterOf(reciter).id}/${surah}`;
 
-/** Whether a surah is wholly on the phone for a reciter. */
+/** Whether a surah is on the phone for a reciter. */
 export function surahKept(reciter: string, surah: number): boolean {
+  if (keptSurahUri(reciter, surah) !== null) return true;
   try {
     return markerOf(reciter, surah).exists;
   } catch {
@@ -63,56 +75,58 @@ export function surahKept(reciter: string, surah: number): boolean {
   }
 }
 
+/** Files fetched at once for a surah recited ayah by ayah. */
+const AT_ONCE = 4;
+
 /** A surah's state for a reciter: a running or failed job, else kept or not. */
 export function surahAudio(reciter: string, surah: number): SurahAudio {
   const job = jobs.get(keyOf(reciter, surah));
-  const total = surahs[surah - 1]?.ayahs ?? 0;
   if (job && job.state !== 'kept') return job;
-  return surahKept(reciter, surah) ? { state: 'kept', have: total, total } : { state: 'none', have: 0, total };
+  return { state: surahKept(reciter, surah) ? 'kept' : 'none' };
 }
 
-/** Fetches every ayah of a surah not yet kept, AT_ONCE at a time. Safe to call again: one run per surah and reciter. */
+/**
+ * Fetches a surah's file for a reciter (lib/recitations). Safe to call again: one run per surah and reciter.
+ */
 export async function downloadSurah(reciter: string, surah: number): Promise<boolean> {
   const key = keyOf(reciter, surah);
   if (jobs.get(key)?.state === 'downloading' || surahKept(reciter, surah)) return true;
-  const { start, end } = surahRange(surah);
-  const total = end - start + 1;
-  const missing: number[] = [];
-  for (let id = start; id <= end; id++) if (!keptAyahUri(reciter, id)) missing.push(id);
-  let have = total - missing.length;
-  publish(key, { state: 'downloading', have, total });
-  let failed = false;
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: AT_ONCE }, async () => {
-      while (!failed && next < missing.length) {
-        const id = missing[next++];
-        try {
-          const file = fileOf(reciter, id, true);
-          const part = new File(file.parentDirectory, `${file.name}.part`);
-          if (part.exists) part.delete();
-          await File.downloadFileAsync(ayahAudioUrl(reciter, id), part);
-          if (file.exists) file.delete();
-          part.move(file);
-          have++;
-          publish(key, { state: 'downloading', have, total });
-        } catch {
-          failed = true;
-        }
-      }
-    }),
-  );
-  if (failed) {
-    publish(key, { state: 'failed', have, total });
+  publish(key, { state: 'downloading' });
+  try {
+    const recitation = await recitationOf(reciter, surah);
+    if (!recitation) throw new Error('no recitation');
+    if (recitation.files) {
+      const files = recitation.files;
+      let next = 0;
+      await Promise.all(
+        Array.from({ length: AT_ONCE }, async () => {
+          while (next < files.length) {
+            const n = ++next;
+            if (keptAyahUri(reciter, surah, n)) continue;
+            const file = ayahFileOf(reciter, surah, n, true);
+            const part = new File(file.parentDirectory, `${file.name}.part`);
+            if (part.exists) part.delete();
+            await File.downloadFileAsync(files[n - 1], part);
+            if (file.exists) file.delete();
+            part.move(file);
+          }
+        }),
+      );
+      markerOf(reciter, surah).create();
+      publish(key, { state: 'kept' });
+      return true;
+    }
+    const file = fileOf(reciter, surah, true);
+    const part = new File(file.parentDirectory, `${file.name}.part`);
+    if (part.exists) part.delete();
+    await File.downloadFileAsync(recitation.url, part);
+    if (file.exists) file.delete();
+    part.move(file);
+  } catch {
+    publish(key, { state: 'failed' });
     return false;
   }
-  try {
-    folderOf(reciter, surah, true);
-    markerOf(reciter, surah).create();
-  } catch {
-    // Already there.
-  }
-  publish(key, { state: 'kept', have: total, total });
+  publish(key, { state: 'kept' });
   return true;
 }
 

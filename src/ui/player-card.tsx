@@ -8,7 +8,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, type ColorValue, Easing, Pressable, StyleSheet, View } from 'react-native';
 
 import { ayahRef } from '@/data/quran';
-import { next, nextRate, nextTimes, pause, previous, type PlayerState, resume, stop, useProgress } from '@/lib/ayah-player';
+import { next, nextRate, nextTimes, pause, previous, type PlayerState, resume, stop, usePlayer, useProgress } from '@/lib/ayah-player';
+import { readerPrefs } from '@/lib/mushaf-place';
 import { reciterOf } from '@/lib/audio-reciters';
 import { router } from '@/lib/router';
 import { surahAudio, useSurahAudioVersion } from '@/lib/surah-audio';
@@ -50,9 +51,9 @@ export function PlayerCard({ player }: { player: PlayerState }) {
             <SymbolView accessible={false} name="chevron.down" size={11} weight="semibold" tintColor={color.muted} />
           </View>
           <Txt variant="caption" center numberOfLines={1}>
-            {surah.en}: {ayah}
+            {surah.en}: {player.basmala ? 'Bismillah' : ayah}
             {repeating ? ` · ${player.queue.round + 1} of ${player.queue.times}` : ''}
-            {player.failed ? ' · needs a connection' : download?.state === 'downloading' ? ` · downloading ${download.have} of ${download.total}` : ''}
+            {player.failed ? ' · needs a connection' : download?.state === 'downloading' ? ' · downloading' : ''}
           </Txt>
         </Pressable>
         <Control symbol="xmark" label="Stop" size={14} round onPress={stop} />
@@ -88,8 +89,10 @@ export function PlayerCard({ player }: { player: PlayerState }) {
  * recitation is one tap away. The name opens the reciters, as on the card; Play recites from the page in view
  * (the reader) or the task's ayahs (Recite), `playLabel` saying which.
  */
-export function PlayerBar({ reciter, surah, onPlay, playLabel = 'Play from this page' }: { reciter: string; surah: number; onPlay: () => void; playLabel?: string }) {
-  const name = reciterOf(reciter).name;
+export function PlayerBar({ surah, onPlay, playLabel = 'Play from this page' }: { surah: number; onPlay: () => void; playLabel?: string }) {
+  // Always the reader's last choice (lib/ayah-player): the player's once it has one, else the saved one.
+  const player = usePlayer();
+  const name = reciterOf(player.reciter || readerPrefs().reciter).name;
   return (
     <Glass round={radius.full} style={styles.bar}>
       <Pressable

@@ -5,6 +5,7 @@
  */
 import Storage from 'expo-sqlite/kv-store';
 
+import { DEFAULT_RECITER, knownReciter } from './audio-reciters';
 import { type ShadeBy } from './mushaf-shade';
 import { TRANSLATIONS } from './translations';
 import { type QcfStyle, readPage } from './qcf';
@@ -30,8 +31,11 @@ export function keepPage(page: number): void {
 /** How the reader shows the Quran and with what: a preference of this phone's. */
 /** `script`: the pages in tajweed colour (light or dark with the app's theme) or plain. */
 /** `pinned`: reciters pinned to the top of the reciter list (app/reciters.tsx), in the order the reciter arranged them. */
-export type ReaderPrefs = { mode: 'page' | 'translation'; translation: number; reciter: string; shade: ShadeBy; script: 'tajweed' | 'plain'; pinned: string[] };
-export const DEFAULT_PREFS: ReaderPrefs = { mode: 'page', translation: 20, reciter: 'Alafasy_128kbps', shade: 'themes', script: 'tajweed', pinned: [] };
+/** `rate`: the recitation's speed (lib/ayah-player), one of `SPEEDS`. */
+export type ReaderPrefs = { mode: 'page' | 'translation'; translation: number; reciter: string; shade: ShadeBy; script: 'tajweed' | 'plain'; pinned: string[]; rate: number };
+export const DEFAULT_PREFS: ReaderPrefs = { mode: 'page', translation: 20, reciter: DEFAULT_RECITER, shade: 'themes', script: 'tajweed', pinned: [], rate: 1 };
+/** The recitation speeds offered, slowest first (Mushaf settings; the player card steps through them). */
+export const SPEEDS = [0.75, 1, 1.25, 1.5] as const;
 const RECITER_ID = /^[\w.-]+$/;
 const PREFS_KEY = 'hudhud.mushaf.prefs';
 
@@ -46,12 +50,14 @@ export function readPrefs(text: string | null): ReaderPrefs {
       mode: raw.mode === 'translation' ? 'translation' : 'page',
       // Only a translation the app has (Saheeh alone since 2026-11-30): an earlier choice reads as the default.
       translation: TRANSLATIONS.some((t) => t.id === raw.translation) ? (raw.translation as number) : DEFAULT_PREFS.translation,
-      reciter: typeof raw.reciter === 'string' && RECITER_ID.test(raw.reciter) ? raw.reciter : DEFAULT_PREFS.reciter,
+      // A reciter the app has (QUL, 2026-12-01); any other (a pre-QUL id) reads as the default.
+      reciter: typeof raw.reciter === 'string' && RECITER_ID.test(raw.reciter) ? (knownReciter(raw.reciter) ?? DEFAULT_PREFS.reciter) : DEFAULT_PREFS.reciter,
       // 'hifz' (shading by hifz state, dropped) reads as the default.
       shade: raw.shade === 'off' ? 'off' : DEFAULT_PREFS.shade,
       script: raw.script === 'plain' ? 'plain' : DEFAULT_PREFS.script,
       // Each id once, in order; anything else dropped.
-      pinned: Array.isArray(raw.pinned) ? [...new Set(raw.pinned.filter((id): id is string => typeof id === 'string' && RECITER_ID.test(id)))] : [],
+      pinned: Array.isArray(raw.pinned) ? [...new Set(raw.pinned.filter((id): id is string => typeof id === 'string' && RECITER_ID.test(id)).map(knownReciter).filter((id): id is string => id !== null))] : [],
+      rate: SPEEDS.some((s) => s === raw.rate) ? (raw.rate as number) : DEFAULT_PREFS.rate,
     };
   } catch {
     return DEFAULT_PREFS;

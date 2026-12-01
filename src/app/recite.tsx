@@ -319,7 +319,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const pageWord = pageRef ? pageRef.charAt(0).toUpperCase() + pageRef.slice(1) : null;
   const minutes = Math.max(1, Math.round(task.minutes ?? 0));
   // New lines are heard each ayah three times, then recited back; review once through.
-  const listen = () => play(stretches[0].start, stretches[stretches.length - 1].end, readerPrefs().reciter, task.kind === 'new' ? LISTEN_TIMES : 1);
+  const listen = () => play(stretches[0].start, stretches[stretches.length - 1].end, task.kind === 'new' ? LISTEN_TIMES : 1);
   const openMenu = async () => {
     feel.select();
     const picked = await actionMenu([
@@ -475,7 +475,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
           {player.queue ? (
             <PlayerCard player={player} />
           ) : (
-            <PlayerBar reciter={readerPrefs().reciter} surah={surahOfAyah(stretches[0].start).n} playLabel="Play these ayahs" onPlay={preview ? () => {} : listen} />
+            <PlayerBar surah={surahOfAyah(stretches[0].start).n} playLabel="Play these ayahs" onPlay={preview ? () => {} : listen} />
           )}
         </View>
       ) : null}
@@ -586,12 +586,12 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         }}
         onPlay={() => {
           if (held === null) return;
-          play(held, stretches[stretches.length - 1].end, readerPrefs().reciter);
+          play(held, stretches[stretches.length - 1].end);
           setHeld(null);
         }}
         onRepeat={() => {
           if (held === null) return;
-          play(held, held, readerPrefs().reciter, LISTEN_TIMES);
+          play(held, held, LISTEN_TIMES);
           setHeld(null);
         }}
         onTafsir={() => {

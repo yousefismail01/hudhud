@@ -10,6 +10,8 @@ import type { AppInfo, DeviceInfo } from '@/lib/support';
 
 // In Expo Go the native version and build are Expo Go's own, so only the app config's version is ours.
 const inExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+/** Running inside Expo Go (its own Info.plist, scheme and native modules), not the app's own build. */
+export const IN_EXPO_GO = inExpoGo;
 
 export const APP: AppInfo = {
   version: (inExpoGo ? null : Application.nativeApplicationVersion) ?? Constants.expoConfig?.version ?? '1.0.0',

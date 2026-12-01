@@ -48,6 +48,46 @@ function fetchFont(page: number, style: QcfStyle): Promise<File> {
   return job;
 }
 
+/**
+ * Registered fonts are kept to `KEEP_FONTS` (owner: never let the mushaf build up memory). Each registered page font
+ * stays in memory until released, and reading through the book would otherwise register every page's (up to 604,
+ * ~100 KB each in tajweed). A font is released least recently used first, never one a drawn page holds
+ * (`useQcfFont`, `held`) nor the opening bismillah's; a released page's font comes back from the phone in a moment.
+ */
+const KEEP_FONTS = 40;
+/** Registered families, least recently used first (a Map keeps insertion order). */
+const recent = new Map<string, true>();
+/** How many drawn pages hold each family. */
+const held = new Map<string, number>();
+/** The opening bismillah's font in each style: every surah's first page draws it, so it is never released. */
+const OPENING = new Set((['plain', 'tajweed-light', 'tajweed-dark'] as const).map((style) => qcfFamily(BISMILLAH_PAGE, style)));
+
+function used(family: string) {
+  recent.delete(family);
+  recent.set(family, true);
+}
+
+function trim() {
+  if (recent.size <= KEEP_FONTS) return;
+  for (const family of recent.keys()) {
+    if (recent.size <= KEEP_FONTS) break;
+    if ((held.get(family) ?? 0) > 0 || OPENING.has(family)) continue;
+    recent.delete(family);
+    Font.unloadAsync(family).catch(() => undefined);
+  }
+}
+
+function hold(family: string) {
+  held.set(family, (held.get(family) ?? 0) + 1);
+  used(family);
+}
+
+function release(family: string) {
+  const n = (held.get(family) ?? 1) - 1;
+  if (n > 0) held.set(family, n);
+  else held.delete(family);
+}
+
 export function qcfFontReady(page: number, style: QcfStyle = 'plain'): boolean {
   return Font.isLoaded(qcfFamily(page, style));
 }
@@ -59,7 +99,13 @@ export function loadQcfFont(page: number, download = true, style: QcfStyle = 'pl
   const known = loading.get(key);
   if (known) return known;
   if (!download && !onPhone(page, style)) return Promise.reject(new Error('not on the phone'));
-  const job = fetchFont(page, style).then((file) => Font.loadAsync({ [qcfFamily(page, style)]: file.uri }));
+  const family = qcfFamily(page, style);
+  const job = fetchFont(page, style)
+    .then((file) => Font.loadAsync({ [family]: file.uri }))
+    .then(() => {
+      used(family);
+      trim();
+    });
   loading.set(key, job);
   job.catch(() => undefined).finally(() => loading.delete(key));
   return job;
@@ -159,7 +205,7 @@ export function useMushafDownload(style: QcfStyle): MushafDownload {
 export type FontState = 'ready' | 'loading' | 'failed';
 
 /** Pages either side of the one in view whose fonts are registered ahead, so a swipe never lands on one still loading. */
-export const PREFETCH_PAGES = 3;
+export const PREFETCH_PAGES = 5;
 
 /**
  * Registers the fonts of the pages around `page` (and the opening bismillah's) that are already on the
@@ -184,6 +230,13 @@ export function useQcfFont(page: number, wanted: boolean, offline = false, style
   const [attempt, setAttempt] = useState(0);
   // What the last load for this page and attempt came to; while none has, the page is loading.
   const [outcome, setOutcome] = useState<{ page: number; attempt: number; failed: boolean } | null>(null);
+  // Held while drawn: never released from under a page on screen.
+  useEffect(() => {
+    if (!wanted) return;
+    const family = qcfFamily(page, style);
+    hold(family);
+    return () => release(family);
+  }, [page, wanted, style]);
   useEffect(() => {
     if (!wanted || qcfFontReady(page, style)) return;
     let live = true;

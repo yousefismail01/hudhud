@@ -220,7 +220,7 @@ function ReciterRow({
       }),
     [index, count, onMove, y],
   );
-  const status = audio?.state === 'kept' ? 'on this phone' : audio?.state === 'downloading' ? `downloading, ${audio.have} of ${audio.total}` : audio?.state === 'failed' ? 'download stopped' : audio ? 'not downloaded' : '';
+  const status = audio?.state === 'kept' ? 'on this phone' : audio?.state === 'downloading' ? 'downloading' : audio?.state === 'failed' ? 'download stopped' : audio ? 'not downloaded' : '';
   return (
     <Animated.View style={[styles.rowWrap, lifted && styles.lifted, { transform: [{ translateY: y }] }]}>
       <Pressable

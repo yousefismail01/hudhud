@@ -192,7 +192,7 @@ function Screens() {
       {/* Swiping right turns the page (right to left, as printed), so the edge swipe back is off: Back is in the header. */}
       <Stack.Screen name="mushaf" options={{ gestureEnabled: false, animation: 'fade' }} />
       <Stack.Screen name="mushaf-index" options={{ animation: 'slide_from_bottom' }} />
-      <Stack.Screen name="mushaf-settings" />
+      <Stack.Screen name="mushaf-settings" options={{ presentation: 'modal' }} />
       {/* Choose reciter: a sheet over the reader, as the owner's design (its own Close). */}
       <Stack.Screen name="reciters" options={{ presentation: 'modal' }} />
       <Stack.Screen name="surah-info" options={{ presentation: 'modal' }} />

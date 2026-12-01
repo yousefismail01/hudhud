@@ -9,7 +9,7 @@
  * justified by spreading what is left of the width after each word but the last. A page's font loads as
  * the page comes near; until then the page keeps its size and says so.
  */
-import { memo, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type ColorValue, FlatList, PixelRatio, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { type AyahRange, ayahRef } from '@/data/quran';
@@ -19,8 +19,11 @@ import { type HighlightColor } from '@/lib/marks';
 import { useQcfFont } from '@/lib/qcf-fonts';
 import { ayahText } from '@/lib/quran-text';
 import { SurahFrame } from '@/ui/surah-frame';
-import { color, hue, space } from '@/ui/tokens';
+import { type Palette, space, usePalette } from '@/ui/tokens';
 import { ARABIC, Txt } from '@/ui/type';
+
+/** How long a press lasts before its ayah lights: longer than a tap, well short of the hold that opens its sheet. */
+const HOLD_LIGHT_MS = 220;
 
 /** Pages either side of the one in view whose fonts load ahead. */
 const AHEAD = 1;
@@ -98,7 +101,7 @@ function BlockView({ block: b, tint }: { block: Block; tint: ColorValue }) {
 /** The group of the ayah in hand or being recited, apart from any highlight colour. */
 const ACTIVE = 'active';
 
-function Line({ line, page, size, width, rowHeight, ranges, bismillahReady, blocks, marks, style = 'plain', onTap, onHold, onHoldSurah, onPressing }: { line: QcfLine; page: number; size: number; width: number; rowHeight?: number; onPressing?: (ayah: number | null) => void; ranges: readonly AyahRange[] | null; bismillahReady: boolean; blocks: Block[]; marks: Block[] } & Omit<Touch, 'shade' | 'highlights' | 'active'>) {
+function Line({ line, page, size, width, rowHeight, ranges, bismillahReady, blocks, marks, ink, style = 'plain', onTap, onHold, onHoldSurah, onPressing }: { line: QcfLine; page: number; size: number; width: number; rowHeight?: number; /** The theme's colours, as plain strings. */ ink: Palette; onPressing?: (ayah: number | null) => void; ranges: readonly AyahRange[] | null; bismillahReady: boolean; blocks: Block[]; marks: Block[] } & Omit<Touch, 'shade' | 'highlights' | 'active'>) {
   // Whole pixels, so a theme's bands on lines one under another meet with no seam.
   // The words' own line, and the row it sits centred in (taller when the page is spread over the screen, `rowOf`).
   const height = PixelRatio.roundToNearestPixel(size * QCF_LINE);
@@ -117,7 +120,7 @@ function Line({ line, page, size, width, rowHeight, ranges, bismillahReady, bloc
     return (
       <View style={[styles.line, { height: row }]}>
         {bismillahReady ? (
-          <Text allowFontScaling={false} style={[styles.glyphs, { fontFamily: qcfFamily(BISMILLAH_PAGE, style), fontSize: size, lineHeight: height }]}>
+          <Text allowFontScaling={false} style={[styles.glyphs, { color: ink.color.text, fontFamily: qcfFamily(BISMILLAH_PAGE, style), fontSize: size, lineHeight: height }]}>
             {BISMILLAH_GLYPHS.join('')}
           </Text>
         ) : null}
@@ -130,21 +133,21 @@ function Line({ line, page, size, width, rowHeight, ranges, bismillahReady, bloc
     <View style={[styles.line, { height: row }]}>
       {/* Behind the text: the themes' blocks, then the marks' pills. */}
       {blocks.map((b) => (
-        <BlockView key={`b${b.left}`} block={b} tint={color.themeShade} />
+        <BlockView key={`b${b.left}`} block={b} tint={ink.color.themeShade} />
       ))}
       {marks.map((b) => (
-        <BlockView key={`m${b.left}`} block={b} tint={b.group === ACTIVE ? color.ayahGlass : hue[b.group as HighlightColor].wash} />
+        <BlockView key={`m${b.left}`} block={b} tint={b.group === ACTIVE ? ink.color.ayahGlass : ink.hue[b.group as HighlightColor].wash} />
       ))}
-      <Text allowFontScaling={false} numberOfLines={1} style={[styles.glyphs, { fontFamily: qcfFamily(page, style), fontSize: fit, lineHeight: height }]}>
+      <Text allowFontScaling={false} numberOfLines={1} style={[styles.glyphs, { color: ink.color.text, fontFamily: qcfFamily(page, style), fontSize: fit, lineHeight: height }]}>
         {line.words.map((w, i) => {
           const faint = ranges !== null && !inRanges(w.ayah, ranges);
           return (
             <Text
               key={i}
-              style={faint ? styles.faint : undefined}
+              style={faint ? { color: ink.color.faint } : undefined}
               onPress={onTap}
               onLongPress={onHold ? () => onHold(w.ayah) : undefined}
-              // The ayah under the finger lights up as it is held (owner's request), before its sheet opens.
+              // The ayah under the finger lights up once it is held (owner's request), before its sheet opens; a tap never lights it.
               onPressIn={onHold && onPressing ? () => onPressing(w.ayah) : undefined}
               onPressOut={onHold && onPressing ? () => onPressing(null) : undefined}
               suppressHighlighting>
@@ -236,12 +239,24 @@ function blocksOf(lines: readonly QcfLine[], groupOf: ((ayah: number) => string 
  */
 export const MushafPage = memo(function MushafPage({ page, width, fill, numbered = true, ranges = null, wanted = true, offline = false, style = 'plain', shade, highlights, active, onTap, onHold, onHoldSurah }: { page: number; width: number; /** Height the 15 lines may spread over (the reader: the screen less its edges). */ fill?: number; /** The page number under it (the reader draws its own footer). */ numbered?: boolean; ranges?: readonly AyahRange[] | null; wanted?: boolean; offline?: boolean } & Touch) {
   const font = useQcfFont(page, wanted, offline, style);
+  const ink = usePalette();
   const lines = qcfPage(page);
   const opening = useQcfFont(BISMILLAH_PAGE, wanted && lines.some((l) => l.kind === 'bismillah'), offline, style);
   const size = mushafType(width);
   const rowHeight = fill ? rowOf(width, fill) : undefined;
-  // The ayah a finger is on, lit while it is held.
+  // The ayah a finger is on, lit only once the press has lasted HOLD_LIGHT_MS (owner: on a hold, never a tap),
+  // and until the finger lifts.
   const [pressing, setPressing] = useState<number | null>(null);
+  const lightAt = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onPressing = useCallback((ayah: number | null) => {
+    if (lightAt.current) clearTimeout(lightAt.current);
+    lightAt.current = null;
+    if (ayah === null) setPressing(null);
+    else lightAt.current = setTimeout(() => setPressing(ayah), HOLD_LIGHT_MS);
+  }, []);
+  useEffect(() => () => {
+    if (lightAt.current) clearTimeout(lightAt.current);
+  }, []);
   const blocks = useMemo(() => blocksOf(lines, shade ? (a) => (shade.has(a) ? `t${shade.get(a)}` : null) : null, width, size), [lines, shade, width, size]);
   // Highlights and the ayah in hand, as blocks the same way: one shape per ayah (or run of one colour) across its lines.
   const marks = useMemo(
@@ -253,14 +268,14 @@ export const MushafPage = memo(function MushafPage({ page, width, fill, numbered
       <View style={[styles.lines, { height: rowHeight ? rowHeight * 15 : mushafHeight(width) }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         {font.state === 'ready'
           ? lines.map((line, i) => (
-              <Line key={i} line={line} page={page} size={size} width={width} ranges={ranges} bismillahReady={opening.state === 'ready'} rowHeight={rowHeight} blocks={blocks[i]} marks={marks[i]} style={style} onTap={onTap} onHold={onHold} onHoldSurah={onHoldSurah} onPressing={setPressing} />
+              <Line key={i} line={line} page={page} size={size} width={width} ranges={ranges} bismillahReady={opening.state === 'ready'} rowHeight={rowHeight} blocks={blocks[i]} marks={marks[i]} ink={ink} style={style} onTap={onTap} onHold={onHold} onHoldSurah={onHoldSurah} onPressing={onPressing} />
             ))
           : null}
         {/* The bundled text only while the font is still to download (or failed): one on the phone is a moment away, and the page waits for it rather than flashing another font. */}
         {font.state === 'failed' || (font.state === 'loading' && !font.local) ? <PlainPage page={page} size={size} ranges={ranges} /> : null}
       </View>
       {numbered ? (
-        <Txt variant="caption" center style={styles.number}>
+        <Txt variant="caption" center style={[styles.number, { color: ink.color.muted }]}>
           {page}
         </Txt>
       ) : null}
@@ -275,11 +290,12 @@ export const MushafPage = memo(function MushafPage({ page, width, fill, numbered
 function PlainPage({ page, size, ranges }: { page: number; size: number; ranges: readonly AyahRange[] | null }) {
   const { start, end } = qcfPageRange(page);
   const ids = Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  const ink = usePalette();
   return (
     <ScrollView style={styles.waiting} contentContainerStyle={styles.plain} showsVerticalScrollIndicator={false}>
-      <Text allowFontScaling={false} style={[styles.plainText, { fontSize: size * 0.9, lineHeight: size * 1.9 }]}>
+      <Text allowFontScaling={false} style={[styles.plainText, { color: ink.color.text, fontSize: size * 0.9, lineHeight: size * 1.9 }]}>
         {ids.map((id) => (
-          <Text key={id} style={ranges !== null && !inRanges(id, ranges) ? styles.faint : undefined}>
+          <Text key={id} style={ranges !== null && !inRanges(id, ranges) ? { color: ink.color.faint } : undefined}>
             {ayahText(id)} ﴿{arabicDigits(ayahRef(id).ayah)}﴾{' '}
           </Text>
         ))}
@@ -326,11 +342,10 @@ const styles = StyleSheet.create({
   page: { overflow: 'hidden' },
   lines: { justifyContent: 'center' },
   line: { alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
-  glyphs: { color: color.text, textAlign: 'center', writingDirection: 'rtl' },
-  faint: { color: color.faint },
+  glyphs: { textAlign: 'center', writingDirection: 'rtl' },
   pill: { position: 'absolute' },
   waiting: { ...StyleSheet.absoluteFill },
   plain: { flexGrow: 1, justifyContent: 'center', paddingVertical: space.s },
-  plainText: { fontFamily: ARABIC, color: color.text, textAlign: 'justify', writingDirection: 'rtl' },
+  plainText: { fontFamily: ARABIC, textAlign: 'justify', writingDirection: 'rtl' },
   number: { marginTop: space.xs },
 });
