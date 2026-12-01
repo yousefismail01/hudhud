@@ -33,6 +33,7 @@ import { router } from '@/lib/router';
 import { AyahState } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { AyahSheet } from '@/ui/ayah-sheet';
+import { Picture } from '@/ui/picture';
 import { PlayerBar, PlayerCard } from '@/ui/player-card';
 import { Glass } from '@/ui/glass';
 import { feel, IconButton } from '@/ui/core';
@@ -738,8 +739,8 @@ function Pie({ fill, color: ink }: { fill: 1 | 2 | 3 | 4; color: string }) {
 const PIE = 6;
 
 /**
- * A page's header (owner, 2026-12-01): its surah and its juz in one line, centred directly under the island, nothing
- * in the corners. Shown while the controls (and the status bar with them) are hidden: the reverse of their fade.
+ * A page's header (owner, 2026-12-01): one line just under the island, its surah at one side and its juz at the
+ * other, level with each other; nothing up in the corners beside the island. Shown while the controls (and the status bar with them) are hidden: the reverse of their fade.
  */
 const PageHeader = memo(function PageHeader({ page, top, hidden }: { page: number; top: number; hidden: Animated.Value }) {
   const first = qcfPageRange(page).start;
@@ -747,30 +748,44 @@ const PageHeader = memo(function PageHeader({ page, top, hidden }: { page: numbe
   const ink = { color: usePalette().color.text };
   return (
     <Animated.View style={[styles.header, { top, opacity }]} pointerEvents="none" accessible accessibilityLabel={`${ayahRef(first).surah.en}, juz ${juzOfAyah(first)}`}>
-      <Txt variant="caption" numberOfLines={1} center style={[styles.headerText, ink]}>
-        {ayahRef(first).surah.en} · Juz {juzOfAyah(first)}
+      <Txt variant="caption" numberOfLines={1} style={[styles.headerText, styles.headerSide, ink]}>
+        {ayahRef(first).surah.en}
+      </Txt>
+      <Txt variant="caption" numberOfLines={1} style={[styles.headerText, ink]}>
+        Juz {juzOfAyah(first)}
       </Txt>
     </Animated.View>
   );
 });
 
-/** A page's foot, as a printed page's: the hizb mark (only where a quarter begins) and the number, on the page's outer side (odd pages are the book's right). Fixed: always in view. */
+/** The owner's page markers (images/mushaf-page-markers, 2026-12-01): one frame per width, light and dark, never stretched. */
+const MARKERS = {
+  light: { small: require('../../assets/mushaf/page-marker-light-small.png'), medium: require('../../assets/mushaf/page-marker-light-medium.png'), large: require('../../assets/mushaf/page-marker-light-large.png') },
+  dark: { small: require('../../assets/mushaf/page-marker-dark-small.png'), medium: require('../../assets/mushaf/page-marker-dark-medium.png'), large: require('../../assets/mushaf/page-marker-dark-large.png') },
+} as const;
+/** The frames' drawn height, and each one's width at it (they are 42 points tall as supplied: 112, 232 and 272 wide). */
+const MARKER_HEIGHT = 24;
+const MARKER_WIDTH = { small: (112 * MARKER_HEIGHT) / 42, medium: (232 * MARKER_HEIGHT) / 42, large: (272 * MARKER_HEIGHT) / 42 } as const;
+
+/**
+ * A page's foot: its number in the owner's marker, with the hizb mark beside it only on a page where a quarter
+ * begins (the wider frames), on the page's outer side (odd pages are the book's right). Fixed: always in view.
+ */
 const PageFooter = memo(function PageFooter({ page, bottom }: { page: number; bottom: number }) {
-  const ink = usePalette().color;
+  const scheme = useScheme();
+  const ink = palettes[scheme].color;
   const mark = hizbMarkIn(qcfPageRange(page));
+  // "Hizb 47" fits the medium frame; a quarter's fraction before it needs the large one.
+  const size = !mark ? 'small' : mark.startsWith('Hizb') ? 'medium' : 'large';
   return (
     <View
       pointerEvents="none"
-      style={[styles.footer, page % 2 === 1 ? styles.footerRight : styles.footerLeft, { borderColor: ink.muted, backgroundColor: ink.canvas, bottom }]}
+      style={[styles.footer, page % 2 === 1 ? styles.footerRight : styles.footerLeft, { bottom, width: MARKER_WIDTH[size], height: MARKER_HEIGHT }]}
       accessible
       accessibilityLabel={[`Page ${page}`, mark].filter(Boolean).join(', ')}>
-      {mark ? (
-        <Txt variant="small" style={{ color: ink.text }}>
-          {mark}
-        </Txt>
-      ) : null}
-      <Txt variant="small" style={[styles.footerNumber, { color: ink.text }]}>
-        {page}
+      <Picture accessible={false} source={MARKERS[scheme][size]} style={StyleSheet.absoluteFill} />
+      <Txt variant="small" allowFontScaling={false} numberOfLines={1} style={[styles.footerNumber, { color: ink.text }]}>
+        {mark ? `${page}   ${mark}` : page}
       </Txt>
     </View>
   );
@@ -778,11 +793,12 @@ const PageFooter = memo(function PageFooter({ page, bottom }: { page: number; bo
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { position: 'absolute', left: margin.screen + space.xs, right: margin.screen + space.xs, alignItems: 'center' },
+  header: { position: 'absolute', left: margin.screen + space.xs, right: margin.screen + space.xs, flexDirection: 'row', alignItems: 'center', gap: space.m },
   headerText: { fontFamily: face.semibold },
+  headerSide: { flex: 1 },
   // The translation view: the text scrolls between the header's line and the page number's.
   reading: { flex: 1 },
-  footer: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.s + 2, paddingVertical: 1, borderRadius: radius.full, borderWidth: stroke.hair },
+  footer: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   footerLeft: { left: margin.screen + space.xs },
   footerRight: { right: margin.screen + space.xs },
   // The page's foot is `small`, a little smaller than a caption (owner's request): not a line to read.
