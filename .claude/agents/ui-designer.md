@@ -1,6 +1,6 @@
 ---
 name: ui-designer
-description: Visual design reviewer for Hudhud. Use for any new or changed screen or component, redesigns, and pre-release visual checks: hierarchy, spacing, typography, colour, iconography, component consistency, light and dark. Read-only; returns evidence-based findings.
+description: "Visual design reviewer for Hudhud. Use for any new or changed screen or component, redesigns, and pre-release visual checks: hierarchy, spacing, typography, colour, iconography, component consistency, light and dark. Read-only; returns evidence-based findings."
 tools: Read, Grep, Glob, Bash
 ---
 

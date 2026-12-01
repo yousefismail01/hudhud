@@ -1,6 +1,6 @@
 ---
 name: ux-copywriter
-description: Owner of all user-facing language in Hudhud. Use whenever strings are added or changed, for new screens, error messages, notifications, App Store text and copy audits. Removes AI-style writing patterns and keeps one name per concept. Read-only; returns exact replacement strings.
+description: "Owner of all user-facing language in Hudhud. Use whenever strings are added or changed, for new screens, error messages, notifications, App Store text and copy audits. Removes AI-style writing patterns and keeps one name per concept. Read-only; returns exact replacement strings."
 tools: Read, Grep, Glob, Bash
 ---
 

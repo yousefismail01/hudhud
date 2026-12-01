@@ -1,6 +1,6 @@
 ---
 name: ux-specialist
-description: Interaction and journey reviewer for Hudhud. Use for new features, flow changes, navigation changes and redesigns: user journeys, discoverability, tap counts, cognitive load, states and screen composition. Read-only; returns evidence-based findings.
+description: "Interaction and journey reviewer for Hudhud. Use for new features, flow changes, navigation changes and redesigns: user journeys, discoverability, tap counts, cognitive load, states and screen composition. Read-only; returns evidence-based findings."
 tools: Read, Grep, Glob, Bash
 ---
 

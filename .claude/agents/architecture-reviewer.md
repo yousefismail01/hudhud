@@ -1,6 +1,6 @@
 ---
 name: architecture-reviewer
-description: Code structure reviewer for Hudhud. Use for new modules, shared components, state or data-flow changes, performance-sensitive work and code review of larger diffs: reuse, tokens, state management, performance, duplication, maintainability, unnecessary complexity. Read-only; returns evidence-based findings.
+description: "Code structure reviewer for Hudhud. Use for new modules, shared components, state or data-flow changes, performance-sensitive work and code review of larger diffs: reuse, tokens, state management, performance, duplication, maintainability, unnecessary complexity. Read-only; returns evidence-based findings."
 tools: Read, Grep, Glob, Bash
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: ios-specialist
-description: Apple platform reviewer for Hudhud. Use for navigation and presentation changes, gestures, new native behaviour, permissions, notifications, audio, and pre-release validation: Human Interface Guidelines, iOS conventions, system behaviour. Read-only; returns evidence-based findings.
+description: "Apple platform reviewer for Hudhud. Use for navigation and presentation changes, gestures, new native behaviour, permissions, notifications, audio, and pre-release validation: Human Interface Guidelines, iOS conventions, system behaviour. Read-only; returns evidence-based findings."
 tools: Read, Grep, Glob, Bash, WebFetch
 ---
 

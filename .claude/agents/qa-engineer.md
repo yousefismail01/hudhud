@@ -1,6 +1,6 @@
 ---
 name: qa-engineer
-description: Functional verifier for Hudhud. Use after implementing a feature or fix, for regressions, and before release: correctness, journeys, persistence, business logic, edge cases, error, loading and offline behaviour. Runs the test suites; read-only on source. Returns what was executed and what failed.
+description: "Functional verifier for Hudhud. Use after implementing a feature or fix, for regressions, and before release: correctness, journeys, persistence, business logic, edge cases, error, loading and offline behaviour. Runs the test suites; read-only on source. Returns what was executed and what failed."
 tools: Read, Grep, Glob, Bash
 ---
 

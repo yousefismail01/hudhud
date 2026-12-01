@@ -1,6 +1,6 @@
 ---
 name: accessibility-auditor
-description: Accessibility reviewer for Hudhud. Use for any new or changed screen or interactive component and before release: VoiceOver, Dynamic Type, contrast, touch targets, Reduce Motion, semantics, Arabic typography and right-to-left. Read-only; returns evidence-based findings.
+description: "Accessibility reviewer for Hudhud. Use for any new or changed screen or interactive component and before release: VoiceOver, Dynamic Type, contrast, touch targets, Reduce Motion, semantics, Arabic typography and right-to-left. Read-only; returns evidence-based findings."
 tools: Read, Grep, Glob, Bash
 ---
 
