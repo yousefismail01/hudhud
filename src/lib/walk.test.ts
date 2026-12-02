@@ -5,7 +5,7 @@
  * ones (the reviewer's cases: 180 to 365 days, absences, skips, partial days)
  * run with `npm run test:long`.
  */
-import { passageOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
+import { passageOfAyah, passageRange, surahOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
 import { markHeart } from '@/lib/heart';
 import {
   type Agenda,
@@ -121,9 +121,17 @@ function check(c: Case): Report {
         const pulled = new Set([...idsOf(old.pieces!.filter((p) => p.role !== 'run').flatMap((p) => p.ranges)), ...joined]);
         for (const t of d.plan) if (t.kind === 'rescue') for (const id of idsOf(t.ranges)) pulled.add(id);
         // Firm and settled passages are taken only once due, or as the walk passes them when they fall due before it is back.
+        // Or read through with its surah (plan.ts walkWhole): another passage of the surah in the run is owed.
+        const resting = (n: number) => {
+          const o = d.outlook.get(n)!;
+          return (o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time) && o.dueDay > lapEnd;
+        };
+        const runPassages = new Set(idsOf(run.ranges).map(passageOfAyah));
+        const surahOf = (n: number) => surahOfAyah(passageRange(n).start).n;
+        const withSurah = (n: number) => [...runPassages].some((q) => q !== n && surahOf(q) === surahOf(n) && !resting(q));
         for (const id of idsOf(run.ranges)) {
           const o = d.outlook.get(passageOfAyah(id))!;
-          if ((o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time) && o.dueDay > lapEnd) problem(d, `resting passage ${o.passage} taken early`);
+          if (resting(o.passage) && !withSurah(o.passage)) problem(d, `resting passage ${o.passage} taken early`);
           if (o.tier === 'settled' && d.day >= WARMUP_DAYS) report.settledLow = Math.min(report.settledLow, o.strength);
         }
         // The run reads in mushaf order, wrapping at most once past the end of what is memorized,

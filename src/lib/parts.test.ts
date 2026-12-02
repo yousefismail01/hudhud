@@ -49,7 +49,7 @@ describe('rowsForParts', () => {
   });
 
   it('covers only the picked surah on a page that two surahs share', () => {
-    // Page 106 holds the last ayah of An-Nisaa (669) and the first two of Al-Maaida (670, 671).
+    // Page 106 holds the last ayah of An-Nisa (669) and the first two of Al-Ma'idah (670, 671).
     expect(ids([{ ...base, pages: [{ within: surahRange(4), pages: [106] }] }])).toEqual([669]);
     expect(ids([{ ...base, pages: [{ within: surahRange(5), pages: [106] }] }])).toEqual([670, 671]);
   });

@@ -42,7 +42,7 @@ const goal = (id: string, target: DatedGoal['target'], by: string, met?: string)
 describe('names, never free text', () => {
   test('material by its own name, an amount by its count', () => {
     expect(goalTitle({ unit: 'juz', n: 30 })).toBe('Juz 30');
-    expect(goalTitle({ unit: 'surah', n: 2 })).toBe('Al-Baqara');
+    expect(goalTitle({ unit: 'surah', n: 2 })).toBe('Al-Baqarah');
     expect(goalTitle({ unit: 'hizb', n: 57 })).toBe('Hizb 57');
     expect(goalTitle({ unit: 'amount', of: 'juz', count: 5, base: 2 })).toBe('5 more juz');
     expect(goalTitle({ unit: 'amount', of: 'sections', count: 1, base: 0 })).toBe('1 more section');
@@ -196,7 +196,7 @@ describe('the order new lines are learned in', () => {
     const goals = [goal('g1', { unit: 'juz', n: 29 }, '2027-06-01'), goal('g2', { unit: 'surah', n: 18 }, '2027-01-01'), goal('g3', { unit: 'surah', n: 36 }, '2026-12-01', '2026-11-20')];
     const order = learningOrder('end', goals);
     expect(order[0]).toEqual(surahRange(18));
-    // Juz 29 from its end: Al-Mursalaat first, Al-Mulk last.
+    // Juz 29 from its end: Al-Mursalat first, Al-Mulk last.
     expect(order[1]).toEqual(surahRange(77));
     expect(order[11]).toEqual(surahRange(67));
     expect(order[12]).toEqual(surahRange(114));
@@ -241,7 +241,7 @@ describe('what a goal still needs', () => {
     const snapshot = withRows(known(juzRange(30)), rowsFor([forgotten, surahRange(50)], { state: AyahState.Memorizing, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: NOW }));
     const goals = [goal('g1', { unit: 'surah', n: 67 }, '2027-01-01'), goal('g2', { unit: 'surah', n: 68 }, '2027-01-01')];
     const needs = goalNeeds(goals, snapshot, 'end', relearn(snapshot), fresh(snapshot));
-    // Al-Mulk comes after Qaaf in mushaf order: both are relearned before it is whole.
+    // Al-Mulk comes after Qaf in mushaf order: both are relearned before it is whole.
     expect(needs.get('g1')).toMatchObject({ fresh: 0 });
     expect(needs.get('g1')!.relearn).toBeCloseTo(linesOf(forgotten) + linesOf(surahRange(50)));
     expect(needs.get('g2')!.relearn).toBeCloseTo(linesOf(forgotten) + linesOf(surahRange(50)));
@@ -258,7 +258,7 @@ describe('what a goal still needs', () => {
     const goals = [goal('g1', { unit: 'amount', of: 'juz', count: 2, base: 1 }, '2027-06-01'), goal('g2', { unit: 'amount', of: 'sections', count: 1, base: unitsComplete(snapshot, 'sections') }, '2027-06-01')];
     const needs = goalNeeds(goals, snapshot, 'end', relearn(snapshot), fresh(snapshot));
     expect(needs.get('g1')!.fresh).toBeCloseTo(linesOf(juzRange(29)) + linesOf(juzRange(28)));
-    // From the end, the next section whole is the last of Al-Mursalaat.
+    // From the end, the next section whole is the last of Al-Mursalat.
     expect(needs.get('g2')!.fresh).toBeGreaterThan(0);
     expect(needs.get('g2')!.fresh).toBeLessThan(linesOf(surahRange(77)) + 1e-6);
     // Past what there is to learn: never.
@@ -366,7 +366,7 @@ describe('what a recitation moved (goalSteps)', () => {
     const after = mem(empty, [surahRange(114)]);
     const steps = goalSteps(goals, empty, after);
     expect(steps.map((s) => [s.title, s.before.kept, s.after.kept, s.met])).toEqual([
-      ['An-Naas', 0, 1, true],
+      ['An-Nas', 0, 1, true],
       ['Juz 30', 0, 1, false],
     ]);
     expect(steps[1].after.total).toBe(juzCounts(after, 30).passages.total);

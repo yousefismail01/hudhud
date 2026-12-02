@@ -141,7 +141,7 @@ describe('assigned memorization: five juz known, learning from the end, Al-Kahf 
   const given = run(start, settings, agenda, 90);
 
   test('the next new lines are the assigned ones, flagged as assigned, until it is whole; then the usual order', () => {
-    expect(plain.titles[0]).toMatch(/^Al-Jaathiya/);
+    expect(plain.titles[0]).toMatch(/^Al-Jathiyah/);
     expect(given.titles[0]).toMatch(/^Al-Kahf 1–/);
     // The day the last of it is learned may go on into the usual order in the same task (as any portion
     // does): that task still carries assigned lines, so it is flagged. Whole is the first day with none.
@@ -153,7 +153,7 @@ describe('assigned memorization: five juz known, learning from the end, Al-Kahf 
       if (!task) continue;
       expect([day, !!task.assigned]).toEqual([day, day < whole]);
     }
-    expect(given.titles[whole]).toMatch(/^Al-Jaathiya/);
+    expect(given.titles[whole]).toMatch(/^Al-Jathiyah/);
     expect(assignedReady(agenda.assigned![0], given.snapshot)).toBe(true);
   });
 
@@ -194,7 +194,7 @@ describe('assigned memorization: five juz known, learning from the end, Al-Kahf 
   test('beside the reciter’s own goals it goes by date: the nearer day is learned first', () => {
     const own = withGoals(start, [{ unit: 'surah', n: 36 }, 5]);
     const first = buildPlan(start, settings, NOW, { ...agenda, goals: own }).find((t) => t.kind === 'new')!;
-    expect(first.title).toMatch(/^Yaseen/);
+    expect(first.title).toMatch(/^Ya-Sin/);
     expect(first.assigned).toBeUndefined();
     const later = withGoals(start, [{ unit: 'surah', n: 36 }, 20]);
     const second = buildPlan(start, settings, NOW, { ...agenda, goals: later }).find((t) => t.kind === 'new')!;
@@ -205,7 +205,7 @@ describe('assigned memorization: five juz known, learning from the end, Al-Kahf 
     expect(status.goals[0].landsOn! > planStatus(start, settings, NOW, { ...NO_AGENDA, goals: later }).goals[0].landsOn!).toBe(true);
     // With no due day it follows every dated goal, and still comes before the usual order.
     const open = withAssigned(set('memorize', kahf, null));
-    expect(buildPlan(start, settings, NOW, { ...open, goals: later }).find((t) => t.kind === 'new')!.title).toMatch(/^Yaseen/);
+    expect(buildPlan(start, settings, NOW, { ...open, goals: later }).find((t) => t.kind === 'new')!.title).toMatch(/^Ya-Sin/);
     expect(buildPlan(start, settings, NOW, open).find((t) => t.kind === 'new')!.title).toMatch(/^Al-Kahf/);
   });
 
@@ -266,7 +266,7 @@ describe('assigned memorization: five juz known, learning from the end, Al-Kahf 
   });
 });
 
-describe('assigned review: four juz known, Al-Mujaadila set for review', () => {
+describe('assigned review: four juz known, Al-Mujadila set for review', () => {
   const settings: PlanSettings = { ...S, minutes: 30 };
   const start = spread(27, 30, 0.9, 6);
   const mujadila = surahRange(58);
@@ -304,13 +304,15 @@ describe('assigned review: four juz known, Al-Mujaadila set for review', () => {
     }
     // Recent review and new work's place in the day are what they were; new work only gives up minutes it never had a claim on.
     expect(plan.find((t) => t.kind === 'recent')).toEqual(plain.find((t) => t.kind === 'recent'));
-    expect(old.minutes!).toBeCloseTo(plain.find((t) => t.kind === 'old')!.minutes!, 0);
+    // The same older-review minutes, give or take where a whole surah ends (plan.ts walkWhole: a run ends at a
+    // surah's end, finishing one within the day's allowance), never more than the allowance apart.
+    expect(Math.abs(old.minutes! - plain.find((t) => t.kind === 'old')!.minutes!)).toBeLessThanOrEqual(dayAllowance(settings.minutes));
   });
 
   test('"Why?" lists it as assigned, with the class’s name, beside the walk’s own reason', () => {
     const why = whyOf(old, start, settings, NOW, [], agenda);
     expect(why.assigned?.className).toBe('Saturday class');
-    expect(why.assigned?.titles[0]).toMatch(/^Al-Mujaadila/);
+    expect(why.assigned?.titles[0]).toMatch(/^Al-Mujadila/);
     expect(why.short).not.toBe('Assigned');
     expect(why.kind === 'old' && why.passages.some((p) => p.chosen === 'assigned')).toBe(true);
     expect(whyOf(plain.find((t) => t.kind === 'old')!, start, settings, NOW)).not.toHaveProperty('assigned');
@@ -381,7 +383,9 @@ describe('sixty days beside the same reciter with nothing assigned', () => {
   const cases: [string, Snapshot, PlanSettings, Assigned[]][] = [
     ['five juz, 45 minutes', spread(26, 30, 0.9, 6), { ...S, minutes: 45 }, [set('memorize', kahf, 10), set('review', surahRange(55), 3), set('review', surahRange(71), null)]],
     ['four juz, 20 minutes', spread(27, 30, 0.9, 25), { ...S, minutes: 20 }, [set('memorize', surahRange(36), 14), set('review', juzRange(28), 7)]],
-    ['a beginner, 15 minutes', emptySnapshot(), { ...S, minutes: 15 }, [set('memorize', surahRange(78), 7), set('review', surahRange(114), 2)]],
+    // Juz 'Amma from An-Nas (`ammaFrom: 'end'`): An-Naba is assigned ahead of its place in the order, and
+    // An-Nas is memorized within the sixty days, so its assigned review has something to read.
+    ['a beginner, 15 minutes', emptySnapshot(), { ...S, minutes: 15, ammaFrom: 'end' }, [set('memorize', surahRange(78), 7), set('review', surahRange(114), 2)]],
   ];
 
   test.each(cases)('%s: the budget, the floor and the deadlines hold as without them', (_name, start, settings, assigned) => {

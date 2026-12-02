@@ -79,7 +79,7 @@ describe('confirmations', () => {
 
   it('says what an edit of what is memorized costs, beside its summary', () => {
     expect(applyAsk({ summary: 'Adds Juz 30', removed: [], changed: [] }).message).toBe('Adds Juz 30.');
-    expect(applyAsk({ summary: 'Removes Al-Fatiha', removed: [{ start: 1, end: 7 }], changed: [] }).message).toContain('Your history stays.');
+    expect(applyAsk({ summary: 'Removes Al-Fatihah', removed: [{ start: 1, end: 7 }], changed: [] }).message).toContain('Your history stays.');
   });
 });
 

@@ -1,4 +1,4 @@
-import { passageRange, surahs } from '@/data/quran';
+import { passageRange, surahOfAyah, surahs } from '@/data/quran';
 import { afterDayWith } from '@/lib/forecast';
 import { addGoal } from '@/lib/goals';
 import { buildPlan, DEFAULT_SETTINGS, explainPlan, isDueOn, NO_AGENDA, noorFor, type PlanSettings, rebuildPlan } from '@/lib/plan';
@@ -71,7 +71,13 @@ describe('reasons agree with what the engine did, over a simulated month', () =>
             const o = outlook.get(p.passage)!;
             expect(['walk', 'overdue', 'returned']).toContain(p.chosen);
             // A firm or settled passage is taken only once due, or as the walk passes it when it falls due before the walk is back.
-            if (o.tier === 'firm' || o.tier === 'settled') expect(isDueOn(o.dueDay, time) || o.dueDay <= shiftDay(dayKey(time), trace.old?.lap ?? 0)).toBe(true);
+            // Or read through with its surah (plan.ts walkWhole), another passage of which is owed today.
+            const owed = (n: number) => {
+              const q = outlook.get(n)!;
+              return (q.tier !== 'firm' && q.tier !== 'settled') || isDueOn(q.dueDay, time) || q.dueDay <= shiftDay(dayKey(time), trace.old?.lap ?? 0);
+            };
+            const surahOf = (n: number) => surahOfAyah(passageRange(n).start).n;
+            if (o.tier === 'firm' || o.tier === 'settled') expect(owed(p.passage) || why.passages.some((q) => q.passage !== p.passage && surahOf(q.passage) === surahOf(p.passage) && owed(q.passage))).toBe(true);
             const piece = task.pieces!.find((x) => x.ranges.some((r) => r.start <= passageRange(p.passage).end && r.end >= passageRange(p.passage).start))!;
             expect(p.chosen).toBe(piece.role === 'run' ? 'walk' : piece.role);
           }
@@ -128,7 +134,7 @@ test('examples from the three-juz reciter', () => {
   // A third of what is memorized needs repair, so new work is halved: that is the reason given.
   expect(fresh.summary).toBe('Halved while 32% of what you know needs repair.');
   expect(fresh.short).toBe('Halved for repair');
-  // Juz 27 from its first surah (Adh-Dhaariyat begins in Juz 26, so it is placed there).
+  // Juz 27 from its first surah (Adh-Dhariyat begins in Juz 26, so it is placed there).
   if (fresh.kind === 'new') expect(fresh.begins).toBe('At-Tur');
 });
 
@@ -196,7 +202,7 @@ describe('the old-review reason says truly where the run begins', () => {
       juz(30).start + 10,
     );
     expect(why.newRound).toBe(true);
-    expect(why.summary).toBe('New round from Al-Faatiha 1, after a full round.');
+    expect(why.summary).toBe('New round from Al-Fatihah 1, after a full round.');
     expect(why.short).toBe('Starts a new round');
   });
 

@@ -84,7 +84,7 @@ function namedOutsideChecks(plan: Task[]): Set<number> {
 }
 
 describe('the setup question', () => {
-  test('short surahs are one-section surahs of at most a page: Al-Fatiha and most of Juz 30', () => {
+  test('short surahs are one-section surahs of at most a page: Al-Fatihah and most of Juz 30', () => {
     expect(SHORT_SURAHS[0]).toBe(1);
     expect(SHORT_SURAHS).toEqual(expect.arrayContaining([80, 81, 82, 84, 85, 86, 87, 88, 90, 103, 112, 113, 114]));
     // Longer than a page, or more than one section.
@@ -93,7 +93,7 @@ describe('the setup question', () => {
 
   test('asked only of those who know a short surah; forgotten ones are not offered', () => {
     expect(heartChoices(snapshotOf([]))).toEqual([]);
-    // Al-Baqara only: nothing short.
+    // Al-Baqarah only: nothing short.
     expect(heartChoices(snapshotOf([{ ranges: [surahRange(2)], strength: 0.9, reviewedDaysAgo: 3 }]))).toEqual([]);
     const juz30 = snapshotOf([{ ranges: [juzRange(30)], strength: 0.9, reviewedDaysAgo: 3 }]);
     expect(heartChoices(juz30)).toEqual(SHORT_SURAHS.filter((n) => n >= 78));
@@ -104,7 +104,7 @@ describe('the setup question', () => {
   });
 
   test('Today offers by heart only what was known before the app, never a surah learned here', () => {
-    // Known from setup (memorized_at 0): Al-Ikhlaas. Learned in the app today: An-Naas.
+    // Known from setup (memorized_at 0): Al-Ikhlas. Learned in the app today: An-Nas.
     const row = (id: number, at: number) => ({ ayah_id: id, state: AyahState.Memorized, strength: 0.9, last_reviewed_at: NOW, memorized_at: at, updated_at: NOW });
     const s = withRows(emptySnapshot(), [...idsOf([surahRange(112)]).map((id) => row(id, 0)), ...idsOf([surahRange(114)]).map((id) => row(id, NOW))]);
     expect(heartChoices(s)).toEqual([112, 114]);
@@ -239,7 +239,7 @@ describe('the yearly check', () => {
     const o = passageOutlook(after, settings, NOW + 400 * DAY_MS, agenda).find((p) => p.passage === item.passage)!;
     expect(o.byHeart).toBeUndefined();
     // Named in one line by the store (heartViews of what left).
-    expect(heartViews({ ...NO_HEART, items: [item] }, after)[0].title).toBe('Al-Ikhlaas');
+    expect(heartViews({ ...NO_HEART, items: [item] }, after)[0].title).toBe('Al-Ikhlas');
   });
 });
 
@@ -249,7 +249,7 @@ describe('it drops out by itself', () => {
   const ikhlas = passageOfAyah(surahRange(112).start);
 
   test('reviewed by choice and rated Shaky: out', () => {
-    const task: Task = { id: 'old', kind: 'old', title: 'Al-Ikhlaas', subtitle: '', ranges: [surahRange(112)], noor: 80, done: false };
+    const task: Task = { id: 'old', kind: 'old', title: 'Al-Ikhlas', subtitle: '', ranges: [surahRange(112)], noor: 80, done: false };
     const time = NOW + DAY_MS;
     const done = applyRecitation({ snapshot: start, task, rating: 'shaky', time, startedAt: 0, day: dayKey(time), settings, log: [] });
     const agenda = withRecitation(agendaWith(heart), { ...done, time });
@@ -262,7 +262,7 @@ describe('it drops out by itself', () => {
   test('settled by heart rated Shaky: out, though the strength stays softened, 0.89 (M4)', () => {
     const settled = snapshotOf([{ ranges: [juzRange(30)], strength: 1, reviewedDaysAgo: 3 }]);
     const h = shortByHeart(settled);
-    const task: Task = { id: 'old', kind: 'old', title: 'Al-Ikhlaas', subtitle: '', ranges: [surahRange(112)], noor: 80, done: false };
+    const task: Task = { id: 'old', kind: 'old', title: 'Al-Ikhlas', subtitle: '', ranges: [surahRange(112)], noor: 80, done: false };
     const time = NOW + DAY_MS;
     const done = applyRecitation({ snapshot: settled, task, rating: 'shaky', time, startedAt: 0, day: dayKey(time), settings, log: [] });
     expect(done.after.strength[surahRange(112).start]).toBeCloseTo(0.89);
@@ -320,7 +320,7 @@ describe('the suggestion', () => {
     expect(kept.settledSince[112]).toBe(dayKey(NOW));
     const offer = heartSuggestion(kept, s, later)!;
     // Al-Falaq was never recited again after it settled: only Al-Ikhlas is offered.
-    expect(offer).toEqual({ surah: 112, title: 'Al-Ikhlaas', months: 6 });
+    expect(offer).toEqual({ surah: 112, title: 'Al-Ikhlas', months: 6 });
     // Accepted: by heart, and no longer offered.
     const accepted = markHeart(kept, { unit: 'surah', n: 112 }, s, later)!;
     expect(heartSuggestion(accepted, s, later)).toBeNull();
@@ -366,8 +366,8 @@ describe('by heart by itself', () => {
   const rows = (n: number, at: number, strength = 0.9) => idsOf([surahRange(n)]).map((id) => row(id, at, strength));
   const surahsOf = (h: ByHeart) => [...new Set(h.items.map((i) => SHORT_SURAHS.find((n) => surahRange(n).start <= i.ranges[0].start && i.ranges[0].start <= surahRange(n).end)))];
 
-  test('Al-Fatiha and the short surahs known before the app, never one learned here or known weakly', () => {
-    // Known: Al-Fatiha, Al-Ikhlaas, Al-Falaq (rusty: Shaky). Learned here today: An-Naas.
+  test('Al-Fatihah and the short surahs known before the app, never one learned here or known weakly', () => {
+    // Known: Al-Fatihah, Al-Ikhlas, Al-Falaq (rusty: Shaky). Learned here today: An-Nas.
     const s = withRows(emptySnapshot(), [...rows(1, 0), ...rows(112, 0), ...rows(113, 0, 0.6), ...rows(114, NOW)]);
     const result = autoHeart(undefined, s, NOW)!;
     expect(result.added).toEqual([1, 112]);
@@ -378,7 +378,7 @@ describe('by heart by itself', () => {
     expect(autoHeart(undefined, emptySnapshot(), NOW)).toBeNull();
   });
 
-  test('Al-Fatiha learned in the app, a week after it was memorized', () => {
+  test('Al-Fatihah learned in the app, a week after it was memorized', () => {
     const s = withRows(emptySnapshot(), rows(1, NOW));
     expect(autoHeart(undefined, s, NOW + (FATIHA_SETTLE_DAYS - 1) * DAY_MS)).toBeNull();
     expect(autoHeart(undefined, s, NOW + FATIHA_SETTLE_DAYS * DAY_MS)?.added).toEqual([1]);
@@ -485,7 +485,7 @@ describeLong('400 days with checks coming round', () => {
 });
 
 describe('the order short surahs are listed in', () => {
-  test('Al-Fatiha first, then from An-Naas backwards', () => {
+  test('Al-Fatihah first, then from An-Nas backwards', () => {
     expect(inHeartOrder([78, 1, 112, 113, 114, 103])).toEqual([1, 114, 113, 112, 103, 78]);
   });
 });

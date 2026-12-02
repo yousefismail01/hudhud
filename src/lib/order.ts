@@ -6,13 +6,12 @@
  * THE DESIGN
  *
  * Direction (`settings.direction`). Whole surahs in one of three orders:
- * - 'juz' (the default, "Juz 'Amma first, then each juz from the start"): the
- *   surahs of Juz 30 from An-Naas back to An-Naba (the short ones first, as
- *   most begin), then Juz 29 from its first surah forward (Al-Mulk to
- *   Al-Mursalaat), then Juz 28 forward, and so on down to Juz 1. A surah that
- *   runs over a juz boundary is placed once, in the juz it begins in.
- * - 'end' ("Every surah from the end"): An-Naas back to Al-Fatiha.
- * - 'start' ("From Al-Fatiha"): Al-Fatiha forward.
+ * - 'juz' (the default, "A juz at a time, from Juz 'Amma"): Juz 30, then Juz 29, and so on down to Juz 1, each
+ *   juz from its first surah forward (An-Naba to An-Nas, then Al-Mulk to Al-Mursalat) unless the reciter
+ *   chooses where a juz begins (`AmmaFrom` below). A surah that runs over a juz boundary is placed once, in the
+ *   juz it begins in.
+ * - 'end' ("Every surah from the end"): An-Nas back to Al-Fatihah.
+ * - 'start' ("From Al-Fatihah"): Al-Fatihah forward.
  * Each surah is always read from its first ayah forward.
  *
  * Saved 'end' from before 'juz' existed was the default nobody chose (setup
@@ -24,7 +23,7 @@
  * memorized and wanted by the plan) is continued before the direction's next
  * surah when it was tried as new lines in the app, or when at least BEGUN_SHARE
  * of its lines are known. The share keeps a few well-known ayahs (Ayat al-Kursi,
- * the last two of Al-Baqara, the first ten of Al-Kahf) from pulling a long surah
+ * the last two of Al-Baqarah, the first ten of Al-Kahf) from pulling a long surah
  * ahead of everything. The most recently worked on first, then the most
  * progressed, then the direction's order.
  *
@@ -49,12 +48,12 @@ export const DIRECTIONS: Direction[] = ['juz', 'start', 'end'];
 
 /** The Order sheet's words, the recommended first. */
 export const DIRECTION_LABEL: Record<Direction, string> = {
-  juz: "Juz 'Amma first, then each juz from the start",
-  start: 'From Al-Fatiha',
+  juz: "A juz at a time, from Juz 'Amma",
+  start: 'From Al-Fatihah',
   end: 'Every surah from the end',
 };
 /** The row's short value. */
-export const DIRECTION_VALUE: Record<Direction, string> = { juz: "Juz 'Amma first", start: 'From Al-Fatiha', end: 'From the end' };
+export const DIRECTION_VALUE: Record<Direction, string> = { juz: "Juz 'Amma first", start: 'From Al-Fatihah', end: 'From the end' };
 
 export const readDirection = (v: unknown): Direction => (v === 'start' || v === 'end' || v === 'juz' ? v : DEFAULT_DIRECTION);
 
@@ -69,19 +68,25 @@ export function migrateDirection<T extends { direction: Direction; orderChosen?:
 }
 
 /**
- * Where Juz 'Amma begins under 'juz' (`settings.ammaFrom`, absent = 'end'): 'end' from An-Naas back to
- * An-Naba (the short surahs first), 'start' from An-Naba forward to An-Naas. The rest is the same.
+ * Where each juz begins under 'juz' (`settings.ammaFrom`, the saved name from when only Juz 'Amma had the choice).
+ * Owner, 2026-12-02: a juz is memorized from its front unless the reciter chooses otherwise.
+ * - 'start' (absent, the default): every juz from its first surah forward, Juz 'Amma from An-Naba.
+ * - 'end': Juz 'Amma from An-Nas back to An-Naba (the short surahs first), every other juz from its first surah.
+ *   The default until 2026-12-02; a reciter who chose it on Your plan has it saved and keeps it.
+ * - 'back': every juz from its last surah back to its first.
+ * Each surah is still read from its first ayah forward.
  */
-export type AmmaFrom = 'end' | 'start';
-export const readAmmaFrom = (v: unknown): AmmaFrom => (v === 'start' ? 'start' : 'end');
+export type AmmaFrom = 'start' | 'end' | 'back';
+export const readAmmaFrom = (v: unknown): AmmaFrom => (v === 'end' || v === 'back' ? v : 'start');
 
-/** The sequence the engine reads: the direction, with 'juz' split by where Juz 'Amma begins. Never saved. */
-export type OrderKey = Direction | 'juz-amma-start';
-const readOrderKey = (v: unknown): OrderKey => (v === 'juz-amma-start' ? v : readDirection(v));
+/** The sequence the engine reads: the direction, with 'juz' split by where each juz begins. Never saved. */
+export type OrderKey = Direction | 'juz-amma-start' | 'juz-back';
+const readOrderKey = (v: unknown): OrderKey => (v === 'juz-amma-start' || v === 'juz-back' ? v : readDirection(v));
 
+const JUZ_KEY: Record<AmmaFrom, OrderKey> = { start: 'juz-amma-start', end: 'juz', back: 'juz-back' };
 /** The order key of the reciter's settings: what every reader of the order is handed. */
 export const orderKeyOf = (settings: { direction: Direction; ammaFrom?: AmmaFrom }): OrderKey =>
-  readDirection(settings.direction) === 'juz' && readAmmaFrom(settings.ammaFrom) === 'start' ? 'juz-amma-start' : readDirection(settings.direction);
+  readDirection(settings.direction) === 'juz' ? JUZ_KEY[readAmmaFrom(settings.ammaFrom)] : readDirection(settings.direction);
 
 /** The juz a surah begins in. */
 const juzOfSurah = (n: number) => juzOfAyah(surahRange(n).start);
@@ -90,15 +95,18 @@ function surahSequence(direction: OrderKey): number[] {
   const all = surahs.map((s) => s.n);
   if (direction === 'start') return all;
   if (direction === 'end') return [...all].reverse();
-  const amma = all.filter((n) => juzOfSurah(n) === TOTAL_JUZ);
-  const out = direction === 'juz-amma-start' ? amma : amma.reverse();
-  for (let j = TOTAL_JUZ - 1; j >= 1; j--) out.push(...all.filter((n) => juzOfSurah(n) === j));
+  const out: number[] = [];
+  for (let j = TOTAL_JUZ; j >= 1; j--) {
+    const juz = all.filter((n) => juzOfSurah(n) === j);
+    out.push(...(direction === 'juz-back' || (direction === 'juz' && j === TOTAL_JUZ) ? juz.reverse() : juz));
+  }
   return out;
 }
 
 const SEQUENCES: Record<OrderKey, number[]> = {
   juz: surahSequence('juz'),
   'juz-amma-start': surahSequence('juz-amma-start'),
+  'juz-back': surahSequence('juz-back'),
   end: surahSequence('end'),
   start: surahSequence('start'),
 };

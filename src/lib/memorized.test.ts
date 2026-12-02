@@ -171,13 +171,13 @@ describe('the picker\'s figures', () => {
     const half = knownShare(mask([{ start: mulk.start, end: mulk.start + 14 }]), mulk);
     expect(half).toBeGreaterThan(0.3);
     expect(half).toBeLessThan(0.7);
-    // Al-Baqara 1-3 known: its first passage (1-7) is partly known.
+    // Al-Baqarah 1-3 known: its first passage (1-7) is partly known.
     const baqara = surahRange(2);
     const m = mask([{ start: baqara.start, end: baqara.start + 2 }]);
     const first = passageOfAyah(baqara.start);
     expect(partlyKnown(m, first, baqara)).toBe(true);
     expect(partlyKnown(m, first + 1, baqara)).toBe(false);
-    // The second passage switched on, the first left as it was: Al-Baqara 1-3 stays.
+    // The second passage switched on, the first left as it was: Al-Baqarah 1-3 stays.
     const applied = withSections(m, baqara, new Set([first + 1]), new Set());
     expect(applied[baqara.start + 2]).toBe(1);
     expect(applied[baqara.start + 3]).toBe(0);

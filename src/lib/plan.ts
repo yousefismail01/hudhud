@@ -93,8 +93,8 @@ export type ReturnReason = 'time' | 'weak' | 'overdue' | 'goal' | 'brought-back'
  * that came back early).
  *
  * Pieces that run on from each other (one ends at the ayah before the next
- * begins) are one piece, read as one stretch and named once ("Al-Asr to
- * Al-Fil", not "Al-Asr" and "Al-Humaza to Al-Fil"), and so is a rescue that
+ * begins) are one piece, read as one stretch and named once ("Al-'Asr to
+ * Al-Fil", not "Al-'Asr" and "Al-Humazah to Al-Fil"), and so is a rescue that
  * runs on from one. The piece takes the walk's role if the run is in it; what
  * was pulled forward for another reason stays listed in `joined`, so nothing
  * late or slipping goes unexplained.
@@ -157,7 +157,7 @@ export type Task = {
   longAyah?: boolean;
   /**
    * New work only: one day's part of an ayah longer than a day's new work, spread
-   * over `of` days ("Al-Baqara 282, day 2 of 4"). It is marked memorized only
+   * over `of` days ("Al-Baqarah 282, day 2 of 4"). It is marked memorized only
    * when part `of` is recited; the days between are kept in the agenda (`longAyah`).
    */
   part?: { ayah: number; index: number; of: number };
@@ -243,7 +243,7 @@ export type PlanSettings = {
   /**
    * The order of whole surahs for new lines (lib/order): 'juz' (the default) is Juz 30
    * from An-Nas back, then each juz from its first surah, Juz 29 down to Juz 1; 'end'
-   * every surah from An-Nas back; 'start' from Al-Fatiha forward.
+   * every surah from An-Nas back; 'start' from Al-Fatihah forward.
    */
   direction: Direction;
   /**
@@ -251,7 +251,7 @@ export type PlanSettings = {
    * old default and reads as 'juz' (`migrateDirection`). Never set except by that choice.
    */
   orderChosen?: boolean;
-  /** Under the 'juz' order, where Juz 'Amma begins (lib/order `AmmaFrom`; absent = 'end', from An-Naas). Set only on Your plan → Order. */
+  /** Under the 'juz' order, where each juz begins (lib/order `AmmaFrom`; absent = 'start', every juz from its first surah). Set only on Your plan → Order. */
   ammaFrom?: AmmaFrom;
   /** The whole Quran, chosen juz only, or just keeping what is memorized. */
   goal: Goal;
@@ -545,7 +545,7 @@ const NEW_END_OVER = 0.1;
  */
 export const NEW_OVER_MAX = 0.25;
 /**
- * A short surah (lib/heart, SHORT_SURAHS: one passage, at most a page: Al-Fatiha
+ * A short surah (lib/heart, SHORT_SURAHS: one passage, at most a page: Al-Fatihah
  * and most of the last juz) is learned whole. When a portion's end would fall
  * inside one, the day takes all of it if that stays within SHORT_OVER_MAX (150%)
  * of the portion's size and within what the day has left plus its allowance
@@ -636,6 +636,31 @@ export const FRESH_SHARE = 0.5;
  * reads as a few stretches. Material already past its deadline is not limited: it is paid first.
  */
 const MAX_OVERDUE_PIECES = 3;
+/**
+ * A trifle: older review that would be the walk alone reaching one stretch under this many minutes,
+ * with nothing late, pulled, rescued or checked beside it. No task is made of it that day (see `trifle`
+ * in compose). 0.1 minutes (6 seconds) is less than one printed line at the strong review pace
+ * (STRONG_PAGE_MINUTES / LINES_PER_PAGE = 0.1 a line): one short ayah, or two of the shortest, a third
+ * of all ayahs alone. A card, its Start and its rating cost more than reading it.
+ *
+ * Nothing is lost by waiting: only an old review recited moves the walk (`agenda.walk`, the task's
+ * `resume`), and a trifle is only ever at or after where the walk stands (never one reached by starting
+ * the round again), so the next day's walk begins at the same ayah and reaches the stretch before
+ * anything after it. (Should its passage rest out of the lap meanwhile, the walk passes it as it passes
+ * any resting passage, and the deadline rules that pull such a passage forward hold for it as for any.)
+ * The wait is bounded by the stretch's own clock (the oldest last review of its ayahs):
+ * it waits while that is under its passage's interval plus TRIFLE_WAIT_DAYS, and only while waiting one
+ * more day still keeps it within its deadline. From then on it is a task whatever its size.
+ */
+const OLD_TRIFLE_MINUTES = 0.1;
+/**
+ * Days from its due day on that a trifle may still wait (see OLD_TRIFLE_MINUTES): it is a task by its
+ * due day plus this at the latest. Under half of DEADLINE_SLACK_DAYS, which is kept for rest days and
+ * the walk's unevenness. Before its due day a stretch is not owed (the schedule would not ask for it
+ * yet), so those days are not counted; firm and settled passages, whose deadline is their cap, are
+ * held by the deadline test instead.
+ */
+export const TRIFLE_WAIT_DAYS = 3;
 const LAP_MAX_DAYS = 60;
 /**
  * When the day is overloaded the lap is sized to the minutes there are, not the cycle's (which the
@@ -1354,7 +1379,7 @@ function steerOf(snapshot: Snapshot, settings: PlanSettings, fresh: (id: number)
  * past `ceiling` lines (see NEW_OVER_MAX). Forgotten material is relearned
  * before anything new, and in mushaf order whatever the reciter's direction:
  * it is material they once held, coming back in the order their review reads
- * it, so a forgotten Juz 3 starts at Al-Baqara 253, not at Aal-i-Imraan 1
+ * it, so a forgotten Juz 3 starts at Al-Baqarah 253, not at Ali 'Imran 1
  * (the direction orders whole surahs, and a juz may begin inside one). New lines
  * follow `learningOrder` (lib/goals): the material of dated goals first, the
  * nearest day first, then the surahs in the reciter's direction. The end moves to a ruku' end when one is within reach;
@@ -1485,8 +1510,8 @@ function linesIn(ranges: AyahRange[]): number {
 
 /**
  * A new portion's title, in the order it is learned: "Al-Mulk 1–14", or across
- * surahs "An-Naas to Al-Falaq" (backward when learning from the end). A surah
- * only begun or only finished keeps its ayah ("Al-Falaq 3 to Al-Ikhlaas 2"):
+ * surahs "An-Nas to Al-Falaq" (backward when learning from the end). A surah
+ * only begun or only finished keeps its ayah ("Al-Falaq 3 to Al-Ikhlas 2"):
  * a bare surah name always means all of it.
  */
 export function portionTitle(ranges: AyahRange[]): string {
@@ -1494,6 +1519,20 @@ export function portionTitle(ranges: AyahRange[]): string {
   const first = ayahRef(ranges[0].start);
   const last = ayahRef(ranges[ranges.length - 1].end);
   if (first.surah.n === last.surah.n) return titleOfRanges(ranges);
+  // Stretches apart in the mushaf (lines tried again in one surah, then the order's next surah elsewhere): each
+  // is named. "X to Y" is only for surahs that run on from each other, forward or back.
+  const merged = mergeRanges(ranges);
+  if (merged.length > 1 && merged.some((r, i) => i > 0 && surahOfAyah(r.start).n - surahOfAyah(merged[i - 1].end).n > 1)) {
+    // In the order learned: each run of ranges that touch (forward or back) is one name.
+    const groups: AyahRange[][] = [];
+    for (const r of ranges) {
+      const group = groups[groups.length - 1];
+      const near = group?.some((g) => Math.abs(surahOfAyah(g.start).n - surahOfAyah(r.start).n) <= 1);
+      if (near) group.push(r);
+      else groups.push([r]);
+    }
+    return groups.map((g) => titleOfRanges(g)).join(', then ');
+  }
   // All of surah `n` is in the portion.
   const whole = (n: number) => {
     const { start, end } = surahRange(n);
@@ -1508,7 +1547,7 @@ export function portionTitle(ranges: AyahRange[]): string {
 
 /**
  * The new lines after a relearning, as the task's title ends: "15–18" when
- * they go on in the surah the relearning ended in ("Al-Mursalaat 1–14, then
+ * they go on in the surah the relearning ended in ("Al-Mursalat 1–14, then
  * 15–18"), so one surah is named once; else their own title.
  */
 export function thenTail(portion: AyahRange[], then: { title: string; ranges: AyahRange[] }): string {
@@ -1529,6 +1568,8 @@ export type Chosen = 'walk' | 'overdue' | 'returned' | 'rescue' | 'check' | 'ass
 
 /** What `compose` decided and why, for `explainPlan`. Filled only when asked for. */
 export type PlanTrace = {
+  /** Older review was a trifle (OLD_TRIFLE_MINUTES) that waits: the stretch the walk reads first next time. Absent otherwise. */
+  trifle?: { passage: number; ranges: AyahRange[] };
   old?: {
     /** Each chosen passage and why. */
     chosen: Map<number, Chosen>;
@@ -1554,6 +1595,8 @@ export type PlanTrace = {
     late: boolean;
     /** The walk's estimated lap, in calendar days (see LAP_MARGIN). */
     lap: number;
+    /** The run read whole surahs (walkWhole): nothing late and not overloaded. */
+    whole: boolean;
   };
   new?: {
     /** Lines the day leaves for new work, and minutes a line at the reciter's pace. */
@@ -1889,6 +1932,186 @@ function walk(
   };
 }
 
+/**
+ * The day's run by whole surahs (owner, 2026-12-02: "we shouldn't be picking and choosing sections of surahs
+ * to review"; "why would we not just do all of Al-Mulk in the review?"). `walk` goes passage by passage, so a
+ * surah whose passages were last read on different days (one half resting at firm, the other due; one half
+ * recited lately by a rescue or a pulled piece) was read in halves, and the halves stayed apart: each half's
+ * own due day sent the walk to it alone. Here the surah is the unit:
+ *
+ * - A surah is entered when any of its passages from where the walk stands is due for the walk (`eligible`,
+ *   with ayahs not recited lately). Entered, it is read through: its passages resting at firm or settled and
+ *   its ayahs recited lately (FRESH_SHARE) are read with it, so there is no gap inside it. A surah nothing of
+ *   which is due is passed, as `walk` passes a passage. Entry needs a passage due, and what is read becomes
+ *   fresh, so the same surah is not entered again the next day (the bug of an earlier attempt that read every
+ *   ayah however lately recited: a lone standard passage came back day after day).
+ * - It is read whole when it fits what is left of the day's minutes, or, when something of it is owed today (not
+ *   only resting passages taken ahead of their due day), within `over` more: the day's allowance (DAY_OVER_*),
+ *   never past the budget for review; new work keeps its minutes and gives up only its own allowance (compose's
+ *   `surahOver`), so the day stays within budget plus allowance. The run then ends at that surah's end.
+ * - Else, when the run already has SURAH_STOP_FROM of its minutes, it ends at the surah's end before this one,
+ *   which is first in line next time (the minutes left go to new work, as any day's unused review does).
+ * - Else, a surah of resting passages only, that a day can hold, is passed today (never read in half) and read
+ *   whole once due; the deadline rules pull it forward if the walk is not back in time.
+ * - Else (a surah longer than the day, or a day mostly unused) it is divided at its passages, from the first one
+ *   due, and the next walk continues from where it stopped. A passage is divided between ayahs only when it is the
+ *   day's first and longer than the whole day (`walk`'s rule; a resting one waits instead), so a few ayahs of a
+ *   passage are left only on a day whose older review is shorter than one passage.
+ *
+ * `walk` keeps everything else: late passages finished with `lateRoom`, a passage taken today in a piece of its
+ * own ends the run, and the run wraps past An-Nas and stops before where it began.
+ */
+const SURAH_STOP_FROM = 0.5;
+function walkWhole(
+  byNumber: ReadonlyMap<number, Scheduled>,
+  ayahsOf: (p: number, from: number) => number[],
+  /** Memorized ayahs of a passage in old review, recited lately or not (less what is set aside, by heart or taken today). */
+  allOf: (p: number, from: number) => number[],
+  eligible: (p: Scheduled) => boolean,
+  /** Old review's own passages (not recent, not young, not excluded today): what a surah is read through. */
+  inOld: (p: Scheduled) => boolean,
+  start: number,
+  limit: number,
+  /** Minutes past `limit` a surah owed today may take to be finished: at most the day's allowance. */
+  over: number,
+  early: (p: Scheduled) => boolean,
+  lateRoom: number,
+  late: (p: Scheduled) => boolean,
+  taken: (p: number) => boolean,
+): Walk {
+  const none: Walk = { takes: [], minutes: 0, resume: start, stepped: [], long: false, wrapped: false };
+  if (limit <= EPS) return none;
+  const findFrom = (from: number): { passage: number; from: number } | null => {
+    for (let p = passageOfAyah(from); p <= TOTAL_PASSAGES; p++) {
+      const info = byNumber.get(p);
+      if (info && eligible(info) && ayahsOf(p, p === passageOfAyah(from) ? from : 0).length) return { passage: p, from: p === passageOfAyah(from) ? from : 0 };
+    }
+    return null;
+  };
+  const at = Math.min(Math.max(1, start), TOTAL_AYAHS);
+  const ahead = findFrom(at);
+  if (!ahead && !findFrom(1)) return none;
+  // Where the run begins: where the walk stands (inside a surah, as yesterday's run stopped: continued from there,
+  // never from the surah's first passage), or from the start of the mushaf when nothing after it is due.
+  const first = ahead ? { passage: passageOfAyah(at), from: at } : { passage: 1, from: 0 };
+  const takes: Take[] = [];
+  const stepped: number[] = [];
+  let minutes = 0;
+  let resume = first.from || passageRange(first.passage).start;
+  let long = false;
+  let wrapped = false;
+  let p = first.passage;
+  let seen = 0;
+  type Part = { p: number; info: Scheduled; ids: number[]; cost: number; due: boolean };
+  const costOf = (ids: number[], info: Scheduled) => ids.reduce((sum, id) => sum + AYAH_LINES[id] * info.perLine, 0);
+  const take = (b: Part, ids = b.ids, cost = b.cost) => {
+    takes.push({ passage: b.p, ids, minutes: cost, partial: ids.length < b.ids.length });
+    minutes += cost;
+    resume = ids[ids.length - 1] + 1;
+  };
+  walking: while (seen < TOTAL_PASSAGES) {
+    if (p > TOTAL_PASSAGES) {
+      p = 1;
+      wrapped = true;
+    }
+    // This surah's passages from `p`; after a wrap, only those before where the run began.
+    const sEnd = passageOfAyah(surahRange(surahOfAyah(passageRange(p).start).n).end);
+    const last = wrapped && p <= first.passage && first.passage <= sEnd ? first.passage - 1 : sEnd;
+    if (last < p) break;
+    const parts: Part[] = [];
+    let cut = false;
+    for (let q = p; q <= last; q++) {
+      if ((takes.length || parts.length) && taken(q)) {
+        cut = true;
+        break;
+      }
+      const info = byNumber.get(q);
+      if (!info || !inOld(info)) continue;
+      const from = q === first.passage && !wrapped && seen === 0 ? first.from : 0;
+      const ids = allOf(q, from);
+      if (!ids.length) continue;
+      parts.push({ p: q, info, ids, cost: costOf(ids, info), due: eligible(info) && ayahsOf(q, from).length > 0 });
+    }
+    seen += last - p + 1;
+    const next = last + 1;
+    if (!parts.some((b) => b.due)) {
+      // Nothing of it due: passed, as `walk` passes a passage.
+      for (const b of parts) stepped.push(b.p);
+      if (cut) break;
+      p = next;
+      continue;
+    }
+    const total = parts.reduce((sum, b) => sum + b.cost, 0);
+    if (minutes + total <= limit + EPS) {
+      for (const b of parts) take(b);
+      if (cut) break;
+      p = next;
+      continue;
+    }
+    // The allowance is only for a surah something of which is owed today: resting passages taken ahead of their
+    // due day (`early`) alone are read when the day has room for them, never past it.
+    const owed = parts.some((b) => b.due && !early(b.info));
+    if (owed && minutes + total <= limit + over + EPS) {
+      // Finished within the day's allowance: the run ends at this surah's end.
+      for (const b of parts) take(b);
+      break;
+    }
+    if (takes.length && minutes >= SURAH_STOP_FROM * limit - EPS) {
+      // The run ends at the surah's end before this one, which is first in line next time.
+      resume = parts[0].ids[0];
+      break;
+    }
+    if (!owed && total <= limit + over + EPS) {
+      // Only resting passages taken ahead of their due day, in a surah a day can hold: never read in half. Passed
+      // today, as a resting passage outside the lap is; it is read whole once due (the allowance then finishes it),
+      // and the deadline rules pull it forward should the walk not be back in time.
+      for (const b of parts) stepped.push(b.p);
+      if (cut) break;
+      p = next;
+      continue;
+    }
+    // Divided at its passages, from the first one due (what rests before it is passed, as the walk passes it).
+    const from = parts.findIndex((b) => b.due);
+    for (const b of parts.slice(0, from)) stepped.push(b.p);
+    for (const b of parts.slice(from)) {
+      if (minutes + b.cost <= limit + EPS) {
+        take(b);
+        continue;
+      }
+      if (late(b.info) && minutes + b.cost <= limit + lateRoom + EPS) {
+        take(b);
+        break walking;
+      }
+      if (!takes.length) {
+        if (early(b.info)) {
+          resume = b.ids[0];
+          break walking;
+        }
+        // The day's first passage, longer than the whole day: divided by ayahs, at least one, as `walk` does. (Taking
+        // it whole with the allowance was tried: on ten minutes the walk then fell behind its deadlines.)
+        const fit = prefix(b.ids, b.info.perLine, limit, true);
+        take(b, fit.ids, fit.minutes);
+        if (minutes > limit + EPS) long = true;
+        break walking;
+      }
+      resume = b.ids[0];
+      break walking;
+    }
+    if (cut) break;
+    p = next;
+  }
+  const lastPassage = takes.length ? takes[takes.length - 1].passage : 0;
+  const order = (n: number) => (n - first.passage + TOTAL_PASSAGES) % TOTAL_PASSAGES;
+  return {
+    takes,
+    minutes,
+    resume: resume > TOTAL_AYAHS ? 1 : resume,
+    stepped: stepped.filter((n) => takes.length > 0 && order(n) < order(lastPassage)),
+    long,
+    wrapped: wrapped && takes.some((t) => t.passage < first.passage),
+  };
+}
+
 /** Ayahs as contiguous ranges, in the order taken (a walk that wraps lists the end of the mushaf first). */
 function rangesInOrder(takes: Take[]): AyahRange[] {
   const out: AyahRange[] = [];
@@ -1903,11 +2126,11 @@ function rangesInOrder(takes: Take[]): AyahRange[] {
 }
 
 /**
- * "Al-Mujaadila 1 to Al-Hashr 10": a run named from its first ayah to its last.
+ * "Al-Mujadila 1 to Al-Hashr 10": a run named from its first ayah to its last.
  * A run that wraps past the end of what is memorized is named in two parts:
- * "Al-Mulk 1 to An-Naas 6, then Al-Fatiha". A wrapped run whose parts meet
- * (Al-Humaza to Al-Fil, then Al-Asr just before it) is one stretch, named once
- * ("Al-Asr to Al-Fil").
+ * "Al-Mulk 1 to An-Nas 6, then Al-Fatihah". A wrapped run whose parts meet
+ * (Al-Humazah to Al-Fil, then Al-'Asr just before it) is one stretch, named once
+ * ("Al-'Asr to Al-Fil").
  */
 export function runTitle(ranges: AyahRange[]): string {
   if (!ranges.length) return '';
@@ -2203,6 +2426,19 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     }
     return out;
   };
+  // The same, recited lately or not: what a surah the run has entered is read through (walkWhole). A passage part of
+  // which is already taken today (rescue, a pulled piece, a check) is read as `walk` reads it, what is left of it not
+  // recited lately, so the two read as one stretch (joinSegments) and nothing in it is read twice.
+  const allOf = (p: number, from: number) => {
+    const { start, end } = passageRange(p);
+    for (let id = start; id <= end; id++) if (blocked[id]) return ayahsOf(p, from);
+    const out: number[] = [];
+    for (let id = Math.max(start, from); id <= end; id++) {
+      if (snapshot.state[id] !== AyahState.Memorized || masks.review?.[id]) continue;
+      out.push(id);
+    }
+    return out;
+  };
   const block = (takes: Take[]) => {
     for (const t of takes) for (const id of t.ids) blocked[id] = 1;
   };
@@ -2306,7 +2542,16 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   }
 
   // First pass: where the walk alone would go today. What it reaches needs no separate piece.
-  const reach = !skip.has('old') ? walk(byNumber, ayahsOf, eligible, begin, baseLeft, false, early) : null;
+  // Whole surahs (walkWhole) while review is within its deadlines and the day can pay for it: overloaded, or with
+  // anything late, every minute of older review goes where it is most needed, passage by passage (`walk`).
+  const keepWhole = !tight && !old.some((p) => p.reviewedAt > 0 && ageOf(p) > deadlineOf(p));
+  const inOld = (p: Scheduled) => !p.recent && !p.young && !exclude.has(p.passage);
+  const runWalk = (start: number, limit: number, over: number, lateRoom = 0, late: (p: Scheduled) => boolean = () => false, taken: (p: number) => boolean = () => false) =>
+    keepWhole
+      ? // The rescued passage ends the run too: reading on through it would read it in two pieces.
+        walkWhole(byNumber, ayahsOf, allOf, eligible, inOld, start, limit, Math.min(dayAllowance(budget), over), early, lateRoom, late, (n) => taken(n) || rescue?.take.passage === n)
+      : walk(byNumber, ayahsOf, eligible, start, limit, false, early, lateRoom, late, taken);
+  const reach = !skip.has('old') ? runWalk(begin, baseLeft, Math.max(0, free - baseLeft)) : null;
   const inReach = new Set(reach?.takes.map((t) => t.passage) ?? []);
   // Late material (past its deadline) the walk does not reach today is paid first, up to the whole
   // day: on top of the day's usual older review, out of new work's time, and only for those pieces.
@@ -2554,7 +2799,12 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const pulledToday = new Set(pulls.flatMap((x) => x.takes.map((t) => t.passage)));
   const taken = (n: number) => pulledToday.has(n);
   const runLimit = Math.max(0, afterRescue - extra - Math.max(0, pulledInRoom - extra));
-  let run = !skip.has('old') ? walk(byNumber, ayahsOf, eligible, begin, runLimit, false, early, lateLeft, isLate, taken) : null;
+  // A surah finished past the run's minutes uses the day's allowance (DAY_OVER_*, capped in `runWalk`), never past
+  // the budget for review: new work keeps its minutes and gives up only its own allowance (see `surahOver` below),
+  // so the day stays within it.
+  const runOver = () => Math.max(0, free - runLimit - pulled - checked - (rescue?.take.minutes ?? 0));
+  let runCap = runLimit;
+  let run = !skip.has('old') ? runWalk(begin, runLimit, runOver(), lateLeft, isLate, taken) : null;
   // Late material in the first pass's reach was not counted as late material to pay first, since the
   // walk would read it. When rescue and pulled pieces leave the run too little to get there, it is paid
   // first after all: the run takes what it needs to get as far as the last such passage, out of the
@@ -2574,14 +2824,33 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     const room = Math.max(0, spare - spareUsed);
     const short = Math.min(Math.max(0, owed - runLimit), room);
     if (short > EPS) {
-      const longer = walk(byNumber, ayahsOf, eligible, begin, runLimit + short, false, early, lateLeft, isLate, taken);
-      if (longer.minutes > run.minutes + EPS) run = longer;
+      const longer = runWalk(begin, runLimit + short, Math.max(0, runOver() - short), lateLeft, isLate, taken);
+      if (longer.minutes > run.minutes + EPS) {
+        run = longer;
+        runCap = runLimit + short;
+      }
     }
   }
   // Late material in today's review, and late material left out of it (the day had no room).
   const wholeToday = new Set(
     [...(run?.takes ?? []), ...pulls.flatMap((x) => x.takes), ...(rescue ? [rescue.take] : [])].filter((t) => !t.partial).map((t) => t.passage),
   );
+  // Whether a trifle may wait a day (OLD_TRIFLE_MINUTES): its passage not late, and its own ayahs (the oldest last
+  // review among them) under their interval plus TRIFLE_WAIT_DAYS, and still within the deadline tomorrow.
+  // Only at or after where the walk stands: a stretch reached by starting the round again (nothing eligible after
+  // the saved position) is behind it, and waiting would leave it to the next lap rather than to tomorrow.
+  const trifleWaits = (take: Take): boolean => {
+    const p = byNumber.get(take.passage);
+    if (!p || isLate(p) || take.ids[0] < begin) return false;
+    let oldest = 0;
+    for (const id of take.ids) {
+      const at = snapshot.reviewedAt[id];
+      if (!at) return false;
+      if (!oldest || at < oldest) oldest = at;
+    }
+    const age = calendarDaysBetween(oldest, now);
+    return age < p.interval + TRIFLE_WAIT_DAYS && age + 1 <= deadlineOf(p);
+  };
   let lateIn = false;
   let lateOut = false;
   for (const p of old) {
@@ -2594,7 +2863,14 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // (While new work is paused for repair, that is the reason given, not this.)
   const held = lateOut && !skip.has('old') && !skip.has('new') && load.learning && split.slowed !== 'paused';
   let oldMinutes = 0;
-  if (run && (run.takes.length || pulls.length)) {
+  // A trifle is no task (OLD_TRIFLE_MINUTES): the walk alone, reaching one stretch of a few seconds (the last ayah of
+  // a passage whose others were recited lately) with nothing late in it, waits for a day when there is more to read
+  // with it. (A year of a beginner from An-Naba forward had a day whose older review was Al-Ghashiyah 26 alone, 3
+  // seconds.) The walk is not moved, so the stretch is first tomorrow; it waits at most TRIFLE_WAIT_DAYS past its own
+  // due day and never into its deadline (a partial take of a late passage is not `lateIn`, hence its own test).
+  const trifle = !!run && !pulls.length && !rescue && run.takes.length === 1 && run.takes[0].minutes < OLD_TRIFLE_MINUTES && !lateIn && trifleWaits(run.takes[0]);
+  if (trifle && trace) trace.trifle = { passage: run!.takes[0].passage, ranges: rangesOf(run!.takes[0].ids) };
+  if (run && (run.takes.length || pulls.length) && !trifle) {
     // Each piece as the takes it reads, each take with why it was chosen; a rescue that runs on from a
     // piece (or into one) is read with it rather than as a task of its own.
     const segments: Segment[] = [];
@@ -2662,6 +2938,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         pulledMinutes: pulled + checked + folded,
         late: pastDue > 0,
         lap,
+        whole: keepWhole,
       };
     }
     // Read with old review now: not a task of its own.
@@ -2671,6 +2948,9 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // New work gets what review left today, so a day with little old review due
   // gives the time to new work rather than losing it.
   const reviewAll = spentReview + recentTaken + oldMinutes + (rescue?.take.minutes ?? 0);
+  // What the run took past its minutes to finish a surah (walkWhole) is the day's allowance, not new work's time:
+  // new work is sized without it, and its room (budget plus allowance less review) keeps the day within the allowance.
+  const surahOver = keepWhole && oldMinutes > 0 && run ? Math.min(dayAllowance(budget), Math.max(0, run.minutes - runCap)) : 0;
   const perLine = lineMinutes(settings, load.relearning);
   // A session is sized as a normal day's new work whatever today's review asks, never slowed or held (the
   // reciter asked for it), and at least SESSION_SHARE of the day's minutes when review would leave less.
@@ -2681,8 +2961,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       : 0
     : held
       ? 0
-      : Math.min(MAX_NEW_LINES, newMinutesAfter(load, settings, reviewAll) / perLine);
-  if (trace) trace.newHeld = held && newMinutesAfter(load, settings, reviewAll) >= perLine;
+      : Math.min(MAX_NEW_LINES, newMinutesAfter(load, settings, reviewAll - surahOver) / perLine);
+  if (trace) trace.newHeld = held && newMinutesAfter(load, settings, reviewAll - surahOver) >= perLine;
   if (lines >= 1 && !skip.has('new')) {
     const room = (budget - reviewAll + dayAllowance(budget)) / perLine;
     const ceiling = Math.min(lines * (1 + NEW_OVER_MAX), room);

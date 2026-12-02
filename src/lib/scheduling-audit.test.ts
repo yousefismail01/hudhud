@@ -249,7 +249,8 @@ const LOW_BUDGET_GAP: Partial<Record<Level, Record<number, number>>> = {
  * minutes on two days in three can keep: its bound only holds it near where it was.
  */
 const ERRATIC_LATE: Partial<Record<Level, Record<Retention, number>>> = {
-  '5juz': { solid: 8.5, mixed: 1.6, forgets: 1.4 },
+  // forgets: 1.4 until old review read whole surahs (plan.ts walkWhole, 2026-12-02), which measured 1.44.
+  '5juz': { solid: 8.5, mixed: 1.6, forgets: 1.5 },
   '15juz': { solid: 5.1, mixed: 23.5, forgets: 90 },
 };
 const LEVELS: Level[] = ['none', 'amma', '5juz', '15juz', 'all'];

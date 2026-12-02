@@ -110,7 +110,7 @@ describe('five juz known, learning from the end, "Al-Kahf by +30 days"', () => {
   const dated = run(start, settings, agenda, 120);
 
   test('new work jumps to Al-Kahf, stays in it until it is whole, then goes back to the usual order', () => {
-    expect(plain.titles[0]).toMatch(/^Al-Jaathiya/);
+    expect(plain.titles[0]).toMatch(/^Al-Jathiyah/);
     expect(dated.titles[0]).toMatch(/^Al-Kahf 1–/);
     const met = dated.metDay.get('g1')!;
     expect(met).toBeGreaterThan(5);
@@ -156,7 +156,7 @@ describe('a goal no sensible budget can meet', () => {
 
   test('it is behind, says when it would land, and is left out of the minutes figure', () => {
     const status = planStatus(start, settings, NOW, agenda);
-    expect(status.goals[0]).toMatchObject({ title: 'Al-Baqara', status: 'behind', canMeet: false });
+    expect(status.goals[0]).toMatchObject({ title: 'Al-Baqarah', status: 'behind', canMeet: false });
     expect(status.goals[0].landsOn! > status.goals[0].goal.by).toBe(true);
     // The figure is what it is without the goal: nothing asks for 300 minutes a day.
     expect(status.neededMinutes).toBe(planStatus(start, settings, NOW).neededMinutes);
@@ -178,7 +178,9 @@ describe('a goal no sensible budget can meet', () => {
 });
 
 describe('two goals that overlap', () => {
-  const settings: PlanSettings = { ...S, minutes: 30 };
+  // Juz 'Amma from An-Nas (`ammaFrom: 'end'`), so An-Naba is the last surah of the wider goal in the usual
+  // direction and only its nearer day brings it first.
+  const settings: PlanSettings = { ...S, minutes: 30, ammaFrom: 'end' };
   const start = emptySnapshot();
   // An-Naba in three weeks, inside Juz 30 in three months.
   const agenda = withGoals(start, [{ unit: 'juz', n: 30 }, 90], [{ unit: 'surah', n: 78 }, 21]);
@@ -188,7 +190,7 @@ describe('two goals that overlap', () => {
     expect(r.titles[0]).toMatch(/^An-Naba 1–/);
     const naba = r.metDay.get('g2')!;
     expect(naba).toBeGreaterThan(1);
-    expect(r.titles[naba]).toBe('An-Naas');
+    expect(r.titles[naba]).toBe('An-Nas');
     const seen = new Set<number>();
     for (const { task } of r.newDays) {
       for (const range of task.ranges) {
@@ -312,7 +314,7 @@ describe('beside the rest of the plan', () => {
     expect(status.neededMinutes).toBe(planStatus(start, settings, NOW).neededMinutes);
     const task = buildPlan(start, settings, NOW, aside).find((t) => t.kind === 'new')!;
     // Juz 28 from its first surah, in the default order (lib/order).
-    expect(task.title).toMatch(/^Al-Mujaadila/);
+    expect(task.title).toMatch(/^Al-Mujadila/);
   });
 
   test('"Only review today" drops the goal’s lines for the day; "Do more" continues the goal', () => {
@@ -577,13 +579,13 @@ describe('a goal waiting behind one no minutes can meet', () => {
   const alone = withGoals(five, [{ unit: 'surah', n: 36 }, 60]);
   const queued = withGoals(five, [{ unit: 'surah', n: 2 }, 7], [{ unit: 'surah', n: 36 }, 60]);
 
-  test('alone it is on track; behind Al-Baqara in a week it waits, and says which goal it waits for', () => {
+  test('alone it is on track; behind Al-Baqarah in a week it waits, and says which goal it waits for', () => {
     expect(goalOf(five, settings, alone).status).toBe('on-track');
     const status = planStatus(five, settings, NOW, queued);
     const [baqara, yasin] = status.goals;
-    expect(baqara).toMatchObject({ title: 'Al-Baqara', status: 'behind', canMeet: false });
+    expect(baqara).toMatchObject({ title: 'Al-Baqarah', status: 'behind', canMeet: false });
     expect(baqara.blockedBy).toBeUndefined();
-    expect(yasin).toMatchObject({ title: 'Yaseen', status: 'behind', canMeet: false, blockedBy: baqara.goal.id });
+    expect(yasin).toMatchObject({ title: 'Ya-Sin', status: 'behind', canMeet: false, blockedBy: baqara.goal.id });
   });
 
   test('more minutes are not asked for on its behalf: the figure is the one without goals', () => {
@@ -619,7 +621,7 @@ describe('a goal just past its day gets no grace', () => {
   test.each([1, 2, 3])('%i days past: late, no minutes are asked for it, and the plan is not called overloaded for it', (days) => {
     const plain = planStatus(five, settings, NOW);
     const status = planStatus(five, settings, NOW, past(days));
-    expect(status.goals[0]).toMatchObject({ title: 'Yaseen', status: 'late', canMeet: false });
+    expect(status.goals[0]).toMatchObject({ title: 'Ya-Sin', status: 'late', canMeet: false });
     expect(status.neededMinutes).toBe(plain.neededMinutes);
     expect(status.overloaded).toBe(plain.overloaded);
   });
@@ -628,7 +630,7 @@ describe('a goal just past its day gets no grace', () => {
     const queued = withGoals(five, [{ unit: 'surah', n: 2 }, 7], [{ unit: 'surah', n: 3 }, 10], [{ unit: 'surah', n: 36 }, 60]);
     const [baqara, imraan, yasin] = planStatus(five, settings, NOW, queued).goals;
     expect(baqara.blockedBy).toBeUndefined();
-    // Aal-i-Imraan in ten days is out of reach whatever is ahead of it: its own date is the fix.
+    // Ali 'Imran in ten days is out of reach whatever is ahead of it: its own date is the fix.
     expect(imraan).toMatchObject({ status: 'behind', canMeet: false });
     expect(imraan.blockedBy).toBeUndefined();
     expect(yasin.blockedBy).toBe(baqara.goal.id);

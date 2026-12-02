@@ -6,31 +6,30 @@ exports[`buildPlan characterization a few juz solid full output 1`] = `
     "done": false,
     "id": "old",
     "kind": "old",
-    "minutes": 11.43103448275862,
+    "minutes": 12.5,
     "noor": 80,
     "pieces": [
       {
-        "continues": true,
-        "minutes": 11.43103448275862,
+        "minutes": 12.5,
         "ranges": [
           {
-            "end": 5403,
+            "end": 5419,
             "start": 5242,
           },
         ],
         "role": "run",
-        "title": "Al-Mulk 1 to Al-Ma'aarij 28",
+        "title": "Al-Mulk to Al-Ma'arij",
       },
     ],
     "ranges": [
       {
-        "end": 5403,
+        "end": 5419,
         "start": 5242,
       },
     ],
-    "resume": 5404,
-    "subtitle": "7 sections",
-    "title": "Al-Mulk 1 to Al-Ma'aarij 28",
+    "resume": 5420,
+    "subtitle": "8 sections",
+    "title": "Al-Mulk to Al-Ma'arij",
     "unit": "passage",
   },
   {
@@ -46,7 +45,7 @@ exports[`buildPlan characterization a few juz solid full output 1`] = `
       },
     ],
     "subtitle": "3 sections",
-    "title": "An-Naba 1 to An-Naazi'aat 26",
+    "title": "An-Naba 1 to An-Nazi'at 26",
     "unit": "passage",
   },
   {
@@ -62,7 +61,7 @@ exports[`buildPlan characterization a few juz solid full output 1`] = `
       },
     ],
     "subtitle": "1 ayah",
-    "title": "Al-Mujaadila 1",
+    "title": "Al-Mujadila 1",
     "unit": "passage",
   },
 ]
@@ -74,16 +73,16 @@ exports[`buildPlan characterization beginner full output 1`] = `
     "done": false,
     "id": "new",
     "kind": "new",
-    "minutes": 24,
+    "minutes": 30,
     "noor": 60,
     "ranges": [
       {
-        "end": 6236,
-        "start": 6231,
+        "end": 5687,
+        "start": 5673,
       },
     ],
-    "subtitle": "6 ayahs",
-    "title": "An-Naas",
+    "subtitle": "15 ayahs",
+    "title": "An-Naba 1–15",
     "unit": "passage",
   },
 ]
@@ -112,7 +111,7 @@ exports[`buildPlan characterization weak old pages, rescue full output 1`] = `
           },
         ],
         "role": "run",
-        "title": "Adh-Dhaariyat 31 to At-Tur 26",
+        "title": "Adh-Dhariyat 31 to At-Tur 26",
       },
       {
         "minutes": 5.737373737373737,
@@ -123,7 +122,7 @@ exports[`buildPlan characterization weak old pages, rescue full output 1`] = `
           },
         ],
         "role": "overdue",
-        "title": "Ar-Rahmaan 1–45",
+        "title": "Ar-Rahman 1–45",
       },
       {
         "continues": true,
@@ -135,7 +134,7 @@ exports[`buildPlan characterization weak old pages, rescue full output 1`] = `
           },
         ],
         "role": "overdue",
-        "title": "Al-Waaqia 75–92",
+        "title": "Al-Waqi'ah 75–92",
       },
     ],
     "ranges": [
@@ -154,7 +153,7 @@ exports[`buildPlan characterization weak old pages, rescue full output 1`] = `
     ],
     "resume": 4762,
     "subtitle": "6 sections",
-    "title": "Adh-Dhaariyat 31 to At-Tur 26",
+    "title": "Adh-Dhariyat 31 to At-Tur 26",
     "unit": "passage",
   },
   {
@@ -170,7 +169,7 @@ exports[`buildPlan characterization weak old pages, rescue full output 1`] = `
       },
     ],
     "subtitle": "1 section",
-    "title": "Ar-Rahmaan 46–78",
+    "title": "Ar-Rahman 46–78",
     "unit": "passage",
   },
 ]

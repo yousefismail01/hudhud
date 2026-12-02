@@ -164,7 +164,7 @@ describe('weakSpots', () => {
       [2, 11, 11, 'shaky'],
     ]);
     expect(spots[0].range).toEqual({ start: 69, end: 89 });
-    expect(spots[0].name).toBe('Al-Baqara');
+    expect(spots[0].name).toBe('Al-Baqarah');
     expect(spots[0].juz).toBe(1);
     expect(spots[2].juz).toBe(3);
     for (let i = 1; i < spots.length; i++) expect(spots[i].strength).toBeGreaterThanOrEqual(spots[i - 1].strength - 1e-9);

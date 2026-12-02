@@ -1,3 +1,4 @@
+import { WEEK_ORDER } from '@/lib/calendar';
 import { router } from '@/lib/router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -46,15 +47,16 @@ type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'hifz' | 'motives'
  * what shapes it, each row a short sheet. A change replans today only while
  * nothing has been recited; after that the sheets say "Applies from tomorrow."
  */
-/** Where Juz 'Amma begins under the 'juz' order (lib/order `AmmaFrom`). */
-const AMMA_FROM: { value: AmmaFrom; label: string }[] = [
-  { value: 'end', label: 'From An-Naas' },
-  { value: 'start', label: 'From An-Naba' },
+/** Where each juz begins under the 'juz' order (lib/order `AmmaFrom`), the default first. */
+const AMMA_FROM: { value: AmmaFrom; label: string; hint?: string }[] = [
+  { value: 'start', label: 'From its first surah', hint: "Juz 'Amma from An-Naba" },
+  { value: 'back', label: 'From its last surah', hint: "Juz 'Amma from An-Nas" },
+  { value: 'end', label: "Only Juz 'Amma from its last", hint: 'An-Nas first, every other juz from its first surah' },
 ];
 
 export default function PlanScreen() {
   const { width } = useWindowDimensions();
-  const { snapshot, settings, now, updateSettings, log, agenda, byHeart, focusOffered, goals, pause, teacherChecks, setAutoChecks, outlook, estimates, pausedDays, upNext, order } = useStore();
+  const { snapshot, settings, now, updateSettings, log, agenda, byHeart, focusOffered, goals, pause, teacherChecks, setAutoChecks, outlook, estimates, pausedDays, daysSet, upNext, order } = useStore();
   // A student of a class: their teacher's checks may update the plan (lib/checks), with their consent.
   const student = useSocial().groups.some((g) => g.kind === 'class' && g.role === 'member');
   // A reader who does no hifz sees no hifz settings, and can add memorization here.
@@ -77,8 +79,8 @@ export default function PlanScreen() {
   const about = useMemo(() => {
     if (open !== 'estimate') return [];
     const month = lastMonth(estimates);
-    return aboutLines(attendanceOf(new Set(log.map((r) => r.day)), settings.days, now, pausedDays), month ? lastMonthLine(month) : null);
-  }, [open, estimates, log, settings.days, now, pausedDays]);
+    return aboutLines(attendanceOf(new Set(log.map((r) => r.day)), daysSet, now, pausedDays), month ? lastMonthLine(month) : null);
+  }, [open, estimates, log, daysSet, now, pausedDays]);
   const openGoals = goals.filter((g) => g.status !== 'met');
   const today = dayKey(now);
   const goalsFull = openGoals.length >= MAX_GOALS;
@@ -143,7 +145,9 @@ export default function PlanScreen() {
 
       <Sheet visible={open === 'days'} title="Days" message={when} onClose={close}>
         <View style={styles.cells}>
-          {WEEKDAYS.map((name, i) => {
+          {/* Monday first (lib/calendar); each day keeps its own index in settings.days (Sunday first). */}
+          {WEEK_ORDER.map((i) => {
+            const name = WEEKDAYS[i];
             const on = settings.days[i];
             return (
               <Cell
@@ -209,17 +213,17 @@ export default function PlanScreen() {
             label={DIRECTION_LABEL[d]}
             hint={d === 'juz' ? 'Recommended' : undefined}
             selected={settings.direction === d}
-            // 'juz' stays open for where Juz 'Amma begins.
+            // 'juz' stays open for where each juz begins.
             onPress={() => (d === 'juz' ? save({ ...settings, direction: d, orderChosen: true }) : pick({ ...settings, direction: d, orderChosen: true }))}
           />
         ))}
         {settings.direction === 'juz' ? (
           <>
             <Txt variant="micro" tone="muted" accessibilityRole="header">
-              Juz &apos;Amma
+              Each juz
             </Txt>
             {AMMA_FROM.map((a) => (
-              <Choice key={a.value} label={a.label} selected={readAmmaFrom(settings.ammaFrom) === a.value} onPress={() => pick({ ...settings, ammaFrom: a.value, orderChosen: true })} />
+              <Choice key={a.value} label={a.label} hint={a.hint} selected={readAmmaFrom(settings.ammaFrom) === a.value} onPress={() => pick({ ...settings, ammaFrom: a.value, orderChosen: true })} />
             ))}
           </>
         ) : null}

@@ -13,7 +13,8 @@
  * settings that have it are moved over as they are read (`migrateFocus`, lib/focus).
  */
 import type { PlanSettings } from '@/lib/plan';
-import { shiftDay, weekdayOf } from '@/lib/strength';
+import { type DaysSet, restOn } from '@/lib/schedule';
+import { shiftDay } from '@/lib/strength';
 
 export type Motive = 'habit' | 'weak' | 'date' | 'steady';
 
@@ -115,9 +116,10 @@ export const PACE_HINT_QUIET_DAYS = 30;
  * has missed nothing. Frozen days count: a freeze kept the streak, but the day
  * was still missed. Lighter days (lib/pause, `paused`) do not: the reciter
  * chose them, and they are passed over like rest days. The same calendar-day
- * arithmetic as the streak (`shiftDay`, `weekdayOf`).
+ * arithmetic as the streak (`shiftDay`, `weekdayOf`). `weekDays`: the days set on each
+ * date (lib/schedule `daysAsSet`), as the streak reads them.
  */
-export function missedActiveDays(recitedDays: ReadonlySet<string>, today: string, weekDays: boolean[], window = MISSED_WINDOW_DAYS, paused?: ReadonlySet<string>): number {
+export function missedActiveDays(recitedDays: ReadonlySet<string>, today: string, weekDays: DaysSet, window = MISSED_WINDOW_DAYS, paused?: ReadonlySet<string>): number {
   let first: string | null = null;
   for (const day of recitedDays) if (first === null || day < first) first = day;
   if (first === null) return 0;
@@ -125,7 +127,7 @@ export function missedActiveDays(recitedDays: ReadonlySet<string>, today: string
   for (let back = 1; back <= window; back++) {
     const key = shiftDay(today, -back);
     if (key < first) break;
-    if (weekDays[weekdayOf(key)] === false) continue;
+    if (restOn(weekDays, key)) continue;
     if (!recitedDays.has(key) && !paused?.has(key)) missed++;
   }
   return missed;
@@ -189,10 +191,12 @@ export function suggestsFewerMinutes(opts: {
   minMinutes: number;
   /** Lighter days (lib/pause): never counted as missed, and nothing is suggested on one. */
   paused?: ReadonlySet<string>;
+  /** The days set on each date (lib/schedule `daysAsSet`); `settings.days` for every day when absent. */
+  daysSet?: DaysSet;
 }): boolean {
   const { settings, recitedDays, today, hints, minMinutes, paused } = opts;
   if (paused?.has(today)) return false;
   if (!hasMotive(settings.motives, 'steady') || settings.minutes <= minMinutes) return false;
   if (hints.paceDismissed && today < shiftDay(hints.paceDismissed, PACE_HINT_QUIET_DAYS)) return false;
-  return missedActiveDays(recitedDays, today, settings.days, MISSED_WINDOW_DAYS, paused) >= MISSED_HINT_FROM;
+  return missedActiveDays(recitedDays, today, opts.daysSet ?? settings.days, MISSED_WINDOW_DAYS, paused) >= MISSED_HINT_FROM;
 }

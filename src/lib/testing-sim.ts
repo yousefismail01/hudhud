@@ -1,5 +1,5 @@
 /** Test-only: runs the plan day by day as the store would, with ratings and skips chosen by a pattern. */
-import { juzRange, passageOfAyah, TOTAL_AYAHS } from '@/data/quran';
+import { juzRange, passageOfAyah, passageRange, surahOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
 import { settleAgenda, skipTask } from '@/lib/agenda';
 import { expectedRating, withRecitation } from '@/lib/forecast';
 import {
@@ -191,5 +191,29 @@ export function walkMaySkip(d: SimDay, id: number, pulled: ReadonlySet<number>, 
   const fresh = Math.floor(o.intervalDays * FRESH_SHARE);
   if (fresh > 0 && d.before.reviewedAt[id] && calendarDaysBetween(d.before.reviewedAt[id], d.time) < fresh) return true;
   // Recent and young material is the recent task's, never the walk's.
-  return o.tier === 'recent' || !!o.young || ((o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time) && o.dueDay > lapEnd);
+  if (o.tier === 'recent' || !!o.young || ((o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time) && o.dueDay > lapEnd)) return true;
+  // Old review reads whole surahs (plan.ts walkWhole): a resting passage is passed with its surah when nothing of the
+  // surah is owed today (a standard or due passage with ayahs not recited lately).
+  return (o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time) && !surahOwed(d, passageOfAyah(id), mask);
+}
+
+/** True when some passage of the surah passage `p` is in is owed to old review today (see `walkMaySkip`). */
+function surahOwed(d: SimDay, p: number, mask: Uint8Array): boolean {
+  const s = surahOfAyah(passageRange(p).start).n;
+  const { start, end } = surahRange(s);
+  // From where the walk stands when that is inside this surah before the passage (walkWhole reads on from there).
+  const walk = d.agenda.walk;
+  const from = walk && walk >= start && walk <= passageRange(p).start ? passageOfAyah(walk) : passageOfAyah(start);
+  for (let q = from; q <= passageOfAyah(end); q++) {
+    const o = d.outlook.get(q);
+    if (!o || o.tier === 'recent' || o.young || o.byHeart) continue;
+    if ((o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time)) continue;
+    const fresh = Math.floor(o.intervalDays * FRESH_SHARE);
+    const range = passageRange(q);
+    for (let id = range.start; id <= range.end; id++) {
+      if (d.before.state[id] !== AyahState.Memorized || mask[id]) continue;
+      if (!(fresh > 0 && d.before.reviewedAt[id] && calendarDaysBetween(d.before.reviewedAt[id], d.time) < fresh)) return true;
+    }
+  }
+  return false;
 }

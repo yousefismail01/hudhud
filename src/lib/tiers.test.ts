@@ -1,4 +1,4 @@
-import { AYAH_LINES, juzRange, pageRange, passageOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
+import { AYAH_LINES, juzRange, pageRange, passageOfAyah, passageRange, surahOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
 import { afterDay, afterDayWith } from '@/lib/forecast';
 import { NEW_YOUNG_EVERY } from '@/lib/focus';
 import {
@@ -380,7 +380,8 @@ describe('passageOutlook agrees with buildPlan', () => {
         const p = byPassage.get(passage)!;
         expect(p.tier).not.toBe('recent');
         expect(p.young).toBeUndefined();
-        expect(resting(p)).toBe(false);
+        // Resting only when read through with its surah (plan.ts walkWhole): another passage of the surah is owed.
+        if (resting(p)) expect([...old].some((q) => q !== passage && surahOfAyah(passageRange(q).start).n === surahOfAyah(passageRange(passage).start).n && !resting(byPassage.get(q)!))).toBe(true);
         if (p.tier === 'firm' || p.tier === 'settled') firmOrSettledSeen++;
       }
       // Ported for the walk: the old "most due first" ordering is replaced by mushaf order, checked

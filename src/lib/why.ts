@@ -51,7 +51,7 @@ const CONFIDENCE: Record<'solid' | 'shaky' | 'weak', ConfidenceWord> = { solid: 
 
 export type PassageWhy = {
   passage: number;
-  /** "Al-Baqara 142–147" */
+  /** "Al-Baqarah 142–147" */
   title: string;
   /** Calendar days since it was last recited; null if never since it was added. */
   lastRecitedDays: number | null;
@@ -109,7 +109,7 @@ export type Why = Common &
         wrapsToday: boolean;
         /** Whole minutes of the task pulled forward rather than walked. */
         pulledMinutes: number;
-        /** "Al-Baqara 150–152": the rest of a passage divided today, which comes next time. */
+        /** "Al-Baqarah 150–152": the rest of a passage divided today, which comes next time. */
         restNextTime: string | null;
         /** Passages inside the run it stepped over, resting or set aside. */
         stepsOver: string[];
@@ -128,9 +128,9 @@ export type Why = Common &
     | { kind: 'recent'; passages: PassageWhy[]; recentDays: number }
     | {
         kind: 'new';
-        /** "Al-Waaqia 9": the ayah it carries on from, or null when it begins a surah or a fresh place. */
+        /** "Al-Waqi'ah 9": the ayah it carries on from, or null when it begins a surah or a fresh place. */
         continuesFrom: string | null;
-        /** Where it begins: "Al-Hadid" or "Al-Waaqia 10". */
+        /** Where it begins: "Al-Hadid" or "Al-Waqi'ah 10". */
         begins: string;
         minutes: number;
         end: PortionEnd | null;

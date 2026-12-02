@@ -1,6 +1,6 @@
 /**
  * By heart: material the reciter knows so well it needs no ordinary review
- * (Al-Fatiha, the surahs recited in every prayer). It is left out of the walk,
+ * (Al-Fatihah, the surahs recited in every prayer). It is left out of the walk,
  * the recent block, rescue, pulled pieces and every minutes figure, and comes
  * up once a year as a check inside old review. It still counts as kept
  * everywhere, and is shown as solid: it never decays while by heart.
@@ -15,11 +15,11 @@
  *   or last recited (a recitation is a check: the reciter recited it), nudged
  *   by up to BY_HEART_SPREAD_DAYS from its number so passages marked together
  *   do not all come up on one day.
- * - By itself (owner's decision, 2026-12-01): Al-Fatiha and every short surah
+ * - By itself (owner's decision, 2026-12-01): Al-Fatihah and every short surah
  *   known before the app are by heart without asking, as review of what is
  *   recited in every prayer asks for nothing (`autoHeart`). Each surah once
  *   only (`auto`): returned to review, by a rating or by hand, it stays there.
- *   Not while any of it is weak (known but rusty is reviewed), and Al-Fatiha
+ *   Not while any of it is weak (known but rusty is reviewed), and Al-Fatihah
  *   learned in the app only FATIHA_SETTLE_DAYS after it was memorized.
  * - It holds while every ayah stays memorized and nothing has rated or set it
  *   below solid since it was marked: a Shaky or Forgot recitation (the check or
@@ -48,9 +48,9 @@ export const BY_HEART_SPREAD_DAYS = 30;
  */
 export const HEART_HOLD_FROM = 0.75;
 /** By-heart material is shown at its recorded strength, never decayed, and never under solid (0.9: `strengthNow` in lib/snapshot). */
-/** A short surah is one passage that fits on one page of the Madinah print (Al-Fatiha and most of Juz 30). */
+/** A short surah is one passage that fits on one page of the Madinah print (Al-Fatihah and most of Juz 30). */
 const SHORT_MAX_LINES = LINES_PER_PAGE + 0.05;
-/** Chosen to begin with when by heart is offered (Today's first-week line, ui/heart-sheet), when memorized: Al-Fatiha and the last three surahs, recited in every prayer. */
+/** Chosen to begin with when by heart is offered (Today's first-week line, ui/heart-sheet), when memorized: Al-Fatihah and the last three surahs, recited in every prayer. */
 export const HEART_PRESELECT = [1, 112, 113, 114] as const;
 /**
  * The suggestion: a short surah held settled (every ayah at the top strength,
@@ -78,7 +78,7 @@ export type ByHeart = {
 
 export const NO_HEART: ByHeart = { items: [], settledSince: {}, declined: {}, auto: {} };
 
-/** Al-Fatiha learned in the app is by heart this many days after it was memorized (the recent review first). */
+/** Al-Fatihah learned in the app is by heart this many days after it was memorized (the recent review first). */
 export const FATIHA_SETTLE_DAYS = 7;
 
 export type HeartTarget = { unit: 'surah' | 'passage'; n: number };
@@ -278,7 +278,7 @@ export function declineHeart(h: ByHeart | undefined, surah: number, now: number)
 }
 
 /**
- * The surahs by heart by themselves now: Al-Fatiha, and the short surahs known
+ * The surahs by heart by themselves now: Al-Fatihah, and the short surahs known
  * before the app (`heartKnownBefore`), wholly memorized and none of it weak; not
  * by heart already, never made so by themselves before, not declined.
  */
@@ -365,7 +365,7 @@ export function heartSuggestion(h: ByHeart | undefined, snapshot: Snapshot, now:
 export type HeartView = {
   /** Its passages, to return them to review together. */
   passages: number[];
-  /** "Al-Ikhlaas", "Al-Baqara 255–257". */
+  /** "Al-Ikhlas", "Al-Baqarah 255–257". */
   title: string;
   /** The soonest check among its passages (YYYY-MM-DD), and the start of that day. */
   checkDay: string;
@@ -397,8 +397,8 @@ export function heartViews(h: ByHeart | undefined, snapshot: Snapshot): HeartVie
 }
 
 /**
- * The order surahs known by heart are listed in (the offer and the Settings list): Al-Fatiha first, as
- * it is recited in every prayer, then from An-Naas backwards, as Juz 'Amma is learned.
+ * The order surahs known by heart are listed in (the offer and the Settings list): Al-Fatihah first, as
+ * it is recited in every prayer, then from An-Nas backwards, as Juz 'Amma is learned.
  */
 export function heartRank(surah: number): number {
   return surah === 1 ? 0 : 115 - surah;

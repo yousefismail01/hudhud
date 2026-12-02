@@ -9,7 +9,7 @@ import { AyahState, dayKey } from '@/lib/strength';
 import { NOW, rowsFor, snapshotOf } from '@/lib/testing';
 
 const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 30 };
-/** Juz 30 held a while, Al-Mursalaat learned yesterday. */
+/** Juz 30 held a while, Al-Mursalat learned yesterday. */
 const start = () =>
   snapshotOf([
     { ranges: [juzRange(30)], strength: 0.9, reviewedDaysAgo: 8 },

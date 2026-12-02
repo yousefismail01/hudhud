@@ -18,6 +18,7 @@ import {
   orderText,
   pinNext,
   pushLater,
+  readAmmaFrom,
   readOrder,
   settleOrder,
   surahOrder,
@@ -40,7 +41,7 @@ const half = (n: number) => {
 
 /**
  * The owner's account: all of Juz 30, three surahs of Juz 29 (Al-Mulk, Al-Qalam,
- * Al-Haaqqa) and half of the fourth (Al-Ma'aarij), all held well, marked in setup.
+ * Al-Haqqah) and half of the fourth (Al-Ma'arij), all held well, marked in setup.
  */
 const OWNER = (): Snapshot =>
   snapshotOf([
@@ -50,17 +51,18 @@ const OWNER = (): Snapshot =>
 const MAARIJ_REST = half(70).end + 1;
 
 describe('the direction', () => {
-  test("'juz': Juz 'Amma from An-Naas back, then each juz from its first surah, Juz 29 down to Juz 1", () => {
+  // The 'juz' key is the order of `ammaFrom: 'end'` (the default until 2026-12-02), unchanged.
+  test("'juz': Juz 'Amma from An-Nas back, then each juz from its first surah, Juz 29 down to Juz 1", () => {
     const order = surahOrder('juz');
     expect(order).toHaveLength(114);
     expect(new Set(order).size).toBe(114);
     // Juz 30: 114 back to 78.
     expect(order.slice(0, 37)).toEqual(Array.from({ length: 37 }, (_, i) => 114 - i));
-    // Juz 29: Al-Mulk forward to Al-Mursalaat.
+    // Juz 29: Al-Mulk forward to Al-Mursalat.
     expect(order.slice(37, 48)).toEqual([67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77]);
-    // Juz 28: Al-Mujaadila forward to At-Tahrim.
+    // Juz 28: Al-Mujadila forward to At-Tahrim.
     expect(order.slice(48, 57)).toEqual([58, 59, 60, 61, 62, 63, 64, 65, 66]);
-    // A surah is placed in the juz it begins in, once: Juz 1 is Al-Faatiha and Al-Baqara, last.
+    // A surah is placed in the juz it begins in, once: Juz 1 is Al-Fatihah and Al-Baqarah, last.
     expect(order.slice(-2)).toEqual([1, 2]);
     // Juz by juz from the end, each juz's surahs ascending.
     const juzOf = (n: number) => juzOfAyah(surahRange(n).start);
@@ -92,22 +94,71 @@ describe('the direction', () => {
   });
 });
 
-describe("where Juz 'Amma begins (settings.ammaFrom)", () => {
+describe('where each juz begins (settings.ammaFrom)', () => {
   const AMMA = Array.from({ length: 37 }, (_, i) => 78 + i);
-  test("'end' (and absent) from An-Naas back; 'start' from An-Naba forward; the rest unchanged", () => {
-    expect(orderKeyOf({ direction: 'juz' })).toBe('juz');
+  const juzOf = (n: number) => juzOfAyah(surahRange(n).start);
+
+  test("absent and 'start' are every juz forward; 'end' is Juz 'Amma from An-Nas; 'back' is every juz from its last surah", () => {
+    expect(orderKeyOf({ direction: 'juz' })).toBe('juz-amma-start');
+    expect(orderKeyOf({ direction: 'juz', ammaFrom: 'start' })).toBe('juz-amma-start');
     expect(orderKeyOf({ direction: 'juz', ammaFrom: 'end' })).toBe('juz');
-    expect(orderKeyOf({ direction: 'end', ammaFrom: 'start' })).toBe('end');
-    const back = surahOrder(orderKeyOf({ direction: 'juz', ammaFrom: 'end' }));
+    expect(orderKeyOf({ direction: 'juz', ammaFrom: 'back' })).toBe('juz-back');
+    // The default settings carry no choice: the order is the forward one.
+    expect(DEFAULT_SETTINGS.ammaFrom).toBeUndefined();
+    expect(orderKeyOf(DEFAULT_SETTINGS)).toBe('juz-amma-start');
+    // The other directions never read it.
+    for (const ammaFrom of ['start', 'end', 'back'] as const) {
+      expect(orderKeyOf({ direction: 'end', ammaFrom })).toBe('end');
+      expect(orderKeyOf({ direction: 'start', ammaFrom })).toBe('start');
+    }
+  });
+
+  test('a saved value that is not a choice reads as the default', () => {
+    expect(readAmmaFrom('start')).toBe('start');
+    expect(readAmmaFrom('end')).toBe('end');
+    expect(readAmmaFrom('back')).toBe('back');
+    for (const v of [undefined, null, '', 'juz', 'sideways', 0, true, {}]) expect(readAmmaFrom(v)).toBe('start');
+    expect(orderKeyOf({ direction: 'juz', ammaFrom: 'sideways' as never })).toBe('juz-amma-start');
+  });
+
+  test("'start': Juz 'Amma from An-Naba forward, the rest as under 'end'", () => {
+    const end = surahOrder(orderKeyOf({ direction: 'juz', ammaFrom: 'end' }));
     const front = surahOrder(orderKeyOf({ direction: 'juz', ammaFrom: 'start' }));
-    expect(back.slice(0, 37)).toEqual([...AMMA].reverse());
+    expect(end.slice(0, 37)).toEqual([...AMMA].reverse());
     expect(front.slice(0, 37)).toEqual(AMMA);
-    expect(front.slice(37)).toEqual(back.slice(37));
+    expect(front.slice(37)).toEqual(end.slice(37));
+    // Every juz ascending, Juz 30 down to Juz 1.
+    for (let i = 0; i + 1 < front.length; i++) {
+      const [a, b] = [front[i], front[i + 1]];
+      expect(juzOf(a) > juzOf(b) || (juzOf(a) === juzOf(b) && a < b)).toBe(true);
+    }
+  });
+
+  test("'back': every juz from its last surah back to its first, Juz 30 down to Juz 1", () => {
+    const back = surahOrder('juz-back');
+    expect(back).toHaveLength(114);
+    expect(new Set(back).size).toBe(114);
+    // Juz 30: An-Nas back to An-Naba.
+    expect(back.slice(0, 37)).toEqual([...AMMA].reverse());
+    // Juz 29: Al-Mursalat back to Al-Mulk.
+    expect(back.slice(37, 48)).toEqual([77, 76, 75, 74, 73, 72, 71, 70, 69, 68, 67]);
+    // Juz 28: At-Tahrim back to Al-Mujadila.
+    expect(back.slice(48, 57)).toEqual([66, 65, 64, 63, 62, 61, 60, 59, 58]);
+    // Juz 1 is last: Al-Baqarah, then Al-Fatihah.
+    expect(back.slice(-2)).toEqual([2, 1]);
+    for (let i = 0; i + 1 < back.length; i++) {
+      const [a, b] = [back[i], back[i + 1]];
+      expect(juzOf(a) > juzOf(b) || (juzOf(a) === juzOf(b) && a > b)).toBe(true);
+    }
+    // The same juz in the same places as the forward order, each one reversed.
+    const front = surahOrder('juz-amma-start');
+    expect(back.map(juzOf)).toEqual(front.map(juzOf));
   });
 
   test.each([
-    ['end', 114, 113],
     ['start', 78, 79],
+    ['end', 114, 113],
+    ['back', 114, 113],
   ] as const)('%s: a reciter with nothing memorized begins with %s, then %s', (ammaFrom, first, second) => {
     const settings = { ...S, ammaFrom };
     expect(firstSurah(newOf(buildPlan(snapshotOf([]), settings, NOW)))).toBe(first);
@@ -125,25 +176,39 @@ describe("where Juz 'Amma begins (settings.ammaFrom)", () => {
     expect(seen.slice(0, 2)).toEqual([first, second]);
   });
 
-  test.each(['end', 'start'] as const)("%s: the owner's begun surah still comes first, then Juz 29 on", (ammaFrom) => {
+  test('no choice saved: a reciter with nothing memorized begins with An-Naba', () => {
+    expect(S.ammaFrom).toBeUndefined();
+    const task = newOf(buildPlan(snapshotOf([]), S, NOW))!;
+    expect(firstSurah(task)).toBe(78);
+    expect(task.ranges[0].start).toBe(surahRange(78).start);
+    expect(buildPlan(snapshotOf([]), S, NOW)).toEqual(buildPlan(snapshotOf([]), { ...S, ammaFrom: 'start' }, NOW));
+  });
+
+  test.each([
+    ['start', [70, 71, 72, 73, 74, 75]],
+    ['end', [70, 71, 72, 73, 74, 75]],
+    ['back', [70, 77, 76, 75, 74, 73]],
+  ] as const)("%s: the owner's begun surah still comes first, then the rest of Juz 29 in its order", (ammaFrom, expected) => {
     const view = upNext(OWNER(), { ...S, ammaFrom }, NOW);
-    expect(view.items.map((i) => i.surah)).toEqual([70, 71, 72, 73, 74, 75]);
+    expect(view.items.map((i) => i.surah)).toEqual(expected);
     expect(view.items[0].why).toBe('begun');
   });
 
-  test('review is the same whichever end Juz \'Amma begins at', () => {
+  test('review is the same wherever a juz begins', () => {
     const snapshot = snapshotOf([{ ranges: [surahRange(67), surahRange(114), surahRange(113)], strength: 0.9, reviewedDaysAgo: 9 }]);
-    const review = (ammaFrom: 'end' | 'start') =>
+    const review = (ammaFrom?: 'end' | 'start' | 'back') =>
       buildPlan(snapshot, { ...S, ammaFrom }, NOW)
         .filter((t) => t.kind !== 'new')
         .map((t) => [t.id, t.ranges, t.minutes]);
     expect(review('start')).toEqual(review('end'));
+    expect(review('back')).toEqual(review('end'));
+    expect(review()).toEqual(review('end'));
     expect(review('end').length).toBeGreaterThan(0);
   });
 });
 
-describe("the owner's account: Juz 30, Al-Mulk to Al-Haaqqa, half of Al-Ma'aarij", () => {
-  test.each(DIRECTIONS)('%s: new lines continue Al-Ma\'aarij from its first unlearned ayah', (direction) => {
+describe("the owner's account: Juz 30, Al-Mulk to Al-Haqqah, half of Al-Ma'arij", () => {
+  test.each(DIRECTIONS)('%s: new lines continue Al-Ma\'arij from its first unlearned ayah', (direction) => {
     const snapshot = OWNER();
     const task = newOf(buildPlan(snapshot, { ...S, direction }, NOW))!;
     expect(task.ranges[0].start).toBe(MAARIJ_REST);
@@ -154,7 +219,7 @@ describe("the owner's account: Juz 30, Al-Mulk to Al-Haaqqa, half of Al-Ma'aarij
     ['juz', 71, 72],
     ['end', 77, 76],
     ['start', 1, 2],
-  ] as const)("%s: once Al-Ma'aarij is whole, the next are %s then %s", (direction, then, after) => {
+  ] as const)("%s: once Al-Ma'arij is whole, the next are %s then %s", (direction, then, after) => {
     const settings = { ...S, direction };
     const seen: number[] = [];
     simulate({
@@ -205,7 +270,7 @@ describe('finish what is begun', () => {
       memorizedRows({ ranges: [{ start: surahRange(36).start, end: surahRange(36).start + 30 }], strength: 0.9, reviewedDaysAgo: 1, learnedDaysAgo: 2 }),
     );
     expect(begunSurahs(older, fresh(older), 'juz')).toEqual([36, 70]);
-    // Both from setup: the further along first (three quarters of Al-Mursalaat before half of Al-Ma'aarij).
+    // Both from setup: the further along first (three quarters of Al-Mursalat before half of Al-Ma'arij).
     const r77 = surahRange(77);
     const both = snapshotOf([{ ranges: [half(70), { start: r77.start, end: r77.start + 37 }], strength: 0.9, reviewedDaysAgo: 3 }]);
     expect(begunSurahs(both, fresh(both), 'juz')).toEqual([77, 70]);
@@ -340,7 +405,7 @@ describe('everything that says "next" agrees', () => {
     // The goal's own lines come first: nothing before it.
     const need = goalNeeds(goals, snapshot, 'juz', never, want, { begun: [70] }).get('g1')!;
     expect(need.fresh).toBeCloseTo(nuh, 6);
-    // An amount names no material: "1 more juz" from Al-Faatiha waits for the begun Al-Ma'aarij first.
+    // An amount names no material: "1 more juz" from Al-Fatihah waits for the begun Al-Ma'arij first.
     const amount = addGoal(undefined, { unit: 'amount', of: 'juz', count: 1 }, shiftDay(TODAY, 300), snapshot, TODAY)!;
     const steered = goalNeeds(amount, snapshot, 'start', never, want, { begun: [70] }).get('g1')!;
     const plain = goalNeeds(amount, snapshot, 'start', never, want).get('g1')!;
@@ -366,7 +431,7 @@ describe('the saved order', () => {
     expect(readAgenda(null, null, null).order).toBeUndefined();
     expect(agendaRows(agenda, agenda)).toEqual([]);
     expect(agendaRows(NO_AGENDA, agenda)).toEqual([{ key: ORDER_KEY, value: orderText(agenda.order) }]);
-    // Al-Ma'aarij learned in full: its pin goes; nothing the plan sees changed, so no rebuild.
+    // Al-Ma'arij learned in full: its pin goes; nothing the plan sees changed, so no rebuild.
     const whole = withRows(OWNER(), memorizedRows({ ranges: [surahRange(70)], strength: 0.9, reviewedDaysAgo: 0 }));
     expect(settleOrder(agenda.order, whole)).toEqual({ next: [36], later: [71] });
     const settled = settleAgenda(agenda, whole, S, NOW);

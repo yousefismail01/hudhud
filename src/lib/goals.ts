@@ -1,13 +1,13 @@
 /**
  * Dated goals: personal milestones inside the overall plan ("Juz 30 by 1 March",
- * "Al-Baqara by June", "5 more juz this year").
+ * "Al-Baqarah by June", "5 more juz this year").
  *
  * THE DESIGN
  *
  * What a goal is. Material to have **memorized** by a calendar day: a surah, a
  * juz or a hizb, or an amount more than when it was set ("3 more juz", "20 more
  * sections": whatever the plan learns next). Named by lib/labels ("Juz 30",
- * "Al-Baqara") or as its count ("3 more juz"); never free text. At most
+ * "Al-Baqarah") or as its count ("3 more juz"); never free text. At most
  * MAX_GOALS (10, the owner's number) open at once; met goals do not count toward it.
  * Ten costs the engine nothing more than one: the order is one list of stretches,
  * the needs one pass over the ayahs, and all ten ride the plan's single projection. It is met when every ayah of its material is
@@ -185,7 +185,7 @@ export function rangeOfGoal(target: GoalTarget): AyahRange | null {
   return target.unit === 'surah' ? surahRange(target.n) : target.unit === 'juz' ? juzRange(target.n) : hizbRange(target.n);
 }
 
-/** "Juz 30", "Al-Baqara", "Hizb 57"; an amount as its count: "3 more juz", "1 more section". */
+/** "Juz 30", "Al-Baqarah", "Hizb 57"; an amount as its count: "3 more juz", "1 more section". */
 export function goalTitle(target: GoalTarget): string {
   const range = rangeOfGoal(target);
   if (range) return titleOf(range);
@@ -387,6 +387,7 @@ function spansIn(range: AyahRange, direction: OrderKey): AyahRange[] {
 const WHOLE: Record<OrderKey, AyahRange[]> = {
   juz: surahOrder('juz').map((n) => surahRange(n)),
   'juz-amma-start': surahOrder('juz-amma-start').map((n) => surahRange(n)),
+  'juz-back': surahOrder('juz-back').map((n) => surahRange(n)),
   start: surahOrder('start').map((n) => surahRange(n)),
   end: surahOrder('end').map((n) => surahRange(n)),
 };

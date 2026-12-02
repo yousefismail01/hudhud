@@ -260,7 +260,7 @@ describe('set aside', () => {
 
   test('set aside for memorizing while something else is left: new work moves on, and it returns when the rest is done', () => {
     const s: PlanSettings = { ...settings, goal: 'parts', goalJuz: [30], minutes: 60 };
-    // All of juz 30 known except An-Naba and An-Naazi'aat; An-Naba is half learned.
+    // All of juz 30 known except An-Naba and An-Nazi'at; An-Naba is half learned.
     const naba = surahRange(78);
     const naz = surahRange(79);
     const snapshot = withRows(
@@ -387,7 +387,7 @@ describe('set aside', () => {
 
 test('back early and out of the walk’s reach: its own piece, flagged with why, until it is recited', () => {
   const keep: PlanSettings = { ...settings, goal: 'keep', minutes: 10 };
-  // Both juz due; the walk stands at juz 29, Abasa (juz 30) out of a 10-minute day's reach.
+  // Both juz due; the walk stands at juz 29, 'Abasa (juz 30) out of a 10-minute day's reach.
   const snapshot = snapshotOf([{ ranges: [juzRange(29), juzRange(30)], strength: 0.85, reviewedDaysAgo: 8 }]);
   const abasa = surahRange(80);
   const agenda: Agenda = {
