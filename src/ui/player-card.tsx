@@ -144,6 +144,46 @@ export function PlayerBar({ surah, onPlay, playLabel = 'Play from this page' }: 
 }
 
 /**
+ * The recitation outside the reader (owner, 2026-12-02: once out of the mushaf there was no way to control what
+ * was playing): a slim glass bar over the tab pill while something is recited or paused. The name and ayah open
+ * the reader at that ayah; Play or Pause and Stop are here. Nothing when nothing is recited.
+ */
+export function NowReciting() {
+  const player = usePlayer();
+  if (!player.queue) return null;
+  const { surah, ayah } = ayahRef(player.queue.ayah);
+  const name = reciterOf(player.reciter || readerPrefs().reciter).name;
+  const place = player.failed ? 'Needs a connection' : `${surah.en}: ${player.basmala ? 'Bismillah' : ayah}`;
+  const at = player.queue.ayah;
+  return (
+    <Glass round={radius.full} style={styles.bar}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${name}, ${place}`}
+        accessibilityHint="Opens the mushaf at this ayah"
+        onPress={() => {
+          feel.select();
+          router.push({ pathname: '/mushaf', params: { active: String(at) } });
+        }}
+        style={({ pressed }) => [styles.barName, pressed && styles.pressed]}>
+        <Txt variant="label" numberOfLines={1} style={styles.bold}>
+          {name}
+        </Txt>
+        <Txt variant="caption" numberOfLines={1}>
+          {place}
+        </Txt>
+      </Pressable>
+      {player.failed ? (
+        <Control symbol="arrow.clockwise" label="Try again" size={22} onPress={() => player.queue && play(player.queue.ayah, player.queue.end, player.queue.times)} />
+      ) : (
+        <Control symbol={player.paused ? 'play.fill' : 'pause.fill'} label={player.paused ? 'Play' : 'Pause'} size={24} onPress={() => (player.paused ? resume() : pause())} />
+      )}
+      <Control symbol="xmark" label="Stop" size={14} round onPress={stop} />
+    </Glass>
+  );
+}
+
+/**
  * The ayah's progress, gliding: the player reports its place four times a second, and the fill moves to each
  * report over that quarter second (native driver) instead of jumping. Back to the start at once on a new ayah.
  * With `onSeek`, a tap or a drag along it moves within the ayah (owner, 2026-12-01): the fill follows the finger,

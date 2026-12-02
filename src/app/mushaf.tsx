@@ -12,7 +12,8 @@
  * Reading here records nothing (no log row, no khatm, no plan change).
  */
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { SFSymbol } from 'expo-symbols';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Animated, FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,7 +22,7 @@ import { ayahRef, juzOfAyah, surahRange, surahs, TOTAL_AYAHS } from '@/data/qura
 import { play, usePlayer } from '@/lib/ayah-player';
 import { highlightMap, isBookmarked } from '@/lib/marks';
 import { ayahHifz, tasksOnPage } from '@/lib/mushaf-hifz';
-import { HOLD_HINT, holdHintDue, holdHintSeen, keepPage, keepPrefs, lastPage, type ReaderPrefs, readerOpened, readerPrefs, sizeAfter, styleOf, takePlace, zoomDuring } from '@/lib/mushaf-place';
+import { HOLD_HINT, holdHintDue, holdHintSeen, keepPage, keepPrefs, lastPage, type ReaderPrefs, readerOpened, readerPrefs, sizeAfter, styleOf, takePlace } from '@/lib/mushaf-place';
 import { themeOf, themeShade } from '@/lib/mushaf-shade';
 import { similarIn } from '@/lib/similar';
 import { passageOutlook, type PassageOutlook } from '@/lib/plan';
@@ -331,22 +332,28 @@ export default function MushafScreen() {
     const after = setTimeout(() => setOnly(null), JUMP_SETTLE_MS);
     return () => clearTimeout(after);
   }, [page]);
-  // Two fingers change the translation view's text size. While they move, what is drawn is scaled with them (one
-  // native transform, no text laid out again); when they lift, the text is set once at the size they reached.
-  const translating = prefs.mode === 'translation';
-  const resize = useCallback((size: number) => {
-    setPrefs((p) => {
-      const kept = { ...p, size };
-      keepPrefs(kept);
-      return kept;
-    });
-  }, []);
-  const [zoom] = useState(() => new Animated.Value(1));
-  const pinch = useMemo(() => sizePinch(translating, zoom, resize, reducedMotion), [translating, zoom, resize, reducedMotion]);
-  // The text is set at its new size: in the same commit the drawn scale goes back to 1, so nothing jumps.
-  useLayoutEffect(() => {
-    zoom.setValue(1);
-  }, [prefs.size, zoom]);
+  // Two fingers change the reading view's text size, and the text itself follows them: everything on the page is
+  // set again at each step the fingers pass (lib/mushaf-place `sizeAfter`), its lines wrapping anew, never the
+  // page drawn larger. The size is kept when they lift.
+  const translating = prefs.mode !== 'page';
+  // The tajweed pages are colour fonts, drawn again far more slowly at each size: fewer, larger steps while the
+  // fingers move, so the text keeps up with them. Where they lift is kept as finely either way.
+  const coarse = prefs.script !== 'plain';
+  const [live, setLive] = useState<number | null>(null);
+  const textSize = live ?? prefs.size;
+  const pinch = useMemo(
+    () =>
+      sizePinch(translating, coarse, setLive, (size) => {
+        setPrefs((p) => {
+          if (p.size === size) return p;
+          const kept = { ...p, size };
+          keepPrefs(kept);
+          return kept;
+        });
+        setLive(null);
+      }),
+    [translating, coarse],
+  );
   const setMode = (mode: ReaderPrefs['mode']) => {
     const next = { ...prefs, mode };
     Animated.timing(pageFade, { toValue: 0, duration: reducedMotion ? 0 : 140, useNativeDriver: true }).start(() => {
@@ -373,12 +380,10 @@ export default function MushafScreen() {
       <GestureHandlerRootView style={styles.flex}>
       <GestureDetector gesture={pinch}>
       <Animated.View style={[styles.flex, { opacity: pageFade }]}>
-      {/* The pinch's scale, from the top of the page so the lines grow down from where they are read. */}
-      <Animated.View style={[styles.flex, styles.zoomed, { transform: [{ scale: zoom }] }]}>
       <FlatList
         ref={list}
         data={PAGES}
-        extraData={`${prefs.mode}${prefs.translation}${prefs.shade}${prefs.size}${style}${active}${only}`}
+        extraData={`${prefs.mode}${prefs.translation}${prefs.shade}${textSize}${style}${active}${only}`}
         keyExtractor={(p) => String(p)}
         horizontal
         scrollsToTop={false}
@@ -408,7 +413,7 @@ export default function MushafScreen() {
           const followed = reciting !== null && reciting >= range.start && reciting <= range.end ? reciting : null;
           const headTop = Math.max(space.s, insets.top - HEADER_RISE);
           const footBottom = Math.max(space.s, insets.bottom - FOOTER_SINK);
-          return prefs.mode === 'translation' ? (
+          return prefs.mode !== 'page' ? (
             // The ayahs scroll from under the header's line to the screen's foot; the page number floats over them where a
             // printed page has it, always in view (owner, 2026-12-01). Scrolled to its end, the page's last ayah rests just above it.
             <View style={[styles.reading, { width, paddingTop: headTop + EDGE_LINE }]}>
@@ -422,7 +427,9 @@ export default function MushafScreen() {
                 shade={shadeOf(item)}
                 highlights={highlights}
                 active={mine}
-                size={prefs.size}
+                // While two fingers move, only the page under them is set again; the others take the size once they lift.
+                size={item === page ? textSize : prefs.size}
+                bare={prefs.mode === 'arabic'}
                 foot={footBottom + MARKER_HEIGHT + space.s}
                 // The ayah being recited, else one just landed on (a search result, a similar verse), scrolled into view.
                 follow={followed ?? (landed !== null && landed >= range.start && landed <= range.end ? landed : null)}
@@ -442,7 +449,6 @@ export default function MushafScreen() {
         }}
       />
 
-      </Animated.View>
       </Animated.View>
       </GestureDetector>
       </GestureHandlerRootView>
@@ -474,9 +480,10 @@ export default function MushafScreen() {
         </Glass>
         <Glass round={radius.full} style={styles.buttons}>
           <IconButton
-            symbol={prefs.mode === 'translation' ? 'book' : 'text.alignleft'}
-            label={prefs.mode === 'translation' ? 'Show the mushaf' : 'Show the translation'}
-            onPress={() => setMode(prefs.mode === 'translation' ? 'page' : 'translation')}
+            // One button steps through the three views: the pages, the ayahs in Arabic alone, the ayahs with the translation.
+            symbol={NEXT_VIEW[prefs.mode].symbol}
+            label={NEXT_VIEW[prefs.mode].label}
+            onPress={() => setMode(NEXT_VIEW[prefs.mode].mode)}
           />
           <IconButton symbol="gearshape" label="Mushaf settings" onPress={() => router.push('/mushaf-settings')} />
         </Glass>
@@ -678,30 +685,45 @@ export default function MushafScreen() {
   );
 }
 
+/** Sizes to a unit while a pinch moves over the tajweed (colour) fonts: twentieths, against the fiftieths kept. */
+const COARSE_STEPS = 20;
+
+/** The view the reader's view button goes to from each, with the button's symbol and what it says. */
+const NEXT_VIEW: Record<ReaderPrefs['mode'], { mode: ReaderPrefs['mode']; symbol: SFSymbol; label: string }> = {
+  page: { mode: 'arabic', symbol: 'text.alignright', label: 'Show ayah by ayah' },
+  arabic: { mode: 'translation', symbol: 'text.alignleft', label: 'Show the translation' },
+  translation: { mode: 'page', symbol: 'book', label: 'Show the mushaf' },
+};
+
 /**
- * Two fingers on the translation view. While they move, the page is scaled with them (`zoom`, a transform: the
- * text is not laid out again, so it follows every frame); when they lift, the text is set once at the size they
- * reached (lib/mushaf-place `sizeAfter`) and kept. A pinch that ends where it began, or is taken away by the
- * system, eases back to the size it had.
+ * Two fingers on the reading view: `move` is told the size the fingers are at as they move (a step of the sizes
+ * the text can take: the same step is told again and React drops it), `end` the size they left it at, also when
+ * the system takes the pinch away.
  */
-function sizePinch(enabled: boolean, zoom: Animated.Value, resize: (size: number) => void, reduced: boolean) {
+function sizePinch(enabled: boolean, coarse: boolean, move: (size: number) => void, end: (size: number) => void) {
   let from = 1;
-  const settle = () => {
-    if (reduced) zoom.setValue(1);
-    else Animated.spring(zoom, { toValue: 1, friction: 9, tension: 120, useNativeDriver: false }).start();
-  };
+  let latest = 1;
+  let frame: number | null = null;
   return Gesture.Pinch()
     .runOnJS(true)
     .enabled(enabled)
     .onStart(() => {
       from = readerPrefs().size;
     })
-    .onUpdate((e) => zoom.setValue(zoomDuring(from, e.scale)))
-    .onEnd((e, done) => {
-      const next = done ? sizeAfter(from, e.scale) : from;
-      // The same size: nothing is set again, so the drawn scale eases back by itself.
-      if (next === from) settle();
-      else resize(next);
+    .onUpdate((e) => {
+      // At most one size a frame, the latest: the fingers report faster than the text can be set.
+      const size = sizeAfter(from, e.scale);
+      latest = coarse ? Math.round(size * COARSE_STEPS) / COARSE_STEPS : size;
+      if (frame !== null) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        move(latest);
+      });
+    })
+    .onEnd((e) => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+      end(sizeAfter(from, e.scale));
     });
 }
 
@@ -885,7 +907,6 @@ const styles = StyleSheet.create({
   bold: { fontFamily: face.bold },
   flex: { flex: 1 },
   // The pinch scales from the top of the view: the lines being read stay under the fingers' upper edge and grow downward.
-  zoomed: { transformOrigin: 'top' },
   playerSlot: { paddingHorizontal: space.s },
   bottom: {
     position: 'absolute',

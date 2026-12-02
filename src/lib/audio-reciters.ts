@@ -14,9 +14,9 @@ export type Reciter = { id: string; name: string; note?: string };
 export const RECITERS: readonly Reciter[] = [
   { id: 'afasy', name: 'Mishary Alafasy' },
   { id: 'husary', name: 'Mahmoud Al-Husary' },
-  { id: 'husary-mujawwad', name: 'Mahmoud Al-Husary', note: 'Mujawwad, ayah by ayah' },
+  { id: 'husary-mujawwad', name: 'Mahmoud Al-Husary', note: 'Mujawwad' },
   { id: 'minshawi', name: 'Al-Minshawi' },
-  { id: 'minshawi-mujawwad', name: 'Al-Minshawi', note: 'Mujawwad, ayah by ayah' },
+  { id: 'minshawi-mujawwad', name: 'Al-Minshawi', note: 'Mujawwad' },
   { id: 'abdul-basit', name: 'Abdul Basit' },
   { id: 'muaiqly', name: 'Maher Al-Muaiqly' },
   { id: 'dosari', name: 'Yasser Ad-Dossari' },

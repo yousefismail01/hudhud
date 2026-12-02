@@ -131,7 +131,17 @@ function Line({ line, page, size, width, rowHeight, ranges, bismillahReady, bloc
       <View style={[styles.line, { height: row }]}>
         {bismillahReady ? (
           <Text allowFontScaling={false} style={[styles.glyphs, { color: ink.color.text, fontFamily: qcfFamily(BISMILLAH_PAGE, style), fontSize: size }, tall]}>
-            {BISMILLAH_GLYPHS.join('')}
+            {/* Its words parted by a space of the system's font (the page fonts' own has no width): set end to end, the meem ran into the alif after it. */}
+            {BISMILLAH_GLYPHS.flatMap((word, i) =>
+              i
+                ? [
+                    <Text key={i} style={styles.gap}>
+                      {' '}
+                    </Text>,
+                    word,
+                  ]
+                : [word],
+            )}
           </Text>
         ) : null}
       </View>
@@ -375,6 +385,7 @@ const styles = StyleSheet.create({
   lines: { justifyContent: 'center' },
   line: { alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
   glyphs: { textAlign: 'center', writingDirection: 'rtl' },
+  gap: { fontFamily: 'System' },
   pill: { position: 'absolute' },
   waiting: { ...StyleSheet.absoluteFill },
   plain: { flexGrow: 1, justifyContent: 'center', paddingVertical: space.s },

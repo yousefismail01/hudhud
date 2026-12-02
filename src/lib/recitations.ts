@@ -7,7 +7,7 @@
  *
  * Every reciter offered has every surah timed (the builder leaves out a reciter missing any, owner 2026-12-01).
  */
-import { importDatabaseFromAssetAsync, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
+import { deleteDatabaseAsync, importDatabaseFromAssetAsync, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
 import { reciterOf } from './audio-reciters';
 
@@ -24,7 +24,11 @@ export type SurahRecitation = {
   files: readonly string[] | null;
 };
 
-const VERSION = '1';
+// Raised with every rebuild of the table: the phone copies the bundled file once under this name and never again,
+// so a table rebuilt under the same version is not seen by a phone that has the earlier one (Minshawi's mujawwad
+// was added under '1' and had no rows on such a phone, 1.0.15 to 1.0.17).
+const VERSION = '2';
+const EARLIER = ['1'];
 const ASSET = require('../../assets/recitations/surah-recitations.db') as number;
 
 let open: Promise<SQLiteDatabase> | null = null;
@@ -33,6 +37,8 @@ function database(): Promise<SQLiteDatabase> {
   const name = `surah-recitations-v${VERSION}.db`;
   open = (async () => {
     await importDatabaseFromAssetAsync(name, { assetId: ASSET });
+    // The earlier copies are of no use: removed when they can be, never waited on.
+    for (const v of EARLIER) deleteDatabaseAsync(`surah-recitations-v${v}.db`).catch(() => {});
     return openDatabaseAsync(name, { useNewConnection: true });
   })();
   open.catch(() => {

@@ -96,19 +96,17 @@ export function takePlace(): ChosenPlace | null {
 /** `script`: the pages in tajweed colour (light or dark with the app's theme) or plain. */
 /** `pinned`: reciters pinned to the top of the reciter list (app/reciters.tsx), in the order the reciter arranged them. */
 /** `rate`: the recitation's speed (lib/ayah-player), one of `SPEEDS`. */
-/** `size`: the translation view's text size as a share of the standard (a pinch changes it), `SIZE_MIN` to `SIZE_MAX`. */
-export type ReaderPrefs = { mode: 'page' | 'translation'; translation: number; reciter: string; shade: ShadeBy; script: 'tajweed' | 'plain'; pinned: string[]; rate: number; size: number };
+/** `size`: the two ayah-by-ayah views' text size as a share of the standard (a pinch changes it), `SIZE_MIN` to `SIZE_MAX`. */
+/** `mode`: the printed pages, the ayahs one by one in Arabic alone ('arabic'), or one by one with the translation. */
+export type ReaderPrefs = { mode: 'page' | 'arabic' | 'translation'; translation: number; reciter: string; shade: ShadeBy; script: 'tajweed' | 'plain'; pinned: string[]; rate: number; size: number };
 export const DEFAULT_PREFS: ReaderPrefs = { mode: 'page', translation: 20, reciter: DEFAULT_RECITER, shade: 'themes', script: 'tajweed', pinned: [], rate: 1, size: 1 };
 export const SIZE_MIN = 0.8;
 export const SIZE_MAX = 1.8;
 /**
- * A pinch's scale applied to a size, kept in range and to a twentieth. The reader follows the fingers by scaling
- * what is drawn and sets the text once, when the pinch ends (`zoomDuring` is the scale drawn meanwhile), so the
- * step only has to be fine enough that the text set lands where the fingers left it.
+ * A pinch's scale applied to a size, kept in range and to a fiftieth: the reader sets the text again at each step
+ * the fingers pass, so the step is fine enough that the text is seen to grow, not to jump.
  */
-export const sizeAfter = (size: number, pinch: number): number => Math.round(Math.max(SIZE_MIN, Math.min(SIZE_MAX, size * pinch)) * 20) / 20;
-/** What is drawn during a pinch: the fingers' scale, held to the sizes the text can take (it stops where the text would). */
-export const zoomDuring = (size: number, pinch: number): number => Math.max(SIZE_MIN, Math.min(SIZE_MAX, size * pinch)) / size;
+export const sizeAfter = (size: number, pinch: number): number => Math.round(Math.max(SIZE_MIN, Math.min(SIZE_MAX, size * pinch)) * 50) / 50;
 /** The recitation speeds offered, slowest first (Mushaf settings; the player card steps through them). */
 export const SPEEDS = [0.75, 1, 1.25, 1.5] as const;
 const RECITER_ID = /^[\w.-]+$/;
@@ -122,7 +120,7 @@ export function readPrefs(text: string | null): ReaderPrefs {
   try {
     const raw = text ? (JSON.parse(text) as Partial<ReaderPrefs>) : {};
     return {
-      mode: raw.mode === 'translation' ? 'translation' : 'page',
+      mode: raw.mode === 'translation' || raw.mode === 'arabic' ? raw.mode : 'page',
       // Only a translation the app has (Saheeh alone since 2026-11-30): an earlier choice reads as the default.
       translation: TRANSLATIONS.some((t) => t.id === raw.translation) ? (raw.translation as number) : DEFAULT_PREFS.translation,
       // A reciter the app has (QUL, 2026-12-01); any other (a pre-QUL id) reads as the default.

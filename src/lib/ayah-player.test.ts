@@ -199,6 +199,27 @@ describe('the gapless player', () => {
     expect(reciting()!.at).toBe(0);
   });
 
+  it('a surah still loading as the basmala ends is waited for, never asked for again', async () => {
+    play(S112, S112 + 3);
+    await flush();
+    // Only the basmala's file has come.
+    const basmala = mockFakes.find((f) => f.uri === 'afasy/1.mp3')!;
+    const surah = mockFakes.find((f) => f.uri === 'afasy/112.mp3')!;
+    basmala.isLoaded = true;
+    basmala.listener?.({ isLoaded: true, currentTime: 0, didJustFinish: false });
+    await flush();
+    expect(surah.replaces).toBe(1);
+    await clock(4000);
+    read();
+    expect(state.basmala).toBe(false);
+    expect(surah.replaces).toBe(1);
+    expect(surah.playing).toBe(false);
+    // It comes: it plays from the surah's first ayah.
+    await loadAll();
+    expect(surah.playing).toBe(true);
+    expect(surah.at).toBe(0);
+  });
+
   it('goes on to the next ayah by the file playing on: nothing loaded, nothing sought', async () => {
     play(S112 + 1, S112 + 3);
     await flush();
@@ -477,12 +498,12 @@ describe('the lock screen', () => {
     // The basmala from Al-Fatihah ends: the surah's player takes the lock screen.
     await clock(4000);
     await loadAll();
-    expect(mockLock).toMatchObject({ fake: reciting(), title: 'Al-Ikhlaas, ayah 1' });
+    expect(mockLock).toMatchObject({ fake: reciting(), title: 'Al-Ikhlas, ayah 1' });
     mockLockCalls.length = 0;
     await clock(2000);
     expect(mockLockCalls).toEqual([]);
     await clock(2800);
-    expect(mockLock).toMatchObject({ fake: reciting(), title: 'Al-Ikhlaas, ayah 2' });
+    expect(mockLock).toMatchObject({ fake: reciting(), title: 'Al-Ikhlas, ayah 2' });
     expect(mockLockCalls).toEqual(['update']);
     stop();
     expect(mockLock).toBeNull();

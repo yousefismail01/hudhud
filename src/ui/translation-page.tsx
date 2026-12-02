@@ -30,12 +30,36 @@ import { SurahFrame } from '@/ui/surah-frame';
 import { margin, opacity, radius, space, usePalette } from '@/ui/tokens';
 import { ARABIC, face, Txt } from '@/ui/type';
 
+/**
+ * What stands between an ayah's words, read ayah by ayah. In the page fonts every word is one character, set as
+ * tightly as its printed line needed, so words from a tight line touch or overlap their neighbours once they are
+ * out of that line (owner, 2026-12-02: "Laqad sami'a" in Ali 'Imran read as one word, the basmala's meem ran
+ * into the alif after it). `glyphsByAyah` parts the words with a space and `spaced` draws each space in the
+ * system's font: the page fonts' own space has no width. (Letter spacing was tried first: too little for the
+ * tightest pairs, and it pushed a right-to-left line past its edge.)
+ */
+const WORD_GAP = ' ';
+
+/** Words parted by `WORD_GAP`, as text: each word in the page's font, each gap a space of the system's. */
+export const spaced = (glyphs: string) =>
+  glyphs.split(WORD_GAP).flatMap((word, i) =>
+    i
+      ? [
+          <Text key={`g${i}`} style={styles.gap}>
+            {' '}
+          </Text>,
+          word,
+        ]
+      : [word],
+  );
+
 /** Each ayah's glyphs on a page, from its lines. */
 export function glyphsByAyah(page: number): Map<number, string> {
   const out = new Map<number, string>();
   for (const line of qcfPage(page)) {
     if (line.kind !== 'ayahs') continue;
-    for (const w of line.words) out.set(w.ayah, (out.get(w.ayah) ?? '') + w.glyphs);
+    // A real space between words (see WORD_GAP): the page fonts set each word as tightly as its printed line needed.
+    for (const w of line.words) out.set(w.ayah, out.has(w.ayah) ? out.get(w.ayah) + WORD_GAP + w.glyphs : w.glyphs);
   }
   return out;
 }
@@ -51,6 +75,8 @@ type Props = {
   active?: number | null;
   /** The text's size as a share of the standard (lib/mushaf-place `size`). */
   size?: number;
+  /** Arabic alone (the reader's 'arabic' view): no translation, footnotes or themes, and none is read. */
+  bare?: boolean;
   /** Room left clear at the list's foot (the floating page number). */
   foot?: number;
   /** The ayah being recited: scrolled into view when it is on this page. */
@@ -66,7 +92,7 @@ const FOLLOW_TOP = 140;
 /** The frame's height over a surah's first ayah. */
 const FRAME_HEIGHT = 64;
 
-export const TranslationPage = memo(function TranslationPage({ page, width, translation, wanted, shade, style = 'plain', highlights, active, follow, size = 1, foot = 0, onTap, onHold, onHoldSurah }: Props) {
+export const TranslationPage = memo(function TranslationPage({ page, width, translation, wanted, shade, style = 'plain', highlights, active, follow, size = 1, bare = false, foot = 0, onTap, onHold, onHoldSurah }: Props) {
   const font = useQcfFont(page, wanted, false, style);
   const opening = useQcfFont(BISMILLAH_PAGE, wanted, false, style);
   // Each ayah's place in the list, to bring the one being recited into view (once laid out, if it is not yet).
@@ -90,7 +116,7 @@ export const TranslationPage = memo(function TranslationPage({ page, width, tran
     tops.current.set(id, e.nativeEvent.layout.y);
     if (pending.current === id) reveal(id);
   };
-  const text = useTranslation(translation, wanted);
+  const text = useTranslation(translation, wanted && !bare);
   const { start, end } = qcfPageRange(page);
   const glyphs = font.state === 'ready' ? glyphsByAyah(page) : null;
   // The reader's own light or dark (the app's theme), as plain colours.
@@ -108,9 +134,9 @@ export const TranslationPage = memo(function TranslationPage({ page, width, tran
         const opens = theme && (theme.range.start === id || id === start);
         return (
           <View key={id} onLayout={placed(id)}>
-            {ref.ayah === 1 ? <SurahOpening surah={ref.surah.n} width={width - margin.screen * 2} style={style} ready={opening.state === 'ready'} onTap={onTap} onHold={onHoldSurah} /> : null}
-            {opens ? <ThemeBreak text={theme.text} /> : null}
-            <TranslatedAyah id={id} glyphs={glyphs?.get(id)} family={qcfFamily(page, style)} text={text} translation={translation} tint={tint} size={size} onTap={onTap} onHold={onHold} />
+            {ref.ayah === 1 ? <SurahOpening surah={ref.surah.n} width={width - margin.screen * 2} style={style} ready={opening.state === 'ready'} size={size} onTap={onTap} onHold={onHoldSurah} /> : null}
+            {opens && !bare ? <ThemeBreak text={theme.text} size={size} /> : null}
+            <TranslatedAyah id={id} glyphs={glyphs?.get(id)} family={qcfFamily(page, style)} text={text} translation={translation} tint={tint} size={size} bare={bare} onTap={onTap} onHold={onHold} />
           </View>
         );
       })}
@@ -119,7 +145,7 @@ export const TranslationPage = memo(function TranslationPage({ page, width, tran
 });
 
 /** A surah's beginning, as on the printed page: its frame, then the basmala (none before At-Tawbah; Al-Fatihah's is its first ayah). */
-export function SurahOpening({ surah, width, style, ready, onTap, onHold }: { surah: number; width: number; style: QcfStyle; /** The basmala's page font is registered. */ ready: boolean; onTap?: () => void; /** The frame held: the surah's introduction. */ onHold?: (surah: number) => void }) {
+export function SurahOpening({ surah, width, style, ready, size = 1, onTap, onHold }: { surah: number; width: number; style: QcfStyle; /** The basmala's size as a share of the standard, with the ayahs'. */ size?: number; /** The basmala's page font is registered. */ ready: boolean; onTap?: () => void; /** The frame held: the surah's introduction. */ onHold?: (surah: number) => void }) {
   const c = usePalette().color;
   return (
     <View style={styles.opening}>
@@ -134,11 +160,11 @@ export function SurahOpening({ surah, width, style, ready, onTap, onHold }: { su
       </Pressable>
       {surah !== 1 && surah !== 9 ? (
         ready ? (
-          <Text allowFontScaling={false} accessibilityLabel="Bismillah" style={[styles.bismillah, { color: c.text, fontFamily: qcfFamily(BISMILLAH_PAGE, style) }]}>
-            {BISMILLAH_GLYPHS.join('')}
+          <Text allowFontScaling={false} accessibilityLabel="Bismillah" style={[styles.bismillah, { color: c.text, fontFamily: qcfFamily(BISMILLAH_PAGE, style) }, scaled(GLYPHS, size), { paddingTop: aired(size).paddingTop, paddingHorizontal: aired(size).paddingHorizontal }]}>
+            {spaced(BISMILLAH_GLYPHS.join(WORD_GAP))}
           </Text>
         ) : (
-          <Text accessibilityLabel="Bismillah" style={[styles.plain, styles.center, { color: c.text }]}>
+          <Text accessibilityLabel="Bismillah" style={[styles.plain, styles.center, { color: c.text }, scaled(PLAIN, size)]}>
             {ayahText(1)}
           </Text>
         )
@@ -148,12 +174,12 @@ export function SurahOpening({ surah, width, style, ready, onTap, onHold }: { su
 }
 
 /** Where a theme begins (QUL's themes): its words between two rules. */
-export function ThemeBreak({ text }: { text: string }) {
+export function ThemeBreak({ text, size = 1 }: { text: string; size?: number }) {
   const c = usePalette().color;
   return (
     <View style={styles.theme} accessibilityRole="header">
       <View style={[styles.themeRule, { backgroundColor: c.hairline }]} />
-      <Txt variant="caption" center style={[styles.themeText, { color: c.text }]}>
+      <Txt variant="caption" center style={[styles.themeText, { color: c.text }, scaled(NOTE, size)]}>
         {text}
       </Txt>
       <View style={[styles.themeRule, { backgroundColor: c.hairline }]} />
@@ -165,7 +191,7 @@ export function ThemeBreak({ text }: { text: string }) {
  * One ayah: its number (and, with `onTafsir`, a Tafsir button beside it), the ayah in its page's glyphs (`glyphs`
  * in `family`; the bundled text until the font is in), then the translation with its footnotes.
  */
-export function TranslatedAyah({ id, glyphs, family, text, translation, tint, size = 1, onTap, onHold, onTafsir }: { id: number; glyphs?: string; family: string; text: TranslationState; translation: number; tint?: string; /** The text's size as a share of the standard. */ size?: number; onTap?: () => void; onHold?: (ayah: number) => void; onTafsir?: (ayah: number) => void }) {
+export function TranslatedAyah({ id, glyphs, family, text, translation, tint, size = 1, bare = false, onTap, onHold, onTafsir }: { id: number; /** The ayah alone, no translation under it. */ bare?: boolean; glyphs?: string; family: string; text: TranslationState; translation: number; tint?: string; /** The text's size as a share of the standard. */ size?: number; onTap?: () => void; onHold?: (ayah: number) => void; onTafsir?: (ayah: number) => void }) {
   const ink = usePalette();
   const c = ink.color;
   const ref = ayahRef(id);
@@ -207,15 +233,15 @@ export function TranslatedAyah({ id, glyphs, family, text, translation, tint, si
       </View>
       {glyphs ? (
         // The page font's glyphs are not words: VoiceOver is given the ayah's own text, as Arabic.
-        <Text accessible accessibilityLabel={ayahText(id)} accessibilityLanguage="ar" allowFontScaling={false} style={[styles.glyphs, { color: c.text, fontFamily: family }, scaled(GLYPHS, size)]}>
-          {glyphs}
+        <Text accessible accessibilityLabel={ayahText(id)} accessibilityLanguage="ar" allowFontScaling={false} style={[styles.glyphs, { color: c.text, fontFamily: family }, scaled(GLYPHS, size), aired(size)]}>
+          {spaced(glyphs)}
         </Text>
       ) : (
-        <Text accessible accessibilityLabel={ayahText(id)} accessibilityLanguage="ar" style={[styles.plain, { color: c.text }, scaled(PLAIN, size)]}>
+        <Text accessible accessibilityLabel={ayahText(id)} accessibilityLanguage="ar" style={[styles.plain, { color: c.text }, scaled(PLAIN, size), { paddingTop: aired(size).paddingTop }]}>
           {ayahText(id)} ﴿{arabicDigits(ref.ayah)}﴾
         </Text>
       )}
-      {text.state === 'ready' ? (
+      {bare ? null : text.state === 'ready' ? (
         <Noted text={text.texts[id - 1]} footnotes={footnotesOf(translation, id)} rtl={rtl} label={`${ref.surah.en} ${ref.ayah}`} size={size} />
       ) : (
         <Txt variant="body" style={[{ color: c.text }, rtl ? styles.rtl : undefined]}>
@@ -232,7 +258,24 @@ const PLAIN = [22, 44] as const;
 const BODY = [16, 23] as const;
 const MARK = [18, 24] as const;
 const NOTE = [14, 19] as const;
-const scaled = ([font, line]: readonly [number, number], size: number) => (size === 1 ? null : { fontSize: Math.round(font * size), lineHeight: Math.round(line * size) });
+// The line's height is whole points (a fraction puts the baseline between pixels and the tall marks lose their tops).
+const scaled = ([font, line]: readonly [number, number], size: number) => (size === 1 ? null : { fontSize: font * size, lineHeight: Math.ceil(line * size) });
+/**
+ * Room over an ayah's first line, as a share of the glyphs' size: the page fonts' tallest marks rise above the
+ * line's box, and iOS cuts what is drawn outside a text's own bounds (seen on the colour fonts, more the larger
+ * the text), so the bounds are given this much above.
+ */
+const HEAD_ROOM = 0.3;
+/**
+ * Room either side too: a line's first and last words reach past their own advance (and the air after a word
+ * moves a right-to-left line toward its edge), so the right of an ayah was cut. The bounds are widened by this
+ * share of the glyphs' size and drawn back by the same, so the text stays where it was.
+ */
+const SIDE_ROOM = 0.25;
+const aired = (size: number) => {
+  const side = Math.ceil(GLYPHS[0] * size * SIDE_ROOM);
+  return { paddingTop: Math.ceil(GLYPHS[0] * size * HEAD_ROOM), paddingHorizontal: side, marginHorizontal: -side };
+};
 
 const SUPERSCRIPT: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
 const raised = (n: string) => [...n].map((d) => SUPERSCRIPT[d] ?? d).join('');
@@ -323,6 +366,8 @@ const styles = StyleSheet.create({
   opening: { alignItems: 'center', gap: space.s, marginTop: space.l, marginBottom: space.s },
   bismillah: { fontSize: 26, lineHeight: 50, textAlign: 'center', writingDirection: 'rtl' },
   center: { textAlign: 'center' },
+  // The gap between two words: a space with a width (the page fonts' has none).
+  gap: { fontFamily: 'System' },
   theme: { flexDirection: 'row', alignItems: 'center', gap: space.m, marginTop: space.l, marginBottom: space.xs },
   themeRule: { flex: 1, height: StyleSheet.hairlineWidth },
   themeText: { flexShrink: 1, maxWidth: '78%', fontFamily: face.semibold },

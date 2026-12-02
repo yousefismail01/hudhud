@@ -152,6 +152,15 @@ const uriOf = (r: SurahRecitation, index: number) =>
 const atOf = (r: SurahRecitation, index: number) => (r.files ? 0 : (r.ayahs[index]?.[0] ?? 0));
 const indexOf = (r: SurahRecitation, ayah: number) => ayah - surahRange(r.surah).start;
 
+/**
+ * One voice at a time: player `i` plays and the other is paused first, whatever it held (a reciter changed while
+ * the other player still had the last one's file must never be heard under the new one).
+ */
+function only(i: number) {
+  players[1 - i]?.pause();
+  players[i].play();
+}
+
 function makePlayer(i: number): AudioPlayer {
   const p = createAudioPlayer(null, { updateInterval: 100 });
   p.addListener('playbackStatusUpdate', (status) => {
@@ -161,7 +170,7 @@ function makePlayer(i: number): AudioPlayer {
       if (i === current) clearLoadTimer();
       void seek(i, pending.ms).then(() => {
         own();
-        if (pending.play && i === current && state.queue && !state.paused && pending.epoch === epoch) p.play();
+        if (pending.play && i === current && state.queue && !state.paused && pending.epoch === epoch) only(i);
       });
       return;
     }
@@ -171,6 +180,11 @@ function makePlayer(i: number): AudioPlayer {
     }
     const was = wasPlaying[i];
     wasPlaying[i] = !!status.playing;
+    // The player whose turn it is not is never heard: one found playing (a play that landed after the turn passed) is paused.
+    if (i !== current && status.playing) {
+      p.pause();
+      return;
+    }
     if (i !== current || !state.queue || waiting[i]) return;
     fromOutside(status, was);
     const ms = (status.currentTime ?? 0) * 1000;
@@ -281,15 +295,19 @@ function cue(i: number, r: SurahRecitation, ms: number, play: boolean, index: nu
   if (loaded[i] === key && p.isLoaded) {
     waiting[i] = null;
     void seek(i, ms).then(() => {
-      if (play && i === current && state.queue && !state.paused && mine === epoch) p.play();
+      if (play && i === current && state.queue && !state.paused && mine === epoch) only(i);
     });
     return;
   }
+  // The file is already on its way into this player (readied while the basmala or the ayah before played): the
+  // seek waits for that load. Asking for it again would begin the load anew, a silence after the basmala for as
+  // long as the surah's file takes to come a second time.
+  const coming = loaded[i] === key;
   p.pause();
   loaded[i] = key;
   sought[i] = null;
   waiting[i] = { ms, play, epoch: mine };
-  p.replace({ uri: uriOf(r, index) });
+  if (!coming) p.replace({ uri: uriOf(r, index) });
   if (i === current) loadTimer = setTimeout(() => loadFailed(i), LOAD_WAIT_MS);
 }
 
@@ -321,7 +339,8 @@ function tick(ms: number, ended: boolean, fileMs: number) {
   const queue = state.queue;
   if (!queue) return;
   if (clip) {
-    publishProgress({ time: Math.max(0, ms / 1000), duration: clip.end / 1000 });
+    // Ayah by ayah the basmala is a file of its own with no end timed: its length is the file's (0 until known).
+    publishProgress({ time: Math.max(0, ms / 1000), duration: (clip.voice.files ? fileMs : clip.end) / 1000 });
     if (ms >= clip.end || ended) {
       const { then, at, index } = clip;
       clip = null;
@@ -515,7 +534,7 @@ export function resume(): void {
   }
   own();
   publish({ ...state, paused: false });
-  if (!waiting[current]) players[current]?.play();
+  if (!waiting[current] && players[current]) only(current);
 }
 
 export function stop(): void {

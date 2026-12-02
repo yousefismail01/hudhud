@@ -1,4 +1,4 @@
-import { choosePlace, DEFAULT_PREFS, HOLD_HINT, holdHintDue, holdHintSeen, readerOpened, readPrefs, SIZE_MAX, SIZE_MIN, sizeAfter, takePlace, zoomDuring } from './mushaf-place';
+import { choosePlace, DEFAULT_PREFS, HOLD_HINT, holdHintDue, holdHintSeen, readerOpened, readPrefs, SIZE_MAX, SIZE_MIN, sizeAfter, takePlace } from './mushaf-place';
 
 jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: () => null, setItemSync: () => undefined } }));
 
@@ -42,13 +42,9 @@ describe('a place chosen for the open reader', () => {
 });
 
 describe('the translation view\'s text size', () => {
-  it('follows a pinch, in range and to a tenth', () => {
-    expect(sizeAfter(1, 1.26)).toBe(1.25);
-    expect(sizeAfter(1, 1.28)).toBe(1.3);
-    // What is drawn meanwhile follows the fingers and stops where the text would.
-    expect(zoomDuring(1, 1.26)).toBeCloseTo(1.26);
-    expect(zoomDuring(1.5, 2)).toBeCloseTo(SIZE_MAX / 1.5);
-    expect(zoomDuring(1, 0.1)).toBeCloseTo(SIZE_MIN);
+  it('follows a pinch, in range and to a fiftieth', () => {
+    expect(sizeAfter(1, 1.26)).toBe(1.26);
+    expect(sizeAfter(1, 1.283)).toBe(1.28);
     expect(sizeAfter(1, 5)).toBe(SIZE_MAX);
     expect(sizeAfter(1, 0.1)).toBe(SIZE_MIN);
     expect(readPrefs('{"size":1.4}').size).toBe(1.4);

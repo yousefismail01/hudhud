@@ -117,6 +117,7 @@ export default function MushafSettingsScreen() {
                 onChange={(mode) => change({ mode })}
                 options={[
                   { value: 'page', label: 'Mushaf', icon: 'book' },
+                  { value: 'arabic', label: 'Arabic', icon: 'text.alignright' },
                   { value: 'translation', label: 'Translation', icon: 'text.alignleft' },
                 ]}
               />

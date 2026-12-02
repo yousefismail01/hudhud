@@ -130,7 +130,7 @@ function Marks() {
         <AyahMark n={255} digits="western" size={36} tone="blue" />
       </View>
       <View style={[styles.rowWrap, { marginTop: 12 }]}>
-        <Txt variant="label">Al-Baqara 2:255</Txt>
+        <Txt variant="label">Al-Baqarah 2:255</Txt>
         <AyahMark n={255} digits="western" size={32} />
         <Txt variant="label">Ayat al-Kursi</Txt>
       </View>
@@ -149,7 +149,7 @@ function Rows({ sizes }: { sizes: boolean }) {
       {(sizes ? (['title', 'voice', 'label', 'caption'] as const) : []).map((size) => (
         <View key={size} style={styles.sizeRow}>
           <Txt variant={size} style={styles.grow}>
-            Al-Ikhlaas ({size})
+            Al-Ikhlas ({size})
           </Txt>
           <SurahName surah={112} size={size} />
         </View>

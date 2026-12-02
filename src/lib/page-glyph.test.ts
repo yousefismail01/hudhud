@@ -4,7 +4,7 @@ import { qcfPageRange } from '@/lib/qcf';
 
 describe('the page strip’s picture of a page', () => {
   test('a line lit for each surah that begins, at most three', () => {
-    expect(pageGlyph(604).starts).toBe(3); // Al-Ikhlas, Al-Falaq, An-Naas
+    expect(pageGlyph(604).starts).toBe(3); // Al-Ikhlas, Al-Falaq, An-Nas
     expect(pageGlyph(1).starts).toBe(1);
     expect(pageGlyph(3).starts).toBe(0);
     expect(pageGlyph(602).starts).toBe(3);

@@ -9,7 +9,8 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useReducedMotion } from '@/components/motion';
 import { feel } from '@/ui/core';
 import { useGlass } from '@/ui/glass';
-import { color, outline, usePalette, useScheme, useLines, opacity } from '@/ui/tokens';
+import { NowReciting } from '@/ui/player-card';
+import { color, outline, usePalette, useScheme, useLines, opacity, space } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 /** Each tab's symbol, and its filled form for the tab in front (as the system tab bar draws the chosen one). */
@@ -107,6 +108,10 @@ export function FloatingBar({ state, navigateToTab, emitter }: Pick<BottomTabBar
           <Rect x="0" y="0" width="100%" height="100%" fill="url(#tab-scrim)" />
         </Svg>
       </View>
+      {/* What is being recited, with its controls, on every tab (nothing while nothing is). */}
+      <View pointerEvents="box-none" style={[styles.reciting, { bottom: tabPillTop(insets.bottom) + space.s }]}>
+        <NowReciting />
+      </View>
       <View pointerEvents="box-none" style={[styles.wrap, { bottom: pillBottom(insets.bottom) }]}>
         {glass ? (
           // The glass follows the app's theme (a fixed Light or Dark too), not only the phone's.
@@ -124,6 +129,7 @@ export function FloatingBar({ state, navigateToTab, emitter }: Pick<BottomTabBar
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   scrim: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  reciting: { position: 'absolute', left: space.l, right: space.l },
   bar: { flexDirection: 'row', padding: PAD, borderRadius: 999, borderWidth: outline },
   solid: {
     backgroundColor: color.pill,
