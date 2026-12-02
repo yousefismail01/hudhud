@@ -44,6 +44,7 @@ import {
 import { FILTER_CODES, PROBLEM_WORD } from './filter';
 import { type Feed, type Reaction, readFeed } from './activity';
 import { type Cheer, type PartnersView, readPartnersView } from './partners';
+import type { uploadOf } from './ledger';
 import { type ClassWeek, readClassWeek } from './report';
 import { activityArgs, type Activity, pauseArgs, type Summary, summaryArgs } from './summary';
 import { type Board, DEFAULT_SHOW, type GroupKind, type Rating, type ReportReason, type SharedPause, SHOW_ALL, type Visibility } from './types';
@@ -137,8 +138,38 @@ export function putSummary(client: SocialClient, summary: Summary): Promise<Resu
   return call(client, 'put_summary', summaryArgs(summary), word('ok', 'sharing_off', 'bad_day', 'bad'));
 }
 
+/** The old upload of one day (highest value wins): only for a server from before put_activity. */
 export function recordActivity(client: SocialClient, activity: Activity): Promise<Result<PutStatus>> {
   return call(client, 'record_activity', activityArgs(activity), word('ok', 'sharing_off', 'bad_day', 'bad'));
+}
+
+/** What put_activity says of one day: kept, an older revision of this phone, a rise outside the recent days, malformed. */
+export type DayStatus = 'ok' | 'stale' | 'bad_day' | 'bad';
+/** What put_activity answers: each day's word, or the call refused; `unsupported` is a server from before it. */
+export type ActivityAnswer = { status: 'ok'; days: Record<string, DayStatus> } | { status: 'sharing_off' | 'bad' | 'unsupported' };
+const dayWord = word<DayStatus>('ok', 'stale', 'bad_day', 'bad');
+
+/**
+ * This phone's figures for some days (lib/social/ledger `uploadOf`), each counted on the server only while this
+ * phone's data for it is the most recently changed (supabase/migrations/20261202100000_activity_devices.sql).
+ */
+export async function putActivity(client: SocialClient, device: string, days: ReturnType<typeof uploadOf>[]): Promise<Result<ActivityAnswer>> {
+  try {
+    const { data, error } = await client.rpc('put_activity', { p_device: device, p_days: days });
+    if (error) return noSuchFunction(error) ? ok<ActivityAnswer>({ status: 'unsupported' }) : failure(error);
+    const d = objectOf(data);
+    if (d && (d.status === 'sharing_off' || d.status === 'bad')) return ok<ActivityAnswer>({ status: d.status });
+    const words = d && d.status === 'ok' ? objectOf(d.days) : null;
+    if (!words) return { ok: false, offline: false, message: MESSAGES.generic };
+    const out: Record<string, DayStatus> = {};
+    for (const [day, w] of Object.entries(words)) {
+      const status = dayWord(w);
+      if (status) out[day] = status;
+    }
+    return ok<ActivityAnswer>({ status: 'ok', days: out });
+  } catch (error) {
+    return failure(error);
+  }
 }
 
 /** What put_pause answers; `none` is "not a student, nothing kept", `unsupported` a server from before the function. */
@@ -225,8 +256,28 @@ export function redeemFriendCode(client: SocialClient, code: string): Promise<Re
   });
 }
 
-export function friendsView(client: SocialClient, board: Board = 'noor_week'): Promise<Result<FriendsView>> {
+/**
+ * Friends and a board. With `today` (the phone's local date) the board counts the viewer's own Monday-to-Sunday
+ * week and calendar month (friends_view_on); without it, or from a server before that, the server's date.
+ */
+export async function friendsView(client: SocialClient, board: Board = 'noor_week', today?: string): Promise<Result<FriendsView>> {
+  if (today) {
+    const result = await viewOn(client, 'friends_view_on', { p_board: board, p_today: today }, readFriendsView);
+    if (result !== null) return result;
+  }
   return call(client, 'friends_view', { p_board: board }, readFriendsView);
+}
+
+/** A view over the viewer's own periods; null when the server has not had the migration (the caller asks the old one). */
+async function viewOn<T>(client: SocialClient, fn: string, args: Record<string, unknown>, read: (data: unknown) => T | null): Promise<Result<T> | null> {
+  try {
+    const { data, error } = await client.rpc(fn, args);
+    if (error) return noSuchFunction(error) ? null : failure(error);
+    const value = read(data);
+    return value === null ? { ok: false, offline: false, message: MESSAGES.generic } : ok(value);
+  } catch (error) {
+    return failure(error);
+  }
 }
 
 // ---------------------------------------------------------------- partners
@@ -393,10 +444,10 @@ export function myGroups(client: SocialClient): Promise<Result<GroupBrief[]>> {
 }
 
 /** A group or class as the caller may see it; null value when they are not a member. */
-export function groupView(client: SocialClient, group: string): Promise<Result<GroupView | null>> {
-  return call(client, 'group_view', { p_group: group }, (d) => ({ view: d === null ? null : readGroupView(d) })).then((r) =>
-    r.ok ? ok(r.value.view) : r,
-  );
+export async function groupView(client: SocialClient, group: string, today?: string): Promise<Result<GroupView | null>> {
+  const read = (d: unknown) => ({ view: d === null ? null : readGroupView(d) });
+  const result = (today ? await viewOn(client, 'group_view_on', { p_group: group, p_today: today }, read) : null) ?? (await call(client, 'group_view', { p_group: group }, read));
+  return result.ok ? ok(result.value.view) : result;
 }
 
 // ---------------------------------------------------------------- public groups

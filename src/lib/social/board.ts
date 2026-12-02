@@ -13,12 +13,16 @@ export const BOARD_TITLE: Record<Board, string> = {
   days_week: 'Days this week',
 };
 
-/** One line under a board's name when choosing it. */
+/**
+ * One line under a board's name when choosing it. Weeks are Monday to Sunday and months calendar months, each the
+ * one holding the viewer's today (supabase/migrations/20261202100000_activity_devices.sql): everyone on a board is
+ * counted over the same dates.
+ */
 export const BOARD_HINT: Record<Board, string> = {
   streak: 'Days in a row',
-  noor_week: 'Earned in 7 days',
-  sections_month: 'Newly kept in 30 days',
-  days_week: 'Days recited of 7',
+  noor_week: 'Earned since Monday',
+  sections_month: 'New sections since the 1st',
+  days_week: 'Days recited since Monday',
 };
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;

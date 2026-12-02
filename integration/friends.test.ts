@@ -7,7 +7,7 @@ import { ranked } from '@/lib/social/decode';
 import { CODE_ALPHABET, LIMITS, SHOW_ALL, withShow } from '@/lib/social/types';
 
 import { admin, ok, people, person, serverDay } from './harness';
-import { befriend, share, shareAll, upload } from './scene';
+import { befriend, inWeek, phoneToday, share, shareAll, upload, weekOf } from './scene';
 
 const card = (p: { id: string; name: string; profile: { handle: string; avatar: number } }) => ({ id: p.id, displayName: p.name, handle: p.profile.handle, avatar: p.profile.avatar });
 
@@ -219,16 +219,21 @@ describe('the board among friends', () => {
     await share(hidden, { friends: withShow(withShow(SHOW_ALL, 'noor', false), 'streak', false) });
 
     const board = async (kind: Parameters<typeof api.friendsView>[1]) => {
-      const view = ok(await api.friendsView(me.social, kind));
+      const view = ok(await api.friendsView(me.social, kind, phoneToday()));
       expect(view.board).toBe(kind);
       const rows = ranked([{ name: 'me', metric: view.me }, ...view.friends.map((f) => ({ name: f.profile.displayName, metric: f.metric }))]);
       // Ties come in no promised order: by name, so the lists below are stable.
       return rows.sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.name.localeCompare(b.name)).map((r) => `${r.rank ?? '-'} ${r.name} ${r.metric ?? 'hidden'}`);
     };
 
-    expect(await board('noor_week')).toEqual(['1 Board High 500', '2 me 100', '3 Board Low 10', '4 Board Silent 0', '- Board Hidden hidden']);
+    // This week is Monday to Sunday, the viewer's: yesterday counts unless today is a Monday.
+    expect(await board('noor_week')).toEqual([`1 Board High ${weekOf([300, 200])}`, `2 me ${weekOf([50, 50])}`, '3 Board Low 10', '4 Board Silent 0', '- Board Hidden hidden']);
     expect(await board('streak')).toEqual(['1 Board High 12', '2 me 4', '3 Board Low 1', '- Board Hidden hidden', '- Board Silent hidden']);
-    expect(await board('days_week')).toEqual(['1 Board High 2', '1 me 2', '3 Board Low 1', '4 Board Silent 0', '- Board Hidden hidden']);
+    expect(await board('days_week')).toEqual(
+      inWeek(1)
+        ? ['1 Board High 2', '1 me 2', '3 Board Low 1', '4 Board Silent 0', '- Board Hidden hidden']
+        : ['1 Board High 1', '1 Board Low 1', '1 me 1', '4 Board Silent 0', '- Board Hidden hidden'],
+    );
     expect(await board('sections_month')).toEqual(['1 Board Hidden 0', '1 Board High 0', '1 Board Low 0', '1 Board Silent 0', '1 me 0']);
     // A board the app does not know falls back to noor.
     expect(ok(await api.friendsView(me.social, 'nonsense' as never)).board).toBe('noor_week');

@@ -4,6 +4,7 @@
  */
 import { type AyahRange, passageRange, type Surah, surahRange, surahs } from '@/data/quran';
 import { mergeRanges } from '@/lib/labels';
+import { surahSpellings } from '@/lib/mushaf-search';
 
 const plain = (text: string) =>
   text
@@ -30,9 +31,14 @@ export function findSurahs(query: string, limit = 6): Surah[] {
   const bare = want.replace(ARTICLE, '');
   const scored: { surah: Surah; score: number }[] = [];
   for (const surah of surahs) {
-    const name = plain(surah.en);
-    const tail = name.replace(ARTICLE, '');
-    const score = name === want || tail === want ? 0 : name.startsWith(want) || tail.startsWith(want) || tail.startsWith(bare) ? 1 : name.includes(want) ? 2 : -1;
+    // Its name or the one it had before ("Yaseen", "An-Naas"), whichever matches better.
+    let score = -1;
+    for (const spelling of surahSpellings(surah)) {
+      const name = plain(spelling);
+      const tail = name.replace(ARTICLE, '');
+      const at = name === want || tail === want ? 0 : name.startsWith(want) || tail.startsWith(want) || tail.startsWith(bare) ? 1 : name.includes(want) ? 2 : -1;
+      if (at >= 0 && (score < 0 || at < score)) score = at;
+    }
     if (score >= 0) scored.push({ surah, score });
   }
   return scored

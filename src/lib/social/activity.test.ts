@@ -63,7 +63,7 @@ describe('words', () => {
   const entry = (kind: (typeof MILESTONE_KINDS)[number], ...values: number[]) => ({ kind, value: values[0], values });
   it('say what happened, plainly', () => {
     expect(milestoneWords(entry('surah', 113))).toBe('completed Al-Falaq');
-    expect(milestoneWords(entry('surah', 113, 114))).toBe('completed Al-Falaq and An-Naas');
+    expect(milestoneWords(entry('surah', 113, 114))).toBe('completed Al-Falaq and An-Nas');
     expect(milestoneWords(entry('surah', 112, 113, 114))).toBe('completed 3 surahs');
     expect(milestoneWords(entry('juz', 30))).toBe('completed Juz 30');
     expect(milestoneWords(entry('juz', 29, 30))).toBe('completed Juz 29 and 30');

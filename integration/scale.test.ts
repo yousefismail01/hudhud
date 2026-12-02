@@ -11,10 +11,11 @@
  */
 import { deleteAccountRow } from '@/lib/account-api';
 import * as api from '@/lib/social/api';
+import { weekDaysOf } from '@/lib/calendar';
 import { LIMITS } from '@/lib/social/types';
 
-import { admin, calls, clientFor, ok, people, type Person } from './harness';
-import { shareAll } from './scene';
+import { admin, calls, clientFor, ok, people, type Person, serverDay } from './harness';
+import { phoneToday, shareAll } from './scene';
 
 const BUDGET_MS = 1500;
 
@@ -89,11 +90,13 @@ describe('at the size the caps allow', () => {
 
   it('two hundred friends, each with a summary and a board figure, in one request', async () => {
     calls.length = 0;
-    const { value, ms } = await timed('friends_view, 200 friends', () => api.friendsView(me.social, 'noor_week'));
+    const { value, ms } = await timed('friends_view, 200 friends', () => api.friendsView(me.social, 'noor_week', phoneToday()));
     const view = ok(value);
     expect(view.friends).toHaveLength(LIMITS.friends);
-    expect(view.friends.every((f) => f.summary !== null && f.metric === 700)).toBe(true);
-    expect(calls).toEqual(['friends_view', 'friends_view']);
+    // 100 noor a day up to the server's date, over the viewer's Monday-to-Sunday week.
+    const days = weekDaysOf(phoneToday()).filter((d) => d <= serverDay()).length;
+    expect(view.friends.every((f) => f.summary !== null && f.metric === days * 100)).toBe(true);
+    expect(calls).toEqual(['friends_view_on', 'friends_view_on']);
     expect(ms).toBeLessThan(BUDGET_MS);
   });
 

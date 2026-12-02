@@ -278,14 +278,14 @@ describe('a class and its people', () => {
     expect((await seen(teacher))?.teacher?.pause).toEqual(forTeacher.teacher?.pause);
 
     // She ends it today: the next upload clears it, and the days since count as they always did.
-    const ended = await upload(amina, { ...phone, over: { forTeacher: true, pause: endPause(pause, today)! } }, sent.sent);
+    const ended = await upload(amina, { ...phone, over: { forTeacher: true, pause: endPause(pause, today)! } }, sent);
     expect(ended.outcome).toBe('done');
     const after = (await seen(teacher))!;
     expect(after.teacher?.pause).toEqual({ from: shiftDay(today, -5), until: today });
     expect(studentGlance(after, today).status).not.toBe('paused');
     expect(studentGlance(after, today).awayDays).toBe(1);
     // No pause at all (a phone restored without one): cleared.
-    await upload(amina, { ...phone, over: { forTeacher: true } }, ended.sent);
+    await upload(amina, { ...phone, over: { forTeacher: true } }, ended);
     expect((await seen(teacher))?.teacher?.pause).toBeNull();
   });
 

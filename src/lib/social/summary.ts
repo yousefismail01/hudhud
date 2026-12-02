@@ -14,7 +14,9 @@ import { juzCounts } from '@/lib/outline';
 import type { Pause } from '@/lib/pause';
 import type { PlanSettings, Task } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
-import { AyahState, confidenceOf, dayKey, effectiveStrength, shiftDay, weekdayOf } from '@/lib/strength';
+import { restOn, type ScheduleHistory } from '@/lib/schedule';
+import { dayRows, daySummary } from '@/lib/shown';
+import { AyahState, confidenceOf, dayKey, effectiveStrength, shiftDay } from '@/lib/strength';
 
 import { PassageShare, PassageStrength, type SharedGoal, type SharedPause, type TodayStatus } from './types';
 
@@ -110,18 +112,28 @@ export type SummaryInput = {
   now: number;
   settings: Pick<PlanSettings, 'goal' | 'goalJuz' | 'days' | 'hifz'>;
   plan: Pick<Task, 'done' | 'minutes' | 'extra'>[];
-  log: Pick<LogRow, 'day' | 'kind' | 'noor'>[];
+  /** The log; `at` (when each entry was made) dates a day's change for the server (lib/social/ledger). */
+  log: (Pick<LogRow, 'day' | 'kind' | 'noor'> & Partial<Pick<LogRow, 'at'>>)[];
   streak: number;
   bestStreak: number;
   noor: number;
   khatm: KhatmState;
-  reading: Pick<ReadingToday, 'rest' | 'done' | 'minutes'> | null;
+  reading: (Pick<ReadingToday, 'rest' | 'done' | 'minutes'> & Partial<Pick<ReadingToday, 'portion' | 'left'>>) | null;
+  /** Today's skipped tasks (the store's `skippedToday`): they stay in the day's count, so a day with one is never done. */
+  skipped?: Pick<Task, 'minutes'>[];
   /** Include the teacher detail (the reciter is a student in a class). */
   forTeacher?: boolean;
   /** Today is a lighter day (lib/pause): with nothing recited it reads as a rest day, as the streak takes it. Nothing says why. */
   paused?: boolean;
   /** The reciter's lighter days (the agenda's): a student's teachers are told the current or last period, see `buildPause`. */
   pause?: Pause;
+  /** The days set, as they were (lib/schedule). Today's status reads `settings.days`, as today's plan does (lib/schedule). */
+  schedule?: ScheduleHistory;
+  /**
+   * Sections newly memorized on each day (lib/new-sections `newSectionsByDay` over the whole log), read before the
+   * upload since the log's undo records are not held in memory. A day absent is none: never counted from `memorizedAt`.
+   */
+  sectionsNew?: ReadonlyMap<string, number>;
 };
 
 export type Summary = {
@@ -145,19 +157,28 @@ export type Summary = {
 
 const whole = (n: number, max: number) => Math.min(max, Math.max(0, Math.round(Number.isFinite(n) ? n : 0)));
 
+/**
+ * Today's status as Today's own summary has it (lib/shown `dayRows` / `daySummary`), so a friend never reads "done"
+ * where the reciter's Today does not say "Plan complete": complete is done; skipped work keeps a day from being done
+ * (settled is started when anything was recited, else as a day with nothing recited); what was added to the day
+ * (an extra) never changes the count. Nothing recited and nothing done: a rest or lighter day is rest, else none.
+ */
 function todayOf(input: SummaryInput, today: string): { status: TodayStatus; minutes: number } {
   const hifz = input.settings.hifz !== false;
-  // An extra ("Do more") still pending is optional: it neither makes a finished day unfinished nor counts as started.
-  const tasks = hifz ? input.plan.filter((t) => t.done || !t.extra) : [];
-  const reading = input.reading && !input.reading.rest ? input.reading : null;
-  const items = tasks.length + (reading ? 1 : 0);
-  const done = tasks.filter((t) => t.done).length + (reading?.done ? 1 : 0);
+  const plan = hifz ? input.plan : [];
+  const skipped = hifz ? (input.skipped ?? []) : [];
+  const r = input.reading;
+  // A reading given without its portion (older callers) is a portion still to read unless it is done.
+  const reading = r ? { rest: r.rest, done: r.done, minutes: r.minutes, portion: r.portion === undefined ? true : r.portion, left: r.left === undefined ? !r.done : r.left } : null;
+  const summary = daySummary(dayRows(plan, skipped, reading));
   const recited = input.log.some((row) => row.day === today);
-  const minutes = tasks.reduce((sum, t) => sum + (t.done ? (t.minutes ?? 0) : 0), 0) + (reading?.done ? reading.minutes : 0);
+  const minutes =
+    plan.reduce((sum, t) => sum + (t.done ? (t.minutes ?? 0) : 0), 0) + (r && !r.rest && r.done ? r.minutes : 0);
+  const quiet = (): TodayStatus => (restOn(input.settings.days, today) || input.paused ? 'rest' : 'none');
   let status: TodayStatus;
-  if (recited && done >= items) status = 'done';
-  else if (recited || done > 0) status = 'started';
-  else status = input.settings.days[weekdayOf(today)] === false || input.paused ? 'rest' : 'none';
+  if (summary?.state === 'complete') status = 'done';
+  else if (recited || (summary?.done ?? 0) > 0) status = 'started';
+  else status = quiet();
   return { status, minutes: whole(minutes, ACTIVITY_MAX.minutes) };
 }
 
@@ -245,31 +266,18 @@ export type Activity = {
   /** Minutes recited, known for today only (null keeps what the server has). */
   minutes: number | null;
   noor: number;
-  /** Passages that became kept in full that day by recitation (not marked in setup or by hand). */
+  /**
+   * Sections newly memorized that day (lib/new-sections: completed for the first time by new lines; never
+   * relearning, review, edits, setup or a restore), so the server's sums over days count each section once.
+   */
   sectionsNew: number;
   /** Lines read for the khatm, recovered from reading noor (to within a few lines a session). */
   readLines: number;
   recited: boolean;
 };
 
-export function sectionsKeptOn(snapshot: Snapshot, day: string): number {
-  let count = 0;
-  for (let p = 1; p <= TOTAL_PASSAGES; p++) {
-    const { start, end } = passageRange(p);
-    let latest = 0;
-    let whole = true;
-    for (let id = start; id <= end && whole; id++) {
-      if (snapshot.state[id] !== AyahState.Memorized) whole = false;
-      else if (snapshot.memorizedAt[id] > latest) latest = snapshot.memorizedAt[id];
-    }
-    // memorized_at is 0 for what was known from before (setup, marked by hand).
-    if (whole && latest > 0 && dayKey(latest) === day) count++;
-  }
-  return count;
-}
-
 export function buildActivity(
-  input: Pick<SummaryInput, 'snapshot' | 'log'> & { day: string; minutes: number | null },
+  input: Pick<SummaryInput, 'log' | 'sectionsNew'> & { day: string; minutes: number | null },
 ): Activity {
   const rows = input.log.filter((row) => row.day === input.day);
   const noor = rows.reduce((sum, row) => sum + (row.kind === 'read' ? 0 : row.noor), 0);
@@ -280,19 +288,42 @@ export function buildActivity(
     // The database refuses minutes on a day with nothing recited.
     minutes: !recited ? 0 : input.minutes === null ? null : whole(input.minutes, ACTIVITY_MAX.minutes),
     noor: recited ? whole(noor + readNoor, ACTIVITY_MAX.noor) : 0,
-    sectionsNew: recited ? whole(sectionsKeptOn(input.snapshot, input.day), ACTIVITY_MAX.sectionsNew) : 0,
+    sectionsNew: recited ? whole(input.sectionsNew?.get(input.day) ?? 0, ACTIVITY_MAX.sectionsNew) : 0,
     readLines: recited ? whole((readNoor / READ_NOOR_PER_PAGE) * LINES_PER_PAGE, ACTIVITY_MAX.readLines) : 0,
     recited,
   };
 }
 
-/** Today's activity (with minutes) and yesterday's (minutes kept as recorded), as the uploader sends them. */
+/** Today's activity (with minutes) and yesterday's (minutes kept as recorded): what a server without put_activity takes. */
 export function recentActivity(input: SummaryInput): Activity[] {
+  return activityWindow(input, 2).map((d) => d.activity);
+}
+
+/**
+ * Each day's activity from `days - 1` days back to today (oldest first), with the time of the day's newest entry
+ * (null when none has one): what the uploader compares with what the server acknowledged (lib/social/ledger).
+ * Today carries its minutes; earlier days null (known only on the day). The log is read once.
+ */
+export function activityWindow(input: SummaryInput, days: number): { activity: Activity; latestAt: number | null }[] {
   const today = dayKey(input.now);
-  return [
-    buildActivity({ snapshot: input.snapshot, log: input.log, day: shiftDay(today, -1), minutes: null }),
-    buildActivity({ snapshot: input.snapshot, log: input.log, day: today, minutes: todayOf(input, today).minutes }),
-  ];
+  const first = shiftDay(today, -(days - 1));
+  const byDay = new Map<string, SummaryInput['log']>();
+  for (const row of input.log) {
+    if (row.day < first || row.day > today) continue;
+    const list = byDay.get(row.day);
+    if (list) list.push(row);
+    else byDay.set(row.day, [row]);
+  }
+  const out: { activity: Activity; latestAt: number | null }[] = [];
+  for (let back = days - 1; back >= 0; back--) {
+    const day = shiftDay(today, -back);
+    const log = byDay.get(day) ?? [];
+    let latestAt: number | null = null;
+    for (const row of log) if (typeof row.at === 'number' && Number.isFinite(row.at) && (latestAt === null || row.at > latestAt)) latestAt = row.at;
+    const minutes = day === today ? todayOf(input, today).minutes : null;
+    out.push({ activity: buildActivity({ log, sectionsNew: input.sectionsNew, day, minutes }), latestAt });
+  }
+  return out;
 }
 
 export function activityArgs(activity: Activity) {

@@ -14,6 +14,7 @@ import { closeStore, type Harness, mountStore } from '@/state/testing-store';
 import { type ReactNode, useEffect } from 'react';
 
 import { DEFAULT_SETTINGS } from '@/lib/plan';
+import { dayKey, shiftDay } from '@/lib/strength';
 import { useAccount } from '@/state/account';
 import { useBackup } from '@/state/backup';
 import { useSocial } from '@/state/social';
@@ -34,6 +35,9 @@ const mockFake = {
   doc: null as unknown,
   /** Answers an rpc gives in place of `mockAnswer`'s. */
   answers: {} as Record<string, unknown>,
+  /** What put_activity was sent, and the boards' arguments, in order. */
+  uploads: [] as { device: string; days: { day: string; revision: number; changed_at: number; noor: number; recited: boolean }[] }[],
+  views: [] as { fn: string; args: Record<string, unknown> }[],
 };
 
 const mockNoNetwork = { message: 'Network request failed' };
@@ -68,6 +72,15 @@ function mockAnswer(fn: string, args: Record<string, unknown> | undefined): unkn
     case 'put_backup':
       mockHead = { rev: (mockHead?.rev ?? 0) + 1, device: String(args?.p_device), hash: String(args?.p_hash), at: Date.now() };
       return { status: 'ok', head: mockHead };
+    case 'put_activity': {
+      const days = (args?.p_days ?? []) as { day: string; revision: number; changed_at: number; noor: number; recited: boolean }[];
+      mockFake.uploads.push({ device: String(args?.p_device), days });
+      return { status: 'ok', days: Object.fromEntries(days.map((d) => [d.day, 'ok'])) };
+    }
+    case 'friends_view_on':
+    case 'group_view_on':
+      mockFake.views.push({ fn, args: args ?? {} });
+      return fn === 'friends_view_on' ? { sharing: true, board: args?.p_board, me: 0, friends: [], incoming: [], outgoing: [], blocked: [] } : null;
     case 'put_summary':
     case 'record_activity':
     case 'put_pause':
@@ -173,6 +186,7 @@ const memory = new Map<string, string>();
 const renders = { account: 0, backup: 0, social: 0, leaf: 0 };
 /** The backup layer's value as the last render saw it. */
 let backupSeen: ReturnType<typeof useBackup> | null = null;
+let socialSeen: ReturnType<typeof useSocial> | null = null;
 
 function Probes() {
   const account = useAccount();
@@ -185,7 +199,10 @@ function Probes() {
     renders.backup++;
     backupSeen = backup;
   }, [backup]);
-  useEffect(() => void renders.social++, [social]);
+  useEffect(() => {
+    renders.social++;
+    socialSeen = social;
+  }, [social]);
   return null;
 }
 
@@ -250,6 +267,8 @@ async function signedIn(groups: readonly unknown[] = [], options: { auto?: boole
   mockFake.offline = options.offline ?? null;
   mockFake.doc = null;
   mockFake.answers = {};
+  mockFake.uploads = [];
+  mockFake.views = [];
   mockHead = null;
   memory.clear();
   mockFake.session = { user: { id: options.user ?? 'u1', email: 'o@example.com', user_metadata: {} }, access_token: 't' };
@@ -431,6 +450,48 @@ describe('signed in and idle, with the world moving around', () => {
     expect(moved.leaf).toBeLessThan(40);
   });
 
+  test('a day goes up from one phone id kept on the phone, again lower when its entry is deleted', async () => {
+    await signedIn();
+    await settle();
+    const task = h!.store.plan.find((t) => !t.done)!;
+    await h!.act((s) => s.completeTask(task.id, 'solid'));
+    await idle(1);
+    const today = dayKey(Date.now());
+    const sent = mockFake.uploads.at(-1)!;
+    expect(sent.device).toMatch(/^[0-9a-f]{32}$/);
+    const day = sent.days.find((d) => d.day === today)!;
+    expect(day).toMatchObject({ recited: true });
+    expect(day.noor).toBeGreaterThan(0);
+    // Kept on the phone (localStorage, never the progress database), for this account.
+    expect(JSON.parse(memory.get('hudhud.activity')!)).toMatchObject({ v: 1, device: sent.device, user: 'u1' });
+    const quiet = mockFake.uploads.length;
+    await idle(2);
+    expect(mockFake.uploads.length).toBe(quiet);
+    // The entry deleted: the day goes up again, from the same phone id, with a higher revision and nothing recited.
+    const entry = h!.store.log.find((r) => r.day === today && r.id !== undefined)!;
+    await h!.act((s) => s.deleteEntry(entry.id!));
+    await idle(1);
+    const again = mockFake.uploads.at(-1)!;
+    expect(again.device).toBe(sent.device);
+    const corrected = again.days.find((d) => d.day === today)!;
+    expect(corrected).toMatchObject({ recited: false, noor: 0 });
+    expect(corrected.revision).toBeGreaterThan(day.revision);
+    expect(corrected.changed_at).toBeGreaterThanOrEqual(day.changed_at);
+  });
+
+  test('boards ask with the phone’s own date, and a new day asks again', async () => {
+    await signedIn();
+    await settle();
+    const today = dayKey(Date.now());
+    await h!.act(async () => void (await socialSeen!.friendsView('sections_month')));
+    await h!.act(async () => void (await socialSeen!.friendsView('sections_month')));
+    expect(mockFake.views).toEqual([{ fn: 'friends_view_on', args: { p_board: 'sections_month', p_today: today } }]);
+    // Past midnight (a month may have turned): not the cached view.
+    await h!.advanceTo(new Date(Date.now() + DAY).setHours(0, 0, 5, 0));
+    await h!.act(async () => void (await socialSeen!.friendsView('sections_month')));
+    expect(mockFake.views.map((v) => v.args.p_today)).toEqual([today, shiftDay(today, 1)]);
+  });
+
   test('a backup from another phone while this one has recited: asked once, nothing spins', async () => {
     await signedIn();
     await settle();
@@ -484,7 +545,7 @@ describe('signed in and idle, with the world moving around', () => {
 
   test('the server says sharing is off to every upload while it reads as on', async () => {
     await signedIn([{ ...CLASS, role: 'member' }]);
-    mockFake.answers = { put_summary: 'sharing_off', record_activity: 'sharing_off', put_pause: 'sharing_off' };
+    mockFake.answers = { put_summary: 'sharing_off', record_activity: 'sharing_off', put_activity: { status: 'sharing_off' }, put_pause: 'sharing_off' };
     await settle();
     await h!.act((s) => s.updateSettings({ ...s.settings, minutes: s.settings.minutes + 5 }));
     const moved = await idle(10);

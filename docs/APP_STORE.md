@@ -167,6 +167,7 @@ For each type App Store Connect asks the same three things. Answer: purpose **Ap
 
 - *Product Interaction* is the nearest Apple type for learning progress ("saved place in a game… or other information about how the user interacts with the app"). *Other Usage Data* would be the fallback. Apple gives no example for this kind of data.
 - *Device ID*: the backup carries a random id made by the app for each install (`newDevice()` in `src/state/backup.tsx`), so the app can tell which phone last wrote. It is not a device-level or advertising id and changes on reinstall. Device ID is declared anyway for the push token (table above), which covers this too.
+- *Device ID (activity, 2026-12-02)*: while sharing is on, each phone sends a random per-install id (`lib/social/ledger.ts`, localStorage `hudhud.activity`) and the time each day's figures last changed, with that day's activity (`put_activity`, `activity_devices`), so a deletion or correction reaches friends and an out-of-date phone cannot undo it. Linked to the account, App Functionality, not tracking; covered by the Device ID row already declared (linked) for the push token. Deleted with sharing off or the account.
 
 ### Crash reporting (everyone, signed in or not; not linked to identity)
 

@@ -49,7 +49,7 @@ export function withBits(mask: number, bits: number, on: boolean): number {
   return (on ? mask | bits : mask & ~bits) & SHOW_ALL;
 }
 
-/** What a group's board ranks by. Weeks are the last 7 days, months the last 30. */
+/** What a group's board ranks by. Weeks are Monday to Sunday and months calendar months, the viewer's own (lib/social/board). */
 export type Board = 'streak' | 'noor_week' | 'sections_month' | 'days_week';
 export const BOARDS: readonly Board[] = ['streak', 'noor_week', 'sections_month', 'days_week'];
 

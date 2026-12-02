@@ -4,6 +4,7 @@ import { juzCounts } from '@/lib/outline';
 import { overview } from '@/lib/overview';
 import { endPause, NO_PAUSE, PAUSE_MAX_DAYS, startPause } from '@/lib/pause';
 import { DEFAULT_SETTINGS } from '@/lib/plan';
+import { withDays } from '@/lib/schedule';
 import { emptySnapshot, withRows } from '@/lib/snapshot';
 import { AyahState, dayKey, shiftDay } from '@/lib/strength';
 import { juz, NOW, rowsFor, snapshotOf } from '@/lib/testing';
@@ -21,6 +22,7 @@ import {
   passageStates,
   passageStrengths,
   recentActivity,
+  activityWindow,
   sharedPause,
   summaryArgs,
   type SummaryInput,
@@ -191,6 +193,13 @@ describe('buildSummary', () => {
     expect(done.todayMinutes).toBe(20);
     const restDays = DEFAULT_SETTINGS.days.map(() => false);
     expect(buildSummary(input({ settings: { ...DEFAULT_SETTINGS, days: restDays } })).today).toBe('rest');
+    // Today just turned off or on (lib/schedule: in the history from tomorrow) reads the current settings, as Today does.
+    const all = DEFAULT_SETTINGS.days.map(() => true);
+    const kept = [{ from: shiftDay(TODAY, -3), days: all }];
+    const turnedOff = withDays(kept, restDays, TODAY);
+    expect(buildSummary(input({ settings: { ...DEFAULT_SETTINGS, days: restDays }, schedule: turnedOff })).today).toBe('rest');
+    const turnedOn = withDays([{ from: shiftDay(TODAY, -3), days: restDays }], all, TODAY);
+    expect(buildSummary(input({ plan: [task(false)], settings: { ...DEFAULT_SETTINGS, days: all }, schedule: turnedOn })).today).toBe('none');
     // A lighter day (lib/pause) with nothing recited reads as a rest day; recited, it is a day like any other.
     expect(buildSummary(input({ plan: [task(false)], paused: true })).today).toBe('rest');
     expect(buildSummary(input({ plan: [task(true), task(false)], log: [row], paused: true })).today).toBe('started');
@@ -223,15 +232,14 @@ describe('buildSummary', () => {
 });
 
 describe('activity', () => {
-  it('counts sections newly kept by recitation that day only', () => {
-    const snapshot = snapshotOf([
-      { ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 0, learnedDaysAgo: 0 },
-      // Known from before (memorized_at 0): not new today.
-      { ranges: [juz(29)], strength: 0.9, reviewedDaysAgo: 0 },
-      { ranges: [juz(28)], strength: 0.9, reviewedDaysAgo: 3, learnedDaysAgo: 3 },
-    ]);
-    const today = buildActivity({ snapshot, log: [{ day: TODAY, kind: 'new', noor: 60 }], day: TODAY, minutes: 25 });
-    expect(today).toEqual({ day: TODAY, minutes: 25, noor: 60, sectionsNew: 39, readLines: 0, recited: true });
+  it('sends the sections newly memorized that day as lib/new-sections counted them, none when not given', () => {
+    const sectionsNew = new Map([[TODAY, 2], [shiftDay(TODAY, -3), 5]]);
+    const today = buildActivity({ log: [{ day: TODAY, kind: 'new', noor: 60 }], sectionsNew, day: TODAY, minutes: 25 });
+    expect(today).toEqual({ day: TODAY, minutes: 25, noor: 60, sectionsNew: 2, readLines: 0, recited: true });
+    // Never worked out from memorizedAt: unknown is none.
+    expect(buildActivity({ log: [{ day: TODAY, kind: 'new', noor: 60 }], day: TODAY, minutes: 25 }).sectionsNew).toBe(0);
+    // A day with nothing recited sends none, whatever was given.
+    expect(buildActivity({ log: [], sectionsNew, day: shiftDay(TODAY, -3), minutes: null }).sectionsNew).toBe(0);
   });
 
   it('recovers read lines from reading noor, and sends nothing for a quiet day', () => {
@@ -239,11 +247,11 @@ describe('activity', () => {
       { day: TODAY, kind: 'read', noor: 6 },
       { day: TODAY, kind: 'old', noor: 80 },
     ];
-    const day = buildActivity({ snapshot: emptySnapshot(), log, day: TODAY, minutes: null });
+    const day = buildActivity({ log, day: TODAY, minutes: null });
     expect(day.readLines).toBe(30);
     expect(day.noor).toBe(86);
     expect(day.minutes).toBeNull();
-    const quiet = buildActivity({ snapshot: emptySnapshot(), log, day: shiftDay(TODAY, -1), minutes: 40 });
+    const quiet = buildActivity({ log, day: shiftDay(TODAY, -1), minutes: 40 });
     expect(quiet).toEqual({ day: shiftDay(TODAY, -1), minutes: 0, noor: 0, sectionsNew: 0, readLines: 0, recited: false });
   });
 
@@ -262,6 +270,30 @@ describe('activity', () => {
       [TODAY, 15],
     ]);
     expect(Object.keys(activityArgs(days[0])).every((k) => SQL.includes(k))).toBe(true);
+  });
+
+  it('a window of days, oldest first, each with its newest entry’s time and the sections of that day', () => {
+    const tenBack = shiftDay(TODAY, -10);
+    const days = activityWindow(
+      input({
+        plan: [{ done: true, minutes: 15 }],
+        sectionsNew: new Map([[tenBack, 1]]),
+        log: [
+          { day: shiftDay(TODAY, -40), kind: 'old', noor: 5, at: 1 },
+          { day: tenBack, kind: 'new', noor: 30, at: 2000 },
+          { day: tenBack, kind: 'old', noor: 20, at: 1000 },
+          { day: TODAY, kind: 'old', noor: 40 },
+        ],
+      }),
+      35,
+    );
+    expect(days).toHaveLength(35);
+    expect(days[0].activity.day).toBe(shiftDay(TODAY, -34));
+    expect(days[34]).toEqual({ activity: { day: TODAY, minutes: 15, noor: 40, sectionsNew: 0, readLines: 0, recited: true }, latestAt: null });
+    expect(days[24]).toEqual({ activity: { day: tenBack, minutes: null, noor: 50, sectionsNew: 1, readLines: 0, recited: true }, latestAt: 2000 });
+    expect(days.filter((d) => d.activity.recited)).toHaveLength(2);
+    // What recentActivity sends to a server without put_activity is the window's last two days.
+    expect(recentActivity(input())).toEqual(activityWindow(input(), 2).map((d) => d.activity));
   });
 });
 
@@ -325,5 +357,37 @@ describe("today's status with an extra (Do more)", () => {
     expect(buildSummary(input({ log, plan: [t(true), t(false, true)] })).today).toBe('done');
     expect(buildSummary(input({ log, plan: [t(true), t(true, true)] }))).toMatchObject({ today: 'done', todayMinutes: 20 });
     expect(buildSummary(input({ log, plan: [t(true), t(false)] })).today).toBe('started');
+  });
+});
+
+describe("today's status agrees with Today's summary (lib/shown daySummary)", () => {
+  const log = [{ day: TODAY, kind: 'old', noor: 80 }];
+  const t = (done: boolean, extra = false) => ({ done, minutes: 10, ...(extra ? { extra: true } : {}) });
+  const readingDone = { rest: false, done: true, minutes: 15, portion: { start: 1, end: 7 }, left: null };
+  const readingLeft = { rest: false, done: false, minutes: 15, portion: { start: 1, end: 7 }, left: { start: 3, end: 7 } };
+
+  it('is done only when Today says the plan is complete', () => {
+    expect(buildSummary(input({ log, plan: [t(true), t(true)] })).today).toBe('done');
+    expect(buildSummary(input({ log, plan: [t(true)], reading: readingDone })).today).toBe('done');
+    expect(buildSummary(input({ log, plan: [t(true)], reading: readingLeft })).today).toBe('started');
+  });
+
+  it('never calls a day with skipped work done', () => {
+    // Settled on Today ("1 skipped"), never "Plan complete".
+    expect(buildSummary(input({ log, plan: [t(true)], skipped: [{ minutes: 10 }] })).today).toBe('started');
+    // Everything skipped and nothing recited: a day with nothing recited.
+    expect(buildSummary(input({ plan: [], skipped: [{ minutes: 10 }] })).today).toBe('none');
+  });
+
+  it('never lets a done extra finish the plan, nor a pending one unfinish it', () => {
+    expect(buildSummary(input({ log, plan: [t(false), t(true, true)] })).today).toBe('started');
+    expect(buildSummary(input({ log, plan: [t(true), t(false, true)] })).today).toBe('done');
+  });
+
+  it('reads a reading-only day by its reading', () => {
+    const settings = { ...DEFAULT_SETTINGS, hifz: false };
+    const readLog = [{ day: TODAY, kind: 'read', noor: 9 }];
+    expect(buildSummary(input({ settings, log: readLog, plan: [t(false)], reading: readingDone })).today).toBe('done');
+    expect(buildSummary(input({ settings, plan: [t(false)], reading: readingLeft })).today).toBe('none');
   });
 });

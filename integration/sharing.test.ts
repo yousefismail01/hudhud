@@ -15,7 +15,7 @@ import { DEFAULT_SHOW, SHOW, SHOW_ALL, SHOW_MEMORIZED, withBits, withShow } from
 import { dayKey, shiftDay } from '@/lib/strength';
 
 import { admin, calls, ok, people, type Person, person, serverDay } from './harness';
-import { befriend, type Phone, phoneInput, share, shareAll, shareNow, upload } from './scene';
+import { befriend, type Phone, phoneInput, phoneLedger, phoneToday, share, shareAll, shareNow, upload, weekOf } from './scene';
 
 /** A reciter two and a bit juz in: Juz 30 settled, Juz 29 kept, the start of Juz 28 being learnt. */
 const RECITER: Phone = {
@@ -26,6 +26,8 @@ const RECITER: Phone = {
     { ranges: [{ start: passageRange(firstPassageOf(28)).start, end: passageRange(firstPassageOf(28)).start + 2 }], strength: 0.6, reviewedDaysAgo: 0, learnedDaysAgo: 0 },
   ],
   recited: [120, 80, 0, 60],
+  // Today's one task recited: a day is done only when its plan is complete (lib/shown daySummary), never an empty plan.
+  over: { plan: [{ done: true, minutes: 0 }] },
   streak: 2,
   bestStreak: 9,
   noor: 4321,
@@ -135,27 +137,29 @@ describe('a real phone’s summary, uploaded and read back by a friend', () => {
   });
 
   it('the board figures come from the days uploaded', async () => {
-    // Today and yesterday go up; the day three back was never the uploader's to send.
-    expect(ok(await api.friendsView(friend.social, 'noor_week')).friends[0].metric).toBe(200);
-    expect(ok(await api.friendsView(friend.social, 'days_week')).friends[0].metric).toBe(2);
-    expect(ok(await api.friendsView(friend.social, 'streak')).friends[0].metric).toBe(2);
-    expect(ok(await api.friendsView(friend.social, 'sections_month')).friends[0].metric).toBe(0);
-    const own = ok(await api.friendsView(me.social, 'noor_week'));
-    expect(own).toMatchObject({ sharing: true, board: 'noor_week', me: 200 });
+    // Today and yesterday go up; the day three back, first seen now, is the server's (it takes no rises there).
+    // This week is Monday to Sunday, the viewer's own: yesterday counts unless today is a Monday.
+    const today = phoneToday();
+    expect(ok(await api.friendsView(friend.social, 'noor_week', today)).friends[0].metric).toBe(weekOf([120, 80]));
+    expect(ok(await api.friendsView(friend.social, 'days_week', today)).friends[0].metric).toBe(weekOf([1, 1]));
+    expect(ok(await api.friendsView(friend.social, 'streak', today)).friends[0].metric).toBe(2);
+    expect(ok(await api.friendsView(friend.social, 'sections_month', today)).friends[0].metric).toBe(0);
+    const own = ok(await api.friendsView(me.social, 'noor_week', today));
+    expect(own).toMatchObject({ sharing: true, board: 'noor_week', me: weekOf([120, 80]) });
   });
 
   it('a second upload with nothing changed asks the server nothing', async () => {
     const first = await upload(me, input);
     calls.length = 0;
-    const again = await upload(me, input, first.sent);
+    const again = await upload(me, input, first);
     expect(again.outcome).toBe('done');
     expect(calls).toEqual([]);
     // One more recitation: the summary and today's row, not yesterday's again.
     const more = phoneInput({ ...RECITER, now: input.now, recited: [150, 80, 0, 60], noor: 4351 });
-    const next = await upload(me, more, first.sent);
+    const next = await upload(me, more, first);
     expect(next.outcome).toBe('done');
-    expect(calls).toEqual(['put_summary', 'record_activity']);
-    expect(ok(await api.friendsView(friend.social, 'noor_week')).friends[0].metric).toBe(230);
+    expect(calls).toEqual(['put_summary', 'put_activity']);
+    expect(ok(await api.friendsView(friend.social, 'noor_week', phoneToday())).friends[0].metric).toBe(weekOf([150, 80]));
   });
 
   it('a friend who does not share sees the friend and nothing of their progress', async () => {
@@ -203,7 +207,7 @@ describe('what each switch hides from friends', () => {
     [me, friend] = await people('Private Person', 'Curious Friend');
     await shareAll(me, friend);
     await befriend(me, friend);
-    await upload(me, { ...RECITER, over: { khatm: { current: { started: dayKey(Date.now()), position: 300, pace: { by: 'amount', unit: 'juz', count: 1 }, today: null }, completed: 2, lastFinished: null } as never } });
+    await upload(me, { ...RECITER, over: { ...RECITER.over, khatm: { current: { started: dayKey(Date.now()), position: 300, pace: { by: 'amount', unit: 'juz', count: 1 }, today: null }, completed: 2, lastFinished: null } as never } });
   });
 
   it('“What I’ve memorized” off: no totals, no goal, no map, and off the sections board', async () => {
@@ -485,11 +489,90 @@ describe('the first evening of sharing, west of Greenwich', () => {
     admin(`update public.share_settings set since = date '${shiftDay(dayKey(Date.now()), 1)}' where user_id = '${me.id}'`);
     const first = await upload(me, { recited: [70, 40], streak: 2 });
     expect(first.outcome).toBe('done');
-    expect(ok(await api.friendsView(friend.social, 'noor_week')).friends[0].metric).toBe(70);
+    expect(ok(await api.friendsView(friend.social, 'noor_week', phoneToday())).friends[0].metric).toBe(70);
     // And the refused day is not asked again on every upload.
     calls.length = 0;
-    const again = await upload(me, { recited: [70, 40], streak: 2 }, first.sent);
+    const again = await upload(me, { recited: [70, 40], streak: 2 }, first);
     expect(again.outcome).toBe('done');
     expect(calls).toEqual([]);
+  });
+});
+
+describe('corrections reach friends; stale uploads do not', () => {
+  let me: Person;
+  let friend: Person;
+  const t = Date.now();
+  const today = phoneToday();
+  const A = 'phoneAAAAAAAAAAAAAAAA';
+  const B = 'phoneBBBBBBBBBBBBBBBB';
+  const row = (noor: number, at: number, kind = 'old', back = 0) => ({ day: shiftDay(today, -back), kind, noor, at });
+  const phone = (log: ReturnType<typeof row>[], now: number): Phone => ({ now, over: { log } });
+  const noorWeek = async () => ok(await api.friendsView(friend.social, 'noor_week', today)).friends[0].metric;
+  let a: Awaited<ReturnType<typeof upload>>;
+
+  beforeAll(async () => {
+    [me, friend] = await people('Correcting Reciter', 'Watching Friend');
+    await shareAll(me, friend);
+    await befriend(me, friend);
+  });
+
+  it('a deleted entry lowers the day friends see', async () => {
+    a = await upload(me, phone([row(80, t - 60_000), row(40, t - 30_000, 'new')], t), { sent: NOTHING_SENT, ledger: phoneLedger(me, A) });
+    expect(a.outcome).toBe('done');
+    expect(await noorWeek()).toBe(120);
+    a = await upload(me, phone([row(80, t - 60_000)], t + 1000), a);
+    expect(a.outcome).toBe('done');
+    expect(await noorWeek()).toBe(80);
+  });
+
+  it('an out-of-date second phone uploading later does not undo it, and an older app cannot either', async () => {
+    // It still holds the deleted entry: its data for the day last changed before the deletion.
+    const b = await upload(me, phone([row(80, t - 60_000), row(40, t - 30_000, 'new')], t + 2000), { sent: NOTHING_SENT, ledger: phoneLedger(me, B) });
+    expect(b.outcome).toBe('done');
+    expect(await noorWeek()).toBe(80);
+    expect(ok(await api.recordActivity(me.social, { day: today, minutes: 30, noor: 500, sectionsNew: 2, readLines: 0, recited: true }))).toBe('ok');
+    expect(await noorWeek()).toBe(80);
+  });
+
+  it('two phones uploading at once: the more recent change counts, whichever lands first', async () => {
+    const [fromA, fromB] = await Promise.all([
+      upload(me, phone([row(80, t - 60_000), row(10, t + 4000)], t + 4000), a),
+      upload(me, phone([row(80, t - 60_000), row(40, t - 30_000, 'new'), row(25, t + 5000)], t + 5000), { sent: NOTHING_SENT, ledger: phoneLedger(me, B) }),
+    ]);
+    expect([fromA.outcome, fromB.outcome]).toEqual(['done', 'done']);
+    expect(await noorWeek()).toBe(145);
+    a = fromA;
+  });
+
+  it('a retry of the same upload changes nothing; deleting everything leaves friends nothing for the day', async () => {
+    const day = a.ledger.days[today];
+    const again = ok(await api.putActivity(me.social, A, [{ day: today, revision: day.revision, changed_at: day.changedAt, minutes: day.activity.minutes, noor: day.activity.noor, sections_new: 0, read_lines: 0, recited: true }]));
+    expect(again).toEqual({ status: 'ok', days: { [today]: 'ok' } });
+    expect(await noorWeek()).toBe(145);
+    a = await upload(me, phone([], t + 9000), a);
+    expect(a.outcome).toBe('done');
+    expect(await noorWeek()).toBe(weekOf([0]));
+    expect(ok(await api.friendsView(friend.social, 'days_week', today)).friends[0].metric).toBe(0);
+  });
+
+  it('an older day may fall, never rise', async () => {
+    const old = shiftDay(today, -5);
+    // As the server held it before this version: a legacy row, the figure friends read.
+    admin(`insert into public.daily_activity (user_id, day, minutes, noor, sections_new, read_lines, recited) values ('${me.id}', '${old}', 10, 90, 2, 0, true)`);
+    admin(`insert into public.activity_devices (user_id, device, day, minutes, noor, sections_new, read_lines, recited, revision, changed_at) values ('${me.id}', 'legacy', '${old}', 10, 90, 2, 0, true, 0, '-infinity')`);
+    const up = (revision: number, noor: number) =>
+      api.putActivity(me.social, A, [{ day: old, revision, changed_at: Date.now(), minutes: null, noor, sections_new: 1, read_lines: 0, recited: true }]);
+    expect(ok(await up(a.ledger.revision + 1, 120))).toEqual({ status: 'ok', days: { [old]: 'bad_day' } });
+    expect(ok(await up(a.ledger.revision + 2, 60))).toEqual({ status: 'ok', days: { [old]: 'ok' } });
+  });
+
+  it('this month is the calendar month, the viewer’s', async () => {
+    const [other, viewer] = await people('Month Reciter', 'Month Viewer');
+    await shareAll(other, viewer);
+    await befriend(other, viewer);
+    const first = `${today.slice(0, 8)}01`;
+    admin(`insert into public.daily_activity (user_id, day, minutes, noor, sections_new, read_lines, recited) values
+      ('${other.id}', '${first}', 5, 10, 2, 0, true), ('${other.id}', '${shiftDay(first, -1)}', 5, 10, 5, 0, true)`);
+    expect(ok(await api.friendsView(viewer.social, 'sections_month', today)).friends[0].metric).toBe(2);
   });
 });

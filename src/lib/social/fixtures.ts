@@ -6,6 +6,7 @@
  * app would not accept. Never used in a release build. Pure.
  */
 import { juzOfAyah, juzRange, passageRange, surahRange, TOTAL_JUZ, TOTAL_PASSAGES } from '@/data/quran';
+import { columnOf } from '@/lib/calendar';
 import { shiftDay } from '@/lib/strength';
 
 import { type Feed, readFeed } from './activity';
@@ -156,19 +157,25 @@ const METRICS: Record<Board, Record<string, number | null>> = {
   days_week: { me: 6, maryam: 7, yusuf: 3, aisha: null, bilal: 6, omar: 0, hamza: 4, zayd: 2, abdurrahman: 5 },
 };
 
+/** A preview figure as the server would count it on `today`: days this week never more than the days since Monday. */
+function metricOn(board: Board, key: string, today: string): number | null {
+  const value = METRICS[board][key] ?? null;
+  return value !== null && board === 'days_week' ? Math.min(value, columnOf(today) + 1) : value;
+}
+
 export function previewFriends(today: string, board: Board = 'noor_week', empty = false): FriendsView {
   const friend = (key: keyof typeof PEOPLE, since: number) => ({
     profile: PEOPLE[key],
     since: shiftDay(today, -since),
     summary: key === 'khadija' ? { day: today, show: 0 } : SHAPES[key] ? summary(SHAPES[key], today) : null,
-    metric: SHAPES[key] ? (METRICS[board][key] ?? null) : null,
+    metric: SHAPES[key] ? metricOn(board, key, today) : null,
   });
   const raw = empty
-    ? { sharing: true, board, me: METRICS[board].me, friends: [], incoming: [], outgoing: [], blocked: [] }
+    ? { sharing: true, board, me: metricOn(board, 'me', today), friends: [], incoming: [], outgoing: [], blocked: [] }
     : {
         sharing: true,
         board,
-        me: METRICS[board].me,
+        me: metricOn(board, 'me', today),
         friends: [friend('maryam', 200), friend('yusuf', 90), friend('aisha', 60), friend('bilal', 30), friend('khadija', 12), friend('omar', 8), friend('hamza', 5), friend('zayd', 2), friend('abdurrahman', 1)],
         incoming: [{ profile: PEOPLE.safiya, day: shiftDay(today, -1) }],
         outgoing: [{ profile: PEOPLE.nuh, day: shiftDay(today, -3) }],
@@ -192,7 +199,7 @@ const member = (key: keyof typeof PEOPLE | 'me', role: string, today: string, bo
   profile: key === 'me' ? { id: PREVIEW_ME.id, display_name: PREVIEW_ME.displayName, handle: PREVIEW_ME.handle, avatar: PREVIEW_ME.avatar } : PEOPLE[key],
   role,
   joined_day: shiftDay(today, -40),
-  ...(SHAPES[key] ? { summary: summary(SHAPES[key], today), metric: METRICS[board][key] ?? undefined } : {}),
+  ...(SHAPES[key] ? { summary: summary(SHAPES[key], today), metric: metricOn(board, key, today) ?? undefined } : {}),
   ...extra,
 });
 

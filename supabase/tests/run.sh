@@ -88,4 +88,9 @@ psql -q -d $DB -t -A -f supabase/tests/partners_test.sql 2>&1 | grep -E 'passed|
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261201110000_activity.sql 2>&1 | grep -v NOTICE || true
 psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261201110000_activity.sql 2>&1 | grep -v NOTICE || true
 psql -q -d $DB -t -A -f supabase/tests/activity_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
+# Each phone's daily figures and the calendar boards: days uploaded before, the migration twice, then its attacks.
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/tests/activity_devices_before.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261202100000_activity_devices.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -v ON_ERROR_STOP=1 -f supabase/migrations/20261202100000_activity_devices.sql 2>&1 | grep -v NOTICE || true
+psql -q -d $DB -t -A -f supabase/tests/activity_devices_test.sql 2>&1 | grep -E 'passed|FAIL|\||ERROR' | grep -v '^$' || true
 psql -q -d postgres -c "drop database if exists $DB" >/dev/null

@@ -17,15 +17,18 @@
  * no class as a student, the list handed over is empty. While that is not yet
  * known (no answer from the server), what the phone holds is left as it is.
  */
+import * as Crypto from 'expo-crypto';
 import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCameBack } from '@/components/came-back';
 
 import { MESSAGES } from '@/lib/account';
 import { type Assigned, assignedOf } from '@/lib/assigned';
-import { dayKey } from '@/lib/strength';
+import { EARLIEST_DAY, newSectionsByDay } from '@/lib/new-sections';
+import { AyahState, dayKey } from '@/lib/strength';
 import * as api from '@/lib/social/api';
 import { assignedWork } from '@/lib/social/assignments';
 import type { FriendsView, GroupBrief, GroupKhatmView, GroupView } from '@/lib/social/decode';
+import { forgetAcks, type Ledger, LEDGER_KEY, oldestDay, readLedger } from '@/lib/social/ledger';
 import type { SummaryInput } from '@/lib/social/summary';
 import { NOTHING_SENT, type Sent, syncOnce } from '@/lib/social/sync';
 import type { Board, Visibility } from '@/lib/social/types';
@@ -37,6 +40,30 @@ import { type TeacherChecksValue, useTeacherChecks } from '@/state/teacher-check
 
 /** How long a fetched view is reused before a screen's focus fetches it again. */
 export const VIEW_CACHE_MS = 30_000;
+
+/** A random id for this phone's daily figures on the server (lib/social/ledger): nothing else is in it. */
+function newDeviceId(): string {
+  return Array.from(Crypto.getRandomBytes(16), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** This phone's ledger of its daily figures, for this account. localStorage: phone-only, never in a backup. */
+function loadLedger(userId: string): Ledger {
+  let text: string | null = null;
+  try {
+    text = globalThis.localStorage?.getItem(LEDGER_KEY) ?? null;
+  } catch {
+    text = null;
+  }
+  return readLedger(text, userId, newDeviceId);
+}
+
+function saveLedger(ledger: Ledger) {
+  try {
+    globalThis.localStorage?.setItem(LEDGER_KEY, JSON.stringify(ledger));
+  } catch {
+    // Not kept: the days are worked out again and sent on the next run (the server answers a repeat as already held).
+  }
+}
 
 /** Every operation, bound to the app's client: same arguments as in lib/social/api, without the client. */
 const OPS = {
@@ -201,13 +228,15 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
   const [groupsKnown, setGroupsKnown] = useState(false);
   const cache = useRef(new Map<string, { at: number; value: unknown }>());
   const sent = useRef<Sent>(NOTHING_SENT);
+  // Read when an upload runs (an effect below loads it for this account).
+  const ledger = useRef<Ledger | null>(null);
   const sharingOn = useRef(false);
 
   // What the summary is built from, read when an upload runs (not on every render).
   const isStudent = groups.some((g) => g.kind === 'class' && g.role === 'member');
   const input = useRef<SummaryInput | null>(null);
-  const { ready, onboarded, plan, reading, agenda } = useToday();
-  const { snapshot, now, log, streak, bestStreak, noor, khatm, pausedDays } = useProgress();
+  const { ready, onboarded, plan, reading, agenda, skippedToday } = useToday();
+  const { snapshot, now, log, streak, bestStreak, noor, khatm, pausedDays, schedule } = useProgress();
   const { settings } = useSettings();
   // The reciter's lighter days: a student's teachers are told the period (lib/social/summary buildPause), nobody else.
   const pause = agenda.pause;
@@ -215,15 +244,18 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
   useEffect(() => {
     input.current =
       ready && onboarded
-        ? { snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, forTeacher: isStudent, paused, pause }
+        ? { snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, forTeacher: isStudent, paused, pause, schedule, skipped: skippedToday }
         : null;
-  }, [ready, onboarded, snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, isStudent, paused, pause]);
+  }, [ready, onboarded, snapshot, now, settings, plan, log, streak, bestStreak, noor, khatm, reading, isStudent, paused, pause, schedule, skippedToday]);
 
   const applySharing = useCallback((result: api.Result<api.Sharing>) => {
     setSharingFailure(result.ok ? null : result);
     if (!result.ok) return;
     // Turned on (here or on another device, where turning it off deleted the rows): send everything again.
-    if (result.value.on !== sharingOn.current) sent.current = NOTHING_SENT;
+    if (result.value.on !== sharingOn.current) {
+      sent.current = NOTHING_SENT;
+      if (ledger.current) ledger.current = forgetAcks(ledger.current);
+    }
     sharingOn.current = result.value.on;
     setSharingState(result.value);
   }, []);
@@ -250,7 +282,12 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
   useEffect(() => {
     held.current = agenda.assigned;
   }, [agenda.assigned]);
-  const { setAssigned } = useStoreActions();
+  const { setAssigned, weekEntries } = useStoreActions();
+  // The log with its undo records, read when an upload runs: what lib/new-sections counts.
+  const entries = useRef(weekEntries);
+  useEffect(() => {
+    entries.current = weekEntries;
+  }, [weekEntries]);
   const sharingKnown = sharing !== null;
   const shares = sharing?.on === true;
   const classes = useMemo(() => groups.filter((g) => g.kind === 'class' && g.role === 'member').map((g) => [g.id, g.name] as const), [groups]);
@@ -286,11 +323,30 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
   const uploader = useRef<Uploader | null>(null);
   useEffect(() => {
     let live = true;
+    // Once a session every day is confirmed: the server's rows may have gone meanwhile (sharing turned off and on elsewhere).
+    ledger.current ??= forgetAcks(loadLedger(userId));
     const up = createUploader(async () => {
       const current = input.current;
-      if (!sharingOn.current || !current) return 'done';
-      const { outcome, sent: next } = await syncOnce(client, current, sent.current);
+      const book = ledger.current;
+      if (!sharingOn.current || !current || !book) return 'done';
+      // Sections newly memorized on each day of the window, from the whole log ("first time" needs what came before),
+      // so a retry sends the same figure. An ayah no row ever wrote (setup, an edit) is as the phone holds it now.
+      const today = dayKey(current.now);
+      let sectionsNew: ReadonlyMap<string, number>;
+      try {
+        const rows = await entries.current(EARLIEST_DAY, today);
+        const { state } = current.snapshot;
+        sectionsNew = newSectionsByDay(rows, oldestDay(today), today, (id) => state[id] === AyahState.Memorized);
+      } catch {
+        return 'retry';
+      }
+      const { outcome, sent: next, ledger: kept } = await syncOnce(client, { ...current, sectionsNew }, sent.current, book);
       sent.current = next;
+      // Sharing was turned off or on while this ran: its answer is not this ledger's.
+      if (live && ledger.current === book && kept !== book) {
+        ledger.current = kept;
+        saveLedger(kept);
+      }
       // The server refused (sharing turned off on another device, say): find out for sure.
       if (outcome === 'stop') void api.getSharing(client).then((r) => live && applySharing(r));
       return outcome;
@@ -311,7 +367,7 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
       up.stop();
       uploader.current = null;
     };
-  }, [client, applySharing]);
+  }, [client, applySharing, userId]);
 
   // Something the summary is made of changed: upload a little later. (After the effect above that records it.)
   const on = sharing?.on === true;
@@ -367,6 +423,7 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
       uploader.current?.stop();
       sharingOn.current = false;
       sent.current = NOTHING_SENT;
+      if (ledger.current) ledger.current = forgetAcks(ledger.current);
       setSharingState((s) => (s ? { ...s, on: false } : s));
       changed();
     }
@@ -401,10 +458,20 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
   );
 
   const friendsView = useCallback(
-    (board: Board = 'noor_week', fresh = false) => cached(`friends:${board}`, fresh, () => api.friendsView(client, board)),
+    (board: Board = 'noor_week', fresh = false) => {
+      // The board counts the viewer's own week and month: a new day is a new view (a month or week may have turned).
+      const today = dayKey(Date.now());
+      return cached(`friends:${board}:${today}`, fresh, () => api.friendsView(client, board, today));
+    },
     [cached, client],
   );
-  const groupView = useCallback((id: string, fresh = false) => cached(`group:${id}`, fresh, () => api.groupView(client, id)), [cached, client]);
+  const groupView = useCallback(
+    (id: string, fresh = false) => {
+      const today = dayKey(Date.now());
+      return cached(`group:${id}:${today}`, fresh, () => api.groupView(client, id, today));
+    },
+    [cached, client],
+  );
 
   const groupKhatm = useCallback((id: string, fresh = false) => cached(`khatm:${id}`, fresh, () => api.groupKhatmView(client, id)), [cached, client]);
 
