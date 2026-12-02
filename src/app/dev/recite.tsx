@@ -72,8 +72,8 @@ const afterPassage = (n: number) => passageRange(passageOfAyah(surahRange(67).st
 function Bench({ state }: { state: Exclude<State, 'checks'> }) {
   const real = useStore();
   const result: TaskResult = useMemo(
-    () => ({ earned: 28, levelBefore: real.level, levelAfter: real.level, streak: 3, streakGrew: false, newEmblems: [], freezeEarned: false, leftByHeart: [], goalsMet: [] }),
-    [real.level],
+    () => ({ earned: 28, levelBefore: real.level, levelAfter: real.level, streak: 3, streakGrew: false, newEmblems: [], freezeEarned: false, leftByHeart: [], goalsMet: [], goalSteps: state === 'stop-new' || state === 'read-new' ? [{ id: 'g1', title: 'Juz 29', unit: 'sections', before: { kept: 12, total: 34 }, after: { kept: 13, total: 34 }, met: false }] : [] }),
+    [real.level, state],
   );
   const value: Store = {
     ...real,

@@ -6,7 +6,7 @@ import { StyleSheet, View } from 'react-native';
 import { MIN_MINUTES } from '@/components/plan-summary';
 import { weakSpots } from '@/lib/forecast';
 import { FOCUS_LABEL } from '@/lib/focus';
-import { daysWord, goalToSay } from '@/lib/goals';
+import { daysWord, GOAL_WORD, goalToSay, pastWord } from '@/lib/goals';
 import { hasMotive, suggestsFewerMinutes } from '@/lib/motives';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -81,8 +81,8 @@ export function MotiveNotes({
     const fix = status.neededMinutes > settings.minutes;
     all.push({
       key: 'date',
-      text: fix ? `Behind: ${status.neededMinutes} min a day meets it` : 'Behind your finish date',
-      spoken: fix ? `Behind your finish date. ${status.neededMinutes} minutes a day would meet it.` : 'Behind your finish date',
+      text: fix ? `${status.neededMinutes} min a day meets your finish date` : 'Finish date needs more time',
+      spoken: fix ? `Your finish date needs more time. ${status.neededMinutes} minutes a day would meet it.` : 'Your finish date needs more time',
       hint: fix ? 'Opens your daily minutes' : 'Opens your plan',
       symbol: 'flag',
       tone: 'coral',
@@ -93,7 +93,7 @@ export function MotiveNotes({
   const goal = hifz && !saidGoal ? goalToSay(goals) : null;
   if (goal) {
     const off = goal.status !== 'on-track';
-    const word = goal.status === 'behind' ? 'Behind' : daysWord(goal.daysLeft);
+    const word = goal.status === 'behind' ? GOAL_WORD.behind : goal.status === 'late' ? pastWord(goal.daysLeft) : daysWord(goal.daysLeft);
     all.push({
       key: 'goal',
       text: `${goal.title} · ${word}`,

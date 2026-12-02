@@ -59,7 +59,7 @@ const GOALS: Answer<GoalAnswer>[] = [
   { value: 'read', label: 'Read it through', hint: 'A khatm', art: goalArt.read },
 ];
 const TARGETS: { value: number; label: string; hint?: string }[] = [
-  { value: 0, label: 'No target date' },
+  { value: 0, label: 'No finish date' },
   { value: 1, label: 'In 1 year', hint: 'Intensive' },
   { value: 2, label: 'In 2 years' },
   { value: 3, label: 'In 3 years' },

@@ -20,8 +20,10 @@ import { lastPage } from '@/lib/mushaf-place';
 import { juzCounts, surahCounts } from '@/lib/outline';
 import { qcfJuzPage, qcfPageOf, qcfPlaceOf, qcfSurahPage } from '@/lib/qcf';
 import { router } from '@/lib/router';
+import { goalFor, goalRowSpoken, goalRowWord } from '@/lib/goal-words';
 import { showsQuranActions } from '@/lib/shown';
-import { useProgress, useSettings, useStore } from '@/state/store';
+import { dayKey } from '@/lib/strength';
+import { useProgress, useSettings, useStore, useToday } from '@/state/store';
 import { actionMenu } from '@/ui/action-menu';
 import { feel, IconButton, Lipped } from '@/ui/core';
 import { color, hue, margin, radius, readHue, space, stroke, useLines, usePalette, opacity } from '@/ui/tokens';
@@ -29,14 +31,17 @@ import { face, Txt } from '@/ui/type';
 
 type Shown = 'surah' | 'juz' | 'saved' | 'marked';
 
-type Row = { key: string; number: number | null; title: string; detail: string; page: number; share: number | null; dot?: HighlightColor; onPress: () => void; hint?: string };
+type Row = { key: string; number: number | null; title: string; detail: string; /** The detail as VoiceOver says it, when it differs (a goal's day in full). */ spoken?: string; page: number; share: number | null; dot?: HighlightColor; onPress: () => void; hint?: string };
 
 const openPage = (page: number) => router.push({ pathname: '/mushaf', params: { page: String(page) } });
 
 export default function QuranScreen() {
-  const { snapshot, khatm } = useProgress();
+  const { snapshot, khatm, now } = useProgress();
   const { settings } = useSettings();
   const { marks } = useStore();
+  // A dated goal on exactly this surah or juz is said in its row (lib/goal-words): its day, in the row's own line.
+  const { goals } = useToday();
+  const today = dayKey(now);
   const hifz = showsQuranActions(settings.hifz);
   const [shown, setShown] = useState<Shown>('surah');
   // Where the reader was left, read again each time the tab comes into view.
@@ -48,17 +53,21 @@ export default function QuranScreen() {
       surahs.map((s) => {
         const { kept, total } = surahCounts(snapshot, s.n);
         const page = qcfSurahPage(s.n);
+        const goal = hifz ? goalFor(goals, 'surah', s.n) : null;
+        const detail = `${s.ayahs} ayahs · ${MEDINAN.has(s.n) ? 'Medinan' : 'Meccan'}`;
         return {
           key: `s${s.n}`,
           number: s.n,
           title: s.en,
-          detail: `${s.ayahs} ayahs · ${MEDINAN.has(s.n) ? 'Medinan' : 'Meccan'}`,
+          // With a goal its day takes the place of where it was revealed: one line, never cut short.
+          detail: goal ? `${s.ayahs} ayahs · ${goalRowWord(goal, today)}` : detail,
+          ...(goal ? { spoken: `${detail}. ${goalRowSpoken(goal, today)}` } : {}),
           page,
           share: hifz ? kept / total : null,
           onPress: () => openPage(page),
         };
       }),
-    [snapshot, hifz],
+    [snapshot, hifz, goals, today],
   );
   const juzRows = useMemo<Row[]>(
     () =>
@@ -67,18 +76,22 @@ export default function QuranScreen() {
         const page = qcfJuzPage(juz);
         const { kept, total } = juzCounts(snapshot, juz).passages;
         const reading = !!khatm.current && juzOfAyah(khatm.current.position) === juz;
+        const goal = hifz ? goalFor(goals, 'juz', juz) : null;
+        const detail = `${surahs[qcfPlaceOf(page).surah - 1].en}${hifz ? ` · ${kept}/${total} sections` : ''}${reading ? ' · reading' : ''}`;
         return {
           key: `j${juz}`,
           number: juz,
           title: `Juz ${juz}`,
-          detail: `${surahs[qcfPlaceOf(page).surah - 1].en}${hifz ? ` · ${kept}/${total} sections` : ''}${reading ? ' · reading' : ''}`,
+          // With a goal its day takes the place of the surah it opens with (one line, never cut short), and the count is the goal's own, which is never all until it is met.
+          detail: goal ? `${goal.count.kept}/${goal.count.total} sections · ${goalRowWord(goal, today)}${reading ? ' · reading' : ''}` : detail,
+          ...(goal ? { spoken: `${detail}. ${goalRowSpoken(goal, today)}` } : {}),
           page,
           share: hifz ? kept / total : null,
           onPress: () => (hifz ? router.push({ pathname: '/juz/[juz]', params: { juz: String(juz) } }) : openPage(page)),
           hint: hifz ? 'Opens its sections' : undefined,
         };
       }),
-    [snapshot, hifz, khatm],
+    [snapshot, hifz, khatm, goals, today],
   );
   const markRows = (list: readonly { ayah: number; color?: HighlightColor }[]): Row[] =>
     list.map((m) => {
@@ -181,7 +194,7 @@ function ContentsRow({ row }: { row: Row }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${row.title}, ${row.detail}, page ${row.page}${row.share !== null ? `, ${Math.round(row.share * 100)}% memorized` : ''}`}
+      accessibilityLabel={`${row.title}, ${row.spoken ?? row.detail}, page ${row.page}${row.share !== null ? `, ${Math.round(row.share * 100)}% memorized` : ''}`}
       accessibilityHint={row.hint}
       onPress={() => {
         feel.select();

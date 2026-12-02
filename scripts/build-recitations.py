@@ -9,6 +9,7 @@ Builds assets/recitations/surah-recitations.db: the reciters' surah-by-surah (ga
 Sources: QUL's "Download sqlite" of each surah-by-surah recitation, in scripts/recitation-sources/:
   surah_list(surah_number, audio_url, duration)                         -- duration in seconds
   segments(surah_number, ayah_number, duration_sec, timestamp_from, timestamp_to, segments)   -- ms in the file
+Ayah-by-ayah sources (`AYAH_SOURCES`): verses(surah_number, ayah_number, audio_url, duration, segments).
 Two sources list every surah twice under two URLs: the one the server answers is kept (checked 2026-12-01).
 husary's lists its murattal under .../khalil_al_husary/murattal/ (not served) and his teaching recording (which the
 timings do not fit): the murattal is served at .../husary/murattal/, the length its timings say (`MOVED`).
@@ -71,10 +72,15 @@ MEASURED = load_measured()
 #   verses(surah_number, ayah_number, audio_url, duration, segments)
 AYAH_SOURCES = {
     'husary-mujawwad': 'ayah-recitation-mahmoud-khalil-al-husary-mujawwad-hafs-956.db',
+    # Minshawi's mujawwad, ayah by ayah (owner's yes, 2026-12-02). QUL's surah-by-surah one
+    # ('surah-recitation-muhammad-siddiq-al-minshawi') cannot be used: its files' addresses 404, and the surah files
+    # served elsewhere are another recording than the one timed (Al-Ikhlas timed 28 s, the files 103 s; Al-Fatiha's
+    # timings run past its file). Its timings are of this ayah-by-ayah recording laid end to end (1:1 is 13.32 s in
+    # both), which Quran.com serves a file an ayah at verses.quran.com. The table here was made from Quran.com's public
+    # list of those files (api.quran.com recitation 8, `by_chapter`), every ayah's name checked against its place:
+    # 6236 files, 291 of them asked for and all answered (2026-12-02). Same shape as QUL's ayah tables.
+    'minshawi-mujawwad': 'ayah-recitation-muhammad-siddiq-al-minshawi-mujawwad.db',
 }
-
-# Not offered: minshawi's mujawwad (QUL 'surah-recitation-muhammad-siddiq-al-minshawi'): its files' addresses 404 and
-# the recordings served elsewhere are not the one timed (Al-Ikhlas timed 28 s, the files 103 and 110 s), 2026-12-01.
 
 # A source's URL the server does not answer, and where the same file is (checked with curl and ffprobe, 2026-12-01).
 MOVED = {'/quran/surah/khalil_al_husary/murattal/': '/quran/surah/husary/murattal/'}

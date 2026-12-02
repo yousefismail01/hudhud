@@ -42,9 +42,15 @@
  * 2. Pace. Each goal needs so many lines of new work before it is met, counted
  *    along that same sequence (`goalNeeds`); the plan's one projection
  *    (`projectFinish`) says when that many are learned at today's minutes, focus
- *    and review load. Lands on or before its day: on track. After: behind, with
- *    the day it would land. Past its day unmet: late; it stays, first in line,
- *    until met, moved or removed. Never deleted silently.
+ *    and review load. Lands by its day, or within the grace after it (lib/plan
+ *    `GOAL_GRACE_DAYS`: the projection is an estimate good to days, and held to
+ *    the day it called a goal behind for weeks that was then met on time): on
+ *    track. After: behind ("Needs more time"), with the day it would land. Past
+ *    its day unmet: late ("Past its date"); it stays, first in line, until met,
+ *    moved or removed. Never deleted silently.
+ *    A goal behind only because a goal ahead of it in the order cannot be met by
+ *    any minutes (or is past its day) is `blockedBy` that goal: it asks for no
+ *    minutes, and its fix is the goal ahead moved or removed.
  * 3. Minutes. The one "minutes a day needed" figure (`minutesNeeded`) is the
  *    fewest minutes that meet every demand more minutes can meet: the overall
  *    finish date, each goal behind, reaching the end; and never below what keeps
@@ -53,6 +59,19 @@
  *    so adopting the figure clears every demand it speaks for and asks no more.
  * A goal never thins review: it changes the order of new work and what is
  * asked of the reciter, nothing in the budget, the deadlines, catch-up or the floor.
+ *
+ * One source for what the screens say. How a goal stands (count, status, landing,
+ * whether minutes meet it, what it waits behind) is `planStatus().goals` and
+ * nothing else. Which goal a task advances is `goalsServed` (Today's card, Why);
+ * what a recitation moved is `goalSteps`, read from the two snapshots (the result
+ * after reciting). Only memorizing moves a goal: a review moves none, and
+ * material in two goals moves both without anything being counted twice, since
+ * every count is read from the snapshot. The words are lib/goal-words.
+ *
+ * Not offered: pausing a goal. Lighter days ease the plan, set aside holds the
+ * material (the goal then asks for nothing), and Move the date lifts the
+ * deadline; a fourth state would be one more thing to tell apart, and an older
+ * app reading a newer backup would drop the field and resume the goal.
  */
 import { type AyahRange, AYAH_LINES, hizbRange, juzOfAyah, juzRange, passageOfAyah, passageRange, surahRange, TOTAL_AYAHS, TOTAL_JUZ, TOTAL_PASSAGES } from '@/data/quran';
 import { parseJson } from '@/lib/json';
@@ -110,6 +129,8 @@ export type GoalOutlook = {
   count: Count;
   /** Behind, and more minutes a day would meet it (the plan's needed-minutes figure covers it). */
   canMeet: boolean;
+  /** Behind only because a goal ahead of it in the order cannot be met by any minutes (or is past its day): that goal's id. Moving or removing that one is the fix. */
+  blockedBy?: string;
 };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -199,19 +220,69 @@ export function goalMet(target: GoalTarget, snapshot: Snapshot): boolean {
 /**
  * Sections kept of the goal's total, each counted where it begins (a juz as
  * `juzCounts` counts it); for an amount, units gained of the count.
+ *
+ * The count never disagrees with `goalMet`. Most juz and hizb cut a section at an
+ * edge, so "every section that begins here" and "every ayah here" are different
+ * sets: a goal that is met says all of its sections, and one that is not says
+ * fewer than all, whatever the cut sections hold.
  */
 export function goalCount(target: GoalTarget, snapshot: Snapshot): Count {
   if (target.unit === 'amount') return { kept: Math.max(0, Math.min(target.count, unitsComplete(snapshot, target.of) - target.base)), total: target.count };
-  if (target.unit === 'juz') return juzCounts(snapshot, target.n).passages;
   const range = rangeOfGoal(target)!;
-  const count: Count = { kept: 0, total: 0 };
-  for (let p = passageOfAyah(range.start); p <= passageOfAyah(range.end); p++) {
-    const passage = passageRange(p);
-    if (passage.start < range.start) continue;
-    count.total++;
-    if (memorized(snapshot, passage)) count.kept++;
+  let count: Count;
+  if (target.unit === 'juz') count = juzCounts(snapshot, target.n).passages;
+  else {
+    count = { kept: 0, total: 0 };
+    for (let p = passageOfAyah(range.start); p <= passageOfAyah(range.end); p++) {
+      const passage = passageRange(p);
+      if (passage.start < range.start) continue;
+      count.total++;
+      if (memorized(snapshot, passage)) count.kept++;
+    }
   }
-  return count;
+  if (memorized(snapshot, range)) return { kept: count.total, total: count.total };
+  return { kept: Math.min(count.kept, Math.max(0, count.total - 1)), total: count.total };
+}
+
+/**
+ * The open goals a task advances, the nearest day first: [0] is the one to name
+ * (the one `learningOrder` is serving). Only new work advances a goal: a goal is
+ * material to have memorized, and review memorizes nothing. A goal on material
+ * is advanced by lines inside it (relearning included, since it is met only when
+ * every ayah is memorized); an amount goal ("3 more juz") names no material, so
+ * any new lines advance it, and it comes after the goals the lines belong to.
+ * The reciter's own goals only: pass `agenda.goals`, never the engine's ordered
+ * list, which holds a class's assignments too. No projection: cheap on a render.
+ */
+export function goalsServed(goals: DatedGoal[] | undefined, task: { kind: string; relearn?: boolean; ranges: readonly AyahRange[] }): DatedGoal[] {
+  if (task.kind !== 'new' || !goals?.length) return [];
+  const open = activeGoals(goals);
+  const inside = open.filter((g) => {
+    const range = rangeOfGoal(g.target);
+    return !!range && task.ranges.some((r) => r.start <= range.end && r.end >= range.start);
+  });
+  return task.relearn ? inside : [...inside, ...open.filter((g) => g.target.unit === 'amount')];
+}
+
+/** A goal a recitation moved: its count before and after (the unit `goalCount` gives), and whether that met it. */
+export type GoalStep = { id: string; title: string; /** What the counts are of. */ unit: AmountUnit; before: Count; after: Count; met: boolean };
+
+/**
+ * The goals a change to what is memorized moved, the nearest day first: each open
+ * goal whose count rose between the two snapshots, or that is now met. Read from
+ * the snapshots alone, so material in two goals moves both and nothing is counted
+ * twice anywhere else; a review, which memorizes nothing, moves none.
+ */
+export function goalSteps(goals: DatedGoal[] | undefined, before: Snapshot, after: Snapshot): GoalStep[] {
+  if (before === after) return [];
+  const out: GoalStep[] = [];
+  for (const g of activeGoals(goals)) {
+    const was = goalCount(g.target, before);
+    const now = goalCount(g.target, after);
+    const met = goalMet(g.target, after);
+    if (now.kept > was.kept || met) out.push({ id: g.id, title: goalTitle(g.target), unit: g.target.unit === 'amount' ? g.target.of : 'sections', before: was, after: now, met });
+  }
+  return out;
 }
 
 /** Unmet goals, the nearest day first (ties: the one set first). */
@@ -236,7 +307,8 @@ export function settleGoals(goals: DatedGoal[] | undefined, snapshot: Snapshot, 
   return met.length ? { goals: trim(next), met } : { goals, met };
 }
 
-const sameTarget = (a: GoalTarget, b: GoalTarget) =>
+/** Two targets are the same goal: the same surah, juz or hizb, or an amount of the same unit. */
+export const sameTarget = (a: GoalTarget, b: GoalTarget) =>
   a.unit === 'range' || b.unit === 'range'
     ? false
     : a.unit === 'amount' || b.unit === 'amount'
@@ -489,12 +561,19 @@ export function goalToSay(outlooks: GoalOutlook[]): GoalOutlook | null {
   return said[0] ?? null;
 }
 
-/** A word or two for how a goal stands: "Met", "On track", "Behind", "Late", "Set aside". */
-export const GOAL_WORD: Record<GoalStatus, string> = { met: 'Met', 'on-track': 'On track', behind: 'Behind', late: 'Late', aside: 'Set aside' };
+/**
+ * A word or two for how a goal stands. The words say what the goal needs, never that the reciter fell short
+ * (docs/CONTENT_STYLE_GUIDE.md, as a day with nothing recited is never "missed"): a goal the plan lands after its
+ * day "needs more time", and one whose day has gone is "past its date".
+ */
+export const GOAL_WORD: Record<GoalStatus, string> = { met: 'Met', 'on-track': 'On track', behind: 'Needs more time', late: 'Past its date', aside: 'Set aside' };
 
-/** "12 days left", "1 day left", "Today", "3 days late". */
+/** A day count that stands alone, away from the status word: "3 days past its date". */
+export const pastWord = (daysLeft: number) => `${Math.abs(daysLeft)} ${Math.abs(daysLeft) === 1 ? 'day' : 'days'} past its date`;
+
+/** "12 days left", "1 day left", "Today", "3 days past" (beside the status word, which says past what). */
 export function daysWord(daysLeft: number): string {
   if (daysLeft === 0) return 'Today';
   const n = Math.abs(daysLeft);
-  return `${n} ${n === 1 ? 'day' : 'days'} ${daysLeft > 0 ? 'left' : 'late'}`;
+  return `${n} ${n === 1 ? 'day' : 'days'} ${daysLeft > 0 ? 'left' : 'past'}`;
 }

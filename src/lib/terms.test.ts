@@ -28,6 +28,13 @@ const RETIRED: { pattern: RegExp; use: string }[] = [
   { pattern: /Edit memorized|Edit this juz|Check what you know|Add what you know/, use: 'What you’ve memorized' },
   // "Goal" is the dated goals only; the plan's aim and the streak's number have their own words.
   { pattern: /Streak goal|streak goal(?!s? )|Choose a streak goal/, use: 'Streak target' },
+  // The overall ambition is "What you’re memorizing" (a row: "Memorizing"); the day everything is to be memorized by is the finish date.
+  { pattern: /Memorization goal|label="Aim"|title="Aim"|title="Goal"/, use: 'Goals for dated goals; Memorizing for the overall ambition' },
+  { pattern: /[Tt]arget date|Your target of/, use: 'Finish date' },
+  // A goal that is not on track says what it needs, never that the reciter fell short.
+  { pattern: /(['"`>·]\s*)(Behind|Late)(\s*['"`<])|days late\b/, use: 'Needs more time / Past its date' },
+  // The reciter's date is "due" or "by"; the plan's estimate is "around", never "about".
+  { pattern: /(Done|track ·|time ·|done) about /, use: 'around' },
   // The khatm starts one way.
   { pattern: /Begin a khatm|Start a Khatm/, use: 'Start a khatm' },
 ];

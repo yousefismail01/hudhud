@@ -148,7 +148,7 @@ function Person({ found, screen, group }: { found: Found; screen: SocialScreen; 
             {summary.streak !== undefined ? <Row title="Streak" detail={`${summary.streak} ${summary.streak === 1 ? 'day' : 'days'}`} /> : null}
             {today && today !== 'none' ? <Row title="Today" detail={summary.todayMinutes && today !== 'rest' ? `${TODAY_WORD[today]} · ${summary.todayMinutes} min` : TODAY_WORD[today]} /> : null}
             {summary.noor !== undefined ? <Row title="Noor" detail={summary.noor.toLocaleString('en-US')} /> : null}
-            {summary.goal ? <Row title="Goal" detail={GOAL_WORD[summary.goal]} /> : null}
+            {summary.goal ? <Row title="Memorizing" detail={GOAL_WORD[summary.goal]} /> : null}
             {summary.khatmPosition ? (
               <Row title="Reading" detail={`Juz ${juzOfAyah(summary.khatmPosition)}${summary.khatmCount ? ` · ${summary.khatmCount} done` : ''}`} />
             ) : null}

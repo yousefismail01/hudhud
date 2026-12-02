@@ -1,4 +1,4 @@
-import { aheadWord, countLine, fixLabel, fixOf, goalFor, goalsRowDetail, moveDays, paceLine, prefillOf, previewGoal, standingLine, suggestedDays } from '@/lib/goal-words';
+import { aheadWord, countLine, fixLabel, fixLine, fixOf, goalDay, goalFact, goalFor, goalOfTask, goalRowSpoken, goalRowWord, goalShort, goalsRowDetail, moveDays, paceLine, planGoalValue, prefillOf, previewGoal, sheetMessage, shortDay, standingLine, stepLine, suggestedDays, weekGoalLines } from '@/lib/goal-words';
 import { addGoal, type DatedGoal, type GoalOutlook, MAX_GOALS } from '@/lib/goals';
 import { DEFAULT_SETTINGS, NO_AGENDA, planStatus } from '@/lib/plan';
 import { emptySnapshot } from '@/lib/snapshot';
@@ -104,9 +104,9 @@ describe('words', () => {
 
   it('names how each goal stands and how far along it is', () => {
     const day = (k: string) => k;
-    expect(standingLine(outlook({}), day)).toBe(`Done about ${shiftDay(TODAY, 20)}`);
+    expect(standingLine(outlook({}), day)).toBe(`Done around ${shiftDay(TODAY, 20)}`);
     expect(standingLine(outlook({ status: 'behind', landsOn: null }), day)).toBe('Not reached at this pace');
-    expect(standingLine(outlook({ status: 'late', goal: { id: 'g1', target: { unit: 'juz', n: 30 }, by: '2026-11-10', from: '2026-10-01' } }), day)).toBe(`Was due 2026-11-10. At your pace: ${shiftDay(TODAY, 20)}`);
+    expect(standingLine(outlook({ status: 'late', goal: { id: 'g1', target: { unit: 'juz', n: 30 }, by: '2026-11-10', from: '2026-10-01' } }), day)).toBe(`Its date was 2026-11-10. At your pace: ${shiftDay(TODAY, 20)}`);
     // With its landing window, the landing is said as one.
     const win = { window: { early: NOW + 20 * 86400000, point: NOW + 28 * 86400000, late: NOW + 36 * 86400000, everyDay: NOW + 28 * 86400000 }, now: NOW };
     expect(standingLine(outlook({}), day, win)).toBe('Done in 3–5 weeks');
@@ -116,9 +116,10 @@ describe('words', () => {
   });
 
   it('gives the You row its value', () => {
-    expect(goalsRowDetail([])).toBe('Set one');
+    expect(goalsRowDetail([])).toBe('A surah or juz by a date');
     expect(goalsRowDetail([outlook({ status: 'met' })])).toBe('All met');
-    expect(goalsRowDetail([outlook({ status: 'behind' }), outlook({})])).toBe('Al-Kahf · Behind');
+    expect(goalsRowDetail([outlook({ status: 'behind' })])).toBe('Al-Kahf · Needs more time');
+    expect(goalsRowDetail([outlook({}), outlook({}), outlook({}), outlook({ status: 'met' })])).toBe('Al-Kahf · On track, 2 other goals');
   });
 
   it('finds the goal for a surah or juz, and reads prefill links', () => {
@@ -130,5 +131,92 @@ describe('words', () => {
     expect(prefillOf('juz', '31')).toBeNull();
     expect(prefillOf('hizb', '3')).toBeNull();
     expect(prefillOf('surah', 'x')).toBeNull();
+  });
+});
+
+describe('a goal said where its work is', () => {
+  const kahf = outlook({});
+  const juz30 = outlook({ goal: { id: 'g2', target: { unit: 'juz', n: 30 }, by: '2027-03-01', from: TODAY }, title: 'Juz 30', landsOn: '2027-02-12' });
+
+  it('names the first goal a task serves, as the plan sees it', () => {
+    expect(goalOfTask([kahf, juz30], [juz30.goal, kahf.goal])?.title).toBe('Juz 30');
+    expect(goalOfTask([kahf, juz30], [])).toBeNull();
+    // A served goal the plan no longer lists (met a moment ago) names nothing.
+    expect(goalOfTask([kahf], [juz30.goal])).toBeNull();
+    expect(goalShort('Juz 30')).toBe('For Juz 30');
+    expect(goalShort('Juz 30').split(' ').length).toBeLessThanOrEqual(4);
+  });
+
+  it('says a goal’s day in words, with the year only when it is another one', () => {
+    expect(goalDay('2026-12-20', TODAY)).toMatch(/20/);
+    expect(goalDay('2026-12-20', TODAY)).not.toMatch(/2026/);
+    expect(goalDay('2027-03-01', TODAY)).toBe('1 March 2027');
+    expect(shortDay('2027-03-07', TODAY)).toBe('7 Mar 2027');
+    expect(shortDay('2026-12-06', TODAY)).toBe('6 Dec');
+    expect(shortDay('2026-12-20', TODAY).length).toBeLessThan(goalDay('2026-12-20', TODAY).length);
+    expect(goalFact(juz30, TODAY)).toBe(`Juz 30 by ${goalDay('2027-03-01', TODAY)}`);
+    expect(goalRowWord(kahf, TODAY)).toBe(`goal by ${shortDay(kahf.goal.by, TODAY)}`);
+    expect(goalRowSpoken(kahf, TODAY)).toBe(`Goal, by ${goalDay(kahf.goal.by, TODAY)}`);
+  });
+
+  it('says the count after a recitation in the goal’s own unit', () => {
+    expect(stepLine({ title: 'Juz 30', unit: 'sections', after: { kept: 13, total: 30 } })).toBe('Juz 30: 13 of 30 sections');
+    expect(stepLine({ title: 'An-Naas', unit: 'sections', after: { kept: 1, total: 1 } })).toBe('An-Naas: 1 of 1 section');
+    expect(stepLine({ title: '3 more juz', unit: 'juz', after: { kept: 1, total: 3 } })).toBe('3 more juz: 1 done');
+  });
+
+  it('Week ahead keeps the reciter’s date and the plan’s estimate apart', () => {
+    const by = kahf.goal.by;
+    const week = [
+      { day: kahf.landsOn!, name: 'Friday' },
+      { day: by, name: 'Saturday' },
+    ];
+    expect(weekGoalLines([kahf], week)).toEqual(['Al-Kahf finishes around Friday', 'Al-Kahf is due Saturday']);
+    expect(weekGoalLines([kahf], [{ day: shiftDay(TODAY, 3), name: 'Thursday' }])).toEqual([]);
+    // Today and tomorrow are not "around": the plan has them.
+    expect(weekGoalLines([kahf], [{ day: kahf.landsOn!, name: 'today' }])).toEqual(['Al-Kahf finishes today']);
+    // A set date is never worded as an estimate, and an estimate never as a date.
+    for (const line of weekGoalLines([kahf], week)) expect(/due/.test(line) !== /around/.test(line)).toBe(true);
+    // Due on the day it lands: said once, as due.
+    expect(weekGoalLines([outlook({ landsOn: by })], week)).toEqual(['Al-Kahf is due Saturday']);
+    // Met, set aside and past goals have no landing to say.
+    expect(weekGoalLines([outlook({ status: 'met' }), outlook({ status: 'aside' })], week)).toEqual([]);
+    expect(weekGoalLines([outlook({ status: 'late', goal: { ...kahf.goal, by: shiftDay(TODAY, -2) } })], week)).toEqual([]);
+  });
+
+  it('Your plan’s row says how it stands and when the plan reaches it', () => {
+    expect(planGoalValue(kahf, TODAY)).toBe(`On track · around ${shortDay(kahf.landsOn!, TODAY)}`);
+    expect(planGoalValue(outlook({ status: 'behind' }), TODAY)).toBe(`Needs more time · around ${shortDay(kahf.landsOn!, TODAY)}`);
+    expect(planGoalValue(outlook({ status: 'behind', landsOn: null }), TODAY)).toBe('Needs more time');
+    expect(planGoalValue(outlook({ status: 'late', daysLeft: -3 }), TODAY)).toBe('3 days past its date');
+    expect(planGoalValue(outlook({ status: 'aside', landsOn: null }), TODAY)).toBe('Set aside');
+  });
+
+  it('on track at the edge of its day says that day, never a window that runs past it', () => {
+    const by = kahf.goal.by;
+    const win = { window: { early: NOW + 18 * 86400000, late: NOW + 30 * 86400000 } as never, now: NOW };
+    expect(standingLine(outlook({ landsOn: by }), (d) => d, win)).toBe(`Done around ${by}`);
+  });
+
+  it('a sheet never says its status twice', () => {
+    expect(sheetMessage(outlook({ status: 'met' }), 'Met 2 November')).toBe('Met 2 November.');
+    expect(sheetMessage(outlook({}), 'On track')).toBe('On track.');
+    expect(sheetMessage(outlook({}), 'Done about 3 December')).toBe('On track. Done about 3 December.');
+    expect(sheetMessage(outlook({ status: 'aside' }), 'Part of it is set aside')).toBe('Part of it is set aside.');
+  });
+
+  it('a goal waiting behind another is sent to that goal, never asked for minutes', () => {
+    const ahead = outlook({ goal: { ...kahf.goal, id: 'g9' }, title: 'Al-Baqara', status: 'behind' });
+    const waiting = outlook({ status: 'behind', canMeet: true, blockedBy: 'g9' });
+    const fix = fixOf(waiting, 100, 45, [ahead, waiting]);
+    expect(fix).toEqual({ kind: 'waits', id: 'g9', title: 'Al-Baqara' });
+    expect(fixLabel(fix!)).toBe('See that goal');
+    expect(fixLine(fix!, 45)).toBe('Comes after Al-Baqara. Move or remove that goal first.');
+    expect(fixLine({ kind: 'minutes', minutes: 35 }, 20)).toBe('You have 20 min a day now. 35 meets the date.');
+  });
+
+  it('no goal word blames the reciter', () => {
+    const said = [planGoalValue(outlook({ status: 'behind' }), TODAY), planGoalValue(outlook({ status: 'late', daysLeft: -3 }), TODAY), standingLine(outlook({ status: 'late' }), (d) => d)];
+    for (const text of said) expect(text).not.toMatch(/\b(behind|late|missed|failed|overdue)\b/i);
   });
 });

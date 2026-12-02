@@ -42,7 +42,7 @@ function Goal({ onDone, onSkip }: { onDone: (days: number) => unknown; onSkip: (
     try {
       await onDone(days);
     } catch {
-      setFailed('Couldn’t save your goal. Please try again.');
+      setFailed('Couldn’t save your streak target. Try again.');
     } finally {
       setBusy(false);
     }

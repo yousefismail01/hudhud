@@ -9,7 +9,8 @@ import { TOTAL_JUZ } from '@/data/quran';
 import { attendanceOf } from '@/lib/attendance';
 import { aboutLines } from '@/lib/estimate-words';
 import { FOCUS_LABEL, focusOf } from '@/lib/focus';
-import { daysWord, GOAL_WORD, GOALS_FULL, MAX_GOALS } from '@/lib/goals';
+import { planGoalValue } from '@/lib/goal-words';
+import { GOALS_FULL, MAX_GOALS } from '@/lib/goals';
 import { type AmmaFrom, DIRECTION_LABEL, DIRECTION_VALUE, DIRECTIONS, readAmmaFrom } from '@/lib/order';
 import { overview } from '@/lib/overview';
 import { pauseValue } from '@/lib/pause';
@@ -79,6 +80,7 @@ export default function PlanScreen() {
     return aboutLines(attendanceOf(new Set(log.map((r) => r.day)), settings.days, now, pausedDays), month ? lastMonthLine(month) : null);
   }, [open, estimates, log, settings.days, now, pausedDays]);
   const openGoals = goals.filter((g) => g.status !== 'met');
+  const today = dayKey(now);
   const goalsFull = openGoals.length >= MAX_GOALS;
   const days = settings.days.filter(Boolean).length;
   const years = settings.targetAt ? Math.max(1, Math.round((settings.targetAt - now) / (365 * DAY_MS))) : 0;
@@ -100,7 +102,7 @@ export default function PlanScreen() {
         ) : null}
         <Row symbol="calendar" label="Days" value={days === 7 ? 'Every day' : `${days} a week`} onPress={() => setOpen('days')} />
         {hifz ? (
-          <Row symbol="scope" label="Aim" value={GOALS.find((g) => g.value === settings.goal)?.label} onPress={() => setOpen('goal')} />
+          <Row symbol="scope" label="Memorizing" value={GOALS.find((g) => g.value === settings.goal)?.label} onPress={() => setOpen('goal')} />
         ) : (
           <Row symbol="scope" label="Memorization" value="Off" onPress={() => setOpen('hifz')} />
         )}
@@ -119,7 +121,7 @@ export default function PlanScreen() {
                   key={g.goal.id}
                   symbol="target"
                   label={g.title}
-                  value={g.status === 'on-track' || g.status === 'late' ? `${GOAL_WORD[g.status]} · ${daysWord(g.daysLeft)}` : GOAL_WORD[g.status]}
+                  value={planGoalValue(g, today)}
                   onPress={() => router.push({ pathname: '/goals', params: { id: g.goal.id } })}
                 />
               ))
@@ -160,7 +162,7 @@ export default function PlanScreen() {
         <Button label="Done" onPress={close} />
       </Sheet>
 
-      <Sheet visible={open === 'goal'} title="Aim" message={when} onClose={close}>
+      <Sheet visible={open === 'goal'} title="What you’re memorizing" message={when} onClose={close}>
         {GOALS.map((g) => (
           <Choice key={g.value} label={g.label} selected={settings.goal === g.value} onPress={() => (g.value === 'parts' ? save({ ...settings, goal: g.value }) : pick({ ...settings, goal: g.value }))} />
         ))}
@@ -227,7 +229,7 @@ export default function PlanScreen() {
         {TARGETS.map((y) => (
           <Choice
             key={y}
-            label={y ? `In ${y} ${y === 1 ? 'year' : 'years'}` : 'No target date'}
+            label={y ? `In ${y} ${y === 1 ? 'year' : 'years'}` : 'No finish date'}
             selected={years === y}
             onPress={() => pick({ ...settings, targetAt: y ? now + y * 365 * DAY_MS : 0 })}
           />

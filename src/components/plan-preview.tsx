@@ -99,7 +99,7 @@ export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, o
 
       {plan.targetMissed && (
         <Card tint="coral" style={styles.target}>
-          <Txt variant="label">Your target of {monthYear(settings.targetAt)} needs more time</Txt>
+          <Txt variant="label">Finishing by {monthYear(settings.targetAt)} needs more time</Txt>
           <Txt variant="caption" tone="text">
             {plan.neededMinutes
               ? `About ${plan.neededMinutes} minutes a day would get you there.`

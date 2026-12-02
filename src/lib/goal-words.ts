@@ -4,7 +4,7 @@
  * engine: a goal not yet set is previewed by running the plan's own `planStatus`
  * with it added (or its day moved), exactly as it would stand once saved.
  */
-import { type DatedGoal, daysUntil, GOAL_PRESETS, type GoalOutlook, type GoalTarget, GOAL_WORD, addGoal, goalRefusal, moveGoal, type NewGoal } from '@/lib/goals';
+import { type DatedGoal, daysUntil, GOAL_PRESETS, type GoalOutlook, type GoalStep, type GoalTarget, GOAL_WORD, addGoal, goalRefusal, moveGoal, type NewGoal, pastWord } from '@/lib/goals';
 import { windowWords } from '@/lib/estimate-words';
 import { type Agenda, NO_OUTLOOK, type Outlook, type PlanSettings, planStatus, type Window } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
@@ -97,32 +97,118 @@ export function moveDays(outlook: GoalOutlook, today: string): number {
   return Math.max(7, Math.ceil(need / 7) * 7);
 }
 
-/** The one thing that fixes a goal that is not on track: more minutes when they would meet it, else another day. */
-export type GoalFix = { kind: 'minutes'; minutes: number } | { kind: 'move' } | null;
+/**
+ * The one thing that fixes a goal that is not on track: more minutes when they would meet it; the goal ahead of it
+ * when it only waits in the queue (`blockedBy`: more minutes would not help, that goal moved or removed would);
+ * else another day.
+ */
+export type GoalFix = { kind: 'minutes'; minutes: number } | { kind: 'move' } | { kind: 'waits'; id: string; title: string } | null;
 
-export function fixOf(outlook: GoalOutlook, neededMinutes: number, minutes: number): GoalFix {
+export function fixOf(outlook: GoalOutlook, neededMinutes: number, minutes: number, all: readonly GoalOutlook[] = []): GoalFix {
   if (outlook.status !== 'behind' && outlook.status !== 'late') return null;
+  const ahead = outlook.blockedBy ? all.find((g) => g.goal.id === outlook.blockedBy) : undefined;
+  if (ahead) return { kind: 'waits', id: ahead.goal.id, title: ahead.title };
   if (outlook.canMeet && neededMinutes > minutes) return { kind: 'minutes', minutes: neededMinutes };
   return { kind: 'move' };
 }
 
-/** Its label on a button: "Use 35 min a day", "Move the date". */
-export const fixLabel = (fix: Exclude<GoalFix, null>) => (fix.kind === 'minutes' ? `Use ${fix.minutes} min a day` : 'Move the date');
+/** Its label on a button: "Use 35 min a day", "Move the date", "See that goal". */
+export const fixLabel = (fix: Exclude<GoalFix, null>) => (fix.kind === 'minutes' ? `Use ${fix.minutes} min a day` : fix.kind === 'waits' ? 'See that goal' : 'Move the date');
+
+/** What a fix does, said before it is applied: one short line under the goal. */
+export function fixLine(fix: Exclude<GoalFix, null>, minutes: number): string {
+  if (fix.kind === 'minutes') return `You have ${minutes} min a day now. ${fix.minutes} meets the date.`;
+  if (fix.kind === 'waits') return `Comes after ${fix.title}. Move or remove that goal first.`;
+  return 'Nothing else changes.';
+}
 
 /**
- * One line for how a goal stands, under its title: "On track · done about 3 Dec",
- * "Behind · at your pace 20 Jan", "3 days late", "Met 2 Nov". `day` words a date.
+ * "1 March", with the year when it is not this one: a goal's day in words. Day first whatever the phone's region,
+ * as the estimates beside it are worded (lib/estimate-words "around 12 Mar"): one line never mixes two orders.
+ */
+export function goalDay(day: string, today: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  const sameYear = day.slice(0, 4) === today.slice(0, 4);
+  return new Date(y, m - 1, d, 12).toLocaleDateString('en-GB', sameYear ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+/** "1 Mar": the same day where there is little room (a list row, a button). */
+export function shortDay(day: string, today: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  const sameYear = day.slice(0, 4) === today.slice(0, 4);
+  return new Date(y, m - 1, d, 12).toLocaleDateString('en-GB', sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** The goal to name for a task: the first it serves (lib/goals `goalsServed`: the nearest day), as the plan sees it. */
+export function goalOfTask(outlooks: readonly GoalOutlook[], served: readonly DatedGoal[]): GoalOutlook | null {
+  return served.length ? (outlooks.find((g) => g.goal.id === served[0].id) ?? null) : null;
+}
+
+/** A task card's few words for the goal it serves: "For Juz 30". The date and the standing are behind Why. */
+export const goalShort = (title: string) => `For ${title}`;
+
+/** The Why sheet's fact for a goal a task serves: "Juz 30 by 1 March". */
+export const goalFact = (g: Pick<GoalOutlook, 'title' | 'goal'>, today: string) => `${g.title} by ${goalDay(g.goal.by, today)}`;
+
+/** After a recitation that moved a goal: "Juz 30: 13 of 30 sections"; an amount, whose name is its count: "3 more juz: 1 done". */
+export function stepLine(step: Pick<GoalStep, 'title' | 'unit' | 'after'>): string {
+  if (/ more /.test(step.title)) return `${step.title}: ${step.after.kept} done`;
+  return `${step.title}: ${step.after.kept} of ${step.after.total} ${step.unit === 'juz' ? 'juz' : step.after.total === 1 ? 'section' : 'sections'}`;
+}
+
+/**
+ * Week ahead: the goals whose own day is in the week ("Juz 30 is due Friday": the reciter's date) and those the plan
+ * expects to finish in it ("Al-Mulk finishes around Saturday": the plan's estimate). "Due" and "by" are the reciter's
+ * date and "around" the plan's estimate, everywhere. A goal due on the day it lands is said once, as due. `days` are the week's days with their names
+ * ("today", "tomorrow", "Friday"), in order; the lines come in that order.
+ */
+export function weekGoalLines(goals: readonly GoalOutlook[], days: readonly { day: string; name: string }[]): string[] {
+  const out: string[] = [];
+  for (const { day, name } of days) {
+    for (const g of goals) {
+      if (g.status === 'met' || g.status === 'aside') continue;
+      if (g.goal.by === day) out.push(`${g.title} is due ${name}`);
+      else if (g.landsOn === day && g.status !== 'late') out.push(name === 'today' || name === 'tomorrow' ? `${g.title} finishes ${name}` : `${g.title} finishes around ${name}`);
+    }
+  }
+  return out;
+}
+
+/** Your plan's row for a goal: how it stands and when the plan reaches it. "On track · around 12 Feb", "Needs more time · around 20 Mar", "3 days past its date". */
+export function planGoalValue(g: GoalOutlook, today: string): string {
+  if (g.status === 'late') return pastWord(g.daysLeft);
+  if (g.status === 'met' || g.status === 'aside' || !g.landsOn) return GOAL_WORD[g.status];
+  return `${GOAL_WORD[g.status]} · around ${shortDay(g.landsOn, today)}`;
+}
+
+/** A Quran-tab row's words for the goal on exactly that juz or surah: "goal by 1 Mar". Spoken: "Goal, by 1 March". */
+export const goalRowWord = (g: Pick<GoalOutlook, 'goal'>, today: string) => `goal by ${shortDay(g.goal.by, today)}`;
+export const goalRowSpoken = (g: Pick<GoalOutlook, 'goal'>, today: string) => `Goal, by ${goalDay(g.goal.by, today)}`;
+
+/** A goal sheet's message: the standing, with the status word before it unless the line already begins with it. */
+export function sheetMessage(g: GoalOutlook, line: string): string {
+  const word = GOAL_WORD[g.status];
+  // Set aside says itself ("Part of it is set aside"); a line that begins with the word needs no second one.
+  return g.status === 'aside' || line.startsWith(word) ? `${line}.` : `${word}. ${line}.`;
+}
+
+/**
+ * One line for how a goal stands, under its title: "Done around 3 Dec",
+ * "At your pace: 20 Jan", "Its date was 1 Mar. At your pace: 20 Mar", "Met 2 Nov". `day` words a date. No full stop:
+ * the caller ends it (`sheetMessage`).
  * With its landing window (lib/plan `finishWindow`) the landing is said as one
  * (lib/estimate-words): "Done in 3–5 weeks", "At your pace: around March–May 2027".
  */
 export function standingLine(g: GoalOutlook, day: (key: string) => string, window?: { window: Window; now: number }): string {
   if (g.status === 'met') return `Met ${day(g.goal.met ?? g.goal.by)}`;
-  if (g.status === 'aside') return 'Set aside. Bring it back to go on.';
-  const said = g.landsOn && window ? windowWords(window.window, window.now) : null;
+  if (g.status === 'aside') return 'Part of it is set aside';
+  // On track at the edge of its day (the grace, lib/plan): the landing is said as the day itself, never a window that runs past it.
+  const edge = g.status === 'on-track' && !!g.landsOn && g.landsOn >= g.goal.by;
+  const said = g.landsOn && window && !edge ? windowWords(window.window, window.now) : null;
   const lower = said ? said.charAt(0).toLowerCase() + said.slice(1) : null;
-  if (g.status === 'on-track') return lower ? `Done ${lower}` : g.landsOn ? `Done about ${day(g.landsOn)}` : 'On track';
+  if (g.status === 'on-track') return lower ? `Done ${lower}` : g.landsOn ? `Done around ${day(g.landsOn)}` : 'On track';
   const lands = lower ? `At your pace: ${lower}` : g.landsOn ? `At your pace: ${day(g.landsOn)}` : 'Not reached at this pace';
-  return g.status === 'late' ? `Was due ${day(g.goal.by)}. ${lands}` : lands;
+  return g.status === 'late' ? `Its date was ${day(g.goal.by)}. ${lands}` : lands;
 }
 
 /** "12 of 30 sections", "1 of 2 juz", "4 of 10 sections" (an amount counts its own unit). */
@@ -131,11 +217,11 @@ export function countLine(g: GoalOutlook): string {
   return `${g.count.kept} of ${g.count.total} ${unit === 'juz' ? 'juz' : g.count.total === 1 ? 'section' : 'sections'}`;
 }
 
-/** The You tab's Goals row value: the nearest open goal and how it stands, "All met", or "Set one". */
+/** The You tab's Goals row: the nearest open goal and how it stands ("Juz 30 · On track, 2 other goals"), "All met", or what a goal is. */
 export function goalsRowDetail(goals: GoalOutlook[]): string {
   const open = goals.filter((g) => g.status !== 'met');
-  if (open.length) return `${open[0].title} · ${GOAL_WORD[open[0].status]}`;
-  return goals.length ? 'All met' : 'Set one';
+  if (open.length) return `${open[0].title} · ${GOAL_WORD[open[0].status]}${open.length > 1 ? `, ${open.length - 1} other ${open.length === 2 ? 'goal' : 'goals'}` : ''}`;
+  return goals.length ? 'All met' : 'A surah or juz by a date';
 }
 
 /** The open goal for exactly this surah or juz, if any (the juz path names it rather than offering a second). */

@@ -970,12 +970,25 @@ describe('set aside, goals and by heart', () => {
     // An-Naas to Al-Mulk is the usual order from the end; Al-Qalam's neighbour Al-Mulk is two sections.
     await h.act((s) => s.addGoal({ unit: 'surah', n: 67 }, shiftDay(key(0), 30)));
     let met: string[] = [];
+    const moved: { before: number; after: number; total: number; met: boolean }[] = [];
     for (let d = 0; d < 10 && !met.length; d++) {
       if (d) await h.advanceTo(at(d));
+      // A review that day moves no goal: only memorizing does.
+      const review = h.store.plan.find((t) => t.kind !== 'new' && !t.done);
+      if (review) expect((await h.act((s) => s.completeTask(review.id, 'solid')))?.goalSteps).toEqual([]);
       const result = await h.act((s) => s.completeTask('new', 'solid'));
       met = result?.goalsMet ?? [];
+      for (const step of result?.goalSteps ?? []) {
+        expect(step.title).toBe('Al-Mulk');
+        moved.push({ before: step.before.kept, after: step.after.kept, total: step.after.total, met: step.met });
+      }
     }
     expect(met).toEqual(['Al-Mulk']);
+    // Each step begins where the last ended (nothing counted twice), and the last one meets it with every section.
+    expect(moved.length).toBeGreaterThan(0);
+    moved.forEach((step, i) => expect(step.before).toBe(i ? moved[i - 1].after : 0));
+    expect(moved[moved.length - 1]).toMatchObject({ after: moved[0].total, met: true });
+    expect(moved.slice(0, -1).every((step) => !step.met)).toBe(true);
     expect(h.store.goals).toMatchObject([{ title: 'Al-Mulk', status: 'met' }]);
     expect(h.json<{ goals: { met?: string }[] }>('goals')?.goals[0].met).toBe(dayKey(Date.now()));
     await h.restart();

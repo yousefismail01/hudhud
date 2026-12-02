@@ -23,7 +23,7 @@ import { SectionIcon } from '@/ui/catalogue-art';
 import { Button, feel, HeaderButton } from '@/ui/core';
 import { Progress } from '@/ui/data';
 import { color, control, hue, icon, margin, radius, space, useLines, usePalette, opacity } from '@/ui/tokens';
-import { SectionHeader, StatTile, WeekStrip } from '@/ui/stats';
+import { ProgressBar, SectionHeader, StatTile, WeekStrip } from '@/ui/stats';
 import { face, Txt } from '@/ui/type';
 import { YouArt } from '@/ui/you-art';
 
@@ -65,6 +65,8 @@ function You() {
   };
 
   const share = level.needed ? level.into / level.needed : 0;
+  // The open goal with the nearest day (the plan lists them so), for the Goals row.
+  const nearestGoal = goals.find((g) => g.status !== 'met') ?? null;
   // The tab pressed again while in front: back to the top.
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useScrollToTop(scroll);
@@ -163,15 +165,21 @@ function You() {
                 <YouArt name="goal" size={30} />
                 <View style={styles.flex}>
                   <Txt variant="label" numberOfLines={2} style={styles.name}>
-                    Memorization goal
+                    Goals
                   </Txt>
+                  {/* The nearest open goal and how it stands, with how far along it is; none or all met says so (lib/goal-words). */}
                   <Txt variant="small" numberOfLines={2}>
-                    {goals.length ? goalsRowDetail(goals) : 'Build a consistent routine'}
+                    {goalsRowDetail(goals)}
                   </Txt>
+                  {nearestGoal ? (
+                    <View style={styles.goalBar}>
+                      <ProgressBar value={nearestGoal.count.kept / Math.max(1, nearestGoal.count.total)} tone={nearestGoal.status === 'on-track' ? 'emerald' : 'gold'} />
+                    </View>
+                  ) : null}
                 </View>
                 <Pressable accessibilityRole="button" hitSlop={space.s} onPress={() => go('/goals')} style={({ pressed }) => [styles.goalButton, { borderColor: lines.hue.emerald.deep }, pressed && styles.pressed]}>
                   <Txt variant="caption" tone="emerald" style={styles.goalText}>
-                    {goals.length ? 'View' : 'Set goal'}
+                    {nearestGoal ? 'View' : 'Set a goal'}
                   </Txt>
                 </Pressable>
               </View>
@@ -358,6 +366,7 @@ const styles = StyleSheet.create({
   ringUnit: { lineHeight: 14 },
   goal: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   goalText: { fontFamily: face.bold },
+  goalBar: { marginTop: space.xs },
   goalButton: { paddingHorizontal: space.m + 2, paddingVertical: 6, borderRadius: radius.full, backgroundColor: hue.emerald.wash, borderWidth: StyleSheet.hairlineWidth },
   week: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   weekRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: color.hairline },

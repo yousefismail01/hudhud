@@ -8,14 +8,15 @@ import { ayahRef } from '@/data/quran';
 export type Reciter = { id: string; name: string; note?: string };
 
 /**
- * QUL's gapless recitations with every surah timed, and the one QUL has only ayah by ayah (scripts/build-recitations.py
- * `SOURCES`, `AYAH_SOURCES`, same ids).
+ * QUL's gapless recitations with every surah timed, and the two mujawwad recitations that exist only ayah by ayah
+ * (scripts/build-recitations.py `SOURCES`, `AYAH_SOURCES`, same ids; that file says where each comes from).
  */
 export const RECITERS: readonly Reciter[] = [
   { id: 'afasy', name: 'Mishary Alafasy' },
   { id: 'husary', name: 'Mahmoud Al-Husary' },
   { id: 'husary-mujawwad', name: 'Mahmoud Al-Husary', note: 'Mujawwad, ayah by ayah' },
   { id: 'minshawi', name: 'Al-Minshawi' },
+  { id: 'minshawi-mujawwad', name: 'Al-Minshawi', note: 'Mujawwad, ayah by ayah' },
   { id: 'abdul-basit', name: 'Abdul Basit' },
   { id: 'muaiqly', name: 'Maher Al-Muaiqly' },
   { id: 'dosari', name: 'Yasser Ad-Dossari' },

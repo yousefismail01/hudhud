@@ -8,9 +8,9 @@ import { juzRange, surahOfAyah, surahRange } from '@/data/quran';
 import { addAside, setTodayOnly, settleAgenda } from '@/lib/agenda';
 import { addExtra } from '@/lib/extra';
 import { forecast } from '@/lib/forecast';
-import { addGoal, type DatedGoal, goalToSay, MAX_GOALS, type NewGoal } from '@/lib/goals';
+import { addGoal, type DatedGoal, daysUntil, goalToSay, MAX_GOALS, type NewGoal } from '@/lib/goals';
 import { juzCounts } from '@/lib/outline';
-import { type Agenda, buildPlan, dayAllowance, DEFAULT_SETTINGS, NO_AGENDA, type PlanSettings, planStatus, summarizePlan, type Task } from '@/lib/plan';
+import { type Agenda, buildPlan, dayAllowance, DEFAULT_SETTINGS, GOAL_GRACE_DAYS, NO_AGENDA, type PlanSettings, planStatus, summarizePlan, type Task } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, DAY_MS, dayKey, shiftDay } from '@/lib/strength';
@@ -151,7 +151,8 @@ describe('five juz known, learning from the end, "Al-Kahf by +30 days"', () => {
 describe('a goal no sensible budget can meet', () => {
   const settings: PlanSettings = { ...S, minutes: 30 };
   const start = spread(30, 30, 0.9, 10);
-  const agenda = withGoals(start, [{ unit: 'surah', n: 2 }, 14]);
+  // A week: with the grace (GOAL_GRACE_DAYS) the most minutes searched would just reach two weeks.
+  const agenda = withGoals(start, [{ unit: 'surah', n: 2 }, 7]);
 
   test('it is behind, says when it would land, and is left out of the minutes figure', () => {
     const status = planStatus(start, settings, NOW, agenda);
@@ -169,7 +170,7 @@ describe('a goal no sensible budget can meet', () => {
     expect(settled.goals).toHaveLength(1);
     const g = planStatus(later.snapshot, settings, time, settled).goals[0];
     expect(g.status).toBe('late');
-    expect(g.daysLeft).toBe(-6);
+    expect(g.daysLeft).toBe(-13);
     expect(g.landsOn).not.toBeNull();
     expect(within(buildPlan(later.snapshot, settings, time, settled).find((t) => t.kind === 'new'), surahRange(2))).toBe(true);
     expect(later.over).toEqual([]);
@@ -514,4 +515,122 @@ describeLong('goals, long runs', () => {
 
 test('juz helper is the whole juz', () => {
   expect(juz(30)).toEqual(juzRange(30));
+});
+
+describe('a goal the plan is meeting is not called behind on the way (the grace)', () => {
+  /** The goal's status each day until it is met, the reciter doing exactly the plan. */
+  function statuses(start: Snapshot, settings: PlanSettings, agenda: Agenda, days: number): { seen: string[]; met: number | null } {
+    const seen: string[] = [];
+    const done = simulate({
+      start,
+      settings,
+      days,
+      pattern: 'solid',
+      agenda,
+      onDay: (d) => {
+        const g = planStatus(d.before, d.settings, d.time, d.agenda).goals.find((x) => x.goal.id === 'g1')!;
+        if (g.status !== 'met') seen.push(g.status);
+      },
+    });
+    const met = (done.agenda.goals ?? []).find((g) => g.id === 'g1')?.met;
+    return { seen, met: met ? daysUntil(TODAY, met) : null };
+  }
+
+  test('a beginner with Juz 30 set for the day the plan names: on track every day, then met by that day', () => {
+    const settings: PlanSettings = { ...S, minutes: 30 };
+    const empty = emptySnapshot();
+    const land = daysUntil(TODAY, goalOf(empty, settings, withGoals(empty, [{ unit: 'juz', n: 30 }, 400])).landsOn!);
+    const { seen, met } = statuses(empty, settings, withGoals(empty, [{ unit: 'juz', n: 30 }, land]), land + 5);
+    expect(seen.filter((x) => x !== 'on-track')).toEqual([]);
+    expect(met).not.toBeNull();
+    expect(met!).toBeLessThanOrEqual(land);
+  });
+
+  test('five days a week, a surah set for its landing day: the rest days do not flip it', () => {
+    const settings: PlanSettings = { ...S, minutes: 45, days: [false, true, true, true, true, true, false] };
+    const five = spread(26, 30, 0.9, 6);
+    const land = daysUntil(TODAY, goalOf(five, settings, withGoals(five, [{ unit: 'surah', n: 18 }, 400])).landsOn!);
+    const { seen, met } = statuses(five, settings, withGoals(five, [{ unit: 'surah', n: 18 }, land]), land + 5);
+    expect(seen.filter((x) => x !== 'on-track')).toEqual([]);
+    expect(met!).toBeLessThanOrEqual(land);
+  });
+
+  test('on track never says a landing after the goal’s own day, and the grace is days, not weeks', () => {
+    const settings: PlanSettings = { ...S, minutes: 30 };
+    const empty = emptySnapshot();
+    const land = daysUntil(TODAY, goalOf(empty, settings, withGoals(empty, [{ unit: 'juz', n: 30 }, 400])).landsOn!);
+    // Set a day or two short of the landing: on track by the grace, and the landing said is the goal's day.
+    const near = goalOf(empty, settings, withGoals(empty, [{ unit: 'juz', n: 30 }, land - 2]));
+    expect(near.status).toBe('on-track');
+    expect(near.landsOn! <= near.goal.by).toBe(true);
+    // Beyond the grace it is behind, with the real landing.
+    const far = goalOf(empty, settings, withGoals(empty, [{ unit: 'juz', n: 30 }, land - GOAL_GRACE_DAYS - 2]));
+    expect(far.status).toBe('behind');
+    expect(far.landsOn! > far.goal.by).toBe(true);
+    expect(GOAL_GRACE_DAYS).toBeLessThanOrEqual(7);
+  });
+});
+
+describe('a goal waiting behind one no minutes can meet', () => {
+  const settings: PlanSettings = { ...S, minutes: 45 };
+  const five = spread(26, 30, 0.9, 6);
+  const alone = withGoals(five, [{ unit: 'surah', n: 36 }, 60]);
+  const queued = withGoals(five, [{ unit: 'surah', n: 2 }, 7], [{ unit: 'surah', n: 36 }, 60]);
+
+  test('alone it is on track; behind Al-Baqara in a week it waits, and says which goal it waits for', () => {
+    expect(goalOf(five, settings, alone).status).toBe('on-track');
+    const status = planStatus(five, settings, NOW, queued);
+    const [baqara, yasin] = status.goals;
+    expect(baqara).toMatchObject({ title: 'Al-Baqara', status: 'behind', canMeet: false });
+    expect(baqara.blockedBy).toBeUndefined();
+    expect(yasin).toMatchObject({ title: 'Yaseen', status: 'behind', canMeet: false, blockedBy: baqara.goal.id });
+  });
+
+  test('more minutes are not asked for on its behalf: the figure is the one without goals', () => {
+    expect(planStatus(five, settings, NOW, queued).neededMinutes).toBe(planStatus(five, settings, NOW).neededMinutes);
+  });
+
+  test('a goal past its day blocks the same way, and with the first goal gone the second is on track again', () => {
+    const late: Agenda = {
+      ...NO_AGENDA,
+      goals: [
+        { id: 'g1', target: { unit: 'surah', n: 2 }, by: shiftDay(TODAY, -3), from: shiftDay(TODAY, -30) },
+        { id: 'g2', target: { unit: 'surah', n: 36 }, by: shiftDay(TODAY, 60), from: TODAY },
+      ],
+    };
+    const yasin = planStatus(five, settings, NOW, late).goals.find((g) => g.goal.id === 'g2')!;
+    expect(yasin).toMatchObject({ status: 'behind', blockedBy: 'g1' });
+    const freed: Agenda = { ...NO_AGENDA, goals: late.goals!.slice(1) };
+    expect(planStatus(five, settings, NOW, freed).goals[0]).toMatchObject({ status: 'on-track' });
+  });
+});
+
+describe('a goal just past its day gets no grace', () => {
+  const settings: PlanSettings = { ...S, minutes: 45 };
+  const five = spread(26, 30, 0.9, 6);
+  const past = (days: number): Agenda => ({
+    ...NO_AGENDA,
+    goals: [
+      { id: 'g1', target: { unit: 'surah', n: 36 }, by: shiftDay(TODAY, -days), from: shiftDay(TODAY, -40) },
+      { id: 'g2', target: { unit: 'surah', n: 18 }, by: shiftDay(TODAY, 90), from: TODAY },
+    ],
+  });
+
+  test.each([1, 2, 3])('%i days past: late, no minutes are asked for it, and the plan is not called overloaded for it', (days) => {
+    const plain = planStatus(five, settings, NOW);
+    const status = planStatus(five, settings, NOW, past(days));
+    expect(status.goals[0]).toMatchObject({ title: 'Yaseen', status: 'late', canMeet: false });
+    expect(status.neededMinutes).toBe(plain.neededMinutes);
+    expect(status.overloaded).toBe(plain.overloaded);
+  });
+
+  test('a goal out of reach by itself does not say it waits for another', () => {
+    const queued = withGoals(five, [{ unit: 'surah', n: 2 }, 7], [{ unit: 'surah', n: 3 }, 10], [{ unit: 'surah', n: 36 }, 60]);
+    const [baqara, imraan, yasin] = planStatus(five, settings, NOW, queued).goals;
+    expect(baqara.blockedBy).toBeUndefined();
+    // Aal-i-Imraan in ten days is out of reach whatever is ahead of it: its own date is the fix.
+    expect(imraan).toMatchObject({ status: 'behind', canMeet: false });
+    expect(imraan.blockedBy).toBeUndefined();
+    expect(yasin.blockedBy).toBe(baqara.goal.id);
+  });
 });

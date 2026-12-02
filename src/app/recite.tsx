@@ -17,7 +17,10 @@ import { mergeRanges, pageRefOf } from '@/lib/labels';
 import type { Ask } from '@/lib/asks';
 import { offersParts, partsOf, ratingsFor } from '@/lib/rate-parts';
 import { passageOutlook } from '@/lib/plan';
-import { returnLine, showsTimerNote, TIMER_NOTE, timedKindOf } from '@/lib/shown';
+import { stepLine } from '@/lib/goal-words';
+import type { GoalStep } from '@/lib/goals';
+import { goalStepToSay, returnLine, showsTimerNote, TIMER_NOTE, timedKindOf } from '@/lib/shown';
+import { ProgressBar } from '@/ui/stats';
 import { offersStop, STOP_WORDS, stopLabel, stoppedTask, stopPoints, stopSummary } from '@/lib/stopped';
 import { type Confidence, dayKey } from '@/lib/strength';
 import { type TaskResult, useStore } from '@/state/store';
@@ -519,6 +522,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
           rating={rated.rating}
           earned={facts && noorOnSheet(facts) ? rated.result.earned : null}
           note={[timerNote ? TIMER_NOTE : null, dayFinish ? null : backInReview(rated.result)].filter(Boolean).join(' ') || null}
+          goal={goalStepToSay(rated.result.goalSteps)}
           nextTitle={next?.title ?? null}
           onNext={() => onward('rated', next ? next.id : null)}
           onDone={() => onward('rated', null)}
@@ -663,8 +667,11 @@ function ResultSheet({
   bird,
   words,
   note,
+  goal,
 }: {
   words: { title: string; line: string };
+  /** A dated goal this recitation moved and did not finish (lib/shown `goalStepToSay`): its count, with a bar filling from where it was. */
+  goal?: GoalStep | null;
   /** One quiet line under the result (the timer's, after an untimed recitation), or null. */
   note?: string | null;
   bird: number;
@@ -679,7 +686,7 @@ function ResultSheet({
   const ramp = hue[ratingHue[rating]];
   return (
     <Rise distance={60} style={[styles.sheet, { backgroundColor: ramp.wash, paddingBottom: bottom + space.s }]}>
-      <View style={styles.sheetHead} accessible accessibilityRole="alert" accessibilityLabel={`${words.title}${earned !== null ? ` Plus ${earned} Noor.` : ''} ${words.line}${note ? ` ${note}` : ''}`}>
+      <View style={styles.sheetHead} accessible accessibilityRole="alert" accessibilityLabel={`${words.title}${earned !== null ? ` Plus ${earned} Noor.` : ''} ${words.line}${note ? ` ${note}` : ''}${goal ? ` Your goal, ${stepLine(goal)}.` : ''}`}>
         <Bird mood={rating === 'solid' ? 'celebrate' : rating === 'shaky' ? 'encourage' : 'comfort'} size={bird} priority={1} arrive from="above" style={[styles.sheetBird, { marginTop: -bird * 0.55 }]} />
         <View style={styles.flex}>
           <View style={styles.sheetTitleRow}>
@@ -698,6 +705,14 @@ function ResultSheet({
           {note ? <Txt variant="caption">{note}</Txt> : null}
         </View>
       </View>
+      {goal ? (
+        <View style={styles.goalStep} accessible={false}>
+          <Txt variant="caption" tone="text">
+            {stepLine(goal)}
+          </Txt>
+          <ProgressBar tone="gold" value={goal.after.kept / Math.max(1, goal.after.total)} from={goal.before.kept / Math.max(1, goal.before.total)} />
+        </View>
+      ) : null}
       <View style={styles.actions}>
         {nextTitle ? <Button kind="outline" label="Done for now" onPress={onDone} /> : null}
         <Button kind="go" tone={ratingHue[rating] === 'sand' ? 'gold' : ratingHue[rating]} label="Continue" onPress={nextTitle ? onNext : onDone} style={styles.flex} />
@@ -735,5 +750,6 @@ const styles = StyleSheet.create({
   footer: { paddingHorizontal: margin.screen, paddingBottom: space.m, paddingTop: space.s, gap: space.s },
   sheet: { borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, paddingHorizontal: margin.screen, paddingTop: space.l, paddingBottom: space.xl, gap: space.l },
   sheetHead: { flexDirection: 'row', alignItems: 'flex-end', gap: space.m },
+  goalStep: { gap: space.xs },
   sheetTitleRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.s },
 });

@@ -2849,11 +2849,21 @@ export type PlanStatus = {
   goals: GoalOutlook[];
 };
 
-/** A dated goal as the projection sees it: the lines it needs, the end of its day, and (filled by `projectFinish`) when it lands. */
+/**
+ * Days after a goal's day that a projected landing still counts as on track. The projection is an estimate good to
+ * about a week and deliberately conservative (never more than a week earlier than a day-by-day run): held to the day,
+ * a reciter doing exactly the plan was told "behind" for weeks and asked for more minutes, then met the goal on time
+ * (a landing one or two days over, moving with rest days and the hour). One rule for the status, the demands behind
+ * the needed minutes and the search for them (`byAt` carries it), so adopting the figure still clears what it asks.
+ * A goal past its own day is late whatever this says.
+ */
+export const GOAL_GRACE_DAYS = 3;
+
+/** A dated goal as the projection sees it: the lines it needs, the end of its day and grace, and (filled by `projectFinish`) when it lands. */
 type GoalMark = { goal: DatedGoal; need: GoalNeed; relearn: number; fresh: number; byAt: number; at: number | null };
 
 /** Each unmet dated goal with what it still needs, counted along the order new work is learned in. */
-function goalMarksOf(snapshot: Snapshot, settings: PlanSettings, agenda: Agenda, masks: Masks): GoalMark[] {
+function goalMarksOf(snapshot: Snapshot, settings: PlanSettings, agenda: Agenda, masks: Masks, now: number): GoalMark[] {
   const active = activeGoals(agenda.goals);
   if (!active.length) return [];
   // Counted along the order new work is learned in, which assigned memorization is part of.
@@ -2866,9 +2876,13 @@ function goalMarksOf(snapshot: Snapshot, settings: PlanSettings, agenda: Agenda,
     fresh,
     steerOf(snapshot, settings, fresh, masks.later),
   );
+  const today = dayKey(now);
   return active.map((goal) => {
     const need = needs.get(goal.id)!;
-    return { goal, need, relearn: need.relearn, fresh: need.fresh, byAt: startOf(shiftDay(goal.by, 1)), at: null };
+    // The grace is for a goal still ahead. One past its day is late whatever the projection says: with the grace it
+    // read as a demand minutes could still "meet" (165 a day, the day after), and no longer held the goals behind it.
+    const grace = goal.by >= today ? GOAL_GRACE_DAYS : 0;
+    return { goal, need, relearn: need.relearn, fresh: need.fresh, byAt: startOf(shiftDay(goal.by, 1 + grace)), at: null };
   });
 }
 
@@ -2985,15 +2999,18 @@ function minutesNeeded(
 }
 
 /** The dated goals as the screens show them: how each stands against the projection's landing day. */
-function outlooksOf(agenda: Agenda, snapshot: Snapshot, now: number, marks: GoalMark[], canMeet: Map<string, boolean>): GoalOutlook[] {
+function outlooksOf(agenda: Agenda, snapshot: Snapshot, now: number, marks: GoalMark[], canMeet: Map<string, boolean>, blocked: Map<string, string>): GoalOutlook[] {
   const all = agenda.goals ?? [];
   if (!all.length) return [];
   const today = dayKey(now);
   const base = (goal: DatedGoal) => ({ goal, title: goalTitle(goal.target), daysLeft: daysUntil(today, goal.by), count: goalCount(goal.target, snapshot) });
   const unmet = marks.map((m): GoalOutlook => {
-    const lands = m.at !== null && !m.need.aside ? dayKey(m.at) : null;
     const status = m.need.aside ? 'aside' : m.goal.by < today ? 'late' : m.at !== null && m.at <= m.byAt ? 'on-track' : 'behind';
-    return { ...base(m.goal), status, landsOn: lands, canMeet: status === 'behind' && canMeet.get(m.goal.id) === true };
+    // On track inside the grace: the landing is said as its own day, never a day after the one it is on track for.
+    const landed = m.at !== null && !m.need.aside ? dayKey(m.at) : null;
+    const lands = landed && status === 'on-track' && landed > m.goal.by ? m.goal.by : landed;
+    const waits = status === 'behind' ? blocked.get(m.goal.id) : undefined;
+    return { ...base(m.goal), status, landsOn: lands, canMeet: status === 'behind' && canMeet.get(m.goal.id) === true, ...(waits ? { blockedBy: waits } : {}) };
   });
   const met = all
     .filter((g) => g.met)
@@ -3014,8 +3031,7 @@ export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: numb
   const masks = masksOf(agenda, now);
   const { found, load, passages } = scheduleOf(snapshot, settings, now, masks);
   const keep = keepMinutes(load, settings);
-  const { marks, finishAt, need } = projected(snapshot, settings, now, agenda, masks, found, load, outlook.point);
-  const asked = behindOf(marks);
+  const { marks, finishAt, need, asked, blocked } = projected(snapshot, settings, now, agenda, masks, found, load, outlook.point);
   const canMeet = new Map(asked.map((m, i) => [m.goal.id, need.goalsMet[i]]));
   const needed = need.minutes;
   const behind = behindCount(passages, now);
@@ -3028,7 +3044,7 @@ export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: numb
     relearning: load.relearning,
     targetMissed: need.targetMissed,
     finishAt,
-    goals: outlooksOf(agenda, snapshot, now, marks, canMeet),
+    goals: outlooksOf(agenda, snapshot, now, marks, canMeet, blocked),
   };
 }
 
@@ -3522,7 +3538,16 @@ export type PlanSummary = {
   minimumMinutes: number | null;
 };
 
-type Projected = { marks: GoalMark[]; finishAt: number | null; need: ReturnType<typeof minutesNeeded>; seen: { firstNew: number | null } };
+type Projected = {
+  marks: GoalMark[];
+  finishAt: number | null;
+  need: ReturnType<typeof minutesNeeded>;
+  seen: { firstNew: number | null };
+  /** The goals the needed minutes were asked to meet, in the order of `need.goalsMet`. */
+  asked: GoalMark[];
+  /** A goal behind only in the queue: its id, and the id of the goal ahead of it that no minutes meet. */
+  blocked: Map<string, string>;
+};
 const projectedMemo: Memo<Survey, Projected> = new WeakMap();
 
 /**
@@ -3533,10 +3558,27 @@ const projectedMemo: Memo<Survey, Projected> = new WeakMap();
 function projected(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda, masks: Masks, found: Survey, load: Load, pace: Pace = EVERY_DAY): Projected {
   return remembered(projectedMemo, found, [settings, now, agenda, masks, pace.attendance, pace.rate], () => {
     const seen = { firstNew: null as number | null };
-    const marks = goalMarksOf(snapshot, settings, agenda, masks);
+    const marks = goalMarksOf(snapshot, settings, agenda, masks, now);
     const finishAt = load.learning ? projectFinish(found, settings, now, undefined, undefined, seen, marks, pace) : null;
-    const need = minutesNeeded(found, load, settings, now, finishAt, behindOf(marks), pace);
-    return { marks, finishAt, need, seen };
+    let asked = behindOf(marks);
+    let need = minutesNeeded(found, load, settings, now, finishAt, asked, pace);
+    // New work learns goals the nearest day first, so a goal no minutes can meet (too much for its day, or past it)
+    // holds every goal after it: more minutes are not what those need, the goal ahead moved or removed is. They are
+    // left out of the figure (it was "100 min a day" for a goal that lands in two weeks alone) and say what they wait for.
+    const blocked = new Map<string, string>();
+    const stuck = asked.findIndex((_, i) => !need.goalsMet[i]);
+    if (stuck >= 0 && stuck < asked.length - 1) {
+      // Only a goal more minutes would have met waits on it: one out of reach by itself says so (its own date).
+      const first = need.goalsMet;
+      asked.forEach((m, i) => {
+        if (i > stuck && first[i]) blocked.set(m.goal.id, asked[stuck].goal.id);
+      });
+      if (blocked.size) {
+        asked = asked.filter((m) => !blocked.has(m.goal.id));
+        need = minutesNeeded(found, load, settings, now, finishAt, asked, pace);
+      }
+    }
+    return { marks, finishAt, need, seen, asked, blocked };
   });
 }
 
@@ -3623,7 +3665,7 @@ export function finishWindow(snapshot: Snapshot, settings: PlanSettings, now: nu
     let needs: GoalMark[] | null = null;
     const at = (pace: Pace) => {
       if (pace.attendance === point.attendance && pace.rate === point.rate) return { finish: base.finishAt, marks: base.marks };
-      needs ??= goalMarksOf(snapshot, settings, agenda, masks);
+      needs ??= goalMarksOf(snapshot, settings, agenda, masks, now);
       const marks = needs.map((m) => ({ ...m, at: null }));
       const finish = load.learning ? projectFinish(found, settings, now, undefined, undefined, undefined, marks, pace, 2) : null;
       return { finish, marks };

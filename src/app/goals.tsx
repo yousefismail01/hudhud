@@ -6,8 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Cell, SegmentedControl } from '@/ui/controls';
 import { juzOfAyah, juzRange, surahOfAyah, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
-import { countLine, fixLabel, fixOf, goalFor, moveDays, paceLine, paceTone, prefillOf, previewGoal, standingLine, suggestedDays } from '@/lib/goal-words';
-import { type AmountUnit, daysWord, GOAL_PRESETS, GOAL_WORD, type GoalOutlook, GOALS_FULL, goalTitle, MAX_GOALS, type NewGoal } from '@/lib/goals';
+import { countLine, fixLabel, fixLine, fixOf, goalDay, goalFor, moveDays, paceLine, paceTone, prefillOf, previewGoal, sheetMessage, standingLine, suggestedDays } from '@/lib/goal-words';
+import { type AmountUnit, daysWord, GOAL_PRESETS, GOAL_WORD, type GoalOutlook, type GoalTarget, GOALS_FULL, goalTitle, MAX_GOALS, type NewGoal, rangeOfGoal, sameTarget } from '@/lib/goals';
 import { finishWindow, type Window } from '@/lib/plan';
 import { AyahState, dayKey, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -20,12 +20,8 @@ import { face, Txt } from '@/ui/type';
 const AMOUNTS: Record<AmountUnit, number[]> = { juz: [1, 2, 3, 5, 10], sections: [5, 10, 20, 40] };
 const TONE: Record<GoalOutlook['status'], HueName> = { met: 'gold', 'on-track': 'emerald', behind: 'coral', late: 'coral', aside: 'sand' };
 
-/** "3 March", with the year when it is not this one. */
-function dayWord(day: string, today: string): string {
-  const [y, m, d] = day.split('-').map(Number);
-  const sameYear = day.slice(0, 4) === today.slice(0, 4);
-  return new Date(y, m - 1, d, 12).toLocaleDateString(undefined, sameYear ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' });
-}
+/** "3 March", with the year when it is not this one (lib/goal-words: one wording for a goal's day). */
+const dayWord = goalDay;
 
 /**
  * Every step of the one sheet. Adding: what (the plan's next surah and juz as
@@ -117,13 +113,31 @@ export default function GoalsScreen() {
       setFailed('Not saved. Try again.');
     }
   };
+  // More minutes a day is the one change here that reaches past the goals: what it was is kept, said, and can be put back.
+  const [minutesWas, setMinutesWas] = useState<number | null>(null);
   const adoptMinutes = (minutes: number) => {
-    void updateSettings({ ...settings, minutes });
-    feel.commit();
-    close();
+    const was = settings.minutes;
+    void act(
+      updateSettings({ ...settings, minutes }).then(() => {
+        // The figure before any change here: a second adoption still undoes to it.
+        setMinutesWas((kept) => kept ?? was);
+        return true;
+      }),
+    );
+  };
+  const undoMinutes = () => {
+    if (minutesWas === null) return;
+    const was = minutesWas;
+    void act(
+      updateSettings({ ...settings, minutes: was }).then(() => {
+        setMinutesWas(null);
+        return true;
+      }),
+    );
   };
 
-  const taken = (wanted: NewGoal) => unmet.some((g) => g.goal.target.unit === wanted.unit && (wanted.unit === 'amount' ? (g.goal.target as { of: string }).of === wanted.of : (g.goal.target as { n: number }).n === wanted.n));
+  // The same goal already open (lib/goals `sameTarget`: the one rule `addGoal` refuses by).
+  const taken = (wanted: NewGoal) => unmet.some((g) => sameTarget(g.goal.target, wanted as GoalTarget));
   const memorizedIn = (start: number, end: number) => {
     for (let id = start; id <= end; id++) if (snapshot.state[id] !== AyahState.Memorized) return false;
     return true;
@@ -278,10 +292,11 @@ export default function GoalsScreen() {
       }
       case 'goal': {
         if (!shown) return { title: 'Goal', message: 'This goal is no longer there.', body: <Button label="Done" onPress={close} /> };
-        const fix = fixOf(shown, status.neededMinutes, settings.minutes);
+        const fix = fixOf(shown, status.neededMinutes, settings.minutes, goals);
+        const material = rangeOfGoal(shown.goal.target);
         return {
           title: shown.title,
-          message: `${GOAL_WORD[shown.status]}. ${standingLine(shown, (d) => dayWord(d, today), windowOf(shown.goal.id))}.`,
+          message: sheetMessage(shown, standingLine(shown, (d) => dayWord(d, today), windowOf(shown.goal.id))),
           body: (
             <>
               <View style={styles.sheetProgress}>
@@ -293,7 +308,25 @@ export default function GoalsScreen() {
                   <Txt variant="caption">{shown.status === 'met' ? dayWord(shown.goal.met ?? shown.goal.by, today) : `By ${dayWord(shown.goal.by, today)}`}</Txt>
                 </View>
               </View>
-              {fix?.kind === 'minutes' ? <Button label={fixLabel(fix)} accessibilityHint="Changes your daily minutes so the goal is met" onPress={() => adoptMinutes(fix.minutes)} /> : null}
+              {/* What would bring it back on track, and what that changes, said before it is done. Leaving it as it is needs nothing. */}
+              {fix && fix.kind !== 'move' ? (
+                <Txt variant="caption" tone="text">
+                  {fixLine(fix, settings.minutes)}
+                </Txt>
+              ) : null}
+              {fix?.kind === 'minutes' ? <Button label={fixLabel(fix)} accessibilityHint="Changes your daily minutes" onPress={() => adoptMinutes(fix.minutes)} /> : null}
+              {fix?.kind === 'waits' ? <Button kind="outline" label={fixLabel(fix)} onPress={() => setOpen({ k: 'goal', id: fix.id })} /> : null}
+              {/* Set-aside material is brought back where it was set aside: its juz. */}
+              {shown.status === 'aside' && material ? (
+                <Choice
+                  label="Open its juz"
+                  hint="Bring it back there"
+                  onPress={() => {
+                    close();
+                    router.push({ pathname: '/juz/[juz]', params: { juz: String(juzOfAyah(material.start)) } });
+                  }}
+                />
+              ) : null}
               {shown.status !== 'met' ? (
                 <Choice label="Move the date" hint={dayWord(shown.goal.by, today)} onPress={() => setOpen({ k: 'move', id: shown.goal.id, days: fix ? moveDays(shown, today) : Math.max(7, shown.daysLeft) })} />
               ) : null}
@@ -339,6 +372,14 @@ export default function GoalsScreen() {
     <SafeAreaView style={styles.screen}>
       <NavBar title="Goals" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {minutesWas !== null && !failed ? (
+          <View style={styles.fix}>
+            <Txt variant="label" style={styles.grow}>
+              Daily minutes are now {settings.minutes}
+            </Txt>
+            <Button kind="text" small label="Undo" accessibilityHint={`Back to ${minutesWas} minutes a day`} onPress={undoMinutes} />
+          </View>
+        ) : null}
         {failed ? (
           <Txt variant="body" tone="coral">
             {failed}
@@ -347,15 +388,16 @@ export default function GoalsScreen() {
         {unmet.length ? (
           <>
             <Txt variant="body" tone="muted">
-              Your plan learns these first, nearest date first.
+              Your plan starts with these, nearest date first.
             </Txt>
             {/* The one minutes figure meets every goal more minutes can meet: said once, above them all. */}
-            {unmet.some((g) => fixOf(g, status.neededMinutes, settings.minutes)?.kind === 'minutes') ? (
+            {unmet.some((g) => fixOf(g, status.neededMinutes, settings.minutes, goals)?.kind === 'minutes') ? (
               <View style={styles.fix}>
-                <Txt variant="label" style={styles.grow}>
-                  Needs {status.neededMinutes} min a day
-                </Txt>
-                <Button kind="go" tone="coral" small label={`Use ${status.neededMinutes} min`} accessibilityHint="Changes your daily minutes so behind goals are met" onPress={() => adoptMinutes(status.neededMinutes)} />
+                <View style={styles.grow}>
+                  <Txt variant="label">Needs {status.neededMinutes} min a day</Txt>
+                  <Txt variant="caption">You have {settings.minutes} now.</Txt>
+                </View>
+                <Button kind="go" tone="coral" small label={`Use ${status.neededMinutes} min`} accessibilityHint="Sets your daily minutes to what your goals need" onPress={() => adoptMinutes(status.neededMinutes)} />
               </View>
             ) : null}
             {unmet.map((g) => (
@@ -366,6 +408,8 @@ export default function GoalsScreen() {
                 today={today}
                 neededMinutes={status.neededMinutes}
                 minutes={settings.minutes}
+                all={goals}
+                onSee={(id) => setOpen({ k: 'goal', id })}
                 onOpen={() => setOpen({ k: 'goal', id: g.goal.id })}
                 onMove={() => setOpen({ k: 'move', id: g.goal.id, days: moveDays(g, today) })}
               />
@@ -384,7 +428,7 @@ export default function GoalsScreen() {
               {met.length ? 'All goals met' : 'Set a goal'}
             </Txt>
             <Txt variant="body" tone="muted">
-              Pick what to memorize and a day. Your plan learns it first.
+              Pick what to memorize and a day. Your plan puts it first.
             </Txt>
             <View style={styles.starts}>{starts(null)}</View>
           </View>
@@ -418,6 +462,8 @@ function GoalCard({
   today,
   neededMinutes,
   minutes,
+  all,
+  onSee,
   onOpen,
   onMove,
 }: {
@@ -427,14 +473,17 @@ function GoalCard({
   today: string;
   neededMinutes: number;
   minutes: number;
+  /** Every goal, for the one this waits behind (lib/goal-words `fixOf`). */
+  all: readonly GoalOutlook[];
+  onSee: (id: string) => void;
   onOpen: () => void;
   onMove: () => void;
 }) {
-  const fix = fixOf(g, neededMinutes, minutes);
+  const fix = fixOf(g, neededMinutes, minutes, all);
   const line = standingLine(g, (d) => dayWord(d, today), window);
   return (
     <View style={styles.goal}>
-      <PressCard label={`${g.title}. ${GOAL_WORD[g.status]}. ${countLine(g)}. ${daysWord(g.daysLeft)}. ${line}`} hint="Opens the goal" onPress={onOpen} faceStyle={styles.card}>
+      <PressCard label={`${g.title}. ${GOAL_WORD[g.status]}. ${countLine(g)}. ${daysWord(g.daysLeft)}. ${fix?.kind === 'waits' ? fixLine(fix, minutes) : line}`} hint="Opens the goal" onPress={onOpen} faceStyle={styles.card}>
         <View style={styles.head}>
           <Txt variant="label" numberOfLines={1} style={styles.title}>
             {g.title}
@@ -451,11 +500,12 @@ function GoalCard({
           <Txt variant="caption">{daysWord(g.daysLeft)}</Txt>
         </View>
         <Txt variant="caption" tone="muted">
-          {line}
+          {fix?.kind === 'waits' ? fixLine(fix, minutes) : line}
         </Txt>
       </PressCard>
       {/* More minutes are offered once, above the list; here only another day, when minutes cannot meet it. */}
       {fix?.kind === 'move' ? <Button kind="outline" small label={fixLabel(fix)} onPress={onMove} /> : null}
+      {fix?.kind === 'waits' ? <Button kind="outline" small label={fixLabel(fix)} onPress={() => onSee(fix.id)} /> : null}
     </View>
   );
 }

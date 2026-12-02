@@ -146,7 +146,7 @@ import {
   withFocus,
 } from '@/lib/plan';
 import { type Assigned, assignedText, cleanAssigned } from '@/lib/assigned';
-import { addGoal as withGoal, type GoalOutlook, goalRefusal, goalTitle, moveGoal, type NewGoal, removeGoal as withoutGoal } from '@/lib/goals';
+import { addGoal as withGoal, type GoalOutlook, goalRefusal, type GoalStep, goalSteps, goalTitle, moveGoal, type NewGoal, removeGoal as withoutGoal } from '@/lib/goals';
 import { endPause as withoutPause, pausedDays as pausedDaysOf, pausedOn, pauseMinutes, type PauseView, pauseView, startPause as withPause } from '@/lib/pause';
 import { LOG_REFUSAL, type SessionRequest, sessionTask } from '@/lib/log-session';
 import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
@@ -192,6 +192,8 @@ export type TaskResult = {
   leftByHeart: string[];
   /** Dated goals this recitation completed (lib/goals), by name: each gets its moment, once. */
   goalsMet: string[];
+  /** Every open goal this recitation moved (lib/goals `goalSteps`): its count before and after, the nearest day first. Empty for a review: only memorizing moves a goal. */
+  goalSteps: GoalStep[];
 };
 
 /** What applying a teacher's check did (lib/checks): how many ayahs it moved, and how many kept the student's own newer recitation. */
@@ -201,7 +203,7 @@ export type CheckApplied = { status: 'applied'; applied: number; newer: number; 
 export type LogSessionResult = { ok: true; result: TaskResult; title: string } | { ok: false; message: string };
 
 /** What a reading session gave, with whether it completed the khatm. */
-export type ReadResult = Omit<TaskResult, 'newEmblems' | 'leftByHeart' | 'goalsMet'> & {
+export type ReadResult = Omit<TaskResult, 'newEmblems' | 'leftByHeart' | 'goalsMet' | 'goalSteps'> & {
   /** What was read. */
   range: AyahRange;
   /** This reading reached An-Nas 6: the khatm is complete. */
@@ -1237,6 +1239,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           freezeEarned: freezeChange.earned.includes(entry.day),
           leftByHeart,
           goalsMet,
+          // Read from the two snapshots (cheap, no projection): never from `status`, which is deferred.
+          goalSteps: goalSteps(agendaBefore.goals, snapshot, after),
         };
     },
     [db, planNow, onboarded],

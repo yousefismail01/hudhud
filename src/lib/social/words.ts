@@ -103,7 +103,7 @@ export function summaryLine(summary: SharedSummary | null, now: number): string 
 
 export const GOAL_WORD: Record<SharedGoal, string> = {
   all: 'The whole Quran',
-  parts: 'Chosen juz',
+  parts: 'Certain juz',
   keep: 'Keeping what they know',
   read: 'Reading',
 };
@@ -195,7 +195,7 @@ export const AUDIENCES: readonly Audience[] = ['friends', 'groups', 'classes'];
  * says how much or what is memorized (and they are left off a sections board).
  */
 export const SHOW_ROWS: readonly { key: string; bits: number; label: string; hint: string }[] = [
-  { key: 'memorized', bits: SHOW_MEMORIZED, label: 'What I’ve memorized', hint: 'Sections, juz, goal, your place' },
+  { key: 'memorized', bits: SHOW_MEMORIZED, label: 'What I’ve memorized', hint: 'Sections, juz, what you’re memorizing, your place' },
   { key: 'noor', bits: SHOW.noor, label: 'Noor and level', hint: 'And the noor board' },
   { key: 'streak', bits: SHOW.streak, label: 'Streak', hint: 'And when you were last active' },
   { key: 'today', bits: SHOW.today, label: 'Today', hint: 'Done, started or not yet' },

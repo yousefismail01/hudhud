@@ -9,7 +9,7 @@ import { Rise } from '@/components/motion';
 import { type AyahRange, ayahRef, juzRange, passageOfAyah, surahOfAyah, surahRange, surahs } from '@/data/quran';
 import { thePrint } from '@/data/mushafs';
 import { type AsideTarget, rangeOfTarget } from '@/lib/agenda';
-import { goalFor } from '@/lib/goal-words';
+import { goalFor, shortDay } from '@/lib/goal-words';
 import { GOAL_WORD } from '@/lib/goals';
 import { heartPassages, type HeartTarget } from '@/lib/heart';
 import { pageRefOf } from '@/lib/labels';
@@ -483,7 +483,7 @@ function Juz() {
             <View style={styles.headActions}>
               {hifz ? <Button kind="outline" small symbol="pencil" label="What you’ve memorized" onPress={() => router.push({ pathname: '/memorized', params: { juz: String(juz) } })} /> : null}
               <Button kind="outline" small label="Set whole juz" onPress={() => open({ title: `Juz ${juz}`, range: within, aside: { unit: 'juz', n: juz } }, 'set')} />
-              {juzGoalOffer ? <Button kind="outline" small symbol="target" label={juzGoal ? `Goal: ${GOAL_WORD[juzGoal.status]}` : 'Set a goal'} onPress={() => toGoal('juz', juz)} /> : null}
+              {juzGoalOffer ? <Button kind="outline" small symbol="target" label={juzGoal ? `Goal by ${shortDay(juzGoal.goal.by, dayKey(now))}` : 'Set a goal'} accessibilityHint={juzGoal ? `${GOAL_WORD[juzGoal.status]}. Opens the goal` : undefined} onPress={() => toGoal('juz', juz)} /> : null}
             </View>
           </Rise>
         </View>

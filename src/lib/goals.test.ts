@@ -1,4 +1,4 @@
-import { AYAH_LINES, juzRange, surahRange } from '@/data/quran';
+import { AYAH_LINES, hizbRange, juzRange, passageOfAyah, passageRange, surahRange } from '@/data/quran';
 import {
   activeGoals,
   addGoal,
@@ -6,6 +6,8 @@ import {
   daysUntil,
   daysWord,
   goalCount,
+  goalsServed,
+  goalSteps,
   goalMask,
   goalMet,
   goalNeeds,
@@ -48,7 +50,7 @@ describe('names, never free text', () => {
   test('days in words', () => {
     expect(daysUntil(TODAY, '2026-12-16')).toBe(30);
     expect(daysUntil('2027-03-01', '2027-02-27')).toBe(-2);
-    expect([daysWord(12), daysWord(1), daysWord(0), daysWord(-3)]).toEqual(['12 days left', '1 day left', 'Today', '3 days late']);
+    expect([daysWord(12), daysWord(1), daysWord(0), daysWord(-3)]).toEqual(['12 days left', '1 day left', 'Today', '3 days past']);
   });
 });
 
@@ -283,5 +285,103 @@ describe('Today says one line at most', () => {
     // Ten goals, all with something to say: still one line, the most pressing.
     const ten = Array.from({ length: 10 }, (_, i) => outlook(`g${i}`, i % 3 === 0 ? 'late' : 'behind', i % 3 === 0 ? -i - 1 : i));
     expect(goalToSay(ten)!.title).toBe('g9');
+  });
+});
+
+describe('a goal’s count agrees with whether it is met', () => {
+  const mem = (ranges: { start: number; end: number }[]) => withRows(emptySnapshot(), rowsFor(ranges, { state: AyahState.Memorized, strength: 0.9, last_reviewed_at: NOW, memorized_at: NOW, updated_at: NOW }));
+
+  it('every juz and hizb: exactly memorized is all of its sections, and sections alone are never all', () => {
+    for (let n = 1; n <= 30; n++) {
+      const target = { unit: 'juz' as const, n };
+      const whole = mem([juzRange(n)]);
+      const count = goalCount(target, whole);
+      expect(goalMet(target, whole)).toBe(true);
+      expect(count.kept).toBe(count.total);
+      // Only the sections that begin in it: a section cut at its start is missing, so it is not met and says so.
+      const range = juzRange(n);
+      const begins: { start: number; end: number }[] = [];
+      for (let p = passageOfAyah(range.start); p <= passageOfAyah(range.end); p++) if (passageRange(p).start >= range.start) begins.push(passageRange(p));
+      const partial = mem(begins);
+      if (!goalMet(target, partial)) expect(goalCount(target, partial).kept).toBeLessThan(goalCount(target, partial).total);
+    }
+    for (let n = 1; n <= 60; n++) {
+      const target = { unit: 'hizb' as const, n };
+      const whole = mem([hizbRange(n)]);
+      expect(goalCount(target, whole).kept).toBe(goalCount(target, whole).total);
+    }
+  });
+
+  it('nothing memorized is none, and the total is the juz’s own (juzCounts)', () => {
+    const none = goalCount({ unit: 'juz', n: 30 }, emptySnapshot());
+    expect(none.kept).toBe(0);
+    expect(none.total).toBe(juzCounts(emptySnapshot(), 30).passages.total);
+  });
+});
+
+describe('which goal a task advances (goalsServed)', () => {
+  const empty = emptySnapshot();
+  const TODAY_KEY = '2026-11-16';
+  const add = (goals: DatedGoal[], target: Parameters<typeof addGoal>[1], by: string) => addGoal(goals, target, by, empty, TODAY_KEY)!;
+  const naba = surahRange(78);
+  let goals = add([], { unit: 'juz', n: 30 }, '2027-03-01');
+  goals = add(goals, { unit: 'surah', n: 78 }, '2026-12-20');
+  goals = add(goals, { unit: 'surah', n: 18 }, '2026-12-01');
+  goals = add(goals, { unit: 'amount', of: 'juz', count: 3 }, '2027-06-01');
+  const lines = { kind: 'new', ranges: [{ start: naba.start, end: naba.start + 9 }] };
+
+  it('names the goals the lines are in, the nearest day first, then an amount goal', () => {
+    expect(goalsServed(goals, lines).map((g) => goalTitle(g.target))).toEqual(['An-Naba', 'Juz 30', '3 more juz']);
+  });
+
+  it('lines outside every goal’s material advance only an amount goal', () => {
+    const baqara = surahRange(2);
+    expect(goalsServed(goals, { kind: 'new', ranges: [{ start: baqara.start, end: baqara.start + 4 }] }).map((g) => goalTitle(g.target))).toEqual(['3 more juz']);
+  });
+
+  it('review advances no goal, whatever it covers', () => {
+    for (const kind of ['old', 'recent', 'rescue']) expect(goalsServed(goals, { ...lines, kind })).toEqual([]);
+  });
+
+  it('relearning advances the goals it is in, never an amount', () => {
+    expect(goalsServed(goals, { ...lines, relearn: true }).map((g) => goalTitle(g.target))).toEqual(['An-Naba', 'Juz 30']);
+  });
+
+  it('a met goal is no longer served, and no goals is nothing', () => {
+    const met = goals.map((g) => (g.target.unit === 'surah' && g.target.n === 78 ? { ...g, met: TODAY_KEY } : g));
+    expect(goalsServed(met, lines).map((g) => goalTitle(g.target))).toEqual(['Juz 30', '3 more juz']);
+    expect(goalsServed(undefined, lines)).toEqual([]);
+    expect(goalsServed([], lines)).toEqual([]);
+  });
+});
+
+describe('what a recitation moved (goalSteps)', () => {
+  const TODAY_KEY = '2026-11-16';
+  const mem = (base: ReturnType<typeof emptySnapshot>, ranges: { start: number; end: number }[]) => withRows(base, rowsFor(ranges, { state: AyahState.Memorized, strength: 0.9, last_reviewed_at: NOW, memorized_at: NOW, updated_at: NOW }));
+  const empty = emptySnapshot();
+  let goals = addGoal([], { unit: 'juz', n: 30 }, '2027-03-01', empty, TODAY_KEY)!;
+  goals = addGoal(goals, { unit: 'surah', n: 114 }, '2026-12-20', empty, TODAY_KEY)!;
+
+  it('material in two goals moves both, each in its own count, and meets the one it completes', () => {
+    const after = mem(empty, [surahRange(114)]);
+    const steps = goalSteps(goals, empty, after);
+    expect(steps.map((s) => [s.title, s.before.kept, s.after.kept, s.met])).toEqual([
+      ['An-Naas', 0, 1, true],
+      ['Juz 30', 0, 1, false],
+    ]);
+    expect(steps[1].after.total).toBe(juzCounts(after, 30).passages.total);
+  });
+
+  it('a few ayahs that complete no section move nothing', () => {
+    const naba = surahRange(78);
+    expect(goalSteps(goals, empty, mem(empty, [{ start: naba.start, end: naba.start + 2 }]))).toEqual([]);
+  });
+
+  it('the same snapshot, or a change of strength alone (a review), moves nothing', () => {
+    const before = mem(empty, [surahRange(114)]);
+    expect(goalSteps(goals, before, before)).toEqual([]);
+    const reviewed = withRows(before, rowsFor([surahRange(114)], { state: AyahState.Memorized, strength: 0.6, last_reviewed_at: NOW, memorized_at: NOW, updated_at: NOW }));
+    const open = goals.filter((g) => g.target.unit === 'juz');
+    expect(goalSteps(open, before, reviewed)).toEqual([]);
   });
 });
