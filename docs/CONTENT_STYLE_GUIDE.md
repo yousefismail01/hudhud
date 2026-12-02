@@ -41,6 +41,8 @@ Hudhud speaks one line at a time and says what the work is: "Time to review what
 
 | Concept | Name | Never |
 |---|---|---|
+| Leaving a task out of today | Skip for today (afterwards: Skipped for today; an extra: Remove this extra) | Not today; Set aside (the longer aside on the You tab) |
+| Recording a task done away from the app | Mark as memorized / Mark as relearned / Mark as reviewed (opens Log a session, which asks how it went) | Done it already? |
 | A ruku', the unit of work | section | passage (on screens) |
 | What is memorized, and its editor | What you've memorized | Edit memorized, Check what you know |
 | Ratings | Solid / Shaky / Forgot | Strong, Forgotten |

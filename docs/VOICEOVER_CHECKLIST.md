@@ -16,3 +16,15 @@ A pass to run on a real iPhone (VoiceOver is not reliable in the Simulator) befo
 12. **You.** The three stat tiles each read as one element ("12 Day streak", button). Level reads as one line. Achievements' tiles say their title and detail ("Best streak, 21 days").
 13. **Sheets in general.** Open any sheet (reminders, a goal): focus moves into it, its heading is read first, and nothing behind it is reachable until it closes.
 14. **Large text with VoiceOver.** Set Larger Text to the largest accessibility size and repeat steps 1, 5 and 12: nothing is cut off, and every control is still reachable by swiping.
+
+## History and Weekly insights (manual, 2026-12-02: not yet run with VoiceOver)
+
+1. History: swipe through the header (Back, Log a session, History heading, Week/Month/All as tabs with the selected one said), the period's dates and Previous/Next; the label says the period.
+2. Each calendar day says its date, "today" where it is, and its state (recited, kept by a freeze, rest day, no recitation, upcoming, not tracked); a double tap narrows the list and VoiceOver announces "<day>: N sessions"; again: "The whole period again".
+3. The search field is named "Search sessions"; typing narrows the list; the line under it says "N of M sessions shown" and Show all is its own stop and clears day, search and filters.
+4. Filter: the sheet's rows are buttons with their selected state; Done and Reset are reachable; closing returns focus to the Filter button.
+5. A session row says its title, kind, how it went, Noor and time as one stop; its rotor action "Delete session" asks before deleting.
+6. Weekly insights: the heading says "Your week, <dates>, this week so far"; Previous/Next week announce the new week; the ring and its sentence are one stop; each day says its state and "Opens this day in History".
+7. Activity rows say kind, sessions and amount; Recitation quality and Retention bars are one stop each with their counts; retention groups say expanded or collapsed.
+8. Progress over time: the measure control is a tab list; each bar says its week, value and "so far" for this week.
+9. With text at the largest accessibility size, nothing is cut off on the iPhone SE.
