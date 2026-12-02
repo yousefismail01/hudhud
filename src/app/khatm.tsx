@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
 import { ayahRef } from '@/data/quran';
-import { finishIn, type KhatmPace, khatmOutlook, khatmTally, KHATM_PAGES, MAX_DAY_JUZ, paceWord, READ_LOG, shortDate } from '@/lib/khatm';
+import { finishIn, type KhatmPace, khatmOutlook, khatmPercent, khatmTally, KHATM_PAGES, MAX_DAY_JUZ, paceWord, READ_LOG, shortDate } from '@/lib/khatm';
 import { placeOf } from '@/lib/labels';
 import { qcfPageOf } from '@/lib/qcf';
 import { router } from '@/lib/router';
@@ -178,7 +178,7 @@ export default function KhatmScreen() {
         <View style={[styles.panel, edge]}>
           <View style={styles.between}>
             <Txt variant="voice" style={styles.semibold}>
-              {Math.floor(outlook.share * 100)}% complete
+              {khatmPercent(khatm)}% complete
             </Txt>
             <Txt variant="caption">
               {tally.pages} of {KHATM_PAGES} pages

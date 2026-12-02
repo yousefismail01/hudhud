@@ -3,12 +3,12 @@
  *
  * Reading sits beside hifz and never inside it. It is not rated, it never
  * changes memorization progress, strength, the review walk or the hifz budget
- * (someone reading Al-Baqara has not memorized it), and it is not a `Task`:
+ * (someone reading Al-Baqarah has not memorized it), and it is not a `Task`:
  * the plan engine never sees it. It shares only the log (`review_log` rows of
  * kind 'read'), so a day with reading done is a recited day for the streak and
  * freezes by the one rule those already use (a day with a log row).
  *
- * A khatm is a position (the next ayah to read, Al-Fatiha 1 to An-Nas 6) and a
+ * A khatm is a position (the next ayah to read, Al-Fatihah 1 to An-Nas 6) and a
  * pace: finish by a day, or a fixed amount each reading day (quarters, hizb,
  * juz, or minutes at the reader's own reading speed). Reading days are the
  * reciter's active days (`settings.days`): one schedule for everything, so a
@@ -28,6 +28,7 @@
  */
 import { AYAH_LINES, type AyahRange, juzOfAyah, juzRange, passageRange, quarterOfAyah, quarterRange, TOTAL_AYAHS, TOTAL_PASSAGES, TOTAL_QUARTERS } from '@/data/quran';
 import { describeRange, titleOf } from '@/lib/labels';
+import { khatmPagesRead, PRINT_PAGES } from '@/lib/pages';
 import { dayKey, shiftDay, weekdayOf } from '@/lib/strength';
 
 export const KHATM_KEY = 'khatm';
@@ -271,7 +272,7 @@ export function withPace(state: KhatmState, pace: KhatmPace, day: string, days: 
   return { ...state, current: { ...k, pace, today: { day, from, to } } };
 }
 
-/** A new khatm from Al-Fatiha 1, today's portion fixed. */
+/** A new khatm from Al-Fatihah 1, today's portion fixed. */
 export function startKhatm(state: KhatmState, pace: KhatmPace, day: string, days: boolean[], speed = 1): KhatmState {
   const fresh: KhatmState = { ...state, current: { started: day, position: 1, pace, today: null } };
   return settleKhatm(fresh, day, days, speed).state;
@@ -317,7 +318,7 @@ export function readMinutes(range: AyahRange | null, speed = 1): number {
   return (linesOf(range.start, range.end) * READ_SECONDS_PER_LINE * speed) / 60;
 }
 
-/** The log title of a reading: "Al-Baqara 142–202", "Juz 2". */
+/** The log title of a reading: "Al-Baqarah 142–202", "Juz 2". */
 export function readTitle(range: AyahRange): string {
   return titleOf(range);
 }
@@ -407,7 +408,7 @@ export type KhatmOutlook = {
 export function khatmOutlook(state: KhatmState, day: string, days: boolean[], speed = 1): KhatmOutlook | null {
   const k = settleKhatm(state, day, days, speed).state.current;
   if (!k) return null;
-  const share = linesOf(1, k.position - 1) / TOTAL_LINES;
+  const share = khatmShareOf(k);
   // Today counts as a day left only while its portion is still to read.
   const todayLeft = !!k.today && k.today.day === day && k.today.to >= k.today.from && k.position <= k.today.to;
   const firstDay = todayLeft ? day : shiftDay(day, 1);
@@ -431,11 +432,37 @@ export function khatmOutlook(state: KhatmState, day: string, days: boolean[], sp
   return { share, juz: juzOfAyah(Math.min(k.position, TOTAL_AYAHS)), finish, perDay, late, suggest, planned };
 }
 
-/** The pages of the Madinah print, for "145 of 604 pages". */
-export const KHATM_PAGES = 604;
+/**
+ * Share of the Quran a khatm has read, 0 to 1, by length (lines before its position over all lines), at full
+ * precision. The one khatm share: every ring, bar and percentage reads it (docs/METRICS.md).
+ */
+export function khatmShareOf(k: Pick<Khatm, 'position'>): number {
+  return Math.min(1, Math.max(0, linesOf(1, k.position - 1) / TOTAL_LINES));
+}
+
+/**
+ * A share as a whole percentage for display: rounded down (never more than was read), and never 100 unless
+ * `complete` (owner, 2026-12-02: 99.6% reads 99%).
+ */
+export function sharePercent(share: number, complete = false): number {
+  if (complete) return 100;
+  if (!Number.isFinite(share) || share <= 0) return 0;
+  return Math.min(99, Math.floor(share * 100));
+}
+
+/**
+ * The khatm's percentage on every screen (Today, You, Khatm, the Quran tab): `sharePercent` of `khatmShareOf`.
+ * A khatm going is never complete (reaching An-Nas 6 ends it), so it never says 100. Null with no khatm going.
+ */
+export function khatmPercent(state: Pick<KhatmState, 'current'>): number | null {
+  return state.current ? sharePercent(khatmShareOf(state.current)) : null;
+}
+
+/** The pages of the reader's print, for "145 of 604 pages" (`lib/pages` `PRINT_PAGES`). */
+export const KHATM_PAGES = PRINT_PAGES;
 
 export type KhatmTally = {
-  /** The share read as pages of the Madinah print, rounded down. */
+  /** Printed pages completed (every ayah of the page read; `lib/pages` `khatmPagesRead`). */
   pages: number;
   /** Juz read to their end. */
   juzRead: number;
@@ -446,12 +473,12 @@ export type KhatmTally = {
 };
 
 /** The khatm screen's figures (owner's design, 2026-12-01), from where the khatm stands, its outlook and the log. */
-export function khatmTally(k: Khatm, outlook: Pick<KhatmOutlook, 'share' | 'finish'>, log: readonly { day: string; kind: string }[], today: string): KhatmTally {
+export function khatmTally(k: Khatm, outlook: Pick<KhatmOutlook, 'finish'>, log: readonly { day: string; kind: string }[], today: string): KhatmTally {
   let juzRead = 0;
   for (let j = 1; j <= 30; j++) if (juzRange(j).end < k.position) juzRead = j;
   const days = new Set(log.filter((r) => r.kind === READ_LOG && r.day >= k.started).map((r) => r.day));
   return {
-    pages: Math.floor(outlook.share * KHATM_PAGES),
+    pages: khatmPagesRead(k.position),
     juzRead,
     daysActive: days.size,
     daysLeft: outlook.finish ? Math.max(0, daysSpan(today, outlook.finish)) : null,
@@ -497,7 +524,7 @@ export function finishIn(day: string, n: number): string {
   return shiftDay(day, Math.max(1, Math.round(n)) - 1);
 }
 
-/** "Al-Baqara 142 to Aal-i-Imraan 92": a reading named by surah and ayah. */
+/** "Al-Baqarah 142 to Ali 'Imran 92": a reading named by surah and ayah. */
 export { describeRange };
 
 /** The pace for the next khatm, like the last: as many days again from `day`, or the same amount. */

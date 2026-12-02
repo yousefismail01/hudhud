@@ -47,7 +47,7 @@ export function KhatmMoment({ count, earned, onNext, onDone }: { count: number; 
         </Rise>
         <Rise delay={200}>
           <Txt variant="body" tone="muted" center>
-            Al-Fatiha to An-Nas
+            Al-Fatihah to An-Nas
           </Txt>
         </Rise>
         <Rise delay={260} style={styles.stats}>

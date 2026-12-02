@@ -3,10 +3,10 @@ import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useActiveClock } from '@/components/active-clock';
+import { UnfinishedReading, useReadingSession } from '@/components/reading-session';
 import { useAnnounce } from '@/ui/states';
 import { stop as stopAudio } from '@/lib/ayah-player';
 import { useTimerGuard } from '@/components/timer-guard';
@@ -17,7 +17,8 @@ import { clockText, spokenClock } from '@/lib/clock';
 import { isStop, linesOf, nextPace, readMinutes, readTitle, stopsBetween } from '@/lib/khatm';
 import { labelOf, pageRefOf, quarterName } from '@/lib/labels';
 import { qcfPageOf } from '@/lib/qcf';
-import { dayKey } from '@/lib/strength';
+import { idleLimitMs } from '@/lib/reading-session';
+import { dayKey, shiftDay } from '@/lib/strength';
 import { type ReadResult, useStore } from '@/state/store';
 import { Art, Bolt } from '@/ui/art';
 import { Bird, BirdStage, useBird, useBirdQuiet } from '@/ui/bird';
@@ -62,7 +63,7 @@ export default function ReadScreen() {
 function Read() {
   const lines = useLines();
   const { more } = useLocalSearchParams<{ more?: string }>();
-  const { khatm, reading, readSpeed, logReading, startReading, log, now, freezes, maxFreezes } = useStore();
+  const { khatm, reading, readSpeed, logRead, startReading, log, now, freezes, maxFreezes, weekEntries } = useStore();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   // Captured once: a day rolling over while the screen is open does not move what is being read.
@@ -72,8 +73,12 @@ function Read() {
     const from = k.position;
     // Today's portion, what is left of it; reading more (or on a rest day) offers the rest of the quarter.
     const end = more !== '1' && reading?.left ? reading.left.end : quarterRange(quarterOfAyah(from)).end;
-    return { from, end, pace: k.pace, started: k.started, share: linesOf(1, from - 1) / linesOf(1, TOTAL_AYAHS) };
+    return { from, end, pace: k.pace, started: k.started, more: more === '1' };
   });
+  // The session (lib/reading-session): begun on Begin, kept on the phone, offered back if left unfinished.
+  const timer = useReadingSession();
+  const [resumed, setResumed] = useState<{ from: number; end: number; more: boolean } | null>(null);
+  const span = resumed ?? plan;
   const [step, setStep] = useState<'read' | 'stop'>('read');
   const [stop, setStop] = useState<number | null>(plan?.end ?? null);
   const [picking, setPicking] = useState<'earlier' | 'further' | null>(null);
@@ -93,8 +98,9 @@ function Read() {
     setAsk(first);
     setAfter('ask');
   };
-  const timer = useActiveClock();
   const timing = timer.state !== 'idle';
+  const isMore = span?.more ?? false;
+  const share = span ? linesOf(1, span.from - 1) / linesOf(1, TOTAL_AYAHS) : 0;
   // Close (or any exit) with time on the timer asks first; once the reading is logged nothing asks.
   const release = useTimerGuard(timer.clock, !done, 'Nothing is logged until you say where you stopped.');
   // Swiping back leaves like Close does (the guard asks once the timer holds time); after logging, the moments lead out.
@@ -115,7 +121,7 @@ function Read() {
   }, [keepAwake]);
   const [openedAt] = useState(() => Date.now());
 
-  if (!plan) {
+  if (!plan || !span) {
     return (
       <SafeAreaView style={styles.screen}>
         <View style={styles.centre}>
@@ -130,10 +136,10 @@ function Read() {
   }
 
   const tone = hue[readHue];
-  const portion: AyahRange = { start: plan.from, end: plan.end };
+  const portion: AyahRange = { start: span.from, end: span.end };
   const label = labelOf(portion, thePrint());
   const minutes = Math.max(1, Math.round(readMinutes(portion, readSpeed)));
-  const openAt = pageRefOf([{ start: plan.from, end: plan.from }], thePrint());
+  const openAt = pageRefOf([{ start: span.from, end: span.from }], thePrint());
   const recitedToday = log.some((row) => row.day === dayKey(now));
 
   const save = async () => {
@@ -142,8 +148,18 @@ function Read() {
     setBusy(true);
     setFailed(false);
     try {
-      const seconds = timer.clock.started ? timer.read() / 1000 : null;
-      const result = await logReading(stop, timer.clock.started || openedAt, seconds);
+      let result: ReadResult | null;
+      if (timer.session) {
+        // Exactly once (lib/reading-session `finalize`): written as finalizing first, the log read before any resend.
+        const saved = await timer.finalize(
+          (range, startedAt, seconds) => logRead(range, startedAt, seconds),
+          (s) => weekEntries(shiftDay(dayKey(s.startedAt), -1), dayKey(Date.now())),
+        );
+        result = saved ? combineReads(saved.results) : null;
+      } else {
+        // Untimed (Skip timer): one save, no session.
+        result = await logRead({ start: span.from, end: stop }, openedAt, null);
+      }
       if (result) {
         feel.task();
         bird.react('solid');
@@ -184,13 +200,41 @@ function Read() {
     return <FreezeMoment held={freezes} max={maxFreezes} onDone={finish} />;
   }
 
-  const shown = stop ?? plan.end;
+  const shown = stop ?? span.end;
   // The app's mushaf at where this reading begins, whenever it is wanted.
   const openMushaf = () => {
     feel.select();
-    router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(plan.from)) } });
+    router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(span.from)) } });
   };
-  const choice: 'end' | 'earlier' | 'further' = shown === plan.end ? 'end' : shown < plan.end ? 'earlier' : 'further';
+  const choice: 'end' | 'earlier' | 'further' = shown === span.end ? 'end' : shown < span.end ? 'earlier' : 'further';
+  const chooseStop = (ayah: number) => {
+    setStop(ayah);
+    timer.reach(ayah);
+  };
+  const begin = () => {
+    timer.begin({ from: span.from, end: span.end, more: isMore, idleMs: idleLimitMs(minutes) });
+    if (stop !== null) timer.reach(stop);
+  };
+  const toStop = () => {
+    if (stop !== null) timer.reach(stop);
+    timer.toStop();
+    setStep('stop');
+  };
+  // A session found unfinished: taken up where it was left (Resume, at its step), or said where it stopped (Finish).
+  const found = timer.found;
+  const takeUp = () => {
+    const s = timer.adopt();
+    if (!s) return;
+    feel.select();
+    setResumed({ from: s.from, end: s.end, more: s.more });
+    setStop(s.reached ?? s.end);
+    setStep(found?.offer === 'finish' ? 'stop' : s.step);
+  };
+  const discardFound = () =>
+    Alert.alert('Discard this reading?', 'Nothing from it is saved.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: timer.discardFound },
+    ]);
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -198,25 +242,39 @@ function Read() {
         <IconButton
           symbol={step === 'stop' && !done ? 'chevron.left' : 'xmark'}
           label={step === 'stop' && !done ? 'Back to reading' : 'Close'}
-          onPress={() => (step === 'stop' && !done ? setStep('read') : router.back())}
+          onPress={() => {
+            if (step === 'stop' && !done) {
+              timer.toRead();
+              setStep('read');
+            } else router.back();
+          }}
         />
         <View style={styles.flex}>
-          <Progress value={plan.share} tone={readHue} />
+          <Progress value={share} tone={readHue} />
         </View>
         <IconButton symbol="book" label="Open the mushaf" onPress={openMushaf} />
         <View style={styles.bolt} accessible accessibilityLabel={recitedToday ? 'Streak kept today' : 'Streak not yet kept today'}>
           <Bolt size={24} lit={recitedToday || !!done} />
         </View>
       </View>
-      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-        {step === 'read' ? (
+      <ScrollView
+        contentContainerStyle={styles.body}
+        showsVerticalScrollIndicator={false}
+        onScrollBeginDrag={timer.touch}
+        onTouchStart={timer.touch}>
+        {step === 'read' && found ? (
+          <Rise>
+            <UnfinishedReading session={found.session} offer={found.offer} onGo={takeUp} onDiscard={discardFound} />
+          </Rise>
+        ) : null}
+        {step === 'read' && found ? null : step === 'read' ? (
           <>
             <Rise style={styles.hero}>
               <Art name={READING.art} size={170} />
             </Rise>
             <Rise delay={100} style={styles.headBlock}>
               <Txt variant="micro" tone={readHue}>
-                {more === '1' ? 'Reading more' : 'Reading'}
+                {isMore ? 'Reading more' : 'Reading'}
               </Txt>
               <Txt variant="display" accessibilityRole="header">
                 {readTitle(portion)}
@@ -233,7 +291,7 @@ function Read() {
                 style={({ pressed }) => [styles.mushaf, pressed && styles.pressedMushaf]}>
                 <SymbolView accessible={false} name="book" size={icon.m} weight="semibold" tintColor={tone.text} />
                 <Txt variant="label" style={styles.mushafText}>
-                  Open the mushaf at {ref(plan.from)}
+                  Open the mushaf at {ref(span.from)}
                   {openAt ? `, ${openAt}` : ''}
                 </Txt>
                 <SymbolView accessible={false} name="chevron.right" size={13} weight="semibold" tintColor={tone.text} />
@@ -246,7 +304,7 @@ function Read() {
                 </Txt>
                 <View style={styles.flex}>
                   <Txt variant="label" style={styles.bold}>
-                    {ref(plan.from)}
+                    {ref(span.from)}
                   </Txt>
                   <Txt variant="caption">{label.place}</Txt>
                 </View>
@@ -258,9 +316,9 @@ function Read() {
                 </Txt>
                 <View style={styles.flex}>
                   <Txt variant="label" style={styles.bold}>
-                    {ref(plan.end)}
+                    {ref(span.end)}
                   </Txt>
-                  <Txt variant="caption">{stopWord(plan.end)}</Txt>
+                  <Txt variant="caption">{stopWord(span.end)}</Txt>
                 </View>
               </View>
             </Rise>
@@ -274,15 +332,15 @@ function Read() {
               </Txt>
             </Rise>
             <View style={styles.tiles}>
-              <Tile label={`At ${ref(plan.end)}`} hint={more === '1' ? stopWord(plan.end) : 'The end of today’s reading'} selected={choice === 'end'} tone={readHue} onPress={() => !done && setStop(plan.end)} style={styles.tile}>
-                <TileBody title={`At ${ref(plan.end)}`} detail={more === '1' ? stopWord(plan.end) : 'Today’s reading'} on={choice === 'end'} />
+              <Tile label={`At ${ref(span.end)}`} hint={isMore ? stopWord(span.end) : 'The end of today’s reading'} selected={choice === 'end'} tone={readHue} onPress={() => !done && chooseStop(span.end)} style={styles.tile}>
+                <TileBody title={`At ${ref(span.end)}`} detail={isMore ? stopWord(span.end) : 'Today’s reading'} on={choice === 'end'} />
               </Tile>
-              {plan.end > plan.from ? (
+              {span.end > span.from ? (
                 <Tile label="I stopped earlier" hint="Choose where" selected={choice === 'earlier'} tone={readHue} onPress={() => !done && setPicking('earlier')} style={styles.tile}>
                   <TileBody title="I stopped earlier" detail={choice === 'earlier' ? ref(shown) : 'Choose where'} on={choice === 'earlier'} />
                 </Tile>
               ) : null}
-              {plan.end < TOTAL_AYAHS ? (
+              {span.end < TOTAL_AYAHS ? (
                 <Tile label="I read further" hint="Choose where" selected={choice === 'further'} tone={readHue} onPress={() => !done && setPicking('further')} style={styles.tile}>
                   <TileBody title="I read further" detail={choice === 'further' ? ref(shown) : 'Choose where'} on={choice === 'further'} />
                 </Tile>
@@ -332,7 +390,7 @@ function Read() {
                 onPress={() => {
                   if (timer.state === 'paused') {
                     feel.start();
-                    timer.start();
+                    timer.resume();
                   } else {
                     feel.pause();
                     timer.pause();
@@ -344,29 +402,26 @@ function Read() {
                 faceStyle={[styles.control, { borderColor: lines.hairline }]}>
                 <SymbolView accessible={false} name={timer.state === 'paused' ? 'play.fill' : 'pause.fill'} size={icon.m} weight="semibold" tintColor={color.text} />
               </Lipped>
-              <View style={styles.clockBox} accessible accessibilityLabel={`${spokenClock(timer.elapsed)}${timer.state === 'paused' ? ', paused' : ''}`}>
+              <View style={styles.clockBox} accessible accessibilityLabel={`${spokenClock(timer.elapsed)}${timer.state === 'paused' ? ', paused' : timer.idle ? ', stopped until you tap the screen' : ''}`}>
                 <Txt variant="numeral" style={styles.clock}>
                   {clockText(timer.elapsed)}
                 </Txt>
-                <Txt variant="micro" tone={timer.state === 'paused' ? readHue : 'muted'}>
-                  {timer.state === 'paused' ? 'Paused' : `of ${minutes} min`}
+                <Txt variant="micro" tone={timer.state === 'paused' || timer.idle ? readHue : 'muted'}>
+                  {timer.state === 'paused' ? 'Paused' : timer.idle ? 'Still reading?' : `of ${minutes} min`}
                 </Txt>
               </View>
               <Button
                 label="Done"
-                onPress={() => {
-                  timer.pause();
-                  setStep('stop');
-                }}
+                onPress={toStop}
                 feedback={feel.done}
                 style={styles.flex}
               />
             </View>
-          ) : step === 'read' ? (
+          ) : step === 'read' && found ? null : step === 'read' ? (
             <>
               <View style={styles.actions}>
                 <Bird mood="reading" size={Math.round(width * 0.24)} style={styles.footBird} />
-                <Button label="Begin" symbol="play.fill" accessibilityHint="Starts the timer" onPress={timer.start} feedback={feel.start} style={styles.flex} />
+                <Button label="Begin" symbol="play.fill" accessibilityHint="Starts the timer" onPress={begin} feedback={feel.start} style={styles.flex} />
               </View>
               <Button kind="text" small label="Skip timer" accessibilityHint="Say where you stopped without timing" onPress={() => setStep('stop')} style={styles.skipTimer} />
             </>
@@ -378,22 +433,37 @@ function Read() {
       <StopPicker
         visible={picking !== null}
         title={picking === 'earlier' ? 'Where did you stop?' : 'How far did you read?'}
-        min={picking === 'further' ? Math.min(TOTAL_AYAHS, plan.end + 1) : plan.from}
-        max={picking === 'earlier' ? Math.max(plan.from, plan.end - 1) : TOTAL_AYAHS}
+        min={picking === 'further' ? Math.min(TOTAL_AYAHS, span.end + 1) : span.from}
+        max={picking === 'earlier' ? Math.max(span.from, span.end - 1) : TOTAL_AYAHS}
         initial={
           picking === 'earlier'
-            ? shown < plan.end
+            ? shown < span.end
               ? shown
-              : (stopsBetween(plan.from, plan.end - 1).at(-1)?.ayah ?? Math.max(plan.from, plan.end - 1))
-            : shown > plan.end
+              : (stopsBetween(span.from, span.end - 1).at(-1)?.ayah ?? Math.max(span.from, span.end - 1))
+            : shown > span.end
               ? shown
-              : (stopsBetween(plan.end + 1, TOTAL_AYAHS)[0]?.ayah ?? Math.min(TOTAL_AYAHS, plan.end + 1))
+              : (stopsBetween(span.end + 1, TOTAL_AYAHS)[0]?.ayah ?? Math.min(TOTAL_AYAHS, span.end + 1))
         }
-        onPick={(ayah) => setStop(ayah)}
+        onPick={chooseStop}
         onClose={() => setPicking(null)}
       />
     </SafeAreaView>
   );
+}
+
+/** What several ranges saved at once come to, for the moments after: one result, or their sum. */
+function combineReads(results: ReadResult[]): ReadResult | null {
+  if (results.length <= 1) return results[0] ?? null;
+  const first = results[0];
+  const last = results[results.length - 1];
+  return {
+    ...last,
+    earned: results.reduce((sum, r) => sum + r.earned, 0),
+    levelBefore: first.levelBefore,
+    streakGrew: results.some((r) => r.streakGrew),
+    freezeEarned: results.some((r) => r.freezeEarned),
+    finished: results.some((r) => r.finished),
+  };
 }
 
 function TileBody({ title, detail, on }: { title: string; detail: string; on: boolean }) {

@@ -1,8 +1,12 @@
+import { thePrint } from '@/data/mushafs';
 import { juzRange, passageRange, quarterRange, TOTAL_AYAHS, TOTAL_PASSAGES, TOTAL_QUARTERS } from '@/data/quran';
 import { settleFreezes, NO_FREEZES } from '@/lib/freeze';
 import { streakFor } from '@/lib/game';
 import { addSample, NO_PACE, paceView, readPace, readSampleOf, readSpeedOf, speedOf, SUFFICIENT_SAMPLES } from '@/lib/pace';
 import {
+  khatmPercent,
+  khatmShareOf,
+  sharePercent,
   khatmTally,
   amountLines,
   amountWord,
@@ -253,7 +257,7 @@ describe('behind and ahead', () => {
 });
 
 describe('finishing', () => {
-  it('completes at An-Nas 6, keeps the count, and starts again from Al-Fatiha', () => {
+  it('completes at An-Nas 6, keeps the count, and starts again from Al-Fatihah', () => {
     let s: KhatmState = { current: { started: TODAY, position: 6200, pace: { by: 'amount', unit: 'juz', count: 1 }, today: null }, completed: 2, lastFinished: null };
     const r = recordReading(s, TOTAL_AYAHS, TODAY)!;
     expect(r.finished).toBe(true);
@@ -411,9 +415,43 @@ describe('the khatm screen\'s figures', () => {
       { day: '2026-11-12', kind: 'old' },
       { day: '2026-11-14', kind: 'read' },
     ];
-    const t = khatmTally(k, { share: 0.24, finish: '2026-12-20' }, log, '2026-12-01');
-    expect(t).toEqual({ pages: 144, juzRead: 5, daysActive: 2, daysLeft: 20 });
-    expect(khatmTally(k, { share: 0, finish: null }, [], '2026-12-01').daysLeft).toBeNull();
-    expect(khatmTally({ ...k, position: 1 }, { share: 0, finish: null }, [], '2026-12-01').juzRead).toBe(0);
+    const t = khatmTally(k, { finish: '2026-12-20' }, log, '2026-12-01');
+    // Pages are the print's pages completed before Juz 6's first page (it begins at the top of one).
+    const print = thePrint().layout!;
+    const first = print.pageOfAyah(juzRange(6).start);
+    expect(print.pageRange(first).start).toBe(juzRange(6).start);
+    expect(t).toEqual({ pages: first - 1, juzRead: 5, daysActive: 2, daysLeft: 20 });
+    expect(khatmTally(k, { finish: null }, [], '2026-12-01').daysLeft).toBeNull();
+    expect(khatmTally({ ...k, position: 1 }, { finish: null }, [], '2026-12-01')).toMatchObject({ juzRead: 0, pages: 0 });
+    // A page half read is not a page read.
+    const mid = thePrint().layout!.pageRange(10);
+    expect(khatmTally({ ...k, position: mid.start + 1 }, { finish: null }, [], '2026-12-01').pages).toBe(9);
+    expect(khatmTally({ ...k, position: mid.end + 1 }, { finish: null }, [], '2026-12-01').pages).toBe(10);
+  });
+});
+
+describe('the khatm percentage (docs/METRICS.md, owner 2026-12-02)', () => {
+  test('whole percentages rounded down; 99.6% reads 99; 100 only when complete', () => {
+    expect(sharePercent(0.496)).toBe(49);
+    expect(sharePercent(0.996)).toBe(99);
+    expect(sharePercent(0.99999)).toBe(99);
+    expect(sharePercent(1)).toBe(99);
+    expect(sharePercent(1, true)).toBe(100);
+    expect(sharePercent(0)).toBe(0);
+    expect(sharePercent(Number.NaN)).toBe(0);
+  });
+
+  test('one figure for every screen, from the khatm itself', () => {
+    const k = { started: '2026-11-10', position: 1, pace: { by: 'date' as const, finish: '2026-12-20' }, today: null };
+    expect(khatmPercent({ current: null })).toBeNull();
+    expect(khatmPercent({ current: k })).toBe(0);
+    // Everything read but An-Nas 6: still not 100.
+    expect(khatmShareOf({ position: TOTAL_AYAHS })).toBeGreaterThan(0.999);
+    expect(khatmPercent({ current: { ...k, position: TOTAL_AYAHS } })).toBe(99);
+    // Halfway by length: the outlook's share is the same full-precision figure.
+    const half = { ...k, position: juzRange(16).start };
+    const outlook = khatmOutlook({ current: half, completed: 0, lastFinished: null }, '2026-11-20', [true, true, true, true, true, true, true]);
+    expect(outlook?.share).toBe(khatmShareOf(half));
+    expect(khatmPercent({ current: half })).toBe(Math.floor(khatmShareOf(half) * 100));
   });
 });
