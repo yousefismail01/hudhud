@@ -29,7 +29,7 @@ export default function MomentsBench() {
       <BirdStage>
         <CompletionMoment
           title={show === 'day' ? 'Done for today!' : 'Recitation complete!'}
-          line="At-Taghaabun to At-Tahrim"
+          line="At-Taghabun to At-Tahrim"
           earned={80}
           level={{ level: 1, into: 396, needed: 500 }}
           confetti={show === 'day'}>

@@ -7,6 +7,7 @@
  * And the day with nothing in it ("Nothing today"): why it is empty, in one line,
  * and what comes next, from the forecast. Pure; tests beside it.
  */
+import { weekStartOf } from '@/lib/calendar';
 import { type AyahRange, passageOfAyah, surahOfAyah, surahRange } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import type { ForecastDay } from '@/lib/forecast';
@@ -15,7 +16,7 @@ import { begunSurahs, type OrderKey } from '@/lib/order';
 import { juzCounts } from '@/lib/outline';
 import type { PassageOutlook, PlanSettings, Task, TaskKind } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
-import { AyahState, shiftDay } from '@/lib/strength';
+import { AyahState, shiftDay, weekdayOf } from '@/lib/strength';
 
 /** Recited days before a weekly review has anything to say (or one recitation in a week already over). */
 export const REVIEW_FROM_DAYS = 3;
@@ -27,10 +28,9 @@ export function recitedDayCount(log: readonly Logged[]): number {
   return new Set(log.map((row) => row.day)).size;
 }
 
-/** The Sunday that begins the week of `day` (YYYY-MM-DD), as the weekly review counts weeks. */
+/** The Monday that begins the week of `day` (lib/calendar: one week everywhere). */
 function weekStart(day: string): string {
-  const [y, m, d] = day.split('-').map(Number);
-  return shiftDay(day, -new Date(y, m - 1, d, 12).getDay());
+  return weekStartOf(day);
 }
 
 /**
@@ -50,8 +50,7 @@ export type WeekDay = { day: string; letter: string; recited: boolean; today: bo
  * owner's mock has it, each recited or not, and how many were.
  */
 export function thisWeek(log: readonly Logged[], today: string): { days: WeekDay[]; active: number } {
-  const [y, m, d] = today.split('-').map(Number);
-  const start = shiftDay(today, -((new Date(y, m - 1, d, 12).getDay() + 6) % 7));
+  const start = weekStartOf(today);
   const recited = new Set(log.map((row) => row.day));
   const days = Array.from({ length: 7 }, (_, i) => {
     const day = shiftDay(start, i);
@@ -267,7 +266,14 @@ export function nothingToday(input: NothingInput): Nothing {
 }
 
 /** One thing in today's plan as the summary counts it: pending, done or skipped, and its minutes. */
-export type DayRow = { state: 'pending' | 'done' | 'skipped'; minutes: number; /** Added to the day (Extra practice, a logged session): never part of the plan's own count. */ extra?: boolean };
+export type DayRow = {
+  state: 'pending' | 'done' | 'skipped';
+  minutes: number;
+  /** Added to the day (Extra practice, a logged session): never part of the plan's own count, never planned minutes. */
+  extra?: boolean;
+  /** The khatm's portion: in the day's total planned minutes, never in hifz's (the budget). */
+  reading?: boolean;
+};
 
 /**
  * "Memorize now" on Today: new lines whenever wanted (lib/extra), so for anyone doing hifz with
@@ -504,12 +510,34 @@ export function companionOfNew(snapshot: Snapshot, task: Pick<Task, 'ranges' | '
  */
 export type WeekGlance = { days: number; planned: number; solidShare: number | null; ayahs: number };
 
-export function weekGlance(log: readonly Pick<LogRow, 'day' | 'kind' | 'rating'>[], snapshot: Pick<Snapshot, 'memorizedAt' | 'state'>, today: string, activeDays: readonly boolean[]): WeekGlance {
+export function weekGlance(
+  log: readonly Pick<LogRow, 'day' | 'kind' | 'rating'>[],
+  snapshot: Pick<Snapshot, 'memorizedAt' | 'state'>,
+  today: string,
+  /** `settings.days`, or the days set on each day as they were (lib/schedule; null: not known, never planned). */
+  activeDays: readonly boolean[] | ((day: string) => readonly boolean[] | null),
+  /** Lighter days and the first recited day: planned days follow Weekly insights' rule (lib/week-report). */
+  pausedDays: ReadonlySet<string> = new Set(),
+  began: string | null = null,
+  frozenDays: ReadonlySet<string> = new Set(),
+): WeekGlance {
   const start = weekStart(today);
   const rows = log.filter((r) => r.day >= start && r.day <= today);
   const days = new Set(rows.map((r) => r.day)).size;
   let planned = 0;
-  for (let key = start, i = 0; key <= today && i < 7; key = shiftDay(key, 1), i++) if (activeDays[i] !== false) planned++;
+  // Weekly insights' rule (lib/week-report): a set day that is not a lighter day, after the first recitation, and
+  // today only once something is recited, so the two screens never disagree on the same week.
+  const recited = new Set(rows.map((r) => r.day));
+  for (let key = start, i = 0; key <= today && i < 7; key = shiftDay(key, 1), i++) {
+    const set = typeof activeDays === 'function' ? activeDays(key) : activeDays;
+    if (!set || set[weekdayOf(key)] === false || pausedDays.has(key)) continue;
+    // A frozen day is excused (owner, 2026-12-02): not counted against the week, and never as recited.
+    if (frozenDays.has(key) && !recited.has(key)) continue;
+    if (key === today && !recited.has(key)) continue;
+    // Nothing recited ever (no first day): no day is planned yet, as in Weekly insights.
+    if ((began === null || key < began) && !recited.has(key)) continue;
+    planned++;
+  }
   const rated = rows.filter((r) => r.kind !== 'read' && (r.rating === 'solid' || r.rating === 'shaky' || r.rating === 'weak'));
   const solidShare = rated.length ? rated.filter((r) => r.rating === 'solid').length / rated.length : null;
   // The day an ayah was memorized, from its time: the week's start at local midnight is the bound.
@@ -533,8 +561,14 @@ export type DaySummary = {
   total: number;
   skipped: number;
   minutesLeft: number;
-  /** Minutes planned for the day, done and pending. */
+  /**
+   * Total planned minutes (docs/METRICS.md): everything in today's plan, the reading included, done and pending,
+   * not skipped. Never an extra or a logged session (what was added to the day; a logged duration is recorded
+   * activity, never planned).
+   */
   planned: number;
+  /** Of `planned`, hifz only (the plan's own tasks, without the reading): what is compared with the minutes set. */
+  hifzPlanned: number;
   share: number;
   title: string;
   line: string;
@@ -552,7 +586,7 @@ export function dayRows(
 ): DayRow[] {
   const rows: DayRow[] = plan.map((t) => ({ state: t.done ? 'done' : 'pending', minutes: t.minutes ?? 0, ...(t.extra ? { extra: true } : {}) }));
   for (const t of skipped) rows.push({ state: 'skipped', minutes: t.minutes ?? 0 });
-  if (reading && !reading.rest && (reading.portion || reading.done)) rows.push({ state: reading.left ? 'pending' : 'done', minutes: reading.minutes });
+  if (reading && !reading.rest && (reading.portion || reading.done)) rows.push({ state: reading.left ? 'pending' : 'done', minutes: reading.minutes, reading: true });
   return rows;
 }
 
@@ -586,8 +620,48 @@ export function daySummary(all: readonly DayRow[]): DaySummary | null {
   const line = state === 'complete' ? ['Plan complete', extraWord].filter(Boolean).join(', ') : state === 'settled' ? skippedWord : [`${minutesLeft} min left`, skippedWord].filter(Boolean).join(', ');
   const about = `about ${minutesLeft} ${minutesLeft === 1 ? 'minute' : 'minutes'}`;
   const spoken = open === 0 ? `${title}. ${line}.` : [`${title}, ${about} left`, skippedWord].filter(Boolean).join(', ');
-  const planned = Math.round(sum(counted));
-  return { state, done, total, skipped, minutesLeft, planned, share, title, line, spoken };
+  // Planned minutes are the plan's own (never what was added to the day, even on a day of extras only).
+  const plannedRows = all.filter((r) => !r.extra && r.state !== 'skipped');
+  const planned = Math.round(sum(plannedRows));
+  const hifzPlanned = Math.round(sum(plannedRows.filter((r) => !r.reading)));
+  return { state, done, total, skipped, minutesLeft, planned, hifzPlanned, share, title, line, spoken };
+}
+
+/** Today's planned minutes by kind (docs/METRICS.md, owner 2026-12-02). Estimates from the plan, never recorded durations. */
+export type PlannedMinutes = {
+  /** New lines and relearning (`new`). */
+  memorization: number;
+  /** Old and recent review. */
+  review: number;
+  rescue: number;
+  /** The khatm's portion (0 with none today). */
+  reading: number;
+  /** memorization + review + rescue: hifz only, what the budget (`settings.minutes`) is compared with. */
+  hifz: number;
+  /** hifz + reading: everything in today's plan. */
+  total: number;
+};
+
+/**
+ * The day's planned minutes, split by kind. Counts each task once (by id, so a task drawn in two places is never
+ * counted twice) and only the plan's own: not an extra or a logged session, and not a skipped task (pass the
+ * plan, which holds no skipped task). Reading is apart from hifz: in `total`, never in `hifz`. Unrounded.
+ */
+export function plannedMinutes(plan: readonly Pick<Task, 'id' | 'kind' | 'minutes' | 'extra' | 'logged'>[], reading: { rest: boolean; portion: unknown; done: boolean; minutes: number } | null = null): PlannedMinutes {
+  const seen = new Set<string>();
+  const out: PlannedMinutes = { memorization: 0, review: 0, rescue: 0, reading: 0, hifz: 0, total: 0 };
+  for (const t of plan) {
+    if (t.extra || t.logged || seen.has(t.id)) continue;
+    seen.add(t.id);
+    const m = Math.max(0, t.minutes ?? 0);
+    if (t.kind === 'new') out.memorization += m;
+    else if (t.kind === 'rescue') out.rescue += m;
+    else out.review += m;
+  }
+  out.reading = reading && !reading.rest && (reading.portion || reading.done) ? Math.max(0, reading.minutes) : 0;
+  out.hifz = out.memorization + out.review + out.rescue;
+  out.total = out.hifz + out.reading;
+  return out;
 }
 
 /**

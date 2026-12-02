@@ -1,175 +1,160 @@
 import { useLocalSearchParams } from 'expo-router';
-import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
-import { type ComponentRef, type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { SegmentedControl } from '@/ui/controls';
-import { juzOfAyah, pageRange, surahs } from '@/data/quran';
+import { juzOfAyah, pageRange } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
-import { periodOf, rowsIn, type Span, stepPeriod } from '@/lib/history';
+import { monthGrid, WEEK_LETTERS, weekDaysOf } from '@/lib/calendar';
+import { periodOf, realDay, rowsIn, type Span, stepPeriod } from '@/lib/history';
+import {
+  type EntryKind,
+  entryKind,
+  type EntryRating,
+  entryRating,
+  filterCount,
+  filterEntries,
+  type HistoryFilter,
+  KIND_WORD,
+  NO_FILTER,
+  placeOfTitle,
+  RATING_WORD,
+} from '@/lib/history-search';
 import { READ_LOG } from '@/lib/khatm';
+import { daysShown } from '@/lib/schedule';
 import { DELETE_TITLE, DELETION_WORDS } from '@/lib/rewind';
-import { NO_RECITATION, showsLogSession, showsTrend } from '@/lib/shown';
-import { kindOfLog, type TaskKind } from '@/lib/plan';
+import { router } from '@/lib/router';
+import { NO_RECITATION, showsLogSession } from '@/lib/shown';
 import { dayKey, shiftDay, weekdayOf } from '@/lib/strength';
+import { figure } from '@/lib/week-report';
 import { useStore } from '@/state/store';
-import { Art } from '@/ui/art';
+import { useReducedMotion } from '@/components/motion';
 import { Scene } from '@/ui/catalogue-art';
-import { Button, feel, IconButton, NavBar } from '@/ui/core';
-import { StatTile } from '@/ui/stats';
-import { Sheet } from '@/ui/sheet';
-import { lookOfKind } from '@/ui/task-look';
-import { color, hue, type HueName, kindHue, margin, radius, ratingHue, readHue, space, useLines, opacity } from '@/ui/tokens';
-import { face, Txt } from '@/ui/type';
 import { CalendarLegend, DayMark, type DayState } from '@/ui/calendar';
+import { SegmentedControl } from '@/ui/controls';
+import { Button, feel, IconButton, NavBar } from '@/ui/core';
+import { SearchField } from '@/ui/fields';
+import { announce } from '@/ui/states';
+import { GroupedList, KindTile, ListRow, PlainTile } from '@/ui/list';
+import { Sheet } from '@/ui/sheet';
+import { Figure } from '@/ui/stats';
+import { READING_SYMBOL, symbolOf } from '@/ui/task-look';
+import { color, hue, type HueName, kindHue, margin, opacity, radius, ratingHue, readHue, space, stroke, useLines } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
 
-/** The kinds History tells apart: the four of hifz, and reading (a khatm), which is not a task. */
-type Kind = TaskKind | 'read';
-const KINDS: Kind[] = ['old', 'recent', 'new', 'rescue', 'read'];
-const KIND_LABEL: Record<Kind, string> = { old: 'Old review', recent: 'Recent review', new: 'New', rescue: 'Rescue', read: 'Reading' };
-const KIND_SHORT: Record<Kind, string> = { old: 'Old', recent: 'Recent', new: 'New', rescue: 'Rescue', read: 'Reading' };
-const kindOf = (logged: string): Kind | null => (logged === READ_LOG ? 'read' : kindOfLog(logged));
-const toneOf = (kind: Kind): HueName => (kind === 'read' ? readHue : kindHue[kind]);
-const RATINGS = ['solid', 'shaky', 'weak'] as const;
-type Rating = (typeof RATINGS)[number];
-const RATING_WORD: Record<Rating, string> = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' };
+/**
+ * History (owner's redesign, 2026-12-02): the record of every session, to find one and look at it. Weekly
+ * insights interprets a week (and has the trend and how sessions were rated); History is for the sessions.
+ *
+ * A title and the add-a-session action; Week, Month or All; the period's dates with previous / next (never past
+ * today or before the first session); one surface with the period's calendar (each day's mark, a tap narrows the
+ * list to that day and says so, with the way back) and its figures (days active, sessions, Noor: always the whole
+ * period, never the day chosen); search and filters (kind, rating, order: lib/history-search, which says what a
+ * search finds); then the sessions, newest first, a grouped list a day, each row the stretch recited, its kind
+ * and time, and how it went. A row opens the session: its facts, Open in Mushaf, its juz, Delete.
+ */
+
+const KINDS: EntryKind[] = ['old', 'recent', 'new', 'rescue', 'read'];
+const RATINGS: EntryRating[] = ['solid', 'shaky', 'weak', 'unrated'];
+const toneOf = (kind: EntryKind): HueName => (kind === 'read' ? readHue : kindHue[kind]);
+const symbolOfKind = (logged: string, kind: EntryKind) => (kind === 'read' ? READING_SYMBOL : symbolOf({ kind, relearn: logged === 'relearn' }));
 /** A mark beside the word, so how it went never rests on colour alone. */
-const RATING_MARK: Record<Rating, 'checkmark.circle.fill' | 'minus.circle.fill' | 'xmark.circle.fill'> = {
-  solid: 'checkmark.circle.fill',
-  shaky: 'minus.circle.fill',
-  weak: 'xmark.circle.fill',
-};
-/** How many entries History draws at first, and adds with each "Show more". */
-const LIST_STEP = 100;
+const RATING_MARK = { solid: 'checkmark.circle.fill', shaky: 'minus.circle.fill', weak: 'xmark.circle.fill' } as const;
+/** How many entries are drawn at first, and added with each "Show more" (years of entries are never mounted at once). */
+const LIST_STEP = 80;
+/** Above this text size a row's trailing pieces go under its words, and the tools stack (as Today's `STACK_SCALE`). */
+const STACK_SCALE = 1.3;
 
 const SPANS: { value: Span; label: string }[] = [
   { value: 'week', label: 'Week' },
   { value: 'month', label: 'Month' },
   { value: 'all', label: 'All' },
 ];
-const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-const TREND_WEEKS = 10;
 
-/** What the list is narrowed to. The calendar, the trend's legend and the rating bar each set one part. */
-type Filter = { day?: string; kind?: Kind; rating?: Rating };
-
-const isRating = (r: string): r is Rating => (RATINGS as readonly string[]).includes(r);
-
-const longDay = (key: string) =>
-  new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, Number(key.slice(8)), 12).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-const shortDay = (key: string) =>
-  new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, Number(key.slice(8)), 12).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const dateOf = (key: string) => new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, Number(key.slice(8)), 12);
+const longDay = (key: string) => dateOf(key).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+const longDayYear = (key: string) => dateOf(key).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 const timeOf = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
-/** The juz a logged title points into: "Al-Waaqia 1–9" by its surah, an older "Pages 582–585" by its first page. */
-function juzOfTitle(title: string): number | null {
-  const pages = /^Pages? (\d+)/i.exec(title) ?? /pages? from (\d+)/i.exec(title);
-  if (pages) {
-    const page = Number(pages[1]);
-    return page >= 1 && page <= 604 ? juzOfAyah(pageRange(page).start) : null;
-  }
-  const surah = [...surahs].sort((a, b) => b.en.length - a.en.length).find((s) => title.startsWith(s.en));
-  if (!surah) return null;
-  const ayah = /(\d+)/.exec(title.slice(surah.en.length));
-  return juzOfAyah(surah.start + Math.max(0, Number(ayah?.[1] ?? 1) - 1));
-}
-
-/**
- * History, from the reference's parts: three stat tiles (#39), a month of
- * streak marks (#108), a bar chart (#76), and list cards. It answers three
- * questions: did I keep my days, what did I recite and how did it go, am I
- * getting stronger. Every mark, bar, chip and card narrows the list or opens.
- */
-/** A History day's state as the shared calendar mark (ui/calendar): a lighter day is drawn as rest, "missed" as no recitation. */
-const MARK_OF: Record<'recited' | 'frozen' | 'future' | 'lighter' | 'rest' | 'missed' | 'open', DayState> = {
-  recited: 'recited',
-  frozen: 'frozen',
-  future: 'future',
-  lighter: 'rest',
-  rest: 'rest',
-  missed: 'none',
-  open: 'open',
-};
+/** A day of the calendar, as the shared mark draws it (ui/calendar): a lighter day is a rest day, a past planned day with nothing is "No recitation". */
+type CalendarDay = 'recited' | 'frozen' | 'future' | 'lighter' | 'rest' | 'missed' | 'open' | 'before' | 'untracked' | 'travel';
+const MARK_OF: Record<CalendarDay, DayState> = { recited: 'recited', frozen: 'frozen', future: 'future', lighter: 'rest', rest: 'rest', missed: 'none', open: 'open', before: 'before', untracked: 'untracked', travel: 'travel' };
+const DAY_SAID: Record<CalendarDay, string> = { recited: 'recited', frozen: 'streak kept by a freeze', future: 'ahead', lighter: 'lighter day', rest: 'rest day', missed: NO_RECITATION.toLowerCase(), open: 'nothing yet', before: 'before your first session', untracked: 'set days not tracked yet', travel: 'passed over by a time zone change' };
 
 export default function HistoryScreen() {
   const lines = useLines();
-  const { width } = useWindowDimensions();
-  const { log, now, settings, frozenDays, pausedDays, deleteEntry, deletionOf } = useStore();
-  const { day: dayParam, week: weekParam, entry: entryParam } = useLocalSearchParams<{ day?: string; week?: string; entry?: string }>();
+  const { width, fontScale } = useWindowDimensions();
+  const { log, now, settings, frozenDays, pausedDays, deleteEntry, deletionOf, schedule, travel } = useStore();
+  const travelDays = useMemo(() => new Set(travel), [travel]);
+  const { day: rawDay, week: rawWeek, entry: entryParam, kind: kindParam, q: queryParam, sheet: sheetParam } = useLocalSearchParams<{ day?: string; week?: string; entry?: string; kind?: string; q?: string; sheet?: string }>();
   const today = dayKey(now);
-  const [span, setSpan] = useState<Span>('month');
+  // A week first: its calendar is one line, so the sessions are in view at once (a month's grid is a tap away).
+  const [span, setSpan] = useState<Span>('week');
   const [anchor, setAnchor] = useState(today);
-  const [filter, setFilter] = useState<Filter>({});
+  const [day, setDay] = useState<string | undefined>(undefined);
+  // `q` and `sheet=filter` (development only, /dev/entries): a search typed and the filter sheet open, to be seen without typing.
+  const [query, setQuery] = useState(() => (__DEV__ && queryParam ? queryParam : ''));
+  const [filter, setFilter] = useState<HistoryFilter>(NO_FILTER);
+  const [filtering, setFiltering] = useState(() => __DEV__ && sheetParam === 'filter');
   // `entry` (development only, /dev/entries): the newest entry's sheet open, to be seen without tapping.
+  // Only a real calendar day is followed; anything else in the link is ignored.
+  const dayParam = realDay(rawDay);
+  const weekParam = realDay(rawWeek);
   const [open, setOpen] = useState<LogRow | null>(() => (__DEV__ && entryParam ? [...log].sort((a, b) => b.at - a.at)[0] ?? null : null));
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const listAt = useRef(0);
 
-  // Arriving from a day or a week elsewhere opens it, once per arrival.
+  // Arriving from a day, a week or a kind elsewhere (Weekly insights) opens it, once per arrival.
   const [arrived, setArrived] = useState<string | undefined>(undefined);
-  // A day arrived from elsewhere: once the list is laid out, bring it into view.
   const [jump, setJump] = useState(false);
-  const arrival = dayParam ? `d${dayParam}` : weekParam ? `w${weekParam}` : undefined;
+  const arrival = dayParam ? `d${dayParam}` : weekParam ? `w${weekParam}|${kindParam ?? ''}` : undefined;
   if (arrival && arrival !== arrived) {
     setArrived(arrival);
     setSpan(dayParam ? 'month' : 'week');
     setAnchor(dayParam ?? weekParam ?? today);
-    setFilter(dayParam ? { day: dayParam } : {});
+    setDay(dayParam);
+    setFilter(KINDS.includes(kindParam as EntryKind) ? { ...NO_FILTER, kinds: [kindParam as EntryKind] } : NO_FILTER);
     setJump(!!dayParam);
   }
 
+  const firstDay = useMemo(() => log.reduce((first, r) => (r.day < first ? r.day : first), today), [log, today]);
   const period = useMemo(() => periodOf(span, anchor), [span, anchor]);
   const rows = useMemo(() => rowsIn(log, period), [log, period]);
-  const shown = useMemo(
-    () =>
-      rows
-        .filter((r) => (!filter.day || r.day === filter.day) && (!filter.kind || kindOf(r.kind) === filter.kind) && (!filter.rating || r.rating === filter.rating))
-        .sort((a, b) => b.at - a.at),
-    [rows, filter],
-  );
-  // Years of entries are not all drawn at once ("All" would mount thousands of rows in one go): the newest
-  // LIST_STEP, then more on request. A change of period or filter starts again from the newest.
-  const listKey = `${span}|${String(anchor)}|${filter.day ?? ''}|${filter.kind ?? ''}|${filter.rating ?? ''}`;
+  const shown = useMemo(() => filterEntries(rows, query, filter, day), [rows, query, filter, day]);
+  const listKey = `${span}|${anchor}|${day ?? ''}|${query}|${filter.kinds.join()}|${filter.ratings.join()}|${filter.sort}`;
   const [more, setMore] = useState({ key: '', rows: LIST_STEP });
   const listed = useMemo(() => shown.slice(0, more.key === listKey ? more.rows : LIST_STEP), [shown, more, listKey]);
   const recitedDays = useMemo(() => new Set(log.map((r) => r.day)), [log]);
-  const firstDay = useMemo(() => log.reduce((first, r) => (r.day < first ? r.day : first), today), [log, today]);
+  // The period's figures: always the whole period, whatever day, search or filter narrows the list.
+  const days = new Set(rows.map((r) => r.day)).size;
+  const noor = rows.reduce((sum, r) => sum + r.noor, 0);
+  const where = span === 'week' ? 'this week' : span === 'month' ? `in ${period.label}` : 'in all';
 
-  const stats = {
-    days: new Set(rows.map((r) => r.day)).size,
-    recitations: rows.length,
-    noor: rows.reduce((sum, r) => sum + r.noor, 0),
-  };
-  const ratingCounts = RATINGS.map((rating) => ({ rating, count: rows.filter((r) => r.rating === rating).length }));
-
-  // The trend: recitations per week, the last ten weeks to the one in view, stacked by kind.
-  const trendEnd = span === 'all' ? today : period.end > today ? today : period.end;
-  const weeks = useMemo(() => {
-    const lastStart = shiftDay(trendEnd, -weekdayOf(trendEnd));
-    return Array.from({ length: TREND_WEEKS }, (_, i) => {
-      const start = shiftDay(lastStart, -7 * (TREND_WEEKS - 1 - i));
-      const inWeek = rowsIn(log, { start, end: shiftDay(start, 6), label: '' });
-      return { start, counts: KINDS.map((kind) => inWeek.filter((r) => kindOf(r.kind) === kind).length) };
-    });
-  }, [log, trendEnd]);
-
-  const pick = (next: Filter) => {
-    feel.select();
-    setFilter(next);
-    // Bring the list into view, as the reference's calendar opens the day.
-    requestAnimationFrame(() => scroll.current?.scrollTo({ y: Math.max(0, listAt.current - space.l), animated: true }));
-  };
+  const narrowed = !!day || !!query.trim() || filterCount(filter) > 0;
+  const narrowSaid = `${day ? `${longDay(day)}: ` : ''}${figure(shown.length)} of ${figure(rows.length)} ${rows.length === 1 ? 'session' : 'sessions'} shown`;
+  const reduced = useReducedMotion();
+  const wide = fontScale > STACK_SCALE;
   const setPeriod = (nextSpan: Span, nextAnchor = anchor) => {
     setSpan(nextSpan);
     setAnchor(nextAnchor);
-    setFilter({});
+    setDay(undefined);
+    // What changed above or below the control, said (nothing moves focus).
+    const next = periodOf(nextSpan, nextAnchor);
+    announce(nextSpan === 'all' ? 'All sessions' : next.label);
+  };
+  const choose = (key: string) => {
+    feel.select();
+    const next = day === key ? undefined : key;
+    setDay(next);
+    const count = next ? rows.filter((r) => r.day === next).length : rows.length;
+    announce(next ? `${longDay(next)}: ${count} ${count === 1 ? 'session' : 'sessions'}` : 'The whole period again');
+    requestAnimationFrame(() => scroll.current?.scrollTo({ y: Math.max(0, listAt.current - space.l), animated: !reduced }));
   };
 
   /**
-   * Deleting an entry (lib/rewind): one system alert, its line saying exactly what will happen (progress
-   * back as if it never happened, or for an older entry that progress stays, or where the khatm goes).
+   * Deleting an entry (lib/rewind): one system alert, its line saying exactly what will happen (progress back as if
+   * it never happened, or for an older entry that progress stays, or where the khatm goes).
    */
   const askDelete = async (row: LogRow) => {
     if (row.id === undefined) return;
@@ -195,387 +180,334 @@ export default function HistoryScreen() {
     ]);
   };
 
-  const inner = Math.min(width, 520) - margin.screen * 2;
-  const cell = Math.floor((inner - space.l * 2 - 4) / 7);
+  const inner = Math.min(width, 560) - margin.screen * 2;
+  const cell = Math.floor((inner - space.l * 2) / 7);
+  const stateOf = (key: string): CalendarDay => {
+    if (recitedDays.has(key)) return 'recited';
+    if (key > today) return 'future';
+    if (key < firstDay || !log.length) return key === today ? 'open' : 'before';
+    // A date skipped by travel (lib/travel): its own mark, never missed (first, as Weekly insights decides it).
+    if (travelDays.has(key)) return 'travel';
+    // A lighter day (lib/pause) with nothing recited is a day off: never a spent freeze, never missed.
+    const lighter = pausedDays.has(key);
+    if (frozenDays.has(key) && !lighter) return 'frozen';
+    if (lighter) return 'lighter';
+    // The days set as they were on that day (lib/schedule); none kept yet for it: not tracked, never missed.
+    const set = daysShown(schedule, settings.days, today)(key);
+    if (!set) return 'untracked';
+    if (!set[weekdayOf(key)]) return 'rest';
+    return key === today ? 'open' : 'missed';
+  };
+  const calendarDays = useMemo(() => {
+    if (span === 'all') return [];
+    // Whole Monday-to-Sunday rows (lib/calendar), the days outside the period left blank.
+    return span === 'week' ? weekDaysOf(period.start) : monthGrid(period.start, period.end);
+  }, [span, period.start, period.end]);
+  const drawn = [...new Set(calendarDays.filter((k) => k >= period.start && k <= period.end).map((k) => MARK_OF[stateOf(k)]))];
+  const order: DayState[] = ['recited', 'none', 'frozen', 'rest', 'travel', 'open', 'future', 'untracked'];
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      {/* Something recited away from the app today goes in History through the same path as a recitation (lib/log-session). */}
-      <NavBar title="History" onBack={() => router.back()} right={showsLogSession(settings.hifz !== false) ? <IconButton symbol="plus" label="Log a session" onPress={() => router.push('/log-session')} /> : undefined} />
-      <ScrollView ref={scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      {/* Something recited away from the app goes in History through the same path as a recitation (lib/log-session). */}
+      <NavBar onBack={() => router.back()} right={showsLogSession(settings.hifz !== false) ? <IconButton symbol="plus" label="Log a session" onPress={() => router.push('/log-session')} /> : undefined} />
+      <ScrollView ref={scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled">
+        <Txt variant="display" accessibilityRole="header">
+          History
+        </Txt>
         <SegmentedControl options={SPANS} value={span} onChange={(value) => setPeriod(value, today)} accessibilityLabel="Period" />
 
         {span !== 'all' ? (
           <View style={styles.stepper}>
-            <IconButton symbol="chevron.left" label={`Previous ${span}`} onPress={() => setPeriod(span, stepPeriod(span, anchor, -1))} repeat />
-            <Txt variant="label" style={styles.stepperLabel} accessibilityRole="header">
-              {period.label}
+            {period.start > periodOf(span, firstDay).start ? <IconButton symbol="chevron.left" label={`Previous ${span}`} onPress={() => setPeriod(span, stepPeriod(span, anchor, -1))} repeat /> : <View style={styles.iconSpace} />}
+            <Txt variant="label" center style={styles.stepperLabel} accessibilityRole="header">
+              {span === 'month' && period.start.slice(0, 4) !== today.slice(0, 4) ? `${period.label} ${period.start.slice(0, 4)}` : period.label}
             </Txt>
-            {period.end < today ? (
-              <IconButton symbol="chevron.right" label={`Next ${span}`} onPress={() => setPeriod(span, stepPeriod(span, anchor, 1))} repeat />
-            ) : (
-              <View style={styles.iconSpace} />
-            )}
+            {period.end < today ? <IconButton symbol="chevron.right" label={`Next ${span}`} onPress={() => setPeriod(span, stepPeriod(span, anchor, 1))} repeat /> : <View style={styles.iconSpace} />}
           </View>
         ) : null}
 
-        {/* Three tiles, as the reference's completion stats (#39). */}
-        <View style={styles.tiles}>
-          <StatTile layout="tinted" lipped value={stats.days} label={stats.days === 1 ? 'Day' : 'Days'} tone="emerald" />
-          <StatTile layout="tinted" lipped value={stats.recitations} label="Recited" tone="blue" />
-          <StatTile layout="tinted" lipped value={stats.noor} label="Noor" tone="gold" />
-        </View>
-
-        {span !== 'all' ? (
-          <View style={[styles.card, { borderColor: lines.hairline }]}>
-            <View style={styles.weekLetters}>
-              {LETTERS.map((letter, i) => (
-                <Txt key={i} variant="caption" center style={{ width: cell }}>
-                  {letter}
-                </Txt>
-              ))}
-            </View>
-            <View style={styles.month}>
-              {(() => {
-                const first = shiftDay(period.start, -weekdayOf(period.start));
-                const count = Math.ceil((weekdayOf(period.start) + (Number(period.end.slice(8)) - Number(period.start.slice(8)) + 1)) / 7) * 7;
-                return Array.from({ length: count }, (_, i) => {
-                  const key = shiftDay(first, i);
+        {/* The period: its calendar (a day narrows the list), then its figures, always the whole period. */}
+        <View style={[styles.surface, { borderColor: lines.hairline }]}>
+          {calendarDays.length ? (
+            <>
+              <View style={styles.letters} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                {WEEK_LETTERS.map((letter, i) => (
+                  <Txt key={i} variant="small" center style={[styles.letter, { width: cell }]}>
+                    {letter}
+                  </Txt>
+                ))}
+              </View>
+              <View style={styles.month}>
+                {calendarDays.map((key) => {
                   const inside = key >= period.start && key <= period.end;
-                  if (!inside) return <View key={key} style={{ width: cell, height: cell + 18 }} />;
-                  const recited = recitedDays.has(key);
-                  const future = key > today;
-                  // A lighter day (lib/pause) with nothing recited is drawn as a day off: never a spent freeze, never missed.
-                  const lighter = pausedDays.has(key) && !future;
-                  const frozen = frozenDays.has(key) && !lighter;
-                  const planned = settings.days[weekdayOf(key)] && !lighter;
-                  const missed = !recited && !frozen && !future && key !== today && planned && key >= firstDay;
-                  const state = recited ? 'recited' : frozen ? 'frozen' : future ? 'future' : lighter ? 'lighter' : !planned ? 'rest' : missed ? 'missed' : 'open';
-                  const selected = filter.day === key;
-                  const words = { recited: 'recited', frozen: 'streak kept by a freeze', future: 'ahead', lighter: 'lighter day', rest: 'rest day', missed: NO_RECITATION.toLowerCase(), open: 'nothing yet' }[state];
+                  // Days of the next or last month hold their place, blank.
+                  if (!inside) return <View key={key} style={{ width: cell }} />;
+                  const state = stateOf(key);
+                  const selected = day === key;
+                  const isToday = key === today;
+                  const off = state === 'future' || state === 'before';
                   return (
                     <Pressable
                       key={key}
-                      disabled={future}
+                      disabled={off}
                       accessibilityRole="button"
-                      accessibilityLabel={`${longDay(key)}, ${words}${key === today ? ', today' : ''}`}
-                      accessibilityState={{ selected, disabled: future }}
-                      onPress={() => pick(selected ? { ...filter, day: undefined } : { day: key })}
+                      accessibilityLabel={`${longDay(key)}${isToday ? ', today' : ''}, ${DAY_SAID[state]}`}
+                      accessibilityState={{ selected, disabled: off }}
+                      accessibilityHint={selected ? 'Shows the whole period again' : 'Shows this day’s sessions'}
+                      onPress={() => choose(key)}
                       style={({ pressed }) => [styles.day, { width: cell }, pressed && { opacity: opacity.pressedFace }]}>
-                      <View
-                        style={[
-                          styles.mark,
-                          { width: cell - 4, height: cell - 4, borderRadius: cell },
-                          selected && [styles.markSelected, { borderColor: lines.hue.emerald.base }],
-                          key === today && [styles.markToday, { borderColor: lines.text }],
-                        ]}>
-                        <DayMark state={MARK_OF[state]} size={cell - 10} />
+                      <View style={[styles.markWrap, { width: Math.min(cell - 4, span === 'month' ? 32 : 40), height: Math.min(cell - 4, span === 'month' ? 32 : 40) }, selected && [styles.markChosen, { borderColor: lines.hue.emerald.base }]]}>
+                        <DayMark state={MARK_OF[state]} size={Math.min(cell - 14, span === 'month' ? 22 : 26)} />
                       </View>
-                      <Txt variant="caption" center style={[styles.dayNumber, future && { color: color.faint }, selected && styles.dayNumberOn]}>
+                      <Txt variant="small" center style={[styles.dayNumber, isToday && styles.dayToday, selected && styles.daySelected]}>
                         {Number(key.slice(8))}
                       </Txt>
+                      {/* Today: a dot under its number, apart from the day chosen (a filled wash). */}
+                      <View style={[styles.todayDot, isToday && { backgroundColor: color.text }]} />
                     </Pressable>
                   );
-                });
-              })()}
-            </View>
-            <CalendarLegend states={['recited', 'none', 'frozen', 'rest']} />
+                })}
+              </View>
+              {drawn.length ? <CalendarLegend states={order.filter((s) => drawn.includes(s))} /> : null}
+              <View style={[styles.rule, { backgroundColor: lines.hairline }]} />
+            </>
+          ) : null}
+          <View style={styles.figures}>
+            <Figure style={wide ? styles.figureWide : styles.figure} value={figure(days)} label={`${days === 1 ? 'day' : 'days'} active`} spoken={`${figure(days)} ${days === 1 ? 'day' : 'days'} active ${where}`} />
+            <Figure style={wide ? styles.figureWide : styles.figure} value={figure(rows.length)} label={rows.length === 1 ? 'session' : 'sessions'} spoken={`${figure(rows.length)} ${rows.length === 1 ? 'session' : 'sessions'} ${where}`} />
+            <Figure style={wide ? styles.figureWide : styles.figure} value={figure(noor)} label="Noor earned" tone="gold" spoken={`${figure(noor)} Noor earned ${where}`} />
           </View>
-        ) : null}
+        </View>
 
-        {/* How it went: one stacked bar, each part a filter. */}
-        {/* Reading is never rated: with nothing rated, there is nothing to say how it went. */}
-        {ratingCounts.some((r) => r.count > 0) ? (
-          <View style={[styles.card, { borderColor: lines.hairline }]}>
-            <Txt variant="card">
-              How it went
-            </Txt>
-            <View style={styles.stack} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              {ratingCounts
-                .filter((r) => r.count > 0)
-                .map((r) => (
-                  <View key={r.rating} style={{ flex: r.count, backgroundColor: hue[ratingHue[r.rating]].base, opacity: !filter.rating || filter.rating === r.rating ? 1 : 0.3 }} />
-                ))}
-            </View>
-            <View style={styles.chips}>
-              {ratingCounts.map((r) => (
-                <Chip
-                  key={r.rating}
-                  tone={ratingHue[r.rating]}
-                  symbol={RATING_MARK[r.rating]}
-                  label={`${RATING_WORD[r.rating]} ${r.count}`}
-                  on={filter.rating === r.rating}
-                  disabled={r.count === 0}
-                  grow
-                  onPress={() => pick({ ...filter, rating: filter.rating === r.rating ? undefined : r.rating })}
-                />
-              ))}
-            </View>
-          </View>
-        ) : null}
-
-        {/* The trend, as the reference's bar chart (#76): flat bars on light gridlines, stacked by kind. Not when every bar is empty. */}
-        {showsTrend(weeks) ? (
-          <Trend weeks={weeks} kind={filter.kind} width={inner - space.l * 2 - 4} anchorWeek={span === 'week' ? period.start : null} onWeek={(start) => setPeriod('week', start)}>
-            <View style={styles.chips}>
-              {KINDS.map((kind) => (
-                <Chip
-                  key={kind}
-                  tone={toneOf(kind)}
-                  dot
-                  label={KIND_SHORT[kind]}
-                  accessibilityLabel={`Show ${KIND_LABEL[kind]}`}
-                  on={filter.kind === kind}
-                  onPress={() => pick({ ...filter, kind: filter.kind === kind ? undefined : kind })}
-                />
-              ))}
-            </View>
-          </Trend>
-        ) : null}
-
+        {/* Search and filters, over the sessions. */}
         <View
+          style={[styles.tools, wide && styles.toolsStacked]}
           onLayout={(e) => {
             listAt.current = e.nativeEvent.layout.y;
             if (jump) {
               setJump(false);
-              scroll.current?.scrollTo({ y: Math.max(0, listAt.current - space.l), animated: true });
+              scroll.current?.scrollTo({ y: Math.max(0, listAt.current - space.l), animated: !reduced });
             }
-          }}
-          style={styles.list}>
-          {filter.day || filter.kind || filter.rating ? (
-            <View style={styles.filterRow}>
-              <Txt variant="label" style={styles.grow} numberOfLines={1}>
-                {[filter.day && shortDay(filter.day), filter.kind && KIND_LABEL[filter.kind], filter.rating && RATING_WORD[filter.rating]].filter(Boolean).join(' · ')}
-              </Txt>
-              <Button kind="text" small label="Show all" onPress={() => setFilter({})} />
-            </View>
-          ) : null}
-          {shown.length === 0 ? (
-            <View style={styles.empty}>
-              <Scene name="noRecitation" size={Math.min(200, inner * 0.55)} />
-              <Txt variant="label" center>
-                {filter.day ? 'Nothing recited this day' : 'Nothing recited yet'}
-              </Txt>
-              {filter.day === today || !log.length ? <Button kind="outline" label="Go to Today" onPress={() => router.navigate('/')} /> : null}
-            </View>
-          ) : (
-            listed.map((row, index) => {
-              const showDay = index === 0 || listed[index - 1].day !== row.day;
-              return (
-                <View key={`${row.at}-${index}`} style={styles.entryWrap}>
-                  {showDay ? (
-                    <Txt variant="micro" tone="muted" accessibilityRole="header" style={styles.dayHead}>
-                      {row.day === today ? 'Today' : longDay(row.day)}
-                    </Txt>
-                  ) : null}
-                  <Entry row={row} onPress={() => setOpen(row)} onLongPress={row.id !== undefined ? () => void askDelete(row) : undefined} />
-                </View>
-              );
-            })
-          )}
-          {shown.length > listed.length ? <Button kind="text" label="Show more" onPress={() => setMore({ key: listKey, rows: listed.length + LIST_STEP })} /> : null}
+          }}>
+          <SearchField value={query} onChange={setQuery} placeholder="Surah, juz, kind or rating" label="Search sessions" style={wide ? undefined : styles.grow} returnKeyType="search" />
+          <Button small kind={filterCount(filter) || filter.sort !== 'newest' ? 'accent' : 'outline'} label={filterCount(filter) ? `${filterCount(filter)} ${filterCount(filter) === 1 ? 'filter' : 'filters'}` : 'Filter'} onPress={() => setFiltering(true)} />
         </View>
+
+        {narrowed ? (
+          <View style={styles.narrowed}>
+            <Txt variant="caption" style={styles.grow} numberOfLines={2} accessibilityLabel={narrowSaid}>
+              {day ? `${day === today ? 'Today' : longDay(day)}: ` : ''}
+              {`${figure(shown.length)} of ${figure(rows.length)} ${rows.length === 1 ? 'session' : 'sessions'}`}
+            </Txt>
+            <Button
+              kind="text"
+              small
+              label="Show all"
+              onPress={() => {
+                setDay(undefined);
+                setQuery('');
+                setFilter(NO_FILTER);
+              }}
+            />
+          </View>
+        ) : null}
+
+        {shown.length === 0 ? (
+          <View style={styles.empty}>
+            {narrowed && rows.length ? (
+              <>
+                <Txt variant="label" center>
+                  {query.trim() ? `No sessions match “${query.trim()}”` : day ? 'No sessions this day' : 'No sessions match these filters'}
+                </Txt>
+                <Txt variant="caption" center>
+                  {query.trim() ? 'Try a surah’s name or number, a juz, or a kind.' : 'Show all to see every session of the period.'}
+                </Txt>
+              </>
+            ) : (
+              <>
+                <Scene name="noRecitation" size={Math.min(180, inner * 0.5)} />
+                <Txt variant="label" center>
+                  {log.length ? `No sessions ${where}` : 'No sessions yet'}
+                </Txt>
+                {period.end >= today || !log.length ? <Button kind="outline" label="Go to Today" onPress={() => router.navigate('/')} /> : null}
+              </>
+            )}
+          </View>
+        ) : (
+          groupsOf(listed).map((group) => (
+            <GroupedList key={group.day} led title={group.day === today ? 'Today' : group.day === shiftDay(today, -1) ? 'Yesterday' : group.day.slice(0, 4) === today.slice(0, 4) ? longDay(group.day) : longDayYear(group.day)}>
+              {group.rows.map((row, i) => (
+                <Entry key={`${row.at}-${i}`} row={row} stacked={wide} onPress={() => setOpen(row)} onDelete={row.id !== undefined ? () => void askDelete(row) : undefined} />
+              ))}
+            </GroupedList>
+          ))
+        )}
+        {shown.length > listed.length ? <Button kind="text" label="Show more" onPress={() => setMore({ key: listKey, rows: listed.length + LIST_STEP })} /> : null}
+
+        {log.length ? (
+          <GroupedList led>
+            <ListRow strong leading={<PlainTile symbol="chart.bar" />} title="Weekly insights" subtitle="How your week went, and retention now" onPress={() => router.push('/review')} />
+          </GroupedList>
+        ) : null}
       </ScrollView>
 
+      <FilterSheet visible={filtering} filter={filter} onChange={setFilter} onClose={() => setFiltering(false)} />
       <EntrySheet row={open} onClose={() => setOpen(null)} onDelete={(row) => void askDelete(row)} />
     </SafeAreaView>
   );
 }
 
-
-function Chip({
-  label,
-  tone,
-  on,
-  onPress,
-  symbol,
-  dot,
-  disabled,
-  grow,
-  accessibilityLabel,
-}: {
-  label: string;
-  grow?: boolean;
-  accessibilityLabel?: string;
-  tone: HueName;
-  on: boolean;
-  onPress: () => void;
-  symbol?: 'checkmark.circle.fill' | 'minus.circle.fill' | 'xmark.circle.fill';
-  dot?: boolean;
-  disabled?: boolean;
-}) {
-  const edges = useLines();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ selected: on, disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [
-        [styles.chip, { borderColor: edges.hairline }],
-        grow && styles.chipGrow,
-        on && { backgroundColor: hue[tone].wash, borderColor: edges.hue[tone].base },
-        (pressed || disabled) && { opacity: disabled ? opacity.disabled : opacity.pressedFace },
-      ]}>
-      {symbol ? <SymbolView accessible={false} name={symbol} size={16} tintColor={hue[tone].base} /> : null}
-      {dot ? <View style={[styles.chipDot, { backgroundColor: hue[tone].base }]} /> : null}
-      <Txt variant="caption" style={[styles.chipLabel, on && { color: hue[tone].text }]}>
-        {label}
-      </Txt>
-    </Pressable>
-  );
+/** The listed entries in day groups, in the order listed. */
+function groupsOf(rows: LogRow[]): { day: string; rows: LogRow[] }[] {
+  const out: { day: string; rows: LogRow[] }[] = [];
+  for (const row of rows) {
+    const last = out[out.length - 1];
+    if (last && last.day === row.day) last.rows.push(row);
+    else out.push({ day: row.day, rows: [row] });
+  }
+  return out;
 }
 
-/** Recitations per week, as flat stacked bars on light gridlines; tap a week to open it. */
-function Trend({
-  weeks,
-  kind,
-  width,
-  anchorWeek,
-  onWeek,
-  children,
-}: {
-  children?: ReactNode;
-  weeks: { start: string; counts: number[] }[];
-  kind?: Kind;
-  width: number;
-  anchorWeek: string | null;
-  onWeek: (start: string) => void;
-}) {
-  const lines = useLines();
-  const totals = weeks.map((w) => (kind ? w.counts[KINDS.indexOf(kind)] : w.counts.reduce((a, b) => a + b, 0)));
-  const top = Math.max(4, Math.ceil(Math.max(...totals) / 4) * 4);
-  const chart = 140;
-  const axis = 24;
-  const bar = Math.floor((width - axis) / weeks.length);
+/** How a session went, in its colour with its mark (never colour alone); reading says it was read. */
+function Outcome({ row, large }: { row: LogRow; large?: boolean }) {
+  const rating = entryRating(row);
+  const read = row.kind === READ_LOG;
+  if (rating === 'unrated' && !read) return null;
+  const tone: HueName = read ? readHue : ratingHue[rating as keyof typeof ratingHue];
   return (
-    <View style={[styles.card, { borderColor: lines.hairline }]}>
-      <Txt variant="card">
-        Recitations a week
+    <View style={styles.outcome}>
+      <SymbolView accessible={false} name={read ? 'book.fill' : RATING_MARK[rating as keyof typeof RATING_MARK]} size={large ? 18 : 14} tintColor={hue[tone].base} />
+      <Txt variant={large ? 'label' : 'caption'} style={[{ color: hue[tone].text }, styles.semibold]}>
+        {read ? 'Read' : RATING_WORD[rating]}
       </Txt>
-      <View style={{ height: chart + 22, flexDirection: 'row' }}>
-        <View style={{ width: axis, height: chart, justifyContent: 'space-between' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {[top, top / 2, 0].map((v) => (
-            <Txt key={v} variant="caption" style={styles.axis}>
-              {v}
-            </Txt>
-          ))}
-        </View>
-        <View style={{ flex: 1 }}>
-          {[0, 0.5, 1].map((f) => (
-            <View key={f} style={[styles.grid, { top: f * chart }]} />
-          ))}
-          <View style={{ flexDirection: 'row', height: chart + 22, alignItems: 'flex-end' }}>
-            {weeks.map((w, i) => {
-              const parts = KINDS.map((k, j) => ({ k, n: w.counts[j] })).filter((p) => p.n > 0 && (!kind || p.k === kind));
-              const total = totals[i];
-              const on = anchorWeek === w.start;
-              return (
-                <Pressable
-                  key={w.start}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Week of ${shortDay(w.start)}, ${total} ${total === 1 ? 'recitation' : 'recitations'}`}
-                  accessibilityState={{ selected: on }}
-                  onPress={() => {
-                    feel.select();
-                    onWeek(w.start);
-                  }}
-                  style={({ pressed }) => [{ width: bar, height: chart + 22, alignItems: 'center', justifyContent: 'flex-end' }, pressed && { opacity: opacity.pressedFace }]}>
-                  <View style={[styles.bar, { width: bar - 8, height: Math.max(total ? 6 : 2, (total / top) * chart) }, on && [styles.barOn, { borderColor: lines.text }]]}>
-                    {total === 0 ? <View style={styles.zero} /> : parts.map((p) => <View key={p.k} style={{ flex: p.n, backgroundColor: hue[toneOf(p.k)].base }} />)}
-                  </View>
-                  <Txt variant="caption" style={[styles.barLabel, on && { color: color.text }]} numberOfLines={1}>
-                    {Number(w.start.slice(8))}
-                  </Txt>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-      </View>
-      {children}
     </View>
   );
 }
 
-/** One recitation as a list card: its art, what was recited, how it went in word and mark, noor and time. */
-function Entry({ row, onPress, onLongPress }: { row: LogRow; onPress: () => void; onLongPress?: () => void }) {
-  const lines = useLines();
-  // A relearning logged as 'relearn' reads as relearning, not as new lines.
-  const look = lookOfKind(row.kind);
-  const rating = isRating(row.rating) ? row.rating : 'solid';
-  // Reading is never rated: it says so in its own colour.
-  const read = row.kind === READ_LOG;
-  const tone = read ? readHue : ratingHue[rating];
-  const word = read ? 'Read' : RATING_WORD[rating];
+/** One session as a row: its kind's tile, the stretch recited, the kind and time under it; how it went and its Noor at the end. */
+function Entry({ row, onPress, onDelete, stacked }: { row: LogRow; onPress: () => void; onDelete?: () => void; /** Large text: how it went and the Noor go under the words, so the title keeps its width. */ stacked?: boolean }) {
+  const kind = entryKind(row.kind) ?? 'old';
+  const kindWord = row.kind === 'relearn' ? 'Relearning' : KIND_WORD[kind];
+  const rating = entryRating(row);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${row.title}, ${look.label}, ${word}, ${row.noor} noor, ${timeOf(row.at)}`}
-      accessibilityActions={onLongPress ? [{ name: 'delete', label: 'Delete entry' }] : undefined}
-      onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'delete' ? onLongPress?.() : undefined)}
+      accessibilityLabel={`${row.title}, ${kindWord}, ${row.kind === READ_LOG ? 'read' : RATING_WORD[rating]}, ${row.noor} Noor, ${timeOf(row.at)}`}
+      accessibilityHint="Opens the session"
+      accessibilityActions={onDelete ? [{ name: 'delete', label: 'Delete session' }] : undefined}
+      onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'delete' ? onDelete?.() : undefined)}
       onPress={() => {
         feel.select();
         onPress();
       }}
-      onLongPress={onLongPress}
-      style={({ pressed }) => [[styles.entry, { borderColor: lines.hairline }], pressed && { backgroundColor: color.surface }]}>
-      <Art name={look.art} size={56} />
+      onLongPress={onDelete}
+      style={({ pressed }) => [styles.entry, pressed && { backgroundColor: color.surface }]}>
+      <KindTile tone={row.kind === 'relearn' ? 'coral' : toneOf(kind)} symbol={symbolOfKind(row.kind, kind)} />
       <View style={styles.grow}>
-        <Txt variant="label" style={styles.entryTitle} numberOfLines={1}>
+        <Txt variant="label" style={styles.semibold}>
           {row.title}
         </Txt>
-        <View style={styles.entryLine}>
-          <SymbolView accessible={false} name={read ? 'book.fill' : RATING_MARK[rating]} size={15} tintColor={hue[tone].base} />
-          <Txt variant="caption" style={{ color: hue[tone].text }}>
-            {word}
-          </Txt>
-          <Txt variant="caption">· {row.noor} noor · {timeOf(row.at)}</Txt>
-        </View>
+        <Txt variant="caption">
+          {kindWord} at {timeOf(row.at)}
+        </Txt>
+        {stacked ? (
+          <View style={styles.entryUnder}>
+            <Outcome row={row} />
+            {row.noor ? <Txt variant="caption">+{figure(row.noor)} Noor</Txt> : null}
+          </View>
+        ) : null}
       </View>
-      <SymbolView accessible={false} name="chevron.right" size={14} weight="semibold" tintColor={color.faint} />
+      {stacked ? null : (
+        <View style={styles.entryEnd}>
+          <Outcome row={row} />
+          {row.noor ? <Txt variant="caption">+{figure(row.noor)} Noor</Txt> : null}
+        </View>
+      )}
+      <SymbolView accessible={false} name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
     </Pressable>
   );
 }
 
+/** What the sessions are narrowed to: kinds and ratings (any number of each), and the order. */
+function FilterSheet({ visible, filter, onChange, onClose }: { visible: boolean; filter: HistoryFilter; onChange: (f: HistoryFilter) => void; onClose: () => void }) {
+  const toggle = <T,>(list: readonly T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+  return (
+    <Sheet visible={visible} title="Filter sessions" onClose={onClose}>
+      <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetBody}>
+        <GroupedList title="Kind" led>
+          {KINDS.map((k) => (
+            <ListRow key={k} leading={<KindTile tone={toneOf(k)} symbol={symbolOfKind(k, k)} />} title={KIND_WORD[k]} selected={filter.kinds.includes(k)} onPress={() => onChange({ ...filter, kinds: toggle(filter.kinds, k) })} />
+          ))}
+        </GroupedList>
+        <GroupedList title="How it went">
+          {RATINGS.map((r) => (
+            <ListRow
+              key={r}
+              symbol={r === 'unrated' ? 'circle.dashed' : RATING_MARK[r as keyof typeof RATING_MARK]}
+              symbolTone={r === 'unrated' ? undefined : ratingHue[r as keyof typeof ratingHue]}
+              title={r === 'unrated' ? 'Not rated (reading)' : RATING_WORD[r]}
+              selected={filter.ratings.includes(r)}
+              onPress={() => onChange({ ...filter, ratings: toggle(filter.ratings, r) })}
+            />
+          ))}
+        </GroupedList>
+        <GroupedList title="Order">
+          <ListRow title="Newest first" selected={filter.sort === 'newest'} onPress={() => onChange({ ...filter, sort: 'newest' })} />
+          <ListRow title="Oldest first" selected={filter.sort === 'oldest'} onPress={() => onChange({ ...filter, sort: 'oldest' })} />
+        </GroupedList>
+      </ScrollView>
+      <Button label="Done" onPress={onClose} />
+      {filterCount(filter) || filter.sort !== 'newest' ? <Button kind="text" label="Reset" onPress={() => onChange(NO_FILTER)} /> : null}
+    </Sheet>
+  );
+}
+
+/** One session: what it was, when, how it went and its Noor; where it is in the mushaf; Delete, apart. */
 function EntrySheet({ row, onClose, onDelete }: { row: LogRow | null; onClose: () => void; onDelete: (row: LogRow) => void }) {
   const [last, setLast] = useState<LogRow | null>(row);
   if (row && row !== last) setLast(row);
   const shownRow = row ?? last;
   if (!shownRow) return null;
-  const look = lookOfKind(shownRow.kind);
-  const rating = isRating(shownRow.rating) ? shownRow.rating : 'solid';
-  const read = shownRow.kind === READ_LOG;
-  const tone = read ? readHue : ratingHue[rating];
-  const juz = juzOfTitle(shownRow.title);
+  const kind = entryKind(shownRow.kind) ?? 'old';
+  const kindWord = shownRow.kind === 'relearn' ? 'Relearning' : KIND_WORD[kind];
+  const place = placeOfTitle(shownRow.title);
+  const ayah = place ? ('ayah' in place ? place.ayah : pageRange(place.page).start) : null;
   return (
-    <Sheet visible={!!row} title={shownRow.title} message={`${look.label} · ${longDay(shownRow.day)}`} onClose={onClose}>
-      <View style={styles.sheetRow}>
-        <Art name={look.art} size={88} />
-        <View style={styles.sheetFacts}>
-          <View style={styles.entryLine}>
-            <SymbolView accessible={false} name={read ? 'book.fill' : RATING_MARK[rating]} size={18} tintColor={hue[tone].base} />
-            <Txt variant="label" style={{ color: hue[tone].text }}>
-              {read ? 'Read' : RATING_WORD[rating]}
-            </Txt>
-          </View>
-          <Txt variant="body">{shownRow.noor} noor</Txt>
-          <Txt variant="body" tone="muted">
-            {timeOf(shownRow.at)}
-          </Txt>
-        </View>
-      </View>
-      {juz ? (
-        <Button
-          label={`Open Juz ${juz}`}
-          onPress={() => {
-            onClose();
-            router.push({ pathname: '/juz/[juz]', params: { juz: String(juz) } });
-          }}
-        />
+    <Sheet visible={!!row} title={shownRow.title} message={kindWord} onClose={onClose}>
+      <GroupedList>
+        <ListRow symbol="calendar" title={longDayYear(shownRow.day)} detail={timeOf(shownRow.at)} />
+        <ListRow symbol="checkmark.seal" title="How it went" spoken={`How it went, ${shownRow.kind === READ_LOG ? 'read' : RATING_WORD[entryRating(shownRow)]}`} trailing={<Outcome row={shownRow} large />} detail={entryRating(shownRow) === 'unrated' && shownRow.kind !== READ_LOG ? 'Not rated' : undefined} />
+        <ListRow symbol="sparkles" title="Noor earned" detail={`+${figure(shownRow.noor)}`} />
+      </GroupedList>
+      {ayah ? (
+        <GroupedList led>
+          <ListRow
+            strong
+            leading={<PlainTile symbol="book" />}
+            title="Open in Mushaf"
+            onPress={() => {
+              onClose();
+              router.push({ pathname: '/mushaf', params: { active: String(ayah) } });
+            }}
+          />
+          <ListRow
+            strong
+            leading={<PlainTile symbol="square.grid.2x2" />}
+            title={`Juz ${juzOfAyah(ayah)}`}
+            subtitle="Its sections and how they stand"
+            onPress={() => {
+              onClose();
+              router.push({ pathname: '/juz/[juz]', params: { juz: String(juzOfAyah(ayah)) } });
+            }}
+          />
+        </GroupedList>
       ) : null}
-      {shownRow.id !== undefined ? <Button kind="text" label="Delete entry" onPress={() => onDelete(shownRow)} /> : null}
+      {/* Apart from the rest, and asked again before anything changes (the alert says exactly what deleting does). */}
+      {shownRow.id !== undefined ? (
+        <GroupedList>
+          <ListRow symbol="trash" title="Delete session" destructive onPress={() => onDelete(shownRow)} />
+        </GroupedList>
+      ) : null}
     </Sheet>
   );
 }
@@ -584,63 +516,33 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxxl, gap: space.l },
   grow: { flex: 1 },
-  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: -space.s },
-  stepperLabel: { fontFamily: face.bold, fontSize: 18 },
+  semibold: { fontFamily: face.semibold },
+  stepper: { flexDirection: 'row', alignItems: 'center', marginTop: -space.s },
+  stepperLabel: { flex: 1, fontFamily: face.semibold },
   iconSpace: { width: 44, height: 44 },
-  tiles: { flexDirection: 'row', gap: space.s },
-  card: {
-    borderRadius: radius.card,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    padding: space.l,
-    gap: space.m,
-  },
-  weekLetters: { flexDirection: 'row' },
-  month: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.xs },
-  day: { alignItems: 'center', gap: 2, minHeight: 44 },
-  mark: { alignItems: 'center', justifyContent: 'center' },
-  markSelected: { backgroundColor: hue.emerald.wash, borderWidth: 2 },
-  markToday: { borderWidth: 2 },
-  dayNumber: { fontSize: 12, lineHeight: 15 },
-  dayNumberOn: { color: hue.emerald.text, fontFamily: face.bold },
-  stack: { height: 16, borderRadius: 8, overflow: 'hidden', flexDirection: 'row', gap: 3 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 44,
-    paddingHorizontal: space.m - 2,
-    borderRadius: radius.full,
-    borderWidth: 2,
-  },
-  chipGrow: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: space.s },
-  chipDot: { width: 10, height: 10, borderRadius: 5 },
-  chipLabel: { color: color.text, fontFamily: face.semibold },
-  axis: { fontSize: 11, lineHeight: 13, marginTop: -6 },
-  grid: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: color.grid },
-  bar: { borderTopLeftRadius: 4, borderTopRightRadius: 4, overflow: 'hidden', flexDirection: 'column-reverse' },
-  barOn: { borderWidth: 2 },
-  zero: { flex: 1, backgroundColor: color.hairline },
-  barLabel: { fontSize: 11, lineHeight: 16, marginTop: 4 },
-  list: { gap: space.s },
-  filterRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-  empty: { alignItems: 'center', gap: space.m, paddingVertical: space.l },
-  entryWrap: { gap: space.s },
-  dayHead: { marginTop: space.s },
-  entry: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.m,
-    minHeight: 72,
-    paddingVertical: space.s,
-    paddingHorizontal: space.m,
-    borderRadius: radius.tile,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-  },
-  entryTitle: { fontFamily: face.bold, fontSize: 17 },
-  entryLine: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
-  sheetRow: { flexDirection: 'row', alignItems: 'center', gap: space.l },
-  sheetFacts: { gap: space.xs },
+  surface: { backgroundColor: color.raised, borderRadius: radius.soft, borderCurve: 'continuous', borderWidth: stroke.hair, padding: space.l, gap: space.m },
+  letters: { flexDirection: 'row' },
+  letter: { fontFamily: face.semibold },
+  month: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.xxs },
+  day: { alignItems: 'center', gap: 1, minHeight: 44 },
+  markWrap: { alignItems: 'center', justifyContent: 'center', borderRadius: radius.full },
+  dayNumber: { color: color.muted },
+  dayToday: { color: color.text, fontFamily: face.semibold },
+  daySelected: { color: hue.emerald.text, fontFamily: face.bold },
+  todayDot: { width: 4, height: 4, borderRadius: radius.full },
+  rule: { height: StyleSheet.hairlineWidth },
+  figures: { flexDirection: 'row', flexWrap: 'wrap', gap: space.m },
+  figure: { flexBasis: '28%', flexGrow: 1 },
+  figureWide: { flexBasis: '45%', flexGrow: 1 },
+  toolsStacked: { flexDirection: 'column', alignItems: 'stretch' },
+  entryUnder: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.m, marginTop: space.xxs },
+  markChosen: { backgroundColor: hue.emerald.wash, borderWidth: 1.5 },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: space.s },
+  narrowed: { flexDirection: 'row', alignItems: 'center', gap: space.s, marginTop: -space.s },
+  empty: { alignItems: 'center', gap: space.s, paddingVertical: space.l },
+  entry: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 64, paddingVertical: space.m, paddingHorizontal: space.l },
+  entryEnd: { alignItems: 'flex-end', gap: space.xxs },
+  outcome: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  sheetScroll: { maxHeight: 420 },
+  sheetBody: { gap: space.l },
 });

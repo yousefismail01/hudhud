@@ -1,10 +1,11 @@
+import { WEEK_LETTERS, weekDaysOf } from '@/lib/calendar';
 import { useEffect, useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Pop, Rise } from '@/components/motion';
 import { shareLine, shareMessage } from '@/lib/share-card';
-import { dayKey, shiftDay } from '@/lib/strength';
+import { dayKey, weekdayOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art, Bolt, FinishArt, Glow, Sparkle } from '@/ui/art';
 import { Bird, useBirdEvent } from '@/ui/bird';
@@ -23,7 +24,6 @@ function title(streak: number): string {
   return 'Steadfast';
 }
 
-const INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 /**
  * The day's first recitation: a big gold bolt with Hudhud, wings raised, in a
@@ -35,18 +35,18 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
   const lines = useLines();
   const week = useMemo(() => {
     const recited = new Set(log.map((row) => row.day));
-    const today = new Date(now).getDay();
     const key = dayKey(now);
-    return Array.from({ length: 7 }, (_, i) => ({
-      initial: INITIALS[i],
-      name: WEEKDAY_NAMES[i],
-      today: i === today,
-      ahead: i > today,
+    // Monday to Sunday (lib/calendar), each day by its own weekday.
+    return weekDaysOf(key).map((day, i) => ({
+      initial: WEEK_LETTERS[i],
+      name: WEEKDAY_NAMES[weekdayOf(day)],
+      today: day === key,
+      ahead: day > key,
       // A lighter day (lib/pause) with nothing recited is a day off, not a spent freeze.
-      rest: settings.days[i] === false || pausedDays.has(shiftDay(key, i - today)),
-      lit: recited.has(shiftDay(key, i - today)) || i === today,
-      frozen: frozenDays.has(shiftDay(key, i - today)) && !pausedDays.has(shiftDay(key, i - today)),
-      lighter: pausedDays.has(shiftDay(key, i - today)),
+      rest: settings.days[weekdayOf(day)] === false || pausedDays.has(day),
+      lit: recited.has(day) || day === key,
+      frozen: frozenDays.has(day) && !pausedDays.has(day),
+      lighter: pausedDays.has(day),
     }));
   }, [log, now, settings.days, frozenDays, pausedDays]);
 

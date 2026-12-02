@@ -32,9 +32,9 @@ export default function EntriesBench() {
     let id = 1;
     for (let d = 6; d >= 0; d--) {
       const day = shiftDay(today, -d);
-      rows.push({ id: id++, day, kind: 'old', title: 'An-Naba to An-Naazi’aat', rating: d % 3 ? 'solid' : 'shaky', noor: 80, at: now - d * 86_400_000 - 3_600_000 });
+      rows.push({ id: id++, day, kind: 'old', title: "An-Naba to An-Nazi'at", rating: d % 3 ? 'solid' : 'shaky', noor: 80, at: now - d * 86_400_000 - 3_600_000 });
       if (d % 2 === 0) rows.push({ id: id++, day, kind: 'new', title: 'Al-Mulk 1–5', rating: 'solid', noor: 60, at: now - d * 86_400_000 - 1_800_000 });
-      if (d === 1) rows.push({ id: id++, day, kind: 'read', title: 'Al-Baqara 142–176', rating: 'read', noor: 12, at: now - d * 86_400_000 });
+      if (d === 1) rows.push({ id: id++, day, kind: 'read', title: 'Al-Baqarah 142–176', rating: 'read', noor: 12, at: now - d * 86_400_000 });
     }
     return rows;
   }, [now]);

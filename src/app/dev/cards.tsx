@@ -23,7 +23,7 @@ const CARDS: Bench[] = [
   { name: 'Level', shared: { kind: 'level', level: 12 }, art: (size) => <Art name="levelUpBadge" size={size} /> },
   { name: 'Group khatm, public', shared: { kind: 'groupKhatm', name: 'Fajr circle', public: true }, art: (size) => <Art name="khatmComplete" size={size} /> },
   { name: 'Group khatm, private', shared: { kind: 'groupKhatm', name: 'Fajr circle', public: false }, art: (size) => <Art name="khatmComplete" size={size} /> },
-  { name: 'Long line', shared: { kind: 'emblem', surah: 'Al-Mumtahana' }, art: (size) => <Emblem surah={60} size={size} bare /> },
+  { name: 'Long line', shared: { kind: 'emblem', surah: 'Al-Mumtahanah' }, art: (size) => <Emblem surah={60} size={size} bare /> },
   { name: 'With a caption (for goals)', shared: { kind: 'award', title: 'Juz 30 by Ramadan' }, art: (size) => <MedalArt id="surah1" earned size={size} />, caption: 'Goal reached' },
 ];
 

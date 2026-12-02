@@ -37,6 +37,8 @@ export function SearchField({
     <View style={[styles.search, outlined && { borderWidth: stroke.hair, borderColor: lines.hairline }, style]}>
       <SymbolView accessible={false} name="magnifyingglass" size={15} tintColor={color.muted} />
       <TextInput
+        // As every Txt: the typed words grow with the phone's text size up to 1.6×, so the field never overflows its row.
+        maxFontSizeMultiplier={1.6}
         accessibilityLabel={label}
         value={value}
         onChangeText={onChange}

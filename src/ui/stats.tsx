@@ -1,4 +1,4 @@
-import { SymbolView } from 'expo-symbols';
+import { type SFSymbol, SymbolView } from 'expo-symbols';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Animated, type ColorValue, type DimensionValue, Easing, Pressable, StyleSheet, type StyleProp, useWindowDimensions, View, type ViewStyle } from 'react-native';
 
@@ -66,6 +66,57 @@ export function ProgressBar({ value, tone = 'emerald', height = 5, width, min = 
   return (
     <View style={[styles.track, { height, borderRadius: height / 2 }, width !== undefined && { width }, track !== undefined && { backgroundColor: track }]}>
       <Animated.View style={{ height, borderRadius: height / 2, width: fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }), backgroundColor: hue[tone].base }} />
+    </View>
+  );
+}
+
+/**
+ * How a whole divides (Weekly insights' retention and ratings): one thin bar of segments in their hues, each as
+ * wide as its share, with a key under it naming each segment with its count, so colour is never the only word.
+ * Decorative to VoiceOver: the caller says the sentence (`spoken`), as one stop.
+ */
+export function ShareBar({ segments, spoken }: { segments: readonly { key: string; tone: HueName; value: number; label: string; /** A mark beside the count, so the key never rests on colour alone. */ symbol?: SFSymbol }[]; spoken: string }) {
+  const shown = segments.filter((s) => s.value > 0);
+  if (!shown.length) return null;
+  return (
+    <View accessible accessibilityLabel={spoken} style={styles.share}>
+      <View style={styles.shareBar}>
+        {shown.map((s) => (
+          <View key={s.key} style={{ flex: s.value, backgroundColor: hue[s.tone].base }} />
+        ))}
+      </View>
+      <View style={styles.shareKey} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        {shown.map((s) => (
+          <View key={s.key} style={styles.shareItem}>
+            {s.symbol ? <SymbolView accessible={false} name={s.symbol} size={14} tintColor={hue[s.tone].base} /> : <View style={[styles.shareDot, { backgroundColor: hue[s.tone].base }]} />}
+            <Txt variant="caption">
+              <Txt variant="caption" style={styles.strong}>
+                {s.value}
+              </Txt>{' '}
+              {s.label}
+            </Txt>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * A figure in a row of them (Today's This week, Weekly insights' overview): the value large, its unit beside it
+ * on the same line, its label under. No frame: the surface holding the row is the card. `spoken` is what
+ * VoiceOver says, in words.
+ */
+export function Figure({ value, unit, label, tone, spoken, style }: { value: string; unit?: string; label: string; tone?: HueName; spoken: string; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.figure, style]} accessible accessibilityLabel={spoken}>
+      <View style={styles.figureLine}>
+        <Txt variant="title" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={tone ? { color: hue[tone].text } : undefined}>
+          {value}
+        </Txt>
+        {unit ? <Txt variant="caption">{unit}</Txt> : null}
+      </View>
+      <Txt variant="caption">{label}</Txt>
     </View>
   );
 }
@@ -228,7 +279,7 @@ export type WeekDay = { day: string; recited: boolean; label?: string };
  * or below; `size` 24 for a compact strip, 34 for a page's own. The strip is one element to VoiceOver: give `label`.
  */
 /** One day's column in a strip drawn by its caller: what VoiceOver says, and what a tap does. */
-export type WeekSlot = { accessibilityLabel?: string; onPress?: () => void; disabled?: boolean; style?: StyleProp<ViewStyle> };
+export type WeekSlot = { accessibilityLabel?: string; accessibilityHint?: string; onPress?: () => void; disabled?: boolean; style?: StyleProp<ViewStyle> };
 
 /**
  * A week as a row of days. By default each day is a dot, or a check once recited. A screen that draws its own days
@@ -273,6 +324,7 @@ export function WeekStrip<T = WeekDay>({
                 disabled={slot.disabled}
                 accessibilityRole="button"
                 accessibilityLabel={slot.accessibilityLabel}
+                accessibilityHint={slot.accessibilityHint}
                 onPress={slot.onPress}
                 style={({ pressed }) => [styles.dayCol, dayStyle, slot.style, pressed && styles.pressed]}>
                 {content}
@@ -349,4 +401,12 @@ const styles = StyleSheet.create({
   day: { alignItems: 'center', justifyContent: 'center', backgroundColor: color.pillOn },
   dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: color.muted },
   dotBig: { width: 6, height: 6, borderRadius: 3 },
+  share: { gap: space.s },
+  shareBar: { height: 8, borderRadius: radius.full, overflow: 'hidden', flexDirection: 'row', gap: space.xxs },
+  shareKey: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.m, rowGap: space.xs },
+  shareItem: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  shareDot: { width: 8, height: 8, borderRadius: radius.full },
+  strong: { fontFamily: face.semibold, color: color.text },
+  figure: { flex: 1, gap: space.xxs },
+  figureLine: { flexDirection: 'row', alignItems: 'baseline', gap: space.xxs, flexWrap: 'wrap' },
 });

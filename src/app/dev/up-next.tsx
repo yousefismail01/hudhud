@@ -19,7 +19,7 @@ const ORDERS: Record<string, LearnOrder | undefined> = {
 
 /**
  * Development only: Up next and Your plan over the owner's account (Juz 30, Al-Mulk to
- * Al-Haaqqa, half of Al-Ma'aarij), `/dev/up-next?state=owner|pins|relearn&page=plan`.
+ * Al-Haqqah, half of Al-Ma'arij), `/dev/up-next?state=owner|pins|relearn&page=plan`.
  * The real store underneath, its snapshot, agenda and Up next swapped for the fixture's.
  */
 export default function UpNextBench() {

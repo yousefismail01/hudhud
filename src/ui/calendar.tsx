@@ -15,7 +15,8 @@ import { Art } from '@/ui/art';
 import { color, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-export type DayState = 'recited' | 'frozen' | 'rest' | 'none' | 'open' | 'future';
+/** `before`: a day before the reciter's first recitation: nothing drawn, never counted (Weekly insights). */
+export type DayState = 'recited' | 'frozen' | 'rest' | 'none' | 'open' | 'future' | 'before' | 'untracked' | 'travel';
 
 /** Words for each mark, as the legend shows them and VoiceOver reads them. */
 export const DAY_WORDS: Record<DayState, string> = {
@@ -24,7 +25,12 @@ export const DAY_WORDS: Record<DayState, string> = {
   rest: 'Rest',
   none: NO_RECITATION,
   open: 'Not yet',
-  future: 'Ahead',
+  future: 'Upcoming',
+  before: 'Before you began',
+  /** A day before set days were kept (lib/schedule): not planned, not missed. */
+  untracked: 'Not tracked',
+  /** A date skipped by travel (lib/travel): not planned, not missed, not recited. */
+  travel: 'Time zone change',
 };
 
 /** A day's mark, drawn `size` across (the art; dashes and dots are a fixed small size). */
@@ -33,6 +39,9 @@ export function DayMark({ state, size }: { state: DayState; size: number }) {
   if (state === 'frozen') return <Art name="streakFreeze" size={size} />;
   if (state === 'none') return <Art name="streakUnlit" size={Math.max(size - space.xs, space.m)} style={styles.unlit} />;
   if (state === 'rest') return <View style={styles.restDash} />;
+  // Holds its place, so the days stay in their columns.
+  // An outline only: a day that is drawn, and plainly not one that was missed.
+  if (state === 'before' || state === 'untracked' || state === 'travel') return <View style={[styles.dot, styles.before]} />;
   return <View style={[styles.dot, state === 'future' && styles.future]} />;
 }
 
@@ -61,6 +70,9 @@ const styles = StyleSheet.create({
   markBox: { minWidth: icon18, alignItems: 'center', justifyContent: 'center' },
   unlit: { opacity: 0.55 },
   restDash: { width: space.m, height: 3, borderRadius: space.xxs, backgroundColor: color.faint },
-  dot: { width: space.s, height: space.s, borderRadius: space.xs, backgroundColor: color.hairline },
-  future: { backgroundColor: color.future },
+  // The dots for days open or ahead: the tokens meant for them, which stay visible on a raised surface in dark.
+  // Shape tells them apart, not a shade: a day still open is a filled dot, a day ahead a ring (both 3:1 or more).
+  dot: { width: space.s, height: space.s, borderRadius: space.xs, backgroundColor: color.muted },
+  future: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: color.faint },
+  before: { backgroundColor: 'transparent', borderWidth: 1, borderStyle: 'dashed', borderColor: color.faint },
 });

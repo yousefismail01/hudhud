@@ -187,8 +187,8 @@ export function Cell({
 export type SegmentOption<V extends string> = { value: V; label: string; icon?: SFSymbol; tone?: HueName };
 
 /**
- * The one segmented control (UI_AUDIT §5): a pale pill split into equal answers; the chosen one takes the wash and an
- * edge, in its own colour if it has one. A tab list of tabs to VoiceOver, each with `selected`. Five short labels
+ * The one segmented control (UI_AUDIT §5): a pale pill split into equal answers; the chosen one is lifted on the raised
+ * face with its wash (in its own colour if it has one) and a hairline edge. A tab list of tabs to VoiceOver, each with `selected`. Five short labels
  * ("0.75×" … "2×") fit a 375-pt phone: with five or more the segments' side padding narrows, never the type.
  */
 export function SegmentedControl<V extends string>({
@@ -229,7 +229,8 @@ export function SegmentedControl<V extends string>({
               style={({ pressed }) => [
                 styles.segment,
                 { minHeight: height, paddingHorizontal: tight ? space.xs : space.s },
-                on && { borderColor: o.tone ? lines.hue[o.tone].base : lines.hue.emerald.base, backgroundColor: color.raised },
+                // The chosen one is lifted: the raised face, its wash and a hairline (owner, 2026-12-02: a thick coloured edge was too heavy).
+                on && [styles.segmentOn, { borderColor: lines.hairline }],
                 pressed && { opacity: opacity.pressedFace },
               ]}>
               {on ? <Wash from={color.raised} to={ramp ? ramp.wash : color.mintFill} angle="diagonal" round={height / 2} /> : null}
@@ -277,8 +278,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: radius.full,
     overflow: 'hidden',
-    borderWidth: stroke.strong,
+    borderWidth: stroke.hair,
     borderColor: 'transparent',
   },
+  segmentOn: { backgroundColor: color.raised },
   segmentLabel: { flexShrink: 1, fontFamily: face.bold },
 });

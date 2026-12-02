@@ -1,6 +1,6 @@
 import { router } from "@/lib/router";
 import { SymbolView } from "expo-symbols";
-import { type ComponentRef, useMemo, useRef, useState } from "react";
+import { type ComponentRef, useCallback, useMemo, useRef, useState } from "react";
 import {
   ScrollView,
   Share,
@@ -13,7 +13,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { PressScale, Rise } from "@/components/motion";
 import { NO_RECITATION, streakWords } from "@/lib/shown";
-import { dayKey, shiftDay } from "@/lib/strength";
+import { restOn } from "@/lib/schedule";
+import { dayKey, weekdayOf } from "@/lib/strength";
 import { useStore } from "@/state/store";
 import { Art, StreakMark } from "@/ui/art";
 import { Bird, BirdStage } from "@/ui/bird";
@@ -22,10 +23,10 @@ import { Choice, Sheet } from "@/ui/sheet";
 import { Beads } from "@/ui/beads";
 import { CalendarLegend, DayMark } from "@/ui/calendar";
 import { WeekStrip } from "@/ui/stats";
+import { columnOf, WEEK_LETTERS, weekDaysOf } from "@/lib/calendar";
 import { color, control, hue, margin, radius, space, useLines } from "@/ui/tokens";
 import { face, Txt } from "@/ui/type";
 
-const INITIALS = ["S", "M", "T", "W", "T", "F", "S"];
 const STREAK_GOALS = [7, 14, 30, 50] as const;
 
 type Cell = {
@@ -60,8 +61,14 @@ function Streak() {
     maxFreezes,
     frozenDays,
     pausedDays,
+    daysSet,
     daysToNextFreeze,
   } = useStore();
+  // A past day by the days set on it (lib/schedule, as the streak counts it); today and ahead by today's settings.
+  const restDay = useCallback(
+    (key: string, todayKey: string) => (key < todayKey ? restOn(daysSet, key) : settings.days[weekdayOf(key)] === false),
+    [daysSet, settings.days],
+  );
   const [offset, setOffset] = useState(0);
   const [goalOpen, setGoalOpen] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -72,24 +79,19 @@ function Streak() {
   const card = Math.min(width - margin.screen * 2, 340);
   const cardRef = useRef<ComponentRef<typeof View>>(null);
   const week = useMemo(() => {
-    const todayIndex = new Date(now).getDay();
     const todayKey = dayKey(now);
-    return INITIALS.map((initial, i) => {
-      const key = shiftDay(todayKey, i - todayIndex);
-      return {
-        initial,
-        name: new Date(`${key}T12:00:00`).toLocaleDateString(undefined, {
-          weekday: "long",
-        }),
-        kept: recited.has(key),
-        // A lighter day (lib/pause) with nothing recited is drawn as a day off, never as a spent freeze.
-        frozen: frozenDays.has(key) && !pausedDays.has(key),
-        lighter: pausedDays.has(key),
-        ahead: i > todayIndex,
-        rest: settings.days[i] === false || pausedDays.has(key),
-      };
-    });
-  }, [now, recited, settings.days, frozenDays, pausedDays]);
+    // Monday to Sunday (lib/calendar), each day by its own weekday.
+    return weekDaysOf(todayKey).map((key, i) => ({
+      initial: WEEK_LETTERS[i],
+      name: new Date(`${key}T12:00:00`).toLocaleDateString(undefined, { weekday: "long" }),
+      kept: recited.has(key),
+      // A lighter day (lib/pause) with nothing recited is drawn as a day off, never as a spent freeze.
+      frozen: frozenDays.has(key) && !pausedDays.has(key),
+      lighter: pausedDays.has(key),
+      ahead: key > todayKey,
+      rest: restDay(key, todayKey) || pausedDays.has(key),
+    }));
+  }, [now, recited, restDay, frozenDays, pausedDays]);
 
   const month = useMemo(() => {
     const today = new Date(now);
@@ -110,7 +112,7 @@ function Streak() {
         recited: recited.has(key),
         today: key === todayKey,
         future: key > todayKey,
-        rest: settings.days[date.getDay()] === false,
+        rest: restDay(key, todayKey),
       });
     }
     return {
@@ -119,11 +121,12 @@ function Streak() {
         month: "long",
         year: "numeric",
       }),
-      lead: first.getDay(),
+      // Monday-first rows (lib/calendar): the blanks before the 1st.
+      lead: columnOf(dayKey(first.getTime())),
       cells,
       done: cells.filter((c) => c.recited).length,
     };
-  }, [now, offset, recited, settings.days]);
+  }, [now, offset, recited, restDay]);
 
   const step = (by: number) => {
     feel.select();
@@ -413,7 +416,7 @@ function Streak() {
               </PressScale>
             </View>
             <View style={styles.grid}>
-              {INITIALS.map((initial, i) => (
+              {WEEK_LETTERS.map((initial, i) => (
                 <View key={`h${i}`} style={styles.cell}>
                   <Txt variant="micro">{initial}</Txt>
                 </View>
