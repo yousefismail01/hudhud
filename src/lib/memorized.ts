@@ -90,14 +90,18 @@ export function partlyKnown(mask: Uint8Array, passage: number, within: AyahRange
 
 /**
  * A stretch's sections as the picker's sheet applied them: those switched on are known, those switched off are not,
- * and those left as they were keep their ayahs (a custom range inside one stays).
+ * and those left as they were keep their ayahs (a custom range inside one stays). `touched` are the sections the
+ * reciter acted on in the sheet (a row tapped, a quarter cleared, Clear all): one of those left off is cleared even
+ * when it was only partly known as the sheet opened, so a partly known section can be unselected and Clear all
+ * clears all of the stretch. Without it only what was wholly known before can be switched off.
  */
-export function withSections(mask: Uint8Array, within: AyahRange, chosen: ReadonlySet<number>, before: ReadonlySet<number>): Uint8Array {
+export function withSections(mask: Uint8Array, within: AyahRange, chosen: ReadonlySet<number>, before: ReadonlySet<number>, touched: ReadonlySet<number> = NO_SECTIONS): Uint8Array {
   const clip = (p: number) => ({ start: Math.max(passageRange(p).start, within.start), end: Math.min(passageRange(p).end, within.end) });
   const on = [...chosen].filter((p) => !before.has(p)).map(clip);
-  const off = [...before].filter((p) => !chosen.has(p)).map(clip);
+  const off = [...new Set([...before, ...touched])].filter((p) => !chosen.has(p)).map(clip);
   return withKnown(withKnown(mask, off, false), on, true);
 }
+const NO_SECTIONS: ReadonlySet<number> = new Set();
 
 /** What the mask holds, juz by juz: its ranges in each juz, and whether that is all of the juz. */
 export function knownByJuz(mask: Uint8Array): { juz: number; ranges: AyahRange[]; whole: boolean }[] {

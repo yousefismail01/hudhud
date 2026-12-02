@@ -158,7 +158,7 @@ export function MemorizedPicker({
   whole: (kind: PickKind, n: number) => boolean;
   picks: (kind: PickKind, n: number) => number[];
   onWhole: (kind: PickKind, n: number) => void;
-  onSections: (kind: PickKind, n: number, chosen: ReadonlySet<number>, every: number, before: ReadonlySet<number>) => void;
+  onSections: (kind: PickKind, n: number, chosen: ReadonlySet<number>, every: number, before: ReadonlySet<number>, touched: ReadonlySet<number>) => void;
   shareOf?: (kind: PickKind, n: number) => number;
   partOf?: (passage: number, within: AyahRange) => boolean;
   onRange?: (range: AyahRange) => void;
@@ -294,7 +294,7 @@ export function MemorizedPicker({
         mushaf={mushaf}
         selected={openedPicked}
         partOf={partOf}
-        onApply={(next) => opened && onSections(opened.kind, opened.n, next, openedPassages.length, openedPicked)}
+        onApply={(next, touched) => opened && onSections(opened.kind, opened.n, next, openedPassages.length, openedPicked, touched)}
         onRange={opened?.kind === 'surah' ? onRange : undefined}
         onClose={() => setSheetOpen(false)}
       />
@@ -471,7 +471,8 @@ function SectionsSheet({
   passages: number[];
   selected: ReadonlySet<number>;
   partOf?: (passage: number, within: AyahRange) => boolean;
-  onApply: (next: ReadonlySet<number>) => void;
+  /** What is chosen, and the sections the reciter acted on (one of those left off is cleared even if it was only partly known). */
+  onApply: (next: ReadonlySet<number>, touched: ReadonlySet<number>) => void;
   onRange?: (range: AyahRange) => void;
   onClose: () => void;
   mushaf: string;
@@ -479,7 +480,9 @@ function SectionsSheet({
   const edges = useEdges();
   const { height } = useWindowDimensions();
   const [draft, setDraft] = useState<Set<number> | null>(null);
-  const [undo, setUndo] = useState<Set<number> | null>(null);
+  // The sections acted on here: a partly known one stays as it is until it is, and is cleared once it is left off.
+  const [touched, setTouched] = useState<Set<number>>(() => new Set());
+  const [undo, setUndo] = useState<{ draft: Set<number> | null; touched: Set<number> } | null>(null);
   const [expanded, setExpanded] = useState(false);
   // A new opening starts from what is chosen now.
   const [openedFor, setOpenedFor] = useState('');
@@ -487,6 +490,7 @@ function SectionsSheet({
   if (key !== openedFor) {
     setOpenedFor(key);
     setDraft(null);
+    setTouched(new Set());
     setUndo(null);
     setExpanded(false);
   }
@@ -494,7 +498,9 @@ function SectionsSheet({
   const print = mushafOf(mushaf);
   const count = passages.filter((p) => chosen.has(p)).length;
   const groups = useMemo(() => quarters(within, passages), [within, passages]);
-  const changed = !!draft && (draft.size !== selected.size || [...draft].some((p) => !selected.has(p)));
+  const partly = (p: number) => !!partOf?.(p, within);
+  // Changed: the choice differs, or a partly known section was acted on (on or off, it is no longer as it was).
+  const changed = (!!draft && (draft.size !== selected.size || [...draft].some((p) => !selected.has(p)))) || [...touched].some((p) => !selected.has(p) && partly(p));
   const set = (list: number[], on: boolean) => {
     const next = new Set(chosen);
     for (const p of list) {
@@ -504,10 +510,13 @@ function SectionsSheet({
     feel.select();
     setUndo(null);
     setDraft(next);
+    setTouched((was) => new Set([...was, ...list]));
   };
+  // Everything in the stretch, the partly known sections too: with none wholly chosen there may still be ayahs to clear.
+  const anything = count > 0 || passages.some((p) => !touched.has(p) && partly(p));
   const clearAll = () => {
-    if (!count) return;
-    const before = new Set(chosen);
+    if (!anything) return;
+    const before = { draft, touched };
     set(passages, false);
     setUndo(before);
   };
@@ -538,7 +547,8 @@ function SectionsSheet({
               label="Undo"
               symbol="arrow.uturn.backward"
               onPress={() => {
-                setDraft(undo);
+                setDraft(undo.draft);
+                setTouched(undo.touched);
                 setUndo(null);
               }}
             />
@@ -557,6 +567,23 @@ function SectionsSheet({
         </View>
       </View>
       <ScrollView scrollsToTop={false} style={{ maxHeight: height * (expanded ? 0.62 : 0.4) }} contentContainerStyle={styles.groups} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        {/* First, where it is seen as the sheet opens (it sat under the whole list of sections, and a reciter who knows
+            only some ayahs did not find it). */}
+        {onRange ? (
+          <View style={styles.custom}>
+            <Txt variant="label" style={styles.bold}>
+              A range of ayahs
+            </Txt>
+            <Txt variant="caption">Know only some ayahs of this surah? Give the first and the last.</Txt>
+            <RangeFields
+              surah={n}
+              onAdd={(range) => {
+                onRange(range);
+                onClose();
+              }}
+            />
+          </View>
+        ) : null}
         {groups.map((g) => {
           const inGroup = g.passages.filter((p) => chosen.has(p)).length;
           const all = inGroup === g.passages.length;
@@ -588,7 +615,8 @@ function SectionsSheet({
                 {g.passages.map((p, i) => {
                   const range = { start: Math.max(passageRange(p).start, within.start), end: Math.min(passageRange(p).end, within.end) };
                   const on = chosen.has(p);
-                  const part = !on && draft === null && !!partOf?.(p, within);
+                  // Partly known until it is acted on: then it is on or off, as the row says.
+                  const part = !on && !touched.has(p) && partly(p);
                   const pages = pageRefOf([range], print);
                   return (
                     <PressScale
@@ -613,28 +641,13 @@ function SectionsSheet({
             </View>
           );
         })}
-        {onRange ? (
-          <View style={styles.custom}>
-            <Txt variant="label" style={styles.bold}>
-              Custom range
-            </Txt>
-            <Txt variant="caption">When you know part of a section.</Txt>
-            <RangeFields
-              surah={n}
-              onAdd={(range) => {
-                onRange(range);
-                onClose();
-              }}
-            />
-          </View>
-        ) : null}
       </ScrollView>
       <Button
         kind="accent"
         label="Apply selection"
         style={styles.apply}
         onPress={() => {
-          if (draft) onApply(draft);
+          if (draft) onApply(draft, touched);
           onClose();
         }}
       />

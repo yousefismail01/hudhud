@@ -184,5 +184,13 @@ describe('the picker\'s figures', () => {
     expect(allKnown(applied, passageRange(first + 1))).toBe(true);
     // Switched off: gone.
     expect(allKnown(withSections(applied, baqara, new Set(), new Set([first + 1])), passageRange(first + 1))).toBe(false);
+
+    // A partly known section left alone keeps its ayahs; one the reciter acted on and left off is cleared, though it was never whole.
+    expect(withSections(m, baqara, new Set(), new Set())[baqara.start + 2]).toBe(1);
+    const cleared = withSections(m, baqara, new Set(), new Set(), new Set([first]));
+    expect(cleared[baqara.start]).toBe(0);
+    expect(cleared[baqara.start + 2]).toBe(0);
+    // Acted on and left on: known in full.
+    expect(allKnown(withSections(m, baqara, new Set([first]), new Set(), new Set([first])), passageRange(first))).toBe(true);
   });
 });

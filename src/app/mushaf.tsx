@@ -12,7 +12,7 @@
  * Reading here records nothing (no log row, no khatm, no plan change).
  */
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Animated, FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,7 +21,7 @@ import { ayahRef, juzOfAyah, surahRange, surahs, TOTAL_AYAHS } from '@/data/qura
 import { play, usePlayer } from '@/lib/ayah-player';
 import { highlightMap, isBookmarked } from '@/lib/marks';
 import { ayahHifz, tasksOnPage } from '@/lib/mushaf-hifz';
-import { HOLD_HINT, holdHintDue, holdHintSeen, keepPage, keepPrefs, lastPage, type ReaderPrefs, readerOpened, readerPrefs, sizeAfter, styleOf, takePlace } from '@/lib/mushaf-place';
+import { HOLD_HINT, holdHintDue, holdHintSeen, keepPage, keepPrefs, lastPage, type ReaderPrefs, readerOpened, readerPrefs, sizeAfter, styleOf, takePlace, zoomDuring } from '@/lib/mushaf-place';
 import { themeOf, themeShade } from '@/lib/mushaf-shade';
 import { similarIn } from '@/lib/similar';
 import { passageOutlook, type PassageOutlook } from '@/lib/plan';
@@ -331,7 +331,8 @@ export default function MushafScreen() {
     const after = setTimeout(() => setOnly(null), JUMP_SETTLE_MS);
     return () => clearTimeout(after);
   }, [page]);
-  // Two fingers change the translation view's text size (lib/mushaf-place `sizeAfter`: by tenths, kept when the pinch ends).
+  // Two fingers change the translation view's text size. While they move, what is drawn is scaled with them (one
+  // native transform, no text laid out again); when they lift, the text is set once at the size they reached.
   const translating = prefs.mode === 'translation';
   const resize = useCallback((size: number) => {
     setPrefs((p) => {
@@ -340,7 +341,12 @@ export default function MushafScreen() {
       return kept;
     });
   }, []);
-  const pinch = useMemo(() => sizePinch(translating, resize), [translating, resize]);
+  const [zoom] = useState(() => new Animated.Value(1));
+  const pinch = useMemo(() => sizePinch(translating, zoom, resize, reducedMotion), [translating, zoom, resize, reducedMotion]);
+  // The text is set at its new size: in the same commit the drawn scale goes back to 1, so nothing jumps.
+  useLayoutEffect(() => {
+    zoom.setValue(1);
+  }, [prefs.size, zoom]);
   const setMode = (mode: ReaderPrefs['mode']) => {
     const next = { ...prefs, mode };
     Animated.timing(pageFade, { toValue: 0, duration: reducedMotion ? 0 : 140, useNativeDriver: true }).start(() => {
@@ -367,6 +373,8 @@ export default function MushafScreen() {
       <GestureHandlerRootView style={styles.flex}>
       <GestureDetector gesture={pinch}>
       <Animated.View style={[styles.flex, { opacity: pageFade }]}>
+      {/* The pinch's scale, from the top of the page so the lines grow down from where they are read. */}
+      <Animated.View style={[styles.flex, styles.zoomed, { transform: [{ scale: zoom }] }]}>
       <FlatList
         ref={list}
         data={PAGES}
@@ -434,6 +442,7 @@ export default function MushafScreen() {
         }}
       />
 
+      </Animated.View>
       </Animated.View>
       </GestureDetector>
       </GestureHandlerRootView>
@@ -670,23 +679,29 @@ export default function MushafScreen() {
 }
 
 /**
- * Two fingers on the translation view: the text's size follows the pinch by tenths (lib/mushaf-place `sizeAfter`),
- * from the size kept when it began. Each step is kept as it is made (a handful of small writes a pinch).
+ * Two fingers on the translation view. While they move, the page is scaled with them (`zoom`, a transform: the
+ * text is not laid out again, so it follows every frame); when they lift, the text is set once at the size they
+ * reached (lib/mushaf-place `sizeAfter`) and kept. A pinch that ends where it began, or is taken away by the
+ * system, eases back to the size it had.
  */
-function sizePinch(enabled: boolean, resize: (size: number) => void) {
+function sizePinch(enabled: boolean, zoom: Animated.Value, resize: (size: number) => void, reduced: boolean) {
   let from = 1;
-  let now = 1;
+  const settle = () => {
+    if (reduced) zoom.setValue(1);
+    else Animated.spring(zoom, { toValue: 1, friction: 9, tension: 120, useNativeDriver: false }).start();
+  };
   return Gesture.Pinch()
     .runOnJS(true)
     .enabled(enabled)
     .onStart(() => {
-      from = now = readerPrefs().size;
+      from = readerPrefs().size;
     })
-    .onUpdate((e) => {
-      const next = sizeAfter(from, e.scale);
-      if (next === now) return;
-      now = next;
-      resize(next);
+    .onUpdate((e) => zoom.setValue(zoomDuring(from, e.scale)))
+    .onEnd((e, done) => {
+      const next = done ? sizeAfter(from, e.scale) : from;
+      // The same size: nothing is set again, so the drawn scale eases back by itself.
+      if (next === from) settle();
+      else resize(next);
     });
 }
 
@@ -869,6 +884,8 @@ const styles = StyleSheet.create({
   pressed: { opacity: opacity.pressedFace },
   bold: { fontFamily: face.bold },
   flex: { flex: 1 },
+  // The pinch scales from the top of the view: the lines being read stay under the fingers' upper edge and grow downward.
+  zoomed: { transformOrigin: 'top' },
   playerSlot: { paddingHorizontal: space.s },
   bottom: {
     position: 'absolute',

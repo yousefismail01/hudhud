@@ -45,12 +45,17 @@ describe('titles name whole units as the unit', () => {
     expect(titleOfRanges([range(77, 1, 14), surahRange(78), range(79, 27, 46)])).toBe("Al-Mursalaat 1–14, An-Naba and An-Naazi'aat 27–46");
   });
 
-  test('a stretch read in order names its ends, and a bare name only for a surah read whole', () => {
+  test('a stretch read in order: its ends when nothing is stepped over, its parts by name when something is', () => {
     expect(spanTitle([surahRange(104), surahRange(105)])).toBe('Al-Humaza to Al-Fil');
-    // Al-Maa'un 1–5 stepped over (recited lately): its name keeps the ayah.
-    expect(spanTitle([surahRange(106), range(107, 6, 7)])).toBe("Quraish to Al-Maa'un 7");
-    expect(spanTitle([range(95, 3, 8), surahRange(96), surahRange(99)])).toBe('At-Tin 3 to Az-Zalzala');
+    // Al-Maa'un 1–5 stepped over (recited lately): never "Quraish to Al-Maa'un 7", which reads as all of both.
+    expect(spanTitle([surahRange(106), range(107, 6, 7)])).toBe("Quraish and Al-Maa'un 6–7");
+    // At-Tin 3–8 runs on into Al-Alaq (one stretch); Al-Qadr and Al-Bayyina are stepped over.
+    expect(spanTitle([range(95, 3, 8), surahRange(96), surahRange(99)])).toBe('At-Tin 3 to Al-Alaq 19 and Az-Zalzala');
     expect(spanTitle([range(67, 1, 10), range(67, 15, 30)])).toBe('Al-Mulk 1–10 and 15–30');
+    // The owner's case: the round wraps to Al-Qalam and steps over what is not due.
+    expect(spanTitle([range(68, 1, 33), range(69, 38, 52)])).toBe('Al-Qalam 1–33 and Al-Haaqqa 38–52');
+    // More parts than can be named: the ends, said to be in parts.
+    expect(spanTitle([range(68, 1, 5), range(68, 20, 25), range(69, 1, 3), range(69, 38, 52)])).toBe('Al-Qalam 1 to Al-Haaqqa 52, in parts');
   });
 });
 

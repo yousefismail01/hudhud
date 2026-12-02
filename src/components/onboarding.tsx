@@ -270,8 +270,8 @@ function Flow() {
   );
   const rangeOf = (kind: PickKind, n: number) => (kind === 'juz' ? juzRange(n) : surahRange(n));
   /** The sections a sheet changed; one left alone keeps its ayahs. */
-  const setSections = (kind: PickKind, n: number, chosen: ReadonlySet<number>, _every: number, before: ReadonlySet<number>) =>
-    setKnown((mask) => withSections(mask, rangeOf(kind, n), chosen, before));
+  const setSections = (kind: PickKind, n: number, chosen: ReadonlySet<number>, _every: number, before: ReadonlySet<number>, touched: ReadonlySet<number>) =>
+    setKnown((mask) => withSections(mask, rangeOf(kind, n), chosen, before, touched));
   if (step === 'front') {
     return (
       <Front onStart={next} />

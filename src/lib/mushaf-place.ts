@@ -101,8 +101,14 @@ export type ReaderPrefs = { mode: 'page' | 'translation'; translation: number; r
 export const DEFAULT_PREFS: ReaderPrefs = { mode: 'page', translation: 20, reciter: DEFAULT_RECITER, shade: 'themes', script: 'tajweed', pinned: [], rate: 1, size: 1 };
 export const SIZE_MIN = 0.8;
 export const SIZE_MAX = 1.8;
-/** A pinch's scale applied to a size, kept in range and to a tenth (so a pinch redraws a handful of times, not every frame). */
-export const sizeAfter = (size: number, pinch: number): number => Math.round(Math.max(SIZE_MIN, Math.min(SIZE_MAX, size * pinch)) * 10) / 10;
+/**
+ * A pinch's scale applied to a size, kept in range and to a twentieth. The reader follows the fingers by scaling
+ * what is drawn and sets the text once, when the pinch ends (`zoomDuring` is the scale drawn meanwhile), so the
+ * step only has to be fine enough that the text set lands where the fingers left it.
+ */
+export const sizeAfter = (size: number, pinch: number): number => Math.round(Math.max(SIZE_MIN, Math.min(SIZE_MAX, size * pinch)) * 20) / 20;
+/** What is drawn during a pinch: the fingers' scale, held to the sizes the text can take (it stops where the text would). */
+export const zoomDuring = (size: number, pinch: number): number => Math.max(SIZE_MIN, Math.min(SIZE_MAX, size * pinch)) / size;
 /** The recitation speeds offered, slowest first (Mushaf settings; the player card steps through them). */
 export const SPEEDS = [0.75, 1, 1.25, 1.5] as const;
 const RECITER_ID = /^[\w.-]+$/;

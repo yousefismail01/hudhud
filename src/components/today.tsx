@@ -1087,7 +1087,12 @@ function TaskFeature({ task, newPaused, onWhy, onSkipped, onOpen }: { task: Task
   const own = mainRanges(task);
   const label = labelOf(own, thePrint());
   // A name and a line under it (lib/labels placeParts): a surah over its ayahs, or the first stretch over what follows it.
-  const parts = placeParts(own);
+  // A review whose round wraps is recited in the order its title says ("Al-Ma'arij, then Al-Qalam 1–33 and
+  // Al-Haaqqa 38–52"): the card keeps that order and those words, so it says what Recite and the highlighted
+  // pages show. (Sorting the stretches into mushaf order glued the end of the round to its new beginning.)
+  const said = mainTitle(task);
+  const wrap = said.indexOf(', then ');
+  const parts = wrap > 0 ? { name: said.slice(0, wrap), under: `then ${said.slice(wrap + 7)}`, whole: false } : placeParts(own);
   const amount = parts.under ? unbroken(parts.under) : null;
   // The amount is said when the line under the name does not already say it ("Ayahs 1–8" is 8 ayahs), then its pages.
   const where = sentence([parts.whole && parts.under ? null : task.subtitle, label.pageRef].filter(Boolean).join(', ')) || null;

@@ -93,8 +93,8 @@ export default function MemorizedScreen() {
 
   const toggleWhole = (kind: PickKind, n: number) => setKnown((mask) => withKnown(mask, [rangeOf(kind, n)], !allKnown(mask, rangeOf(kind, n))));
   // Only the sections the sheet changed: one left alone keeps its ayahs (a custom range inside it).
-  const setSections = (kind: PickKind, n: number, chosen: ReadonlySet<number>, _every: number, before: ReadonlySet<number>) =>
-    setKnown((mask) => withSections(mask, rangeOf(kind, n), chosen, before));
+  const setSections = (kind: PickKind, n: number, chosen: ReadonlySet<number>, _every: number, before: ReadonlySet<number>, touched: ReadonlySet<number>) =>
+    setKnown((mask) => withSections(mask, rangeOf(kind, n), chosen, before, touched));
 
   // Asked natively with the summary as its line; nothing is saved until Apply.
   const apply = async () => {
