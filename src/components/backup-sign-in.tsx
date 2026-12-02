@@ -12,7 +12,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { RestoreBody } from '@/components/backup-sheets';
+import { PARTIAL_WORDS, PartialBody, RestoreBody } from '@/components/backup-sheets';
+import { BACKUP_MESSAGES } from '@/lib/backup-engine';
 import { useAccount } from '@/state/account';
 import { useBackup } from '@/state/backup';
 import { useStore } from '@/state/store';
@@ -61,9 +62,10 @@ export function HaveAccount({ label = 'I have an account' }: { label?: string })
   };
   const give = async () => {
     setError(null);
-    const result = await backup.answer('account');
-    // On success the store is set up and onboarding, with this page, is gone.
-    if (!result.ok) setError(result.message);
+    // A damaged backup's own question restores only what it says, on this explicit yes.
+    const result = await backup.answer(prompt?.kind === 'partial' ? 'partial' : 'account');
+    // On success the store is set up and onboarding, with this page, is gone. A damaged backup puts its question here instead.
+    if (!result.ok && result.message !== BACKUP_MESSAGES.partial) setError(result.message);
   };
 
   return (
@@ -83,6 +85,16 @@ export function HaveAccount({ label = 'I have an account' }: { label?: string })
             showsVerticalScrollIndicator={false}>
             {!signedIn ? (
               <AuthPanel titles={{ signIn: 'Welcome back', signUp: 'Create a free profile' }} initialMode="signIn" scroll={scroll} />
+            ) : prompt?.kind === 'partial' ? (
+              <View style={styles.block}>
+                <Txt variant="display" center accessibilityRole="header">
+                  {PARTIAL_WORDS.title}
+                </Txt>
+                <Txt variant="body" tone="muted" center>
+                  {PARTIAL_WORDS.message}
+                </Txt>
+                <PartialBody prompt={prompt} busy={backup.busy} error={error} onRestore={() => void give()} onLater={close} />
+              </View>
             ) : prompt ? (
               <View style={styles.block}>
                 <Txt variant="display" center accessibilityRole="header">

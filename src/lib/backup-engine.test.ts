@@ -13,6 +13,7 @@ function fakeServer() {
     broken: false,
     puts: 0,
     heads: 0,
+    gets: 0,
     /** Runs once, just before the next put is applied (another phone slipping in). */
     beforePut: null as null | (() => void),
     client(user: string): BackupClient {
@@ -26,6 +27,7 @@ function fakeServer() {
             server.heads++;
             return { data: row ? headOf(row) : null, error: null };
           }
+          if (fn === 'get_backup') server.gets++;
           if (fn === 'get_backup') return { data: row ? { ...headOf(row), doc: JSON.parse(JSON.stringify(row.doc)) } : null, error: null };
           if (fn === 'put_backup') {
             server.puts++;
@@ -204,6 +206,201 @@ describe('a fresh phone and a backup on the account', () => {
     server.rows.get('u1')!.doc = 'rubbish';
     expect(await fresh.engine.answer('account')).toMatchObject({ ok: false, message: BACKUP_MESSAGES.unreadable });
     expect(fresh.dump).toBe(before);
+  });
+
+  it('a damaged backup with nothing essential left is refused, says so, and the phone is left alone', async () => {
+    const { server, fresh } = await scene(setUp(5, 2));
+    const doc = server.rows.get('u1')!.doc as { settings: unknown[] };
+    // `onboarded` unreadable: not a set-up app any more.
+    server.rows.get('u1')!.doc = { ...doc, settings: [['onboarded', 1]] };
+    const before = fresh.dump;
+    expect(await fresh.engine.answer('account')).toMatchObject({ ok: false, message: BACKUP_MESSAGES.damaged });
+    expect(fresh.dump).toBe(before);
+    expect(fresh.restores).toBe(0);
+  });
+});
+
+/** The account's backup with one progress run and one setting damaged. */
+function damage(server: ReturnType<typeof fakeServer>) {
+  const row = server.rows.get('u1')!;
+  const doc = row.doc as { progress: unknown[]; settings: unknown[] };
+  row.doc = { ...doc, progress: [...doc.progress, ['x']], settings: [...doc.settings, ['k', 1]] };
+  return JSON.parse(JSON.stringify(row.doc));
+}
+
+describe('a damaged backup on the account', () => {
+  /** A backup made by one phone, then damaged on the server; a second phone signs in (`start`: what it holds). */
+  async function scene(start: Dump = FRESH) {
+    const server = fakeServer();
+    const old = phone(server, 'phone-aaaa', setUp(40, 3));
+    old.signIn('u1').flush();
+    await settle();
+    const original = damage(server);
+    const b = phone(server, 'phone-bbbb', start);
+    b.signIn('u1').flush();
+    await settle();
+    return { server, old, b, original };
+  }
+
+  it('is never restored by itself, even on a phone with nothing to lose: it asks, saying what is left out', async () => {
+    const { server, b, original } = await scene();
+    expect(b.restores).toBe(0);
+    expect(b.dump).toEqual(FRESH);
+    expect(b.kept.lineage).toBeNull();
+    expect(b.engine.state).toMatchObject({ status: 'waiting', open: true, prompt: { kind: 'partial', rev: 1, losses: { runs: 1, settings: 1 } } });
+    expect(server.rows.get('u1')!.doc).toEqual(original);
+    expect(server.puts).toBe(1);
+  });
+
+  it('restores the rest only on the reciter’s word, then holds every upload: the damaged original stays on the account', async () => {
+    const { server, old, b, original } = await scene();
+    expect(await b.engine.answer('account')).toMatchObject({ ok: false });
+    expect(b.restores).toBe(0);
+    expect(await b.engine.answer('partial')).toEqual({ ok: true, value: true });
+    expect(b.restores).toBe(1);
+    // Everything readable came back.
+    expect(b.dump.progress).toEqual(old.dump.progress);
+    expect(b.dump.log).toEqual(old.dump.log);
+    expect(b.kept.lineage).toMatchObject({ user: 'u1', rev: 1, partial: true });
+    expect(b.engine.state).toMatchObject({ status: 'held', prompt: null, open: false });
+    // Recitations, flushes and pokes: nothing goes up over the original.
+    b.recite();
+    b.engine.flush();
+    await settle();
+    b.engine.poke();
+    await settle();
+    expect(server.puts).toBe(1);
+    expect(server.rows.get('u1')!.doc).toEqual(original);
+    expect(b.engine.state.status).toBe('held');
+    // A relaunch remembers it.
+    b.signIn('u1');
+    expect(b.engine.state.status).toBe('held');
+    b.engine.flush();
+    await settle();
+    expect(server.puts).toBe(1);
+  });
+
+  it('replacing it when what was read is all this phone holds still sends it, as asked', async () => {
+    const { server, b, original } = await scene();
+    await b.engine.answer('partial');
+    expect(await b.engine.replace()).toEqual({ ok: true, value: true });
+    expect(server.rows.get('u1')).toMatchObject({ rev: 2, device: 'phone-bbbb' });
+    expect(server.rows.get('u1')!.doc).not.toEqual(original);
+  });
+
+  it('replacing the damaged backup is the reciter’s choice, and then backing up goes on as ever', async () => {
+    const { server, b } = await scene();
+    await b.engine.answer('partial');
+    b.recite();
+    expect(await b.engine.replace()).toEqual({ ok: true, value: true });
+    expect(server.rows.get('u1')).toMatchObject({ rev: 2, device: 'phone-bbbb', hash: hashOfPhone(b) });
+    expect(b.kept.lineage).toEqual({ user: 'u1', rev: 2, hash: hashOfPhone(b), at: 777 });
+    expect(b.engine.state).toMatchObject({ status: 'saved' });
+    b.recite();
+    b.engine.flush();
+    await settle();
+    expect(server.rows.get('u1')!.rev).toBe(3);
+  });
+
+  it('replacing while offline says so; the mark is cleared (it was chosen), so the next look backs up', async () => {
+    const { server, b } = await scene();
+    await b.engine.answer('partial');
+    server.offline = true;
+    expect(await b.engine.replace()).toMatchObject({ ok: false, message: BACKUP_MESSAGES.offline });
+    expect(server.puts).toBe(1);
+    server.offline = false;
+    b.recite();
+    b.engine.flush();
+    await settle();
+    expect(server.rows.get('u1')).toMatchObject({ rev: 2, device: 'phone-bbbb' });
+  });
+
+  it('another phone backs up meanwhile: the phone holding part of the old one is asked, never overwrites', async () => {
+    const { server, old, b } = await scene();
+    await b.engine.answer('partial');
+    b.recite();
+    old.recite();
+    // The first phone took its own lineage's revision, so it may write over the damaged one.
+    old.engine.flush();
+    await settle();
+    expect(server.rows.get('u1')).toMatchObject({ rev: 2, device: 'phone-aaaa' });
+    b.engine.flush();
+    await settle();
+    expect(b.engine.state).toMatchObject({ status: 'waiting', prompt: { kind: 'conflict', why: 'newer', rev: 2 } });
+    expect(server.rows.get('u1')!.device).toBe('phone-aaaa');
+  });
+
+  it('"Not now" puts it off: not raised, fetched or restored again by itself for that backup', async () => {
+    const { server, b } = await scene();
+    expect(await b.engine.answer('later')).toEqual({ ok: true, value: true });
+    expect(b.engine.state).toMatchObject({ status: 'waiting', open: false, prompt: { kind: 'partial' } });
+    const gets = server.gets;
+    b.engine.flush();
+    await settle();
+    b.engine.flush();
+    await settle();
+    expect(server.gets).toBe(gets);
+    expect(b.engine.state).toMatchObject({ open: false, prompt: { kind: 'partial' } });
+    expect(b.restores).toBe(0);
+    // A relaunch fetches it once to say what is left out, and still does not raise it.
+    b.signIn('u1').flush();
+    await settle();
+    expect(b.engine.state).toMatchObject({ open: false, prompt: { kind: 'partial' } });
+    b.engine.review();
+    expect(b.engine.state.open).toBe(true);
+    expect(await b.engine.answer('partial')).toEqual({ ok: true, value: true });
+  });
+
+  it('a phone with progress: "use the account" leads to the question; put off, the conflict is not raised again for it', async () => {
+    const { server, b } = await scene(setUp(7, 2));
+    expect(b.engine.state).toMatchObject({ prompt: { kind: 'conflict' }, open: true });
+    expect(await b.engine.answer('account')).toMatchObject({ ok: false, message: BACKUP_MESSAGES.partial });
+    expect(b.engine.state).toMatchObject({ status: 'waiting', open: true, prompt: { kind: 'partial', local: { sections: 7 } } });
+    expect(b.restores).toBe(0);
+    await b.engine.answer('later');
+    b.engine.flush();
+    await settle();
+    expect(b.engine.state.open).toBe(false);
+    expect(server.puts).toBe(1);
+    expect(b.dump).toEqual(setUp(7, 2));
+  });
+
+  it('agreeing to an older revision restores nothing: the backup changed while they chose', async () => {
+    const { server, b } = await scene();
+    const row = server.rows.get('u1')!;
+    server.rows.set('u1', { ...row, rev: 2, device: 'phone-cccc' });
+    expect(await b.engine.answer('partial')).toMatchObject({ ok: false, message: BACKUP_MESSAGES.changed });
+    expect(b.restores).toBe(0);
+    expect(b.kept.lineage).toBeNull();
+    b.engine.flush();
+    await settle();
+    // Asked afresh about what is there now.
+    expect(b.engine.state).toMatchObject({ prompt: { kind: 'partial', rev: 2 } });
+  });
+
+  it('a partial restore that cannot be saved changes nothing and marks nothing', async () => {
+    const { server, b } = await scene();
+    b.failRestore = true;
+    expect(await b.engine.answer('partial')).toMatchObject({ ok: false, message: BACKUP_MESSAGES.restoreFailed });
+    expect(b.dump).toEqual(FRESH);
+    expect(b.kept.lineage).toBeNull();
+    expect(server.puts).toBe(1);
+    b.failRestore = false;
+    expect(await b.engine.answer('partial')).toEqual({ ok: true, value: true });
+    expect(b.dump.progress).toHaveLength(40);
+    expect(b.kept.lineage?.partial).toBe(true);
+  });
+
+  it('a whole backup still restores by itself: only damage asks', async () => {
+    const server = fakeServer();
+    const old = phone(server, 'phone-aaaa', setUp(40, 3));
+    old.signIn('u1').flush();
+    await settle();
+    const b = phone(server, 'phone-bbbb', FRESH);
+    b.signIn('u1').flush();
+    await settle();
+    expect(b.restores).toBe(1);
+    expect(b.kept.lineage?.partial).toBeUndefined();
   });
 });
 

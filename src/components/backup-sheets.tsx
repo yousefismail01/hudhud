@@ -1,11 +1,14 @@
 /**
- * The two questions backup may ask, as sheets:
+ * The three questions backup may ask, as sheets:
  *
  *  - `RestoreSheet`: nothing recited on this phone and a backup on the
  *    account. "Restore your progress?" with what it holds.
  *  - `ConflictSheet`: this phone and the account hold different things. Which
  *    to keep, each described by the same three facts; choosing is two taps
  *    (pick, then confirm), since either way something is replaced.
+ *  - `PartialSheet`: the account's backup is damaged. What cannot be read,
+ *    one line a kind, and "Restore the rest" only on the reciter's word; the
+ *    damaged original stays on the account.
  *
  * Both are plain views of their props (the dev preview at /dev/backup gives
  * them fixtures). `BackupPrompts`, mounted once at the root, shows whichever
@@ -14,11 +17,12 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { agoText, dayText, type Facts } from '@/lib/backup';
-import type { Prompt } from '@/lib/backup-engine';
+import { agoText, dayText, type Facts, lossLines, NO_LOSSES } from '@/lib/backup';
+import { BACKUP_MESSAGES, type Prompt } from '@/lib/backup-engine';
 import { useBackup } from '@/state/backup';
 import { useStore } from '@/state/store';
 import { Button, PressCard } from '@/ui/core';
+import { GroupedList, ListRow } from '@/ui/list';
 import { Sheet } from '@/ui/sheet';
 import { color, outline, radius, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -93,6 +97,64 @@ export function RestoreSheet({ visible, prompt, now, busy, error, onRestore, onL
   return (
     <Sheet visible={visible && !!prompt} title="Restore your progress?" message="Your account has a backup." onClose={onLater}>
       {shown ? <RestoreBody prompt={shown} now={now} busy={busy} error={error} onRestore={onRestore} onLater={onLater} /> : null}
+    </Sheet>
+  );
+}
+
+/** The partial restore's words. */
+export const PARTIAL_WORDS = {
+  title: 'Restore the rest?',
+  message: 'Part of your backup is damaged and can’t be read.',
+  list: 'Left out',
+  kept: 'Your account keeps the damaged backup until you choose to replace it.',
+  replaces: 'This replaces the progress on this phone.',
+  restore: 'Restore the rest',
+} as const;
+
+/** The partial restore's body, without a sheet around it: onboarding's sign-in shows it in its own page. */
+export function PartialBody({
+  prompt,
+  busy,
+  error,
+  onRestore,
+  onLater,
+}: {
+  prompt: Prompt;
+  busy?: boolean;
+  error?: string | null;
+  onRestore: () => void;
+  onLater: () => void;
+}) {
+  const lines = lossLines(prompt.losses ?? NO_LOSSES);
+  // Said only when there is something here to replace.
+  const replaces = prompt.local.sections > 0 || prompt.local.lastDay !== null;
+  return (
+    <View style={styles.body}>
+      <GroupedList title={PARTIAL_WORDS.list} footer={PARTIAL_WORDS.kept}>
+        {lines.map((line) => (
+          <ListRow key={line} title={line} />
+        ))}
+      </GroupedList>
+      {error || replaces ? (
+        <Txt variant="caption" tone={error ? 'coral' : 'muted'} accessibilityLiveRegion="polite">
+          {error ?? PARTIAL_WORDS.replaces}
+        </Txt>
+      ) : null}
+      <Button label={PARTIAL_WORDS.restore} onPress={onRestore} busy={busy} />
+      <Button kind="text" label="Not now" onPress={onLater} disabled={busy} />
+    </View>
+  );
+}
+
+type PartialProps = { visible: boolean; prompt: Prompt | null; busy?: boolean; error?: string | null; onRestore: () => void; onLater: () => void };
+
+export function PartialSheet({ visible, prompt, busy, error, onRestore, onLater }: PartialProps) {
+  const [last, setLast] = useState(prompt);
+  if (prompt && prompt !== last) setLast(prompt);
+  const shown = prompt ?? last;
+  return (
+    <Sheet visible={visible && !!prompt} title={PARTIAL_WORDS.title} message={PARTIAL_WORDS.message} onClose={onLater}>
+      {shown ? <PartialBody prompt={shown} busy={busy} error={error} onRestore={onRestore} onLater={onLater} /> : null}
     </Sheet>
   );
 }
@@ -175,11 +237,12 @@ export function BackupPrompts() {
   const visible = backup.open && !backup.held;
   // The store's clock: steady within a render, refreshed on return to the app.
   const { now } = useStore();
-  const give = async (answer: 'phone' | 'account' | 'later') => {
+  const give = async (answer: 'phone' | 'account' | 'partial' | 'later') => {
     if (backup.busy) return;
     setError(null);
     const result = await backup.answer(answer);
-    if (!result.ok) setError(result.message);
+    // A damaged backup raises its own question in place of this one: not an error to show under it.
+    if (!result.ok && result.message !== BACKUP_MESSAGES.partial) setError(result.message);
   };
   const prompt = backup.prompt;
   return (
@@ -201,6 +264,14 @@ export function BackupPrompts() {
         error={error}
         onKeepPhone={() => void give('phone')}
         onUseAccount={() => void give('account')}
+        onLater={() => void give('later')}
+      />
+      <PartialSheet
+        visible={visible && prompt?.kind === 'partial'}
+        prompt={prompt?.kind === 'partial' ? prompt : null}
+        busy={backup.busy}
+        error={error}
+        onRestore={() => void give('partial')}
         onLater={() => void give('later')}
       />
     </>

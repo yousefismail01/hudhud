@@ -9,6 +9,15 @@
  * foreground, one at a time, retried when offline), holds the question for the
  * reciter when there is one (`prompt`), and carries out the answer. Until a
  * question is answered nothing is uploaded.
+ *
+ * A damaged backup (lib/backup `readBackup`, `damaged`) is never restored in
+ * part by itself, even on a phone with nothing to lose: the reciter is told
+ * what cannot be read (`Prompt.losses`) and restores the rest only by saying
+ * so (`answer('partial')`), for that very revision. The phone then holds part
+ * of the account's backup (`Lineage.partial`), and `decide` holds every upload
+ * (`status: 'held'`) so the damaged original stays on the account until the
+ * reciter chooses to replace it (`replace`). Restoring is the store's one
+ * transaction: nothing on the phone changes unless all of it is written.
  */
 import {
   type Backup,
@@ -18,6 +27,7 @@ import {
   hashOf,
   type Head,
   type Lineage,
+  type Losses,
   MAX_BACKUP_BYTES,
   readBackup,
   standingOf,
@@ -34,7 +44,10 @@ export type Kept = {
   device: string;
   /** The backup this phone last wrote, took or matched, and for whom. */
   lineage: Lineage | null;
-  /** A question put off with "Not now": not raised again by itself for the same backup. */
+  /**
+   * A question put off with "Not now": not raised again by itself for the same backup. A partial restore put off
+   * puts off every question about that revision (each would lead back to it).
+   */
   deferred: { user: string; rev: number; kind: Prompt['kind'] } | null;
 };
 
@@ -44,8 +57,11 @@ export type Storage = { read: () => Kept; write: (kept: Kept) => void };
 export type LocalRead = { backup: Backup; facts: Facts };
 
 export type Prompt = {
-  /** `restore`: nothing recited on this phone, offer the account's. `conflict`: both hold something. */
-  kind: 'restore' | 'conflict';
+  /**
+   * `restore`: nothing recited on this phone, offer the account's. `conflict`: both hold something. `partial`: the
+   * account's backup is damaged; restore what can be read, leaving out `losses`?
+   */
+  kind: 'restore' | 'conflict' | 'partial';
   /** `asked`: the reciter opened it themselves (`restore()`). */
   why: 'different' | 'newer' | 'asked';
   local: Facts;
@@ -53,9 +69,12 @@ export type Prompt = {
   /** When the account's backup was saved (ms). */
   remoteAt: number;
   rev: number;
+  /** What a partial restore leaves out (`partial` only). */
+  losses?: Losses;
 };
 
-export type Status = 'idle' | 'saving' | 'saved' | 'waiting' | 'error';
+/** `held`: this phone holds part of the account's damaged backup; nothing goes up until the reciter replaces it. */
+export type Status = 'idle' | 'saving' | 'saved' | 'waiting' | 'held' | 'error';
 
 export type EngineState = {
   /** `waiting`: a question is open and nothing is uploaded until it is answered. */
@@ -72,7 +91,8 @@ export type EngineState = {
   checked: boolean;
 };
 
-export type Answer = 'phone' | 'account' | 'later';
+/** `partial`: restore what a damaged backup can give (a `partial` prompt only). */
+export type Answer = 'phone' | 'account' | 'partial' | 'later';
 
 export const BACKUP_MESSAGES = {
   offline: 'No connection. Will retry.',
@@ -80,6 +100,8 @@ export const BACKUP_MESSAGES = {
   tooBig: 'Too much to back up.',
   newer: 'Update Hudhud to restore this.',
   unreadable: 'This backup can’t be read.',
+  damaged: 'This backup is damaged and can’t be restored. Nothing changed.',
+  partial: 'Part of this backup is damaged.',
   empty: 'Nothing to restore.',
   restoreFailed: 'Couldn’t restore. Nothing changed.',
   none: 'No backup yet.',
@@ -98,6 +120,8 @@ export type Engine = {
   restore: () => Promise<Result<'asked' | 'none' | 'same'>>;
   /** Shows a prompt that was put off. */
   review: () => void;
+  /** The reciter chooses to replace the account's damaged backup with this phone's (after a partial restore). */
+  replace: () => Promise<Result<true>>;
   stop: () => void;
   readonly state: EngineState;
 };
@@ -123,8 +147,9 @@ export function createEngine(deps: {
     const lineage = storage.read().lineage;
     return lineage && lineage.user === user ? lineage : null;
   };
+  const settledStatus = (lineage: Lineage | null): Status => (lineage ? (lineage.partial ? 'held' : 'saved') : 'idle');
   let state: EngineState = {
-    status: mine() ? 'saved' : 'idle',
+    status: settledStatus(mine()),
     lastBackupAt: mine()?.at ?? null,
     error: null,
     prompt: null,
@@ -143,10 +168,10 @@ export function createEngine(deps: {
   };
   const settled = (): Partial<EngineState> => {
     const lineage = mine();
-    return { status: lineage ? 'saved' : 'idle', lastBackupAt: lineage?.at ?? null, error: null, prompt: null, open: false };
+    return { status: settledStatus(lineage), lastBackupAt: lineage?.at ?? null, error: null, prompt: null, open: false };
   };
-  const follow = (head: Head) => {
-    storage.write({ ...storage.read(), lineage: { user, rev: head.rev, hash: head.hash, at: deps.now() }, deferred: null });
+  const follow = (head: Head, partial = false) => {
+    storage.write({ ...storage.read(), lineage: { user, rev: head.rev, hash: head.hash, at: deps.now(), ...(partial ? { partial: true as const } : {}) }, deferred: null });
   };
   const problem = (failure: Failure): Outcome => {
     set({ status: 'error', error: failure.offline ? BACKUP_MESSAGES.offline : BACKUP_MESSAGES.failed, checked: true });
@@ -160,14 +185,14 @@ export function createEngine(deps: {
   }
 
   /** Raises the question, or leaves it down if this very one was put off. */
-  function ask(kind: Prompt['kind'], why: Prompt['why'], local: Facts, head: Head) {
+  function ask(kind: Prompt['kind'], why: Prompt['why'], local: Facts, head: Head, losses?: Losses) {
     const deferred = storage.read().deferred;
-    const putOff = !!deferred && deferred.user === user && deferred.rev === head.rev && deferred.kind === kind;
+    const putOff = !!deferred && deferred.user === user && deferred.rev === head.rev && (deferred.kind === kind || deferred.kind === 'partial');
     const same = state.prompt && state.prompt.rev === head.rev && state.prompt.kind === kind;
     set({
       status: 'waiting',
       error: null,
-      prompt: { kind, why, local, remote: head.facts, remoteAt: head.at, rev: head.rev },
+      prompt: { kind, why, local, remote: head.facts, remoteAt: head.at, rev: head.rev, ...(losses ? { losses } : {}) },
       open: same ? state.open : !putOff,
       checked: true,
     });
@@ -207,11 +232,22 @@ export function createEngine(deps: {
         follow(head!);
         set({ ...settled(), checked: true });
         return 'done';
+      case 'hold':
+        set({ ...settled(), checked: true });
+        return 'done';
       case 'restore': {
+        // The question about this damaged backup is already up (or put off): ask it again, without fetching it again.
+        const held = state.prompt;
+        if (held?.kind === 'partial' && held.rev === head!.rev) {
+          ask('partial', held.why, local.facts, head!, held.losses);
+          return 'done';
+        }
         // By itself: there is nothing on this phone to lose. A failure leaves the phone as it was and says so.
         set({ status: 'saving', error: null });
-        const restored = await takeAccount();
+        const restored = await takeAccount({ why: 'different', local: local.facts });
         if (restored.ok) return 'done';
+        // Damaged: the question is up instead, and nothing was restored.
+        if (state.prompt?.kind === 'partial') return 'done';
         look = true;
         set({ status: 'error', error: restored.message, checked: true });
         return restored.message === BACKUP_MESSAGES.offline ? 'retry' : 'stop';
@@ -257,22 +293,68 @@ export function createEngine(deps: {
     return fail(message);
   }
 
-  async function takeAccount(): Promise<Result<true>> {
+  /**
+   * Takes the account's backup. Whole when it reads whole. Damaged with something left: only with `approved`, the
+   * reciter's yes to restoring part of that very revision; otherwise the question is raised (with what is left out)
+   * and nothing is restored.
+   */
+  async function takeAccount(ctx: { why: Prompt['why']; local: Facts; approved?: Prompt }): Promise<Result<true>> {
     const got = await getBackup(client);
     if (!got.ok) return fail(got.offline ? BACKUP_MESSAGES.offline : BACKUP_MESSAGES.restoreFailed);
     if (!got.value) return fail(BACKUP_MESSAGES.none);
+    const head = got.value.head;
+    if (ctx.approved && ctx.approved.rev !== head.rev) {
+      // Another write landed while they were choosing: what they agreed to is not what is there now. Start again.
+      set(settled());
+      look = true;
+      uploader.poke();
+      return fail(BACKUP_MESSAGES.changed);
+    }
     const read = readBackup(got.value.doc);
-    if (!read.ok) return fail(read.reason === 'newer' ? BACKUP_MESSAGES.newer : BACKUP_MESSAGES.unreadable);
-    if (!standingOf(read.backup).onboarded) return fail(BACKUP_MESSAGES.empty);
+    let backup: Backup;
+    let partial = false;
+    if (read.ok) backup = read.backup;
+    else if (read.reason === 'damaged' && read.partial) {
+      if (!ctx.approved) {
+        ask('partial', ctx.why, ctx.local, head, read.losses);
+        return fail(BACKUP_MESSAGES.partial);
+      }
+      backup = read.partial;
+      partial = true;
+    } else return fail(read.reason === 'newer' ? BACKUP_MESSAGES.newer : read.reason === 'damaged' ? BACKUP_MESSAGES.damaged : BACKUP_MESSAGES.unreadable);
+    if (!standingOf(backup).onboarded) return fail(BACKUP_MESSAGES.empty);
     try {
-      await deps.restore(read.backup);
+      await deps.restore(backup);
     } catch {
       return fail(BACKUP_MESSAGES.restoreFailed);
     }
-    // This phone now descends from that backup. What it holds is hashed afresh on the next run.
-    follow(got.value.head);
+    // This phone now descends from that backup (in part: then nothing goes up over it until the reciter says so).
+    // What it holds is hashed afresh on the next run.
+    follow(head, partial);
     set({ ...settled(), checked: true });
     return { ok: true, value: true };
+  }
+
+  /** Clears the partial mark (the reciter chose to replace the account's backup) and backs up now. */
+  async function replaceAccount(): Promise<Result<true>> {
+    const local = await read();
+    if (!local || !local.standing.onboarded) return fail(BACKUP_MESSAGES.failed);
+    // Chosen: the mark goes now, so a failure below is retried like any other backup.
+    const lineage = mine();
+    if (lineage?.partial) {
+      const { partial: _partial, ...rest } = lineage;
+      storage.write({ ...storage.read(), lineage: rest });
+    }
+    const head = await getHead(client);
+    if (!head.ok) return problem(head) === 'retry' ? fail(BACKUP_MESSAGES.offline) : fail(BACKUP_MESSAGES.failed);
+    look = false;
+    const h = head.value;
+    // What can be read of the damaged backup may be all this phone holds (the same fingerprint): replace it anyway, as asked.
+    if (h && lineage && lineage.rev === h.rev && h.hash === local.standing.hash) await upload(local, h.rev, 1);
+    else await act(local, h, 1);
+    if (state.status === 'saved') return { ok: true, value: true };
+    if (state.prompt) return fail(BACKUP_MESSAGES.changed);
+    return fail(state.error ?? BACKUP_MESSAGES.failed);
   }
 
   return {
@@ -286,6 +368,8 @@ export function createEngine(deps: {
         const prompt = state.prompt;
         if (stopped || !prompt) return fail(BACKUP_MESSAGES.failed);
         if (answer === 'later') {
+          // A partial restore put off is never raised again by itself for that backup, whichever way it came.
+          if (prompt.kind === 'partial') storage.write({ ...storage.read(), deferred: { user, rev: prompt.rev, kind: 'partial' } });
           if (prompt.why === 'asked') {
             // They only looked: back to how things were.
             set(settled());
@@ -297,8 +381,12 @@ export function createEngine(deps: {
           }
           return { ok: true, value: true };
         }
+        // Only 'partial' restores part of a backup, and only from its own question.
+        if ((answer === 'partial') !== (prompt.kind === 'partial')) return fail(BACKUP_MESSAGES.failed);
         set({ busy: true });
-        const result = answer === 'phone' ? await keepPhone(prompt) : await takeAccount();
+        const ctx = { why: prompt.why, local: prompt.local };
+        const result =
+          answer === 'phone' ? await keepPhone(prompt) : answer === 'partial' ? await takeAccount({ ...ctx, approved: prompt }) : await takeAccount(ctx);
         set({ busy: false });
         return result;
       }),
@@ -322,6 +410,14 @@ export function createEngine(deps: {
     review: () => {
       if (state.prompt) set({ open: true });
     },
+    replace: () =>
+      queue(async (): Promise<Result<true>> => {
+        if (stopped) return fail(BACKUP_MESSAGES.failed);
+        set({ busy: true });
+        const result = await replaceAccount();
+        set({ busy: false });
+        return result;
+      }),
     stop: () => {
       stopped = true;
       uploader.stop();

@@ -319,16 +319,86 @@ export function dumpOf(backup: Backup): Dump {
   };
 }
 
+/**
+ * What a damaged backup cannot give back, by kind: what the reciter is told before choosing to restore the rest
+ * (`lossLines`). Nothing left out is ever left unsaid.
+ */
+export type Losses = {
+  /** Ayahs whose progress cannot be read: a run that says which ayahs but not what they hold, or two runs claiming one ayah. */
+  ayahs: number;
+  /** Runs of progress that cannot be read at all, not even which ayahs. */
+  runs: number;
+  /** Sessions (log rows) that cannot be read. */
+  sessions: number;
+  /** The whole log could not be read (a damaged column), so `sessions` is a floor, not a count. */
+  history: boolean;
+  /** Edits of what is memorized that cannot be read. */
+  edits: number;
+  settings: number;
+  /** Saved day plans left out: damaged, or set aside because progress they were built on is lost (today's is made again). */
+  plans: number;
+  /**
+   * Entries kept without what deleting them exactly needs (lib/rewind): they came before an entry that is lost, so
+   * replaying what followed them would miss it. Their sessions stay in the history; deleting one leaves progress as it is.
+   */
+  unlinked: number;
+};
+
+export const NO_LOSSES: Losses = { ayahs: 0, runs: 0, sessions: 0, history: false, edits: 0, settings: 0, plans: 0, unlinked: 0 };
+
 export type BackupRead =
-  | { ok: true; backup: Backup; /** Entries that could not be read and were left out. */ dropped: number }
-  /** `newer`: made by a later version of the app. `unreadable`: not a backup at all. Neither is ever restored. */
-  | { ok: false; reason: 'newer' | 'unreadable' };
+  /** Every entry read: restored as it is (by itself when the phone has nothing to lose: `decide`). */
+  | { ok: true; backup: Backup; dropped: 0 }
+  /** `newer`: made by a later version of the app. `unreadable`: not a backup at all. Never restored; nothing local is touched. */
+  | { ok: false; reason: 'newer' | 'unreadable' }
+  /**
+   * Some entries are damaged (`dropped` of them). `partial` is what can still be restored safely, with `losses` saying what
+   * it leaves out, or null when nothing essential survives (never set up, or no progress and no history left). A partial
+   * restore is only ever the reciter's explicit choice, never automatic (lib/backup-engine).
+   */
+  | { ok: false; reason: 'damaged'; dropped: number; losses: Losses; partial: Backup | null };
 
 /**
- * Reads a backup as it came from the server (or its JSON text), checking every
- * field as `readPlan` and `readAgenda` do: an entry that is not what it should
- * be is dropped, never thrown on. A document from a newer format is refused
- * whole, since this version cannot know what it would be losing.
+ * An undo record kept apart from the chain it belonged to: only what is about the entry alone survives (`r`, what a
+ * reading read; `k`, its khatm step, which checks itself against the khatm before moving it). The progress it replaced,
+ * the walk, a long ayah's parts, goals and by heart are replayed against later entries (lib/rewind), and one of those is
+ * lost. Null when nothing is left.
+ */
+function ownOnly(undo: string | null): string | null {
+  if (undo == null) return null;
+  let v: unknown;
+  try {
+    v = JSON.parse(undo);
+  } catch {
+    return null;
+  }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const u = v as Record<string, unknown>;
+  const own: Record<string, unknown> = {};
+  // In the order written, so an undo that held nothing else comes back as the same text.
+  for (const key of Object.keys(u)) if (key === 'r' || key === 'k') own[key] = u[key];
+  return Object.keys(own).length ? JSON.stringify(own) : null;
+}
+
+/**
+ * Reads a backup as it came from the server (or its JSON text), checking every field, never throwing.
+ *
+ *  - A document from a newer format is refused whole, since this version cannot know what it would be losing; so is
+ *    anything that is not a backup at all.
+ *  - Every entry read: `ok`.
+ *  - Some entries damaged: `damaged`, with what can still be restored (`partial`) and what it leaves out (`losses`).
+ *    The rest is worked out with what depends on what:
+ *      - two runs claiming one ayah, or a damaged run that says which ayahs: neither is trusted for those ayahs;
+ *      - two edits with one seq, two settings with one key, two plans for one day: no copy is trusted;
+ *      - a lost session or edit breaks the chain deleting replays (lib/rewind): every entry before it keeps only what is
+ *        about itself (`ownOnly`; deleting it then leaves progress as it is, as for an entry from before undo was kept,
+ *        and the confirmation says so) and earlier edits, which exist only to be replayed, are left out;
+ *      - lost progress sets the saved day plans aside (built on it; today's is made again).
+ *    Values inside entries (an undo, a plan, a setting's JSON) are restored as the phone that wrote them held them:
+ *    their readers in the app are tolerant, so they read exactly as they did there.
+ *
+ * A phone's own settings keys (`isLocalKey`) are not damage: they are skipped without a word, whoever wrote them (a
+ * backup from before `assigned` was the phone's own holds it).
  */
 export function readBackup(input: unknown): BackupRead {
   let value = input;
@@ -344,88 +414,187 @@ export function readBackup(input: unknown): BackupRead {
   if (doc.app !== BACKUP_APP || typeof doc.v !== 'number' || !Number.isInteger(doc.v) || doc.v < 1) return { ok: false, reason: 'unreadable' };
   if (doc.v > BACKUP_VERSION) return { ok: false, reason: 'newer' };
   let dropped = 0;
-  const list = (field: unknown): unknown[] => {
+  const losses: Losses = { ...NO_LOSSES };
+  /** The highest seq of a lost session or edit (Infinity when one is lost whose seq cannot be read); 0 when none is. */
+  let gap = 0;
+  const lose = (seq: unknown) => {
+    gap = Math.max(gap, Number.isInteger(seq) && (seq as number) > 0 ? (seq as number) : Infinity);
+  };
+  const list = (field: unknown, whole?: () => void): unknown[] => {
     if (Array.isArray(field)) return field;
-    if (field !== undefined) dropped++;
+    if (field !== undefined) {
+      dropped++;
+      whole?.();
+    }
     return [];
   };
 
-  const progress: ProgressRun[] = [];
-  const seen = new Uint8Array(TOTAL_AYAHS + 2);
-  for (const run of list(doc.progress)) {
-    if (!Array.isArray(run) || run.length < 7) {
-      dropped++;
-      continue;
-    }
-    const [start, end, state, strength, reviewed, memorized, updated] = run as unknown[];
+  // Progress: runs read whole; an ayah claimed twice, or by a damaged run, is trusted from neither.
+  const runs: ProgressRun[] = [];
+  const claimed = new Uint8Array(TOTAL_AYAHS + 2);
+  const lost = new Uint8Array(TOTAL_AYAHS + 2);
+  const readable = (start: unknown, end: unknown) => Number.isInteger(start) && Number.isInteger(end) && (start as number) >= 1 && (end as number) <= TOTAL_AYAHS && (start as number) <= (end as number);
+  for (const run of list(doc.progress, () => losses.runs++)) {
+    const [start, end, state, strength, reviewed, memorized, updated] = (Array.isArray(run) ? run : []) as unknown[];
     const good =
-      Number.isInteger(start) &&
-      Number.isInteger(end) &&
-      (start as number) >= 1 &&
-      (end as number) <= TOTAL_AYAHS &&
-      (start as number) <= (end as number) &&
+      Array.isArray(run) &&
+      run.length >= 7 &&
+      readable(start, end) &&
       (state === 0 || state === 1 || state === 2) &&
       isCount(strength) &&
       strength <= 1 &&
       isCount(reviewed) &&
       isCount(memorized) &&
       isCount(updated);
-    // An ayah has one row: a run that covers one already read is damage.
     let overlaps = false;
-    if (good) for (let id = start as number; id <= (end as number); id++) overlaps ||= seen[id] === 1;
+    if (good) for (let id = start as number; id <= (end as number); id++) overlaps ||= claimed[id] === 1;
     if (!good || overlaps) {
       dropped++;
+      if (readable(start, end)) for (let id = start as number; id <= (end as number); id++) lost[id] = 1;
+      else losses.runs++;
       continue;
     }
-    for (let id = start as number; id <= (end as number); id++) seen[id] = 1;
-    progress.push([start as number, end as number, state as AyahStateValue, strength as number, reviewed as number, memorized as number, updated as number]);
+    for (let id = start as number; id <= (end as number); id++) claimed[id] = 1;
+    runs.push([start as number, end as number, state as AyahStateValue, strength as number, reviewed as number, memorized as number, updated as number]);
   }
+  const progress: ProgressRun[] = [];
+  for (const run of runs) {
+    // What is left of each run once the ayahs trusted from neither side are taken out.
+    let from = 0;
+    for (let id = run[0]; id <= run[1] + 1; id++) {
+      const keep = id <= run[1] && lost[id] === 0;
+      if (keep && !from) from = id;
+      if (!keep && from) {
+        progress.push([from, id - 1, run[2], run[3], run[4], run[5], run[6]]);
+        from = 0;
+      }
+    }
+  }
+  for (let id = 1; id <= TOTAL_AYAHS; id++) losses.ayahs += lost[id];
 
-  const log: LogEntry[] = [];
-  let logRows: unknown[] = list(doc.log);
+  // The log.
+  let log: LogEntry[] = [];
+  let logRows: unknown[] = list(doc.log, () => {
+    losses.history = true;
+    lose(null);
+  });
   if (isWire(doc.log)) {
     const rows = rowsOfWire(doc.log);
-    if (!rows) dropped++;
+    if (!rows) {
+      dropped++;
+      losses.history = true;
+      const kinds = (doc.log as unknown[])[3];
+      losses.sessions += Array.isArray(kinds) ? kinds.length : 0;
+      lose(null);
+    }
     logRows = rows ?? [];
   }
   for (const entry of logRows) {
     if (!Array.isArray(entry) || entry.length < 6) {
       dropped++;
+      losses.sessions++;
+      // A row of an older backup has no seq; one too short to tell may have had one.
+      lose(null);
       continue;
     }
     const [day, kind, title, rating, noor, at, seq, undo] = entry as unknown[];
-    if (isDay(day) && typeof kind === 'string' && typeof title === 'string' && typeof rating === 'string' && isCount(noor) && isCount(at)) {
-      // What a row keeps for deletion is read only whole; without it the row is an older one, deleted as such.
-      if (Number.isInteger(seq) && (seq as number) > 0 && (undo === null || typeof undo === 'string')) log.push([day, kind, title, rating, noor, at, seq as number, undo]);
-      else log.push([day, kind, title, rating, noor, at]);
-    } else dropped++;
-  }
-
-  const edits: EditEntry[] = [];
-  const seqs = new Set<number>();
-  for (const edit of list(doc.edits)) {
-    if (Array.isArray(edit) && Number.isInteger(edit[0]) && edit[0] > 0 && !seqs.has(edit[0]) && isCount(edit[1]) && typeof edit[2] === 'string') {
-      seqs.add(edit[0]);
-      edits.push([edit[0], edit[1], edit[2]]);
-    } else dropped++;
-  }
-
-  const pairs = (field: unknown, key: (k: string) => boolean): [string, string][] => {
-    const out = new Map<string, string>();
-    for (const pair of list(field)) {
-      if (Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'string' && key(pair[0]) && !out.has(pair[0])) out.set(pair[0], pair[1]);
-      else dropped++;
+    if (!(isDay(day) && typeof kind === 'string' && typeof title === 'string' && typeof rating === 'string' && isCount(noor) && isCount(at))) {
+      dropped++;
+      losses.sessions++;
+      if (entry.length > 6) lose(seq);
+      continue;
     }
-    return [...out];
+    const whole = Number.isInteger(seq) && (seq as number) > 0;
+    if (whole && (undo === null || typeof undo === 'string')) log.push([day, kind, title, rating, noor, at, seq as number, undo]);
+    else if (entry.length === 6) log.push([day, kind, title, rating, noor, at]);
+    else {
+      // The session is there, but what it kept to be deleted exactly is not: kept as an older entry, and a link lost.
+      dropped++;
+      losses.unlinked++;
+      lose(seq);
+      log.push(whole ? [day, kind, title, rating, noor, at, seq as number, null] : [day, kind, title, rating, noor, at]);
+    }
+  }
+
+  // Edits of what is memorized: one seq each; two with one seq are trusted from neither.
+  const editsBySeq = new Map<number, EditEntry | null>();
+  for (const edit of list(doc.edits, () => lose(null))) {
+    if (Array.isArray(edit) && Number.isInteger(edit[0]) && edit[0] > 0 && isCount(edit[1]) && typeof edit[2] === 'string') {
+      if (editsBySeq.has(edit[0])) {
+        dropped++;
+        losses.edits += editsBySeq.get(edit[0]) ? 2 : 1;
+        editsBySeq.set(edit[0], null);
+        lose(edit[0]);
+      } else editsBySeq.set(edit[0], [edit[0], edit[1], edit[2]]);
+    } else {
+      dropped++;
+      losses.edits++;
+      lose(Array.isArray(edit) ? edit[0] : null);
+    }
+  }
+  let edits = [...editsBySeq.values()].filter((e): e is EditEntry => e !== null);
+
+  // Settings and plans: one value a key; a key given twice is trusted from neither copy.
+  const pairs = (field: unknown, key: (k: string) => boolean, count: (n: number) => void, skip: (k: string) => boolean = () => false): [string, string][] => {
+    const out = new Map<string, string | null>();
+    for (const pair of list(field, () => count(1))) {
+      if (Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'string' && key(pair[0])) {
+        if (skip(pair[0])) continue;
+        if (out.has(pair[0])) {
+          dropped++;
+          count(out.get(pair[0]) === null ? 1 : 2);
+          out.set(pair[0], null);
+        } else out.set(pair[0], pair[1]);
+      } else {
+        dropped++;
+        count(1);
+      }
+    }
+    return [...out].filter((p): p is [string, string] => p[1] !== null);
   };
-  const plans = pairs(doc.plans, isDay);
-  // A phone's own keys are never taken from a backup, whoever wrote it.
-  const settings = pairs(doc.settings, (k) => k.length > 0 && k.length <= 64 && !isLocalKey(k));
-  return {
-    ok: true,
-    dropped,
-    backup: { app: BACKUP_APP, v: doc.v, at: isCount(doc.at) ? doc.at : 0, device: typeof doc.device === 'string' ? doc.device : '', progress, log, plans, settings, ...(doc.edits !== undefined ? { edits } : {}) },
-  };
+  let plans = pairs(doc.plans, isDay, (n) => (losses.plans += n));
+  // A phone's own keys are never taken from a backup, whoever wrote it, and are not damage.
+  const settings = pairs(doc.settings, (k) => k.length > 0 && k.length <= 64, (n) => (losses.settings += n), isLocalKey);
+
+  const meta = { app: BACKUP_APP, v: doc.v, at: isCount(doc.at) ? doc.at : 0, device: typeof doc.device === 'string' ? doc.device : '' } as const;
+  if (dropped === 0) return { ok: true, dropped: 0, backup: { ...meta, progress, log, plans, settings, ...(doc.edits !== undefined ? { edits } : {}) } };
+
+  // What depends on what is lost.
+  if (gap > 0) {
+    log = log.map((e) => {
+      if (e.length !== 8 || e[6] > gap || e[7] === null) return e;
+      const own = ownOnly(e[7]);
+      if (own === e[7]) return e;
+      losses.unlinked++;
+      return [e[0], e[1], e[2], e[3], e[4], e[5], e[6], own];
+    });
+    const before = edits.length;
+    edits = edits.filter((e) => e[0] > gap);
+    losses.unlinked += before - edits.length;
+  }
+  if (losses.ayahs > 0 || losses.runs > 0) {
+    losses.plans += plans.length;
+    plans = [];
+  }
+  const backup: Backup = { ...meta, progress, log, plans, settings, ...(doc.edits !== undefined ? { edits } : {}) };
+  // Nothing essential left: never set up, or neither progress nor history survives what was lost of them.
+  const essential = standingOf(backup).onboarded && (progress.length > 0 || log.length > 0 || (losses.ayahs + losses.runs + losses.sessions === 0 && !losses.history));
+  return { ok: false, reason: 'damaged', dropped, losses, partial: essential ? backup : null };
+}
+
+/** What a partial restore leaves out, one short line a kind, in the order they matter. Empty for no losses. */
+export function lossLines(losses: Losses): string[] {
+  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  const lines: string[] = [];
+  if (losses.runs > 0) lines.push('Progress on some ayahs');
+  else if (losses.ayahs > 0) lines.push(`Progress on ${n(losses.ayahs, 'ayah', 'ayahs')}`);
+  if (losses.history) lines.push('Your history of sessions');
+  else if (losses.sessions > 0) lines.push(`${n(losses.sessions, 'session', 'sessions')} from your history`);
+  if (losses.edits > 0) lines.push(`${n(losses.edits, 'change', 'changes')} to what you’ve memorized`);
+  if (losses.settings > 0) lines.push(n(losses.settings, 'setting', 'settings'));
+  if (losses.plans > 0) lines.push('Today’s plan, made again');
+  if (losses.unlinked > 0) lines.push(`Undo for ${n(losses.unlinked, 'older entry', 'older entries')}`);
+  return lines;
 }
 
 const encoder = typeof TextEncoder === 'function' ? new TextEncoder() : null;
@@ -541,13 +710,29 @@ export type Head = {
 };
 
 /** What this phone last wrote or took for an account: the backup it descends from. */
-export type Lineage = { user: string; rev: number; hash: string; /** When, by this phone's clock (ms). */ at: number };
+export type Lineage = {
+  user: string;
+  rev: number;
+  hash: string;
+  /** When, by this phone's clock (ms). */
+  at: number;
+  /**
+   * This phone took only part of that backup (the reciter chose to restore what a damaged backup could give). The
+   * account's backup stays as it is, damaged, until the reciter chooses to replace it (`hold`).
+   */
+  partial?: true;
+};
 
 export type Standing = { onboarded: boolean; recited: boolean; hash: string };
 
 export type Verdict =
   /** Nothing to send and nothing to ask. */
   | { do: 'nothing' }
+  /**
+   * This phone holds part of the account's damaged backup: send nothing over it until the reciter chooses to (the
+   * original stays on the account, untouched).
+   */
+  | { do: 'hold' }
   /** Send this phone's data; `seen` is the server revision it replaces (0: none). */
   | { do: 'upload'; seen: number }
   /** The server already holds exactly this: remember it as ours. */
@@ -570,11 +755,16 @@ export type Verdict =
  *  - No backup on the account: send this phone's once it is set up.
  *  - The account's backup is the one this phone last wrote or took (same
  *    revision, or written by this very install): keep sending changes.
+ *    Except when this phone took only part of that backup (it was damaged):
+ *    then hold, and send nothing over it until the reciter chooses to (the
+ *    lineage's `partial` is cleared only by that choice).
  *  - Otherwise the two are strangers. The same content: adopt it. Nothing
  *    recited here: offer the restore. Both have something: ask, and until the
  *    answer send nothing.
  *
- * Nothing is ever merged, and neither side is replaced without being asked.
+ * Nothing is ever merged, and neither side is replaced without being asked. A
+ * damaged backup is never restored in part from here: `restore` takes it whole,
+ * and the engine asks before taking part of one (lib/backup-engine).
  */
 export function decide(input: { user: string; device: string; local: Standing; head: Head | null; lineage: Lineage | null }): Verdict {
   const { local, head } = input;
@@ -585,6 +775,8 @@ export function decide(input: { user: string; device: string; local: Standing; h
   if (ours) {
     // Started over on this phone: the new setup replaces the backup once it is finished, as it replaced the phone's.
     if (!local.onboarded) return { do: 'nothing' };
+    // Part of a damaged backup: the damaged original stays until the reciter replaces it.
+    if (lineage.partial && lineage.rev === head.rev && local.hash !== head.hash) return { do: 'hold' };
     return local.hash === head.hash ? { do: 'nothing' } : { do: 'upload', seen: head.rev };
   }
   if (local.onboarded && local.hash === head.hash) return { do: 'adopt' };

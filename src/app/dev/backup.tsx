@@ -2,7 +2,7 @@
  * Review gallery for backup: not linked from the app, development only.
  * Open at hudhud:///dev/backup (Expo Go: exp://127.0.0.1:<port>/--/dev/backup).
  * Every state of the row, and the two sheets from fixtures, so they can be
- * seen without an account or a server. `?show=restore|conflict|newer|busy|error`
+ * seen without an account or a server. `?show=restore|conflict|newer|busy|error|partial|partial-all`
  * opens a sheet at once. Nothing here uploads, restores or changes anything.
  */
 import { Redirect, useLocalSearchParams } from 'expo-router';
@@ -12,7 +12,8 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackupRow, BackupRowView, DELETE_ACCOUNT_NOTE, SIGN_OUT_NOTE } from '@/components/backup-row';
-import { ConflictSheet, RestoreSheet } from '@/components/backup-sheets';
+import { ConflictSheet, PartialSheet, RestoreSheet } from '@/components/backup-sheets';
+import { type Losses, NO_LOSSES } from '@/lib/backup';
 import { BACKUP_MESSAGES, type Prompt } from '@/lib/backup-engine';
 import { useBackup } from '@/state/backup';
 import { useStore } from '@/state/store';
@@ -20,7 +21,11 @@ import { Button, NavBar } from '@/ui/core';
 import { color, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-type Show = 'restore' | 'conflict' | 'newer' | 'busy' | 'error' | null;
+type Show = 'restore' | 'conflict' | 'newer' | 'busy' | 'error' | 'partial' | 'partial-all' | null;
+
+/** A few entries damaged; and the worst that can still be restored (the whole log, settings, progress unknown). */
+const SOME: Losses = { ...NO_LOSSES, ayahs: 12, sessions: 3, unlinked: 41, plans: 1 };
+const MOST: Losses = { ...NO_LOSSES, runs: 2, history: true, edits: 2, settings: 3, plans: 2, unlinked: 5 };
 
 const HOUR = 3_600_000;
 
@@ -59,6 +64,8 @@ export default function BackupGallery() {
         <BackupRowView status="error" lastBackupAt={now - 5 * HOUR} error={BACKUP_MESSAGES.offline} now={now} onPress={() => {}} />
         <BackupRowView status="error" lastBackupAt={null} error={BACKUP_MESSAGES.tooBig} now={now} onPress={() => {}} />
         <BackupRowView status="waiting" lastBackupAt={now - 5 * HOUR} error={null} now={now} onPress={() => setShow('conflict')} />
+        <BackupRowView status="waiting" kind="partial" lastBackupAt={null} error={null} now={now} onPress={() => setShow('partial')} />
+        <BackupRowView status="held" lastBackupAt={now - 5 * HOUR} error={null} now={now} onPress={() => {}} />
 
         <Txt variant="micro" tone="muted" style={styles.gap}>
           THE REAL ONE, AS THIS PHONE IS NOW ({live.status})
@@ -73,6 +80,8 @@ export default function BackupGallery() {
         <Button kind="outline" label="Conflict: another phone" onPress={() => setShow('newer')} />
         <Button kind="outline" label="Conflict: working" onPress={() => setShow('busy')} />
         <Button kind="outline" label="Conflict: failed" onPress={() => setShow('error')} />
+        <Button kind="outline" label="Damaged: a few entries" onPress={() => setShow('partial')} />
+        <Button kind="outline" label="Damaged: most of it" onPress={() => setShow('partial-all')} />
 
         <Txt variant="micro" tone="muted" style={styles.gap}>
           LINES FOR THE ACCOUNT SCREEN
@@ -90,6 +99,12 @@ export default function BackupGallery() {
         error={show === 'error' ? BACKUP_MESSAGES.offline : null}
         onKeepPhone={close}
         onUseAccount={close}
+        onLater={close}
+      />
+      <PartialSheet
+        visible={show === 'partial' || show === 'partial-all'}
+        prompt={show === 'partial' || show === 'partial-all' ? { ...prompt('partial', 'different'), losses: show === 'partial' ? SOME : MOST } : null}
+        onRestore={close}
         onLater={close}
       />
     </View>

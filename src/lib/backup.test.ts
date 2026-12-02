@@ -12,6 +12,9 @@ import {
   type Head,
   isLocalKey,
   type Lineage,
+  lossLines,
+  type Losses,
+  NO_LOSSES,
   MAX_BACKUP_BYTES,
   NO_FACTS,
   PLAN_DAYS,
@@ -47,7 +50,7 @@ const entry = (at: number, over: Partial<LogRow> = {}): LogRow => ({ day: '2026-
 
 const SMALL: Dump = {
   progress: [row(1), row(2), row(3), row(4, { strength: 0.6 }), row(9), row(10)],
-  log: [entry(2000), entry(3000, { kind: 'read', rating: 'read', title: 'Al-Baqara 1–20' })],
+  log: [entry(2000), entry(3000, { kind: 'read', rating: 'read', title: 'Al-Baqarah 1–20' })],
   plans: [
     { day: '2026-11-14', json: '[1]' },
     { day: '2026-11-15', json: '[2]' },
@@ -210,7 +213,7 @@ describe('readBackup', () => {
     }
   });
 
-  it('drops damaged entries and keeps the rest', () => {
+  it('counts every damaged entry, and offers nothing when what makes it a backup (set up) is ambiguous', () => {
     const damaged = {
       ...good,
       progress: [
@@ -231,21 +234,201 @@ describe('readBackup', () => {
       plans: [...good.plans, ['today', '[]'], ['2026-11-16', '[again]'], ['2026-11-17', 5]],
       settings: [...good.settings, ['appearance', 'dark'], ['backup_state', '{}'], ['', 'x'], ['k', 1], 'nope', ['onboarded', '0']],
     };
+    // The phone's own keys (appearance, backup_state) are not counted: 11 runs, 4 log rows, 3 plans, 4 settings.
     const read = readBackup(damaged);
-    expect(read.ok && read.backup).toEqual(good);
-    expect(read.ok && read.dropped).toBe(11 + 4 + 3 + 6);
+    if (read.ok || read.reason !== 'damaged') throw new Error('expected damaged');
+    expect(read.dropped).toBe(11 + 4 + 3 + 4);
+    // `onboarded` given twice ('1' and '0'): neither copy is trusted, so nothing essential is left.
+    expect(read.partial).toBeNull();
+    expect(read.losses).toEqual({
+      // Ranges readable but rows not (30–31, 40–41, 50–51, 60–61, 80–81), and 2–5 claimed twice: 2, 3 and 4 from neither run.
+      ayahs: 14,
+      // Not even which ayahs: [0, 3], [6000, 7000], [20, 19], [70.5, 71], 'run'.
+      runs: 5,
+      sessions: 4,
+      history: false,
+      edits: 0,
+      // Both onboarded copies, '', a number, 'nope'.
+      settings: 5,
+      // 'today', both copies of 2026-11-16, a number; then 2026-11-15, set aside because progress it was built on is lost.
+      plans: 5,
+      // Rows of an older shape (no seq) leave no gap.
+      unlinked: 0,
+    });
+    // One damaged entry is enough to stop a whole restore.
+    expect(readBackup({ ...good, log: [...good.log, null] })).toMatchObject({ ok: false, reason: 'damaged', dropped: 1 });
   });
 
-  it('reads a document missing whole parts as empty there', () => {
-    const read = readBackup({ app: 'hudhud', v: 1, log: 'x' });
-    expect(read).toEqual({ ok: true, dropped: 1, backup: { app: 'hudhud', v: 1, at: 0, device: '', progress: [], log: [], plans: [], settings: [] } });
+  it('skips a phone’s own settings keys without counting them as damage', () => {
+    // An older backup may hold a key that has since become the phone's own (`assigned`), or one written by hand.
+    const extra = { ...good, settings: [...good.settings, ['appearance', 'dark'], ['assigned', '[]'], ['backup_state', '{}'], ['dev_x', '1']] };
+    expect(readBackup(extra)).toEqual({ ok: true, backup: good, dropped: 0 });
   });
 
-  it('never throws on anything shaped like a backup', () => {
+  it('reads a document missing whole parts as empty there, and one with a part of the wrong shape as damaged', () => {
+    expect(readBackup({ app: 'hudhud', v: 1 })).toEqual({ ok: true, dropped: 0, backup: { app: 'hudhud', v: 1, at: 0, device: '', progress: [], log: [], plans: [], settings: [] } });
+    expect(readBackup({ app: 'hudhud', v: 1, log: 'x' })).toEqual({ ok: false, reason: 'damaged', dropped: 1, losses: { ...NO_LOSSES, history: true }, partial: null });
+  });
+
+  it('never throws on anything shaped like a backup; what it offers in part reads back whole, and restores', () => {
     for (let n = 0; n < 200; n++) {
       const junk = (k: number): unknown => [null, 1, 'x', [], {}, [[]], [[1, 2]], [['a', 'b']], [null], -1, 1e400][Math.floor(rand(n * 31 + k) * 11)];
       expect(() => readBackup({ app: 'hudhud', v: 1, at: junk(1), device: junk(2), progress: junk(3), log: junk(4), plans: junk(5), settings: junk(6) })).not.toThrow();
+      const read = readBackup({ ...good, progress: [...good.progress, junk(7)], log: [...good.log, junk(8)], edits: junk(9), settings: [...good.settings, junk(10)] });
+      if (!read.ok && read.reason === 'damaged' && read.partial) {
+        // A partial backup is a whole one: read again it loses nothing more (so a second restore is the same as the first).
+        expect(readBackup(JSON.parse(JSON.stringify(read.partial)))).toEqual({ ok: true, dropped: 0, backup: read.partial });
+        expect(() => dumpOf(read.partial!)).not.toThrow();
+      }
     }
+  });
+});
+
+describe('readBackup: what a damaged backup can still give', () => {
+  const at = 1_731_800_000_000;
+  const undo = (b: number, extra: Record<string, unknown> = {}) => JSON.stringify({ p: { n: 0, r: 'solid', b: [[b, b, 2, 0.9, at - 1, at - 2]] }, t: 'old', w: [1, 2], ...extra });
+  const READ = { g: [[1, 7]], a: at - 60_000, e: at, s: 60, k: false };
+  const dump = (): Dump => ({
+    progress: [row(1), row(2), row(3), row(10, { strength: 0.6 }), row(11, { strength: 0.6 })],
+    log: [
+      entry(at, { seq: 1, undo: undo(1) } as Partial<LogRow>),
+      entry(at + 1, { kind: 'read', rating: 'read', seq: 2, undo: JSON.stringify({ k: { s: 's', f: 1, t: 7, c: 0 }, r: READ }) } as Partial<LogRow>),
+      entry(at + 2, { seq: 4, undo: undo(2) } as Partial<LogRow>),
+      entry(at + 3, { seq: 6, undo: undo(3) } as Partial<LogRow>),
+    ],
+    plans: [{ day: '2026-11-16', json: '[]' }],
+    settings: [
+      { key: 'onboarded', value: '1' },
+      { key: 'plan_settings', value: '{"minutes":30}' },
+    ],
+    edits: [
+      { seq: 3, at: at + 1, data: '{"a":[[5,5]],"b":[[5,5]]}' },
+      { seq: 5, at: at + 2, data: '{"a":[[6,6]],"b":[[6,6]]}' },
+    ],
+  });
+  const good = () => JSON.parse(JSON.stringify(snapshotOf(dump(), META)));
+  const partial = (doc: unknown) => {
+    const read = readBackup(doc);
+    if (read.ok || read.reason !== 'damaged') throw new Error('expected damaged');
+    return read;
+  };
+
+  it('a damaged setting: everything else restores, the setting is named as left out, nothing else depends on it', () => {
+    const doc = good();
+    doc.settings.push(['khatm', 5]);
+    const read = partial(doc);
+    expect(read.losses).toEqual({ ...NO_LOSSES, settings: 1 });
+    expect(read.partial).toEqual({ ...good(), at: META.at });
+    expect(lossLines(read.losses)).toEqual(['1 setting']);
+  });
+
+  it('two runs claiming one ayah: that ayah is trusted from neither; the rest of both runs stays; plans are set aside', () => {
+    const doc = good();
+    // [1, 3] is in the backup; this claims 3 and 4.
+    doc.progress.push([3, 4, 1, 0.5, 1, 1, 1]);
+    const read = partial(doc);
+    expect(read.partial!.progress.map((r) => [r[0], r[1]])).toEqual([[1, 2], [10, 11]]);
+    expect(read.losses).toMatchObject({ ayahs: 2, runs: 0, plans: 1 });
+    expect(read.partial!.plans).toEqual([]);
+    // Progress is not part of the deleting chain: the log keeps every undo.
+    expect(read.partial!.log).toEqual(good().log);
+    expect(lossLines(read.losses)).toEqual(['Progress on 2 ayahs', 'Today’s plan, made again']);
+  });
+
+  it('a lost session breaks the chain behind it: earlier entries keep only what is about themselves, earlier edits go, later ones stay whole', () => {
+    const doc = good();
+    // The session with seq 4 becomes unreadable (its rating a number), its seq still readable.
+    doc.log[2] = [...doc.log[2]];
+    doc.log[2][4] = 'forty';
+    const read = partial(doc);
+    const log = read.partial!.log;
+    expect(log).toHaveLength(3);
+    // seq 1: a recitation, nothing of its own beyond progress: kept, with no undo (deleted as an older entry).
+    expect(log[0]).toEqual([...good().log[0].slice(0, 7), null]);
+    // seq 2: a reading keeps what it read and its khatm step (both about itself alone).
+    expect(JSON.parse(log[1][7] as string)).toEqual({ k: { s: 's', f: 1, t: 7, c: 0 }, r: READ });
+    // seq 6, after the lost one: whole.
+    expect(log[2]).toEqual(good().log[3]);
+    // The edit before it (seq 3) exists only to be replayed: left out. The one after (5) stays.
+    expect(read.partial!.edits).toEqual([good().edits[1]]);
+    // seq 1 and the edit; the reading lost nothing (all it kept was about itself).
+    expect(read.losses).toEqual({ ...NO_LOSSES, sessions: 1, unlinked: 2 });
+    expect(lossLines(read.losses)).toEqual(['1 session from your history', 'Undo for 2 older entries']);
+    // Nothing of progress was lost: today's plan stays.
+    expect(read.partial!.plans).toEqual(good().plans);
+  });
+
+  it('a lost entry whose seq cannot be read breaks the whole chain', () => {
+    const doc = good();
+    doc.log.push(null);
+    const read = partial(doc);
+    expect(read.partial!.log.filter((e) => e.length === 8 && e[7] !== null && !JSON.parse(e[7] as string).r)).toEqual([]);
+    expect(read.partial!.edits).toEqual([]);
+    expect(read.losses).toEqual({ ...NO_LOSSES, sessions: 1, unlinked: 3 + 2 });
+  });
+
+  it('a lost edit breaks the chain at its seq; a session that kept its row but not its undo is a lost link too', () => {
+    const lostEdit = good();
+    lostEdit.edits[1] = [5, 'then', '{}'];
+    const a = partial(lostEdit);
+    expect(a.losses).toEqual({ ...NO_LOSSES, edits: 1, unlinked: 3 });
+    expect(a.partial!.log[3]).toEqual(good().log[3]);
+    const lostUndo = good();
+    lostUndo.log[3] = [...lostUndo.log[3].slice(0, 7), 42];
+    const b = partial(lostUndo);
+    // Kept, as an older entry with its seq; and everything before it unlinked.
+    expect(b.partial!.log[3]).toEqual([...good().log[3].slice(0, 7), null]);
+    // Its own, seq 1 and seq 4 (the reading loses nothing), both edits.
+    expect(b.losses).toEqual({ ...NO_LOSSES, unlinked: 1 + 2 + 2 });
+  });
+
+  it('two edits with one seq: neither is trusted, both counted, and the chain breaks there', () => {
+    const doc = good();
+    doc.edits.push([5, at, '{}']);
+    const read = partial(doc);
+    expect(read.partial!.edits).toEqual([]);
+    expect(read.losses).toMatchObject({ edits: 2 });
+  });
+
+  it('a damaged row of an older backup (no seq) leaves no gap', () => {
+    const doc = { ...good(), v: 1, edits: undefined, log: good().log.map((e: unknown[]) => e.slice(0, 6)) };
+    doc.log.push(['2026-11-16', 'old', 'x', 'solid', 'forty', 1]);
+    const read = partial(JSON.parse(JSON.stringify(doc)));
+    expect(read.losses).toEqual({ ...NO_LOSSES, sessions: 1 });
+  });
+
+  it('a damaged log in columns: the history is lost (said as such), progress and settings restore', () => {
+    const wire = JSON.parse(JSON.stringify(wireOf(snapshotOf(dump(), META))));
+    wire.log[3] = wire.log[3].slice(1);
+    const read = partial(wire);
+    expect(read.dropped).toBe(1);
+    expect(read.partial!.log).toEqual([]);
+    expect(read.partial!.progress).toEqual(snapshotOf(dump(), META).progress);
+    expect(read.partial!.edits).toEqual([]);
+    // What the damaged column says it held (one short here): a floor, said as the whole history.
+    expect(read.losses).toEqual({ ...NO_LOSSES, sessions: 3, history: true, unlinked: 2 });
+    expect(lossLines(read.losses)[0]).toBe('Your history of sessions');
+  });
+
+  it('nothing essential left: refused, with nothing offered', () => {
+    const noSetup = good();
+    noSetup.settings = noSetup.settings.map((p: [string, string]) => (p[0] === 'onboarded' ? ['onboarded', 1] : p));
+    expect(partial(noSetup).partial).toBeNull();
+    const nothing = { ...good(), progress: 'gone', log: 'gone' };
+    expect(partial(nothing).partial).toBeNull();
+    // Set up, nothing memorized or recited, one setting damaged: still a backup.
+    const empty = { ...good(), progress: [], log: [], edits: [], settings: [...good().settings, ['x', 1]] };
+    expect(partial(empty).partial).not.toBeNull();
+  });
+});
+
+describe('lossLines', () => {
+  it('one plain line a kind, singular and plural, nothing for no losses', () => {
+    expect(lossLines(NO_LOSSES)).toEqual([]);
+    const all: Losses = { ayahs: 1, runs: 0, sessions: 2, history: false, edits: 1, settings: 3, plans: 2, unlinked: 1 };
+    expect(lossLines(all)).toEqual(['Progress on 1 ayah', '2 sessions from your history', '1 change to what you’ve memorized', '3 settings', 'Today’s plan, made again', 'Undo for 1 older entry']);
+    expect(lossLines({ ...NO_LOSSES, ayahs: 4, runs: 1, history: true, sessions: 9 })).toEqual(['Progress on some ayahs', 'Your history of sessions']);
+    for (const line of lossLines(all)) expect(line).not.toMatch(/[!—]/);
   });
 });
 
@@ -413,15 +596,30 @@ describe('decide', () => {
     expect(decide({ user, device, local: local({ recited: false }), head: head(), lineage: lineage() })).toEqual({ do: 'upload', seen: 4 });
   });
 
-  it('never uploads over a backup it does not follow', () => {
+  it('part of a damaged backup on this phone: holds, and never uploads over it until the mark is cleared', () => {
+    const part = lineage({ partial: true });
+    expect(decide({ user, device, local: local(), head: head(), lineage: part })).toEqual({ do: 'hold' });
+    // Even when this install wrote the damaged one.
+    expect(decide({ user, device, local: local(), head: head({ device }), lineage: part })).toEqual({ do: 'hold' });
+    // Started over meanwhile: waits for the setup, then still holds.
+    expect(decide({ user, device, local: fresh, head: head(), lineage: part })).toEqual({ do: 'nothing' });
+    expect(decide({ user, device, local: local({ recited: false }), head: head(), lineage: part })).toEqual({ do: 'hold' });
+    // The reciter chose to replace it (the mark cleared): uploads as any follower does.
+    expect(decide({ user, device, local: local(), head: head(), lineage: lineage() })).toEqual({ do: 'upload', seen: 4 });
+    // Another phone wrote since: strangers again, and asked as such.
+    expect(decide({ user, device, local: local(), head: head({ rev: 5, hash: 'theirs' }), lineage: part })).toEqual({ do: 'ask', why: 'newer' });
+  });
+
+  it('never uploads over a backup it does not follow, nor over a damaged one it took part of', () => {
     for (let n = 0; n < 400; n++) {
       const r = (k: number) => rand(n * 17 + k);
       const h = head({ rev: 1 + Math.floor(r(1) * 3), device: r(2) < 0.3 ? device : 'phone-bbbb', hash: r(3) < 0.3 ? 'local' : 'remote' });
-      const l = r(4) < 0.3 ? null : lineage({ user: r(5) < 0.3 ? 'someone-else' : user, rev: 1 + Math.floor(r(6) * 3), hash: r(7) < 0.5 ? 'remote' : 'old' });
+      const l = r(4) < 0.3 ? null : lineage({ user: r(5) < 0.3 ? 'someone-else' : user, rev: 1 + Math.floor(r(6) * 3), hash: r(7) < 0.5 ? 'remote' : 'old', ...(r(10) < 0.4 ? { partial: true as const } : {}) });
       const verdict = decide({ user, device, local: local({ onboarded: r(8) < 0.8, recited: r(9) < 0.7 }), head: h, lineage: l });
       if (verdict.do !== 'upload') continue;
       const mine = l !== null && l.user === user;
       expect(mine && (h.device === device || (l.rev === h.rev && l.hash === h.hash))).toBe(true);
+      expect(!!l?.partial && l.rev === h.rev).toBe(false);
       expect(verdict.seen).toBe(h.rev);
     }
   });
@@ -481,12 +679,12 @@ describe('size', () => {
         log.push({ day, kind: task.kind, title: task.title, rating: 'solid', noor: 40 + k, at: base + k * 600_000, seq: ++seq, undo: undos[d % plans.length][k] });
       // A hafiz's days are mostly one long old review; add the recent block and new lines of someone still learning,
       const recent: Undo = { p: { n: 0, r: 'shaky', g: [[5150, 5189]], b: [[5150, 5170, 2, 0.9, base - 86_400_000, base - 9 * 86_400_000], [5171, 5189, 2, 0.6, base - 86_400_000, base - 4 * 86_400_000]] }, t: 'recent' };
-      log.push({ day, kind: 'recent', title: 'Al-Mujaadila 1 to Al-Hashr 10', rating: 'shaky', noor: 30, at: base + 1_000_000, seq: ++seq, undo: JSON.stringify(recent) });
+      log.push({ day, kind: 'recent', title: 'Al-Mujadila 1 to Al-Hashr 10', rating: 'shaky', noor: 30, at: base + 1_000_000, seq: ++seq, undo: JSON.stringify(recent) });
       const fresh: Undo = { p: { n: 1, r: 'solid', g: [[5673, 5690]], b: [[5673, 5690]] }, t: 'new' };
-      log.push({ day, kind: 'new', title: 'Al-Mursalaat 1–14, then 15–18', rating: 'solid', noor: 60, at: base + 2_000_000, seq: ++seq, undo: JSON.stringify(fresh) });
+      log.push({ day, kind: 'new', title: 'Al-Mursalat 1–14, then 15–18', rating: 'solid', noor: 60, at: base + 2_000_000, seq: ++seq, undo: JSON.stringify(fresh) });
       // and a reading session a day.
       const read: Undo = { k: { s: '2026-10-01', f: 1160 + d, t: 1196 + d, c: 3 } };
-      log.push({ day, kind: 'read', title: 'Al-Baqara 142 to 176', rating: 'read', noor: 12, at: base + 3_000_000, seq: ++seq, undo: JSON.stringify(read) });
+      log.push({ day, kind: 'read', title: 'Al-Baqarah 142 to 176', rating: 'read', noor: 12, at: base + 3_000_000, seq: ++seq, undo: JSON.stringify(read) });
     }
     const filler = (n: number) => JSON.stringify(Array.from({ length: n }, (_, i) => ({ kind: 'review', ratio: 1.01 + i / 100, at: 1_731_800_000_000 + i })));
     return {
@@ -575,12 +773,11 @@ describe('the log in columns (version 3)', () => {
     }
   });
 
-  it('a damaged column reads as no log, counted once; versions 1 and 2 still read as rows', () => {
+  it('a damaged column is never taken whole, counted once; versions 1 and 2 still read as rows', () => {
     const wire = wireOf(of(log())) as unknown as { log: unknown[][] };
     wire.log[3] = wire.log[3].slice(1);
-    const read = readBackup(JSON.parse(JSON.stringify(wire)));
-    expect(read.ok && read.backup.log).toEqual([]);
-    expect(read.ok && read.dropped).toBe(1);
+    // Nothing set up and nothing else in it: nothing to offer either.
+    expect(readBackup(JSON.parse(JSON.stringify(wire)))).toMatchObject({ ok: false, reason: 'damaged', dropped: 1, partial: null });
     const rows = of(log());
     for (const v of [1, 2]) {
       const old = readBackup(JSON.parse(JSON.stringify({ ...rows, v })));

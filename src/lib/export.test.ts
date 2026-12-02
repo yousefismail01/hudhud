@@ -7,7 +7,7 @@ import { buildExport, EXPORT_VERSION, exportFileName, exportText, progressOf } f
 import { memorizedRows, NOW, rowsFor } from './testing';
 
 const DAY = 86_400_000;
-const log = [{ day: '2026-11-15', kind: 'new', title: 'An-Naas', rating: 'solid', noor: 20, at: NOW - DAY }];
+const log = [{ day: '2026-11-15', kind: 'new', title: 'An-Nas', rating: 'solid', noor: 20, at: NOW - DAY }];
 
 describe('progressOf', () => {
   it('is empty when nothing is recorded', () => {
