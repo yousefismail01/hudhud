@@ -1,3 +1,6 @@
+import { daysShown } from '@/lib/schedule';
+import { weekStartOf } from '@/lib/calendar';
+import { weekReport } from '@/lib/week-report';
 import { router } from '@/lib/router';
 import { type SFSymbol, SymbolView } from 'expo-symbols';
 import { useScrollToTop } from 'expo-router';
@@ -10,8 +13,8 @@ import { Rise, useReducedMotion } from '@/components/motion';
 import { MAX_MINUTES, MIN_MINUTES, STEP } from '@/components/plan-summary';
 import { TabInset } from '@/constants/theme';
 import { thePrint } from '@/data/mushafs';
-import { amountWord, linesOf, READ_LOG, khatmOutlook, type ReadingDay, readingAhead, readNoor, readTitle, type ReadingToday } from '@/lib/khatm';
-import { labelOf, placeParts, titleOfRanges, unbroken } from '@/lib/labels';
+import { amountWord, linesOf, READ_LOG, khatmPercent, type ReadingDay, readingAhead, readNoor, readTitle, type ReadingToday } from '@/lib/khatm';
+import { labelOf, placeParts, spokenText, titleOfRanges, unbroken } from '@/lib/labels';
 import { type BirdMood, restingMood } from '@/lib/bird-director';
 import { forecast, type ForecastDay } from '@/lib/forecast';
 import { goalsRowDetail } from '@/lib/goal-words';
@@ -19,7 +22,7 @@ import { overview } from '@/lib/overview';
 import { goalToSay } from '@/lib/goals';
 import { orderKeyOf } from '@/lib/order';
 import { qcfPageOf } from '@/lib/qcf';
-import { companionLine, minutesPill, weekGlance, companionOfNew, companionSays, type CompanionInput, type DayFact, dayFacts, dayRows, type DaySummary, daySummary, dayWord, focusLine, type FocusLine, type FocusTarget, nearestJuz, type Nothing, type NothingAction, nextLine, nothingToday, planRowDetail, restWord, reviewAdvice, showsGoalsRow, showsKhatmRow, showsLogSession, showsPlanRow, showsMemorizeNow, showsWeekAhead, showsWeeklyReview, surahToFinish, tomorrowLine } from '@/lib/shown';
+import { beganOn, companionLine, minutesPill, weekGlance, companionOfNew, companionSays, type CompanionInput, type DayFact, dayFacts, dayRows, type DaySummary, daySummary, dayWord, focusLine, type FocusLine, type FocusTarget, nearestJuz, type Nothing, type NothingAction, nextLine, nothingToday, planRowDetail, plannedMinutes, restWord, reviewAdvice, showsGoalsRow, showsKhatmRow, showsLogSession, showsPlanRow, showsMemorizeNow, showsWeekAhead, showsWeeklyReview, surahToFinish, tomorrowLine } from '@/lib/shown';
 import { isActiveDay, type Task } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useProgress, useSettings, useStoreActions, useToday } from '@/state/store';
@@ -31,18 +34,19 @@ import { FocusSheet } from '@/ui/focus-picker';
 import { HeartSheet } from '@/ui/heart-sheet';
 import { LIGHTER_MESSAGE, LighterChoices, LighterPill, LighterSheet } from '@/ui/lighter-sheet';
 import { awayLine } from '@/lib/away';
-import { GroupedList, LEADING, ListRow } from '@/ui/list';
+import { GroupedList, KindTile, ListRow, PlainTile } from '@/ui/list';
 import { MemorizeNow } from '@/ui/memorize-now';
 import { TodayOnlyLine } from '@/ui/today-only';
 import { Button, Card, feel, IconButton } from '@/ui/core';
 import { StreakPill } from '@/ui/data';
 import { useGuardedPress } from '@/ui/press-guard';
 import { Sheet } from '@/ui/sheet';
+import { heldTitle, TaskDetailBody, type TaskDetailConfig, type TaskDetailFact } from '@/ui/task-detail';
 import { announce, Skeleton, useAnnounce } from '@/ui/states';
 import { ProgressBar, ProgressRing, SectionHeader } from '@/ui/stats';
 import { lookOf, READING, READING_SYMBOL, mainRanges, mainTitle, type Mark, marksOf, partProgress, shortTitle, startWord, symbolOf, thenLine } from '@/ui/task-look';
 import { actionMenu } from '@/ui/action-menu';
-import { color, control, hue, type HueName, icon, lip, margin, motion, outline, radius, space, stroke, useLines, usePalette, opacity } from '@/ui/tokens';
+import { color, control, hue, type HueName, icon, lip, margin, motion, outline, radius, ratingHue, space, stroke, useLines, usePalette, opacity } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 import { whyTitle } from '@/lib/why';
 import { useShortWhy, useWhy, WhyFacts, WhySheet } from '@/ui/why-sheet';
@@ -141,9 +145,9 @@ function Today({ preview }: { preview?: TodayPreview }) {
   const reduced = useReducedMotion();
   const lines = useLines();
   const insets = useSafeAreaInsets();
-  const { markFreezeSeen, undoSkip, updateSettings, answerHeartSuggestion } = useStoreActions();
+  const { markFreezeSeen, undoSkip, updateSettings, answerHeartSuggestion, weekEntries } = useStoreActions();
   const { asides, extras, plan, freezeNotice, agenda, skippedToday, status, reading, heartSuggestion, pause } = useToday();
-  const { streak, now, log, freezes, maxFreezes, snapshot, khatm, readSpeed } = useProgress();
+  const { streak, now, log, freezes, maxFreezes, snapshot, khatm, readSpeed, pausedDays, frozenDays: freezeDays, schedule, travel } = useProgress();
   const { settings } = useSettings();
   const resting = !isActiveDay(settings, now);
   const pending = useMemo(() => plan.filter((task) => !task.done), [plan]);
@@ -207,7 +211,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
   // Not while Today is covered (a recitation saving behind /recite would pay for a week nobody sees): once, on return.
   const focused = use(IsFocusedContext) ?? true;
   // How far the khatm has come, for its row.
-  const khatmShare = useMemo(() => (reading ? (khatmOutlook(khatm, today, settings.days, readSpeed)?.share ?? null) : null), [reading, khatm, today, settings.days, readSpeed]);
+  const khatmPct = reading ? khatmPercent(khatm) : null;
   const [weekDays, setWeekDays] = useState<{ days: ForecastDay[]; reads: ReadingDay[] } | null>(null);
   useEffect(() => {
     if (!hifz || !focused) return;
@@ -273,7 +277,22 @@ function Today({ preview }: { preview?: TodayPreview }) {
   const minutesNote = away ? null : minutesPill(status, settings.minutes);
   // Back after days away (and no lighter days yet): the pill offers them, one tap from Today (UX_JOURNEY_AUDIT 4).
   const easeIn = hifz && !!away && !pause;
-  const week = useMemo(() => weekGlance(log, snapshot, today, settings.days), [log, snapshot, today, settings.days]);
+  const began = useMemo(() => beganOn(log), [log]);
+  // New ayahs this week as Weekly insights counts them (lib/week-report: from the sessions' own records, never from what
+  // is marked memorized, which edits, setup and restores also set; docs/METRICS.md C1). Read after the log changes.
+  const [weekAyahs, setWeekAyahs] = useState<number | null | undefined>(undefined);
+  // The log's last entry: what changes the week's rows.
+  const lastAt = log.length ? log[log.length - 1].at : 0;
+  useEffect(() => {
+    let live = true;
+    weekEntries(weekStartOf(today), today)
+      .then((rows) => live && setWeekAyahs(weekReport({ rows, day: today, today, activeDays: settings.days, frozenDays: freezeDays, pausedDays, began, memorizedNow: () => false }).newAyahs))
+      .catch(() => live && setWeekAyahs(null));
+    return () => {
+      live = false;
+    };
+  }, [weekEntries, today, lastAt, log.length, settings.days, freezeDays, pausedDays, began]);
+  const week = useMemo(() => weekGlance(log, snapshot, today, daysShown(schedule, settings.days, today, new Set(travel)), pausedDays, began, freezeDays), [log, snapshot, today, settings.days, schedule, travel, pausedDays, began, freezeDays]);
 
   // The one line beside Hudhud: the single most useful thing now. It counts as one of Today's notes (MotiveNotes), and a goal it names is not said there again.
   const reviewTask = pending.find((t) => t.kind === 'old' || t.kind === 'recent' || t.kind === 'rescue')?.id ?? null;
@@ -554,9 +573,10 @@ function Today({ preview }: { preview?: TodayPreview }) {
               <SectionHeader large title="This week" link="See insights" onPress={() => router.push('/review')} />
               {/* The week at a glance (lib/shown weekGlance): consistency, retention, ayahs memorized. */}
               <View style={[styles.surface, styles.glance, { borderColor: lines.hairline }]}>
-                <Glance value={`${week.days}/${week.planned}`} label="Days" spoken={`${week.days} of ${week.planned} days`} />
+                {/* As Weekly insights says it: recited of the planned days so far (never above them). */}
+                <Glance value={week.planned ? `${Math.min(week.days, week.planned)}/${week.planned}` : `${week.days}`} label="Days" spoken={week.planned ? `${Math.min(week.days, week.planned)} of ${week.planned} planned days` : `${week.days} days`} />
                 <Glance value={week.solidShare === null ? '–' : `${Math.round(week.solidShare * 100)}%`} label="Solid" tone="emerald" spoken={week.solidShare === null ? 'Solid, no ratings yet' : `Solid, ${Math.round(week.solidShare * 100)} percent`} />
-                <Glance value={`${week.ayahs}`} label="New ayahs" tone="gold" spoken={`${week.ayahs} new ${week.ayahs === 1 ? 'ayah' : 'ayahs'}`} />
+                {typeof weekAyahs === 'number' ? <Glance value={`${weekAyahs}`} label="New ayahs" tone="gold" spoken={`${weekAyahs} new ${weekAyahs === 1 ? 'ayah' : 'ayahs'}`} /> : null}
               </View>
             </View>
           ) : null}
@@ -576,7 +596,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
                   strong
                   leading={<PlainTile symbol={READING_SYMBOL} />}
                   title="Your khatm"
-                  subtitle={[khatmShare !== null ? `${Math.round(khatmShare * 100)}% read` : null, reading.rest ? 'no reading today' : reading.left ? 'not read yet today' : reading.done ? 'read today' : null].filter(Boolean).join(', ') || undefined}
+                  subtitle={[khatmPct !== null ? `${khatmPct}% read` : null, reading.rest ? 'no reading today' : reading.left ? 'not read yet today' : reading.done ? 'read today' : null].filter(Boolean).join(', ') || undefined}
                   accessibilityHint="Opens your khatm"
                   onPress={() => router.push('/khatm')}
                 />
@@ -792,9 +812,11 @@ function Summary({ summary, share, open, onToggle, children }: { summary: DaySum
  */
 function PlanLines({ plan, reading, minutes, lighter, hifz, onMinutes }: { plan: Task[]; reading: ReadingToday | null; minutes: number; lighter: boolean; hifz: boolean; onMinutes: () => void }) {
   const lines = useLines();
-  // What the plan gave the day's minutes: its own tasks. Not an extra or a logged session (added to the day), and never reading (outside the budget).
-  const total = Math.round(plan.filter((t) => !t.extra && !t.logged).reduce((sum, t) => sum + Math.max(0, t.minutes ?? 0), 0));
+  // What the plan gave the day's minutes (lib/shown `plannedMinutes`, hifz only): its own tasks. Not an extra or a logged session (added to the day), and never reading (outside the budget).
+  const total = Math.round(plannedMinutes(plan).hifz);
   const portion = portion0(reading);
+  // The figure is hifz only: said so when the day also has reading, which is listed just above it.
+  const workWord = ['Planned workload', lighter ? 'lighter day' : null, portion ? 'without reading' : null].filter(Boolean).join(', ');
   const amount = reading?.left ?? portion;
   const over = Math.max(0, total - minutes);
   return (
@@ -812,7 +834,7 @@ function PlanLines({ plan, reading, minutes, lighter, hifz, onMinutes }: { plan:
         // What the plan gave today of the minutes set for a day, as one figure and one bar; it opens the minutes.
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Planned workload, ${total} of ${minutes} minutes${over ? `, ${over} above your minutes a day` : ''}${lighter ? ', lighter day' : ''}`}
+          accessibilityLabel={`${workWord}, ${total} of ${minutes} minutes${over ? `, ${over} above your minutes a day` : ''}`}
           accessibilityHint="Opens minutes a day"
           onPress={() => {
             feel.select();
@@ -821,7 +843,7 @@ function PlanLines({ plan, reading, minutes, lighter, hifz, onMinutes }: { plan:
           style={({ pressed }) => [styles.workload, { borderTopColor: lines.hairline }, pressed && { opacity: opacity.pressedFace }]}>
           <View style={styles.planLine}>
             <Txt variant="micro" tone="muted" style={styles.grow}>
-              {lighter ? 'Planned workload, lighter day' : 'Planned workload'}
+              {workWord}
             </Txt>
             <Txt variant="caption" tone="text">
               {total} of {minutes} min
@@ -855,24 +877,6 @@ function PlanLine({ tone, label, value }: { tone: HueName; label: string; value:
         {label}
       </Txt>
       <Txt variant="caption">{value}</Txt>
-    </View>
-  );
-}
-
-/** A row's leading piece for something that is not a kind of work (the plan, goals, the khatm): the symbol on the quiet fill. */
-function PlainTile({ symbol }: { symbol: SFSymbol }) {
-  return (
-    <View style={[styles.tile, styles.tilePlain]}>
-      <SymbolView accessible={false} name={symbol} size={icon.m} weight="semibold" tintColor={color.text} />
-    </View>
-  );
-}
-
-/** A row's leading piece: the kind's symbol on a tile of its colour's wash. The label beside it names the kind. */
-function KindTile({ tone, symbol, quiet }: { tone: HueName; symbol: SFSymbol; quiet?: boolean }) {
-  return (
-    <View style={[styles.tile, { backgroundColor: hue[tone].wash }, quiet && styles.quiet]}>
-      <SymbolView accessible={false} name={symbol} size={icon.m} weight="semibold" tintColor={hue[tone].text} />
     </View>
   );
 }
@@ -1073,7 +1077,7 @@ const sentence = (words: string) => (words ? words[0].toUpperCase() + words.slic
 
 /**
  * The task to begin with, featured: its surah and ayahs, where it is, how long and what it earns, a few words of
- * why and its marks, its art, and Start in its colour, the full width. ⋯ holds Not today, Why this? and "Done it
+ * why and its marks, its art, and Start in its colour, the full width. ⋯ holds Skip for today, Why this? and "Done it
  * already?"; the words and art open the task's sheet. A long ayah's later days continue, with how many days are done.
  */
 function TaskFeature({ task, newPaused, onWhy, onSkipped, onOpen }: { task: Task; newPaused: boolean; onWhy: (task: Task) => void; onSkipped: (task: Task) => void; onOpen: (task: Task) => void }) {
@@ -1088,7 +1092,7 @@ function TaskFeature({ task, newPaused, onWhy, onSkipped, onOpen }: { task: Task
   const label = labelOf(own, thePrint());
   // A name and a line under it (lib/labels placeParts): a surah over its ayahs, or the first stretch over what follows it.
   // A review whose round wraps is recited in the order its title says ("Al-Ma'arij, then Al-Qalam 1–33 and
-  // Al-Haaqqa 38–52"): the card keeps that order and those words, so it says what Recite and the highlighted
+  // Al-Haqqah 38–52"): the card keeps that order and those words, so it says what Recite and the highlighted
   // pages show. (Sorting the stretches into mushaf order glued the end of the round to its new beginning.)
   const said = mainTitle(task);
   const wrap = said.indexOf(', then ');
@@ -1126,13 +1130,13 @@ function TaskFeature({ task, newPaused, onWhy, onSkipped, onOpen }: { task: Task
         progress={partProgress(task)}
         spoken={[`${look.label}${tag}`, parts.name, amount, where, `${minutes} minutes`, `${task.noor} Noor`, task.then ? `then new, ${task.then.title}, ${Math.max(1, Math.round(task.then.minutes))} minutes` : '', short].filter(Boolean).join(', ').replace(/\u2060/g, '')}
         onOpen={() => onOpen(task)}
-        menuHint={task.extra ? 'Remove this extra, why it is here, or log it as done' : 'Not today, why it is here, or log it as done'}
+        menuHint={task.extra ? 'Remove this extra, why it is here, or log it as done' : 'Skip it for today, why it is here, or log it as done'}
         onMenu={async () => {
           feel.select();
           const picked = await actionMenu([
-            { key: 'skip', label: task.extra ? 'Remove this extra' : 'Not today' },
-            { key: 'why', label: 'Why this?' },
-            { key: 'log', label: 'Done it already?' },
+            { key: 'skip', label: task.extra ? 'Remove this extra' : 'Skip for today' },
+            { key: 'why', label: whyTitle(task) },
+            { key: 'log', label: task.kind === 'new' ? (task.relearn ? 'Mark as relearned' : 'Mark as memorized') : 'Mark as reviewed' },
           ]);
           if (picked === 'skip') skip();
           else if (picked === 'why') onWhy(task);
@@ -1163,7 +1167,7 @@ function TaskFeature({ task, newPaused, onWhy, onSkipped, onOpen }: { task: Task
 function ReadFeature({ reading }: { reading: ReadingToday | null }) {
   if (!reading) {
     return (
-      <FeatureCard tone={READING.tone} label={READING.label} title="Read the Quran" under="Al-Fatiha to An-Nas" art={READING.art} spoken="Reading. Read the Quran, Al-Fatiha to An-Nas">
+      <FeatureCard tone={READING.tone} label={READING.label} title="Read the Quran" under="Al-Fatihah to An-Nas" art={READING.art} spoken="Reading. Read the Quran, Al-Fatihah to An-Nas">
         <Button tall kind="go" tone={READING.tone} label="Start a khatm" onPress={() => router.push('/khatm')} />
       </FeatureCard>
     );
@@ -1358,7 +1362,7 @@ const SKIP_ALL = { title: 'Skip everything?', message: 'Your streak needs one re
 
 /**
  * A task of today's in a sheet, opened from its card: its art, what it covers, a few words of why,
- * its flags, and Start, Not today and Why?, with "Done it already?". Done, it offers History; skipped, Bring back.
+ * its flags, and Start, with Open in mushaf, Why this?, Mark as memorized or reviewed and Skip for today. Done, it offers History; skipped, Bring back.
  * The skip question and the reasons are steps of this sheet.
  */
 function TaskSheet({ task, skipped: skippedNow, newPaused, onClose, onSkipped }: { task: Task | null; skipped: boolean; newPaused: boolean; onClose: () => void; onSkipped: (task: Task) => void }) {
@@ -1368,10 +1372,15 @@ function TaskSheet({ task, skipped: skippedNow, newPaused, onClose, onSkipped }:
   // One sheet whose content steps (never a sheet from a sheet): the task, the question before a skip that leaves the
   // day with nothing recited, or the reasons. It opens on the task each time; the step stays while it slides away.
   const [step, setStep] = useState<'task' | 'skip' | 'why'>('task');
+  // Back on the task from the question or the reasons is said too: the button that had focus is gone.
+  const [returned, setReturned] = useState(false);
   const [open, setOpen] = useState(!!task);
   if (!!task !== open) {
     setOpen(!!task);
-    if (task) setStep('task');
+    if (task) {
+      setStep('task');
+      setReturned(false);
+    }
   }
   // Kept while the sheet slides away, so its words do not vanish under it.
   const [shown, setShown] = useState<Task | null>(task);
@@ -1384,8 +1393,21 @@ function TaskSheet({ task, skipped: skippedNow, newPaused, onClose, onSkipped }:
   const short = useShortWhy(task && !task.done && !skipped ? task : null);
   const why = useWhy(step === 'why' ? t : null);
   // The sheet's content changes in place: said, since VoiceOver's focus does not move with it.
-  useAnnounce(!task || !t ? null : step === 'why' ? [whyTitle(t), why?.summary].filter(Boolean).join('. ') : step === 'skip' ? `${SKIP_ALL.title} ${SKIP_ALL.message}` : null);
-  const { fontScale } = useWindowDimensions();
+  const back = () => {
+    setStep('task');
+    setReturned(true);
+  };
+  useAnnounce(
+    !task || !t
+      ? null
+      : step === 'why'
+        ? [whyTitle(t), why?.summary].filter(Boolean).join('. ')
+        : step === 'skip'
+          ? [SKIP_ALL.title, SKIP_ALL.message].join(' ')
+          : returned
+            ? `${lookOf(t).label}, ${spokenText(mainTitle(t))}`
+            : null,
+  );
   if (!t) return <Sheet visible={false} title="" onClose={onClose}>{null}</Sheet>;
   const look = lookOf(t);
   const label = labelOf(mainRanges(t), thePrint());
@@ -1404,8 +1426,8 @@ function TaskSheet({ task, skipped: skippedNow, newPaused, onClose, onSkipped }:
   };
   if (step === 'skip') {
     return (
-      <Sheet visible={!!task} title={SKIP_ALL.title} message={SKIP_ALL.message} onClose={onClose}>
-        <Button label="Keep it" onPress={() => setStep('task')} />
+      <Sheet visible={!!task} title={SKIP_ALL.title} message={SKIP_ALL.message} kicker={{ label: look.label, tone: look.tone }} onClose={onClose}>
+        <Button label="Keep it" onPress={back} />
         <Button
           label="Skip anyway"
           kind="text"
@@ -1419,105 +1441,131 @@ function TaskSheet({ task, skipped: skippedNow, newPaused, onClose, onSkipped }:
   }
   if (step === 'why') {
     return (
-      <Sheet visible={!!task} title={whyTitle(t)} message={why?.summary} onClose={onClose}>
+      <Sheet visible={!!task} title={whyTitle(t)} message={why?.summary} kicker={{ label: look.label, tone: look.tone }} onClose={onClose}>
         <WhyFacts task={t} why={why} onClose={onClose} />
         <Button label="Got it" onPress={onClose} />
-        <Button kind="text" label="Back" onPress={() => setStep('task')} />
+        <Button kind="text" label="Back" onPress={back} />
       </Sheet>
     );
   }
-  return (
-    <Sheet visible={!!task} title={look.label} message={t.extra && !t.logged ? `Extra: ${mainTitle(t)}` : mainTitle(t)} onClose={onClose}>
-      <View style={styles.sheetTop}>
-        {/* At large text the words need the sheet's height: the art is not drawn (as on the featured card). */}
-        {fontScale > STACK_SCALE ? null : <Art name={look.art} size={SHEET_ART} style={t.done || skipped ? styles.faded : undefined} />}
-        {then ? (
-          <Txt variant="caption" tone="gold" center>
-            {then}
-          </Txt>
-        ) : null}
-        <Txt variant="caption" center>
-          {t.done ? `${t.rating ? `Rated ${RATING_WORD[t.rating]}, ` : ''}+${t.earned ?? 0} Noor` : [t.subtitle, `${minutes} min`, label.pageRef].filter(Boolean).join(', ')}
-        </Txt>
-        {/* A few words of why, on their own line. */}
-        {short ? (
-          <Txt variant="caption" tone={look.tone} center>
-            {short}
-          </Txt>
-        ) : null}
-        {marks.length ? <Marks marks={marks} onPress={() => setStep('why')} /> : null}
-      </View>
-      {t.done ? (
-        <Button
-          label="See in History"
-          kind="outline"
-          onPress={() => {
+  // The assignment is the heading (lib/labels placeParts, as the featured card): a surah over its ayahs, or the
+  // first stretch over what follows it; a review whose round wraps keeps the order its title says.
+  const said = mainTitle(t);
+  const wrap = said.indexOf(', then ');
+  const parts = wrap > 0 ? { name: said.slice(0, wrap), under: `then ${said.slice(wrap + 7)}`, whole: false } : placeParts(mainRanges(t));
+  const tag = t.extra && !t.logged ? ', extra' : t.logged ? ', logged' : '';
+  // How much it is, unless the line under the name already says it ("Ayahs 1–8" is 8 ayahs).
+  const count = parts.whole && parts.under ? null : countFact(t.subtitle);
+  const notes = [
+    // A reason that only names the surah the heading names ("Begins Nuh") is not said twice; Why this? has it.
+    ...(short && !short.includes(parts.name) ? [{ text: short, tone: look.tone }] : []),
+    ...(then ? [{ text: then, tone: 'gold' as const }] : []),
+  ];
+  const config: TaskDetailConfig = {
+    kind: { label: `${look.label}${tag}`, tone: look.tone, art: look.art },
+    // Joined so a range never breaks inside itself ("Al-Hashr 10" stays on one line), as on the featured card.
+    title: unbroken(parts.name),
+    more: parts.under ? unbroken(parts.under) : null,
+    pages: label.pageRef,
+    notes: t.done || skipped ? [] : notes,
+    marks: marks.length ? <Marks marks={marks} onPress={() => setStep('why')} /> : null,
+    status: t.done
+      ? { text: `Done${t.rating ? `, rated ${RATING_WORD[t.rating]}` : ''}`, tone: t.rating ? ratingHue[t.rating] : undefined }
+      : skipped
+        ? { text: t.extra ? 'Removed for today' : 'Skipped for today' }
+        : null,
+    quiet: t.done || skipped,
+    facts: t.done
+      ? [...(count ? [count] : []), { value: `+${t.earned ?? 0}`, label: 'Noor earned', spoken: `${t.earned ?? 0} Noor earned` }]
+      : [...(count ? [count] : []), { value: String(minutes), label: minutes === 1 ? 'minute' : 'minutes' }, { value: `+${t.noor}`, label: 'Noor', spoken: `${t.noor} Noor` }],
+    primary: t.done
+      ? {
+          label: 'See in History',
+          kind: 'outline',
+          onPress: () => {
             onClose();
-            router.push({ pathname: '/history', params: { day: dayKey(Date.now()) } });
-          }}
-        />
-      ) : skipped ? (
-        <Button
-          label="Bring back"
-          kind="outline"
-          onPress={() => {
-            onClose();
-            fold(reduced);
-            void broughtBack(undoSkip(t.id));
-          }}
-        />
-      ) : (
-        <>
-          <Button
-            label={startWord(t)}
-            kind="go"
-            tone={look.tone}
-            onPress={() => {
+            openTodayInHistory();
+          },
+        }
+      : skipped
+        ? {
+            label: 'Bring back',
+            kind: 'outline',
+            onPress: () => {
+              onClose();
+              fold(reduced);
+              void broughtBack(undoSkip(t.id));
+            },
+          }
+        : {
+            label: startWord(t),
+            kind: 'go',
+            onPress: () => {
               onClose();
               start(t);
-            }}
-            feedback={feel.commit}
-          />
-          {/* What else can be done with it, in words (the ⋯ menu on the featured card names the same two). */}
-          <View style={styles.sheetLinks}>
-            <Button kind="text" label={t.extra ? 'Remove this extra' : 'Not today'} accessibilityHint={t.extra ? undefined : 'Skips this for today'} onPress={skip} />
-            <Button
-              kind="text"
-              label="Why this?"
-              onPress={() => {
-                setStep('why');
-              }}
-            />
-          </View>
-        </>
-      )}
-      {t.ranges.length ? (
-        <Button
-          kind="text"
-          label="Open in mushaf"
-          accessibilityHint="Opens its first page in the mushaf"
-          onPress={() => {
-            onClose();
-            router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(t.ranges[0].start)) } });
-          }}
-        />
-      ) : null}
-      {!t.done && !skipped ? (
-        <Button
-          kind="text"
-          label="Done it already?"
-          accessibilityHint="Logs it as recited away from the app"
-          onPress={() => {
-            onClose();
-            router.push({ pathname: '/log-session', params: { task: t.id } });
-          }}
-        />
-      ) : null}
+            },
+          },
+    actions: [
+      ...(t.ranges.length
+        ? [
+            {
+              key: 'mushaf',
+              label: 'Open in mushaf',
+              symbol: 'book' as const,
+              opens: true,
+              hint: 'Opens its first page in the mushaf',
+              onPress: () => {
+                onClose();
+                router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(t.ranges[0].start)) } });
+              },
+            },
+          ]
+        : []),
+      ...(t.done || skipped ? [] : [{ key: 'why', label: whyTitle(t), symbol: 'questionmark.circle' as const, opens: true, onPress: () => setStep('why') }]),
+      ...(t.done || skipped
+        ? []
+        : [
+            {
+              key: 'log',
+              label: t.kind === 'new' ? (t.relearn ? 'Mark as relearned' : 'Mark as memorized') : 'Mark as reviewed',
+              symbol: 'checkmark.circle' as const,
+              opens: true,
+              hint: 'Records it as recited away from the app, with how it went',
+              onPress: () => {
+                onClose();
+                router.push({ pathname: '/log-session', params: { task: t.id } });
+              },
+            },
+            {
+              key: 'skip',
+              label: t.extra ? 'Remove this extra' : 'Skip for today',
+              symbol: (t.extra ? 'minus.circle' : 'forward') as 'minus.circle',
+              destructive: !!t.extra,
+              hint: t.extra ? undefined : 'Leaves it out of today’s plan. You can bring it back.',
+              onPress: skip,
+            },
+          ]),
+    ],
+  };
+  return (
+    <Sheet visible={!!task} title={heldTitle(config.title)} kicker={{ label: config.kind.label, tone: config.kind.tone }} onClose={onClose} scroll>
+      <TaskDetailBody config={config} />
     </Sheet>
   );
 }
-/** A task's art in its sheet. */
-const SHEET_ART = 132;
+
+/** History on today's date (read when pressed, never during a render). */
+function openTodayInHistory() {
+  router.push({ pathname: '/history', params: { day: dayKey(Date.now()) } });
+}
+
+/** "8 ayahs" or "3 sections" as a fact: the number over its word. */
+function countFact(subtitle: string): TaskDetailFact | null {
+  const m = /^(\d+)\s+(.+)$/.exec(subtitle.trim());
+  if (m) return { value: m[1], label: m[2] };
+  // Not a count: left to the heading and the lines under it, never squeezed into a figure's column.
+  return null;
+}
 
 /** Where each way on from an empty day leads (lib/shown decides which fit). */
 const WAYS: Record<Exclude<NothingAction, 'more' | 'read'>, { label: string; go: () => void }> = {
@@ -1658,18 +1706,13 @@ const styles = StyleSheet.create({
   centred: { alignItems: 'center' },
   facts: { flexDirection: 'row', gap: space.s, paddingVertical: space.s },
   undo: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: control.minTouch, paddingHorizontal: space.xs, marginTop: -space.m },
-  tile: { width: LEADING, height: LEADING, borderRadius: radius.control, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
-  tilePlain: { backgroundColor: color.badge },
   quiet: { opacity: 0.6 },
-  faded: { opacity: 0.5 },
   marks: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   mark: { borderRadius: radius.full, paddingHorizontal: space.m, minHeight: 28, justifyContent: 'center' },
   markOnWash: { backgroundColor: color.raised, borderWidth: stroke.hair },
   markText: { fontFamily: face.bold },
   status: { minHeight: 32 },
   minutes: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-  sheetTop: { alignItems: 'center', gap: space.s },
-  sheetLinks: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: space.s },
   grow: { flex: 1 },
   // The longer of two labels side by side gets the room to stay on one line on a narrow phone.
   wider: { flex: 1.5 },

@@ -196,10 +196,10 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
   const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 45, hifz: true, motives: [] };
   const built = buildPlan(snapshot, settings, now, NO_AGENDA);
   const byKind = (kind: Task['kind'], fallback: Task) => built.find((t) => t.kind === kind) ?? fallback;
-  const old = byKind('old', task('old', 'Al-Mulk to Al-Haaqqa', '6 sections', [{ start: surahRange(67).start, end: surahRange(69).end }], 14));
-  const recent = byKind('recent', task('recent', 'Al-Waaqia to Al-Hadid', '7 sections', [{ start: surahRange(56).start, end: surahRange(57).end }], 12));
-  const fresh = byKind('new', task('new', 'Ar-Rahmaan 1–25', '25 ayahs', [{ start: surahRange(55).start, end: surahRange(55).start + 24 }], 15));
-  const rescue = byKind('rescue', task('rescue', 'Ar-Rahmaan 26–45', '1 section', [{ start: surahRange(55).start + 25, end: surahRange(55).start + 44 }], 5));
+  const old = byKind('old', task('old', 'Al-Mulk to Al-Haqqah', '6 sections', [{ start: surahRange(67).start, end: surahRange(69).end }], 14));
+  const recent = byKind('recent', task('recent', 'Al-Waqi\'ah to Al-Hadid', '7 sections', [{ start: surahRange(56).start, end: surahRange(57).end }], 12));
+  const fresh = byKind('new', task('new', 'Ar-Rahman 1–25', '25 ayahs', [{ start: surahRange(55).start, end: surahRange(55).start + 24 }], 15));
+  const rescue = byKind('rescue', task('rescue', 'Ar-Rahman 26–45', '1 section', [{ start: surahRange(55).start + 25, end: surahRange(55).start + 44 }], 5));
   const all = [old, recent, fresh, rescue];
   const status = { ...planStatus(snapshot, settings, now, NO_AGENDA), overloaded: false, targetMissed: false, away: null };
   const log = (tasks: Task[], extra: LogRow[] = []): LogRow[] => [...tasks.map((t) => ({ day: today, kind: t.kind, title: t.title, rating: t.rating ?? 'solid', noor: t.earned ?? 0, at: now })), ...extra];
@@ -266,35 +266,35 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
       values = { plan: [rescue] };
       break;
     case 'relearn':
-      values = { plan: [old, mark(fresh, { relearn: true, title: 'Al-Baqara 253–260', subtitle: '8 ayahs' })] };
+      values = { plan: [old, mark(fresh, { relearn: true, title: 'Al-Baqarah 253–260', subtitle: '8 ayahs' })] };
       break;
     case 'relearn-then': {
-      const then = { title: 'Al-Mursalaat 15–28', ranges: [{ start: surahRange(77).start + 14, end: surahRange(77).start + 27 }], minutes: 6 };
+      const then = { title: 'Al-Mursalat 15–28', ranges: [{ start: surahRange(77).start + 14, end: surahRange(77).start + 27 }], minutes: 6 };
       values = {
-        plan: [mark(fresh, { relearn: true, title: 'Al-Mursalaat 1–14, then 15–28', subtitle: '28 ayahs', ranges: [{ start: surahRange(77).start, end: surahRange(77).start + 27 }], then }), old],
+        plan: [mark(fresh, { relearn: true, title: 'Al-Mursalat 1–14, then 15–28', subtitle: '28 ayahs', ranges: [{ start: surahRange(77).start, end: surahRange(77).start + 27 }], then }), old],
         status: { ...status, relearning: true },
       };
       break;
     }
     case 'part': {
       const ayah = surahRange(2).start + 281;
-      values = { plan: [mark(fresh, { title: 'Al-Baqara 282, day 2 of 4', subtitle: '1 ayah', ranges: [{ start: ayah, end: ayah }], part: { ayah, index: 2, of: 4 }, longAyah: true }), recent] };
+      values = { plan: [mark(fresh, { title: 'Al-Baqarah 282, day 2 of 4', subtitle: '1 ayah', ranges: [{ start: ayah, end: ayah }], part: { ayah, index: 2, of: 4 }, longAyah: true }), recent] };
       break;
     }
     case 'extra': {
       const finished = [done(old), done(recent, 'shaky'), done(fresh)];
-      values = { plan: [...finished, mark(old, { id: 'extra-1', extra: true, title: 'Al-Mujaadila to Al-Hashr', subtitle: '5 sections' })], log: log(finished) };
+      values = { plan: [...finished, mark(old, { id: 'extra-1', extra: true, title: 'Al-Mujadila to Al-Hashr', subtitle: '5 sections' })], log: log(finished) };
       break;
     }
     case 'short':
-      values = { plan: [mark(old, { title: 'Al-Asr', subtitle: '1 section', ranges: [surahRange(103)], minutes: 1 }), recent] };
+      values = { plan: [mark(old, { title: 'Al-\'Asr', subtitle: '1 section', ranges: [surahRange(103)], minutes: 1 }), recent] };
       break;
     case 'long':
       values = {
         plan: [
-          mark(old, { title: 'Al-Mujaadila 1 to Al-Hashr 10, then Al-Mumtahana 1 to As-Saff 9', subtitle: '11 sections' }),
-          mark(recent, { title: 'Al-Munaafiqoon 1 to At-Taghaabun 10 and 2 more' }),
-          mark(fresh, { title: 'Al-Mumtahana 10 to Al-Munaafiqoon 8', subtitle: '38 ayahs' }),
+          mark(old, { title: 'Al-Mujadila 1 to Al-Hashr 10, then Al-Mumtahanah 1 to As-Saf 9', subtitle: '11 sections' }),
+          mark(recent, { title: 'Al-Munafiqun 1 to At-Taghabun 10 and 2 more' }),
+          mark(fresh, { title: 'Al-Mumtahanah 10 to Al-Munafiqun 8', subtitle: '38 ayahs' }),
         ],
       };
       break;
@@ -306,7 +306,7 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
       values = {
         plan: [
           mark(old, {
-            title: 'Al-Mujaadila 1 to Al-Hashr 10, then Al-Mulk',
+            title: 'Al-Mujadila 1 to Al-Hashr 10, then Al-Mulk',
             skippedTimes: 4,
             catchUp: true,
             holdsNew: true,
@@ -324,7 +324,7 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
       values = { plan: [mark(fresh, { skippedTimes: 3, slowed: 'halved', retry: true }), old] };
       break;
     case 'assigned': {
-      // The engine's own day for the same reciter with a class's assignments (lib/assigned): Yaseen to
+      // The engine's own day for the same reciter with a class's assignments (lib/assigned): Ya-Sin to
       // memorize, Al-Mulk to review. The marks are set by hand only where today's engine day has no room for them.
       const assigned: Assigned[] = [
         { id: 'fixture-memorize', kind: 'memorize', range: surahRange(36), due: shiftDay(today, 6), from: today, className: 'Saturday class' },
@@ -332,7 +332,7 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
       ];
       const agenda: Agenda = { ...NO_AGENDA, assigned };
       const given = buildPlan(snapshot, settings, now, agenda);
-      const newTask = given.find((t) => t.kind === 'new' && t.assigned) ?? mark(fresh, { title: 'Yaseen 1–12', subtitle: '12 ayahs', ranges: [{ start: surahRange(36).start, end: surahRange(36).start + 11 }], assigned: true });
+      const newTask = given.find((t) => t.kind === 'new' && t.assigned) ?? mark(fresh, { title: 'Ya-Sin 1–12', subtitle: '12 ayahs', ranges: [{ start: surahRange(36).start, end: surahRange(36).start + 11 }], assigned: true });
       const oldTask =
         given.find((t) => t.kind === 'old' && t.assigned) ??
         mark(old, {
@@ -387,7 +387,7 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
       break;
     case 'many': {
       const finished = [done(old), done(recent, 'shaky')];
-      const extra = mark(old, { id: 'extra-1', extra: true, title: 'Al-Mujaadila to Al-Hashr', subtitle: '5 sections' });
+      const extra = mark(old, { id: 'extra-1', extra: true, title: 'Al-Mujadila to Al-Hashr', subtitle: '5 sections' });
       values = { plan: [fresh, extra, ...finished], skippedToday: [rescue], reading: reading(portion), log: log(finished) };
       break;
     }
@@ -456,7 +456,7 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
       };
       break;
     case 'heart':
-      values = { heartSuggestion: { surah: 112, title: 'Al-Ikhlaas', months: 6 }, guidance: { kind: 'available' }, settings: { ...settings, motives: ['weak'] } };
+      values = { heartSuggestion: { surah: 112, title: 'Al-Ikhlas', months: 6 }, guidance: { kind: 'available' }, settings: { ...settings, motives: ['weak'] } };
       break;
     case 'only-offered':
       values = { todayOnlyOffered: true };

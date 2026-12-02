@@ -44,16 +44,21 @@ export function ModalHeader({
     feel.select();
     onClose();
   });
-  const close = (
+  // Close is the shared round close (also every sheet's); back keeps its own chevron in the same face.
+  const close = back ? (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={closeLabel ?? (back ? 'Back' : 'Close')}
+      accessibilityLabel={closeLabel ?? 'Back'}
       onPress={guarded}
-      style={({ pressed }) => [styles.slot, { width: slot }, !back && styles.slotEnd, pressed && { opacity: opacity.pressedFace }]}>
+      style={({ pressed }) => [styles.slot, { width: slot }, pressed && { opacity: opacity.pressedFace }]}>
       <View style={styles.round}>
-        <SymbolView accessible={false} name={back ? 'chevron.left' : 'xmark'} size={icon.s} weight="semibold" tintColor={color.text} />
+        <SymbolView accessible={false} name="chevron.left" size={icon.s} weight="semibold" tintColor={color.text} />
       </View>
     </Pressable>
+  ) : (
+    <View style={[styles.slot, { width: slot }, styles.slotEnd]}>
+      <CloseButton onClose={onClose} label={closeLabel} />
+    </View>
   );
   const other = (node: ReactNode, end: boolean) => <View style={[styles.slot, { width: slot }, end && styles.slotEnd]}>{node}</View>;
   return (
@@ -71,6 +76,23 @@ export function ModalHeader({
       </View>
       {back ? other(right, true) : close}
     </View>
+  );
+}
+
+/**
+ * The round close every modal header and sheet draws (40 pt face, 44 pt target): one look for "close" everywhere.
+ */
+export function CloseButton({ onClose, label = 'Close' }: { onClose: () => void; label?: string }) {
+  const guarded = useGuardedPress(() => {
+    feel.select();
+    onClose();
+  });
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={guarded} hitSlop={space.xxs} style={({ pressed }) => [styles.slot, pressed && { opacity: opacity.pressedFace }]}>
+      <View style={styles.round}>
+        <SymbolView accessible={false} name="xmark" size={icon.s} weight="semibold" tintColor={color.text} />
+      </View>
+    </Pressable>
   );
 }
 

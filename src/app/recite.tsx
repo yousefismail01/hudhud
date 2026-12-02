@@ -51,7 +51,7 @@ import { RatingChoices } from '@/ui/rating-choice';
 import { face, Txt } from '@/ui/type';
 import { SegmentedControl } from '@/ui/controls';
 
-/** Surah names keep their hyphen on one line ("At-Talaaq"), so a title never breaks inside a name. */
+/** Surah names keep their hyphen on one line ("At-Talaq"), so a title never breaks inside a name. */
 const unbroken = (text: string) => text.replace(/-/g, '\u2011');
 
 const KEEP_AWAKE_TAG = 'hifz-recite-timer';
@@ -76,7 +76,7 @@ const NOT_YET = { title: 'Not yet.', line: 'Back tomorrow to learn.' };
 
 /**
  * Reciting one task, in the reference's lesson form: close, the day's progress
- * and the bolt across the top; the kind and passage in two lines (⋯ for Not today, Why this?, Open in
+ * and the bolt across the top; the kind and passage in two lines (⋯ for Skip for today, Why this?, Open in
  * mushaf), its mushaf pages or their meaning (translation, tafsir), the player bar, and Begin (the timer) with
  * Done already beside it (recited away from the timer: straight to the rating, untimed, so no pace sample);
  * then "How was your recitation?": the three ratings as full-width cards (ui/rating-choice, none chosen first), Hudhud
@@ -360,7 +360,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const openMenu = async () => {
     feel.select();
     const picked = await actionMenu([
-      { key: 'skip', label: 'Not today' },
+      { key: 'skip', label: 'Skip for today' },
       { key: 'why', label: 'Why this?' },
       { key: 'mushaf', label: 'Open in mushaf' },
     ]);

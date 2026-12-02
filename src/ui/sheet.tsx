@@ -1,13 +1,15 @@
 import { IsFocusedContext } from 'expo-router/build/react-navigation/core/useIsFocused';
 import { type ReactNode, use, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Animated, Easing, Keyboard, Modal, PanResponder, Platform, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
+import { Animated, Easing, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, useAnimatedValue, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useReducedMotion } from '@/components/motion';
+import { spokenText } from '@/lib/labels';
 import { sheetGate, sheetId } from '@/lib/sheet-gate';
-import { feel, IconButton, Lipped } from '@/ui/core';
-import { color, hue, margin, motion, outline, radius, space, useLines, opacity } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { feel, Lipped } from '@/ui/core';
+import { CloseButton } from '@/ui/header';
+import { color, hue, type HueName, margin, motion, outline, radius, space, useLines, opacity } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
 
 type SheetProps = {
   visible: boolean;
@@ -19,6 +21,13 @@ type SheetProps = {
   /** The sheet can grow: pulled up it grows (`onExpand(true)`); pulled down it shrinks and, once small, closes. */
   onExpand?: (expand: boolean) => void;
   expanded?: boolean;
+  /**
+   * A small label over the title in a kind's colour (a task's sheet: "Old review" over "Al-Mulk"). With it the title
+   * is the sheet's subject, drawn larger, and the line under it reads as part of the subject.
+   */
+  kicker?: { label: string; tone: HueName };
+  /** The content may be taller than the screen: it scrolls under the fixed header, the sheet held below the status bar. */
+  scroll?: boolean;
   children: ReactNode;
 };
 
@@ -28,7 +37,7 @@ type SheetProps = {
  * it down: it follows the finger and settles with a spring, as iOS's sheets do
  * (docs/IOS_NATIVE_STANDARDS.md).
  */
-export function Sheet({ visible: asked, title, message, onClose, keyboard, onExpand, expanded, children }: SheetProps) {
+export function Sheet({ visible: asked, title, message, onClose, keyboard, onExpand, expanded, kicker, scroll, children }: SheetProps) {
   // A sheet is a native modal over the whole window, not part of its screen: left open while another
   // screen is pushed (a link, a notification's tap, a row that navigates), it stayed over the new screen,
   // and outlived its own screen once that was removed. So it is shown only while its screen is focused;
@@ -37,6 +46,20 @@ export function Sheet({ visible: asked, title, message, onClose, keyboard, onExp
   const focused = use(IsFocusedContext) ?? true;
   const visible = asked && focused;
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const scroller = useRef<ScrollViewInstance | null>(null);
+  // Measured sizes, kept aside (not state: scrolling redraws nothing); each opening may flash the indicator again.
+  const sizes = useRef({ box: 0, content: 0, flashed: false });
+  useEffect(() => {
+    if (!visible) sizes.current.flashed = false;
+  }, [visible]);
+  const overflow = (next: { box?: number; content?: number }) => {
+    const now = Object.assign(sizes.current, next);
+    if (!now.flashed && now.box > 0 && now.content > now.box + 1) {
+      now.flashed = true;
+      scroller.current?.flashScrollIndicators();
+    }
+  };
   const [id] = useState(sheetId);
   // Another sheet still closing holds the gate (lib/sheet-gate): iOS would refuse this one's modal, so it waits.
   const busy = useSyncExternalStore(sheetGate.subscribe, sheetGate.busy);
@@ -194,12 +217,24 @@ export function Sheet({ visible: asked, title, message, onClose, keyboard, onExp
         accessibilityViewIsModal
         onAccessibilityEscape={onClose}
         onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}
-        style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, space.l) + space.s }, { opacity: fade, transform: [{ translateY: Animated.add(y, lift) }] }]}>
+        style={[
+          styles.sheet,
+          kicker && styles.sheetSubject,
+          { paddingBottom: Math.max(insets.bottom, space.l) + space.s },
+          scroll && { maxHeight: windowHeight - insets.top - space.l },
+          { opacity: fade, transform: [{ translateY: Animated.add(y, lift) }] },
+        ]}>
         <View {...drag.panHandlers} style={styles.top}>
           <View style={styles.grabber} />
           <View style={styles.head}>
-            <View style={styles.headText}>
-              <Txt variant="title" accessibilityRole="header" style={styles.title}>
+            <View style={[styles.headText, kicker && styles.headSubject]}>
+              {kicker ? (
+                // Said once, inside the heading's label: hidden here so VoiceOver does not say the kind twice.
+                <Txt variant="micro" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.kicker, { color: hue[kicker.tone].text }]}>
+                  {kicker.label}
+                </Txt>
+              ) : null}
+              <Txt variant={kicker ? 'heading' : 'title'} accessibilityRole="header" accessibilityLabel={kicker ? `${kicker.label}, ${spokenText(title)}` : undefined} style={kicker ? undefined : styles.title}>
                 {title}
               </Txt>
               {message ? (
@@ -208,10 +243,24 @@ export function Sheet({ visible: asked, title, message, onClose, keyboard, onExp
                 </Txt>
               ) : null}
             </View>
-            <IconButton symbol="xmark" label="Close" onPress={onClose} />
+            <CloseButton onClose={onClose} />
           </View>
         </View>
-        <View style={styles.choices}>{children}</View>
+        {scroll ? (
+          // More below the fold is shown as iOS shows it: the indicator, flashed once when the content first overflows.
+          <ScrollView
+            ref={scroller}
+            style={styles.scroller}
+            contentContainerStyle={[styles.choices, styles.scrolled]}
+            bounces={false}
+            scrollsToTop={false}
+            onLayout={(e) => overflow({ box: e.nativeEvent.layout.height })}
+            onContentSizeChange={(_, h) => overflow({ content: h })}>
+            {children}
+          </ScrollView>
+        ) : (
+          <View style={styles.choices}>{children}</View>
+        )}
       </Animated.View>
     </Modal>
   );
@@ -284,6 +333,14 @@ const styles = StyleSheet.create({
   top: { marginTop: -space.xl, paddingTop: space.xl, marginHorizontal: -margin.screen, paddingHorizontal: margin.screen },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.m },
   headText: { flex: 1, gap: space.xs, paddingTop: space.s },
+  // A subject (with a kicker): the label sits close over its title, the line under it close too.
+  headSubject: { gap: space.xxs, paddingTop: space.xs },
+  kicker: { fontFamily: face.semibold },
+  // A subject's sheet keeps its parts closer: the header and the content read as one.
+  sheetSubject: { gap: space.m },
+  // Out to the sheet's edges, so a raised button's lip and a list's outline are never clipped by the scroller.
+  scroller: { flexGrow: 0, flexShrink: 1, marginHorizontal: -margin.screen },
+  scrolled: { paddingHorizontal: margin.screen, paddingBottom: space.xxs },
   title: { fontSize: 22, lineHeight: 28 },
   choices: { gap: space.s },
   choice: {
