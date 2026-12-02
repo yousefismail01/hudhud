@@ -154,7 +154,7 @@ describe('a set-aside holds a minimum stay', () => {
 });
 
 describe('an ayah longer than a day’s new work is spread over days', () => {
-  // Al-Baqara 282 next to learn at 10 minutes: before, one day asked 60 minutes for it.
+  // Al-Baqarah 282 next to learn at 10 minutes: before, one day asked 60 minutes for it.
   const id = surahRange(2).start + 281;
   const s: PlanSettings = { ...DEFAULT_SETTINGS, direction: 'start', goal: 'parts', goalJuz: [3], minutes: 10 };
   const start = snapshotOf([{ ranges: [{ start: juz(3).start, end: id - 1 }], strength: 0.95, reviewedDaysAgo: 1 }]);
@@ -172,7 +172,7 @@ describe('an ayah longer than a day’s new work is spread over days', () => {
       if (fresh?.part) {
         parts = fresh.part.of;
         expect(fresh.ranges).toEqual([{ start: id, end: id }]);
-        expect(fresh.title).toBe(`Al-Baqara 282, day ${fresh.part.index} of ${fresh.part.of}`);
+        expect(fresh.title).toBe(`Al-Baqarah 282, day ${fresh.part.index} of ${fresh.part.of}`);
         expect(fresh.longAyah).toBeUndefined();
       }
       const before = snapshot.state[id];

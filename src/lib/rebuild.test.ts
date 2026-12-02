@@ -75,7 +75,7 @@ describe('fixtures are meaningful', () => {
     const plan = buildPlan(fixtures['few old'].snapshot, settings, NOW);
     // Madinah page 600 (100:10 to 102:8) lies in three one-section surahs; review takes the memorized
     // ayahs of those passages, and names exactly those (the passage engine named the whole passages).
-    expect(plan.find((t) => t.kind === 'old')?.title).toBe('Al-Aadiyaat 10 to At-Takaathur 8');
+    expect(plan.find((t) => t.kind === 'old')?.title).toBe('Al-\'Adiyat 10 to At-Takathur 8');
     expect(plan.some((t) => t.kind === 'rescue')).toBe(false);
   });
 });
@@ -153,7 +153,7 @@ describe('rebuildPlan', () => {
     const newTask = rebuilt.find((t) => t.kind === 'new')!;
     expect(newTask).toBeDefined();
     expect(newTask).not.toEqual(before.find((t) => t.kind === 'new'));
-    // Juz 26 holds the first half of Adh-Dhaariyat, the begun surah new work was finishing (lib/order).
+    // Juz 26 holds the first half of Adh-Dhariyat, the begun surah new work was finishing (lib/order).
     const marked = ayahsOf([{ ...done, ranges: [juz(26)] }]);
     expect([...ayahsOf([newTask])].some((id) => marked.has(id))).toBe(false);
   });

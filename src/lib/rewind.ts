@@ -23,6 +23,7 @@
  * Runs are compact: neighbouring ayahs alike are one run, as the backup stores progress; an ayah
  * with no row (or a row of zeros, which reads the same) is a run of two numbers.
  */
+import { type DaysSet } from '@/lib/schedule';
 import type { AyahRange } from '@/data/quran';
 import { mergeRanges } from '@/lib/labels';
 import { type Evidence, evidenceOfAyahs, MAX_EVIDENCE, readEvidence } from '@/lib/memory-model';
@@ -129,7 +130,29 @@ export type Undo = {
   h?: HeartItem[];
   /** A reading session (`ReadUndo`). */
   k?: ReadUndo;
+  /** What a reading session read, in a khatm or not (`ReadRecord`). Absent on readings saved before 2026-12-02. */
+  r?: ReadRecord;
 };
+
+/**
+ * A reading session as recorded (owner, 2026-12-02: reading is recorded apart from the khatm). The session's id is its
+ * `review_log` row's; this keeps what was read (`g`: ayah ranges, first and last, any number, may overlap another
+ * session's), when it began and ended (`a`, `e`: ms; `a` 0 when unknown), the active seconds when timed (`s`), and
+ * whether it was the khatm's (`k`). A session is saved once, as it ends (a reading cut short is saved for what was
+ * read). Readings saved before this record existed have none: their ranges stay unknown, never zero.
+ */
+export type ReadRecord = { g: [number, number][]; a: number; e: number; s: number | null; k: boolean };
+
+export function readRecord(input: { ranges: readonly AyahRange[]; startedAt: number; at: number; seconds: number | null; khatm: boolean }): ReadRecord {
+  return { g: input.ranges.map((r): [number, number] => [r.start, r.end]), a: input.startedAt || 0, e: input.at, s: input.seconds ?? null, k: input.khatm };
+}
+
+const isReadRecord = (v: unknown): v is ReadRecord => {
+  if (!v || typeof v !== 'object') return false;
+  const r = v as Record<string, unknown>;
+  return Array.isArray(r.g) && r.g.every((x) => Array.isArray(x) && x.length === 2 && x.every(isInt) && x[0] >= 1 && x[1] >= x[0] && x[1] <= TOTAL_AYAHS_READ) && typeof r.a === 'number' && typeof r.e === 'number' && (r.s === null || typeof r.s === 'number') && typeof r.k === 'boolean';
+};
+const TOTAL_AYAHS_READ = 6236;
 
 /**
  * What a reading session keeps: the khatm's start day (`s`), the ayah the session began at (`f`), the
@@ -221,6 +244,7 @@ export function readUndo(text: string | null | undefined): Undo | null {
   if (Array.isArray(u.m) && u.m.every((x) => typeof x === 'string')) out.m = u.m as string[];
   if (Array.isArray(u.h) && u.h.every(isHeartItem)) out.h = u.h as HeartItem[];
   if (isReadUndo(u.k)) out.k = u.k;
+  if (isReadRecord(u.r)) out.r = u.r;
   return out;
 }
 
@@ -518,6 +542,8 @@ export function deletion(input: {
   planDay: string | null;
   time: number;
   paused: ReadonlySet<string>;
+  /** The days set on each date (lib/schedule `daysAsSet`) freezes are settled again by; `settings.days` for every day when absent. */
+  daysSet?: DaysSet;
 }): Deletion {
   const { entry, undo, later, time } = input;
   const today = dayKey(time);
@@ -609,7 +635,7 @@ export function deletion(input: {
   // Only a day left with nothing recited changes anything; then freezes are settled again over the whole history.
   const freezes: FreezeChange = recited.has(entry.day)
     ? { state: input.freezes, earned: [], spent: [], returned: [], changed: false }
-    : resettleFreezes(input.freezes, recited, input.settings.days, today, input.paused);
+    : resettleFreezes(input.freezes, recited, input.daysSet ?? input.settings.days, today, input.paused);
 
   // Today's plan: a task this entry completed today is pending again (a logged session added for it leaves),
   // and everything pending is rebuilt from progress as it now is.

@@ -12,6 +12,7 @@ import {
   unseenFreeze,
 } from '@/lib/freeze';
 import { awardsFor, longestStreak, recordsFor, streakFor } from '@/lib/game';
+import { daysAsSet, daysFor, type DaysSet, type ScheduleChange, withDays } from '@/lib/schedule';
 import { emptySnapshot } from '@/lib/snapshot';
 import { dayKey, shiftDay } from '@/lib/strength';
 
@@ -35,7 +36,7 @@ class Phone {
   earned: string[] = [];
   spent: string[] = [];
   constructor(
-    readonly active: boolean[] = ALL,
+    readonly active: DaysSet = ALL,
     state: FreezeState = NO_FREEZES,
   ) {
     this.state = state;
@@ -463,6 +464,84 @@ describe('path independence, over many random histories', () => {
     }
     // The check only means something if the give-back path actually ran often.
     expect(reopened).toBeGreaterThan(1500);
+  });
+});
+
+describe('a change of set days (lib/schedule): settled days keep the schedule they had', () => {
+  /** A random week of set days, at least one on. */
+  const week = (random: () => number) => {
+    const days = Array.from({ length: 7 }, () => random() < 0.7);
+    if (!days.some(Boolean)) days[Math.floor(random() * 7)] = true;
+    return days;
+  };
+
+  it('settling one midnight at a time equals one catch-up pass, with the days changed along the way', () => {
+    const random = rng(4242);
+    for (let trial = 0; trial < 1000; trial++) {
+      const h = history(random);
+      // The store's history: kept from the first day, changed (from tomorrow) on random days.
+      let kept: ScheduleChange[] = withDays([], h.active, h.start);
+      const set: DaysSet = (day) => daysFor(daysAsSet(kept, h.active), day) ?? ALL;
+      const daily = new Phone(set, startingAt(h.start, h.held));
+      const sparse = new Phone(set, startingAt(h.start, h.held));
+      for (let i = 0; i < h.length; i++) {
+        const day = shiftDay(h.start, i);
+        daily.open(at(day, 0, 1));
+        if (h.opened[i]) sparse.open(at(day, 9));
+        if (random() < 0.15) kept = withDays(kept, week(random), day);
+        if (h.recite[i]) {
+          daily.recite(at(day, 20));
+          sparse.recite(at(day, 20));
+        }
+        daily.open(at(day, 23, 59));
+        // Idempotent: settling again at the same moment changes nothing.
+        expect(daily.open(at(day, 23, 59)).changed).toBe(false);
+      }
+      const back = at(shiftDay(h.start, h.length + 3), 9);
+      daily.open(back);
+      sparse.open(back);
+      expect(settled(sparse.state)).toEqual(settled(daily.state));
+      // And settling the whole history again from scratch gives the same.
+      const today = dayKey(back);
+      expect(settled(resettleFreezes(NO_FREEZES, daily.recited, set, today).state)).toEqual(
+        settled(resettleFreezes(NO_FREEZES, sparse.recited, set, today).state),
+      );
+    }
+  });
+
+  it('a change of days made today never moves a day already settled', () => {
+    const random = rng(99);
+    for (let trial = 0; trial < 800; trial++) {
+      const h = history(random);
+      const kept = withDays([], h.active, h.start);
+      const recited = new Set<string>();
+      for (let i = 0; i < h.length; i++) if (h.recite[i]) recited.add(shiftDay(h.start, i));
+      const today = shiftDay(h.start, h.length);
+      const before = resettleFreezes(NO_FREEZES, recited, daysAsSet(kept, h.active), today).state;
+      const changed = week(random);
+      // Today's settings change: the history takes it from tomorrow; settings.days (current) is the new week.
+      const after = resettleFreezes(NO_FREEZES, recited, daysAsSet(withDays(kept, changed, today), changed), today).state;
+      expect(settled(after)).toEqual(settled(before));
+      const at23 = at(today, 23);
+      expect(streakFor(recited, at23, daysAsSet(withDays(kept, changed, today), changed), new Set(after.frozen))).toBe(
+        streakFor(recited, at23, daysAsSet(kept, h.active), new Set(before.frozen)),
+      );
+    }
+  });
+
+  it('a weekday made a rest day from tomorrow leaves the miss on it last week a miss', () => {
+    // Mon 2026-03-02 to Sun 2026-03-08, every day set; Wednesday the 4th missed with no freeze.
+    let kept: ScheduleChange[] = withDays([], ALL, '2026-03-02');
+    const recited = new Set(['2026-03-02', '2026-03-03', '2026-03-05', '2026-03-06', '2026-03-07', '2026-03-08']);
+    // On Sunday the 8th, Wednesdays become rest days (from Monday the 9th).
+    kept = withDays(kept, [true, true, true, false, true, true, true], '2026-03-08');
+    const set = daysAsSet(kept, [true, true, true, false, true, true, true]);
+    expect(streakFor(recited, at('2026-03-08', 20), set)).toBe(4);
+    // Under today's days alone the miss would have vanished.
+    expect(streakFor(recited, at('2026-03-08', 20), [true, true, true, false, true, true, true])).toBe(6);
+    // The next Wednesday (the 11th) is a rest day: passed over.
+    recited.add('2026-03-09').add('2026-03-10').add('2026-03-12');
+    expect(streakFor(recited, at('2026-03-12', 20), set)).toBe(7);
   });
 });
 

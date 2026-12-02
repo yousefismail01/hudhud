@@ -161,7 +161,7 @@ describe('a goal said where its work is', () => {
 
   it('says the count after a recitation in the goal’s own unit', () => {
     expect(stepLine({ title: 'Juz 30', unit: 'sections', after: { kept: 13, total: 30 } })).toBe('Juz 30: 13 of 30 sections');
-    expect(stepLine({ title: 'An-Naas', unit: 'sections', after: { kept: 1, total: 1 } })).toBe('An-Naas: 1 of 1 section');
+    expect(stepLine({ title: 'An-Nas', unit: 'sections', after: { kept: 1, total: 1 } })).toBe('An-Nas: 1 of 1 section');
     expect(stepLine({ title: '3 more juz', unit: 'juz', after: { kept: 1, total: 3 } })).toBe('3 more juz: 1 done');
   });
 
@@ -206,12 +206,12 @@ describe('a goal said where its work is', () => {
   });
 
   it('a goal waiting behind another is sent to that goal, never asked for minutes', () => {
-    const ahead = outlook({ goal: { ...kahf.goal, id: 'g9' }, title: 'Al-Baqara', status: 'behind' });
+    const ahead = outlook({ goal: { ...kahf.goal, id: 'g9' }, title: 'Al-Baqarah', status: 'behind' });
     const waiting = outlook({ status: 'behind', canMeet: true, blockedBy: 'g9' });
     const fix = fixOf(waiting, 100, 45, [ahead, waiting]);
-    expect(fix).toEqual({ kind: 'waits', id: 'g9', title: 'Al-Baqara' });
+    expect(fix).toEqual({ kind: 'waits', id: 'g9', title: 'Al-Baqarah' });
     expect(fixLabel(fix!)).toBe('See that goal');
-    expect(fixLine(fix!, 45)).toBe('Comes after Al-Baqara. Move or remove that goal first.');
+    expect(fixLine(fix!, 45)).toBe('Comes after Al-Baqarah. Move or remove that goal first.');
     expect(fixLine({ kind: 'minutes', minutes: 35 }, 20)).toBe('You have 20 min a day now. 35 meets the date.');
   });
 

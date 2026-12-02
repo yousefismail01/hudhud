@@ -1,7 +1,7 @@
 /**
  * Every place the app names a stretch of the Quran goes through here.
  *
- * A stretch is named by surah and ayah ("Al-Baqara 142–152"), or as the whole
+ * A stretch is named by surah and ayah ("Al-Baqarah 142–152"), or as the whole
  * unit it is ("Juz 30", "Hizb 57", "Al-Mulk", "Hizb 3, second quarter"). Where
  * it sits is named by the Quran's own markers ("Juz 2, Hizb 3, second quarter").
  * A page number is only ever a separate, optional reference (`pageRef`), from
@@ -23,7 +23,7 @@ import {
 } from '@/data/quran';
 
 export type Label = {
-  /** What it is: "Al-Baqara 142–152", "Juz 30", "Al-Mulk to Al-Haaqqa". */
+  /** What it is: "Al-Baqarah 142–152", "Juz 30", "Al-Mulk to Al-Haqqah". */
   title: string;
   /** Where it begins: "Juz 2, Hizb 3, second quarter". */
   place: string;
@@ -76,7 +76,7 @@ export function titleOf(range: AyahRange): string {
  * What a task covers as a card sets it: a name in its largest words and one line under it. One stretch inside a
  * surah is the surah's name over its ayahs ("At-Tur" over "Ayahs 1–8"). A whole surah, a juz or a run of surahs
  * keeps its one title and has no second line. Several stretches are the first one's title over what follows it
- * ("and Al-Waaqia 1–40", "and 3 more stretches"), so the name never reads as the whole of the task.
+ * ("and Al-Waqi'ah 1–40", "and 3 more stretches"), so the name never reads as the whole of the task.
  * `whole` says the name alone is everything the task covers.
  */
 export function placeParts(ranges: AyahRange[]): { name: string; under: string | null; whole: boolean } {
@@ -95,6 +95,11 @@ export function placeParts(ranges: AyahRange[]): { name: string; under: string |
 }
 
 /** A name set large, kept whole at its hyphen: "Al-Hadid" never breaks after "Al-". */
+/** A name as VoiceOver is given it: without the joiners and no-break spaces that only steer line breaks. */
+export function spokenText(words: string): string {
+  return words.replace(/\u2060/g, '').replace(/\u00a0/g, ' ');
+}
+
 export function unbroken(name: string): string {
   return name.replace(/-/g, '\u2060-\u2060');
 }
@@ -117,8 +122,8 @@ const NAMED_PARTS = 3;
 /**
  * Several ranges, given in any order: one title when they run on ("Al-Mulk",
  * however many passages it came as); else each stretch named in mushaf order,
- * the surah's name not repeated ("Al-Baqara 142–147 and 153–157", "Al-Masad 1
- * and Al-Ikhlaas to An-Naas"); past NAMED_PARTS stretches, "… and 3 more".
+ * the surah's name not repeated ("Al-Baqarah 142–147 and 153–157", "Al-Masad 1
+ * and Al-Ikhlas to An-Nas"); past NAMED_PARTS stretches, "… and 3 more".
  */
 export function titleOfRanges(ranges: AyahRange[]): string {
   const runs = mergeRanges(ranges);
@@ -138,9 +143,9 @@ export function titleOfRanges(ranges: AyahRange[]): string {
 
 /**
  * One stretch read in order from its first ayah to its last. With nothing stepped over it is named as `titleOf`
- * names it ("Al-Mulk", "Juz 30", "Al-Humaza to Al-Fil"). When it steps over material between (resting, set aside,
- * recited lately), its parts are named as they are ("Al-Qalam 1–33 and Al-Haaqqa 38–52"): naming such a stretch
- * by its ends alone ("Al-Qalam 1 to Al-Haaqqa 52") read as everything between them, which is not what is recited
+ * names it ("Al-Mulk", "Juz 30", "Al-Humazah to Al-Fil"). When it steps over material between (resting, set aside,
+ * recited lately), its parts are named as they are ("Al-Qalam 1–33 and Al-Haqqah 38–52"): naming such a stretch
+ * by its ends alone ("Al-Qalam 1 to Al-Haqqah 52") read as everything between them, which is not what is recited
  * (owner, 2026-12-02). Only with more parts than can be named is it its ends, said to be in parts. A bare surah
  * name always means all of that surah is read.
  */

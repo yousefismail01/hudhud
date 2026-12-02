@@ -28,7 +28,7 @@ describe('partsOf', () => {
 
   it('names a whole short surah by its name', () => {
     const nas = surahRange(114);
-    expect(partsOf(task([nas]))[0].title).toBe('An-Naas');
+    expect(partsOf(task([nas]))[0].title).toBe('An-Nas');
   });
 });
 

@@ -12,7 +12,7 @@ describe('the Uthmani text', () => {
 
   it('names and shares an ayah', () => {
     expect(ayahCitation(surahRange(67).start)).toBe('Al-Mulk 67:1');
-    expect(shareText(1, 'In the name of Allah')).toBe(`${ayahText(1)}\n\nIn the name of Allah\n\n— Al-Faatiha 1:1`);
-    expect(shareText(1, null)).toBe(`${ayahText(1)}\n\n— Al-Faatiha 1:1`);
+    expect(shareText(1, 'In the name of Allah')).toBe(`${ayahText(1)}\n\nIn the name of Allah\n\n— Al-Fatihah 1:1`);
+    expect(shareText(1, null)).toBe(`${ayahText(1)}\n\n— Al-Fatihah 1:1`);
   });
 });

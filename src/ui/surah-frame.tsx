@@ -2,7 +2,7 @@
  * A surah's title in the mushaf (ui/mushaf-page.tsx), in the owner's frame (assets-src/surah-frame/: a band with a
  * central cartouche and a medallion either side; scripts/build-surah-frame.py): the calligraphic name (QUL's
  * surah-name font, ui/surah-name-art) centred in the cartouche, or the name in type where the font has none
- * (Al-Fatiha). The frame keeps its proportions, centred in the room it is given.
+ * (Al-Fatihah). The frame keeps its proportions, centred in the room it is given.
  */
 import { Text, View } from 'react-native';
 import Svg, { Ellipse, Path, Rect } from 'react-native-svg';

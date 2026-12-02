@@ -1,4 +1,5 @@
-import { AYAH_LINES, LINES_PER_PAGE, passageRange, TOTAL_AYAHS, TOTAL_PASSAGES } from '@/data/quran';
+import { AYAH_LINES, passageRange, TOTAL_AYAHS, TOTAL_PASSAGES } from '@/data/quran';
+import { linesToPageEquivalents } from '@/lib/pages';
 import { AyahState, confidenceOf } from '@/lib/strength';
 import { type Snapshot, strengthNow } from '@/lib/snapshot';
 
@@ -8,7 +9,7 @@ export type Overview = {
   ayahs: number;
   /** How much that is in juz (by length: 30 is the whole Quran). */
   juz: number;
-  /** The same amount in 15-line units (Madinah-page equivalents), for comparing with friends. */
+  /** The same amount in page equivalents (lib/pages: lines / 15, never printed pages), for comparing with friends. */
   pages: number;
   /**
    * Sections (passages, ruku') kept in full: the unit the screens count in. The
@@ -46,9 +47,9 @@ export function overview(snapshot: Snapshot, now: number): Overview {
     if (count === end - start + 1) total.sections++;
     lines += kept;
     total.ayahs += count;
-    total[confidenceOf(sum / count)] += kept / LINES_PER_PAGE;
+    total[confidenceOf(sum / count)] += linesToPageEquivalents(kept);
   }
-  total.pages = lines / LINES_PER_PAGE;
+  total.pages = linesToPageEquivalents(lines);
   total.juz = (lines / TOTAL_LINES) * 30;
   return total;
 }

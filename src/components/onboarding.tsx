@@ -1,3 +1,4 @@
+import { WEEK_ORDER } from '@/lib/calendar';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Animated, BackHandler, Easing, ScrollView, StyleSheet, useAnimatedValue, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -311,7 +312,7 @@ function Flow() {
   if (step === 'khatmPace') {
     return question(
       'How fast will you read?',
-      'Al-Fatiha to An-Nas.',
+      'Al-Fatihah to An-Nas.',
       <FadingScroll contentContainerStyle={styles.pills} showsVerticalScrollIndicator={false}>
         <PacePicker value={khatmPace} onChange={setKhatmPace} today={today} />
       </FadingScroll>,
@@ -381,7 +382,9 @@ function Flow() {
           Days
         </Txt>
         <View style={[styles.cells, { gap }]}>
-          {WEEKDAYS.map((name, index) => {
+          {/* Monday first (lib/calendar); each day keeps its own index in settings.days (Sunday first). */}
+          {WEEK_ORDER.map((index) => {
+            const name = WEEKDAYS[index];
             const on = settings.days[index];
             return (
               <Cell

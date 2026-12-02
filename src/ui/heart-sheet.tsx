@@ -22,14 +22,14 @@ export function useHeartOffer(): { choices: number[]; nudge: boolean } {
   const choices = useMemo(() => {
     const held = heartPassages(agenda.byHeart);
     // A short surah is one passage.
-    // Listed Al-Fatiha first, then from An-Naas backwards (`heartRank`).
+    // Listed Al-Fatihah first, then from An-Nas backwards (`heartRank`).
     return inHeartOrder(heartKnownBefore(snapshot).filter((n) => !held.has(passageOfAyah(surahRange(n).start))));
   }, [snapshot, agenda.byHeart]);
   return { choices, nudge: settings.hifz !== false && heartNudge(asks, dayKey(now), choices.length) };
 }
 
 /**
- * "Recite any of these by heart?": the short surahs they know, Al-Fatiha and
+ * "Recite any of these by heart?": the short surahs they know, Al-Fatihah and
  * the last three (recited in every prayer) chosen to begin with. Marking puts
  * them out of review, with one check a year (lib/heart), and puts the offer away.
  */

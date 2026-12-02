@@ -25,7 +25,7 @@ describe('titles name whole units as the unit', () => {
     expect(titleOf(surahRange(67))).toBe('Al-Mulk');
     expect(titleOf({ start: surahRange(67).start, end: surahRange(68).end })).toBe('Al-Mulk to Al-Qalam');
     // A whole quarter that is whole surahs reads as the surahs.
-    expect(titleOf({ start: surahRange(78).start, end: surahRange(79).end })).toBe("An-Naba to An-Naazi'aat");
+    expect(titleOf({ start: surahRange(78).start, end: surahRange(79).end })).toBe("An-Naba to An-Nazi'at");
     expect(titleOf(juzRange(30))).toBe('Juz 30');
     expect(titleOf(hizbRange(57))).toBe('Hizb 57');
     expect(titleOf(quarterRange(10))).toBe('Hizb 3, second quarter');
@@ -40,22 +40,22 @@ describe('titles name whole units as the unit', () => {
   });
 
   test('stretches apart are each named, the surah once, never "and 1 more"', () => {
-    expect(titleOfRanges([range(113, 1, 2), surahRange(114)])).toBe('Al-Falaq 1–2 and An-Naas');
-    expect(titleOfRanges([range(2, 40, 42), range(2, 8, 13)])).toBe('Al-Baqara 8–13 and 40–42');
-    expect(titleOfRanges([range(77, 1, 14), surahRange(78), range(79, 27, 46)])).toBe("Al-Mursalaat 1–14, An-Naba and An-Naazi'aat 27–46");
+    expect(titleOfRanges([range(113, 1, 2), surahRange(114)])).toBe('Al-Falaq 1–2 and An-Nas');
+    expect(titleOfRanges([range(2, 40, 42), range(2, 8, 13)])).toBe('Al-Baqarah 8–13 and 40–42');
+    expect(titleOfRanges([range(77, 1, 14), surahRange(78), range(79, 27, 46)])).toBe("Al-Mursalat 1–14, An-Naba and An-Nazi'at 27–46");
   });
 
   test('a stretch read in order: its ends when nothing is stepped over, its parts by name when something is', () => {
-    expect(spanTitle([surahRange(104), surahRange(105)])).toBe('Al-Humaza to Al-Fil');
-    // Al-Maa'un 1–5 stepped over (recited lately): never "Quraish to Al-Maa'un 7", which reads as all of both.
-    expect(spanTitle([surahRange(106), range(107, 6, 7)])).toBe("Quraish and Al-Maa'un 6–7");
-    // At-Tin 3–8 runs on into Al-Alaq (one stretch); Al-Qadr and Al-Bayyina are stepped over.
-    expect(spanTitle([range(95, 3, 8), surahRange(96), surahRange(99)])).toBe('At-Tin 3 to Al-Alaq 19 and Az-Zalzala');
+    expect(spanTitle([surahRange(104), surahRange(105)])).toBe('Al-Humazah to Al-Fil');
+    // Al-Ma'un 1–5 stepped over (recited lately): never "Quraysh to Al-Ma'un 7", which reads as all of both.
+    expect(spanTitle([surahRange(106), range(107, 6, 7)])).toBe("Quraysh and Al-Ma'un 6–7");
+    // At-Tin 3–8 runs on into Al-'Alaq (one stretch); Al-Qadr and Al-Bayyinah are stepped over.
+    expect(spanTitle([range(95, 3, 8), surahRange(96), surahRange(99)])).toBe('At-Tin 3 to Al-\'Alaq 19 and Az-Zalzalah');
     expect(spanTitle([range(67, 1, 10), range(67, 15, 30)])).toBe('Al-Mulk 1–10 and 15–30');
     // The owner's case: the round wraps to Al-Qalam and steps over what is not due.
-    expect(spanTitle([range(68, 1, 33), range(69, 38, 52)])).toBe('Al-Qalam 1–33 and Al-Haaqqa 38–52');
+    expect(spanTitle([range(68, 1, 33), range(69, 38, 52)])).toBe('Al-Qalam 1–33 and Al-Haqqah 38–52');
     // More parts than can be named: the ends, said to be in parts.
-    expect(spanTitle([range(68, 1, 5), range(68, 20, 25), range(69, 1, 3), range(69, 38, 52)])).toBe('Al-Qalam 1 to Al-Haaqqa 52, in parts');
+    expect(spanTitle([range(68, 1, 5), range(68, 20, 25), range(69, 1, 3), range(69, 38, 52)])).toBe('Al-Qalam 1 to Al-Haqqah 52, in parts');
   });
 });
 
@@ -72,8 +72,8 @@ describe('old review: what runs on is one piece', () => {
     const agenda: Agenda = { ...NO_AGENDA, walk: surahRange(104).start };
     const old = buildPlan(snapshot, settings, NOW, agenda).find((t) => t.kind === 'old')!;
     const run = old.pieces!.find((p) => p.role === 'run')!;
-    // Before: "Al-Humaza 1 to Al-Falaq 3" and, apart, overdue "Al-Asr".
-    expect(old.title).toBe('Al-Asr 1 to Al-Falaq 3');
+    // Before: "Al-Humazah 1 to Al-Falaq 3" and, apart, overdue "Al-'Asr".
+    expect(old.title).toBe('Al-\'Asr 1 to Al-Falaq 3');
     expect(run.ranges[0].start).toBe(asr.start);
     expect(run.joined).toEqual([{ role: 'overdue', ranges: [asr] }]);
     expect(old.overdue).toBe(true);
@@ -81,7 +81,7 @@ describe('old review: what runs on is one piece', () => {
     expect(old.resume).toBe(run.ranges[run.ranges.length - 1].end + 1);
     const why = whyOf(old, snapshot, settings, NOW, [], agenda);
     if (why.kind !== 'old') throw new Error('old');
-    expect(why.overdue).toContainEqual({ title: 'Al-Asr', waitedDays: 45 });
+    expect(why.overdue).toContainEqual({ title: 'Al-\'Asr', waitedDays: 45 });
     expect(why.passages.find((p) => p.passage === passageOfAyah(asr.start))!.chosen).toBe('overdue');
     // No two pieces run on from each other.
     for (const a of old.pieces!) for (const b of old.pieces!) if (a !== b) expect(a.ranges[a.ranges.length - 1].end + 1).not.toBe(b.ranges[0].start);
@@ -95,23 +95,23 @@ describe('old review: what runs on is one piece', () => {
     ]);
     const agenda: Agenda = { ...NO_AGENDA, walk: surahRange(104).start };
     const plan = buildPlan(snapshot, settings, NOW, agenda);
-    // Before: "Rescue: Al-Asr" and "Old review: Al-Humaza to Al-Ikhlaas".
+    // Before: "Rescue: Al-'Asr" and "Old review: Al-Humazah to Al-Ikhlas".
     expect(plan.some((t) => t.kind === 'rescue')).toBe(false);
     const old = plan.find((t) => t.kind === 'old')!;
-    expect(old.title).toBe('Al-Asr to Al-Ikhlaas');
+    expect(old.title).toBe('Al-\'Asr to Al-Ikhlas');
     expect(old.pieces![0].joined).toEqual([{ role: 'rescue', ranges: [surahRange(103)] }]);
     // The same minutes as before, now in old review: the day's budget is unchanged.
     expect(plan.reduce((m, t) => m + (t.minutes ?? 0), 0)).toBeLessThanOrEqual(settings.minutes + 3);
     const why = whyOf(old, snapshot, settings, NOW, [], agenda);
     if (why.kind !== 'old') throw new Error('old');
-    expect(why.slipping).toEqual(['Al-Asr']);
+    expect(why.slipping).toEqual(['Al-\'Asr']);
     expect(why.passages.find((p) => p.passage === passageOfAyah(surahRange(103).start))!.chosen).toBe('rescue');
     expect(explainPlan(snapshot, settings, NOW, [], agenda).trace.old!.chosen.get(passageOfAyah(surahRange(103).start))).toBe('rescue');
   });
 
   test('a saved plan keeps what each piece joined, and drops it when damaged', () => {
-    const piece = { role: 'run', title: 'Al-Asr to Al-Fil', ranges: [{ start: surahRange(103).start, end: surahRange(105).end }], minutes: 3 };
-    const task = { id: 'old', kind: 'old', title: 'Al-Asr to Al-Fil', subtitle: '3 sections', ranges: piece.ranges, noor: 80, done: false };
+    const piece = { role: 'run', title: 'Al-\'Asr to Al-Fil', ranges: [{ start: surahRange(103).start, end: surahRange(105).end }], minutes: 3 };
+    const task = { id: 'old', kind: 'old', title: 'Al-\'Asr to Al-Fil', subtitle: '3 sections', ranges: piece.ranges, noor: 80, done: false };
     const kept = readPlan(JSON.stringify([{ ...task, pieces: [{ ...piece, joined: [{ role: 'overdue', ranges: [surahRange(103)] }] }] }]))!;
     expect(kept[0].pieces![0].joined).toEqual([{ role: 'overdue', ranges: [surahRange(103)] }]);
     const damaged = readPlan(JSON.stringify([{ ...task, pieces: [{ ...piece, joined: [{ role: 'nonsense', ranges: [{ start: 0, end: -1 }] }] }] }]))!;
@@ -127,18 +127,24 @@ describe('new work', () => {
     ]);
     const task = buildPlan(snapshot, { ...S, minutes: 30 }, NOW).find((t) => t.kind === 'new')!;
     expect(task.relearn).toBe(true);
-    expect(task.then?.title).toMatch(/^Al-Mursalaat 15–\d+$/);
-    // Before: "Al-Mursalaat 1–14, then Al-Mursalaat 15–18".
-    expect(task.title).toBe(`Al-Mursalaat 1–14, then ${task.then!.title.slice('Al-Mursalaat '.length)}`);
+    expect(task.then?.title).toMatch(/^Al-Mursalat 15–\d+$/);
+    // Before: "Al-Mursalat 1–14, then Al-Mursalat 15–18".
+    expect(task.title).toBe(`Al-Mursalat 1–14, then ${task.then!.title.slice('Al-Mursalat '.length)}`);
   });
 
   test('a portion across surahs names a surah only begun by its ayah', () => {
-    // Al-Falaq 1–4 known: the next lesson begins at Al-Falaq 5 and goes on into Al-Ikhlaas.
+    // Al-Falaq 1–4 known: the next lesson begins at Al-Falaq 5 and goes on into Al-Ikhlas.
     const snapshot = snapshotOf([{ ranges: [surahRange(114), range(113, 1, 4)], strength: 0.9, reviewedDaysAgo: 1, learnedDaysAgo: 1 }]);
-    const task = buildPlan(snapshot, { ...S, minutes: 20 }, NOW).find((t) => t.kind === 'new')!;
+    // Juz 'Amma from An-Nas (`ammaFrom: 'end'`), so the surah after Al-Falaq in the order is the one before it.
+    const task = buildPlan(snapshot, { ...S, minutes: 20, ammaFrom: 'end' }, NOW).find((t) => t.kind === 'new')!;
     expect(task.ranges[0]).toEqual(range(113, 5, 5));
-    // Before: "Al-Falaq to Al-Ikhlaas", as if all of Al-Falaq were new.
+    // Before: "Al-Falaq to Al-Ikhlas", as if all of Al-Falaq were new.
     expect(task.title.startsWith('Al-Falaq 5 to ')).toBe(true);
+    // From An-Naba forward (the default) the day goes on to An-Naba, apart in the mushaf: each stretch is named,
+    // and Al-Falaq still by its ayah.
+    const forward = buildPlan(snapshot, { ...S, minutes: 20 }, NOW).find((t) => t.kind === 'new')!;
+    expect(forward.ranges[0]).toEqual(range(113, 5, 5));
+    expect(forward.title).toMatch(/^Al-Falaq 5, then An-Naba 1–\d+$/);
   });
 });
 
@@ -195,7 +201,7 @@ function cases(budgets: number[]): Case[] {
       pattern: 'mixed',
     });
     out.push({
-      name: `forgot part of Al-Mursalaat ${minutes}`,
+      name: `forgot part of Al-Mursalat ${minutes}`,
       start: () =>
         withRows(snapshotOf([]), [
           ...memorizedRows({ ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 3 }),

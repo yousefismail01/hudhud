@@ -19,7 +19,8 @@ import { buildExport } from '@/lib/export';
 import { extraChoices } from '@/lib/extra';
 import { forecast, restingWell, weakSpots } from '@/lib/forecast';
 import { settleFreezes } from '@/lib/freeze';
-import { longestStreak, streakFor } from '@/lib/game';
+import { awardsFor, longestStreak, streakFor } from '@/lib/game';
+import { daysAsSet, withDays } from '@/lib/schedule';
 import { guidanceOf } from '@/lib/guidance';
 import { readingToday } from '@/lib/khatm';
 import { labelOf, titleOfRanges } from '@/lib/labels';
@@ -30,7 +31,7 @@ import { qcfPage, qcfPageRange, qcfPagesOf } from '@/lib/qcf';
 import { nearestJuz, surahToFinish, weekGlance } from '@/lib/shown';
 import { juzCounts, juzOutline, surahCounts } from '@/lib/outline';
 import { overview } from '@/lib/overview';
-import { type Reciter } from '@/lib/perf-fixtures';
+import { type Reciter, withUndo } from '@/lib/perf-fixtures';
 import {
   buildPlan,
   explainPlan,
@@ -49,8 +50,11 @@ import { applyRecitation } from '@/lib/recitation';
 import { buildSummary } from '@/lib/social/summary';
 import { withRows } from '@/lib/snapshot';
 import { offersStop, stoppedTask, stopPoints } from '@/lib/stopped';
-import { dayKey } from '@/lib/strength';
+import { dayKey, shiftDay } from '@/lib/strength';
 import { whyOf } from '@/lib/why';
+import { retentionNow } from '@/lib/health';
+import { filterEntries } from '@/lib/history-search';
+import { weekTrend } from '@/lib/week-report';
 
 export type When = 'render' | 'action' | 'open';
 
@@ -86,6 +90,16 @@ export const BENCHES: Bench[] = [
   { name: 'weekGlance', when: 'render', run: (r) => weekGlance(r.log, r.snapshot, dayKey(r.now), r.settings.days) },
   { name: 'nearestJuz + surahToFinish', when: 'render', run: (r) => [nearestJuz(r.snapshot), surahToFinish(r.snapshot, r.plan.find((t) => t.kind === 'new') ?? null, orderKeyOf(r.settings))] },
   { name: 'streakFor + longest', when: 'render', run: (r) => streakFor(r.days, r.now, r.settings.days) + longestStreak(r.days, r.settings.days) },
+  // The days as they were (lib/schedule): a history with a change, read day by day as the store passes it.
+  {
+    name: 'streakFor + longest (schedule)',
+    when: 'render',
+    run: (r) => {
+      const set = daysAsSet(withDays(withDays([], r.settings.days, shiftDay(dayKey(r.now), -400)), r.settings.days.map((d, i) => (i === 5 ? !d : d)), shiftDay(dayKey(r.now), -60)), r.settings.days);
+      return streakFor(r.days, r.now, set) + longestStreak(r.days, set);
+    },
+  },
+  { name: 'awardsFor', when: 'open', run: (r) => awardsFor(r.snapshot, r.log, r.now, r.settings.days).length },
   { name: 'readingToday', when: 'render', run: (r) => readingToday(r.khatm, dayKey(r.now), r.settings.days) },
   { name: 'forecast 2 (Tomorrow)', when: 'render', run: (r) => forecast(r.snapshot, r.settings, r.now, r.plan, 2, r.agenda) },
   { name: 'forecast 8 (Today)', when: 'render', run: (r) => forecast(r.snapshot, r.settings, r.now, r.plan, 8, r.agenda) },
@@ -154,6 +168,19 @@ export const BENCHES: Bench[] = [
   { name: 'restingWell', when: 'open', run: (r) => restingWell(r.snapshot, r.settings, r.now, 3, r.agenda) },
   { name: 'juzOutline × 30', when: 'open', run: () => { for (let j = 1; j <= TOTAL_JUZ; j++) juzOutline(j); } },
   { name: 'buildExport', when: 'open', run: (r) => JSON.stringify(buildExport(r.dump, r.now, 'bench')) },
+  // Weekly insights on opening: the week and the nine before it from the log's undo records, ten reports, retention now.
+  {
+    name: 'weekTrend × 10 + retentionNow (Weekly insights)',
+    when: 'open',
+    run: (r) => {
+      const today = dayKey(r.now);
+      const rows = withUndo(r.log);
+      weekTrend({ rows, day: today, today, activeDays: r.settings.days, frozenDays: new Set(), pausedDays: new Set(), began: r.log[0]?.day ?? null, memorizedNow: (id) => r.snapshot.state[id] === 2, count: 10 });
+      retentionNow(passageOutlook(r.snapshot, r.settings, r.now, r.agenda), r.now);
+    },
+  },
+  // History's search, as typed, over the whole log.
+  { name: "filterEntries (History search, all)", when: 'render', run: (r) => filterEntries(r.log, 'mulk', { kinds: [], ratings: [], sort: 'newest' }) },
 ];
 
 export type Cell = { bench: string; reciter: string; median: number; runs: number };
@@ -256,6 +283,8 @@ export function formatTable(cells: Cell[], extra?: (bench: string) => string): s
  * getting worse, not the target, and the reason is beside it.
  */
 export const PERF_BUDGETS: Record<string, number> = {
+  'weekTrend × 10 + retentionNow (Weekly insights)': 50,
+  'filterEntries (History search, all)': 16,
   // render
   planStatus: 20,
   // The store's status at real attendance: fewer days a week project further (about 1/attendance the weeks).
@@ -268,6 +297,8 @@ export const PERF_BUDGETS: Record<string, number> = {
   'nearestJuz + surahToFinish': 1,
   weekGlance: 1,
   'streakFor + longest': 1,
+  'streakFor + longest (schedule)': 1,
+  awardsFor: 15,
   readingToday: 0.5,
   'qcfPagesOf + qcfPage (a juz)': 0.5,
   'themeShade (a juz of pages)': 2,

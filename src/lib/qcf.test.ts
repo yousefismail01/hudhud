@@ -31,7 +31,7 @@ describe('the QPC V4 layout', () => {
     for (let id = 1; id <= TOTAL_AYAHS; id++) expect(qcfPageOf(id)).toBe(table.pageOfAyah(id));
   });
 
-  it('titles every surah once, each followed by a bismillah but Al-Fatiha and At-Tawbah', () => {
+  it('titles every surah once, each followed by a bismillah but Al-Fatihah and At-Tawbah', () => {
     const flat = all.flat();
     const titles = flat.flatMap((l, i) => (l.kind === 'title' ? [{ surah: l.surah, next: flat[i + 1] }] : []));
     expect(titles.map((t) => t.surah)).toEqual(Array.from({ length: 114 }, (_, i) => i + 1));
@@ -48,7 +48,7 @@ describe('the QPC V4 layout', () => {
     expect(QCF_WIDEST).toBeLessThan(17);
   });
 
-  it('draws the bismillah from Al-Fatiha 1 without its end mark', () => {
+  it('draws the bismillah from Al-Fatihah 1 without its end mark', () => {
     expect(BISMILLAH_GLYPHS).toHaveLength(4);
   });
 });

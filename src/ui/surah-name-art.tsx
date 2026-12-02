@@ -1,7 +1,7 @@
 /**
  * A surah's name as mushaf header artwork: "سورة <name>" drawn as one glyph of QUL's surah-name font
  * (`assets/surah-banners/surah-names.ttf`, built by `scripts/build-surah-names.py` from QUL's
- * "QCF_FullSurah_HD_COLOR"; see SOURCES.md there). Every surah has one, Al-Fatiha included.
+ * "QCF_FullSurah_HD_COLOR"; see SOURCES.md there). Every surah has one, Al-Fatihah included.
  *
  * The glyph is a plain outline (the font's colour layer is dropped), so `color` tints it like any text. The font
  * must be registered under the family name `SurahNames` (in `FONTS`, type.tsx).

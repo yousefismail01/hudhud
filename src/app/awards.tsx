@@ -26,10 +26,10 @@ import { face, Txt } from '@/ui/type';
  */
 export default function AwardsScreen() {
   const lines = useLines();
-  const { snapshot, log, now, level, streak, settings, holds, frozenDays } = useStore();
+  const { snapshot, log, now, level, streak, holds, frozenDays, daysSet, pausedDays } = useStore();
   const emblems = useMemo(() => Array.from({ length: 114 }, (_, i) => emblemState(snapshot, holds, i + 1, now)).filter((e) => e.earned), [snapshot, holds, now]);
-  const awards = useMemo(() => awardsFor(snapshot, log, now, settings.days, frozenDays), [snapshot, log, now, settings.days, frozenDays]);
-  const records = useMemo(() => recordsFor(log, settings.days, frozenDays), [log, settings.days, frozenDays]);
+  const awards = useMemo(() => awardsFor(snapshot, log, now, daysSet, frozenDays, pausedDays), [snapshot, log, now, daysSet, frozenDays, pausedDays]);
+  const records = useMemo(() => recordsFor(log, daysSet, frozenDays), [log, daysSet, frozenDays]);
   const earned = awards.filter((a) => a.earned).length;
   const [open, setOpen] = useState<Award | null>(null);
 

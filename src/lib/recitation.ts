@@ -197,7 +197,7 @@ export function applyRecitation(input: {
  * is unknown). `inMemory` is true when the plan in memory was built for that day,
  * so it can be credited directly; otherwise that day's saved plan must be loaded.
  */
-export function resolveRecitationDay(input: { startedAt: number; time: number; planDay: string | null }): {
+export function resolveRecitationDay(input: { startedAt: number; time: number; planDay: string | null; floor?: string | null }): {
   day: string;
   inMemory: boolean;
 } {
@@ -206,6 +206,8 @@ export function resolveRecitationDay(input: { startedAt: number; time: number; p
   // Only a recitation begun yesterday (one that ran past midnight) is credited to its start
   // day. Anything older, or after now (a screen left open for days, a clock set back), counts
   // for today: reaching further back would reopen days whose streak and freezes are settled.
-  const day = began === today || began === shiftDay(today, -1) ? began : today;
+  const found = began === today || began === shiftDay(today, -1) ? began : today;
+  // The clock set back by hand (lib/travel `floorDay`): never earlier than the day the phone had already reached.
+  const day = input.floor && found < input.floor ? input.floor : found;
   return { day, inMemory: day === input.planDay };
 }

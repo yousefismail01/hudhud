@@ -93,7 +93,7 @@ function checkTitle(where: string, title: string, ranges: AyahRange[], out: Find
     if (s.ayahs > 1 && title.includes(`${s.en} 1–${s.ayahs}`)) out.push({ kind: 'whole-surah-digits', text: `${where}: "${title}"` });
   }
   const unit = unitNameOf(ranges);
-  // New work learned from the end names its surahs in the order learned ("An-Naas to Al-Falaq").
+  // New work learned from the end names its surahs in the order learned ("An-Nas to Al-Falaq").
   const backward = unit?.includes(' to ') ? unit.split(' to ').reverse().join(' to ') : null;
   if (unit && title !== unit && title !== backward) out.push({ kind: 'unit-unnamed', text: `${where}: "${title}" is ${unit}` });
   // A bare surah name means all of it.

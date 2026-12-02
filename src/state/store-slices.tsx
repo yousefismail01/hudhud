@@ -74,6 +74,9 @@ export type ProgressSlice = Pick<
   | "frozenDays"
   | "daysToNextFreeze"
   | "pausedDays"
+  | "schedule"
+  | "daysSet"
+  | "travel"
   | "byHeart"
   | "khatm"
   | "pace"
@@ -162,6 +165,9 @@ export function StoreSlices({
     frozenDays,
     daysToNextFreeze,
     pausedDays,
+    schedule,
+    daysSet,
+    travel,
     byHeart,
     khatm,
     pace,
@@ -247,6 +253,9 @@ export function StoreSlices({
       frozenDays,
       daysToNextFreeze,
       pausedDays,
+      schedule,
+      daysSet,
+      travel,
       byHeart,
       khatm,
       pace,
@@ -271,6 +280,9 @@ export function StoreSlices({
       frozenDays,
       daysToNextFreeze,
       pausedDays,
+      schedule,
+      daysSet,
+      travel,
       byHeart,
       khatm,
       pace,

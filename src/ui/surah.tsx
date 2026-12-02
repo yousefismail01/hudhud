@@ -30,7 +30,7 @@ import { ARABIC, ARABIC_TITLE, face, Txt, type Variant } from '@/ui/type';
 type SurahRef = Surah | number;
 const resolve = (s: SurahRef): Surah => (typeof s === 'number' ? surahs[s - 1] : s);
 
-/** "Surah Al-Baqara, The Cow, 286 ayahs": one label for a header read aloud. */
+/** "Surah Al-Baqarah, The Cow, 286 ayahs": one label for a header read aloud. */
 export function surahLabel(s: SurahRef): string {
   const surah = resolve(s);
   const meaning = surah.meaning && surah.meaning !== surah.en ? `, ${surah.meaning}` : '';
@@ -244,7 +244,7 @@ type SurahHeaderProps = {
  */
 export function SurahHeader({ surah, details = true, prefix = true, tone = 'emerald', night = false, height: fixedHeight, style }: SurahHeaderProps) {
   const s = resolve(surah);
-  // The calligraphic name (QUL's surah-name font, "سورة …" drawn as one glyph) where the set has it; Al-Fatiha is not in it and keeps the type.
+  // The calligraphic name (QUL's surah-name font, "سورة …" drawn as one glyph) where the set has it; Al-Fatihah is not in it and keeps the type.
   const art = prefix && hasSurahNameArt(s);
   const title = art ? SURAH_NAME_GLYPHS[s.n] : prefix ? surahTitle(s) : s.ar;
   const [width, setWidth] = useState(0);

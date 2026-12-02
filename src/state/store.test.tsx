@@ -5,14 +5,18 @@
  * Each test checks what the store publishes and what SQLite holds, and where it matters what a
  * new provider reads back from the same database.
  */
-import { juzRange, surahOfAyah, surahRange } from '@/data/quran';
+import { weekReport } from '@/lib/week-report';
+import { daysOn } from '@/lib/schedule';
+import { awardsFor, hasPerfectWeek } from '@/lib/game';
+import { weekStartOf } from '@/lib/calendar';
+import { juzRange, passageOfAyah, surahOfAyah, surahRange } from '@/data/quran';
 import { readBackup, snapshotOf } from '@/lib/backup';
 import { MAX_EXTRAS } from '@/lib/extra';
 import { LOG_REFUSAL } from '@/lib/log-session';
 import { GOALS_FULL, MAX_GOALS } from '@/lib/goals';
 import type { KnownPart } from '@/lib/parts';
 import { DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { AyahState, dayKey, shiftDay } from '@/lib/strength';
+import { AyahState, dayKey, shiftDay, weekdayOf } from '@/lib/strength';
 import { memorizedRows } from '@/lib/testing';
 import { evidenceOfLog } from '@/lib/rewind';
 import { stoppedTask, stopPoints } from '@/lib/stopped';
@@ -909,6 +913,20 @@ describe('set aside, goals and by heart', () => {
     expect(h.json<{ asides: unknown[]; returned: { id: string }[] }>('set_aside')).toMatchObject({ asides: [], returned: [{ id: 'review:surah:78' }] });
   });
 
+  test('goals: the status is one answer a day, whatever the hour the store last refreshed `now` (a relaunch moves no estimate)', async () => {
+    await setUp();
+    await h.act((s) => s.addGoal({ unit: 'surah', n: 67 }, shiftDay(key(0), 30)));
+    await h.advanceTo(at(1, 0));
+    expect(await h.act((s) => s.completeTask('old', 'solid'))).not.toBeNull();
+    const live = h.store.goals;
+    expect(live).toHaveLength(1);
+    // Later the same day the store's `now` is wherever it was last refreshed; a launch reads the clock.
+    await h.advanceTo(at(1, 23));
+    await h.restart();
+    expect(h.store.now).toBeGreaterThan(at(1, 22));
+    expect(h.store.goals).toEqual(live);
+  });
+
   test('goals: add puts its material first, move and remove are saved, and the cap refuses an eleventh', async () => {
     await setUp();
     const by = shiftDay(key(0), 30);
@@ -967,7 +985,7 @@ describe('set aside, goals and by heart', () => {
 
   test('a recitation that completes a goal names it, once, and it stays met', async () => {
     await setUp({}, [{ juz: [30], confidence: 'solid', reviewedAt: at(-3) }]);
-    // An-Naas to Al-Mulk is the usual order from the end; Al-Qalam's neighbour Al-Mulk is two sections.
+    // An-Nas to Al-Mulk is the usual order from the end; Al-Qalam's neighbour Al-Mulk is two sections.
     await h.act((s) => s.addGoal({ unit: 'surah', n: 67 }, shiftDay(key(0), 30)));
     let met: string[] = [];
     const moved: { before: number; after: number; total: number; met: boolean }[] = [];
@@ -998,18 +1016,18 @@ describe('set aside, goals and by heart', () => {
   test('by heart by itself: the short surahs known at setup leave daily review; one returned by hand stays returned', async () => {
     await setUp({}, JUZ_30, at(0), true);
     const titles = h.store.byHeart.map((v) => v.title);
-    expect(titles).toContain('An-Naas');
-    expect(titles).toContain('Al-Ikhlaas');
+    expect(titles).toContain('An-Nas');
+    expect(titles).toContain('Al-Ikhlas');
     const naas = surahRange(114);
     const has = (plan: Task[], r: { start: number; end: number }) => plan.some((t) => t.ranges.some((x) => x.start <= r.end && x.end >= r.start));
     expect(has(h.store.plan, naas)).toBe(false);
     expect(h.json<{ auto: Record<string, string> }>('by_heart')?.auto[114]).toBe(key(0));
-    const passages = h.store.byHeart.find((v) => v.title === 'An-Naas')!.passages;
+    const passages = h.store.byHeart.find((v) => v.title === 'An-Nas')!.passages;
     expect(await h.act((s) => s.reviewAgain(passages))).toBe(true);
     await h.advanceTo(at(1));
     await h.restart();
-    expect(h.store.byHeart.map((v) => v.title)).not.toContain('An-Naas');
-    expect(h.store.byHeart.map((v) => v.title)).toContain('Al-Ikhlaas');
+    expect(h.store.byHeart.map((v) => v.title)).not.toContain('An-Nas');
+    expect(h.store.byHeart.map((v) => v.title)).toContain('Al-Ikhlas');
   });
 
   test('by heart: out of review, shown as held, checked after a year, and ended by a Shaky rating', async () => {
@@ -1729,6 +1747,119 @@ describe('the timer line', () => {
   });
 });
 
+describe('the schedule as it was (lib/schedule)', () => {
+  test('kept from setup; a change of days takes effect tomorrow and leaves today and the past as they were; kept over a restart', async () => {
+    await setUp();
+    const today = dayKey(Date.now());
+    const before = h.store.settings.days;
+    expect(daysOn(h.store.schedule, today)).toEqual(before);
+    const fewer = before.map((on, i) => (i === 0 ? !on : on));
+    await h.act((s) => s.updateSettings({ ...h.store.settings, days: fewer }));
+    expect(daysOn(h.store.schedule, today)).toEqual(before);
+    expect(daysOn(h.store.schedule, shiftDay(today, 1))).toEqual(fewer);
+    await h.restart();
+    expect(daysOn(h.store.schedule, shiftDay(today, 1))).toEqual(fewer);
+    expect(daysOn(h.store.schedule, shiftDay(today, -1))).toBeNull();
+  });
+  test('start over forgets the schedule: setup again keeps the new days from today, also after a restart', async () => {
+    await setUp({ days: [true, true, true, true, true, true, true] });
+    const today = dayKey(Date.now());
+    await h.act((s) => s.startOver());
+    expect(h.store.schedule).toEqual([]);
+    const fresh = [false, true, true, true, true, true, false];
+    await h.act((s) => s.finishOnboarding({ ...DEFAULT_SETTINGS, ...GOAL, days: fresh }, JUZ_30));
+    expect(daysOn(h.store.schedule, today)).toEqual(fresh);
+    await h.restart();
+    expect(daysOn(h.store.schedule, today)).toEqual(fresh);
+  });
+  /** Every day set except the weekday of `day`. */
+  const restOnWeekdayOf = (day: string) => [0, 1, 2, 3, 4, 5, 6].map((i) => i !== weekdayOf(day));
+
+  test('a change of days never alters a streak already earned: a past miss stays a miss, also after a restart', async () => {
+    await setUp({ days: [true, true, true, true, true, true, true] });
+    await reciteDaily(2); // days 0 and 1
+    // Day 2 missed (no freeze held yet); day 3 recited.
+    await h.advanceTo(at(3));
+    await h.act((s) => s.completeTask('old', 'solid'));
+    expect(h.store.streak).toBe(1);
+    expect(h.store.bestStreak).toBe(2);
+    // Day 2's weekday made a rest day: it takes effect tomorrow, and day 2 was a set day when it was missed.
+    await h.act((s) => s.updateSettings({ ...h.store.settings, days: restOnWeekdayOf(key(2)) }));
+    expect(h.store.streak).toBe(1);
+    expect(h.store.bestStreak).toBe(2);
+    await h.restart();
+    expect(h.store.streak).toBe(1);
+    expect(h.store.bestStreak).toBe(2);
+    // A week on (day 9 has day 2's weekday): now a rest day, passed over.
+    await reciteDaily(5, 4); // days 4 to 8
+    await h.advanceTo(at(10));
+    // Whatever the day holds: after a week of whole surahs (plan.ts walkWhole) nothing old may be due yet.
+    const result = await h.act((s) => s.completeTask(s.plan[0].id, 'solid'));
+    expect(result).not.toBeNull();
+    expect(h.store.streak).toBe(7);
+    expect(sorted(h.store.frozenDays)).toEqual([]);
+  });
+
+  test('a freeze spent on a day stays spent when that weekday becomes a rest day', async () => {
+    await setUp({ days: [true, true, true, true, true, true, true] });
+    await reciteDaily(7); // days 0 to 6: a freeze earned
+    expect(h.store.freezes).toBe(1);
+    // Day 7 missed; on day 8 the freeze covers it.
+    await h.advanceTo(at(8, 9));
+    expect(sorted(h.store.frozenDays)).toEqual([key(7)]);
+    expect(h.store.freezes).toBe(0);
+    await h.act((s) => s.completeTask('old', 'solid'));
+    expect(h.store.streak).toBe(8);
+    await h.act((s) => s.updateSettings({ ...h.store.settings, days: restOnWeekdayOf(key(7)) }));
+    await h.advanceTo(at(9, 9));
+    await h.restart();
+    expect(sorted(h.store.frozenDays)).toEqual([key(7)]);
+    expect(h.store.freezes).toBe(0);
+    expect(h.store.streak).toBe(8);
+  });
+
+  test('the Perfect week award reads the frozen and lighter days and the days as they were', async () => {
+    await setUp({ days: [true, true, true, true, true, true, true] });
+    // From the first Monday on or after day 7, so a freeze is held for a miss in it.
+    const first = [...Array(7).keys()].map((i) => 7 + i).find((d) => weekStartOf(key(d)) === key(d))!;
+    await reciteDaily(first);
+    expect(h.store.freezes).toBeGreaterThan(0);
+    // That week: every day recited but the Wednesday, which a freeze covers.
+    const week = [...Array(7).keys()].map((i) => first + i);
+    for (const d of week) {
+      await h.advanceTo(at(d, 9));
+      if (d !== first + 2) await h.act((s) => s.completeTask('old', 'solid'));
+    }
+    await h.advanceTo(at(first + 7, 9));
+    expect(sorted(h.store.frozenDays)).toContain(key(first + 2));
+    const awards = awardsFor(h.store.snapshot, h.store.log, h.store.now, h.store.daysSet, h.store.frozenDays, h.store.pausedDays);
+    expect(awards.find((a) => a.id === 'week')?.earned).toBe(true);
+    // Without the frozen days the same history is not perfect in that week (nor, being too short, before it).
+    const recited = new Set(h.store.log.map((r) => r.day));
+    expect(hasPerfectWeek(recited, h.store.now, h.store.daysSet)).toBe(
+      hasPerfectWeek(new Set([...recited].filter((d) => d < key(first))), h.store.now, h.store.daysSet),
+    );
+  });
+});
+
+describe('weekly insights read the log', () => {
+  test("a week's rows come with their undo records, and its figures count the recitation's own ayahs", async () => {
+    await setUp();
+    const old = taskOf(h.store, 'old')!;
+    await h.act((s) => s.completeTask('old', 'solid', 0, 240));
+    const today = h.store.log[0].day;
+    const rows = await h.act((s) => s.weekEntries(today, today));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].undo).toBeTruthy();
+    const report = weekReport({ rows, day: today, today, activeDays: h.store.settings.days, frozenDays: new Set(), pausedDays: new Set(), began: today, memorizedNow: () => true });
+    const passages = new Set(old.ranges.flatMap((r) => Array.from({ length: r.end - r.start + 1 }, (_, i) => passageOfAyah(r.start + i))));
+    expect(report.sections).toBe(passages.size);
+    expect(report.sessions).toBe(1);
+    // Nothing outside the days asked.
+    expect(await h.act((s) => s.weekEntries('2000-01-01', '2000-01-07'))).toEqual([]);
+  });
+});
+
 describe('deleting an entry', () => {
   const naba = surahRange(78);
   /** What progress looks like, to compare two histories by. */
@@ -2014,7 +2145,7 @@ describe('quick entry: recite now, read a stretch', () => {
   });
 
   test('recite now: new lines of what is not memorized; refused for what has none of that kind; exactly today’s task is that task', async () => {
-    // Al-Baqara: never today's new task (the default order begins Juz 29 at Al-Mulk).
+    // Al-Baqarah: never today's new task (the default order begins Juz 29 at Al-Mulk).
     const baqara = surahRange(2);
     await setUp();
     expect(await h.act((s) => s.reciteNow({ kind: 'new', ranges: [{ start: baqara.start, end: baqara.start + 4 }] }))).toEqual({ ok: true, id: 'extra-1' });

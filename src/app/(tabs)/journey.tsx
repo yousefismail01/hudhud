@@ -23,6 +23,7 @@ import { router } from '@/lib/router';
 import { goalFor, goalRowSpoken, goalRowWord } from '@/lib/goal-words';
 import { showsQuranActions } from '@/lib/shown';
 import { dayKey } from '@/lib/strength';
+import { sharePercent } from '@/lib/khatm';
 import { useProgress, useSettings, useStore, useToday } from '@/state/store';
 import { actionMenu } from '@/ui/action-menu';
 import { feel, IconButton, Lipped } from '@/ui/core';
@@ -194,7 +195,7 @@ function ContentsRow({ row }: { row: Row }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${row.title}, ${row.spoken ?? row.detail}, page ${row.page}${row.share !== null ? `, ${Math.round(row.share * 100)}% memorized` : ''}`}
+      accessibilityLabel={`${row.title}, ${row.spoken ?? row.detail}, page ${row.page}${row.share !== null ? `, ${sharePercent(row.share, row.share >= 1)}% memorized` : ''}`}
       accessibilityHint={row.hint}
       onPress={() => {
         feel.select();

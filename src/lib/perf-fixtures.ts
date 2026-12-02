@@ -92,7 +92,7 @@ export function reciterLog(days: number, now: number = PERF_NOW, today = false):
     for (let k = 0; k < count; k++) {
       const kind = KINDS[Math.floor(draw(i * 11 + k) * (k === 0 ? 3 : 4))];
       const rating = RATINGS[Math.floor(draw(i * 3 + k) * RATINGS.length)];
-      out.push({ day, kind, title: `Al-Baqara ${1 + k * 10}–${10 + k * 10}`, rating, noor: 10 + Math.floor(draw(i + k) * 30), at: now - i * DAY_MS + k * 600_000 });
+      out.push({ day, kind, title: `Al-Baqarah ${1 + k * 10}–${10 + k * 10}`, rating, noor: 10 + Math.floor(draw(i + k) * 30), at: now - i * DAY_MS + k * 600_000 });
     }
   }
   return out;

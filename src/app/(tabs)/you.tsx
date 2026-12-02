@@ -9,7 +9,7 @@ import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
 import { TOTAL_PASSAGES } from '@/data/quran';
 import { goalsRowDetail } from '@/lib/goal-words';
-import { khatmOutlook } from '@/lib/khatm';
+import { khatmOutlook, khatmPercent } from '@/lib/khatm';
 import { overview } from '@/lib/overview';
 import { router } from '@/lib/router';
 import { bestStreakWord, showsGoalsRow, showsWeeklyReview, showsWeekPanel, showsYouStats, thisWeek } from '@/lib/shown';
@@ -31,7 +31,7 @@ import { YouArt } from '@/ui/you-art';
  * You (owner's design, 2026-12-01): the title and the settings gear; who you are (the account, when accounts are set
  * up); your level beside Hudhud; streak, noor and what is kept as three tiles; your Quran journey (the sections
  * memorized as a ring, and your goal); this week, day by day; the khatm as a banner; achievements. What used to be
- * plain rows is reached from these: View progress (what you've memorized), View insights (the weekly review), a day
+ * plain rows is reached from these: View progress (what you've memorized), See insights (the weekly review), a day
  * of the week (history).
  */
 export default function YouScreen() {
@@ -189,7 +189,7 @@ function You() {
 
         {showsWeekPanel(log) ? (
           <View style={[styles.panel, edge]}>
-            <SectionHeader title="This week" link={showsWeeklyReview(log, today) ? 'View insights' : undefined} onPress={() => go('/review')} />
+            <SectionHeader title="This week" link={showsWeeklyReview(log, today) ? 'See insights' : undefined} onPress={() => go('/review')} />
             <Tap label={`${week.active} ${week.active === 1 ? 'day' : 'days'} active this week. Opens your history`} onPress={() => go('/history')} style={styles.week}>
               <WeekStrip days={week.days.map((d) => ({ day: d.day, recited: d.recited, label: d.letter }))} />
               <View style={styles.weekRule} />
@@ -206,14 +206,14 @@ function You() {
         ) : null}
 
         {/* The khatm, as a banner on a violet wash: begin one, or how far the one going is. */}
-        <Tap label={outlook ? `Your khatm, ${Math.floor(outlook.share * 100)}% read` : 'Start a khatm'} onPress={() => go('/khatm')} style={[styles.khatm, { borderColor: lines.hue.violet.deep }]}>
+        <Tap label={outlook ? `Your khatm, ${khatmPercent(khatm)}% read` : 'Start a khatm'} onPress={() => go('/khatm')} style={[styles.khatm, { borderColor: lines.hue.violet.deep }]}>
           <Wash />
           <View style={[styles.flex, styles.khatmWords]}>
             <Txt variant="voice" style={styles.khatmTitle}>
               {outlook ? 'Your khatm' : 'Start a khatm'}
             </Txt>
             <Txt variant="caption" style={styles.khatmLine}>
-              {outlook ? `${Math.floor(outlook.share * 100)}% read${khatm.completed ? ` · ${khatm.completed} done` : ''}` : 'Read the entire Quran at your own pace.'}
+              {outlook ? `${khatmPercent(khatm)}% read${khatm.completed ? ` · ${khatm.completed} done` : ''}` : 'Read the entire Quran at your own pace.'}
             </Txt>
             <View style={styles.khatmButton}>
               <Txt variant="caption" style={[styles.goalText, styles.khatmButtonText]}>
@@ -286,7 +286,8 @@ const Chevron = () => <SymbolView accessible={false} name="chevron.right" size={
 /** The share of the Quran's sections memorized, as a ring with the count in it. */
 function Ring({ share, value, unit }: { share: number; value: number; unit: string }) {
   const ink = usePalette();
-  const size = 72;
+  // Wide enough inside for "sections" under the figure, clear of the ring.
+  const size = 84;
   const stroke = 8;
   const r = (size - stroke) / 2;
   const around = 2 * Math.PI * r;
@@ -306,11 +307,12 @@ function Ring({ share, value, unit }: { share: number; value: number; unit: stri
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
       </Svg>
-      <View style={styles.ringWords}>
-        <Txt variant="title" style={styles.ringValue}>
+      {/* Held to the ring's inside (less a little, for the chord where the unit sits) and centred in it; at large text both shrink to fit rather than cross the ring. */}
+      <View style={[styles.ringWords, { paddingHorizontal: stroke + 8 }]}>
+        <Txt variant="title" center numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} maxFontSizeMultiplier={1.2} style={styles.ringValue}>
           {value}
         </Txt>
-        <Txt variant="small" style={styles.ringUnit}>
+        <Txt variant="small" center numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} maxFontSizeMultiplier={1.2} style={styles.ringUnit}>
           {unit}
         </Txt>
       </View>

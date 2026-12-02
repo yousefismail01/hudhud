@@ -1,6 +1,8 @@
-import { surahRange } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
-import { awardsFor, hasPerfectWeek, longestStreak, streakFor } from '@/lib/game';
+import { juzRange, surahRange } from '@/data/quran';
+import { awardsFor, hasPerfectWeek, juzMemorized, longestStreak, streakFor } from '@/lib/game';
+import { juzCounts } from '@/lib/outline';
+import { daysAsSet, withDays } from '@/lib/schedule';
 import { emptySnapshot } from '@/lib/snapshot';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { NOW, snapshotOf } from '@/lib/testing';
@@ -148,30 +150,114 @@ describe('first surah and perfect week', () => {
     expect(earned(awardsFor(snapshotOf([{ ranges: [most], strength: 0.8, reviewedDaysAgo: 1 }]), [], NOW), 'surah1')).toBe(false);
   });
 
-  // Sun 13 Sep 2026 to Sat 19 Sep 2026 is one calendar week.
-  const week = run('2026-09-13', 7);
+  // Mon 14 Sep 2026 to Sun 20 Sep 2026 is one calendar week.
+  const week = run('2026-09-14', 7);
 
-  it('needs every active day of one calendar week, Sunday to Saturday', () => {
-    expect(hasPerfectWeek(set(...week), at(2026, 9, 19), ALL)).toBe(true);
+  it('needs every active day of one calendar week, Monday to Sunday', () => {
+    expect(hasPerfectWeek(set(...week), at(2026, 9, 21), ALL)).toBe(true);
+    // Sunday 13 to Saturday 19 ends one Monday week and begins the next: neither is whole.
+    expect(hasPerfectWeek(set(...run('2026-09-13', 7)), at(2026, 9, 25), ALL)).toBe(false);
     expect(hasPerfectWeek(set(...week.filter((d) => d !== '2026-09-16')), at(2026, 9, 25), ALL)).toBe(false);
     // Seven days in a row across two weeks (Wednesday to Tuesday) fill neither.
     expect(hasPerfectWeek(set(...run('2026-09-16', 7)), at(2026, 9, 25), ALL)).toBe(false);
   });
 
   it('passes over rest days, but a week of rest days alone does not count', () => {
-    const weekdays = week.slice(1, 6);
+    const weekdays = week.slice(0, 5);
     expect(hasPerfectWeek(set(...weekdays), at(2026, 9, 25), WEEKDAYS)).toBe(true);
     expect(hasPerfectWeek(set(...weekdays), at(2026, 9, 25), ALL)).toBe(false);
     expect(hasPerfectWeek(set(...week), at(2026, 9, 25), ALL.map(() => false))).toBe(false);
   });
 
-  it('waits for the week to reach its Saturday', () => {
-    expect(hasPerfectWeek(set(...week.slice(0, 6)), at(2026, 9, 18), ALL)).toBe(false);
-    expect(hasPerfectWeek(set(...week), at(2026, 9, 19, 8), ALL)).toBe(true);
+  it('waits for the week to end: not on its Sunday, from the Monday after', () => {
+    expect(hasPerfectWeek(set(...week.slice(0, 6)), at(2026, 9, 19), ALL)).toBe(false);
+    expect(hasPerfectWeek(set(...week), at(2026, 9, 20, 23), ALL)).toBe(false);
+    expect(hasPerfectWeek(set(...week), at(2026, 9, 21, 0), ALL)).toBe(true);
   });
 
   it('is the Perfect week award', () => {
-    expect(earned(awardsFor(emptySnapshot(), log(week), at(2026, 9, 20), ALL), 'week')).toBe(true);
-    expect(earned(awardsFor(emptySnapshot(), log(week.slice(0, 6)), at(2026, 9, 20), ALL), 'week')).toBe(false);
+    expect(earned(awardsFor(emptySnapshot(), log(week), at(2026, 9, 21), ALL), 'week')).toBe(true);
+    expect(earned(awardsFor(emptySnapshot(), log(week.slice(0, 6)), at(2026, 9, 21), ALL), 'week')).toBe(false);
+    expect(earned(awardsFor(emptySnapshot(), log(run('2026-09-13', 7)), at(2026, 9, 21), ALL), 'week')).toBe(false);
+  });
+  it('excuses frozen and lighter days: they neither fill a week nor spoil it', () => {
+    const wed = '2026-09-16';
+    const thu = '2026-09-17';
+    const recited = set(...week.filter((d) => d !== wed && d !== thu));
+    const now = at(2026, 9, 25);
+    expect(hasPerfectWeek(recited, now, ALL)).toBe(false);
+    expect(hasPerfectWeek(recited, now, ALL, set(wed), set(thu))).toBe(true);
+    // A missed day that was neither frozen nor lighter still spoils it.
+    expect(hasPerfectWeek(recited, now, ALL, set(wed))).toBe(false);
+    // The award is given the same days.
+    const rows = log(week.filter((d) => d !== wed && d !== thu));
+    expect(earned(awardsFor(emptySnapshot(), rows, now, ALL, set(wed), set(thu)), 'week')).toBe(true);
+  });
+
+  it('needs one day really recited: a week of frozen, lighter or rest days only is not perfect', () => {
+    const now = at(2026, 9, 25);
+    // One recited day the week before, so the week is looked at; this week all frozen.
+    expect(hasPerfectWeek(set('2026-09-13'), now, ALL, set(...week))).toBe(false);
+    expect(hasPerfectWeek(set(), now, ALL, set(...week))).toBe(false);
+    // A recited day that is itself a lighter day is excused, not counted: nothing genuine is left.
+    expect(hasPerfectWeek(set(week[0]), now, ALL, set(...week.slice(1)), set(week[0]))).toBe(false);
+  });
+
+  it('is decided when the week ends, even when its last set day came earlier', () => {
+    // Weekdays only: Friday the 18th recited ends the week's set days, but the week ends on Sunday.
+    const weekdays = week.slice(0, 5);
+    expect(hasPerfectWeek(set(...weekdays.slice(0, 4)), at(2026, 9, 18, 9), WEEKDAYS)).toBe(false);
+    expect(hasPerfectWeek(set(...weekdays), at(2026, 9, 18, 20), WEEKDAYS)).toBe(false);
+    expect(hasPerfectWeek(set(...weekdays), at(2026, 9, 20, 20), WEEKDAYS)).toBe(false);
+    expect(hasPerfectWeek(set(...weekdays), at(2026, 9, 21, 9), WEEKDAYS)).toBe(true);
+    // A missed set day spoils it however the week ended.
+    expect(hasPerfectWeek(set(...weekdays.slice(1)), at(2026, 9, 21, 9), WEEKDAYS)).toBe(false);
+    // Every day set: Saturday still to come.
+    expect(hasPerfectWeek(set(...week.slice(0, 5)), at(2026, 9, 18, 20), ALL)).toBe(false);
+    // Asked again later, the same answer (nothing stored, nothing issued twice).
+    expect(hasPerfectWeek(set(...weekdays), at(2026, 9, 30), WEEKDAYS)).toBe(true);
+  });
+
+  it('judges each day by the days set on it, not by today\'s', () => {
+    // Weekdays only until Sunday the 20th; every day set from Monday the 21st (a change made on the 20th).
+    const history = withDays(withDays([], WEEKDAYS, '2026-09-01'), ALL, '2026-09-20');
+    const days = daysAsSet(history, ALL);
+    const weekdays = set(...week.slice(0, 5));
+    expect(hasPerfectWeek(weekdays, at(2026, 9, 25), days)).toBe(true);
+    // Today's days alone would have spoilt the week the change came after.
+    expect(hasPerfectWeek(weekdays, at(2026, 9, 25), ALL)).toBe(false);
+  });
+});
+
+describe('a juz memorized', () => {
+  const earned = (awards: ReturnType<typeof awardsFor>, id: string) => awards.find((a) => a.id === id)?.earned;
+  it('is the Quran tab\'s rule: every section that begins in the juz kept', () => {
+    // Juz 30 in full.
+    const whole = snapshotOf([{ ranges: [juzRange(30)], strength: 0.9, reviewedDaysAgo: 1 }]);
+    expect(juzMemorized(whole, 30)).toBe(true);
+    expect(earned(awardsFor(whole, [], NOW), 'juz1')).toBe(true);
+    for (let juz = 1; juz <= 30; juz++) {
+      const c = juzCounts(whole, juz).passages;
+      expect(juzMemorized(whole, juz)).toBe(c.kept === c.total);
+    }
+    // One ayah short: no award, and the row is not complete either.
+    const short = snapshotOf([{ ranges: [{ start: juzRange(30).start, end: juzRange(30).end - 1 }], strength: 0.9, reviewedDaysAgo: 1 }]);
+    expect(juzMemorized(short, 30)).toBe(false);
+    expect(earned(awardsFor(short, [], NOW), 'juz1')).toBe(false);
+  });
+
+  it('agrees with the juz row where a section crosses into the next juz', () => {
+    // Every ayah of a juz's own range kept, juz by juz.
+    let crossing = 0;
+    for (let juz = 1; juz <= 29; juz++) {
+      const range = juzRange(juz);
+      const snap = snapshotOf([{ ranges: [range], strength: 0.9, reviewedDaysAgo: 1 }]);
+      const c = juzCounts(snap, juz).passages;
+      expect(juzMemorized(snap, juz)).toBe(c.kept === c.total);
+      expect(earned(awardsFor(snap, [], NOW), 'juz1')).toBe([...Array(30).keys()].some((j) => juzMemorized(snap, j + 1)));
+      if (c.kept !== c.total) crossing++;
+    }
+    // The rule matters: some juz's own ayahs do not hold all the sections that begin in it.
+    expect(crossing).toBeGreaterThan(0);
   });
 });

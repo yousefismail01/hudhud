@@ -289,6 +289,11 @@ export function loadLog(db: SQLiteDatabase): Promise<LogRow[]> {
   return db.getAllAsync<LogRow>('SELECT id, day, kind, title, rating, noor, at FROM review_log ORDER BY at, id');
 }
 
+/** The log's rows from day `from` to `to` (inclusive) with their undo records, for Weekly insights (lib/week-report). Read-only. */
+export function loadLogDetail(db: SQLiteDatabase, from: string, to: string): Promise<(Pick<LogRow, 'day' | 'kind' | 'rating' | 'noor' | 'at'> & { undo: string | null })[]> {
+  return db.getAllAsync('SELECT day, kind, rating, noor, at, undo FROM review_log WHERE day >= ? AND day <= ? ORDER BY at, id', from, to);
+}
+
 export async function addLog(db: SQLiteDatabase, row: LogRow): Promise<void> {
   await db.runAsync(ADD_LOG, row.day, row.kind, row.title, row.rating, row.noor, row.at, null, null);
 }

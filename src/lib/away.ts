@@ -16,7 +16,8 @@
  * cover is told by the store's `freezeNotice`, not here.
  */
 import type { Task } from '@/lib/plan';
-import { calendarDaysBetween, dayKey, shiftDay, weekdayOf } from '@/lib/strength';
+import { type DaysSet, restOn } from '@/lib/schedule';
+import { calendarDaysBetween, dayKey, shiftDay } from '@/lib/strength';
 
 const NO_DAYS: ReadonlySet<string> = new Set();
 
@@ -40,9 +41,10 @@ export type Away = {
  * The absence before today, or null when there was none worth saying (fewer
  * than AWAY_MISSED_DAYS active days missed) or nothing was ever recited.
  * Measured up to the last recitation before today, so it holds all of the first
- * day back, also after that day's first recitation.
+ * day back, also after that day's first recitation. `weekDays`: the days set on
+ * each date (lib/schedule `daysAsSet`), as the streak reads them.
  */
-export function awayOf(recitedDays: ReadonlySet<string>, now: number, weekDays: boolean[], plan: Task[], paused: ReadonlySet<string> = NO_DAYS): Away | null {
+export function awayOf(recitedDays: ReadonlySet<string>, now: number, weekDays: DaysSet, plan: Task[], paused: ReadonlySet<string> = NO_DAYS): Away | null {
   const today = dayKey(now);
   // On a lighter day (lib/pause) nothing is said: the reciter chose it.
   if (paused.has(today)) return null;
@@ -53,7 +55,7 @@ export function awayOf(recitedDays: ReadonlySet<string>, now: number, weekDays: 
   // Lighter days with nothing recited: not missed (the streak passes over them), but days away all the same.
   let lighter = 0;
   for (let key = shiftDay(last, 1); key < today; key = shiftDay(key, 1)) {
-    if (weekDays[weekdayOf(key)] === false) continue;
+    if (restOn(weekDays, key)) continue;
     if (paused.has(key)) lighter++;
     else missed++;
   }

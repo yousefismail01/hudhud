@@ -63,8 +63,8 @@ describe('stopPoints', () => {
   it('old review in recitation order: a run that wraps reads the end of the mushaf first, then pieces pulled forward', () => {
     const task = oldTask([piece('run', [NAS, FATIHA], 3), piece('overdue', [MULK], 6)]);
     const points = stopPoints(task);
-    expect(points[0]).toMatchObject({ upTo: NAS.end, title: 'An-Naas' });
-    expect(points[1]).toMatchObject({ upTo: FATIHA.end, title: 'Al-Faatiha' });
+    expect(points[0]).toMatchObject({ upTo: NAS.end, title: 'An-Nas' });
+    expect(points[1]).toMatchObject({ upTo: FATIHA.end, title: 'Al-Fatihah' });
     expect(passageOfAyah(points[2].upTo)).toBe(passageOfAyah(MULK.start));
     expect(points[points.length - 1].upTo).toBe(MULK.end);
   });

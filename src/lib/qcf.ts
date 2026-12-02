@@ -111,7 +111,7 @@ export function qcfPageRange(page: number): AyahRange {
   return { start: pageStarts[page - 1], end: page < QCF_PAGES ? pageStarts[page] - 1 : 6236 };
 }
 
-/** The bismillah, drawn with page 1's font: Al-Fatiha's first ayah without its end mark. */
+/** The bismillah, drawn with page 1's font: Al-Fatihah's first ayah without its end mark. */
 export const BISMILLAH_PAGE = 1;
 export const BISMILLAH_GLYPHS: string[] = (() => {
   const line = qcfPage(1).find((l) => l.kind === 'ayahs');

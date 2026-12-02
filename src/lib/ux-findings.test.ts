@@ -60,9 +60,9 @@ const persona3 = () =>
   ]);
 
 describe('1. forgotten material is relearned, and says so (findings 56, 57, 63)', () => {
-  // Before: the task was plain new work ("New ayahs") beginning at Aal-i-Imraan 1. The reciter's
-  // direction ('end', from An-Naas) orders whole surahs, so Aal-i-Imraan came before Al-Baqara,
-  // and Juz 3 begins inside Al-Baqara (2:253).
+  // Before: the task was plain new work ("New ayahs") beginning at Ali 'Imran 1. The reciter's
+  // direction ('end', from An-Nas) orders whole surahs, so Ali 'Imran came before Al-Baqarah,
+  // and Juz 3 begins inside Al-Baqarah (2:253).
   const plan = buildPlan(persona3(), PERSONA_3, NOW);
   const relearn = plan.find((t) => t.kind === 'new')!;
 
@@ -72,15 +72,15 @@ describe('1. forgotten material is relearned, and says so (findings 56, 57, 63)'
     expect(planStatus(persona3(), PERSONA_3, NOW).relearning).toBe(true);
   });
 
-  test('relearning begins where Juz 3 begins, Al-Baqara 253, in mushaf order', () => {
+  test('relearning begins where Juz 3 begins, Al-Baqarah 253, in mushaf order', () => {
     expect(relearn.ranges[0].start).toBe(juzRange(3).start);
-    expect(relearn.title.startsWith('Al-Baqara 253')).toBe(true);
+    expect(relearn.title.startsWith('Al-Baqarah 253')).toBe(true);
     for (let i = 1; i < relearn.ranges.length; i++) expect(relearn.ranges[i].start).toBeGreaterThan(relearn.ranges[i - 1].end);
   });
 
   test('it is costed at the relearning pace, half the new-lines pace', () => {
-    // 2 minutes a line (RELEARN_LINE_MINUTES), against 4 for new lines: Al-Baqara 253-256 is about
-    // 15 lines, so 30 minutes; the 9 ayahs of Aal-i-Imraan the tester saw were 15 lines too.
+    // 2 minutes a line (RELEARN_LINE_MINUTES), against 4 for new lines: Al-Baqarah 253-256 is about
+    // 15 lines, so 30 minutes; the 9 ayahs of Ali 'Imran the tester saw were 15 lines too.
     expect(relearn.minutes).toBeCloseTo(linesOf(relearn.ranges) * 2, 6);
     expect(summarizePlan(persona3(), PERSONA_3, NOW).relearning).toBe(true);
   });
@@ -114,10 +114,10 @@ describe('2. one "Forgot" does not stop everything (findings 11, 32)', () => {
     expect(planStatus(after, settings, tomorrow).relearning).toBe(false);
   });
 
-  test('a beginner who rates An-Naas "Forgot" is told it is a retry, not relearning', () => {
+  test('a beginner who rates An-Nas "Forgot" is told it is a retry, not relearning', () => {
     const settings = beginner(30);
     const naas = { start: surahRange(114).start, end: surahRange(114).end };
-    const lesson: Task = { id: 'new', kind: 'new', title: 'An-Naas', subtitle: '6 ayahs', ranges: [naas], noor: 60, minutes: 5, done: false, unit: 'passage' };
+    const lesson: Task = { id: 'new', kind: 'new', title: 'An-Nas', subtitle: '6 ayahs', ranges: [naas], noor: 60, minutes: 5, done: false, unit: 'passage' };
     const after = recite(emptySnapshot(), [lesson], 'weak', NOW, settings);
     const tomorrow = NOW + DAY_MS;
     const task = buildPlan(after, settings, tomorrow).find((t) => t.kind === 'new')!;

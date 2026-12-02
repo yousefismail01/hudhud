@@ -78,7 +78,7 @@ export function countSimilarAyahs(ranges: AyahRange[]): number {
   return seen.size;
 }
 
-/** "Al-Baqara 2:35", or "Al-Baqara 2:47–48" for a passage. */
+/** "Al-Baqarah 2:35", or "Al-Baqarah 2:47–48" for a passage. */
 export function verseName(range: AyahRange): string {
   const a = ayahRef(range.start);
   if (range.end === range.start) return `${a.surah.en} ${a.surah.n}:${a.ayah}`;

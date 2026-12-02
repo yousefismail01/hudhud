@@ -27,6 +27,7 @@
  */
 import type { Outlook, Pace } from '@/lib/plan';
 import { type PaceState, SUFFICIENT_SAMPLES } from '@/lib/pace';
+import { type DaysSet, restOn } from '@/lib/schedule';
 import { dayKey, shiftDay } from '@/lib/strength';
 
 /** Calendar days looked back over. Four weeks: long enough to hold a habit, short enough to follow a change. */
@@ -64,10 +65,11 @@ const NONE: ReadonlySet<string> = new Set();
 
 /**
  * The share of active days recited lately. `recitedDays`: local days with a
- * recitation of any kind (as the streak reads them); `weekDays`: settings.days;
+ * recitation of any kind (as the streak reads them); `weekDays`: the days set on each
+ * date (lib/schedule `daysAsSet`; a plain week applies to every day);
  * `skip`: lighter days (lib/pause `pausedDays`), left out like rest days.
  */
-export function attendanceOf(recitedDays: ReadonlySet<string>, weekDays: boolean[], now: number, skip: ReadonlySet<string> = NONE): Attendance {
+export function attendanceOf(recitedDays: ReadonlySet<string>, weekDays: DaysSet, now: number, skip: ReadonlySet<string> = NONE): Attendance {
   const today = dayKey(now);
   let first: string | null = null;
   for (const d of recitedDays) if (d < today && (first === null || d < first)) first = d;
@@ -77,7 +79,7 @@ export function attendanceOf(recitedDays: ReadonlySet<string>, weekDays: boolean
     for (let back = 1; back <= ATTENDANCE_WINDOW_DAYS; back++) {
       const day = shiftDay(today, -back);
       if (day < first) break;
-      if (skip.has(day) || !isActive(weekDays, day)) continue;
+      if (skip.has(day) || restOn(weekDays, day)) continue;
       days++;
       if (recitedDays.has(day)) recited++;
     }
@@ -86,11 +88,6 @@ export function attendanceOf(recitedDays: ReadonlySet<string>, weekDays: boolean
   const own = days ? recited / days : 1;
   const share = Math.max(ATTENDANCE_MIN, c * own + (1 - c));
   return { share, days, recited, firm: days >= ATTENDANCE_FIRM_DAYS };
-}
-
-function isActive(weekDays: boolean[], day: string): boolean {
-  const [y, m, d] = day.split('-').map(Number);
-  return weekDays[new Date(y, m - 1, d, 12).getDay()] !== false;
 }
 
 /** Spread (log) of the share: binomial over the days counted, the prior's while they are few. */

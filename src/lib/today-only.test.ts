@@ -10,7 +10,7 @@ import { whyOf } from '@/lib/why';
 const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 30 };
 const idsOf = (ranges: { start: number; end: number }[]) => ranges.flatMap(({ start, end }) => Array.from({ length: end - start + 1 }, (_, i) => start + i));
 const kinds = (plan: Task[]) => plan.map((t) => t.kind);
-/** Juz 30 held; Al-Mursalaat learned yesterday, Al-Insaan nine days ago (both in the recent block). */
+/** Juz 30 held; Al-Mursalat learned yesterday, Al-Insan nine days ago (both in the recent block). */
 const snapshot = () =>
   snapshotOf([
     { ranges: [juzRange(30)], strength: 0.9, reviewedDaysAgo: 8 },

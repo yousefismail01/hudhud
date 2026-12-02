@@ -40,6 +40,19 @@ jest.mock('expo-sqlite', () => ({
   },
 }));
 
+// The phone's key-value store (lib/travel's last look at the clock, the reading session): in memory, per test file.
+// `clockKv` lets a test set or read it; `mountStore` (a new phone) clears it, `restart` keeps it.
+const mockKv = new Map<string, string>();
+jest.mock('expo-sqlite/kv-store', () => ({
+  __esModule: true,
+  default: {
+    getItemSync: (k: string) => jest.requireActual<typeof import('@/state/testing-store')>('@/state/testing-store').clockKv.get(k) ?? null,
+    setItemSync: (k: string, v: string) => void jest.requireActual<typeof import('@/state/testing-store')>('@/state/testing-store').clockKv.set(k, v),
+    removeItemSync: (k: string) => void jest.requireActual<typeof import('@/state/testing-store')>('@/state/testing-store').clockKv.delete(k),
+  },
+}));
+export const clockKv = mockKv;
+
 export function databaseInContext(): SQLiteDatabase {
   if (!current) throw new Error('mountStore first');
   return current;
@@ -131,6 +144,8 @@ function SliceProbe({ name, onRender }: { name: SliceName; onRender: (name: Slic
 export async function mountStore(now: number, raw: Raw = openRaw(), children?: ReactNode): Promise<Harness> {
   jest.useFakeTimers({ now, doNotFake: ['setImmediate', 'clearImmediate', 'nextTick', 'queueMicrotask', 'performance'] });
   standInAppState();
+  // A new phone: nothing in its key-value store (a restart keeps it, as a relaunch would).
+  mockKv.clear();
 
   let store: Store | null = null;
   let renders = 0;

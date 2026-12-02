@@ -8,9 +8,15 @@
  * again for the same day changes nothing. A day is settled once it is over, or as
  * soon as it has a recitation (a recited day can never become unrecited). Today,
  * until it has a recitation, is never settled: it is not yet lost.
+ *
+ * Which days are rest days is the schedule as it was on each date (`active`, a lib/schedule `DaysSet`: the store
+ * passes `daysAsSet`), never today's `settings.days` for a past day: a change of set days takes effect tomorrow and
+ * so never moves a settled day, which keeps settling idempotent and path-independent across such a change. Days
+ * from before the schedule was kept are judged by its earliest entry (see `daysAsSet`).
  */
 import { parseJson } from '@/lib/json';
-import { shiftDay, weekdayOf } from '@/lib/strength';
+import { type DaysSet, restOn } from '@/lib/schedule';
+import { shiftDay } from '@/lib/strength';
 
 /** The `settings` key holding the saved `FreezeState` as JSON. */
 export const FREEZES_KEY = 'freezes';
@@ -96,7 +102,7 @@ export function readFreezes(text: string | null): FreezeState {
  */
 const NO_DAYS: ReadonlySet<string> = new Set();
 let passed: ReadonlySet<string> = NO_DAYS;
-const isRest = (key: string, active?: boolean[]) => active?.[weekdayOf(key)] === false || passed.has(key);
+const isRest = (key: string, active?: DaysSet) => restOn(active, key) || passed.has(key);
 
 /**
  * The streak count at the end of `key`: recited days in the run ending there.
@@ -105,7 +111,7 @@ const isRest = (key: string, active?: boolean[]) => active?.[weekdayOf(key)] ===
 export function streakAt(
   key: string,
   recited: ReadonlySet<string>,
-  active: boolean[] | undefined,
+  active: DaysSet | undefined,
   frozen: ReadonlySet<string>,
   paused: ReadonlySet<string> = passed,
 ): number {
@@ -118,7 +124,7 @@ export function streakAt(
   }
 }
 
-function countBack(key: string, recited: ReadonlySet<string>, active: boolean[] | undefined, frozen: ReadonlySet<string>): number {
+function countBack(key: string, recited: ReadonlySet<string>, active: DaysSet | undefined, frozen: ReadonlySet<string>): number {
   let count = 0;
   for (let step = 0; step < MAX_WALK; step++) {
     if (recited.has(key)) count++;
@@ -154,7 +160,7 @@ const strip = (state: Settled): Settled => ({
 export function settleFreezes(
   state: FreezeState,
   recited: ReadonlySet<string>,
-  active: boolean[] | undefined,
+  active: DaysSet | undefined,
   today: string,
   /** Lighter days (lib/pause): passed over like rest days when nothing was recited. */
   paused: ReadonlySet<string> = NO_DAYS,
@@ -168,7 +174,7 @@ export function settleFreezes(
   }
 }
 
-function settle(state: FreezeState, recited: ReadonlySet<string>, active: boolean[] | undefined, today: string, whole = false): FreezeChange {
+function settle(state: FreezeState, recited: ReadonlySet<string>, active: DaysSet | undefined, today: string, whole = false): FreezeChange {
   const unchanged: FreezeChange = { state, earned: [], spent: [], returned: [], changed: false };
   if (state.through !== null && state.through >= today) return unchanged;
   // `whole`: a replay of the whole history (`resettleFreezes`), however long ago it began.
@@ -252,7 +258,7 @@ function settle(state: FreezeState, recited: ReadonlySet<string>, active: boolea
 export function settleRecitation(
   state: FreezeState,
   recited: ReadonlySet<string>,
-  active: boolean[] | undefined,
+  active: DaysSet | undefined,
   today: string,
   day: string,
   paused: ReadonlySet<string> = NO_DAYS,
@@ -295,12 +301,12 @@ export function unseenFreeze(state: FreezeState, seen: string | null): { day: st
  * entry, lib/rewind): the state is exactly what settling night by night from the first recitation
  * gives for this history, since each day depends only on the days before it. Freezes are earned and
  * spent as they would have been without the day that changed; what is held now follows. The days on
- * (`active`) and lighter days are today's, applied to all of it.
+ * (`active`) are each date's own (lib/schedule `daysAsSet`); lighter days are the agenda's.
  */
 export function resettleFreezes(
   state: FreezeState,
   recited: ReadonlySet<string>,
-  active: boolean[] | undefined,
+  active: DaysSet | undefined,
   today: string,
   paused: ReadonlySet<string> = NO_DAYS,
 ): FreezeChange {

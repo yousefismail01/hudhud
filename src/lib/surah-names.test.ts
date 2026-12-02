@@ -2,7 +2,7 @@ import table from '@/data/surah-name-glyphs.json';
 import { hasSurahNameArt, SURAH_NAME_GLYPHS, surahNameArtWidth } from '@/ui/surah-name-art';
 
 describe('the surah-name artwork table', () => {
-  it('has one distinct glyph for each of the 114 surahs, Al-Fatiha included', () => {
+  it('has one distinct glyph for each of the 114 surahs, Al-Fatihah included', () => {
     expect(table.codes).toHaveLength(114);
     expect(new Set(table.codes).size).toBe(114);
     expect(hasSurahNameArt(1)).toBe(true);

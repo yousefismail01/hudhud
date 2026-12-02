@@ -25,7 +25,7 @@ import { AyahState } from '@/lib/strength';
 export type PassageEntry = {
   passage: number;
   range: AyahRange;
-  /** "Al-Baqara 142–152" */
+  /** "Al-Baqarah 142–152" */
   title: string;
   /** Sajda ayahs inside the passage. */
   sajdas: number[];

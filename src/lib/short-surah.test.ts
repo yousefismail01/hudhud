@@ -25,32 +25,40 @@ const newTitles = (settings: PlanSettings, days: number, start: Snapshot = empty
 };
 
 describe('a short surah is learned whole', () => {
-  test('the short surahs are Al-Fatiha and surahs of the last juz', () => {
+  test('the short surahs are Al-Fatihah and surahs of the last juz', () => {
     expect(SHORT.has(1)).toBe(true);
     expect(SHORT.has(112)).toBe(true);
     for (const n of SHORT_SURAHS) expect(n === 1 || n >= 78).toBe(true);
   });
 
-  test('the owner’s case: a 30-minute beginner from the end is never given "Al-Falaq to Al-Ikhlaas 3"', () => {
-    const titles = newTitles({ ...S, minutes: 30 }, 14);
-    // Before: An-Naas / Al-Falaq to Al-Ikhlaas 3 / Al-Ikhlaas 4 to Al-Masad / An-Nasr to Al-Kaafiroon 4 / …
-    expect(titles.slice(0, 4)).toEqual(['An-Naas', 'Al-Falaq', 'Al-Ikhlaas', 'Al-Masad']);
-    expect(titles.join(' | ')).not.toMatch(/Al-Ikhlaas \d|Al-Falaq \d|Al-Masad \d|An-Naas \d/);
+  test('the owner’s case: a 30-minute beginner from the end is never given "Al-Falaq to Al-Ikhlas 3"', () => {
+    // Juz 'Amma from An-Nas (`ammaFrom: 'end'`): the short surahs come first, one after another.
+    const titles = newTitles({ ...S, minutes: 30, ammaFrom: 'end' }, 14);
+    // Before: An-Nas / Al-Falaq to Al-Ikhlas 3 / Al-Ikhlas 4 to Al-Masad / An-Nasr to Al-Kafirun 4 / …
+    expect(titles.slice(0, 4)).toEqual(['An-Nas', 'Al-Falaq', 'Al-Ikhlas', 'Al-Masad']);
+    expect(titles.join(' | ')).not.toMatch(/Al-Ikhlas \d|Al-Falaq \d|Al-Masad \d|An-Nas \d/);
   });
 
   test('a surah longer than the day is divided, and goes on the next day', () => {
     const titles = newTitles({ ...S, minutes: 30, direction: 'start' }, 3);
-    expect(titles[0]).toMatch(/^Al-Faatiha 1–\d$/);
-    expect(titles[1]).toMatch(/^Al-Faatiha \d/);
+    expect(titles[0]).toMatch(/^Al-Fatihah 1–\d$/);
+    expect(titles[1]).toMatch(/^Al-Fatihah \d/);
   });
 
   test('lines tried again follow the same rule', () => {
-    // Al-Ikhlaas tried yesterday and not learned: still new lines, still whole.
+    // Al-Ikhlas tried yesterday and not learned: still new lines, still whole.
     const tried = rowsFor([surahRange(112)], { state: AyahState.NotStarted, strength: 0, last_reviewed_at: NOW - 86400000, memorized_at: 0, updated_at: NOW });
     const snapshot = withRows(snapshotOf([{ ranges: [surahRange(114), surahRange(113)], strength: 0.9, reviewedDaysAgo: 1, learnedDaysAgo: 2 }]), tried);
-    const task = buildPlan(snapshot, { ...S, minutes: 30 }, NOW).find((t) => t.kind === 'new')!;
+    // A reciter going from An-Nas back (`ammaFrom: 'end'`): the day is Al-Ikhlas and nothing else.
+    const task = buildPlan(snapshot, { ...S, minutes: 30, ammaFrom: 'end' }, NOW).find((t) => t.kind === 'new')!;
     expect(task.retry).toBe(true);
-    expect(task.title).toBe('Al-Ikhlaas');
+    expect(task.title).toBe('Al-Ikhlas');
+    // From An-Naba forward (the default) the day goes on to An-Naba after it: Al-Ikhlas is still whole, and
+    // the two stretches, apart in the mushaf, are each named.
+    const forward = buildPlan(snapshot, { ...S, minutes: 30 }, NOW).find((t) => t.kind === 'new')!;
+    expect(forward.retry).toBe(true);
+    expect(forward.ranges).toContainEqual(surahRange(112));
+    expect(forward.title).toBe('Al-Ikhlas, then An-Naba 1–7');
   });
 
   test('relearning follows the same rule', () => {

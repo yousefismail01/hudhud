@@ -8,11 +8,11 @@ import {
   quarterRange,
   surahOfAyah,
   surahRange,
-  surahs,
   TOTAL_AYAHS,
 } from '@/data/quran';
 import { afterDay, forecast, restingWell, weakSpots } from '@/lib/forecast';
 import { labelOf } from '@/lib/labels';
+import { orderKeyOf, surahOrder } from '@/lib/order';
 import {
   buildPlan,
   dayAllowance,
@@ -122,16 +122,26 @@ describe('review checkpoints', () => {
   });
 });
 
-/** The beginner's learning order under 'end': surahs from An-Nas back, ayahs in order. */
-const LEARNING_ORDER: number[] = [...surahs].reverse().flatMap((s) => {
-  const { start, end } = surahRange(s.n);
-  return Array.from({ length: end - start + 1 }, (_, i) => start + i);
-});
+/** A beginner's learning order under the settings: the surahs in order, each from its first ayah. */
+const learningOrderOf = (s: PlanSettings): number[] =>
+  surahOrder(orderKeyOf(s)).flatMap((n) => {
+    const { start, end } = surahRange(n);
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  });
 const endsPassage = (id: number) => passageRange(passageOfAyah(id)).end === id;
 
 describe('new portions end on a stopping point', () => {
-  test.each([8, 12, 20, 30, 45, 60, 90, 120, 180])('%i minutes: a ruku’ end when one is within 70–110% of the size, else the ayah that reaches it', (minutes) => {
-    const s: PlanSettings = { ...DEFAULT_SETTINGS, minutes };
+  // The default (Juz 'Amma from An-Naba: sections of several lines) and from An-Nas back (`ammaFrom: 'end'`,
+  // the short surahs first), which this was written for.
+  const ORDERS = [
+    ['from An-Naba', {}],
+    ['from An-Nas', { ammaFrom: 'end' }],
+  ] as const;
+  const SIZES = [8, 12, 20, 30, 45, 60, 90, 120, 180];
+  test.each(ORDERS.flatMap(([name, order]) => SIZES.map((minutes) => [minutes, name, order] as const)))('%i minutes, %s: a ruku’ end when one is within 70–110%% of the size, else the ayah that reaches it', (minutes, _name, order) => {
+    const s: PlanSettings = { ...DEFAULT_SETTINGS, ...order, minutes };
+    const LEARNING_ORDER = learningOrderOf(s);
+    expect(LEARNING_ORDER[0]).toBe(surahRange(s.ammaFrom === 'end' ? 114 : 78).start);
     const task = buildPlan(emptySnapshot(), s, NOW).find((t) => t.kind === 'new')!;
     const target = Math.min(45, minutes / 4);
     const last = task.ranges[task.ranges.length - 1].end;
@@ -158,7 +168,7 @@ describe('new portions end on a stopping point', () => {
   });
 
   test('a long ayah is taken whole', () => {
-    // Al-Baqara 282, the longest ayah (about a page), is the next to learn; the day's size is a few lines.
+    // Al-Baqarah 282, the longest ayah (about a page), is the next to learn; the day's size is a few lines.
     const id = surahRange(2).start + 281;
     const snapshot = snapshotOf([{ ranges: [{ start: juz(3).start, end: id - 1 }], strength: 0.95, reviewedDaysAgo: 1 }]);
     const s: PlanSettings = { ...DEFAULT_SETTINGS, direction: 'start', goal: 'parts', goalJuz: [3], minutes: 20 };

@@ -10,15 +10,15 @@ describe('similarIn', () => {
   it('finds a verse and what it resembles', () => {
     const found = similarIn([one(2, 35)]);
     expect(found).toHaveLength(1);
-    expect(verseName(found[0].verse)).toBe('Al-Baqara 2:35');
-    expect(names(found[0].like)).toEqual(['Al-A\'raaf 7:19']);
+    expect(verseName(found[0].verse)).toBe('Al-Baqarah 2:35');
+    expect(names(found[0].like)).toEqual(['Al-A\'raf 7:19']);
   });
 
   it('reads a pair from either side, even where the source lists it one way only', () => {
     // Upstream lists 2:3 → 8:3, 27:3, 31:4 but gives 8:3 no line of its own.
     const back = similarIn([one(8, 3)]);
     expect(back).toHaveLength(1);
-    expect(names(back[0].like)).toContain('Al-Baqara 2:3');
+    expect(names(back[0].like)).toContain('Al-Baqarah 2:3');
   });
 
   it('is symmetric throughout', () => {
@@ -33,8 +33,8 @@ describe('similarIn', () => {
   it('keeps passages whole and finds them from any ayah in them', () => {
     const found = similarIn([one(2, 48)]);
     const passage = found.find((s) => s.verse.start !== s.verse.end);
-    expect(passage && verseName(passage.verse)).toBe('Al-Baqara 2:47–48');
-    expect(passage && names(passage.like)).toEqual(['Al-Baqara 2:122–123']);
+    expect(passage && verseName(passage.verse)).toBe('Al-Baqarah 2:47–48');
+    expect(passage && names(passage.like)).toEqual(['Al-Baqarah 2:122–123']);
   });
 
   it('returns verses in mushaf order, each once, and nothing for a range without any', () => {
@@ -44,7 +44,7 @@ describe('similarIn', () => {
     expect([...starts].sort((a, b) => a - b)).toEqual(starts);
     expect(new Set(found.map((s) => `${s.verse.start}-${s.verse.end}`)).size).toBe(found.length);
     for (const s of found) expect(s.verse.end >= page.start && s.verse.start <= page.end).toBe(true);
-    // Al-Fatiha: the source lists nothing for it.
+    // Al-Fatihah: the source lists nothing for it.
     expect(similarIn([surahRange(1)])).toEqual([]);
   });
 
@@ -57,7 +57,7 @@ describe('similarIn', () => {
 
 describe('verseName', () => {
   it('names verses and passages by surah and ayah', () => {
-    expect(verseName(one(2, 35))).toBe('Al-Baqara 2:35');
-    expect(verseName({ start: id(2, 47), end: id(2, 48) })).toBe('Al-Baqara 2:47–48');
+    expect(verseName(one(2, 35))).toBe('Al-Baqarah 2:35');
+    expect(verseName({ start: id(2, 47), end: id(2, 48) })).toBe('Al-Baqarah 2:47–48');
   });
 });

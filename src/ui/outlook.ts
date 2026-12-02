@@ -28,7 +28,7 @@ export function outlookLine(p: Pick<PassageOutlook, 'tier' | 'dueDay' | 'dueAt' 
   return `${word}. Back around ${dateWord(p.dueAt)}.`;
 }
 
-/** "Al-Baqara 142–152", "Juz 30": a stretch by its ayahs (lib/labels `titleOf`). */
+/** "Al-Baqarah 142–152", "Juz 30": a stretch by its ayahs (lib/labels `titleOf`). */
 export function rangeWord(range: AyahRange): string {
   return titleOf(range);
 }

@@ -30,6 +30,7 @@ import {
   importAll,
   loadEdit,
   loadEntry,
+  loadLogDetail,
   loadLater,
   loadLog,
   loadPlan,
@@ -164,12 +165,17 @@ import {
   readEditUndo,
   readKeptEdit,
   readingUndo,
+  readRecord,
   readUndo,
   recitationUndo,
   rewindProgress,
   evidenceOfLog,
   evidenceOfUndo,
 } from '@/lib/rewind';
+import type { DetailRow } from '@/lib/week-report';
+import { daysAsSet, type DaysSet, readSchedule, SCHEDULE_KEY, type ScheduleHistory, withDays } from '@/lib/schedule';
+import Storage from 'expo-sqlite/kv-store';
+import { CLOCK_STORE_KEY, floorDay, nextSample, offsetAt, readClock, readTravel, setWithTravel, skippedByTravel, TRAVEL_KEY, withTravel } from '@/lib/travel';
 import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapshot';
 import { stoppedTask } from '@/lib/stopped';
 import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight, resetDayCache } from '@/lib/strength';
@@ -305,6 +311,8 @@ export type Store = {
   deleteEntry: (id: number) => Promise<DeletionCase | null>;
   /** What deleting this entry would do, for the confirmation's words; null when there is no such entry. */
   deletionOf: (id: number) => Promise<DeletionCase | null>;
+  /** The log from day `from` to `to` with each row's undo record, for Weekly insights (lib/week-report). Reads only. */
+  weekEntries: (from: string, to: string) => Promise<DetailRow[]>;
   /**
    * "Recite now" for a stretch (the path's section or surah): today's own task when it is exactly that,
    * else an extra of today's plan of the right kind (new lines of what is not memorized, else review),
@@ -483,6 +491,15 @@ export type Store = {
    * in `frozenDays` too: a calendar asks this set first, and draws such a day as a day off, never as a spent freeze.
    */
   pausedDays: ReadonlySet<string>;
+  /** Which days were set, as they were (lib/schedule `daysOn`); empty until first kept. */
+  schedule: ScheduleHistory;
+  /**
+   * The days set on each date, as streaks, freezes, awards and attendance judge a past day (lib/schedule
+   * `daysAsSet`): pass it where a lib takes `active` / `weekDays`, never `settings.days`, for any day but today.
+   */
+  daysSet: DaysSet;
+  /** Dates skipped by travel (lib/travel), ascending: drawn as their own mark, never missed or recited. */
+  travel: readonly string[];
   /** The minutes a lighter day asks for at most. */
   lighterMinutes: number;
   /** Starts lighter days from today for 3, 7 or 14 days, or until ended (null: 21 at most). Today's pending tasks are rebuilt. */
@@ -502,7 +519,7 @@ export type Store = {
   reading: ReadingToday | null;
   /** The reading multiplier from the pace model (1 as assumed). */
   readSpeed: number;
-  /** Starts a khatm from Al-Fatiha with this pace. The count of khatms done is kept. */
+  /** Starts a khatm from Al-Fatihah with this pace. The count of khatms done is kept. */
   startReading: (pace: KhatmPace) => Promise<void>;
   /** Changes the khatm's pace; today's portion is worked out again from where the day began. */
   setReadingPace: (pace: KhatmPace) => Promise<void>;
@@ -553,9 +570,42 @@ function cachedStatus(snapshot: Snapshot, settings: PlanSettings, now: number, a
   const kept = statusCache.get(snapshot) ?? [];
   const hit = kept.find((c) => c.key === key);
   if (hit) return hit.value;
-  const value = planStatus(snapshot, settings, now, agenda, outlook);
+  // Projected from the day's start, not the store's `now`: the status is one answer a day (as the cache is keyed),
+  // and `now` is whenever it was last refreshed (midnight, a mutation, a launch), so projecting from it gave a goal a
+  // different landing day after a plain relaunch (decay over the hours between moved the estimate).
+  const value = planStatus(snapshot, settings, startOfDay(now), agenda, outlook);
   statusCache.set(snapshot, [{ key, value }, ...kept].slice(0, STATUS_CACHE));
   return value;
+}
+
+/**
+ * The days each date is judged by for streaks, freezes, Perfect week and attendance: the set days as they were
+ * (lib/schedule `daysAsSet`), a date skipped by travel passed over (lib/travel `setWithTravel`).
+ */
+function judgedDays(schedule: ScheduleHistory, days: readonly boolean[], travel: readonly string[]): DaysSet {
+  return setWithTravel(daysAsSet(schedule, days), new Set(travel));
+}
+
+/** The phone's last look at the clock (lib/travel), kept on the phone only; unreadable is none. */
+function loadClock() {
+  try {
+    return readClock(Storage.getItemSync(CLOCK_STORE_KEY));
+  } catch {
+    return null;
+  }
+}
+function saveClock(sample: ReturnType<typeof nextSample>) {
+  try {
+    Storage.setItemSync(CLOCK_STORE_KEY, JSON.stringify(sample));
+  } catch {
+    // A look not kept is taken again next time.
+  }
+}
+
+/** Local midnight at the start of `time`'s day (from the calendar, so clock-change days are right). */
+function startOfDay(time: number): number {
+  const d = new Date(time);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 const NOT_READY: PlanStatus = { overloaded: false, neededMinutes: 0, behind: 0, slowed: 'none', repairPercent: 0, relearning: false, targetMissed: false, finishAt: null, goals: [] };
 
@@ -634,6 +684,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // The log and plan settings in memory, so a recitation is computed from current data, not a render's.
   const latestLog = useRef<LogRow[]>([]);
   const latestSettings = useRef<PlanSettings>(DEFAULT_SETTINGS);
+  const latestSchedule = useRef<ScheduleHistory>([]);
+  const [schedule, setSchedule] = useState<ScheduleHistory>([]);
+  // Dates skipped by travel (lib/travel): passed over by streaks, freezes and Perfect week.
+  const latestTravel = useRef<string[]>([]);
+  const [travel, setTravel] = useState<string[]>([]);
   // The pace model; `settings.speed` is always what it gives (`speedOf`).
   const [paceState, setPaceState] = useState<PaceState>(NO_PACE);
   const latestPace = useRef<PaceState>(NO_PACE);
@@ -667,7 +722,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         const recited = new Set(latestLog.current.map((row) => row.day));
-        const change = settleFreezes(latestFreezes.current, recited, latestSettings.current.days, dayKey(time), pausedDaysOf(latestAgenda.current.pause));
+        // A look at the clock first (lib/travel): a date the flight took away is excused before it is settled.
+        const prev = loadClock();
+        const offset = offsetAt(time);
+        const skipped = skippedByTravel(prev, time, offset, (day) => recited.has(day), latestTravel.current);
+        if (skipped.length) {
+          const next = withTravel(latestTravel.current, skipped);
+          await setSetting(db, TRAVEL_KEY, JSON.stringify(next));
+          latestTravel.current = next;
+          setTravel(next);
+        }
+        saveClock(nextSample(prev, time, offset));
+        const change = settleFreezes(latestFreezes.current, recited, judgedDays(latestSchedule.current, latestSettings.current.days, latestTravel.current), dayKey(time), pausedDaysOf(latestAgenda.current.pause));
         if (!change.changed) return;
         await setSetting(db, FREEZES_KEY, JSON.stringify(change.state));
         latestFreezes.current = change.state;
@@ -702,7 +768,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const settledDay = settleAgenda(before, current, currentSettings, time);
       let settled = settledDay.agenda;
       let replan = settledDay.replan;
-      // Al-Fatiha and the short surahs known before the app are by heart by themselves (lib/heart `autoHeart`).
+      // Al-Fatihah and the short surahs known before the app are by heart by themselves (lib/heart `autoHeart`).
       const auto = currentSettings.hifz === false ? null : autoHeart(settled.byHeart, current, time);
       if (auto) {
         settled = { ...settled, byHeart: auto.heart };
@@ -712,7 +778,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // the days really recited. Kept in memory only (never in `agendaRows`); today is left out, so it holds all day.
       const recitedDays = new Set(latestLog.current.map((row) => row.day));
       const paused = new Set([...pausedDaysOf(settled.pause)].filter((d) => !recitedDays.has(d)));
-      const attendance = attendanceOf(recitedDays, currentSettings.days, time, paused).share;
+      const attendance = attendanceOf(recitedDays, judgedDays(latestSchedule.current, currentSettings.days, latestTravel.current), time, paused).share;
       if (attendance !== (settled.attendance ?? 1)) settled = { ...settled, attendance };
       // Today's reading portion is fixed as the day begins, beside the plan (lib/khatm).
       const khatmBefore = latestKhatm.current;
@@ -803,7 +869,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const savedChecks = await getSetting(db, TEACHER_CHECKS_KEY).catch(() => null);
         // The mushaf's marks too: unreadable is none.
         const savedMarks = await getSetting(db, MARKS_KEY).catch(() => null);
+        // Which days were set, as they were (lib/schedule): unreadable means none kept yet.
+        const savedSchedule = await getSetting(db, SCHEDULE_KEY).catch(() => null);
+        // Dates skipped by travel (lib/travel): unreadable means none.
+        const savedTravel = await getSetting(db, TRAVEL_KEY).catch(() => null);
         if (!live()) return;
+        latestTravel.current = readTravel(savedTravel);
+        setTravel(latestTravel.current);
         latestMarks.current = readMarks(savedMarks);
         setMarks(latestMarks.current);
         latestChecks.current = readTeacherChecks(savedChecks);
@@ -822,6 +894,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         latestLog.current = logRows;
         setLog(logRows);
         latestSettings.current = loadedSettings;
+        // Kept from today on the first launch that keeps it; earlier days stay unknown (never made up).
+        let schedule = readSchedule(savedSchedule);
+        if (!schedule.length && flag === '1') {
+          schedule = withDays([], loadedSettings.days, dayKey(Date.now()));
+          void setSetting(db, SCHEDULE_KEY, JSON.stringify(schedule)).catch(() => {});
+        }
+        latestSchedule.current = schedule;
+        setSchedule(schedule);
         setSettings(loadedSettings);
         const parsedHolds = parseJson<Holds>(savedHolds, {});
         latestHolds.current = typeof parsedHolds === 'object' ? parsedHolds : {};
@@ -1069,6 +1149,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // saved progress the next time the app opens or returns to the foreground.
       }
       setOnboarded(true);
+      // The schedule is kept from the day setup finishes (lib/schedule).
+      if (!latestSchedule.current.length) {
+        const first = withDays([], latestSettings.current.days, dayKey(Date.now()));
+        latestSchedule.current = first;
+        setSchedule(first);
+        void setSetting(db, SCHEDULE_KEY, JSON.stringify(first)).catch(() => {});
+      }
     }),
     [db, planNow, syncHolds],
   );
@@ -1080,8 +1167,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // at no cost: so `frozenDays`, which every streak figure is given, holds both, and `pausedDays` tells them apart.
   const pausedDays = useMemo<ReadonlySet<string>>(() => new Set([...pausedDaysOf(agenda.pause)].filter((day) => !days.has(day))), [agenda.pause, days]);
   const frozenDays = useMemo<ReadonlySet<string>>(() => new Set([...freezeState.frozen, ...pausedDays]), [freezeState, pausedDays]);
-  const streak = useMemo(() => streakFor(days, now, settings.days, frozenDays), [days, now, settings.days, frozenDays]);
-  const bestStreak = useMemo(() => longestStreak(days, settings.days, frozenDays), [days, settings.days, frozenDays]);
+  // The days set on each date (lib/schedule): every streak figure judges a past day by the days set then.
+  const daysSet = useMemo<DaysSet>(() => judgedDays(schedule, settings.days, travel), [schedule, settings.days, travel]);
+  const streak = useMemo(() => streakFor(days, now, daysSet, frozenDays), [days, now, daysSet, frozenDays]);
+  const bestStreak = useMemo(() => longestStreak(days, daysSet, frozenDays), [days, daysSet, frozenDays]);
   const freezeNotice = useMemo(() => unseenFreeze(freezeState, freezeSeen), [freezeState, freezeSeen]);
 
   /**
@@ -1103,12 +1192,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await freezeQueue.current;
         const time = Date.now();
         // A recitation belongs to the day it began, which may not be the plan in memory's day.
-        const { day, inMemory } = resolveRecitationDay({ startedAt, time, planDay: planDay.current });
+        // A clock set back by hand cannot fill a missed day (lib/travel): credited to the day the phone had reached.
+        const floor = floorDay(loadClock(), time, offsetAt(time));
+        const { day, inMemory } = resolveRecitationDay({ startedAt, time, planDay: planDay.current, floor });
         const today = dayKey(time);
         let dayPlan: Task[] | null = inMemory ? latestPlan.current : null;
         if (!dayPlan) {
           const saved = readPlan(await loadPlan(db, day));
           dayPlan = Array.isArray(saved) ? saved : null;
+          // Credited to the day the phone had reached, which has no plan saved: the plan the reciter worked from.
+          if (!dayPlan && floor && day === floor && planDay.current === today) dayPlan = latestPlan.current;
         }
         if (logged && dayPlan) dayPlan = [...dayPlan, logged];
         const planned = dayPlan?.find((t) => t.id === taskId);
@@ -1161,6 +1254,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           let carried: Task[] = [];
           if (planDay.current === today) carried = latestPlan.current;
           else carried = readPlan(await loadPlan(db, today)) ?? [];
+          // Credited ahead of today (the clock set back, lib/travel `floorDay`): the task the reciter worked from is
+          // done on today's plan too, so Today never offers again what was just recited.
+          if (day > today && Array.isArray(carried)) carried = carried.map((t) => (t.id === taskId ? doneTask : t));
           nextPlan = rebuildPlan(after, settings, time, Array.isArray(carried) ? carried : [], nextAgenda);
           plans.push({ day: today, json: JSON.stringify(nextPlan) });
         }
@@ -1172,7 +1268,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // Freezes settle with the recitation in it: one earned now, or spent on days missed since the last settlement.
         const nextLog = [...log, entry];
         const recited = new Set(nextLog.map((row) => row.day));
-        const freezeChange = settleRecitation(latestFreezes.current, recited, settings.days, today, entry.day, pausedDaysOf(latestAgenda.current.pause));
+        const freezeChange = settleRecitation(latestFreezes.current, recited, judgedDays(latestSchedule.current, settings.days, latestTravel.current), today, entry.day, pausedDaysOf(latestAgenda.current.pause));
         // What deleting it from History needs to undo it exactly (lib/rewind): cheap, the rows it wrote as they were.
         const undo = recitationUndo({ task, rating, parts: doneTask.parts, rows, before: snapshot, agendaBefore, agendaAfter: nextAgenda });
         // The memory model learns from this review's undo data (strengths before, gaps, rating): the same record a deletion reads, never a second.
@@ -1233,7 +1329,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           earned: entry.noor,
           levelBefore: levelFor(noor),
           levelAfter: levelFor(noor + entry.noor),
-          streak: streakFor(recited, time, settings.days, new Set([...latestFreezes.current.frozen, ...pausedDaysOf(latestAgenda.current.pause)])),
+          streak: streakFor(recited, time, judgedDays(latestSchedule.current, settings.days, latestTravel.current), new Set([...latestFreezes.current.frozen, ...pausedDaysOf(latestAgenda.current.pause)])),
           streakGrew: !log.some((row) => row.day === entry.day),
           newEmblems,
           freezeEarned: freezeChange.earned.includes(entry.day),
@@ -1408,7 +1504,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await freezeQueue.current;
       const time = Date.now();
       const today = dayKey(time);
-      const { day } = resolveRecitationDay({ startedAt, time, planDay: planDay.current });
+      const { day } = resolveRecitationDay({ startedAt, time, planDay: planDay.current, floor: floorDay(loadClock(), time, offsetAt(time)) });
       const settings = latestSettings.current;
       const log = latestLog.current;
       // Compute.
@@ -1423,11 +1519,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const nextPace = sample ? addSample(latestPace.current, sample) : null;
       const nextLog = [...log, entry];
       const recited = new Set(nextLog.map((row) => row.day));
-      const freezeChange = settleRecitation(latestFreezes.current, recited, settings.days, today, entry.day, pausedDaysOf(latestAgenda.current.pause));
+      const freezeChange = settleRecitation(latestFreezes.current, recited, judgedDays(latestSchedule.current, settings.days, latestTravel.current), today, entry.day, pausedDaysOf(latestAgenda.current.pause));
       const extra = reading ? [{ key: KHATM_KEY, value: JSON.stringify(reading.state) }] : [];
       if (nextPace) extra.push({ key: PACE_KEY, value: JSON.stringify(nextPace) });
-      // Kept so that deleting it puts the khatm back where it was (lib/rewind); reading elsewhere keeps nothing to undo.
-      const undo = reading ? { k: readingUndo(before, reading.range.start, reading.state) ?? undefined } : {};
+      // Kept so that deleting it puts the khatm back where it was (lib/rewind); and, for every reading, in a khatm or not,
+      // what was read and when (`r`, lib/rewind `ReadRecord`; owner, 2026-12-02), so statistics never guess it.
+      const record = readRecord({ ranges: [range], startedAt, at: time, seconds, khatm: !!reading });
+      const undo = reading ? { k: readingUndo(before, reading.range.start, reading.state) ?? undefined, r: record } : { r: record };
       // Commit: one transaction.
       const id = await saveRecitation(db, { rows: [], entry, plans: [], settings: extra, freezes: freezeChange.changed ? freezeChange.state : undefined, undo: JSON.stringify(undo) });
       nextLog[nextLog.length - 1] = { ...entry, id };
@@ -1448,7 +1546,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         earned,
         levelBefore: levelFor(noor),
         levelAfter: levelFor(noor + earned),
-        streak: streakFor(recited, time, settings.days, new Set([...latestFreezes.current.frozen, ...pausedDaysOf(latestAgenda.current.pause)])),
+        streak: streakFor(recited, time, judgedDays(latestSchedule.current, settings.days, latestTravel.current), new Set([...latestFreezes.current.frozen, ...pausedDaysOf(latestAgenda.current.pause)])),
         streakGrew: !log.some((row) => row.day === entry.day),
         freezeEarned: freezeChange.earned.includes(entry.day),
         range,
@@ -1566,16 +1664,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const k = latestKhatm.current;
       const daysChanged = chosen.days.some((on, i) => on !== latestSettings.current.days[i]);
       const khatm = k.current && daysChanged ? withPace(k, k.current.pace, dayKey(time), chosen.days, readSpeedOf(latestPace.current)) : null;
+      // A change of days takes effect tomorrow in the schedule history (lib/schedule): past and today keep theirs.
+      const nextSchedule = daysChanged ? withDays(latestSchedule.current, chosen.days, dayKey(time)) : null;
       await saveDay(db, {
         plans: [],
         settings: [
           { key: 'plan_settings', value: JSON.stringify(chosen) },
+          ...(nextSchedule ? [{ key: SCHEDULE_KEY, value: JSON.stringify(nextSchedule) }] : []),
           ...(khatm ? [{ key: KHATM_KEY, value: JSON.stringify(khatm) }] : []),
           ...(hints ? [{ key: MOTIVE_HINTS_KEY, value: JSON.stringify(hints) }] : []),
         ],
       });
       latestSettings.current = chosen;
       setSettings(chosen);
+      if (nextSchedule) {
+        latestSchedule.current = nextSchedule;
+        setSchedule(nextSchedule);
+      }
       if (hints) {
         latestHints.current = hints;
         setMotiveHints(hints);
@@ -1640,6 +1745,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setAgenda(NO_AGENDA);
     latestSettings.current = DEFAULT_SETTINGS;
     setSettings(DEFAULT_SETTINGS);
+    // The schedule history went with the wipe: setup seeds it again with the days chosen then.
+    latestSchedule.current = [];
+    setSchedule([]);
+    latestTravel.current = [];
+    setTravel([]);
     latestPace.current = NO_PACE;
     setPaceState(NO_PACE);
     latestEvidence.current = [];
@@ -1786,6 +1896,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [db],
   );
 
+  // Read straight from the log (nothing is written); not on the plan's queue, so the screen never waits behind a replan.
+  const weekEntries = useCallback((from: string, to: string): Promise<DetailRow[]> => loadLogDetail(db, from, to), [db]);
+
   const deleteEntry = useCallback(
     (id: number): Promise<DeletionCase | null> =>
       planQueue.current(async () => {
@@ -1818,6 +1931,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           planDay: planDay.current,
           time,
           paused: pausedDaysOf(agendaBefore.pause),
+          daysSet: judgedDays(latestSchedule.current, latestSettings.current.days, latestTravel.current),
         });
         const nextHolds = reconcileHolds(withHeart(d.snapshot, heartMask(d.agenda.byHeart)), latestHolds.current, time);
         const settingsRows = agendaRows(agendaBefore, d.agenda);
@@ -2188,8 +2302,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // The estimates' inputs (lib/attendance): kept as the same object while nothing in them moved, so nothing re-projects.
   // Its figures are rounded (`outlookOf`), so the text is the same until one of them really moves.
   const outlookText = useMemo(
-    () => JSON.stringify(outlookOf(attendanceOf(days, settings.days, now, pausedDays), paceSpread(paceState), biasOf(estimates))),
-    [days, settings.days, now, pausedDays, paceState, estimates],
+    () => JSON.stringify(outlookOf(attendanceOf(days, daysSet, now, pausedDays), paceSpread(paceState), biasOf(estimates))),
+    [days, daysSet, now, pausedDays, paceState, estimates],
   );
   const outlook = useMemo<Outlook>(() => (ready ? (JSON.parse(outlookText) as Outlook) : NO_OUTLOOK), [ready, outlookText]);
   // Not before the estimates are read either (just after the launch): their bias moves the outlook, so projecting
@@ -2237,7 +2351,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setEstimates(next);
     });
   }, [db, ready, onboarded, estimatesRead, now, settings.hifz, settings.goal, estimates, outlook]);
-  const away = useMemo(() => awayOf(days, now, settings.days, plan, pausedDays), [days, now, settings.days, plan, pausedDays]);
+  const away = useMemo(() => awayOf(days, now, daysSet, plan, pausedDays), [days, now, daysSet, plan, pausedDays]);
   const pause = useMemo(() => (settings.hifz === false ? null : pauseView(agenda.pause, dayKey(now))), [agenda.pause, now, settings.hifz]);
   const lighterMinutes = pauseMinutes(settings.minutes);
   const status = useMemo<StoreStatus>(() => ({ ...planState, away }), [planState, away]);
@@ -2326,6 +2440,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       undoEdit,
       deleteEntry,
       deletionOf,
+      weekEntries,
       reciteNow,
       logRead,
       finishOnboarding,
@@ -2360,6 +2475,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       goals,
       pause,
       pausedDays,
+      schedule,
+      daysSet,
+      travel,
       lighterMinutes,
       startPause,
       endPause,
@@ -2431,6 +2549,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       undoEdit,
       deleteEntry,
       deletionOf,
+      weekEntries,
       reciteNow,
       logRead,
       finishOnboarding,
@@ -2465,6 +2584,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       goals,
       pause,
       pausedDays,
+      schedule,
+      daysSet,
+      travel,
       lighterMinutes,
       startPause,
       endPause,
