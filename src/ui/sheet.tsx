@@ -1,11 +1,12 @@
 import { IsFocusedContext } from 'expo-router/build/react-navigation/core/useIsFocused';
-import { type ReactNode, use, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, use, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Animated, Easing, Keyboard, Modal, PanResponder, Platform, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useReducedMotion } from '@/components/motion';
 import { sheetGate, sheetId } from '@/lib/sheet-gate';
 import { feel, IconButton, Lipped } from '@/ui/core';
-import { color, hue, margin, outline, radius, space, useLines } from '@/ui/tokens';
+import { color, hue, margin, motion, outline, radius, space, useLines, opacity } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 type SheetProps = {
@@ -15,10 +16,7 @@ type SheetProps = {
   onClose: () => void;
   /** The sheet holds a text field: it rides up with the keyboard. */
   keyboard?: boolean;
-  /**
-   * The sheet can be dragged by its top (the grabber and title): up to grow (`onExpand(true)`), down to shrink and,
-   * once small, to close. Without it the top does not drag (most sheets are short).
-   */
+  /** The sheet can grow: pulled up it grows (`onExpand(true)`); pulled down it shrinks and, once small, closes. */
   onExpand?: (expand: boolean) => void;
   expanded?: boolean;
   children: ReactNode;
@@ -26,7 +24,9 @@ type SheetProps = {
 
 /**
  * A sheet that rises over the dimmed screen: a title, a line, the choices, and
- * an "×" to close. Tapping the dimmed screen closes it too.
+ * an "×" to close. Tapping the dimmed screen closes it too, and so does pulling
+ * it down: it follows the finger and settles with a spring, as iOS's sheets do
+ * (docs/IOS_NATIVE_STANDARDS.md).
  */
 export function Sheet({ visible: asked, title, message, onClose, keyboard, onExpand, expanded, children }: SheetProps) {
   // A sheet is a native modal over the whole window, not part of its screen: left open while another
@@ -37,7 +37,6 @@ export function Sheet({ visible: asked, title, message, onClose, keyboard, onExp
   const focused = use(IsFocusedContext) ?? true;
   const visible = asked && focused;
   const insets = useSafeAreaInsets();
-  const rise = useAnimatedValue(0);
   const [id] = useState(sheetId);
   // Another sheet still closing holds the gate (lib/sheet-gate): iOS would refuse this one's modal, so it waits.
   const busy = useSyncExternalStore(sheetGate.subscribe, sheetGate.busy);
@@ -85,69 +84,143 @@ export function Sheet({ visible: asked, title, message, onClose, keyboard, onExp
     };
   }, [keyboard, mounted, lift, insets.bottom]);
 
+  // Where the sheet is: 0 open, its own height closed (measured, so a short sheet does not start far below the
+  // screen and a tall one is never partly on it). Under Reduce Motion it does not slide: it fades (`fade`).
+  const reduced = useReducedMotion();
+  const [height, setHeight] = useState(0);
+  const y = useAnimatedValue(OFFSCREEN);
+  const fade = useAnimatedValue(reduced ? 0 : 1);
+  const placed = useRef(false);
+  // Slides (or fades) the sheet away from wherever it is, then lets go of the modal. Also what a drag hands back to
+  // when the sheet was closed under the finger: a close interrupted by a touch must still finish, or the modal would
+  // stay up, unseen, holding the sheet gate.
+  const leave = () => {
+    const gone = ({ finished }: { finished: boolean }) => {
+      if (finished) setMounted(false);
+    };
+    if (reduced) Animated.timing(fade, { toValue: 0, duration: motion.sheetOut, useNativeDriver: true }).start(gone);
+    else Animated.timing(y, { toValue: height || OFFSCREEN, duration: motion.sheetOut, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(gone);
+  };
+  const latest = useRef({ visible, height, expanded, reduced, onExpand, onClose, leave });
+  useEffect(() => {
+    latest.current = { visible, height, expanded, reduced, onExpand, onClose, leave };
+  });
+  useEffect(() => {
+    if (!mounted) placed.current = false;
+  }, [mounted]);
+
   useEffect(() => {
     if (!mounted) return;
-    Animated.timing(rise, {
-      toValue: visible ? 1 : 0,
-      // Quick (owner: a drawer should open at once): long enough to read as rising, never a wait.
-      duration: visible ? 200 : 150,
-      easing: visible ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (finished && !visible) setMounted(false);
+    if (visible) {
+      // Opening waits for the measure; once placed, a change of height (content that steps) moves nothing.
+      if (!height) return;
+      if (reduced) {
+        y.setValue(0);
+        if (!placed.current) fade.setValue(0);
+        Animated.timing(fade, { toValue: 1, duration: motion.sheetOut, useNativeDriver: true }).start();
+        placed.current = true;
+        return;
+      }
+      fade.setValue(1);
+      if (!placed.current) y.setValue(height);
+      placed.current = true;
+      // A spring, as iOS's own sheets: quick, no overshoot, and it starts from wherever the sheet is (reopened mid-close, or let go mid-drag).
+      Animated.spring(y, { toValue: 0, ...SHEET_SPRING, useNativeDriver: true }).start();
+      return;
+    }
+    latest.current.leave();
+    // `leave` reads the same height and setting this effect runs on.
+  }, [visible, mounted, height, reduced, y, fade]);
+
+  // The sheet follows the finger by its top (the grabber, title and line): pulled down past a third of itself, or
+  // flicked, it closes (an expanded one shrinks first); let go sooner, it springs back. Pulled up it does not move, but
+  // a sheet that can grow (`onExpand`) grows. Only the top drags: many sheets hold a list that scrolls, and a drag
+  // taken over the list would fight its scrolling.
+  const drag = useMemo(() => {
+    // Where the sheet was when the finger took it.
+    const grab = { from: 0, ready: false };
+    // Back in place; or, closed meanwhile (by the screen, or by losing focus), on its way out as it was. Reduce Motion: no spring.
+    const settle = () => {
+      const now = latest.current;
+      if (!now.visible) return now.leave();
+      if (now.reduced) return y.setValue(0);
+      Animated.spring(y, { toValue: 0, ...SHEET_SPRING, useNativeDriver: true }).start();
+    };
+    // `latest` is read only inside the gesture's callbacks, never while rendering: the responder is made once, so a
+    // re-render mid-drag cannot replace it under the finger.
+    // eslint-disable-next-line react-hooks/refs
+    return PanResponder.create({
+      // Not once it is closing: a sheet on its way out is not picked up again.
+      onMoveShouldSetPanResponder: (_e, g) => latest.current.visible && Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx) * 1.5,
+      onPanResponderGrant: () => {
+        // Where it is comes back a moment later (the value lives on the native side): until then it does not move,
+        // so a sheet caught mid-flight never jumps.
+        grab.ready = false;
+        y.stopAnimation((at) => {
+          grab.from = at;
+          grab.ready = true;
+        });
+      },
+      onPanResponderMove: (_e, g) => {
+        if (grab.ready) y.setValue(Math.max(0, grab.from + g.dy));
+      },
+      onPanResponderRelease: (_e, g) => {
+        const now = latest.current;
+        if (!now.visible) return settle();
+        const far = grab.from + g.dy > (now.height || OFFSCREEN) / 3 || g.vy > 0.8;
+        if (now.onExpand && g.dy < -30) now.onExpand(true);
+        if (!far) return settle();
+        if (now.onExpand && now.expanded) {
+          now.onExpand(false);
+          return settle();
+        }
+        now.onClose();
+        // A screen that keeps it open (nothing closed it) gets it back in place.
+        requestAnimationFrame(() => {
+          if (latest.current.visible) settle();
+        });
+      },
+      onPanResponderTerminate: settle,
     });
-  }, [visible, mounted, rise]);
+  }, [y]);
 
-  const drag = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_e, g) => !!onExpand && Math.abs(g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx),
-        onPanResponderRelease: (_e, g) => {
-          if (!onExpand) return;
-          if (g.dy < -30) onExpand(true);
-          else if (g.dy > 30) {
-            if (expanded) onExpand(false);
-            else onClose();
-          }
-        },
-      }),
-    [expanded, onExpand, onClose],
-  );
-
-  // Dragging the top: a short flick decides (no tracking under the finger, so nothing jumps).
+  const dim = Animated.multiply(fade, y.interpolate({ inputRange: [0, height || OFFSCREEN], outputRange: [1, 0], extrapolate: 'clamp' }));
   return (
     <Modal visible={mounted} transparent animationType="none" statusBarTranslucent onRequestClose={onClose} onDismiss={() => sheetGate.closed(id)}>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.dim, { opacity: rise }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.dim, { opacity: dim }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
       <Animated.View
         accessibilityViewIsModal
-        style={[
-          styles.sheet,
-          { paddingBottom: Math.max(insets.bottom, space.l) + space.s },
-          { transform: [{ translateY: Animated.add(rise.interpolate({ inputRange: [0, 1], outputRange: [520, 0] }), lift) }] },
-        ]}>
-        <View {...(onExpand ? drag.panHandlers : {})}>
-        <View style={styles.grabber} />
-        <View style={styles.head}>
-          <View style={styles.headText}>
-            <Txt variant="title" accessibilityRole="header" style={styles.title}>
-              {title}
-            </Txt>
-            {message ? (
-              <Txt variant="body" tone="muted">
-                {message}
+        onAccessibilityEscape={onClose}
+        onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}
+        style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, space.l) + space.s }, { opacity: fade, transform: [{ translateY: Animated.add(y, lift) }] }]}>
+        <View {...drag.panHandlers} style={styles.top}>
+          <View style={styles.grabber} />
+          <View style={styles.head}>
+            <View style={styles.headText}>
+              <Txt variant="title" accessibilityRole="header" style={styles.title}>
+                {title}
               </Txt>
-            ) : null}
+              {message ? (
+                <Txt variant="body" tone="muted">
+                  {message}
+                </Txt>
+              ) : null}
+            </View>
+            <IconButton symbol="xmark" label="Close" onPress={onClose} />
           </View>
-          <IconButton symbol="xmark" label="Close" onPress={onClose} />
-        </View>
         </View>
         <View style={styles.choices}>{children}</View>
       </Animated.View>
     </Modal>
   );
 }
+
+/** Before the sheet is measured: far enough below that nothing shows. */
+const OFFSCREEN = 2000;
+/** Critically damped, about a quarter of a second: quick (the owner's wish) with no bounce. */
+const SHEET_SPRING = { stiffness: 520, damping: 46, mass: 1, overshootClamping: true, restDisplacementThreshold: 0.5, restSpeedThreshold: 0.5 } as const;
 
 type ChoiceProps = {
   label: string;
@@ -207,6 +280,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: margin.screen,
     gap: space.xl,
   },
+  // The part that drags: it reaches up to the sheet's top edge and out to its sides, so the pull has a generous hold.
+  top: { marginTop: -space.xl, paddingTop: space.xl, marginHorizontal: -margin.screen, paddingHorizontal: margin.screen },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.m },
   headText: { flex: 1, gap: space.xs, paddingTop: space.s },
   title: { fontSize: 22, lineHeight: 28 },
@@ -219,6 +294,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: space.l,
   },
-  off: { opacity: 0.35 },
+  off: { opacity: opacity.disabled },
   choiceLabel: { fontSize: 16, fontFamily: 'HankenGrotesk_700Bold' },
 });

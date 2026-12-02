@@ -8,7 +8,7 @@ import { type DatedGoal, daysUntil, GOAL_PRESETS, type GoalOutlook, type GoalTar
 import { windowWords } from '@/lib/estimate-words';
 import { type Agenda, NO_OUTLOOK, type Outlook, type PlanSettings, planStatus, type Window } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
-import { dayKey, shiftDay } from '@/lib/strength';
+import { dayKey } from '@/lib/strength';
 
 /** A goal as it would stand once saved, and the plan's one minutes figure with it. */
 export type GoalPreview =
@@ -151,6 +151,3 @@ export function prefillOf(unit: string | undefined, n: string | undefined): { un
   if (unit === 'juz' && k <= 30) return { unit: 'juz', n: k };
   return null;
 }
-
-/** The day `days` from today, as the add flow keeps it. */
-export const dayIn = (today: string, days: number) => shiftDay(today, days);

@@ -55,7 +55,7 @@ export function CommunityFriends({ view, partners, feed, board, setBoard, screen
     return (
       <>
         {requests}
-        <EmptyState symbol="person.2" title="Recite with friends" line="See each other’s progress and keep going together. You choose what they see." action={<Button label="Add a friend" symbol="person.badge.plus" onPress={addFriend} />} />
+        <EmptyState symbol="person.2" title="Recite with friends" line="See each other’s progress. You choose what they see." action={<Button label="Add a friend" symbol="person.badge.plus" onPress={addFriend} />} />
         {view.outgoing.length > 0 ? (
           <GroupedList title="Sent">
             <ListRow symbol="paperplane" title={view.outgoing.length === 1 ? '1 request waiting' : `${view.outgoing.length} requests waiting`} onPress={() => open('/friends')} />
@@ -90,7 +90,7 @@ export function CommunityFriends({ view, partners, feed, board, setBoard, screen
       {partners ? <Partners view={partners} screen={screen} /> : null}
 
       <View style={styles.section}>
-        <SectionHeader title="Your circle" link="See all" onPress={() => open('/friends')} />
+        <SectionHeader title="Friends" link="See all" onPress={() => open('/friends')} />
         <Circle circle={circle} onOpen={(id) => open('/friend', { id })} onAdd={addFriend} />
       </View>
 
@@ -157,7 +157,7 @@ function Requests({ requests, screen, act, reload }: { requests: RequestEntry[];
               <IconButton
                 symbol="xmark"
                 label={`Decline ${nameOf(request.profile)}`}
-                onPress={() => void act.run(`decline:${request.profile.id}`, () => ops.respondFriendRequest(request.profile.id, false), { then: reload })}
+                onPress={() => void act.run(`decline:${request.profile.id}`, () => ops.respondFriendRequest(request.profile.id, false), { said: 'Declined.', then: reload })}
               />
             </View>
           }
@@ -241,7 +241,7 @@ function PartnerInvites({ invites, screen, act, reload }: { invites: RequestEntr
               <IconButton
                 symbol="xmark"
                 label={`Decline ${nameOf(invite.profile)}`}
-                onPress={() => void act.run(`unpartner:${invite.profile.id}`, () => respondPartnerInvite(invite.profile.id, false), { then: reload })}
+                onPress={() => void act.run(`unpartner:${invite.profile.id}`, () => respondPartnerInvite(invite.profile.id, false), { said: 'Declined.', then: reload })}
               />
             </View>
           }
@@ -260,6 +260,7 @@ function Circle({ circle, onOpen, onAdd }: { circle: CircleEntry[]; onOpen: (id:
   return (
     <FlatList
       horizontal
+      scrollsToTop={false}
       data={circle}
       keyExtractor={(c) => c.profile.id}
       showsHorizontalScrollIndicator={false}

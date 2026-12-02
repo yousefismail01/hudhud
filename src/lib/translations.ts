@@ -10,8 +10,6 @@ export type TranslationInfo = { id: number; name: string; language: string; rtl?
 
 export const TRANSLATIONS: readonly TranslationInfo[] = [{ id: 20, name: 'Saheeh International', language: 'English' }];
 
-export const DEFAULT_TRANSLATION = 20;
-
 export const translationOf = (id: number) => TRANSLATIONS.find((t) => t.id === id) ?? TRANSLATIONS[0];
 
 const ENTITIES: Record<string, string> = { '&amp;': '&', '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>', '&nbsp;': ' ' };

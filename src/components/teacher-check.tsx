@@ -1,6 +1,6 @@
 /**
  * A teacher's new check, offered to the student's own plan (lib/checks): "Your teacher checked
- * Al-Mulk: Shaky", Apply to my plan / Not now. One at a time, oldest first, with how many more
+ * Al-Mulk: Shaky", Apply / Not now. One at a time, oldest first, with how many more
  * wait. On the Community tab and on the class page (`classId`: that class's only). Nothing is
  * applied without the tap, unless "Apply teacher checks automatically" is on (then no card shows).
  */
@@ -46,7 +46,7 @@ export function CheckCard({
       ) : null}
       <View style={styles.actions}>
         <Button kind="outline" small label="Not now" disabled={busy} onPress={onLater} />
-        <Button small label="Apply to my plan" busy={busy} onPress={onApply} style={styles.flex} />
+        <Button small label="Apply" busy={busy} onPress={onApply} style={styles.flex} />
       </View>
     </Card>
   );

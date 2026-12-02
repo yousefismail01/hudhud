@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import type { Confidence } from '@/lib/strength';
 import { Tile } from '@/ui/core';
 import { PathNode, type PathNodeState } from '@/ui/path-node';
-import { hue, ratingHue, space } from '@/ui/tokens';
+import { hue, ratingHue, space, opacity } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 /** The three ratings, each wearing the path platform of the state it leaves the passage in: the owner's art, the same the Quran tab shows. */
@@ -68,7 +68,7 @@ const styles = StyleSheet.create({
   checkCompact: { position: 'absolute', top: -space.xs, right: -space.xs },
   body: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   bodyLarge: { flexDirection: 'row', alignItems: 'center', gap: space.l, alignSelf: 'stretch' },
-  dim: { opacity: 0.45 },
+  dim: { opacity: opacity.disabled },
   title: { flex: 1, fontFamily: 'HankenGrotesk_700Bold', fontSize: 17 },
   titleLarge: { flex: 1, fontFamily: 'HankenGrotesk_700Bold', fontSize: 18 },
 });

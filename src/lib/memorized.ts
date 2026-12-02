@@ -262,3 +262,6 @@ export function applyAsk(diff: Pick<MemorizedDiff, 'summary' | 'removed' | 'chan
 
 /** Said when the edit did not save. */
 export const NOT_SAVED = { title: 'Not saved', message: 'That did not save. Try again.' } as const;
+
+/** Asked before leaving the editor with choices made: nothing there is saved until Apply. */
+export const DISCARD: Ask = { title: 'Discard changes?', message: 'What you chose here is not saved.', confirm: 'Discard', destructive: true };

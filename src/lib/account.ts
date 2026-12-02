@@ -324,7 +324,7 @@ export const MESSAGES = {
   taken: HANDLE_PROBLEM_TEXT.taken,
   invalidHandle: 'That handle isn’t allowed.',
   signedOut: 'You’re signed out. Sign in again.',
-  generic: 'Something went wrong. Try again.',
+  generic: 'That didn’t go through. Try again.',
   // The server's language filter (SQLSTATE HB001 / HB002 in 20261116180000_language_filter.sql).
   language: 'Please use other words.',
   contact: 'No links, emails or phone numbers.',

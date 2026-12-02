@@ -108,7 +108,7 @@ export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, o
           {plan.neededMinutes ? (
             <Button kind="outline" label={`Use ${plan.neededMinutes} minutes`} onPress={() => setMinutes(plan.neededMinutes ?? settings.minutes)} />
           ) : (
-            <Button kind="outline" label="Drop the target date" onPress={() => onChange({ ...settings, targetAt: 0 })} />
+            <Button kind="outline" label="Remove date" onPress={() => onChange({ ...settings, targetAt: 0 })} />
           )}
         </Card>
       )}

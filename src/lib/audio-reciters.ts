@@ -73,9 +73,6 @@ export function ayahIndexAt(ayahs: readonly (readonly [number, number])[], ms: n
   return lo;
 }
 
-/** How many times each ayah is recited: the choices offered. */
-export const REPEATS = [1, 3, 5, 10] as const;
-
 /**
  * The reciter list's two sections (app/reciters.tsx): the pinned, in the reciter's order, then every other
  * reciter in the list's order. `query` keeps those whose name or note has it (any case); unknown pinned ids

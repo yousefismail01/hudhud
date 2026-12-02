@@ -7,11 +7,12 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { HowWell, MEMORIZED_LINE, MemorizedPicker, type PickKind, pickerStyles, REVIEW_DAYS, type Reviewed, STRENGTHS } from '@/components/memorized-picker';
-import { FadingScroll, PillRow, Segmented } from '@/ui/controls';
+import { FadingScroll, PillRow, SegmentedControl } from '@/ui/controls';
 import { type AyahRange, juzRange, surahRange, TOTAL_AYAHS, TOTAL_JUZ } from '@/data/quran';
-import { allKnown, applyAsk, diffMemorized, type Hold, type HoldChange, knownMask, knownPassages, knownShare, NOT_SAVED, partlyKnown, withKnown, withSections } from '@/lib/memorized';
+import { allKnown, applyAsk, diffMemorized, DISCARD, type Hold, type HoldChange, knownMask, knownPassages, knownShare, NOT_SAVED, partlyKnown, withKnown, withSections } from '@/lib/memorized';
 import { AyahState, type Confidence, DAY_MS } from '@/lib/strength';
 import { useStore } from '@/state/store';
+import { useUnsavedGuard } from '@/components/unsaved-guard';
 import { confirm, tell } from '@/ui/confirm';
 import { Button, feel, NavBar } from '@/ui/core';
 import { color, type HueName, margin, radius, space } from '@/ui/tokens';
@@ -88,6 +89,8 @@ export default function MemorizedScreen() {
     return diffMemorized(snapshot, { known, added, changed }, now);
   }, [snapshot, known, addedParts, existing, strengths, reviews, changes, now]);
 
+  const saved = useUnsavedGuard(diff.rows.length > 0, DISCARD);
+
   const toggleWhole = (kind: PickKind, n: number) => setKnown((mask) => withKnown(mask, [rangeOf(kind, n)], !allKnown(mask, rangeOf(kind, n))));
   // Only the sections the sheet changed: one left alone keeps its ayahs (a custom range inside it).
   const setSections = (kind: PickKind, n: number, chosen: ReadonlySet<number>, _every: number, before: ReadonlySet<number>) =>
@@ -99,6 +102,7 @@ export default function MemorizedScreen() {
     setBusy(true);
     try {
       await editMemorized(diff.rows);
+      saved();
       router.back();
     } catch {
       void tell(NOT_SAVED.title, NOT_SAVED.message);
@@ -107,11 +111,8 @@ export default function MemorizedScreen() {
     }
   };
 
-  // Closing with choices made asks first: nothing here is saved until Apply.
-  const leave = async () => {
-    if (diff.rows.length > 0 && !(await confirm({ title: 'Discard changes?', message: 'What you chose here is not saved.', confirm: 'Discard', destructive: true }))) return;
-    router.back();
-  };
+  // Leaving with choices made asks first, by Close or by the swipe back: nothing here is saved until Apply.
+  const leave = () => router.back();
 
   // A reader who does no hifz has nothing to edit here.
   if (settings.hifz === false) {
@@ -135,7 +136,7 @@ export default function MemorizedScreen() {
   const nothing = diff.rows.length === 0;
   return (
     <SafeAreaView style={styles.screen}>
-      <NavBar close={step === 'pick'} title="What you’ve memorized" onBack={() => (step === 'hold' ? setStep('pick') : void leave())} />
+      <NavBar close={step === 'pick'} title="What you’ve memorized" onBack={() => (step === 'hold' ? setStep('pick') : leave())} />
       <View style={styles.body}>
         {step === 'pick' ? (
           <>
@@ -189,11 +190,11 @@ export default function MemorizedScreen() {
                     <Txt variant="card" style={styles.changeTitle}>
                       Juz {juz}
                     </Txt>
-                    <Segmented
+                    <SegmentedControl
                       options={CHANGES}
                       value={changes[juz] ?? 'same'}
-                      label={`Juz ${juz}`}
-                      onPick={(value) =>
+                      accessibilityLabel={`Juz ${juz}`}
+                      onChange={(value) =>
                         setChanges((current) => {
                           const next = { ...current };
                           if (value === 'same') delete next[juz];

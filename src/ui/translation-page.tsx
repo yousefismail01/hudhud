@@ -25,6 +25,7 @@ import { themeOf } from '@/lib/mushaf-shade';
 import { footnotesOf, type TranslationState, useTranslation } from '@/lib/translation-files';
 import { type Footnote } from '@/lib/translations';
 import { feel } from '@/ui/core';
+import { announce } from '@/ui/states';
 import { SurahFrame } from '@/ui/surah-frame';
 import { margin, opacity, radius, space, usePalette } from '@/ui/tokens';
 import { ARABIC, face, Txt } from '@/ui/type';
@@ -170,17 +171,24 @@ export function TranslatedAyah({ id, glyphs, family, text, translation, tint, si
   const ref = ayahRef(id);
   const rtl = !!translationOf(translation).rtl;
   return (
+    // Not one element for VoiceOver (a label here would hide everything inside it): the reference (which opens the
+    // ayah's actions, as a hold does), Tafsir, the ayah in Arabic, the translation and its footnotes are each reached.
     <Pressable
       onPress={onTap}
       onLongPress={onHold ? () => onHold(id) : undefined}
-      accessibilityRole={onTap || onHold ? 'button' : undefined}
-      accessibilityLabel={`${ref.surah.en} ${ref.ayah}`}
-      accessibilityHint={onHold ? 'Hold for its actions' : undefined}
+      accessible={false}
       style={[styles.ayah, { borderBottomColor: c.hairline }, tint ? { backgroundColor: tint } : null]}>
       <View style={styles.top}>
-        <Txt variant="micro" style={{ color: c.muted }}>
-          {ref.surah.n}:{ref.ayah}
-        </Txt>
+        <View
+          accessible
+          accessibilityRole={onHold ? 'button' : 'text'}
+          accessibilityLabel={`${ref.surah.en} ${ref.ayah}`}
+          accessibilityHint={onHold ? 'Opens its actions' : undefined}
+          onAccessibilityTap={onHold ? () => onHold(id) : undefined}>
+          <Txt variant="micro" style={{ color: c.muted }}>
+            {ref.surah.n}:{ref.ayah}
+          </Txt>
+        </View>
         {onTafsir ? (
           <Pressable
             accessibilityRole="button"
@@ -198,11 +206,12 @@ export function TranslatedAyah({ id, glyphs, family, text, translation, tint, si
         ) : null}
       </View>
       {glyphs ? (
-        <Text allowFontScaling={false} style={[styles.glyphs, { color: c.text, fontFamily: family }, scaled(GLYPHS, size)]}>
+        // The page font's glyphs are not words: VoiceOver is given the ayah's own text, as Arabic.
+        <Text accessible accessibilityLabel={ayahText(id)} accessibilityLanguage="ar" allowFontScaling={false} style={[styles.glyphs, { color: c.text, fontFamily: family }, scaled(GLYPHS, size)]}>
           {glyphs}
         </Text>
       ) : (
-        <Text style={[styles.plain, { color: c.text }, scaled(PLAIN, size)]}>
+        <Text accessible accessibilityLabel={ayahText(id)} accessibilityLanguage="ar" style={[styles.plain, { color: c.text }, scaled(PLAIN, size)]}>
           {ayahText(id)} ﴿{arabicDigits(ref.ayah)}﴾
         </Text>
       )}
@@ -278,7 +287,20 @@ export function Noted({ text, footnotes, rtl, label, size = 1 }: { text: string;
   const note = footnotes.find((f) => f.n === open);
   return (
     <>
-      <Txt variant="body" style={body}>
+      {/* Words inside a paragraph are not stops for VoiceOver: each footnote is an action on the translation. */}
+      <Txt
+        variant="body"
+        style={body}
+        accessibilityLabel={text}
+        accessibilityHint={footnotes.length === 1 ? 'Actions: its footnote' : 'Actions: its footnotes'}
+        accessibilityActions={footnotes.map((f) => ({ name: `note-${f.n}`, label: `Footnote ${f.n}` }))}
+        onAccessibilityAction={(e) => {
+          const n = e.nativeEvent.actionName.slice(5);
+          const picked = footnotes.find((f) => f.n === n);
+          if (!picked) return;
+          setOpen(n);
+          announce(`Footnote ${picked.n}: ${picked.note}`);
+        }}>
         {parts}
       </Txt>
       {note ? (

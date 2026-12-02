@@ -36,20 +36,39 @@ export function useShortWhy(task: Task | null): string | null {
  * comes round, and how it is held, in plain words and whole numbers.
  */
 export function WhySheet({ task, onClose }: { task: Task | null; onClose: () => void }) {
-  const { height } = useWindowDimensions();
-  const { snapshot, settings, now, plan, agenda, status } = useStore();
-  let why: Why | null = null;
-  if (task) {
-    try {
-      why = whyOf(task, snapshot, settings, now, plan, agenda);
-    } catch {
-      why = null;
-    }
-  }
+  const why = useWhy(task);
   return (
     <Sheet visible={!!task} title="Why this?" message={why?.summary} onClose={onClose}>
+      <WhyFacts task={task} why={why} onClose={onClose} />
+      <Button label="Got it" onPress={onClose} />
+    </Sheet>
+  );
+}
+
+/** The engine's reasons for a task, or null (no task, or a plan it cannot explain). */
+export function useWhy(task: Task | null): Why | null {
+  const { snapshot, settings, now, plan, agenda } = useStore();
+  return useMemo(() => {
+    if (!task) return null;
+    try {
+      return whyOf(task, snapshot, settings, now, plan, agenda);
+    } catch {
+      return null;
+    }
+  }, [task, snapshot, settings, now, plan, agenda]);
+}
+
+/**
+ * The reasons as a list, and "Up next" for new lines: the body of the Why sheet, and of the step a task's own sheet
+ * takes (Today), so the reasons never need a second sheet. `onClose` closes whichever sheet holds it.
+ */
+export function WhyFacts({ task, why, onClose }: { task: Task | null; why: Why | null; onClose: () => void }) {
+  const { height } = useWindowDimensions();
+  const { plan, status } = useStore();
+  return (
+    <>
       {why ? (
-        <ScrollView style={{ maxHeight: height * 0.45 }} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+        <ScrollView scrollsToTop={false} style={{ maxHeight: height * 0.45 }} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
           {/* What the engine flagged comes first; the passages follow. */}
           {(why.assigned ? (why.assigned.titles.length ? why.assigned.titles : ['Your class']) : []).map((title) => (
             <Fact key={`assigned-${title}`} label={title} value={why?.assigned?.className ? `Assigned in ${why.assigned.className}` : 'Assigned'} tone="blue" />
@@ -98,8 +117,7 @@ export function WhySheet({ task, onClose }: { task: Task | null; onClose: () => 
           }}
         />
       ) : null}
-      <Button label="Got it" onPress={onClose} />
-    </Sheet>
+    </>
   );
 }
 

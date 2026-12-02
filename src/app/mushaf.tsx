@@ -21,7 +21,7 @@ import { ayahRef, juzOfAyah, surahRange, surahs, TOTAL_AYAHS } from '@/data/qura
 import { play, usePlayer } from '@/lib/ayah-player';
 import { highlightMap, isBookmarked } from '@/lib/marks';
 import { ayahHifz, tasksOnPage } from '@/lib/mushaf-hifz';
-import { keepPage, keepPrefs, lastPage, type ReaderPrefs, readerOpened, readerPrefs, sizeAfter, styleOf, takePlace } from '@/lib/mushaf-place';
+import { HOLD_HINT, holdHintDue, holdHintSeen, keepPage, keepPrefs, lastPage, type ReaderPrefs, readerOpened, readerPrefs, sizeAfter, styleOf, takePlace } from '@/lib/mushaf-place';
 import { themeOf, themeShade } from '@/lib/mushaf-shade';
 import { similarIn } from '@/lib/similar';
 import { passageOutlook, type PassageOutlook } from '@/lib/plan';
@@ -36,6 +36,7 @@ import { AyahSheet } from '@/ui/ayah-sheet';
 import { Picture } from '@/ui/picture';
 import { PlayerBar, PlayerCard } from '@/ui/player-card';
 import { Glass } from '@/ui/glass';
+import { tell } from '@/ui/confirm';
 import { feel, IconButton } from '@/ui/core';
 import { MushafPage, mushafHeight } from '@/ui/mushaf-page';
 import { color, control, margin, opacity, palettes, radius, space, stroke, usePalette, useScheme } from '@/ui/tokens';
@@ -226,14 +227,16 @@ export default function MushafScreen() {
   // The ayah being recited when the reader opened: opening at a page (a link, Continue) stays there until the
   // recitation moves on to its next ayah.
   const recitingAtOpen = useRef(reciting);
+  const reducedMotion = useReducedMotion();
   useEffect(() => {
     if (reciting === null || reciting === recitingAtOpen.current) return;
     recitingAtOpen.current = null;
     const at = qcfPageOf(reciting);
     // Slides only to the page beside it: a long animated scroll outruns the list's rendering and can rest on a
     // page the header has already moved past (seen on a phone), so anything further is a jump.
-    if (at !== pageNow.current) goTo(at, Math.abs(at - pageNow.current) === 1);
-  }, [reciting, goTo]);
+    // With Reduce Motion nothing slides by itself: the page is simply the next one.
+    if (at !== pageNow.current) goTo(at, !reducedMotion && Math.abs(at - pageNow.current) === 1);
+  }, [reciting, goTo, reducedMotion]);
   // Where the strip's frame is, as a tile index (kept from its scroll), for how far a move would go.
   const stripAt = useRef(indexOf(first));
   /**
@@ -265,7 +268,6 @@ export default function MushafScreen() {
     const frame = requestAnimationFrame(() => strip.current?.scrollToOffset({ offset, animated: false }));
     return () => cancelAnimationFrame(frame);
   }, [stripWidth]);
-  const reducedMotion = useReducedMotion();
   const stripDragged = useRef(false);
   // The frame's count, set straight from the scroll: only the frame redraws.
   const stripCount = useRef<((page: number) => void) | null>(null);
@@ -288,15 +290,25 @@ export default function MushafScreen() {
       Animated.timing(pageFade, { toValue: 1, duration: reducedMotion ? 0 : 200, useNativeDriver: true }).start();
     });
   };
+  // The reader's actions open only on a hold, so it says so once (lib/mushaf-place): until an ayah or a title is
+  // held, or this reader closes. Nothing times it away.
+  const [hint, setHint] = useState(holdHintDue);
+  const found = useCallback(() => {
+    holdHintSeen();
+    setHint(false);
+  }, []);
+  useEffect(() => holdHintSeen, []);
   // Holding a surah's title opens its introduction (app/surah-info.tsx).
   const holdSurah = useCallback((n: number) => {
     feel.press();
+    found();
     router.push({ pathname: '/surah-info', params: { surah: String(n) } });
-  }, []);
+  }, [found]);
   const hold = useCallback((ayah: number) => {
     feel.press();
+    found();
     setHeld(ayah);
-  }, []);
+  }, [found]);
   // The view changes under a fade (owner's request): out; then only the page in view is drawn in the other view
   // (`only`), and once it is on screen it fades in; the pages either side are drawn after, out of sight. Fading in
   // before the new view is drawn showed the old one again for a moment, then the new one popping in.
@@ -361,6 +373,7 @@ export default function MushafScreen() {
         extraData={`${prefs.mode}${prefs.translation}${prefs.shade}${prefs.size}${style}${active}${only}`}
         keyExtractor={(p) => String(p)}
         horizontal
+        scrollsToTop={false}
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         initialScrollIndex={indexOf(first)}
@@ -409,7 +422,7 @@ export default function MushafScreen() {
                 onHold={hold}
                 onHoldSurah={holdSurah}
               />
-              <PageFooter page={item} bottom={footBottom} />
+              <PageFooter page={item} bottom={footBottom} backed />
             </View>
           ) : (
             <View style={[styles.slot, { width, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
@@ -428,7 +441,7 @@ export default function MushafScreen() {
       <Animated.View accessibilityElementsHidden={!chrome} importantForAccessibility={chrome ? 'auto' : 'no-hide-descendants'} pointerEvents={chrome ? 'box-none' : 'none'} style={[styles.top, { paddingTop: insets.top + space.xs, opacity: shown }]}>
         <Glass round={radius.full}>
           {/* The menu, not Back (owner's choice): the Quran tab, the mushaf's home, wherever the reader was opened from. */}
-          <IconButton symbol="list.bullet" label="Menu" onPress={() => router.navigate('/journey')} />
+          <IconButton symbol="list.bullet" label="Quran" onPress={() => router.navigate('/journey')} />
         </Glass>
         <Glass round={radius.full} style={styles.flex}>
           <Pressable
@@ -461,6 +474,13 @@ export default function MushafScreen() {
       </Animated.View>
 
       <Animated.View accessibilityElementsHidden={!chrome} importantForAccessibility={chrome ? 'auto' : 'no-hide-descendants'} pointerEvents={chrome ? 'box-none' : 'none'} style={[styles.bottom, { paddingBottom: insets.bottom + space.xs, opacity: shown }]}>
+        {hint ? (
+          <Glass round={radius.round} style={styles.hint}>
+            <Txt variant="caption" tone="text" center>
+              {HOLD_HINT}
+            </Txt>
+          </Glass>
+        ) : null}
         {today ? (
           <Glass round={radius.full} style={styles.todayFace}>
             <Txt variant="caption" tone="text" numberOfLines={1} style={styles.flex}>
@@ -513,6 +533,7 @@ export default function MushafScreen() {
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 style={styles.strip}
+                scrollsToTop={false}
                 // The tiles scroll under a frame fixed in the middle (owner's design): room either side so the first and last can sit under it.
                 contentContainerStyle={{ paddingHorizontal: Math.max(0, stripWidth / 2 - TILE / 2) }}
                 getItemLayout={(_, i) => ({ length: TILE + gapAfter(i), offset: tileOffset(i), index: i })}
@@ -608,7 +629,9 @@ export default function MushafScreen() {
           if (held === null) return;
           const name = ayahRef(held).surah.en;
           setHeld(null);
-          void pinNext(ayahRef(held).surah.n).then((pinned) => pinned && Alert.alert(`${name} is next`, 'It comes first in Up next.'));
+          void pinNext(ayahRef(held).surah.n).then((pinned) => {
+            if (pinned) void tell(`${name} is next`, 'It comes first in Up next.');
+          });
         }}
         onMarkMemorized={() => {
           if (!heldHifz) return;
@@ -616,7 +639,8 @@ export default function MushafScreen() {
           setHeld(null);
           void markRanges([section], AyahState.Memorized, 'solid').then((seq) => {
             feel.done();
-            Alert.alert('Marked memorized', undefined, [{ text: 'Undo', style: 'cancel', onPress: () => void undoEdit(seq) }, { text: 'OK' }]);
+            // OK is the quiet answer (the cancel role); Undo is the one that changes something.
+            Alert.alert('Marked memorized', undefined, [{ text: 'Undo', onPress: () => void undoEdit(seq) }, { text: 'OK', style: 'cancel' }]);
           });
         }}
         onLogReview={() => {
@@ -743,16 +767,20 @@ const PIE = 6;
  * A page's header (owner, 2026-12-01): one line just under the island, its surah at one side and its juz at the
  * other, level with each other; nothing up in the corners beside the island. Shown while the controls (and the status bar with them) are hidden: the reverse of their fade.
  */
+/** The header's words grow this far with larger text and no further: beyond it they would print over the page's first line. */
+const HEADER_SCALE = 1.2;
+
 const PageHeader = memo(function PageHeader({ page, top, hidden }: { page: number; top: number; hidden: Animated.Value }) {
   const first = qcfPageRange(page).start;
   const opacity = hidden.interpolate({ inputRange: [0, 1], outputRange: [1, 0], extrapolate: 'clamp' });
   const ink = { color: usePalette().color.text };
   return (
+    // Its room above the page is fixed, so the words stop growing early (as the page marker's do).
     <Animated.View style={[styles.header, { top, opacity }]} pointerEvents="none" accessible accessibilityLabel={`${ayahRef(first).surah.en}, juz ${juzOfAyah(first)}`}>
-      <Txt variant="caption" numberOfLines={1} style={[styles.headerText, styles.headerSide, ink]}>
+      <Txt variant="caption" numberOfLines={1} maxFontSizeMultiplier={HEADER_SCALE} style={[styles.headerText, styles.headerSide, ink]}>
         {ayahRef(first).surah.en}
       </Txt>
-      <Txt variant="caption" numberOfLines={1} style={[styles.headerText, ink]}>
+      <Txt variant="caption" numberOfLines={1} maxFontSizeMultiplier={HEADER_SCALE} style={[styles.headerText, ink]}>
         Juz {juzOfAyah(first)}
       </Txt>
     </Animated.View>
@@ -772,7 +800,7 @@ const MARKER_WIDTH = { small: (112 * MARKER_HEIGHT) / 42, medium: (176 * MARKER_
  * A page's foot: its number in the owner's marker, with the hizb mark beside it only on a page where a quarter
  * begins (the wider frames), on the page's outer side (odd pages are the book's right). Fixed: always in view.
  */
-const PageFooter = memo(function PageFooter({ page, bottom }: { page: number; bottom: number }) {
+const PageFooter = memo(function PageFooter({ page, bottom, backed }: { page: number; bottom: number; /** Over text that scrolls beneath it (the translation view): the page's own colour behind the frame, so the two never print over each other. */ backed?: boolean }) {
   const scheme = useScheme();
   const ink = palettes[scheme].color;
   const mark = hizbMarkIn(qcfPageRange(page));
@@ -782,7 +810,7 @@ const PageFooter = memo(function PageFooter({ page, bottom }: { page: number; bo
   return (
     <View
       pointerEvents="none"
-      style={[styles.footer, right ? styles.footerRight : styles.footerLeft, { bottom, width: MARKER_WIDTH[size], height: MARKER_HEIGHT }]}
+      style={[styles.footer, right ? styles.footerRight : styles.footerLeft, { bottom, width: MARKER_WIDTH[size], height: MARKER_HEIGHT }, backed && [styles.footerBacked, { backgroundColor: ink.canvas }]]}
       accessible
       accessibilityLabel={[`Page ${page}`, mark].filter(Boolean).join(', ')}>
       <Picture accessible={false} source={MARKERS[scheme][size]} style={StyleSheet.absoluteFill} />
@@ -809,6 +837,7 @@ const styles = StyleSheet.create({
   // The translation view: the text scrolls between the header's line and the page number's.
   reading: { flex: 1 },
   footer: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
+  footerBacked: { borderRadius: radius.full },
   // Clear of the ornament at each end (24 points of the 42-point frame, at the drawn height).
   footerWords: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.m + space.xxs },
   footerAlone: { justifyContent: 'center' },
@@ -817,6 +846,7 @@ const styles = StyleSheet.create({
   footerRight: { right: margin.screen + space.xs },
   // The page's foot is `small`, a little smaller than a caption (owner's request): not a line to read.
   footerNumber: { fontVariant: ['tabular-nums'], fontFamily: face.semibold },
+  hint: { paddingHorizontal: space.l, paddingVertical: space.s },
   todayFace: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingLeft: space.l, paddingRight: space.xs, minHeight: control.minTouch },
   todayStart: { paddingHorizontal: space.m, minHeight: control.minTouch, justifyContent: 'center' },
   slot: { alignItems: 'center', justifyContent: 'center' },

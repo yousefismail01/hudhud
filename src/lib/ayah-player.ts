@@ -16,6 +16,13 @@
  * Never again while it stays on that ayah (its repeats, Back to its start, another reciter); again once it has moved
  * to another ayah and comes back, at a new surah, or after Stop.
  *
+ * Stop lets go of both files (`replace(null)`), not only pauses them: expo-audio remembers a player that a lost
+ * route (headphones unplugged) paused and plays it again at the next return to the foreground once background
+ * playback is off, which after Stop would be a recitation with no card to stop it. A play asked by a seek or a
+ * load that lands after Stop, or after a newer start, is dropped (`epoch`). A file that does not load within
+ * `LOAD_WAIT_MS`, or that the player reports an error for, is `failed` (paused, "needs a connection"); Play then
+ * starts it again.
+ *
  * While it plays, the audio session is the recitation's (heard with the ringer off, other audio paused, and on
  * in the background); when it stops, the interface sounds' own session (ui/sound.ts: silent with the ringer off,
  * mixing) is put back. The request for each file carries nothing about the reciter: a plain GET of a public file.
@@ -47,6 +54,7 @@ import commands from '../../modules/now-playing-commands';
 
 import { ayahRef, surahRange } from '@/data/quran';
 
+import { holdSession } from './audio-session';
 import { ayahIndexAt, basmalaIn, opensWithBasmala, type Queue, reciterOf, stepQueue } from './audio-reciters';
 import { setFlightGauge } from './flight-recorder';
 import { keepPrefs, readerPrefs, SPEEDS } from './mushaf-place';
@@ -59,6 +67,8 @@ export type PlayerState = { queue: Queue | null; basmala: boolean; reciter: stri
 let state: PlayerState = { queue: null, basmala: false, reciter: '', paused: false, failed: false, rate: 1 };
 const listeners = new Set<() => void>();
 const publish = (next: PlayerState) => {
+  // Moved on to another ayah: its surah's basmala is recited again when the recitation comes back to its first.
+  if (basmalaFor !== null && next.queue && next.queue.ayah !== basmalaFor) basmalaFor = null;
   state = next;
   nowPlaying();
   listeners.forEach((l) => l());
@@ -83,7 +93,24 @@ let current = 0;
 /** What each player has loaded (a voice's surah file), so a seek in it needs no load. */
 const loaded: (string | null)[] = [null, null];
 /** A seek waiting for a player's file to load, and whether to play once there. */
-const waiting: ({ ms: number; play: boolean } | null)[] = [null, null];
+const waiting: ({ ms: number; play: boolean; epoch: number } | null)[] = [null, null];
+/** How long a file may take to load before the recitation is said to have failed. */
+export const LOAD_WAIT_MS = 15000;
+let loadTimer: ReturnType<typeof setTimeout> | null = null;
+function clearLoadTimer() {
+  if (loadTimer) clearTimeout(loadTimer);
+  loadTimer = null;
+}
+/** The file the recitation waits for did not come: paused and `failed`, until Play starts it again. */
+function loadFailed(i: number) {
+  clearLoadTimer();
+  if (i !== current || !state.queue || !waiting[i]) return;
+  waiting[i] = null;
+  loaded[i] = null;
+  // The basmala that did not come is still owed: Play recites it.
+  if (state.basmala || clip) basmalaFor = null;
+  publish({ ...state, failed: true, paused: true });
+}
 /**
  * A seek in each player, until the player's clock is there: reports made before it landed (the old place) are not
  * the recitation's, and would step the ayah on from where it was (a tap back to an earlier ayah, highlighted ahead).
@@ -131,10 +158,15 @@ function makePlayer(i: number): AudioPlayer {
     const pending = waiting[i];
     if (pending && status.isLoaded) {
       waiting[i] = null;
+      if (i === current) clearLoadTimer();
       void seek(i, pending.ms).then(() => {
         own();
-        if (pending.play && i === current && !state.paused) p.play();
+        if (pending.play && i === current && state.queue && !state.paused && pending.epoch === epoch) p.play();
       });
+      return;
+    }
+    if (pending && status.error) {
+      loadFailed(i);
       return;
     }
     const was = wasPlaying[i];
@@ -244,18 +276,21 @@ function cue(i: number, r: SurahRecitation, ms: number, play: boolean, index: nu
   const key = keyOf(r, index);
   own();
   p.setPlaybackRate(state.rate);
+  const mine = epoch;
+  if (i === current) clearLoadTimer();
   if (loaded[i] === key && p.isLoaded) {
     waiting[i] = null;
     void seek(i, ms).then(() => {
-      if (play && i === current && !state.paused) p.play();
+      if (play && i === current && state.queue && !state.paused && mine === epoch) p.play();
     });
     return;
   }
   p.pause();
   loaded[i] = key;
   sought[i] = null;
-  waiting[i] = { ms, play };
+  waiting[i] = { ms, play, epoch: mine };
   p.replace({ uri: uriOf(r, index) });
+  if (i === current) loadTimer = setTimeout(() => loadFailed(i), LOAD_WAIT_MS);
 }
 
 /** Ayah by ayah: ayah `index`'s file in the other player, loaded while this one plays. */
@@ -387,6 +422,8 @@ function readyNextSurah(queue: Queue) {
 async function start(queue: Queue) {
   ensurePlayers();
   const mine = ++epoch;
+  // An older start's deadline must not fail this one while its timings are read.
+  clearLoadTimer();
   const reciter = reciterOf(readerPrefs().reciter).id;
   clip = null;
   if (basmalaFor !== null && basmalaFor !== queue.ayah) basmalaFor = null;
@@ -446,6 +483,7 @@ export function play(from: number, to: number, times = 1): void {
     publish({ ...state, rate: readerPrefs().rate });
   }
   // Recitation keeps going with the screen locked or another app in front (UIBackgroundModes audio, app.json).
+  holdSession(true);
   void setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'doNotMix', shouldPlayInBackground: true, allowsRecording: false }).catch(() => {});
   void start({ ayah: from, end: Math.max(from, to), times: Math.max(1, times), round: 0 });
 }
@@ -470,6 +508,11 @@ export function pause(): void {
 
 export function resume(): void {
   if (!state.queue) return;
+  // After a file that did not come: the same ayah, asked for again.
+  if (state.failed) {
+    void start({ ...state.queue });
+    return;
+  }
   own();
   publish({ ...state, paused: false });
   if (!waiting[current]) players[current]?.play();
@@ -483,7 +526,19 @@ export function stop(): void {
   basmalaFor = null;
   waiting[0] = waiting[1] = null;
   sought[0] = sought[1] = null;
-  publish({ ...state, queue: null, basmala: false, paused: false });
+  clearLoadTimer();
+  publish({ ...state, queue: null, basmala: false, paused: false, failed: false });
+  // Let go of the files (see the doc comment): nothing is left for expo-audio to play again by itself.
+  players.forEach((p, i) => {
+    loaded[i] = null;
+    try {
+      p.replace(null);
+    } catch {
+      // A player that cannot be emptied is still paused.
+    }
+  });
+  rec = null;
+  holdSession(false);
   void setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers', shouldPlayInBackground: false, allowsRecording: false }).catch(() => {});
 }
 
@@ -593,9 +648,6 @@ export function nextTimes(): void {
   const times = choices[(choices.indexOf(state.queue.times) + 1) % choices.length] ?? 1;
   publish({ ...state, queue: { ...state.queue, times, round: Math.min(state.queue.round, times - 1) } });
 }
-
-/** The ayah being recited at a time in the file, for anything that follows the clock rather than the queue. */
-export const ayahAtTime = (r: SurahRecitation, ms: number) => surahRange(r.surah).start + ayahIndexAt(r.ayahs, ms);
 
 /** The ayah's place, for the player card. */
 export function useProgress(): Progress {

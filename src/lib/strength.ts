@@ -128,10 +128,6 @@ let lastFrom = NaN;
 let lastTo = NaN;
 let lastBetween = 0;
 
-export function daysSince(timestamp: number, now: number): number {
-  return Math.floor((now - timestamp) / DAY_MS);
-}
-
 /** Local calendar day as YYYY-MM-DD. */
 export function dayKey(time: number): string {
   return dayOf(time)?.key ?? keyOf(new Date(time));

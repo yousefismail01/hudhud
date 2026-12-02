@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Modal, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
@@ -22,7 +22,7 @@ import { ShareCorner } from '@/ui/share-card';
 import { Choice, Sheet } from '@/ui/sheet';
 import { Chips, Glyph, nameOf, Say } from '@/ui/social';
 import { useAct, useLoad } from '@/ui/social-hooks';
-import { color, hue, margin, outline, readHue, space } from '@/ui/tokens';
+import { color, hue, margin, outline, readHue, space, useLines } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 const SEEN_KEY = 'hudhud.groupKhatmSeen';
@@ -76,6 +76,17 @@ export function GroupKhatm({ screen, group, members, isPublic = false }: Props) 
   const act = useAct();
   const [picked, setPicked] = useState<number | null>(null);
   const [sheet, setSheet] = useState<'start' | 'give' | null>(null);
+  // The celebration's "next" was tapped: the start sheet follows once that modal has gone.
+  const [startNext, setStartNext] = useState(false);
+  // `onDismiss` opens it; this only guards a dismissal iOS never reports (as `Sheet` does).
+  useEffect(() => {
+    if (!startNext) return;
+    const fallback = setTimeout(() => {
+      setStartNext(false);
+      setSheet('start');
+    }, 600);
+    return () => clearTimeout(fallback);
+  }, [startNext]);
   const [finish, setFinish] = useState<number>(0);
   const [seen, setSeen] = useState<string[]>(loadSeen);
   const giveHeight = Math.round(useWindowDimensions().height * 0.5);
@@ -206,7 +217,16 @@ export function GroupKhatm({ screen, group, members, isPublic = false }: Props) 
         />
       </Sheet>
 
-      <Modal visible={!!celebrate && sheet === null} animationType="fade" onRequestClose={() => {
+      {/* A modal of its own, outside the sheet gate: the start sheet is asked for only once iOS says it is gone. */}
+      <Modal
+        visible={!!celebrate && sheet === null && !startNext}
+        animationType="fade"
+        onDismiss={() => {
+          if (!startNext) return;
+          setStartNext(false);
+          setSheet('start');
+        }}
+        onRequestClose={() => {
           if (celebrate) markSeen(celebrate);
         }}>
         {celebrate ? (
@@ -218,7 +238,9 @@ export function GroupKhatm({ screen, group, members, isPublic = false }: Props) 
             canStart={view.staff && !open}
             onNext={() => {
               markSeen(celebrate);
-              setSheet('start');
+              // iOS reports the dismissal (`onDismiss`); elsewhere there is nothing to wait for.
+              if (Platform.OS === 'ios') setStartNext(true);
+              else setSheet('start');
             }}
             onDone={() => markSeen(celebrate)}
           />
@@ -231,6 +253,7 @@ export function GroupKhatm({ screen, group, members, isPublic = false }: Props) 
 /** One juz on the board: read is solid violet with a check; taken shows who; the viewer's own is ringed; open is plain. */
 function Cell({ cell, onPress }: { cell: KhatmCell; onPress?: () => void }) {
   const tone = hue[readHue];
+  const edge = useLines();
   const read = cell.state === 'read';
   return (
     <Lipped
@@ -248,7 +271,7 @@ function Cell({ cell, onPress }: { cell: KhatmCell; onPress?: () => void }) {
       edge={read ? tone.deep : cell.mine ? tone.base : color.tileLip}
       depth={3}
       round={14}
-      faceStyle={[styles.cell, { borderColor: cell.mine ? tone.base : read ? tone.solid : cell.state === 'taken' ? tone.wash : color.surface }]}>
+      faceStyle={[styles.cell, { borderColor: cell.mine ? edge.hue[readHue].base : read ? edge.hue[readHue].solid : cell.state === 'taken' ? edge.hue[readHue].wash : edge.surface }]}>
       {cell.state === 'taken' && cell.who ? <Avatar avatar={cell.who.avatar} of={cell.who} size={22} /> : null}
       {cell.state === 'taken' && !cell.who ? <SymbolView accessible={false} name="person.fill" size={14} tintColor={tone.text} /> : null}
       {read ? <SymbolView accessible={false} name="checkmark" size={12} weight="bold" tintColor={tone.ink} /> : null}
@@ -289,8 +312,8 @@ function Moment({ name, isPublic, count, mine, canStart, onNext, onDone }: { nam
         </Rise>
         <Rise delay={200}>
           <Txt variant="body" tone="muted" center>
-            {name}’s {ordinal(Math.max(1, count))}, read together
-            {mine ? ` · you read ${mine} juz` : ''}
+            {name}’s {ordinal(Math.max(1, count))}, read together.
+            {mine ? ` You read ${mine} juz.` : ''}
           </Txt>
         </Rise>
       </View>

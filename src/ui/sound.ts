@@ -1,6 +1,8 @@
 import { type AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { AccessibilityInfo, AppState } from 'react-native';
 
+import { sessionHeld } from '@/lib/audio-session';
+
 /**
  * The app's interface sounds (assets/sounds, built by scripts/build-sounds.py: original,
  * synthesized). Screens never call this: they ask `feel` (ui/core) for a piece of feedback
@@ -10,7 +12,8 @@ import { AccessibilityInfo, AppState } from 'react-native';
  * to load is simply silent. The session is iOS's ambient category (`playsInSilentMode: false`
  * with `mixWithOthers`): it follows the silent switch, mixes with whatever else is playing (a
  * Quran recording in another app keeps playing at its own volume) and never ducks or pauses it.
- * Nothing plays unless the app is in the foreground.
+ * Nothing plays unless the app is in the foreground, and nothing while a recitation holds the session
+ * (lib/audio-session: it is the recitation's own then, heard with the ringer off and not mixing).
  */
 const FILES = {
   tap: require('../../assets/sounds/tap.wav'),
@@ -79,7 +82,7 @@ const rewind = (player: AudioPlayer) => player.seekTo(0, 0, 0);
 
 /** Plays a sound now, from its start. Never throws; silent when off, not loaded, or in the background. */
 export function playSound(name: SoundName) {
-  if (!on || !loaded || AppState.currentState !== 'active') return;
+  if (!on || !loaded || sessionHeld() || AppState.currentState !== 'active') return;
   const chosen = (reader && SHORT_FOR_READER[name]) || name;
   const pool = pools[chosen];
   if (!pool || pool.length === 0) return;

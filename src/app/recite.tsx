@@ -1,5 +1,5 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
@@ -38,6 +38,7 @@ import { TaskMeaning } from '@/ui/task-meaning';
 import { AyahSheet } from '@/ui/ayah-sheet';
 import { PlayerBar, PlayerCard } from '@/ui/player-card';
 import { Sheet } from '@/ui/sheet';
+import { useAnnounce } from '@/ui/states';
 import { Chips } from '@/ui/social';
 import { actionMenu } from '@/ui/action-menu';
 import { WhySheet } from '@/ui/why-sheet';
@@ -141,6 +142,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   );
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  useAnnounce(failed ? 'That did not save. Try again.' : null);
   // What follows the result sheet, one screen at a time, and where to go afterwards.
   const [after, setAfter] = useState<{ step: Moment; next: string | null } | { step: 'ask'; ask: Ask; next: string | null } | null>(null);
   // Arriving from a Lock in session, the recitation began when the session did.
@@ -154,6 +156,9 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const timing = timer.state !== 'idle';
   // Close (or any exit) with time on the timer asks first; after the rating is saved nothing asks.
   const release = useTimerGuard(timer.clock, !rated && !preview, 'This recitation is saved only once you rate it.');
+  // Swiping back leaves like Close does (the guard asks once the timer holds time); after the rating, the moments lead out.
+  const navigation = useNavigation();
+  useEffect(() => navigation.setOptions({ gestureEnabled: !rated }), [navigation, rated]);
   // Reciting from the mushaf, the phone sits untouched: keep the screen on while the timer runs,
   // or it would lock, send the app to the background and pause the timer.
   const keepAwake = timer.state === 'running';
@@ -581,7 +586,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
           ) : (
             <>
               <Button
-                label="Continue"
+                label={offersParts(recited, choice) ? 'Continue' : 'Save'}
                 disabled={!choice}
                 busy={busy}
                 onPress={() => (busy ? undefined : offersParts(recited, choice) ? setStep('parts') : complete())}

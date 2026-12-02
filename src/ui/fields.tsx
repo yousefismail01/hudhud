@@ -46,6 +46,8 @@ export function SearchField({
         autoCapitalize="none"
         clearButtonMode="while-editing"
         returnKeyType="search"
+        enablesReturnKeyAutomatically
+        selectionColor={hue.emerald.base}
         {...rest}
         style={styles.searchInput}
       />

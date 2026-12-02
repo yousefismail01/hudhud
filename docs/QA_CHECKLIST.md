@@ -69,3 +69,7 @@ Run this before calling any change to a screen done. "Compiles" is not done. Rep
 ## Reporting
 
 Say what was seen (device, appearance, state) and what was not. Never write "verified" for something read only in code.
+
+## Native behaviour
+
+Every screen change also meets the acceptance criteria in `docs/IOS_NATIVE_STANDARDS.md` section 11 (touch down response, the edge swipe or a guard, scroll to top, a sheet that follows the finger, haptics by meaning, no flash of another colour), checked by using it, with anything that needs hardware tried on a phone or reported as not verified.

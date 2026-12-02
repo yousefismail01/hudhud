@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, TextInput, type TextInputProps, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, type TextInputProps, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BackupRow, SIGN_OUT_NOTE } from '@/components/backup-row';
@@ -30,7 +30,7 @@ import { OutlinedField } from '@/ui/fields';
 import { Footnote, Row, Rule } from '@/ui/rows';
 import { Sheet } from '@/ui/sheet';
 import { Skeleton } from '@/ui/states';
-import { color, margin, radius, space, useLines } from '@/ui/tokens';
+import { color, margin, radius, space, useLines, opacity } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 type Account = ReturnType<typeof useAccount>;
@@ -52,7 +52,7 @@ export default function AccountScreen() {
       <SafeAreaView style={styles.screen}>
         <NavBar title="Account" onBack={() => router.back()} />
         <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" showsVerticalScrollIndicator={false}>
             {!account.configured ? (
               <>
                 <View style={styles.pad}>
@@ -131,10 +131,10 @@ function NewPassword({ account }: { account: Account }) {
   const [error, setError] = useState<string | null>(null);
   return (
     <Card style={styles.form}>
-      <Txt variant="label" accessibilityRole="header" style={styles.newTitle}>
+      <Txt variant="card" accessibilityRole="header">
         Choose a new password
       </Txt>
-      <TextInput
+      <OutlinedField
         value={password}
         onChangeText={(text) => {
           setPassword(text);
@@ -150,8 +150,6 @@ function NewPassword({ account }: { account: Account }) {
         autoCorrect={false}
         returnKeyType="done"
         accessibilityLabel="New password"
-        selectionColor={color.text}
-        style={styles.newInput}
       />
       {error ? (
         <Txt variant="caption" tone="coral" accessibilityRole="alert">
@@ -551,13 +549,11 @@ const styles = StyleSheet.create({
   loading: { marginTop: space.l, paddingHorizontal: margin.screen },
   hero: { alignItems: 'center', gap: space.s, paddingTop: space.l },
   topRule: { height: StyleSheet.hairlineWidth, backgroundColor: color.ledge, marginBottom: space.s },
-  dim: { opacity: 0.5 },
+  dim: { opacity: opacity.pressed },
   swatches: { flexDirection: 'row', justifyContent: 'space-between' },
   swatch: { borderRadius: radius.full, borderWidth: 3, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   swatchOn: { },
   form: { gap: space.s },
-  newTitle: { fontSize: 17 },
-  newInput: { fontSize: 20, lineHeight: 26, color: color.text, paddingVertical: space.s, minHeight: 44 },
 });
 
 /** Try again on a profile that did not load: busy while the reload runs (UI_AUDIT §2 P2). */

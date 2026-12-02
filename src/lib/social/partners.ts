@@ -177,6 +177,8 @@ export function partnerRefusal(status: string): string | null {
       return 'Turn on sharing first.';
     case 'unavailable':
       return 'Only a friend can be a partner.';
+    case 'unsupported':
+      return 'Partners aren’t available yet.';
     case 'full':
       return `Partners are full (${MAX_PARTNERS} each).`;
     case 'limited':

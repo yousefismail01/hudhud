@@ -60,7 +60,7 @@ import { titleOf } from '@/lib/labels';
 import { type OrderKey, readDirection, steeredSurahs, surahOrder } from '@/lib/order';
 import { type Count, juzCounts } from '@/lib/outline';
 import type { Snapshot } from '@/lib/snapshot';
-import { AyahState, shiftDay } from '@/lib/strength';
+import { AyahState } from '@/lib/strength';
 
 export const GOALS_KEY = 'goals';
 /** Open (unmet) goals at once: the owner's decision. Met goals do not count toward it. */
@@ -481,8 +481,6 @@ export const GOAL_PRESETS: { label: string; days: number }[] = [
   { label: 'In 6 months', days: 182 },
   { label: 'In a year', days: 365 },
 ];
-
-export const presetDay = (today: string, days: number) => shiftDay(today, days);
 
 /** The goal Today says one line about, if any: late first, then behind, then the nearest within GOAL_SOON_DAYS. */
 export function goalToSay(outlooks: GoalOutlook[]): GoalOutlook | null {

@@ -1,7 +1,7 @@
 /**
  * The backup's status as one row, for the Account screen:
  *
- *   Backup    Backed up · 2 min ago
+ *   Backup    Backed up 2 min ago
  *   Backup    Sign in to back up
  *   Backup    No connection. Will retry.        Retry
  *   Backup    Paused. Choose which to keep.     Choose
@@ -17,7 +17,7 @@ import { agoText } from '@/lib/backup';
 import { type BackupStatus, useBackup } from '@/state/backup';
 import { useStore } from '@/state/store';
 import { feel } from '@/ui/core';
-import { space, usePalette } from '@/ui/tokens';
+import { space, usePalette, opacity } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 /** Said once where the reciter signs out. */
@@ -42,7 +42,7 @@ export function backupLine(status: BackupStatus, lastBackupAt: number | null, er
     case 'saving':
       return { line: 'Backing up…', action: null, bad: false };
     case 'saved':
-      return { line: lastBackupAt ? `Backed up · ${agoText(lastBackupAt, now)}` : 'Backed up', action: null, bad: false };
+      return { line: lastBackupAt ? `Backed up ${agoText(lastBackupAt, now)}` : 'Backed up', action: null, bad: false };
     case 'waiting':
       return { line: 'Paused. Choose which to keep.', action: 'Choose', bad: true };
     case 'error':
@@ -118,5 +118,5 @@ const styles = StyleSheet.create({
     paddingVertical: space.m,
   },
   words: { flex: 1, gap: 2 },
-  pressed: { opacity: 0.6 },
+  pressed: { opacity: opacity.pressedFace },
 });

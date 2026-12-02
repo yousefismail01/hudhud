@@ -115,7 +115,7 @@ function Preview({ state, open, below, page, justDone, options }: { state: Today
       ) : (
         <>
           <TodayScreen preview={{ open, skipped: fixture.skipped, below, page, justDone }} />
-          <FloatingBar state={TABS as never} navigateToTab={() => {}} />
+          <FloatingBar state={TABS as never} navigateToTab={() => {}} emitter={{ emit: () => ({ defaultPrevented: false }) } as never} />
         </>
       )}
     </StoreFixture>

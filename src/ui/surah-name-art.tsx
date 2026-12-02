@@ -34,11 +34,6 @@ export function hasSurahNameArt(surah: SurahRef): boolean {
   return Number.isInteger(n) && n >= 1 && n <= codes.length;
 }
 
-/** The character that draws this surah's name, or null when there is none. */
-export function surahNameCodepoint(surah: SurahRef): number | null {
-  return hasSurahNameArt(surah) ? codes[numberOf(surah) - 1].codePointAt(0)! : null;
-}
-
 /** Surah number → character. */
 export const SURAH_NAME_GLYPHS: Readonly<Record<number, string>> = Object.fromEntries(codes.map((c, i) => [i + 1, c]));
 

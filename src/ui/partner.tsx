@@ -22,7 +22,7 @@ function Dot({ on, today }: { on: boolean; today: boolean }) {
     <View
       style={[
         styles.dot,
-        on ? { backgroundColor: hue.emerald.solid } : { borderWidth: stroke.chosen, borderColor: today ? hue.emerald.base : lines.hairline },
+        on ? { backgroundColor: hue.emerald.solid } : { borderWidth: stroke.chosen, borderColor: today ? lines.hue.emerald.base : lines.hairline },
       ]}>
       {on ? <SymbolView accessible={false} name="checkmark" size={11} weight="heavy" tintColor={hue.emerald.ink} /> : null}
     </View>

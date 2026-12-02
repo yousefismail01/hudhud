@@ -108,19 +108,6 @@ export type OnboardingArtName = keyof typeof TILES | 'motiveWeak' | 'motiveStead
 
 /** Tile art by the answer's stored value. */
 export const goalArt = { all: 'goalAll', parts: 'goalParts', keep: 'goalKeep', read: 'goalRead' } as const satisfies Record<string, OnboardingArtName>;
-export const motiveArt = {
-  habit: 'motiveHabit',
-  forgetting: 'motiveForgetting',
-  weak: 'motiveWeak',
-  prayer: 'motivePrayer',
-  teacher: 'motiveTeacher',
-  date: 'motiveDate',
-  steady: 'motiveSteady',
-} as const satisfies Record<string, OnboardingArtName>;
-export const startArt = { none: 'startNone', some: 'startSome', most: 'startMost' } as const satisfies Record<string, OnboardingArtName>;
-export const orderArt = { end: 'orderEnd', start: 'orderStart' } as const satisfies Record<string, OnboardingArtName>;
-/** The time-of-day answers (lib/reminders `DayPart`): after Fajr, midday, evening, another time. */
-export const timeArt = { fajr: 'timeFajr', midday: 'timeMidday', evening: 'timeEvening', other: 'timeOther' } as const satisfies Record<string, OnboardingArtName>;
 /** Hudhud with a bell: the page that asks to switch reminders on. */
 export const remindersArt = 'reminders' as const satisfies OnboardingArtName;
 

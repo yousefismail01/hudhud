@@ -10,6 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
 import { useActiveClock } from '@/components/active-clock';
+import { stop as stopAudio } from '@/lib/ayah-player';
 import { Rise } from '@/components/motion';
 import { clockText as clock, spokenClock } from '@/lib/clock';
 import { useStore } from '@/state/store';
@@ -18,7 +19,7 @@ import { Bird, BirdStage } from '@/ui/bird';
 import { Button, feel, IconButton, Lipped } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
 import { lookOf, mainTitle } from '@/ui/task-look';
-import { color, control, hue, type HueName, margin, motion, radius, space, stroke, useLines, usePalette } from '@/ui/tokens';
+import { color, control, hue, type HueName, margin, motion, radius, space, stroke, useLines, usePalette, opacity } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 const MIN = 1;
@@ -177,6 +178,8 @@ function Focus() {
   const lines = useLines();
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
+  // A recitation left playing in the reader stops as the session opens: there is no player here to stop it.
+  useEffect(() => stopAudio(), []);
   // Captured once, as on the recite screen, so a plan rebuild cannot swap it out mid-session.
   const [task] = useState(() => plan.find((t) => t.id === taskId));
 
@@ -458,7 +461,7 @@ const styles = StyleSheet.create({
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: space.m },
   sheetNumeral: { fontSize: 120, lineHeight: 124, minWidth: 160 },
   step: { width: control.primary, height: control.primary, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', borderWidth: stroke.strong },
-  off: { opacity: 0.35 },
+  off: { opacity: opacity.disabled },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',

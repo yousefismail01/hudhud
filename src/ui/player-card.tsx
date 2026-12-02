@@ -10,6 +10,7 @@ import { Animated, type ColorValue, Easing, Pressable, StyleSheet, View } from '
 import { ayahRef } from '@/data/quran';
 import { next, nextRate, nextTimes, pause, play, previous, type PlayerState, resume, seekInAyah, stop, usePlayer, useProgress } from '@/lib/ayah-player';
 import { readerPrefs } from '@/lib/mushaf-place';
+import { spokenClock } from '@/lib/clock';
 import { reciterOf } from '@/lib/audio-reciters';
 import { router } from '@/lib/router';
 import { surahAudio, useSurahAudioVersion } from '@/lib/surah-audio';
@@ -21,13 +22,10 @@ import { face, Txt } from '@/ui/type';
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export function PlayerCard({ player }: { player: PlayerState }) {
-  const { time, duration } = useProgress();
   // Redrawn as this surah's download moves on.
   useSurahAudioVersion();
   if (!player.queue) return null;
   const { surah, ayah } = ayahRef(player.queue.ayah);
-  const share = duration > 0 ? Math.min(1, time / duration) : 0;
-  const seekable = duration > 0 && !player.basmala;
   const repeating = player.queue.times > 1;
   const download = surahAudio(player.reciter, surah.n);
   return (
@@ -52,23 +50,21 @@ export function PlayerCard({ player }: { player: PlayerState }) {
             <SymbolView accessible={false} name="chevron.down" size={11} weight="semibold" tintColor={color.muted} />
           </View>
           <Txt variant="caption" center numberOfLines={1}>
-            {surah.en}: {player.basmala ? 'Bismillah' : ayah}
-            {repeating ? ` · ${player.queue.round + 1} of ${player.queue.times}` : ''}
-            {player.failed ? ' · needs a connection' : download?.state === 'downloading' ? ' · downloading' : ''}
+            {player.failed ? (
+              'Needs a connection. Try again.'
+            ) : (
+              <>
+                {surah.en}: {player.basmala ? 'Bismillah' : ayah}
+                {repeating ? ` · ${player.queue.round + 1} of ${player.queue.times}` : ''}
+                {download?.state === 'downloading' ? ' · downloading' : ''}
+              </>
+            )}
           </Txt>
         </Pressable>
         <Control symbol="xmark" label="Stop" size={14} round onPress={stop} />
       </View>
 
-      <View style={styles.progressRow}>
-        <Txt variant="caption" style={styles.time}>
-          {clock(time)}
-        </Txt>
-        <SmoothTrack share={share} label={`${clock(time)} of ${clock(duration)}`} onSeek={seekable ? seekInAyah : undefined} />
-        <Txt variant="caption" style={styles.time}>
-          -{clock(Math.max(0, duration - time))}
-        </Txt>
-      </View>
+      <Clocked basmala={player.basmala} />
 
       <View style={styles.controls}>
         <Pressable accessibilityRole="button" accessibilityLabel={`Speed ${player.rate} times`} onPress={nextRate} style={styles.rate}>
@@ -84,9 +80,27 @@ export function PlayerCard({ player }: { player: PlayerState }) {
           <Control symbol={player.paused ? 'play.fill' : 'pause.fill'} label={player.paused ? 'Play' : 'Pause'} size={34} onPress={() => (player.paused ? resume() : pause())} />
         )}
         <Control symbol="forward.fill" label="Next ayah" size={26} onPress={next} />
-        <Control symbol={repeating ? 'repeat.1' : 'repeat'} label={`Each ayah ${player.queue.times} times`} size={22} tint={repeating ? hue.emerald.text : undefined} onPress={nextTimes} />
+        <Control symbol={repeating ? 'repeat.1' : 'repeat'} label={player.queue.times === 1 ? 'Each ayah once' : `Each ayah ${player.queue.times} times`} size={22} tint={repeating ? hue.emerald.text : undefined} onPress={nextTimes} />
       </View>
     </Glass>
+  );
+}
+
+/** The clocks and the track: the only part redrawn as the recitation's clock moves (four times a second). */
+function Clocked({ basmala }: { basmala: boolean }) {
+  const { time, duration } = useProgress();
+  const share = duration > 0 ? Math.min(1, time / duration) : 0;
+  const seekable = duration > 0 && !basmala;
+  return (
+    <View style={styles.progressRow}>
+      <Txt variant="caption" style={styles.time}>
+        {clock(time)}
+      </Txt>
+      <SmoothTrack share={share} label={`${spokenClock(time * 1000)} of ${spokenClock(duration * 1000)}`} onSeek={seekable ? seekInAyah : undefined} />
+      <Txt variant="caption" style={styles.time}>
+        -{clock(Math.max(0, duration - time))}
+      </Txt>
+    </View>
   );
 }
 
@@ -135,6 +149,9 @@ export function PlayerBar({ surah, onPlay, playLabel = 'Play from this page' }: 
  * With `onSeek`, a tap or a drag along it moves within the ayah (owner, 2026-12-01): the fill follows the finger,
  * and the recitation moves there as the finger lifts.
  */
+/** The track is thin: its touch reaches a full target above and below. */
+const TRACK_SLOP = { top: space.m, bottom: space.m };
+
 function SmoothTrack({ share, label, onSeek }: { share: number; label: string; onSeek?: (share: number) => void }) {
   const [width, setWidth] = useState(0);
   const [x] = useState(() => new Animated.Value(0));
@@ -150,6 +167,7 @@ function SmoothTrack({ share, label, onSeek }: { share: number; label: string; o
   return (
     <View
       style={styles.trackTouch}
+      hitSlop={TRACK_SLOP}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       accessible
       accessibilityRole={onSeek ? 'adjustable' : undefined}

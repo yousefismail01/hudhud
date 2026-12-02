@@ -12,7 +12,7 @@ import { stopsBetween } from '@/lib/khatm';
 import { quarterName } from '@/lib/labels';
 import { feel, Button, IconButton } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
-import { hue, radius, readHue, space, useLines } from '@/ui/tokens';
+import { hue, opacity, radius, readHue, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 const ref = (id: number) => {
@@ -64,7 +64,7 @@ export function StopPicker({
         </Txt>
         {juz < lastJuz ? <IconButton symbol="chevron.right" label="Juz after" onPress={() => setJuz(juz + 1)} repeat /> : <View style={styles.space} />}
       </View>
-      <ScrollView style={styles.list} contentContainerStyle={styles.listBody} showsVerticalScrollIndicator={false}>
+      <ScrollView scrollsToTop={false} style={styles.list} contentContainerStyle={styles.listBody} showsVerticalScrollIndicator={false}>
         {stops.length === 0 ? (
           <Txt variant="caption" center>
             No stop here
@@ -84,7 +84,7 @@ export function StopPicker({
                   feel.select();
                   setPicked(stop.ayah);
                 }}
-                style={({ pressed }) => [[styles.row, { borderColor: lines.hairline }], on && { backgroundColor: tone.wash, borderColor: tone.base }, pressed && { opacity: 0.6 }]}>
+                style={({ pressed }) => [[styles.row, { borderColor: lines.hairline }], on && { backgroundColor: tone.wash, borderColor: lines.hue[readHue].base }, pressed && { opacity: opacity.pressedFace }]}>
                 <View style={styles.grow}>
                   <Txt variant="label" style={[styles.bold, on && { color: tone.text }]}>
                     {label}

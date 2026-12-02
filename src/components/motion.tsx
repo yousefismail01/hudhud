@@ -10,7 +10,6 @@ import {
   useAnimatedValue,
   type ViewStyle,
 } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, RadialGradient, Stop } from 'react-native-svg';
 
 let reduceMotionNow = false;
 AccessibilityInfo.isReduceMotionEnabled()
@@ -153,56 +152,6 @@ export const HUES: Record<Hue, { light: string; mid: string; deep: string }> = {
   blue: { light: '#B9D2FF', mid: '#6C8CFF', deep: '#3B3FD0' },
   amber: { light: '#FFD0A8', mid: '#FF8A4C', deep: '#D7392B' },
 };
-
-/**
- * A soft orb of light: a calm disc lit from above with a faint halo around it.
- * It drifts and breathes on its own. The disc fills the middle of the `size`
- * box and the halo the rest, so words belong beside or below it, not on it.
- */
-export function Blob({ hue, size, phase = 0, children }: { hue: Hue; size: number; phase?: number; children?: ReactNode }) {
-  const colors = HUES[hue];
-  const float = useAnimatedValue(0);
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(float, { toValue: 1, duration: 2600 + phase * 400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(float, { toValue: 0, duration: 2600 + phase * 400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [float, phase]);
-  const sign = phase % 2 ? -1 : 1;
-  return (
-    <Animated.View
-      style={{
-        width: size,
-        height: size,
-        alignItems: 'center',
-        justifyContent: 'center',
-        transform: [
-          { translateY: float.interpolate({ inputRange: [0, 1], outputRange: [0, -6 * sign] }) },
-          { scale: float.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] }) },
-        ],
-      }}>
-      <Svg width={size} height={size} viewBox="0 0 100 100" style={{ position: 'absolute' }}>
-        <Defs>
-          <RadialGradient id={`orb-halo-${hue}`} cx="50%" cy="50%" r="50%">
-            <Stop offset="0.45" stopColor={colors.mid} stopOpacity={0.42} />
-            <Stop offset="1" stopColor={colors.mid} stopOpacity={0} />
-          </RadialGradient>
-          <LinearGradient id={`orb-${hue}`} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={colors.light} />
-            <Stop offset="1" stopColor={colors.deep} />
-          </LinearGradient>
-        </Defs>
-        <Circle cx={50} cy={50} r={50} fill={`url(#orb-halo-${hue})`} />
-        <Circle cx={50} cy={50} r={ORB_DISC * 50} fill={`url(#orb-${hue})`} />
-      </Svg>
-      {children}
-    </Animated.View>
-  );
-}
 
 /** The share of a Blob's box that its disc fills; the rest is halo. */
 export const ORB_DISC = 0.64;

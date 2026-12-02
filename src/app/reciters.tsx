@@ -7,7 +7,7 @@
  * voice when it is not on the phone yet (it streams meanwhile). Pins are a preference of this phone
  * (lib/mushaf-place `ReaderPrefs.pinned`). `surah`: the surah being recited, or on the page in view.
  */
-import { useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -104,19 +104,21 @@ export default function RecitersScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
+      {/* While rows can be dragged, pulling down moves a row, never the sheet (Done and Close still leave). */}
+      <Stack.Screen options={{ gestureEnabled: !editing }} />
       <ModalHeader
         title="Choose reciter"
         onClose={() => router.back()}
         left={
           <Pressable accessibilityRole="button" accessibilityLabel={editing ? 'Done' : 'Edit'} onPress={toggleEdit} style={({ pressed }) => [styles.slot, pressed && styles.pressed]}>
             <View style={editing ? styles.done : styles.edit}>
-              {editing ? <SymbolView accessible={false} name="checkmark" size={icon.m} weight="bold" tintColor={hue.emerald.ink} /> : <Txt variant="label">Edit</Txt>}
+              {editing ? <SymbolView accessible={false} name="checkmark" size={icon.m} weight="bold" tintColor={hue.emerald.ink} /> : <Txt variant="label" maxFontSizeMultiplier={1.2}>Edit</Txt>}
             </View>
           </Pressable>
         }
       />
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
         {drawn ? (
           <Animated.View style={{ height: shown.interpolate({ inputRange: [0, 1], outputRange: [0, SEARCH_ROOM], extrapolate: 'clamp' }), opacity: shown, overflow: 'hidden' }}>
             <SearchField value={query} onChange={setQuery} label="Search reciters" autoCapitalize="words" style={styles.search} />

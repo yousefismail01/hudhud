@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, use } from 'react';
+import { createContext, type ReactNode } from 'react';
 import { StyleSheet, Text, type TextProps } from 'react-native';
 
 import { color, hue, type HueName } from '@/ui/tokens';
@@ -37,7 +37,6 @@ const TypeContext = createContext<TypeChoice>({ faces: FACES });
 export function TypeProvider({ children }: { children: ReactNode }) {
   return <TypeContext value={{ faces: FACES }}>{children}</TypeContext>;
 }
-export const useType = () => use(TypeContext);
 
 /**
  * The scale (DESIGN_STANDARDS §4). heading is a page heading (26), card a card's or row group's heading (17 bold),

@@ -5,7 +5,7 @@ import { type ComponentRef, type ReactNode, useMemo, useRef, useState } from 're
 import { Alert, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Segmented } from '@/ui/controls';
+import { SegmentedControl } from '@/ui/controls';
 import { juzOfAyah, pageRange, surahs } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import { periodOf, rowsIn, type Span, stepPeriod } from '@/lib/history';
@@ -21,7 +21,7 @@ import { Button, feel, IconButton, NavBar } from '@/ui/core';
 import { StatTile } from '@/ui/stats';
 import { Sheet } from '@/ui/sheet';
 import { lookOfKind } from '@/ui/task-look';
-import { color, hue, type HueName, kindHue, margin, radius, ratingHue, readHue, space, useLines } from '@/ui/tokens';
+import { color, hue, type HueName, kindHue, margin, radius, ratingHue, readHue, space, useLines, opacity } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 import { CalendarLegend, DayMark, type DayState } from '@/ui/calendar';
 
@@ -41,6 +41,9 @@ const RATING_MARK: Record<Rating, 'checkmark.circle.fill' | 'minus.circle.fill' 
   shaky: 'minus.circle.fill',
   weak: 'xmark.circle.fill',
 };
+/** How many entries History draws at first, and adds with each "Show more". */
+const LIST_STEP = 100;
+
 const SPANS: { value: Span; label: string }[] = [
   { value: 'week', label: 'Week' },
   { value: 'month', label: 'Month' },
@@ -126,6 +129,11 @@ export default function HistoryScreen() {
         .sort((a, b) => b.at - a.at),
     [rows, filter],
   );
+  // Years of entries are not all drawn at once ("All" would mount thousands of rows in one go): the newest
+  // LIST_STEP, then more on request. A change of period or filter starts again from the newest.
+  const listKey = `${span}|${String(anchor)}|${filter.day ?? ''}|${filter.kind ?? ''}|${filter.rating ?? ''}`;
+  const [more, setMore] = useState({ key: '', rows: LIST_STEP });
+  const listed = useMemo(() => shown.slice(0, more.key === listKey ? more.rows : LIST_STEP), [shown, more, listKey]);
   const recitedDays = useMemo(() => new Set(log.map((r) => r.day)), [log]);
   const firstDay = useMemo(() => log.reduce((first, r) => (r.day < first ? r.day : first), today), [log, today]);
 
@@ -195,7 +203,7 @@ export default function HistoryScreen() {
       {/* Something recited away from the app today goes in History through the same path as a recitation (lib/log-session). */}
       <NavBar title="History" onBack={() => router.back()} right={showsLogSession(settings.hifz !== false) ? <IconButton symbol="plus" label="Log a session" onPress={() => router.push('/log-session')} /> : undefined} />
       <ScrollView ref={scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Segmented options={SPANS} value={span} onPick={(value) => setPeriod(value, today)} label="Period" />
+        <SegmentedControl options={SPANS} value={span} onChange={(value) => setPeriod(value, today)} accessibilityLabel="Period" />
 
         {span !== 'all' ? (
           <View style={styles.stepper}>
@@ -253,7 +261,7 @@ export default function HistoryScreen() {
                       accessibilityLabel={`${longDay(key)}, ${words}${key === today ? ', today' : ''}`}
                       accessibilityState={{ selected, disabled: future }}
                       onPress={() => pick(selected ? { ...filter, day: undefined } : { day: key })}
-                      style={({ pressed }) => [styles.day, { width: cell }, pressed && { opacity: 0.6 }]}>
+                      style={({ pressed }) => [styles.day, { width: cell }, pressed && { opacity: opacity.pressedFace }]}>
                       <View
                         style={[
                           styles.mark,
@@ -279,7 +287,7 @@ export default function HistoryScreen() {
         {/* Reading is never rated: with nothing rated, there is nothing to say how it went. */}
         {ratingCounts.some((r) => r.count > 0) ? (
           <View style={[styles.card, { borderColor: lines.hairline }]}>
-            <Txt variant="label" style={styles.cardTitle}>
+            <Txt variant="card">
               How it went
             </Txt>
             <View style={styles.stack} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -351,8 +359,8 @@ export default function HistoryScreen() {
               {filter.day === today || !log.length ? <Button kind="outline" label="Go to Today" onPress={() => router.navigate('/')} /> : null}
             </View>
           ) : (
-            shown.map((row, index) => {
-              const showDay = index === 0 || shown[index - 1].day !== row.day;
+            listed.map((row, index) => {
+              const showDay = index === 0 || listed[index - 1].day !== row.day;
               return (
                 <View key={`${row.at}-${index}`} style={styles.entryWrap}>
                   {showDay ? (
@@ -365,6 +373,7 @@ export default function HistoryScreen() {
               );
             })
           )}
+          {shown.length > listed.length ? <Button kind="text" label="Show more" onPress={() => setMore({ key: listKey, rows: listed.length + LIST_STEP })} /> : null}
         </View>
       </ScrollView>
 
@@ -406,8 +415,8 @@ function Chip({
       style={({ pressed }) => [
         [styles.chip, { borderColor: edges.hairline }],
         grow && styles.chipGrow,
-        on && { backgroundColor: hue[tone].wash, borderColor: hue[tone].base },
-        (pressed || disabled) && { opacity: disabled ? 0.4 : 0.6 },
+        on && { backgroundColor: hue[tone].wash, borderColor: edges.hue[tone].base },
+        (pressed || disabled) && { opacity: disabled ? opacity.disabled : opacity.pressedFace },
       ]}>
       {symbol ? <SymbolView accessible={false} name={symbol} size={16} tintColor={hue[tone].base} /> : null}
       {dot ? <View style={[styles.chipDot, { backgroundColor: hue[tone].base }]} /> : null}
@@ -442,7 +451,7 @@ function Trend({
   const bar = Math.floor((width - axis) / weeks.length);
   return (
     <View style={[styles.card, { borderColor: lines.hairline }]}>
-      <Txt variant="label" style={styles.cardTitle}>
+      <Txt variant="card">
         Recitations a week
       </Txt>
       <View style={{ height: chart + 22, flexDirection: 'row' }}>
@@ -472,7 +481,7 @@ function Trend({
                     feel.select();
                     onWeek(w.start);
                   }}
-                  style={({ pressed }) => [{ width: bar, height: chart + 22, alignItems: 'center', justifyContent: 'flex-end' }, pressed && { opacity: 0.6 }]}>
+                  style={({ pressed }) => [{ width: bar, height: chart + 22, alignItems: 'center', justifyContent: 'flex-end' }, pressed && { opacity: opacity.pressedFace }]}>
                   <View style={[styles.bar, { width: bar - 8, height: Math.max(total ? 6 : 2, (total / top) * chart) }, on && [styles.barOn, { borderColor: lines.text }]]}>
                     {total === 0 ? <View style={styles.zero} /> : parts.map((p) => <View key={p.k} style={{ flex: p.n, backgroundColor: hue[toneOf(p.k)].base }} />)}
                   </View>
@@ -586,7 +595,6 @@ const styles = StyleSheet.create({
     padding: space.l,
     gap: space.m,
   },
-  cardTitle: { fontFamily: face.bold, fontSize: 17 },
   weekLetters: { flexDirection: 'row' },
   month: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.xs },
   day: { alignItems: 'center', gap: 2, minHeight: 44 },

@@ -4,7 +4,7 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Cell, Segmented } from '@/ui/controls';
+import { Cell, SegmentedControl } from '@/ui/controls';
 import { juzOfAyah, juzRange, surahOfAyah, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
 import { countLine, fixLabel, fixOf, goalFor, moveDays, paceLine, paceTone, prefillOf, previewGoal, standingLine, suggestedDays } from '@/lib/goal-words';
 import { type AmountUnit, daysWord, GOAL_PRESETS, GOAL_WORD, type GoalOutlook, GOALS_FULL, goalTitle, MAX_GOALS, type NewGoal } from '@/lib/goals';
@@ -244,14 +244,14 @@ export default function GoalsScreen() {
           message: 'Whatever your plan learns next.',
           body: (
             <>
-              <Segmented
-                label="Counted in"
+              <SegmentedControl
+                accessibilityLabel="Counted in"
                 options={[
                   { value: 'juz', label: 'Juz' },
                   { value: 'sections', label: 'Sections' },
                 ]}
                 value={of}
-                onPick={(unit) => setOpen({ k: 'amount', of: unit })}
+                onChange={(unit) => setOpen({ k: 'amount', of: unit })}
               />
               {AMOUNTS[of].map((count) => {
                 const wanted: NewGoal = { unit: 'amount', of, count };

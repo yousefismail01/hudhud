@@ -60,7 +60,7 @@ export function ModalHeader({
     <View style={styles.head}>
       {back ? close : other(left, false)}
       <View style={styles.words}>
-        <Txt variant="label" center numberOfLines={2} accessibilityRole="header">
+        <Txt variant="label" center numberOfLines={2} accessibilityRole="header" style={styles.title}>
           {title}
         </Txt>
         {subtitle ? (
@@ -77,6 +77,8 @@ export function ModalHeader({
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: margin.screen, paddingTop: space.l, paddingBottom: space.s, gap: space.s },
   words: { flex: 1, alignItems: 'center' },
+  // A bar's title as UIKit's (17 semibold), the same as NavBar's.
+  title: { fontSize: 17, lineHeight: 22 },
   slot: { minHeight: control.minTouch, justifyContent: 'center', alignItems: 'flex-start' },
   slotEnd: { alignItems: 'flex-end' },
   round: { width: ROUND, height: ROUND, borderRadius: radius.round, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center' },

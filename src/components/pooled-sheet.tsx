@@ -1,6 +1,6 @@
 /**
  * Settings → Help improve Hudhud: the one switch for pooled ratings
- * (state/pooled, lib/pooled), what one record is, and "Delete what I sent".
+ * (state/pooled, lib/pooled), what one record is, and "Delete sent data".
  * Off until turned on here; nothing else in the app asks.
  */
 import { useState } from 'react';
@@ -49,7 +49,7 @@ export function PooledSheet({ visible, onClose }: { visible: boolean; onClose: (
       <Txt variant="caption">Sent weekly, never with your account. No names, dates or titles.</Txt>
       {said ? <Txt variant="caption">{said}</Txt> : null}
       <Button label="Done" onPress={onClose} />
-      {pooled.canDelete ? <Button kind="text" label="Delete what I sent" busy={deleting} onPress={confirmDelete} /> : null}
+      {pooled.canDelete ? <Button kind="text" label="Delete sent data" busy={deleting} onPress={confirmDelete} /> : null}
     </Sheet>
   );
 }

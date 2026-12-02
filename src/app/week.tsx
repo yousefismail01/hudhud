@@ -16,7 +16,8 @@ import { SectionIcon } from '@/ui/catalogue-art';
 import { Button, feel, NavBar } from '@/ui/core';
 import { dateWord, rangeWord } from '@/ui/outlook';
 import { lookOf, mainTitle, marksOf, READING, thenLine } from '@/ui/task-look';
-import { color, hue, outline, margin, radius, ratingHue, readHue, space, useLines } from '@/ui/tokens';
+import { color, hue, outline, margin, radius, ratingHue, readHue, space, useLines, opacity } from '@/ui/tokens';
+import { SectionHeader } from '@/ui/stats';
 import { face, Txt } from '@/ui/type';
 import { useShortWhy } from '@/ui/why-sheet';
 
@@ -78,7 +79,7 @@ export default function WeekScreen() {
                     feel.select();
                     setChosen(i);
                   }}
-                  style={({ pressed }) => [styles.barCol, pressed && { opacity: 0.6 }]}>
+                  style={({ pressed }) => [styles.barCol, pressed && { opacity: opacity.pressedFace }]}>
                   {/* Sized by its words (a rest day holds a no-break space), so large text grows every column alike and nothing clips. */}
                   <Txt variant="small" numberOfLines={1} style={on && { color: color.text }}>
                     {d.rest ? '\u00A0' : `${Math.round(minutes)}`}
@@ -207,7 +208,7 @@ function Workload() {
   const lines = useLines();
   return (
     <View style={[styles.workload, { borderColor: lines.hairline }]}>
-      <Txt variant="voice" style={styles.sectionTitle} accessibilityRole="header">
+      <Txt variant="card" accessibilityRole="header">
         Workload ahead
       </Txt>
       {line ? <Txt variant="body">{line}</Txt> : <Txt variant="body">Review stays as it is today while nothing new is learned.</Txt>}
@@ -335,9 +336,9 @@ function Section({ title, icon, children }: { title: string; icon: 'history' | '
     <View style={styles.section}>
       <View style={styles.sectionHead}>
         <SectionIcon name={icon} size={32} />
-        <Txt variant="voice" style={styles.sectionTitle} accessibilityRole="header">
-          {title}
-        </Txt>
+        <View style={styles.sectionWords}>
+          <SectionHeader title={title} />
+        </View>
       </View>
       <View style={[styles.sectionCard, { borderColor: lines.hairline }]}>{children}</View>
     </View>
@@ -404,7 +405,7 @@ const styles = StyleSheet.create({
   faded: { opacity: 0.5 },
   section: { gap: space.s, marginTop: space.s },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-  sectionTitle: { fontFamily: face.bold },
+  sectionWords: { flex: 1 },
   sectionCard: { borderRadius: radius.card, borderWidth: outline, overflow: 'hidden' },
   emptyLine: { padding: space.l },
   stretch: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 56, paddingHorizontal: space.l, borderTopWidth: 1, marginTop: -1 },

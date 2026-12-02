@@ -1,4 +1,4 @@
-import { choosePlace, DEFAULT_PREFS, readerOpened, readPrefs, SIZE_MAX, SIZE_MIN, sizeAfter, takePlace } from './mushaf-place';
+import { choosePlace, DEFAULT_PREFS, HOLD_HINT, holdHintDue, holdHintSeen, readerOpened, readPrefs, SIZE_MAX, SIZE_MIN, sizeAfter, takePlace } from './mushaf-place';
 
 jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: () => null, setItemSync: () => undefined } }));
 
@@ -49,5 +49,21 @@ describe('the translation view\'s text size', () => {
     expect(readPrefs('{"size":1.4}').size).toBe(1.4);
     expect(readPrefs('{"size":9}').size).toBe(1);
     expect(readPrefs('{"size":"big"}').size).toBe(1);
+  });
+});
+
+describe('the reader’s hint about holding', () => {
+  it('is owed once, and never after it is seen', () => {
+    expect(holdHintDue()).toBe(true);
+    expect(holdHintDue()).toBe(true);
+    holdHintSeen();
+    expect(holdHintDue()).toBe(false);
+    holdHintSeen();
+    expect(holdHintDue()).toBe(false);
+  });
+
+  it('is one short line in the app’s voice', () => {
+    expect(HOLD_HINT.split(' ').length).toBeLessThanOrEqual(12);
+    expect(HOLD_HINT).not.toMatch(/[!—]/);
   });
 });

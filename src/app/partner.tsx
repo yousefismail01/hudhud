@@ -70,7 +70,7 @@ function PartnerPage({ screen }: { screen: SocialScreen }) {
       <Loaded load={load}>
         {(view) =>
           view === null ? (
-            <Empty symbol="person.2" title="Coming soon" line="Partners aren’t available yet." />
+            <Empty symbol="person.2" title="Not available yet" line="Partners arrive in a later update." />
           ) : id ? (
             partner ? (
               <Detail partner={partner} today={view.today} screen={screen} act={act} reload={load.reload} />
@@ -215,7 +215,7 @@ function Choose({ view, screen, act, reload }: { view: PartnersView; screen: Soc
 
   return (
     <>
-      <Heading title="Choose a partner" line="A friend to keep each other going. You each set your own aim and see each other’s week." />
+      <Heading title="Choose a partner" line="You each set your own aim and see each other’s week." />
 
       {view.incoming.length > 0 ? (
         <Group title="Invites">
@@ -239,7 +239,7 @@ function Choose({ view, screen, act, reload }: { view: PartnersView; screen: Soc
                       })
                     }
                   />
-                  <IconButton symbol="xmark" label={`Decline ${nameOf(r.profile)}`} onPress={() => void act.run(`decline:${r.profile.id}`, () => respondPartnerInvite(r.profile.id, false), { then: reload })} />
+                  <IconButton symbol="xmark" label={`Decline ${nameOf(r.profile)}`} onPress={() => void act.run(`decline:${r.profile.id}`, () => respondPartnerInvite(r.profile.id, false), { said: 'Declined.', then: reload })} />
                 </View>
               }
             />

@@ -98,7 +98,7 @@ export default function MushafSearchScreen() {
               <Txt variant="label" style={styles.bold}>
                 {surah.en} {surah.n}:{ayah} <Txt variant="caption">· page {page}</Txt>
               </Txt>
-              <Txt variant={arabic ? 'arabic' : 'caption'} numberOfLines={2} style={arabic ? styles.arabic : undefined}>
+              <Txt variant={arabic ? 'arabic' : 'caption'} numberOfLines={arabic ? undefined : 2} accessibilityLanguage={arabic ? 'ar' : undefined} style={arabic ? styles.arabic : undefined}>
                 {item.snippet}
               </Txt>
             </Pressable>

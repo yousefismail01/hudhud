@@ -14,9 +14,9 @@ import { hasMedal, MedalArt } from '@/ui/badges';
 import { Button, feel, NavBar } from '@/ui/core';
 import { Progress } from '@/ui/data';
 import { ShareCardButton } from '@/ui/share-card';
-import { StatTile } from '@/ui/stats';
+import { SectionHeader, StatTile } from '@/ui/stats';
 import { Sheet } from '@/ui/sheet';
-import { color, hue, type HueName, margin, radius, space, useLines } from '@/ui/tokens';
+import { color, hue, type HueName, margin, radius, space, useLines, opacity } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 /**
@@ -74,12 +74,7 @@ export default function AwardsScreen() {
         </View>
 
         <View style={styles.sectionHead}>
-          <Txt variant="label" style={styles.sectionTitle} accessibilityRole="header">
-            Badges
-          </Txt>
-          <Txt variant="caption">
-            {earned} of {awards.length}
-          </Txt>
+          <SectionHeader title="Badges" detail={`${earned} of ${awards.length}`} />
         </View>
         <View style={styles.grid}>
           {awards.map((award) => (
@@ -106,7 +101,7 @@ export default function AwardsScreen() {
           onPress={() => router.push('/collection')}
           style={({ pressed }) => [[styles.shelf, { borderColor: lines.hairline }], pressed && styles.pressed]}>
           <View style={styles.grow}>
-            <Txt variant="label" style={styles.sectionTitle}>
+            <Txt variant="card">
               Collection
             </Txt>
             <Txt variant="caption">{emblems.length ? `${emblems.length} emblems` : 'None yet'}</Txt>
@@ -172,14 +167,13 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxxl, gap: space.l },
   grow: { flex: 1, gap: 2 },
-  pressed: { opacity: 0.7 },
+  pressed: { opacity: opacity.pressedFace },
   tiles: { flexDirection: 'row', gap: space.m },
   levelBar: { alignSelf: 'stretch', flexDirection: 'row', marginTop: space.s },
   records: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   record: { width: '48.5%', padding: space.m, borderRadius: radius.tile, backgroundColor: color.well, gap: 2 },
   recordValue: { fontSize: 24, lineHeight: 30 },
-  sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: space.s },
-  sectionTitle: { fontFamily: face.bold, fontSize: 18 },
+  sectionHead: { marginTop: space.s },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.l },
   badge: { width: '33.33%', alignItems: 'center', gap: space.xs, paddingHorizontal: 4, minHeight: 44 },
   badgeTitle: { color: color.text, fontFamily: face.semibold },

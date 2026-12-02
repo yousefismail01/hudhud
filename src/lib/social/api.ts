@@ -246,8 +246,19 @@ export async function partnersView(client: SocialClient, today: string): Promise
   }
 }
 
-export function invitePartner(client: SocialClient, to: string) {
-  return call(client, 'invite_partner', { p_to: to }, word('sent', 'accepted', 'pending', 'partners', 'full', 'limited', 'unavailable', 'sharing_off'));
+export type PartnerInviteStatus = 'sent' | 'accepted' | 'pending' | 'partners' | 'full' | 'limited' | 'unavailable' | 'sharing_off' | 'unsupported';
+const partnerInviteWord = word<PartnerInviteStatus>('sent', 'accepted', 'pending', 'partners', 'full', 'limited', 'unavailable', 'sharing_off');
+
+/** A friend's profile offers this wherever it is opened, so a server from before the partners migration answers `unsupported` (said plainly), not a failure. */
+export async function invitePartner(client: SocialClient, to: string): Promise<Result<PartnerInviteStatus>> {
+  try {
+    const { data, error } = await client.rpc('invite_partner', { p_to: to });
+    if (error) return noSuchFunction(error) ? ok<PartnerInviteStatus>('unsupported') : failure(error);
+    const value = partnerInviteWord(data);
+    return value === null ? { ok: false, offline: false, message: MESSAGES.generic } : ok(value);
+  } catch (error) {
+    return failure(error);
+  }
 }
 
 export function respondPartnerInvite(client: SocialClient, from: string, accept: boolean) {

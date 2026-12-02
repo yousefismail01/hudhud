@@ -5,7 +5,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { useAccount } from '@/state/account';
 import { feel } from '@/ui/core';
-import { brand, radius, space } from '@/ui/tokens';
+import { brand, radius, space, opacity } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 /** The providers' own colours (`brand` in tokens), as their guidelines fix them: the same in both themes. */
@@ -111,7 +111,7 @@ export function SignInButtons({ onDone, account: given }: { onDone?: () => void;
 
 const styles = StyleSheet.create({
   buttons: { gap: space.m, alignSelf: 'stretch' },
-  dim: { opacity: 0.5 },
+  dim: { opacity: opacity.pressed },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   google: {
     height: HEIGHT,

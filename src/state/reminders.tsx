@@ -9,7 +9,9 @@ import { IosAuthorizationStatus } from 'expo-notifications';
 import { usePathname } from 'expo-router';
 import { router } from '@/lib/router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Platform } from 'react-native';
+import { Platform } from 'react-native';
+
+import { useCameBack } from '@/components/came-back';
 
 import { diffReminders, planReminders, readReminders, readTimeOfDay, type Reminder, REMINDER_PREFIX, signatureOf, todayLine } from '@/lib/reminders';
 import { dayKey } from '@/lib/strength';
@@ -40,19 +42,21 @@ function permissionOf(status: Notifications.NotificationPermissionsStatus): Perm
  */
 export function useNotificationPermission(): { status: Permission | null; ask: () => Promise<Permission> } {
   const [status, setStatus] = useState<Permission | null>(null);
+  const reread = useRef<() => unknown>(() => {});
   useEffect(() => {
     let live = true;
     const read = () =>
       Notifications.getPermissionsAsync()
         .then((s) => live && setStatus(permissionOf(s)))
         .catch(() => live && setStatus('undetermined'));
+    reread.current = read;
     void read();
-    const subscription = AppState.addEventListener('change', (state) => state === 'active' && void read());
     return () => {
       live = false;
-      subscription.remove();
     };
   }, []);
+  // Changed in Settings while away: only a real return reads it again (not every alert or system sheet closing).
+  useCameBack(() => void reread.current());
   const ask = useCallback(async () => {
     try {
       const next = permissionOf(await Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowSound: true, allowBadge: false } }));

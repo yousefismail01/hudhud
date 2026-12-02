@@ -101,7 +101,7 @@ export function StreakMoment({ streak, onDone }: { streak: number; onDone: () =>
                 <View style={[styles.dot, { borderColor: lines.dotRing }, day.lit && !day.ahead ? styles.dotLit : (day.ahead || day.rest) && { borderColor: lines.dotAhead }]}>
                   {day.lit && !day.ahead ? <Bolt size={26} /> : day.frozen ? <Art name="streakFreeze" size={26} /> : null}
                 </View>
-                <Txt variant="label" style={[styles.initial, (day.ahead || !day.lit) && { color: color.faint }]}>
+                <Txt variant="label" style={[styles.initial, (day.ahead || !day.lit) && { color: color.muted }]}>
                   {day.initial}
                 </Txt>
               </>
@@ -211,7 +211,7 @@ export function FreezeMoment({ held, max, onDone }: { held: number; max: number;
             Streak freeze earned
           </Txt>
           <Txt variant="body" tone="muted" center>
-            Covers a missed day. {held} of {max} held.
+            Covers a day with no recitation. {held} of {max} held.
           </Txt>
         </Rise>
       </ScrollView>

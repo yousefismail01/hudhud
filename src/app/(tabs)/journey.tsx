@@ -5,14 +5,14 @@
  * juz row opens that juz's sections (app/juz/[juz].tsx), or the mushaf for a reading-only reciter.
  * Editing what is memorized and logging a session are in the ⋯ menu, for anyone doing hifz.
  */
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useScrollToTop } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
-import { Segmented } from '@/ui/controls';
+import { SegmentedControl } from '@/ui/controls';
 import { TabInset } from '@/constants/theme';
 import { ayahRef, juzOfAyah, MEDINAN, surahs, TOTAL_JUZ } from '@/data/quran';
 import { type HighlightColor } from '@/lib/marks';
@@ -24,7 +24,7 @@ import { showsQuranActions } from '@/lib/shown';
 import { useProgress, useSettings, useStore } from '@/state/store';
 import { actionMenu } from '@/ui/action-menu';
 import { feel, IconButton, Lipped } from '@/ui/core';
-import { color, hue, margin, radius, readHue, space, stroke, useLines, usePalette } from '@/ui/tokens';
+import { color, hue, margin, radius, readHue, space, stroke, useLines, usePalette, opacity } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 type Shown = 'surah' | 'juz' | 'saved' | 'marked';
@@ -98,6 +98,10 @@ export default function QuranScreen() {
     else if (picked === 'log') router.push('/log-session');
   };
 
+  // The tab pressed again while in front: back to the top.
+  const list = useRef<FlatList<(typeof rows)[number]>>(null);
+  useScrollToTop(list);
+
   const head = (
     <View style={styles.head}>
       <View style={styles.titleRow}>
@@ -107,10 +111,10 @@ export default function QuranScreen() {
         {hifz ? <IconButton symbol="ellipsis" label="More" onPress={() => void more()} /> : null}
       </View>
       <Continue page={left} />
-      <Segmented
-        label="Show"
+      <SegmentedControl
+        accessibilityLabel="Show"
         value={shown}
-        onPick={setShown}
+        onChange={setShown}
         options={[
           { value: 'surah', label: 'Surah' },
           { value: 'juz', label: 'Juz' },
@@ -124,6 +128,7 @@ export default function QuranScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <FlatList
+        ref={list}
         data={rows}
         keyExtractor={(r) => r.key}
         ListHeaderComponent={head}
@@ -190,7 +195,7 @@ function ContentsRow({ row }: { row: Row }) {
           </Txt>
         </View>
       ) : (
-        <View style={[styles.badge, { borderColor: lines.hairline }, row.dot && { backgroundColor: hue[row.dot].wash, borderColor: hue[row.dot].base }]}>
+        <View style={[styles.badge, { borderColor: lines.hairline }, row.dot && { backgroundColor: hue[row.dot].wash, borderColor: lines.hue[row.dot].base }]}>
           <SymbolView accessible={false} name={row.dot ? 'highlighter' : 'bookmark.fill'} size={14} tintColor={row.dot ? hue[row.dot].text : color.text} />
         </View>
       )}
@@ -246,7 +251,7 @@ const styles = StyleSheet.create({
   bold: { fontFamily: face.bold },
   continue: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.m },
-  pressed: { opacity: 0.6 },
+  pressed: { opacity: opacity.pressedFace },
   badge: { width: 34, height: 34, borderRadius: radius.full, borderWidth: stroke.chosen, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: face.bold, fontVariant: ['tabular-nums'] },
   page: { minWidth: 30, textAlign: 'right', fontVariant: ['tabular-nums'] },

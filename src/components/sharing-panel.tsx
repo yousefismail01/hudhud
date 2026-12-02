@@ -6,8 +6,9 @@ import { type Audience, DEFAULT_SHOW, showsAll, type Visibility, withBits } from
 import type { SocialScreen } from '@/state/social-screen';
 import { Bird } from '@/ui/bird';
 import { confirm } from '@/ui/confirm';
+import { SegmentedControl } from '@/ui/controls';
 import { Button } from '@/ui/core';
-import { Group, Say, Segments, SwitchRow } from '@/ui/social';
+import { Group, Say, SwitchRow } from '@/ui/social';
 import { useAct, useLoad } from '@/ui/social-hooks';
 import { space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -50,7 +51,7 @@ export function SharingPanel({ screen, onTurnedOn }: { screen: SocialScreen; onT
       <Say notice={act.notice} />
 
       <View style={styles.block}>
-        <Segments options={AUDIENCES.map((key) => ({ key, label: AUDIENCE_WORD[key] }))} value={audience} onChange={setAudience} />
+        <SegmentedControl accessibilityLabel="Audience" options={AUDIENCES.map((value) => ({ value, label: AUDIENCE_WORD[value] }))} value={audience} onChange={setAudience} />
         <Group>
           {SHOW_ROWS.map((row) => (
             <SwitchRow

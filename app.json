@@ -89,7 +89,7 @@
           "imageWidth": 220,
           "ios": {
             "dark": {
-              "backgroundColor": "#16131D",
+              "backgroundColor": "#14131B",
               "image": "./assets/images/splash-icon.png"
             }
           }

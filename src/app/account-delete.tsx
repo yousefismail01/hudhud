@@ -125,7 +125,7 @@ export default function AccountDeleteScreen() {
       <NavBar title="Delete account" onBack={() => !busy && router.back()} />
       <View style={styles.top} />
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" showsVerticalScrollIndicator={false}>
           <View style={styles.block}>
             <Txt variant="micro" tone="muted" accessibilityRole="header">
               Deleted for good

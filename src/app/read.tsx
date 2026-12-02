@@ -1,5 +1,5 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
@@ -7,6 +7,8 @@ import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 're
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useActiveClock } from '@/components/active-clock';
+import { useAnnounce } from '@/ui/states';
+import { stop as stopAudio } from '@/lib/ayah-player';
 import { useTimerGuard } from '@/components/timer-guard';
 import { Rise } from '@/components/motion';
 import { type AyahRange, ayahRef, quarterOfAyah, quarterRange, TOTAL_AYAHS } from '@/data/quran';
@@ -27,7 +29,7 @@ import { KhatmMoment } from '@/ui/khatm-moment';
 import { FreezeMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
 import { StopPicker } from '@/ui/stop-picker';
 import { READING } from '@/ui/task-look';
-import { color, control, hue, icon, margin, radius, readHue, space, stroke, useLines } from '@/ui/tokens';
+import { color, control, hue, icon, margin, radius, readHue, space, stroke, useLines, opacity } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 const KEEP_AWAKE_TAG = 'hifz-read-timer';
@@ -77,8 +79,10 @@ function Read() {
   const [picking, setPicking] = useState<'earlier' | 'further' | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  useAnnounce(failed ? 'That did not save. Try again.' : null);
   const [done, setDone] = useState<ReadResult | null>(null);
   const [after, setAfter] = useState<'sheet' | 'khatm' | 'level' | 'streak' | 'freeze' | 'ask' | null>(null);
+  useAnnounce(done && after === 'sheet' ? `Read. Plus ${done.earned} noor.` : null);
   // What setup left for later (lib/asks): reminders and a profile, once each, after the session's moments.
   const nextAsk = useNextAsk();
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -93,6 +97,11 @@ function Read() {
   const timing = timer.state !== 'idle';
   // Close (or any exit) with time on the timer asks first; once the reading is logged nothing asks.
   const release = useTimerGuard(timer.clock, !done, 'Nothing is logged until you say where you stopped.');
+  // Swiping back leaves like Close does (the guard asks once the timer holds time); after logging, the moments lead out.
+  const navigation = useNavigation();
+  useEffect(() => navigation.setOptions({ gestureEnabled: !done }), [navigation, done]);
+  // A recitation left playing in the reader stops as the timed reading opens: there is no player here to stop it.
+  useEffect(() => stopAudio(), []);
   const lock = useRef(false);
   const bird = useBird();
   useBirdQuiet(step === 'read' && !done);
@@ -414,7 +423,7 @@ const styles = StyleSheet.create({
   headBlock: { gap: space.s },
   mushaf: { flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m, borderRadius: radius.tile, backgroundColor: color.well },
   mushafText: { flex: 1, fontFamily: face.bold },
-  pressedMushaf: { opacity: 0.7 },
+  pressedMushaf: { opacity: opacity.pressedFace },
   card: { borderRadius: radius.tile, borderWidth: stroke.strong, padding: space.l, gap: space.m },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   cardKey: { width: 48 },

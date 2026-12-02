@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Alert, FlatList, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { PressScale } from '@/components/motion';
-import { Cell, FadingScroll, PillRow, Segmented } from '@/ui/controls';
+import { Cell, FadingScroll, PillRow, SegmentedControl } from '@/ui/controls';
 import { passagesOf } from '@/components/onboarding-pages';
 import { type AyahRange, juzRange, passageRange, quarterOfAyah, surahOfAyah, surahRange, surahs, TOTAL_AYAHS, TOTAL_JUZ } from '@/data/quran';
 import { mushafOf } from '@/data/mushafs';
@@ -200,14 +200,14 @@ export function MemorizedPicker({
   return (
     <>
       <MemorizationSummary share={total} juzDone={juzDone} />
-      <Segmented
+      <SegmentedControl
         options={[
           { value: 'juz', label: 'By juz' },
           { value: 'surah', label: 'By surah' },
         ]}
         value={mode}
-        onPick={setMode}
-        label="Choose by"
+        onChange={setMode}
+        accessibilityLabel="Choose by"
       />
       <View style={styles.grow}>
         {mode === 'juz' ? (
@@ -556,7 +556,7 @@ function SectionsSheet({
           </PressScale>
         </View>
       </View>
-      <ScrollView style={{ maxHeight: height * (expanded ? 0.62 : 0.4) }} contentContainerStyle={styles.groups} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView scrollsToTop={false} style={{ maxHeight: height * (expanded ? 0.62 : 0.4) }} contentContainerStyle={styles.groups} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {groups.map((g) => {
           const inGroup = g.passages.filter((p) => chosen.has(p)).length;
           const all = inGroup === g.passages.length;
@@ -662,7 +662,7 @@ function RangeFields({ surah, onAdd }: { surah: number; onAdd: (range: AyahRange
         <TextField label="To ayah" value={to} onChange={(t) => setTo(digits(t))} keyboardType="number-pad" placeholder={String(ayahs)} />
       </View>
       <Txt variant="caption" tone={ok || !filled ? 'muted' : 'coral'} accessibilityLiveRegion="polite">
-        {ok ? `${b - a + 1} ${b === a ? 'ayah' : 'ayat'} selected` : problem}
+        {ok ? `${b - a + 1} ${b === a ? 'ayah' : 'ayahs'} selected` : problem}
       </Txt>
       <Button
         kind="accent"
@@ -799,13 +799,13 @@ export function HowWell({
         <Txt variant="card" style={styles.ratingTitle}>
           {title}
         </Txt>
-        <Segmented options={STRENGTHS} value={sameStrength ? strength : null} onPick={(value) => onStrength(all, value)} label={title} />
+        <SegmentedControl options={STRENGTHS} value={sameStrength ? strength : null} onChange={(value) => onStrength(all, value)} accessibilityLabel={title} />
         {kept.length > 0 ? (
           <>
             <Txt variant="caption" style={styles.ratingSub}>
               Last reviewed
             </Txt>
-            <Segmented options={REVIEWS} value={sameReview ? review : null} onPick={(value) => onReview(all, value)} label="Last reviewed" />
+            <SegmentedControl options={REVIEWS} value={sameReview ? review : null} onChange={(value) => onReview(all, value)} accessibilityLabel="Last reviewed" />
           </>
         ) : null}
       </View>
@@ -816,9 +816,9 @@ export function HowWell({
               <Txt variant="card" style={styles.ratingTitle}>
                 {part.label}
               </Txt>
-              <Segmented options={STRENGTHS} value={strengthOf(part.key)} onPick={(value) => onStrength([part.key], value)} label={part.label} />
+              <SegmentedControl options={STRENGTHS} value={strengthOf(part.key)} onChange={(value) => onStrength([part.key], value)} accessibilityLabel={part.label} />
               {strengthOf(part.key) === 'weak' ? null : (
-                <Segmented options={REVIEWS} value={reviewOf(part.key)} onPick={(value) => onReview([part.key], value)} label={`${part.label}, last reviewed`} />
+                <SegmentedControl options={REVIEWS} value={reviewOf(part.key)} onChange={(value) => onReview([part.key], value)} accessibilityLabel={`${part.label}, last reviewed`} />
               )}
             </View>
           ))

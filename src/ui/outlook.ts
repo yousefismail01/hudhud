@@ -2,7 +2,7 @@
  * Plain words for how the plan treats a passage, shared by the week ahead and
  * the juz screen. Never shows the engine's own terms (tier, interval, thresholds).
  */
-import { type AyahRange, pageOfAyah, pageRange } from '@/data/quran';
+import { type AyahRange } from '@/data/quran';
 import { titleOf } from '@/lib/labels';
 import { isDueOn, type PassageOutlook, type ReviewTier } from '@/lib/plan';
 
@@ -31,19 +31,4 @@ export function outlookLine(p: Pick<PassageOutlook, 'tier' | 'dueDay' | 'dueAt' 
 /** "Al-Baqara 142–152", "Juz 30": a stretch by its ayahs (lib/labels `titleOf`). */
 export function rangeWord(range: AyahRange): string {
   return titleOf(range);
-}
-
-/**
- * Interim, for a screen still drawn page by page until it is rebuilt around
- * passages: each Madinah page takes the outlook of the passage it begins in.
- */
-export function outlookByPage(outlooks: PassageOutlook[]): Map<number, PassageOutlook> {
-  const byPage = new Map<number, PassageOutlook>();
-  for (const o of outlooks) {
-    for (let page = pageOfAyah(o.range.start); page <= pageOfAyah(o.range.end); page++) {
-      const start = pageRange(page).start;
-      if (start >= o.range.start && start <= o.range.end) byPage.set(page, o);
-    }
-  }
-  return byPage;
 }

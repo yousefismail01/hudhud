@@ -139,7 +139,7 @@ function Entry({ item, screen, act, reload }: { item: Item; screen: SocialScreen
                 void act.run(`accept:${person.id}`, () => ops.respondFriendRequest(person.id, true), { refuse: (status) => refusalOf(status, 'friend'), said: `${name} is a friend now.`, then: reload })
               }
             />
-            <IconButton symbol="xmark" label={`Decline ${name}`} onPress={() => void act.run(`decline:${person.id}`, () => ops.respondFriendRequest(person.id, false), { then: reload })} />
+            <IconButton symbol="xmark" label={`Decline ${name}`} onPress={() => void act.run(`decline:${person.id}`, () => ops.respondFriendRequest(person.id, false), { said: 'Declined.', then: reload })} />
           </View>
         }
       />

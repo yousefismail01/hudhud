@@ -7,8 +7,9 @@ import { inviteMessage } from '@/lib/social/invite';
 import { LIMITS } from '@/lib/social/types';
 import { refusalOf, requestWord } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
+import { SegmentedControl } from '@/ui/controls';
 import { Button } from '@/ui/core';
-import { CodeCard, Field, Group, Page, PersonRow, Say, Segments } from '@/ui/social';
+import { CodeCard, Field, Group, Page, PersonRow, Say } from '@/ui/social';
 import { useAct, useLoad } from '@/ui/social-hooks';
 import { space } from '@/ui/tokens';
 
@@ -78,10 +79,11 @@ function Add({ screen }: { screen: SocialScreen }) {
 
   return (
     <Page title="Add a friend" onBack={leave} load={mine}>
-      <Segments
+      <SegmentedControl
+        accessibilityLabel="Find by"
         options={[
-          { key: 'handle', label: 'By handle' },
-          { key: 'code', label: 'By code' },
+          { value: 'handle', label: 'By handle' },
+          { value: 'code', label: 'By code' },
         ]}
         value={by}
         onChange={(next) => {

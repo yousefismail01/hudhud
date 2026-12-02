@@ -57,7 +57,23 @@ export function LighterSheet({ visible, onClose }: { visible: boolean; onClose: 
     );
   }
   return (
-    <Sheet visible={visible} title="Lighter days" message="A third of your minutes. Review only." onClose={onClose}>
+    <Sheet visible={visible} title="Lighter days" message={LIGHTER_MESSAGE} onClose={onClose}>
+      <LighterChoices onClose={onClose} />
+    </Sheet>
+  );
+}
+
+/** What lighter days are, under the sheet's title. */
+export const LIGHTER_MESSAGE = 'A third of your minutes. Review only.';
+
+/**
+ * How long, with none running: the body of the Lighter days sheet, and of the step Today's minutes sheet takes, so
+ * the choice never needs a second sheet. `onClose` closes whichever sheet holds it.
+ */
+export function LighterChoices({ onClose }: { onClose: () => void }) {
+  const { startPause } = useStore();
+  return (
+    <>
       {PAUSE_LENGTHS.map((days) => (
         <Choice
           key={days ?? 'open'}
@@ -69,7 +85,7 @@ export function LighterSheet({ visible, onClose }: { visible: boolean; onClose: 
           }}
         />
       ))}
-    </Sheet>
+    </>
   );
 }
 

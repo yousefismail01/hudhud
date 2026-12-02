@@ -11,7 +11,7 @@ type MockFake = {
   at: number;
   replaces: number;
   listener: ((s: { isLoaded: boolean; currentTime: number; didJustFinish: boolean }) => void) | null;
-  replace: (s: { uri: string }) => void;
+  replace: (s: { uri: string } | null) => void;
   seekTo: (sec: number) => Promise<void>;
   play: () => void;
   pause: () => void;
@@ -40,7 +40,7 @@ jest.mock('expo-audio', () => ({
       replaces: 0,
       listener: null,
       replace(s) {
-        this.uri = s.uri;
+        this.uri = s?.uri ?? null;
         this.isLoaded = false;
         this.replaces++;
       },
@@ -122,7 +122,7 @@ jest.mock('expo-asset', () => ({ Asset: { fromModule: () => ({ localUri: 'file:/
 jest.mock('./surah-audio', () => ({ keptSurahUri: () => null, keptAyahUri: () => null }));
 
 // eslint-disable-next-line import/first
-import { next, play, previous, seekInAyah, stop, usePlayer, useProgress } from './ayah-player';
+import { LOAD_WAIT_MS, next, play, previous, resume, seekInAyah, stop, usePlayer, useProgress } from './ayah-player';
 
 const S112 = surahRange(112).start;
 const flush = () => new Promise<void>((r) => setImmediate(() => r()));
@@ -342,6 +342,126 @@ describe('the gapless player', () => {
     read();
     expect(state.queue?.ayah).toBe(S112 + 1);
     expect(reciting()!.uri).toBe('husary-mujawwad/112/2.mp3');
+  });
+});
+
+describe('stopping, and files that do not come', () => {
+  afterAll(() => stop());
+
+  it('Stop lets go of both files, so nothing is left to play again by itself', async () => {
+    play(S112, S112 + 3);
+    await flush();
+    await loadAll();
+    expect(mockFakes.some((f) => f.uri)).toBe(true);
+    stop();
+    expect(mockFakes.every((f) => f.uri === null && !f.playing)).toBe(true);
+  });
+
+  it('a seek that lands after Stop does not start the recitation again', async () => {
+    play(S112 + 1, S112 + 3);
+    await flush();
+    await loadAll();
+    const f = reciting()!;
+    // A jump within the file whose seek has not landed yet.
+    let land = () => {};
+    const seekTo = f.seekTo;
+    f.seekTo = (sec) => {
+      f.at = sec * 1000;
+      return new Promise<void>((r) => (land = r));
+    };
+    next();
+    stop();
+    f.seekTo = seekTo;
+    land();
+    await flush();
+    read();
+    expect(state.queue).toBeNull();
+    expect(mockFakes.some((x) => x.playing)).toBe(false);
+  });
+
+  it('a file loaded after Stop does not play', async () => {
+    play(S112 + 1, S112 + 3);
+    await flush();
+    const f = mockFakes.find((x) => x.uri)!;
+    stop();
+    // The load's report arrives late, for the file Stop let go of.
+    f.listener?.({ isLoaded: true, currentTime: 0, didJustFinish: false });
+    await flush();
+    expect(mockFakes.some((x) => x.playing)).toBe(false);
+  });
+
+  it('a file that never loads is failed and paused; Play asks for it again', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      play(S112 + 1, S112 + 3);
+      await flush();
+      read();
+      expect(state.failed).toBe(false);
+      jest.advanceTimersByTime(LOAD_WAIT_MS);
+      read();
+      expect(state.failed).toBe(true);
+      expect(state.paused).toBe(true);
+      expect(state.queue?.ayah).toBe(S112 + 1);
+      const asked = mockFakes.reduce((n, f) => n + f.replaces, 0);
+      resume();
+      await flush();
+      read();
+      expect(state.failed).toBe(false);
+      expect(state.paused).toBe(false);
+      expect(mockFakes.reduce((n, f) => n + f.replaces, 0)).toBeGreaterThan(asked);
+      await loadAll();
+      expect(reciting()!.uri).toBe('afasy/112.mp3');
+    } finally {
+      stop();
+      jest.useRealTimers();
+    }
+  });
+
+  it('a basmala that did not load is still recited when Play asks again', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      play(S112, S112 + 3);
+      await flush();
+      read();
+      expect(state.basmala).toBe(true);
+      jest.advanceTimersByTime(LOAD_WAIT_MS);
+      read();
+      expect(state.failed).toBe(true);
+      resume();
+      await flush();
+      read();
+      expect(state.failed).toBe(false);
+      expect(state.basmala).toBe(true);
+    } finally {
+      stop();
+      jest.useRealTimers();
+    }
+  });
+
+  it('a file the player reports an error for is failed at once', async () => {
+    play(S112 + 1, S112 + 3);
+    await flush();
+    const f = mockFakes.find((x) => x.uri)!;
+    (f.listener as unknown as (s: object) => void)({ isLoaded: false, currentTime: 0, didJustFinish: false, error: 'offline' });
+    await flush();
+    read();
+    expect(state.failed).toBe(true);
+    expect(state.paused).toBe(true);
+  });
+
+  it('says the basmala again once the recitation has moved to another ayah and come back', async () => {
+    play(S112, S112 + 1);
+    await flush();
+    await loadAll();
+    await clock(4000); // the basmala ends
+    await loadAll();
+    await clock(2800); // on into ayah 2
+    read();
+    expect(state.queue?.ayah).toBe(S112 + 1);
+    play(S112, S112 + 1);
+    await flush();
+    read();
+    expect(state.basmala).toBe(true);
   });
 });
 

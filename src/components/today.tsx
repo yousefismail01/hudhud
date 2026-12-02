@@ -1,5 +1,6 @@
 import { router } from '@/lib/router';
 import { type SFSymbol, SymbolView } from 'expo-symbols';
+import { useScrollToTop } from 'expo-router';
 import { IsFocusedContext } from 'expo-router/build/react-navigation/core/useIsFocused';
 import { type ComponentRef, createContext, type ReactNode, use, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -27,7 +28,7 @@ import { MAX_NOTES, MotiveNotes } from '@/ui/motive-notes';
 import { DoMore } from '@/ui/do-more';
 import { FocusSheet } from '@/ui/focus-picker';
 import { HeartSheet } from '@/ui/heart-sheet';
-import { LighterPill, LighterSheet } from '@/ui/lighter-sheet';
+import { LIGHTER_MESSAGE, LighterChoices, LighterPill, LighterSheet } from '@/ui/lighter-sheet';
 import { awayLine } from '@/lib/away';
 import { MemorizeNow } from '@/ui/memorize-now';
 import { TodayOnlyLine } from '@/ui/today-only';
@@ -35,14 +36,15 @@ import { Button, Card, feel, Lipped, IconButton } from '@/ui/core';
 import { StreakPill } from '@/ui/data';
 import { PathNode } from '@/ui/path-node';
 import { Sheet } from '@/ui/sheet';
+import { announce } from '@/ui/states';
 import { tabPillTop } from '@/ui/tab-bar';
 import { lookOf, READING, mainRanges, mainTitle, type Mark, marksOf, shortTitle, startWord, thenLine } from '@/ui/task-look';
 import { actionMenu } from '@/ui/action-menu';
-import { color, control, hue, type HueName, margin, outline, radius, space, useLines, usePalette } from '@/ui/tokens';
+import { color, control, hue, type HueName, margin, outline, radius, space, useLines, usePalette, opacity } from '@/ui/tokens';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { TomorrowCard } from '@/ui/tomorrow';
 import { face, Txt } from '@/ui/type';
-import { useShortWhy, WhySheet } from '@/ui/why-sheet';
+import { useShortWhy, useWhy, WhyFacts, WhySheet } from '@/ui/why-sheet';
 
 const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
 /**
@@ -169,7 +171,18 @@ function Today({ preview }: { preview?: TodayPreview }) {
   const readDone = !!reading?.done || (!reading && log.some((row) => row.day === today && row.kind === READ_LOG));
   const [why, setWhy] = useState<Task | null>(null);
   const [lastSkip, setLastSkip] = useState<Task | null>(() => skippedToday.find((t) => t.id === preview?.skipped) ?? null);
+  // Said too: the page changes under VoiceOver without moving its focus.
+  const skipped = (task: Task) => {
+    setLastSkip(task);
+    announce('Skipped for today. Undo is under the page.');
+  };
   const [minutesOpen, setMinutesOpen] = useState(false);
+  // The minutes sheet steps to the lighter-days choice in place; it opens on the minutes each time.
+  const [minutesStep, setMinutesStep] = useState<'minutes' | 'lighter'>('minutes');
+  const openMinutes = () => {
+    setMinutesStep('minutes');
+    setMinutesOpen(true);
+  };
   // Lighter days, offered where they help: beside the welcome back and in the minutes sheet (UX_JOURNEY_AUDIT 4).
   const [lighterOpen, setLighterOpen] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
@@ -357,11 +370,15 @@ function Today({ preview }: { preview?: TodayPreview }) {
   // His pose goes with the words (asleep at night whatever they are).
   const birdMood: BirdMood = greeting ? 'wave' : mood === 'sleep' ? mood : shownFocus?.kind === 'late' ? 'determined' : said && said.pose !== 'idle' ? said.pose : mood;
 
+  // The tab pressed again while in front: back to the first screen.
+  const whole = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(whole);
+
   return (
     <Info value={info}>
       <SafeAreaView style={styles.screen} edges={['top']}>
         <ToneWash tone={tone} reduced={reduced} />
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} contentOffset={preview?.below ? { x: 0, y: screen + fold } : undefined}>
+        <ScrollView ref={whole} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} contentOffset={preview?.below ? { x: 0, y: screen + fold } : undefined}>
           <View style={{ minHeight: screen }}>
             <View style={styles.top}>
               <IconButton symbol="gearshape" label="Settings" onPress={() => router.push('/settings')} />
@@ -379,7 +396,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
                       feel.select();
                       setLighterOpen(true);
                     }}
-                    style={({ pressed }) => [styles.mark, styles.easeIn, pressed && { opacity: 0.6 }]}>
+                    style={({ pressed }) => [styles.mark, styles.easeIn, pressed && { opacity: opacity.pressedFace }]}>
                     <Txt variant="caption" numberOfLines={1} style={[styles.markText, { color: hue.emerald.text }]}>
                       Lighter days?
                     </Txt>
@@ -393,9 +410,9 @@ function Today({ preview }: { preview?: TodayPreview }) {
                     hitSlop={{ top: 8, bottom: 8 }}
                     onPress={() => {
                       feel.select();
-                      setMinutesOpen(true);
+                      openMinutes();
                     }}
-                    style={({ pressed }) => [styles.mark, styles.overloaded, pressed && { opacity: 0.6 }]}>
+                    style={({ pressed }) => [styles.mark, styles.overloaded, pressed && { opacity: opacity.pressedFace }]}>
                     <Txt variant="caption" numberOfLines={1} style={[styles.markText, { color: hue.coral.text }]}>
                       {minutesNote.text}
                     </Txt>
@@ -423,6 +440,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
             <Animated.ScrollView
               ref={pager}
               horizontal
+              scrollsToTop={false}
               scrollEventThrottle={16}
               onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
                 useNativeDriver: true,
@@ -485,7 +503,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
                       feel.select();
                       lineGo(shownFocus.target);
                     }}
-                    style={({ pressed }) => [styles.cheerPress, { marginBottom: bird * 0.32 }, pressed && { opacity: 0.6 }]}>
+                    style={({ pressed }) => [styles.cheerPress, { marginBottom: bird * 0.32 }, pressed && { opacity: opacity.pressedFace }]}>
                     <Txt variant="voice" numberOfLines={greeting ? 3 : 2} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={CHEER_SCALE} style={[styles.cheerText, shownFocus && !undoable ? { color: hue[shownFocus.tone].text } : null]}>
                       {cheerWords}
                     </Txt>
@@ -499,7 +517,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
                       onPress={() => {
                         const t = lastSkip;
                         setLastSkip(null);
-                        if (t) void undoSkip(t.id);
+                        if (t) void undoSkip(t.id).then(() => announce('Brought back.'));
                       }}
                       style={{ marginBottom: bird * 0.26, marginLeft: 'auto', marginRight: space.s }}
                     />
@@ -507,7 +525,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
                 </View>
               ) : null}
               <View onLayout={measured(setLower, lower)} style={styles.lower}>
-                <TaskCard page={page} onWhy={setWhy} onSkipped={setLastSkip} onOpen={(task) => setOpened(task.id)} />
+                <TaskCard page={page} onWhy={setWhy} onSkipped={skipped} onOpen={(task) => setOpened(task.id)} />
                 {/* "Memorize now" and "Log a session": one quiet row under the card, on every page. */}
                 <QuietActions hifz={hifz} openMemorize={preview?.open === 'memorize'} />
               </View>
@@ -521,7 +539,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
                 counts as one of the two and, while it shows, the focus suggestion waits (it is the rarer, one-time question).
                 The one line beside Hudhud counts as one of the two, and a goal it names is not said again. */}
             <MotiveNotes
-              onMinutes={() => setMinutesOpen(true)}
+              onMinutes={openMinutes}
               onFocus={() => setFocusOpen(true)}
               onHeart={() => setHeartOpen(true)}
               room={MAX_NOTES - (hifz && heartSuggestion ? 1 : 0) - (focus ? 1 : 0)}
@@ -582,46 +600,47 @@ function Today({ preview }: { preview?: TodayPreview }) {
           skipped={!!opening && skippedToday.some((t) => t.id === opening.id)}
           newPaused={newPaused && !!opening && opening === pending[0]}
           onClose={() => setOpened(null)}
-          onWhy={(task) => {
-            // One sheet at a time: this one goes down, then the reasons come up.
-            setOpened(null);
-            setTimeout(() => setWhy(task), 280);
-          }}
-          onSkipped={setLastSkip}
+          onSkipped={skipped}
         />
         <WhySheet task={why} onClose={() => setWhy(null)} />
         <FocusSheet visible={focusOpen} onClose={() => setFocusOpen(false)} />
         <HeartSheet visible={heartOpen} onClose={() => setHeartOpen(false)} />
-        <Sheet visible={minutesOpen} title="Minutes a day" message={recitedToday ? 'Applies from tomorrow.' : (minutesNote?.sheet ?? (status.targetMissed ? `About ${status.neededMinutes} meets your date.` : `About ${status.neededMinutes} keeps everything.`))} onClose={() => setMinutesOpen(false)}>
-          <Card style={styles.minutes}>
-            <Txt variant="title" style={styles.grow}>
-              {settings.minutes} min
-            </Txt>
-            <IconButton symbol="minus" label={`Fewer minutes, now ${settings.minutes}`} onPress={() => void updateSettings({ ...settings, minutes: Math.max(MIN_MINUTES, settings.minutes - STEP) })} />
-            <IconButton symbol="plus" label={`More minutes, now ${settings.minutes}`} onPress={() => void updateSettings({ ...settings, minutes: Math.min(MAX_MINUTES, settings.minutes + STEP) })} />
-          </Card>
-          {status.neededMinutes > settings.minutes ? (
-            <Button
-              label={`Use ${status.neededMinutes} min`}
-              onPress={() => {
-                void updateSettings({ ...settings, minutes: Math.min(MAX_MINUTES, status.neededMinutes) });
-                setMinutesOpen(false);
-              }}
-            />
+        <Sheet
+          visible={minutesOpen}
+          title={minutesStep === 'lighter' ? 'Lighter days' : 'Minutes a day'}
+          message={minutesStep === 'lighter' ? LIGHTER_MESSAGE : recitedToday ? 'Applies from tomorrow.' : (minutesNote?.sheet ?? (status.targetMissed ? `About ${status.neededMinutes} meets your date.` : `About ${status.neededMinutes} keeps everything.`))}
+          onClose={() => setMinutesOpen(false)}>
+          {minutesStep === 'lighter' ? (
+            <>
+              <LighterChoices onClose={() => setMinutesOpen(false)} />
+              <Button kind="text" label="Back" onPress={() => setMinutesStep('minutes')} />
+            </>
           ) : (
-            <Button label="Done" onPress={() => setMinutesOpen(false)} />
+            <>
+              <Card style={styles.minutes}>
+                <Txt variant="title" style={styles.grow}>
+                  {settings.minutes} min
+                </Txt>
+                <IconButton symbol="minus" label={`Fewer minutes, now ${settings.minutes}`} onPress={() => void updateSettings({ ...settings, minutes: Math.max(MIN_MINUTES, settings.minutes - STEP) })} />
+                <IconButton symbol="plus" label={`More minutes, now ${settings.minutes}`} onPress={() => void updateSettings({ ...settings, minutes: Math.min(MAX_MINUTES, settings.minutes + STEP) })} />
+              </Card>
+              {status.neededMinutes > settings.minutes ? (
+                <Button
+                  label={`Use ${status.neededMinutes} min`}
+                  onPress={() => {
+                    void updateSettings({ ...settings, minutes: Math.min(MAX_MINUTES, status.neededMinutes) });
+                    setMinutesOpen(false);
+                  }}
+                />
+              ) : (
+                <Button label="Done" onPress={() => setMinutesOpen(false)} />
+              )}
+              {/* More than the minutes allow: lighter days are the other way through a hard stretch (a step of this sheet, never a second one). */}
+              {!pause ? (
+                <Button kind="text" label="Lighter days" onPress={() => setMinutesStep('lighter')} />
+              ) : null}
+            </>
           )}
-          {/* More than the minutes allow: lighter days are the other way through a hard stretch (the sheet gate waits for this one to close). */}
-          {!pause ? (
-            <Button
-              kind="text"
-              label="Lighter days"
-              onPress={() => {
-                setMinutesOpen(false);
-                setLighterOpen(true);
-              }}
-            />
-          ) : null}
         </Sheet>
         <LighterSheet visible={lighterOpen} onClose={() => setLighterOpen(false)} />
       </SafeAreaView>
@@ -723,7 +742,7 @@ function Chips({ pages, index, justDone, onPick, onLayout }: { pages: Page[]; in
   }, [index, xs]);
   return (
     <View onLayout={onLayout}>
-      <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      <ScrollView ref={row} horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {pages.map((p, i) => {
           const key = keyOf(p);
           return (
@@ -770,7 +789,7 @@ function Chip({ page, current, pop, onPress }: { page: Page; current: boolean; p
         feel.select();
         onPress();
       }}
-      style={({ pressed }) => [styles.chipTouch, pressed && { opacity: 0.6 }]}>
+      style={({ pressed }) => [styles.chipTouch, pressed && { opacity: opacity.pressedFace }]}>
       <View style={[styles.chip, { borderColor: edges.hairline }, current ? { backgroundColor: hue[tone].wash, borderColor: edges.hue[tone].base } : null]}>
         {done ? (
           <Animated.View style={{ transform: [{ scale }] }}>
@@ -1010,7 +1029,7 @@ function TaskCard({ page, onWhy, onSkipped, onOpen }: { page: Page; onWhy: (task
             feel.select();
             onOpen(task);
           }}
-          style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
+          style={({ pressed }) => [styles.row, pressed && { opacity: opacity.pressedFace }]}>
           <PathNode state={task.done ? 'solid' : skipped ? 'locked' : 'current'} size={56} />
           <View style={styles.rowText}>
             <Txt variant="card" numberOfLines={3} style={(task.done || skipped) && { color: color.muted }}>
@@ -1056,7 +1075,7 @@ function TaskCard({ page, onWhy, onSkipped, onOpen }: { page: Page; onWhy: (task
             </Lipped>
           </View>
         )}
-        <Sheet visible={!!asking} title="Skip everything?" message="Nothing recited today counts as a missed day." onClose={() => setAsking(null)}>
+        <Sheet visible={!!asking} title={SKIP_ALL.title} message={SKIP_ALL.message} onClose={() => setAsking(null)}>
           <Button label="Keep it" onPress={() => setAsking(null)} />
           <Button
             label="Skip anyway"
@@ -1105,20 +1124,36 @@ function QuietActions({ hifz, openMemorize }: { hifz: boolean; openMemorize?: bo
   );
 }
 
+/** Asked before a skip that leaves the day with nothing recited: one wording, on the card and in the task's sheet. */
+const SKIP_ALL = { title: 'Skip everything?', message: 'Your streak needs one recitation a day.' } as const;
+
 /**
  * A task of today's in a sheet, opened from its card: its art, what it covers, a few words of why,
  * its flags, and Start, Not today and Why?, with "Done it already?". Done, it offers History; skipped, Bring back.
+ * The skip question and the reasons are steps of this sheet.
  */
-function TaskSheet({ task, skipped, newPaused, onClose, onWhy, onSkipped }: { task: Task | null; skipped: boolean; newPaused: boolean; onClose: () => void; onWhy: (task: Task) => void; onSkipped: (task: Task) => void }) {
+function TaskSheet({ task, skipped: skippedNow, newPaused, onClose, onSkipped }: { task: Task | null; skipped: boolean; newPaused: boolean; onClose: () => void; onSkipped: (task: Task) => void }) {
   const info = use(Info);
   const { skipTask, undoSkip, skipMissesDay } = useStoreActions();
   const edges = useLines();
-  const [asking, setAsking] = useState<Task | null>(null);
+  // One sheet whose content steps (never a sheet from a sheet): the task, the question before a skip that leaves the
+  // day with nothing recited, or the reasons. It opens on the task each time; the step stays while it slides away.
+  const [step, setStep] = useState<'task' | 'skip' | 'why'>('task');
+  const [open, setOpen] = useState(!!task);
+  if (!!task !== open) {
+    setOpen(!!task);
+    if (task) setStep('task');
+  }
   // Kept while the sheet slides away, so its words do not vanish under it.
   const [shown, setShown] = useState<Task | null>(task);
   if (task && task !== shown) setShown(task);
   const t = task ?? shown;
+  // Whether it is skipped is held the same way: the parent knows only while the sheet is open.
+  const [heldSkipped, setHeldSkipped] = useState(skippedNow);
+  if (task && skippedNow !== heldSkipped) setHeldSkipped(skippedNow);
+  const skipped = task ? skippedNow : heldSkipped;
   const short = useShortWhy(task && !task.done && !skipped ? task : null);
+  const why = useWhy(step === 'why' ? t : null);
   if (!t) return <Sheet visible={false} title="" onClose={onClose}>{null}</Sheet>;
   const look = lookOf(t);
   const label = labelOf(mainRanges(t), thePrint());
@@ -1127,13 +1162,37 @@ function TaskSheet({ task, skipped, newPaused, onClose, onWhy, onSkipped }: { ta
 
   const minutes = Math.max(1, Math.round(t.minutes ?? 0));
   const skip = () => {
-    if (skipMissesDay(t.id)) setAsking(t);
+    if (skipMissesDay(t.id)) setStep('skip');
     else {
       feel.select();
       onClose();
       void skipTask(t.id).then((ok) => ok && onSkipped(t));
     }
   };
+  if (step === 'skip') {
+    return (
+      <Sheet visible={!!task} title={SKIP_ALL.title} message={SKIP_ALL.message} onClose={onClose}>
+        <Button label="Keep it" onPress={() => setStep('task')} />
+        <Button
+          label="Skip anyway"
+          kind="text"
+          onPress={() => {
+            onClose();
+            void skipTask(t.id).then((ok) => ok && onSkipped(t));
+          }}
+        />
+      </Sheet>
+    );
+  }
+  if (step === 'why') {
+    return (
+      <Sheet visible={!!task} title="Why this?" message={why?.summary} onClose={onClose}>
+        <WhyFacts task={t} why={why} onClose={onClose} />
+        <Button label="Got it" onPress={onClose} />
+        <Button kind="text" label="Back" onPress={() => setStep('task')} />
+      </Sheet>
+    );
+  }
   return (
     <Sheet visible={!!task} title={look.label} message={t.extra && !t.logged ? `Extra: ${mainTitle(t)}` : mainTitle(t)} onClose={onClose}>
       <View style={styles.sheetTop}>
@@ -1146,7 +1205,7 @@ function TaskSheet({ task, skipped, newPaused, onClose, onWhy, onSkipped }: { ta
         <Txt variant="caption" center numberOfLines={2}>
           {t.done ? `${RATING_WORD[t.rating ?? 'solid']} · +${t.earned ?? 0} noor` : [`${t.subtitle ? `${t.subtitle} · ` : ''}${minutes} min`, short, label.pageRef].filter(Boolean).join(' · ')}
         </Txt>
-        {marks.length ? <Marks marks={marks} onPress={() => onWhy(t)} /> : null}
+        {marks.length ? <Marks marks={marks} onPress={() => setStep('why')} /> : null}
       </View>
       {t.done ? (
         <Button
@@ -1187,7 +1246,7 @@ function TaskSheet({ task, skipped, newPaused, onClose, onWhy, onSkipped }: { ta
             accessibilityLabel="Why this?"
             onPress={() => {
               feel.select();
-              onWhy(t);
+              setStep('why');
             }}
             face={color.raised}
             edge={color.hairline}
@@ -1219,19 +1278,6 @@ function TaskSheet({ task, skipped, newPaused, onClose, onWhy, onSkipped }: { ta
           }}
         />
       ) : null}
-      <Sheet visible={!!asking} title="Skip everything?" message="Nothing recited today counts as a missed day." onClose={() => setAsking(null)}>
-        <Button label="Keep it" onPress={() => setAsking(null)} />
-        <Button
-          label="Skip anyway"
-          kind="text"
-          onPress={() => {
-            const a = asking;
-            setAsking(null);
-            onClose();
-            if (a) void skipTask(a.id).then((ok) => ok && onSkipped(a));
-          }}
-        />
-      </Sheet>
     </Sheet>
   );
 }
@@ -1361,7 +1407,7 @@ function Marks({ marks, onPress }: { marks: Mark[]; onPress: () => void }) {
             feel.select();
             onPress();
           }}
-          style={({ pressed }) => [styles.mark, { backgroundColor: hue[mark.tone].wash }, pressed && { opacity: 0.6 }]}>
+          style={({ pressed }) => [styles.mark, { backgroundColor: hue[mark.tone].wash }, pressed && { opacity: opacity.pressedFace }]}>
           <Txt variant="caption" style={[styles.markText, { color: hue[mark.tone].text }]}>
             {mark.word}
           </Txt>

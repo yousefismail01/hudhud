@@ -2,7 +2,7 @@
  * Pooled ratings through the app's own calls (lib/pooled-api) and the phone's
  * own records (lib/pooled), against the real SQL through PostgREST: phones
  * send signed out, a signed-in token is refused, nothing raw comes back, a
- * cell shows only once 20 phones made it, and "Delete what I sent" takes back
+ * cell shows only once 20 phones made it, and "Delete sent data" takes back
  * one phone's rows and nobody else's.
  */
 import { surahRange } from '@/data/quran';

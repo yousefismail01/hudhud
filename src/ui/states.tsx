@@ -20,6 +20,20 @@ import { Button } from '@/ui/core';
 import { color, hue, icon, motion, radius, space, status } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
+/**
+ * Reads `text` aloud whenever it becomes something new: for a result a screen shows without moving focus (a note,
+ * "That did not save", a running summary). iOS has no live regions and its alert role says nothing, so a line that
+ * only carries `accessibilityLiveRegion` is silent there; this is the same on both platforms.
+ */
+export function useAnnounce(text: string | null | undefined) {
+  const said = useRef<string | null>(null);
+  useEffect(() => {
+    const next = text || null;
+    if (next && next !== said.current) announce(next);
+    said.current = next;
+  }, [text]);
+}
+
 /** Read a result aloud to VoiceOver (and TalkBack). Safe to call with nothing running. */
 export function announce(text: string) {
   if (!text) return;

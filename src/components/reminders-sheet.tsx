@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 
-import { Segmented } from '@/ui/controls';
+import { SegmentedControl } from '@/ui/controls';
 import { TimeSteppers } from '@/components/time-steppers';
 import { DAY_PARTS, type DayPart, PART_ORDER, readReminders, readTimeOfDay, type ReminderSettings, type TimeOfDay } from '@/lib/reminders';
 import { PUSH_SWITCHES } from '@/lib/push';
@@ -73,11 +73,11 @@ export function RemindersSheet({
       <SwitchRow label="Reminders" value={on} disabled={denied} onChange={(next) => void turn(next)} />
       {on ? (
         <>
-          <Segmented
-            label="Time of day"
+          <SegmentedControl
+            accessibilityLabel="Time of day"
             options={PART_ORDER.map((part) => ({ value: part, label: SHORT[part] }))}
             value={time.part}
-            onPick={(part) => save({ timeOfDay: { part, minutes: part === time.part ? time.minutes : DAY_PARTS[part].minutes } })}
+            onChange={(part) => save({ timeOfDay: { part, minutes: part === time.part ? time.minutes : DAY_PARTS[part].minutes } })}
           />
           <TimeSteppers compact minutes={time.minutes} onChange={(minutes) => save({ timeOfDay: { ...time, minutes } })} />
           <SwitchRow

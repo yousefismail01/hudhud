@@ -5,6 +5,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
 import { useCallback, useEffect, useState } from 'react';
 
 import { AppBoundary, RootError, ScreenError } from '@/components/app-error';
@@ -66,6 +67,12 @@ function RootLayout() {
       border: colors.line,
     },
   };
+
+  // The window behind the screens is the canvas of the app's own theme, so nothing of another colour shows at the
+  // hand-over from the splash, under a swipe back, or behind a sheet (docs/IOS_NATIVE_STANDARDS.md, launch).
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(colors.background).catch(() => {});
+  }, [colors.background]);
 
   // The splash stays up until the typefaces are in, so text never appears in a fallback face.
   // If they fail to load the app still opens, in the system faces.
@@ -185,8 +192,9 @@ function Screens() {
       <Stack.Screen name="by-heart" />
       <Stack.Screen name="goals" />
       <Stack.Screen name="week" />
-      <Stack.Screen name="recite" options={{ animation: 'fade', gestureEnabled: false }} />
-      <Stack.Screen name="read" options={{ animation: 'fade', gestureEnabled: false }} />
+      {/* The edge swipe leaves these until there is something to lose: the timer guard asks then, and once the work is saved the screen's own moments lead out (each sets `gestureEnabled`). */}
+      <Stack.Screen name="recite" options={{ animation: 'fade' }} />
+      <Stack.Screen name="read" options={{ animation: 'fade' }} />
       <Stack.Screen name="khatm" />
       <Stack.Screen name="log-session" />
       {/* Swiping right turns the page (right to left, as printed), so the edge swipe back is off: Back is in the header. */}

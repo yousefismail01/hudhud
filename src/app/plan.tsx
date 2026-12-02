@@ -238,7 +238,7 @@ export default function PlanScreen() {
         {STREAK_GOALS.map((d) => (
           <Choice key={d} label={`${d}-day streak`} selected={settings.streakGoal === d} onPress={() => pick({ ...settings, streakGoal: d })} />
         ))}
-        <Choice label="No goal" selected={!settings.streakGoal} onPress={() => pick({ ...settings, streakGoal: 0 })} />
+        <Choice label="No target" selected={!settings.streakGoal} onPress={() => pick({ ...settings, streakGoal: 0 })} />
       </Sheet>
 
       <Sheet visible={open === 'motives'} title="What matters" message={when} onClose={close}>

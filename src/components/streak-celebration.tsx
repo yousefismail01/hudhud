@@ -94,7 +94,7 @@ function Goal({ onDone, onSkip }: { onDone: (days: number) => unknown; onSkip: (
       </ScrollView>
       <View style={styles.footer}>
         <Notice text={failed} />
-        <Button label="Commit to this target" disabled={days === null} busy={busy} onPress={() => void commit()} />
+        <Button label="Set target" disabled={days === null} busy={busy} onPress={() => void commit()} />
         <Button kind="text" label="Not now" onPress={onSkip} />
       </View>
     </SafeAreaView>

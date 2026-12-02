@@ -143,7 +143,7 @@ export function MotiveNotes({
   if (hifz && suggestsFewerMinutes({ settings, recitedDays, today, hints: motiveHints, minMinutes: MIN_MINUTES, paused: pausedDays })) {
     all.push({
       key: 'pace',
-      text: 'Missed days? Try fewer minutes',
+      text: 'Fewer minutes may fit better',
       hint: 'Opens your daily minutes',
       symbol: 'tortoise',
       tone: 'blue',

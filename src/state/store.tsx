@@ -1687,6 +1687,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           // What the backup's reciter was already asked (lib/asks); a backup from before it reads as asked.
           latestAsks.current = readAsks(await getSetting(db, ASKS_KEY).catch(() => null));
           setAsks(latestAsks.current);
+          // The backup's own record of what the projection said (lib/selfcheck), not this phone's from before.
+          latestEstimates.current = readEstimates(await getSetting(db, ESTIMATES_KEY).catch(() => null));
+          setEstimates(latestEstimates.current);
           setNow(Date.now());
         } catch (error) {
           // Saved, but not read back: memory is the old data. Stop here; Retry loads what is saved.
@@ -1707,7 +1710,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     async (next: Agenda, time: number, plan?: Task[]) => {
       const day = dayKey(time);
       const before = latestAgenda.current;
-      const tasks = plan ?? rebuildPlan(latest.current, latestSettings.current, time, planFor(time), next);
+      const built = plan ?? rebuildPlan(latest.current, latestSettings.current, time, planFor(time), next);
+      // A reader who does no hifz has no hifz tasks, whatever is marked memorized (as `planNow`).
+      const tasks = latestSettings.current.hifz === false ? built.filter((task) => task.done) : built;
       await saveDay(db, { plans: [{ day, json: JSON.stringify(tasks) }], settings: agendaRows(before, next) });
       latestAgenda.current = next;
       setAgenda(next);
@@ -1925,6 +1930,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const doMore = useCallback(
     (kind: ExtraKind): Promise<string | null> =>
       planQueue.current(async () => {
+        // A reader who does no hifz has no hifz tasks (`commitAgenda` would drop the extra): nothing is added.
+        if (latestSettings.current.hifz === false) return null;
         const time = Date.now();
         const current = await todayPlan(time);
         const added = addExtra(latest.current, latestSettings.current, time, current, latestAgenda.current, kind);
@@ -2270,7 +2277,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const saved = useMemo<object>(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [snapshot, settings, plan, agenda, log, holds, freezeState, freezeSeen, motiveHints, paceState, khatmState, feedback, onboarded],
+    [snapshot, settings, plan, agenda, log, holds, freezeState, freezeSeen, motiveHints, paceState, khatmState, feedback, onboarded, marks, teacherChecks, asks, estimates],
   );
 
   const value = useMemo<Store>(

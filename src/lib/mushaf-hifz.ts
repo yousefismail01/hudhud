@@ -3,7 +3,7 @@
  * what it offers, and which of today's tasks a page holds. Pure: everything is read from the plan's own
  * answers (the snapshot, `passageOutlook`, today's tasks), never worked out again.
  */
-import { ayahRef, type AyahRange, passageOfAyah, passageRange } from '@/data/quran';
+import { type AyahRange, passageOfAyah, passageRange } from '@/data/quran';
 import { isDueOn, type PassageOutlook, type Task } from '@/lib/plan';
 import { type Snapshot } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween } from '@/lib/strength';
@@ -55,6 +55,3 @@ export function ayahHifz(snapshot: Snapshot, ayah: number, now: number, outlook:
   const days = calendarDaysBetween(now, o.dueAt);
   return { ...base, line: `Memorized, back ${days <= 1 ? 'tomorrow' : `in ${days} days`}`, tone };
 }
-
-/** The surah an ayah is in, by number (what Memorize next pins). */
-export const surahOfAyahN = (ayah: number) => ayahRef(ayah).surah.n;

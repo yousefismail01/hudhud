@@ -9,14 +9,15 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useReducedMotion } from '@/components/motion';
 import { feel } from '@/ui/core';
 import { useGlass } from '@/ui/glass';
-import { color, outline, usePalette, useScheme, useLines } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { color, outline, usePalette, useScheme, useLines, opacity } from '@/ui/tokens';
+import { face, Txt } from '@/ui/type';
 
-const ICONS: Record<string, { symbol: SFSymbol; label: string }> = {
-  index: { symbol: 'house', label: 'Today' },
-  journey: { symbol: 'book.closed', label: 'Quran' },
-  community: { symbol: 'person.2', label: 'Community' },
-  you: { symbol: 'person', label: 'You' },
+/** Each tab's symbol, and its filled form for the tab in front (as the system tab bar draws the chosen one). */
+const ICONS: Record<string, { symbol: SFSymbol; on: SFSymbol; label: string }> = {
+  index: { symbol: 'house', on: 'house.fill', label: 'Today' },
+  journey: { symbol: 'book.closed', on: 'book.closed.fill', label: 'Quran' },
+  community: { symbol: 'person.2', on: 'person.2.fill', label: 'Community' },
+  you: { symbol: 'person', on: 'person.fill', label: 'You' },
 };
 // Four slots: a 312-pt pill, slimmer than before (owner's notes, 2026-11-30), 31 pt each side on a 375-pt phone;
 // "Community" fits a slot at the label's size (and shrinks rather than break at larger text).
@@ -38,10 +39,11 @@ export const tabPillTop = (insetBottom: number) => pillBottom(insetBottom) + HEI
 /** Whether this build and phone draw Liquid Glass at all (iOS 26, built with its SDK, the API really there). Fixed for the run. */
 /**
  * A small pill floating above the content, icon over label; a pale capsule slides to the chosen tab.
+ * Pressing the tab already in front takes its screen back to the top, as on any iPhone.
  * On iOS 26 its face is Liquid Glass (content passes beneath it, blurred); elsewhere, or with Reduce
  * Transparency, it is the solid white pill.
  */
-export function FloatingBar({ state, navigateToTab }: Pick<BottomTabBarProps, 'state' | 'navigateToTab'>) {
+export function FloatingBar({ state, navigateToTab, emitter }: Pick<BottomTabBarProps, 'state' | 'navigateToTab' | 'emitter'>) {
   const lines = useLines();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -71,11 +73,15 @@ export function FloatingBar({ state, navigateToTab }: Pick<BottomTabBarProps, 's
             accessibilityLabel={icon.label}
             accessibilityState={{ selected: focused }}
             onPress={() => {
+              // As the system tab bar: the press is announced first (a tab already in front scrolls to its top,
+              // `useScrollToTop`), then the tab changes. Felt only when it changes.
+              const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+              if (focused || event.defaultPrevented) return;
               feel.select();
               navigateToTab(route.key);
             }}
-            style={({ pressed }) => [styles.slot, { opacity: pressed ? 0.55 : 1 }]}>
-            <SymbolView accessible={false} name={icon.symbol} size={20} weight={focused ? 'semibold' : 'regular'} tintColor={color.text} />
+            style={({ pressed }) => [styles.slot, { opacity: pressed ? opacity.pressed : 1 }]}>
+            <SymbolView accessible={false} name={focused ? icon.on : icon.symbol} size={20} weight="regular" tintColor={color.text} />
             {/* One line in its slot at any text size: "Community" shrinks rather than break in two. */}
             <Txt variant="caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.label, focused && styles.labelOn]}>
               {icon.label}
@@ -131,6 +137,6 @@ const styles = StyleSheet.create({
   highlight: { position: 'absolute', left: PAD, top: PAD, width: SLOT, height: HEIGHT, borderRadius: HEIGHT / 2, backgroundColor: color.pillOn },
   highlightGlass: { backgroundColor: color.pillGlassOn },
   slot: { width: SLOT, height: HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  label: { fontSize: 11, lineHeight: 13, color: color.text, fontFamily: 'HankenGrotesk_500Medium' },
-  labelOn: { fontFamily: 'HankenGrotesk_600SemiBold' },
+  label: { fontSize: 11, lineHeight: 13, color: color.text, fontFamily: face.medium },
+  labelOn: { fontFamily: face.semibold },
 });

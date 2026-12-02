@@ -231,7 +231,7 @@ describe('the plan on a lighter day', () => {
     expect(plain.some((r) => r.id === `reminder:streak:${tomorrow}`)).toBe(true);
     expect(light.some((r) => r.id === `reminder:streak:${tomorrow}`)).toBe(false);
     expect(light.find((r) => r.id === `reminder:daily:${tomorrow}`)).toMatchObject({ title: 'A lighter day', body: 'A lighter day, 15 min' });
-    expect(light.find((r) => r.id === `reminder:daily:${shiftDay(TODAY, 4)}`)).toMatchObject({ title: 'Time to recite', body: 'Your plan is ready · 45 min' });
+    expect(light.find((r) => r.id === `reminder:daily:${shiftDay(TODAY, 4)}`)).toMatchObject({ title: 'Time to recite', body: 'Your plan is ready, 45 min' });
   });
 });
 

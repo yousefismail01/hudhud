@@ -350,6 +350,7 @@ export function MushafPages({ ranges: given, width, offline = false, active, onH
         data={pages}
         keyExtractor={(p) => String(p)}
         horizontal
+        scrollsToTop={false}
         pagingEnabled
         initialScrollIndex={pages.length - 1}
         showsHorizontalScrollIndicator={false}

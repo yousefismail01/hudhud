@@ -5,7 +5,7 @@ import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 import { PressScale, Rise, useReducedMotion } from '@/components/motion';
 import { Bird } from '@/ui/bird';
 import { chosen, dimmed, pale, Tick } from '@/ui/controls';
-import { Card, feel, IconButton, Wash } from '@/ui/core';
+import { Button, Card, feel, IconButton, Wash } from '@/ui/core';
 import { Progress } from '@/ui/data';
 import type { HudhudMood } from '@/ui/hudhud';
 import { OnboardingArt } from '@/ui/onboarding-art';
@@ -124,8 +124,11 @@ const STAGES = ['Reading what you know', 'Sizing your daily review', 'Fitting ne
 export function Building({ onDone, art }: { onDone: () => void; art: number }) {
   const [stage, setStage] = useState(0);
   const bar = useAnimatedValue(0);
+  // With Reduce Motion nothing advances by itself: the plan is said to be ready, and Continue goes on.
+  const reduced = useReducedMotion();
 
   useEffect(() => {
+    if (reduced) return;
     if (stage >= STAGES.length) {
       const timer = setTimeout(onDone, 450);
       return () => clearTimeout(timer);
@@ -134,7 +137,21 @@ export function Building({ onDone, art }: { onDone: () => void; art: number }) {
     const animation = Animated.timing(bar, { toValue: 1, duration: 800, easing: Easing.inOut(Easing.quad), useNativeDriver: false });
     animation.start(({ finished }) => finished && setStage((current) => current + 1));
     return () => animation.stop();
-  }, [stage, bar, onDone]);
+  }, [stage, bar, onDone, reduced]);
+
+  if (reduced)
+    return (
+      <View style={styles.building}>
+        <View style={{ width: art * 1.5, height: art * 1.15 }}>
+          <OnboardingArt name="buildingPlan" size={art} style={styles.buildingArt} />
+          <Bird mood="thinking" size={art * 0.62} style={styles.buildingBird} />
+        </View>
+        <Txt variant="voice" center accessibilityRole="header" style={styles.buildingTitle}>
+          Your plan is built
+        </Txt>
+        <Button label="Continue" onPress={onDone} />
+      </View>
+    );
 
   return (
     <View style={styles.building}>

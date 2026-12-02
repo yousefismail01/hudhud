@@ -22,7 +22,7 @@ import { useAccount } from '@/state/account';
 import { Button, feel } from '@/ui/core';
 import { OutlinedField } from '@/ui/fields';
 import { SignInButtons } from '@/ui/sign-in';
-import { color, radius, space } from '@/ui/tokens';
+import { color, radius, space, opacity } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 type Props = {
@@ -480,5 +480,5 @@ const styles = StyleSheet.create({
   legal: { paddingHorizontal: space.l },
   link: { textDecorationLine: 'underline', color: color.text },
   switch: { minHeight: 44, justifyContent: 'center', marginTop: space.s, borderRadius: radius.tile },
-  pressed: { opacity: 0.5 },
+  pressed: { opacity: opacity.pressed },
 });

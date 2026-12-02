@@ -149,9 +149,10 @@ export function Lipped({ face, edge, depth = lip, round = radius.full, faceStyle
         to(0);
         onPressOut?.(event);
       }}>
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: depth, borderRadius: round, backgroundColor: edge }]} />
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.smooth, { top: depth, borderRadius: round, backgroundColor: edge }]} />
       <Animated.View
         style={[
+          styles.smooth,
           { borderRadius: round, backgroundColor: face, overflow: 'hidden' },
           faceStyle,
           { transform: [{ translateY: press.interpolate({ inputRange: [0, 1], outputRange: [0, depth] }) }] },
@@ -215,7 +216,7 @@ export function Button({ label, onPress, kind = 'primary', tone = 'emerald', nig
         disabled={off}
         hitSlop={8}
         onPress={textPress}
-        style={({ pressed }) => [styles.textButton, { opacity: pressed ? 0.5 : off ? 0.4 : 1 }, style]}>
+        style={({ pressed }) => [styles.textButton, { opacity: pressed ? opacity.pressed : off ? opacity.disabled : 1 }, style]}>
         <Txt variant="label" tone={night ? 'nightText' : 'text'} style={styles.buttonLabel} maxFontSizeMultiplier={maxScale} numberOfLines={maxScale ? 1 : undefined} adjustsFontSizeToFit={!!maxScale}>
           {label}
         </Txt>
@@ -350,7 +351,7 @@ export function IconButton({
       accessibilityLabel={label}
       hitSlop={4}
       onPress={guarded}
-      style={({ pressed }) => [styles.icon, ring && [styles.iconRing, { borderColor: lines.hairline }], ring && { borderColor: lines.hairline }, { opacity: pressed ? 0.45 : 1 }]}>
+      style={({ pressed }) => [styles.icon, ring && [styles.iconRing, { borderColor: lines.hairline }], { opacity: pressed ? opacity.pressed : 1 }]}>
       <SymbolView accessible={false} name={symbol} size={ring ? 18 : 20} weight="semibold" tintColor={night ? color.nightText : color.text} />
     </Pressable>
   );
@@ -408,7 +409,7 @@ export function Card({ tint, night, style, children, ...rest }: CardProps) {
 export function Panel({ style, children, ...rest }: ViewProps & { children: ReactNode }) {
   const lines = useLines();
   return (
-    <View {...rest} style={[[styles.panel, { borderColor: lines.hairline }], { borderColor: lines.hairline }, style]}>
+    <View {...rest} style={[styles.panel, { borderColor: lines.hairline }, style]}>
       {children}
     </View>
   );
@@ -506,97 +507,24 @@ export function Tile({
   );
 }
 
-/**
- * A chunky key-cap chip: white, outlined, standing on a grey lip, its label in
- * the hue's colour. The reference's program blocks; here, passages and pages that open their juz.
- */
-export function KeyChip({ label, onPress, hint, tone = 'blue' }: { label: string; onPress: () => void; hint?: string; tone?: HueName }) {
-  const lines = useLines();
-  return (
-    <Lipped
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint={hint}
-      onPress={() => {
-        feel.select();
-        onPress();
-      }}
-      face={color.raised}
-      edge={color.hairline}
-      depth={3}
-      round={10}
-      faceStyle={[[styles.keyChip, { borderColor: lines.hairline }], { borderColor: lines.hairline }]}>
-      <Txt variant="label" style={[styles.keyLabel, { color: hue[tone].text }]}>
-        {label}
-      </Txt>
-    </Lipped>
-  );
-}
-
-/** A big figure beside a small label, in an outlined pill: "4 / day streak". */
-export function StatChip({
-  value,
-  label,
-  tone,
-  onPress,
-  accessibilityLabel,
-}: {
-  value: string;
-  label: string;
-  tone?: HueName;
-  onPress?: () => void;
-  accessibilityLabel?: string;
-}) {
-  const lines = useLines();
-  const body = (
-    <>
-      <Txt variant="title" tone={tone} style={styles.statValue}>
-        {value}
-      </Txt>
-      <Txt variant="micro" tone="muted" style={styles.statLabel}>
-        {label}
-      </Txt>
-    </>
-  );
-  if (!onPress) {
-    return (
-      <View accessible accessibilityLabel={accessibilityLabel ?? `${value} ${label}`} style={[styles.stat, [styles.statFace, { borderColor: lines.hairline }], { borderColor: lines.hairline }]}>
-        {body}
-      </View>
-    );
-  }
-  return (
-    <Lipped
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? `${value} ${label}`}
-      onPress={() => {
-        feel.select();
-        onPress();
-      }}
-      face={color.raised}
-      edge={color.hairline}
-      depth={3}
-      faceStyle={[styles.stat, [styles.statFace, { borderColor: lines.hairline }], { borderColor: lines.hairline }]}>
-      {body}
-    </Lipped>
-  );
-}
-
 const styles = StyleSheet.create({
   navBar: { height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.s },
   navSide: { width: 52, alignItems: 'flex-start' },
   navRight: { alignItems: 'flex-end' },
-  navTitle: { flex: 1, textAlign: 'center', fontSize: 18, fontFamily: face.bold },
+  navTitle: { flex: 1, textAlign: 'center', fontSize: 17, lineHeight: 22, fontFamily: face.semibold },
   flexOne: { flex: 1 },
   button: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl },
   buttonRow: { flexDirection: 'row', alignItems: 'center', gap: space.s, flexShrink: 1 },
   flatButton: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl, borderRadius: radius.soft, borderCurve: 'continuous' },
   textButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.l },
   buttonLabel: { fontSize: 17, fontFamily: face.bold },
+  /** iOS's corner curve (a squircle), on every rounded surface built here. */
+  smooth: { borderCurve: 'continuous' },
   icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   headerButton: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: color.raised, borderWidth: StyleSheet.hairlineWidth },
   iconRing: { backgroundColor: color.raised, borderWidth: outline },
   card: {
+    borderCurve: 'continuous',
     borderRadius: radius.card,
     padding: space.l,
     backgroundColor: color.raised,
@@ -604,6 +532,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: outline + 2,
   },
   panel: {
+    borderCurve: 'continuous',
     borderRadius: radius.panel,
     padding: space.xl,
     backgroundColor: color.raised,
@@ -613,10 +542,4 @@ const styles = StyleSheet.create({
   pressCard: { borderWidth: outline, padding: space.l },
   tile: { minHeight: 96, padding: space.l, alignItems: 'center', justifyContent: 'center' },
   tileCompact: { minHeight: 72, paddingVertical: space.s, paddingHorizontal: space.s },
-  stat: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 52, paddingLeft: space.l, paddingRight: space.xl, borderRadius: radius.full },
-  statFace: { backgroundColor: color.raised, borderWidth: outline },
-  keyChip: { minHeight: 40, paddingHorizontal: space.m, justifyContent: 'center', borderWidth: outline },
-  keyLabel: { fontFamily: face.bold },
-  statValue: { fontSize: 24, lineHeight: 28 },
-  statLabel: { maxWidth: 84 },
 });

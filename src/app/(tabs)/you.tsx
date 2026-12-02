@@ -1,6 +1,6 @@
-import { type Href } from 'expo-router';
+import { type Href, useScrollToTop } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { type ReactNode, useMemo } from 'react';
+import { type ComponentRef, type ReactNode, useMemo, useRef } from 'react';
 import { Pressable, ScrollView, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -12,7 +12,7 @@ import { goalsRowDetail } from '@/lib/goal-words';
 import { khatmOutlook } from '@/lib/khatm';
 import { overview } from '@/lib/overview';
 import { router } from '@/lib/router';
-import { showsGoalsRow, showsWeeklyReview, thisWeek } from '@/lib/shown';
+import { bestStreakWord, showsGoalsRow, showsWeeklyReview, showsWeekPanel, showsYouStats, thisWeek } from '@/lib/shown';
 import { dayKey } from '@/lib/strength';
 import { useAccount } from '@/state/account';
 import { useProgress, useSettings, useStoreActions, useToday } from '@/state/store';
@@ -22,7 +22,7 @@ import { Bird, BirdStage } from '@/ui/bird';
 import { SectionIcon } from '@/ui/catalogue-art';
 import { Button, feel, HeaderButton } from '@/ui/core';
 import { Progress } from '@/ui/data';
-import { color, control, hue, icon, margin, radius, space, useLines, usePalette } from '@/ui/tokens';
+import { color, control, hue, icon, margin, radius, space, useLines, usePalette, opacity } from '@/ui/tokens';
 import { SectionHeader, StatTile, WeekStrip } from '@/ui/stats';
 import { face, Txt } from '@/ui/type';
 import { YouArt } from '@/ui/you-art';
@@ -65,10 +65,13 @@ function You() {
   };
 
   const share = level.needed ? level.into / level.needed : 0;
+  // The tab pressed again while in front: back to the top.
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(scroll);
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.head}>
           <Txt variant="display" style={styles.flex} accessibilityRole="header">
             You
@@ -126,15 +129,17 @@ function You() {
           </View>
         </Rise>
 
-        <View style={styles.stats}>
-          <StatTile value={streak} label="Day streak" icon={<YouArt name="streak" size={40} />} onPress={() => go('/streak')} />
-          <StatTile value={noor} label="Total Noor" icon={<YouArt name="noor" size={40} />} onPress={() => go('/awards')} />
-          {hifz ? (
-            <StatTile value={sections} label="Sections kept" icon={<YouArt name="kept" size={40} />} onPress={() => go('/memorized')} />
-          ) : (
-            <StatTile value={khatm.completed} label={khatm.completed === 1 ? 'Khatm' : 'Khatms'} icon={<YouArt name="kept" size={40} />} onPress={() => go('/khatm')} />
-          )}
-        </View>
+        {showsYouStats({ streak, noor, kept: hifz ? sections : khatm.completed }) ? (
+          <View style={styles.stats}>
+            <StatTile value={streak} label="Day streak" icon={<YouArt name="streak" size={40} />} onPress={() => go('/streak')} />
+            <StatTile value={noor} label="Total Noor" icon={<YouArt name="noor" size={40} />} onPress={() => go('/awards')} />
+            {hifz ? (
+              <StatTile value={sections} label="Sections kept" icon={<YouArt name="kept" size={40} />} onPress={() => go('/memorized')} />
+            ) : (
+              <StatTile value={khatm.completed} label={khatm.completed === 1 ? 'Khatm' : 'Khatms'} icon={<YouArt name="kept" size={40} />} onPress={() => go('/khatm')} />
+            )}
+          </View>
+        ) : null}
 
         {hifz ? (
           <View style={[styles.panel, edge]}>
@@ -174,21 +179,23 @@ function You() {
           </View>
         ) : null}
 
-        <View style={[styles.panel, edge]}>
-          <SectionHeader title="This week" link={showsWeeklyReview(log, today) ? 'View insights' : undefined} onPress={() => go('/review')} />
-          <Tap label={`${week.active} ${week.active === 1 ? 'day' : 'days'} active this week. Opens your history`} onPress={() => go('/history')} style={styles.week}>
-            <WeekStrip days={week.days.map((d) => ({ day: d.day, recited: d.recited, label: d.letter }))} />
-            <View style={styles.weekRule} />
-            <View style={styles.weekSum}>
-              <Txt variant="card" tone="emerald">
-                {week.active} {week.active === 1 ? 'day' : 'days'}
-              </Txt>
-              <Txt variant="small">
-                active this week
-              </Txt>
-            </View>
-          </Tap>
-        </View>
+        {showsWeekPanel(log) ? (
+          <View style={[styles.panel, edge]}>
+            <SectionHeader title="This week" link={showsWeeklyReview(log, today) ? 'View insights' : undefined} onPress={() => go('/review')} />
+            <Tap label={`${week.active} ${week.active === 1 ? 'day' : 'days'} active this week. Opens your history`} onPress={() => go('/history')} style={styles.week}>
+              <WeekStrip days={week.days.map((d) => ({ day: d.day, recited: d.recited, label: d.letter }))} />
+              <View style={styles.weekRule} />
+              <View style={styles.weekSum}>
+                <Txt variant="card" tone="emerald">
+                  {week.active} {week.active === 1 ? 'day' : 'days'}
+                </Txt>
+                <Txt variant="small">
+                  active this week
+                </Txt>
+              </View>
+            </Tap>
+          </View>
+        ) : null}
 
         {/* The khatm, as a banner on a violet wash: begin one, or how far the one going is. */}
         <Tap label={outlook ? `Your khatm, ${Math.floor(outlook.share * 100)}% read` : 'Start a khatm'} onPress={() => go('/khatm')} style={[styles.khatm, { borderColor: lines.hue.violet.deep }]}>
@@ -213,7 +220,7 @@ function You() {
         <View style={[styles.panel, edge]}>
           <SectionHeader title="Achievements" link="View all" onPress={() => go('/awards')} />
           <View style={styles.awards}>
-            <Award art={<Bolt size={32} lit={recitedToday} />} title="Best streak" detail={`${bestStreak} ${bestStreak === 1 ? 'day' : 'days'}`} onPress={() => go('/streak')} />
+            <Award art={<Bolt size={32} lit={recitedToday} />} title="Best streak" detail={bestStreakWord(bestStreak)} onPress={() => go('/streak')} />
             <Award art={<SectionIcon name="awards" size={32} />} title="Milestones" detail="Explore" onPress={() => go('/awards')} />
             <Award art={<SectionIcon name="collection" size={32} />} title="Collection" detail="Explore" onPress={() => go('/collection')} />
           </View>
@@ -327,7 +334,7 @@ const styles = StyleSheet.create({
   flexShrink: { flexShrink: 1 },
   bold: { fontFamily: face.bold },
   name: { fontFamily: face.bold },
-  pressed: { opacity: 0.7 },
+  pressed: { opacity: opacity.pressedFace },
   panel: { padding: space.m + 2, gap: space.m - 2, borderRadius: radius.round, borderWidth: StyleSheet.hairlineWidth, backgroundColor: color.raised },
   profile: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s + 2 },
   profileName: { fontFamily: face.bold },

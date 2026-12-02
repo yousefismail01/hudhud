@@ -92,9 +92,22 @@ export function streakWords(streak: number, best: number): { title: string; line
  */
 export const BY_HEART_HOW = 'Open a surah in Quran and tap “I know it by heart”.';
 
-/** History's count on the You row: only once something is in it (the screen itself says "Nothing recited yet"). */
-export function showsHistoryCount(log: readonly Logged[]): boolean {
+/**
+ * You's three figures (streak, noor, and sections kept or khatms): once any of them is more than nothing.
+ * A reciter on their first day is not shown a row of zeros; the panels under it still lead everywhere.
+ */
+export function showsYouStats(figures: { streak: number; noor: number; kept: number }): boolean {
+  return figures.streak > 0 || figures.noor > 0 || figures.kept > 0;
+}
+
+/** You's "This week" panel: once anything has been recited or read at all. Before that there is no week to show. */
+export function showsWeekPanel(log: readonly Logged[]): boolean {
   return log.length > 0;
+}
+
+/** You's Best streak tile: the figure once there has been a streak, otherwise the word its neighbours use. */
+export function bestStreakWord(best: number): string {
+  return best > 0 ? `${best} ${best === 1 ? 'day' : 'days'}` : 'Explore';
 }
 
 /**
@@ -113,26 +126,12 @@ export function showsWeekAhead(days: readonly Pick<ForecastDay, 'tasks'>[]): boo
   return days.slice(1).some((day) => day.tasks.length > 0);
 }
 
-/** The You tab's Week ahead row, without reading the forecast there: a reciter with anything memorized or anything planned has a week ahead. */
-export function showsWeekAheadRow(known: number, planned: number): boolean {
-  return known > 0 || planned > 0;
-}
-
 /**
  * The You tab's Goals row: for anyone who memorizes, set or not ("Set one" is an
  * action, like "Start a khatm"), since a goal is how a reciter says what matters by
  * when. Never for a reader who does no hifz: goals are for memorizing.
  */
 export function showsGoalsRow(hifz: boolean | undefined): boolean {
-  return hifz !== false;
-}
-
-/**
- * The You tab's "What you’ve memorized" row (the editor, `/memorized`), with the sections kept as its
- * value: for anyone who memorizes, from the first day (it is how they say what they knew before the
- * app, and nothing in it needs history). Never for a reader who does no hifz: there is nothing to edit.
- */
-export function showsMemorizedRow(hifz: boolean | undefined): boolean {
   return hifz !== false;
 }
 
@@ -191,7 +190,7 @@ export function nextLine(days: readonly ForecastDay[], today: string): string | 
   const first = next.tasks[0];
   const word = first.kind === 'new' && first.relearn ? 'Relearning' : KIND_WORD[first.kind];
   const minutes = Math.max(1, Math.round(next.minutes));
-  return `${word} ${first.kind === 'new' ? 'on' : 'returns'} ${dayWord(next.day, today)} · ${minutes} min`.replace(' on tomorrow', ' tomorrow');
+  return `${word} ${first.kind === 'new' ? 'on' : 'returns'} ${dayWord(next.day, today)}, ${minutes} min`.replace(' on tomorrow', ' tomorrow');
 }
 
 /** One line about tomorrow for a finished day or a rest day: "Tomorrow: about 20 min", "Tomorrow is a rest day". Null when nothing is known. */
@@ -482,9 +481,9 @@ export function companionLine(input: CompanionInput): { text: string; pose: Comp
       return { text: 'These are slipping. Review them first.', pose: 'determined' };
     case 'new':
       if (input.relearn) return { text: 'These ayahs need learning again.', pose: 'determined' };
-      if (input.begins) return { text: `Ready to begin ${input.surah}?`, pose: 'reading' };
+      if (input.begins) return { text: `${input.surah} begins today.`, pose: 'reading' };
       if (input.left !== null && input.left > 0 && input.left <= 20) return { text: `${input.left} ${input.left === 1 ? 'ayah' : 'ayahs'} left of ${input.surah}.`, pose: 'reading' };
-      return { text: `Ready for more of ${input.surah}?`, pose: 'reading' };
+      return { text: `More of ${input.surah} today.`, pose: 'reading' };
     case 'read':
       return { text: 'Ready when you are', pose: 'idle' };
     case 'skipped':

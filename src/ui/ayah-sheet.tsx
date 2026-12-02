@@ -140,7 +140,7 @@ function Body({ ayah, translation, saved, highlight, onClose, onSave, onHighligh
   ];
 
   return (
-    <ScrollView style={{ maxHeight: height * 0.68 }} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+    <ScrollView scrollsToTop={false} style={{ maxHeight: height * 0.68 }} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
       {hifz ? (
         <View style={styles.status} accessible accessibilityLabel={hifz.line}>
           <View style={[styles.dot, { backgroundColor: hifz.tone === 'muted' ? color.faint : hue[hifz.tone].base }]} />
@@ -256,7 +256,7 @@ function Body({ ayah, translation, saved, highlight, onClose, onSave, onHighligh
           <View style={styles.rule} />
           <View style={styles.similar}>
             <Txt variant="label" accessibilityRole="header" style={styles.bold}>
-              Similar verses
+              Similar ayahs
             </Txt>
             <View style={styles.grid}>
               {similar.slice(0, 6).map((r) => {

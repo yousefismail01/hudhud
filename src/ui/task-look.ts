@@ -75,11 +75,6 @@ export function mainRanges(task: Pick<Task, 'ranges' | 'then'>): Task['ranges'] 
   return own.length ? own : task.ranges;
 }
 
-/** True when ayah `id` is in the new lines that follow a relearning. */
-export function inThen(task: Pick<Task, 'then'>, id: number): boolean {
-  return !!task.then?.ranges.some((r) => r.start <= id && r.end >= id);
-}
-
 /** "Then new: Al-Mulk 6–9 · 4 min", the second line of a relearning task that goes on into new lines. */
 export function thenLine(task: Pick<Task, 'then'>): string | null {
   if (!task.then) return null;

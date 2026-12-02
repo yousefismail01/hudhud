@@ -26,7 +26,6 @@ import { ASK } from '@/lib/social/words';
 import { Avatar } from '@/ui/avatar';
 import { confirm } from '@/ui/confirm';
 import { Button, feel, Lipped, NavBar } from '@/ui/core';
-import { SegmentedControl } from '@/ui/controls';
 import { OutlinedField } from '@/ui/fields';
 import { SwitchRow as SharedSwitchRow } from '@/ui/rows';
 import { EmptyState, ErrorState, Notice as NoticeLine, Skeleton } from '@/ui/states';
@@ -66,6 +65,7 @@ export function Page({ title, onBack, close, right, load, footer, onNearEnd, chi
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
           scrollEventThrottle={onNearEnd ? 100 : undefined}
           onLayout={onNearEnd ? (e) => (view.current = e.nativeEvent.layout.height) : undefined}
@@ -145,7 +145,7 @@ export function Group({ title, action, children }: { title?: string; action?: Re
           {action}
         </View>
       ) : null}
-      <View style={[[styles.list, { borderColor: lines.hairline }], { borderColor: lines.hairline }]}>
+      <View style={[styles.list, { borderColor: lines.hairline }]}>
         {rows.map((row, i) => (
           <View key={i} style={i > 0 && [styles.rowLine, { borderTopColor: lines.rule }]}>
             {row}
@@ -305,11 +305,6 @@ export function Tag({ label, tone }: { label: string; tone: HueName }) {
 /** A switch with its label and an optional line: the shared rows `SwitchRow`, kept under this name for social screens. */
 export const SwitchRow = SharedSwitchRow;
 
-/** Two or three views of one screen: the shared `SegmentedControl` (tabs to VoiceOver), kept under this name. */
-export function Segments<K extends string>({ options, value, onChange, label }: { options: readonly { key: K; label: string }[]; value: K; onChange: (key: K) => void; label?: string }) {
-  return <SegmentedControl options={options.map((o) => ({ value: o.key, label: o.label }))} value={value} onChange={onChange} accessibilityLabel={label} />;
-}
-
 /** One of a few short answers (or, with `chosen`, several), as chips in a wrapping row. */
 export function Chips<K extends string | number>({
   options,
@@ -325,6 +320,7 @@ export function Chips<K extends string | number>({
   onChange: (key: K) => void;
   tone?: HueName;
 }) {
+  const lines = useLines();
   return (
     <View style={styles.chips}>
       {options.map((option) => {
@@ -343,7 +339,7 @@ export function Chips<K extends string | number>({
             edge={on ? hue[tone].base : color.hairline}
             depth={2}
             round={radius.full}
-            faceStyle={[styles.chip, { borderColor: on ? hue[tone].base : color.hairline }]}>
+            faceStyle={[styles.chip, { borderColor: on ? lines.hue[tone].base : lines.hairline }]}>
             <Txt variant="label" tone={on ? tone : 'text'} style={styles.chipText}>
               {option.label}
             </Txt>
@@ -421,8 +417,9 @@ export const groupHue = (colour: number): HueName => GROUP_HUES[colour % GROUP_H
 /** A group or class's mark: its symbol on a rounded square of its colour. Decorative. */
 export function GroupMark({ emblem, colour, size = 44 }: { emblem: number; colour: number; size?: number }) {
   const tone = groupHue(colour);
+  const lines = useLines();
   return (
-    <View style={[styles.mark, { width: size, height: size, borderRadius: size * 0.32, backgroundColor: hue[tone].solid, borderBottomColor: hue[tone].deep }]}>
+    <View style={[styles.mark, { width: size, height: size, borderRadius: size * 0.32, backgroundColor: hue[tone].solid, borderBottomColor: lines.hue[tone].deep }]}>
       <SymbolView accessible={false} name={GROUP_SYMBOLS[emblem % GROUP_SYMBOLS.length] ?? GROUP_SYMBOLS[0]} size={Math.round(size * 0.48)} weight="semibold" tintColor={hue[tone].ink} />
     </View>
   );

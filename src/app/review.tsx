@@ -16,7 +16,7 @@ import { useStore } from '@/state/store';
 import { Art, workArt } from '@/ui/art';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Button, feel, NavBar } from '@/ui/core';
-import { StatTile, WeekStrip } from '@/ui/stats';
+import { SectionHeader, StatTile, WeekStrip } from '@/ui/stats';
 import { color, hue, outline, type HueName, kindHue, margin, opacity, radius, ratingHue, space, useLines } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
@@ -84,9 +84,9 @@ function Review() {
 
         {/* A week with nothing in it shows no tiles of zeros: the heading has already said it. */}
         {empty ? null : (
-          <Txt variant="title" style={styles.sectionHead} accessibilityRole="header">
-            Your week
-          </Txt>
+          <View style={styles.sectionHead}>
+            <SectionHeader title="Your week" />
+          </View>
         )}
         {empty ? null : (
           <View style={styles.grid}>
@@ -102,9 +102,9 @@ function Review() {
           </Txt>
         ) : null}
 
-        <Txt variant="title" style={styles.sectionHead} accessibilityRole="header">
-          Consistency
-        </Txt>
+        <View style={styles.sectionHead}>
+          <SectionHeader title="Consistency" />
+        </View>
 
         <View style={[styles.card, { borderColor: lines.hairline }]}>
           <WeekStrip
@@ -149,7 +149,7 @@ function Review() {
                           <Art name="streakUnlit" size={cell - 16} style={styles.unlit} />
                         )}
                       </View>
-                      <Txt variant="micro" style={[styles.letter, (ahead || !lit) && { color: color.faint }]}>
+                      <Txt variant="micro" style={[styles.letter, (ahead || !lit) && { color: color.muted }]}>
                         {LETTERS[i]}
                       </Txt>
                 </>
@@ -199,9 +199,9 @@ function Review() {
 
         {health.length ? (
           <>
-            <Txt variant="title" style={styles.sectionHead} accessibilityRole="header">
-              Retention health
-            </Txt>
+            <View style={styles.sectionHead}>
+              <SectionHeader title="Retention health" />
+            </View>
             <Txt variant="caption">Based on how your recitations went.</Txt>
             {(['attention', 'developing', 'strong'] as const).map((h) => {
               const list = health.filter((x) => x.health === h);

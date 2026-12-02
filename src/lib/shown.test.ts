@@ -1,7 +1,7 @@
 import { juzRange, surahRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { BY_HEART_HOW, daySpoken, minutesPill, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, beganOn, streakWords, chipWord, dayLine, dayShare, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsHistoryCount, showsLogSession, showsMemorizedRow, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsTrend, showsWeekAhead, showsWeekAheadRow, showsWeeklyReview, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine, weekGlance } from '@/lib/shown';
+import { BY_HEART_HOW, daySpoken, minutesPill, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, beganOn, streakWords, chipWord, dayLine, dayShare, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsLogSession, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsTrend, showsWeekAhead, showsWeeklyReview, showsWeekPanel, showsYouStats, bestStreakWord, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine, weekGlance } from '@/lib/shown';
 import { calendarDaysBetween, dayKey, shiftDay } from '@/lib/strength';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
@@ -24,8 +24,6 @@ describe('what a new reciter is shown', () => {
 
   it('counts recited days once each', () => {
     expect(recitedDayCount([{ day: TODAY }, { day: TODAY }, { day: '2026-11-15' }])).toBe(2);
-    expect(showsHistoryCount([])).toBe(false);
-    expect(showsHistoryCount([{ day: TODAY }])).toBe(true);
   });
 
   it('no Tomorrow card with nothing in it', () => {
@@ -41,25 +39,42 @@ describe('what a new reciter is shown', () => {
   it('the week ahead needs a day ahead with something in it', () => {
     expect(showsWeekAhead([day(TODAY, [task('new')]), day('2026-11-17', [])])).toBe(false);
     expect(showsWeekAhead([day(TODAY, []), day('2026-11-17', []), day('2026-11-18', [task('old')])])).toBe(true);
-    expect(showsWeekAheadRow(0, 0)).toBe(false);
-    expect(showsWeekAheadRow(0, 1)).toBe(true);
-    expect(showsWeekAheadRow(120, 0)).toBe(true);
     // Goals: everyone who memorizes (absent means memorizing), never a reader only.
     expect(showsGoalsRow(undefined)).toBe(true);
     expect(showsGoalsRow(true)).toBe(true);
-    // The editor and the Quran tab's actions: for anyone who memorizes, from the first day; never for a reader.
-    expect([showsMemorizedRow(undefined), showsMemorizedRow(true), showsMemorizedRow(false)]).toEqual([true, true, false]);
+    // The Quran tab's actions: for anyone who memorizes, from the first day; never for a reader.
     expect([showsQuranActions(undefined), showsQuranActions(false)]).toEqual([true, false]);
     expect(showsGoalsRow(false)).toBe(false);
+  });
+});
+
+describe('You on the first day', () => {
+  it('shows no row of zeros, and the row once any figure is more than nothing', () => {
+    expect(showsYouStats({ streak: 0, noor: 0, kept: 0 })).toBe(false);
+    expect(showsYouStats({ streak: 1, noor: 0, kept: 0 })).toBe(true);
+    expect(showsYouStats({ streak: 0, noor: 5, kept: 0 })).toBe(true);
+    // Someone who knew sections before the app has a figure from the start.
+    expect(showsYouStats({ streak: 0, noor: 0, kept: 12 })).toBe(true);
+  });
+
+  it('shows this week once anything is recited or read', () => {
+    expect(showsWeekPanel([])).toBe(false);
+    expect(showsWeekPanel([{ day: TODAY }])).toBe(true);
+  });
+
+  it('never says a best streak of 0 days', () => {
+    expect(bestStreakWord(0)).toBe('Explore');
+    expect(bestStreakWord(1)).toBe('1 day');
+    expect(bestStreakWord(12)).toBe('12 days');
   });
 });
 
 describe('what comes next', () => {
   it('names the next thing due and its day', () => {
     const days = [day(TODAY, []), day('2026-11-17', []), day('2026-11-19', [task('old'), task('recent')])];
-    expect(nextLine(days, TODAY)).toBe('Old review returns Thursday · 24 min');
-    expect(nextLine([day(TODAY, []), day('2026-11-17', [task('new')])], TODAY)).toBe('New lines tomorrow · 12 min');
-    expect(nextLine([day(TODAY, []), day('2026-11-17', [task('rescue')])], TODAY)).toBe('Rescue returns tomorrow · 12 min');
+    expect(nextLine(days, TODAY)).toBe('Old review returns Thursday, 24 min');
+    expect(nextLine([day(TODAY, []), day('2026-11-17', [task('new')])], TODAY)).toBe('New lines tomorrow, 12 min');
+    expect(nextLine([day(TODAY, []), day('2026-11-17', [task('rescue')])], TODAY)).toBe('Rescue returns tomorrow, 12 min');
     expect(nextLine([day(TODAY, [task('old')]), day('2026-11-17', [])], TODAY)).toBeNull();
   });
 
@@ -285,8 +300,8 @@ describe('Hudhud’s line for the page in view (companionLine)', () => {
   test('new lines name the surah: beginning it, finishing it, or more of it; relearning never says new', () => {
     const nuh = surahRange(71);
     const fresh = emptySnapshot();
-    expect(companionLine(companionOfNew(fresh, { ranges: [{ start: nuh.start, end: nuh.start + 4 }] })).text).toBe('Ready to begin Nooh?');
-    expect(companionLine(companionOfNew(fresh, { ranges: [{ start: nuh.start + 5, end: nuh.start + 9 }] })).text).toBe('Ready for more of Nooh?');
+    expect(companionLine(companionOfNew(fresh, { ranges: [{ start: nuh.start, end: nuh.start + 4 }] })).text).toBe('Nooh begins today.');
+    expect(companionLine(companionOfNew(fresh, { ranges: [{ start: nuh.start + 5, end: nuh.start + 9 }] })).text).toBe('More of Nooh today.');
     const most = snapshotOf([{ ranges: [{ start: nuh.start, end: nuh.end - 3 }], strength: 0.9, reviewedDaysAgo: 1 }]);
     expect(companionLine(companionOfNew(most, { ranges: [{ start: nuh.end - 2, end: nuh.end }] })).text).toBe('3 ayahs left of Nooh.');
     const relearn = companionLine(companionOfNew(fresh, { ranges: [{ start: nuh.start, end: nuh.start + 4 }], relearn: true }));

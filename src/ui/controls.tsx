@@ -25,18 +25,22 @@ export const dimmed = color.dimmed;
  */
 export function FadingScroll({ children, ...rest }: ScrollViewProps & { children: ReactNode }) {
   const { color } = usePalette();
-  const [box, setBox] = useState(0);
-  const [content, setContent] = useState(0);
-  const [offset, setOffset] = useState(0);
-  const more = content - box - offset > 4;
+  // Only whether more lies below is state: the sizes and the offset are kept aside, so scrolling redraws nothing
+  // until the fade's answer changes.
+  const [more, setMore] = useState(false);
+  const [sizes] = useState(() => ({ box: 0, content: 0, offset: 0 }));
+  const measure = (next: Partial<typeof sizes>) => {
+    Object.assign(sizes, next);
+    setMore(sizes.content - sizes.box - sizes.offset > 4);
+  };
   return (
     <View style={styles.grow}>
       <ScrollView
         {...rest}
         scrollEventThrottle={32}
-        onLayout={(event) => setBox(event.nativeEvent.layout.height)}
-        onContentSizeChange={(_, height) => setContent(height)}
-        onScroll={(event) => setOffset(event.nativeEvent.contentOffset.y)}>
+        onLayout={(event) => measure({ box: event.nativeEvent.layout.height })}
+        onContentSizeChange={(_, height) => measure({ content: height })}
+        onScroll={(event) => measure({ offset: event.nativeEvent.contentOffset.y })}>
         {children}
       </ScrollView>
       {more ? (
@@ -241,22 +245,6 @@ export function SegmentedControl<V extends string>({
   );
 }
 
-/** The first segmented pill, kept by name: a thin wrapper over SegmentedControl. */
-export function Segmented<V extends string>({
-  options,
-  value,
-  onPick,
-  label,
-}: {
-  options: { value: V; label: string; tone?: HueName }[];
-  value: V | null;
-  onPick: (value: V) => void;
-  /** What the group is asking, read before each answer. */
-  label: string;
-}) {
-  return <SegmentedControl options={options} value={value} onChange={onPick} accessibilityLabel={label} />;
-}
-
 const styles = StyleSheet.create({
   grow: { flex: 1 },
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 40 },
@@ -278,7 +266,7 @@ const styles = StyleSheet.create({
   cellSub: { fontSize: 12, lineHeight: 15 },
   cellTick: { position: 'absolute', top: 4, right: 4 },
   // Not offered (the goals juz grid: memorized, or already a goal): faded as a disabled Choice is.
-  cellOff: { opacity: 0.35 },
+  cellOff: { opacity: opacity.disabled },
   cellNarrow: { justifyContent: 'flex-start', paddingTop: space.m },
   cellTickBelow: { position: 'absolute', bottom: 8, alignSelf: 'center' },
   segments: { flexDirection: 'row', borderRadius: radius.full, padding: space.xs, gap: space.xs, backgroundColor: pale.from },

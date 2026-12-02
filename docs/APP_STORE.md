@@ -48,43 +48,43 @@ Still open, for the owner:
 
 ### Promotional text (170)
 
-> Tell Hudhud what you know and how many minutes you have. It plans each day: what to review, what to learn next, and what to read. You recite from your own mushaf.
+> Tell Hudhud what you know and how many minutes you have. It plans each day: what to review, what to learn next, and what to read. Recite from the app's mushaf or your own.
 
 ### Description
 
 > Hudhud plans and tracks your Quran memorization, review and reading.
 >
-> Tell it what you have memorized, how well you hold it, and how many minutes you have on which days. Each day it gives you a short list: recent review, older review, and new lines. You recite from your own mushaf, then say how it went: solid, shaky or forgot. The plan adjusts.
+> Tell it what you have memorized, how well you hold it, and how many minutes you have on which days. Each day it gives you a short list: recent review, older review, and new lines. You recite from the app's mushaf or your own, then say how it went: solid, shaky or forgot. The plan adjusts.
 >
-> Hudhud does not show Quran text or play audio. It is a planner, not a mushaf, and it does not check your recitation.
+> Hudhud has a full mushaf to read and listen to, with a translation and tafsir. It does not check your recitation.
 >
-> WHAT IT DOES
+> What it does
 >
 > • A daily plan sized to your minutes, with review paid first
-> • Review that comes round on a schedule: weak passages sooner, strong ones less often
+> • Review that comes round on a schedule: weak sections sooner, strong ones less often
 > • The whole Quran by juz, hizb and section, with what you keep and what is slipping
 > • Forgotten material relearned before anything new
 > • A reading plan (khatm) beside memorization, by finish date or daily amount
 > • A recitation timer that learns your pace
 > • Streaks, streak freezes, and an emblem for each surah you memorize
 > • The week ahead, your history and a weekly review
-> • Page numbers for the mushaf you use (three common prints)
+> • Page numbers that match the mushaf in the app
 > • Dated goals: a surah, juz or amount to have memorized by a day
 > • Local reminders at the time you choose
 > • Light and dark themes
 >
-> WITH AN ACCOUNT (OPTIONAL)
+> With an account (optional)
 >
 > • Your progress is backed up and restored on a new phone
 > • Friends: add by handle or code, and see each other's progress if you both share
 > • Accountability partners: a friend you agree to keep going with, each with your own weekly aim
 > • Recent activity: friends' milestones (a surah, a juz, a streak) with a MashaAllah
-> • Groups: private by code or public, with a leaderboard, announcements from the admins, and a shared khatm
+> • Groups: private by code or public, with a board, announcements from the admins, and a shared khatm
 > • Classes: a teacher sets assignments and records checks for students
 > • Invite links for friends, groups and classes
 > • Notifications for announcements, friend requests and assignments (you choose which)
 >
-> The app works fully without an account, and then nothing leaves your phone. With an account, friends, groups and classes see a summary of your progress, not your history; you choose what each sees and can turn sharing off. There is no chat, no ads and no tracking. Accounts are for ages 13 and over.
+> The app works fully without an account, and then nothing leaves your phone. With an account, friends, groups and classes see only a summary of your progress; you choose what each sees and can turn sharing off. There is no chat, no ads and no tracking. Accounts are for ages 13 and over.
 >
 > Quran structure data from Tanzil.net (CC BY 3.0).
 
@@ -118,9 +118,9 @@ If the name does not contain "planner", swap `koran` for `planner`.
 
 > Hudhud is a daily planner for memorizing the Quran (hifz), keeping what you have memorized, and reading it through.
 >
-> Tell it what you already know and how many minutes you have each day. It gives you a short plan: review first, then new lines to memorize. You recite from your own mushaf, then tap how it went: solid, shaky or forgot. The plan adjusts to how you are holding each part.
+> Tell it what you already know and how many minutes you have each day. It gives you a short plan: review first, then new lines to memorize. You recite from the app's mushaf or your own, then tap how it went: solid, shaky or forgot. The plan adjusts to how you are holding each part.
 >
-> The app shows no Quran text and plays no audio. It is a planner, not a mushaf, and it does not listen to your recitation.
+> The app has a mushaf with recitation audio, a translation and tafsir. It does not listen to your recitation.
 >
 > You can also plan a khatm (reading the whole Quran) by a finish date or a daily amount, set dated goals ("Al-Kahf in 3 weeks"), take lighter days when travelling or ill, and keep a streak.
 >
@@ -257,9 +257,10 @@ Apple's current questionnaire (the 4+ / 9+ / 13+ / 16+ / 18+ system). Its exact 
 Paste into "Notes" (under 4000 bytes). Fill in the bracketed parts.
 
 ```
-Hudhud plans and tracks Quran memorization, review and reading. It shows no
-Quran text and plays no audio: people recite from their own printed mushaf and
-then rate how it went. The app does not listen to or check recitation.
+Hudhud plans and tracks Quran memorization, review and reading. It has a
+mushaf to read (with a translation and tafsir) and recitation audio to listen
+to: people recite from it or from their own printed mushaf and then rate how
+it went. The app does not listen to or check recitation.
 
 NO ACCOUNT NEEDED
 All planning and tracking works without signing in, and then no data leaves
@@ -284,7 +285,7 @@ WHAT AN ACCOUNT ADDS (Community tab)
   B is the student and sees the assignment under To do.
 - Backup: progress is saved to the account and restored on a new phone.
 While signed in, friends, groups and classes see a summary of progress (per-juz
-totals, streak, points), never the history. The person chooses what each
+totals, streak, noor), never the history. The person chooses what each
 audience sees, or turns it off: Community > the eye icon, or Settings > Sharing.
 
 USER-GENERATED CONTENT (guideline 1.2)
@@ -354,7 +355,7 @@ Plan, in order, light theme, status bar at 9:41:
 |---|---|---|
 | 1 | Today, with the day's tasks | Your day, planned for you |
 | 2 | Plan summary (finish date and curve) | A plan that fits your minutes |
-| 3 | Recite: the passage step with the timer | Recite from your own mushaf |
+| 3 | Recite: the passage step with the timer | Recite, then say how it went |
 | 4 | "How did it go?" ratings | Say how it went |
 | 5 | Quran tab: the 30 juz | See all you keep |
 | 6 | A juz path | Section by section |

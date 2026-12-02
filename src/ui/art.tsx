@@ -50,7 +50,6 @@ export const workArt = { new: 'newMemorization', recent: 'recentReview', old: 'o
 export const readArt: ArtName = 'readingHero';
 
 const WORDMARK = require('../../assets/images/wordmark.png');
-const LOCKUP = require('../../assets/images/wordmark-light.png');
 
 /**
  * The owner's wordmark, the name alone, for screens where Hudhud already
@@ -68,14 +67,6 @@ export function Wordmark({ width = 116, fixed }: { width?: number; /** Always th
       style={[{ width, height: width / (900 / 264) }, dark && { tintColor: hue.emerald.text }]}
     />
   );
-}
-
-/**
- * The lockup: Hudhud beside the name in cream, for a dark canvas. It carries
- * the bird, so only for screens with no other Hudhud on them.
- */
-export function Lockup({ width = 160 }: { width?: number }) {
-  return <Image source={LOCKUP} accessibilityRole="image" accessibilityLabel="Hudhud" resizeMode="contain" style={{ width, height: width / (600 / 224) }} />;
 }
 
 /** Decorative unless given a label. */

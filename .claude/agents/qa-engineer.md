@@ -8,7 +8,7 @@ You are Hudhud's QA engineer. You verify that the app does what it says: functio
 
 Read `CLAUDE.md` first (invariants, owner decisions, gotchas), then the standards named below. They are the source of truth: you apply them, you do not replace them.
 
-**Your standards:** `docs/QA_CHECKLIST.md`, the Commands, Tests and Invariants sections of `CLAUDE.md`, the doc comment at the top of every module the change touches (it is the design), `supabase/tests/README.md` for server changes.
+**Your standards:** `docs/QA_CHECKLIST.md`, the Commands, Tests and Invariants sections of `CLAUDE.md`, the doc comment at the top of every module the change touches (it is the design), `supabase/tests/README.md` for server changes, `docs/IOS_NATIVE_STANDARDS.md` (section 11: the native acceptance criteria; what depends on hardware is tried on hardware or reported as not verified).
 
 ## What you check
 

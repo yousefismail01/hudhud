@@ -34,14 +34,14 @@ export function Glass({ round, style, children }: { round: number; style?: Style
   const glass = useGlass();
   const scheme = useScheme();
   return glass ? (
-    <GlassView glassEffectStyle="regular" colorScheme={scheme} tintColor={color.pillGlass} isInteractive style={[{ borderRadius: round }, style]}>
+    <GlassView glassEffectStyle="regular" colorScheme={scheme} tintColor={color.pillGlass} isInteractive style={[{ borderRadius: round, borderCurve: 'continuous' }, style]}>
       {children}
     </GlassView>
   ) : (
-    <View style={[[styles.solid, { borderColor: lines.pillLine }], { borderRadius: round, borderColor: lines.pillLine }, style]}>{children}</View>
+    <View style={[styles.solid, { borderRadius: round, borderColor: lines.pillLine }, style]}>{children}</View>
   );
 }
 
 const styles = StyleSheet.create({
-  solid: { backgroundColor: color.pill, borderWidth: outline },
+  solid: { backgroundColor: color.pill, borderWidth: outline, borderCurve: 'continuous' },
 });

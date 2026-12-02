@@ -42,7 +42,7 @@ function Activity({ screen }: { screen: SocialScreen }) {
         {(feed) =>
           feed === null ? (
             <View style={styles.pad}>
-              <EmptyState symbol="sparkles" title="Coming soon" line="Activity isn’t available yet." />
+              <EmptyState symbol="sparkles" title="Not available yet" line="Activity arrives in a later update." />
             </View>
           ) : (
             <FlatList

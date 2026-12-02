@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { feel } from '@/ui/core';
 import { useGuardedPress } from '@/ui/press-guard';
 import { color, control, hue, icon, margin, opacity, radius, space, stroke, useLines } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { face, Txt } from '@/ui/type';
 
 /**
  * A grouped list (UI_AUDIT §5): rows on one raised surface with a hairline edge, hairlines between them inset from the
@@ -15,6 +15,8 @@ import { Txt } from '@/ui/type';
 export function GroupedList({ title, footer, children }: { title?: string; footer?: string; children: ReactNode }) {
   const lines = useLines();
   const rows = Children.toArray(children).filter(isValidElement);
+  // As iOS's inset grouped lists: the rule between rows starts where the words do, past the icon when rows have one.
+  const iconed = rows.some((row) => !!(row.props as { symbol?: unknown }).symbol);
   return (
     <View style={styles.group}>
       {title ? (
@@ -25,13 +27,13 @@ export function GroupedList({ title, footer, children }: { title?: string; foote
       <View style={[styles.surface, { borderColor: lines.hairline }]}>
         {rows.map((row, i) => (
           <Fragment key={row.key ?? i}>
-            {i > 0 ? <View style={[styles.separator, { backgroundColor: lines.hairline }]} /> : null}
+            {i > 0 ? <View style={[styles.separator, iconed && styles.separatorIconed, { backgroundColor: lines.hairline }]} /> : null}
             {row}
           </Fragment>
         ))}
       </View>
       {footer ? (
-        <Txt variant="caption" style={styles.footer}>
+        <Txt variant="micro" tone="muted" style={styles.footer}>
           {footer}
         </Txt>
       ) : null}
@@ -123,7 +125,7 @@ export function ListRow({ title, subtitle, symbol, detail, trailing, below, onPr
   );
 }
 
-/** Where the separator starts: past the icon when rows have one, else at the words. */
+/** The row's side inset, and where the separator starts when rows have no icon (past the icon when they do: `separatorIconed`). */
 const INSET = space.l;
 
 const styles = StyleSheet.create({
@@ -131,7 +133,8 @@ const styles = StyleSheet.create({
   title: { paddingHorizontal: margin.screen },
   surface: { backgroundColor: color.raised, borderRadius: radius.soft, borderWidth: stroke.hair, overflow: 'hidden', borderCurve: 'continuous' },
   separator: { height: StyleSheet.hairlineWidth, marginLeft: INSET },
-  footer: { paddingHorizontal: margin.screen },
+  separatorIconed: { marginLeft: INSET + icon.xl + space.m },
+  footer: { paddingHorizontal: margin.screen, fontFamily: face.regular },
   row: { minHeight: control.field, paddingHorizontal: INSET, paddingVertical: space.m, justifyContent: 'center', gap: space.m },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   pressed: { backgroundColor: color.surface },

@@ -8,7 +8,7 @@ You are Hudhud's UX specialist. You own interaction design: journeys, discoverab
 
 Read `CLAUDE.md` first (invariants, owner decisions, gotchas), then the standards named below. They are the source of truth: you apply them, you do not replace them.
 
-**Your standards:** `docs/UX_GUIDELINES.md`, `docs/DESIGN_STANDARDS.md`, `docs/PRODUCT.md`, `docs/UX_JOURNEY_AUDIT.md` (journeys already walked, what is fixed and open), `src/lib/shown.ts` (what Today and You may show).
+**Your standards:** `docs/UX_GUIDELINES.md`, `docs/DESIGN_STANDARDS.md`, `docs/PRODUCT.md`, `docs/UX_JOURNEY_AUDIT.md` (journeys already walked, what is fixed and open), `src/lib/shown.ts` (what Today and You may show), `docs/IOS_NATIVE_STANDARDS.md` (sections 3 and 11: navigation conventions and the native acceptance criteria).
 
 ## What you check
 

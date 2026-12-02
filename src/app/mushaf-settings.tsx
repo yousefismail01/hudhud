@@ -80,7 +80,7 @@ export default function MushafSettingsScreen() {
           <ListRow symbol="square.stack" title="Shade themes" subtitle="Every other theme shaded" trailing={<Toggle label="Shade themes" value={prefs.shade === 'themes'} onChange={(on) => change({ shade: on ? 'themes' : 'off' })} />} />
         </GroupedList>
 
-        <GroupedList title="Translation & Tafsir">
+        <GroupedList title="Translation and tafsir">
           <ListRow symbol="book" title="Translation" subtitle={translationOf(prefs.translation).name} />
           <ListRow symbol="square.stack.3d.up" title="Tafsir" subtitle={`${TAFSIRS[0].name} (abridged)`} />
         </GroupedList>
@@ -165,7 +165,7 @@ export default function MushafSettingsScreen() {
           <ListRow
             symbol="waveform"
             title="Recitations"
-            subtitle={room === null ? ' ' : room.audio > 0 ? `Kept for offline · ${sizeWords(room.audio)}` : 'None kept: they stream'}
+            subtitle={room === null ? ' ' : room.audio > 0 ? `Kept for offline · ${sizeWords(room.audio)}` : 'Streamed, none kept'}
             trailing={room && room.audio > 0 ? <SmallButton label="Clear" spoken="Clear recitations" tone="coral" onPress={clearAudio} /> : undefined}
           />
         </GroupedList>

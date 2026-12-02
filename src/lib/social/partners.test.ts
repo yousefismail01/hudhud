@@ -143,7 +143,7 @@ describe('words', () => {
     expect(aimWord(7)).toBe('Every day');
   });
   it('for every answer the server gives', () => {
-    for (const status of ['sharing_off', 'unavailable', 'full', 'limited', 'none', 'already', 'bad']) expect(partnerRefusal(status)).not.toBeNull();
+    for (const status of ['sharing_off', 'unavailable', 'unsupported', 'full', 'limited', 'none', 'already', 'bad']) expect(partnerRefusal(status)).not.toBeNull();
     for (const status of ['sent', 'accepted', 'pending', 'partners']) {
       expect(partnerRefusal(status)).toBeNull();
       expect(inviteWord(status)).not.toBeNull();

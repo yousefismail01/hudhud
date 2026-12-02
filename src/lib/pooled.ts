@@ -18,7 +18,7 @@
  *   * With a random install key (`newKey`), 128 bits made on the phone, not
  *     the account id and not the backup's install id; a new one each year
  *     (`KEY_YEARS`). The server keeps only its SHA-256, which counts distinct
- *     phones and lets "Delete what I sent" find this phone's rows.
+ *     phones and lets "Delete sent data" find this phone's rows.
  *   * Always signed out: the request carries the publishable key and no
  *     session, and the server lets only the signed-out role write. So a
  *     signed-in reciter's records cannot be joined to their account even by
@@ -26,7 +26,7 @@
  *   * Queued on the phone and sent once a week (`SEND_EVERY_DAYS`).
  *
  * Off by default. Turning it off empties the queue and sends nothing more;
- * "Delete what I sent" deletes every row the keys still held made.
+ * "Delete sent data" deletes every row the keys still held made.
  *
  * ## Turning it on (USE_POOLED_PRIORS)
  *
@@ -81,7 +81,7 @@ export const RECORDS_PER_DAY = 1500;
 export const SEND_EVERY_DAYS = 7;
 /** The pooled aggregate is fetched again after this many days. */
 export const PRIORS_EVERY_DAYS = 7;
-/** A new install key each year; the last one is kept a second year so "Delete what I sent" still reaches its rows. */
+/** A new install key each year; the last one is kept a second year so "Delete sent data" still reaches its rows. */
 export const KEY_DAYS = 365;
 export const KEY_YEARS = 2;
 /** The most the phone queues; past it the oldest go (a phone offline for months). */
@@ -110,7 +110,6 @@ export type PooledRecord = {
 
 /** Gap buckets by their last day: 0–1, 2–4, 5–13, 14–29, 30–59, 60 and more (FIRM_GAP_DAYS 5 and SETTLED_GAP_DAYS 14 are edges). */
 export const GAP_BUCKETS = [1, 4, 13, 29, 59] as const;
-export const GAP_WORDS = ['0–1 days', '2–4 days', '5–13 days', '14–29 days', '30–59 days', '60+ days'] as const;
 /** Strength edges: rescue 0.45, repair 0.65, 0.8, firm 0.93. */
 export const STRENGTH_EDGES = [0.45, 0.65, 0.8, 0.93] as const;
 /** Seconds-a-line edges, about ×1.5 apart: 19 buckets from under 2 s to 768 s and more. */
@@ -327,7 +326,7 @@ export function afterSent(state: PooledState, sent: number, now: number): Pooled
   return { ...state, outbox, queuedSince: outbox.length ? now - (SEND_EVERY_DAYS - 1) * DAY_MS : null };
 }
 
-/** After "Delete what I sent": nothing queued, and a fresh key, so nothing later is under the deleted one. */
+/** After "Delete sent data": nothing queued, and a fresh key, so nothing later is under the deleted one. */
 export function afterDeleted(state: PooledState, now: number, makeKey: () => string): PooledState {
   return { ...state, outbox: [], queuedSince: null, keys: [{ key: makeKey(), made: now }] };
 }

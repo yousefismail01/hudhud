@@ -38,7 +38,11 @@ const RULES: { name: string; pattern: RegExp; use: string }[] = [
   // SQL is not read by anyone: its keywords are skipped.
   { name: 'capitals', pattern: /^(?!.*\b(SELECT|INSERT|DELETE|CREATE|UPDATE|PRAGMA|CONFLICT|ALTER|BEGIN|WHERE)\b).*\b[A-Z]{4,}(\s[A-Z]{2,})+\b/, use: 'sentence case' },
   // A middle dot followed by a verb phrase or a question is a second clause, not a second fact.
-  { name: 'middle dot joining clauses', pattern: / · (review|Review|the |More |nothing|until )/, use: 'two sentences, or a comma' },
+  { name: 'middle dot joining clauses', pattern: / · (review|Review|the |More |nothing|until |you |needs |returns )| (is|are) ready · /, use: 'two sentences, or a comma' },
+  // A day without recitation is never "missed" (CONTENT_STYLE_GUIDE: never shame).
+  { name: 'missed day', pattern: /\b[Mm]iss(ed)? (a |the |few |\d+ )?days?\b|\bmissed day\b/, use: 'a day with no recitation' },
+  // A question put for effect (the guide bans "Ready to take the next step?" by name).
+  { name: 'rhetorical opener', pattern: /^Ready (to|for)\b[^.]*\?$/, use: 'the plain statement' },
 ];
 
 describe('the voice', () => {

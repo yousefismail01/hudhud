@@ -1,6 +1,6 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useScrollToTop } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useMemo, useState } from 'react';
+import { type ComponentRef, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -121,9 +121,13 @@ function Hub({ screen }: { screen: SocialScreen }) {
   const briefs = useMemo(() => new Map((extras.value ?? []).map((e) => [e.id, e])), [extras.value]);
   const act = useAct();
   const asks = (friends.value?.incoming.length ?? 0) + (partners.value?.incoming.length ?? 0);
+  // The tab pressed again while in front: back to the top.
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(scroll);
 
   return (
     <ScrollView
+      ref={scroll}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
       refreshControl={
@@ -244,12 +248,12 @@ function Circles({ kind, list, briefs, screen }: { kind: 'group' | 'class'; list
       {mine.length === 0 ? (
         <View style={styles.actions}>
           <Button label="Browse groups" symbol="magnifyingglass" onPress={() => screen.open('/group-find')} />
-          <Button kind="text" label="Join with a code" onPress={join} />
+          <Button kind="text" label="Join with code" onPress={join} />
         </View>
       ) : (
         <GroupedList title="Find more">
           <ListRow symbol="magnifyingglass" title="Browse public groups" subtitle="Open to anyone" onPress={() => screen.open('/group-find')} />
-          <ListRow symbol="number" title="Join with a code" onPress={join} />
+          <ListRow symbol="number" title="Join with code" onPress={join} />
         </GroupedList>
       )}
     </>

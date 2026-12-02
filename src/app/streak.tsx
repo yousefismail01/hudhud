@@ -255,7 +255,7 @@ function Streak() {
                   variant="micro"
                   style={[
                     styles.weekInitial,
-                    !day.kept && { color: color.faint },
+                    !day.kept && { color: color.muted },
                   ]}
                 >
                   {day.initial}
@@ -494,14 +494,14 @@ function Streak() {
         {STREAK_GOALS.map((days) => (
           <Choice
             key={days}
-            label={`${days} day streak`}
+            label={`${days}-day streak`}
             selected={goal === days}
-            hint={goal === days ? "Current goal" : undefined}
+            hint={goal === days ? "Current target" : undefined}
             onPress={() => void setGoal(days)}
           />
         ))}
         {goal > 0 ? (
-          <Choice label="No goal" danger onPress={() => void setGoal(0)} />
+          <Choice label="No target" danger onPress={() => void setGoal(0)} />
         ) : null}
       </Sheet>
     </SafeAreaView>

@@ -32,7 +32,7 @@ import { Front } from '@/ui/intro';
 import { PacePicker } from '@/ui/khatm-pace';
 import { goalArt } from '@/ui/onboarding-art';
 import { Sheet } from '@/ui/sheet';
-import { color, hue, margin, motion, radius, readHue, space } from '@/ui/tokens';
+import { color, margin, motion, radius, readHue, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
 /**
@@ -120,6 +120,7 @@ export function Onboarding() {
 }
 
 function Flow() {
+  const lines = useLines();
   const { width, height } = useWindowDimensions();
   const { finishOnboarding } = useStore();
   const [now] = useState(() => Date.now());
@@ -469,7 +470,7 @@ function Flow() {
         </Rise>
         {readingPlan ? (
           <Rise delay={150}>
-            <View style={styles.readCard} accessible accessibilityLabel={`Reading: about ${amountWord(readingPlan.perDay)} a day${readingPlan.finish ? `, finish around ${shortDate(readingPlan.finish, today)}` : ''}`}>
+            <View style={[styles.readCard, { borderColor: lines.hue[readHue].wash }]} accessible accessibilityLabel={`Reading: about ${amountWord(readingPlan.perDay)} a day${readingPlan.finish ? `, finish around ${shortDate(readingPlan.finish, today)}` : ''}`}>
               <Txt variant="micro" tone={readHue}>
                 Reading
               </Txt>
@@ -563,6 +564,6 @@ const styles = StyleSheet.create({
   summaryWords: { flex: 1, gap: space.xs, alignSelf: 'center', paddingBottom: space.l },
   summaryTitle: { fontSize: 24, lineHeight: 30 },
   summaryBird: { marginBottom: -space.s },
-  readCard: { gap: space.xs, padding: space.l, borderRadius: radius.card, borderWidth: 2, borderColor: hue[readHue].wash, backgroundColor: color.raised },
+  readCard: { gap: space.xs, padding: space.l, borderRadius: radius.card, borderWidth: 2, backgroundColor: color.raised },
   readLine: { fontFamily: 'HankenGrotesk_700Bold', fontSize: 18 },
 });

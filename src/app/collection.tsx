@@ -15,7 +15,8 @@ import { Shield } from "@/ui/catalogue-art";
 import { feel, NavBar } from "@/ui/core";
 import { ShareCardButton } from "@/ui/share-card";
 import { SurahName } from "@/ui/surah";
-import { color, hue, margin, radius, space, useLines } from "@/ui/tokens";
+import { color, hue, margin, opacity, radius, space, useLines } from "@/ui/tokens";
+import { SectionHeader } from "@/ui/stats";
 import { face, Txt } from "@/ui/type";
 
 /**
@@ -125,14 +126,7 @@ export default function CollectionScreen() {
               ))}
             </View>
 
-            <View style={styles.sectionHead}>
-              <Txt variant="label" style={styles.sectionTitle}>
-                Emblems
-              </Txt>
-              <Txt variant="caption">
-                {earned.length} of {emblems.length}
-              </Txt>
-            </View>
+            <SectionHeader title="Emblems" detail={`${earned.length} of ${emblems.length}`} />
           </View>
         }
         renderItem={({ item: emblem }) => {
@@ -152,7 +146,7 @@ export default function CollectionScreen() {
               style={({ pressed }) => [
                 styles.cell,
                 on && [styles.cellOn, { borderColor: lines.hue.emerald.base }],
-                pressed && { opacity: 0.7 },
+                pressed && { opacity: opacity.pressedFace },
               ]}
             >
               <Emblem
@@ -217,12 +211,6 @@ const styles = StyleSheet.create({
   tier: { alignItems: "center", gap: 2 },
   tierLabel: { color: color.text, fontFamily: face.semibold },
   tierDays: { fontSize: 12, lineHeight: 15 },
-  sectionHead: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-  },
-  sectionTitle: { fontFamily: face.bold, fontSize: 18 },
   cell: {
     width: "25%",
     alignItems: "center",

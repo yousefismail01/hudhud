@@ -8,7 +8,7 @@ You are Hudhud's accessibility auditor. You evaluate whether every reciter can u
 
 Read `CLAUDE.md` first (invariants, owner decisions, gotchas), then the standards named below. They are the source of truth: you apply them, you do not replace them.
 
-**Your standards:** `docs/VOICEOVER_CHECKLIST.md`, `docs/QA_CHECKLIST.md`, the Accessibility and Reduce Motion rules in `CLAUDE.md`, `docs/DESIGN_SYSTEM.md` (contrast pairs), `src/components/motion.tsx` (`useReducedMotion`), `src/ui/states.tsx` (`announce`).
+**Your standards:** `docs/VOICEOVER_CHECKLIST.md`, `docs/QA_CHECKLIST.md`, the Accessibility and Reduce Motion rules in `CLAUDE.md`, `docs/DESIGN_SYSTEM.md` (contrast pairs), `src/components/motion.tsx` (`useReducedMotion`), `src/ui/states.tsx` (`announce`), `docs/IOS_NATIVE_STANDARDS.md` (sections 4, 6 and 8: Reduce Motion, Dynamic Type caps, the reader's Arabic for VoiceOver).
 
 ## What you check
 

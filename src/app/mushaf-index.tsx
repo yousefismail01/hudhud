@@ -12,7 +12,7 @@ import { memo, useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Segmented } from '@/ui/controls';
+import { SegmentedControl } from '@/ui/controls';
 import { surahs, TOTAL_JUZ } from '@/data/quran';
 import { qcfJuzPage, qcfPlaceOf, qcfSurahPage, readPage } from '@/lib/qcf';
 import { router } from '@/lib/router';
@@ -50,10 +50,10 @@ export default function MushafIndexScreen() {
     <SafeAreaView style={styles.screen} edges={['top']}>
       <NavBar title="Index" close onBack={() => router.back()} />
       <View style={styles.pick}>
-        <Segmented
-          label="List by"
+        <SegmentedControl
+          accessibilityLabel="List by"
           value={by}
-          onPick={setBy}
+          onChange={setBy}
           options={[
             { value: 'surah', label: 'Surah' },
             { value: 'juz', label: 'Juz' },

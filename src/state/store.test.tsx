@@ -1417,6 +1417,17 @@ describe('reading beside hifz', () => {
     await h.advanceTo(at(1));
     expect(h.store.plan).toEqual([]);
   });
+
+  test('a reader with memorized lines still gets no hifz task when the agenda changes', async () => {
+    await open();
+    await h.act((s) => s.finishOnboarding({ ...DEFAULT_SETTINGS, goal: 'keep', hifz: false }, JUZ_30, { by: 'amount', unit: 'hizb', count: 1 }));
+    expect(h.store.plan).toEqual([]);
+    await h.act((s) => s.markByHeart({ unit: 'surah', n: 114 }));
+    expect(h.store.plan).toEqual([]);
+    expect(h.savedPlan(key(0))).toEqual([]);
+    await h.restart();
+    expect(h.store.plan).toEqual([]);
+  });
 });
 
 describe('rating parts of a recitation', () => {
@@ -1662,6 +1673,16 @@ describe('teacher checks', () => {
 });
 
 describe('mushaf marks', () => {
+  test('a mark, or an answer about teacher checks, alone gives the backup something new to save', async () => {
+    await setUp();
+    let token = h.store.saved;
+    await h.act((s) => s.toggleBookmark(10));
+    expect(h.store.saved).not.toBe(token);
+    token = h.store.saved;
+    await h.act((s) => s.setAutoChecks(true));
+    expect(h.store.saved).not.toBe(token);
+  });
+
   test('bookmarks and highlights are saved, read back, and cleared by start over, without touching the plan', async () => {
     await setUp();
     const plan = h.store.plan;

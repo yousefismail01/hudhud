@@ -12,7 +12,7 @@ import { face, Txt } from '@/ui/type';
  */
 
 /** A card's or section's title, with a link at its right ("View progress ›"). */
-export function SectionHeader({ title, link, onPress }: { title: string; link?: string; onPress?: () => void }) {
+export function SectionHeader({ title, link, onPress, detail }: { title: string; link?: string; onPress?: () => void; /** A quiet figure at the far end ("3 of 12"), when there is no link. */ detail?: string }) {
   return (
     <View style={styles.between}>
       <Txt variant="label" accessibilityRole="header" style={styles.heading}>
@@ -25,6 +25,8 @@ export function SectionHeader({ title, link, onPress }: { title: string; link?: 
           </Txt>
           <SymbolView accessible={false} name="chevron.right" size={12} weight="bold" tintColor={hue.emerald.text} />
         </Pressable>
+      ) : detail ? (
+        <Txt variant="caption">{detail}</Txt>
       ) : null}
     </View>
   );

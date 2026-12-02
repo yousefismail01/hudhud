@@ -28,6 +28,34 @@ export function keepPage(page: number): void {
   }
 }
 
+const HOLD_HINT_KEY = 'hudhud.mushaf.holdHint';
+/** What the reader says once about its one hidden gesture: an ayah's actions and a surah's introduction open on a hold. */
+export const HOLD_HINT = 'Hold an ayah for its actions, or a title for its surah.';
+let holdHintDone: boolean | null = null;
+
+/** The reader's hint is still owed: until an ayah or a title has been held, or the reader that showed it has closed. Storage that fails reads as already said. */
+export function holdHintDue(): boolean {
+  if (holdHintDone === null) {
+    try {
+      holdHintDone = Storage.getItemSync(HOLD_HINT_KEY) !== null;
+    } catch {
+      holdHintDone = true;
+    }
+  }
+  return !holdHintDone;
+}
+
+/** The hint has been said (or the gesture found): never again on this phone. */
+export function holdHintSeen(): void {
+  if (holdHintDone) return;
+  holdHintDone = true;
+  try {
+    Storage.setItemSync(HOLD_HINT_KEY, '1');
+  } catch {
+    // A convenience only: it may be said once more.
+  }
+}
+
 /**
  * A place chosen in the index or search for the reader under it. The reader says it is open (`readerOpened`), the
  * index hands the place over (`choosePlace`) and goes back, and the reader takes it as it comes back into focus

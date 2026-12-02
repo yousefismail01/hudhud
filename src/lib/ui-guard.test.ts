@@ -4,7 +4,8 @@
  * ui/type `Txt` variants and `face`), not write them. Each file's count of literal `fontSize: <n>`, `borderRadius: <n>`
  * and 'HankenGrotesk_…' family strings may only go down: a file that loses some gets its lower count recorded here
  * (lower the number in BASELINE); a new file starts at zero. And no element in src takes the radio, radiogroup or
- * checkbox role (CLAUDE.md, UI: a choice is a button with `selected`).
+ * checkbox role (CLAUDE.md, UI: a choice is a button with `selected`). And a pressed element fades by `opacity.pressed` or
+ * `opacity.pressedFace` (ui/tokens), never a literal.
  */
 type Entry = { name: string; isDirectory: () => boolean };
 const fs = jest.requireActual<{
@@ -16,15 +17,14 @@ const path = jest.requireActual<{ join: (...parts: string[]) => string; relative
 /** [fontSize, borderRadius, font-family strings] per file, recorded 2026-12-01. */
 const BASELINE: Record<string, [number, number, number]> = {
   'src/app/(tabs)/community.tsx': [0, 0, 0],
-  'src/app/account.tsx': [2, 0, 0],
-  'src/app/awards.tsx': [2, 0, 0],
-  'src/app/collection.tsx': [2, 0, 0],
+  'src/app/awards.tsx': [1, 0, 0],
+  'src/app/collection.tsx': [1, 0, 0],
   'src/app/dev/arabic.tsx': [1, 2, 0],
   'src/app/dev/bird.tsx': [0, 1, 0],
   'src/app/dev/perf.tsx': [1, 0, 0],
   'src/app/focus.tsx': [2, 0, 0],
   'src/app/group.tsx': [1, 0, 0],
-  'src/app/history.tsx': [6, 2, 0],
+  'src/app/history.tsx': [5, 2, 0],
   'src/app/mushaf.tsx': [1, 1, 0],
   'src/app/read.tsx': [1, 0, 0],
   'src/app/recite.tsx': [1, 0, 0],
@@ -67,6 +67,19 @@ describe('design-system ratchet', () => {
       });
     }
     expect(over).toEqual([]);
+  });
+
+  it('a press fades by the opacity tokens, never a literal', () => {
+    const bad = /pressed\s*&&\s*\{\s*opacity:\s*0?\.\d|pressed\w*:\s*\{\s*opacity:\s*0?\.\d|opacity:\s*\(?\s*(?:pressed|disabled)[^\n]*\?\s*0?\.\d|disabled\s*&&\s*\{\s*opacity:\s*0?\.\d/;
+    const found = [...files, ...walk(path.join(ROOT, 'src/ui'))]
+      .filter((file) => !relative(file).startsWith('src/app/dev/'))
+      .flatMap((file) =>
+        fs.readFileSync(file, 'utf8')
+          .split('\n')
+          .map((line: string, i: number) => (bad.test(line) ? `${relative(file)}:${i + 1}` : null))
+          .filter((hit: string | null): hit is string => hit !== null),
+      );
+    expect(found).toEqual([]);
   });
 
   it('no element takes a radio, radiogroup or checkbox role', () => {

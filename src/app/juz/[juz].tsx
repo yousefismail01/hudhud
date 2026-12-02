@@ -30,11 +30,12 @@ import { outlookLine } from '@/ui/outlook';
 import { PathNode, type PathNodeState } from '@/ui/path-node';
 import { RatingTiles } from '@/ui/rating-tiles';
 import { Choice, Sheet } from '@/ui/sheet';
+import { useAnnounce } from '@/ui/states';
 import { AvatarStack } from '@/ui/social';
 import { useFriendPlaces } from '@/ui/social-hooks';
 import { SurahHeader } from '@/ui/surah';
 import { lookOf } from '@/ui/task-look';
-import { color, control, hue, icon, margin, outline, radius, space, useLines } from '@/ui/tokens';
+import { color, control, hue, icon, margin, outline, radius, space, useLines, opacity } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 type Level = Confidence | 'none';
@@ -113,6 +114,7 @@ function Juz() {
   const [logKind, setLogKind] = useState<'review' | 'new'>('review');
   // The line after a quick change, with Undo for an edit while it shows.
   const [note, setNote] = useState<{ text: string; undo?: number } | null>(null);
+  useAnnounce(note ? (note.undo !== undefined ? `${note.text}. Undo is below.` : note.text) : null);
   // The dock's measured height: the path scrolls clear of it (a first guess until it lays out).
   const [dockHeight, setDockHeight] = useState(280);
   const lines = useLines();
@@ -238,7 +240,7 @@ function Juz() {
       }
       feel.rated(rating);
       setMode(null);
-      setNote({ text: `Logged ${done.title} · +${done.result.earned} noor` });
+      setNote({ text: `Logged ${done.title}, +${done.result.earned} noor` });
     } catch {
       feel.error();
       setProblem('Not saved. Try again.');
@@ -480,7 +482,7 @@ function Juz() {
             ) : null}
             <View style={styles.headActions}>
               {hifz ? <Button kind="outline" small symbol="pencil" label="What you’ve memorized" onPress={() => router.push({ pathname: '/memorized', params: { juz: String(juz) } })} /> : null}
-              <Button kind="outline" small label="Set the whole juz" onPress={() => open({ title: `Juz ${juz}`, range: within, aside: { unit: 'juz', n: juz } }, 'set')} />
+              <Button kind="outline" small label="Set whole juz" onPress={() => open({ title: `Juz ${juz}`, range: within, aside: { unit: 'juz', n: juz } }, 'set')} />
               {juzGoalOffer ? <Button kind="outline" small symbol="target" label={juzGoal ? `Goal: ${GOAL_WORD[juzGoal.status]}` : 'Set a goal'} onPress={() => toGoal('juz', juz)} /> : null}
             </View>
           </Rise>
@@ -513,7 +515,7 @@ function Juz() {
                   feel.select();
                   open(surahTarget(row.surah), 'set');
                 }}
-                style={({ pressed }) => [styles.surah, pressed && { opacity: 0.7 }]}>
+                style={({ pressed }) => [styles.surah, pressed && { opacity: opacity.pressedFace }]}>
                 <SurahHeader surah={row.surah} />
               </Pressable>
             );
@@ -609,7 +611,7 @@ function Juz() {
               feel.select();
               openInMushaf(selectedNode.range);
             }}
-            style={({ pressed }) => pressed && { opacity: 0.7 }}>
+            style={({ pressed }) => pressed && { opacity: opacity.pressedFace }}>
             <Txt variant="title" center numberOfLines={1}>
               {passageTarget(selectedNode).title}
             </Txt>

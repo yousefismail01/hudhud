@@ -133,7 +133,7 @@ describe('planning reminders', () => {
     expect(daily.map((r) => local(r.at).day)).toEqual([16, 17, 18, 19, 20, 21, 22]);
     for (const r of daily) expect(local(r.at)).toMatchObject({ hour: 20, minute: 0 });
     expect(daily[0]).toMatchObject({ id: `${REMINDER_PREFIX}daily:2026-11-16`, title: 'Time to recite', body: 'Old review and 5 new ayahs · 20 min' });
-    expect(daily[1].body).toBe('Your plan is ready · 30 min');
+    expect(daily[1].body).toBe('Your plan is ready, 30 min');
     expect(new Set(daily.map((r) => r.id)).size).toBe(daily.length);
   });
 

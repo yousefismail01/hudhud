@@ -63,7 +63,7 @@ export function GroupLook({ emblem, colour, onChange }: { emblem: number; colour
               edge={on ? hue[tone].base : color.hairline}
               depth={3}
               round={14}
-              faceStyle={[styles.symbol, { borderColor: on ? hue[tone].base : color.hairline }]}>
+              faceStyle={[styles.symbol, { borderColor: on ? lines.hue[tone].base : lines.hairline }]}>
               <SymbolView accessible={false} name={symbol} size={20} weight="semibold" tintColor={on ? hue[tone].text : color.muted} />
             </Lipped>
           );
