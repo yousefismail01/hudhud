@@ -144,6 +144,8 @@ export const BENCHES: Bench[] = [
   { name: 'backup wire+bytes', when: 'action', run: (r) => bytesOf(snapshotOf(r.dump, { at: r.now, device: 'bench' })) },
   // What opening a screen runs once.
   { name: 'forecast 7 (Week)', when: 'open', run: (r) => forecast(r.snapshot, r.settings, r.now, r.plan, 7, r.agenda) },
+  // Today's week bars: read after the screen is drawn and only while Today is in front, after its render has asked for two days.
+  { name: 'forecast 7 after 2 (Today’s week, deferred)', when: 'open', run: (r) => { forecast(r.snapshot, r.settings, r.now, r.plan, 2, r.agenda); return forecast(r.snapshot, r.settings, r.now, r.plan, 7, r.agenda); } },
   { name: 'projectCurve', when: 'open', run: (r) => projectCurve(r.snapshot, r.settings, r.now, r.agenda) },
   // Your plan, the focus picker, the goals: the status's projection and three more (the window's ends, every day).
   { name: 'finishWindow (3 days in 5)', when: 'open', run: (r) => finishWindow(r.snapshot, r.settings, r.now, r.agenda, LATELY) },
@@ -299,6 +301,7 @@ export const PERF_BUDGETS: Record<string, number> = {
   'backup wire+bytes': 15,
   // open
   'forecast 7 (Week)': 15,
+  'forecast 7 after 2 (Today’s week, deferred)': 15,
   projectCurve: 10,
   'finishWindow (3 days in 5)': 35,
   'reviewOutlook (Week ahead)': 10,
@@ -316,5 +319,5 @@ export const OVER_TARGET: Record<string, string> = {
   'finishWindow (3 days in 5)':
     'The status’s projection (cold here; shared with summarizePlan on a screen) and three more: the window’s two ends and every day. The ends allocate every other week (within a week of a weekly run; the middle is exact): 27 ms on Node for a beginner at three days in five (37 weekly), once as Your plan, the goals or a focus choice opens, memoised per state; never on Today.',
   'forecast 8 (Today)':
-    'Eight days of plans: 9.5 ms on Node, 26 on Hermes at 30 juz, on every store change while Today is mounted. Tomorrow and the week read it; Today could ask for fewer days first.',
+    'Eight days of plans: 9.5 ms on Node, 26 on Hermes at 30 juz. Today asks for eight only on a day with nothing in it (to say what comes next) and two otherwise; its week bars are the deferred seven, read only while Today is in front.',
 };

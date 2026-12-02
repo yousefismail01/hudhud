@@ -54,29 +54,30 @@ export function LessonBar({ value, dots }: { value: number; dots: boolean[] }) {
 }
 
 /** The streak count in an outlined pill with the bolt, top right of Home. It opens Streak. */
-export function StreakPill({ days, lit, freezes = 0, onPress }: { days: number; lit: boolean; freezes?: number; onPress: () => void }) {
+export function StreakPill({ days, lit, freezes = 0, onPress, compact }: { days: number; lit: boolean; freezes?: number; onPress: () => void; /** In a title's row (Today): a 36-pt capsule with less padding, its touch area still 44. */ compact?: boolean }) {
   const lines = useLines();
   return (
     <Lipped
       accessibilityRole="button"
-      accessibilityLabel={`${days} day streak${freezes ? `, ${freezes} ${freezes === 1 ? 'freeze' : 'freezes'} held` : ''}`}
+      accessibilityLabel={`${days > 0 ? `${days}-day streak` : 'Streak, not started'}${freezes ? `, ${freezes} ${freezes === 1 ? 'freeze' : 'freezes'} held` : ''}`}
       accessibilityHint="Opens your streak"
       onPress={() => {
         feel.select();
         onPress();
       }}
       face={color.raised}
-      edge={color.hairline}
+      edge={color.ledge}
       depth={3}
-      faceStyle={[styles.streak, { borderColor: lines.hairline }]}>
-      <Txt variant="label" style={styles.streakCount}>
+      hitSlop={compact ? 6 : undefined}
+      faceStyle={[styles.streak, compact && styles.streakCompact, { borderColor: lines.hairline }]}>
+      <Txt variant="label" maxFontSizeMultiplier={compact ? 1.3 : undefined} style={styles.streakCount}>
         {days}
       </Txt>
-      <Bolt size={24} lit={lit} />
+      <Bolt size={compact ? 20 : 24} lit={lit} />
       {freezes > 0 ? (
         <View style={styles.pillFreezes}>
           {Array.from({ length: freezes }, (_, i) => (
-            <Art key={i} name="streakFreeze" size={18} style={i > 0 ? styles.pillFreezeOverlap : undefined} />
+            <Art key={i} name="streakFreeze" size={compact ? 16 : 18} style={i > 0 ? styles.pillFreezeOverlap : undefined} />
           ))}
         </View>
       ) : null}
@@ -102,6 +103,7 @@ const styles = StyleSheet.create({
     borderWidth: outline,
     backgroundColor: color.pillFace,
   },
+  streakCompact: { height: 36, paddingLeft: 12, paddingRight: 8 },
   pillFreezes: { flexDirection: 'row', marginLeft: 2 },
   pillFreezeOverlap: { marginLeft: -6 },
   streakCount: { fontSize: 18, fontFamily: 'HankenGrotesk_700Bold' },

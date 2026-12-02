@@ -45,8 +45,14 @@ Hudhud speaks one line at a time and says what the work is: "Time to review what
 | What is memorized, and its editor | What you've memorized | Edit memorized, Check what you know |
 | Ratings | Solid / Shaky / Forgot | Strong, Forgotten |
 | The kinds of work | Old review, Recent review, New ayahs, Relearning (shown with review's coral, never as "New") | |
-| What the plan works toward | Aim | Goal (that is a dated goal) |
-| A dated goal | Goal | |
+| The reciter's overall ambition (the *memorization intention*: the whole Quran, certain juz, keeping what is known) | What you're memorizing (a row: Memorizing) | Aim, Goal, Intention (the concept's name in code and docs, never on screen: it reads as niyyah) |
+| A dated goal: a surah, juz or amount by a day | Goal | Target, Aim |
+| A goal the plan lands after its day; one whose day has gone | Needs more time; Past its date | Behind, Late, Overdue |
+| The schedule and workload | Plan (Your plan) | Schedule, Routine |
+| One piece of the day's work | Task | Session (that is a logged one) |
+| More recitation once the day's plan is done | Extra practice | Do more |
+| When all of it is to be memorized | Finish date | Target date |
+| A partner's days a week | Aim | Goal |
 | The streak's number of days | Streak target | Streak goal |
 | Reading cover to cover | khatm; "Start a khatm" | Begin a khatm |
 | The rating's confirm | Save | Check |

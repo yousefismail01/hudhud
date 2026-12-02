@@ -3,19 +3,18 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 
 import { router } from '@/lib/router';
 import { SKIP_FLAG_AFTER, type Task } from '@/lib/plan';
-import { backLine, groupPassages, type PassageWhy, type Why, whyOf } from '@/lib/why';
+import { groupPassages, type PassageWhy, rowReason, rowTiming, type Why, whyOf, whyTitle } from '@/lib/why';
 import { useStore } from '@/state/store';
 import { Button } from '@/ui/core';
+import { GroupedList, ListRow } from '@/ui/list';
 import { Sheet } from '@/ui/sheet';
-import { color, hue, type HueName, radius, space } from '@/ui/tokens';
+import { hue, type HueName, radius, space } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 const CONFIDENCE_TONE: Record<PassageWhy['confidence'], HueName> = { solid: 'emerald', shaky: 'sand', slipping: 'coral' };
 const CONFIDENCE_WORD: Record<PassageWhy['confidence'], string> = { solid: 'Solid', shaky: 'Shaky', slipping: 'Slipping' };
-const END_WORD = { section: 'Ends with its section', reach: 'Ends where your minutes run out', surah: 'Ends with the surah', rest: 'The last of what is left' } as const;
-const RETURN_WORD = { weak: 'It was slipping', overdue: 'It waited too long', time: 'Its time was up', goal: 'Nothing else is left', 'brought-back': 'You brought it back' } as const;
+const END_WORD = { section: 'At the end of its section', reach: 'Where today’s minutes end', surah: 'At the end of the surah', rest: 'With the last ayahs left' } as const;
 
-const ago = (days: number | null) => (days === null ? 'Not yet' : days === 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days} days ago`);
 
 /** The task's reasons in a few words, for a card: the engine's own short form. */
 export function useShortWhy(task: Task | null): string | null {
@@ -31,14 +30,15 @@ export function useShortWhy(task: Task | null): string | null {
 }
 
 /**
- * The reference's "Why?" (#33, #48): a sheet with the full reason. One line on
- * top, then each piece of the task with when it was last recited, how often it
- * comes round, and how it is held, in plain words and whole numbers.
+ * "Why this?": a sheet that says why the plan asks for this task. Its title names the task ("Why this review?"),
+ * one line gives the reason, and one grouped list holds what the task covers: each section with the engine's own
+ * reason for it and when it was last recited and is due (lib/why `rowReason`, `rowTiming`), then the few facts
+ * about the day that are not about a section. Whole numbers, plain words, nothing the engine did not decide.
  */
 export function WhySheet({ task, onClose }: { task: Task | null; onClose: () => void }) {
   const why = useWhy(task);
   return (
-    <Sheet visible={!!task} title="Why this?" message={why?.summary} onClose={onClose}>
+    <Sheet visible={!!task} title={task ? whyTitle(task) : 'Why this?'} message={why?.summary} onClose={onClose}>
       <WhyFacts task={task} why={why} onClose={onClose} />
       <Button label="Got it" onPress={onClose} />
     </Sheet>
@@ -59,123 +59,96 @@ export function useWhy(task: Task | null): Why | null {
 }
 
 /**
- * The reasons as a list, and "Up next" for new lines: the body of the Why sheet, and of the step a task's own sheet
- * takes (Today), so the reasons never need a second sheet. `onClose` closes whichever sheet holds it.
+ * The body of the Why sheet, and of the step a task's own sheet takes (Today), so the reasons never need a second
+ * sheet: the sections in one grouped list, then the day's facts in another, and "Up next" for new ayahs.
+ * `onClose` closes whichever sheet holds it.
  */
 export function WhyFacts({ task, why, onClose }: { task: Task | null; why: Why | null; onClose: () => void }) {
-  const { height } = useWindowDimensions();
+  const { height, fontScale } = useWindowDimensions();
   const { plan, status } = useStore();
+  const facts: { key: string; label: string; value: string }[] = [];
+  const add = (key: string, label: string, value: string) => facts.push({ key, label, value });
+  if (why && task) {
+    for (const title of why.assigned ? (why.assigned.titles.length ? why.assigned.titles : ['Your class']) : []) add(`assigned-${title}`, title, why.assigned?.className ? `Assigned in ${why.assigned.className}` : 'Assigned by your teacher');
+    if (why.kind === 'old' && why.restNextTime) add('next', 'Next time', `${why.restNextTime}, the rest of this section`);
+    if (task.holdsNew) add('holds', task.holdsRelearn ? 'Relearning' : 'New ayahs', task.holdsRelearn ? 'Waits until review is caught up' : 'Wait until review is caught up');
+    else if (task.catchUp) add('catch', 'Today', 'Sections past due come first');
+    if (task.kind !== 'new' && status.slowed === 'paused' && !plan.some((t) => t.kind === 'new')) add('paused', 'New ayahs', `Paused while ${status.repairPercent}% needs repair`);
+    // The dated goals these ayahs advance, the nearest day first: why this material, on track or not.
+    if (why.kind === 'new') for (const g of why.goals) add(`goal-${g.id}`, 'Goal', `${g.title} by ${g.by}`);
+    if (why.kind === 'new' && why.relearning) add('relearn', 'Relearning', 'You knew this before');
+    if (why.kind === 'new' && why.retrying) add('retry', 'Trying again', 'Rated Forgot last time');
+    if (why.kind === 'new' && task.then) add('then', 'Then new ayahs', `${task.then.title}, ${Math.max(1, Math.round(task.then.minutes))} min`);
+    if (why.part) add('part', 'Long ayah', `Day ${why.part.index} of ${why.part.of}`);
+    if (why.skippedTimes >= SKIP_FLAG_AFTER) add('skipped', 'Skipped', `The last ${why.skippedTimes} days`);
+    if (why.kind === 'new') {
+      add('starts', 'Starts', why.continuesFrom ? `After ${why.continuesFrom}` : why.begins);
+      if (why.end) add('ends', 'Ends', END_WORD[why.end]);
+      if (why.slowed !== 'none') add('slowed', why.slowed === 'paused' ? 'Paused' : 'Halved', `While ${why.repairPercent}% needs repair`);
+    }
+  }
+  const sections = !why ? [] : why.kind === 'old' || why.kind === 'recent' ? groupPassages(why.passages) : why.kind === 'rescue' ? [why.passage] : [];
   return (
     <>
-      {why ? (
-        <ScrollView scrollsToTop={false} style={{ maxHeight: height * 0.45 }} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
-          {/* What the engine flagged comes first; the passages follow. */}
-          {(why.assigned ? (why.assigned.titles.length ? why.assigned.titles : ['Your class']) : []).map((title) => (
-            <Fact key={`assigned-${title}`} label={title} value={why?.assigned?.className ? `Assigned in ${why.assigned.className}` : 'Assigned'} tone="blue" />
-          ))}
-          {why.kind === 'old' && why.pieces.length > 1
-            ? why.pieces.filter((p) => p.role === 'run').map((p) => <Fact key={`run-${p.title}`} label="In order" value={p.title} />)
-            : null}
-          {why.kind === 'old' && why.overdue.length ? why.overdue.map((o) => <Fact key={o.title} label={o.title} value={`Waited ${o.waitedDays} days`} tone="coral" />) : null}
-          {why.kind === 'old' ? why.returnedEarly.map((r) => <Fact key={r.title} label={r.title} value={`Back early: ${RETURN_WORD[r.reason].toLowerCase()}`} tone="blue" />) : null}
-          {why.kind === 'old' ? why.slipping.map((title) => <Fact key={`slip-${title}`} label={title} value="Slipping, read with it" tone="coral" />) : null}
-          {why.kind === 'old' ? why.checks.map((title) => <Fact key={`check-${title}`} label={title} value="Yearly check" tone="gold" />) : null}
-          {why.kind === 'old' && why.continuesFrom ? <Fact label="Continues from" value={why.continuesFrom} /> : null}
-          {why.kind === 'old' && why.restNextTime ? <Fact label="Next time" value={why.restNextTime} /> : null}
-          {task?.holdsNew ? <Fact label={task.holdsRelearn ? 'Relearning' : 'New lines'} value={task.holdsRelearn ? 'Waits until review catches up' : 'Wait until review catches up'} tone="coral" /> : task?.catchUp ? <Fact label="Today" value="Late review comes first" tone="coral" /> : null}
-          {task && task.kind !== 'new' && status.slowed === 'paused' && !plan.some((t) => t.kind === 'new') ? (
-            <Fact label="New lines" value={`Paused: ${status.repairPercent}% needs repair`} tone="sand" />
+      {why && task ? (
+        // Half the window, less at large text (the title and the button need their room); the indicator shows there is more.
+        <ScrollView scrollsToTop={false} style={{ maxHeight: height * (fontScale > 1.3 ? 0.35 : 0.5) }} contentContainerStyle={styles.list}>
+          {sections.length ? (
+            <GroupedList>
+              {sections.map((p) => (
+                <SectionRow key={p.passage} p={p} kind={task.kind} />
+              ))}
+            </GroupedList>
           ) : null}
-          {why.kind === 'new' && why.relearning ? <Fact label="Relearn" value="You knew this before" tone="coral" /> : null}
-          {why.kind === 'new' && why.retrying ? <Fact label="Again" value="Not learned last time" tone="gold" /> : null}
-          {why.kind === 'new' && task?.then ? <Fact label="Then new" value={`${task.then.title} · ${Math.max(1, Math.round(task.then.minutes))} min`} tone="gold" /> : null}
-          {why.part ? <Fact label="Long ayah" value={`Day ${why.part.index} of ${why.part.of}`} /> : null}
-          {why.skippedTimes >= SKIP_FLAG_AFTER ? <Fact label="Skipped" value={`${why.skippedTimes} days running`} tone="coral" /> : null}
-          {why.kind === 'old' || why.kind === 'recent' ? (
-            groupPassages(why.passages).map((p) => <PassageRow key={p.passage} p={p} />)
-          ) : why.kind === 'rescue' ? (
-            <PassageRow p={why.passage} />
-          ) : (
-            <>
-              <Fact label="Begins" value={why.continuesFrom ? `After ${why.continuesFrom}` : why.begins} />
-              <Fact label="Length" value={`${why.minutes} min`} />
-              {why.end ? <Fact label="Stops" value={END_WORD[why.end]} /> : null}
-              {why.slowed !== 'none' ? (
-                <Fact label={why.slowed === 'paused' ? 'Paused' : 'Halved'} value={`${why.repairPercent}% needs repair first`} tone="coral" />
+          {facts.length || task.kind === 'new' ? (
+            <GroupedList>
+              {facts.map((f) => (
+                <ListRow key={f.key} title={f.label} subtitle={f.value} />
+              ))}
+              {/* The order new ayahs are learned in: a row that goes there, not a button that reads as a heading. */}
+              {task.kind === 'new' ? (
+                <ListRow
+                  key="order"
+                  title="Up next"
+                  subtitle="The order new ayahs are learned in"
+                  onPress={() => {
+                    onClose();
+                    router.push('/up-next');
+                  }}
+                />
               ) : null}
-            </>
-          )}
+            </GroupedList>
+          ) : null}
         </ScrollView>
-      ) : null}
-      {task?.kind === 'new' ? (
-        <Button
-          kind="text"
-          label="Up next"
-          onPress={() => {
-            onClose();
-            router.push('/up-next');
-          }}
-        />
       ) : null}
     </>
   );
 }
 
-function PassageRow({ p }: { p: PassageWhy & { comesRoundMax?: number } }) {
+/** One section of the task: its name, why it is here, when it was last recited and is due, and how it is held. */
+function SectionRow({ p, kind }: { p: PassageWhy & { passages?: number[] }; kind: Task['kind'] }) {
   const tone = CONFIDENCE_TONE[p.confidence];
-  const every = p.comesRoundMax && p.comesRoundMax > p.comesRoundDays ? `${p.comesRoundDays}–${p.comesRoundMax}` : `${p.comesRoundDays}`;
-  const back = backLine(p);
+  const reason = rowReason(p, kind);
+  const timing = rowTiming(p);
   return (
-    <View style={styles.row} accessible accessibilityLabel={`${p.title}. Last recited ${ago(p.lastRecitedDays)}. ${back}. ${CONFIDENCE_WORD[p.confidence]}.`}>
-      <View style={styles.grow}>
-        <Txt variant="label" style={styles.title}>
-          {p.title}
-        </Txt>
-        <Txt variant="caption">
-          {ago(p.lastRecitedDays)} · {p.held === 'by heart' ? 'once a year' : `every ${every} days`}
-        </Txt>
-        {/* When it comes back once recited, and why its interval is what it is. */}
-        <Txt variant="caption">{back}</Txt>
-      </View>
-      <View style={[styles.pill, { backgroundColor: hue[tone].wash }]}>
-        <Txt variant="caption" style={[styles.pillText, { color: hue[tone].text }]}>
-          {CONFIDENCE_WORD[p.confidence]}
-        </Txt>
-      </View>
-    </View>
-  );
-}
-
-function Fact({ label, value, tone }: { label: string; value: string; tone?: HueName }) {
-  return (
-    <View style={styles.row}>
-      <Txt variant="caption" style={styles.factLabel}>
-        {label}
-      </Txt>
-      <Txt variant="label" style={[styles.factValue, tone && { color: hue[tone].text }]}>
-        {value}
-      </Txt>
-    </View>
+    <ListRow
+      strong
+      title={p.title}
+      subtitle={reason ? `${reason}\n${timing}` : timing}
+      spoken={[p.title, reason, timing.replace(' · ', ', '), CONFIDENCE_WORD[p.confidence]].filter(Boolean).join('. ')}
+      trailing={
+        <View style={[styles.pill, { backgroundColor: hue[tone].wash }]}>
+          <Txt variant="caption" style={[styles.pillText, { color: hue[tone].text }]}>
+            {CONFIDENCE_WORD[p.confidence]}
+          </Txt>
+        </View>
+      }
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  list: { gap: space.s },
-  grow: { flex: 1, gap: 2 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.m,
-    minHeight: 56,
-    paddingHorizontal: space.l,
-    paddingVertical: space.s,
-    borderRadius: radius.tile,
-    backgroundColor: color.well,
-  },
-  title: { fontFamily: face.bold },
-  pill: { borderRadius: radius.full, paddingHorizontal: space.m, paddingVertical: 4 },
+  list: { gap: space.m },
+  pill: { borderRadius: radius.full, paddingHorizontal: space.m, paddingVertical: space.xs },
   pillText: { fontFamily: face.bold },
-  // A share of the row, not a fixed 110 pt: at large text the label wraps instead of squeezing the value.
-  factLabel: { flexBasis: '35%', flexShrink: 0, color: color.muted },
-  factValue: { flex: 1, fontFamily: face.bold },
 });

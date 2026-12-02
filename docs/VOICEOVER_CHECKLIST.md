@@ -2,9 +2,9 @@
 
 A pass to run on a real iPhone (VoiceOver is not reliable in the Simulator) before a release that changes a screen. Turn VoiceOver on (Settings → Accessibility → VoiceOver, or triple-click the side button), use a real account with some progress, and do it once in Light and once in Dark. Note each step that fails with the screen, what was said, and what should have been.
 
-1. **Today, the chips.** Swipe through the chip row under the day line. Each chip says its kind and minutes ("Old, 11 minutes"), says "selected" for the page in view, and "done" once recited. Double-tap one: the carousel moves to that page and VoiceOver says the new page.
-2. **Today, a task card.** Swipe to the card: its stretch, page reference and minutes are read once, in order, then Start. The ⋯ button says "More" and opens Not today / Why this?. Hudhud and the art are not read.
-3. **Today, after a skip.** Choose Not today: the result is announced, and Undo is reachable straight after it.
+1. **Today, the summary and the lists.** The large title is the first heading. The summary says the count and the minutes in words ("1 of 3 done, about 18 minutes left") and "collapsed"; double-tap: it says "expanded" and the day's lines follow, one stop each. Each row of Up next says its kind, what it covers and its minutes in words ("Recent review, Al-Waaqia to Al-Hadid, 11 minutes"); Completed says how many and whether it is open.
+2. **Today, the featured card.** Swipe to the card: its kind, what it covers, the amount, page reference, minutes and noor are read once, in order, then Start, then its marks. The ⋯ button (before the card) says "More" and opens Not today / Why this? / Done it already?. The art is not read; Hudhud says only his name.
+3. **Today, after a skip.** Choose Not today: the result is announced, and Undo is reachable after the card. Undo announces "Brought back."
 4. **Recite.** Start a task. The timer, the passage and the rating buttons are read in that order; each rating says its word and "button"; the chosen one says "selected". Finishing announces the result screen's heading.
 5. **Mushaf, the actions rotor.** Open the Quran tab and a page. Focus an ayah, then swipe up/down: the actions (play, bookmark, highlight, the ayah's sheet) are offered, each named. Double-tap one and check it happened.
 6. **Mushaf, the page strip.** Focus the page strip at the foot: it is one adjustable element. Swipe up and down: the page changes one at a time and the new page number is read. Hidden controls (when the chrome is hidden) are not focusable.

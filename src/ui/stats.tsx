@@ -1,8 +1,12 @@
 import { SymbolView } from 'expo-symbols';
-import { type ReactNode } from 'react';
-import { type DimensionValue, Pressable, StyleSheet, type StyleProp, useWindowDimensions, View, type ViewStyle } from 'react-native';
+import { type ReactNode, useEffect, useState } from 'react';
+import { Animated, type ColorValue, type DimensionValue, Easing, Pressable, StyleSheet, type StyleProp, useWindowDimensions, View, type ViewStyle } from 'react-native';
 
-import { color, hue, type HueName, opacity, radius, space, stroke, useLines } from '@/ui/tokens';
+import { useReducedMotion } from '@/components/motion';
+import Svg, { Circle } from 'react-native-svg';
+
+import { feel } from '@/ui/core';
+import { color, hue, type HueName, motion, opacity, radius, space, stroke, useLines, usePalette } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 /**
@@ -12,14 +16,22 @@ import { face, Txt } from '@/ui/type';
  */
 
 /** A card's or section's title, with a link at its right ("View progress ›"). */
-export function SectionHeader({ title, link, onPress, detail }: { title: string; link?: string; onPress?: () => void; /** A quiet figure at the far end ("3 of 12"), when there is no link. */ detail?: string }) {
+export function SectionHeader({ title, link, onPress, detail, large }: { title: string; link?: string; onPress?: () => void; /** A quiet figure at the far end ("3 of 12"), when there is no link. */ detail?: string; /** A section of a long page (Today): the title size, over the section rather than inside a card. */ large?: boolean }) {
   return (
     <View style={styles.between}>
-      <Txt variant="label" accessibilityRole="header" style={styles.heading}>
+      <Txt variant={large ? 'title' : 'label'} accessibilityRole="header" style={large ? undefined : styles.heading}>
         {title}
       </Txt>
       {link && onPress ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={link} hitSlop={8} onPress={onPress} style={({ pressed }) => [styles.link, pressed && styles.pressed]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={link}
+          hitSlop={8}
+          onPress={() => {
+            feel.select();
+            onPress();
+          }}
+          style={({ pressed }) => [styles.link, large && styles.linkLarge, pressed && styles.pressed]}>
           <Txt variant="caption" tone="emerald" style={styles.linkText}>
             {link}
           </Txt>
@@ -32,12 +44,73 @@ export function SectionHeader({ title, link, onPress, detail }: { title: string;
   );
 }
 
-/** A thin bar: the share filled in a hue (emerald by default) on a pale track. Give `width` for a short one in a row. */
-export function ProgressBar({ value, tone = 'emerald', height = 5, width, min = 0 }: { value: number; tone?: HueName; height?: number; width?: DimensionValue; min?: number }) {
+/**
+ * A thin bar: the share filled in a hue (emerald by default) on a pale track. Give `width` for a short one in a row.
+ * With `from` it fills from that share to `value` once as it appears (progress just made: a goal after a
+ * recitation); with Reduce Motion it is drawn at `value`.
+ */
+export function ProgressBar({ value, tone = 'emerald', height = 5, width, min = 0, from, track }: { value: number; tone?: HueName; height?: number; width?: DimensionValue; min?: number; from?: number; /** The track's colour on a tinted surface, where the pale track would not show. */ track?: ColorValue }) {
   const share = Math.min(1, Math.max(min, value));
+  const reduced = useReducedMotion();
+  const moves = from !== undefined && !reduced;
+  const [fill] = useState(() => new Animated.Value(moves ? Math.min(1, Math.max(min, from)) : share));
+  useEffect(() => {
+    if (!moves) {
+      fill.setValue(share);
+      return;
+    }
+    const run = Animated.timing(fill, { toValue: share, duration: motion.fill, delay: motion.enter, easing: Easing.out(Easing.cubic), useNativeDriver: false });
+    run.start();
+    return () => run.stop();
+  }, [fill, moves, share]);
   return (
-    <View style={[styles.track, { height, borderRadius: height / 2 }, width !== undefined && { width }]}>
-      <View style={{ height, borderRadius: height / 2, width: `${share * 100}%`, backgroundColor: hue[tone].base }} />
+    <View style={[styles.track, { height, borderRadius: height / 2 }, width !== undefined && { width }, track !== undefined && { backgroundColor: track }]}>
+      <Animated.View style={{ height, borderRadius: height / 2, width: fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }), backgroundColor: hue[tone].base }} />
+    </View>
+  );
+}
+
+const RingArc = Animated.createAnimatedComponent(Circle);
+
+/**
+ * How much of something is done, as a ring (Today's summary): the share drawn in a hue on a pale track, a check
+ * in it once it is whole. A change of share is drawn over a moment; under Reduce Motion it is drawn at once.
+ * Decorative: the words beside it say the figure.
+ */
+export function ProgressRing({ value, size = 40, width = 4, tone = 'emerald', track }: { value: number; size?: number; width?: number; tone?: HueName; /** The empty ring's colour, as a plain string: on a quiet fill the usual track is too pale to see. */ track?: string }) {
+  const palette = usePalette();
+  const reduced = useReducedMotion();
+  const share = Math.min(1, Math.max(0, value));
+  const [fill] = useState(() => new Animated.Value(share));
+  useEffect(() => {
+    if (reduced) {
+      fill.setValue(share);
+      return;
+    }
+    const run = Animated.timing(fill, { toValue: share, duration: motion.step, easing: Easing.out(Easing.cubic), useNativeDriver: false });
+    run.start();
+    return () => run.stop();
+  }, [fill, reduced, share]);
+  const r = (size - width) / 2;
+  const round = 2 * Math.PI * r;
+  return (
+    <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={track ?? palette.color.track} strokeWidth={width} fill="none" />
+        <RingArc
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke={palette.hue[tone].base}
+          strokeWidth={width}
+          strokeLinecap="round"
+          fill="none"
+          strokeDasharray={`${round} ${round}`}
+          strokeDashoffset={fill.interpolate({ inputRange: [0, 1], outputRange: [round, 0] })}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </Svg>
+      {share >= 1 ? <SymbolView accessible={false} name="checkmark" size={size * 0.38} weight="bold" tintColor={hue[tone].text} /> : null}
     </View>
   );
 }
@@ -241,6 +314,8 @@ const styles = StyleSheet.create({
   between: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: space.s },
   heading: { fontFamily: face.bold, fontSize: 16 },
   link: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 28 },
+  // The 28-pt link with its 8-pt slop is a 44-pt target: no taller row, so a heading with a link sits as one without.
+  linkLarge: {},
   linkText: { fontSize: 13, fontFamily: face.semibold },
   pressed: { opacity: opacity.pressedFace },
   track: { flexDirection: 'row', backgroundColor: color.pillOn, overflow: 'hidden' },

@@ -69,7 +69,7 @@ Brilliant's lime streak bolt becomes our gold (reward).
 
 | Screen | Before | Now |
 |---|---|---|
-| Today | tab 1 | tab **Today** (carousel) |
+| Today | tab 1 | tab **Today** (one scrolling list since 2026-12-02; the carousel before) |
 | Journey | tab 4 (grid/path of juz) | tab **Quran** (catalogue of juz in sections of six) |
 | Juz | pushed from Journey | pushed from Quran; now the path of page nodes |
 | History | tab 2 | pushed from **You** (`/history`, same URL) |

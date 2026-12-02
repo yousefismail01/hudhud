@@ -10,6 +10,8 @@
  */
 import { ayahRef, passageOfAyah, passageRange, surahRange } from '@/data/quran';
 import { assignedIn } from '@/lib/assigned';
+import { goalDay, goalShort } from '@/lib/goal-words';
+import { goalsServed, goalTitle } from '@/lib/goals';
 import { mergeRanges, titleOf, titleOfRanges } from '@/lib/labels';
 import {
   type Agenda,
@@ -30,7 +32,7 @@ import {
   type TaskPiece,
 } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
-import { AyahState, calendarDaysBetween, confidenceOf, FIRM_GAP_DAYS, SETTLED_GAP_DAYS } from '@/lib/strength';
+import { AyahState, calendarDaysBetween, confidenceOf, dayKey, FIRM_GAP_DAYS, SETTLED_GAP_DAYS } from '@/lib/strength';
 
 export const SHORT_WORDS = 4;
 export const SUMMARY_WORDS = 12;
@@ -136,6 +138,8 @@ export type Why = Common &
         relearning: boolean;
         /** Lines tried before and not learned: new lines, tried again (never "relearning"). */
         retrying: boolean;
+        /** The reciter's dated goals these lines advance (lib/goals `goalsServed`), the nearest day first: the first is the one the order is serving. `by` is the day in words. */
+        goals: { id: string; title: string; by: string }[];
         slowed: Slowed;
         /** Whole percent of what is memorized that needs repair. */
         repairPercent: number;
@@ -288,7 +292,7 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
   const numbers = passagesOf(task);
   const skippedTimes = task.skippedTimes ?? 0;
   const skipFlag = skippedTimes >= SKIP_FLAG_AFTER;
-  const skipLine = `Skipped ${skippedTimes} days running; it waits here for you.`;
+  const skipLine = `Skipped on your last ${skippedTimes} days, so it is here again.`;
   const skipShort = `Skipped ${skippedTimes} times`;
 
   const passageWhy = (p: number): PassageWhy => {
@@ -381,19 +385,20 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
       summary = `${checks[0]} is known by heart: its yearly check.`;
       short = 'Yearly check';
     } else if (returnedEarly.length) {
-      summary = `Back early from set aside: ${RETURN_WORDS[returnedEarly[0].reason]}.`;
+      summary = `Back from set aside: ${RETURN_WORDS[returnedEarly[0].reason]}.`;
       short = 'Back from set aside';
     } else if (!run && overdue.length) {
-      summary = `Brought forward: it has waited ${overdue[0].waitedDays} days.`;
-      short = 'Waited too long';
+      // The figure is the days since it was last recited, never a count of days late.
+      summary = `Brought forward. Last recited ${overdue[0].waitedDays} days ago.`;
+      short = 'Brought forward';
     } else if (run && begin && from) {
       // One clause for where it begins; a second only for material brought forward.
       const lead = newRound ? `New round from ${refOf(begin)}` : picksUpAt ? `Picks up at ${picksUpAt}` : `Continues after ${continuesFrom}`;
-      const tail = overdue.length ? ', plus some that waited too long.' : newRound ? ', after a full round.' : picksUpAt ? ', the next due after your last stop.' : ', where your last review stopped.';
+      const tail = overdue.length ? ', plus sections brought forward.' : newRound ? ', after a full round.' : picksUpAt ? ', the next due after your last stop.' : ', where your last review stopped.';
       summary = `${lead}${tail}`;
       short = newRound ? 'Starts a new round' : `Continues ${surahWord(begin)}`;
     } else {
-      summary = overdue.length ? 'Longest waiting first, plus some that waited too long.' : 'Starts with what has waited longest.';
+      summary = overdue.length ? 'Sections due or overdue for review.' : 'Sections due for review.';
       // Nothing to add to the page's own name ("Old review"): no words rather than the same ones again.
       short = '';
     }
@@ -447,6 +452,10 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
     const slowed = traced?.slowed ?? (task.slowed === 'halved' ? 'halved' : 'none');
     const repairPercent = Math.round((traced?.weakShare ?? 0) * 100);
     const minutes = Math.round(task.minutes ?? 0);
+    const today = dayKey(now);
+    const served = goalsServed(agenda.goals, task);
+    const goals = served.map((g) => ({ id: g.id, title: goalTitle(g.target), by: goalDay(g.by, today) }));
+    const amount = served[0]?.target.unit === 'amount';
     let summary: string;
     let short: string;
     if (skipFlag) {
@@ -461,6 +470,10 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
     } else if (retrying) {
       summary = 'Not learned last time, so it comes first again.';
       short = 'Trying again';
+    } else if (goals.length) {
+      // The reason these lines and not others: a goal's material comes first. Said even when it is on track.
+      summary = amount ? `Counts toward ${goals[0].title} by ${goals[0].by}.` : `Part of your goal, ${goals[0].title} by ${goals[0].by}.`;
+      short = goalShort(goals[0].title);
     } else if (slowed === 'halved') {
       summary = `Halved while ${repairPercent}% of what you know needs repair.`;
       short = 'Halved for repair';
@@ -482,6 +495,7 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
       end,
       relearning,
       retrying,
+      goals,
       slowed,
       repairPercent,
       ...(task.part ? { part: { index: task.part.index, of: task.part.of } } : {}),
@@ -496,4 +510,55 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
     skippedTimes,
     passage,
   };
+}
+
+/** The sheet's title, said for the task: "Why this review?", "Why this memorization?". */
+export function whyTitle(task: Pick<Task, 'kind' | 'relearn' | 'extra' | 'logged'>): string {
+  if (task.kind === 'rescue') return 'Why this rescue?';
+  if (task.kind === 'new') return task.relearn ? 'Why this relearning?' : 'Why this memorization?';
+  return 'Why this review?';
+}
+
+/**
+ * Why one section is in a review, from the engine's own choice for it (`PassageWhy.chosen`), in words that claim
+ * no more than the engine decided. "Brought forward" is the engine pulling a section ahead of the round: because
+ * it needs repair, because it is past its due day, or because the round would reach it too late. Null when the
+ * engine gave no reason for the section (a reason is never made up).
+ */
+export function rowReason(p: Pick<PassageWhy, 'chosen' | 'held' | 'overdueDays' | 'comesRoundDays'>, kind: Task['kind']): string | null {
+  if (kind === 'recent') return p.held === 'newly learned' ? 'Newly learned: reviewed daily' : `Reviewed every ${p.comesRoundDays} days for now`;
+  switch (p.chosen) {
+    case 'walk':
+      return 'Next in your review round';
+    case 'overdue':
+      return p.held === 'needs repair' ? 'Brought forward: it needs repair' : p.overdueDays > 0 ? 'Brought forward: it is past due' : 'Brought forward: the round would reach it too late';
+    case 'returned':
+      return 'Back from set aside';
+    case 'rescue':
+      return 'Slipping, read with the stretch beside it';
+    case 'check':
+      return 'Known by heart: its yearly check';
+    case 'assigned':
+      return 'Assigned by your teacher';
+    default:
+      return null;
+  }
+}
+
+const agoWord = (n: number) => (n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`);
+
+/**
+ * When a section was last recited and how it stands against its due day: two facts, each what the engine
+ * recorded. "Recited 17 days ago" is the days since its last recitation; "due 3 days ago" is the days past its
+ * due day (its interval), which is not the same as late: a section is late only past its deadline. Sections
+ * listed as one row (`passages`) need not share a due day, so the row says "past due" without a figure.
+ */
+export function rowTiming(p: Pick<PassageWhy, 'lastRecitedDays' | 'overdueDays' | 'dueInDays' | 'held'> & { passages?: number[] }): string {
+  const recited = p.lastRecitedDays === null ? 'Not recited here yet' : `Recited ${agoWord(p.lastRecitedDays)}`;
+  if (p.held === 'by heart') return `${recited} · checked once a year`;
+  const several = (p.passages?.length ?? 1) > 1;
+  // Several sections in one row need not share a due day (the row holds the largest days past due and the smallest days until due): only "past due" can be said of it, and otherwise nothing.
+  if (several) return p.overdueDays > 0 ? `${recited} · past due` : recited;
+  const due = p.overdueDays > 0 ? `due ${agoWord(p.overdueDays)}` : p.dueInDays > 0 ? (p.dueInDays === 1 ? 'due tomorrow' : `due in ${p.dueInDays} days`) : 'due today';
+  return `${recited} · ${due}`;
 }

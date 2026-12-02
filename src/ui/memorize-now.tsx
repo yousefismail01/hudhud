@@ -1,3 +1,4 @@
+import type { SFSymbol } from 'expo-symbols';
 import { useState } from 'react';
 import { type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 
@@ -22,7 +23,7 @@ export const linesLine = (task: Pick<Task, 'title' | 'minutes'>) => `${task.titl
  * as an extra (`doMore('new')`, no daily count) and opens it. Nothing at all when nothing is left
  * to learn, or for a reciter who does no hifz.
  */
-export function MemorizeNow({ kind = 'text', style, startOpen, maxScale }: { kind?: 'text' | 'outline' | 'primary'; style?: StyleProp<ViewStyle>; startOpen?: boolean; maxScale?: number }) {
+export function MemorizeNow({ kind = 'text', style, startOpen, maxScale, symbol }: { kind?: 'text' | 'outline' | 'primary'; style?: StyleProp<ViewStyle>; startOpen?: boolean; maxScale?: number; /** A symbol before the words (a text button with one is drawn in the accent). */ symbol?: SFSymbol }) {
   const { extras, doMore, settings } = useStore();
   const [open, setOpen] = useState(!!startOpen);
   const [busy, setBusy] = useState(false);
@@ -46,7 +47,7 @@ export function MemorizeNow({ kind = 'text', style, startOpen, maxScale }: { kin
   };
   return (
     <>
-      <Button kind={kind} label="Memorize now" accessibilityHint={linesLine(task)} onPress={() => setOpen(true)} maxScale={maxScale} style={style} />
+      <Button kind={kind} label="Memorize now" accessibilityHint={linesLine(task)} onPress={() => setOpen(true)} maxScale={maxScale} symbol={symbol} style={style} />
       <Sheet visible={open} title="Memorize now" message={extras.pendingNew ? 'Today’s new lines.' : 'The next lines.'} onClose={() => setOpen(false)}>
         <View style={styles.what}>
           <Art name={look.art} size={72} />

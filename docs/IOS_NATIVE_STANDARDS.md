@@ -29,13 +29,14 @@ Each of these replaces something iOS has. None is to be copied for a new purpose
 
 | Custom piece | Instead of | Why | What it must still do |
 |---|---|---|---|
-| `FloatingBar` (`ui/tab-bar.tsx`) | The system tab bar | Owner's decision: a floating pill; Today's layout rests on `tabPillTop` | Emit `tabPress` so a re-tap scrolls to top; filled symbol on the tab in front; `tab` role and `selected`; Liquid Glass where available; one size in glass and solid |
+| `FloatingBar` (`ui/tab-bar.tsx`) | The system tab bar | Owner's decision: a floating pill, one size in glass and solid (`tabPillTop`) | Emit `tabPress` so a re-tap scrolls to top; filled symbol on the tab in front; `tab` role and `selected`; Liquid Glass where available; one size in glass and solid |
 | `NavBar`, `ModalHeader` (`ui/core.tsx`, `ui/header.tsx`) | The system navigation bar | Screens are composed under their own headers (art, Hudhud, measured layouts) | Title 17 semibold, centred; a 44 pt Back chevron at the leading edge; the edge swipe always works beside it |
 | `Sheet` (`ui/sheet.tsx`) | A system sheet with detents | It is opened in place by a `visible` prop at 53 call sites, sized to its content, and sequenced by `lib/sheet-gate.ts` | Follow the finger by its top (grabber, title and line: the body may hold a list that scrolls); settle with a spring from wherever it is; close on a pull past a third or a flick; travel its measured height; dim that follows; fade under Reduce Motion; the two-finger scrub closes it; a close interrupted by a touch still finishes, so the modal never lingers holding the sheet gate |
 | `SegmentedControl` (`ui/controls.tsx`) | `UISegmentedControl` | Brand type, tones and Dynamic Type beyond the system control | Buttons with `selected`; one haptic per change |
 | `Lipped` buttons, tiles and `Choice` | System buttons | The owner's visual language (the Brilliant reference) | Respond on touch down on the native driver; no delay; a spring that does not bounce |
 | Hanken Grotesk for interface text | San Francisco | Owner's decision: one typeface | Sizes map to iOS text styles (section 6); scales with Dynamic Type |
 | The reader's Menu (not Back) and its disabled edge swipe | The system back gesture | Swiping turns pages, right to left as printed | A visible way out at all times; Reduce Motion never slides a page by itself |
+| Today's large title (`components/today.tsx`) | A system large-title navigation bar | Tab roots have no system header (the tabs are JS tabs under the floating pill) | The title scrolls with the page; a small centred title, with the bar's canvas face and hairline, fades in as it leaves, driven natively with no state per scroll event; the streak and Settings stay in the bar; the bar covers the status bar's safe area and takes no touches until its face is shown (then a tap on it never reaches a row scrolled under it); the status-bar tap and a tab re-tap reach the top; the large title is the one heading VoiceOver hears |
 | `SearchField` (`ui/fields.tsx`) | A navigation-bar search field | Needs the system header, which the screens do not use | Clear button, Search return key enabled only with text, selection colour, keyboard leaves on scroll |
 
 Evaluated and not adopted (2026-12-01), so nobody repeats the work without new information:
@@ -44,7 +45,7 @@ Evaluated and not adopted (2026-12-01), so nobody repeats the work without new i
 - **`@expo/ui` `BottomSheet`** for `Sheet`: one measured detent only, children hosted through `RNHostView` with its own touch handling, and a system background and corner the design does not use. Pilot on one short sheet before reconsidering.
 - **`@expo/ui` `Menu` / `ContextMenu`** for the ⋯ buttons and held rows: a real improvement, not yet made. It needs a `MenuButton` in `src/ui` over `lib/menu`'s `MenuItem[]`, checked for size, tint and the 44 pt target in a development build (Expo Go cannot show it). Until then ⋯ opens the system action sheet.
 - **Reanimated and gesture-handler for motion**: not needed. React Native's `Animated` on the native driver is adequate everywhere measured; the reader's pinch already uses gesture-handler.
-- **System large titles**: need the system header.
+- **System large titles**: need the system header. Today has its own large title with a collapsing bar (section 2); the other tab roots keep a plain title until that piece is shared.
 
 ## 3. Navigation
 

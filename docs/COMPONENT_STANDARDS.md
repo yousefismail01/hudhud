@@ -11,14 +11,15 @@ Build screens from `src/ui/*`. Look here before writing a component: if one of t
 | Icon-only action | `IconButton`; in a header `HeaderButton` | `ui/core` |
 | Pushed screen's bar | `NavBar`; a modal's `ModalHeader` | `ui/core`, `ui/header` |
 | A social page with its states | `Page`, `Loaded`, `Say` | `ui/social` |
-| Rows of settings or links | `GroupedList` + `ListRow`; settings pages `rows.tsx` | `ui/list`, `ui/rows` |
+| Rows of settings or links, rows of tasks | `GroupedList` + `ListRow` (`leading` for a tinted icon tile, `expanded` for a row that folds what follows); settings pages `rows.tsx` | `ui/list`, `ui/rows` |
 | Rows of people | `Group` + `Row` / `PersonRow`; in a virtualized list `GroupCell` | `ui/social` |
 | Tabs of one screen | `SegmentedControl` | `ui/controls` |
 | One of a few answers | `Chips`, `Cell`, `PillRow`, `Tile` | `ui/social`, `ui/controls`, `ui/core` |
 | Switch | `SwitchRow` | `ui/rows` |
 | Text entry | `TextField`, `OutlinedField`, `SearchField`, `Checkbox` | `ui/fields` |
 | Section heading with a link | `SectionHeader` | `ui/stats` |
-| Figures and progress | `StatTile`, `ProgressBar`, `WeekStrip`, `Progress` / `LessonBar` | `ui/stats`, `ui/data` |
+| Figures and progress | `StatTile`, `ProgressBar`, `ProgressRing`, `WeekStrip`, `Progress` / `LessonBar` | `ui/stats`, `ui/data` |
+| Days ahead as bars of minutes | `WeekChart`, `WeekLegend` | `ui/week-chart` |
 | Calendar days | `DayMark`, `CalendarLegend` | `ui/calendar` |
 | Bottom sheet | `Sheet` + `Choice` | `ui/sheet` |
 | Confirmation, menu | `confirm`, `actionMenu`, `reportMenu` (native) | `ui/confirm`, `ui/action-menu` |

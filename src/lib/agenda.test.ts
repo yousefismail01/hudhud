@@ -406,7 +406,7 @@ test('back early and out of the walk’s reach: its own piece, flagged with why,
   // The reason says so, briefly.
   const why = whyOf(old, snapshot, keep, NOW, [], agenda);
   expect(why.short).toBe('Back from set aside');
-  expect(why.summary).toBe('Back early from set aside: it was slipping.');
+  expect(why.summary).toBe('Back from set aside: it was slipping.');
   if (why.kind === 'old') expect(why.returnedEarly).toEqual([{ title: piece.title, reason: 'weak' }]);
   // Once recited, it rejoins the walk.
   const after = reciteAll(snapshot, keep, [old], NOW, agenda);

@@ -7,7 +7,7 @@
  * And the day with nothing in it ("Nothing today"): why it is empty, in one line,
  * and what comes next, from the forecast. Pure; tests beside it.
  */
-import { type AyahRange, surahOfAyah, surahRange } from '@/data/quran';
+import { type AyahRange, passageOfAyah, surahOfAyah, surahRange } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import type { ForecastDay } from '@/lib/forecast';
 import { titleOfRanges } from '@/lib/labels';
@@ -100,6 +100,15 @@ export function showsYouStats(figures: { streak: number; noor: number; kept: num
   return figures.streak > 0 || figures.noor > 0 || figures.kept > 0;
 }
 
+/**
+ * After a recitation, the one goal whose progress is said on the result ("Juz 30: 13 of 30 sections"): the nearest
+ * goal the recitation moved and did not finish. A goal it finished has its own moment, and a recitation that moved
+ * none (a review, a Forgot, lines that completed no section) says nothing.
+ */
+export function goalStepToSay<T extends { met: boolean }>(steps: readonly T[]): T | null {
+  return steps.find((step) => !step.met) ?? null;
+}
+
 /** You's "This week" panel: once anything has been recited or read at all. Before that there is no week to show. */
 export function showsWeekPanel(log: readonly Logged[]): boolean {
   return log.length > 0;
@@ -110,18 +119,7 @@ export function bestStreakWord(best: number): string {
   return best > 0 ? `${best} ${best === 1 ? 'day' : 'days'}` : 'Explore';
 }
 
-/**
- * Today's Tomorrow card: when tomorrow has something planned, or is a rest day for a reciter
- * who has a plan at all (something memorized or being learned). Never "Tomorrow: nothing planned".
- * Not when the page in view already says tomorrow in its line (a rest day's "Tomorrow: about 47 min",
- * the finished page's): tomorrow is said once.
- */
-export function showsTomorrow(tomorrow: Pick<ForecastDay, 'rest' | 'tasks'> | undefined, hasPlan: boolean, saidOnPage = false): boolean {
-  if (!tomorrow || saidOnPage) return false;
-  return tomorrow.tasks.length > 0 || (tomorrow.rest && hasPlan);
-}
-
-/** The week ahead (the You row, the finished page's button): when any day ahead has something in it. */
+/** The week ahead (Today's section, the You row): when any day ahead has something in it. */
 export function showsWeekAhead(days: readonly Pick<ForecastDay, 'tasks'>[]): boolean {
   return days.slice(1).some((day) => day.tasks.length > 0);
 }
@@ -133,6 +131,16 @@ export function showsWeekAhead(days: readonly Pick<ForecastDay, 'tasks'>[]): boo
  */
 export function showsGoalsRow(hifz: boolean | undefined): boolean {
   return hifz !== false;
+}
+
+/** Today's "Your plan" row (minutes and days): for anyone who memorizes; a reader's khatm has its own pace. */
+export function showsPlanRow(hifz: boolean | undefined): boolean {
+  return hifz !== false;
+}
+
+/** Today's "Your khatm" row: only while a khatm is going. */
+export function showsKhatmRow(reading: unknown): boolean {
+  return !!reading;
 }
 
 /** The Quran tab's two quiet actions, "Edit memorized" and "Log a session": for anyone who memorizes. */
@@ -258,45 +266,8 @@ export function nothingToday(input: NothingInput): Nothing {
   return { cause: 'kept', line: 'Nothing is due today', actions: two([...extra, 'goal', 'add']) };
 }
 
-/** A page of Today's carousel, as the day line and the chips count it: pending, done or skipped, and its minutes. */
-export type DayRow = { state: 'pending' | 'done' | 'skipped'; minutes: number };
-
-/**
- * The day line in Today's top row, beside the streak: "4 tasks · 42 min · 1 done" (tasks done, the
- * same unit as the count before it), "4 tasks · 42 min" before anything is done, "2 tasks · 42 min ·
- * all done" once it all is. Skipped work is not the day's any more, so it counts in nothing; null
- * with nothing left in the day. `short` drops the task count, for when a pill shares the row
- * ("42 min · 1 done").
- */
-export function dayLine(rows: readonly DayRow[], short = false): string | null {
-  const counted = rows.filter((r) => r.state !== 'skipped');
-  if (counted.length === 0) return null;
-  const sum = (list: readonly DayRow[]) => list.reduce((total, r) => total + Math.max(0, r.minutes), 0);
-  const doneRows = counted.filter((r) => r.state === 'done');
-  // How much of the day is left (owner's notes, 2026-11-30): before anything, the day; once begun, what remains.
-  if (doneRows.length === counted.length) return counted.length === 1 || short ? 'All done' : `All ${counted.length} done`;
-  if (doneRows.length === 0) {
-    const total = Math.max(1, Math.round(sum(counted)));
-    return [short ? '' : `${counted.length} ${counted.length === 1 ? 'task' : 'tasks'}`, `${total} min`].filter(Boolean).join(' · ');
-  }
-  const left = `${Math.max(1, Math.round(sum(counted.filter((r) => r.state !== 'done'))))} min left`;
-  return short ? left : `${doneRows.length} of ${counted.length} done · ${left}`;
-}
-
-/** The share of the day's minutes recited (skipped work left out), 0 to 1; null with nothing in the day. Today's thin bar. */
-export function dayShare(rows: readonly DayRow[]): number | null {
-  const counted = rows.filter((r) => r.state !== 'skipped');
-  const total = counted.reduce((t, r) => t + Math.max(0, r.minutes), 0);
-  if (!counted.length || total <= 0) return null;
-  return counted.filter((r) => r.state === 'done').reduce((t, r) => t + Math.max(0, r.minutes), 0) / total;
-}
-
-/** A chip's words over Today's carousel: the kind's first word and its minutes ("Old 11m"), or that it was skipped. */
-export function chipWord(label: string, row: DayRow): string {
-  const name = label.split(' ')[0];
-  if (row.state === 'skipped') return `${name} skipped`;
-  return `${name} ${Math.max(1, Math.round(row.minutes))}m`;
-}
+/** One thing in today's plan as the summary counts it: pending, done or skipped, and its minutes. */
+export type DayRow = { state: 'pending' | 'done' | 'skipped'; minutes: number; /** Added to the day (Extra practice, a logged session): never part of the plan's own count. */ extra?: boolean };
 
 /**
  * "Memorize now" on Today: new lines whenever wanted (lib/extra), so for anyone doing hifz with
@@ -398,7 +369,7 @@ export type FocusInput = {
   behind: number;
   reviewTask: string | null;
   /** The goal Today speaks of (lib/goals `goalToSay`), with its day in words. */
-  goal: { id: string; title: string; status: string; by: string } | null;
+  goal: { id: string; title: string; status: string; by: string; /** Days to its day (negative once past): the past goal says how far, and one due today says so. */ daysLeft?: number } | null;
   /** A begun surah today's new lines are finishing (`surahToFinish`). */
   finishing: { title: string; left: number; task: string } | null;
   /** The juz nearest complete (`nearestJuz`). */
@@ -420,14 +391,37 @@ export function focusLine(input: FocusInput): FocusLine | null {
   if (input.behind > 0) return { kind: 'late', text: `${counted(input.behind, 'section')} slipping. Review first.`, tone: 'coral', target: input.reviewTask ? { to: 'task', id: input.reviewTask } : { to: 'week' } };
   const goal = input.goal;
   if (goal && (goal.status === 'late' || goal.status === 'behind' || goal.status === 'on-track')) {
-    const word = goal.status === 'on-track' ? 'on track' : goal.status;
-    return { kind: 'goal', text: `${goal.title} by ${goal.by} is ${word}`, tone: goal.status === 'on-track' ? 'emerald' : 'coral', target: { to: 'goal', id: goal.id } };
+    // What the goal needs, never that the reciter fell short (lib/goals GOAL_WORD).
+    const past = Math.abs(goal.daysLeft ?? 0);
+    const text =
+      goal.status === 'on-track'
+        ? goal.daysLeft === 0
+          ? `${goal.title} is due today`
+          : `${goal.title} by ${goal.by} is on track`
+        : goal.status === 'behind'
+          ? `${goal.title} by ${goal.by} needs more time`
+          : past > 0
+            ? `${goal.title} is ${past} ${past === 1 ? 'day' : 'days'} past its date`
+            : `${goal.title} is past its date`;
+    return { kind: 'goal', text, tone: goal.status === 'on-track' ? 'emerald' : 'coral', target: { to: 'goal', id: goal.id } };
   }
   if (input.finishing && input.finishing.left > 0)
     return { kind: 'finish', text: `${counted(input.finishing.left, 'ayah')} left to finish ${input.finishing.title}`, tone: 'gold', target: { to: 'task', id: input.finishing.task } };
   if (input.nearest && input.nearest.left > 0)
     return { kind: 'progress', text: `${counted(input.nearest.left, 'section')} from Juz ${input.nearest.juz} complete`, tone: 'emerald', target: { to: 'juz', juz: input.nearest.juz } };
   return null;
+}
+
+/**
+ * Late review, said above Today's featured card only when it is advice the reciter can act on and is not already
+ * looking at: sections are past their time, the review that carries them (`reviewTask`: a pending old review
+ * marked late) is still pending, and it is not the one featured (its own card carries the mark). The plan puts
+ * review first, so this is rare: a guard, for when something else is featured over late review. With no review pending (recited, or skipped for today: the reciter's choice stands) there is
+ * nothing to say. So "Review first" is never said over another task without being the way to that review.
+ */
+export function reviewAdvice(input: { behind: number; reviewTask: string | null; featured: string | null }): { title: string; action: string; task: string } | null {
+  if (input.behind <= 0 || !input.reviewTask || input.reviewTask === input.featured) return null;
+  return { title: `${counted(input.behind, 'section')} ${input.behind === 1 ? 'needs' : 'need'} review`, action: 'Review now', task: input.reviewTask };
 }
 
 /**
@@ -524,4 +518,127 @@ export function weekGlance(log: readonly Pick<LogRow, 'day' | 'kind' | 'rating'>
   let ayahs = 0;
   for (let id = 1; id < snapshot.memorizedAt.length; id++) if (snapshot.state[id] === AyahState.Memorized && snapshot.memorizedAt[id] >= from) ayahs++;
   return { days, planned: Math.max(planned, days), solidShare, ayahs };
+}
+
+/**
+ * Today's summary under its title: how much of the day's plan is done, and the minutes still to go, from
+ * `dayRows`. Null with nothing in the day: a rest day or an empty one is never a completed plan. Skipped work
+ * stays in the count and is never done: a day whose last task was skipped is settled, not complete.
+ */
+export type DaySummary = {
+  /** ahead: nothing recited yet. begun: some. complete: everything recited. settled: nothing left to do, but some of the day was skipped (never called complete). */
+  state: 'ahead' | 'begun' | 'complete' | 'settled';
+  done: number;
+  /** Everything the day held, skipped work included: a skipped task is never counted as done. */
+  total: number;
+  skipped: number;
+  minutesLeft: number;
+  /** Minutes planned for the day, done and pending. */
+  planned: number;
+  share: number;
+  title: string;
+  line: string;
+  spoken: string;
+};
+
+/**
+ * The day as the summary counts it: every task of the plan, done or pending; what was skipped; and the reading,
+ * when the khatm has a portion today (or it is read). A reading rest day is not in the day.
+ */
+export function dayRows(
+  plan: readonly Pick<Task, 'done' | 'minutes' | 'extra'>[],
+  skipped: readonly Pick<Task, 'minutes'>[],
+  reading: { rest: boolean; portion: unknown; done: boolean; left: unknown; minutes: number } | null,
+): DayRow[] {
+  const rows: DayRow[] = plan.map((t) => ({ state: t.done ? 'done' : 'pending', minutes: t.minutes ?? 0, ...(t.extra ? { extra: true } : {}) }));
+  for (const t of skipped) rows.push({ state: 'skipped', minutes: t.minutes ?? 0 });
+  if (reading && !reading.rest && (reading.portion || reading.done)) rows.push({ state: reading.left ? 'pending' : 'done', minutes: reading.minutes });
+  return rows;
+}
+
+export function daySummary(all: readonly DayRow[]): DaySummary | null {
+  // The plan's own tasks are the count. What was added to the day (Extra practice, a logged session) never changes
+  // "N of M done" or un-completes a finished plan; on a day with nothing of its own, what was added is the day.
+  const own = all.filter((r) => !r.extra);
+  const rows = own.length ? own : all;
+  const extras = own.length ? all.filter((r) => r.extra) : [];
+  const counted = rows.filter((r) => r.state !== 'skipped');
+  const skipped = rows.length - counted.length;
+  // A rest day or an empty day has no summary. A day whose every task was skipped has one, and it is never complete.
+  if (counted.length === 0 && skipped === 0) return null;
+  const sum = (list: readonly DayRow[]) => list.reduce((total, r) => total + Math.max(0, r.minutes), 0);
+  const done = counted.filter((r) => r.state === 'done').length;
+  const total = rows.length;
+  const open = counted.length - done;
+  const state = open > 0 ? (done === 0 ? 'ahead' : 'begun') : skipped > 0 ? 'settled' : 'complete';
+  const minutesLeft = open > 0 ? Math.max(1, Math.round(sum(counted.filter((r) => r.state !== 'done')))) : 0;
+  // The ring is the share recited of everything the day held, by minutes (by count when no minutes are known): skipped work leaves it short.
+  const whole = sum(rows);
+  const share = state === 'complete' ? 1 : whole > 0 ? sum(counted.filter((r) => r.state === 'done')) / whole : done / total;
+  // One convention through the day (owner, 2026-12-02): "0 of 4 done", "1 of 4 done", "4 of 4 done".
+  const title = `${done} of ${total} done`;
+  const skippedWord = skipped > 0 ? `${skipped} skipped` : '';
+  // What was added, said beside a finished plan: "1 extra to do" while it waits, "1 extra done" once recited.
+  const extrasOpen = extras.filter((r) => r.state === 'pending').length;
+  const extrasDone = extras.filter((r) => r.state === 'done').length;
+  const extrasWord = (n: number) => `${n} ${n === 1 ? 'extra' : 'extras'}`;
+  const extraWord = extrasOpen ? `${extrasWord(extrasOpen)} to do` : extrasDone ? `${extrasWord(extrasDone)} done` : '';
+  const line = state === 'complete' ? ['Plan complete', extraWord].filter(Boolean).join(', ') : state === 'settled' ? skippedWord : [`${minutesLeft} min left`, skippedWord].filter(Boolean).join(', ');
+  const about = `about ${minutesLeft} ${minutesLeft === 1 ? 'minute' : 'minutes'}`;
+  const spoken = open === 0 ? `${title}. ${line}.` : [`${title}, ${about} left`, skippedWord].filter(Boolean).join(', ');
+  const planned = Math.round(sum(counted));
+  return { state, done, total, skipped, minutesLeft, planned, share, title, line, spoken };
+}
+
+/**
+ * What a finished day held, as a few figures for its card: new ayahs memorized, reviews recited, noor earned.
+ * Only what happened: a figure of zero is left out, so a review-only day never speaks of new ayahs, and new
+ * lines rated Forgot (which stay to be tried again) are not counted as memorized. Relearning is review of
+ *  what was known, apart from the new lines it went on into (`then`). A long ayah spread over days (`part`) is
+ * memorized only on its last day.
+ */
+export type DayFact = { key: 'new' | 'reviews' | 'noor'; value: string; label: string };
+
+/** The sections (passages) a task's ranges touch, each once. */
+function sectionsIn(ranges: readonly AyahRange[], seen: Set<number>): void {
+  for (const r of ranges) for (let p = passageOfAyah(r.start); p <= passageOfAyah(r.end); p++) seen.add(p);
+}
+
+const ayahsIn = (ranges: readonly AyahRange[]) => ranges.reduce((sum, r) => sum + Math.max(0, r.end - r.start + 1), 0);
+
+export function dayFacts(done: readonly Pick<Task, 'kind' | 'relearn' | 'rating' | 'ranges' | 'then' | 'part'>[], noor: number): DayFact[] {
+  let fresh = 0;
+  // What was reviewed, in sections: "5 sections reviewed" says more than "1 review".
+  const reviewed = new Set<number>();
+  const thenIds = (task: (typeof done)[number]) => task.then?.ranges ?? [];
+  for (const task of done) {
+    if (task.kind !== 'new') sectionsIn(task.ranges, reviewed);
+    else if (task.relearn) {
+      // Relearning is review of what was known: its own ranges, less the new lines it went on into.
+      const after = thenIds(task);
+      sectionsIn(task.ranges.filter((r) => !after.some((t) => t.start <= r.end && t.end >= r.start)), reviewed);
+      if (task.then && task.rating !== 'weak') fresh += ayahsIn(task.then.ranges);
+    } else if (task.rating !== 'weak' && !(task.part && task.part.index < task.part.of)) fresh += ayahsIn(task.ranges);
+  }
+  const facts: DayFact[] = [];
+  if (fresh > 0) facts.push({ key: 'new', value: `${fresh}`, label: fresh === 1 ? 'New ayah' : 'New ayahs' });
+  if (reviewed.size > 0) facts.push({ key: 'reviews', value: `${reviewed.size}`, label: reviewed.size === 1 ? 'Section reviewed' : 'Sections reviewed' });
+  if (noor > 0) facts.push({ key: 'noor', value: `+${noor}`, label: 'Noor' });
+  return facts;
+}
+
+/**
+ * Whether Hudhud's word for the featured task is worth its place over the card (owner, 2026-12-02): only when it
+ * says something the card does not. A surah beginning today, or the last few ayahs of one, is a milestone; a line
+ * that only names the kind of work ("Time to review what you know.") is not said.
+ */
+export function companionSays(input: CompanionInput): boolean {
+  return input.kind === 'new' && !input.relearn && (input.begins || (input.left !== null && input.left > 0 && input.left <= 20));
+}
+
+/** The plan as it is set, in a line for Today's row: "45 min a day, 6 days a week" ("every day" for all seven). */
+export function planRowDetail(minutes: number, days: readonly boolean[]): string {
+  const active = days.filter((d) => d !== false).length;
+  const week = active >= 7 ? 'every day' : `${active} ${active === 1 ? 'day' : 'days'} a week`;
+  return `${minutes} min a day, ${week}`;
 }

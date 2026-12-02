@@ -7,8 +7,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { juzOfAyah } from '@/data/quran';
 import { workloadLine } from '@/lib/estimate-words';
 import { type ForecastDay, forecast, restingWell, weakSpots } from '@/lib/forecast';
+import { weekGoalLines } from '@/lib/goal-words';
 import { amountWord, linesOf, type ReadingDay, readingAhead, readTitle } from '@/lib/khatm';
 import { reviewOutlook, type Task } from '@/lib/plan';
+import { WEEKDAY_NAMES } from '@/lib/shown';
 import { weekdayOf } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Art } from '@/ui/art';
@@ -16,13 +18,13 @@ import { SectionIcon } from '@/ui/catalogue-art';
 import { Button, feel, NavBar } from '@/ui/core';
 import { dateWord, rangeWord } from '@/ui/outlook';
 import { lookOf, mainTitle, marksOf, READING, thenLine } from '@/ui/task-look';
-import { color, hue, outline, margin, radius, ratingHue, readHue, space, useLines, opacity } from '@/ui/tokens';
+import { color, control, hue, icon, outline, margin, radius, ratingHue, readHue, space, useLines, opacity } from '@/ui/tokens';
 import { SectionHeader } from '@/ui/stats';
+import { dayName } from '@/lib/week-words';
+import { WeekChart, WeekLegend } from '@/ui/week-chart';
 import { face, Txt } from '@/ui/type';
 import { useShortWhy } from '@/ui/why-sheet';
 
-const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const CONFIDENCE_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Slipping' } as const;
 const SHOWN = 5;
 /** The workload chart's height. */
@@ -33,7 +35,6 @@ const noonOf = (key: string) => {
   return new Date(year, month - 1, day, 12).getTime();
 };
 const juzOfTask = (task: Task) => (task.ranges[0] ? juzOfAyah(task.ranges[0].start) : 1);
-const dayName = (index: number, key: string) => (index === 0 ? 'Today' : index === 1 ? 'Tomorrow' : WEEKDAYS[weekdayOf(key)]);
 
 /**
  * The week ahead, from the reference's parts: a row of seven days as bars of
@@ -42,11 +43,12 @@ const dayName = (index: number, key: string) => (index === 0 ? 'Today' : index =
  * resting. How later days are worked out is said at the foot.
  */
 export default function WeekScreen() {
-  const { snapshot, settings, now, plan, agenda, khatm, readSpeed } = useStore();
+  const { snapshot, settings, now, plan, agenda, khatm, readSpeed, goals } = useStore();
   const days = useMemo(() => forecast(snapshot, settings, now, plan, 7, agenda), [snapshot, settings, now, plan, agenda]);
   // Each day's reading for the khatm going, beside the hifz plan (lib/khatm).
   const reads = useMemo(() => (days.length ? readingAhead(khatm, days[0].day, settings.days, readSpeed, days.length) : []), [khatm, days, settings.days, readSpeed]);
   const hifz = settings.hifz !== false;
+  const goalLines = useMemo(() => (hifz ? weekGoalLines(goals, days.map((d, i) => ({ day: d.day, name: i === 0 ? 'today' : i === 1 ? 'tomorrow' : WEEKDAY_NAMES[weekdayOf(d.day)] }))) : []), [hifz, goals, days]);
   const weak = useMemo(() => weakSpots(snapshot, now, SHOWN), [snapshot, now]);
   const resting = useMemo(() => restingWell(snapshot, settings, now, SHOWN, agenda), [snapshot, settings, now, agenda]);
   const [chosen, setChosen] = useState(0);
@@ -54,65 +56,24 @@ export default function WeekScreen() {
   const day = days[chosen];
   const readOf = (i: number): ReadingDay | null => (reads[i]?.range ? reads[i] : null);
   const total = (i: number) => days[i].minutes + (readOf(i)?.minutes ?? 0);
-  const top = Math.max(15, ...days.map((_, i) => total(i)));
 
   return (
     <SafeAreaView style={styles.screen}>
       <NavBar title="Week ahead" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={[styles.card, { borderColor: lines.hairline }]}>
-          <View style={styles.bars} accessibilityRole="tablist">
-            {days.map((d, i) => {
-              const on = i === chosen;
-              const read = readOf(i);
-              const minutes = total(i);
-              const h = d.rest || (d.tasks.length === 0 && !read) ? 0 : Math.max(8, (minutes / top) * 110);
-              // The bar in layers, one per kind of work in its colour (old, recent, new, rescue), reading on top.
-              const layers = stackOf(d, read);
-              return (
-                <Pressable
-                  key={d.day}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: on }}
-                  accessibilityLabel={`${dayName(i, d.day)}, ${d.rest ? 'rest day' : `${Math.round(minutes)} minutes`}${d.lighter && !d.rest ? ', lighter day' : ''}`}
-                  onPress={() => {
-                    feel.select();
-                    setChosen(i);
-                  }}
-                  style={({ pressed }) => [styles.barCol, pressed && { opacity: opacity.pressedFace }]}>
-                  {/* Sized by its words (a rest day holds a no-break space), so large text grows every column alike and nothing clips. */}
-                  <Txt variant="small" numberOfLines={1} style={on && { color: color.text }}>
-                    {d.rest ? '\u00A0' : `${Math.round(minutes)}`}
-                  </Txt>
-                  <View style={styles.barTrack}>
-                    {h ? (
-                      <View style={[styles.bar, { height: h }, !on && styles.barOff]}>
-                        {layers.map((layer) => (
-                          <View key={layer.key} style={{ height: minutes > 0 ? (h * layer.minutes) / minutes : 0, backgroundColor: hue[layer.tone].base }} />
-                        ))}
-                      </View>
-                    ) : (
-                      <View style={styles.restDash} />
-                    )}
-                  </View>
-                  <View style={[styles.letter, { borderColor: lines.hairline }, on && styles.letterOn, on && { borderColor: lines.hue.emerald.solid }]}>
-                    <Txt variant="caption" style={[styles.letterText, on && { color: hue.emerald.ink }]}>
-                      {LETTERS[weekdayOf(d.day)]}
-                    </Txt>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-          {/* The key to the layers: only the kinds this week has. */}
-          <View style={styles.legend}>
-            {legendOf(days, reads).map((l) => (
-              <View key={l.key} style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: hue[l.tone].base }]} />
-                <Txt variant="caption">{l.label}</Txt>
-              </View>
-            ))}
-          </View>
+          {/* The bars in layers, one per kind of work in its colour, and the key to them (ui/week-chart, shared with Today). */}
+          <WeekChart days={days} reads={reads} chosen={chosen} onChoose={setChosen} budget={hifz ? settings.minutes : undefined} />
+          <WeekLegend days={days} reads={reads} budget={hifz ? settings.minutes : undefined} />
+          {/* Dated goals whose day, or whose estimated finish, is in this week (lib/goal-words): where the plan is taking them. */}
+          {goalLines.map((line) => (
+            <Pressable key={line} accessibilityRole="button" accessibilityLabel={line} accessibilityHint="Opens your goals" onPress={() => router.push('/goals')} style={({ pressed }) => [styles.goalLine, pressed && { opacity: opacity.pressed }]}>
+              <SymbolView accessible={false} name="target" size={icon.xs} tintColor={hue.gold.text} />
+              <Txt variant="caption" tone="text" style={styles.goalWords}>
+                {line}
+              </Txt>
+            </Pressable>
+          ))}
         </View>
 
         <View style={styles.dayHead}>
@@ -167,30 +128,6 @@ export default function WeekScreen() {
       </ScrollView>
     </SafeAreaView>
   );
-}
-
-/** Each kind's share of a day: hifz by task kind (relearning as rescue's coral, never new's gold), then reading. */
-type Layer = { key: string; label: string; tone: keyof typeof hue; minutes: number };
-const LAYERS: { key: string; label: string; tone: keyof typeof hue }[] = [
-  { key: 'old', label: 'Old', tone: 'blue' },
-  { key: 'recent', label: 'Recent', tone: 'emerald' },
-  { key: 'new', label: 'New', tone: 'gold' },
-  { key: 'rescue', label: 'Repair', tone: 'coral' },
-  { key: 'read', label: 'Reading', tone: readHue },
-];
-function stackOf(d: ForecastDay, read: ReadingDay | null): Layer[] {
-  const by = new Map<string, number>();
-  for (const t of d.tasks) {
-    const key = t.kind === 'new' && t.relearn ? 'rescue' : t.kind;
-    by.set(key, (by.get(key) ?? 0) + Math.max(0, t.minutes ?? 0));
-  }
-  if (read) by.set('read', read.minutes);
-  // Top of the bar first: reading, then repair, new, recent, old at the foot.
-  return [...LAYERS].reverse().filter((l) => (by.get(l.key) ?? 0) > 0).map((l) => ({ ...l, minutes: by.get(l.key)! }));
-}
-function legendOf(days: ForecastDay[], reads: (ReadingDay | null | undefined)[]): Layer[] {
-  const seen = new Set(days.flatMap((d, i) => stackOf(d, reads[i]?.range ? reads[i]! : null).map((l) => l.key)));
-  return LAYERS.filter((l) => seen.has(l.key)).map((l) => ({ ...l, minutes: 0 }));
 }
 
 /**
@@ -374,22 +311,12 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxxl, gap: space.l },
   grow: { flex: 1, gap: 2 },
   card: { borderRadius: radius.card, borderWidth: outline, padding: space.l, gap: space.s },
-  bars: { flexDirection: 'row', justifyContent: 'space-between' },
-  barCol: { flex: 1, alignItems: 'center', gap: 6, minHeight: 44 },
-  barTrack: { height: 110, justifyContent: 'flex-end', alignItems: 'center' },
-  bar: { width: 22, borderTopLeftRadius: 6, borderTopRightRadius: 6, overflow: 'hidden' },
-  barOff: { opacity: 0.55 },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.m },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  legendDot: { width: 8, height: 8, borderRadius: radius.full },
+  goalLine: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: control.minTouch },
+  goalWords: { flex: 1 },
   workload: { gap: space.s, marginTop: space.s, padding: space.l, borderRadius: radius.card, borderWidth: outline },
   monthChart: { height: MONTH_CHART, flexDirection: 'row', alignItems: 'flex-end', gap: 4, marginTop: space.s },
   monthBar: { flex: 1, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
   budgetLine: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: color.muted, opacity: 0.6 },
-  restDash: { width: 14, height: 3, borderRadius: radius.full, backgroundColor: color.faint, marginBottom: 4 },
-  letter: { width: 36, height: 36, borderRadius: radius.full, borderWidth: outline, alignItems: 'center', justifyContent: 'center' },
-  letterOn: { backgroundColor: hue.emerald.solid },
-  letterText: { fontFamily: face.bold },
   dayHead: { gap: 2, marginTop: space.s },
   list: { gap: space.s },
   empty: { alignItems: 'center', paddingVertical: space.xl, borderRadius: radius.card, backgroundColor: color.well },

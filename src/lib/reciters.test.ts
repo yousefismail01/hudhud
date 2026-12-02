@@ -28,7 +28,7 @@ import {
   type Task,
 } from '@/lib/plan';
 import { pauseMinutes, pausedOn, startPause } from '@/lib/pause';
-import { dayLine, nothingToday } from '@/lib/shown';
+import { daySummary, nothingToday } from '@/lib/shown';
 import { emptySnapshot, type Snapshot } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, dayKey, resetDayCache, shiftDay } from '@/lib/strength';
 import { NOW } from '@/lib/testing';
@@ -243,8 +243,9 @@ function run(c: Run): Report {
 
       // What Today says.
       if (plan.length) {
-        const line = dayLine(plan.map((t) => ({ state: 'pending', minutes: t.minutes ?? 0 })));
-        const expected = `${plan.length} ${plan.length === 1 ? 'task' : 'tasks'} · ${Math.max(1, Math.round(total))} min`;
+        const said = daySummary(plan.map((t) => ({ state: 'pending', minutes: t.minutes ?? 0 })));
+        const line = said ? `${said.title} · ${said.line}` : null;
+        const expected = `0 of ${plan.length} done · ${Math.max(1, Math.round(total))} min left`;
         if (line !== expected) problem(d, 'day-line', `${line} for ${expected}`);
         // The why-lines, every week (they rebuild the day: costly).
         if (d.day % 7 === 0) {

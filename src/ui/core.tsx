@@ -182,6 +182,8 @@ type ButtonProps = {
   night?: boolean;
   symbol?: SFSymbol;
   small?: boolean;
+  /** A card's one action (Today's featured card): the standard button height, `control.button`. */
+  tall?: boolean;
   disabled?: boolean;
   busy?: boolean;
   accessibilityHint?: string;
@@ -192,7 +194,7 @@ type ButtonProps = {
   style?: StyleProp<ViewStyle>;
 };
 
-export function Button({ label, onPress, kind = 'primary', tone = 'emerald', night, symbol, small, disabled, busy, accessibilityHint, feedback, repeat, maxScale, style }: ButtonProps) {
+export function Button({ label, onPress, kind = 'primary', tone = 'emerald', night, symbol, small, tall, disabled, busy, accessibilityHint, feedback, repeat, maxScale, style }: ButtonProps) {
   const lines = useLines();
   const off = disabled || busy;
   // The text kind is its own Pressable: guarded here, as Lipped guards the rest.
@@ -205,7 +207,7 @@ export function Button({ label, onPress, kind = 'primary', tone = 'emerald', nig
     (feedback ?? feel.commit)();
     onPress();
   }, repeat);
-  const height = small ? 40 : 48;
+  const height = small ? 40 : tall ? control.button : 48;
   if (kind === 'text') {
     return (
       <Pressable
@@ -217,9 +219,19 @@ export function Button({ label, onPress, kind = 'primary', tone = 'emerald', nig
         hitSlop={8}
         onPress={textPress}
         style={({ pressed }) => [styles.textButton, { opacity: pressed ? opacity.pressed : off ? opacity.disabled : 1 }, style]}>
-        <Txt variant="label" tone={night ? 'nightText' : 'text'} style={styles.buttonLabel} maxFontSizeMultiplier={maxScale} numberOfLines={maxScale ? 1 : undefined} adjustsFontSizeToFit={!!maxScale}>
-          {label}
-        </Txt>
+        {/* With a symbol it is a quiet action in the accent (Today's "Log a session"): the symbol and the words in emerald. */}
+        {symbol ? (
+          <View style={styles.buttonRow}>
+            <SymbolView accessible={false} name={symbol} size={icon.l} weight="semibold" tintColor={hue.emerald.text} />
+            <Txt variant="label" tone="emerald" style={styles.buttonLabel} maxFontSizeMultiplier={maxScale} numberOfLines={maxScale ? 1 : undefined} adjustsFontSizeToFit={!!maxScale}>
+              {label}
+            </Txt>
+          </View>
+        ) : (
+          <Txt variant="label" tone={night ? 'nightText' : 'text'} style={styles.buttonLabel} maxFontSizeMultiplier={maxScale} numberOfLines={maxScale ? 1 : undefined} adjustsFontSizeToFit={!!maxScale}>
+            {label}
+          </Txt>
+        )}
       </Pressable>
     );
   }
@@ -259,7 +271,8 @@ export function Button({ label, onPress, kind = 'primary', tone = 'emerald', nig
       : kind === 'outline'
         ? night
           ? [color.night, color.nightLine, color.nightText]
-          : [color.raised, color.hairline, color.text]
+          : // The lip is the ledge (a step darker than the outline), so it reads as a lip, not a thick border.
+            [color.raised, color.ledge, color.text]
         : night
           ? [color.nightAction, color.nightActionLip, color.nightOnAction]
           : [color.action, color.actionLip, color.onAction];
@@ -271,6 +284,8 @@ export function Button({ label, onPress, kind = 'primary', tone = 'emerald', nig
       accessibilityState={{ disabled: off, busy }}
       disabled={off}
       repeat={repeat}
+      // A small button's face and lip are 43 pt: the slop makes its touch area 44 and over.
+      hitSlop={small ? 4 : undefined}
       onPress={() => {
         (feedback ?? feel.press)();
         onPress();

@@ -3,7 +3,7 @@
  * (`StoreFixture`). The plan is the engine's own for a made-up reciter; each state then
  * changes what it needs (a flag, a title, a task done). Nothing here is saved or read by the app.
  */
-import { juzRange, quarterRange, surahRange } from '@/data/quran';
+import { juzRange, quarterRange, surahOfAyah, surahRange } from '@/data/quran';
 import type { Assigned } from '@/lib/assigned';
 import type { LogRow, ProgressRow } from '@/lib/db';
 import { READ_LOG, type ReadingToday, readMinutes } from '@/lib/khatm';
@@ -76,6 +76,8 @@ export const TODAY_STATES = [
   'done',
   'skipped',
   'skipped-undo',
+  'all-skipped',
+  'done-skipped',
   'mixed',
   'read',
   'read-part',
@@ -89,7 +91,9 @@ export const TODAY_STATES = [
   'notes-one',
   'notes-two',
   'line-goal',
+  'card-goal',
   'line-late',
+  'advice',
   'one',
   'two',
   'four',
@@ -125,10 +129,10 @@ export type TodayOptions = {
 
 const NOTES: Record<TodayState, string> = {
   plan: 'The engine’s day: every kind pending',
-  old: 'One page: old review alone (no dots)',
-  recent: 'One page: recent review alone',
-  new: 'One page: new lines alone',
-  rescue: 'One page: rescue alone',
+  old: 'Old review alone',
+  recent: 'Recent review alone',
+  new: 'New ayahs alone',
+  rescue: 'Rescue alone',
   relearn: 'Relearning, no new lines after',
   'relearn-then': 'Relearning, then new lines',
   part: 'A part of a long ayah',
@@ -142,6 +146,8 @@ const NOTES: Record<TodayState, string> = {
   done: 'A task recited, others pending',
   skipped: 'A task skipped earlier',
   'skipped-undo': 'A task skipped just now: Undo',
+  'all-skipped': 'Everything skipped, nothing recited: the set-aside card',
+  'done-skipped': 'One recited, the one left skipped: Bring back on the card',
   mixed: 'Pending, reading, skipped and done together',
   read: 'Reading pending, with hifz',
   'read-part': 'Reading partly read',
@@ -152,11 +158,13 @@ const NOTES: Record<TodayState, string> = {
   'finished-read': 'Day done, reading done too',
   rest: 'A rest day',
   nothing: 'Nothing today',
-  'notes-one': 'One note under the carousel',
+  'notes-one': 'One note under the day’s lists',
   'notes-two': 'Two notes (the most)',
   'line-goal': 'The one line: a goal due soon',
-  'line-late': 'The one line: passages slipping',
-  one: 'A day of one task (the room filled)',
+  'card-goal': 'New ayahs that serve a goal on track: the card names it',
+  'line-late': 'Passages slipping and the review is featured: its mark says it, no advice',
+  advice: 'The guard: late review pending behind another task, so Hudhud leads to it (the engine puts review first)',
+  one: 'A day of one task',
   two: 'A day of two tasks',
   four: 'A day of four tasks',
   heart: 'The by-heart suggestion card',
@@ -177,7 +185,7 @@ const NOTES: Record<TodayState, string> = {
   'lighter-nothing': 'A lighter day with nothing due',
   'memorize-review': 'Memorize now with review pending (add &open=memorize)',
   'memorize-new': 'Memorize now opens today’s new lines (add &open=memorize)',
-  many: 'Six rows: done and skipped fold into one',
+  many: 'Six tasks: featured, Up next, Skipped and Completed together',
   logged: 'A session logged from outside the app',
 };
 
@@ -234,6 +242,16 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
   let skipped: string | undefined;
   switch (state) {
     case 'plan':
+      break;
+    case 'all-skipped':
+      values = { plan: [], skippedToday: [old, recent] };
+      break;
+    case 'done-skipped':
+      values = { plan: [done(old)], skippedToday: [recent], log: log([done(old)]) };
+      break;
+    case 'advice':
+      // Not an order the engine builds (review comes first): the guard's own state, for the bench.
+      values = { plan: [fresh, mark(old, { overdue: true }), recent], status: { ...status, behind: 3 } };
       break;
     case 'old':
       values = { plan: [old] };
@@ -404,6 +422,18 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
       // A dated goal due within a week: the one line above the card says it (and the notes do not again).
       const goal = { id: 'fixture-goal', target: { unit: 'surah' as const, n: 18 }, by: shiftDay(today, 13), from: shiftDay(today, -20) };
       values = { status: { ...status, behind: 0, goals: [{ goal, title: 'Al-Kahf', status: 'on-track', landsOn: shiftDay(today, 10), daysLeft: 6, count: { kept: 8, total: 12 }, canMeet: false }] } };
+      break;
+    }
+    case 'card-goal': {
+      // New ayahs inside an on-track goal far from its day: Hudhud's line is silent, the card says "For" and its name, and Why says its day.
+      // The goal is on whatever surah the bench's new ayahs are in.
+      const n = surahOfAyah(fresh.ranges[0].start).n;
+      const goal = { id: 'fixture-goal', target: { unit: 'surah' as const, n }, by: shiftDay(today, 40), from: shiftDay(today, -5) };
+      values = {
+        plan: [old, fresh],
+        agenda: { ...NO_AGENDA, goals: [goal] },
+        status: { ...status, behind: 0, goals: [{ goal, title: surahOfAyah(fresh.ranges[0].start).en, status: 'on-track', landsOn: shiftDay(today, 30), daysLeft: 40, count: { kept: 0, total: 3 }, canMeet: false }] },
+      };
       break;
     }
     case 'one':

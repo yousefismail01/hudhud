@@ -1,9 +1,10 @@
 import { passageRange, surahs } from '@/data/quran';
 import { afterDayWith } from '@/lib/forecast';
+import { addGoal } from '@/lib/goals';
 import { buildPlan, DEFAULT_SETTINGS, explainPlan, isDueOn, NO_AGENDA, noorFor, type PlanSettings, rebuildPlan } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { juz, NOW, type Part, snapshotOf } from '@/lib/testing';
-import { backLine, SHORT_WORDS, SUMMARY_WORDS, type Why, whyOf } from '@/lib/why';
+import { backLine, rowReason, rowTiming, SHORT_WORDS, SUMMARY_WORDS, type Why, whyOf, whyTitle } from '@/lib/why';
 
 const noonOf = (key: string) => {
   const [y, m, d] = key.split('-').map(Number);
@@ -81,7 +82,7 @@ describe('reasons agree with what the engine did, over a simulated month', () =>
           if (why.newRound) expect(why.summary).toMatch(/^New round from /);
           else if (why.picksUpAt) expect(why.summary).toContain(why.picksUpAt);
           else if (why.continuesFrom) expect(why.summary).toContain(why.continuesFrom);
-          if (why.pieces.some((x) => x.role === 'overdue') && !why.skippedTimes) expect(why.summary).toMatch(/waited too long/);
+          if (why.pieces.some((x) => x.role === 'overdue') && !why.skippedTimes) expect(why.summary).toMatch(/brought forward|Brought forward|due or overdue/);
           expect(why.minutes).toBeLessThanOrEqual(why.dayMinutes + 3);
         }
         if (why.kind === 'new') {
@@ -121,7 +122,7 @@ test('examples from the three-juz reciter', () => {
   const old = whyOf(plan.find((t) => t.kind === 'old')!, snapshot, s, NOW);
   const fresh = whyOf(plan.find((t) => t.kind === 'new')!, snapshot, s, NOW);
   // No walk recited yet: it starts with what has waited longest; juz 28 needs repair, so some comes forward too.
-  expect(old.summary).toBe('Longest waiting first, plus some that waited too long.');
+  expect(old.summary).toBe('Sections due or overdue for review.');
   // The page already says "Old review": no second label that says the same.
   expect(old.short).toBe('');
   // A third of what is memorized needs repair, so new work is halved: that is the reason given.
@@ -142,7 +143,7 @@ test('the second day of the walk continues from where the first ended', () => {
   expect(why.kind).toBe('old');
   if (why.kind !== 'old') return;
   expect(why.continuesFrom).not.toBeNull();
-  expect(why.summary).toMatch(new RegExp(`^Continues after ${why.continuesFrom}, (where your last review stopped|plus some that waited too long)\\.$`));
+  expect(why.summary).toMatch(new RegExp(`^Continues after ${why.continuesFrom}, (where your last review stopped|plus sections brought forward)\\.$`));
   expect(why.short).toMatch(/^Continues \S+$/);
 });
 
@@ -209,13 +210,13 @@ describe('the old-review reason says truly where the run begins', () => {
     );
     expect(task.pieces!.map((p) => p.role)).toEqual(['run', 'overdue']);
     expect(why.pulledMinutes).toBeGreaterThan(0);
-    expect(why.summary).toBe(`Continues after ${why.continuesFrom}, plus some that waited too long.`);
+    expect(why.summary).toBe(`Continues after ${why.continuesFrom}, plus sections brought forward.`);
   });
 
   test('every surah name keeps the lines within their word limits', () => {
     // The longest English surah name, in words, in the longest sentence shape.
     const longest = Math.max(...surahs.map((s) => s.en.split(/\s+/).length));
-    expect(`New round from ${'x '.repeat(longest)}1, plus some that waited too long.`.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(SUMMARY_WORDS);
+    expect(`New round from ${'x '.repeat(longest)}1, plus sections brought forward.`.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(SUMMARY_WORDS);
     expect(`Continues ${'x '.repeat(longest)}`.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(SHORT_WORDS);
   });
 });
@@ -238,5 +239,77 @@ describe('when a review piece comes back, and why', () => {
     const why = whyOf(old, snapshot, DEFAULT_SETTINGS, NOW, plan);
     if (why.kind !== 'old') throw new Error('old');
     for (const p of why.passages) expect(backLine(p)).toContain(`${p.comesRoundDays}`);
+  });
+});
+
+describe('new lines that serve a dated goal say so', () => {
+  const snapshot = snapshotOf(THREE_JUZ);
+  const s = { ...DEFAULT_SETTINGS, minutes: 45 };
+  const today = dayKey(NOW);
+  const goals = addGoal(addGoal([], { unit: 'surah', n: 18 }, shiftDay(today, 40), snapshot, today)!, { unit: 'amount', of: 'juz', count: 2 }, shiftDay(today, 200), snapshot, today)!;
+  const agenda = { ...NO_AGENDA, goals };
+  const plan = buildPlan(snapshot, s, NOW, agenda);
+  const fresh = plan.find((t) => t.kind === 'new')!;
+
+  test('the card’s words name the goal, within the length rules, and the reasons list every goal served', () => {
+    const why = whyOf(fresh, snapshot, s, NOW, plan, agenda);
+    expect(why.short).toBe('For Al-Kahf');
+    expect(why.short.split(/\s+/).length).toBeLessThanOrEqual(SHORT_WORDS);
+    expect(why.summary.split(/\s+/).length).toBeLessThanOrEqual(SUMMARY_WORDS);
+    expect(why.summary).toMatch(/^Part of your goal, Al-Kahf by /);
+    expect(why.kind === 'new' && why.goals.map((g) => g.title)).toEqual(['Al-Kahf', '2 more juz']);
+  });
+
+  test('without goals the words are as they were, and review never names a goal', () => {
+    const plain = buildPlan(snapshot, s, NOW);
+    const why = whyOf(plain.find((t) => t.kind === 'new')!, snapshot, s, NOW, plain);
+    expect(why.kind === 'new' && why.goals).toEqual([]);
+    expect(why.short).not.toMatch(/^For /);
+    for (const task of plan.filter((t) => t.kind !== 'new')) expect(JSON.stringify(whyOf(task, snapshot, s, NOW, plan, agenda))).not.toContain('Al-Kahf');
+  });
+
+  test('an amount goal alone is said as what the lines count toward', () => {
+    const only = { ...NO_AGENDA, goals: addGoal([], { unit: 'amount', of: 'juz', count: 2 }, shiftDay(today, 200), snapshot, today)! };
+    const p = buildPlan(snapshot, s, NOW, only);
+    const why = whyOf(p.find((t) => t.kind === 'new')!, snapshot, s, NOW, p, only);
+    expect(why.short).toBe('For 2 more juz');
+    expect(why.summary).toMatch(/^Counts toward 2 more juz by /);
+  });
+});
+
+describe('the Why sheet in words (title, a section\u2019s reason, its timing)', () => {
+  it('titles the sheet for the task', () => {
+    expect(whyTitle({ kind: 'old' })).toBe('Why this review?');
+    expect(whyTitle({ kind: 'recent' })).toBe('Why this review?');
+    expect(whyTitle({ kind: 'rescue' })).toBe('Why this rescue?');
+    expect(whyTitle({ kind: 'new' })).toBe('Why this memorization?');
+    expect(whyTitle({ kind: 'new', relearn: true })).toBe('Why this relearning?');
+  });
+
+  const p = { chosen: 'walk' as const, held: 'steady' as const, overdueDays: 0, comesRoundDays: 9 };
+  it('says why a section is here only as the engine chose it', () => {
+    expect(rowReason(p, 'old')).toBe('Next in your review round');
+    expect(rowReason({ ...p, chosen: 'overdue', held: 'needs repair' }, 'old')).toBe('Brought forward: it needs repair');
+    expect(rowReason({ ...p, chosen: 'overdue', overdueDays: 3 }, 'old')).toBe('Brought forward: it is past due');
+    expect(rowReason({ ...p, chosen: 'overdue' }, 'old')).toBe('Brought forward: the round would reach it too late');
+    expect(rowReason({ ...p, chosen: 'check' }, 'old')).toBe('Known by heart: its yearly check');
+    // No reason from the engine: none is made up.
+    expect(rowReason({ ...p, chosen: null }, 'old')).toBeNull();
+    expect(rowReason({ ...p, chosen: 'due' }, 'old')).toBeNull();
+    expect(rowReason({ ...p, chosen: null, held: 'newly learned' }, 'recent')).toBe('Newly learned: reviewed daily');
+    expect(rowReason({ ...p, chosen: null, comesRoundDays: 3 }, 'recent')).toBe('Reviewed every 3 days for now');
+  });
+
+  const t = { lastRecitedDays: 17, overdueDays: 0, dueInDays: 0, held: 'steady' as const };
+  it('says when it was last recited and how it stands against its due day, never as days late', () => {
+    expect(rowTiming(t)).toBe('Recited 17 days ago · due today');
+    expect(rowTiming({ ...t, overdueDays: 3 })).toBe('Recited 17 days ago · due 3 days ago');
+    expect(rowTiming({ ...t, overdueDays: 1 })).toBe('Recited 17 days ago · due yesterday');
+    expect(rowTiming({ ...t, lastRecitedDays: 1, dueInDays: 4 })).toBe('Recited yesterday · due in 4 days');
+    expect(rowTiming({ ...t, lastRecitedDays: null })).toBe('Not recited here yet · due today');
+    expect(rowTiming({ ...t, held: 'by heart' })).toBe('Recited 17 days ago · checked once a year');
+    // Several sections in one row need not share a due day: no figure is claimed.
+    expect(rowTiming({ ...t, overdueDays: 3, passages: [1, 2] })).toBe('Recited 17 days ago · past due');
+    expect(rowTiming({ ...t, passages: [1, 2] })).toBe('Recited 17 days ago');
   });
 });

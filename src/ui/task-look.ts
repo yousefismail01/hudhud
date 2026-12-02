@@ -8,6 +8,8 @@
  * (overdue, back early, skipped, catching up, new held, halved). The reasons
  * sit in the "Why?" sheet.
  */
+import type { SFSymbol } from 'expo-symbols';
+
 import type { Task, TaskKind } from '@/lib/plan';
 import { SKIP_FLAG_AFTER } from '@/lib/plan';
 import type { ArtName } from '@/ui/art';
@@ -61,10 +63,27 @@ export function shortTitle(task: Pick<Task, 'title' | 'then' | 'ranges'>, titleO
   return `${titleOf([ranges[0]])} +${ranges.length - 1} more`;
 }
 
-/** Start, said for what it starts. */
-export function startWord(task: Pick<Task, 'kind' | 'relearn'>): string {
-  if (task.kind === 'new') return task.relearn ? 'Start relearning' : 'Start memorizing';
+/**
+ * Start, said for what it starts. A long ayah spread over days (`part`) is the one piece of work that is
+ * kept half done from one day to the next: after its first day it continues.
+ */
+export function startWord(task: Pick<Task, 'kind' | 'relearn' | 'part'>): string {
+  if (task.kind === 'new') return task.relearn ? 'Start relearning' : task.part && task.part.index > 1 ? 'Continue memorizing' : 'Start memorizing';
   return 'Start review';
+}
+
+/** How far a long ayah's days have come, before today's: 1 of 4 done on its second day. Null for any other task. */
+export function partProgress(task: Pick<Task, 'part'>): { done: number; of: number } | null {
+  if (!task.part || task.part.of < 2) return null;
+  return { done: Math.max(0, Math.min(task.part.of, task.part.index - 1)), of: task.part.of };
+}
+
+/** Each kind's symbol, wherever a task is a row or a small mark: never the only thing that tells kinds apart (the label is beside it). */
+const SYMBOL: Record<TaskKind, SFSymbol> = { old: 'books.vertical', recent: 'clock.arrow.circlepath', new: 'sparkles', rescue: 'cross.case' };
+const RELEARN_SYMBOL: SFSymbol = 'arrow.counterclockwise';
+export const READING_SYMBOL: SFSymbol = 'book';
+export function symbolOf(task: Shown): SFSymbol {
+  return task.kind === 'new' && task.relearn ? RELEARN_SYMBOL : SYMBOL[task.kind];
 }
 
 /** The task's own ranges without the new lines that follow (`then`), for its page reference and place. */
@@ -81,7 +100,7 @@ export function thenLine(task: Pick<Task, 'then'>): string | null {
   return `Then new: ${task.then.title} · ${Math.max(1, Math.round(task.then.minutes))} min`;
 }
 
-export type Mark = { word: string; tone: HueName };
+export type Mark = { word: string; tone: HueName; /** As VoiceOver says it, when the word holds a symbol. */ spoken?: string };
 
 /**
  * The engine's flags as small marks, most pressing first. `paused` is the day's
@@ -93,7 +112,7 @@ export function marksOf(task: Task, extra: { newPaused?: boolean; behind?: numbe
   // Catching up says how much: the sections late now (`status.behind`), when known.
   const behind = extra.behind ?? 0;
   const lateWord = behind > 0 ? `${behind} overdue` : null;
-  if ((task.skippedTimes ?? 0) >= SKIP_FLAG_AFTER) marks.push({ word: `Skipped ${task.skippedTimes}×`, tone: 'coral' });
+  if ((task.skippedTimes ?? 0) >= SKIP_FLAG_AFTER) marks.push({ word: `Skipped ${task.skippedTimes}×`, spoken: `Skipped ${task.skippedTimes} times`, tone: 'coral' });
   if (task.holdsNew) marks.push({ word: task.holdsRelearn ? 'Relearn waits' : 'New waits', tone: 'coral' });
   else if (task.catchUp) marks.push({ word: lateWord ?? 'Catching up', tone: 'coral' });
   if (task.overdue && !(task.catchUp && lateWord)) marks.push({ word: lateWord ?? 'Overdue', tone: 'coral' });

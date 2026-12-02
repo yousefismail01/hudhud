@@ -72,6 +72,33 @@ export function titleOf(range: AyahRange): string {
   return describeRange(range);
 }
 
+/**
+ * What a task covers as a card sets it: a name in its largest words and one line under it. One stretch inside a
+ * surah is the surah's name over its ayahs ("At-Tur" over "Ayahs 1–8"). A whole surah, a juz or a run of surahs
+ * keeps its one title and has no second line. Several stretches are the first one's title over what follows it
+ * ("and Al-Waaqia 1–40", "and 3 more stretches"), so the name never reads as the whole of the task.
+ * `whole` says the name alone is everything the task covers.
+ */
+export function placeParts(ranges: AyahRange[]): { name: string; under: string | null; whole: boolean } {
+  const merged = mergeRanges(ranges);
+  if (merged.length === 0) return { name: '', under: null, whole: true };
+  if (merged.length > 1) {
+    const rest = merged.length - 1;
+    return { name: titleOfRanges([merged[0]]), under: rest === 1 ? `and ${titleOfRanges([merged[1]])}` : `and ${rest} more stretches`, whole: false };
+  }
+  const title = titleOfRanges(merged);
+  const a = ayahRef(merged[0].start);
+  const b = ayahRef(merged[0].end);
+  // Named by surah and ayah (not as a juz, hizb or quarter), and not the whole surah.
+  if (a.surah.n !== b.surah.n || title !== describeRange(merged[0]) || title === a.surah.en) return { name: title, under: null, whole: true };
+  return { name: a.surah.en, under: a.ayah === b.ayah ? `Ayah ${a.ayah}` : `Ayahs ${a.ayah}\u2060–\u2060${b.ayah}`, whole: true };
+}
+
+/** A name set large, kept whole at its hyphen: "Al-Hadid" never breaks after "Al-". */
+export function unbroken(name: string): string {
+  return name.replace(/-/g, '\u2060-\u2060');
+}
+
 /** Ranges merged where they touch, in order. */
 export function mergeRanges(ranges: AyahRange[]): AyahRange[] {
   const sorted = [...ranges].sort((a, b) => a.start - b.start);

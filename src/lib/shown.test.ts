@@ -1,7 +1,7 @@
 import { juzRange, surahRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { BY_HEART_HOW, daySpoken, minutesPill, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, beganOn, streakWords, chipWord, dayLine, dayShare, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsLogSession, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTomorrow, showsTrend, showsWeekAhead, showsWeeklyReview, showsWeekPanel, showsYouStats, bestStreakWord, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine, weekGlance } from '@/lib/shown';
+import { BY_HEART_HOW, dayFacts, daySpoken, daySummary, planRowDetail, reviewAdvice, showsKhatmRow, showsPlanRow, minutesPill, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, companionSays, beganOn, streakWords, dayRows, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsLogSession, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTrend, showsWeekAhead, showsWeeklyReview, showsWeekPanel, showsYouStats, bestStreakWord, goalStepToSay, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine, weekGlance } from '@/lib/shown';
 import { calendarDaysBetween, dayKey, shiftDay } from '@/lib/strength';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
@@ -24,16 +24,6 @@ describe('what a new reciter is shown', () => {
 
   it('counts recited days once each', () => {
     expect(recitedDayCount([{ day: TODAY }, { day: TODAY }, { day: '2026-11-15' }])).toBe(2);
-  });
-
-  it('no Tomorrow card with nothing in it', () => {
-    expect(showsTomorrow(undefined, true)).toBe(false);
-    expect(showsTomorrow(day('2026-11-17', []), true)).toBe(false);
-    expect(showsTomorrow(day('2026-11-17', [], true), false)).toBe(false);
-    expect(showsTomorrow(day('2026-11-17', [], true), true)).toBe(true);
-    expect(showsTomorrow(day('2026-11-17', [task('new')]), false)).toBe(true);
-    // Said once: not as a card when the page in view already has tomorrow's line (a rest day's).
-    expect(showsTomorrow(day('2026-11-17', [task('new')]), true, true)).toBe(false);
   });
 
   it('the week ahead needs a day ahead with something in it', () => {
@@ -66,6 +56,15 @@ describe('You on the first day', () => {
     expect(bestStreakWord(0)).toBe('Explore');
     expect(bestStreakWord(1)).toBe('1 day');
     expect(bestStreakWord(12)).toBe('12 days');
+  });
+});
+
+describe('goal progress on the result', () => {
+  it('says the nearest goal moved and not finished, and nothing when none moved', () => {
+    expect(goalStepToSay([])).toBeNull();
+    expect(goalStepToSay([{ met: true, id: 'a' }, { met: false, id: 'b' }, { met: false, id: 'c' }])).toMatchObject({ id: 'b' });
+    // Finished goals have their own moment.
+    expect(goalStepToSay([{ met: true, id: 'a' }])).toBeNull();
   });
 });
 
@@ -154,39 +153,6 @@ describe('how a reciter can land on a day with nothing (the engine, through buil
   });
 });
 
-describe("Today's day line and chips", () => {
-  const row = (state: 'pending' | 'done' | 'skipped', minutes = 10) => ({ state, minutes });
-  it('says the day in one line: tasks, minutes, and the tasks done', () => {
-    expect(dayLine([row('pending', 12), row('pending', 8.4)])).toBe('2 tasks · 20 min');
-    expect(dayLine([row('pending', 0.2)])).toBe('1 task · 1 min');
-    // Once begun, how much is left.
-    expect(dayLine([row('done', 18), row('pending', 11), row('pending', 8), row('pending', 5)])).toBe('1 of 4 done · 24 min left');
-    expect(dayLine([row('done', 12), row('done', 8)])).toBe('All 2 done');
-    expect(dayLine([row('done', 5), row('done', 5), row('pending', 20)])).toBe('2 of 3 done · 20 min left');
-    // With a pill beside it, the count goes.
-    expect(dayLine([row('done', 18), row('pending', 24)], true)).toBe('24 min left');
-    // Skipped work is not the day's any more.
-    expect(dayLine([row('skipped', 30), row('pending', 8)])).toBe('1 task · 8 min');
-    expect(dayShare([row('done', 30), row('pending', 10), row('skipped', 50)])).toBe(0.75);
-    expect(dayShare([row('skipped', 5)])).toBeNull();
-    expect(dayLine([row('skipped')])).toBeNull();
-    expect(dayLine([])).toBeNull();
-  });
-  it('names a chip by its kind and minutes', () => {
-    expect(chipWord('Old review', row('pending', 11.4))).toBe('Old 11m');
-    expect(chipWord('New ayahs', row('done', 0.3))).toBe('New 1m');
-    expect(chipWord('Rescue', row('skipped', 4))).toBe('Rescue skipped');
-  });
-  it('offers Memorize now with lines to learn, and Log a session to anyone doing hifz', () => {
-    expect(showsMemorizeNow(true, { new: task('new') })).toBe(true);
-    expect(showsMemorizeNow(true, { new: null, pendingNew: task('new') })).toBe(true);
-    expect(showsMemorizeNow(true, { new: null, pendingNew: null })).toBe(false);
-    expect(showsMemorizeNow(false, { new: task('new') })).toBe(false);
-    expect(showsLogSession(true)).toBe(true);
-    expect(showsLogSession(false)).toBe(false);
-  });
-});
-
 describe('the recite timer', () => {
   it('says why timing helps after an untimed recitation, once a day, only while not sure and timing is on', () => {
     const base = { timed: false, sure: false, notedOn: null, today: TODAY };
@@ -216,7 +182,11 @@ describe("Today's one line", () => {
     expect(focusLine(all)).toMatchObject({ kind: 'away', text: 'Welcome back. Review first.', target: { to: 'task', id: 'old' } });
     expect(focusLine({ ...all, away: null })).toMatchObject({ kind: 'late', text: '3 sections slipping. Review first.', tone: 'coral' });
     expect(focusLine({ ...all, away: null, behind: 0 })).toMatchObject({ kind: 'goal', text: 'Al-Kahf by 30 Nov is on track', target: { to: 'goal', id: 'g' } });
-    expect(focusLine({ ...all, away: null, behind: 0, goal: { id: 'g', title: 'Al-Kahf', status: 'behind', by: '30 Nov' } })).toMatchObject({ text: 'Al-Kahf by 30 Nov is behind', tone: 'coral' });
+    expect(focusLine({ ...all, away: null, behind: 0, goal: { id: 'g', title: 'Al-Kahf', status: 'behind', by: '30 Nov' } })).toMatchObject({ text: 'Al-Kahf by 30 Nov needs more time', tone: 'coral' });
+    expect(focusLine({ ...all, away: null, behind: 0, goal: { id: 'g', title: 'Al-Kahf', status: 'late', by: 'Thursday', daysLeft: -21 } })).toMatchObject({ text: 'Al-Kahf is 21 days past its date', tone: 'coral' });
+    // A past goal never says a weekday (the day word names any day of the last week so): it says how far past.
+    expect(focusLine({ ...all, away: null, behind: 0, goal: { id: 'g', title: 'Al-Kahf', status: 'late', by: 'Thursday', daysLeft: -1 } })?.text).toBe('Al-Kahf is 1 day past its date');
+    expect(focusLine({ ...all, away: null, behind: 0, goal: { id: 'g', title: 'Al-Kahf', status: 'on-track', by: 'Monday', daysLeft: 0 } })?.text).toBe('Al-Kahf is due today');
     expect(focusLine({ ...all, away: null, behind: 0, goal: null })).toMatchObject({ kind: 'finish', text: "12 ayahs left to finish Al-Ma'arij" });
     expect(focusLine({ ...base, nearest: { juz: 29, left: 2 } })).toMatchObject({ kind: 'progress', text: '2 sections from Juz 29 complete', target: { to: 'juz', juz: 29 } });
     expect(focusLine({ ...base, behind: 1 })?.text).toBe('1 section slipping. Review first.');
@@ -406,5 +376,143 @@ describe('when a passage returns', () => {
     expect(returnLine([at(1, 7, shiftDay(today, 200), true)], [{ start: 1, end: 7 }], today)).toBeNull();
     expect(returnLine([at(1, 7, '')], [{ start: 1, end: 7 }], today)).toBeNull();
     expect(returnLine([at(1, 7, shiftDay(today, 3))], [{ start: 8, end: 9 }], today)).toBeNull();
+  });
+});
+
+describe("Today's summary, finished day and plan row", () => {
+  const row = (state: 'pending' | 'done' | 'skipped', minutes: number) => ({ state, minutes });
+
+  it('counts what is done of the day and the minutes still to go', () => {
+    expect(daySummary([row('pending', 12), row('pending', 6)])).toMatchObject({ state: 'ahead', done: 0, total: 2, minutesLeft: 18, share: 0, title: '0 of 2 done', line: '18 min left', spoken: '0 of 2 done, about 18 minutes left' });
+    expect(daySummary([row('done', 12), row('pending', 6), row('pending', 12)])).toMatchObject({ state: 'begun', done: 1, total: 3, minutesLeft: 18, title: '1 of 3 done', line: '18 min left' });
+    expect(daySummary([row('done', 12), row('pending', 6), row('pending', 12)])!.share).toBeCloseTo(0.4);
+  });
+
+  it('says the plan is complete only when everything in it is done', () => {
+    const all = daySummary([row('done', 12), row('done', 6)])!;
+    expect(all).toMatchObject({ state: 'complete', share: 1, minutesLeft: 0, title: '2 of 2 done', line: 'Plan complete' });
+    expect(all.spoken).toBe('2 of 2 done. Plan complete.');
+  });
+
+  it('is nothing on a rest day or an empty day: never a completed plan', () => {
+    expect(daySummary([])).toBeNull();
+  });
+
+  it('says a day whose every task was skipped as it is: nothing done, never complete', () => {
+    expect(daySummary([row('skipped', 9), row('skipped', 4)])).toMatchObject({ state: 'settled', done: 0, total: 2, share: 0, title: '0 of 2 done', line: '2 skipped' });
+  });
+
+  it('never lets what was added to the day change the plan\u2019s count or un-complete it', () => {
+    const extra = (state: 'pending' | 'done', minutes: number) => ({ state, minutes, extra: true });
+    const finished = [row('done', 12), row('done', 6)];
+    expect(daySummary([...finished, extra('pending', 9)])).toMatchObject({ state: 'complete', title: '2 of 2 done', line: 'Plan complete, 1 extra to do', share: 1 });
+    expect(daySummary([...finished, extra('done', 9)])).toMatchObject({ state: 'complete', title: '2 of 2 done', line: 'Plan complete, 1 extra done' });
+    expect(daySummary([...finished, extra('done', 9), extra('done', 4)])!.line).toBe('Plan complete, 2 extras done');
+    // A logged session beside an unfinished plan leaves its count alone.
+    expect(daySummary([row('done', 12), row('pending', 6), extra('done', 15)])).toMatchObject({ title: '1 of 2 done', line: '6 min left' });
+    // A rest day with a session started: what was added is the day.
+    expect(daySummary([extra('pending', 9)])).toMatchObject({ title: '0 of 1 done', line: '9 min left' });
+    expect(dayRows([{ done: true, minutes: 5, extra: true }], [], null)).toEqual([{ state: 'done', minutes: 5, extra: true }]);
+  });
+
+  it('keeps skipped work in the count, never as done, and never calls such a day complete', () => {
+    const settled = daySummary([row('done', 10), row('skipped', 30)])!;
+    expect(settled).toMatchObject({ state: 'settled', done: 1, total: 2, skipped: 1, minutesLeft: 0, title: '1 of 2 done', line: '1 skipped', spoken: '1 of 2 done. 1 skipped.' });
+    expect(settled.share).toBeCloseTo(0.25);
+    expect(daySummary([row('pending', 10), row('skipped', 30)])).toMatchObject({ state: 'ahead', total: 2, minutesLeft: 10, title: '0 of 2 done', line: '10 min left, 1 skipped', share: 0 });
+    expect(daySummary([row('done', 10), row('pending', 10), row('skipped', 20)])).toMatchObject({ state: 'begun', title: '1 of 3 done', line: '10 min left, 1 skipped', spoken: '1 of 3 done, about 10 minutes left, 1 skipped' });
+  });
+
+  it('never says zero minutes while something is pending, and draws by count when no minutes are known', () => {
+    expect(daySummary([row('done', 0), row('pending', 0)])).toMatchObject({ minutesLeft: 1, share: 0.5 });
+    expect(daySummary([row('pending', 1)])!.spoken).toBe('0 of 1 done, about 1 minute left');
+    expect(daySummary([row('done', 1), row('pending', 1)])!.spoken).toBe('1 of 2 done, about 1 minute left');
+  });
+
+  // Al-Fatiha is one section; Al-Mulk is two.
+  const fatiha = surahRange(1);
+  const mulk = surahRange(67);
+  const taskOf = (kind: Task['kind'], more: Partial<Task> = {}) => ({ kind, ranges: [fatiha], rating: 'solid' as const, ...more });
+
+  it('a review-only day never speaks of new ayahs, and counts what was reviewed in sections', () => {
+    expect(dayFacts([taskOf('old', { ranges: [mulk] }), taskOf('recent'), taskOf('rescue')], 90)).toEqual([
+      { key: 'reviews', value: '3', label: 'Sections reviewed' },
+      { key: 'noor', value: '+90', label: 'Noor' },
+    ]);
+    // The same section in two tasks is one section.
+    expect(dayFacts([taskOf('old'), taskOf('recent')], 0)).toEqual([{ key: 'reviews', value: '1', label: 'Section reviewed' }]);
+  });
+
+  it('counts the new ayahs memorized, not ones rated Forgot', () => {
+    expect(dayFacts([taskOf('new')], 35)).toEqual([
+      { key: 'new', value: '7', label: 'New ayahs' },
+      { key: 'noor', value: '+35', label: 'Noor' },
+    ]);
+    expect(dayFacts([taskOf('new', { rating: 'weak' })], 0)).toEqual([]);
+    expect(dayFacts([taskOf('new', { ranges: [{ start: 5, end: 5 }] })], 0)).toEqual([{ key: 'new', value: '1', label: 'New ayah' }]);
+  });
+
+  it('counts relearning as review, and the new lines it went on into as new', () => {
+    const then = { title: 'x', ranges: [{ start: mulk.start + 5, end: mulk.start + 7 }], minutes: 3 };
+    expect(dayFacts([taskOf('new', { relearn: true })], 0)).toEqual([{ key: 'reviews', value: '1', label: 'Section reviewed' }]);
+    expect(dayFacts([taskOf('new', { relearn: true, ranges: [fatiha, ...then.ranges], then })], 0)).toEqual([
+      { key: 'new', value: '3', label: 'New ayahs' },
+      { key: 'reviews', value: '1', label: 'Section reviewed' },
+    ]);
+  });
+
+  it('gives Hudhud a word for the featured task only at a milestone', () => {
+    expect(companionSays({ kind: 'old' })).toBe(false);
+    expect(companionSays({ kind: 'recent' })).toBe(false);
+    expect(companionSays({ kind: 'read' })).toBe(false);
+    expect(companionSays({ kind: 'new', relearn: false, surah: 'At-Tur', begins: true, left: 49 })).toBe(true);
+    expect(companionSays({ kind: 'new', relearn: false, surah: 'At-Tur', begins: false, left: 12 })).toBe(true);
+    expect(companionSays({ kind: 'new', relearn: false, surah: 'At-Tur', begins: false, left: 40 })).toBe(false);
+    expect(companionSays({ kind: 'new', relearn: true, surah: 'At-Tur', begins: true, left: 3 })).toBe(false);
+  });
+
+  it('a long ayah is memorized only on its last day', () => {
+    expect(dayFacts([taskOf('new', { ranges: [{ start: 289, end: 289 }], part: { ayah: 289, index: 1, of: 4 } })], 0)).toEqual([]);
+    expect(dayFacts([taskOf('new', { ranges: [{ start: 289, end: 289 }], part: { ayah: 289, index: 4, of: 4 } })], 0)).toEqual([{ key: 'new', value: '1', label: 'New ayah' }]);
+  });
+
+  it('counts the plan, what was skipped, and the reading when there is a portion', () => {
+    const plan = [{ done: true, minutes: 12 }, { done: false, minutes: 6 }];
+    expect(dayRows(plan, [{ minutes: 9 }], null)).toEqual([row('done', 12), row('pending', 6), row('skipped', 9)]);
+    const reading = { rest: false, portion: {}, done: false, left: {}, minutes: 10 };
+    expect(dayRows([], [], reading)).toEqual([row('pending', 10)]);
+    expect(dayRows([], [], { ...reading, left: null, done: true })).toEqual([row('done', 10)]);
+    expect(dayRows([], [], { ...reading, rest: true, portion: null, left: null })).toEqual([]);
+    expect(daySummary(dayRows(plan, [], reading))).toMatchObject({ total: 3, planned: 28, minutesLeft: 16 });
+  });
+
+  it('shows the plan row to anyone who memorizes, and the khatm row only with a khatm going', () => {
+    expect([showsPlanRow(undefined), showsPlanRow(true), showsPlanRow(false)]).toEqual([true, true, false]);
+    expect([showsKhatmRow(null), showsKhatmRow({ rest: true })]).toEqual([false, true]);
+  });
+
+  it('offers Memorize now with lines to learn, and Log a session to anyone doing hifz', () => {
+    expect(showsMemorizeNow(true, { new: task('new') })).toBe(true);
+    expect(showsMemorizeNow(true, { new: null, pendingNew: task('new') })).toBe(true);
+    expect(showsMemorizeNow(true, { new: null, pendingNew: null })).toBe(false);
+    expect(showsMemorizeNow(false, { new: task('new') })).toBe(false);
+    expect(showsLogSession(true)).toBe(true);
+    expect(showsLogSession(false)).toBe(false);
+  });
+
+  it('advises review first only when a pending review is not the task featured', () => {
+    expect(reviewAdvice({ behind: 3, reviewTask: 'old', featured: 'new' })).toEqual({ title: '3 sections need review', action: 'Review now', task: 'old' });
+    expect(reviewAdvice({ behind: 1, reviewTask: 'rescue', featured: 'new' })!.title).toBe('1 section needs review');
+    // The review is the featured card: its own mark says it.
+    expect(reviewAdvice({ behind: 3, reviewTask: 'old', featured: 'old' })).toBeNull();
+    // Recited or skipped for today: nothing to send the reciter to.
+    expect(reviewAdvice({ behind: 3, reviewTask: null, featured: 'new' })).toBeNull();
+    expect(reviewAdvice({ behind: 0, reviewTask: 'old', featured: 'new' })).toBeNull();
+  });
+
+  it('says the plan as it is set', () => {
+    expect(planRowDetail(45, [true, true, true, true, true, true, false])).toBe('45 min a day, 6 days a week');
+    expect(planRowDetail(20, [true, true, true, true, true, true, true])).toBe('20 min a day, every day');
+    expect(planRowDetail(20, [false, true, false, false, false, false, false])).toBe('20 min a day, 1 day a week');
   });
 });

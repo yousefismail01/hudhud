@@ -20,7 +20,8 @@ const sizeOf = (task: Task) => [task.subtitle, `${Math.max(1, Math.round(task.mi
 export function DoMore({ onAdded, kind = 'outline', label }: { onAdded: (id: string) => void; kind?: 'outline' | 'text' | 'primary'; label?: string }) {
   const { extras, doMore, plan } = useStore();
   const first = !plan.some((task) => task.done);
-  const title = first ? 'Start a session' : 'Do more';
+  // Once the day is done, more is an offer and is named for what it is (owner, 2026-12-02: "Extra practice", not "Do more").
+  const title = first ? 'Start a session' : 'Extra practice';
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);

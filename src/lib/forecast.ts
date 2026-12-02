@@ -148,7 +148,7 @@ export function forecast(
   agenda: Agenda = NO_AGENDA,
 ): ForecastDay[] {
   // Each day depends only on the days before it, so a shorter forecast is the start of a longer one:
-  // Today (8 days), its Tomorrow card (2) and the week (7) share one, worked out once per store change.
+  // Today (2 days, 8 on an empty day), its week bars and the Week screen (7) share one, worked out once per store change.
   // The inputs are immutable (see plan.ts `remembered`) and the days are only read.
   const want = days > 1 ? Math.ceil(days) : 1;
   const known = forecastMemo.get(snapshot);
