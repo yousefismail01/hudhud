@@ -19,7 +19,7 @@ export type Layout = {
   id: string;
   /** Lines on a full page. */
   lines: number;
-  /** The number printed on the first page of the Quran's text (2 where the print counts a page before Al-Fatiha). */
+  /** The number printed on the first page of the Quran's text (2 where the print counts a page before Al-Fatihah). */
   firstPage: number;
   /** The number printed on the last page: what a reciter checks to recognise their copy. */
   lastPage: number;
@@ -106,7 +106,7 @@ export const MUSHAFS: readonly Mushaf[] = [
     name: 'Indo-Pak, 15 lines',
     description: '611 pages · 15 lines · Indo-Pak script',
     script: 'nastaliq',
-    // The prints count the title page as 1: Al-Fatiha is page 2 and the last page 611.
+    // The prints count the title page as 1: Al-Fatihah is page 2 and the last page 611.
     layout: makeLayout('indopak-15', 15, indopak15.pageStarts, 2),
   },
   NONE,

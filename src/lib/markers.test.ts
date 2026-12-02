@@ -96,7 +96,7 @@ describe('marker counts and nesting', () => {
     // Quarter 2 is 2:26, quarter 3 is 2:44 (Tanzil quran-data.xml).
     expect(quarterRange(2).start).toBe(id(2, 26));
     expect(quarterRange(3).start).toBe(id(2, 44));
-    // The ruku' of Al-Baqara 142–147 and the sajda ayahs at either end of the list.
+    // The ruku' of Al-Baqarah 142–147 and the sajda ayahs at either end of the list.
     expect(passageRange(18)).toEqual({ start: id(2, 142), end: id(2, 147) });
     expect(SAJDA_AYAHS[0]).toBe(id(7, 206));
     expect(SAJDA_AYAHS[14]).toBe(id(96, 19));
@@ -126,11 +126,11 @@ describe('labels', () => {
   });
 
   test('a passage reads by surah and ayah, several in a row as one range', () => {
-    expect(titleOf(passageRange(18))).toBe('Al-Baqara 142–147');
-    expect(titleOfRanges([passageRange(18), passageRange(19)])).toBe('Al-Baqara 142–152');
+    expect(titleOf(passageRange(18))).toBe('Al-Baqarah 142–147');
+    expect(titleOfRanges([passageRange(18), passageRange(19)])).toBe('Al-Baqarah 142–152');
     // Apart, in one surah: each stretch named, the surah once.
-    expect(titleOfRanges([passageRange(18), passageRange(20)])).toBe('Al-Baqara 142–147 and 153–163');
-    expect(titleOf({ start: surahRange(113).start, end: surahRange(114).end })).toBe('Al-Falaq to An-Naas');
+    expect(titleOfRanges([passageRange(18), passageRange(20)])).toBe('Al-Baqarah 142–147 and 153–163');
+    expect(titleOf({ start: surahRange(113).start, end: surahRange(114).end })).toBe('Al-Falaq to An-Nas');
   });
 
   test('place is juz, hizb and quarter in plain words', () => {
@@ -140,7 +140,7 @@ describe('labels', () => {
 
   test('the page number is only ever the separate reference, and only for a listed print', () => {
     const label = labelOf(passageRange(18), madinah);
-    expect(label).toEqual({ title: 'Al-Baqara 142–147', place: 'Juz 2, Hizb 3, first quarter', pageRef: 'pages\u00A022\u2060–\u206023' });
+    expect(label).toEqual({ title: 'Al-Baqarah 142–147', place: 'Juz 2, Hizb 3, first quarter', pageRef: 'pages\u00A022\u2060–\u206023' });
     expect(labelOf([passageRange(18), passageRange(22)], madinah).pageRef).toBe(`pages\u00A022\u2060–\u2060${MADINAH.pageOfAyah(passageRange(22).end)}`);
     expect(labelOf(passageRange(18), none).pageRef).toBeNull();
     for (let p = 1; p <= TOTAL_PASSAGES; p++) {

@@ -1,6 +1,7 @@
 import { surahRange, surahs } from '@/data/quran';
 
-import { foldArabic, MAX_HITS, searchMushaf, surahMatches } from './mushaf-search';
+import { foldArabic, MAX_HITS, searchMushaf, surahMatches, surahSpellings } from './mushaf-search';
+import { findSurahs } from './social/range';
 import { allAyahText } from './quran-text';
 
 const text = allAyahText();
@@ -48,5 +49,22 @@ describe('the surah list\'s search', () => {
     expect(find('the cow')).toEqual([2]);
     expect(find('البقرة')).toEqual([2]);
     expect(find('')).toHaveLength(114);
+  });
+
+  test('by its name and by the one it had before (QUL\'s names since 2026-12-02)', () => {
+    expect(surahs[1].en).toBe('Al-Baqarah');
+    expect(surahSpellings(surahs[1])).toEqual(['Al-Baqarah', 'Al-Baqara']);
+    expect(surahSpellings(surahs[66])).toEqual(['Al-Mulk']);
+    for (const s of surahs) {
+      for (const spelling of surahSpellings(s)) {
+        expect(find(spelling)).toContain(s.n);
+        expect(searchMushaf(spelling, text, null).some((h) => h.kind === 'surah' && h.ayah === surahRange(s.n).start)).toBe(true);
+        expect(findSurahs(spelling, 114).map((x) => x.n)).toContain(s.n);
+      }
+    }
+    for (const [q, n] of [['Al-Faatiha', 1], ['ali imran', 3], ['anbiya', 21], ['yaseen', 36], ['rahmaan', 55], ['dhuha', 93], ['lail', 92], ['quraish', 106], ['ikhlaas', 112], ['an-naas', 114]] as const) {
+      expect(find(q)).toContain(n);
+      expect(findSurahs(q)[0]?.n).toBe(n);
+    }
   });
 });

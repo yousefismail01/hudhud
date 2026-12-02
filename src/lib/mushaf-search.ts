@@ -6,6 +6,10 @@
  *  - other words: ayahs whose translation holds them (when a translation is on the phone).
  */
 import { surahRange, surahs } from '@/data/quran';
+import { foldLatin, foldSurahName as foldName, surahSpellings } from '@/data/surah-names';
+
+/** Kept here for the screens and libs that import it from search (the names live in data/surah-names.ts). */
+export { surahSpellings };
 
 export type SearchHit = { ayah: number; kind: 'reference' | 'surah' | 'arabic' | 'translation'; snippet: string };
 
@@ -27,19 +31,6 @@ export function foldArabic(text: string): string {
     .trim();
 }
 
-const foldLatin = (text: string) => text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, '');
-
-/** A surah name folded for matching: no article, apostrophes or doubled vowels ("Al-Baqarah", "baqara", "Yaseen", "Yasin" alike). */
-function foldName(text: string): string {
-  return foldLatin(text.replace(/['’`-]/g, ' '))
-    .replace(/^(al|an|ar|as|ash|at|ad|adh|az|aal|ad) /, '')
-    .replace(/ /g, '')
-    .replace(/ee/g, 'i')
-    .replace(/oo|ou/g, 'u')
-    .replace(/([a-z])\1+/g, '$1')
-    .replace(/h$/, '');
-}
-
 /**
  * Whether a surah matches what was typed in a surah list's search: its number ("2", "67"), its name in English with
  * common spellings ("baqarah", "al-mulk", "yaseen"), in Arabic, or its meaning ("the cow").
@@ -50,7 +41,7 @@ export function surahMatches(query: string, surah: { n: number; en: string; ar: 
   if (/^\d+$/.test(q)) return String(surah.n).startsWith(q);
   if (ARABIC.test(q)) return foldArabic(surah.ar).replace(/^سوره ?/, '').includes(foldArabic(q).replace(/^سوره ?/, ''));
   const name = foldName(q);
-  return (!!name && foldName(surah.en).includes(name)) || foldLatin(surah.meaning).includes(foldLatin(q));
+  return (!!name && surahSpellings(surah).some((s) => foldName(s).includes(name))) || foldLatin(surah.meaning).includes(foldLatin(q));
 }
 
 let folded: string[] | null = null;
@@ -82,7 +73,8 @@ export function searchMushaf(query: string, text: readonly string[], translation
     const name = foldLatin(q).replace(/^(al|an|ar|as|ash|at|ad|adh|az|aal) ?/, '');
     if (name.length >= 3) {
       for (const s of surahs) {
-        if (foldLatin(s.en).replace(/^(al|an|ar|as|ash|at|ad|adh|az|aal) ?/, '').includes(name) || foldLatin(s.meaning).includes(foldLatin(q))) {
+        const named = surahSpellings(s).some((spelling) => foldLatin(spelling).replace(/^(al|an|ar|as|ash|at|ad|adh|az|aal) ?/, '').includes(name));
+        if (named || foldLatin(s.meaning).includes(foldLatin(q))) {
           hits.push({ ayah: surahRange(s.n).start, kind: 'surah', snippet: `${s.en} · ${s.meaning}` });
         }
       }

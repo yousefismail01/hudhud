@@ -156,7 +156,7 @@ describe('anchors, as checked in MUSHAFS.md', () => {
 
   test('Indo-Pak, 15 lines', () => {
     const indopak = layoutOf('indopak-15');
-    // As printed: the title page is 1, so Al-Fatiha is page 2 and the last page 611.
+    // As printed: the title page is 1, so Al-Fatihah is page 2 and the last page 611.
     begins(indopak, [[1, 1, 2], [2, 1, 3], [2, 142, 23], [2, 253, 43], [3, 1, 51], [18, 1, 294], [18, 12, 295], [36, 10, 442], [67, 1, 563], [78, 1, 587]]);
     expect(indopak.pageOfAyah(id(36, 1))).toBe(441);
     // Its pages end with an ayah, and these begin a page.

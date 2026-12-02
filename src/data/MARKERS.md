@@ -58,3 +58,48 @@ Juz starts live beside the surahs in `quran-meta.json`.
 - **Sajda:** the list carries no school; 22:77 is disputed, and Tanzil's own
   "obligatory/recommended" flags were not kept because they follow one school.
 - Not reviewed by a scholar for this app; nothing here was added or corrected by hand.
+
+## Surah names
+
+`quran-meta.json` is the one source of the surahs' metadata (read through
+`surahs` in `quran.ts`; search through `surah-names.ts`), with the juz and page
+starts. It is built whole by `node scripts/build-surah-meta.mjs` (`--check`
+writes nothing and fails if the file differs) from two recorded files in
+`scripts/surah-info-sources/`:
+
+- `tanzil-quran-data.xml`: the Tanzil metadata above (same sha256). Ayah
+  counts and starts, the Arabic name (`name`), the meaning (`ename`), the
+  transliteration (`tname`), juz and page starts.
+- `quran-metadata-surah-name.json`: QUL's surah names (qul.tarteel.ai). The
+  English name shown, `en` = `name_simple` (owner, 2026-12-02). Its ayah
+  counts and Arabic names agree with Tanzil's on all 114 (checked by the build).
+
+Fields: `en` (shown), `ar` (shown), `meaning`, `alt` (Tanzil's transliteration
+where it is not `en`: the names shown until 2026-12-02, found by search, never
+shown). Search aliases are folded from `en` and `alt`, never kept by hand.
+`quran-consistency.test.ts` checks the structure and the names.
+
+### Four Arabic names (checked 2026-12-02)
+
+Tanzil, QUL (`name_arabic`) and quran.com API v4 (`/chapters`, `name_arabic`)
+write four names alike, and the app writes them otherwise (`AR_SPELLING` in the
+build script). Only the hamza's seat differs, so Arabic search, which folds it,
+finds both.
+
+| Surah | App (`ar`) | Tanzil / QUL / quran.com | Evidence |
+| --- | --- | --- | --- |
+| 14 | إبراهيم | ابراهيم | A proper name's initial hamza is written (hamzat qat'); the Quran writes إِبْرَٰهِيمُ (14:35). Arabic Wikipedia: "سورة إبراهيم". |
+| 76 | الإنسان | الانسان | إنسان begins with a hamzat qat'; the Quran writes ٱلْإِنسَـٰنِ (76:1). Arabic Wikipedia: "سورة الإنسان". |
+| 82 | الانفطار | الإنفطار | A form VII verbal noun (انفعال) begins with a hamzat wasl, not written; the verb in 82:1 is ٱنفَطَرَتْ, with the wasla. Arabic Wikipedia: "سورة الانفطار" (its "سورة الإنفطار" redirects there). |
+| 84 | الانشقاق | الإنشقاق | The same rule; 84:1 ٱنشَقَّتْ. Arabic Wikipedia: "سورة الانشقاق". |
+
+Sources read 2026-12-02: <https://tanzil.net/res/text/metadata/quran-data.xml>
+and `quran-data.js` beside it; <https://api.quran.com/api/v4/chapters>;
+fawazahmed0/quran-api `info.json` (vocalised, with a bare alif and kasra
+throughout: اِبْرَاهِيْمَ, الْاِنْفِطَارِ, الاِنْشِقَاقِ, so no hamza on 82 and 84; 76
+under its other name, الدَّهْرِ); the Arabic
+Wikipedia page titles. Tanzil, QUL and quran.com are not independent of each
+other. The page title artwork is drawn from QUL's surah-name font by surah
+number (`surah-name-glyphs.json`), not from `ar`; `ar` is drawn as text in the
+app's Arabic face, so a spelling here never changes a page glyph. Not reviewed
+by a scholar for this app.

@@ -1,7 +1,7 @@
 /**
  * Quran structure (Hafs 'an 'Asim numbering, 6236 ayahs).
  *
- * Every ayah has a global id from 1 to 6236 (Al-Fatiha 1 is id 1, An-Nas 6 is
+ * Every ayah has a global id from 1 to 6236 (Al-Fatihah 1 is id 1, An-Nas 6 is
  * id 6236). Surahs, juz, hizb, quarters (rub' al-hizb), ruku' sections and
  * manzils are all contiguous ranges of ayah ids, which keeps every lookup a
  * binary search or a range check. The markers come from Tanzil (MARKERS.md).
@@ -21,6 +21,8 @@ export type Surah = {
   ar: string;
   en: string;
   meaning: string;
+  /** Other English spellings it is found by, never shown (data/surah-names.ts). */
+  alt?: readonly string[];
   ayahs: number;
   /** Global id of the surah's first ayah. */
   start: number;

@@ -16,11 +16,11 @@ describe('what a task covers, in a name and a line (placeParts)', () => {
     // Two stretches that do not touch (touching ones are one stretch).
     const two = placeParts([surahRange(55), { start: surahRange(57).start, end: surahRange(57).start + 9 }]);
     expect(two.whole).toBe(false);
-    expect(two.name).toBe('Ar-Rahmaan');
+    expect(two.name).toBe('Ar-Rahman');
     expect(two.under).toMatch(/^and Al-Hadid 1/);
     expect(placeParts([surahRange(55), surahRange(58), surahRange(60), surahRange(62)]).under).toBe('and 3 more stretches');
   });
   it('keeps a hyphenated name whole', () => {
-    expect(unbroken('Al-Waaqia to Al-Hadid')).toBe('Al\u2060-\u2060Waaqia to Al\u2060-\u2060Hadid');
+    expect(unbroken('Al-Waqi\'ah to Al-Hadid')).toBe('Al\u2060-\u2060Waqi\'ah to Al\u2060-\u2060Hadid');
   });
 });
