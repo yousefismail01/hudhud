@@ -73,9 +73,9 @@ Tests: `planning-view.test.ts`, `engine-defects.test.ts` (E3, E19), `state/tempo
 - An ayah too long for a day is one continuing task (`Task.part`), its parts in `agenda.longAyah`. The record is never overwritten and the ayah is never memorized before its last part (S12, E28).
 - **A part rated Forgot** (any part, the last included) is logged and leaves the record and progress untouched: the same part repeats.
 - **Graduation** on the last part memorizes the ayah at the **worst** of every part's rating (`longAyahRatings`: each part's latest non-Forgot entry, read from the log's undo `l` and `p.r`; a legacy Forgot that advanced is passed over). The log and the task keep the ratings, so a replay through `ayahAfter` gives the same row. Noor stays the part's own.
-- **Deletion: partly to the design.** Deleting a part's entry while the ayah is in progress sets the record to the unbroken run of parts the remaining entries justify (`9cd79de`). Deleting a part of a graduated ayah does not yet un-graduate it (CLOSURE E32, "Partly fixed").
+- **Deletion** (lib/rewind `deletion`, E32): the state after deleting any entry is what the remaining history gives. Deleting a part's entry while the ayah is in progress sets the record to the unbroken run of parts from part 1 that the remaining non-Forgot entries hold. Deleting a part's entry after the ayah graduated takes the graduation back when the entries before the last part no longer hold parts 1 to n − 1: the last part's progress event is left out of the replay with the deleted entry (`rewind`'s `also`), later entries are worked out again on top (a later review writes nothing to an ayah no longer memorized; a later edit or whole recitation that memorized it still does), and the last part's undo is rewritten to keep no rows and no record (`b: []`, `g` the ayah, no `l`, no `m`), so it is inert in any later deletion, restart or backup round trip; its History and Noor stay. The record becomes that run again (null when part 1 is gone) unless the ayah is memorized by something since. A part entry (new lines that wrote no row for an ayah in their ranges) writes nothing in any replay (`wroteNothing`). Deleting a Forgot attempt changes nothing; deleting the last part reverts it to the last part in progress. Limitation: when a part has two non-Forgot entries and the newer one is deleted, the graduation stands at its recorded rating (the last part's own rating is not kept apart from the combined one).
 
-Tests: `state/engine-defects.test.tsx` (E32, E32 (D-K)), `engine-defects.test.ts` (E28).
+Tests: `state/engine-defects.test.tsx` (E32, E32 (D-K), and "E32: deleting a part after the long ayah graduated": first, middle, final, several parts, a Forgot attempt, an edit since, later entries and the backup round trip, restart, and a seeded property against the remaining history), `lib/rewind.test.ts` (E32: a part writes nothing in a replay; a left-out graduation), `engine-defects.test.ts` (E28).
 
 ## 7. Workload
 
@@ -127,7 +127,7 @@ Tests: `state/engine-defects.test.tsx` (E32, E32 (D-K)), `engine-defects.test.ts
 | E15 | Open (pinned, LONG) | Over a year old review splits into more stretches (1.76× month 2 by month 12, bound 1.25×): more, shorter pieces a day |
 | E21 | Open (Phase 6) | "Settled" needs a Solid 14 days apart while firm intervals are shorter, so material may rarely reach settled and keeps coming back at firm intervals |
 | E27 | Open (Phase 6) | At very small budgets (around 5 minutes) material just rated Forgot can be held out of rescue for a few days |
-| E32 deletion | Partly fixed | Deleting a part of a graduated long ayah does not yet un-graduate it (deletion while in progress is fixed) |
+| E32 deletion | Fixed | Deletion in progress and after graduation both leave what the remaining history gives (§6); one limitation: a repeated part's newer entry deleted keeps the graduation's recorded rating |
 | E36 | Unresolved | Only after the clock is set back: a same-day restore may rebuild today's plan without its done marks (progress and log intact) |
 | E2, E25 | Fixed, device check pending | Logic tested; not yet seen on a device |
 

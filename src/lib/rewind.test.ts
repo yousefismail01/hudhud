@@ -347,3 +347,20 @@ describe('the memory model reads its evidence from the undo data (one record)', 
     expect(evidenceOfLog([], 'not json')).toEqual([]);
   });
 });
+
+describe('E32: a long ayah part writes nothing in a replay (PLAN §7.7)', () => {
+  test('a part entry after a deleted edit leaves the ayah as the edit found it; a graduation left out with the target is not applied', () => {
+    const A = 300;
+    // seq 1: an edit marked A memorized; seq 2: a part of A (new lines, no row written: `b` empty, `g` the ayah).
+    const edit = eventOfEdit(1, { a: [[A, A, AyahState.Memorized, 0.9, 1000, 1000]], b: [[A, A]] });
+    const part = eventOfUndo(2, 2000, { n: 1, r: 'solid', g: [[A, A]], b: [] });
+    expect(rewind(edit, [part]).priors.get(A)).toEqual(NO_PRIOR);
+    // seq 3: the last part graduated A; left out with the deleted part (seq 2), the replay starts from what it replaced.
+    const last = eventOfUndo(3, 3000, { n: 1, r: 'solid', b: [[A, A]] });
+    const review = eventOfUndo(4, 3000 + 2 * DAY, { n: 0, r: 'solid', b: [[A, A, AyahState.Memorized, 1, 3000, 3000]] });
+    const out = rewind(part, [last, review], new Set([3]));
+    expect(out.priors.get(A)).toEqual(NO_PRIOR);
+    // The later review would not have written A: its kept row goes.
+    expect(out.changed.find((e) => e.seq === 4)?.before.has(A)).toBe(false);
+  });
+});
