@@ -63,4 +63,4 @@ Recorded per phase: the mutation, the test that failed, the commit.
 |---|---|---|---|
 | 1 | old title rule restored (`pieces[0].title`) | titles.test Q2 (three inventories in the first 20) | killed |
 | 2 | `resolveCompletion` credits the live task instead of the shown one | state/completion E1 | killed |
-| 3 | (planned) `planningView` returns `now` unchanged | engine-defects E19, planning-view | to run with Phase 4's batch |
+| 3 | `planningView` returns `now` unchanged (no noon) | engine-defects E19, planning-view | killed |
