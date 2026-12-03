@@ -9,6 +9,7 @@ import { windowWords } from '@/lib/estimate-words';
 import { type Agenda, NO_OUTLOOK, type Outlook, type PlanSettings, planStatus, type Window } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { dayKey } from '@/lib/strength';
+import { counted } from '@/lib/labels';
 
 /** A goal as it would stand once saved, and the plan's one minutes figure with it. */
 export type GoalPreview =
@@ -102,13 +103,18 @@ export function moveDays(outlook: GoalOutlook, today: string): number {
  * when it only waits in the queue (`blockedBy`: more minutes would not help, that goal moved or removed would);
  * else another day.
  */
-export type GoalFix = { kind: 'minutes'; minutes: number } | { kind: 'move' } | { kind: 'waits'; id: string; title: string } | null;
+export type GoalFix = { kind: 'minutes'; minutes: number; /** How many other goals the figure also meets (it is the plan's one needed figure, Q-069). */ shared?: number } | { kind: 'move' } | { kind: 'waits'; id: string; title: string } | null;
 
 export function fixOf(outlook: GoalOutlook, neededMinutes: number, minutes: number, all: readonly GoalOutlook[] = []): GoalFix {
   if (outlook.status !== 'behind' && outlook.status !== 'late') return null;
   const ahead = outlook.blockedBy ? all.find((g) => g.goal.id === outlook.blockedBy) : undefined;
   if (ahead) return { kind: 'waits', id: ahead.goal.id, title: ahead.title };
-  if (outlook.canMeet && neededMinutes > minutes) return { kind: 'minutes', minutes: neededMinutes };
+  if (outlook.canMeet && neededMinutes > minutes) {
+    // One needed figure covers every goal more minutes would meet: when there are others, say so, or each goal's sheet
+    // seems to ask the same minutes whatever its date.
+    const others = all.filter((g) => g.goal.id !== outlook.goal.id && (g.status === 'behind' || g.status === 'late') && g.canMeet && !g.blockedBy).length;
+    return others ? { kind: 'minutes', minutes: neededMinutes, shared: others } : { kind: 'minutes', minutes: neededMinutes };
+  }
   return { kind: 'move' };
 }
 
@@ -117,7 +123,7 @@ export const fixLabel = (fix: Exclude<GoalFix, null>) => (fix.kind === 'minutes'
 
 /** What a fix does, said before it is applied: one short line under the goal. */
 export function fixLine(fix: Exclude<GoalFix, null>, minutes: number): string {
-  if (fix.kind === 'minutes') return `You have ${minutes} min a day now. ${fix.minutes} meets the date.`;
+  if (fix.kind === 'minutes') return `You have ${minutes} min a day now. ${fix.minutes} meets ${fix.shared ? `this date and ${counted(fix.shared, 'other')}` : 'the date'}.`;
   if (fix.kind === 'waits') return `Comes after ${fix.title}. Move or remove that goal first.`;
   return 'Nothing else changes.';
 }

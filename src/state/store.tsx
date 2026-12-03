@@ -23,6 +23,7 @@ import {
   stopKhatm,
   withPace,
 } from '@/lib/khatm';
+import { clearSession } from '@/lib/reading-session';
 import { type HighlightColor, type Marks, MARKS_KEY, NO_MARKS, readMarks, withBookmark, withHighlight } from '@/lib/marks';
 import { type Backup, type Dump, dumpOf, isLocalKey } from '@/lib/backup';
 import {
@@ -1737,6 +1738,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     freezeQueue.current = wiped.catch(() => {});
     await wiped;
+    // A reading in progress would be saved into a khatm that no longer exists (Q-009).
+    clearSession();
     // The theme is a choice about the phone, not progress: it outlives starting over.
     if (latestAppearance.current !== 'system') await setSetting(db, APPEARANCE_KEY, latestAppearance.current).catch(() => {});
     latest.current = emptySnapshot();
@@ -1797,6 +1800,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const written = freezeQueue.current.then(() => importAll(db, dumpOf(backup), isLocalKey));
         freezeQueue.current = written.catch(() => {});
         await written;
+        clearSession();
         freezeSyncPending.current = false;
         latestPlan.current = [];
         planDay.current = null;

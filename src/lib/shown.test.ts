@@ -82,6 +82,10 @@ describe('what comes next', () => {
     expect(tomorrowLine(day('2026-11-17', []))).toBeNull();
     expect(tomorrowLine(day('2026-11-17', [], true))).toBe('Tomorrow is a rest day');
     expect(tomorrowLine(day('2026-11-17', [task('old')]))).toBe('Tomorrow: about 12 min');
+    // With its reading, as Week ahead says the same day (Q-070).
+    expect(tomorrowLine(day('2026-11-17', [task('old')]), 9.6)).toBe('Tomorrow: about 22 min');
+    expect(tomorrowLine(day('2026-11-17', []), 10)).toBe('Tomorrow: about 10 min');
+    expect(tomorrowLine(day('2026-11-17', [], true), 10)).toBe('Tomorrow is a rest day');
   });
 
   it('a streak is safe only when there is one', () => {

@@ -213,6 +213,13 @@ describe('a goal said where its work is', () => {
     expect(fixLabel(fix!)).toBe('See that goal');
     expect(fixLine(fix!, 45)).toBe('Comes after Al-Baqarah. Move or remove that goal first.');
     expect(fixLine({ kind: 'minutes', minutes: 35 }, 20)).toBe('You have 20 min a day now. 35 meets the date.');
+    // Two goals the same needed figure meets: each sheet says the figure is for both (Q-069).
+    const near = outlook({ status: 'behind', canMeet: true });
+    const far = { ...outlook({ status: 'behind', canMeet: true }), goal: { ...near.goal, id: 'far' } };
+    const shared = fixOf(near, 50, 30, [near, far]);
+    expect(shared).toEqual({ kind: 'minutes', minutes: 50, shared: 1 });
+    expect(fixLine(shared!, 30)).toBe('You have 30 min a day now. 50 meets this date and 1 other.');
+    expect(fixOf(near, 50, 30, [near])).toEqual({ kind: 'minutes', minutes: 50 });
   });
 
   it('no goal word blames the reciter', () => {

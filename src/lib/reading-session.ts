@@ -424,6 +424,15 @@ export function storeSession(s: ReadingSession, t: number): ReadingSession {
   return stamped;
 }
 
+/** Forgets the session kept on this phone: Start over and a restore replace the progress it would be saved into. */
+export function clearSession(): void {
+  try {
+    Storage.removeItemSync(SESSION_KEY);
+  } catch {
+    // Nothing kept, or nothing to do.
+  }
+}
+
 /**
  * Writes no more than once every `everyMs`, the last state always written (trailing); `force` writes at once.
  * `write` receives the state and the time it is written.

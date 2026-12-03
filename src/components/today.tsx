@@ -256,13 +256,14 @@ function Today({ preview }: { preview?: TodayPreview }) {
         lighter: !!pause,
       }),
       next: nextLine(ahead, today),
-      tomorrow: tomorrowLine(ahead[1]),
+      // With tomorrow's reading, the convention the Week ahead card uses for the same day.
+      tomorrow: tomorrowLine(ahead[1], reading && ahead[0] ? (readingAhead(khatm, ahead[0].day, settings.days, readSpeed, 2)[1]?.minutes ?? 0) : 0),
       streak,
       // Asleep only on a rest day or at night: an empty day in the daytime is not a day of rest.
       night: restingMood({ now: new Date(now), restDay: resting }),
       behind: hifz ? status.behind : 0,
     }),
-    [settings, known, status, asides, extras, reading, ahead, today, streak, now, resting, pause, hifz],
+    [settings, known, status, asides, extras, reading, ahead, today, streak, now, resting, pause, hifz, khatm, readSpeed],
   );
 
   // After a recitation (or reading) the screen comes back with one more thing done: back at the top, where the

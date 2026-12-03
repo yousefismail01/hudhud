@@ -22,7 +22,8 @@ import { diffMemorized, knownMask, withKnown } from '@/lib/memorized';
 import { evidenceOfLog } from '@/lib/rewind';
 import { stoppedTask, stopPoints } from '@/lib/stopped';
 import type { Store } from '@/state/store';
-import { closeStore, type Harness, mountStore } from '@/state/testing-store';
+import { clockKv, closeStore, type Harness, mountStore } from '@/state/testing-store';
+import { SESSION_KEY } from '@/lib/reading-session';
 import { BENCH_REFUSAL, benchStore } from '@/lib/bench-store';
 
 /** Local time on a day counted from Monday 16 November 2026 (day 0). */
@@ -1344,7 +1345,10 @@ describe('export, start over, restore', () => {
     if (!read.ok) throw new Error(read.reason);
     expect(read.dropped).toBe(0);
 
+    // A reading in progress belongs to the progress being replaced (Q-009): it never survives into another khatm.
+    clockKv.set(SESSION_KEY, '{"v":1}');
     await h.act((s) => s.startOver());
+    expect(clockKv.has(SESSION_KEY)).toBe(false);
     expect(h.store.onboarded).toBe(false);
     expect(h.store.plan).toEqual([]);
     expect(h.store.khatm.current).toBeNull();
@@ -1353,7 +1357,9 @@ describe('export, start over, restore', () => {
     expect(h.store.goals).toEqual([]);
     expect(tables(h)).toEqual({ progress: [], log: [], plans: [], settings: [] });
 
+    clockKv.set(SESSION_KEY, '{"v":1}');
     await h.act((s) => s.restoreFrom(read.backup));
+    expect(clockKv.has(SESSION_KEY)).toBe(false);
     expect(h.store.ready).toBe(true);
     expect(h.store.failure).toBeNull();
     expect(published(h.store)).toEqual(before);

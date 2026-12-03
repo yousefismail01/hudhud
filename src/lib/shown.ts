@@ -200,12 +200,16 @@ export function nextLine(days: readonly ForecastDay[], today: string): string | 
   return `${word} ${first.kind === 'new' ? 'on' : 'returns'} ${dayWord(next.day, today)}, ${minutes} min`.replace(' on tomorrow', ' tomorrow');
 }
 
-/** One line about tomorrow for a finished day or a rest day: "Tomorrow: about 20 min", "Tomorrow is a rest day". Null when nothing is known. */
-export function tomorrowLine(tomorrow: Pick<ForecastDay, 'rest' | 'tasks' | 'minutes'> | undefined): string | null {
+/**
+ * One line about tomorrow for a finished day or a rest day: "Tomorrow: about 20 min", "Tomorrow is a rest day". Null when
+ * nothing is known. The minutes include tomorrow's reading (`reading`), as the Week ahead card's "Tomorrow" does (Q-070):
+ * one figure for one day, wherever it is said.
+ */
+export function tomorrowLine(tomorrow: Pick<ForecastDay, 'rest' | 'tasks' | 'minutes'> | undefined, reading = 0): string | null {
   if (!tomorrow) return null;
   if (tomorrow.rest) return 'Tomorrow is a rest day';
-  if (!tomorrow.tasks.length) return null;
-  return `Tomorrow: about ${Math.max(1, Math.round(tomorrow.minutes))} min`;
+  if (!tomorrow.tasks.length && reading <= 0) return null;
+  return `Tomorrow: about ${Math.max(1, Math.round(tomorrow.minutes + reading))} min`;
 }
 
 /** Under a rest day's title: the streak is only "safe" when there is one. */

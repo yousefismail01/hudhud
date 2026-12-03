@@ -242,7 +242,7 @@ function Streak() {
             style={styles.week}
             dayStyle={styles.weekDay}
             slotOf={(day) => ({
-              accessibilityLabel: `${day.name}, ${day.kept ? "kept" : day.frozen ? "covered by a freeze" : day.lighter ? "lighter day" : day.travel ? "time zone change" : day.ahead ? "still to come" : day.rest ? "rest day" : NO_RECITATION.toLowerCase()}`,
+              accessibilityLabel: `${day.name}, ${day.kept ? "recited" : day.frozen ? "covered by a freeze" : day.lighter ? "lighter day" : day.travel ? "time zone change" : day.ahead ? "still to come" : day.rest ? "rest day" : NO_RECITATION.toLowerCase()}`,
             })}
             renderDay={(day) => (
               <>
@@ -327,7 +327,7 @@ function Streak() {
             accessibilityRole="button"
             accessibilityLabel={
               goal > 0
-                ? `Streak target ${goal} days, ${Math.min(streak, goal)} kept`
+                ? `Streak target ${goal} days, ${Math.min(streak, goal)} so far`
                 : "Streak target, not set"
             }
             onPress={() => {
