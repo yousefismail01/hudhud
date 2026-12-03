@@ -117,3 +117,25 @@ describe('a completion credited as an extra is credited once (review of Phase 2)
     expect(h.store.skippedToday.some((t) => t.id === 'old')).toBe(false);
   });
 });
+
+describe('a settings change after only an extra (owner D-G)', () => {
+  test('replans today; a change of set days made after a recitation still waits for tomorrow', async () => {
+    const h = await setUp({ goal: 'all', minutes: 20 }, [{ juz: [29, 30], confidence: 'solid', reviewedAt: at(-6) }], at(0, 8));
+    // Recite now a stretch of review: an extra, the plan's own tasks untouched.
+    const r = await h.act((s) => s.reciteNow({ kind: 'review', ranges: [{ start: 6222, end: 6230 }] }));
+    expect(r.ok).toBe(true);
+    const id = (r as { ok: true; id: string }).id;
+    const extra = h.store.plan.find((t) => t.id === id)!;
+    expect(await h.act((s) => s.completeTask(extra, 'solid'))).not.toHaveProperty('refused');
+    const before = h.store.plan.filter((t) => !t.extra).map((t) => t.minutes ?? 0).reduce((a, b) => a + b, 0);
+    await h.act((s) => s.updateSettings({ ...s.settings, minutes: 45 }));
+    const after = h.store.plan.filter((t) => !t.extra).map((t) => t.minutes ?? 0).reduce((a, b) => a + b, 0);
+    expect(after).toBeGreaterThan(before);
+    // The extra's record is kept, done.
+    expect(h.store.plan.find((t) => t.id === id)).toMatchObject({ done: true });
+    // Today off in the new set days: today keeps its plan (recited already: from tomorrow).
+    const weekday = new Date(at(0)).getDay();
+    await h.act((s) => s.updateSettings({ ...s.settings, days: s.settings.days.map((on, i) => (i === weekday ? false : on)) }));
+    expect(h.store.plan.some((t) => !t.extra && !t.done)).toBe(true);
+  });
+});

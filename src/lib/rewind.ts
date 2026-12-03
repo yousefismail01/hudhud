@@ -33,7 +33,8 @@ import { goalMet } from '@/lib/goals';
 import { type HeartItem, NO_HEART, stillHeld } from '@/lib/heart';
 import { firstUnreadFrom, type KhatmState, rangesWithout, readOf } from '@/lib/khatm';
 import { type PaceState, speedOf, sameSpeed } from '@/lib/pace';
-import { type Agenda, type PartRating, type PlanSettings, rebuildPlan, type Task } from '@/lib/plan';
+import { type Agenda, type PartRating, type PlanSettings, type Task } from '@/lib/plan';
+import { rebuildDay } from '@/lib/rebuild';
 import { ayahAfter, type Prior, priorOf } from '@/lib/recitation';
 import { type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, type AyahStateValue, type Confidence, dayKey } from '@/lib/strength';
@@ -794,7 +795,8 @@ export function deletion(input: {
         }
       }
     }
-    const tasks = rebuildPlan(snapshot, settings ?? input.settings, time, previous, agenda);
+    // Today rebuilt as any rebuild is (lib/rebuild): from progress and agenda after the deletion as the day's basis.
+    const tasks = rebuildDay(snapshot, settings ?? input.settings, time, previous, agenda);
     plan = input.settings.hifz === false ? tasks.filter((t) => t.done) : tasks;
   }
 

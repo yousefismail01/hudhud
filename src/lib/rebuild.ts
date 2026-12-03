@@ -16,7 +16,9 @@
  * replaces it (no backfill). A basis that cannot be known (`null`: a recitation of the day kept no undo) falls back to
  * the older rule (`rebuildPlan`, passages touched today held out), as before this module.
  */
-import { type Agenda, buildPlan, NO_AGENDA, type PlanSettings, rebuildPlan, stillEligible, type Task, type TaskKind } from '@/lib/plan';
+import { AYAH_LINES } from '@/data/quran';
+import { pausedOn, pauseMinutes } from '@/lib/pause';
+import { type Agenda, buildPlan, dayAllowance, NO_AGENDA, type PlanSettings, rebuildPlan, stillEligible, type Task, type TaskKind } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { keptTask } from '@/lib/stopped';
 import { AyahState, dayKey } from '@/lib/strength';
@@ -67,7 +69,49 @@ export function rebuildDay(snapshot: Snapshot, settings: PlanSettings, now: numb
     const kept = keptTask(task, allowed, snapshot);
     if (kept) pending.push(kept);
   }
+  // The hard limit on what is planned (S11, E29): what was done today was paid for by an earlier basis (before an
+  // edit, a check, a change of minutes), so done and pending together may ask more than the day allows. Then pending
+  // work gives way in reverse precedence: the walk's run from its end, then rescue; recent review (the floor) and new
+  // lines never grow. What is cut keeps its due day and is first tomorrow. One indivisible long ayah is the exception.
+  fitLimit(pending, frozen, settings, agenda, today, snapshot);
   const all = [...frozen, ...pending];
   return [...KIND_ORDER.flatMap((kind) => all.filter((t) => t.kind === kind)), ...extras];
+}
+
+const minutesOf = (t: Task) => (typeof t.minutes === 'number' && Number.isFinite(t.minutes) && t.minutes > 0 ? t.minutes : 0);
+
+/** Trims `pending` in place until done and pending planned minutes are within the day's hard limit. */
+function fitLimit(pending: Task[], frozen: Task[], settings: PlanSettings, agenda: Agenda, today: string, snapshot: Snapshot): void {
+  const budget = pausedOn(agenda.pause, today) ? pauseMinutes(settings.minutes) : settings.minutes;
+  const long = [...frozen, ...pending].filter((t) => t.longAyah || t.part).reduce((m, t) => Math.max(m, minutesOf(t)), 0);
+  const limit = budget + dayAllowance(budget) + long;
+  let over = [...frozen, ...pending].reduce((m, t) => m + minutesOf(t), 0) - limit;
+  for (const kind of ['old', 'rescue'] as const) {
+    if (over <= 1e-9) return;
+    const i = pending.findIndex((t) => t.kind === kind);
+    if (i < 0) continue;
+    const task = pending[i];
+    const keep = minutesOf(task) - over;
+    const cut = keep > 1e-9 ? prefixWithin(task, keep, snapshot) : null;
+    over -= minutesOf(task) - (cut ? minutesOf(cut) : 0);
+    if (cut) pending[i] = cut;
+    else pending.splice(i, 1);
+  }
+}
+
+/** The task cut, in its reading order, to the longest beginning costing at most `minutes` (null when none fits). */
+function prefixWithin(task: Task, minutes: number, snapshot: Snapshot): Task | null {
+  const order = (task.kind === 'old' && task.pieces?.length ? task.pieces.flatMap((p) => p.ranges) : task.ranges).flatMap((r) => Array.from({ length: r.end - r.start + 1 }, (_, k) => r.start + k));
+  const total = order.reduce((m, id) => m + AYAH_LINES[id], 0);
+  if (!total) return null;
+  const perLine = minutesOf(task) / total;
+  const kept = new Set<number>();
+  let used = 0;
+  for (const id of order) {
+    if (used + AYAH_LINES[id] * perLine > minutes + 1e-9) break;
+    used += AYAH_LINES[id] * perLine;
+    kept.add(id);
+  }
+  return kept.size ? keptTask(task, kept, snapshot) : null;
 }
 

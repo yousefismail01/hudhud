@@ -8,7 +8,6 @@
  *
  * Not asserted yet, because a confirmed defect breaks them (docs/quality/engine-audit/CLOSURE.md); add each here when
  * its phase lands:
- * - the budget's hard limit on rebuilt plans (E29, Phase 4) and a skipped kind's minutes left unspent (E30, Phase 4);
  * - a long ayah's record never overwritten, never memorized before its last part (E28, Phase 4; E32, Phase 6);
  * - no extra beside a task over the same ayahs (E7, Phase 4: Do more repeating today's review);
  * - rebuilt plans keeping the basis plan's obligations (E4, E6, S3, Phase 4);
@@ -23,7 +22,8 @@ import { juzRange, passageOfAyah, surahOfAyah, surahRange, type AyahRange } from
 import { readBackup, snapshotOf, wireOf } from '@/lib/backup';
 import { heartMask } from '@/lib/heart';
 import type { KnownPart } from '@/lib/parts';
-import { DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
+import { dayAllowance, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
+import { pausedOn, pauseMinutes } from '@/lib/pause';
 import { AyahState, dayKey, shiftDay } from '@/lib/strength';
 import { idsOf, pick, type Rng, xorshift } from '@/lib/testing-gen';
 import type { Store } from '@/state/store';
@@ -39,7 +39,7 @@ const NO_AUTO_HEART = JSON.stringify({ items: [], settledSince: {}, declined: {}
 const isExtra = (t: Task) => t.id.startsWith('extra');
 
 /** Every violation of the invariants that hold today, in the store as it stands. */
-function violations(s: Store): string[] {
+function violations(s: Store, limitChecked = true): string[] {
   const out: string[] = [];
   const today = dayKey(s.now);
   const plan = s.plan;
@@ -50,6 +50,17 @@ function violations(s: Store): string[] {
   for (const t of plan) {
     if (ids.has(t.id)) out.push(`DUP_ID ${t.id}`);
     ids.add(t.id);
+  }
+  // The day's planned minutes (the plan's own tasks, done and pending) within the hard limit, one long ayah apart (S11, E29).
+  {
+    const budget = pausedOn(s.agenda.pause, today) ? pauseMinutes(s.settings.minutes) : s.settings.minutes;
+    const own = plan.filter((t) => !isExtra(t));
+    const long = own.filter((t) => t.longAyah || t.part).reduce((m, t) => Math.max(m, t.minutes ?? 0), 0);
+    const planned = own.reduce((m, t) => m + (t.minutes ?? 0), 0);
+    // Over it only by what cannot give way: work already done (a lighter day or fewer minutes chosen afterwards) and the
+    // floor's recent review; then no old review or rescue is left pending.
+    const giving = own.some((t) => !t.done && (t.kind === 'old' || t.kind === 'rescue'));
+    if (limitChecked && giving && planned > budget + dayAllowance(budget) + long + 1e-6) out.push(`OVER_LIMIT ${planned.toFixed(2)} > ${(budget + dayAllowance(budget) + long).toFixed(2)}`);
   }
   // Pending extras only over ayahs still eligible for their kind (E33).
   for (const t of plan.filter((x) => !x.done && isExtra(x))) {
@@ -263,6 +274,7 @@ describe('the store as a state machine', () => {
       const setup = SETUPS[seed % SETUPS.length];
       const h = await mountStore(at(0));
       const trail: string[] = [];
+      let settingsMoved = false;
       const fail = (msg: string) => {
         throw new Error(`seed ${seed}: ${msg}\n  trail: ${trail.join(' ; ')}`);
       };
@@ -282,7 +294,11 @@ describe('the store as a state machine', () => {
           } catch (e) {
             fail(`step ${i} ${act.name} threw ${(e as Error).message}`);
           }
-          const v = violations(h.store);
+          // A change of minutes or focus after something is recited applies from tomorrow (today is not rebuilt): the
+          // limit is checked against today's minutes from the next rebuild on.
+          if (/^(minutes|focus)/.test(act.name)) settingsMoved = true;
+          if (act.name === 'nextDay') settingsMoved = false;
+          const v = violations(h.store, !settingsMoved);
           if (v.length) fail(`after step ${i} [${act.name}]: ${[...new Set(v)].slice(0, 5).join(' | ')}`);
           // A completed task is a frozen record: the same day, it stays done exactly as it was (unless history was rewritten).
           if (!act.rewrites && dayKey(Date.now()) === before.day) {

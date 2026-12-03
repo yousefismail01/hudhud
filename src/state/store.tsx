@@ -1779,6 +1779,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // A change of print alone changes page references and nothing the plan reads: today's plan is left as it is.
       const printOnly = JSON.stringify({ ...chosen, mushaf: '' }) === JSON.stringify({ ...latestSettings.current, mushaf: '' });
       const k = latestKhatm.current;
+      const daysBefore = latestSettings.current.days;
       const daysChanged = chosen.days.some((on, i) => on !== latestSettings.current.days[i]);
       // A change of days takes effect today in the schedule history while nothing is recited today, else tomorrow
       // (lib/schedule `withDays`, owner D1): today is judged tomorrow as it was shown today.
@@ -1810,9 +1811,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         latestKhatm.current = khatm;
         setKhatmState(khatm);
       }
-      // Replan today only if nothing has been recited yet; otherwise it applies tomorrow.
+      // Replan today while none of the plan's own tasks is done (owner D-G, 2026-12-03: an extra, a logged session or a
+      // reading done today does not freeze it; every record of them is kept); otherwise it applies tomorrow. Today is
+      // planned with the set days in effect today: a change of days made after anything was recited takes effect tomorrow.
       // Rebuilt from today's plan, so an extra asked for on a day with nothing planned stays.
-      if (!printOnly && latestPlan.current.every((task) => !task.done)) await planNow(latest.current, chosen, Date.now(), true, planFor(Date.now()));
+      const todays = daysChanged && recitedToday ? { ...chosen, days: daysBefore } : chosen;
+      if (!printOnly && latestPlan.current.every((task) => !task.done || task.extra)) await planNow(latest.current, todays, Date.now(), true, planFor(Date.now()));
     }),
     [db, planNow, planFor],
   );

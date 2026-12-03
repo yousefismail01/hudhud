@@ -188,7 +188,7 @@ describe('time (Phase 3)', () => {
 });
 
 describe('rebuilt plans and long ayahs (Phase 4)', () => {
-  pinned("E28: Do more during a long ayah never overwrites the long ayah's record (it offers the next part or nothing)", async () => {
+  test("E28: Do more during a long ayah never overwrites the long ayah's record (it offers the next part or nothing)", async () => {
     await longAyah(10);
     await h.act((s) => s.completeTask('new', 'solid'));
     const record = h.store.agenda.longAyah!;
@@ -197,7 +197,7 @@ describe('rebuilt plans and long ayahs (Phase 4)', () => {
     expect(h.store.agenda.longAyah?.ayah).toBe(record.ayah);
   });
 
-  pinned("E29: a rebuild after new work is done keeps the day's planned minutes within the hard limit", async () => {
+  test("E29: a rebuild after new work is done keeps the day's planned minutes within the hard limit", async () => {
     await setUp({ minutes: 20 }, [{ juz: [30], confidence: 'solid', reviewedAt: at(-3) }]);
     await h.act((s) => s.completeTask('new', 'solid'));
     // Any rebuild: an edit adds Juz 29 memorized and long unreviewed (hunt.md H2 fixture A).

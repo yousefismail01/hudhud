@@ -28,6 +28,7 @@
  */
 import { type Agenda, buildPlan, EXTRA_PREFIX, NO_AGENDA, nextExtraId, passageOutlook, type PlanSettings, sessionNew, type Task } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
+import { keptTask } from '@/lib/stopped';
 import { dayKey, weekdayOf } from '@/lib/strength';
 
 /** Extra review a day at most: enough to say yes to a good day, not a second plan. New lines have no count. */
@@ -93,8 +94,17 @@ export function extraChoices(snapshot: Snapshot, settings: PlanSettings, now: nu
   // The day a fresh build would give now, as tomorrow's first would be: today's skips and "Today only" left out.
   const open: Agenda = { ...agenda, skipped: { day: '', tasks: [] }, only: null };
   const fresh = buildPlan(snapshot, activeOn(settings, today), now, open);
+  // What was recited today is held out (owner D-C, 2026-12-03; E7): a fresh build reads a surah the run has entered
+  // whole, today's own recitation included. Repeating it stays possible by choosing it (Recite now), never by default.
+  const recited = new Set(plan.filter((t) => t.done).flatMap((t) => t.ranges.flatMap((r) => Array.from({ length: r.end - r.start + 1 }, (_, k) => r.start + k))));
+  const unrecited = (task: Task | null): Task | null => {
+    if (!task) return null;
+    const keep = new Set<number>();
+    for (const r of task.ranges) for (let id = r.start; id <= r.end; id++) if (!recited.has(id)) keep.add(id);
+    return keptTask(task, keep, snapshot);
+  };
   // Review already recited today is not asked for again early: the next due stretch is only for a day with none.
-  const review = reviewOf(fresh) ?? (plan.some((t) => t.done && t.kind !== 'new') ? null : nextReview(snapshot, settings, now, open));
+  const review = unrecited(reviewOf(fresh)) ?? (plan.some((t) => t.done && t.kind !== 'new') ? null : unrecited(nextReview(snapshot, settings, now, open)));
   const offerReview = !!review && !skipped.includes(review.kind) && only !== 'new';
   return { new: fresher, review: offerReview ? review : null, left, pendingNew };
 }

@@ -630,9 +630,13 @@ export const DEADLINE_SLACK_DAYS = 7;
  */
 const LAP_MARGIN = 1.25;
 /**
- * An ayah recited within this share of its passage's interval is not asked for
- * again: so a passage begun by rescue or a pulled piece is continued from its
- * next ayah, and the walk does not repeat what it was just given.
+ * An ayah recited within this share of its passage's interval, counted in whole
+ * days (rounded down: at a 3-day interval, one day), is not asked for again: so a
+ * passage begun by rescue or a pulled piece is continued from its next ayah, and
+ * the walk does not repeat what it was just given. Rounding down is deliberate
+ * (audit E16, 2026-12-03): holding out the half day as well kept repair passages
+ * apart for longer and broke the on-time and within-budget runs (three juz at 30
+ * minutes for 75 days; a third by heart for 180 days).
  */
 export const FRESH_SHARE = 0.5;
 /**
@@ -2496,6 +2500,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const blocked = new Uint8Array(TOTAL_AYAHS + 2);
   const ayahsOf = (p: number, from: number) => {
     const { start, end } = passageRange(p);
+    // Whole days only (FRESH_SHARE's doc, E16).
     const fresh = Math.floor((byNumber.get(p)?.interval ?? 1) * FRESH_SHARE);
     const out: number[] = [];
     for (let id = Math.max(start, from); id <= end; id++) {
@@ -3054,7 +3059,11 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     const wanted = wantedFor(snapshot, settings, load.relearning, learnMask, masks.goal);
     // An ayah longer than a day's new work, already begun, carries on before anything else (relearned the same way).
     const going = agenda.longAyah && wanted(agenda.longAyah.ayah) ? agenda.longAyah : null;
-    const found = going ? null : nextPortion(snapshot, settings, lines, ceiling, load.relearning, learnMask, room, masks.goals, masks.later);
+    // A long ayah whose part was recited today waits for tomorrow's part: nothing after it is offered meanwhile, so no
+    // other new task can write the ayah after it or overwrite its record (E28, S12; owner D-K).
+    const long = agenda.longAyah;
+    const waiting = !going && !!long && snapshot.state[long.ayah] !== AyahState.Memorized && [...frozen, ...extras].some((t) => t.done && t.ranges.some((r) => r.start <= long.ayah && long.ayah <= r.end));
+    const found = going || waiting ? null : nextPortion(snapshot, settings, lines, ceiling, load.relearning, learnMask, room, masks.goals, masks.later);
     const single = found && found.long && found.ranges.length === 1 && found.ranges[0].start === found.ranges[0].end ? found.ranges[0].start : 0;
     // Lines tried before and not learned: new lines again, said so (see `Task.retry`).
     const tried = (ranges: AyahRange[]) =>

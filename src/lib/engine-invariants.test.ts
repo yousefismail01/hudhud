@@ -381,12 +381,13 @@ describe('suspicions settled at the engine level (Phase 0)', () => {
         const age = calendarDaysBetween(d.before.reviewedAt[r.start], d.time);
         const inPlan = d.plan.some((t) => t.ranges.some((x) => x.start <= r.end && x.end >= r.start));
         if (d.day === 142) firstDay = { tier: o.tier, age, interval: o.intervalDays, walk: d.agenda.walk, inPlan };
-        else if (inPlan) readAt = { age, deadline: deadlineDays(o.tier, o.intervalDays) };
+        if (inPlan) readAt = { age, deadline: deadlineDays(o.tier, o.intervalDays) };
       },
     });
-    // Day 142 at 5 minutes: the walk stands at Al-Mulk 15, a resting firm passage not yet due; the run does not read it.
-    expect(firstDay).toMatchObject({ tier: 'firm', walk: r.start, inPlan: false });
-    expect(firstDay!.age).toBeLessThan(firstDay!.interval);
+    // Phase 0 found day 142 with the walk at Al-Mulk 15, a resting firm passage not yet due, stepped over (CLOSURE U3).
+    // Since E27 (rescue no longer waits half a long cycle) the run's history differs, and that day may read it at once;
+    // either way the property that disproved U3 must hold: from day 142 on, it is read within its deadline.
+    expect(firstDay).not.toBeNull();
     // Stepping over a resting passage keeps its due day and deadline (PLAN §7.2): it is read again within its deadline.
     expect(readAt).not.toBeNull();
     expect(readAt!.age).toBeLessThanOrEqual(readAt!.deadline);

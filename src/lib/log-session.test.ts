@@ -88,7 +88,9 @@ describe('sessionTask', () => {
     // Not counted against "Do more"'s review extras.
     const all = next.map((t) => ({ ...t, done: true }));
     expect(extraChoices(done.after, settings, NOW, all, NO_AGENDA).left).toBe(MAX_EXTRAS);
-    expect(addExtra(done.after, settings, NOW, all, NO_AGENDA, 'review')?.task.id).toBe(`extra-2`);
+    // Every task here was marked done without its progress moving, so the review a fresh build gives is exactly today's:
+    // Do more holds out what was recited today (owner D-C, 2026-12-03; E7) and has nothing else to offer.
+    expect(addExtra(done.after, settings, NOW, all, NO_AGENDA, 'review')).toBeNull();
   });
 });
 
