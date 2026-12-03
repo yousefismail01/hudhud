@@ -1,4 +1,5 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
+import { juzOfAyah, juzRange } from '@/data/quran';
 import { type ReactNode, useMemo, useState } from 'react';
 import { type ColorValue, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -192,13 +193,13 @@ export default function KhatmScreen() {
             strong
             leading={<RowIcon>{<SymbolView accessible={false} name="list.bullet.indent" size={icon.l} tintColor={hue.emerald.base} />}</RowIcon>}
             title="Next to read"
-            subtitle={factLine(ayahName(k.position), placeOf(k.position))}
+            subtitle={factLine(ayahName(k.position), juzRange(juzOfAyah(k.position)).start === k.position ? `Juz ${juzOfAyah(k.position)}` : placeOf(k.position))}
             onPress={() => router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(k.position)) } })}
           />
           <ListRow
             strong
             leading={<RowIcon>{<SymbolView accessible={false} name="plus" size={icon.l} tintColor={hue.violet.base} />}</RowIcon>}
-            title="Log reading"
+            title="Log a session"
             subtitle="A surah or juz, in any order"
             onPress={() => router.push({ pathname: '/log-session', params: { kind: 'read' } })}
           />
