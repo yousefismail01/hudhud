@@ -1526,7 +1526,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ...(entryId !== undefined ? { entry: entryId } : {}),
         };
     },
-    [db, planNow, onboarded, basisFor, laterOf, attemptOf],
+    [db, planNow, onboarded, basisFor, attemptOf],
   );
 
   /** After a recitation's job: a freeze settlement that waited for it runs now. */
