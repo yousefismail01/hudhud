@@ -160,7 +160,8 @@ import { type Assigned, assignedText, cleanAssigned } from '@/lib/assigned';
 import { addGoal as withGoal, type GoalOutlook, goalRefusal, type GoalStep, goalSteps, goalTitle, moveGoal, type NewGoal, removeGoal as withoutGoal } from '@/lib/goals';
 import { endPause as withoutPause, pausedDays as pausedDaysOf, pausedOn, pauseMinutes, type PauseView, pauseView, startPause as withPause } from '@/lib/pause';
 import { LOG_REFUSAL, type SessionRequest, sessionTask } from '@/lib/log-session';
-import { applyRecitation, longAyahRatings, resolveRecitationDay, rowsFor } from '@/lib/recitation';
+import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
+import { keptEntries, longAyahRatings } from '@/lib/long-ayah';
 import { emitRecited } from '@/lib/recited';
 import { answerOf, applyCheck as checkOutcome, type CheckInput, NO_CHECKS, readTeacherChecks, TEACHER_CHECKS_KEY, type TeacherChecks, withAnswer } from '@/lib/checks';
 import {
@@ -1348,9 +1349,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const agendaBefore = latestAgenda.current;
         const noor = log.reduce((sum, row) => sum + row.noor, 0);
 
-        // A long ayah's last part: the earlier parts' ratings, from the log's undo records (PLAN §7.7).
-        const last = task.kind === 'new' && task.part && task.part.of > 1 && task.part.index >= task.part.of ? task.part.ayah : null;
-        const partRatings = last === null ? null : longAyahRatings((await readLogUndos(db).catch(() => [])).map((u) => ({ at: u.at, undo: readUndo(u.undo) })), last);
+        // A long ayah's last part: the earlier parts' ratings in this attempt, from the kept undo records (PLAN §7.7,
+        // lib/long-ayah). A failed read is not passed over: the recitation fails as a failed commit does (nothing written,
+        // memory unchanged, the reciter told it was not saved), never memorized at the last part's rating alone.
+        const last = task.kind === 'new' && task.part && task.part.of > 1 && task.part.index >= task.part.of ? task.part : null;
+        let partRatings: Confidence[] | null = null;
+        if (last) {
+          const kept = await laterOf(0);
+          partRatings = longAyahRatings(keptEntries(kept.logs, kept.edits), last.ayah, last.index);
+        }
 
         // Compute: nothing is written or published yet.
         const recitation = applyRecitation({
@@ -1479,7 +1486,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ...(entryId !== undefined ? { entry: entryId } : {}),
         };
     },
-    [db, planNow, onboarded, basisFor],
+    [db, planNow, onboarded, basisFor, laterOf],
   );
 
   /** After a recitation's job: a freeze settlement that waited for it runs now. */
@@ -2078,8 +2085,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // Today's plan in memory (a new day's built first), so a task the entry completed can be reopened.
         if (onboarded && planDay.current !== today) await planNow(latest.current, latestSettings.current, time);
         const undo = readUndo(row.undo);
-        // What came after it, worked out again on top (progress), or moved what it moved since (the walk).
-        const later = row.seq !== null && undo ? await laterOf(row.seq) : { logs: [], edits: [] };
+        // What came after it, worked out again on top (progress), or moved what it moved since (the walk). A long ayah's
+        // part: its attempt begins before it (lib/long-ayah), so the entries before it are read too.
+        const seq = row.seq;
+        const all = seq !== null && undo?.l ? await laterOf(0) : null;
+        const later =
+          all && seq !== null
+            ? { logs: all.logs.filter((l) => l.seq > seq), edits: all.edits.filter((e) => e.seq > seq) }
+            : seq !== null && undo
+              ? await laterOf(seq)
+              : { logs: [], edits: [] };
+        const earlier = all && seq !== null ? { logs: all.logs.filter((l) => l.seq < seq), edits: all.edits.filter((e) => e.seq < seq) } : undefined;
         const agendaBefore = latestAgenda.current;
         const khatmBefore = latestKhatm.current;
         // Compute: nothing is written or published yet.
@@ -2087,6 +2103,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           entry: row,
           undo,
           later,
+          earlier,
           snapshot: latest.current,
           agenda: agendaBefore,
           khatm: khatmBefore,

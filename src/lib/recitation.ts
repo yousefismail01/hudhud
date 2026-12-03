@@ -2,7 +2,6 @@ import { type AyahRange, surahOfAyah, surahRange } from '@/data/quran';
 import type { LogRow, ProgressRow } from '@/lib/db';
 import { type Agenda, logKindOf, noorFor, type PartRating, type PlanSettings, type Task } from '@/lib/plan';
 import { addSample, type PaceSample, type PaceState, sameSpeed, sampleOf, speedOf } from '@/lib/pace';
-import type { Undo } from '@/lib/rewind';
 import { type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, type AyahStateValue, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, dayKey, shiftDay, strengthAfter } from '@/lib/strength';
 
@@ -145,7 +144,7 @@ export function applyRecitation(input: {
    */
   parts?: PartRating[] | null;
   /**
-   * A long ayah's last part: the earlier parts' ratings (`longAyahRatings`, from the log's undo records). The ayah is
+   * A long ayah's last part: the earlier parts' ratings in this attempt (lib/long-ayah `longAyahRatings`, from the undo records). The ayah is
    * memorized at the worst of every part's rating (PLAN §7.7, D-K), which the log and the task then keep as the
    * recitation's rating (so a replay through `ayahAfter` gives the same row). Noor stays the last part's own.
    */
@@ -203,23 +202,6 @@ export function applyRecitation(input: {
   const longAyah: Agenda['longAyah'] | undefined =
     !longPart || forgotPart ? undefined : inPart ? { ayah: task.part!.ayah, parts: task.part!.of, done: task.part!.index } : null;
   return { rows, entry, doneTask, after, newEmblems, sample, pace, tunedSettings, walk, longAyah, belowSolid };
-}
-
-/**
- * A long ayah's earlier parts' ratings, from the log's undo records (PLAN §7.7: no new field): for each part an
- * entry moved the record to, the latest such entry's rating. An entry rated Forgot never moved it (since D-K); one
- * from an older version that did is passed over, so a legacy Forgot never keeps the ayah from being memorized.
- */
-export function longAyahRatings(undos: readonly { at: number; undo: Pick<Undo, 'p' | 'l'> | null }[], ayah: number): Confidence[] {
-  const latest = new Map<number, { at: number; r: Confidence }>();
-  for (const { at, undo } of undos) {
-    const after = undo?.l?.[1];
-    const r = undo?.p?.r;
-    if (!after || after.ayah !== ayah || !r || r === 'weak') continue;
-    const was = latest.get(after.done);
-    if (!was || at >= was.at) latest.set(after.done, { at, r });
-  }
-  return [...latest.values()].map((x) => x.r);
 }
 
 /**

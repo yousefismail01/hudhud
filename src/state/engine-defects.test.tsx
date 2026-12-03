@@ -9,6 +9,7 @@
  */
 import { juzRange, surahRange } from '@/data/quran';
 import { readBackup, snapshotOf as backupOf } from '@/lib/backup';
+import * as dbModule from '@/lib/db';
 import { expectedRating, forecast } from '@/lib/forecast';
 import type { KnownPart } from '@/lib/parts';
 import { DAY_OVER_MINUTES, DAY_OVER_SHARE, DEFAULT_SETTINGS, type PlanSettings, REPAIR_BELOW, type Task } from '@/lib/plan';
@@ -396,38 +397,242 @@ describe('E32: deleting a part after the long ayah graduated (PLAN §7.7, D-K)',
     expect(h.store.snapshot.state[ayah]).not.toBe(AyahState.Memorized);
   });
 
-  // Property: random part ratings (Forgot attempts too), an optional edit after graduation, one entry deleted: the
-  // ayah's row is what the remaining history gives from scratch (graduated only when every part 1..n−1 keeps a
-  // non-Forgot entry and the last part stands, at the worst of the parts' latest ratings; an edit since decides).
-  const RATINGS: Confidence[] = ['solid', 'shaky', 'weak'];
-  test.each(Array.from({ length: Number(process.env.E32_SEEDS ?? 8) }, (_, i) => i + 1))('property: deleting a random entry ≡ the remaining history (seed %i)', async (seed) => {
+});
+
+describe('E32: a long ayah\'s attempt (lib/long-ayah): deletion and the last part\'s rating read the attempt, not the whole log', () => {
+  type Part = { id: number; index: number; of: number; rating: Confidence };
+  let clock = 0;
+  /** Recites the next part of the long ayah offered (days pass until one is), then lets the day end. */
+  async function recite(ayah: number, rating: Confidence): Promise<Part> {
+    for (let k = 0; k < 30 && !h.store.plan.find((t) => t.id === 'new' && !t.done)?.part; k++) await h.advanceTo(at(++clock));
+    const part = h.store.plan.find((t) => t.id === 'new' && !t.done)?.part;
+    if (!part || part.ayah !== ayah) throw new Error(`no part: ${JSON.stringify({ clock, rec: h.store.agenda.longAyah, plan: h.store.plan.map((t) => [t.id, t.title, t.done]) })}`);
+    await h.act((s) => s.completeTask('new', rating));
+    const id = Math.max(...h.store.log.map((e) => e.id!));
+    await h.advanceTo(at(++clock));
+    return { id, index: part.index, of: part.of, rating };
+  }
+  const memorized = (ayah: number) => h.store.snapshot.state[ayah] === AyahState.Memorized;
+  async function untilMemorized(ayah: number, rate: (index: number, of: number) => Confidence = () => 'solid') {
+    const out: Part[] = [];
+    for (let n = 0; !memorized(ayah); n++) {
+      if (n > 40) throw new Error('never memorized');
+      const part = h.store.plan.find((t) => t.id === 'new' && !t.done)?.part;
+      out.push(await recite(ayah, part ? rate(part.index, part.of) : 'solid'));
+    }
+    return out;
+  }
+  async function start(minutes = 10) {
+    clock = 0;
+    await longAyah(minutes);
+    return h.store.plan.find((t) => t.id === 'new')!.part!.ayah;
+  }
+  const state = (ayah: number) => ({ state: h.store.snapshot.state[ayah], strength: h.store.snapshot.strength[ayah], rec: h.store.agenda.longAyah });
+
+  test('a redone part\'s newer entry deleted while its older entry stands keeps the graduation (F1)', async () => {
+    const ayah = await start();
+    const p1 = await recite(ayah, 'solid');
+    await recite(ayah, 'solid');
+    await recite(ayah, 'solid');
+    await h.act((s) => s.deleteEntry(p1.id));
+    expect(h.store.agenda.longAyah).toBeNull();
+    // Part 1 and part 2 again, then on to the last part.
+    expect((await recite(ayah, 'solid')).index).toBe(1);
+    const r2 = await recite(ayah, 'solid');
+    expect(r2.index).toBe(2);
+    await untilMemorized(ayah);
+    const graduated = state(ayah);
+    // The first part 2 still stands: parts 1..n−1 are all held.
+    await h.act((s) => s.deleteEntry(r2.id));
+    expect(state(ayah)).toEqual(graduated);
+    await h.restart();
+    expect(state(ayah)).toEqual(graduated);
+  });
+
+  test('the same in progress: the record stays what the attempt\'s entries hold, the older entry counted (F1)', async () => {
+    const ayah = await start();
+    const p1 = await recite(ayah, 'solid');
+    await recite(ayah, 'solid');
+    await recite(ayah, 'solid');
+    await h.act((s) => s.deleteEntry(p1.id));
+    await recite(ayah, 'solid'); // 1
+    const r2 = await recite(ayah, 'solid'); // 2
+    await recite(ayah, 'solid'); // 3
+    await recite(ayah, 'solid'); // 4
+    expect(h.store.agenda.longAyah).toMatchObject({ ayah, done: 4 });
+    await h.act((s) => s.deleteEntry(r2.id));
+    expect(h.store.agenda.longAyah).toMatchObject({ ayah, done: 4 });
+  });
+
+  test('a part of an attempt before an edit deleted never adds its parts to the attempt going now (F2)', async () => {
+    const ayah = await start();
+    const first = await untilMemorized(ayah);
+    await h.act((s) => s.markRanges([{ start: ayah, end: ayah }], AyahState.NotStarted, 'solid'));
+    expect((await recite(ayah, 'solid')).index).toBe(1);
+    expect(h.store.agenda.longAyah).toMatchObject({ ayah, done: 1 });
+    await h.act((s) => s.deleteEntry(first[0].id));
+    expect(memorized(ayah)).toBe(false);
+    expect(h.store.agenda.longAyah).toMatchObject({ ayah, done: 1 });
+    await h.restart();
+    expect(h.store.agenda.longAyah).toMatchObject({ ayah, done: 1 });
+  });
+
+  test('deleting parts in either order leaves the same (nothing held, nothing memorized)', async () => {
+    const results: unknown[] = [];
+    for (const order of [
+      [0, 1],
+      [1, 0],
+    ]) {
+      const ayah = await start();
+      const ps = [await recite(ayah, 'shaky'), await recite(ayah, 'solid'), await recite(ayah, 'solid')];
+      for (const i of order) await h.act((s) => s.deleteEntry(ps[i].id));
+      results.push(state(ayah));
+      expect(state(ayah)).toEqual({ state: AyahState.NotStarted, strength: 0, rec: null });
+    }
+    expect(results[0]).toEqual(results[1]);
+  });
+
+  test('the last part\'s rating reads this attempt only: an earlier attempt\'s Shaky on a part this one never reaches does not count', async () => {
+    const ayah = await start();
+    // First attempt in many parts, the one before the last rated Shaky.
+    const first = await untilMemorized(ayah, (index, of) => (index === of - 1 ? 'shaky' : 'solid'));
+    const shakyAt = first.find((p) => p.rating === 'shaky')!.index;
+    expect(h.store.snapshot.strength[ayah]).toBeCloseTo(CONFIDENCE_STRENGTH.shaky, 5);
+    // More minutes: the second attempt has fewer parts than the first's Shaky one.
+    await h.act((s) => s.updateSettings({ ...h.store.settings, minutes: 30 }));
+    await h.act((s) => s.markRanges([{ start: ayah, end: ayah }], AyahState.NotStarted, 'solid'));
+    const second = await untilMemorized(ayah);
+    expect(second[second.length - 1].index).toBeLessThan(shakyAt);
+    expect(h.store.snapshot.strength[ayah]).toBeCloseTo(CONFIDENCE_STRENGTH.solid, 5);
+  });
+
+  test('the earlier parts\' ratings cannot be read: the last part is not saved (never memorized at its own rating alone)', async () => {
+    const ayah = await start();
+    await recite(ayah, 'shaky');
+    for (let n = 0; n < 40; n++) {
+      for (let k = 0; k < 30 && !h.store.plan.find((t) => t.id === 'new' && !t.done)?.part; k++) await h.advanceTo(at(++clock));
+      const part = h.store.plan.find((t) => t.id === 'new' && !t.done)!.part!;
+      if (part.index === part.of) break;
+      await recite(ayah, 'solid');
+    }
+    const logged = h.store.log.length;
+    const spy = jest.spyOn(dbModule, 'loadLater').mockRejectedValueOnce(new Error('disk'));
+    await expect(h.act((s) => s.completeTask('new', 'solid'))).rejects.toThrow('disk');
+    spy.mockRestore();
+    expect(memorized(ayah)).toBe(false);
+    expect(h.store.log).toHaveLength(logged);
+    // Read again, it is saved, at the first part's Shaky.
+    await h.act((s) => s.completeTask('new', 'solid'));
+    expect(memorized(ayah)).toBe(true);
+    expect(h.store.snapshot.strength[ayah]).toBeCloseTo(CONFIDENCE_STRENGTH.shaky, 5);
+  });
+
+  test('a goal met by a later lesson is unmet when the graduation it needed is taken back', async () => {
+    const ayah = await start();
+    await h.act((s) => s.addGoal({ unit: 'surah', n: 2 }, key(200)));
+    const steps = await untilMemorized(ayah);
+    // The rest of Al-Baqarah, as a lesson logged after the graduation: it meets the goal (its entry keeps `m`).
+    expect(h.store.agenda.goals?.find((g) => g.target.unit === 'surah')?.met).toBeFalsy();
+    await h.act((s) => s.logSession({ kind: 'new', ranges: [{ start: ayah + 1, end: surahRange(2).end }], rating: 'solid' }));
+    expect(h.store.agenda.goals?.find((g) => g.target.unit === 'surah')?.met).toBeTruthy();
+    await h.act((s) => s.deleteEntry(steps[0].id));
+    expect(memorized(ayah)).toBe(false);
+    expect(h.store.agenda.goals?.find((g) => g.target.unit === 'surah')?.met).toBeFalsy();
+  });
+
+  // Property: two attempts at the ayah (the first graduated, in-progress deletions and redone parts along the way,
+  // duplicate entries of a part), an optional edit after the first (Memorized, or Not started then a second attempt,
+  // graduated or not), then one to three part entries deleted in a random order. After each deletion and a restart the
+  // ayah's row and the record are what the remaining history gives when worked out from scratch: an attempt graduates
+  // only when its last part stands and parts 1..n−1 each keep a non-Forgot entry in that attempt, at the worst of the
+  // parts' latest ratings in that attempt as they stood when it graduated (§6 limitation); an edit since decides; the
+  // record is the unbroken run of parts the attempt going now holds.
+  const RATINGS: Confidence[] = ['solid', 'solid', 'shaky', 'weak'];
+  const WORST: Record<Confidence, number> = { weak: 0, shaky: 1, solid: 2 };
+  test.each(Array.from({ length: Number(process.env.E32_SEEDS ?? 8) }, (_, i) => i + 1))('property: deleting random entries in random orders ≡ the remaining history (seed %i)', async (seed) => {
     let x = seed * 2654435761;
     const rand = (n: number) => {
       x = (x * 1103515245 + 12345) & 0x7fffffff;
       return x % n;
     };
-    const { ayah, steps, parts } = await graduate((_i, last) => RATINGS[rand(last ? 2 : 3)]);
-    const edit = rand(3); // 0 none, 1 marked memorized, 2 marked not memorized
+    // 20 minutes a day: fewer parts, and review leaves room for them while the attempts run long.
+    const ayah = await start(20);
+    type Step = Part & { attempt: number };
+    type Attempt = { steps: Step[]; final: Step | null; rating: Confidence | null };
+    const attempts: Attempt[] = [];
+    // An attempt: parts with random ratings, now and then an earlier part of it deleted (redone later); `whole` runs it
+    // to graduation, otherwise it stops after a few parts.
+    const attemptOf = async (n: number, whole: boolean): Promise<Attempt> => {
+      const a: Attempt = { steps: [], final: null, rating: null };
+      let redone = 0;
+      const stop = 2 + rand(4);
+      for (let k = 0; whole ? !memorized(ayah) : k < stop; k++) {
+        if (k > 60) throw new Error('never memorized');
+        const part = (await (async () => {
+          for (let d = 0; d < 30 && !h.store.plan.find((t) => t.id === 'new' && !t.done)?.part; d++) await h.advanceTo(at(++clock));
+          const found = h.store.plan.find((t) => t.id === 'new' && !t.done)?.part;
+          if (!found) throw new Error(JSON.stringify({ n, k, clock, rec: h.store.agenda.longAyah, st: h.store.snapshot.state[ayah], steps: a.steps, plan: h.store.plan.map((t) => [t.id, t.title, t.done]) }));
+          return found;
+        })());
+        const last = part.index >= part.of;
+        if (!whole && last) break;
+        const step = { ...(await recite(ayah, RATINGS[rand(last ? 3 : 4)])), attempt: n };
+        a.steps.push(step);
+        if (memorized(ayah)) {
+          a.final = step;
+          const latest = new Map<number, Confidence>();
+          for (const s of a.steps) if (s.rating !== 'weak' && s.index < step.index) latest.set(s.index, s.rating);
+          a.rating = [step.rating, ...latest.values()].reduce((w, r) => (WORST[r] < WORST[w] ? r : w));
+        } else if (a.steps.length > 1 && redone < 2 && rand(5) === 0) {
+          const gone = a.steps.splice(rand(a.steps.length - 1), 1)[0];
+          redone++;
+          await h.act((s) => s.deleteEntry(gone.id));
+        }
+      }
+      return a;
+    };
+    attempts.push(await attemptOf(0, true));
+    const edit = rand(3); // 0 none, 1 marked memorized, 2 marked not started, then a second attempt
     if (edit) await h.act((s) => s.markRanges([{ start: ayah, end: ayah }], edit === 1 ? AyahState.Memorized : AyahState.NotStarted, 'solid'));
-    const after = row(ayah);
-    const target = steps[rand(steps.length)];
-    await h.act((s) => s.deleteEntry(target.id));
-    const left = steps.filter((s) => s !== target);
-    const final = left.find((s) => s.index === parts && s.rating !== 'weak');
-    const latest = new Map<number, Confidence>();
-    for (const s of left) if (s.rating !== 'weak') latest.set(s.index, s.rating);
-    const graduated = !!final && Array.from({ length: parts - 1 }, (_, i) => i + 1).every((i) => latest.has(i));
-    if (edit) expect(row(ayah)).toEqual(after);
-    else if (!graduated) expect(h.store.snapshot.state[ayah]).not.toBe(AyahState.Memorized);
-    else {
-      expect(h.store.snapshot.state[ayah]).toBe(AyahState.Memorized);
-      const worst = [...latest.values()].includes('shaky') ? 'shaky' : 'solid';
-      expect(h.store.snapshot.strength[ayah]).toBeCloseTo(CONFIDENCE_STRENGTH[worst], 5);
+    if (edit === 2) attempts.push(await attemptOf(1, rand(2) === 0));
+    const editedRow = edit === 1 ? { state: h.store.snapshot.state[ayah], strength: h.store.snapshot.strength[ayah] } : null;
+
+    const held = (a: Attempt) => {
+      const have = new Set(a.steps.filter((s) => s.rating !== 'weak').map((s) => s.index));
+      let done = 0;
+      while (have.has(done + 1)) done++;
+      return done;
+    };
+    const graduated = (a: Attempt) => !!a.final && a.steps.includes(a.final) && held({ ...a, steps: a.steps.filter((s) => s.index < a.final!.index) }) >= a.final.index - 1;
+    const check = () => {
+      const current = attempts[attempts.length - 1];
+      if (editedRow) {
+        expect({ state: h.store.snapshot.state[ayah], strength: h.store.snapshot.strength[ayah] }).toEqual(editedRow);
+        expect(h.store.agenda.longAyah).toBeNull();
+      } else if (graduated(current)) {
+        expect(memorized(ayah)).toBe(true);
+        expect(h.store.snapshot.strength[ayah]).toBeCloseTo(CONFIDENCE_STRENGTH[current.rating!], 5);
+        expect(h.store.agenda.longAyah).toBeNull();
+      } else {
+        expect(memorized(ayah)).toBe(false);
+        expect(h.store.agenda.longAyah?.done ?? 0).toBe(held(current));
+        if (h.store.agenda.longAyah) expect(h.store.agenda.longAyah.ayah).toBe(ayah);
+      }
+    };
+    check();
+    const pool = attempts.flatMap((a) => a.steps);
+    for (let n = 1 + rand(3); n > 0 && pool.length; n--) {
+      const gone = pool.splice(rand(pool.length), 1)[0];
+      const a = attempts[gone.attempt];
+      a.steps = a.steps.filter((s) => s !== gone);
+      // A graduation taken back never comes back: once its parts are not held it stays inert.
+      if (a.final && !graduated(a)) a.final = null;
+      await h.act((s) => s.deleteEntry(gone.id));
+      check();
     }
-    const before = row(ayah);
     await h.restart();
-    expect(row(ayah)).toEqual(before);
-  });
+    check();
+  }, 60_000);
 });
 
 describe('suspicions (Phase 0)', () => {
