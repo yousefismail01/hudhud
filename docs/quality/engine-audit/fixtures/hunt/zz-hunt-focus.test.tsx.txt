@@ -1,0 +1,257 @@
+import { juzRange, surahRange } from '@/data/quran';
+import type { KnownPart } from '@/lib/parts';
+import { DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
+import { AyahState, dayKey, shiftDay } from '@/lib/strength';
+import { closeStore, type Harness, mountStore } from '@/state/testing-store';
+
+const at = (day: number, hour = 12, minute = 0) => new Date(2026, 10, 16 + day, hour, minute).getTime();
+const NO_AUTO_HEART = JSON.stringify({ items: [], settledSince: {}, declined: {}, auto: Object.fromEntries(Array.from({ length: 114 }, (_, i) => [i + 1, '2000-01-01'])) });
+const JUZ_30: KnownPart[] = [{ juz: [30], confidence: 'solid', reviewedAt: at(-3) }];
+
+let h: Harness;
+afterEach(async () => closeStore(h));
+async function setUp(settings: Partial<PlanSettings> = {}, parts: KnownPart[] = JUZ_30, autoHeart = false) {
+  h = await mountStore(at(0));
+  if (!autoHeart) {
+    h.corrupt('by_heart', NO_AUTO_HEART);
+    await h.restart();
+  }
+  await h.act((s) => s.finishOnboarding({ ...DEFAULT_SETTINGS, goal: 'parts', goalJuz: [29, 30], ...settings }, parts));
+}
+const show = (label: string) =>
+  console.log(
+    `${label}\n` +
+      h.store.plan.map((t: Task) => `  ${t.id}${t.done ? '✓' : ''} ${t.kind} ${(t.minutes ?? 0).toFixed(1)}m ${t.title} ${JSON.stringify(t.ranges)}`).join('\n') +
+      `\n  total=${h.store.plan.filter((t) => !t.id.startsWith('extra')).reduce((n, t) => n + (t.minutes ?? 0), 0).toFixed(1)} budget=${h.store.settings.minutes}`,
+  );
+const st = (a: number) => h.store.snapshot.state[a];
+
+test('A: rebuild after new work is done ignores its minutes', async () => {
+  await setUp({ minutes: 20 }, [{ juz: [30], confidence: 'solid', reviewedAt: at(-3) }]);
+  show('day 0 start');
+  await h.act((s) => s.completeTask('new', 'solid'));
+  // Teacher check / edit / anything that rebuilds: add memorized material long unreviewed.
+  await h.act((s) => s.markRanges([juzRange(29)], AyahState.Memorized, 'shaky'));
+  show('after new done + juz 29 marked memorized shaky');
+});
+
+test('A2: undoSkip after new done', async () => {
+  await setUp({ minutes: 20 }, [{ juz: [30], confidence: 'solid', reviewedAt: at(-3) }, { juz: [29], confidence: 'solid', reviewedAt: at(-30) }]);
+  show('day 0 start');
+  await h.act((s) => s.skipTask('old'));
+  await h.act((s) => s.completeTask('new', 'solid'));
+  await h.act((s) => s.undoSkip('old'));
+  show('after skip old, new done, undo skip');
+});
+
+test('B: a pending review extra over ayahs then unmarked, then recited', async () => {
+  await setUp({ minutes: 20 });
+  const naba = surahRange(78);
+  const r = await h.act((s) => s.reciteNow({ kind: 'review', ranges: [naba] }));
+  console.log('reciteNow', JSON.stringify(r));
+  await h.act((s) => s.markRanges([naba], AyahState.NotStarted));
+  show('after unmark An-Naba');
+  console.log('state before', st(naba.start), st(naba.end));
+  const res = await h.act((s) => s.completeTask((r as { id: string }).id, 'solid'));
+  console.log('result', res ? 'ok' : res);
+  console.log('state after', st(naba.start), st(naba.end), 'strength', h.store.snapshot.strength[naba.start], 'last log', JSON.stringify(h.store.log[h.store.log.length - 1]), 'noor', h.store.noor);
+  show('after reciting the stale extra');
+});
+
+test('C: a pending new extra over ayahs then marked memorized, then recited weak', async () => {
+  await setUp({ minutes: 20 });
+  const mulk = surahRange(67);
+  const r = await h.act((s) => s.reciteNow({ kind: 'new', ranges: [{ start: mulk.start, end: mulk.start + 4 }] }));
+  console.log('reciteNow', JSON.stringify(r));
+  show('with extra');
+  await h.act((s) => s.markRanges([{ start: mulk.start, end: mulk.start + 4 }], AyahState.Memorized, 'solid'));
+  show('after marking memorized');
+  const res = await h.act((s) => s.completeTask((r as { id: string }).id, 'weak'));
+  console.log('state after', st(mulk.start), 'strength', h.store.snapshot.strength[mulk.start], 'ok', !!res);
+});
+
+const longSetup = async () => {
+  await setUp({ minutes: 5, goal: 'all', goalJuz: [] });
+  await h.act((s) => s.markRanges([{ start: 8, end: 288 }], AyahState.Memorized, 'solid'));
+  await h.act((s) => s.pinNext(2));
+};
+const la = () => JSON.stringify(h.store.agenda.longAyah);
+
+test('D: Do more new while a long ayah is part-way', async () => {
+  await longSetup();
+  show('day 0');
+  await h.act((s) => s.completeTask('new', 'solid'));
+  console.log('longAyah after part 1', la());
+  const id = await h.act((s) => s.doMore('new' as never));
+  show(`doMore new -> ${id}`);
+  if (id) {
+    await h.act((s) => s.completeTask(id, 'solid'));
+    console.log('longAyah after extra', la(), 'state 289', st(289), 'state 290', st(290));
+  }
+  await h.advanceTo(at(1));
+  show('day 1');
+  console.log('longAyah day1', la());
+  await h.act((s) => s.completeTask('new', 'solid'));
+  await h.advanceTo(at(2));
+  show('day 2');
+  console.log('longAyah day2', la());
+});
+
+test('E: long ayah part, then edit marks the ayah memorized, then unmarks', async () => {
+  await longSetup();
+  await h.act((s) => s.completeTask('new', 'solid'));
+  await h.advanceTo(at(1));
+  show('day 1');
+  console.log('longAyah', la());
+  await h.act((s) => s.markRanges([{ start: 289, end: 289 }], AyahState.Memorized, 'solid'));
+  show('day 1 after marking 289 memorized');
+  console.log('longAyah', la());
+  await h.advanceTo(at(2));
+  show('day 2');
+  console.log('longAyah', la());
+  await h.act((s) => s.markRanges([{ start: 289, end: 289 }], AyahState.NotStarted));
+  show('day 2 after unmarking 289');
+  console.log('longAyah', la());
+});
+
+test('G: long ayah part rated weak, then Do more new', async () => {
+  await longSetup();
+  await h.act((s) => s.completeTask('new', 'weak'));
+  console.log('longAyah after part 1 weak', la());
+  const id = await h.act((s) => s.doMore('new' as never));
+  show(`doMore new -> ${id}`);
+  if (id) {
+    await h.act((s) => s.completeTask(id, 'solid'));
+    console.log('longAyah after extra', la());
+  }
+  await h.advanceTo(at(1));
+  show('day 1');
+  console.log('longAyah day1', la());
+});
+
+test('I: minutes raised after a long ayah part, then Do more new', async () => {
+  await longSetup();
+  await h.act((s) => s.completeTask('new', 'solid'));
+  await h.act((s) => s.updateSettings({ ...s.settings, minutes: 10 }));
+  console.log('longAyah after part 1', la());
+  const id = await h.act((s) => s.doMore('new' as never));
+  show(`doMore new -> ${id}`);
+  if (id) {
+    await h.act((s) => s.completeTask(id, 'solid'));
+    console.log('longAyah after extra', la());
+  }
+  await h.advanceTo(at(1));
+  show('day 1');
+  console.log('longAyah day1', la());
+});
+
+test('J: minutes 10 from setup, long ayah part 1, Do more new', async () => {
+  await setUp({ minutes: 10, goal: 'all', goalJuz: [] });
+  await h.act((s) => s.markRanges([{ start: 8, end: 288 }], AyahState.Memorized, 'solid'));
+  await h.act((s) => s.pinNext(2));
+  show('day 0');
+  await h.act((s) => s.completeTask('new', 'solid'));
+  console.log('longAyah', la());
+  const id = await h.act((s) => s.doMore('new' as never));
+  show(`doMore new -> ${id}`);
+  if (id) await h.act((s) => s.completeTask(id, 'solid'));
+  console.log('longAyah after extra', la());
+  for (let d = 1; d < 4; d++) {
+    await h.advanceTo(at(d));
+    const t = h.store.plan.find((x) => x.id === 'new');
+    console.log(`day ${d}`, t?.title, la(), 'state289', st(289), 'state290', st(290));
+    if (t) await h.act((s) => s.completeTask('new', 'solid'));
+  }
+});
+
+test('K: undoSkip of a kind Today only dropped', async () => {
+  await setUp({ minutes: 20 });
+  show('day 0');
+  console.log('setTodayOnly new', await h.act((s) => s.setTodayOnly('new')));
+  show(`after today only new; skipped=${h.store.skippedToday.map((t) => t.id)} only=${h.store.todayOnly?.keep}`);
+  console.log('undoSkip old ->', await h.act((s) => s.undoSkip('old')));
+  show(`after undoSkip old; skipped=${h.store.skippedToday.map((t) => t.id)} only=${h.store.todayOnly?.keep}`);
+  await h.restart();
+  show(`after restart; skipped=${h.store.skippedToday.map((t) => t.id)} only=${h.store.todayOnly?.keep}`);
+  console.log('clearTodayOnly ->', await h.act((s) => s.clearTodayOnly()));
+  show(`after clearTodayOnly; skipped=${h.store.skippedToday.map((t) => t.id)} only=${h.store.todayOnly?.keep}`);
+});
+
+test('L: skip old, then Today only new, then undo the skip of old', async () => {
+  await setUp({ minutes: 30, goal: 'all', goalJuz: [] }, [
+    { juz: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], confidence: 'shaky', reviewedAt: at(-30) },
+    { juz: [26, 27, 28, 29, 30], confidence: 'solid', reviewedAt: at(-5) },
+  ]);
+  await h.act((s) => s.markRanges([{ start: 781, end: 786 }], AyahState.Memorizing));
+  show('day 0');
+  const v = () => `skipped=${h.store.skippedToday.map((t) => t.id)} only=${h.store.todayOnly?.keep}`;
+  await h.act((s) => s.completeTask('rescue', 'solid'));
+  console.log('skip old', await h.act((s) => s.skipTask('old')));
+  show(`after rescue done, skip old; ${v()}`);
+  const lid = h.store.log[h.store.log.length - 1].id!;
+  console.log('delete rescue entry', await h.act((s) => s.deleteEntry(lid)));
+  show(`after deleting the rescue; ${v()}`);
+  console.log('offered?', h.store.todayOnlyOffered, 'setTodayOnly new', await h.act((s) => s.setTodayOnly('new')));
+  show(`after today only new; ${v()}`);
+  console.log('undoSkip old ->', await h.act((s) => s.undoSkip('old')));
+  show(`after undoSkip old; ${v()}`);
+  await h.restart();
+  show(`after restart; ${v()}`);
+});
+
+for (const skipOld of [false, true]) {
+  test(`M: rescue recited then its entry deleted (old skipped: ${skipOld})`, async () => {
+    await setUp({ minutes: 30, goal: 'all', goalJuz: [] }, [
+      { juz: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], confidence: 'shaky', reviewedAt: at(-30) },
+      { juz: [26, 27, 28, 29, 30], confidence: 'solid', reviewedAt: at(-5) },
+    ]);
+    show('day 0');
+    await h.act((s) => s.completeTask('rescue', 'solid'));
+    if (skipOld) await h.act((s) => s.skipTask('old'));
+    const lid = h.store.log[h.store.log.length - 1].id!;
+    console.log('delete', await h.act((s) => s.deleteEntry(lid)));
+    show(`after deleting the rescue entry; skipped=${h.store.skippedToday.map((t) => t.id)}`);
+  });
+}
+
+test('N: rescue pending, old skipped, then any rebuild', async () => {
+  await setUp({ minutes: 30, goal: 'all', goalJuz: [] }, [
+    { juz: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], confidence: 'shaky', reviewedAt: at(-30) },
+    { juz: [26, 27, 28, 29, 30], confidence: 'solid', reviewedAt: at(-5) },
+  ]);
+  show('day 0');
+  await h.act((s) => s.skipTask('old'));
+  show('after skip old');
+  await h.act((s) => s.setAssigned([{ id: 'x', kind: 'review', range: { start: 6230, end: 6236 }, due: null, from: dayKey(Date.now()) }]));
+  show('after an assignment arrives (rebuild)');
+  await h.act((s) => s.setAssigned([]));
+  await h.act((s) => s.markRanges([{ start: 5000, end: 5003 }], AyahState.Memorized, 'solid'));
+  show('after an edit elsewhere (rebuild)');
+});
+
+test('H: last part of a long ayah rated Forgot', async () => {
+  await setUp({ minutes: 5, goal: 'all', goalJuz: [] });
+  await h.act((s) => s.markRanges([{ start: 8, end: 289 }], AyahState.Memorized, 'solid'));
+  await h.act((s) => s.pinNext(2));
+  show('day 0');
+  for (let d = 0; d < 6; d++) {
+    if (d) await h.advanceTo(at(d));
+    const t = h.store.plan.find((x) => x.id === 'new');
+    console.log(`day ${d}`, t?.title, la(), 'state290', st(290));
+    if (!t) continue;
+    await h.act((s) => s.completeTask('new', t.part && t.part.index === t.part.of ? 'weak' : 'solid'));
+    console.log(`  after`, la(), 'state290', st(290));
+  }
+});
+
+test('F: long ayah part rated weak / skipped on several days', async () => {
+  await longSetup();
+  for (let d = 0; d < 5; d++) {
+    if (d) await h.advanceTo(at(d));
+    const t = h.store.plan.find((x) => x.id === 'new');
+    console.log(`day ${d}`, t?.title, la());
+    if (!t) continue;
+    if (d % 2 === 0) await h.act((s) => s.completeTask('new', d === 2 ? 'weak' : 'solid'));
+    else await h.act((s) => s.skipTask('new'));
+  }
+});

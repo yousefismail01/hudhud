@@ -1,0 +1,306 @@
+/**
+ * Adversarial hunt: seeded random action sequences through the real store, invariants after each.
+ */
+import { juzRange, passageOfAyah, surahOfAyah, surahRange, type AyahRange } from '@/data/quran';
+import type { KnownPart } from '@/lib/parts';
+import { DEFAULT_SETTINGS, DAY_OVER_MINUTES, DAY_OVER_SHARE, type PlanSettings, type Task } from '@/lib/plan';
+import { AyahState, dayKey, shiftDay } from '@/lib/strength';
+import { heartMask } from '@/lib/heart';
+import type { Store } from '@/state/store';
+import { readBackup, snapshotOf, wireOf } from '@/lib/backup';
+import { closeStore, type Harness, mountStore } from '@/state/testing-store';
+
+const at = (day: number, hour = 12, minute = 0) => new Date(2026, 10, 16 + day, hour, minute).getTime();
+const NO_AUTO_HEART = JSON.stringify({ items: [], settledSince: {}, declined: {}, auto: Object.fromEntries(Array.from({ length: 114 }, (_, i) => [i + 1, '2000-01-01'])) });
+
+function rng(seed: number) {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s ^= s << 13;
+    s >>>= 0;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    s >>>= 0;
+    return s / 4294967296;
+  };
+}
+
+const SEEDS = Number(process.env.HUNT_SEEDS ?? 6);
+const STEPS = Number(process.env.HUNT_STEPS ?? 25);
+const FIRST = Number(process.env.HUNT_FIRST ?? 1);
+const AUTO = process.env.HUNT_AUTO === '1';
+const RESTART_CHECK = process.env.HUNT_RESTART === '1';
+
+const ids = (r: AyahRange[]) => r.flatMap((x) => Array.from({ length: x.end - x.start + 1 }, (_, i) => x.start + i));
+
+function violations(s: Store, minutes: number): string[] {
+  const out: string[] = [];
+  const today = dayKey(s.now);
+  const plan = s.plan;
+  const state = s.snapshot.state;
+  const heart = heartMask(s.agenda.byHeart);
+  const seenPending = new Map<number, string>();
+  const done = new Map<number, string>();
+  for (const t of plan) if (t.done) for (const a of ids(t.ranges)) done.set(a, t.id);
+  for (const t of plan.filter((x) => !x.done)) {
+    for (const a of ids(t.ranges)) {
+      const prev = seenPending.get(a);
+      if (prev && !(prev.startsWith('extra') && t.id.startsWith('extra'))) out.push(`PEND2 ayah ${a} in ${prev} and ${t.id}`);
+      seenPending.set(a, t.id);
+      const d = done.get(a);
+      if (d && !t.id.startsWith('extra') && !d.startsWith('extra')) out.push(`PENDDONE ayah ${a} pending ${t.id} done ${d}`);
+    }
+  }
+  for (const t of plan) {
+    const review = t.kind !== 'new';
+    if (t.done) continue;
+    for (const a of ids(t.ranges)) {
+      const x = t.id.startsWith('extra') ? 'SOFT_EXTRA_' : '';
+      if (review && state[a] !== AyahState.Memorized) out.push(`${x}REVIEW_UNMEM ${t.id} ayah ${a} state ${state[a]}`);
+      if (!review && state[a] === AyahState.Memorized) out.push(`${x}NEW_MEM ${t.id} ayah ${a}`);
+      if (review && !x && heart?.[a] && !(t.pieces ?? []).some((p) => p.role === 'check' && ids(p.ranges).includes(a))) out.push(`REVIEW_HEART ${t.id} ayah ${a}`);
+    }
+  }
+  // Asides.
+  for (const aside of s.agenda.asides) {
+    if (aside.from > today || (aside.until && aside.until <= today)) continue;
+    for (const t of plan.filter((x) => !x.done && !x.id.startsWith('extra'))) {
+      const isNew = t.kind === 'new';
+      if ((aside.purpose === 'memorize') !== isNew) continue;
+      const early = (t.returnedEarly ?? []).length > 0 || (t.pieces ?? []).some((p) => p.role === 'returned');
+      const hit = ids(t.ranges).filter((a) => a >= aside.range.start && a <= aside.range.end);
+      if (hit.length && !early) out.push(`ASIDE ${t.id} has ${hit.length} ayahs of aside ${aside.unit} ${aside.n} (${aside.purpose})`);
+    }
+  }
+  // Pause: no new work.
+  if (s.pause) for (const t of plan) if (!t.done && t.kind === 'new' && !t.id.startsWith('extra')) out.push(`PAUSE_NEW ${t.id}`);
+  // Budget (plan's own tasks).
+  const own = plan.filter((t) => !t.id.startsWith('extra'));
+  const total = own.reduce((n, t) => n + (t.minutes ?? 0), 0);
+  const cap = s.pause ? Infinity : minutes + Math.max(DAY_OVER_MINUTES, DAY_OVER_SHARE * minutes);
+  if (total > cap + 1e-6 && !own.some((t) => t.longAyah || t.part)) out.push(`BUDGET ${total.toFixed(1)} > ${cap.toFixed(1)}`);
+  // Today only.
+  if (s.todayOnly) {
+    const keep = s.todayOnly.keep;
+    for (const t of plan) if (!t.done && !t.id.startsWith('extra')) {
+      if (keep === 'new' && t.kind !== 'new' && !(t.kind === 'recent')) out.push(`ONLY_NEW but pending ${t.id}`);
+      if (keep === 'review' && t.kind === 'new') out.push(`ONLY_REVIEW but pending ${t.id}`);
+    }
+  }
+  // A kind skipped today is not built again.
+  const skippedKinds = new Set(s.skippedToday.map((t) => t.kind));
+  for (const t of plan) if (!t.done && !t.id.startsWith('extra') && skippedKinds.has(t.kind)) out.push(`SKIPPED_REBUILT ${t.id}`);
+  // Duplicate ids.
+  const seen = new Set<string>();
+  for (const t of plan) {
+    if (seen.has(t.id)) out.push(`DUP_ID ${t.id}`);
+    seen.add(t.id);
+  }
+  // Walk cursor: skip.
+  return out;
+}
+
+const pick = <T,>(r: () => number, xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
+
+type Act = { name: string; run: (h: Harness) => Promise<unknown> };
+
+function actions(r: () => number, h: Harness, day: { n: number }): Act[] {
+  const s = h.store;
+  const pending = s.plan.filter((t) => !t.done);
+  const juz29 = juzRange(29);
+  const randRange = (): AyahRange => {
+    const base = r() < 0.5 ? juzRange(30) : juz29;
+    const a = base.start + Math.floor(r() * (base.end - base.start));
+    return { start: a, end: Math.min(base.end, a + Math.floor(r() * 12)) };
+  };
+  const today = dayKey(Date.now());
+  const list: Act[] = [];
+  if (pending.length) {
+    const t = pick(r, pending);
+    const rating = pick(r, ['solid', 'solid', 'shaky', 'weak'] as const);
+    const comp = async (x: Harness) => {
+      const res = await x.act((st) => st.completeTask(t.id, rating, Date.now(), 300));
+      if (!res) throw new Error(`completeTask(${t.id}) of a pending task resolved null`);
+      return res;
+    };
+    list.push({ name: `complete ${t.id} ${rating}`, run: comp });
+    list.push({ name: `complete ${t.id} ${rating}`, run: comp });
+    const a = ids(t.ranges);
+    if (a.length > 2) {
+      const up = a[Math.floor(r() * (a.length - 1))];
+      list.push({ name: `complete ${t.id} ${rating} upTo ${up}`, run: (x) => x.act((st) => st.completeTask(t.id, rating, Date.now(), 200, null, up)) });
+    }
+    list.push({ name: `skip ${t.id}`, run: (x) => x.act((st) => st.skipTask(t.id)) });
+  }
+  for (const t of s.skippedToday) list.push({ name: `undoSkip ${t.id}`, run: (x) => x.act((st) => st.undoSkip(t.id)) });
+  const unit = pick(r, ['surah', 'juz', 'passage', 'hizb'] as const);
+  const n = unit === 'surah' ? 67 + Math.floor(r() * 48) : unit === 'juz' ? pick(r, [29, 30]) : unit === 'hizb' ? pick(r, [57, 58, 59, 60]) : passageOfAyah(randRange().start);
+  const purpose = pick(r, ['review', 'memorize'] as const);
+  list.push({ name: `setAside ${unit} ${n} ${purpose}`, run: (x) => x.act((st) => st.setAside({ unit, n }, purpose, pick(r, [3, 7, null]))) });
+  for (const a of s.asides) list.push({ name: `bringBack ${a.id}`, run: (x) => x.act((st) => st.bringBack(a.id)) });
+  list.push({ name: 'todayOnly new', run: (x) => x.act((st) => st.setTodayOnly('new')) });
+  list.push({ name: 'todayOnly review', run: (x) => x.act((st) => st.setTodayOnly('review')) });
+  list.push({ name: 'clearTodayOnly', run: (x) => x.act((st) => st.clearTodayOnly()) });
+  list.push({ name: 'startPause', run: (x) => x.act((st) => st.startPause(pick(r, [3, 7]))) });
+  list.push({ name: 'endPause', run: (x) => x.act((st) => st.endPause()) });
+  const hs = surahOfAyah(randRange().start).n;
+  list.push({ name: `markByHeart ${hs}`, run: (x) => x.act((st) => st.markByHeart({ unit: 'surah', n: hs })) });
+  for (const b of s.byHeart.slice(0, 2)) {
+    const passages = (b as unknown as { passages?: number[] }).passages ?? [];
+    if (passages.length) list.push({ name: `reviewAgain ${passages}`, run: (x) => x.act((st) => st.reviewAgain(passages)) });
+  }
+  const gs = 67 + Math.floor(r() * 48);
+  const by = shiftDay(today, pick(r, [1, 2, 5, 20, 60]));
+  list.push({ name: `addGoal surah ${gs} ${by}`, run: (x) => x.act((st) => st.addGoal({ unit: 'surah', n: gs }, by)) });
+  list.push({ name: `addGoal juz 29 ${by}`, run: (x) => x.act((st) => st.addGoal({ unit: 'juz', n: 29 }, by)) });
+  for (const g of s.goals.slice(0, 2)) {
+    const gid = g.goal.id;
+    list.push({ name: `removeGoal ${gid}`, run: (x) => x.act((st) => st.removeGoal(gid)) });
+    list.push({ name: `updateGoal ${gid}`, run: (x) => x.act((st) => st.updateGoal(gid, shiftDay(today, 3))) });
+  }
+  const ar = randRange();
+  const kind = pick(r, ['memorize', 'review'] as const);
+  list.push({ name: `setAssigned ${kind} ${ar.start}-${ar.end}`, run: (x) => x.act((st) => st.setAssigned([{ id: `a${Math.floor(r() * 3)}`, kind, range: ar, due: pick(r, [null, shiftDay(today, 2), today]), from: today }])) });
+  list.push({ name: 'setAssigned []', run: (x) => x.act((st) => st.setAssigned([])) });
+  const cr = randRange();
+  const crating = pick(r, ['solid', 'shaky', 'weak'] as const);
+  list.push({ name: `applyCheck ${cr.start}-${cr.end} ${crating}`, run: (x) => x.act((st) => st.applyCheck({ id: `c${Math.floor(r() * 1e6)}`, range: cr, rating: crating, day: today })) });
+  // Checks over pending task ranges.
+  if (pending.length) {
+    const t = pick(r, pending);
+    const tr = t.ranges[0];
+    list.push({ name: `applyCheck onTask ${t.id} ${tr.start}-${tr.end} ${crating}`, run: (x) => x.act((st) => st.applyCheck({ id: `c${Math.floor(r() * 1e6)}`, range: tr, rating: crating, day: today })) });
+    const st8 = pick(r, [AyahState.NotStarted, AyahState.Memorizing, AyahState.Memorized] as const);
+    const sub = { start: tr.start, end: Math.min(tr.end, tr.start + Math.floor(r() * 4)) };
+    list.push({ name: `markRanges onTask ${t.id} ${sub.start}-${sub.end} -> ${st8}`, run: (x) => x.act((st) => st.markRanges([sub], st8, 'solid')) });
+  }
+  const mr = randRange();
+  const mstate = pick(r, [AyahState.NotStarted, AyahState.Memorizing, AyahState.Memorized] as const);
+  list.push({ name: `markRanges ${mr.start}-${mr.end} -> ${mstate}`, run: async (x) => {
+    const seq = await x.act((st) => st.markRanges([mr], mstate, pick(r, ['solid', 'shaky', 'weak'] as const)));
+    (x as unknown as { lastSeq?: number }).lastSeq = seq;
+    return seq;
+  } });
+  const lastSeq = (h as unknown as { lastSeq?: number }).lastSeq;
+  if (lastSeq) list.push({ name: `undoEdit ${lastSeq}`, run: (x) => x.act((st) => st.undoEdit(lastSeq)) });
+  list.push({ name: 'focus', run: (x) => x.act((st) => st.setFocus(pick(r, ['new', 'balanced', 'keep'] as const))) });
+  const mins = pick(r, [5, 10, 20, 30, 45, 60]);
+  list.push({ name: `minutes ${mins}`, run: (x) => x.act((st) => st.updateSettings({ ...st.settings, minutes: mins })) });
+  const motives = ['habit', 'weak', 'date', 'steady'].filter(() => r() < 0.4).slice(0, 2);
+  list.push({ name: `motives ${motives}`, run: (x) => x.act((st) => st.updateSettings({ ...st.settings, motives })) });
+  list.push({ name: 'doMore review', run: (x) => x.act((st) => st.doMore('review' as never)) });
+  list.push({ name: 'doMore new', run: (x) => x.act((st) => st.doMore('new' as never)) });
+  const rn = randRange();
+  list.push({ name: `reciteNow review ${rn.start}-${rn.end}`, run: (x) => x.act((st) => st.reciteNow({ kind: 'review', ranges: [rn] })) });
+  list.push({ name: `logSession review ${rn.start}-${rn.end}`, run: (x) => x.act((st) => st.logSession({ kind: 'review', ranges: [rn], rating: pick(r, ['solid', 'shaky'] as const) })) });
+  list.push({ name: 'pinNext', run: (x) => x.act((st) => st.pinNext(67 + Math.floor(r() * 10))) });
+  list.push({ name: 'nextDay', run: async (x) => {
+    day.n += 1;
+    await x.advanceTo(at(day.n));
+  } });
+  list.push({ name: 'nextDay', run: async (x) => {
+    day.n += 1;
+    await x.advanceTo(at(day.n));
+  } });
+  list.push({ name: 'restart', run: (x) => x.restart() });
+  list.push({ name: 'exportData', run: async (x) => {
+    const dump = await x.act((st) => st.exportData());
+    (x as unknown as { dump?: unknown }).dump = dump;
+  } });
+  const dump = (h as unknown as { dump?: Parameters<typeof snapshotOf>[0] }).dump;
+  if (dump) list.push({ name: 'restoreFrom (earlier export)', run: async (x) => {
+    const r0 = readBackup(JSON.parse(JSON.stringify(wireOf(snapshotOf(dump, { at: Date.now(), device: 'x' })))));
+    if (!r0.ok) throw new Error('backup unreadable ' + r0.reason);
+    await x.act((st) => st.restoreFrom(r0.backup));
+  } });
+  if (r() < 0.1) list.push({ name: 'startOver+onboard', run: async (x) => {
+    await x.act((st) => st.startOver());
+    await x.act((st) => st.finishOnboarding({ ...DEFAULT_SETTINGS, minutes: 20, goal: 'parts', goalJuz: [29, 30] }, [{ juz: [30], confidence: 'solid', reviewedAt: Date.now() - 4 * 864e5 }]));
+  } });
+  const last = [...s.log].reverse().find((l) => l.id && l.day === today);
+  if (last?.id) list.push({ name: `deleteEntry ${last.id} (${last.kind})`, run: (x) => x.act((st) => st.deleteEntry(last.id!)) });
+  if (r() < 0.3) {
+    const big = juzRange(1 + Math.floor(r() * 10));
+    const a0 = big.start + Math.floor(r() * (big.end - big.start - 20));
+    const rr = { start: a0, end: a0 + Math.floor(r() * 20) };
+    const stt = pick(r, [AyahState.NotStarted, AyahState.Memorizing, AyahState.Memorized] as const);
+    list.push({ name: `markRanges far ${rr.start}-${rr.end} -> ${stt}`, run: (x) => x.act((st) => st.markRanges([rr], stt, 'shaky')) });
+  }
+  return list;
+}
+
+const SETUPS: { settings: Partial<PlanSettings>; parts: KnownPart[]; init?: (h: Harness) => Promise<void> }[] = [
+  { settings: { minutes: 5, goal: 'all', goalJuz: [] }, parts: [{ juz: [30], confidence: 'solid', reviewedAt: at(-3) }], init: async (h) => {
+    await h.act((s) => s.markRanges([{ start: 8, end: 288 }], AyahState.Memorized, 'solid'));
+    await h.act((s) => s.pinNext(2));
+  } },
+  { settings: { minutes: 30, goal: 'all', goalJuz: [] }, parts: [{ juz: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], confidence: 'shaky', reviewedAt: at(-30) }, { juz: [26, 27, 28, 29, 30], confidence: 'solid', reviewedAt: at(-5) }] },
+  { settings: { minutes: 15, goal: 'parts', goalJuz: [29, 30] }, parts: [{ juz: [30], confidence: 'solid', reviewedAt: at(-8) }], init: async (h) => {
+    await h.act((s) => s.markRanges([surahRange(78), surahRange(80)], AyahState.Memorizing));
+  } },
+  { settings: { minutes: 20, goal: 'parts', goalJuz: [29, 30] }, parts: [{ juz: [30], confidence: 'solid', reviewedAt: at(-3) }] },
+  { settings: { minutes: 30, goal: 'parts', goalJuz: [28, 29, 30] }, parts: [{ juz: [30], confidence: 'solid', reviewedAt: at(-20) }, { surahs: [67, 68, 69], confidence: 'shaky', reviewedAt: at(-40) } as KnownPart] },
+  { settings: { minutes: 10, goal: 'parts', goalJuz: [29, 30] }, parts: [{ juz: [30], confidence: 'weak', reviewedAt: at(-60) }] },
+  { settings: { minutes: 45, goal: 'parts', goalJuz: [29, 30] }, parts: [{ juz: [29, 30], confidence: 'solid', reviewedAt: at(-10) }] },
+];
+
+describe('hunt', () => {
+  for (let seed = FIRST; seed < FIRST + SEEDS; seed++) {
+    test(`seed ${seed}`, async () => {
+      const r = rng(seed * 7919);
+      const setup = SETUPS[seed % SETUPS.length];
+      const h = await mountStore(at(0));
+      try {
+        if (!AUTO) {
+          h.corrupt('by_heart', NO_AUTO_HEART);
+          await h.restart();
+        }
+        await h.act((s) => s.finishOnboarding({ ...DEFAULT_SETTINGS, ...setup.settings }, setup.parts));
+        if (setup.init) await setup.init(h);
+        const day = { n: 0 };
+        const trail: string[] = [];
+        const found: string[] = [];
+        const soft = new Set<string>();
+        let maxMin = h.store.settings.minutes;
+        let curDay = dayKey(Date.now());
+        for (let i = 0; i < STEPS; i++) {
+          const acts = actions(r, h, day);
+          const a = pick(r, acts);
+          trail.push(a.name);
+          try {
+            await a.run(h);
+          } catch (e) {
+            found.push(`step ${i} ${a.name}: THREW ${(e as Error).message}`);
+            break;
+          }
+          if (process.env.HUNT_DUMP) console.log(`#${i} ${a.name}\n` + h.store.plan.map((t) => `   ${t.id}${t.done ? '✓' + (t.rating ?? '') : ''} ${t.kind} ${(t.minutes ?? 0).toFixed(1)}m ${t.title} ${JSON.stringify(t.ranges)}${t.pieces ? ' pieces=' + t.pieces.map((p) => p.role + ':' + p.minutes.toFixed(1)).join(',') : ''}`).join('\n') + `\n   skipped=${h.store.skippedToday.map((t) => t.id)} min=${h.store.settings.minutes} pause=${!!h.store.pause} only=${h.store.todayOnly?.keep ?? '-'}`);
+          if (dayKey(Date.now()) !== curDay) {
+            curDay = dayKey(Date.now());
+            maxMin = h.store.settings.minutes;
+          }
+          maxMin = Math.max(maxMin, h.store.settings.minutes);
+          const all = violations(h.store, maxMin);
+          for (const x of all.filter((y) => y.startsWith('SOFT'))) soft.add(`step ${i} [${a.name}] ${x.replace(/ayah \d+/, 'ayah *')}`);
+          const v = all.filter((y) => !y.startsWith('SOFT'));
+          if (v.length) {
+            found.push(`step ${i} after [${a.name}]: ${[...new Set(v.map((x) => x.replace(/ayah \d+/, 'ayah *')))].slice(0, 6).join(' | ')} (${v.length})`);
+            break;
+          }
+          if (RESTART_CHECK && a.name !== 'restart') {
+            const before = JSON.stringify(h.store.plan.map((t) => [t.id, t.done, t.ranges]));
+            await h.restart();
+            const after = JSON.stringify(h.store.plan.map((t) => [t.id, t.done, t.ranges]));
+            if (before !== after) {
+              found.push(`step ${i} after [${a.name}]: RESTART_DIFF\n  ${before}\n  ${after}`);
+              break;
+            }
+          }
+        }
+        if (soft.size) found.push(...[...soft].slice(0, 3));
+        if (found.length || process.env.HUNT_VERBOSE) console.log(`SEED ${seed}\n  plan: ${h.store.plan.map((t) => t.id + (t.done ? "✓" : "")).join(",")} onboarded=${h.store.onboarded}\n  trail: ${trail.join(' ; ')}\n  ${found.join('\n  ')}`);
+      } finally {
+        await closeStore(h);
+      }
+    }, 600000);
+  }
+});

@@ -1,0 +1,24 @@
+import { juzRange, surahRange } from '@/data/quran';
+import { SHORT_SURAHS } from '@/lib/heart';
+import { buildPlan, DEFAULT_SETTINGS, type PlanSettings } from '@/lib/plan';
+import { NOW, snapshotOf } from '@/lib/testing';
+
+it('rescue of a weak short surah: how much fits at small budgets (whole-or-tomorrow would wait)', () => {
+  const out: string[] = [];
+  for (const n of [89, 90, 86]) {
+    const s = surahRange(n);
+    const j29 = juzRange(29), j30 = juzRange(30);
+    const snapshot = snapshotOf([
+      { ranges: [j29, { start: j30.start, end: s.start - 1 }, { start: s.end + 1, end: j30.end }], strength: 0.89, reviewedDaysAgo: 8, learnedDaysAgo: 400 },
+      { ranges: [s], strength: 0.3, reviewedDaysAgo: 3, learnedDaysAgo: 400 },
+    ]);
+    for (const minutes of [5, 8, 10, 15, 20]) {
+      const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes, goal: 'keep', focus: 'balanced' };
+      const plan = buildPlan(snapshot, settings, NOW);
+      const rescue = plan.find((t) => t.kind === 'rescue');
+      const oldHas = plan.find((t) => t.kind === 'old')?.ranges.filter((r) => r.end >= s.start && r.start <= s.end);
+      out.push(`surah ${n} (short=${SHORT_SURAHS.includes(n)}, ${s.end - s.start + 1} ayahs) ${minutes}min: rescue ${rescue ? rescue.ranges.map((r) => `${r.start - s.start + 1}-${r.end - s.start + 1}`).join(',') + ` (${rescue.minutes?.toFixed(2)}m)` : 'none'}; old in it ${JSON.stringify(oldHas ?? [])}; plan ${plan.map((t) => `${t.kind}:${t.minutes?.toFixed(1)}`).join(' ')}`);
+    }
+  }
+  console.log(out.join('\n'));
+});

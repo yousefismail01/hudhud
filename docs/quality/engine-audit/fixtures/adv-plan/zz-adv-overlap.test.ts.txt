@@ -1,0 +1,87 @@
+/** Adversarial: the overlap/loss property under agenda features the investigators excluded. Not committed. */
+import { surahOfAyah } from '@/data/quran';
+import { settleAgenda, setTodayOnly, skipTask } from '@/lib/agenda';
+import { withRecitation } from '@/lib/forecast';
+import { heartMask, markHeart } from '@/lib/heart';
+import { buildPlan, rebuildPlan, type Agenda, type Task } from '@/lib/plan';
+import { applyRecitation } from '@/lib/recitation';
+import { stopPoints, stoppedTask } from '@/lib/stopped';
+import { AyahState, type Confidence, DAY_MS, dayKey } from '@/lib/strength';
+import { NOW } from '@/lib/testing';
+import { coverage, scenario } from '@/lib/zz-audit-oblig-gen';
+
+const reviewKinds = new Set(['old', 'recent', 'rescue']);
+const rate = (seed: number, k: number): Confidence => (['solid', 'solid', 'shaky', 'weak'] as const)[(seed * 7 + k * 3) % 4];
+type Variant = 'heart' | 'lighter' | 'onlyNew' | 'onlyReview' | 'partialOld' | 'skipThenRecite';
+
+function variantAgenda(v: Variant, a: Agenda, s: ReturnType<typeof scenario>): Agenda {
+  const today = dayKey(NOW);
+  if (v === 'heart') {
+    // Mark by heart the first memorized short surah (or any surah) in the inventory, a year ago, so its check is due.
+    for (const r of s.memorizedRanges) {
+      const n = surahOfAyah(r.start).n;
+      const h = markHeart(a.byHeart, { unit: 'surah', n }, s.snapshot, NOW - 400 * DAY_MS);
+      if (h) return { ...a, byHeart: h };
+    }
+  }
+  if (v === 'lighter') return { ...a, pause: { periods: [{ from: today, until: today }] } };
+  return a;
+}
+
+it('S2 and by-heart exclusion hold under by heart, lighter, Today only, partial old, skip-then-recite', () => {
+  const tally = new Map<string, number[]>();
+  const ran = new Map<string, number>();
+  const bump = (k: string) => ran.set(k, (ran.get(k) ?? 0) + 1);
+  const note = (k: string, seed: number) => tally.set(k, [...(tally.get(k) ?? []), seed]);
+  for (const v of ['heart', 'lighter', 'onlyNew', 'onlyReview', 'partialOld', 'skipThenRecite'] as Variant[]) {
+    for (let seed = 1; seed <= 300; seed++) {
+      const s = scenario(seed);
+      let agenda = settleAgenda(variantAgenda(v, s.agenda, s), s.snapshot, s.settings, NOW).agenda;
+      let snapshot = s.snapshot;
+      let plan = buildPlan(snapshot, s.settings, NOW, agenda);
+      if (!plan.length) continue;
+      if (v === 'onlyNew' || v === 'onlyReview') {
+        const r = setTodayOnly(agenda, plan, v === 'onlyNew' ? 'new' : 'review', NOW);
+        if (!r) continue;
+        agenda = r.agenda;
+        plan = rebuildPlan(snapshot, s.settings, NOW, r.plan, agenda);
+      }
+      if (v === 'skipThenRecite') {
+        const first = plan.find((t) => !t.done);
+        if (!first) continue;
+        const r = skipTask(agenda, plan, first.id, NOW);
+        if (!r) continue;
+        agenda = r.agenda;
+        plan = rebuildPlan(snapshot, s.settings, NOW, r.plan, agenda);
+      }
+      const heart = heartMask(agenda.byHeart);
+      bump(v + ' days'); if (heart) bump('heart items'); if (plan.some((t) => (t.pieces ?? []).some((p) => p.role === 'check'))) bump('check pieces');
+      for (let k = 0; k < 6; k++) {
+        let task = plan.find((t) => !t.done);
+        if (!task) break;
+        if (v === 'partialOld' && task.kind === 'old') {
+          const pts = stopPoints(task);
+          if (pts.length > 1) {
+            const cut = stoppedTask(task, pts[Math.floor(pts.length / 2)].upTo, snapshot);
+            if (cut) { task = cut; bump('partial cut'); }
+          }
+        }
+        const rec = applyRecitation({ snapshot, task, rating: rate(seed, k), time: NOW, startedAt: 0, day: dayKey(NOW), settings: s.settings, log: [] });
+        snapshot = rec.after;
+        agenda = withRecitation(agenda, { ...rec, time: NOW });
+        plan = rebuildPlan(snapshot, s.settings, NOW, plan.map((t) => (t.id === task!.id ? rec.doneTask : t)), agenda);
+        const cov = coverage(plan);
+        for (const [, ts] of cov) if (ts.length > 1) { note(`${v}: overlap ${ts.join('+')}`, seed); break; }
+        for (const t of plan) {
+          if (t.done || !reviewKinds.has(t.kind)) continue;
+          for (const r of t.ranges) for (let id = r.start; id <= r.end; id++) {
+            if (snapshot.state[id] !== AyahState.Memorized) note(`${v}: review of unmemorized in ${t.kind}`, seed);
+            if (heart?.[id] && !(t.pieces ?? []).some((p) => p.role === 'check')) note(`${v}: by-heart ayah in ${t.kind} without a check piece`, seed);
+          }
+        }
+      }
+    }
+  }
+  console.log(JSON.stringify([...ran]));
+  console.log([...tally].map(([k, v]) => `${k}: ${new Set(v).size} seeds (${[...new Set(v)].slice(0, 6).join(',')})`).join('\n') || 'no findings');
+});

@@ -1,0 +1,38 @@
+import { settleAgenda } from '@/lib/agenda';
+import { withRecitation } from '@/lib/forecast';
+import { buildPlan, explainPlan, rebuildPlan, type PlanSettings, type Task, NO_AGENDA } from '@/lib/plan';
+import { applyRecitation } from '@/lib/recitation';
+import { type Confidence, dayKey } from '@/lib/strength';
+import { NOW } from '@/lib/testing';
+import { scenario } from '@/lib/zz-audit-oblig-gen';
+
+const brief = (ts: Task[]) => ts.map((t) => `${t.id}${t.done ? '*' : ''}:${t.minutes?.toFixed(2)}m:${t.ranges.map((r) => `${r.start}-${r.end}`).join(',')}`).join(' | ');
+const recite = (snapshot: any, agenda: typeof NO_AGENDA, settings: PlanSettings, task: Task, rating: Confidence = 'solid') => {
+  const rec = applyRecitation({ snapshot, task, rating, time: NOW, startedAt: 0, day: dayKey(NOW), settings, log: [] });
+  return { snapshot: rec.after, agenda: withRecitation(agenda, { ...rec, time: NOW }), done: rec.doneTask };
+};
+
+it('E5 mechanism: fresh trace of the old allocation for seeds where rescue vanishes', () => {
+  let vanish = 0, lateFresh = 0, n = 0;
+  const rows: string[] = [];
+  for (let seed = 1; seed <= 400; seed++) {
+    const s = scenario(seed);
+    const agenda0 = settleAgenda(s.agenda, s.snapshot, s.settings, NOW).agenda;
+    const plan = buildPlan(s.snapshot, s.settings, NOW, agenda0);
+    const old = plan.find((t) => t.kind === 'old');
+    const rescue = plan.find((t) => t.kind === 'rescue');
+    if (!old || !rescue) continue;
+    n++;
+    const tr = explainPlan(s.snapshot, s.settings, NOW, [], agenda0).trace.old!;
+    const r = recite(s.snapshot, agenda0, s.settings, old);
+    const previous = plan.map((t) => (t === old ? r.done : t));
+    const rebuilt = rebuildPlan(r.snapshot, s.settings, NOW, previous, r.agenda);
+    const gone = !rebuilt.some((t) => t.kind === 'rescue' && !t.done);
+    if (gone) {
+      vanish++;
+      if (tr.late) lateFresh++;
+      rows.push(`seed ${seed} ${s.settings.minutes}min late=${tr.late} oldLeft=${tr.limit.toFixed(2)} pulled=${tr.pulledMinutes.toFixed(2)} oldTask=${old.minutes!.toFixed(2)} rescue=${rescue.minutes!.toFixed(2)}\n  fresh ${brief(plan)}\n  rebuilt ${brief(rebuilt)}`);
+    }
+  }
+  console.log(`plans with old+rescue: ${n}; rescue gone after old recited: ${vanish}; of those, fresh day had late material: ${lateFresh}\n` + rows.slice(0, 8).join('\n'));
+});

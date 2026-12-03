@@ -1,0 +1,19 @@
+import { juzRange, passageOfAyah, surahRange } from '@/data/quran';
+import { buildPlan, DEFAULT_SETTINGS, explainPlan, NO_AGENDA, passageOutlook, planStatus, type PlanSettings } from '@/lib/plan';
+import { NOW, snapshotOf } from '@/lib/testing';
+it('5 min trace', () => {
+  const s = surahRange(90); const j29 = juzRange(29), j30 = juzRange(30);
+  const snapshot = snapshotOf([
+    { ranges: [j29, { start: j30.start, end: s.start - 1 }, { start: s.end + 1, end: j30.end }], strength: 0.89, reviewedDaysAgo: 8, learnedDaysAgo: 400 },
+    { ranges: [s], strength: 0.3, reviewedDaysAgo: 3, learnedDaysAgo: 400 },
+  ]);
+  for (const minutes of [5, 6, 7]) {
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes, goal: 'keep', focus: 'balanced' };
+    const plan = buildPlan(snapshot, settings, NOW);
+    const ex = explainPlan(snapshot, settings, NOW, [], NO_AGENDA);
+    const st = planStatus(snapshot, settings, NOW, NO_AGENDA);
+    const po = passageOutlook(snapshot, settings, NOW, NO_AGENDA).filter((o) => o.passage === passageOfAyah(s.start));
+    console.log('chosen', JSON.stringify([...(ex.trace.old?.chosen ?? new Map())]), 'begin', ex.trace.old?.begin, 'whole', ex.trace.old?.whole, 'balad', JSON.stringify(po));
+    console.log(minutes, JSON.stringify(plan.map((t) => [t.kind, t.title, t.minutes])), 'limit', ex.trace.old?.limit, 'late', ex.trace.old?.late, 'overloaded', st.overloaded, 'needed', st.neededMinutes);
+  }
+});
