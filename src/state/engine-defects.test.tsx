@@ -61,7 +61,7 @@ async function longAyah(minutes: number) {
 }
 
 describe('completion (Phase 2)', () => {
-  pinned('E1: completion is bound to the shown task: a check rebuilding the plan while Recite is open credits only what was shown, cut at its stop', async () => {
+  test('E1: completion is bound to the shown task: a check rebuilding the plan while Recite is open credits only what was shown, cut at its stop', async () => {
     await setUp({ goal: 'keep', minutes: 20 }, [{ juz: [28, 29, 30], confidence: 'solid', reviewedAt: at(-20) }], at(0, 8));
     const shown = h.store.plan.find((t) => t.id === 'old')!;
     const stop = stopPoints(shown)[0].upTo;
@@ -70,15 +70,17 @@ describe('completion (Phase 2)', () => {
     await h.act((s) => s.applyCheck({ id: 'k1', range: shown.ranges[0], rating: 'weak', day: key(-1) }));
     expect(h.store.plan.find((t) => t.id === 'old')!.ranges).not.toEqual(shown.ranges);
     h.setTime(at(0, 9, 30));
-    const r = await h.act((s) => s.completeTask('old', 'solid', at(0, 8, 30), null, null, stop));
+    // Recite submits the task it showed (lib/completion).
+    const r = await h.act((s) => s.completeTask(shown, 'solid', at(0, 8, 30), null, null, stop));
     const credited = h.rows<{ ayah_id: number }>('SELECT ayah_id FROM ayah_progress WHERE last_reviewed_at = ?', at(0, 9, 30)).map((x) => x.ayah_id);
     const shownIds = new Set(idsOf(shown.ranges));
+    expect(r).not.toHaveProperty('refused');
     expect(r).not.toBeNull();
     expect(credited.length).toBeGreaterThan(0);
     expect(credited.filter((id) => !shownIds.has(id))).toEqual([]);
   });
 
-  pinned('E31: undo of a skip under "Only new today" brings old review back (or leaves it skipped), never turns its minutes into new work', async () => {
+  test('E31: undo of a skip under "Only new today" brings old review back (or leaves it skipped), never turns its minutes into new work', async () => {
     await setUp({ minutes: 30, goal: 'all', goalJuz: [] }, OVERLOADED);
     await h.act((s) => s.markRanges([{ start: 781, end: 786 }], AyahState.Memorizing));
     await h.act((s) => s.completeTask('rescue', 'solid'));
@@ -92,7 +94,7 @@ describe('completion (Phase 2)', () => {
     expect({ oldSomewhere: where, newGrew: (h.store.plan.find((t) => t.id === 'new')?.minutes ?? 0) > newBefore + 1 }).toEqual({ oldSomewhere: true, newGrew: false });
   });
 
-  pinned('E33: a pending extra over ayahs an edit unmarked is dropped or trimmed, never left beside a new task over them', async () => {
+  test('E33: a pending extra over ayahs an edit unmarked is dropped or trimmed, never left beside a new task over them', async () => {
     await setUp({ minutes: 20 });
     const naba = surahRange(78);
     await h.act((s) => s.reciteNow({ kind: 'review', ranges: [naba] }));
@@ -103,7 +105,7 @@ describe('completion (Phase 2)', () => {
 });
 
 describe('recovery (Phase 2)', () => {
-  pinned("E22: a damaged saved plan recovers today's done tasks with their ranges from the log", async () => {
+  test("E22: a damaged saved plan recovers today's done tasks with their ranges from the log", async () => {
     await setUp({ minutes: 30 }, BIG);
     await h.act((s) => s.completeTask('old', 'solid'));
     await h.act((s) => s.completeTask('new', 'solid'));
@@ -115,7 +117,7 @@ describe('recovery (Phase 2)', () => {
     expect(after.ranges).toEqual(before.ranges);
   });
 
-  pinned('E23: a damaged walk position is recovered from the newest entry that moved it', async () => {
+  test('E23: a damaged walk position is recovered from the newest entry that moved it', async () => {
     await setUp({ minutes: 20 }, BIG);
     for (let d = 0; d < 3; d++) {
       if (d) await h.advanceTo(at(d));
@@ -138,7 +140,7 @@ describe('restart identity (P3)', () => {
   // in `agenda.skipDays` (lib/agenda `unskip`), which `settleAgenda` drops; so the next launch sees the agenda "change",
   // sets `replan`, and rebuilds today's pending tasks from the current state. A minutes change made after a recitation
   // (correctly not applied that day) is then applied by the relaunch: here the pending new lines vanish.
-  pinned('E35: undo a skip, recite, change the minutes: a relaunch builds the same day as the one in memory', async () => {
+  test('E35: undo a skip, recite, change the minutes: a relaunch builds the same day as the one in memory', async () => {
     await setUp({ minutes: 20 });
     expect(await h.act((s) => s.skipTask('new'))).toBeTruthy();
     expect(await h.act((s) => s.undoSkip('new'))).toBe(true);
@@ -224,7 +226,7 @@ describe('retention (Phase 6)', () => {
 describe('suspicions (Phase 0)', () => {
   // U1 CONFIRMED (→ E1, closed by Phase 2): a return to the foreground later the same day rebuilds today's pending
   // tasks when an aside must come back early, so a Recite opened in the morning is credited against the rebuilt task.
-  pinned('U1 → E1: a foreground rebuild while Recite is open (an aside comes back early) still credits only what was shown', async () => {
+  test('U1 → E1: a foreground rebuild while Recite is open (an aside comes back early) still credits only what was shown', async () => {
     // Al-Mulk to Al-Mursalat set aside for review on day 0; Juz 30 kept. On day 3 the aside's material (recorded 0.7)
     // crosses the repair line between 07:00 and 22:00, so it must come back early (lib/agenda `earlyReason`, judged on
     // `now`): the foreground that notices it rebuilds today's pending tasks, under the open Recite.
@@ -251,8 +253,10 @@ describe('suspicions (Phase 0)', () => {
     await h.foreground();
     expect(h.store.asides).toHaveLength(0);
     expect(brief(h.store.plan.filter((t) => !t.done))).not.toEqual(morning);
-    const r = await h.act((s) => s.completeTask('old', 'solid', t3 + 3_600_000, null, null, stop));
+    // Recite submits the task it showed (lib/completion).
+    const r = await h.act((s) => s.completeTask(shown, 'solid', t3 + 3_600_000, null, null, stop));
     const credited = h.rows<{ ayah_id: number }>('SELECT ayah_id FROM ayah_progress WHERE last_reviewed_at = ?', t22).map((x) => x.ayah_id);
+    expect(r).not.toHaveProperty('refused');
     expect(r).not.toBeNull();
     expect(credited.length).toBeGreaterThan(0);
     expect(credited.filter((id) => !idsOf(shown.ranges).includes(id))).toEqual([]);

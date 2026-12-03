@@ -138,6 +138,8 @@ export type Task = {
   /** Done: how it went overall, the worst of its parts when they were rated apart. */
   rating?: Confidence;
   earned?: number;
+  /** Done: the fingerprint of the task as Recite showed it (lib/completion), so a second submission of it is refused. */
+  fp?: string;
   /** Done and rated part by part: the parts not rated as the rest was (the rest took `restRating`). */
   parts?: PartRating[];
   /** Done and rated part by part: what the ayahs outside `parts` were rated. */
@@ -2274,6 +2276,7 @@ export function readTask(value: unknown): Task | null {
   if (typeof v.minutes === 'number' && Number.isFinite(v.minutes) && v.minutes >= 0) task.minutes = v.minutes;
   if (CONFIDENCES.includes(v.rating as Confidence)) task.rating = v.rating;
   if (typeof v.earned === 'number' && Number.isFinite(v.earned)) task.earned = v.earned;
+  if (typeof v.fp === 'string' && v.fp.length <= 20000) task.fp = v.fp;
   if (Array.isArray(v.parts) && CONFIDENCES.includes(v.restRating as Confidence)) {
     const parts = v.parts.filter(
       (p): p is PartRating => !!p && typeof p === 'object' && CONFIDENCES.includes(p.rating) && Array.isArray(p.ranges) && p.ranges.length > 0 && p.ranges.every(isAyahRange),
@@ -3424,27 +3427,33 @@ export function kindOfLog(kind: string): TaskKind | null {
  * kind, the first logged; a kind logged again that day was an extra ("Do more",
  * lib/extra) and comes back as one, after the day's own tasks, in the order recited.
  */
-export function tasksFromLog(rows: LogRow[]): Task[] {
-  const seen = new Set<string>();
+export function tasksFromLog(rows: (LogRow & { task?: string; covered?: AyahRange[] })[]): Task[] {
+  // Each entry's undo record keeps the task's id in its day's plan and what it covered (lib/rewind `recoveryOf`): the
+  // done tasks come back with their ids and ranges (E22). Entries without one (older ones) keep the old reading: the
+  // first of a kind under its kind, the rest as extras.
+  const used = new Set<string>();
   const tasks: Task[] = [];
   const extras: Task[] = [];
   for (const row of rows) {
     const kind = kindOfLog(row.kind);
     if (!kind) continue;
-    const again = seen.has(kind);
-    seen.add(kind);
-    (again ? extras : tasks).push({
-      id: again ? `${EXTRA_PREFIX}${extras.length + 1}` : kind,
+    const given = row.task && !used.has(row.task) ? row.task : null;
+    const id = given ?? (used.has(kind) ? nextExtraId([...tasks, ...extras]) : kind);
+    used.add(id);
+    const extra = id.startsWith(EXTRA_PREFIX);
+    const covered = row.covered ?? [];
+    (extra ? extras : tasks).push({
+      id,
       kind,
       title: row.title,
       subtitle: '',
-      ranges: [],
+      ranges: mergeRanges(covered),
       noor: BASE_NOOR[kind],
       done: true,
       rating: row.rating as Confidence,
       earned: row.noor,
       ...(row.kind === RELEARN_LOG ? { relearn: true } : {}),
-      ...(again ? { extra: true } : {}),
+      ...(extra ? { extra: true } : {}),
     });
   }
   return [...KIND_ORDER.flatMap((kind) => tasks.filter((task) => task.kind === kind)), ...extras];
@@ -3544,8 +3553,33 @@ export function upNext(snapshot: Snapshot, settings: PlanSettings, now: number, 
   return { relearning, items };
 }
 
+/**
+ * A pending extra as progress now allows it (E33): review only over memorized ayahs, new lines only over ayahs not
+ * memorized. Kept as it is while all of it still qualifies, trimmed to what does (its minutes and Noor in proportion),
+ * dropped when nothing does. Done extras are frozen records and are never touched.
+ */
+function stillEligible(task: Task, snapshot: Snapshot): Task | null {
+  if (task.done) return task;
+  const wanted = (id: number) => (task.kind === 'new' ? snapshot.state[id] !== AyahState.Memorized : snapshot.state[id] === AyahState.Memorized);
+  const all: number[] = [];
+  const kept: number[] = [];
+  for (const r of task.ranges) for (let id = r.start; id <= r.end; id++) (wanted(id) ? kept : all).push(id);
+  if (!all.length) return task;
+  if (!kept.length) return null;
+  const share = linesIn(coverOfIds(kept)) / Math.max(EPS, linesIn(task.ranges));
+  const ranges = task.kind === 'new' ? runsOf(kept, true) : coverOfIds(kept);
+  const { pieces: _pieces, ...rest } = task;
+  return {
+    ...rest,
+    ranges,
+    title: task.kind === 'new' ? portionTitle(ranges) : titleOfRanges(ranges),
+    noor: Math.max(1, Math.round(task.noor * share)),
+    ...(task.minutes !== undefined ? { minutes: task.minutes * share } : {}),
+  };
+}
+
 function planWithTrace(snapshot: Snapshot, settings: PlanSettings, now: number, previous: Task[], agenda: Agenda, trace?: PlanTrace): Task[] {
-  const extras = previous.filter((task) => task.extra);
+  const extras = previous.filter((task) => task.extra).map((task) => stillEligible(task, snapshot)).filter((task): task is Task => task !== null);
   const frozen = previous.filter((task) => task.done && !task.extra);
   const pending = compose(snapshot, settings, now, frozen, agenda, trace, extras);
   const all = [...frozen, ...pending];

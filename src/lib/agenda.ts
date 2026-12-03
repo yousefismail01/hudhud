@@ -331,11 +331,13 @@ export function skipTask(agenda: Agenda, plan: Task[], taskId: string, now: numb
 export function unskip(agenda: Agenda, kind: TaskKind, now: number): Agenda | null {
   const today = dayKey(now);
   if (agenda.skipped.day !== today || !agenda.skipped.tasks.some((t) => t.kind === kind)) return null;
-  return {
-    ...agenda,
-    skipped: { day: today, tasks: agenda.skipped.tasks.filter((t) => t.kind !== kind) },
-    skipDays: { ...agenda.skipDays, [kind]: (agenda.skipDays[kind] ?? []).filter((d) => d !== today) },
-  };
+  // A kind left with no skip days loses its key, as `settleAgenda` would drop it: an empty list read back as a
+  // change made the next launch replan today from the current state (E35).
+  const days = (agenda.skipDays[kind] ?? []).filter((d) => d !== today);
+  const skipDays = { ...agenda.skipDays };
+  if (days.length) skipDays[kind] = days;
+  else delete skipDays[kind];
+  return { ...agenda, skipped: { day: today, tasks: agenda.skipped.tasks.filter((t) => t.kind !== kind) }, skipDays };
 }
 
 /** The kinds "Today only" drops: review for "only new" (the floor's recent lines stay), new work for "only review". */

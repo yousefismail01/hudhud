@@ -35,6 +35,7 @@ import {
   loadEdits,
   loadLogDetail,
   loadLater,
+  loadDayLog,
   loadLog,
   loadPlan,
   loadProgress,
@@ -69,6 +70,7 @@ import {
   returnedViews,
   settleAgenda,
   clearTodayOnly as clearOnly,
+  ONLY_DROPS,
   setTodayOnly as setOnly,
   skipMissesDay as missesDay,
   skipTask as skipPlanTask,
@@ -140,6 +142,7 @@ import {
   type PlanStatus,
   planStatus,
   projectCurve,
+  nextExtraId,
   readPlan,
   rebuildPlan,
   type Task,
@@ -149,6 +152,7 @@ import {
   upNext as upNextOf,
   withFocus,
 } from '@/lib/plan';
+import { fingerprintOf, resolveCompletion } from '@/lib/completion';
 import { type Assigned, assignedText, cleanAssigned } from '@/lib/assigned';
 import { addGoal as withGoal, type GoalOutlook, goalRefusal, type GoalStep, goalSteps, goalTitle, moveGoal, type NewGoal, removeGoal as withoutGoal } from '@/lib/goals';
 import { endPause as withoutPause, pausedDays as pausedDaysOf, pausedOn, pauseMinutes, type PauseView, pauseView, startPause as withPause } from '@/lib/pause';
@@ -170,6 +174,8 @@ import {
   readingUndo,
   readRecord,
   readUndo,
+  recoveryOf,
+  walkFromLog,
   recitationUndo,
   rewindProgress,
   evidenceOfLog,
@@ -207,6 +213,17 @@ export type TaskResult = {
   /** The log row this recitation wrote (its `id`): Undo deletes it through `deleteEntry`. */
   entry?: number;
 };
+
+/**
+ * Why a completion wrote nothing (lib/completion, PLAN §7.6), always said on screen (`refusalLine`): `busy` (a save is
+ * under way), `already` (this very task was saved), `stale` (the data or a long ayah's turn changed while reciting),
+ * `nothing` (no ayah of what was shown, up to the stop, can be credited), `gone` (no plan to credit it to).
+ */
+export type Refusal = { refused: 'busy' | 'already' | 'stale' | 'nothing' | 'gone' };
+
+export function isRefusal(result: TaskResult | Refusal | null | undefined): result is Refusal {
+  return !!result && 'refused' in result;
+}
 
 /** What applying a teacher's check did (lib/checks): how many ayahs it moved, and how many kept the student's own newer recitation. */
 export type CheckApplied = { status: 'applied'; applied: number; newer: number; notMemorized: number } | { status: 'already' };
@@ -352,13 +369,19 @@ export type Store = {
    * it is credited, as the task trimmed by `stoppedTask`. A stop point the task does not have credits nothing.
    */
   completeTask: (
-    taskId: string,
+    task: string | Task,
     rating: Confidence,
     startedAt?: number,
     seconds?: number | null,
     parts?: PartRating[] | null,
     upTo?: number | null,
-  ) => Promise<TaskResult | null>;
+    generation?: number,
+  ) => Promise<TaskResult | Refusal>;
+  /**
+   * Bumped by restore and Start over (in memory: Recite does not survive a restart). Recite passes the value it
+   * opened with, so a recitation of data that has since been replaced is refused with a reason, never credited.
+   */
+  dataGeneration: number;
   /** The recite screen said "Timing helps the plan learn your pace." today (lib/shown `showsTimerNote`): saved in the hints. */
   markTimerNoted: () => Promise<void>;
   /**
@@ -710,6 +733,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const latestEvidence = useRef<readonly Evidence[]>([]);
   // True while a recitation is being saved; a second one started meanwhile is ignored.
   const completing = useRef(false);
+  // Bumped by restore and Start over: Recite passes the value it opened with (lib/completion, PLAN §7.6).
+  const generationRef = useRef(0);
+  const [dataGeneration, setDataGeneration] = useState(0);
   // The khatm (reading), beside the plan: settled each day with it, saved with its own rows.
   const [khatmState, setKhatmState] = useState<KhatmState>(NO_KHATM);
   const latestKhatm = useRef<KhatmState>(NO_KHATM);
@@ -810,7 +836,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       else if (text) {
         // The saved plan is unreadable. A blank plan would ask again for what was already
         // recited today, so keep what the log says is done and rebuild the rest.
-        const today = latestLog.current.filter((row) => row.day === day);
+        // Each entry's undo record says which task it was and what it covered (E22).
+        const today = (await loadDayLog(db, day).catch(() => latestLog.current.filter((row) => row.day === day).map((row) => ({ ...row, undo: null })))).map((row) => ({ ...row, ...recoveryOf(row.undo) }));
         tasks = rebuildPlan(current, currentSettings, time, tasksFromLog(today), settled);
       } else tasks = buildPlan(current, currentSettings, time, settled);
       // A reader who does no hifz has no hifz tasks, whatever is marked memorized.
@@ -924,7 +951,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setFreezeState(latestFreezes.current);
         latestFreezeSeen.current = savedSeen;
         setFreezeSeen(savedSeen);
-        latestAgenda.current = readAgenda(savedWalk, savedSkips, savedAside, savedLong, savedHeart, savedGoals, savedPause, savedAssigned, savedOrder);
+        const readable = readAgenda(savedWalk, savedSkips, savedAside, savedLong, savedHeart, savedGoals, savedPause, savedAssigned, savedOrder);
+        // A walk position saved but unreadable comes back from the log's newest entry that moved it (E23).
+        latestAgenda.current = readable.walk === null && savedWalk !== null && savedWalk.trim() !== 'null' ? { ...readable, walk: walkFromLog(logUndos) } : readable;
         setAgenda(latestAgenda.current);
         // Unreadable reads as no khatm, never a failure to open.
         latestKhatm.current = readKhatm(savedKhatm);
@@ -1194,14 +1223,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    */
   const recite = useCallback(
     async (
-      taskId: string,
+      given: string | Task,
       rating: Confidence,
       startedAt: number,
       seconds: number | null,
       logged: Task | null,
       parts: PartRating[] | null = null,
       upTo: number | null = null,
-    ): Promise<TaskResult | null> => {
+    ): Promise<TaskResult | Refusal> => {
         // A freeze settlement already under way finishes first, so this one builds on it.
         await freezeQueue.current;
         const time = Date.now();
@@ -1218,16 +1247,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (!dayPlan && floor && day === floor && planDay.current === today) dayPlan = latestPlan.current;
         }
         if (logged && dayPlan) dayPlan = [...dayPlan, logged];
-        const planned = dayPlan?.find((t) => t.id === taskId);
-        // Stopped early: the task as far as it was recited (lib/stopped), read against progress now.
-        const task = planned && upTo !== null ? stoppedTask(planned, upTo, latest.current) : planned;
-        if (!dayPlan || !task || task.done) {
+        // The task as Recite showed it (lib/completion, PLAN §7.6); an id alone means the plan's own task of that id.
+        const shown = typeof given === 'string' ? (dayPlan?.find((t) => t.id === given) ?? null) : given;
+        const refuse = async (refused: Refusal['refused']): Promise<Refusal> => {
           // Nothing to credit. Make sure the screens show today's plan, and write nothing.
           if (planDay.current !== today && onboarded) {
             await planNow(latest.current, latestSettings.current, time).catch(() => {});
           }
-          return null;
-        }
+          return { refused };
+        };
+        if (!dayPlan || !shown) return refuse('gone');
+        const fp = fingerprintOf(shown, day);
+        const resolution = resolveCompletion(shown, fp, dayPlan, latestAgenda.current.longAyah);
+        if (resolution.kind === 'already') return refuse('already');
+        if (resolution.kind === 'stale') return refuse('stale');
+        // Credited under the shown id, or (an extra changed, a task gone or done from elsewhere) as a new extra:
+        // never by overwriting another task.
+        const asExtra = resolution.kind === 'extra';
+        const taskId = asExtra ? nextExtraId(dayPlan) : shown.id;
+        const base: Task = asExtra ? { ...shown, id: taskId, extra: true, done: false } : { ...shown, done: false };
+        // Stopped early: the shown task as far as it was recited (lib/stopped), read against progress now.
+        const task = upTo !== null ? stoppedTask(base, upTo, latest.current) : base;
+        if (!task) return refuse('nothing');
         const snapshot = latest.current;
         const log = latestLog.current;
         const settings = latestSettings.current;
@@ -1248,8 +1289,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           pace: latestPace.current,
           parts,
         });
-        const { rows, entry, doneTask, after, newEmblems, tunedSettings, pace: nextPace } = recitation;
-        const donePlan = dayPlan.map((t) => (t.id === taskId ? doneTask : t));
+        const { rows, entry, after, newEmblems, tunedSettings, pace: nextPace } = recitation;
+        const doneTask: Task = { ...recitation.doneTask, fp };
+        const donePlan = asExtra ? [...dayPlan, doneTask] : dayPlan.map((t) => (t.id === taskId ? doneTask : t));
         // Reciting the old review moves the walk on to where it stopped; a long ayah's part counts a day.
         const nextAgenda = withRecitation(agendaBefore, { ...recitation, time });
         // By heart rated below Solid is back in ordinary review: named for the one-line notice.
@@ -1261,8 +1303,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // The plan in memory afterwards, and every row to save: the credited day's plan,
         // plus today's rebuilt from the new snapshot when that is a different day.
         let nextPlan = donePlan;
-        // A logged session's passages leave what is still pending today, as an edit's would.
-        if (logged && day === today) nextPlan = rebuildPlan(after, settings, time, donePlan, nextAgenda);
+        // A logged session's passages leave what is still pending today, as an edit's would; so do a task credited as
+        // shown in place of a rebuilt one, and one credited as an extra (the kind closes; the rest is first tomorrow).
+        if ((logged || asExtra || resolution.kind === 'replace') && day === today) nextPlan = rebuildPlan(after, settings, time, donePlan, nextAgenda);
         const plans = [{ day, json: JSON.stringify(nextPlan) }];
         if (day !== today) {
           let carried: Task[] = [];
@@ -1270,7 +1313,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           else carried = readPlan(await loadPlan(db, today)) ?? [];
           // Credited ahead of today (the clock set back, lib/travel `floorDay`): the task the reciter worked from is
           // done on today's plan too, so Today never offers again what was just recited.
-          if (day > today && Array.isArray(carried)) carried = carried.map((t) => (t.id === taskId ? doneTask : t));
+          if (day > today && Array.isArray(carried)) carried = asExtra ? [...carried, doneTask] : carried.map((t) => (t.id === taskId ? doneTask : t));
           nextPlan = rebuildPlan(after, settings, time, Array.isArray(carried) ? carried : [], nextAgenda);
           plans.push({ day: today, json: JSON.stringify(nextPlan) });
         }
@@ -1370,20 +1413,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const completeTask = useCallback(
     async (
-      taskId: string,
+      task: string | Task,
       rating: Confidence,
       startedAt = 0,
       seconds: number | null = null,
       parts: PartRating[] | null = null,
       upTo: number | null = null,
-    ): Promise<TaskResult | null> => {
-      // A second tap while one is being saved is ignored; anything else waits its turn on the plan queue.
-      if (completing.current) return null;
+      generation?: number,
+    ): Promise<TaskResult | Refusal> => {
+      // A second tap while one is being saved writes nothing, with its reason (C2); anything else waits its turn on the plan queue.
+      if (completing.current) return { refused: 'busy' };
       completing.current = true;
       return planQueue.current(async () => {
         try {
+          // Restored or started over while Recite was open: the data it was recited against is gone.
+          if (generation !== undefined && generation !== generationRef.current) return { refused: 'stale' } as const;
           // The trimming happens inside the job, on the plan and progress as they are by then.
-          return await recite(taskId, rating, startedAt, seconds, null, parts, upTo);
+          return await recite(task, rating, startedAt, seconds, null, parts, upTo);
         } finally {
           doneCompleting();
         }
@@ -1750,6 +1796,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await wiped;
     // A reading in progress would be saved into a khatm that no longer exists (Q-009).
     clearSession();
+    // A recitation open across this is of data that no longer exists: refused when it is saved.
+    generationRef.current++;
+    setDataGeneration(generationRef.current);
     // The theme is a choice about the phone, not progress: it outlives starting over.
     if (latestAppearance.current !== 'system') await setSetting(db, APPEARANCE_KEY, latestAppearance.current).catch(() => {});
     latest.current = emptySnapshot();
@@ -1811,6 +1860,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         freezeQueue.current = written.catch(() => {});
         await written;
         clearSession();
+        generationRef.current++;
+        setDataGeneration(generationRef.current);
         freezeSyncPending.current = false;
         latestPlan.current = [];
         planDay.current = null;
@@ -1881,7 +1932,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (!made.ok) return made;
           // Untimed (never a pace sample); begun now, so it is today's.
           const result = await recite(made.task.id, request.rating, time, null, made.existing ? null : made.task);
-          return result ? { ok: true, result, title: made.task.title } : { ok: false, message: 'Not saved. Try again.' };
+          return !isRefusal(result) ? { ok: true, result, title: made.task.title } : { ok: false, message: 'Not saved. Try again.' };
         } finally {
           doneCompleting();
         }
@@ -2040,9 +2091,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await todayPlan(time);
         const agendaNow = latestAgenda.current;
         const skipped = agendaNow.skipped.tasks.find((t) => t.id === taskId);
-        // A kind "Today only" dropped comes back by taking back the whole of "Today only".
-        const byOnly = !!skipped && !!agendaNow.only && agendaNow.only.day === dayKey(time) && agendaNow.only.kinds.includes(skipped.kind);
-        const next = !skipped ? null : byOnly ? clearOnly(agendaNow, time) : unskip(agendaNow, skipped.kind, time);
+        // A kind "Today only" keeps out comes back by taking back the whole of "Today only", whether "Today only" skipped
+        // it or it was skipped by hand before (E31: unskipping it alone left it neither pending nor skipped, for good).
+        const only = agendaNow.only && agendaNow.only.day === dayKey(time) ? agendaNow.only : null;
+        const byOnly = !!skipped && !!only && ONLY_DROPS[only.keep].includes(skipped.kind);
+        const cleared = byOnly ? clearOnly(agendaNow, time) : null;
+        const next = !skipped ? null : cleared ? (cleared.skipped.tasks.some((t) => t.id === taskId) ? (unskip(cleared, skipped.kind, time) ?? cleared) : cleared) : unskip(agendaNow, skipped.kind, time);
         if (!next) return false;
         await commitAgenda(next, time);
         return true;
@@ -2478,6 +2532,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       logRead,
       finishOnboarding,
       completeTask,
+      dataGeneration,
       markTimerNoted,
       teacherChecks,
       applyCheck,
@@ -2588,6 +2643,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       logRead,
       finishOnboarding,
       completeTask,
+      dataGeneration,
       markTimerNoted,
       teacherChecks,
       applyCheck,

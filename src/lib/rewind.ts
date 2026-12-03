@@ -252,6 +252,29 @@ function readRecited(value: unknown): Recited | null {
 }
 
 /** A recitation's kept undo, or null when there is none or it is damaged (then it is deleted as an older entry). */
+/**
+ * Where the review walk stands by the log: the walk after the newest entry that moved it (`undo.w`), or null when no
+ * entry did. Read only when the saved position is unreadable (E23): the log keeps it, so the walk never restarts
+ * elsewhere.
+ */
+export function walkFromLog(rows: readonly { undo: string | null | undefined }[]): number | null {
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const undo = readUndo(rows[i].undo);
+    if (undo?.w) return undo.w[1];
+  }
+  return null;
+}
+
+/** What a damaged saved plan is recovered from (plan `tasksFromLog`): the entry's task id and the ayahs it covered. */
+export function recoveryOf(text: string | null | undefined): { task?: string; covered?: AyahRange[] } {
+  const undo = readUndo(text);
+  if (!undo) return {};
+  return {
+    ...(undo.t ? { task: undo.t } : {}),
+    ...(undo.p ? { covered: (undo.p.g ?? undo.p.b).map(([start, end]) => ({ start, end })) } : {}),
+  };
+}
+
 export function readUndo(text: string | null | undefined): Undo | null {
   if (!text) return null;
   let v: unknown;

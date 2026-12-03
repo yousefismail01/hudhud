@@ -25,7 +25,7 @@ import { createRoot } from 'test-renderer';
 import { migrate } from '@/lib/db';
 import { nextMidnight } from '@/lib/strength';
 import { createTestDb, openRaw } from '@/lib/testing-db';
-import { type Store, StoreProvider, useProgress, useSettings, useStore, useStoreActions, useToday } from '@/state/store';
+import { type Refusal, type Store, StoreProvider, type TaskResult, useProgress, useSettings, useStore, useStoreActions, useToday } from '@/state/store';
 
 // The provider asks expo-sqlite for the database in context; give it the test's.
 let current: SQLiteDatabase | null = null;
@@ -287,4 +287,10 @@ export async function closeStore(h: Harness | null): Promise<void> {
   jest.clearAllTimers();
   jest.useRealTimers();
   jest.restoreAllMocks();
+}
+
+/** A completion's result that must have been saved: throws with the reason when it was refused (lib/completion). */
+export function mustSave(result: TaskResult | Refusal | null | undefined): TaskResult {
+  if (!result || 'refused' in result) throw new Error(`completion refused: ${result ? result.refused : 'no result'}`);
+  return result;
 }

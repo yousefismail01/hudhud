@@ -8,7 +8,7 @@
 import { DEFAULT_SETTINGS, type PlanSettings } from '@/lib/plan';
 import type { KnownPart } from '@/lib/parts';
 import { dayKey, resetDayCache } from '@/lib/strength';
-import { closeStore, type Harness, mountStore } from '@/state/testing-store';
+import { closeStore, type Harness, mountStore, mustSave } from '@/state/testing-store';
 
 /**
  * Jest gives each test file a copy of `process.env`, so setting TZ there changes nothing. The worker's own process is
@@ -57,9 +57,7 @@ async function fly(tz: string, time: number): Promise<void> {
 
 const logDays = () => h.rows<{ day: string }>('SELECT day FROM review_log ORDER BY id').map((r) => r.day);
 const recite = async (id = 'old') => {
-  const result = await h.act((s) => s.completeTask(id, 'solid'));
-  expect(result).not.toBeNull();
-  return result!;
+  return mustSave(await h.act((s) => s.completeTask(id, 'solid')));
 };
 
 describe('a change of time zone between recitations', () => {
@@ -202,7 +200,7 @@ describe('the date line (Pago Pago, UTC-11, and Kiritimati, UTC+14)', () => {
     await h.advanceTo(utc(2026, 11, 17, 11, 30)); // 00:30 on the 17th in Pago Pago
     expect(dayKey(h.store.now)).toBe('2026-11-17');
     expect(h.store.plan.find((t) => t.id === 'old')?.done).toBe(true);
-    expect(await h.act((s) => s.completeTask('old', 'solid'))).toBeNull();
+    expect(await h.act((s) => s.completeTask('old', 'solid'))).toEqual({ refused: 'already' });
     expect(logDays()).toEqual(['2026-11-17']);
   });
 });
@@ -295,7 +293,7 @@ describe('the clock set by hand (lib/travel)', () => {
     expect(logDays()).toEqual(['2026-11-16', '2026-11-18']);
     // And Today does not offer the same task again.
     expect(h.store.plan.find((t) => t.id === 'old')?.done).toBe(true);
-    expect(await h.act((s) => s.completeTask('old', 'solid'))).toBeNull();
+    expect(await h.act((s) => s.completeTask('old', 'solid'))).toEqual({ refused: 'already' });
   });
 
   test('a small step back (the clock synchronising) changes nothing', async () => {

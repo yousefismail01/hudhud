@@ -23,7 +23,7 @@ import { goalStepToSay, returnLine, showsTimerNote, TIMER_NOTE, timedKindOf } fr
 import { ProgressBar } from '@/ui/stats';
 import { offersStop, STOP_WORDS, stopLabel, stoppedTask, stopPoints, stopSummary } from '@/lib/stopped';
 import { type Confidence, dayKey } from '@/lib/strength';
-import { type TaskResult, useStore } from '@/state/store';
+import { isRefusal, type TaskResult, useStore } from '@/state/store';
 import { Bolt } from '@/ui/art';
 import { Bird, BirdStage, useBird, useBirdEvent, useBirdQuiet } from '@/ui/bird';
 import { DoMore } from '@/ui/do-more';
@@ -46,6 +46,7 @@ import { WhySheet } from '@/ui/why-sheet';
 import { SkipAllSheet, skipLabel } from '@/ui/skip-flow';
 import { backToToday } from '@/components/today-handoff';
 import { whyTitle } from '@/lib/why';
+import { refusalLine } from '@/lib/completion';
 import { heardStretches, lookOf, mainRanges, mainTitle, thenLine } from '@/ui/task-look';
 import { color, control, hue, icon, margin, radius, ratingHue, space, stroke, useLines } from '@/ui/tokens';
 import { RatingChoices } from '@/ui/rating-choice';
@@ -111,11 +112,13 @@ export function ReciteBench({ task, preview }: { task: string; preview?: ReciteP
 
 function Recite({ params, preview }: { params: { task: string; started?: string; reps?: string; active?: string }; preview?: RecitePreview }) {
   const { task: taskId, started, reps, active } = params;
-  const { plan, completeTask, snapshot, settings, agenda, log, now, freezes, maxFreezes, skipTask, skipMissesDay, pace, motiveHints, markTimerNoted, feedback } = useStore();
+  const { plan, completeTask, dataGeneration, snapshot, settings, agenda, log, now, freezes, maxFreezes, skipTask, skipMissesDay, pace, motiveHints, markTimerNoted, feedback } = useStore();
   const nextAsk = useNextAsk();
   const lines = useLines();
   // Captured once, so a rollover or rebuild while this screen is open cannot swap or remove it.
   const [task] = useState(() => plan.find((t) => t.id === taskId));
+  // The data this screen was opened on: a restore or Start over meanwhile refuses the save (lib/completion).
+  const [generation] = useState(dataGeneration);
   // Read once as the screen opens, against what the reciter knew before this recitation.
   const [choice, setChoice] = useState<Confidence | null>(preview?.choice ?? null);
   // The lesson's steps: the passage, then the question of how it went, then (Shaky or Forgot on several passages) which parts.
@@ -142,8 +145,9 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
     [rated, credited, preview, snapshot, settings, now, agenda],
   );
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  useAnnounce(failed ? 'Not saved. Try again.' : null);
+  // Why nothing was saved, said under the button (lib/completion `refusalLine`): never a silent return.
+  const [failed, setFailed] = useState<string | null>(null);
+  useAnnounce(failed);
   // What follows the result sheet, one screen at a time, and where to go afterwards.
   const [after, setAfter] = useState<{ step: Moment; next: string | null } | { step: 'ask'; ask: Ask; next: string | null } | null>(null);
   // Arriving from a Lock in session, the recitation began when the session did.
@@ -243,7 +247,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const notYet = rated?.rating === 'weak' && task.kind === 'new';
   // The skip Today's card and sheet make (ui/skip-flow): checked, and on success back on Today with its Undo for this task.
   const skipNow = async () => {
-    setFailed(false);
+    setFailed(null);
     let ok = false;
     try {
       ok = await skipTask(task.id);
@@ -252,7 +256,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
     }
     if (!ok) {
       feel.error();
-      setFailed(true);
+      setFailed('Not saved. Try again.');
       return;
     }
     release();
@@ -286,13 +290,17 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
     if (!choice || lock.current) return;
     lock.current = true;
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     try {
       // Timed: its active seconds are a pace sample. Not timed: recorded as usual, no sample.
       const seconds = timer.clock.started ? timer.read() / 1000 : null;
       const rated = wholeTask ? { rating: choice, parts: null } : ratingsFor(parts, picked, choice);
-      const result = await completeTask(task.id, rated.rating, timer.clock.started || openedAt, seconds, rated.parts, stop);
-      if (result) {
+      // The task as this screen showed it, and the data it was shown from (lib/completion, PLAN §7.6).
+      const result = await completeTask(task, rated.rating, timer.clock.started || openedAt, seconds, rated.parts, stop, generation);
+      if (isRefusal(result)) {
+        const line = refusalLine(result.refused);
+        if (line) setFailed(line);
+      } else {
         // One piece of feedback: the day's on its last task, else the rating's.
         if (dayFinish) feel.day();
         else feel.rated(choice);
@@ -304,13 +312,10 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         // Saved: the lock stays, so a second tap during the result sheet's rise finds the task done and is ignored,
         // never sent back with a refusal that leaves the screen before the result (Q-065).
         saved.current = true;
-      } else {
-        release();
-        router.back();
       }
     } catch {
       feel.error();
-      setFailed(true);
+      setFailed('Not saved. Try again.');
     } finally {
       if (!saved.current) lock.current = false;
       setBusy(false);
@@ -539,7 +544,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         <View style={[styles.footer, { paddingBottom: insets.bottom + space.xs }]}>
           {failed ? (
             <Txt variant="caption" tone="coral" center accessibilityRole="alert">
-              Not saved. Try again.
+              {failed}
             </Txt>
           ) : null}
           {step === 'read' && timing ? (

@@ -10,12 +10,11 @@
  * its phase lands:
  * - the budget's hard limit on rebuilt plans (E29, Phase 4) and a skipped kind's minutes left unspent (E30, Phase 4);
  * - a long ayah's record never overwritten, never memorized before its last part (E28, Phase 4; E32, Phase 6);
- * - an undone skip always brings its task back, under Today only too (E31, Phase 2);
- * - pending extras only over ayahs still eligible, and no extra beside a task over the same ayahs (E33, Phase 2;
- *   E7, Phase 4: Do more repeating today's review);
- * - credit within the shown task (E1, Phase 2), rebuilt plans keeping the basis plan's obligations (E4, E6, S3, Phase 4);
- * - no rescue appearing on a rebuild that the day's plan did not have (E34, Phase 4);
- * - a relaunch after an undone skip builds the same day (E35: the restart check below skips that state).
+ * - no extra beside a task over the same ayahs (E7, Phase 4: Do more repeating today's review);
+ * - rebuilt plans keeping the basis plan's obligations (E4, E6, S3, Phase 4);
+ * - no rescue appearing on a rebuild that the day's plan did not have (E34, Phase 4).
+ * Asserted since Phase 2: pending extras only over eligible ayahs (E33); a relaunch after any step, an undone skip
+ * included, builds the same day (E35). E1 and E31 are covered by state/completion and state/engine-defects.
  *
  * `npm test` runs a few short sequences; LONG=1 (npm run test:long) runs many more and longer. HUNT_SEEDS, HUNT_STEPS
  * and HUNT_FIRST override the counts to chase one seed.
@@ -51,6 +50,16 @@ function violations(s: Store): string[] {
   for (const t of plan) {
     if (ids.has(t.id)) out.push(`DUP_ID ${t.id}`);
     ids.add(t.id);
+  }
+  // Pending extras only over ayahs still eligible for their kind (E33).
+  for (const t of plan.filter((x) => !x.done && isExtra(x))) {
+    for (const a of idsOf(t.ranges)) {
+      const memorized = state[a] === AyahState.Memorized;
+      if (t.kind === 'new' ? memorized : !memorized) {
+        out.push(`STALE_EXTRA ${t.id} ${t.kind} at ${a}`);
+        break;
+      }
+    }
   }
   // The plan's own pending tasks: no ayah in two of them, none beside a done task of the plan's own (extras are E7/E33).
   const done = new Map<number, string>();
@@ -282,11 +291,8 @@ describe('the store as a state machine', () => {
               if (!now || !now.done || recordOf(now) !== rec) fail(`after step ${i} [${act.name}]: done task ${id} changed: ${rec} -> ${now ? recordOf(now) : 'gone'}`);
             }
           }
-          // A relaunch after the step builds the same day (P3), and keeps the invariants. Not checked while an undone
-          // skip has left an empty list in `agenda.skipDays`: that makes the next launch replan (E35, pinned in
-          // state/engine-defects); drop this exclusion when E35 is fixed.
-          const e35 = Object.values(h.store.agenda.skipDays).some((days) => days?.length === 0);
-          if (act.name !== 'restart' && !e35 && r() < (LONG ? 0.25 : 0.5)) {
+          // A relaunch after the step builds the same day (P3), and keeps the invariants (E35 fixed: no exclusion).
+          if (act.name !== 'restart' && r() < (LONG ? 0.25 : 0.5)) {
             const key = planKey(h.store.plan);
             await h.restart();
             if (planKey(h.store.plan) !== key) fail(`after step ${i} [${act.name}]: a relaunch changed the plan\n  ${key}\n  ${planKey(h.store.plan)}`);
