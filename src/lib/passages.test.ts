@@ -213,7 +213,7 @@ describe('a month of plans speaks in passages', () => {
       for (const day of forecast(snapshot, s, noonOf(key), buildPlan(snapshot, s, noonOf(key)))) {
         for (const t of day.tasks) expect(`${t.title} ${t.subtitle}`).not.toMatch(/page/i);
       }
-      for (const spot of [...weakSpots(snapshot, noonOf(key), 10), ...restingWell(snapshot, s, noonOf(key), 10)]) {
+      for (const spot of [...weakSpots(snapshot, s, noonOf(key), 10), ...restingWell(snapshot, s, noonOf(key), 10)]) {
         expect(labelOf(spot.range, madinah).title).not.toMatch(/page/i);
       }
     }

@@ -1,8 +1,9 @@
 import { juzOfAyah, passageOfAyah, passageRange, surahRange } from '@/data/quran';
-import { isLate, retentionHealth, retentionNow, surahLine } from '@/lib/health';
-import { passageOutlook, DEFAULT_SETTINGS, type PassageOutlook } from '@/lib/plan';
+import { weakSectionsByJuz, weakSpots } from '@/lib/forecast';
+import { attentionIn, attentionOf, isLate, retentionHealth, retentionNow, surahLine } from '@/lib/health';
+import { passageOutlook, DEFAULT_SETTINGS, NO_AGENDA, type PassageOutlook, type PlanSettings } from '@/lib/plan';
 import { FIRM_STRENGTH } from '@/lib/strength';
-import { NOW, snapshotOf } from '@/lib/testing';
+import { juz, NOW, type Part, snapshotOf } from '@/lib/testing';
 
 describe('retention health', () => {
   test('from recorded recitations: firm or settled is strong, slipping needs attention, the rest developing', () => {
@@ -69,5 +70,51 @@ describe('retention now, in sections', () => {
     const r = retentionNow([passage(q1, 'standard', 0), passage(q2, 'repair', 0)], NOW);
     expect(surahLine(r.surahs[0])).toBe('1 slipping section');
     expect(r.surahs[0].juz).toBe(juzOfAyah(passageRange(q2).start));
+  });
+});
+
+describe('X3 (D-F, E25): one rule behind every "Needs attention"', () => {
+  // Week ahead (weakSpots), You and the Quran tab (weakSectionsByJuz), the weak-spots note (weakSpots' count) and
+  // Weekly insights (retentionNow) all list the sections attentionOf finds; Developing is never among them.
+  const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'parts', goalJuz: [28, 29, 30], minutes: 30 };
+  const cases: { name: string; parts: Part[]; has: ('slipping' | 'late')[] }[] = [
+    { name: 'mixed', parts: [{ ranges: [juz(30)], strength: 0.95, reviewedDaysAgo: 2 }, { ranges: [surahRange(67)], strength: 0.7, reviewedDaysAgo: 1 }, { ranges: [surahRange(68)], strength: 0.5, reviewedDaysAgo: 3 }, { ranges: [surahRange(71)], strength: 0.3, reviewedDaysAgo: 20 }], has: ['slipping'] },
+    { name: 'late and solid', parts: [{ ranges: [juz(29)], strength: 0.9, reviewedDaysAgo: 20 }, { ranges: [juz(30)], strength: 1, reviewedDaysAgo: 1 }], has: ['late'] },
+    { name: 'developing only', parts: [{ ranges: [juz(28)], strength: 0.7, reviewedDaysAgo: 0 }], has: [] },
+    { name: 'nothing memorized', parts: [], has: [] },
+  ];
+  test.each(cases)('$name', ({ parts, has }) => {
+    const s = snapshotOf(parts);
+    const outlook = passageOutlook(s, settings, NOW, NO_AGENDA);
+    const rule = attentionOf(s, settings, NOW, NO_AGENDA);
+    // The rule is the plan's own: repair or past the deadline, by heart never.
+    for (const p of outlook) expect(rule.get(p.passage) ?? null).toBe(attentionIn(p, NOW));
+    const listed = new Set(rule.keys());
+    expect([...new Set(rule.values())].sort()).toEqual(has);
+    // Week ahead: the runs cover exactly the listed sections.
+    const spots = weakSpots(s, settings, NOW, 10_000, NO_AGENDA);
+    const fromSpots = new Set<number>();
+    for (const spot of spots) for (let p = spot.first; p <= spot.last; p++) fromSpots.add(p);
+    expect([...fromSpots].sort((a, b) => a - b)).toEqual([...listed].sort((a, b) => a - b));
+    for (const spot of spots) for (let p = spot.first; p <= spot.last; p++) expect(rule.get(p) === 'late').toBe(spot.need === 'late');
+    // You and the Quran tab: the same sections, by juz.
+    const byJuz = weakSectionsByJuz(s, settings, NOW, NO_AGENDA);
+    expect(byJuz.reduce((a, b) => a + b, 0)).toBe(listed.size);
+    // Weekly insights: Needs attention counts the same sections, slipping and overdue the same split.
+    const now = retentionNow(outlook, NOW);
+    expect(now.sections.attention).toBe(listed.size);
+    expect(now.surahs.reduce((a, x) => a + x.slipping, 0)).toBe([...rule.values()].filter((w) => w === 'slipping').length);
+    expect(now.surahs.reduce((a, x) => a + x.late, 0)).toBe([...rule.values()].filter((w) => w === 'late').length);
+    // Developing is never Needs attention anywhere.
+    for (const p of outlook) if (!listed.has(p.passage)) expect(p.byHeart || p.tier !== 'repair').toBe(true);
+  });
+
+  test('between the repair line and solid is Developing everywhere (xf.md K1)', () => {
+    const s = snapshotOf([{ ranges: [surahRange(67)], strength: 0.7, reviewedDaysAgo: 1 }]);
+    expect(weakSpots(s, settings, NOW, 20, NO_AGENDA)).toEqual([]);
+    expect(weakSectionsByJuz(s, settings, NOW, NO_AGENDA).every((n) => n === 0)).toBe(true);
+    const now = retentionNow(passageOutlook(s, settings, NOW, NO_AGENDA), NOW);
+    expect(now.sections.attention).toBe(0);
+    expect(now.surahs.find((x) => x.surah === 67)!.health).toBe('developing');
   });
 });

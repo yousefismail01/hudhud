@@ -467,18 +467,18 @@ describe('names (Phase 1)', () => {
 });
 
 describe('cross-feature (Phase 7)', () => {
-  pinned('E24: the forecast gives a reading-only reciter no hifz tasks on any day', () => {
+  test('E24: the forecast gives a reading-only reciter no hifz tasks on any day', () => {
     const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'parts', goalJuz: [29, 30], minutes: 30, hifz: false };
     const s = snapshotOf([{ ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 4 }, { ranges: [juz(29)], strength: 0.7, reviewedDaysAgo: 12 }]);
     const days = forecast(s, settings, NOW, [], 7, NO_AGENDA);
     expect(days.map((d) => d.tasks.length)).toEqual(days.map(() => 0));
   });
 
-  pinned('E25: one weakness rule: a section Weekly insights counts as needing attention is a weak spot, and the reverse', () => {
+  test('E25: one weakness rule: a section Weekly insights counts as needing attention is a weak spot, and the reverse', () => {
     // Al-Mulk recorded 0.70, reviewed yesterday; Juz 30 solid (xf.md K1).
     const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'parts', goalJuz: [29, 30], minutes: 30 };
     const s = snapshotOf([{ ranges: [surahRange(67)], strength: 0.7, reviewedDaysAgo: 1 }, { ranges: [juz(30)], strength: 0.95, reviewedDaysAgo: 2 }]);
-    const weak = weakSpots(s, NOW, 20).some((w) => w.surah === 67);
+    const weak = weakSpots(s, settings, NOW, 20).some((w) => w.surah === 67);
     const attention = retentionNow(passageOutlook(s, settings, NOW, NO_AGENDA), NOW).surahs.find((x) => x.surah === 67)!.health === 'attention';
     expect({ weakSpot: weak, needsAttention: attention }).toEqual({ weakSpot: attention, needsAttention: attention });
   });

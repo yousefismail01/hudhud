@@ -153,7 +153,7 @@ describe('weakSpots', () => {
   ]);
 
   test('runs of passages within a surah, weakest first, solid material left out', () => {
-    const spots = weakSpots(snapshot, NOW, 10);
+    const spots = weakSpots(snapshot, settings, NOW, 10);
     // Passages, not pages: Madinah pages 10-12 lie in passages 9-11, but passage 11 also holds
     // the solid page 13, so it is a shaky run of its own; pages 48-51 split at the surah.
     expect(spots.map((s) => [s.surah, s.first, s.last, s.confidence])).toEqual([
@@ -172,9 +172,9 @@ describe('weakSpots', () => {
   });
 
   test('weakSectionsByJuz counts the same sections, each in the juz it begins in', () => {
-    const byJuz = weakSectionsByJuz(snapshot, NOW);
+    const byJuz = weakSectionsByJuz(snapshot, settings, NOW);
     expect(byJuz).toHaveLength(30);
-    const spots = weakSpots(snapshot, NOW, 1000);
+    const spots = weakSpots(snapshot, settings, NOW, 1000);
     const expected = new Array<number>(30).fill(0);
     for (const spot of spots) for (let p = spot.first; p <= spot.last; p++) expected[juzOfAyah(passageRange(p).start) - 1]++;
     expect(byJuz).toEqual(expected);
@@ -182,12 +182,12 @@ describe('weakSpots', () => {
     expect(byJuz[0]).toBe(6);
     expect(byJuz[2]).toBe(4);
     expect(byJuz.reduce((a, b) => a + b, 0)).toBe(10);
-    expect(weakSectionsByJuz(snapshotOf([{ ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 1 }]), NOW).every((n) => n === 0)).toBe(true);
+    expect(weakSectionsByJuz(snapshotOf([{ ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 1 }]), settings, NOW).every((n) => n === 0)).toBe(true);
   });
 
   test('respects the limit, and finds nothing when all is solid', () => {
-    expect(weakSpots(snapshot, NOW, 2)).toHaveLength(2);
-    expect(weakSpots(snapshotOf([{ ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 1 }]), NOW, 5)).toEqual([]);
+    expect(weakSpots(snapshot, settings, NOW, 2)).toHaveLength(2);
+    expect(weakSpots(snapshotOf([{ ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 1 }]), settings, NOW, 5)).toEqual([]);
   });
 });
 
@@ -221,5 +221,37 @@ describe('restingWell', () => {
 
   test('respects the limit', () => {
     expect(restingWell(snapshot, settings, NOW, 3)).toHaveLength(3);
+  });
+});
+
+describe('X1: forecast day 1 is the next day the store would plan', () => {
+  // A reciter several days in, so the agenda has a walk, returns and goals of its own; then a day whose plan has
+  // nothing left to recite (every task done, or a rest day): tomorrow's forecast is exactly the store's own plan
+  // for tomorrow (settle the agenda at tomorrow, then build), with nothing invented for today.
+  function evolved(s: PlanSettings, days: number) {
+    let state = { snapshot: snapshotOf(PARTS), agenda: NO_AGENDA };
+    let time = NOW;
+    for (let i = 0; i < days; i++) {
+      time = noonOf(shiftDay(dayKey(NOW), i));
+      const agenda = settleAgenda(state.agenda, state.snapshot, s, time).agenda;
+      state = afterDayWith(state.snapshot, s, buildPlan(state.snapshot, s, time, agenda), time, agenda);
+    }
+    return { ...state, time: noonOf(shiftDay(dayKey(NOW), days)) };
+  }
+
+  test.each([
+    ['every task done', settings],
+    ['a rest day', restful],
+  ])('%s', (_name, s) => {
+    for (let days = 1; days <= 6; days++) {
+      const { snapshot, agenda: before, time } = evolved(s, days);
+      const agenda = settleAgenda(before, snapshot, s, time).agenda;
+      const today = buildPlan(snapshot, s, time, agenda).map((t) => ({ ...t, done: true }));
+      const tomorrow = noonOf(shiftDay(dayKey(time), 1));
+      const real = settleAgenda(agenda, snapshot, s, tomorrow).agenda;
+      const day1 = forecast(snapshot, s, time, today, 2, agenda)[1];
+      expect(day1.day).toBe(dayKey(tomorrow));
+      expect(day1.tasks).toEqual(day1.rest ? [] : buildPlan(snapshot, s, tomorrow, real));
+    }
   });
 });

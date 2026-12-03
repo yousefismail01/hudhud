@@ -66,12 +66,12 @@ export function MotiveNotes({
   /** Another suggestion is showing (the by-heart card): the focus one waits, so only one asks at a time. */
   suggesting?: boolean;
 }) {
-  const { settings, status, snapshot, now, log, motiveHints, dismissPaceHint, guidance, dismissGuidance, setFocus, markAsked, goals, pausedDays, daysSet } = useStore();
+  const { settings, status, snapshot, now, log, motiveHints, dismissPaceHint, guidance, dismissGuidance, setFocus, markAsked, goals, pausedDays, daysSet, agenda } = useStore();
   const heart = useHeartOffer();
   const motives = settings.motives;
   const hifz = settings.hifz !== false;
   const wantsWeak = hifz && hasMotive(motives, 'weak');
-  const weak = useMemo(() => (wantsWeak ? weakSpots(snapshot, now, WEAK_COUNTED).length : 0), [wantsWeak, snapshot, now]);
+  const weak = useMemo(() => (wantsWeak ? weakSpots(snapshot, settings, now, WEAK_COUNTED, agenda).length : 0), [wantsWeak, snapshot, settings, now, agenda]);
   const recitedDays = useMemo(() => new Set(log.map((row) => row.day)), [log]);
   const today = dayKey(now);
 

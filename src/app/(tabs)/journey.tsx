@@ -34,7 +34,7 @@ import { face, Txt } from '@/ui/type';
 
 type Shown = 'surah' | 'juz' | 'saved' | 'marked';
 
-type Row = { key: string; number: number | null; title: string; detail: string; /** The detail as VoiceOver says it, when it differs (a goal's day in full). */ spoken?: string; page: number; share: number | null; dot?: HighlightColor; onPress: () => void; hint?: string; /** Sections no longer solid (lib/forecast `weakSectionsByJuz`); shown only when some are. */ weak?: number };
+type Row = { key: string; number: number | null; title: string; detail: string; /** The detail as VoiceOver says it, when it differs (a goal's day in full). */ spoken?: string; page: number; share: number | null; dot?: HighlightColor; onPress: () => void; hint?: string; /** Sections that need attention (lib/forecast `weakSectionsByJuz`, D-F); shown only when some are. */ weak?: number };
 
 const openPage = (page: number) => router.push({ pathname: '/mushaf', params: { page: String(page) } });
 
@@ -43,7 +43,7 @@ export default function QuranScreen() {
   const { settings } = useSettings();
   const { marks } = useStore();
   // A dated goal on exactly this surah or juz is said in its row (lib/goal-words): its day, in the row's own line.
-  const { goals } = useToday();
+  const { goals, agenda } = useToday();
   const today = dayKey(now);
   const hifz = showsQuranActions(settings.hifz);
   const [shown, setShown] = useState<Shown>('surah');
@@ -72,8 +72,8 @@ export default function QuranScreen() {
       }),
     [snapshot, hifz, goals, today],
   );
-  // Sections no longer solid, by juz (Q-057: weak material was reachable only from Week ahead and Weekly insights).
-  const weakByJuz = useMemo(() => (hifz ? weakSectionsByJuz(snapshot, now) : null), [hifz, snapshot, now]);
+  // Sections that need attention, by juz (Q-057; lib/health `attentionOf`, the one rule, D-F).
+  const weakByJuz = useMemo(() => (hifz ? weakSectionsByJuz(snapshot, settings, now, agenda) : null), [hifz, snapshot, settings, now, agenda]);
   const juzRows = useMemo<Row[]>(
     () =>
       Array.from({ length: TOTAL_JUZ }, (_, i) => {

@@ -23,6 +23,7 @@ import {
 } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import { settleGoals } from '@/lib/goals';
+import { attentionOf } from '@/lib/health';
 import { heartMask, heartRated, settleHeart } from '@/lib/heart';
 import { pausedOn } from '@/lib/pause';
 import { type Snapshot, strengthNow, withHeart } from '@/lib/snapshot';
@@ -183,7 +184,9 @@ function forecastDays(snapshot: Snapshot, settings: PlanSettings, now: number, t
     const noon = noonOf(day);
     const settled = settleAgenda(state.agenda, state.snapshot, settings, noon);
     const rest = !isActiveDay(settings, noon);
-    const tasks = rest ? [] : buildPlan(state.snapshot, settings, noon, settled.agenda);
+    // A reading-only reciter (`settings.hifz === false`) has no hifz work on any day (PLAN X2, E24), as the store's
+    // `planNow` keeps none for today: day 0 is the store's own plan, the days after are never built.
+    const tasks = rest || settings.hifz === false ? [] : buildPlan(state.snapshot, settings, noon, settled.agenda);
     out.push({ day, rest, ...(pausedOn(settled.agenda.pause, day) ? { lighter: true } : {}), tasks, minutes: minutesOf(tasks), skipped: [], returning: settled.returned });
     if (i + 1 < days) state = afterDayWith(state.snapshot, settings, tasks, noon, settled.agenda);
   }
@@ -208,18 +211,24 @@ export type Stretch = {
   confidence: Confidence;
 };
 
-export type WeakSpot = Stretch;
+/** How a weak spot needs attention: slipping ('weak' or 'shaky', as the run holds now) or past its deadline ('late'). */
+export type WeakNeed = 'weak' | 'shaky' | 'late';
+export type WeakSpot = Stretch & { need: WeakNeed };
 export type RestingStretch = Stretch & { tier: 'firm' | 'settled'; dueDay: string; dueAt: number };
 
 type PassageStat = { passage: number; sum: number; count: number };
 
-/** A surah's passages, with the strength of the memorized ayahs in each. */
-function surahPassages(snapshot: Snapshot, now: number, surah: number): PassageStat[] {
+/** A surah's passages, with the strength of the memorized ayahs in each (none counted in a passage not `wanted`). */
+function surahPassages(snapshot: Snapshot, now: number, surah: number, wanted?: (passage: number) => boolean): PassageStat[] {
   const { start, end } = surahRange(surah);
   const out: PassageStat[] = [];
   for (let passage = passageOfAyah(start); passage <= passageOfAyah(end); passage++) {
     const range = passageRange(passage);
     const stat: PassageStat = { passage, sum: 0, count: 0 };
+    if (wanted && !wanted(passage)) {
+      out.push(stat);
+      continue;
+    }
     for (let id = range.start; id <= range.end; id++) {
       if (snapshot.state[id] !== AyahState.Memorized) continue;
       stat.sum += strengthNow(snapshot, id, now);
@@ -232,13 +241,13 @@ function surahPassages(snapshot: Snapshot, now: number, surah: number): PassageS
 
 /**
  * Runs of consecutive passages within each surah whose `key` is equal and not
- * null. A passage with nothing memorized breaks the run.
+ * null. A passage with nothing memorized breaks the run, as does one not `wanted` (never keyed, so not measured).
  */
-function runs<K>(snapshot: Snapshot, now: number, keyOf: (passage: number, strength: number) => K | null) {
+function runs<K>(snapshot: Snapshot, now: number, keyOf: (passage: number, strength: number) => K | null, wanted?: (passage: number) => boolean) {
   const found: { surah: number; first: number; last: number; sum: number; count: number; key: K }[] = [];
   for (const { n } of surahs) {
     let run: (typeof found)[number] | null = null;
-    for (const stat of surahPassages(snapshot, now, n)) {
+    for (const stat of surahPassages(snapshot, now, n, wanted)) {
       const key = stat.count ? keyOf(stat.passage, stat.sum / stat.count) : null;
       if (key === null) {
         run = null;
@@ -271,30 +280,34 @@ function runs<K>(snapshot: Snapshot, now: number, keyOf: (passage: number, stren
   });
 }
 
-/** Memorized material that is no longer solid, in runs of passages within a surah, weakest first. */
-export function weakSpots(snapshot: Snapshot, now: number, limit: number): WeakSpot[] {
-  return runs(snapshot, now, (_passage, strength) => {
+/**
+ * Memorized material that needs attention, in runs of passages within a surah, weakest first. Which sections is
+ * lib/health `attentionOf`, the one rule (D-F, E25): the plan's repair tier (`need` 'weak' or 'shaky', by how the
+ * run holds now) or past its deadline (`need` 'late'). Held but not yet proven is Developing, never a weak spot.
+ */
+export function weakSpots(snapshot: Snapshot, settings: PlanSettings, now: number, limit: number, agenda: Agenda = NO_AGENDA): WeakSpot[] {
+  const attention = attentionOf(snapshot, settings, now, agenda);
+  return runs(snapshot, now, (passage, strength): WeakNeed | null => {
+    const why = attention.get(passage);
+    if (!why) return null;
+    if (why === 'late') return 'late';
     const confidence = confidenceOf(strength);
-    return confidence === 'solid' ? null : confidence;
-  })
+    return confidence === 'solid' ? 'shaky' : confidence;
+  }, (passage) => attention.has(passage))
     // Rounded so float noise in a mean does not reorder runs that are equally weak.
     .sort((a, b) => Math.round(a.strength * 1000) - Math.round(b.strength * 1000) || a.first - b.first)
     .slice(0, limit)
-    .map(({ key: _key, ...spot }) => spot);
+    .map(({ key, ...spot }) => ({ ...spot, need: key }));
 }
 
 /**
- * How many memorized sections are no longer solid (shaky or forgotten: what `weakSpots` finds, without its limit), in
- * each juz; index 0 is Juz 1. A section counts in the juz it begins in, as lib/outline `juzCounts` counts it. The
+ * How many memorized sections need attention (lib/health `attentionOf`: what `weakSpots` finds, without its limit),
+ * in each juz; index 0 is Juz 1. A section counts in the juz it begins in, as lib/outline `juzCounts` counts it. The
  * Quran tab's juz rows and You's Needs attention row read it (Q-057), so no screen counts weak material again.
  */
-export function weakSectionsByJuz(snapshot: Snapshot, now: number): number[] {
+export function weakSectionsByJuz(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): number[] {
   const out = new Array<number>(TOTAL_JUZ).fill(0);
-  for (const { n } of surahs) {
-    for (const stat of surahPassages(snapshot, now, n)) {
-      if (stat.count && confidenceOf(stat.sum / stat.count) !== 'solid') out[juzOfAyah(passageRange(stat.passage).start) - 1]++;
-    }
-  }
+  for (const passage of attentionOf(snapshot, settings, now, agenda).keys()) out[juzOfAyah(passageRange(passage).start) - 1]++;
   return out;
 }
 

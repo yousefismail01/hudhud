@@ -26,7 +26,9 @@ import { color, hue, margin, radius, ratingHue, space, useLines } from '@/ui/tok
 import { Txt } from '@/ui/type';
 import { WeekChart, WeekLegend } from '@/ui/week-chart';
 
-const CONFIDENCE_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Slipping' } as const;
+// What a weak spot needs (lib/forecast `WeakNeed`): slipping, as it holds now, or past its deadline (lib/health surahLine's word).
+const NEED_WORD = { shaky: 'Shaky', weak: 'Slipping', late: 'Overdue' } as const;
+const NEED_HUE = { shaky: 'shaky', weak: 'weak', late: 'shaky' } as const;
 const SHOWN = 5;
 /** The months chart's height. */
 const MONTH_CHART = 64;
@@ -67,7 +69,7 @@ export default function WeekScreen() {
   const servedBy = useMemo(() => days.map((d) => d.tasks.map((t) => (t.done ? [] : goalsServed(agenda.goals, t).map((g) => goalTitle(g.target))))), [days, agenda.goals]);
   const notes = useMemo(() => (hifz ? workloadNotes(days, reads, budget, servedBy.map((d) => d.flat())) : []), [hifz, days, reads, budget, servedBy]);
   const goalLines = useMemo(() => (hifz ? weekGoalLines(goals, days.map((d, i) => ({ day: d.day, name: i === 0 ? 'today' : i === 1 ? 'tomorrow' : WEEKDAY_NAMES[weekdayOf(d.day)] }))) : []), [hifz, goals, days]);
-  const weak = useMemo(() => (hifz ? weakSpots(snapshot, now, SHOWN) : []), [hifz, snapshot, now]);
+  const weak = useMemo(() => (hifz ? weakSpots(snapshot, settings, now, SHOWN, agenda) : []), [hifz, snapshot, settings, now, agenda]);
   const resting = useMemo(() => (hifz ? restingWell(snapshot, settings, now, SHOWN, agenda) : []), [hifz, snapshot, settings, now, agenda]);
   const [chosen, setChosen] = useState(0);
   const lines = useLines();
@@ -141,10 +143,10 @@ export default function WeekScreen() {
                 <ListRow
                   key={`${spot.surah}-${spot.first}`}
                   title={rangeWord(spot.range)}
-                  detail={CONFIDENCE_WORD[spot.confidence]}
+                  detail={NEED_WORD[spot.need]}
                   symbol="circle.fill"
-                  symbolTone={ratingHue[spot.confidence]}
-                  spoken={`${rangeWord(spot.range)}, ${CONFIDENCE_WORD[spot.confidence]}`}
+                  symbolTone={ratingHue[NEED_HUE[spot.need]]}
+                  spoken={`${rangeWord(spot.range)}, ${NEED_WORD[spot.need]}`}
                   accessibilityHint={`Opens Juz ${spot.juz}`}
                   onPress={() => router.push({ pathname: '/juz/[juz]', params: { juz: String(spot.juz) } })}
                 />

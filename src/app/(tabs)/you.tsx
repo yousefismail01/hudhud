@@ -51,7 +51,7 @@ function You() {
   // Borders in the app's own theme (tokens `useLines`).
   const lines = useLines();
   const edge = { borderColor: lines.hairline };
-  const { asides, goals } = useToday();
+  const { asides, goals, agenda } = useToday();
   const { level, noor, streak, bestStreak, snapshot, now, log, khatm, readSpeed } = useProgress();
   const { settings } = useSettings();
   const hifz = settings.hifz !== false;
@@ -75,13 +75,13 @@ function You() {
   };
 
   const share = level.needed ? level.into / level.needed : 0;
-  // Sections no longer solid (lib/forecast, the Quran tab's juz rows' figure), and the weakest stretch's juz: the row
+  // Sections that need attention (lib/forecast over lib/health `attentionOf`, the Quran tab's juz rows' figure), and the weakest stretch's juz: the row
   // opens there, as Week ahead's Needs attention does (Q-057).
   const weak = useMemo(() => {
     if (!hifz) return { count: 0, juz: null };
-    const count = weakSectionsByJuz(snapshot, now).reduce((sum, n) => sum + n, 0);
-    return { count, juz: count ? (weakSpots(snapshot, now, 1)[0]?.juz ?? null) : null };
-  }, [hifz, snapshot, now]);
+    const count = weakSectionsByJuz(snapshot, settings, now, agenda).reduce((sum, n) => sum + n, 0);
+    return { count, juz: count ? (weakSpots(snapshot, settings, now, 1, agenda)[0]?.juz ?? null) : null };
+  }, [hifz, snapshot, settings, now, agenda]);
   // The open goal with the nearest day (the plan lists them so), for the Goals row.
   const nearestGoal = goals.find((g) => g.status !== 'met') ?? null;
   // The tab pressed again while in front: back to the top.
@@ -189,7 +189,7 @@ function You() {
                 <Button kind="outline" small label={nearestGoal ? 'View' : 'Set a goal'} onPress={() => go('/goals')} />
               </View>
             ) : null}
-            {/* Material no longer solid, when there is some (lib/shown): opens the weakest stretch's juz. */}
+            {/* Material that needs attention (lib/health `attentionOf`), when there is some (lib/shown): opens the weakest stretch's juz. */}
             {showsNeedsAttention(settings.hifz, weak.count) && weak.juz !== null ? (
               <Tap label={`Needs attention, ${needsAttentionDetail(weak.count)}`} onPress={() => go({ pathname: '/juz/[juz]', params: { juz: String(weak.juz) } })} style={[styles.goal, styles.attention]}>
                 <View style={styles.attentionMark}>

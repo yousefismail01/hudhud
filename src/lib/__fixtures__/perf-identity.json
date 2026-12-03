@@ -127,7 +127,7 @@
   "extraChoices": "bbc4dfaff8a7a666:271",
   "passageOutlook": "1852da76213bb61d:6137",
   "sessionNew": "ab523ecd0197b20c:222",
-  "weakSpots": "556fce7d08e13156:152",
+  "weakSpots": "741638a51685432c:2",
   "restingWell": "ace59f3fc3bb2c7a:1039",
   "planStatusLately": "0b46192d4859b028:159",
   "finishWindowLately": "7a9494e5158243b4:125"
@@ -146,7 +146,7 @@
   "extraChoices": "8c9c2bcdae4d08c6:211",
   "passageOutlook": "00887c782ba552af:6111",
   "sessionNew": "83be576ff27f78bc:162",
-  "weakSpots": "9ad91df91edca51a:151",
+  "weakSpots": "e085a4345aba3f65:812",
   "restingWell": "c9147a74e2488235:1040",
   "planStatusLately": "6878283fed3acb74:150",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -165,7 +165,7 @@
   "extraChoices": "2c35face39c4ccbf:220",
   "passageOutlook": "17add56f9bd212a0:6119",
   "sessionNew": "a11ef0c6715fac61:171",
-  "weakSpots": "cb7d1cf467936301:151",
+  "weakSpots": "96143189beba1a78:812",
   "restingWell": "70e232f9580231d4:1040",
   "planStatusLately": "3845f63ca01816eb:150",
   "finishWindowLately": "7609cac7ce41b98c:98"
@@ -184,7 +184,7 @@
   "extraChoices": "a1c28233c00b5802:223",
   "passageOutlook": "c89cebbc5f69b047:6129",
   "sessionNew": "d4fe72ad8e2758c0:174",
-  "weakSpots": "556fce7d08e13156:152",
+  "weakSpots": "abe918f386d04828:813",
   "restingWell": "3e643c4e5b0ef9bf:1041",
   "planStatusLately": "3d21e0de98b174c9:602",
   "finishWindowLately": "0ad4700b4f5678d2:334"
@@ -203,7 +203,7 @@
   "extraChoices": "2f2cfd0ace9c249f:228",
   "passageOutlook": "00887c782ba552af:6111",
   "sessionNew": "77074ba47b882a21:4",
-  "weakSpots": "9ad91df91edca51a:151",
+  "weakSpots": "e085a4345aba3f65:812",
   "restingWell": "c9147a74e2488235:1040",
   "planStatusLately": "1ec78c416d97dc48:149",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -222,7 +222,7 @@
   "extraChoices": "8f0f1e82a38ff0bd:219",
   "passageOutlook": "00887c782ba552af:6111",
   "sessionNew": "d52c20780eee58a7:170",
-  "weakSpots": "cb7d1cf467936301:151",
+  "weakSpots": "96143189beba1a78:812",
   "restingWell": "e4f42c1787f47bae:1040",
   "planStatusLately": "f9ab4b59b2b528a6:159",
   "finishWindowLately": "3a189cb44f29daaf:125"
@@ -241,7 +241,7 @@
   "extraChoices": "bbc4dfaff8a7a666:271",
   "passageOutlook": "4ca63f10685fca27:9615",
   "sessionNew": "ab523ecd0197b20c:222",
-  "weakSpots": "741638a51685432c:2",
+  "weakSpots": "71f55eac4416040f:821",
   "restingWell": "2a951b602a02ccd1:1042",
   "planStatusLately": "65a253f147737cc8:150",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -260,7 +260,7 @@
   "extraChoices": "62fc9356f4cd7011:223",
   "passageOutlook": "3cf3805307948c5a:9597",
   "sessionNew": "0d7e8d64e532fab3:174",
-  "weakSpots": "741638a51685432c:2",
+  "weakSpots": "80d150ed8526c9bc:820",
   "restingWell": "a60ff4a732d0bbb2:1041",
   "planStatusLately": "4559d851a999e800:605",
   "finishWindowLately": "baafcafd526fc828:361"
@@ -279,7 +279,7 @@
   "extraChoices": "7d14c88622682937:220",
   "passageOutlook": "fce36b9b04c7d5c4:9587",
   "sessionNew": "a275baea13e03259:171",
-  "weakSpots": "741638a51685432c:2",
+  "weakSpots": "56213add7db6a812:818",
   "restingWell": "edc605a8c1613e83:1038",
   "planStatusLately": "b7f14591d5760032:151",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -298,7 +298,7 @@
   "extraChoices": "124c7ad121b22fae:225",
   "passageOutlook": "5e474d0ca7bfdbf5:3651",
   "sessionNew": "46a24fab5f2a406c:176",
-  "weakSpots": "741638a51685432c:2",
+  "weakSpots": "71f55eac4416040f:821",
   "restingWell": "5f03bb421d4047bd:1038",
   "planStatusLately": "fb4a387f3d3842a2:150",
   "finishWindowLately": "e71f9c6447a894dd:98"
@@ -317,7 +317,7 @@
   "extraChoices": "9ef7c1b7c6ef4342:225",
   "passageOutlook": "a11769f71cb2c92e:9597",
   "sessionNew": "afb3df8d086da568:176",
-  "weakSpots": "741638a51685432c:2",
+  "weakSpots": "50ea0545c9bd6a16:819",
   "restingWell": "9306e46c735c5acb:1038",
   "planStatusLately": "97bca5308e662887:160",
   "finishWindowLately": "c90daea29add637d:125"
@@ -336,7 +336,7 @@
   "extraChoices": "d47ea20ab9ad0f59:224",
   "passageOutlook": "fce36b9b04c7d5c4:9587",
   "sessionNew": "003c03b225a0383f:175",
-  "weakSpots": "741638a51685432c:2",
+  "weakSpots": "56213add7db6a812:818",
   "restingWell": "edc605a8c1613e83:1038",
   "planStatusLately": "0f9ad2645d2c8a1b:612",
   "finishWindowLately": "37e105082d3b0247:355"
@@ -355,7 +355,7 @@
   "extraChoices": "c4873bbb3a3ae784:211",
   "passageOutlook": "c1f3034027379ad5:15976",
   "sessionNew": "2e5d7d29fa0653ce:162",
-  "weakSpots": "ce99e29c3a92f971:746",
+  "weakSpots": "4467f5ac015a5e97:819",
   "restingWell": "e4aba333698a22f0:1032",
   "planStatusLately": "e86c108fde9eae7c:151",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -374,7 +374,7 @@
   "extraChoices": "17d8a5c647085a15:215",
   "passageOutlook": "639b40a6957c5491:15958",
   "sessionNew": "5dde3ba418f08427:166",
-  "weakSpots": "f572ce24b75db299:747",
+  "weakSpots": "1202f393bf9ed288:818",
   "restingWell": "b1fa91b8657c303d:1031",
   "planStatusLately": "a4016208f9bfa82f:151",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -393,7 +393,7 @@
   "extraChoices": "7d14c88622682937:220",
   "passageOutlook": "4d88b09a6664d857:9837",
   "sessionNew": "a275baea13e03259:171",
-  "weakSpots": "a8d9d9271b0520ae:747",
+  "weakSpots": "7d93af0db2676822:819",
   "restingWell": "f97e01fa2a78e8b9:1031",
   "planStatusLately": "31b29fbcc27f7579:160",
   "finishWindowLately": "8ee5421c838b823d:125"
@@ -412,7 +412,7 @@
   "extraChoices": "1b3a63a59d0dab2a:222",
   "passageOutlook": "84f75a1d5101bce8:15975",
   "sessionNew": "5a582ad95cd9a9dc:173",
-  "weakSpots": "ce99e29c3a92f971:746",
+  "weakSpots": "00a0cbd754aad8ee:817",
   "restingWell": "45a3445cbfa9de1d:1039",
   "planStatusLately": "7f0eb97ac73b51ef:602",
   "finishWindowLately": "100f0f69900b0904:286"
@@ -431,7 +431,7 @@
   "extraChoices": "e32d5c4f08cbc158:212",
   "passageOutlook": "397f0918a5a4f2a3:15915",
   "sessionNew": "5d9796c75c12b42e:163",
-  "weakSpots": "f572ce24b75db299:747",
+  "weakSpots": "2d6df007877191d2:818",
   "restingWell": "24c573a333192d44:1030",
   "planStatusLately": "d7fb600405e2adf9:160",
   "finishWindowLately": "be0da2d9d41b15fe:125"
@@ -450,7 +450,7 @@
   "extraChoices": "dcce95e3dd8770ce:214",
   "passageOutlook": "397f0918a5a4f2a3:15915",
   "sessionNew": "93532f0f2e955688:165",
-  "weakSpots": "a8d9d9271b0520ae:747",
+  "weakSpots": "97ff6d11740770d4:818",
   "restingWell": "09b618fc6b407425:1031",
   "planStatusLately": "f66ffbd536d0ae74:160",
   "finishWindowLately": "80071c67ed964998:125"
@@ -469,7 +469,7 @@
   "extraChoices": "dd12dc2f60fe4d14:204",
   "passageOutlook": "35d8f6ca1c32d243:25013",
   "sessionNew": "b4a610435fc25cca:155",
-  "weakSpots": "c60cf2f56e9b023c:749",
+  "weakSpots": "7b3980d7ff64179e:818",
   "restingWell": "cd1b25e03d4de335:1031",
   "planStatusLately": "cf2837ef555c18c6:151",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -488,7 +488,7 @@
   "extraChoices": "62fc9356f4cd7011:223",
   "passageOutlook": "8dd623d9b51a0b3a:18875",
   "sessionNew": "0d7e8d64e532fab3:174",
-  "weakSpots": "ec13075f2d5c3d28:749",
+  "weakSpots": "b6ab906e7b716eb1:816",
   "restingWell": "6abf827d2a507c48:1030",
   "planStatusLately": "2b28e14832faa223:597",
   "finishWindowLately": "e46983e11a05823e:324"
@@ -507,7 +507,7 @@
   "extraChoices": "b11bd834bd73cced:208",
   "passageOutlook": "9c8b5ece19b721a3:24995",
   "sessionNew": "95327cfc5d135fab:159",
-  "weakSpots": "b1ad577007803293:749",
+  "weakSpots": "13093a84d3e955f1:816",
   "restingWell": "5ca79c7b648aa75e:1031",
   "planStatusLately": "fc557ef8e109e0a5:151",
   "finishWindowLately": "4ef39d712358d992:98"
@@ -526,7 +526,7 @@
   "extraChoices": "059109e4e3a7c92b:204",
   "passageOutlook": "da6dfc2a1821adad:25013",
   "sessionNew": "dba86c04d9a020f5:155",
-  "weakSpots": "c60cf2f56e9b023c:749",
+  "weakSpots": "7b3980d7ff64179e:818",
   "restingWell": "2a58b17695cadba5:1031",
   "planStatusLately": "df67a9bb1a2291ac:160",
   "finishWindowLately": "fdae8d35694e028c:125"
@@ -545,7 +545,7 @@
   "extraChoices": "ac10fa108b1f5d35:208",
   "passageOutlook": "292dcad3f3c31e36:24995",
   "sessionNew": "b1801b0c9313639b:159",
-  "weakSpots": "ec13075f2d5c3d28:749",
+  "weakSpots": "b6ab906e7b716eb1:816",
   "restingWell": "1d63a1c3fa5dd560:1030",
   "planStatusLately": "0215209cb095df37:160",
   "finishWindowLately": "f40bde3f8a817ddc:125"
@@ -564,7 +564,7 @@
   "extraChoices": "466fa458864286a5:223",
   "passageOutlook": "201fca1cd0773f43:24992",
   "sessionNew": "5e5ad00ee623de97:174",
-  "weakSpots": "b1ad577007803293:749",
+  "weakSpots": "5baf3a273180274c:817",
   "restingWell": "5225318c610df3ff:1038",
   "planStatusLately": "d7075deca652c671:612",
   "finishWindowLately": "60ef4fc9d0591fea:359"
@@ -583,7 +583,7 @@
   "extraChoices": "404f2d490987e476:207",
   "passageOutlook": "37c0e23070fa033d:27451",
   "sessionNew": "de58c473af8ff7fc:158",
-  "weakSpots": "62ac3025b38bab10:739",
+  "weakSpots": "35138df16818fef2:814",
   "restingWell": "ff9d28ed39de4586:1032",
   "planStatusLately": "576bb1c28b55cf2f:151",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -602,7 +602,7 @@
   "extraChoices": "e6505fac4e1e3c45:211",
   "passageOutlook": "80842ae026d6f9c1:33398",
   "sessionNew": "f8962cb62d4c74bf:162",
-  "weakSpots": "492ad01875edb81f:737",
+  "weakSpots": "145e301c9ade44e1:814",
   "restingWell": "308d9681dfaa3dc8:1032",
   "planStatusLately": "f3b3db29a55745cc:151",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -621,7 +621,7 @@
   "extraChoices": "46552cdb9f52307e:211",
   "passageOutlook": "80842ae026d6f9c1:33398",
   "sessionNew": "77074ba47b882a21:4",
-  "weakSpots": "5f5ef873fc531334:738",
+  "weakSpots": "bdaeaecb9a3fc844:814",
   "restingWell": "92576053d37553e0:1031",
   "planStatusLately": "5fb8f609bde9d4c6:151",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -640,7 +640,7 @@
   "extraChoices": "1b3a63a59d0dab2a:222",
   "passageOutlook": "3c2189640bb8f8a1:33416",
   "sessionNew": "5a582ad95cd9a9dc:173",
-  "weakSpots": "62ac3025b38bab10:739",
+  "weakSpots": "35138df16818fef2:814",
   "restingWell": "ff9d28ed39de4586:1032",
   "planStatusLately": "4179fb1869a96997:601",
   "finishWindowLately": "b4485c2b8458d444:342"
@@ -659,7 +659,7 @@
   "extraChoices": "0033754794788e0c:205",
   "passageOutlook": "65811bf8939a0cd5:33398",
   "sessionNew": "eb08d0814200dd76:156",
-  "weakSpots": "492ad01875edb81f:737",
+  "weakSpots": "145e301c9ade44e1:814",
   "restingWell": "308d9681dfaa3dc8:1032",
   "planStatusLately": "bdf363742b6c5df9:160",
   "finishWindowLately": "45c6c126319cb883:125"
@@ -678,7 +678,7 @@
   "extraChoices": "d85b7fa1455e1c68:211",
   "passageOutlook": "ad892d584c46960d:27271",
   "sessionNew": "a18743d38c943c9a:162",
-  "weakSpots": "5f5ef873fc531334:738",
+  "weakSpots": "bdaeaecb9a3fc844:814",
   "restingWell": "2a913ad40b616d4f:1038",
   "planStatusLately": "702b5935f3df5efc:160",
   "finishWindowLately": "a1887e2ce0011909:125"
@@ -697,7 +697,7 @@
   "extraChoices": "8a480218fd0ff253:219",
   "passageOutlook": "6c5e44c8707bb29b:46952",
   "sessionNew": "92da9f060f8f6cf1:170",
-  "weakSpots": "b754890ec9e4d409:728",
+  "weakSpots": "fe9effa3d4a505f6:809",
   "restingWell": "d141026f000c704e:1029",
   "planStatusLately": "e83f51bbb37b2d04:151",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -716,7 +716,7 @@
   "extraChoices": "62fc9356f4cd7011:223",
   "passageOutlook": "8729a78646e55ee7:46933",
   "sessionNew": "0d7e8d64e532fab3:174",
-  "weakSpots": "a9cf848b43cb7fac:727",
+  "weakSpots": "759ddd801113f201:806",
   "restingWell": "ff41eb2368f62416:1031",
   "planStatusLately": "71bd6fd659ac2583:582",
   "finishWindowLately": "7636bd44e0ac3b09:254"
@@ -735,7 +735,7 @@
   "extraChoices": "ace6a3f6f0ac4d81:223",
   "passageOutlook": "8729a78646e55ee7:46933",
   "sessionNew": "56ca26e8b0d1501b:174",
-  "weakSpots": "40f62688c259f17b:729",
+  "weakSpots": "360ca20644f2f34d:809",
   "restingWell": "850327ddd2ab3400:1032",
   "planStatusLately": "9f25d07b8a1b890c:151",
   "finishWindowLately": "49de5548963bf905:98"
@@ -754,7 +754,7 @@
   "extraChoices": "1b3a63a59d0dab2a:222",
   "passageOutlook": "3143039d13668d70:46952",
   "sessionNew": "5a582ad95cd9a9dc:173",
-  "weakSpots": "b754890ec9e4d409:728",
+  "weakSpots": "fe9effa3d4a505f6:809",
   "restingWell": "6cca3324328a6587:1029",
   "planStatusLately": "bb9eaf38d77b753f:151",
   "finishWindowLately": "da409acb11cd816c:107"
@@ -773,7 +773,7 @@
   "extraChoices": "98598ea50b910168:222",
   "passageOutlook": "38cdefbf6b470420:40821",
   "sessionNew": "64bb77e955c6ffc6:173",
-  "weakSpots": "a9cf848b43cb7fac:727",
+  "weakSpots": "759ddd801113f201:806",
   "restingWell": "e7e05d5213d4188b:1031",
   "planStatusLately": "515120e8525336f7:160",
   "finishWindowLately": "baf436cc51de899b:125"
@@ -792,7 +792,7 @@
   "extraChoices": "466fa458864286a5:223",
   "passageOutlook": "dc49a59877eaeb7b:46923",
   "sessionNew": "5e5ad00ee623de97:174",
-  "weakSpots": "40f62688c259f17b:729",
+  "weakSpots": "360ca20644f2f34d:809",
   "restingWell": "63b61bb43418679d:1032",
   "planStatusLately": "03f8d0fd342eab08:614",
   "finishWindowLately": "75f8def15ce98606:341"
@@ -811,7 +811,7 @@
   "extraChoices": "ff876d9ad389ff89:255",
   "passageOutlook": "a65c6c8f38737164:61823",
   "sessionNew": "66df442c41e73ffb:206",
-  "weakSpots": "62a08681fb5ba634:724",
+  "weakSpots": "b294e735195b2c86:801",
   "restingWell": "6cca3324328a6587:1029",
   "planStatusLately": "0dc5f07459ce8005:152",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -830,7 +830,7 @@
   "extraChoices": "8b2a9880bf4572b1:206",
   "passageOutlook": "60707a5f2aae9500:61804",
   "sessionNew": "77074ba47b882a21:4",
-  "weakSpots": "ae33f6595642d64a:724",
+  "weakSpots": "2809564ade8e4cab:801",
   "restingWell": "ff41eb2368f62416:1031",
   "planStatusLately": "ed9e95ef20931786:152",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -849,7 +849,7 @@
   "extraChoices": "8b2a9880bf4572b1:206",
   "passageOutlook": "adaef6bc2ffcbeab:61804",
   "sessionNew": "b4a98fb03d35fe57:157",
-  "weakSpots": "e171d9464df077bd:723",
+  "weakSpots": "ff2e2c13dc55af50:800",
   "restingWell": "63b61bb43418679d:1032",
   "planStatusLately": "fbd7e299785d4ef6:152",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -868,7 +868,7 @@
   "extraChoices": "221296092167c812:209",
   "passageOutlook": "9174b8b866d7a52b:55866",
   "sessionNew": "e66c4fa32ce525a8:160",
-  "weakSpots": "62a08681fb5ba634:724",
+  "weakSpots": "b294e735195b2c86:801",
   "restingWell": "6cca3324328a6587:1029",
   "planStatusLately": "a801977feefa303a:618",
   "finishWindowLately": "8ba1108c59383c51:233"
@@ -887,7 +887,7 @@
   "extraChoices": "676c0951b00f1228:209",
   "passageOutlook": "a1acc27676e332d7:61804",
   "sessionNew": "9c6239d77826927a:160",
-  "weakSpots": "ae33f6595642d64a:724",
+  "weakSpots": "2809564ade8e4cab:801",
   "restingWell": "ff41eb2368f62416:1031",
   "planStatusLately": "3b5a5180dbdf80e5:161",
   "finishWindowLately": "010884c196a32702:125"
@@ -906,7 +906,7 @@
   "extraChoices": "0cf81048ef09f731:209",
   "passageOutlook": "60707a5f2aae9500:61804",
   "sessionNew": "e753562e95fbf3db:160",
-  "weakSpots": "e171d9464df077bd:723",
+  "weakSpots": "ff2e2c13dc55af50:800",
   "restingWell": "850327ddd2ab3400:1032",
   "planStatusLately": "e68d387ed431c55b:161",
   "finishWindowLately": "94210f0f6c4b5ed2:125"
@@ -925,7 +925,7 @@
   "extraChoices": "256eb45ee2ae35d3:247",
   "passageOutlook": "e335fa35c2603088:75200",
   "sessionNew": "79c5cab4bd1415b9:198",
-  "weakSpots": "04cb2d925a551d33:722",
+  "weakSpots": "c6f687207c0dea75:800",
   "restingWell": "7c64a6c8ee6bbf77:1031",
   "planStatusLately": "e3c60b29bcea419a:152",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -944,7 +944,7 @@
   "extraChoices": "655d2eb6fadb300f:202",
   "passageOutlook": "872542accc9dc75d:75182",
   "sessionNew": "5e57f7b2241a2849:153",
-  "weakSpots": "756d15f32f39d148:723",
+  "weakSpots": "b93f577c0ed84ad7:801",
   "restingWell": "afa15a5f8c4488ec:1032",
   "planStatusLately": "1cd717fa2b569379:601",
   "finishWindowLately": "c9a4ed67205ef79c:151"
@@ -963,7 +963,7 @@
   "extraChoices": "7d14c88622682937:220",
   "passageOutlook": "26200407b10cf49a:69062",
   "sessionNew": "a275baea13e03259:171",
-  "weakSpots": "6770ad74d37d2d9f:723",
+  "weakSpots": "f51100d11bae8130:801",
   "restingWell": "e3824bf46cdac5f5:1031",
   "planStatusLately": "cde08d71e750d2aa:152",
   "finishWindowLately": "8bdcdfbeabb58c89:98"
@@ -982,7 +982,7 @@
   "extraChoices": "e19fcc83fe78fd8c:205",
   "passageOutlook": "480108f6e89655eb:75200",
   "sessionNew": "69bfd9a9560d3a5e:156",
-  "weakSpots": "04cb2d925a551d33:722",
+  "weakSpots": "c6f687207c0dea75:800",
   "restingWell": "3448f2426a2db351:1031",
   "planStatusLately": "29fdf12fa973dbe4:152",
   "finishWindowLately": "a61093328b45128b:107"
@@ -1001,7 +1001,7 @@
   "extraChoices": "a834cde3a046691a:205",
   "passageOutlook": "294839cf3e5bfdc4:75182",
   "sessionNew": "1508472dc5692e20:156",
-  "weakSpots": "756d15f32f39d148:723",
+  "weakSpots": "b93f577c0ed84ad7:801",
   "restingWell": "311d8511abbd6aba:1032",
   "planStatusLately": "251a2564702e4ba7:161",
   "finishWindowLately": "14d9acdd2a977d3a:125"
@@ -1020,7 +1020,7 @@
   "extraChoices": "c1a30e67f176f2fe:215",
   "passageOutlook": "872542accc9dc75d:75182",
   "sessionNew": "fffb1041adf9eaa4:166",
-  "weakSpots": "6770ad74d37d2d9f:723",
+  "weakSpots": "f51100d11bae8130:801",
   "restingWell": "e3824bf46cdac5f5:1031",
   "planStatusLately": "b0bbdb3b636142b4:621",
   "finishWindowLately": "cc91e061c1fa7864:243"
@@ -1039,7 +1039,7 @@
   "extraChoices": "256eb45ee2ae35d3:247",
   "passageOutlook": "430f5ff83d86481d:85074",
   "sessionNew": "77074ba47b882a21:4",
-  "weakSpots": "7a4fef386e527d5d:721",
+  "weakSpots": "861e35ee00546bad:800",
   "restingWell": "ff9d28ed39de4586:1032",
   "planStatusLately": "1fbd4cd126353a98:152",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -1058,7 +1058,7 @@
   "extraChoices": "461f8115763e63fa:201",
   "passageOutlook": "d9e053b90e78c1b4:78935",
   "sessionNew": "041ef9e3a418b7c8:152",
-  "weakSpots": "32fd698943f26da4:723",
+  "weakSpots": "1691c8cf7ed042f2:801",
   "restingWell": "308d9681dfaa3dc8:1032",
   "planStatusLately": "c6650fe0de0f7689:152",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -1077,7 +1077,7 @@
   "extraChoices": "461f8115763e63fa:201",
   "passageOutlook": "c4840c23ff47a448:85056",
   "sessionNew": "041ef9e3a418b7c8:152",
-  "weakSpots": "593485a317e3ef72:722",
+  "weakSpots": "d1987bc84912072d:800",
   "restingWell": "bd57fde0d664a5cb:1031",
   "planStatusLately": "15188240fb78ee77:152",
   "finishWindowLately": "5c18f4c714173600:98"
@@ -1096,7 +1096,7 @@
   "extraChoices": "059109e4e3a7c92b:204",
   "passageOutlook": "92a6bd1a83f74747:85074",
   "sessionNew": "dba86c04d9a020f5:155",
-  "weakSpots": "7a4fef386e527d5d:721",
+  "weakSpots": "861e35ee00546bad:800",
   "restingWell": "ff9d28ed39de4586:1032",
   "planStatusLately": "ad9ff5ef271e5392:161",
   "finishWindowLately": "dd8e0072d81393e5:116"
@@ -1115,7 +1115,7 @@
   "extraChoices": "0033754794788e0c:205",
   "passageOutlook": "be592396fbd18477:85056",
   "sessionNew": "eb08d0814200dd76:156",
-  "weakSpots": "32fd698943f26da4:723",
+  "weakSpots": "1691c8cf7ed042f2:801",
   "restingWell": "308d9681dfaa3dc8:1032",
   "planStatusLately": "52e210583af04217:161",
   "finishWindowLately": "b5f19a15d1dfa1e4:125"
@@ -1134,7 +1134,7 @@
   "extraChoices": "2a95a0e1af07d6b0:205",
   "passageOutlook": "be592396fbd18477:85056",
   "sessionNew": "111aec433f117ae2:156",
-  "weakSpots": "593485a317e3ef72:722",
+  "weakSpots": "d1987bc84912072d:800",
   "restingWell": "92576053d37553e0:1031",
   "planStatusLately": "eb1770327b2e1885:161",
   "finishWindowLately": "2a0f6a5b39cae5ba:125"
@@ -1153,7 +1153,7 @@
   "extraChoices": "22bcff7a1ea12bb3:53",
   "passageOutlook": "126d388284a1a03d:81755",
   "sessionNew": "77074ba47b882a21:4",
-  "weakSpots": "22543c94315ad47b:723",
+  "weakSpots": "c8c8501f1cac5356:800",
   "restingWell": "e4aba333698a22f0:1032",
   "planStatusLately": "3f42794ee85dfcb1:152",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -1172,7 +1172,7 @@
   "extraChoices": "22bcff7a1ea12bb3:53",
   "passageOutlook": "51fce55ec56af6d1:87702",
   "sessionNew": "77074ba47b882a21:4",
-  "weakSpots": "bf4665f77ca455b2:723",
+  "weakSpots": "dcc98a37787af6ba:798",
   "restingWell": "b1fa91b8657c303d:1031",
   "planStatusLately": "ef0f489a615b653b:152",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -1191,7 +1191,7 @@
   "extraChoices": "22bcff7a1ea12bb3:53",
   "passageOutlook": "51fce55ec56af6d1:87702",
   "sessionNew": "77074ba47b882a21:4",
-  "weakSpots": "0368313177e8ffd0:723",
+  "weakSpots": "9e3afea839cee76f:800",
   "restingWell": "06bc7f342983316d:1031",
   "planStatusLately": "ef0f489a615b653b:152",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -1210,7 +1210,7 @@
   "extraChoices": "22bcff7a1ea12bb3:53",
   "passageOutlook": "3346a08881132615:87720",
   "sessionNew": "77074ba47b882a21:4",
-  "weakSpots": "22543c94315ad47b:723",
+  "weakSpots": "c8c8501f1cac5356:800",
   "restingWell": "e4aba333698a22f0:1032",
   "planStatusLately": "08d6cabea5853999:152",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -1229,7 +1229,7 @@
   "extraChoices": "22bcff7a1ea12bb3:53",
   "passageOutlook": "51fce55ec56af6d1:87702",
   "sessionNew": "77074ba47b882a21:4",
-  "weakSpots": "bf4665f77ca455b2:723",
+  "weakSpots": "dcc98a37787af6ba:798",
   "restingWell": "b1fa91b8657c303d:1031",
   "planStatusLately": "88de5366ca80107d:152",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -1248,7 +1248,7 @@
   "extraChoices": "22bcff7a1ea12bb3:53",
   "passageOutlook": "32f16717a724a7ce:81494",
   "sessionNew": "77074ba47b882a21:4",
-  "weakSpots": "0368313177e8ffd0:723",
+  "weakSpots": "9e3afea839cee76f:800",
   "restingWell": "2e81f30241799193:1030",
   "planStatusLately": "0ac2e0a909eba290:153",
   "finishWindowLately": "6fda39bc917158db:89"
@@ -1267,7 +1267,7 @@
   "extraChoices": "59945f339de6369c:224",
   "passageOutlook": "2a665865edfe0282:11636",
   "sessionNew": "c53829bfa5325432:175",
-  "weakSpots": "59ecbeb20a4a8619:298",
+  "weakSpots": "056e6fd21f58d03f:821",
   "restingWell": "885f1d387a35f6cb:1036",
   "planStatusLately": "d109a17957a523d0:149",
   "finishWindowLately": "6fda39bc917158db:89"

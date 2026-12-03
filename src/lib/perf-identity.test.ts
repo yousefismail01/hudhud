@@ -132,7 +132,7 @@ function fingerprints(c: Case): Record<string, string> {
     extraChoices: extraChoices(snapshot, settings, now, all, agenda),
     passageOutlook: passageOutlook(snapshot, settings, now, agenda),
     sessionNew: sessionNew(snapshot, settings, now, agenda, plan),
-    weakSpots: weakSpots(snapshot, now, 5),
+    weakSpots: weakSpots(snapshot, settings, now, 5, agenda),
     restingWell: restingWell(snapshot, settings, now, 5, agenda),
     // Recorded when the estimates learned attendance: every key above is unchanged by it.
     planStatusLately: planStatus(snapshot, settings, now, agenda, LATELY),

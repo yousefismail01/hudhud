@@ -9,10 +9,16 @@
  * - Strong: every passage firm or settled, or known by heart.
  * - Developing: the rest (recent, or held but not yet proven over time).
  *
+ * This is the one weakness and urgency rule (PLAN D-F, X3, E25): every "Needs attention" in the app (Week ahead,
+ * You, the Quran tab's juz rows, Weekly insights, the weak-spots note) lists what `attentionOf` finds, so a section
+ * the plan holds but has not proven (between the repair line and solid) is Developing everywhere, never weak in one
+ * place and Developing in another.
+ *
  * The reflection is one sentence, said only from the reciter's own figures; null when nothing is worth saying.
  */
 import { juzOfAyah, surahOfAyah, surahs } from '@/data/quran';
-import { deadlineDays, type PassageOutlook } from '@/lib/plan';
+import { type Agenda, deadlineDays, NO_AGENDA, passageOutlook, type PassageOutlook, type PlanSettings } from '@/lib/plan';
+import type { Snapshot } from '@/lib/snapshot';
 import { calendarDaysBetween } from '@/lib/strength';
 
 export type Health = 'strong' | 'developing' | 'attention';
@@ -46,6 +52,35 @@ export function isLate(p: PassageOutlook, now: number): boolean {
 const healthOf = (p: PassageOutlook, late: boolean): Health =>
   p.byHeart ? 'strong' : p.tier === 'repair' || late ? 'attention' : p.tier === 'firm' || p.tier === 'settled' ? 'strong' : 'developing';
 
+/** Why a section needs attention: its tier is repair (slipping or forgotten), or it has waited past its deadline. */
+export type Attention = 'slipping' | 'late';
+
+/** What a section of the outlook needs attention for, or null (D-F: the plan's own repair-and-late rule). */
+export function attentionIn(p: PassageOutlook, now: number): Attention | null {
+  if (p.byHeart) return null;
+  if (p.tier === 'repair') return 'slipping';
+  return isLate(p, now) ? 'late' : null;
+}
+
+/**
+ * Every memorized section that needs attention now, by passage (D-F, E25): the one list behind every "Needs
+ * attention". The same answer `retentionNow` counts, read from the plan's own outlook. Memoised per snapshot
+ * (screens ask on render; the inputs are immutable, see plan.ts `remembered`).
+ */
+export function attentionOf(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): ReadonlyMap<number, Attention> {
+  const known = attentionMemo.get(snapshot);
+  if (known && known.settings === settings && known.now === now && known.agenda === agenda) return known.out;
+  const out = new Map<number, Attention>();
+  for (const p of passageOutlook(snapshot, settings, now, agenda)) {
+    const why = attentionIn(p, now);
+    if (why) out.set(p.passage, why);
+  }
+  attentionMemo.set(snapshot, { settings, now, agenda, out });
+  return out;
+}
+
+const attentionMemo = new WeakMap<Snapshot, { settings: PlanSettings; now: number; agenda: Agenda; out: ReadonlyMap<number, Attention> }>();
+
 /** A surah's health with what it is made of: its memorized sections, how many need attention (slipping or past their date), and the juz of its weakest section. */
 export type SurahDetail = SurahHealth & { sections: number; slipping: number; late: number; juz: number };
 
@@ -59,14 +94,15 @@ export function retentionNow(outlook: readonly PassageOutlook[], now: number): {
   const sections: Record<Health, number> = { strong: 0, developing: 0, attention: 0 };
   const by = new Map<number, SurahDetail & { weakest: number }>();
   for (const p of outlook) {
-    const late = isLate(p, now);
+    const why = attentionIn(p, now);
+    const late = why === 'late';
     const h = healthOf(p, late);
     sections[h]++;
     const n = surahOfAyah(p.range.start).n;
     const was = by.get(n) ?? { surah: n, name: surahs[n - 1].en, health: 'strong' as Health, sections: 0, slipping: 0, late: 0, juz: juzOfAyah(p.range.start), weakest: -1 };
     was.sections++;
-    if (!p.byHeart && p.tier === 'repair') was.slipping++;
-    else if (late) was.late++;
+    if (why === 'slipping') was.slipping++;
+    else if (why === 'late') was.late++;
     if (rank(h) > was.weakest) {
       was.weakest = rank(h);
       was.health = h;

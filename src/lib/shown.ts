@@ -133,7 +133,7 @@ export function showsGoalsRow(hifz: boolean | undefined): boolean {
 }
 
 /**
- * The You tab's Needs attention row (Q-057): only when some memorized section is no longer solid (`weak`: lib/forecast
+ * The You tab's Needs attention row (Q-057): only when some memorized section needs attention (lib/health `attentionOf`, D-F; `weak`: lib/forecast
  * `weakSectionsByJuz`, summed), and only for someone doing hifz. Nothing to look at is never a row.
  */
 export function showsNeedsAttention(hifz: boolean | undefined, weak: number): boolean {
