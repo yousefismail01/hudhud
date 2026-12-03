@@ -8,6 +8,7 @@
  * the print the reciter chose, never part of a title or a place.
  */
 import type { Mushaf } from '@/data/mushafs';
+import { cover, size } from '@/lib/coverage';
 import {
   type AyahRange,
   ayahRef,
@@ -116,15 +117,9 @@ export function unbroken(name: string): string {
 }
 
 /** Ranges merged where they touch, in order. */
-export function mergeRanges(ranges: AyahRange[]): AyahRange[] {
-  const sorted = [...ranges].sort((a, b) => a.start - b.start);
-  const out: AyahRange[] = [];
-  for (const r of sorted) {
-    const last = out[out.length - 1];
-    if (last && r.start <= last.end + 1) last.end = Math.max(last.end, r.end);
-    else out.push({ ...r });
-  }
-  return out;
+export function mergeRanges(ranges: readonly AyahRange[]): AyahRange[] {
+  // One normaliser for the app (lib/coverage): invalid ranges are dropped, never passed through (E26).
+  return cover(ranges);
 }
 
 /** At most this many separate stretches are named one by one; past it, the first "and N more". */
@@ -160,7 +155,10 @@ export function titleOfRanges(ranges: AyahRange[]): string {
  * (owner, 2026-12-02). Only with more parts than can be named is it its ends, said to be in parts. A bare surah
  * name always means all of that surah is read.
  */
-export function spanTitle(ranges: AyahRange[]): string {
+export function spanTitle(given: AyahRange[]): string {
+  // One stretch read from its first ayah to its last: named over its cover, so unsorted or overlapping input can
+  // neither drop an ayah nor name it backward (E26). A run read out of mushaf order is cut first (`runTitle`).
+  const ranges = cover(given);
   if (!ranges.length) return '';
   const start = ranges[0].start;
   const end = ranges[ranges.length - 1].end;
@@ -253,7 +251,8 @@ export function sectionsCount(n: number): string {
 
 /** "1 ayah" / "12 ayahs" in the ranges. */
 export function ayahsCount(ranges: AyahRange[]): string {
-  const n = ranges.reduce((sum, r) => sum + r.end - r.start + 1, 0);
+  // Distinct ayahs: an overlap is one ayah, not two (E26).
+  const n = size(ranges);
   return n === 1 ? '1 ayah' : `${n} ayahs`;
 }
 

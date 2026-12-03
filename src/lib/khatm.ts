@@ -34,6 +34,7 @@
  */
 import { AYAH_LINES, type AyahRange, juzOfAyah, juzRange, passageRange, quarterOfAyah, quarterRange, TOTAL_AYAHS, TOTAL_PASSAGES, TOTAL_QUARTERS } from '@/data/quran';
 import { describeRange, mergeRanges, titleOf } from '@/lib/labels';
+import { minus } from '@/lib/coverage';
 import { khatmPagesRead, PRINT_PAGES } from '@/lib/pages';
 import { dayKey, shiftDay, weekdayOf } from '@/lib/strength';
 
@@ -139,20 +140,7 @@ export function readOf(k: Pick<Khatm, 'position' | 'read'>): AyahRange[] {
 
 /** `ranges` without the ayahs of `cut` (both merged). */
 export function rangesWithout(ranges: readonly AyahRange[], cut: readonly AyahRange[]): AyahRange[] {
-  let out = mergeRanges([...ranges]);
-  for (const c of mergeRanges([...cut])) {
-    const next: AyahRange[] = [];
-    for (const r of out) {
-      if (c.end < r.start || c.start > r.end) {
-        next.push(r);
-        continue;
-      }
-      if (r.start < c.start) next.push({ start: r.start, end: c.start - 1 });
-      if (r.end > c.end) next.push({ start: c.end + 1, end: r.end });
-    }
-    out = next;
-  }
-  return out;
+  return minus(ranges, cut);
 }
 
 /** The first ayah at or after `from` not in `read` (merged); TOTAL_AYAHS + 1 when there is none. */

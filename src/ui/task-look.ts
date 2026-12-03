@@ -11,7 +11,7 @@
 import type { SFSymbol } from 'expo-symbols';
 
 import type { Task, TaskKind } from '@/lib/plan';
-import { SKIP_FLAG_AFTER } from '@/lib/plan';
+import { portionTitle, SKIP_FLAG_AFTER } from '@/lib/plan';
 import type { ArtName } from '@/ui/art';
 import { READ_LOG } from '@/lib/khatm';
 import { readArt } from '@/ui/art';
@@ -43,14 +43,14 @@ export function lookOfKind(kind: string): Look {
 }
 
 /**
- * The task's own title without the new lines that follow it ("Al-Mulk 1–5", not
- * "Al-Mulk 1–5, then …"; the tail may be the ayahs alone, "then 6–9", when they
- * go on in the same surah).
+ * The task's own title without the new lines that follow it ("Al-Mulk 1–5", not "Al-Mulk 1–5, then …"). Named
+ * from the task's own ranges, never cut out of the composed title: new lines named apart ("Al-Qari'ah, then
+ * Al-Fatihah 1–3") hold ", then " themselves, and cutting at it named new lines as relearning (E18).
  */
-export function mainTitle(task: Pick<Task, 'title' | 'then'>): string {
+export function mainTitle(task: Pick<Task, 'title' | 'then' | 'ranges'>): string {
   if (!task.then) return task.title;
-  const cut = task.title.lastIndexOf(', then ');
-  return cut > 0 ? task.title.slice(0, cut) : task.title;
+  const own = mainRanges(task);
+  return own.length && own !== task.ranges ? portionTitle(own) : task.title;
 }
 
 /**

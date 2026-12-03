@@ -61,6 +61,7 @@ import {
 import { ASSIGNED_GOAL_PREFIX, type Assigned, assignedIn, assignedReviews, orderGoals, PIN_GOAL_PREFIX, reviewWaits, sinceOf } from '@/lib/assigned';
 import { type ByHeart, checkDayOf, checkIds, checkIntervalOf, type HeartItem, SHORT_SURAHS } from '@/lib/heart';
 import { ayahsCount, describeRange, mergeRanges, sectionsCount, spanTitle, titleOf, titleOfRanges } from '@/lib/labels';
+import { coverOfIds, runsOf } from '@/lib/coverage';
 import { BALANCED_CYCLE_MAX, BALANCED_YOUNG_EVERY, type Focus, focusOf, planLevers, type PlanLevers } from '@/lib/focus';
 
 import { type Pause, pausedOn, pauseMinutes } from '@/lib/pause';
@@ -1490,12 +1491,8 @@ function nextPortion(
     }
   }
 
-  const ranges: AyahRange[] = [];
-  for (const { id } of chosen) {
-    const last = ranges[ranges.length - 1];
-    if (last && last.end === id - 1 && surahOfAyah(id).n === surahOfAyah(last.start).n) last.end = id;
-    else ranges.push({ start: id, end: id });
-  }
+  // In the order learned, never joined across a surah's end (lib/coverage).
+  const ranges = runsOf(chosen.map((c) => c.id), true);
   return { ranges, end: how, long: chosen[chosen.length - 1].amount > limit + EPS, cutShort };
 }
 
@@ -1798,14 +1795,7 @@ type Take = { passage: number; ids: number[]; minutes: number; partial: boolean 
 
 /** Ayahs as contiguous ranges, in order. */
 function rangesOf(ids: number[]): AyahRange[] {
-  const sorted = [...ids].sort((a, b) => a - b);
-  const out: AyahRange[] = [];
-  for (const id of sorted) {
-    const last = out[out.length - 1];
-    if (last && last.end === id - 1) last.end = id;
-    else if (!last || last.end < id) out.push({ start: id, end: id });
-  }
-  return out;
+  return coverOfIds(ids);
 }
 
 const idsIn = (takes: Take[]) => takes.flatMap((t) => t.ids);
@@ -2134,11 +2124,24 @@ function rangesInOrder(takes: Take[]): AyahRange[] {
  */
 export function runTitle(ranges: AyahRange[]): string {
   if (!ranges.length) return '';
-  const cut = ranges.findIndex((r, i) => i > 0 && r.start < ranges[i - 1].end);
-  if (cut < 0) return spanTitle(ranges);
   const merged = mergeRanges(ranges);
   if (merged.length === 1) return spanTitle(merged);
-  return `${spanTitle(ranges.slice(0, cut))}, then ${spanTitle(ranges.slice(cut))}`;
+  // In reading order: a new part wherever the reading goes back in the mushaf (a wrapped run, then pieces before it).
+  const groups: AyahRange[][] = [];
+  for (const [i, r] of ranges.entries()) {
+    if (i > 0 && r.start < ranges[i - 1].end) groups.push([r]);
+    else if (groups.length) groups[groups.length - 1].push(r);
+    else groups.push([r]);
+  }
+  return groups.map(spanTitle).join(', then ');
+}
+
+/**
+ * An old review's title: everything it reads, in the order it is read (E17, owner D-I). The walk's run and the
+ * pieces pulled beside it are all named; a piece is never left out of the title the log and History keep.
+ */
+export function oldTitle(pieces: readonly Pick<TaskPiece, 'ranges'>[]): string {
+  return runTitle(pieces.flatMap((p) => p.ranges));
 }
 
 /** A piece of old review as it is built: its takes in reading order, each with why it was chosen. */
@@ -2920,7 +2923,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     tasks.push({
       id: 'old',
       kind: 'old',
-      title: run.takes.length || pieces.length === 1 ? pieces[0].title : titleOfRanges(ranges),
+      title: oldTitle(pieces),
       subtitle: sectionsCount(sections),
       ranges,
       noor: BASE_NOOR.old,

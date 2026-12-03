@@ -3,7 +3,7 @@
  * 2026-12-01: every recitation is QUL's surah-by-surah (gapless) one, a file per surah with each ayah's place in it
  * (lib/recitations.ts, built by scripts/build-recitations.py). Pure.
  */
-import { ayahRef } from '@/data/quran';
+import { ayahRef, type AyahRange } from '@/data/quran';
 
 export type Reciter = { id: string; name: string; note?: string };
 
@@ -37,13 +37,62 @@ export const knownReciter = (id: string): string | null => (RECITERS.some((r) =>
 export const reciterOf = (id: string): Reciter => RECITERS.find((r) => r.id === id) ?? RECITERS[0];
 
 /** What is being recited: from `ayah` through `end`, each ayah `times` times; `round` counts this ayah's plays. */
-export type Queue = { ayah: number; end: number; times: number; round: number };
+/**
+ * What is being recited: from `ayah` through `end`, each ayah `times` times. `stretches`, when given, are the only
+ * ayahs recited, in their order (a task's stretches apart: E2): after a stretch's last ayah the queue goes to the
+ * next stretch's first, never through the ayahs between. `end` is then the last stretch's end.
+ */
+export type Queue = { ayah: number; end: number; times: number; round: number; stretches?: AyahRange[] };
+
+/** The stretch of `q.stretches` holding `q.ayah` (its index), or -1 without stretches. */
+function stretchAt(q: Queue): number {
+  return q.stretches ? q.stretches.findIndex((s) => s.start <= q.ayah && q.ayah <= s.end) : -1;
+}
+
+/** The ayah after `q.ayah` in the queue's order, or null at its end. */
+export function nextAyah(q: Queue): number | null {
+  if (!q.stretches) return q.ayah >= q.end ? null : q.ayah + 1;
+  const i = stretchAt(q);
+  if (i < 0) return null;
+  if (q.ayah < q.stretches[i].end) return q.ayah + 1;
+  return i + 1 < q.stretches.length ? q.stretches[i + 1].start : null;
+}
+
+/** The ayah before `q.ayah` in the queue's order (without stretches, the mushaf's), or null at its first. */
+export function previousAyah(q: Queue): number | null {
+  if (!q.stretches) return q.ayah > 1 ? q.ayah - 1 : null;
+  const i = stretchAt(q);
+  if (i < 0) return null;
+  if (q.ayah > q.stretches[i].start) return q.ayah - 1;
+  return i > 0 ? q.stretches[i - 1].end : null;
+}
+
+/** True when the ayah after `q.ayah` follows it in the mushaf (so the surah's file may simply play on). */
+export function playsOn(q: Queue): boolean {
+  return nextAyah(q) === q.ayah + 1;
+}
 
 /** The queue after the ayah being recited ends, or null when it is done. */
 export function stepQueue(q: Queue): Queue | null {
   if (q.round + 1 < q.times) return { ...q, round: q.round + 1 };
-  if (q.ayah >= q.end) return null;
-  return { ...q, ayah: q.ayah + 1, round: 0 };
+  const ayah = nextAyah(q);
+  return ayah === null ? null : { ...q, ayah, round: 0 };
+}
+
+/**
+ * The queue reciting `stretches` in their order, each ayah `times` times, from ayah `from` (default the first).
+ * Stretches are kept as given (their order is the order shown), invalid ones dropped. `from` inside a stretch starts
+ * there and goes on through the stretches after it; `from` outside them (an ayah shown for context) is recited
+ * alone. Null when there is nothing to recite.
+ */
+export function queueOf(stretches: readonly AyahRange[], times = 1, from?: number): Queue | null {
+  const valid = stretches.filter((s) => Number.isInteger(s.start) && Number.isInteger(s.end) && s.start >= 1 && s.end >= s.start).map((s) => ({ start: s.start, end: s.end }));
+  const reps = Math.max(1, times);
+  if (from !== undefined && !valid.some((s) => s.start <= from && from <= s.end)) return { ayah: from, end: from, times: reps, round: 0 };
+  if (!valid.length) return null;
+  const i = from !== undefined ? valid.findIndex((s) => s.start <= from && from <= s.end) : 0;
+  const rest = [{ start: from ?? valid[i].start, end: valid[i].end }, ...valid.slice(i + 1)];
+  return { ayah: rest[0].start, end: rest[rest.length - 1].end, times: reps, round: 0, ...(rest.length > 1 ? { stretches: rest } : {}) };
 }
 
 /**

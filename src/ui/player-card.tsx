@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, type ColorValue, Easing, Pressable, StyleSheet, View } from 'react-native';
 
 import { ayahRef } from '@/data/quran';
-import { next, nextRate, nextTimes, pause, play, previous, type PlayerState, resume, seekInAyah, stop, usePlayer, useProgress } from '@/lib/ayah-player';
+import { next, nextRate, nextTimes, pause, playQueue, previous, type PlayerState, resume, seekInAyah, stop, usePlayer, useProgress } from '@/lib/ayah-player';
 import { readerPrefs } from '@/lib/mushaf-place';
 import { spokenClock } from '@/lib/clock';
 import { reciterOf } from '@/lib/audio-reciters';
@@ -75,7 +75,7 @@ export function PlayerCard({ player }: { player: PlayerState }) {
         <Control symbol="backward.fill" label="Previous ayah" size={26} onPress={previous} />
         {/* The ayah could not be loaded (no connection): Play becomes Try again, the same ayah from its start. */}
         {player.failed ? (
-          <Control symbol="arrow.clockwise" label="Try again" size={30} onPress={() => player.queue && play(player.queue.ayah, player.queue.end, player.queue.times)} />
+          <Control symbol="arrow.clockwise" label="Try again" size={30} onPress={() => player.queue && playQueue({ ...player.queue, round: 0 })} />
         ) : (
           <Control symbol={player.paused ? 'play.fill' : 'pause.fill'} label={player.paused ? 'Play' : 'Pause'} size={34} onPress={() => (player.paused ? resume() : pause())} />
         )}
@@ -174,7 +174,7 @@ export function NowReciting() {
         </Txt>
       </Pressable>
       {player.failed ? (
-        <Control symbol="arrow.clockwise" label="Try again" size={22} onPress={() => player.queue && play(player.queue.ayah, player.queue.end, player.queue.times)} />
+        <Control symbol="arrow.clockwise" label="Try again" size={22} onPress={() => player.queue && playQueue({ ...player.queue, round: 0 })} />
       ) : (
         <Control symbol={player.paused ? 'play.fill' : 'pause.fill'} label={player.paused ? 'Play' : 'Pause'} size={24} onPress={() => (player.paused ? resume() : pause())} />
       )}

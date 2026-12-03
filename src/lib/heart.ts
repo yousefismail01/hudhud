@@ -33,6 +33,7 @@
 import { AYAH_LINES, type AyahRange, LINES_PER_PAGE, passageOfAyah, passageRange, surahOfAyah, surahRange, surahs, TOTAL_AYAHS, TOTAL_PASSAGES } from '@/data/quran';
 import { parseJson } from '@/lib/json';
 import { titleOf } from '@/lib/labels';
+import { runsOf } from '@/lib/coverage';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, dayKey, shiftDay } from '@/lib/strength';
 
@@ -236,14 +237,9 @@ function passagesOf({ unit, n }: HeartTarget): number[] {
 /** The memorized ayahs of a passage, as ranges. */
 function memorizedRanges(snapshot: Snapshot, passage: number): AyahRange[] {
   const { start, end } = passageRange(passage);
-  const out: AyahRange[] = [];
-  for (let id = start; id <= end; id++) {
-    if (snapshot.state[id] !== AyahState.Memorized) continue;
-    const last = out[out.length - 1];
-    if (last && last.end === id - 1) last.end = id;
-    else out.push({ start: id, end: id });
-  }
-  return out;
+  const ids: number[] = [];
+  for (let id = start; id <= end; id++) if (snapshot.state[id] === AyahState.Memorized) ids.push(id);
+  return runsOf(ids);
 }
 
 /**

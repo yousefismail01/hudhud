@@ -19,6 +19,7 @@
  * A no-op edit gives no rows.
  */
 import { AYAH_LINES, type AyahRange, juzOfAyah, juzRange, passageOfAyah, passageRange, surahOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
+import { coverOfMask, runsOf } from '@/lib/coverage';
 import type { ProgressRow } from '@/lib/db';
 import type { Ask } from '@/lib/menu';
 import type { Snapshot } from '@/lib/snapshot';
@@ -108,13 +109,7 @@ export function knownByJuz(mask: Uint8Array): { juz: number; ranges: AyahRange[]
   const out: { juz: number; ranges: AyahRange[]; whole: boolean }[] = [];
   for (let juz = 1; juz <= 30; juz++) {
     const { start, end } = juzRange(juz);
-    const ranges: AyahRange[] = [];
-    for (let id = start; id <= end; id++) {
-      if (!mask[id]) continue;
-      const last = ranges[ranges.length - 1];
-      if (last && last.end === id - 1) last.end = id;
-      else ranges.push({ start: id, end: id });
-    }
+    const ranges = coverOfMask(mask, [{ start, end }]);
     if (ranges.length) out.push({ juz, ranges, whole: ranges.length === 1 && ranges[0].start === start && ranges[0].end === end });
   }
   return out;
@@ -129,13 +124,7 @@ export function withKnown(mask: Uint8Array, ranges: AyahRange[], on: boolean): U
 
 /** Runs of consecutive ids, as ranges. */
 function runs(ids: number[]): AyahRange[] {
-  const out: AyahRange[] = [];
-  for (const id of ids) {
-    const last = out[out.length - 1];
-    if (last && last.end === id - 1) last.end = id;
-    else out.push({ start: id, end: id });
-  }
-  return out;
+  return runsOf(ids);
 }
 
 /** How many whole units the ranges are made of exactly, or 0 when they are not. */

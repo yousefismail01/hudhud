@@ -31,7 +31,7 @@
  */
 import { AYAH_LINES, type AyahRange, passageOfAyah, TOTAL_AYAHS } from '@/data/quran';
 import { ayahsCount, mergeRanges, sectionsCount, titleOf, titleOfRanges } from '@/lib/labels';
-import { type PieceJoin, portionTitle, runTitle, type Task, type TaskPiece, thenTail } from '@/lib/plan';
+import { oldTitle, type PieceJoin, portionTitle, runTitle, type Task, type TaskPiece, thenTail } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState } from '@/lib/strength';
 
@@ -180,7 +180,7 @@ export function stoppedTask(task: Task, upTo: number, snapshot?: Snapshot): Task
     const pieces = task.pieces.map((p) => cutPiece(p, kept)).filter((p): p is TaskPiece => p !== null);
     out.pieces = pieces;
     out.ranges = mergeRanges(pieces.flatMap((p) => p.ranges));
-    out.title = pieces[0].role === 'run' || pieces.length === 1 ? pieces[0].title : titleOfRanges(out.ranges);
+    out.title = oldTitle(pieces);
     // The flags the pieces carry, of the pieces kept.
     const roles = pieces.flatMap((p) => [p.role, ...(p.joined ?? []).map((j) => j.role)]);
     if (task.overdue && roles.includes('overdue')) out.overdue = true;

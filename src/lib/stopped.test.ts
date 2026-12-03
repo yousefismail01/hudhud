@@ -2,7 +2,7 @@ import { AYAH_LINES, type AyahRange, juzRange, passageOfAyah, surahRange, TOTAL_
 import { withRecitation } from '@/lib/forecast';
 import { titleOf } from '@/lib/labels';
 import { NO_PACE, sampleOf } from '@/lib/pace';
-import { buildPlan, DEFAULT_SETTINGS, NO_AGENDA, type PlanSettings, rebuildPlan, type Task, type TaskPiece } from '@/lib/plan';
+import { buildPlan, DEFAULT_SETTINGS, NO_AGENDA, oldTitle, type PlanSettings, rebuildPlan, type Task, type TaskPiece } from '@/lib/plan';
 import { partsOf } from '@/lib/rate-parts';
 import { applyRecitation } from '@/lib/recitation';
 import { withRows } from '@/lib/snapshot';
@@ -136,7 +136,8 @@ describe('stoppedTask', () => {
     expect(t.pieces![0]).toBe(task.pieces![0]);
     expect(t.pieces![1].ranges).toEqual([{ start: MULK.start, end: stop.upTo }]);
     expect(t.pieces![1].minutes).toBeCloseTo((6 * lines(t.pieces![1].ranges)) / lines([MULK]), 9);
-    expect(t.title).toBe(task.pieces![0].title);
+    // Named from every piece kept, in reading order (E17).
+    expect(t.title).toBe(oldTitle(t.pieces!));
     expect(t.overdue).toBe(true);
     // Al-Qalam was not reached: not said to be back early.
     expect(t.returnedEarly).toBeUndefined();

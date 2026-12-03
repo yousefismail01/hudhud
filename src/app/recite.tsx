@@ -31,7 +31,7 @@ import { finishLine, finishOnSheet, type Moment, type MomentFacts, nextMoment } 
 import { Button, feel, IconButton, Lipped } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, GoalMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
-import { play, stop as stopAudio, usePlayer } from '@/lib/ayah-player';
+import { play, playStretches, stop as stopAudio, usePlayer } from '@/lib/ayah-player';
 import { qcfPageOf } from '@/lib/qcf';
 import { highlightMap, isBookmarked } from '@/lib/marks';
 import { readerPrefs } from '@/lib/mushaf-place';
@@ -363,7 +363,8 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const pageWord = pageRef ? pageRef.charAt(0).toUpperCase() + pageRef.slice(1) : null;
   const minutes = Math.max(1, Math.round(task.minutes ?? 0));
   // New lines are heard each ayah three times, then recited back; review once through.
-  const listen = () => play(stretches[0].start, stretches[stretches.length - 1].end, task.kind === 'new' ? LISTEN_TIMES : 1);
+  // Exactly the stretches shown, in their order: never the ayahs between them (E2).
+  const listen = () => playStretches(stretches, task.kind === 'new' ? LISTEN_TIMES : 1);
   const openMenu = async () => {
     feel.select();
     const picked = await actionMenu([
@@ -627,7 +628,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         }}
         onPlay={() => {
           if (held === null) return;
-          play(held, stretches[stretches.length - 1].end);
+          playStretches(stretches, 1, held);
           setHeld(null);
         }}
         onRepeat={() => {

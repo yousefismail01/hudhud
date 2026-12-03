@@ -73,7 +73,8 @@ describe('old review: what runs on is one piece', () => {
     const old = buildPlan(snapshot, settings, NOW, agenda).find((t) => t.kind === 'old')!;
     const run = old.pieces!.find((p) => p.role === 'run')!;
     // Before: "Al-Humazah 1 to Al-Falaq 3" and, apart, overdue "Al-'Asr".
-    expect(old.title).toBe('Al-\'Asr 1 to Al-Falaq 3');
+    // The title names everything read, in reading order (E17, owner D-I): the run, then the piece pulled from before it.
+    expect(old.title).toBe('Al-\'Asr 1 to Al-Falaq 3, then Al-Mutaffifin 1 to Al-Buruj 16');
     expect(run.ranges[0].start).toBe(asr.start);
     expect(run.joined).toEqual([{ role: 'overdue', ranges: [asr] }]);
     expect(old.overdue).toBe(true);
@@ -98,7 +99,8 @@ describe('old review: what runs on is one piece', () => {
     // Before: "Rescue: Al-'Asr" and "Old review: Al-Humazah to Al-Ikhlas".
     expect(plan.some((t) => t.kind === 'rescue')).toBe(false);
     const old = plan.find((t) => t.kind === 'old')!;
-    expect(old.title).toBe('Al-\'Asr to Al-Ikhlas');
+    // Every piece named (E17, owner D-I): the run with the rescue folded in, then the piece read after it.
+    expect(old.title).toBe('Al-\'Asr to Al-Ikhlas, then Al-Qalam 1 to Al-Haqqah 17');
     expect(old.pieces![0].joined).toEqual([{ role: 'rescue', ranges: [surahRange(103)] }]);
     // The same minutes as before, now in old review: the day's budget is unchanged.
     expect(plan.reduce((m, t) => m + (t.minutes ?? 0), 0)).toBeLessThanOrEqual(settings.minutes + 3);

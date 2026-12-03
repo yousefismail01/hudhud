@@ -10,6 +10,7 @@ import { HowWell, MEMORIZED_LINE, MemorizedPicker, type PickKind, pickerStyles, 
 import { FadingScroll, PillRow, SegmentedControl } from '@/ui/controls';
 import { type AyahRange, juzRange, surahRange, TOTAL_AYAHS, TOTAL_JUZ } from '@/data/quran';
 import { titleOfRanges } from '@/lib/labels';
+import { runsOf } from '@/lib/coverage';
 import { allKnown, applyAsk, diffMemorized, DISCARD, type Hold, type HoldChange, knownMask, knownPassages, knownShare, NOT_SAVED, partlyKnown, withKnown, withSections } from '@/lib/memorized';
 import { AyahState, type Confidence, DAY_MS } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -28,14 +29,9 @@ const rangeOf = (kind: PickKind, n: number) => (kind === 'juz' ? juzRange(n) : s
 /** The stretches of a juz that pass `test`, as ranges. */
 function within(juz: number, test: (id: number) => boolean): AyahRange[] {
   const { start, end } = juzRange(juz);
-  const out: AyahRange[] = [];
-  for (let id = start; id <= end; id++) {
-    if (!test(id)) continue;
-    const last = out[out.length - 1];
-    if (last && last.end === id - 1) last.end = id;
-    else out.push({ start: id, end: id });
-  }
-  return out;
+  const ids: number[] = [];
+  for (let id = start; id <= end; id++) if (test(id)) ids.push(id);
+  return runsOf(ids);
 }
 
 /**

@@ -1,6 +1,6 @@
 import { surahRange } from '@/data/quran';
 
-import { ayahIndexAt, basmalaIn, DEFAULT_RECITER, knownReciter, movePin, opensWithBasmala, RECITERS, reciterOf, reciterSections, stepQueue, togglePin } from './audio-reciters';
+import { ayahIndexAt, basmalaIn, DEFAULT_RECITER, knownReciter, movePin, opensWithBasmala, RECITERS, playsOn, previousAyah, queueOf, reciterOf, reciterSections, stepQueue, togglePin } from './audio-reciters';
 
 describe('reciters', () => {
   it('has each reciter once, the default among them; an id it does not have reads as the default', () => {
@@ -74,5 +74,47 @@ describe('the ayah at a time in a surah file', () => {
     expect(ayahIndexAt(ayahs, 2779)).toBe(1);
     expect(ayahIndexAt(ayahs, 99999)).toBe(2);
     expect(ayahIndexAt([[500, 900]], 0)).toBe(0);
+  });
+});
+
+describe('a queue of stretches apart (E2)', () => {
+  const walk = (q: ReturnType<typeof queueOf>) => {
+    const out: number[] = [];
+    for (let at = q; at; at = stepQueue(at)) out.push(at.ayah);
+    return out;
+  };
+  it('recites exactly the stretches, in their order, never the ayahs between', () => {
+    // Three stretches far apart (17 ayahs): never the thousands of ayahs between them.
+    const stretches = [
+      { start: 1, end: 3 },
+      { start: 5263, end: 5265 },
+      { start: 6111, end: 6121 },
+    ];
+    const once = walk(queueOf(stretches));
+    expect(once).toEqual([1, 2, 3, 5263, 5264, 5265, ...Array.from({ length: 11 }, (_, i) => 6111 + i)]);
+    expect(walk(queueOf(stretches, 3))).toHaveLength(17 * 3);
+  });
+
+  it('keeps the order shown, starts inside a stretch, and recites a context ayah alone', () => {
+    const stretches = [
+      { start: 6230, end: 6231 },
+      { start: 10, end: 11 },
+    ];
+    expect(walk(queueOf(stretches))).toEqual([6230, 6231, 10, 11]);
+    expect(walk(queueOf(stretches, 1, 6231))).toEqual([6231, 10, 11]);
+    expect(walk(queueOf(stretches, 1, 500))).toEqual([500]);
+    expect(queueOf([])).toBeNull();
+  });
+
+  it('goes back across a stretch to the last ayah of the one before', () => {
+    const q = queueOf([
+      { start: 10, end: 11 },
+      { start: 20, end: 21 },
+    ])!;
+    expect(previousAyah({ ...q, ayah: 20 })).toBe(11);
+    expect(previousAyah({ ...q, ayah: 21 })).toBe(20);
+    expect(previousAyah(q)).toBeNull();
+    expect(playsOn({ ...q, ayah: 11 })).toBe(false);
+    expect(playsOn({ ...q, ayah: 10 })).toBe(true);
   });
 });

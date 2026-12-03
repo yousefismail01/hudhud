@@ -18,6 +18,7 @@
  * (`khatmPagesRead`), out of `PRINT_PAGES`. Pure; ayah ids are the model (`AyahRange`, inclusive).
  */
 import { thePrint } from '@/data/mushafs';
+import { cover } from './coverage';
 import { AYAH_LINES, type AyahRange, LINES_PER_PAGE, TOTAL_AYAHS, TOTAL_PAGES } from '@/data/quran';
 
 /** LINES_BEFORE[i]: lines of ayahs 1..i (index 0 is 0). */
@@ -36,17 +37,7 @@ function linesBetween(start: number, end: number): number {
 
 /** The ranges clamped to 1..TOTAL_AYAHS, sorted, overlapping and adjacent ones joined. Empty ranges dropped. */
 export function coverOf(ranges: readonly AyahRange[]): AyahRange[] {
-  const clean = ranges
-    .map((r) => ({ start: Math.max(1, Math.floor(r.start)), end: Math.min(TOTAL_AYAHS, Math.floor(r.end)) }))
-    .filter((r) => Number.isFinite(r.start) && Number.isFinite(r.end) && r.end >= r.start)
-    .sort((a, b) => a.start - b.start || a.end - b.end);
-  const out: AyahRange[] = [];
-  for (const r of clean) {
-    const last = out[out.length - 1];
-    if (last && r.start <= last.end + 1) out[out.length - 1] = { start: last.start, end: Math.max(last.end, r.end) };
-    else out.push(r);
-  }
-  return out;
+  return cover(ranges);
 }
 
 /** Lines in the ranges, repeats and overlaps counted again (volume). */

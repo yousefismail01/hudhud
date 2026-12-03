@@ -52,9 +52,19 @@ Juz starts live beside the surahs in `quran-meta.json`.
 - **Ruku' divisions differ slightly between prints and sources.** The
   differences above are of that kind. A reciter whose print marks ع one ayah
   away will see the app's passage start one ayah from their mark, rarely.
-- **Juz and quarter starts can fall mid-page** in the Madinah print (for
-  example juz 4 begins at 3:93, part way down page 62). Some prints mark juz 4
-  at 3:92; this data follows Tanzil and quran.com.
+- **Juz and quarter starts can fall mid-page** in the Madinah print, and four
+  juz starts differ by about an ayah from the top of the page the print begins
+  that juz on. This data follows Tanzil and quran.com, and the ayah ids never
+  change (owner, 2026-12-03, D-J). "Juz N" in a title means the Tanzil range.
+
+  | Juz | Tanzil start (this data) | Madinah print's page top |
+  | --- | --- | --- |
+  | 4 | 3:93 | page 62 begins at 3:92 |
+  | 7 | 5:82 | the page begins at 5:83 |
+  | 11 | 9:93 | the page begins at 9:94 |
+  | 26 | 46:1 | page 502 begins at 45:33 |
+
+  Found by the scheduling audit (docs/quality/engine-audit/ranges.md §1).
 - **Sajda:** the list carries no school; 22:77 is disputed, and Tanzil's own
   "obligatory/recommended" flags were not kept because they follow one school.
 - Not reviewed by a scholar for this app; nothing here was added or corrected by hand.

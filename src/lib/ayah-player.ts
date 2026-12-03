@@ -52,10 +52,10 @@ import { useSyncExternalStore } from 'react';
 
 import commands from '../../modules/now-playing-commands';
 
-import { ayahRef, surahRange } from '@/data/quran';
+import { ayahRef, type AyahRange, surahRange } from '@/data/quran';
 
 import { holdSession } from './audio-session';
-import { ayahIndexAt, basmalaIn, opensWithBasmala, type Queue, reciterOf, stepQueue } from './audio-reciters';
+import { ayahIndexAt, basmalaIn, nextAyah, opensWithBasmala, playsOn, previousAyah, type Queue, queueOf, reciterOf, stepQueue } from './audio-reciters';
 import { setFlightGauge } from './flight-recorder';
 import { keepPrefs, readerPrefs, SPEEDS } from './mushaf-place';
 import { recitationOf, type SurahRecitation } from './recitations';
@@ -385,7 +385,7 @@ function tick(ms: number, ended: boolean, fileMs: number) {
   }
   // The clock past the next ayah too (reports come further apart with the screen locked): the queue catches up.
   const there = ayahIndexAt(rec.ayahs, ms);
-  if (queue.times === 1 && there > index + 1 && queue.ayah + (there - index) <= queue.end && ms < rec.ayahs[there][1]) {
+  if (queue.times === 1 && there > index + 1 && inOneRun(queue, there - index) && ms < rec.ayahs[there][1]) {
     publish({ ...state, queue: { ...queue, ayah: queue.ayah + (there - index), round: 0 } });
     if (there + 1 === rec.ayahs.length) readyNextSurah(state.queue!);
     return;
@@ -401,7 +401,8 @@ function tick(ms: number, ended: boolean, fileMs: number) {
   const next = rec.ayahs[index + 1];
   const done = ended || ms >= (next ? next[0] : to);
   if (!done && ms < to) return;
-  if (!done && !(queue.round + 1 < queue.times) && queue.ayah < queue.end && next) return; // playing on: wait for the next ayah's start
+  // Playing on into the next ayah of the queue: wait for its start. At a stretch's end the file must not play on into ayahs apart.
+  if (!done && !(queue.round + 1 < queue.times) && playsOn(queue) && next) return;
   const after = stepQueue(queue);
   if (!after) {
     stop();
@@ -424,7 +425,7 @@ function tick(ms: number, ended: boolean, fileMs: number) {
 
 /** In a surah's last ayah, with the queue going on past it: the next surah's file loads in the other player. */
 function readyNextSurah(queue: Queue) {
-  if (queue.ayah >= queue.end) return;
+  if (!playsOn(queue)) return;
   const mine = epoch;
   void recitationOf(state.reciter, ayahRef(queue.ayah + 1).surah.n).then((r) => {
     if (!r || mine !== epoch || clip) return;
@@ -495,8 +496,32 @@ async function start(queue: Queue) {
 /** The saved speed (Mushaf settings) is read once, at the first recitation. */
 let rateRead = false;
 
+/** True when the `steps` ayahs after the queue's follow it in the mushaf, each in the queue (the file playing on reaches them in order). */
+function inOneRun(queue: Queue, steps: number): boolean {
+  let q: Queue = queue;
+  for (let i = 0; i < steps; i++) {
+    if (!playsOn(q)) return false;
+    q = { ...q, ayah: nextAyah(q)!, round: 0 };
+  }
+  return true;
+}
+
 /** Recites from `from` through `to`, each ayah `times` times, in the reader's chosen reciter. */
 export function play(from: number, to: number, times = 1): void {
+  playQueue({ ayah: from, end: Math.max(from, to), times: Math.max(1, times), round: 0 });
+}
+
+/**
+ * Recites exactly `stretches`, in their order (a task's stretches, as Recite shows them: E2), from ayah `from` when
+ * given. The ayahs between stretches are never recited.
+ */
+export function playStretches(stretches: readonly AyahRange[], times = 1, from?: number): void {
+  const queue = queueOf(stretches, times, from);
+  if (queue) playQueue(queue);
+}
+
+/** Recites a queue as built, with `play`'s session set-up ("Try again" replays the queue as it was). */
+export function playQueue(queue: Queue): void {
   if (!rateRead) {
     rateRead = true;
     publish({ ...state, rate: readerPrefs().rate });
@@ -504,7 +529,7 @@ export function play(from: number, to: number, times = 1): void {
   // Recitation keeps going with the screen locked or another app in front (UIBackgroundModes audio, app.json).
   holdSession(true);
   void setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'doNotMix', shouldPlayInBackground: true, allowsRecording: false }).catch(() => {});
-  void start({ ayah: from, end: Math.max(from, to), times: Math.max(1, times), round: 0 });
+  void start(queue);
 }
 
 /** Moves within the ayah being recited to `share` (0 to 1) of it: the player card's bar, dragged. */
@@ -612,12 +637,14 @@ function back(before: boolean) {
   }
   if (!rec) return;
   const index = indexOf(rec, queue.ayah);
-  if ((!before && progress.time > 2) || queue.ayah <= 1 || state.basmala) {
+  const prior = previousAyah(queue);
+  if ((!before && progress.time > 2) || prior === null || state.basmala) {
     cue(current, rec, state.basmala ? 0 : atOf(rec, index), !state.paused, index);
     return;
   }
-  const back = { ...queue, ayah: queue.ayah - 1, round: 0 };
-  if (index > 0) {
+  const back = { ...queue, ayah: prior, round: 0 };
+  // The ayah before in the same surah's file, just before this one: cued there; anything else starts afresh.
+  if (index > 0 && prior === queue.ayah - 1) {
     basmalaFor = null;
     publish({ ...state, queue: back });
     goTo(rec, index - 1);
