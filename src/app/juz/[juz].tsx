@@ -1,4 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
+import { stretchKind } from '@/lib/log-session';
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
@@ -28,7 +29,6 @@ import { StreakPill } from '@/ui/data';
 import { passageNode } from '@/ui/nodes';
 import { outlookLine } from '@/ui/outlook';
 import { PathNode, type PathNodeState } from '@/ui/path-node';
-import { RatingTiles } from '@/ui/rating-tiles';
 import { Choice, Sheet } from '@/ui/sheet';
 import { Notice, useAnnounce } from '@/ui/states';
 import { AvatarStack } from '@/ui/social';
@@ -62,7 +62,7 @@ const CHOICES: { key: Level; label: string; word: string; state: AyahStateValue;
   { key: 'weak', label: 'Forgot', word: 'Forgot', state: AyahState.Memorizing },
   { key: 'none', label: 'Not memorized', word: 'Not memorized', state: AyahState.NotStarted },
 ];
-/** How long a line without Undo stays ("Undone", "Logged …"). A line with Undo stays until the next action or leaving. */
+/** How long a line without Undo stays ("Undone"). A line with Undo stays until the next action or leaving. */
 const NOTE_MS = 6000;
 const ASIDE_DAYS: { days: number | null; label: string }[] = [
   { days: 7, label: '1 week' },
@@ -107,11 +107,9 @@ function Juz() {
   const { width } = useWindowDimensions();
   const { juz: param, sheet } = useLocalSearchParams<{ juz: string; sheet?: string }>();
   const juz = Math.min(30, Math.max(1, Math.floor(Number(param)) || 1));
-  const { snapshot, settings, now, markRanges, undoEdit, logSession, logRead, reciteNow, plan, streak, log, agenda, setAside, asides, bringBack, asideWarning, khatm, markByHeart, reviewAgain, goals, order, pinNext, pushLater, clearOrder } = useStore();
+  const { snapshot, settings, now, markRanges, undoEdit, reciteNow, plan, streak, log, agenda, setAside, asides, bringBack, asideWarning, khatm, markByHeart, reviewAgain, goals, order, pinNext, pushLater, clearOrder } = useStore();
   const [target, setTarget] = useState<Target | null>(null);
-  const [mode, setMode] = useState<'set' | 'aside' | 'heart' | 'log' | null>(null);
-  // "Reviewed today" or "Memorized today": the rating, and it is logged (lib/log-session).
-  const [logKind, setLogKind] = useState<'review' | 'new'>('review');
+  const [mode, setMode] = useState<'set' | 'aside' | 'heart' | null>(null);
   // The line after a quick change, with Undo for an edit while it shows.
   const [note, setNote] = useState<{ text: string; undo?: number } | null>(null);
   useAnnounce(note ? (note.undo !== undefined ? `${note.text}. Undo is below.` : note.text) : null);
@@ -197,7 +195,7 @@ function Juz() {
     (fact): fact is string => !!fact,
   );
 
-  const open = (next: Target, as: 'set' | 'aside' | 'heart' | 'log') => {
+  const open = (next: Target, as: 'set' | 'aside' | 'heart') => {
     setProblem(null);
     setTarget(next);
     setMode(as);
@@ -231,47 +229,14 @@ function Juz() {
       setNote({ text: 'Not undone. Try again.' });
     }
   };
-  // Quick entry (lib/log-session): something recited or read away from the app today, in as few taps as there can be.
-  const logIt = async (rating: Confidence) => {
+  // Something recited or read away from the app today: the one Log a session flow, on this stretch (Q-031).
+  const logIt = () => {
     if (!target) return;
-    setBusy(true);
-    setProblem(null);
-    try {
-      const done = await logSession({ kind: logKind, ranges: [target.range], rating });
-      if (!done.ok) {
-        feel.error();
-        setProblem(done.message);
-        return;
-      }
-      feel.rated(rating);
-      setMode(null);
-      setNote({ text: `Logged ${done.title}, +${done.result.earned} Noor` });
-    } catch {
-      feel.error();
-      setProblem('Not saved. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
-  const readIt = async () => {
-    if (!target) return;
-    setBusy(true);
-    setProblem(null);
-    try {
-      const done = await logRead(target.range);
-      if (!done) {
-        setProblem('Not saved. Try again.');
-        return;
-      }
-      feel.commit();
-      setMode(null);
-      setNote({ text: `Read · +${done.earned} Noor` });
-    } catch {
-      feel.error();
-      setProblem('Not saved. Try again.');
-    } finally {
-      setBusy(false);
-    }
+    setMode(null);
+    router.push({
+      pathname: '/log-session',
+      params: { kind: stretchKind(snapshot, target.range, settings.hifz !== false), start: String(target.range.start), end: String(target.range.end) },
+    });
   };
   const reciteIt = async () => {
     if (!target) return;
@@ -352,9 +317,7 @@ function Juz() {
     const heartOffer = !!heartTarget(target) && (byHeartNow || knownIn(target.range));
     const picked = await actionMenu(
       [
-        hifz && knownIn(target.range) && { key: 'reviewed', label: 'Reviewed today' },
-        hifz && !allKnown(target.range) && { key: 'memorized', label: 'Memorized today' },
-        { key: 'read', label: 'Read today' },
+        { key: 'log', label: 'Log a session' },
         !!steerSurah && steered && { key: 'inOrder', label: 'Back in order' },
         !!steerSurah && !steered && { key: 'next', label: 'Memorize next' },
         !!steerSurah && !steered && { key: 'later', label: 'Later' },
@@ -365,11 +328,7 @@ function Juz() {
       ],
       { title: target.title },
     );
-    if (picked === 'reviewed' || picked === 'memorized') {
-      setLogKind(picked === 'reviewed' ? 'review' : 'new');
-      setProblem(null);
-      setMode('log');
-    } else if (picked === 'read') void readIt();
+    if (picked === 'log') logIt();
     else if (picked === 'inOrder' && steerSurah) void steerTo(() => clearOrder(steerSurah));
     else if (picked === 'next' && steerSurah) void steerTo(() => pinNext(steerSurah));
     else if (picked === 'later' && steerSurah) void steerTo(() => pushLater(steerSurah));
@@ -435,7 +394,6 @@ function Juz() {
     const surahTargetOf = first && first.type === 'surah' ? surahTarget(first.surah) : null;
     const show = () => {
       if (sheet === 'note') setNote({ text: `${passageTarget(selectedNode).title}: Shaky`, undo: 1 });
-      else if (sheet === 'log') open(surahTargetOf ?? passageTarget(selectedNode), 'log');
       else open(sheet === 'surah' && surahTargetOf ? surahTargetOf : passageTarget(selectedNode, true), 'set');
     };
     const timer = setTimeout(show, 400);
@@ -661,12 +619,6 @@ function Juz() {
             <Button kind="outline" small symbol="ellipsis" label="More" disabled={busy} onPress={() => void more()} style={styles.flex} />
           </View>
         ) : null}
-      </Sheet>
-      <Sheet visible={mode === 'log'} title={logKind === 'review' ? 'Reviewed today' : 'Memorized today'} message={problem ?? target?.title} onClose={close}>
-        <Txt variant="micro" tone="muted" accessibilityRole="header">
-          How did it go?
-        </Txt>
-        <RatingTiles value={null} onChange={(rating) => void logIt(rating)} size="compact" />
       </Sheet>
       <Sheet
         visible={mode === 'heart'}

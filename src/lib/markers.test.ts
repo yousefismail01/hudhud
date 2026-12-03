@@ -141,7 +141,10 @@ describe('labels', () => {
   test('the page number is only ever the separate reference, and only for a listed print', () => {
     const label = labelOf(passageRange(18), madinah);
     expect(label).toEqual({ title: 'Al-Baqarah 142–147', place: 'Juz 2, Hizb 3, first quarter', pageRef: 'pages\u00A022\u2060–\u206023' });
-    expect(labelOf([passageRange(18), passageRange(22)], madinah).pageRef).toBe(`pages\u00A022\u2060–\u2060${MADINAH.pageOfAyah(passageRange(22).end)}`);
+    // Two stretches apart: the pages each is on, never every page between them (Q-066).
+    expect(labelOf([passageRange(18), passageRange(22)], madinah).pageRef).toBe(
+      `pages\u00A022\u2060–\u206023 and ${MADINAH.pageOfAyah(passageRange(22).start)}\u2060–\u2060${MADINAH.pageOfAyah(passageRange(22).end)}`,
+    );
     expect(labelOf(passageRange(18), none).pageRef).toBeNull();
     for (let p = 1; p <= TOTAL_PASSAGES; p++) {
       const { title, place, pageRef } = labelOf(passageRange(p), madinah);

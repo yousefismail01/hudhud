@@ -18,7 +18,7 @@ import { type Store, StoreFixture, useStore } from '@/state/store';
  * made-up reciter (Today's fixture), so each can be opened by URL and seen without tapping. Nothing is
  * saved: every action answers after a moment and changes nothing.
  *   /dev/entries?screen=history[&entry=1]   History, an entry's sheet open with `entry`
- *   /dev/entries?screen=juz&juz=30[&sheet=section|surah|log|note]
+ *   /dev/entries?screen=juz&juz=30[&sheet=section|surah|note]
  *   /dev/entries?screen=quran | you
  *   /dev/entries?screen=log[&kind=review|new|read&start=&end=]
  */

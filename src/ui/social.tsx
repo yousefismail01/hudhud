@@ -4,7 +4,7 @@
  * small controls. Everything is tokens; nothing here knows a colour.
  */
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { Children, type ReactNode, useRef, useState } from 'react';
+import { Children, type ComponentRef, type ReactNode, type Ref, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -46,11 +46,13 @@ type PageProps = {
   footer?: ReactNode;
   /** Called when the content's end comes within a screen of view (paged lists load more); the caller guards against a second call while one is loading. */
   onNearEnd?: () => void;
+  /** The scroller, for a page that brings a part into view (Log a session's surah matches above the keyboard). */
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
   children: ReactNode;
 };
 
 /** A pushed screen: nav bar, scrolling content that keeps clear of the keyboard, pull to refresh. */
-export function Page({ title, onBack, close, right, load, footer, onNearEnd, children }: PageProps) {
+export function Page({ title, onBack, close, right, load, footer, onNearEnd, scrollRef, children }: PageProps) {
   const palette = usePalette();
   // The viewport's height, and whether the end is in reach: a list shorter than the screen counts as reached.
   const view = useRef(0);
@@ -63,6 +65,7 @@ export function Page({ title, onBack, close, right, load, footer, onNearEnd, chi
       <NavBar title={title} onBack={onBack} close={close} right={right} />
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"

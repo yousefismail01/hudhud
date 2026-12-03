@@ -28,7 +28,8 @@ import { similarIn } from '@/lib/similar';
 import { passageOutlook, type PassageOutlook } from '@/lib/plan';
 import { QCF_PAGES, qcfPageOf, qcfPageRange, qcfPlaceOf, readPage } from '@/lib/qcf';
 import { downloadMushaf, loadQcfFont, PREFETCH_PAGES, prefetchQcfFonts, qcfFontReady, qcfStyleFor } from '@/lib/qcf-fonts';
-import { hizbMarkIn } from '@/lib/labels';
+import { hizbMarkIn, titleOfRanges } from '@/lib/labels';
+import { LOG_FAILED, loggedLine } from '@/lib/log-session';
 import { pageGlyph } from '@/lib/page-glyph';
 import { router } from '@/lib/router';
 import { AyahState } from '@/lib/strength';
@@ -709,7 +710,8 @@ export default function MushafScreen() {
           if (!heldHifz) return;
           const { start, end } = heldHifz.section;
           setHeld(null);
-          router.push({ pathname: '/log-session', params: { start: String(start), end: String(end) } });
+          // The one Log a session flow, on this section as review (without a kind it opened empty).
+          router.push({ pathname: '/log-session', params: { kind: 'review', start: String(start), end: String(end) } });
         }}
         onTafsir={() => {
           if (held === null) return;
@@ -722,15 +724,16 @@ export default function MushafScreen() {
             ? () => {
                 const to = held;
                 setHeld(null);
+                // Logging's one result (lib/log-session), shown and spoken by the Notice; a failure felt and said (Q-035).
                 logReading(to).then(
                   (read) => {
                     if (!read) throw new Error('not read');
                     feel.commit();
-                    say({ text: `Read · +${read.earned} Noor`, tone: 'emerald' });
+                    say({ text: loggedLine(titleOfRanges([read.range]), read.earned), tone: 'emerald' });
                   },
                 ).catch(() => {
                   feel.error();
-                  say({ text: 'Not saved. Try again.', tone: 'coral' });
+                  say({ text: LOG_FAILED, tone: 'coral' });
                 });
               }
             : undefined

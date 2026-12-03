@@ -6,9 +6,10 @@ import { TOTAL_AYAHS } from '@/data/quran';
 const KINDS: readonly LogKind[] = ['new', 'review', 'read'];
 
 /**
- * "Log a session": /log-session, /log-session?task=<id> to start from one of today's tasks, or
- * /log-session?kind=review|new|read&start=<ayah>&end=<ayah> for a stretch (straight to "How did it go?"), or
- * /log-session?kind=read alone to choose what was read (the khatm's Log reading).
+ * "Log a session", the one flow every entry point opens: /log-session, /log-session?task=<id> to start from one
+ * of today's tasks, /log-session?kind=review|new|read&start=<ayah>&end=<ayah> for a stretch chosen elsewhere (a
+ * juz's section, the mushaf: the stretch fixed, its kind still a choice), or /log-session?kind=read alone to
+ * choose what was read (the khatm's Log reading).
  */
 export default function LogSessionScreen() {
   const { task, kind, start, end } = useLocalSearchParams<{ task?: string; kind?: string; start?: string; end?: string }>();
