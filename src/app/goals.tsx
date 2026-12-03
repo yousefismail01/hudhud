@@ -9,7 +9,7 @@ import { juzOfAyah, juzRange, surahOfAyah, surahRange, surahs, TOTAL_JUZ } from 
 import { countLine, fixLabel, fixLine, fixOf, goalDay, goalFor, moveDays, paceLine, paceTone, prefillOf, previewGoal, sheetMessage, standingLine, suggestedDays } from '@/lib/goal-words';
 import { type AmountUnit, daysWord, GOAL_PRESETS, GOAL_WORD, type GoalOutlook, type GoalTarget, GOALS_FULL, goalTitle, MAX_GOALS, type NewGoal, rangeOfGoal, sameTarget } from '@/lib/goals';
 import { finishWindow, type Window } from '@/lib/plan';
-import { AyahState, dayKey, shiftDay } from '@/lib/strength';
+import { AyahState, dayKey, dayStart, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Button, feel, NavBar, PressCard } from '@/ui/core';
 import { Progress } from '@/ui/data';
@@ -52,7 +52,7 @@ export default function GoalsScreen() {
   const params = useLocalSearchParams<{ id?: string; add?: string; unit?: string; n?: string }>();
   const { goals, addGoal, updateGoal, removeGoal, status, settings, updateSettings, now, log, snapshot, agenda, plan, outlook } = useStore();
   // Each goal's landing as a window (lib/plan `finishWindow`): two projections more than the status, once per state.
-  const windows = useMemo(() => (goals.some((g) => g.status !== 'met') ? finishWindow(snapshot, settings, now, agenda, outlook).goals : null), [goals, snapshot, settings, now, agenda, outlook]);
+  const windows = useMemo(() => (goals.some((g) => g.status !== 'met') ? finishWindow(snapshot, settings, dayStart(now), agenda, outlook).goals : null), [goals, snapshot, settings, now, agenda, outlook]);
   const windowOf = (id: string) => {
     const w = windows?.get(id);
     return w ? { window: w, now } : undefined;

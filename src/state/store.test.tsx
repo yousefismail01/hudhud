@@ -1812,18 +1812,38 @@ describe('the timer line', () => {
 });
 
 describe('the schedule as it was (lib/schedule)', () => {
-  test('kept from setup; a change of days takes effect tomorrow and leaves today and the past as they were; kept over a restart', async () => {
+  test('kept from setup; a change of days takes effect today while nothing is recited, tomorrow once something is (D1); kept over a restart', async () => {
     await setUp();
     const today = dayKey(Date.now());
     const before = h.store.settings.days;
     expect(daysOn(h.store.schedule, today)).toEqual(before);
     const fewer = before.map((on, i) => (i === 0 ? !on : on));
+    // Nothing recited yet: today is judged by the new days, as today's plan already is.
     await h.act((s) => s.updateSettings({ ...h.store.settings, days: fewer }));
-    expect(daysOn(h.store.schedule, today)).toEqual(before);
-    expect(daysOn(h.store.schedule, shiftDay(today, 1))).toEqual(fewer);
+    expect(daysOn(h.store.schedule, today)).toEqual(fewer);
+    // Once something is recited, a change waits for tomorrow: today keeps the days it was recited under.
+    await h.act((s) => s.completeTask(h.store.plan[0].id, 'solid'));
+    await h.act((s) => s.updateSettings({ ...h.store.settings, days: before }));
+    expect(daysOn(h.store.schedule, today)).toEqual(fewer);
+    expect(daysOn(h.store.schedule, shiftDay(today, 1))).toEqual(before);
     await h.restart();
-    expect(daysOn(h.store.schedule, shiftDay(today, 1))).toEqual(fewer);
+    expect(daysOn(h.store.schedule, shiftDay(today, 1))).toEqual(before);
     expect(daysOn(h.store.schedule, shiftDay(today, -1))).toBeNull();
+  });
+
+  test('today made a rest day before reciting: shown as rest today and judged as rest tomorrow; the streak holds (Q-001)', async () => {
+    await setUp({ days: [true, true, true, true, true, true, true] });
+    for (const d of [0, 1]) {
+      if (Date.now() < at(d)) await h.advanceTo(at(d));
+      await h.act((s) => s.completeTask(h.store.plan[0].id, 'solid'));
+    }
+    await h.advanceTo(at(2, 9));
+    await h.act((s) => s.updateSettings({ ...h.store.settings, days: restOnWeekdayOf(key(2)) }));
+    expect(h.store.plan).toEqual([]);
+    await h.advanceTo(at(3, 9));
+    expect(h.store.streak).toBe(2);
+    expect(h.store.frozenDays.has(key(2))).toBe(false);
+    expect(daysOn(h.store.schedule, key(2))?.[weekdayOf(key(2))]).toBe(false);
   });
   test('start over forgets the schedule: setup again keeps the new days from today, also after a restart', async () => {
     await setUp({ days: [true, true, true, true, true, true, true] });

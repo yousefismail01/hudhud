@@ -285,7 +285,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
   // is marked memorized, which edits, setup and restores also set; docs/METRICS.md C1). Read after the log changes.
   // The week as Weekly insights reports it (the same function and inputs: the days set as they were, travel days),
   // so the card and the page never disagree. The week before is read too, for the ratings' comparison.
-  const [weekNow, setWeekNow] = useState<{ report: WeekReport; before: WeekReport } | null | undefined>(undefined);
+  const [weekNow, setWeekNow] = useState<{ report: WeekReport; before: WeekReport; todayAyahs: number | null } | null | undefined>(undefined);
   // The log's last entry: what changes the week's rows.
   const lastAt = log.length ? log[log.length - 1].at : 0;
   useEffect(() => {
@@ -296,7 +296,9 @@ function Today({ preview }: { preview?: TodayPreview }) {
       .then((rows) => {
         if (!live) return;
         const input = { rows, today, activeDays: daysShown(schedule, settings.days, today, travelDays), frozenDays: freezeDays, pausedDays, travelDays, began, memorizedNow: () => false };
-        setWeekNow({ report: weekReport({ ...input, day: today }), before: weekReport({ ...input, day: shiftDay(start, -7) }) });
+        // Today's new ayahs for the finished card, by the same per-ayah rule (Q-003): the week's report over today's rows.
+        const todayAyahs = weekReport({ ...input, rows: rows.filter((r) => r.day === today), day: today }).newAyahs;
+        setWeekNow({ report: weekReport({ ...input, day: today }), before: weekReport({ ...input, day: shiftDay(start, -7) }), todayAyahs });
       })
       .catch(() => live && setWeekNow(null));
     return () => {
@@ -439,7 +441,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
                 )}
               </Rise>
             ) : dayDone ? (
-              <FinishedCard facts={dayFacts(done, noorToday)} startKhatm={!hifz && !reading} />
+              <FinishedCard facts={dayFacts(done, noorToday, weekNow?.todayAyahs)} startKhatm={!hifz && !reading} />
             ) : startRead ? (
               <ReadFeature reading={null} />
             ) : idle ? (
@@ -1329,7 +1331,7 @@ function WeekAhead({ week, minutes }: { week: { days: ForecastDay[]; reads: Read
  * of the planned days so far, new ayahs memorized, and how sessions were rated (lib/week-report `qualitySummary`:
  * one rated session is said as one, never as 100%). The same report the page reads; the whole card opens it.
  */
-function WeekProgress({ week, today, hifz }: { week: { report: WeekReport; before: WeekReport } | undefined; today: string; hifz: boolean }) {
+function WeekProgress({ week, today, hifz }: { week: { report: WeekReport; before: WeekReport; todayAyahs: number | null } | undefined; today: string; hifz: boolean }) {
   const lines = useLines();
   if (!week) {
     return (

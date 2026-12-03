@@ -5,7 +5,7 @@ import { finishRow, monthYear } from '@/components/plan-summary';
 import { FOCUS_HINT, FOCUS_LABEL, FOCUSES, type Focus, focusOf } from '@/lib/focus';
 import { type Agenda, finishWindow, NO_AGENDA, NO_OUTLOOK, type Outlook, type PlanSettings, type PlanSummary, summarizePlan, type Window } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
-import { dayKey } from '@/lib/strength';
+import { dayKey, dayStart } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Button, Tile } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
@@ -49,8 +49,8 @@ function figuresFor(snapshot: Snapshot, settings: PlanSettings, now: number, age
   let found = byKey.get(key);
   if (!found) {
     const chosen = { ...steady, focus };
-    const plan = summarizePlan(snapshot, chosen, now, agenda, outlook);
-    const w = plan.finishAt !== null ? finishWindow(snapshot, chosen, now, agenda, outlook) : null;
+    const plan = summarizePlan(snapshot, chosen, dayStart(now), agenda, outlook);
+    const w = plan.finishAt !== null ? finishWindow(snapshot, chosen, dayStart(now), agenda, outlook) : null;
     found = focusFigures(plan, w ? { window: w.finish, firm: w.firm, now } : undefined);
     byKey.set(key, found);
   }
