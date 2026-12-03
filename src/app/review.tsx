@@ -10,7 +10,7 @@ import { GOAL_WORD } from '@/lib/goals';
 import { HEALTH_WORD, type Health, retentionNow, surahLine } from '@/lib/health';
 import { periodOf } from '@/lib/history';
 import { daysShown } from '@/lib/schedule';
-import { passageOutlook, planStatus } from '@/lib/plan';
+import { passageOutlook } from '@/lib/plan';
 import { router } from '@/lib/router';
 import { beganOn, daySpoken, NO_RECITATION } from '@/lib/shown';
 import { dayKey, shiftDay } from '@/lib/strength';
@@ -113,7 +113,7 @@ const plural = (n: number, one: string, many: string) => `${figure(n)} ${n === 1
 function Review() {
   const { width } = useWindowDimensions();
   const lines = useLines();
-  const { log, now, settings, frozenDays, pausedDays, snapshot, agenda, weekEntries, schedule, travel } = useStore();
+  const { log, now, settings, frozenDays, pausedDays, snapshot, agenda, weekEntries, schedule, travel, goals: storeGoals } = useStore();
   const travelDays = useMemo(() => new Set(travel), [travel]);
   const today = dayKey(now);
   // The dev bench's made-up weeks (`?preview=mixed|review|reading|past|perfect|one`, `below=1|<points>`); never in a release.
@@ -164,7 +164,8 @@ function Review() {
   // Where things stand now (lib/health, planStatus): no snapshots of the past are kept, so these are always now.
   const retention = useMemo(() => (hifz ? retentionNow(passageOutlook(snapshot, settings, now, agenda), now) : null), [hifz, snapshot, settings, now, agenda]);
   // Goals beside the week holding today only: a goal's progress in an earlier week is not kept, and today's count beside it would read as that week's.
-  const goals = useMemo(() => (current && hifz ? planStatus(snapshot, settings, now, agenda).goals.filter((g) => g.status !== 'met') : []), [current, hifz, snapshot, settings, now, agenda]);
+  // The store's own standing of the goals (planStatus at the day's start, with the outlook: Q-002), as Goals and Today say it.
+  const goals = useMemo(() => (current && hifz ? storeGoals.filter((g) => g.status !== 'met') : []), [current, hifz, storeGoals]);
   const insight = useMemo(() => (report ? weekInsight(report, trend, retention?.surahs ?? []) : null), [report, trend, retention]);
 
   // null: as it comes (Needs attention open when it holds a few); 'none': every group closed by hand.

@@ -19,6 +19,18 @@ describe('schedule history', () => {
     expect(withDays(h, ALL, '2026-12-05')).toEqual(h);
   });
 
+  test('before anything is recited today, a change takes effect today (D1); set back, nothing changes', () => {
+    const h = withDays([], ALL, '2026-12-01');
+    const today = withDays(h, WEEKDAYS, '2026-12-05', false);
+    expect(daysOn(today, '2026-12-04')).toEqual(ALL);
+    expect(daysOn(today, '2026-12-05')).toEqual(WEEKDAYS);
+    // A change already waiting for tomorrow is replaced.
+    const waiting = withDays(h, WEEKDAYS, '2026-12-05');
+    expect(withDays(waiting, ALL, '2026-12-05', false)).toEqual(h);
+    // Changed and changed back the same morning: as before.
+    expect(withDays(today, ALL, '2026-12-05', false)).toEqual(h);
+  });
+
   test('damaged storage reads as none; entries sorted, one a day', () => {
     expect(readSchedule('nope')).toEqual([]);
     expect(readSchedule(JSON.stringify([{ from: '2026-12-09', days: WEEKDAYS }, { from: 'x', days: ALL }, { from: '2026-12-02', days: ALL }, { from: '2026-12-03', days: [true] }]))).toEqual([

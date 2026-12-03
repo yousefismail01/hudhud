@@ -21,7 +21,7 @@ import { dateWord, rangeWord } from '@/ui/outlook';
 import { ProgressBar, SectionHeader } from '@/ui/stats';
 import { announce } from '@/ui/states';
 import { lookOf, mainTitle, READING } from '@/ui/task-look';
-import { color, hue, margin, radius, ratingHue, space } from '@/ui/tokens';
+import { color, hue, margin, radius, ratingHue, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 import { WeekChart, WeekLegend } from '@/ui/week-chart';
 
@@ -69,6 +69,7 @@ export default function WeekScreen() {
   const weak = useMemo(() => (hifz ? weakSpots(snapshot, now, SHOWN) : []), [hifz, snapshot, now]);
   const resting = useMemo(() => (hifz ? restingWell(snapshot, settings, now, SHOWN, agenda) : []), [hifz, snapshot, settings, now, agenda]);
   const [chosen, setChosen] = useState(0);
+  const lines = useLines();
   const [titled, setTitled] = useState(false);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -112,7 +113,7 @@ export default function WeekScreen() {
           )}
         </View>
 
-        <View style={styles.chart}>
+        <View style={[styles.chart, { borderColor: lines.hairline }]}>
           {/* The bars in layers, one per kind of work in its colour, and the key to them (ui/week-chart, shared with Today). */}
           <WeekChart
             days={days}
@@ -311,10 +312,11 @@ function Workload() {
   const months = outlook.weeks.filter((_, i) => i % 4 === 0).slice(0, 13);
   const top = Math.max(settings.minutes * 1.25, ...months);
   const strained = outlook.strainWeek !== null;
+  const lines = useLines();
   return (
     <View style={styles.section}>
       <SectionHeader title="Review in the months ahead" />
-      <View style={styles.surface}>
+      <View style={[styles.surface, { borderColor: lines.hairline }]}>
         <Txt variant="body" style={strained ? { color: hue.coral.text } : undefined}>
           {line ?? 'Review stays as it is today while nothing new is learned.'}
         </Txt>
@@ -338,10 +340,11 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxxl, gap: space.xl },
   head: { gap: space.xxs },
   overview: { gap: space.xxs },
-  chart: { backgroundColor: color.raised, borderRadius: radius.soft, borderCurve: 'continuous', padding: space.l, gap: space.m },
+  // Raised on the canvas always with a hairline (raised is the canvas's own white in light: design audit Q-047).
+  chart: { backgroundColor: color.raised, borderRadius: radius.soft, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, padding: space.l, gap: space.m },
   section: { gap: space.m },
   dayHead: { gap: space.xs },
-  surface: { backgroundColor: color.raised, borderRadius: radius.soft, borderCurve: 'continuous', padding: space.l, gap: space.m },
+  surface: { backgroundColor: color.raised, borderRadius: radius.soft, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, padding: space.l, gap: space.m },
   monthChart: { height: MONTH_CHART, flexDirection: 'row', alignItems: 'flex-end', gap: space.xs },
   monthBar: { flex: 1, borderTopLeftRadius: space.xxs, borderTopRightRadius: space.xxs },
   budgetLine: { position: 'absolute', left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.muted },

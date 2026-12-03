@@ -179,7 +179,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { CLOCK_STORE_KEY, floorDay, nextSample, offsetAt, readClock, readTravel, setWithTravel, skippedByTravel, TRAVEL_KEY, withTravel } from '@/lib/travel';
 import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapshot';
 import { stoppedTask } from '@/lib/stopped';
-import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, nextMidnight, resetDayCache } from '@/lib/strength';
+import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, dayStart, nextMidnight, resetDayCache } from '@/lib/strength';
 
 const NO_GOALS: GoalOutlook[] = [];
 const NO_UP_NEXT: UpNext = { relearning: false, items: [] };
@@ -604,11 +604,7 @@ function saveClock(sample: ReturnType<typeof nextSample>) {
   }
 }
 
-/** Local midnight at the start of `time`'s day (from the calendar, so clock-change days are right). */
-function startOfDay(time: number): number {
-  const d = new Date(time);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-}
+const startOfDay = dayStart;
 const NOT_READY: PlanStatus = { overloaded: false, neededMinutes: 0, behind: 0, slowed: 'none', repairPercent: 0, relearning: false, targetMissed: false, finishAt: null, goals: [] };
 
 function readSettings(saved: string | null, oldDirection: string | null): PlanSettings {
@@ -1663,8 +1659,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const k = latestKhatm.current;
       const daysChanged = chosen.days.some((on, i) => on !== latestSettings.current.days[i]);
       const khatm = k.current && daysChanged ? withPace(k, k.current.pace, dayKey(time), chosen.days, readSpeedOf(latestPace.current)) : null;
-      // A change of days takes effect tomorrow in the schedule history (lib/schedule): past and today keep theirs.
-      const nextSchedule = daysChanged ? withDays(latestSchedule.current, chosen.days, dayKey(time)) : null;
+      // A change of days takes effect today in the schedule history while nothing is recited today, else tomorrow
+      // (lib/schedule `withDays`, owner D1): today is judged tomorrow as it was shown today.
+      const recitedToday = latestLog.current.some((row) => row.day === dayKey(time));
+      const nextSchedule = daysChanged ? withDays(latestSchedule.current, chosen.days, dayKey(time), recitedToday) : null;
       await saveDay(db, {
         plans: [],
         settings: [

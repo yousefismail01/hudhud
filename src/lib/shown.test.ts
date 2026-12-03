@@ -418,6 +418,9 @@ describe("Today's summary, finished day and plan row", () => {
     ]);
     // The same section in two tasks is one section.
     expect(dayFacts([taskOf('old'), taskOf('recent')], 0)).toEqual([{ key: 'reviews', value: '1', label: 'Section reviewed' }]);
+    // Today's ayahs counted ayah by ayah (Weekly insights' figure) win over the tasks' ranges (Q-003).
+    expect(dayFacts([taskOf('new', { rating: 'weak' })], 0, 7)).toEqual([{ key: 'new', value: '7', label: 'New ayahs' }]);
+    expect(dayFacts([taskOf('new')], 0, 0)).toEqual([]);
   });
 
   it('counts the new ayahs memorized, not ones rated Forgot', () => {

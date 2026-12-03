@@ -636,7 +636,12 @@ function sectionsIn(ranges: readonly AyahRange[], seen: Set<number>): void {
 
 const ayahsIn = (ranges: readonly AyahRange[]) => ranges.reduce((sum, r) => sum + Math.max(0, r.end - r.start + 1), 0);
 
-export function dayFacts(done: readonly Pick<Task, 'kind' | 'relearn' | 'rating' | 'ranges' | 'then' | 'part'>[], noor: number): DayFact[] {
+/**
+ * `newAyahs`: today's ayahs memorized as Weekly insights counts them (lib/week-report, ayah by ayah from each
+ * recitation's own record; audit Q-003). When known it is the figure; the tasks' ranges are only the fallback while it
+ * is read (they cannot tell a part rated Forgot, or forgotten ayahs in a logged stretch, from new ones).
+ */
+export function dayFacts(done: readonly Pick<Task, 'kind' | 'relearn' | 'rating' | 'ranges' | 'then' | 'part'>[], noor: number, newAyahs?: number | null): DayFact[] {
   let fresh = 0;
   // What was reviewed, in sections: "5 sections reviewed" says more than "1 review".
   const reviewed = new Set<number>();
@@ -650,6 +655,7 @@ export function dayFacts(done: readonly Pick<Task, 'kind' | 'relearn' | 'rating'
       if (task.then && task.rating !== 'weak') fresh += ayahsIn(task.then.ranges);
     } else if (task.rating !== 'weak' && !(task.part && task.part.index < task.part.of)) fresh += ayahsIn(task.ranges);
   }
+  if (typeof newAyahs === 'number') fresh = newAyahs;
   const facts: DayFact[] = [];
   if (fresh > 0) facts.push({ key: 'new', value: `${fresh}`, label: fresh === 1 ? 'New ayah' : 'New ayahs' });
   if (reviewed.size > 0) facts.push({ key: 'reviews', value: `${reviewed.size}`, label: reviewed.size === 1 ? 'Section reviewed' : 'Sections reviewed' });

@@ -239,3 +239,13 @@ export function nextMidnight(time: number): number {
   const d = new Date(time);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
 }
+
+/**
+ * Local midnight at the start of `time`'s day (from the calendar, so clock-change days are right): the one instant
+ * the plan's standing is asked at (the store's status, Your plan, Focus, Goals), so a screen opened at 21:00 says what
+ * Today says (audit Q-002).
+ */
+export function dayStart(time: number): number {
+  const d = new Date(time);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}

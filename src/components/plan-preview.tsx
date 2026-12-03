@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { MAX_MINUTES, MIN_MINUTES, monthYear, planRows, STEP } from '@/components/plan-summary';
 import { type Agenda, finishWindow, NO_OUTLOOK, type Outlook, type PlanSettings, summarizePlan } from '@/lib/plan';
+import { dayStart } from '@/lib/strength';
 import type { Snapshot } from '@/lib/snapshot';
 import { Button, Card, IconButton } from '@/ui/core';
 import { color, hue, space, useLines } from '@/ui/tokens';
@@ -40,10 +41,10 @@ const NODE_FOR: Record<string, PathNodeState> = {
  */
 export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, outlook = NO_OUTLOOK, onAbout }: PreviewProps) {
   const lines = useLines();
-  const plan = useMemo(() => summarizePlan(snapshot, settings, now, agenda, outlook), [snapshot, settings, now, agenda, outlook]);
+  const plan = useMemo(() => summarizePlan(snapshot, settings, dayStart(now), agenda, outlook), [snapshot, settings, now, agenda, outlook]);
   // The finish as a window: two projections more than the summary, only while there is a finish to say.
   const estimate = useMemo(
-    () => (plan.finishAt !== null && !plan.maintaining ? finishWindow(snapshot, settings, now, agenda, outlook) : null),
+    () => (plan.finishAt !== null && !plan.maintaining ? finishWindow(snapshot, settings, dayStart(now), agenda, outlook) : null),
     [plan.finishAt, plan.maintaining, snapshot, settings, now, agenda, outlook],
   );
   const rows = planRows(plan, now, estimate ? { window: estimate.finish, firm: estimate.firm } : undefined);

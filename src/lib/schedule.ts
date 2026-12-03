@@ -3,8 +3,10 @@
  * schedule that was effective"). Pure.
  *
  * The `schedule_history` setting keeps each change of `settings.days` with the day it takes effect from, oldest first.
- * A change made today takes effect tomorrow (forward-effective: today's plan and today's figures keep the days they
- * began with). History began being kept on the day this shipped: days before the first entry have no known schedule
+ * A change made after something was recited today takes effect tomorrow (forward-effective: today keeps the days it
+ * was recited under). A change made before anything is recited today takes effect today (owner, 2026-12-02, D1:
+ * today's plan and rest card already follow it, so today must be judged the same way tomorrow; turning today off
+ * before reciting used to show a rest day, then count it as missed the next morning). History began being kept on the day this shipped: days before the first entry have no known schedule
  * (`daysOn` answers null), and figures leave them out of any planned count rather than guess (they are never missed).
  * It travels in the backup like any setting; a damaged value reads as none (every day unknown before today).
  *
@@ -47,11 +49,17 @@ export function daysOn(history: ScheduleHistory, day: string): boolean[] | null 
 
 /**
  * The history once `days` are set on `today`: the first entry starts keeping it from today (what is set today is
- * today's); a later change takes effect tomorrow, replacing any change already waiting for tomorrow. Unchanged when
- * the days are already what tomorrow holds.
+ * today's). A later change takes effect today while nothing is recited today (`recitedToday` false), else tomorrow;
+ * it replaces any change already waiting from that day on. Unchanged when the days are already what that day holds.
  */
-export function withDays(history: ScheduleHistory, days: readonly boolean[], today: string): ScheduleChange[] {
+export function withDays(history: ScheduleHistory, days: readonly boolean[], today: string, recitedToday = true): ScheduleChange[] {
   if (!history.length) return [{ from: today, days: [...days] }];
+  if (!recitedToday) {
+    const kept = history.filter((e) => e.from < today);
+    const before = daysOn(kept, shiftDay(today, -1));
+    if (before && before.every((d, i) => d === days[i])) return kept;
+    return [...kept, { from: today, days: [...days] }];
+  }
   const tomorrow = shiftDay(today, 1);
   const kept = history.filter((e) => e.from < tomorrow);
   // Set back to what holds today: nothing changes tomorrow.
