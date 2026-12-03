@@ -5,6 +5,7 @@
  * background (the reader starts it); a page still missing is drawn from the bundled text meanwhile
  * (ui/mushaf-page.tsx). The requests carry nothing about the reciter: plain GETs of public files.
  */
+import { Platform } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Font from 'expo-font';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -51,7 +52,7 @@ function fetchFont(page: number, style: QcfStyle): Promise<File> {
 }
 
 /**
- * Registered fonts are kept to `KEEP_FONTS` (owner: never let the mushaf build up memory). Each registered page font
+ * Registered fonts are kept to `KEEP_FONTS` on Android (owner: never let the mushaf build up memory; iOS cannot release one, see `trim`). Each registered page font
  * stays in memory until released, and reading through the book would otherwise register every page's (up to 604,
  * ~100 KB each in tajweed). A font is released least recently used first, never one a drawn page holds
  * (`useQcfFont`, `held`) nor the opening bismillah's; a released page's font comes back from the phone in a moment.
@@ -70,6 +71,10 @@ function used(family: string) {
 }
 
 function trim() {
+  // iOS: expo-font cannot unregister a font there (`unloadAsync` is unavailable and throws, Q-072). A font registered
+  // by URL is mapped from its file, not copied into memory, so keeping it costs little; trying to release it only
+  // dropped expo-font's record, so the next visit unregistered and registered the same file again. So no cap on iOS.
+  if (Platform.OS === 'ios') return;
   if (recent.size <= KEEP_FONTS) return;
   for (const family of recent.keys()) {
     if (recent.size <= KEEP_FONTS) break;

@@ -111,6 +111,11 @@ const Info = createContext<DayInfo | null>(null);
 /** Days of forecast read on an empty day (to find what comes next), and on any other (tomorrow only). */
 const AHEAD_EMPTY = 8;
 const AHEAD = 2;
+/**
+ * An empty day whose 8 days show nothing next (everything recited lately, as a hafiz who marks it all reviewed this week:
+ * the fresh rule holds it all for about a third of its interval, Q-056) reads this far, after the screen is drawn.
+ */
+const AHEAD_FAR = 22;
 /** The days the week's bars show: read after the screen is drawn, never in its render. */
 const WEEK_DAYS = 7;
 
@@ -241,6 +246,14 @@ function Today({ preview }: { preview?: TodayPreview }) {
     }, 0);
     return () => clearTimeout(timer);
   }, [hifz, focused, snapshot, settings, now, plan, agenda, khatm, readSpeed]);
+  // Further ahead only for an empty day with nothing in its 8 days: once drawn, never in the render (a forecast is costly).
+  const nearNext = useMemo(() => nextLine(ahead, today), [ahead, today]);
+  const [farNext, setFarNext] = useState<{ key: object; line: string | null } | null>(null);
+  useEffect(() => {
+    if (!hifz || !empty || nearNext || !focused) return;
+    const timer = setTimeout(() => setFarNext({ key: ahead, line: nextLine(forecast(snapshot, settings, now, plan, AHEAD_FAR, agenda), today) }), 0);
+    return () => clearTimeout(timer);
+  }, [hifz, empty, nearNext, focused, ahead, snapshot, settings, now, plan, agenda, today]);
   const known = useMemo(() => overview(snapshot, now).ayahs, [snapshot, now]);
   const info: DayInfo = useMemo(
     () => ({
@@ -255,7 +268,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
         canRead: !!reading,
         lighter: !!pause,
       }),
-      next: nextLine(ahead, today),
+      next: nearNext ?? (farNext?.key === ahead ? farNext.line : null),
       // With tomorrow's reading, the convention the Week ahead card uses for the same day.
       tomorrow: tomorrowLine(ahead[1], reading && ahead[0] ? (readingAhead(khatm, ahead[0].day, settings.days, readSpeed, 2)[1]?.minutes ?? 0) : 0),
       streak,
@@ -263,7 +276,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
       night: restingMood({ now: new Date(now), restDay: resting }),
       behind: hifz ? status.behind : 0,
     }),
-    [settings, known, status, asides, extras, reading, ahead, today, streak, now, resting, pause, hifz, khatm, readSpeed],
+    [settings, known, status, asides, extras, reading, ahead, streak, now, resting, pause, hifz, khatm, readSpeed, nearNext, farNext],
   );
 
   // After a recitation (or reading) the screen comes back with one more thing done: back at the top, where the
