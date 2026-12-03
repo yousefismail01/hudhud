@@ -3357,6 +3357,17 @@ export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: numb
 }
 
 /**
+ * Whether keeping what is memorized is itself what the minutes fall short of: the
+ * summary's `slipping`, asked alone (`overloadedOf` without the needed figure). Today's
+ * minutes sheet says "keeps everything" only then; otherwise the shortfall is new work
+ * or a date. Reporting only: nothing in the plan reads it.
+ */
+export function keepingShort(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): boolean {
+  const { load, passages } = scheduleOf(snapshot, settings, now, masksOf(agenda, now));
+  return overloadedOf(keepMinutes(load, settings), settings.minutes, null, behindCount(passages, now));
+}
+
+/**
  * True when the focus dial means something for this reciter, and so is shown:
  * memorizing (not only keeping, not only reading), with something still to
  * learn, and at least SLOW_FROM_PAGES (half a juz) memorized. Below that the

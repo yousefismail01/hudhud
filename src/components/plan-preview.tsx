@@ -25,6 +25,8 @@ type PreviewProps = {
   outlook?: Outlook;
   /** Opens what the estimate rests on (an ⓘ beside the finish row). */
   onAbout?: () => void;
+  /** Under the minutes: "Applies from tomorrow." once something is recited today, as the other sheets say (Q-064). */
+  when?: string;
 };
 
 /** Which platform stands beside each row of the plan, by what the row says. */
@@ -39,7 +41,7 @@ const NODE_FOR: Record<string, PathNodeState> = {
  * Used by the onboarding summary and Settings; built on the same `planRows()`
  * as the older `PlanSummaryCard` that Awards still shows, so all three say the same thing.
  */
-export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, outlook = NO_OUTLOOK, onAbout }: PreviewProps) {
+export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, outlook = NO_OUTLOOK, onAbout, when }: PreviewProps) {
   const lines = useLines();
   const plan = useMemo(() => summarizePlan(snapshot, settings, dayStart(now), agenda, outlook), [snapshot, settings, now, agenda, outlook]);
   // The finish as a window: two projections more than the summary, only while there is a finish to say.
@@ -59,6 +61,7 @@ export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, o
         <IconButton symbol="minus" label={`Fewer minutes, now ${settings.minutes}`} onPress={() => setMinutes(settings.minutes - STEP)} repeat />
         <IconButton symbol="plus" label={`More minutes, now ${settings.minutes}`} onPress={() => setMinutes(settings.minutes + STEP)} repeat />
       </Card>
+      {when ? <Txt variant="caption">{when}</Txt> : null}
 
       {path ? (
         <View>
@@ -73,6 +76,7 @@ export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, o
                 <Txt variant="label" tone={row.warn ? 'coral' : 'text'} style={styles.pathTitle}>
                   {row.title}
                 </Txt>
+                {row.detail ? <Txt variant="caption">{row.detail}</Txt> : null}
               </View>
             </View>
           ))}

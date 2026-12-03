@@ -14,7 +14,7 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { SFSymbol } from 'expo-symbols';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -39,6 +39,7 @@ import { PlayerBar, PlayerCard } from '@/ui/player-card';
 import { Glass } from '@/ui/glass';
 import { tell } from '@/ui/confirm';
 import { feel, IconButton } from '@/ui/core';
+import { Notice } from '@/ui/states';
 import { MushafPage, mushafHeight } from '@/ui/mushaf-page';
 import { color, control, margin, opacity, palettes, radius, space, stroke, usePalette, useScheme } from '@/ui/tokens';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -54,6 +55,8 @@ const indexOf = (page: number) => QCF_PAGES - page;
 const NUMBER_ROOM = 28;
 /** How long a verse reached from the sheet's similar verses stays marked. */
 const LANDED_MS = 2200;
+/** How long a result line without Undo stays (Mark as memorized's has Undo and stays until replaced). */
+const RESULT_MS = 4000;
 /** How far into the status bar's room the page's header sits (the status bar is hidden with the controls), and how far into the home indicator's the footer. */
 /** The page's header sits just under the island (owner, 2026-12-01): this far above the safe area's edge. */
 const HEADER_RISE = 10;
@@ -110,6 +113,34 @@ export default function MushafScreen() {
   const [page, setPage] = useState(first);
   const [prefs, setPrefs] = useState<ReaderPrefs>(() => (params.mode === 'translation' ? { ...readerPrefs(), mode: 'translation' } : readerPrefs()));
   const [chrome, setChrome] = useState(true);
+  // The result of a change made here (Mark as memorized, Read to here), with Undo where there is one.
+  const [result, setResult] = useState<{ text: string; tone: 'coral' | 'emerald'; undo?: number } | null>(null);
+  const say = useCallback((next: { text: string; tone: 'coral' | 'emerald'; undo?: number }) => {
+    setChrome(true);
+    setResult(next);
+  }, []);
+  const undoMark = useCallback(
+    (seq: number) => {
+      setResult(null);
+      undoEdit(seq).then(
+        (undone) => {
+          if (!undone) throw new Error('not undone');
+          feel.commit();
+          setResult({ text: 'Undone', tone: 'emerald' });
+        },
+      ).catch(() => {
+        feel.error();
+        setResult({ text: 'Not undone. Try again.', tone: 'coral' });
+      });
+    },
+    [undoEdit],
+  );
+  useEffect(() => {
+    // A result without Undo goes after a moment; Undo is never taken away on a timer.
+    if (!result || result.undo !== undefined) return;
+    const timer = setTimeout(() => setResult(null), RESULT_MS);
+    return () => clearTimeout(timer);
+  }, [result]);
   const [held, setHeld] = useState<number | null>(openAyah);
   const list = useRef<FlatList<number>>(null);
   const strip = useRef<FlatList<number>>(null);
@@ -490,6 +521,12 @@ export default function MushafScreen() {
       </Animated.View>
 
       <Animated.View accessibilityElementsHidden={!chrome} importantForAccessibility={chrome ? 'auto' : 'no-hide-descendants'} pointerEvents={chrome ? 'box-none' : 'none'} style={[styles.bottom, { paddingBottom: insets.bottom + space.xs, opacity: shown }]}>
+        <Notice
+          text={result?.text ?? null}
+          tone={result?.tone}
+          action={result?.undo !== undefined ? { label: 'Undo', onPress: () => void undoMark(result.undo!) } : undefined}
+          style={styles.result}
+        />
         {hint ? (
           <Glass round={radius.round} style={styles.hint}>
             <Txt variant="caption" tone="text" center>
@@ -653,11 +690,17 @@ export default function MushafScreen() {
           if (!heldHifz) return;
           const section = heldHifz.section;
           setHeld(null);
-          void markRanges([section], AyahState.Memorized, 'solid').then((seq) => {
-            feel.done();
-            // OK is the quiet answer (the cancel role); Undo is the one that changes something.
-            Alert.alert('Marked memorized', undefined, [{ text: 'Undo', onPress: () => void undoEdit(seq) }, { text: 'OK', style: 'cancel' }]);
-          });
+          // As the juz screen does (Q-034): a commit, an inline result with Undo, and a failure said.
+          markRanges([section], AyahState.Memorized, 'solid').then(
+            (seq) => {
+              feel.commit();
+              say({ text: 'Marked memorized', tone: 'emerald', undo: seq || undefined });
+            },
+            () => {
+              feel.error();
+              say({ text: 'Not saved. Try again.', tone: 'coral' });
+            },
+          );
         }}
         onLogReview={() => {
           if (!heldHifz) return;
@@ -676,7 +719,16 @@ export default function MushafScreen() {
             ? () => {
                 const to = held;
                 setHeld(null);
-                void logReading(to).then((read) => read && feel.done());
+                logReading(to).then(
+                  (read) => {
+                    if (!read) throw new Error('not read');
+                    feel.commit();
+                    say({ text: `Read · +${read.earned} Noor`, tone: 'emerald' });
+                  },
+                ).catch(() => {
+                  feel.error();
+                  say({ text: 'Not saved. Try again.', tone: 'coral' });
+                });
               }
             : undefined
         }
@@ -908,6 +960,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   // The pinch scales from the top of the view: the lines being read stay under the fingers' upper edge and grow downward.
   playerSlot: { paddingHorizontal: space.s },
+  result: { alignSelf: 'stretch', marginHorizontal: margin.screen, marginBottom: space.s },
   bottom: {
     position: 'absolute',
     left: 0,

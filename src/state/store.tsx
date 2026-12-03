@@ -174,7 +174,7 @@ import {
   evidenceOfUndo,
 } from '@/lib/rewind';
 import type { DetailRow } from '@/lib/week-report';
-import { daysAsSet, type DaysSet, readSchedule, SCHEDULE_KEY, type ScheduleHistory, withDays } from '@/lib/schedule';
+import { daysAsSet, type DaysSet, daysOn, readSchedule, SCHEDULE_KEY, type ScheduleHistory, withDays } from '@/lib/schedule';
 import Storage from 'expo-sqlite/kv-store';
 import { CLOCK_STORE_KEY, floorDay, nextSample, offsetAt, readClock, readTravel, setWithTravel, skippedByTravel, TRAVEL_KEY, withTravel } from '@/lib/travel';
 import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapshot';
@@ -605,6 +605,15 @@ function saveClock(sample: ReturnType<typeof nextSample>) {
 }
 
 const startOfDay = dayStart;
+
+/**
+ * The set days a day's reading portion is judged by: the days that day began with (lib/schedule, forward-effective),
+ * so turning today off after a recitation leaves today's reading until tomorrow, as the sheet says (Q-062).
+ * Before anything is recited a change holds from today, so it is today's at once. Unknown history: today's settings.
+ */
+function readingDays(schedule: ScheduleHistory, day: string, days: boolean[]): boolean[] {
+  return daysOn(schedule, day) ?? days;
+}
 const NOT_READY: PlanStatus = { overloaded: false, neededMinutes: 0, behind: 0, slowed: 'none', repairPercent: 0, relearning: false, targetMissed: false, finishAt: null, goals: [] };
 
 function readSettings(saved: string | null, oldDirection: string | null): PlanSettings {
@@ -780,7 +789,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (attendance !== (settled.attendance ?? 1)) settled = { ...settled, attendance };
       // Today's reading portion is fixed as the day begins, beside the plan (lib/khatm).
       const khatmBefore = latestKhatm.current;
-      const khatm = settleKhatm(khatmBefore, day, currentSettings.days, readSpeedOf(latestPace.current));
+      const khatm = settleKhatm(khatmBefore, day, readingDays(latestSchedule.current, day, currentSettings.days), readSpeedOf(latestPace.current));
       const text = rebuild ? null : await loadPlan(db, day);
       // Read task by task: a damaged entry is dropped, never thrown on.
       const saved = readPlan(text);
@@ -1507,7 +1516,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const settings = latestSettings.current;
       const log = latestLog.current;
       // Compute.
-      const before = settleKhatm(latestKhatm.current, today, settings.days, readSpeedOf(latestPace.current)).state;
+      const before = settleKhatm(latestKhatm.current, today, readingDays(latestSchedule.current, today, settings.days), readSpeedOf(latestPace.current)).state;
       const reading = 'to' in what ? recordReading(before, what.to, today) : what.khatm ? readIntoKhatm(before, what.range, today) : null;
       if ('to' in what && !reading) return null;
       const range = reading ? reading.range : (what as { range: AyahRange }).range;
@@ -1655,14 +1664,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const hints = moved ? focusMoved(latestHints.current, time) : null;
       // A change of print alone changes page references and nothing the plan reads: today's plan is left as it is.
       const printOnly = JSON.stringify({ ...chosen, mushaf: '' }) === JSON.stringify({ ...latestSettings.current, mushaf: '' });
-      // Changed reading days re-fix today's reading portion; saved with the settings.
       const k = latestKhatm.current;
       const daysChanged = chosen.days.some((on, i) => on !== latestSettings.current.days[i]);
-      const khatm = k.current && daysChanged ? withPace(k, k.current.pace, dayKey(time), chosen.days, readSpeedOf(latestPace.current)) : null;
       // A change of days takes effect today in the schedule history while nothing is recited today, else tomorrow
       // (lib/schedule `withDays`, owner D1): today is judged tomorrow as it was shown today.
       const recitedToday = latestLog.current.some((row) => row.day === dayKey(time));
       const nextSchedule = daysChanged ? withDays(latestSchedule.current, chosen.days, dayKey(time), recitedToday) : null;
+      // Changed reading days re-fix today's reading portion (saved with the settings) only while they apply today:
+      // after a recitation today keeps its portion and the next day is settled with the new days (Q-062).
+      const khatm = k.current && daysChanged && !recitedToday ? withPace(k, k.current.pace, dayKey(time), chosen.days, readSpeedOf(latestPace.current)) : null;
       await saveDay(db, {
         plans: [],
         settings: [
@@ -2285,7 +2295,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Reading still to do today keeps the day, so skipping the last hifz task does not miss it. Nor is a lighter day missed.
   const skipMissesDay = useCallback(
     (taskId: string) =>
-      missesDay(latestPlan.current, taskId) && !pausedOn(latestAgenda.current.pause, dayKey(Date.now())) && !readingToday(latestKhatm.current, dayKey(Date.now()), latestSettings.current.days, readSpeedOf(latestPace.current))?.left,
+      missesDay(latestPlan.current, taskId) && !pausedOn(latestAgenda.current.pause, dayKey(Date.now())) && !readingToday(latestKhatm.current, dayKey(Date.now()), readingDays(latestSchedule.current, dayKey(Date.now()), latestSettings.current.days), readSpeedOf(latestPace.current))?.left,
     [],
   );
   // What the screens see: by heart held as known, never decayed (see `Snapshot.heart`).
@@ -2369,7 +2379,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const onlyOffered = useMemo(() => settings.hifz !== false && todayOnlyOffered(agenda, plan, now), [settings.hifz, agenda, plan, now]);
   const pace = useMemo(() => paceView(paceState), [paceState]);
   const readSpeed = useMemo(() => readSpeedOf(paceState), [paceState]);
-  const reading = useMemo(() => readingToday(khatmState, dayKey(now), settings.days, readSpeed), [khatmState, now, settings.days, readSpeed]);
+  const reading = useMemo(() => readingToday(khatmState, dayKey(now), readingDays(schedule, dayKey(now), settings.days), readSpeed), [khatmState, now, schedule, settings.days, readSpeed]);
 
   const setAppearance = useCallback(
     async (choice: AppearanceChoice) => {

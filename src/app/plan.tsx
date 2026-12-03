@@ -97,7 +97,7 @@ export default function PlanScreen() {
         {hifz ? (
           <>
             <View style={styles.plan}>
-              <PlanPreview snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} agenda={agenda} outlook={outlook} onAbout={() => setOpen('estimate')} />
+              <PlanPreview snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} agenda={agenda} outlook={outlook} onAbout={() => setOpen('estimate')} when={when} />
             </View>
             <Rule />
           </>

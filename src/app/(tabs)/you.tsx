@@ -119,9 +119,6 @@ function You() {
           </View>
           <View style={styles.levelRule} />
           <View style={[styles.flex, styles.levelWords]}>
-            <Txt variant="small" style={styles.kicker}>
-              Your progress
-            </Txt>
             <Txt variant="heading">
               Level {level.level}
             </Txt>
@@ -150,7 +147,7 @@ function You() {
           <View style={[styles.panel, edge]}>
             {/* One card, one destination: the header's link and the card both open the Quran tab (Sections memorized opens /memorized). */}
             <SectionHeader title="Your Quran" link="View progress" onPress={() => go('/journey')} />
-            <Tap label={`${sections} ${sections === 1 ? 'section' : 'sections'} memorized`} onPress={() => go('/journey')} style={[styles.journey, edge]}>
+            <Tap label={`${sections} ${sections === 1 ? 'section' : 'sections'} memorized`} onPress={() => go('/journey')} style={styles.journey}>
               <Ring share={sections / TOTAL_PASSAGES} value={sections} unit={sections === 1 ? 'section' : 'sections'} />
               <View style={styles.journeyRule} />
               <View style={[styles.flex, styles.journeyWords]}>
@@ -326,7 +323,7 @@ function Ring({ share, value, unit }: { share: number; value: number; unit: stri
 
 function Award({ art, title, detail, onPress }: { art: ReactNode; title: string; detail: string; onPress: () => void }) {
   return (
-    <Tap label={`${title}, ${detail}`} onPress={onPress} style={[styles.award, { borderColor: useLines().hairline }]}>
+    <Tap label={`${title}, ${detail}`} onPress={onPress} style={styles.award}>
       {art}
       <View style={styles.awardWords}>
         <Txt variant="caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={styles.awardTitle}>
@@ -360,10 +357,10 @@ const styles = StyleSheet.create({
   sparkSmall: { left: 18, top: 4 },
   levelRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', marginVertical: space.s, backgroundColor: color.hairline },
   levelWords: { gap: 2 },
-  kicker: { fontFamily: face.semibold, color: color.muted },
   levelBar: { flexDirection: 'row', marginTop: space.xs, marginBottom: 2 },
   stats: { flexDirection: 'row', gap: space.s },
-  journey: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingLeft: space.m, paddingRight: 88, paddingVertical: space.s, borderRadius: radius.soft, backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', minHeight: 88 },
+  // Inside the Your Quran panel: no fill or border of its own (no card in a card, Q-049).
+  journey: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingRight: 88, paddingVertical: space.s, overflow: 'hidden', minHeight: 88 },
   journeyRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', marginVertical: space.s, backgroundColor: color.hairline },
   journeyWords: { gap: 2 },
   mountain: { position: 'absolute', right: -34, bottom: -22 },
@@ -385,7 +382,7 @@ const styles = StyleSheet.create({
   khatmButtonText: { color: color.onArt },
   khatmArt: { position: 'absolute', right: -14, bottom: -6 },
   awards: { flexDirection: 'row', gap: space.s },
-  award: { flex: 1, alignItems: 'center', gap: 6, paddingHorizontal: 6, paddingVertical: space.m, borderRadius: radius.field, backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth },
+  award: { flex: 1, alignItems: 'center', gap: 6, paddingHorizontal: 6, paddingVertical: space.m },
   awardWords: { alignItems: 'center', alignSelf: 'stretch' },
   awardTitle: { color: color.text, fontFamily: face.bold },
   aside: { flexDirection: 'row', alignItems: 'center', gap: space.m },

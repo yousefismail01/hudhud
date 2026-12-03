@@ -117,20 +117,39 @@ export function ErrorState({
 
 export type NoticeTone = 'coral' | 'emerald';
 
+/** The one action a result line may carry: Undo after a change. */
+export type NoticeAction = { label: string; onPress: () => void };
+
 /**
  * One line about what just happened, drawn where it is put (near the action) and spoken once as it appears.
- * `tone` coral (error) when it did not go through, emerald (success) when it did.
+ * `tone` coral (error) when it did not go through, emerald (success) when it did. `action` (Undo) sits at its
+ * trailing end; it is never taken away on a timer: the next result replaces it.
  */
-export function Notice({ text, tone = status.error, quiet, style }: { text: string | null; tone?: NoticeTone; /** Already announced by whoever set it (social `useAct`). */ quiet?: boolean; style?: StyleProp<ViewStyle> }) {
+export function Notice({
+  text,
+  tone = status.error,
+  quiet,
+  action,
+  style,
+}: {
+  text: string | null;
+  tone?: NoticeTone;
+  /** Already announced by whoever set it (social `useAct`). */
+  quiet?: boolean;
+  action?: NoticeAction;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const label = action?.label;
   useEffect(() => {
-    if (text && !quiet) announce(text);
-  }, [text, quiet]);
+    if (text && !quiet) announce(label ? `${text}. ${label} is beside it.` : text);
+  }, [text, quiet, label]);
   if (!text) return null;
   return (
-    <View style={[styles.notice, { backgroundColor: hue[tone].wash }, style]} accessibilityRole="alert" accessibilityLiveRegion="polite">
-      <Txt variant="caption" tone={tone} style={styles.noticeText}>
+    <View style={[styles.notice, action && styles.noticeRow, { backgroundColor: hue[tone].wash }, style]} accessibilityRole="alert" accessibilityLiveRegion="polite">
+      <Txt variant="caption" tone={tone} style={[styles.noticeText, action && styles.noticeGrow]}>
         {text}
       </Txt>
+      {action ? <Button kind="text" small label={action.label} onPress={action.onPress} /> : null}
     </View>
   );
 }
@@ -144,6 +163,8 @@ const styles = StyleSheet.create({
   action: { alignSelf: 'stretch', marginTop: space.m },
   notice: { borderRadius: radius.tile, paddingVertical: space.m, paddingHorizontal: space.l },
   noticeText: { fontFamily: face.semibold },
+  noticeRow: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingVertical: space.xs },
+  noticeGrow: { flex: 1 },
 });
 
 /**
