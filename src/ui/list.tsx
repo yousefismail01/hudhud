@@ -72,7 +72,7 @@ export type ListRowProps = {
   acts?: boolean;
   /** Chosen in a list of choices: a tick, and `selected` to VoiceOver (no chevron). */
   selected?: boolean;
-  /** Removes something: coral words. */
+  /** Removes something: coral words. Implies `acts`: it confirms or acts, never opens anything, so no chevron (Q-042). */
   destructive?: boolean;
   disabled?: boolean;
   busy?: boolean;
@@ -116,7 +116,7 @@ export function ListRow({ title, subtitle, symbol, symbolTone, leading, strong, 
           <SymbolView accessible={false} name="checkmark" size={icon.m} weight="semibold" tintColor={hue.emerald.text} />
         ) : folds ? (
           <SymbolView accessible={false} name={expanded ? 'chevron.up' : 'chevron.down'} size={icon.xs} weight="semibold" tintColor={color.faint} />
-        ) : onPress && !choice && !acts ? (
+        ) : onPress && !choice && !acts && !destructive ? (
           <SymbolView accessible={false} name="chevron.right" size={icon.xs} weight="semibold" tintColor={color.faint} />
         ) : null}
       </View>
