@@ -1134,6 +1134,14 @@ describe('editMemorized', () => {
     noRepeat(h.store);
   });
 
+  test('new lines rated Forgot are not offered again today by Do more either (QA P1)', async () => {
+    await setUp();
+    const fresh = taskOf(h.store, 'new')!;
+    await h.act((s) => s.completeTask('new', 'weak'));
+    const more = h.store.extras.new;
+    if (more) for (const r of more.ranges) for (const q of fresh.ranges) expect(r.start <= q.end && q.start <= r.end).toBe(false);
+  });
+
   test('new lines logged as Forgot: tried again tomorrow, not straight away', async () => {
     await setUp();
     const fresh = taskOf(h.store, 'new')!;

@@ -2992,7 +2992,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     // What was recited today is not new work again today (`withRecitedToday`); the schedule above is untouched.
     // A stretch chosen with Recite now and not yet recited is held out too (audit 2026-12-02: a chosen "Al-Mulk 1–5"
     // beside a pending new "Al-Mulk 1–8"), as `withHeld` does for a session; done tasks are held whatever their state.
-    const learnMask = session ? masks.memorize : withRecitedToday(withHeld(masks, extras).memorize, snapshot, [...frozen.filter((t) => t.done), ...extras.filter((t) => t.done)]);
+    // Sessions too (Do more, Memorize now: QA 2026-12-02, lines rated Forgot were offered again as "More new lines").
+    const learnMask = withRecitedToday(session ? masks.memorize : withHeld(masks, extras).memorize, snapshot, [...frozen.filter((t) => t.done), ...extras.filter((t) => t.done)]);
     const wanted = wantedFor(snapshot, settings, load.relearning, learnMask, masks.goal);
     // An ayah longer than a day's new work, already begun, carries on before anything else (relearned the same way).
     const going = agenda.longAyah && wanted(agenda.longAyah.ayah) ? agenda.longAyah : null;
