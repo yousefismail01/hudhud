@@ -216,6 +216,15 @@ describeLong('shape and load against the audit baselines', () => {
         expect(m.cov90).toBe(1); // G2
         expect(m.starved90).toBe(0);
       }
+      if (is(m, ['J12b '])) {
+        // Feasible with skips (load.md §6): G3, G8 and G9 apply. Its G4 (no late ayah-days) failed at the audit
+        // baseline already (69), so it is measured, not asserted.
+        expect(m.maxGapSteady).toBeLessThanOrEqual(67); // G3
+        if (m.learnedAyahs) {
+          expect(m.graduationLateMax).toBeLessThanOrEqual(3); // G9
+          expect(m.maxLateByTier.young ?? -Infinity).toBeLessThanOrEqual(0); // G8
+        }
+      }
       if (is(m, FEASIBLE)) {
         expect(m.maxGapSteady).toBeLessThanOrEqual(67); // G3
         expect(m.maxLateSteady).toBeLessThanOrEqual(3); // G4
@@ -226,7 +235,7 @@ describeLong('shape and load against the audit baselines', () => {
         }
       }
       expect(m.newWhileKeepShort).toBe(0); // G6
-      if (is(m, DAILY_LEARNING) && m.learnedAyahs) expect(m.recentReviewsMin).toBeGreaterThanOrEqual(m.recentActiveMedian - 1); // G7
+      if (is(m, DAILY_LEARNING) && m.learnedAyahs) expect(m.recentShort).toBe(0); // G7: each learned ayah against its own active days (load.md §6)
       if (m.name.startsWith('J19 ')) expect(m.watchLateMax).toBeLessThanOrEqual(0); // G10
       if (m.name.startsWith('J7 ')) {
         expect(m.cov90).toBe(1); // G14
@@ -246,4 +255,18 @@ describeLong('shape and load against the audit baselines', () => {
       g5.push(`- ${name}: ${r.violations} of ${r.newDays} new-work days left a late ayah out`);
       expect(r.violations).toBe(0);
     }, 600000);
+
+  // E37 (review of Phase 5, 2026-12-03): the whole-short-surah rule (9c0f765, E9) made three journeys later than the
+  // audit baseline: J5 (whole Quran, 60 min) maxLate 4 → 6, late ayah-days 13 → 373; J12 3 → 8, 0 → 74; J15 3 → 5,
+  // 0 → 196. Pinned at the baseline until fixed; never raised. Reads the journeys measured above (tests run in order).
+  test.failing('E37: J5, J12 and J15 are no later than the audit baseline', () => {
+    const base: Record<string, [number, number]> = { 'J5 ': [4, 13], 'J12 ': [3, 0], 'J15 ': [3, 0] };
+    const seen = load.filter((m) => is(m, Object.keys(base)));
+    expect(seen).toHaveLength(3);
+    for (const m of seen) {
+      const [late, days] = base[Object.keys(base).find((k) => m.name.startsWith(k))!];
+      expect([m.name, m.maxLateSteady <= late, m.lateAyahDaysSteady <= days]).toEqual([m.name, true, true]);
+    }
+  });
 });
+

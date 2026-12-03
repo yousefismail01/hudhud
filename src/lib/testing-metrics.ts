@@ -123,6 +123,7 @@ export type Metrics = {
   recentReviewsMin: number;
   recentReviewsMedian: number;
   recentActiveMedian: number; // active days in the recent window (to compare)
+  recentShort: number; // learned ayahs reviewed on fewer than (their own active days in L+1..L+14) − 1 days (G7, per ayah)
   youngReviewsMin: number;
   youngReviewsMedian: number;
   youngZero: number;
@@ -196,7 +197,7 @@ export function measure(j: Journey): Metrics {
     maxGapSteady: 0, maxGapByTier: {}, maxLateSteady: -Infinity, maxLateByTier: {}, lateAyahDaysSteady: 0, latePassagesPeak: 0, latePassagesPeakDay: -1, latePassagesEnd: 0, lateSeries: [], recoverDay: null,
     oldInRecentMaxAge: 0,
     newLines: 0, relearnLines: 0, newDays: 0, statusSamples: 0, overloadedSamples: 0, newWhileOverloaded: 0, newWhileBehind: 0, behindSamples: 0, keepShortSamples: 0, newWhileKeepShort: 0, neededMax: 0,
-    learnedAyahs: 0, recentReviewsMin: NaN, recentReviewsMedian: NaN, recentActiveMedian: NaN, youngReviewsMin: NaN, youngReviewsMedian: NaN, youngZero: 0, youngUnder3: 0, watchMaxAge: 0, watchLateMax: -Infinity, graduationMaxGap: 0, graduationLateMax: -Infinity,
+    learnedAyahs: 0, recentReviewsMin: NaN, recentReviewsMedian: NaN, recentActiveMedian: NaN, recentShort: 0, youngReviewsMin: NaN, youngReviewsMedian: NaN, youngZero: 0, youngUnder3: 0, watchMaxAge: 0, watchLateMax: -Infinity, graduationMaxGap: 0, graduationLateMax: -Infinity,
     rescueDays: 0, rescueShare: 0, rescuedPassages: 0, rescueMaxRepeat: 0, rescueDaysWithOtherLate: 0,
     longSurahWorst: [], oldRangesAvg: 0, oldPiecesAvg: 0, tinyRanges: 0, tinyRangeTasks: 0, rangesByMonth: [], tinyByMonth: [], dribblePassages: 0, dribbleMaxRun: 0, dribbleExamples: [], shortCutDays: 0, shortCutSurahs: 0, shortCutByRole: {}, shortCutExamples: [], holeTasks: 0, holeAyahs: 0, holeExamples: [], problems: [],
   };
@@ -485,6 +486,7 @@ export function measure(j: Journey): Metrics {
     const r = reviews[id];
     rec.push(r.filter((x) => x > L && x <= L + RECENT_DAYS).length);
     recAct.push(activeDays.filter((x) => x > L && x <= L + RECENT_DAYS).length);
+    if (rec[rec.length - 1] < recAct[recAct.length - 1] - 1) m.recentShort++;
     const y = r.filter((x) => x > L + RECENT_DAYS && x <= L + YOUNG_DAYS).length;
     young.push(y);
     if (!y) m.youngZero++;

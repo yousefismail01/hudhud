@@ -4,7 +4,7 @@ Run on 2026-12-03 at `ed0bb04` (redesign/reference) with `npm run test:shape` (`
 
 **Fidelity check.** Rows that the remediation did not touch reproduce their baselines exactly: J8, J17, J18, J19 and J21 (load), and the solid-pattern rows of the shape grid. That supports the claim that the harness and seeds are identical.
 
-**Assertions.** The suite asserts load.md §6's established guarantees G1–G10, G14 and G15, in the scopes load.md gives them. All 111 tests pass. Two scope notes:
+**Assertions.** The load tests assert load.md §6's established guarantees G1–G10, G14 and G15, in the scopes load.md gives them. The 83 shape tests only measure (they assert nothing); the shape figures are evidence by comparison, not a gate. Amended after the independent review (2026-12-03): G7 is now per ayah (each learned ayah against its own active days, `recentShort` = 0), as load.md states it, not the minimum against the median; J12b (feasible, skips) is held to G3, G8 and G9 (its G4 already failed at the baseline: 69 late ayah-days); the lateness regressions in J5, J12 and J15 are pinned as E37 at their baseline figures (`test.failing`, never raised). Known limits: G8/G9 read `-Infinity` when a journey measures nothing in their window, and G5 is measured on three journeys only (inherited from probe3). Two scope notes:
 
 - G2 (cov90 = 1, starved90 = 0) leaves out J20 and J21. Their baselines were already 0.98 / 11 and 0.42 / 279 in `baseline-load.md`, even though load.md's prose table says 1.00.
 - Feasible (G3, G4, G8, G9) means a budget at or above the needed minutes at the start, so J15 (15 min under a 10-juz backlog until day 120) is not in that set. It would have failed G4 today (maxLate 3 → 5, see below).
