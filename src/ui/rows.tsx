@@ -1,6 +1,6 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, type ScrollViewProps, StyleSheet, Switch, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, type ScrollViewProps, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
 
 import { useGuardedPress } from '@/ui/press-guard';
 import { feel } from '@/ui/core';
@@ -35,6 +35,9 @@ type RowProps = {
   accessibilityHint?: string;
 };
 
+/** Above this text size a row's label wraps and its value goes under it (as Today's and History's `STACK_SCALE`). */
+const STACK_SCALE = 1.3;
+
 export function Row({ label, symbol, value, right, onPress, external, tone = 'text', bare, busy, accessibilityHint }: RowProps) {
   // One press per tap (lib/press-gap): a quick double tap on a row opens its sheet or page once.
   const guarded = useGuardedPress(
@@ -46,17 +49,35 @@ export function Row({ label, symbol, value, right, onPress, external, tone = 'te
       : null,
   );
   const ink = tone === 'danger' ? hue.coral.text : tone === 'quiet' ? color.muted : color.text;
+  // At large text the label wraps and the value goes under it, instead of both being cut to one line.
+  const stacked = useWindowDimensions().fontScale > STACK_SCALE;
+  const labelText = (
+    <Txt variant="body" tone={tone === 'danger' ? 'coral' : tone === 'quiet' ? 'muted' : 'text'} numberOfLines={stacked ? undefined : 1} style={stacked ? styles.labelText : styles.label}>
+      {label}
+    </Txt>
+  );
   const body = (
     <>
       {symbol ? <SymbolView accessible={false} name={symbol} size={22} weight="regular" tintColor={ink} style={styles.icon} /> : null}
-      <Txt variant="body" tone={tone === 'danger' ? 'coral' : tone === 'quiet' ? 'muted' : 'text'} numberOfLines={1} style={styles.label}>
-        {label}
-      </Txt>
-      {value ? (
-        <Txt variant="body" tone="muted" numberOfLines={1} style={styles.value}>
-          {value}
-        </Txt>
-      ) : null}
+      {stacked ? (
+        <View style={styles.stack}>
+          {labelText}
+          {value ? (
+            <Txt variant="body" tone="muted">
+              {value}
+            </Txt>
+          ) : null}
+        </View>
+      ) : (
+        <>
+          {labelText}
+          {value ? (
+            <Txt variant="body" tone="muted" numberOfLines={1} style={styles.value}>
+              {value}
+            </Txt>
+          ) : null}
+        </>
+      )}
       {right}
       {busy ? (
         <ActivityIndicator color={color.muted} />
@@ -106,6 +127,7 @@ export function SwitchRow({
   hint?: string;
   disabled?: boolean;
 }) {
+  const stacked = useWindowDimensions().fontScale > STACK_SCALE;
   return (
     <View style={[styles.row, disabled && styles.off]}>
       {/* The switch speaks the label; the icon and words beside it are for the eye. */}
@@ -113,13 +135,13 @@ export function SwitchRow({
         {symbol ? <SymbolView accessible={false} name={symbol} size={22} weight="regular" tintColor={color.text} style={styles.icon} /> : null}
         {hint ? (
           <View style={styles.stack}>
-            <Txt variant="body" numberOfLines={1} style={styles.labelText}>
+            <Txt variant="body" numberOfLines={stacked ? undefined : 1} style={styles.labelText}>
               {label}
             </Txt>
             <Txt variant="caption">{hint}</Txt>
           </View>
         ) : (
-          <Txt variant="body" numberOfLines={1} style={styles.label}>
+          <Txt variant="body" numberOfLines={stacked ? undefined : 1} style={stacked ? [styles.labelText, styles.labelWrap] : styles.label}>
             {label}
           </Txt>
         )}
@@ -177,6 +199,7 @@ const styles = StyleSheet.create({
   words: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.m },
   icon: { width: 24, height: 24 },
   label: { flexGrow: 1, flexShrink: 0, fontSize: 17 },
+  labelWrap: { flex: 1, paddingVertical: space.s },
   switch: { alignSelf: 'center' },
   off: { opacity: opacity.disabled },
   stack: { flex: 1, paddingVertical: space.s, gap: space.xxs },

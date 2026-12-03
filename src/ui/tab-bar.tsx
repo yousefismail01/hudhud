@@ -112,7 +112,8 @@ export function FloatingBar({ state, navigateToTab, emitter }: Pick<BottomTabBar
       <View pointerEvents="box-none" style={[styles.reciting, { bottom: tabPillTop(insets.bottom) + space.s }]}>
         <NowReciting />
       </View>
-      <View pointerEvents="box-none" style={[styles.wrap, { bottom: pillBottom(insets.bottom) }]}>
+      {/* The container of the tabs: VoiceOver says "tab, 1 of 4" only inside a tab bar. */}
+      <View pointerEvents="box-none" accessibilityRole="tablist" style={[styles.wrap, { bottom: pillBottom(insets.bottom) }]}>
         {glass ? (
           // The glass follows the app's theme (a fixed Light or Dark too), not only the phone's.
           <GlassView glassEffectStyle="regular" colorScheme={scheme} tintColor={color.pillGlass} isInteractive style={[styles.bar, styles.glass]}>

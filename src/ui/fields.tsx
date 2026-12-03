@@ -169,11 +169,11 @@ export type CheckState = 'on' | 'partial' | 'off';
  * `label` it is its own button (44-pt target); without them it is drawn inside a row that is the button.
  */
 export function Checkbox({ state, onPress, label }: { state: CheckState; onPress?: () => void; label?: string }) {
-  // Borders as plain strings in the app's theme (tokens `useLines`); faint is the empty box's edge.
+  // Borders as plain strings in the app's theme (tokens `useLines`); muted is the empty box's edge (faint is under 3:1).
   const { color: c, hue: h } = usePalette();
   const lit = state !== 'off';
   const box = (
-    <View style={[styles.box, { borderColor: lit ? h.emerald.bright : c.faint }, lit && styles.boxOn]}>
+    <View style={[styles.box, { borderColor: lit ? h.emerald.bright : c.muted }, lit && styles.boxOn]}>
       {lit ? <SymbolView accessible={false} name={state === 'on' ? 'checkmark' : 'minus'} size={icon.xs} weight="bold" tintColor={color.onArt} /> : null}
     </View>
   );
