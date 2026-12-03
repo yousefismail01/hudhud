@@ -1,12 +1,67 @@
-# Product: features and user journeys
+# Product
 
-Describes the app as built on 2026-11-15. Gaps and problems are listed at the end; technical detail is in [APP_AUDIT.md](APP_AUDIT.md), visual detail in [DESIGN.md](DESIGN.md), and proposed work in [ROADMAP.md](ROADMAP.md).
+<!-- impeccable:product-schema 1 -->
 
-## What the app is
+## Platform
 
-Hifz plans and tracks Quran memorization for one reciter on one device. The reciter says what they already know and how much time they have; the app builds a daily plan that protects what is memorized before adding new material, and rewards consistency.
+ios
 
-The app never shows or plays the Quran. The reciter recites from memory with their own mushaf closed, checks themselves, and rates how it went.
+## Users
+
+Solo reciters first (owner, 2026-12-02): adults memorizing the Quran on their own, beside work or study, one reciter on one phone. Friends, groups, accountability partners and teacher-led classes are layers on top of the solo flow, never its premise; nothing depends on an account.
+
+## Product Purpose
+
+Hudhud plans and tracks Quran memorization (hifz), with reading cover to cover (khatm) beside it. The reciter says what they know, how many minutes they have and on which days; the app builds each day's plan, protecting what is memorized before adding new lines, and records how each recitation went. Success is a reciter who keeps what they have memorized while steadily adding to it, and who can trust every figure the app shows.
+
+## Positioning
+
+Three things the owner holds as never to be compromised (2026-12-02):
+
+- **The planning engine.** A daily plan costed in minutes against the reciter's budget: spaced review first (recent, young, older material on its cycle), repair before new work, new lines with what is left. The plan is conservative and explains itself (Why this?).
+- **Honest progress.** Every figure comes from what was actually recited and rated: no inflated percentages, a single rated session is said as one, current measures are never shown as historical, estimates are called estimates, and words never shame (no "missed", "behind" or "overdue" aimed at the reciter).
+- **A full mushaf reader.** A complete, licensed Madinah mushaf (QPC V4 pages), Saheeh International translation, recitations ayah by ayah, tied to the plan (today's tasks on the page) without reading ever counting as memorizing.
+
+## Operating Context
+
+- Used daily, often at fixed times (after Fajr, before sleep), with the reciter reciting from memory and rating themselves Solid, Shaky or Forgot; or logging something recited away from the app.
+- Days are the phone's calendar days; weeks run Monday to Sunday; the set days as they were on each date judge streaks and figures; travel across the date line is excused.
+- A teacher may assign and check work in a class; checks apply only with the student's consent and are never the student's recitation.
+
+## Capabilities and Constraints
+
+- Expo / React Native, iOS first (HIG, SF Symbols, Liquid Glass where available); Android kept technically compatible, not a design target yet.
+- Local SQLite is the source of truth; optional Supabase account for backup, friends, groups and classes; signed out, nothing leaves the phone.
+- Terminology: juz, surah, ayah, section (a ruku' passage), mushaf, Noor, khatm, rescue; surah names are the owner's metadata (`name_simple`), earlier spellings kept for search. The glossary is `docs/CONTENT_STYLE_GUIDE.md`.
+- No durations are recorded for hifz sessions; planned minutes are estimates.
+- Detailed rules and invariants: `CLAUDE.md`; figures and their definitions: `docs/METRICS.md`.
+
+## Brand Commitments
+
+- Name: Hudhud (formerly Hifz); the hoopoe companion appears at most once per screen.
+- Voice: warm, plain, short; no exclamation marks, slogans, em dashes or guilt (`docs/CONTENT_STYLE_GUIDE.md`).
+- Art is the owner's; no people, Prophets or angels in any artwork or symbol; no Quranic text as decoration.
+- Visual reference: the Brilliant iOS app (`docs/REFERENCE_BRILLIANT.md`); standards in `docs/DESIGN_STANDARDS.md` and the docs it names.
+
+## Evidence on Hand
+
+Real data only: every screen reads the reciter's own log, plan and settings. There are no testimonials, user counts or benchmarks to cite; none may be invented. Dev benches (`/dev/*`, `?preview=`) are made-up states for development and never ship.
+
+## Product Principles
+
+1. Keep before adding: review and repair are paid first; new work gets what is left.
+2. Say only what the data supports, in the unit it was measured in.
+3. Encourage in proportion to what happened; never pressure or shame.
+4. Reading sits beside hifz and never counts as memorizing.
+5. Polish what exists before adding features (owner, 2026-11-18).
+
+## Accessibility & Inclusion
+
+VoiceOver, Dynamic Type, Reduce Motion and 44 pt targets on every screen; Arabic text labelled in Arabic. English interface only for now (no right-to-left layout yet).
+
+---
+
+The sections below describe the app as built on 2026-11-15 and are kept as history; much has changed since (the mushaf, accounts, Community, settings, history, backup). Trust `CLAUDE.md` over them.
 
 ## Route map
 
