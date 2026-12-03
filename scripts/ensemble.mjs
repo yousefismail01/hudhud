@@ -2,20 +2,26 @@
 /**
  * Seed ensembles for the long simulations (src/lib/testing-ensemble.ts has the design; owner, 2026-12-03, E8/U4).
  *
- *   node scripts/ensemble.mjs run <out-dir> [--seeds 20] [--jobs 4] [--only <test-name regex>] <test files...>
- *     Runs the files once per seed, 0 (the single trajectory, unvaried) to N, with LONG=1 and every assertion soft and
- *     recorded: <out-dir>/seed-<s>.jsonl.
- *   node scripts/ensemble.mjs report <name>=<out-dir> ... [--base <name>] [--all] [--json <file>]
- *     For each assertion that fails on seed 0 in any run but the base (every assertion with --all): the single
- *     trajectory's value, then over seeds 1 to N the median, p90 (nearest rank) and max of the figure each test asserts,
- *     the bound, and the verdict for each run beside the base: its median and p90 meet the bound and are no worse
- *     than the base's.
+ *   node scripts/ensemble.mjs run <out-dir> [--seeds 20] [--set tuning|validation] [--jobs 4] [--only <test-name regex>] <test files...>
+ *     Runs the files once per seed with LONG=1 and every assertion soft and recorded: <out-dir>/seed-<s>.jsonl. The
+ *     tuning set (default) is 0 (the single trajectory, unvaried) then 1 to N; the validation set is 101 to 100 + N,
+ *     independent seeds kept for the final check only, never while tuning (owner, 2026-12-03: no overfitting to the
+ *     ensemble the work was tuned on).
+ *   node scripts/ensemble.mjs report <name>=<out-dir> ... [--base <name>] [--all] [--keys <report.json>] [--json <file>]
+ *     For each assertion that fails on seed 0 in any run but the base (every assertion with --all; the rows of an
+ *     earlier --json report too with --keys): the single trajectory's value, then over the varied seeds (every seed
+ *     but 0) the median, p90 (nearest rank) and max of the figure each test asserts, the number and share of seeds
+ *     violating the absolute bound, the bound, and for each run beside the base: the paired per-seed comparison with the
+ *     base (seeds worse / better / equal, and the three worst regressions with their seeds) and the verdict. The
+ *     verdict: its median and p90 meet the bound and are no worse than the base's; where the base itself fails the
+ *     bound (median or p90 over it), "no worse than base" (owner, 2026-12-03): median and p90 no worse than the base's,
+ *     the paired comparison read beside it (its worst regressions are printed to be examined, never hidden).
  *
  * `npm run test:ensemble` runs the E8/U4 set (ENSEMBLE_FILES, ENSEMBLE_ONLY below) into .ensemble/run; then
  *   node scripts/ensemble.mjs report base=<dir> e8=.ensemble/run  (a base run made the same way on the base branch).
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** The files and tests holding the bounds the E8/U4 decision is judged on (failing on E8's single trajectory). */
@@ -49,6 +55,7 @@ function args(argv) {
     if (a.startsWith('--')) {
       const k = a.slice(2);
       if (k === 'all') opts.all = true;
+      else if (k === 'keys') (opts.keys ??= []).push(argv[++i]);
       else opts[k] = argv[++i];
     } else opts._.push(a);
   }
@@ -80,7 +87,9 @@ async function run(opts) {
   const seeds = Number(opts.seeds ?? 20);
   const jobs = Number(opts.jobs ?? 4);
   mkdirSync(dir, { recursive: true });
-  const queue = Array.from({ length: seeds + 1 }, (_, s) => s);
+  const set = opts.set ?? 'tuning';
+  if (set !== 'tuning' && set !== 'validation') throw new Error(`unknown seed set ${set}`);
+  const queue = set === 'tuning' ? Array.from({ length: seeds + 1 }, (_, s) => s) : Array.from({ length: seeds }, (_, s) => VALIDATION_FROM + s);
   await Promise.all(
     Array.from({ length: jobs }, async () => {
       while (queue.length) await runSeed(dir, queue.shift(), files.length ? files : ENSEMBLE_FILES, opts.only ?? (files.length ? undefined : ENSEMBLE_ONLY));
@@ -88,13 +97,16 @@ async function run(opts) {
   );
 }
 
+/** The validation seed set starts here (`--set validation`): disjoint from the tuning set's 0 to N. */
+const VALIDATION_FROM = 101;
+
 /** One assertion: file, test, the asserting line, the simulation before it (budget/length) and its ordinal there. */
 const keyOf = (r) => `${r.file} | ${r.test} | ${r.line} | ${r.sim} #${r.ordinal}`;
 
 function load(dir) {
   const byKey = new Map();
-  for (let s = 0; existsSync(join(dir, `seed-${s}.jsonl`)); s++) {
-    for (const line of readFileSync(join(dir, `seed-${s}.jsonl`), 'utf8').split('\n')) {
+  for (const file of readdirSync(dir).filter((f) => /^seed-\d+\.jsonl$/.test(f))) {
+    for (const line of readFileSync(join(dir, file), 'utf8').split('\n')) {
       if (!line.trim()) continue;
       const r = JSON.parse(line);
       const k = keyOf(r);
@@ -124,6 +136,34 @@ const meets = (r, e) => (strict(r) ? e < 0 : e <= 0);
 /** Lower is better for every bound here (lateness, problems), except a lower bound. */
 const worse = (r, a, b) => (r.matcher.startsWith('toBeGreater') ? a < b : a > b);
 
+const figureOf = (r) => (r.value === null || r.bound === null ? (r.pass ? 0 : 1) : r.value);
+
+/**
+ * Seed by seed against the base, over the varied seeds both ran: worse / better / equal by the figure asserted, and the
+ * three worst regressions. A bound that moves with the seed is compared by its excess past the bound instead, so a
+ * figure is not called worse only because its own bound rose with it.
+ */
+function paired(sample, cand, base, moving) {
+  const out = { worse: 0, better: 0, equal: 0, n: 0, worst: [], moving };
+  const at = moving ? excessOf : figureOf;
+  const regressions = [];
+  for (const [seed, r] of cand) {
+    if (seed === 0) continue;
+    const b = base.get(seed);
+    if (!b) continue;
+    out.n++;
+    const delta = at(r) - at(b);
+    const signed = sample.matcher.startsWith('toBeGreater') && !moving ? -delta : delta;
+    if (Math.abs(signed) < 1e-9) out.equal++;
+    else if (signed > 0) {
+      out.worse++;
+      regressions.push({ seed, delta: signed, base: figureOf(b), cand: figureOf(r) });
+    } else out.better++;
+  }
+  out.worst = regressions.sort((a, b) => b.delta - a.delta || a.seed - b.seed).slice(0, 3);
+  return out;
+}
+
 function stats(seeds) {
   const single = seeds.get(0);
   const varied = [...seeds.values()].filter((r) => r.seed > 0);
@@ -143,6 +183,7 @@ function stats(seeds) {
     excessMedian: median(exc),
     excessP90: p90(exc),
     fails: varied.filter((r) => !r.pass).length,
+    failShare: varied.length ? varied.filter((r) => !r.pass).length / varied.length : NaN,
   };
 }
 
@@ -153,10 +194,12 @@ function report(opts) {
   const keys = new Set();
   for (const [name, byKey] of loaded)
     for (const [k, seeds] of byKey) if (opts.all || (name !== baseName && seeds.get(0) && !seeds.get(0).pass)) keys.add(k);
+  for (const file of opts.keys ?? []) for (const row of JSON.parse(readFileSync(file, 'utf8'))) keys.add(row.key);
   const rows = [];
   const fmt = (x) => (x === null || Number.isNaN(x) ? '-' : Number.isInteger(x) ? String(x) : x.toFixed(3));
   for (const k of [...keys].sort()) {
     const any = [...loaded.values()].map((b) => b.get(k)).find(Boolean);
+    if (!any) continue;
     const sample = [...any.values()][0];
     const row = { key: k, matcher: `${sample.not ? 'not.' : ''}${sample.matcher}`, bound: sample.bound, sets: {} };
     const base = loaded.get(baseName).get(k);
@@ -169,8 +212,12 @@ function report(opts) {
         const medOk = meets(sample, st.excessMedian);
         const p90Ok = meets(sample, st.excessP90);
         const noWorse = bs ? !worse(sample, st.median, bs.median) && !worse(sample, st.p90, bs.p90) : null;
-        st.verdict = medOk && p90Ok && noWorse !== false ? 'pass' : 'FAIL';
-        st.why = [!medOk && 'median over bound', !p90Ok && 'p90 over bound', noWorse === false && 'worse than base'].filter(Boolean).join(', ');
+        // Where the base itself fails the absolute bound over the ensemble, the gate is relative (owner, 2026-12-03).
+        const baseFails = bs ? !meets(sample, bs.excessMedian) || !meets(sample, bs.excessP90) : false;
+        st.relative = baseFails;
+        st.verdict = (baseFails || (medOk && p90Ok)) && noWorse !== false ? 'pass' : 'FAIL';
+        st.why = [!baseFails && !medOk && 'median over bound', !baseFails && !p90Ok && 'p90 over bound', noWorse === false && 'worse than base'].filter(Boolean).join(', ');
+        if (base) st.paired = paired(sample, seeds, base, st.bounds.length > 1 || (bs && bs.bounds.length > 1));
       }
       row.sets[name] = st;
     }
@@ -182,8 +229,15 @@ function report(opts) {
       console.log(
         `  ${name.padEnd(8)} single ${fmt(st.single)}${st.singlePass === false ? ' (fails)' : ''}  n=${st.n}  median ${fmt(st.median)}  p90 ${fmt(st.p90)}  max ${fmt(st.max)}` +
           `${st.bounds.length > 1 ? `  bounds ${st.bounds.map(fmt).join('/')}, excess median ${fmt(st.excessMedian)} p90 ${fmt(st.excessP90)}` : ''}  failing seeds ${st.fails}` +
-          `${st.verdict ? `  → ${st.verdict}${st.why ? ` (${st.why})` : ''}` : ''}`,
+          ` (${Number.isNaN(st.failShare) ? '-' : `${Math.round(st.failShare * 100)}%`})` +
+          `${st.verdict ? `  → ${st.verdict}${st.relative ? ' [base fails the bound: no worse than base]' : ''}${st.why ? ` (${st.why})` : ''}` : ''}`,
       );
+    for (const [name, st] of Object.entries(row.sets))
+      if (st.paired)
+        console.log(
+          `  ${name.padEnd(8)} vs ${baseName}: ${st.paired.worse} worse / ${st.paired.better} better / ${st.paired.equal} equal of ${st.paired.n}` +
+            `${st.paired.worst.length ? `; worst: ${st.paired.worst.map((w) => `seed ${w.seed} ${fmt(w.base)}→${fmt(w.cand)}${st.paired.moving ? ` (excess +${fmt(w.delta)})` : ''}`).join(', ')}` : ''}`,
+        );
   }
   if (opts.json) writeFileSync(opts.json, JSON.stringify(rows, null, 1));
   const names = sets.map(([n]) => n).filter((n) => n !== baseName);
