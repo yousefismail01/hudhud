@@ -193,7 +193,7 @@ function You() {
         {showsWeekPanel(log) ? (
           <View style={[styles.panel, edge]}>
             <SectionHeader title="This week" link={showsWeeklyReview(log, today) ? 'See insights' : undefined} onPress={() => go('/review')} />
-            <Tap label={`${week.active} ${week.active === 1 ? 'day' : 'days'} active this week. Opens your history`} onPress={() => go('/history')} style={styles.week}>
+            <Tap label={`${week.active} ${week.active === 1 ? 'day' : 'days'} active this week`} onPress={() => go('/history')} style={styles.week}>
               <WeekStrip days={week.days.map((d) => ({ day: d.day, recited: d.recited, label: d.letter }))} />
               <View style={styles.weekRule} />
               <View style={styles.weekSum}>

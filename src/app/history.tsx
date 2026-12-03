@@ -393,7 +393,6 @@ function Entry({ row, onPress, onDelete, stacked }: { row: LogRow; onPress: () =
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${row.title}, ${kindWord}, ${row.kind === READ_LOG ? 'read' : RATING_WORD[rating]}, ${row.noor} Noor, ${timeOf(row.at)}`}
-      accessibilityHint="Opens the session"
       accessibilityActions={onDelete ? [{ name: 'delete', label: 'Delete session' }] : undefined}
       onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'delete' ? onDelete?.() : undefined)}
       onPress={() => {

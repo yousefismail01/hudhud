@@ -587,11 +587,11 @@ function Today({ preview }: { preview?: TodayPreview }) {
           {bottomRows ? (
             <GroupedList led>
               {showsPlanRow(settings.hifz) ? (
-                <ListRow strong leading={<PlainTile symbol="calendar" />} title="Your plan" subtitle={planRowDetail(settings.minutes, settings.days)} accessibilityHint="Opens your plan" onPress={() => router.push('/plan')} />
+                <ListRow strong leading={<PlainTile symbol="calendar" />} title="Your plan" subtitle={planRowDetail(settings.minutes, settings.days)} onPress={() => router.push('/plan')} />
               ) : null}
               {showsGoalsRow(settings.hifz) ? (
                 // With no goal the line under the name is the invitation: said once.
-                <ListRow strong leading={<PlainTile symbol="target" />} title="Goals" subtitle={status.goals.length ? goalsRowDetail(status.goals) : 'Set a surah or juz by a date'} accessibilityHint="Opens your goals" onPress={() => router.push('/goals')} />
+                <ListRow strong leading={<PlainTile symbol="target" />} title="Goals" subtitle={status.goals.length ? goalsRowDetail(status.goals) : 'Set a surah or juz by a date'} onPress={() => router.push('/goals')} />
               ) : null}
               {reading && showsKhatmRow(reading) ? (
                 <ListRow
@@ -599,7 +599,6 @@ function Today({ preview }: { preview?: TodayPreview }) {
                   leading={<PlainTile symbol={READING_SYMBOL} />}
                   title="Your khatm"
                   subtitle={[khatmPct !== null ? `${khatmPct}% read` : null, reading.rest ? 'no reading today' : reading.left ? 'not read yet today' : reading.done ? 'read today' : null].filter(Boolean).join(', ') || undefined}
-                  accessibilityHint="Opens your khatm"
                   onPress={() => router.push('/khatm')}
                 />
               ) : null}
@@ -1361,7 +1360,6 @@ function WeekProgress({ week, today, hifz }: { week: { report: WeekReport; befor
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={spoken}
-        accessibilityHint="Opens weekly insights"
         onPress={() => {
           feel.select();
           router.push('/review');

@@ -437,7 +437,7 @@ export default function GoalsScreen() {
         )}
         {met.length ? <Button kind="text" label={metOpen ? `Hide met (${met.length})` : `Met (${met.length})`} onPress={() => setMetOpen(!metOpen)} style={styles.section} /> : null}
         {(metOpen ? met : []).map((g) => (
-          <PressCard key={g.goal.id} label={`${g.title}. Met ${dayWord(g.goal.met ?? g.goal.by, today)}`} hint="Opens the goal" onPress={() => setOpen({ k: 'goal', id: g.goal.id })} faceStyle={styles.card}>
+          <PressCard key={g.goal.id} label={`${g.title}. Met ${dayWord(g.goal.met ?? g.goal.by, today)}`} onPress={() => setOpen({ k: 'goal', id: g.goal.id })} faceStyle={styles.card}>
             <View style={styles.head}>
               <Txt variant="label" numberOfLines={1} style={styles.title}>
                 {g.title}
@@ -485,7 +485,7 @@ function GoalCard({
   const line = standingLine(g, (d) => dayWord(d, today), window);
   return (
     <View style={styles.goal}>
-      <PressCard label={`${g.title}. ${GOAL_WORD[g.status]}. ${countLine(g)}. ${daysWord(g.daysLeft)}. ${fix?.kind === 'waits' ? fixLine(fix, minutes) : line}`} hint="Opens the goal" onPress={onOpen} faceStyle={styles.card}>
+      <PressCard label={`${g.title}. ${GOAL_WORD[g.status]}. ${countLine(g)}. ${daysWord(g.daysLeft)}. ${fix?.kind === 'waits' ? fixLine(fix, minutes) : line}`} onPress={onOpen} faceStyle={styles.card}>
         <View style={styles.head}>
           <Txt variant="label" numberOfLines={1} style={styles.title}>
             {g.title}

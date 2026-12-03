@@ -267,7 +267,7 @@ function ReadRow({ read, today }: { read: ReadingDay; today: boolean }) {
       title={readTitle(range)}
       subtitle={`${READING.label} · about ${amount} · ${today ? '' : 'about '}${minutes} min`}
       spoken={`${READING.label}: ${readTitle(range)}, about ${amount}, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`}
-      accessibilityHint={today ? 'Starts the reading' : 'Opens your khatm'}
+      accessibilityHint={today ? 'Starts the reading' : undefined}
       onPress={() => router.push(today ? '/read' : '/khatm')}
     />
   );
@@ -291,7 +291,7 @@ function PlanAround({ notes, goalLines }: { notes: readonly WorkNote[]; goalLine
           />
         ))}
         {goalLines.map((line) => (
-          <ListRow key={line} title={line} symbol="flag" symbolTone="gold" accessibilityHint="Opens your goals" onPress={() => router.push('/goals')} />
+          <ListRow key={line} title={line} symbol="flag" symbolTone="gold" onPress={() => router.push('/goals')} />
         ))}
       </GroupedList>
     </View>

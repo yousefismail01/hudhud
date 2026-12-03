@@ -739,7 +739,7 @@ function CustomRangeSheet({ visible, onAdd, onClose }: { visible: boolean; onAdd
         </>
       ) : (
         <>
-          <PressScale accessibilityRole="button" accessibilityLabel={`Surah: ${surahs[surah - 1].en}. Change`} onPress={() => setSurah(null)} style={styles.chosenSurah}>
+          <PressScale accessibilityRole="button" accessibilityLabel={`Surah: ${surahs[surah - 1].en}`} accessibilityHint="Choose another surah" onPress={() => setSurah(null)} style={styles.chosenSurah}>
             <View style={styles.grow}>
               <Txt variant="caption">Surah</Txt>
               <Txt variant="label">

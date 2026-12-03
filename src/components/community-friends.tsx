@@ -112,7 +112,7 @@ export function CommunityFriends({ view, partners, feed, board, setBoard, screen
           </Group>
         ) : null}
         {standing.youPrivate ? (
-          <Pressable accessibilityRole="button" accessibilityHint="Opens sharing" onPress={() => open('/sharing')} hitSlop={space.s} style={({ pressed }) => pressed && { opacity: opacity.pressedFace }}>
+          <Pressable accessibilityRole="button" onPress={() => open('/sharing')} hitSlop={space.s} style={({ pressed }) => pressed && { opacity: opacity.pressedFace }}>
             <Txt variant="caption" style={styles.note}>
               You keep this private, so you’re not on the board. <Txt variant="caption" tone="emerald">Change</Txt>
             </Txt>

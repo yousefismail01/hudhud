@@ -83,7 +83,6 @@ export function MotiveNotes({
       key: 'date',
       text: fix ? `${status.neededMinutes} min a day meets your finish date` : 'Finish date needs more time',
       spoken: fix ? `Your finish date needs more time. ${status.neededMinutes} minutes a day would meet it.` : 'Your finish date needs more time',
-      hint: fix ? 'Opens your minutes a day' : 'Opens your plan',
       symbol: 'flag',
       tone: 'coral',
       onPress: fix ? onMinutes : () => router.push('/plan'),
@@ -98,7 +97,6 @@ export function MotiveNotes({
       key: 'goal',
       text: `${goal.title} · ${word}`,
       spoken: `Your goal, ${goal.title}. ${word}.`,
-      hint: 'Opens the goal',
       symbol: 'target',
       tone: off ? 'coral' : 'emerald',
       onPress: () => router.push({ pathname: '/goals', params: { id: goal.goal.id } }),
@@ -120,7 +118,6 @@ export function MotiveNotes({
       all.push({
         key: 'focus',
         text: 'You can now choose your focus',
-        hint: 'Opens Focus',
         symbol: 'dial.medium',
         tone: 'emerald',
         onPress: onFocus,
@@ -144,7 +141,6 @@ export function MotiveNotes({
     all.push({
       key: 'pace',
       text: 'Fewer minutes may fit better',
-      hint: 'Opens your minutes a day',
       symbol: 'tortoise',
       tone: 'blue',
       onPress: onMinutes,

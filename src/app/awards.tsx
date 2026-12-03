@@ -46,7 +46,7 @@ export default function AwardsScreen() {
             icon={<Art name={streak > 0 ? 'streakLit' : 'streakUnlit'} size={64} />}
             value={streak}
             label="Day streak"
-            accessibilityLabel={`${streak} day streak. Open streak`}
+            accessibilityLabel={`${streak} day streak`}
             onPress={() => router.push('/streak')}
           />
           {/* It looks like the streak tile beside it, so it acts like it: noor comes from recitations, in History. */}
@@ -97,7 +97,7 @@ export default function AwardsScreen() {
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Collection, ${emblems.length} emblems. Open`}
+          accessibilityLabel={`Collection, ${emblems.length} emblems`}
           onPress={() => router.push('/collection')}
           style={({ pressed }) => [[styles.shelf, { borderColor: lines.hairline }], pressed && styles.pressed]}>
           <View style={styles.grow}>

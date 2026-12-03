@@ -60,7 +60,6 @@ export function StreakPill({ days, lit, freezes = 0, onPress, compact }: { days:
     <Lipped
       accessibilityRole="button"
       accessibilityLabel={`${days > 0 ? `${days}-day streak` : 'Streak, not started'}${freezes ? `, ${freezes} ${freezes === 1 ? 'freeze' : 'freezes'} held` : ''}`}
-      accessibilityHint="Opens your streak"
       onPress={() => {
         feel.select();
         onPress();

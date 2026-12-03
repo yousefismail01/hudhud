@@ -79,7 +79,7 @@ export function PartnerCard({ partner, me, today, onPress }: { partner: Partner;
   const word = cheerLine(partner.fromThem, today);
   const summary = [mine ? `You ${mine}` : null, theirs ? `${them} ${theirs}` : null].filter(Boolean).join(' · ');
   return (
-    <PressCard onPress={onPress} hint="Opens your partnership" label={[`Partner: ${them}`, summary, celebrate, word ? `${them} sent: ${word}` : null].filter(Boolean).join('. ')} faceStyle={styles.card}>
+    <PressCard onPress={onPress} label={[`Partner: ${them}`, summary, celebrate, word ? `${them} sent: ${word}` : null].filter(Boolean).join('. ')} faceStyle={styles.card}>
       <View style={styles.cardHead}>
         <View style={styles.pair}>
           {me ? <Avatar avatar={me.avatar} of={me} size={36} /> : null}

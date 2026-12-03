@@ -65,7 +65,7 @@ function Leaderboard({ screen }: { screen: SocialScreen }) {
       {standing.youPrivate ? <Txt variant="caption">You keep this private, so you’re not on the board.</Txt> : null}
       {note ? <Txt variant="caption">{note}</Txt> : null}
       {shown === 'noor_week' ? <Txt variant="caption">{NOOR_NOTE}</Txt> : null}
-      <Pressable accessibilityRole="button" accessibilityHint="Opens sharing" hitSlop={space.s} onPress={() => open('/sharing')} style={({ pressed }) => pressed && { opacity: opacity.pressedFace }}>
+      <Pressable accessibilityRole="button" hitSlop={space.s} onPress={() => open('/sharing')} style={({ pressed }) => pressed && { opacity: opacity.pressedFace }}>
         <Txt variant="caption" tone="emerald">
           Choose what friends see
         </Txt>

@@ -109,7 +109,6 @@ export function LighterPill() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={text.replace(' · ', ', ').replace('Lighter', 'Lighter days')}
-          accessibilityHint="Opens lighter days"
           hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
           onPress={() => {
             feel.select();
