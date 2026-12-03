@@ -747,13 +747,13 @@ function StatusPill({ text, label, hint, tone, onPress }: { text: string; label:
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
-      hitSlop={{ top: 8, bottom: 8 }}
+      hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
       onPress={() => {
         feel.select();
         onPress();
       }}
-      style={({ pressed }) => [styles.mark, styles.status, { backgroundColor: hue[tone].wash }, pressed && { opacity: opacity.pressedFace }]}>
-      <Txt variant="caption" numberOfLines={1} style={[styles.markText, { color: hue[tone].text }]}>
+      style={({ pressed }) => [styles.status, { backgroundColor: hue[tone].wash }, pressed && { opacity: opacity.pressedFace }]}>
+      <Txt variant="small" numberOfLines={1} style={[styles.statusText, { color: hue[tone].text }]}>
         {text}
       </Txt>
     </Pressable>
@@ -1658,7 +1658,7 @@ const styles = StyleSheet.create({
   head: { marginBottom: space.xs },
   // The title's row is the bar's: the pinned streak and Settings sit at its trailing side.
   titleRow: { flexDirection: 'row', alignItems: 'center', minHeight: BAR_ROW },
-  dateRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s, marginTop: -space.xs },
+  dateRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s, marginTop: space.xxs },
   date: { flexGrow: 1 },
   // The small title over the scrolled page: the canvas, with a hairline under it.
   bar: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.s, paddingLeft: margin.screen, paddingRight: space.xs },
@@ -1711,7 +1711,9 @@ const styles = StyleSheet.create({
   mark: { borderRadius: radius.full, paddingHorizontal: space.m, minHeight: 28, justifyContent: 'center' },
   markOnWash: { backgroundColor: color.raised, borderWidth: stroke.hair },
   markText: { fontFamily: face.bold },
-  status: { minHeight: 32 },
+  // The pill beside the date: compact, clear of the streak capsule above it (the touch area kept by hitSlop).
+  status: { borderRadius: radius.full, paddingHorizontal: space.s, minHeight: 24, justifyContent: 'center' },
+  statusText: { fontFamily: face.semibold },
   minutes: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   grow: { flex: 1 },
   // The longer of two labels side by side gets the room to stay on one line on a narrow phone.

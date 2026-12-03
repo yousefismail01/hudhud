@@ -8,7 +8,7 @@ import { useStore } from '@/state/store';
 import { confirm } from '@/ui/confirm';
 import { Button, feel } from '@/ui/core';
 import { Choice, Sheet } from '@/ui/sheet';
-import { control, hue, opacity, radius, space } from '@/ui/tokens';
+import { hue, icon, opacity, radius, space } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 /**
@@ -110,14 +110,14 @@ export function LighterPill() {
           accessibilityRole="button"
           accessibilityLabel={text.replace(' · ', ', ').replace('Lighter', 'Lighter days')}
           accessibilityHint="Opens lighter days"
-          hitSlop={{ top: 8, bottom: 8 }}
+          hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
           onPress={() => {
             feel.select();
             setOpen(true);
           }}
           style={({ pressed }) => [styles.pill, pressed && { opacity: opacity.pressedFace }]}>
-          <SymbolView accessible={false} name="leaf" size={13} weight="semibold" tintColor={hue.sand.text} />
-          <Txt variant="caption" numberOfLines={1} style={styles.pillText}>
+          <SymbolView accessible={false} name="leaf" size={icon.xs} weight="semibold" tintColor={hue.sand.text} />
+          <Txt variant="small" numberOfLines={1} style={styles.pillText}>
             {text}
           </Txt>
         </Pressable>
@@ -129,6 +129,7 @@ export function LighterPill() {
 }
 
 const styles = StyleSheet.create({
-  pill: { flexDirection: 'row', alignItems: 'center', gap: space.xs, borderRadius: radius.full, paddingHorizontal: space.m, minHeight: control.minTouch - space.m, backgroundColor: hue.sand.wash },
-  pillText: { fontFamily: face.bold, fontSize: 13, color: hue.sand.text },
+  // Compact (owner, 2026-12-02: it sat too close to the streak capsule above): a small label, the touch area kept by hitSlop.
+  pill: { flexDirection: 'row', alignItems: 'center', gap: space.xxs, borderRadius: radius.full, paddingHorizontal: space.s, minHeight: 24, backgroundColor: hue.sand.wash },
+  pillText: { fontFamily: face.semibold, color: hue.sand.text },
 });
