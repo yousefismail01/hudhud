@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
+import { spokenPercent } from '@/lib/shown';
 import { Art, Bolt } from '@/ui/art';
 import { feel, Lipped } from '@/ui/core';
 import { color, hue, type HueName, outline, useLines } from '@/ui/tokens';
@@ -9,14 +10,27 @@ import { Txt } from '@/ui/type';
  * The lesson bar: a green fill on a grey track with a lighter line along its
  * top. With `segments`, the track splits into that many pieces, each filled in turn.
  */
-export function Progress({ value, segments = 1, tone = 'emerald', night }: { value: number; segments?: number; tone?: HueName; night?: boolean }) {
+export function Progress({
+  value,
+  segments = 1,
+  tone = 'emerald',
+  night,
+  percent,
+}: {
+  value: number;
+  segments?: number;
+  tone?: HueName;
+  night?: boolean;
+  /** The percent written beside the bar, so VoiceOver hears the same figure (lib/shown `spokenPercent`). */
+  percent?: number | null;
+}) {
   const ramp = hue[tone];
   const clamped = Math.max(0, Math.min(1, value));
   return (
     <View
       accessible
       accessibilityRole="progressbar"
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}
+      accessibilityValue={{ min: 0, max: 100, now: spokenPercent(clamped, percent) }}
       style={styles.progress}>
       {Array.from({ length: segments }, (_, i) => {
         const share = Math.max(0, Math.min(1, clamped * segments - i));

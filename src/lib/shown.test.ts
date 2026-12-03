@@ -1,7 +1,7 @@
 import { juzRange, surahRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { BY_HEART_HOW, dayFacts, daySpoken, daySummary, planRowDetail, plannedMinutes, reviewAdvice, showsKhatmRow, showsPlanRow, minutesPill, minutesSheetLine, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, companionSays, beganOn, streakWords, dayRows, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsLogSession, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTrend, showsWeekAhead, showsWeeklyReview, showsWeekPanel, showsYouStats, bestStreakWord, goalStepToSay, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
+import { BY_HEART_HOW, dayFacts, daySpoken, daySummary, planRowDetail, plannedMinutes, reviewAdvice, showsKhatmRow, showsPlanRow, minutesPill, minutesSheetLine, spokenPercent, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, companionSays, beganOn, streakWords, dayRows, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsLogSession, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTrend, showsWeekAhead, showsWeeklyReview, showsWeekPanel, showsYouStats, bestStreakWord, goalStepToSay, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
@@ -524,5 +524,19 @@ describe("Today's summary, finished day and plan row", () => {
     expect(planRowDetail(45, [true, true, true, true, true, true, false])).toBe('45 min a day, 6 days a week');
     expect(planRowDetail(20, [true, true, true, true, true, true, true])).toBe('20 min a day, every day');
     expect(planRowDetail(20, [false, true, false, false, false, false, false])).toBe('20 min a day, 1 day a week');
+  });
+});
+
+describe('the percent a progress bar speaks (Q-063)', () => {
+  it('speaks the figure written beside the bar', () => {
+    expect(spokenPercent(0.035, 3)).toBe(3);
+  });
+  it('rounds down and says 100 only when complete', () => {
+    expect(spokenPercent(0.995)).toBe(99);
+    expect(spokenPercent(0.039)).toBe(3);
+    expect(spokenPercent(1)).toBe(100);
+    expect(spokenPercent(1.2)).toBe(100);
+    expect(spokenPercent(-0.1)).toBe(0);
+    expect(spokenPercent(0.5, null)).toBe(50);
   });
 });

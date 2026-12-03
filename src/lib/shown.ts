@@ -689,3 +689,13 @@ export function planRowDetail(minutes: number, days: readonly boolean[]): string
   const week = active >= 7 ? 'every day' : `${active} ${active === 1 ? 'day' : 'days'} a week`;
   return `${minutes} min a day, ${week}`;
 }
+
+/**
+ * The percent a progress bar speaks (ui/data `Progress`): the screen's own figure when it says one beside the bar
+ * (`khatmPercent`), so VoiceOver hears what is written; else the share rounded down, never 100 until complete (Q-063).
+ */
+export function spokenPercent(share: number, percent?: number | null): number {
+  if (percent !== undefined && percent !== null) return percent;
+  const clamped = Math.max(0, Math.min(1, share));
+  return clamped >= 1 ? 100 : Math.floor(clamped * 100);
+}

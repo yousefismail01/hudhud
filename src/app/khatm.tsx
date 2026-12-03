@@ -173,7 +173,7 @@ export default function KhatmScreen() {
               {tally.pages} of {KHATM_PAGES} pages
             </Txt>
           </View>
-          <Progress value={outlook.share} tone={readHue} />
+          <Progress value={outlook.share} tone={readHue} percent={khatmPercent(khatm)} />
           <View style={styles.stats}>
             <StatTile layout="stack" icon={<SymbolView accessible={false} name="book" size={icon.l} tintColor={hue.gold.base} />} value={tally.juzRead} label="Juz read" />
             <View style={styles.statRule} />
