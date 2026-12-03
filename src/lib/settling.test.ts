@@ -4,7 +4,7 @@
  * `settleGapsFor`), never above SETTLED_GAP_DAYS, kept in the entry's undo so a replay (lib/rewind) reads the same
  * gap. No gap kept (older entries, checks, the forecast) is SETTLED_GAP_DAYS, as before.
  */
-import { juzRange, passageRange } from '@/data/quran';
+import { juzRange, passageOfAyah, passageRange } from '@/data/quran';
 import { DEFAULT_SETTINGS, NO_AGENDA, passageOutlook, type PlanSettings, settleGapsFor, SHORTEST_SETTLE_GAP, type Task } from '@/lib/plan';
 import { applyRecitation, ayahAfter, type Prior } from '@/lib/recitation';
 import { AyahState, calendarDaysBetween, type Confidence, DAY_MS, dayKey, FIRM_STRENGTH, SETTLED_GAP_DAYS, settleGapIn, SOFTENED_STRENGTH, strengthAfter } from '@/lib/strength';
@@ -103,7 +103,7 @@ describe('the settling gap', () => {
     const runs = settleGapsFor(snap, settings, NOW, NO_AGENDA, [juzRange(28), juzRange(29), juzRange(30)]);
     expect(runs.length).toBeGreaterThan(20);
     for (const o of outlook) {
-      const expected = o.tier === 'firm' && o.intervalDays < SETTLED_GAP_DAYS ? o.intervalDays : SETTLED_GAP_DAYS;
+      const expected = o.tier === 'firm' && !o.young && o.intervalDays < SETTLED_GAP_DAYS ? o.intervalDays : SETTLED_GAP_DAYS;
       for (let id = o.range.start; id <= o.range.end; id++) expect([o.passage, settleGapIn(runs, id)]).toEqual([o.passage, expected]);
     }
     // Every gap kept is at least the shortest firm interval (the Why sheet's "12+").
@@ -113,6 +113,28 @@ describe('the settling gap', () => {
     const part = settleGapsFor(snap, settings, NOW, NO_AGENDA, [{ start: from, end: from + 3 }]);
     expect(part.length).toBeGreaterThan(0);
     expect(part.every(([a, b]) => a >= from && b <= from + 3)).toBe(true);
+  });
+
+  test('young material keeps the 14 days: its young cadence is not a firm-stage interval (E21 review P1)', () => {
+    // Passage at the start of Juz 30 memorized 15–29 days ago, already at firm strength, reviewed 3 days ago: young,
+    // so its interval is `youngEvery` (3; New first 6). A Solid on that cadence must not settle it.
+    const young = passageRange(passageOfAyah(juzRange(30).start));
+    for (const learned of [15, 20, 29])
+      for (const focus of ['balanced', 'new'] as const)
+        for (const minutes of [15, 30, 60]) {
+          const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes, focus };
+          const snap = snapshotOf([
+            { ranges: [juz(28), juz(29)], strength: 0.95, reviewedDaysAgo: 4 },
+            { ranges: [young], strength: 0.95, reviewedDaysAgo: 3, learnedDaysAgo: learned },
+          ]);
+          const o = passageOutlook(snap, settings, NOW).find((x) => x.passage === passageOfAyah(young.start))!;
+          expect(o.young).toBe(true);
+          const runs = settleGapsFor(snap, settings, NOW, NO_AGENDA, [young]);
+          expect([learned, focus, minutes, runs]).toEqual([learned, focus, minutes, []]);
+          const task: Task = { id: 'recent', kind: 'recent', title: 'x', subtitle: '', ranges: [young], noor: 80, done: false, unit: 'passage' };
+          const after = applyRecitation({ snapshot: snap, task, rating: 'solid', time: NOW, startedAt: 0, day: dayKey(NOW), settings, log: [], settle: runs }).after;
+          expect(after.strength[young.start]).toBeLessThan(1);
+        }
   });
 
   test('applyRecitation applies the gaps given and returns those for what it wrote; none given is 14 days', () => {

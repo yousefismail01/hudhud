@@ -1804,7 +1804,8 @@ export function settleGapsFor(snapshot: Snapshot, settings: PlanSettings, now: n
   for (const r of ranges) for (let p = passageOfAyah(r.start); p <= passageOfAyah(r.end); p++) wanted.add(p);
   const runs: SettleRun[] = [];
   for (const o of passageOutlook(snapshot, settings, now, agenda)) {
-    if (!wanted.has(o.passage) || o.tier !== 'firm' || o.byHeart || o.intervalDays >= SETTLED_GAP_DAYS) continue;
+    // Young material's interval is its young cadence (`youngEvery`), not a firm-stage interval: it keeps the 14 days.
+    if (!wanted.has(o.passage) || o.tier !== 'firm' || o.byHeart || o.young || o.intervalDays >= SETTLED_GAP_DAYS) continue;
     for (const r of ranges) {
       const start = Math.max(r.start, o.range.start);
       const end = Math.min(r.end, o.range.end);
