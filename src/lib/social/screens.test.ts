@@ -71,7 +71,7 @@ describe('boards', () => {
   it('says each figure in words', () => {
     expect(metricText('streak', 1)).toBe('1 day');
     expect(metricText('streak', 12)).toBe('12 days');
-    expect(metricText('noor_week', 1340)).toBe('1,340 noor');
+    expect(metricText('noor_week', 1340)).toBe('1,340 Noor');
     expect(metricText('sections_month', 1)).toBe('1 section');
     expect(metricText('days_week', 5)).toBe('5 of 7 days');
     expect(metricText('days_week', null)).toBe('Private');

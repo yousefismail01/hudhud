@@ -180,11 +180,11 @@ describe('juz outline for the path', () => {
     }
   });
 
-  test('counts read "3 of 8 quarters kept"', () => {
+  test('counts read "3 of 8 quarters memorized"', () => {
     const counts = juzCounts(snapshotOf([{ ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 1 }]), 30);
     expect(counts.quarters).toEqual({ kept: 8, total: 8 });
     expect(counts.hizb).toEqual({ kept: 2, total: 2 });
-    expect(countWord({ kept: 3, total: 8 }, 'quarters')).toBe('3 of 8 quarters kept');
+    expect(countWord({ kept: 3, total: 8 }, 'quarters')).toBe('3 of 8 quarters memorized');
     const half = juzCounts(snapshotOf([{ ranges: [hizbRange(59)], strength: 0.9, reviewedDaysAgo: 1 }]), 30);
     expect(half.quarters.kept).toBe(4);
   });
