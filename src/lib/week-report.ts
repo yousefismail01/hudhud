@@ -225,7 +225,7 @@ export function weekReport(input: WeekInput): WeekReport {
       }
       for (const [id, prior] of writtenOf(p)) {
         if (prior.state === AyahState.Memorized) continue;
-        const after = ayahAfter(prior, true, ratingIn(p, id), row.at);
+        const after = ayahAfter(prior, true, ratingIn(p, id), row.at, id);
         if (after?.state !== AyahState.Memorized) continue;
         // Forgotten and learned again (Memorizing before): relearned; never known: memorized for the first time.
         if (prior.state === AyahState.Memorizing) relearned.add(id);

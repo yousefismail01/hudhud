@@ -62,7 +62,7 @@ import { ASSIGNED_GOAL_PREFIX, type Assigned, assignedIn, assignedReviews, order
 import { type ByHeart, checkDayOf, checkIds, checkIntervalOf, type HeartItem, SHORT_SURAHS } from '@/lib/heart';
 import { ayahsCount, describeRange, mergeRanges, sectionsCount, spanTitle, titleOf, titleOfRanges } from '@/lib/labels';
 import { coverOfIds, runsOf } from '@/lib/coverage';
-import { BALANCED_CYCLE_MAX, BALANCED_YOUNG_EVERY, type Focus, focusOf, planLevers, type PlanLevers } from '@/lib/focus';
+import { BALANCED_CYCLE_MAX, BALANCED_CYCLE_MIN, BALANCED_YOUNG_EVERY, type Focus, focusOf, NEW_CYCLE_MIN, planLevers, type PlanLevers } from '@/lib/focus';
 
 import { type Pause, pausedOn, pauseMinutes } from '@/lib/pause';
 import { type AmmaFrom, begunSurahs, DEFAULT_DIRECTION, type Direction, type LearnOrder, orderKeyOf } from '@/lib/order';
@@ -78,6 +78,7 @@ import {
   effectiveStrength,
   FIRM_GAP_DAYS,
   halfLifeDays,
+  SETTLED_GAP_DAYS,
   shiftDay,
   SOFTENED_STRENGTH,
   weekdayOf,
@@ -686,8 +687,8 @@ export const LAP_MAX_OVERLOADED = 400;
 /**
  * How often an older passage comes round, as a multiple of the cycle. A passage
  * that needs repair comes twice as often. One that has held solid after days
- * away is firm and can wait twice as long; one that has also held after two
- * weeks away is settled and waits four times as long. This is what lets a juz
+ * away is firm and can wait twice as long; one that has also held after its
+ * firm interval away is settled and waits four times as long. This is what lets a juz
  * known for years (often the short surahs) rest while newer material gets the
  * attention. The walk honours this two ways: the cycle sets the day's minutes,
  * and firm and settled passages are stepped over until they are due.
@@ -697,7 +698,8 @@ const TIER_FACTOR: Record<OldTier, number> = { repair: 0.5, standard: 1, firm: 2
  * Recorded strength (at the last review, not decayed) that marks a passage firm
  * or settled. Solid recitations close together climb no higher than 0.9; a
  * solid one after at least 5 days away lifts it to 0.95 (firm), and another
- * after at least 14 days lifts it to 1 (settled). See `strengthAfter`.
+ * after at least its firm interval (`settleGapDays`: 12 to 14 days) lifts it to 1
+ * (settled). See `strengthAfter`.
  */
 const FIRM_FROM = 0.93;
 const SETTLED_FROM = 0.99;
@@ -1022,6 +1024,33 @@ function passageInterval(tier: ReviewTier, cycle: number, passage: number, lv?: 
   const days = base * (1 + nudge) > capOf(tier, lv) ? base * (1 - Math.abs(nudge)) : base * (1 + nudge);
   return Math.max(1, Math.round(days));
 }
+
+/** The shortest cycle any focus allocates (`allocate` starts its search at the focus's `cycleMin`, never below). */
+const SHORTEST_CYCLE = Math.min(BALANCED_CYCLE_MIN, NEW_CYCLE_MIN);
+const settleGapMemo: number[] = [];
+
+/**
+ * Calendar days a Solid review must come after the last one for a firm ayah of this passage to settle
+ * (lib/strength `strengthAfter`; E21, PLAN §7.9, owner-approved 2026-12-03): SETTLED_GAP_DAYS, or the
+ * passage's firm interval when the plan can schedule it sooner. A firm passage's interval is twice the
+ * cycle with its fixed nudge (`passageInterval`), and the cycle is never under SHORTEST_CYCLE, so this
+ * is the shortest firm interval the plan ever gives the passage: a review on schedule (at least its
+ * interval, whatever the cycle) always qualifies, and one before it never does. It reads only the
+ * passage number, so the rule stays a function of the ayah's own row and the review (a replay after a
+ * deletion, lib/rewind, gives what reciting gave). The cycle itself is not in the row, which is why the
+ * shortest interval is used rather than today's.
+ */
+export function settleGapDays(passage: number): number {
+  let days = settleGapMemo[passage];
+  if (days === undefined) {
+    days = Math.min(SETTLED_GAP_DAYS, passageInterval('firm', SHORTEST_CYCLE, passage));
+    settleGapMemo[passage] = days;
+  }
+  return days;
+}
+
+/** The shortest settling gap of any passage (12): what can be said of every settled passage, as the Why sheet does. */
+export const SHORTEST_SETTLE_GAP = Math.min(SETTLED_GAP_DAYS, Math.round(2 * SHORTEST_CYCLE * (1 - INTERVAL_SPREAD)));
 
 /**
  * A softened passage's interval as a share of its standard one (`softenedInterval`),

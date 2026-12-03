@@ -98,7 +98,7 @@ export function newSectionDays(rows: readonly DetailRow[], untouched?: (id: numb
     const isNew = row.p.n === 1;
     const candidates = new Set<number>();
     for (const [id, prior] of written[i]) {
-      const after: Prior = ayahAfter(prior, isNew, ratingIn(row.p, id), row.at) ?? prior;
+      const after: Prior = ayahAfter(prior, isNew, ratingIn(row.p, id), row.at, id) ?? prior;
       const first = isNew && prior.state === AyahState.NotStarted && after.state === AyahState.Memorized && !ever.has(id);
       if (first) candidates.add(passageOfAyah(id));
       if (prior.state !== AyahState.NotStarted || after.state === AyahState.Memorized) ever.add(id);

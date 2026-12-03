@@ -229,7 +229,7 @@ describe('the old-review reason says truly where the run begins', () => {
 
 describe('when a review piece comes back, and why', () => {
   it('says the interval and the spacing rule behind it in one line', () => {
-    expect(backLine({ held: 'settled', comesRoundDays: 52 })).toBe('Back in 52 days: held solid twice, 5+ and 14+ days apart');
+    expect(backLine({ held: 'settled', comesRoundDays: 52 })).toBe('Back in 52 days: held solid twice, 5+ and 12+ days apart');
     expect(backLine({ held: 'firm', comesRoundDays: 30 })).toBe('Back in 30 days: held solid 5+ days apart');
     expect(backLine({ held: 'steady', comesRoundDays: 9, comesRoundMax: 11 })).toBe('Back in 9–11 days: steady');
     expect(backLine({ held: 'needs repair', comesRoundDays: 6 })).toBe('Back in 6 days: slipping, so sooner');

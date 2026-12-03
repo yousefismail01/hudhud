@@ -1,6 +1,6 @@
-import { type AyahRange, surahOfAyah, surahRange } from '@/data/quran';
+import { type AyahRange, passageOfAyah, surahOfAyah, surahRange } from '@/data/quran';
 import type { LogRow, ProgressRow } from '@/lib/db';
-import { type Agenda, logKindOf, noorFor, type PartRating, type PlanSettings, type Task } from '@/lib/plan';
+import { type Agenda, logKindOf, noorFor, type PartRating, type PlanSettings, settleGapDays, type Task } from '@/lib/plan';
 import { addSample, type PaceSample, type PaceState, sameSpeed, sampleOf, speedOf } from '@/lib/pace';
 import type { Undo } from '@/lib/rewind';
 import { type Snapshot, withRows } from '@/lib/snapshot';
@@ -70,11 +70,11 @@ export const priorOf = (snapshot: Snapshot, id: number): Prior => ({
 });
 
 /**
- * What one recitation makes of one ayah, from that ayah's row alone (null: it writes nothing there).
+ * What one recitation makes of one ayah (`id`), from that ayah's row alone (null: it writes nothing there).
  * The whole of a recitation's effect on progress, ayah by ayah: `applyRecitation` and the replay that
  * undoes a deleted entry (lib/rewind) both use it, so a replay is exactly what reciting gave.
  */
-export function ayahAfter(prior: Prior, isNew: boolean, rating: Confidence, time: number): Prior | null {
+export function ayahAfter(prior: Prior, isNew: boolean, rating: Confidence, time: number, id: number): Prior | null {
   const known = prior.state === AyahState.Memorized;
   if (!isNew && !known) return null;
   // Lines rated "Forgot" were not learned, so they are not counted memorized and weak.
@@ -87,7 +87,7 @@ export function ayahAfter(prior: Prior, isNew: boolean, rating: Confidence, time
   }
   return {
     state: AyahState.Memorized,
-    strength: known ? strengthAfter(prior.strength, rating, calendarDaysBetween(prior.reviewedAt, time)) : CONFIDENCE_STRENGTH[rating],
+    strength: known ? strengthAfter(prior.strength, rating, calendarDaysBetween(prior.reviewedAt, time), settleGapDays(passageOfAyah(id))) : CONFIDENCE_STRENGTH[rating],
     reviewedAt: time,
     memorizedAt: known ? prior.memorizedAt : time,
   };
@@ -173,7 +173,7 @@ export function applyRecitation(input: {
   const rows = inPart
     ? []
     : rowsFor(task.ranges, (id) => {
-        const next = ayahAfter(priorOf(snapshot, id), isNew, lastPart ? rating : ratingOf(id), time);
+        const next = ayahAfter(priorOf(snapshot, id), isNew, lastPart ? rating : ratingOf(id), time, id);
         return next ? { ayah_id: id, state: next.state, strength: next.strength, last_reviewed_at: next.reviewedAt, memorized_at: next.memorizedAt, updated_at: time } : null;
       });
   const earned = noorFor(task, own);

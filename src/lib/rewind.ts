@@ -459,7 +459,7 @@ export function rewind(target: HistoryEvent, later: HistoryEvent[], also: Readon
         next = row;
       } else {
         if (!inRanges(id, event.recite.ranges) || wroteNothing(event, id)) continue;
-        next = ayahAfter(prior, event.recite.isNew, ratingIn(event.recite, id), event.recite.time);
+        next = ayahAfter(prior, event.recite.isNew, ratingIn(event.recite, id), event.recite.time, id);
       }
       if (!next) {
         // Without the deleted entry this one would not write the ayah (review of what is not memorized).
@@ -499,7 +499,7 @@ export function basisPriors(events: HistoryEvent[], removed: ReadonlySet<number>
         next = row;
       } else {
         if (!inRanges(id, event.recite.ranges) || wroteNothing(event, id)) continue;
-        next = ayahAfter(prior, event.recite.isNew, ratingIn(event.recite, id), event.recite.time);
+        next = ayahAfter(prior, event.recite.isNew, ratingIn(event.recite, id), event.recite.time, id);
       }
       if (next) state.set(id, f32(next));
     }

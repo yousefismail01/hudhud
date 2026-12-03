@@ -201,9 +201,9 @@ export function walkMaySkip(d: SimDay, id: number, pulled: ReadonlySet<number>, 
 function surahOwed(d: SimDay, p: number, mask: Uint8Array): boolean {
   const s = surahOfAyah(passageRange(p).start).n;
   const { start, end } = surahRange(s);
-  // From where the walk stands when that is inside this surah before the passage (walkWhole reads on from there).
+  // From where the walk stands when that is inside this surah, before the passage or inside it (walkWhole reads on from there).
   const walk = d.agenda.walk;
-  const from = walk && walk >= start && walk <= passageRange(p).start ? passageOfAyah(walk) : passageOfAyah(start);
+  const from = walk && walk >= start && walk <= passageRange(p).end ? passageOfAyah(walk) : passageOfAyah(start);
   for (let q = from; q <= passageOfAyah(end); q++) {
     const o = d.outlook.get(q);
     if (!o || o.tier === 'recent' || o.young || o.byHeart) continue;

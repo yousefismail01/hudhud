@@ -126,8 +126,8 @@ Tests: `state/engine-defects.test.tsx` (E32, E32 (D-K), and "E32: deleting a par
 | E12 | Open | One late passage turns off whole-surah walking, so on those days review may start or stop mid-surah |
 | E13 | Open | Neighbouring passages carry their own due days, so the strengthening days of one surah may not be read together |
 | E15 | Open (pinned, LONG) | Over a year old review splits into more stretches (1.76× month 2 by month 12, bound 1.25×): more, shorter pieces a day |
-| E21 | Open (Phase 6) | "Settled" needs a Solid 14 days apart while firm intervals are shorter, so material may rarely reach settled and keeps coming back at firm intervals |
 | E27 | Open (Phase 6) | At very small budgets (around 5 minutes) material just rated Forgot can be held out of rescue for a few days |
+| E21 | Fixed | A Solid settles a firm ayah at least its passage's settling gap after its last review (lib/plan `settleGapDays`: the shortest firm interval, 12 to 14 days), so a review on schedule settles; one before it never does. Still open in the walk (D-A): the lap may take a resting firm passage before its interval, and such reviews do not settle |
 | E32 deletion | Fixed | Deletion in progress and after graduation both leave what the remaining history gives (§6); one limitation: a repeated part's newer entry deleted keeps the graduation's record |
 | E2, E25 | Fixed, device check pending | Logic tested; not yet seen on a device |
 

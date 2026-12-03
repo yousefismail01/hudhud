@@ -1,4 +1,5 @@
-import type { AyahRange } from '@/data/quran';
+import { type AyahRange, passageRange } from '@/data/quran';
+import { settleGapDays } from '@/lib/plan';
 import { NO_KHATM, type KhatmState } from '@/lib/khatm';
 import { ayahAfter, NO_PRIOR, type Prior } from '@/lib/recitation';
 import {
@@ -115,7 +116,7 @@ function forward(initial: Map<number, Prior>, specs: Spec[]): { state: Map<numbe
         if (seen.has(id)) continue;
         seen.add(id);
         const rating = spec.recite.parts?.find(([a, b]) => a <= id && id <= b)?.[2] ?? spec.recite.rating;
-        const next = ayahAfter(state.get(id)!, spec.recite.isNew, rating, spec.recite.time);
+        const next = ayahAfter(state.get(id)!, spec.recite.isNew, rating, spec.recite.time, id);
         if (!next) continue;
         before.set(id, state.get(id)!);
         // The snapshot keeps strength as a 32-bit float, and the next recitation reads that.
@@ -191,6 +192,30 @@ describe('rewind', () => {
       const twice = remove(once.state, once.events, second + 1);
       const reference = forward(initial, specs.filter((_, i) => i !== first && i !== second)).state;
       expect([seed, ...view(twice.state)]).toEqual([seed, ...view(reference)]);
+    }
+  });
+
+  it('settling (E21): deleting the review that settled, or one that came too soon, replays the rest as the history without it', () => {
+    // A passage whose settling gap is 12 days (lib/plan `settleGapDays`), firm from START.
+    const id = passageRange(5).start;
+    expect(settleGapDays(5)).toBe(12);
+    const initial = new Map<number, Prior>([[id, { state: AyahState.Memorized, strength: Math.fround(0.95), reviewedAt: START, memorizedAt: START - 200 * DAY }]]);
+    const solid = (days: number): Spec => ({ recite: { isNew: false, rating: 'solid', ranges: [{ start: id, end: id }], time: START + days * DAY } });
+    const cases: [Spec[], number, number, number][] = [
+      // [history, entry deleted (1-based), strength with it, strength without it]
+      [[solid(12), solid(20)], 1, 1, 1], // the qualifying review deleted: the next, 20 days after START, settles in its place
+      [[solid(12), solid(15)], 1, 1, 1], // 15 days after START still qualifies
+      [[solid(5), solid(13)], 1, 0.95, 1], // the review too soon deleted: the next is 13 days after START and settles
+      [[solid(12), solid(13)], 2, 1, 1], // a later review deleted: the settling one stands
+      [[solid(6), solid(11)], 2, 0.95, 0.95], // nothing qualifies with or without it
+    ];
+    for (const [specs, drop, withIt, without] of cases) {
+      const { state, events } = forward(initial, specs);
+      expect(state.get(id)!.strength).toBeCloseTo(withIt, 6);
+      const { state: after } = remove(state, events, drop);
+      const reference = forward(initial, specs.filter((_, i) => i !== drop - 1)).state;
+      expect(view(after)).toEqual(view(reference));
+      expect(after.get(id)!.strength).toBeCloseTo(without, 6);
     }
   });
 

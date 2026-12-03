@@ -365,7 +365,8 @@ describe('retention (Phase 6)', () => {
     expect(calendarDaysBetween(after.reviewedAt[r.end], tomorrow)).toBeLessThanOrEqual(deadlineDays(o.tier, o.intervalDays));
   });
 
-  pinned(
+  // Fixed (E21, PLAN §7.9): the settling gap is the passage's shortest firm interval (lib/plan `settleGapDays`).
+  test(
     'E21: a firm passage reviewed Solid on schedule (at least its interval after the last review) settles',
     () => {
       const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'keep', minutes: 30 };

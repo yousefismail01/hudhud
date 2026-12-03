@@ -26,13 +26,14 @@ import {
   RECENT_DAYS,
   type ReturnReason,
   type ReviewTier,
+  SHORTEST_SETTLE_GAP,
   SKIP_FLAG_AFTER,
   type Slowed,
   type Task,
   type TaskPiece,
 } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
-import { AyahState, calendarDaysBetween, confidenceOf, dayKey, FIRM_GAP_DAYS, SETTLED_GAP_DAYS } from '@/lib/strength';
+import { AyahState, calendarDaysBetween, confidenceOf, dayKey, FIRM_GAP_DAYS } from '@/lib/strength';
 
 export const SHORT_WORDS = 4;
 export const SUMMARY_WORDS = 12;
@@ -197,13 +198,13 @@ const HELD_REASON: Record<HeldWord, string> = {
   'needs repair': 'slipping, so sooner',
   steady: 'steady',
   firm: `held solid ${FIRM_GAP_DAYS}+ days apart`,
-  settled: `held solid twice, ${FIRM_GAP_DAYS}+ and ${SETTLED_GAP_DAYS}+ days apart`,
+  settled: `held solid twice, ${FIRM_GAP_DAYS}+ and ${SHORTEST_SETTLE_GAP}+ days apart`,
   'by heart': 'known by heart',
 };
 
 /**
  * When a passage of today's review comes back once it is recited, and why, in
- * one line for the Why? sheet: "Back in 12 days: held solid twice, 5+ and 14+
+ * one line for the Why? sheet: "Back in 12 days: held solid twice, 5+ and 12+
  * days apart". The interval is as it is held now (`comesRoundDays`, the plan's
  * own, from `passageOutlook`); a group gives its span ("9–11").
  */
