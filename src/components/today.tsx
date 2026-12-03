@@ -719,7 +719,7 @@ function HudhudLine({ mood, text, action, advice, tone, onPress }: { mood: BirdM
   );
   return (
     <View style={[styles.hudhud, advice && styles.hudhudAdvice]}>
-      <Bird mood={mood} size={HUDHUD} greet tappable label="Hudhud" />
+      <Bird mood={mood} size={HUDHUD} greet tappable />
       {onPress ? (
         <Pressable
           accessibilityRole="button"
@@ -1651,7 +1651,7 @@ function RestCard({ resting }: { resting: boolean }) {
   return (
     <View style={[styles.surface, styles.state, { borderColor: lines.hairline }]}>
       <View style={styles.centred}>
-        <Bird mood={info?.night ?? 'idle'} size={size} tappable label="Hudhud" />
+        <Bird mood={info?.night ?? 'idle'} size={size} tappable />
       </View>
       <View style={styles.stateWords}>
         <Txt variant="heading" center accessibilityRole="header">

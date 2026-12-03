@@ -211,7 +211,9 @@ function SmoothTrack({ share, label, onSeek }: { share: number; label: string; o
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       accessible
       accessibilityRole={onSeek ? 'adjustable' : undefined}
-      accessibilityLabel={label}
+      // Adjustable, the time is its value (said again after each swipe); otherwise it is the label.
+      accessibilityLabel={onSeek ? 'Playback position' : label}
+      accessibilityValue={onSeek ? { text: label } : undefined}
       accessibilityActions={onSeek ? [{ name: 'increment' }, { name: 'decrement' }] : undefined}
       onAccessibilityAction={(e) => onSeek?.(Math.max(0, Math.min(1, share + (e.nativeEvent.actionName === 'increment' ? 0.1 : -0.1))))}
       onStartShouldSetResponder={() => !!onSeek}
