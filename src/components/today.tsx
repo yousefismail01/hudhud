@@ -1,6 +1,6 @@
 import { daysShown } from '@/lib/schedule';
 import { weekStartOf } from '@/lib/calendar';
-import { qualitySummary, type WeekReport, weekReport } from '@/lib/week-report';
+import { qualitySummary, type WeekReport, weekDaysFigure, weekReport } from '@/lib/week-report';
 import { router } from '@/lib/router';
 import { type SFSymbol, SymbolView } from 'expo-symbols';
 import { useScrollToTop } from 'expo-router';
@@ -1390,13 +1390,9 @@ function WeekProgress({ week, today, hifz }: { week: { report: WeekReport; befor
   const quality = hifz ? qualitySummary(report.ratings, before.ratings) : null;
   // The card's short form of the same summary (a share only with enough sessions; one session said as one).
   const qualityShort = quality && quality.rated ? { value: quality.short, label: quality.label } : null;
-  // Planned days recited, day by day (a recitation on a rest day is not a planned day: lib/week-report `plannedRecited`).
-  // Against the planned days while they say more than the days recited; once more days were recited than planned
-  // (rest days, or days before the set days were tracked), the days recited alone: never "1 of 1" beside three marks.
-  const byPlan = report.plannedDays > 0 && report.recitedDays <= report.plannedDays;
-  const days = byPlan ? `${report.plannedRecited} of ${report.plannedDays}` : `${report.recitedDays}`;
-  const daysLabel = byPlan ? (report.plannedDays === 1 ? 'planned day' : 'planned days') : report.recitedDays === 1 ? 'day recited' : 'days recited';
-  const daysSpoken = byPlan ? `${report.plannedRecited} of ${report.plannedDays} ${daysLabel} recited so far` : `${report.recitedDays} ${daysLabel}`;
+  // Planned days recited, as You's This week says them (lib/week-report `weekDaysFigure`: the days recited alone once
+  // more were recited than planned, never "1 of 1" beside three marks).
+  const { value: days, label: daysLabel, spoken: daysSpoken } = weekDaysFigure(report);
   const ayahs = hifz ? report.newAyahs : null;
   const marks = report.days.map((d) => `${dayShort(d.day)} ${DAY_WORDS[MARK_OF[d.state]].toLowerCase()}`).join(', ');
   const spoken = ['This week', daysSpoken, ayahs !== null ? `${ayahs} new ${ayahs === 1 ? 'ayah' : 'ayahs'}` : null, quality?.rated ? quality.spoken.replace(/\.$/, '') : null, marks].filter(Boolean).join('. ');
