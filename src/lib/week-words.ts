@@ -7,6 +7,7 @@ import type { ForecastDay } from '@/lib/forecast';
 import type { ReadingDay } from '@/lib/khatm';
 import { WEEKDAY_NAMES } from '@/lib/shown';
 import { weekdayOf } from '@/lib/strength';
+import { counted } from '@/lib/labels';
 
 /** A day's short name under its bar: "Wed". */
 export const dayShort = (key: string) => WEEKDAY_NAMES[weekdayOf(key)].slice(0, 3);
@@ -56,7 +57,7 @@ export function daySaid(days: readonly ForecastDay[], reads: readonly (ReadingDa
   const d = days[i];
   const read = readOf(reads, i);
   const layers = stackOf(d, read);
-  const what = d.rest && !read ? 'rest day' : layers.length === 0 ? 'nothing planned' : `${Math.round(dayMinutes(days, reads, i))} minutes, ${[...layers].reverse().map((l) => `${l.label.toLowerCase()} ${Math.max(1, Math.round(l.minutes))}`).join(', ')}`;
+  const what = d.rest && !read ? 'rest day' : layers.length === 0 ? 'nothing planned' : `${counted(Math.round(dayMinutes(days, reads, i)), 'minute')}, ${[...layers].reverse().map((l) => `${l.label.toLowerCase()} ${Math.max(1, Math.round(l.minutes))}`).join(', ')}`;
   return `${dayName(i, d.day)}, ${what}${d.lighter && !d.rest ? ', lighter day' : ''}`;
 }
 

@@ -1294,9 +1294,10 @@ export function Hudhud({
   return (
     <View
       pointerEvents={canTap ? 'box-none' : 'none'}
-      accessible={!canTap && a11y}
-      accessibilityRole={!canTap && a11y ? 'image' : undefined}
-      accessibilityLabel={!canTap ? (accessibilityLabel ?? undefined) : undefined}
+      // Labelled, he is one image (his tap stays a touch toy); unlabelled he is decoration and no VoiceOver stop (D9).
+      accessible={a11y}
+      accessibilityRole={a11y ? 'image' : undefined}
+      accessibilityLabel={accessibilityLabel ?? undefined}
       style={[{ width: size, height: size }, style]}>
       {showShadow ? <Shadow size={size} tone={ground === 'dark' ? 'dark' : 'light'} lift={liftTotal} /> : null}
       {/* Lift and weight shift: movements, the bounce, the hover, the sway. */}
@@ -1318,9 +1319,10 @@ export function Hudhud({
           onPressIn={onPressIn}
           onPressOut={onPressOut}
           onPress={onPress}
-          accessibilityRole="button"
-          accessibilityLabel={accessibilityLabel ?? 'Hudhud'}
-          accessibilityHint="Says hello"
+          // A tap is play, not an action (D9): never a VoiceOver stop. What he says is text beside him, read there.
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
           // Only his body: the transparent margins of the frame stay open to whatever is beneath.
           style={{ position: 'absolute', left: size * 0.26, top: size * 0.17, width: size * 0.5, height: size * 0.68 }}
         />

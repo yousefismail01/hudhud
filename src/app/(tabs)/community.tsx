@@ -69,7 +69,7 @@ function Door({ screen }: { screen: SocialScreen }) {
         <Problem failure={screen.failure} onRetry={screen.retry} />
       ) : (
         <View style={styles.door}>
-          <Bird mood="idle" size={170} arrive tappable label="Hudhud" />
+          <Bird mood="idle" size={170} arrive tappable />
           <Txt variant="display" center>
             Recite together
           </Txt>

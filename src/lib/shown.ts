@@ -11,7 +11,7 @@ import { weekStartOf } from '@/lib/calendar';
 import { type AyahRange, passageOfAyah, surahOfAyah, surahRange } from '@/data/quran';
 import type { LogRow } from '@/lib/db';
 import type { ForecastDay } from '@/lib/forecast';
-import { titleOfRanges } from '@/lib/labels';
+import { counted, titleOfRanges } from '@/lib/labels';
 import { begunSurahs, type OrderKey } from '@/lib/order';
 import { juzCounts } from '@/lib/outline';
 import type { PassageOutlook, PlanSettings, Task, TaskKind } from '@/lib/plan';
@@ -382,7 +382,6 @@ export type FocusInput = {
   nearest: { juz: number; left: number } | null;
 };
 
-const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /**
  * The one line, most useful first: back after days away; late review; a goal late, behind or due

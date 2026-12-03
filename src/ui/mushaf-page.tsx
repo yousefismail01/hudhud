@@ -1,7 +1,7 @@
 /**
  * Mushaf pages (lib/qcf.ts): the Madinah mushaf drawn exactly as printed with each page's QPC V4 font (tajweed or plain).
  * `MushafPage` is one page; `MushafPages` is a task's pages on Recite, swiped right to left like a printed
- * copy, the task's ayahs in full ink and the rest of each page faint. The reader (app/mushaf.tsx) uses
+ * copy, the task's ayahs in full ink and the rest of each page muted (readable, D8). The reader (app/mushaf.tsx) uses
  * `MushafPage` for all 604.
  *
  * A line is one run of glyphs: the spacing between words is in the glyphs themselves (drawing words
@@ -160,11 +160,11 @@ function Line({ line, page, size, width, rowHeight, ranges, bismillahReady, bloc
       ))}
       <Text allowFontScaling={false} numberOfLines={1} style={[styles.glyphs, { color: ink.color.text, fontFamily: qcfFamily(page, style), fontSize: fit }, tall]}>
         {line.words.map((w, i) => {
-          const faint = ranges !== null && !inRanges(w.ayah, ranges);
+          const outside = ranges !== null && !inRanges(w.ayah, ranges);
           return (
             <Text
               key={i}
-              style={faint ? { color: ink.color.faint } : undefined}
+              style={outside ? { color: ink.color.muted } : undefined}
               onPress={onTap}
               onLongPress={onHold ? () => onHold(w.ayah) : undefined}
               // The ayah under the finger lights up once it is held (owner's request), before its sheet opens; a tap never lights it.
@@ -257,7 +257,7 @@ function blocksOf(lines: readonly QcfLine[], groupOf: ((ayah: number) => string 
 }
 
 /**
- * One page at a width. `ranges`: the ayahs in full ink, the rest faint (null: all in full ink). `wanted`:
+ * One page at a width. `ranges`: the ayahs in full ink, the rest muted (null: all in full ink). `wanted`:
  * load its font now. `offline` (dev previews): only a font already on the phone, never a download.
  */
 export const MushafPage = memo(function MushafPage({ page, width, fill, numbered = true, ranges = null, wanted = true, offline = false, style = 'plain', shade, highlights, active, onTap, onHold, onHoldSurah }: { page: number; width: number; /** Height the 15 lines may spread over (the reader: the screen less its edges). */ fill?: number; /** The page number under it (the reader draws its own footer). */ numbered?: boolean; ranges?: readonly AyahRange[] | null; wanted?: boolean; offline?: boolean } & Touch) {
@@ -336,7 +336,7 @@ function PlainPage({ page, size, ranges }: { page: number; size: number; ranges:
     <ScrollView style={styles.waiting} contentContainerStyle={styles.plain} showsVerticalScrollIndicator={false}>
       <Text allowFontScaling={false} style={[styles.plainText, { color: ink.color.text, fontSize: size * 0.9, lineHeight: size * 1.9 }]}>
         {ids.map((id) => (
-          <Text key={id} style={ranges !== null && !inRanges(id, ranges) ? { color: ink.color.faint } : undefined}>
+          <Text key={id} style={ranges !== null && !inRanges(id, ranges) ? { color: ink.color.muted } : undefined}>
             {ayahText(id)} ﴿{arabicDigits(ayahRef(id).ayah)}﴾{' '}
           </Text>
         ))}

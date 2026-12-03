@@ -16,6 +16,7 @@ import { Progress } from '@/ui/data';
 import { Choice, Sheet } from '@/ui/sheet';
 import { color, hue, type HueName, margin, radius, space } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
+import { useAnnounce } from '@/ui/states';
 
 const AMOUNTS: Record<AmountUnit, number[]> = { juz: [1, 2, 3, 5, 10], sections: [5, 10, 20, 40] };
 const TONE: Record<GoalOutlook['status'], HueName> = { met: 'gold', 'on-track': 'emerald', behind: 'coral', late: 'coral', aside: 'sand' };
@@ -177,6 +178,7 @@ export default function GoalsScreen() {
     </>
   );
 
+  useAnnounce(preview ? paceLine(preview, today) : null);
   const whenBody = (days: number, set: (days: number) => void, done: () => void, label: string, back: Step | null) => {
     const on = shiftDay(today, days);
     const usable = !!preview?.ok && preview.outlook.status !== 'met';
@@ -193,7 +195,7 @@ export default function GoalsScreen() {
           <Button kind="outline" small label="+ 1 week" onPress={() => set(days + 7)} repeat />
         </View>
         {preview ? (
-          <Txt variant="label" tone={paceTone(preview)} center accessibilityLiveRegion="polite">
+          <Txt variant="label" tone={paceTone(preview)} center>
             {paceLine(preview, today)}
           </Txt>
         ) : null}

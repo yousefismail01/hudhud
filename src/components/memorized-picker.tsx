@@ -9,7 +9,7 @@ import { type AyahRange, juzRange, passageRange, quarterOfAyah, surahOfAyah, sur
 import { mushafOf } from '@/data/mushafs';
 import { linesOf } from '@/lib/khatm';
 import { surahMatches } from '@/lib/mushaf-search';
-import { pageRefOf, titleOf } from '@/lib/labels';
+import { pageRefOf, spokenText, titleOf } from '@/lib/labels';
 import { type Confidence } from '@/lib/strength';
 import { Sheet } from '@/ui/sheet';
 import { Button, feel } from '@/ui/core';
@@ -17,6 +17,7 @@ import { Checkbox, SearchField, TextField } from '@/ui/fields';
 import { ProgressBar } from '@/ui/stats';
 import { color, hue, type HueName, radius, ratingHue, space, usePalette } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
+import { useAnnounce } from '@/ui/states';
 
 /**
  * Saying what you have memorized, shared by setup and "What you've memorized"
@@ -622,8 +623,8 @@ function SectionsSheet({
                     <PressScale
                       key={p}
                       accessibilityRole="button"
-                      accessibilityLabel={`${titleOf(range)}${pages ? `, ${pages}` : ''}`}
-                      accessibilityValue={{ text: on ? 'selected' : part ? 'partly memorized' : 'not selected' }}
+                      accessibilityLabel={spokenText(`${titleOf(range)}${pages ? `, ${pages}` : ''}`)}
+                      accessibilityValue={part ? { text: 'partly memorized' } : undefined}
                       accessibilityState={{ selected: on }}
                       onPress={() => set([p], !on)}
                       style={[styles.section, i > 0 && [styles.rowLine, edges.line]]}>
@@ -668,13 +669,14 @@ function RangeFields({ surah, onAdd }: { surah: number; onAdd: (range: AyahRange
   const filled = from !== '' && to !== '';
   const ok = filled && a >= 1 && b >= a && b <= ayahs;
   const problem = !filled ? ' ' : a < 1 || b > ayahs ? `Surah ${surah} has ayahs 1 to ${ayahs}.` : b < a ? 'To comes after From.' : ' ';
+  useAnnounce(ok ? null : problem.trim());
   return (
     <>
       <View style={styles.fields}>
         <TextField label="From ayah" value={from} onChange={(t) => setFrom(digits(t))} keyboardType="number-pad" placeholder="1" />
         <TextField label="To ayah" value={to} onChange={(t) => setTo(digits(t))} keyboardType="number-pad" placeholder={String(ayahs)} />
       </View>
-      <Txt variant="caption" tone={ok || !filled ? 'muted' : 'coral'} accessibilityLiveRegion="polite">
+      <Txt variant="caption" tone={ok || !filled ? 'muted' : 'coral'}>
         {ok ? `${b - a + 1} ${b === a ? 'ayah' : 'ayahs'} selected` : problem}
       </Txt>
       <Button

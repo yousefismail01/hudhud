@@ -14,7 +14,7 @@ import { MAX_MINUTES, MIN_MINUTES, STEP } from '@/components/plan-summary';
 import { TabInset } from '@/constants/theme';
 import { thePrint } from '@/data/mushafs';
 import { amountWord, linesOf, READ_LOG, khatmPercent, type ReadingDay, readingAhead, readNoor, readTitle, type ReadingToday } from '@/lib/khatm';
-import { labelOf, placeParts, spokenText, titleOfRanges, unbroken } from '@/lib/labels';
+import { counted, joinSpoken, labelOf, placeParts, spokenText, titleOfRanges, unbroken } from '@/lib/labels';
 import { type BirdMood, restingMood } from '@/lib/bird-director';
 import { forecast, type ForecastDay } from '@/lib/forecast';
 import { goalsRowDetail } from '@/lib/goal-words';
@@ -488,7 +488,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
                       title={READING.label}
                       subtitle={readTitle(item.reading.left ?? item.reading.portion!)}
                       detail={`${Math.max(1, Math.round(item.reading.minutes))} min`}
-                      spoken={`${READING.label}, ${readTitle(item.reading.left ?? item.reading.portion!)}, ${Math.max(1, Math.round(item.reading.minutes))} minutes`}
+                      spoken={spokenText(`${READING.label}, ${readTitle(item.reading.left ?? item.reading.portion!)}, ${counted(Math.max(1, Math.round(item.reading.minutes)), 'minute')}`)}
                       accessibilityHint="Opens today’s reading"
                       onPress={() => router.push('/read')}
                     />
@@ -721,7 +721,7 @@ function HudhudLine({ mood, text, action, advice, tone, onPress }: { mood: BirdM
   );
   return (
     <View style={[styles.hudhud, advice && styles.hudhudAdvice]}>
-      <Bird mood={mood} size={HUDHUD} greet tappable label="Hudhud" />
+      <Bird mood={mood} size={HUDHUD} greet tappable />
       {onPress ? (
         <Pressable
           accessibilityRole="button"
@@ -823,7 +823,7 @@ function PlanLines({ plan, reading, minutes, lighter, hifz, onMinutes }: { plan:
         // What the plan gave today of the minutes set for a day, as one figure and one bar; it opens the minutes.
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${workWord}, ${total} of ${minutes} minutes${over ? `, ${over} above your minutes a day` : ''}`}
+          accessibilityLabel={`${workWord}, ${total} of ${counted(minutes, 'minute')}${over ? `, ${counted(over, 'minute')} above your ${counted(minutes, 'minute')} a day` : ''}`}
           accessibilityHint="Opens minutes a day"
           onPress={() => {
             feel.select();
@@ -889,7 +889,7 @@ function TaskRow({ task, state = 'pending', onPress }: { task: Task; state?: 'pe
       title={title}
       subtitle={place}
       detail={detail}
-      spoken={[title, place, state === 'done' ? detail : state === 'skipped' ? 'skipped' : `${minutes} minutes`].join(', ')}
+      spoken={spokenText([title, place, state === 'done' ? detail : state === 'skipped' ? 'skipped' : counted(minutes, 'minute')].join(', '))}
       accessibilityHint={state === 'done' ? 'Opens how it went' : state === 'skipped' ? 'Opens it, to bring it back' : 'Opens it, to start or skip'}
       onPress={onPress}
     />
@@ -1117,7 +1117,7 @@ function TaskFeature({ task, newPaused, onWhy, onSkipped, onOpen }: { task: Task
         marks={marks}
         onMarks={() => onWhy(task)}
         progress={partProgress(task)}
-        spoken={[`${look.label}${tag}`, parts.name, amount, where, `${minutes} minutes`, `${task.noor} Noor`, task.then ? `then new, ${task.then.title}, ${Math.max(1, Math.round(task.then.minutes))} minutes` : '', short].filter(Boolean).join(', ').replace(/\u2060/g, '')}
+        spoken={spokenText([`${look.label}${tag}`, parts.name, amount, where, counted(minutes, 'minute'), `${task.noor} Noor`, task.then ? `then new, ${task.then.title}, ${counted(Math.max(1, Math.round(task.then.minutes)), 'minute')}` : '', short].filter(Boolean).join(', '))}
         onOpen={() => onOpen(task)}
         menuHint={task.extra ? 'Remove this extra, why it is here, or log it as done' : 'Skip it for today, why it is here, or log it as done'}
         onMenu={async () => {
@@ -1176,7 +1176,7 @@ function ReadFeature({ reading }: { reading: ReadingToday | null }) {
       minutes={minutes}
       noor={noor}
       art={READING.art}
-      spoken={[READING.label, title, amount, label?.pageRef, `${minutes} minutes`, `${noor} Noor`].filter(Boolean).join(', ').replace(/\u2060/g, '')}
+      spoken={spokenText([READING.label, title, amount, label?.pageRef, counted(minutes, 'minute'), `${noor} Noor`].filter(Boolean).join(', '))}
       menuHint="Your khatm"
       onMenu={async () => {
         feel.select();
@@ -1296,8 +1296,8 @@ function WeekAhead({ week, minutes }: { week: { days: ForecastDay[]; reads: Read
   const over = weekInsight(days.map((d) => ({ ...d, minutes: hifzMinutesOf(d) })), minutes);
   const spoken = [
     'Week ahead',
-    average !== null ? `about ${average} minutes a day for memorizing and review` : null,
-    reading !== null ? `reading about ${reading} more` : null,
+    average !== null ? `about ${counted(average, 'minute')} a day for memorizing and review` : null,
+    reading !== null ? `reading about ${counted(reading, 'minute')} more` : null,
     nextWords,
     over,
   ]
@@ -1462,7 +1462,7 @@ function TaskSheet({ task, skipped: skippedNow, newPaused, onClose, onSkipped }:
     !task || !t
       ? null
       : step === 'why'
-        ? [whyTitle(t), why?.summary].filter(Boolean).join('. ')
+        ? joinSpoken([whyTitle(t), why?.summary])
         : step === 'skip'
           ? [SKIP_ALL.title, SKIP_ALL.message].join(' ')
           : returned
@@ -1653,7 +1653,7 @@ function RestCard({ resting }: { resting: boolean }) {
   return (
     <View style={[styles.surface, styles.state, { borderColor: lines.hairline }]}>
       <View style={styles.centred}>
-        <Bird mood={info?.night ?? 'idle'} size={size} tappable label="Hudhud" />
+        <Bird mood={info?.night ?? 'idle'} size={size} tappable />
       </View>
       <View style={styles.stateWords}>
         <Txt variant="heading" center accessibilityRole="header">

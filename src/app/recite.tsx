@@ -13,7 +13,7 @@ import { AskFlow, useNextAsk } from '@/components/asks';
 import { surahOfAyah } from '@/data/quran';
 import { thePrint } from '@/data/mushafs';
 import { clockText, heldClock, IDLE_CLOCK, spokenClock } from '@/lib/clock';
-import { mergeRanges, pageRefOf } from '@/lib/labels';
+import { joinSpoken, mergeRanges, pageRefOf } from '@/lib/labels';
 import type { Ask } from '@/lib/asks';
 import { offersParts, partsOf, ratingsFor } from '@/lib/rate-parts';
 import { passageOutlook } from '@/lib/plan';
@@ -684,9 +684,12 @@ function ResultSheet({
   onDone: () => void;
 }) {
   const ramp = hue[ratingHue[rating]];
+  const said = joinSpoken([words.title, earned !== null ? `Plus ${earned} Noor` : null, words.line, note, goal ? `Your goal, ${stepLine(goal)}` : null]);
+  // The result arrives without moving focus: iOS speaks neither a live region nor the alert role, so it is announced.
+  useAnnounce(said);
   return (
     <Rise distance={60} style={[styles.sheet, { backgroundColor: ramp.wash, paddingBottom: bottom + space.s }]}>
-      <View style={styles.sheetHead} accessible accessibilityRole="alert" accessibilityLabel={`${words.title}${earned !== null ? ` Plus ${earned} Noor.` : ''} ${words.line}${note ? ` ${note}` : ''}${goal ? ` Your goal, ${stepLine(goal)}.` : ''}`}>
+      <View style={styles.sheetHead} accessible accessibilityRole="alert" accessibilityLabel={said}>
         <Bird mood={rating === 'solid' ? 'celebrate' : rating === 'shaky' ? 'encourage' : 'comfort'} size={bird} priority={1} arrive from="above" style={[styles.sheetBird, { marginTop: -bird * 0.55 }]} />
         <View style={styles.flex}>
           <View style={styles.sheetTitleRow}>

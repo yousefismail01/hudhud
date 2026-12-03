@@ -12,7 +12,7 @@ import { type AsideTarget, rangeOfTarget } from '@/lib/agenda';
 import { goalFor, shortDay } from '@/lib/goal-words';
 import { GOAL_WORD } from '@/lib/goals';
 import { heartPassages, type HeartTarget } from '@/lib/heart';
-import { pageRefOf } from '@/lib/labels';
+import { pageRefOf, spokenText } from '@/lib/labels';
 import { countWord, juzCounts, juzOutline, type PassageEntry } from '@/lib/outline';
 import { type AsidePurpose, passageOutlook, type Task } from '@/lib/plan';
 import { qcfPageOf } from '@/lib/qcf';
@@ -62,8 +62,8 @@ const CHOICES: { key: Level; label: string; word: string; state: AyahStateValue;
   { key: 'weak', label: 'Forgot', word: 'Forgot', state: AyahState.Memorizing },
   { key: 'none', label: 'Not memorized', word: 'Not memorized', state: AyahState.NotStarted },
 ];
-/** How long the line with Undo stays after a quick change. */
-const UNDO_MS = 6000;
+/** How long a line without Undo stays ("Undone", "Logged …"). A line with Undo stays until the next action or leaving. */
+const NOTE_MS = 6000;
 const ASIDE_DAYS: { days: number | null; label: string }[] = [
   { days: 7, label: '1 week' },
   { days: 14, label: '2 weeks' },
@@ -119,8 +119,9 @@ function Juz() {
   const [dockHeight, setDockHeight] = useState(280);
   const lines = useLines();
   useEffect(() => {
-    if (!note) return;
-    const timer = setTimeout(() => setNote(null), UNDO_MS);
+    // Undo is never taken away on a timer (time to act, VoiceOver, Reduce Motion): the next note replaces it.
+    if (!note || note.undo !== undefined) return;
+    const timer = setTimeout(() => setNote(null), NOTE_MS);
     return () => clearTimeout(timer);
   }, [note]);
   const [busy, setBusy] = useState(false);
@@ -191,6 +192,10 @@ function Juz() {
   const heartIn = (range: AyahRange) => passagesIn(range).filter((p) => heart.has(p));
   const backWord = (day: string | null) =>
     day ? `Back ${new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'Set aside';
+  // The dock's facts under the name: a middle dot between them on screen, commas when spoken.
+  const dockFacts = [selectedAside ? backWord(selectedAside.returnsOn) : null, selectedOutlook && selectedState !== 'locked' ? outlookLine(selectedOutlook, now).split('.')[1]?.trim() || STATE_WORD[selectedState] : STATE_WORD[selectedState], pageRefOf([selectedNode.range], print)].filter(
+    (fact): fact is string => !!fact,
+  );
 
   const open = (next: Target, as: 'set' | 'aside' | 'heart' | 'log') => {
     setProblem(null);
@@ -596,7 +601,7 @@ function Juz() {
 
       <View style={styles.dock} onLayout={(e) => setDockHeight(Math.round(e.nativeEvent.layout.height))}>
         {note ? (
-          <View style={[styles.note, { borderColor: lines.hairline }]} accessibilityLiveRegion="polite">
+          <View style={[styles.note, { borderColor: lines.hairline }]}>
             <Txt variant="label" style={styles.flex} numberOfLines={2}>
               {note.text}
             </Txt>
@@ -606,6 +611,7 @@ function Juz() {
         <View style={[styles.dockCard, { borderColor: lines.hairline }]}>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={spokenText([passageTarget(selectedNode).title, ...dockFacts].join(', '))}
             accessibilityHint="Opens it in the mushaf"
             onPress={() => {
               feel.select();
@@ -617,9 +623,7 @@ function Juz() {
             </Txt>
             <View style={styles.dockLine}>
               <Txt variant="caption" center numberOfLines={1} style={styles.shrink}>
-                {[selectedAside ? backWord(selectedAside.returnsOn) : null, selectedOutlook && selectedState !== 'locked' ? outlookLine(selectedOutlook, now).split('.')[1]?.trim() || STATE_WORD[selectedState] : STATE_WORD[selectedState], pageRefOf([selectedNode.range], print)]
-                  .filter(Boolean)
-                  .join(' · ')}
+                {dockFacts.join(' · ')}
               </Txt>
               <SymbolView accessible={false} name="book" size={13} weight="semibold" tintColor={color.muted} />
             </View>

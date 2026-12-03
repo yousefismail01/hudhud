@@ -11,6 +11,7 @@ import type { HudhudMood } from '@/ui/hudhud';
 import { OnboardingArt } from '@/ui/onboarding-art';
 import { color, hue, space, usePalette } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
+import { useAnnounce } from '@/ui/states';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
@@ -139,6 +140,7 @@ export function Building({ onDone, art }: { onDone: () => void; art: number }) {
     return () => animation.stop();
   }, [stage, bar, onDone, reduced]);
 
+  useAnnounce(reduced ? 'Your plan is built' : STAGES[Math.min(stage, STAGES.length - 1)]);
   if (reduced)
     return (
       <View style={styles.building}>
@@ -162,7 +164,7 @@ export function Building({ onDone, art }: { onDone: () => void; art: number }) {
       <Txt variant="voice" center accessibilityRole="header" style={styles.buildingTitle}>
         Building your plan…
       </Txt>
-      <View style={styles.buildingStage} accessibilityLiveRegion="polite">
+      <View style={styles.buildingStage}>
         <Txt variant="body" tone="muted" center>
           {STAGES[Math.min(stage, STAGES.length - 1)]}
         </Txt>

@@ -26,6 +26,7 @@ import { WeekStrip } from "@/ui/stats";
 import { columnOf, WEEK_LETTERS, weekDaysOf } from "@/lib/calendar";
 import { color, control, hue, margin, radius, space, useLines } from "@/ui/tokens";
 import { face, Txt } from "@/ui/type";
+import { counted } from '@/lib/labels';
 
 const STREAK_GOALS = [7, 14, 30, 50] as const;
 
@@ -272,7 +273,7 @@ function Streak() {
           <View
             style={styles.statHalf}
             accessible
-            accessibilityLabel={`${best} days, your longest streak`}
+            accessibilityLabel={`${counted(best, 'day')}, your longest streak`}
           >
             <Txt variant="title">{best}</Txt>
             <Txt variant="caption">Longest streak</Txt>
@@ -281,7 +282,7 @@ function Streak() {
           <View
             style={styles.statHalf}
             accessible
-            accessibilityLabel={`${month.done} days recited in ${month.name}`}
+            accessibilityLabel={`${counted(month.done, 'day')} recited in ${month.name}`}
           >
             <Txt variant="title">{month.done}</Txt>
             <Txt variant="caption">Days in {month.name}</Txt>

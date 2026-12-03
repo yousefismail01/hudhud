@@ -94,12 +94,23 @@ export function placeParts(ranges: AyahRange[]): { name: string; under: string |
   return { name: a.surah.en, under: a.ayah === b.ayah ? `Ayah ${a.ayah}` : `Ayahs ${a.ayah}\u2060–\u2060${b.ayah}`, whole: true };
 }
 
-/** A name set large, kept whole at its hyphen: "Al-Hadid" never breaks after "Al-". */
 /** A name as VoiceOver is given it: without the joiners and no-break spaces that only steer line breaks. */
 export function spokenText(words: string): string {
   return words.replace(/\u2060/g, '').replace(/\u00a0/g, ' ');
 }
 
+/** A count with its unit, singular for one: "1 minute", "3 minutes". `many` for an irregular plural. */
+export function counted(n: number, one: string, many: string = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** Parts spoken as sentences: each part's own closing mark is kept once ("Why this?" never becomes "Why this?."). */
+export function joinSpoken(parts: (string | null | undefined | false)[]): string {
+  const kept = parts.filter((p): p is string => !!p && !!p.trim()).map((p) => p.trim());
+  return kept.map((p, i) => (i < kept.length - 1 && !/[.?!]$/.test(p) ? `${p}.` : p)).join(' ');
+}
+
+/** A name set large, kept whole at its hyphen: "Al-Hadid" never breaks after "Al-". */
 export function unbroken(name: string): string {
   return name.replace(/-/g, '\u2060-\u2060');
 }

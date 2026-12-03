@@ -35,6 +35,7 @@ import { goalArt } from '@/ui/onboarding-art';
 import { Sheet } from '@/ui/sheet';
 import { color, margin, motion, radius, readHue, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
+import { useAnnounce } from '@/ui/states';
 
 /**
  * The opening flow, kept to what the first day's plan cannot be built without:
@@ -273,6 +274,7 @@ function Flow() {
   /** The sections a sheet changed; one left alone keeps its ayahs. */
   const setSections = (kind: PickKind, n: number, chosen: ReadonlySet<number>, _every: number, before: ReadonlySet<number>, touched: ReadonlySet<number>) =>
     setKnown((mask) => withSections(mask, rangeOf(kind, n), chosen, before, touched));
+  useAnnounce(failed ? 'Your plan did not save. Try again.' : null);
   if (step === 'front') {
     return (
       <Front onStart={next} />
@@ -505,7 +507,7 @@ function Flow() {
       </FadingScroll>
       <Rise delay={500} style={styles.footer}>
         {failed && (
-          <Txt variant="caption" tone="coral" center accessibilityRole="alert" accessibilityLiveRegion="polite">
+          <Txt variant="caption" tone="coral" center accessibilityRole="alert">
             Your plan did not save. Try again.
           </Txt>
         )}

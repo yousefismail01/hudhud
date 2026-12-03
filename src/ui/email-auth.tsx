@@ -24,6 +24,7 @@ import { OutlinedField } from '@/ui/fields';
 import { SignInButtons } from '@/ui/sign-in';
 import { color, radius, space, opacity } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
+import { useAnnounce } from '@/ui/states';
 
 type Props = {
   /** The heading in each mode (reference #21, #130). */
@@ -139,6 +140,7 @@ export function AuthPanel({ titles, onDone, scroll, initialMode = 'signUp', acco
     setNote(null);
   };
 
+  useAnnounce(error ?? note ?? account.linkError);
   if (code) {
     return (
       <CodeStep
@@ -235,15 +237,15 @@ export function AuthPanel({ titles, onDone, scroll, initialMode = 'signUp', acco
         </Rise>
       ) : null}
       {error ? (
-        <Txt variant="caption" tone="coral" center accessibilityRole="alert" accessibilityLiveRegion="polite">
+        <Txt variant="caption" tone="coral" center accessibilityRole="alert">
           {error}
         </Txt>
       ) : note ? (
-        <Txt variant="caption" tone="emerald" center accessibilityLiveRegion="polite">
+        <Txt variant="caption" tone="emerald" center>
           {note}
         </Txt>
       ) : account.linkError ? (
-        <Txt variant="caption" center accessibilityLiveRegion="polite">
+        <Txt variant="caption" center>
           {account.linkError}
         </Txt>
       ) : null}
@@ -352,6 +354,7 @@ function CodeStep({ kind, email, account, onDone, onBack, onFocusField }: CodeSt
     setNote('Sent. Use the newest code.');
   };
 
+  useAnnounce(error ?? note);
   return (
     <View style={styles.panel}>
       <Txt variant="display" center accessibilityRole="header" style={styles.title}>
@@ -405,11 +408,11 @@ function CodeStep({ kind, email, account, onDone, onBack, onFocusField }: CodeSt
         />
       ) : null}
       {error ? (
-        <Txt variant="caption" tone="coral" center accessibilityRole="alert" accessibilityLiveRegion="polite">
+        <Txt variant="caption" tone="coral" center accessibilityRole="alert">
           {error}
         </Txt>
       ) : note ? (
-        <Txt variant="caption" tone="emerald" center accessibilityLiveRegion="polite">
+        <Txt variant="caption" tone="emerald" center>
           {note}
         </Txt>
       ) : null}

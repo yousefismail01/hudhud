@@ -20,6 +20,7 @@ import { useGuardedPress } from '@/ui/press-guard';
 import { playSound, setSoundsOn, type SoundName } from '@/ui/sound';
 import { color, control, hue, type HueName, icon, lip, opacity, outline, radius, resolve, space, useScheme, useLines } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
+import { spokenText } from '@/lib/labels';
 
 let hapticsOn = true;
 /** The Haptics and Sounds settings, from the store. */
@@ -138,6 +139,7 @@ export function Lipped({ face, edge, depth = lip, round = radius.full, faceStyle
   return (
     <Pressable
       {...rest}
+      accessibilityLabel={rest.accessibilityLabel === undefined ? undefined : spokenText(rest.accessibilityLabel)}
       onPress={guarded}
       disabled={disabled}
       style={[{ paddingBottom: depth }, style]}
@@ -455,7 +457,7 @@ export function PressCard({
   return (
     <Lipped
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={label === undefined ? undefined : spokenText(label)}
       accessibilityHint={hint}
       accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={() => {
@@ -503,7 +505,7 @@ export function Tile({
   return (
     <Lipped
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={label === undefined ? undefined : spokenText(label)}
       accessibilityHint={hint}
       accessibilityState={role === 'button' ? undefined : { selected: !!selected }}
       onPress={() => {

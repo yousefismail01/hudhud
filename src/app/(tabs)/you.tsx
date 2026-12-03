@@ -106,7 +106,7 @@ function You() {
         <Rise style={[styles.panel, edge, styles.level]}>
           <View style={styles.levelBird}>
             {/* Hudhud, live (never a still picture), with the mock's sparkles beside him. */}
-            <Bird mood={steady ? 'proud' : 'idle'} size={112} arrive tappable label="Hudhud" />
+            <Bird mood={steady ? 'proud' : 'idle'} size={112} arrive tappable />
             <View style={[styles.spark, styles.sparkBig]} pointerEvents="none">
               <Sparkle size={14} color={hue.gold.base} />
             </View>
