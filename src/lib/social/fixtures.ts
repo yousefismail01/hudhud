@@ -181,7 +181,7 @@ export function previewFriends(today: string, board: Board = 'noor_week', empty 
         outgoing: [{ profile: PEOPLE.nuh, day: shiftDay(today, -3) }],
         blocked: [card(13, 'Someone', 'someone_else', 6)],
       };
-  return readFriendsView(raw)!;
+  return readFriendsView(raw, today)!;
 }
 
 export function previewGroups(empty = false): GroupBrief[] {
@@ -233,7 +233,7 @@ export function previewGroup(today: string, asMember = false): GroupView {
       member('khadija', 'member', today, board),
     ],
     goal: { kind: 'juz', needed: JUZ_SECTIONS[29], counted: 4, done: 2, kept: 39 + 39 + 10 + 39 },
-  })!;
+  }, today)!;
 }
 
 /** A class the viewer teaches: students with their teacher detail; one is on lighter days (begun four days ago, three more to go). */
@@ -279,7 +279,7 @@ export function previewTeaching(today: string): GroupView {
       { profile: PEOPLE.khadija, role: 'member', joined_day: shiftDay(today, -3), teacher: { days_7: 0, days_30: 0, minutes_7: 0, assigned: 1, done: 0 } },
     ],
     goal: null,
-  })!;
+  }, today)!;
 }
 
 /** A class the viewer attends: classmates hidden, so only the teachers and the viewer. */
@@ -304,7 +304,7 @@ export function previewAttending(today: string): GroupView {
     sharing: true,
     members: [{ profile: PEOPLE.idris, role: 'owner', joined_day: shiftDay(today, -200) }, member('me', 'member', today, board)],
     goal: null,
-  })!;
+  }, today)!;
 }
 
 export function previewGroupView(id: string, today: string, asMember = false): GroupView | null {

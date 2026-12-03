@@ -1,8 +1,8 @@
-import { dayKey } from '@/lib/strength';
+import { dayKey, shiftDay } from '@/lib/strength';
 import { NOW } from '@/lib/testing';
 
 import { type BoardRow, friendsBoard } from './board';
-import type { Card } from './decode';
+import { type Card, readFriendsView } from './decode';
 import { PREVIEW_ME, previewFriends } from './fixtures';
 import { boardPreview, circleOf, matchesPerson, NOOR_NOTE, overviewLine, PODIUM_FROM, podiumOf, standingNote, standingOf } from './hub';
 
@@ -66,6 +66,21 @@ describe('the board standing', () => {
     expect(standing.hidden).toBe(2);
     expect(standing.youPrivate).toBe(false);
     expect(standingNote(standing)).toBe('2 friends keep this private');
+  });
+
+  it('ranks a streak only when it is current: a summary three days old is off the board, yesterday’s is on (D2)', () => {
+    const view = previewFriends(TODAY, 'streak');
+    const raw = (daysAgo: number) => ({
+      sharing: true,
+      board: 'streak',
+      me: 9,
+      friends: [{ profile: { id: view.friends[0].profile.id, display_name: 'Sara', handle: 'sara_q', avatar: 0 }, summary: { day: shiftDay(TODAY, -daysAgo), show: 2, streak: 12, best_streak: 12 }, metric: 12 }],
+    });
+    const standing = (daysAgo: number) => standingOf(friendsBoard(readFriendsView(raw(daysAgo), TODAY)!, PREVIEW_ME));
+    expect(standing(1).ranked.map((r) => r.profile.displayName)).toContain('Sara');
+    const old = standing(3);
+    expect(old.ranked.map((r) => r.profile.displayName)).not.toContain('Sara');
+    expect(old.hidden).toBe(0); // not counted as keeping it private
   });
 
   it('ranks in order, ties sharing a place', () => {
