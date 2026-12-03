@@ -9,7 +9,7 @@ import { type AyahRange, juzRange, passageRange, quarterOfAyah, surahOfAyah, sur
 import { mushafOf } from '@/data/mushafs';
 import { linesOf } from '@/lib/khatm';
 import { surahMatches } from '@/lib/mushaf-search';
-import { pageRefOf, titleOf } from '@/lib/labels';
+import { pageRefOf, spokenText, titleOf } from '@/lib/labels';
 import { type Confidence } from '@/lib/strength';
 import { Sheet } from '@/ui/sheet';
 import { Button, feel } from '@/ui/core';
@@ -623,8 +623,8 @@ function SectionsSheet({
                     <PressScale
                       key={p}
                       accessibilityRole="button"
-                      accessibilityLabel={`${titleOf(range)}${pages ? `, ${pages}` : ''}`}
-                      accessibilityValue={{ text: on ? 'selected' : part ? 'partly memorized' : 'not selected' }}
+                      accessibilityLabel={spokenText(`${titleOf(range)}${pages ? `, ${pages}` : ''}`)}
+                      accessibilityValue={part ? { text: 'partly memorized' } : undefined}
                       accessibilityState={{ selected: on }}
                       onPress={() => set([p], !on)}
                       style={[styles.section, i > 0 && [styles.rowLine, edges.line]]}>

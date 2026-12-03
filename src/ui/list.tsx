@@ -6,6 +6,7 @@ import { feel } from '@/ui/core';
 import { useGuardedPress } from '@/ui/press-guard';
 import { color, control, hue, type HueName, icon, margin, opacity, radius, space, stroke, useLines } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
+import { spokenText } from '@/lib/labels';
 
 /**
  * A grouped list (UI_AUDIT §5): rows on one raised surface with a hairline edge, hairlines between them inset from the
@@ -122,7 +123,7 @@ export function ListRow({ title, subtitle, symbol, symbolTone, leading, strong, 
       {below}
     </>
   );
-  const spoken = said ?? [title, subtitle, detail].filter(Boolean).join(', ');
+  const spoken = spokenText(said ?? [title, subtitle, detail].filter(Boolean).join(', '));
   if (!onPress) {
     return (
       <View accessible={!below && (!trailing || said !== undefined)} accessibilityLabel={spoken} accessibilityState={{ disabled: !!disabled }} style={[styles.row, disabled && styles.off]}>

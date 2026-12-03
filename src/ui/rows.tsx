@@ -6,6 +6,7 @@ import { useGuardedPress } from '@/ui/press-guard';
 import { feel } from '@/ui/core';
 import { color, hue, margin, opacity, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
+import { spokenText } from '@/lib/labels';
 
 /**
  * The plain list of the reference's settings pages (#116, #117): a line icon,
@@ -64,7 +65,7 @@ export function Row({ label, symbol, value, right, onPress, external, tone = 'te
       ) : null}
     </>
   );
-  const spoken = value ? `${label}, ${value}` : label;
+  const spoken = spokenText(value ? `${label}, ${value}` : label);
   if (!onPress) {
     return (
       <View accessible accessibilityLabel={spoken} style={styles.row}>
@@ -124,7 +125,7 @@ export function SwitchRow({
         )}
       </View>
       <Switch
-        accessibilityLabel={label}
+        accessibilityLabel={spokenText(label)}
         accessibilityHint={hint}
         disabled={disabled}
         value={value}
