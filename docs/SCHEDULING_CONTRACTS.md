@@ -1,0 +1,134 @@
+# Scheduling contracts
+
+The permanent rules the plan engine, the store and every screen that shows scheduled work keep. They came out of the engine audit of 2026-12 (`docs/quality/engine-audit/PLAN.md` revision 4: §7 designs, §8 invariants, §11 owner decisions; `CLOSURE.md` the status of every defect). This file states what the code does **now** and which test holds it; where the audit's design is not yet built, it says so (§9). Change a contract only with its test, and say the change here.
+
+Fast checks are `npm test` (every plain test, the short state machine, the pins). The expensive ones are `npm run test:long` (LONG=1: year-long simulations, the load and shape bounds, the state machine at 250 seeds × 40 steps) and `npm run bench` (perf budgets). An engine change runs all three; see `docs/quality/SCHEDULING_CHECKLIST.md`.
+
+## 1. Canonical ranges (`lib/coverage.ts`)
+
+- A **cover** is a list of inclusive `AyahRange`s, sorted, disjoint and non-adjacent, inside 1..6236 with integer ends. Two covers are equal exactly when they hold the same ayahs.
+- `cover()` normalises any input: non-finite or reversed ranges dropped, the rest intersected with 1..6236 and joined. It never invents an ayah.
+- Masks are applied **before** joining: a review range is built from the ids that qualify (`coverOfIds`, `coverOfMask`), never by joining the ends around an unmemorized gap.
+- Order of recitation is not a cover's business: `runsOf` joins ids in the order given; `stopped.ts` reads a task in its order.
+- `mergeRanges`, `ayahsCount`, `spanTitle`, `coverOf`, `rangesWithout` delegate here. Checked against a bitset model in `coverage.test.ts` (300 seeds, 3,000 under LONG).
+- Names come from coverage (owner D-I, 2026-12-03): a task's title names exactly its coverage, short on the card, every stretch in the task sheet and History (`lib/labels` `everyStretch`); `ui/task-look` `mainTitle` is built from structure, never parsed. Held by `titles.test.ts` (a title parser against the bitset over 400 inventories and 12 simulations).
+- Numbering and markers are Tanzil's (owner D-J); the four juz-marker differences from other prints are documented in `src/data/MARKERS.md`.
+- Playback is exactly the task's stretches in recitation order (`lib/audio-reciters` `queueOf`, `ayah-player` `playStretches`): `audio-reciters.test.ts`.
+
+## 2. Obligations, precedence and satisfaction
+
+What a day owes, in the order it is paid (the plan's own construction, `plan.ts` `allocate` → `walk` → `compose`; the full design is PLAN §7.3–7.4):
+
+| Obligation | Kind | Precedence | Satisfied by |
+|---|---|---|---|
+| The floor: lines memorized in the last `FLOOR_RECENT_DAYS`; forgotten lines relearned before further new ones; due repair (`REPAIR_FLOOR`) | `recent`, `new` (`relearn`), `rescue` | never removed by focus, motive, Today only or a lighter day | reciting the task, or any recitation over the same ayahs today |
+| Past-deadline material | `old` (late pieces) | first, up to the whole budget, out of new work; new work and relearning held when it does not fit | the same |
+| Recent block, young material (`youngEvery`) | `recent` | before older review | the same |
+| Older review at its interval: the walk in mushaf order, pulled pieces, rescue, by-heart checks, assigned review | `old`, `rescue` | each extra source at most `PULL_SHARE` of older review (`OVERLOADED_PULL_SHARE` together when overloaded) | the same |
+| New lines in `learningOrder()` | `new` | what the budget leaves | memorizing them |
+
+- **No ayah in two of today's tasks** (S2), pending or done, except named repetitions.
+- **Voluntary work satisfies, never replaces**: an extra, a logged session or Recite now over planned ayahs shrinks the planned task; nothing backfills it.
+- **Do more holds out today** (owner D-C, 2026-12-03): `extra.ts` `extraChoices` builds its review without the ayahs already recited today (`engine-defects` E7, `extra.test.ts`). Repeating it stays possible by choosing it (Recite now), never by default.
+- **One attention rule** (owner D-F): a section needs attention when the plan's tier is repair or it has waited past its deadline; by heart never. `lib/health` `attentionIn` / `attentionOf` is the one list; `retentionNow`, `lib/forecast` `weakSpots` / `weakSectionsByJuz`, Week ahead, You, the Quran tab and Weekly insights read it. "Developing" stays apart.
+- Assigned review allocation is unchanged (D-H); an obligation suppressed by a backlog stays accountable (S15, design only; see §9).
+
+## 3. The day basis and the rebuild rule (`lib/rebuild.ts`, `lib/rewind.ts` `dayBasis`)
+
+- A rebuild during the day is **the basis plan less what today holds out** (owner D-D, 2026-12-03, replacing the passage-level rule).
+- The **basis plan** is `buildPlan` on the day's basis: progress and agenda with today's recitations undone (from each log row's undo), every edit, check, aside, assignment and setting kept. It is funded and ranked exactly as a fresh day (S10) and within the hard limit (S5, S11).
+- **Closed kinds**: a kind with a done planned task is closed for the day (its record frozen; what it did not reach is first tomorrow when still due, S3b); so is a kind skipped today and one done as Do more.
+- **Ayah-exact holdout**: from the rest, exactly the ayahs held today are removed: every ayah a done task or extra recited, every ayah of a skipped task, every ayah of a pending extra, and whatever progress no longer allows (review only over memorized ayahs, new lines only over ayahs not memorized). The rest of a passage stays planned (E4).
+- **No rescue beyond the basis** (E34); a skipped kind spends nothing (E30).
+- **Hard-limit trim order** (`fitLimit`, E29): when done and pending work exceed the hard limit, the walk's run is trimmed from its end first (the walk resuming at the first ayah cut), then rescue; late, check and assigned pieces are never trimmed.
+- **Fallback**: a basis that cannot be known (`dayBasis` null: some recitation of the day kept no undo, older rows or a partial restore) falls back to `rebuildPlan` with passages touched today held out.
+- **Settings during the day** (owner D-G): engine-read settings replan today while no **planned** task is done (extras and logged sessions alone preserved as records). A change of set days applies to today only when nothing has been recited today (the store's `recitedToday`, reading included), else from tomorrow; every rebuild uses the days set today.
+- **Long ayah** (E28): while a long ayah's part was recited today, no other new lines are offered, in the day or a session.
+- A deletion rebuilds today on the day's basis once committed.
+
+Tests: `rebuild.test.ts`, `rebuild-day.test.ts`, `engine-defects.test.ts` (E4, E5, E6, E29, E30, E34 plain), the state machine (`state/engine-machine.test.tsx`, invariant OVER_LIMIT and basis checks).
+
+## 4. Completion identity (`lib/completion.ts`)
+
+- A completion is bound to the task Recite **showed**, carrying its fingerprint (credited day, id, kind, coverage, long-ayah part, walk position); the done record keeps it (`Task.fp`).
+- `resolveCompletion` decides purely: same id done with the same fingerprint (or a pre-fingerprint record) → `already`, nothing written; same id pending, same fingerprint → credited in place; a planned kind pending under the id with other coverage → `replace` (what was shown is credited, the kind closes, the day rebuilds around it); an extra changed, removed or reused, a planned id dropped, or the id done with another fingerprint → a **new** extra under a fresh id; a long ayah's part whose record has moved on → `stale` (the screen offers the next part).
+- **Recited vs credited**: the log row records what was recited; credit is the shown task's coverage cut at the stop point and eligible now (C1). A done task is never credited again, and Recite never opens on one.
+- Every refusal carries a reason (C2). One credit per shown task per credited day across taps and restarts (C3). Recite then delete equals never recited (C4, `lib/rewind`, property-tested).
+
+Tests: `state/completion.test.tsx`, `state/engine-defects.test.tsx` (E1, U1), `store.test.tsx`.
+
+## 5. Clock and date semantics
+
+- **The planning instant** is noon of the day `now` falls on (`plan.ts` `planningView`, every engine entry point): the same day gives the same plan at any hour (S1, E19). The forecast already planned its days this way.
+- **Records after the planning day** (written while the clock was ahead, then corrected) read as that day at their recorded strength; a review so stamped is `unknownAge`: its passage is due today, not late, never "recited lately" (E3, C5). Stored times are never changed; the snapshot is returned unchanged when nothing lies ahead, keeping memoised identity.
+- **Due is a calendar day** (`shiftDay`, `dueDayOf`, `isDueOn`); the day cache is reset on return from background and at midnight.
+- **A clock set back credits nothing in the past** (`floorDay`): the floor credits only, never debits.
+- **Corrected-clock excuse** (`lib/travel.ts` `skippedBySetBack`): only while the clock is seen set back, reading only rows written in the set-back window (latest instant less `CLOCK_RESET_MS`), dating each row in the zone of the last look (moving west never makes an evening recitation the day before), at most 7 days, and only a day already behind and really recited on: never today, a day ahead or a day with nothing recited. Days excused already stay as they are. Travel east is excused as a rest day (`travel_days`).
+- An empty set day (its saved plan empty) counts as attended; a day emptied by skips does not (E20).
+
+Tests: `planning-view.test.ts`, `engine-defects.test.ts` (E3, E19), `state/temporal.test.tsx`, `travel.test.ts`, `attendance.test.ts`.
+
+## 6. Long-ayah state machine (owner D-K, as implemented)
+
+- An ayah too long for a day is one continuing task (`Task.part`), its parts in `agenda.longAyah`. The record is never overwritten and the ayah is never memorized before its last part (S12, E28).
+- **A part rated Forgot** (any part, the last included) is logged and leaves the record and progress untouched: the same part repeats.
+- **Graduation** on the last part memorizes the ayah at the **worst** of every part's rating (`longAyahRatings`: each part's latest non-Forgot entry, read from the log's undo `l` and `p.r`; a legacy Forgot that advanced is passed over). The log and the task keep the ratings, so a replay through `ayahAfter` gives the same row. Noor stays the part's own.
+- **Deletion: not yet to the design.** PLAN §7.7's deletion rows (deleting part j sets the record to the unbroken run the remaining entries justify; deleting a part of a graduated ayah un-graduates it) are not built: deletion re-chains `undo.l` as before (CLOSURE E32, "Partly fixed").
+
+Tests: `state/engine-defects.test.tsx` (E32, E32 (D-K)), `engine-defects.test.ts` (E28).
+
+## 7. Workload
+
+- `minutesNeeded()` is the one needed figure; `overloadedOf` the one overloaded rule; `planLevers()` the one set of levers (CLAUDE.md, "The plan engine").
+- A fresh day's planned minutes exceed the budget by at most max(`DAY_OVER_MINUTES`, `DAY_OVER_SHARE`), except one indivisible long ayah (S5, `walk.test.ts`, 180 days, budgets 5–60). Review never exceeds the budget. Rebuilt days keep the same limit counting every kind used (S11, §3).
+- `FRESH_SHARE` holds just-rated ayahs out of review for whole days, rounded down (E16: the rounding is the rule; removing it broke the on-time runs).
+- A whole short surah in review is read whole or another day (E9, owner D-B): not divided unless late or costlier than the day's older review; a pulled piece may finish it within a tenth of the budget. One surah's pieces in a day are read in mushaf order (E10). Young passages of one surah share one due phase (E14).
+- Feasibility-dependent bounds (S6 every eligible ayah within 90 days, S7 max gap ≤ 67 days, S9 fragment growth ≤ 1.25×) hold only at budgets at or above `neededMinutes`; below it the app says overloaded and the measured regression bounds in the LONG suites apply.
+
+## 8. Invariants: where each is enforced and checked
+
+| Id | Invariant | Enforced in | Checked by |
+|---|---|---|---|
+| Q1 | Coverage valid, inside 1..6236, memorized for review, not for new | `coverage.ts`, `compose` | `coverage.test.ts`, `engine-invariants.test.ts` |
+| Q2 | A title names exactly its coverage | `labels`, `plan` `oldTitle`/`runTitle` | `titles.test.ts`, `split.test.ts` |
+| Q3 | The player plays exactly the coverage, in order | `audio-reciters` `queueOf` | `audio-reciters.test.ts` (device check pending) |
+| S1 | Same state, same day → same plan at any hour | `planningView` | `planning-view.test.ts`, `engine-defects` E19 |
+| S2 | No ayah in two of today's tasks | `compose`, `rebuildDay` holdout | `engine-invariants.test.ts`, state machine |
+| S3 / S3b | A rebuild keeps the basis plan's pending obligations except held-out and closed-kind coverage; a closed kind's remainder first tomorrow | `rebuildDay` | `rebuild.test.ts`, `rebuild-day.test.ts`, state machine |
+| S4 | The walk never steps over an unrecited eligible ayah of its run | `saveRecitation` resume, holdout | `walk.test.ts`, `engine-defects` E6 |
+| S5 / S11 | Fresh and rebuilt days within the hard limit | `allocate`, `fitLimit` | `walk.test.ts`, `engine-defects` E29, machine OVER_LIMIT |
+| S6, S7 | 90-day coverage, 67-day max gap (feasible budgets) | whole engine | `test:long` suites (`scheduling-audit.test.ts`, `walk.test.ts`, `reciters.test.ts`, `goals-plan.test.ts` and the other `describeLong` blocks) |
+| S9 | Fragment growth ≤ 1.25× | construction | `engine-defects` E15 pin (LONG): **not met** |
+| S10 | Same precedence fresh and rebuilt | basis plan | `engine-defects` E5 |
+| S12 | Long ayah never overwritten or memorized early | `applyRecitation`, compose | `engine-defects` E28, E32 |
+| S13 | Forgot material rescued at every budget with rescue | rescue | `engine-defects` E27 pin: **not met** |
+| C1–C4 | Credit bound to the shown task; reasons; once; delete = never | `completion.ts`, store, `rewind` | `state/completion.test.tsx`, `rewind` property tests |
+| C5 | No time after the planning day reads as recent | `planningView` | `engine-defects` E3 |
+| P1 | Damaged plan or walk recovers from the log | `tasksFromLog`, `walkFromLog` | `state/engine-defects` E22, E23 |
+| P2 | Backup round trip identical | `backup.ts` | backup property tests |
+| P3 | A restart builds the same plan | store hydrate | state machine (restart after steps), `engine-defects` E35 |
+| X1 | Forecast day 0 = the plan, day 1 = the next real plan; inputs never mutated | `forecast.ts` | `forecast.test.ts` › X1 |
+| X2 | A reading-only reciter has no hifz tasks anywhere | `planNow`, `forecastDays` | `engine-defects` E24 |
+| X3 | One attention rule everywhere | `health` `attentionOf` | `health.test.ts` › X3, `engine-defects` E25 |
+| — | No engine answer changes unintentionally | — | `perf-identity.test.ts` (re-record only for a stated change) |
+
+**Pins.** A defect not yet fixed is pinned as `test.failing` in `src/lib/engine-defects.test.ts` or `src/state/engine-defects.test.tsx`, stating the behaviour after the fix. `ENGINE_DEFECTS_PLAIN=1 npm test -- <file>` runs pins plainly to read why they fail. When a fix lands its pin starts failing: make it a plain `test` and close the `CLOSURE.md` row. Never weaken a pin to keep it failing.
+
+**The state machine** (`src/state/engine-machine.test.tsx`) drives the real store and SQLite through random actions with restarts and checks the invariants that hold after every step. `npm test` runs 8 seeds × 20 steps, `test:long` 250 × 40; `HUNT_SEEDS`, `HUNT_STEPS`, `HUNT_FIRST` chase one seed. Generators: `src/lib/testing-gen.ts` (`genCase`, `genInventory`, `genSettings`, `auditScenario` for the audit's named seeds).
+
+## 9. Open items (from `CLOSURE.md`, 2026-12-03) and what each means for a reciter
+
+| Id | State | What a reciter may see |
+|---|---|---|
+| E8 (with U4) | Open (Phase 6) | A passage's tier and rescue read its average strength, so a weak stretch inside an otherwise solid passage can wait for the passage's interval instead of coming back sooner; reading part of a passage can make its tail look late |
+| E11 | Open | A review piece may stop with a short tail of a passage left for another day; the general rule tried cost lateness on the year-long run |
+| E12 | Open | One late passage turns off whole-surah walking, so on those days review may start or stop mid-surah |
+| E13 | Open | Neighbouring passages carry their own due days, so the strengthening days of one surah may not be read together |
+| E15 | Open (pinned, LONG) | Over a year old review splits into more stretches (1.76× month 2 by month 12, bound 1.25×): more, shorter pieces a day |
+| E21 | Open (Phase 6) | "Settled" needs a Solid 14 days apart while firm intervals are shorter, so material may rarely reach settled and keeps coming back at firm intervals |
+| E27 | Open (Phase 6) | At very small budgets (around 5 minutes) material just rated Forgot can be held out of rescue for a few days |
+| E32 deletion | Partly fixed | Deleting one part's entry of a long ayah does not yet recompute the record to the remaining parts or un-graduate a graduated ayah |
+| E36 | Unresolved | Only after the clock is set back: a same-day restore may rebuild today's plan without its done marks (progress and log intact) |
+| E2, E25 | Fixed, device check pending | Logic tested; not yet seen on a device |
+
+Each open row's root cause and the attempts tried (with the measured regressions that stopped them) are in `CLOSURE.md`.

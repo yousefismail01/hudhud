@@ -6,6 +6,7 @@ Before `npm run release:ios` (internal TestFlight); a public App Store submissio
 
 - [ ] `npm run typecheck`, `npx expo lint` clean
 - [ ] `npm test`, `npm run test:long` (engine changes), `npm run bench`
+- [ ] A release with scheduling changes: `docs/quality/SCHEDULING_CHECKLIST.md` done for each, and `docs/SCHEDULING_CONTRACTS.md` §9 (open items) current
 - [ ] `perf-identity` passes; any re-record has a stated behaviour change in the commit
 - [ ] `npm run test:sql`, `npm run test:integration` when SQL or the social client changed (local Postgres only)
 - [ ] `agent-device test e2e/flows --maestro --platform ios` passes (`e2e/README.md`)
