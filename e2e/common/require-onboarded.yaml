@@ -1,0 +1,10 @@
+# For flows that open a real route's preview (/review?preview=, /community?preview=): before setup the root layout
+# shows onboarding in place of every route but /dev, so those previews need a set-up app. Fails here, by name,
+# rather than later on a missing label. Set the simulator's Expo Go up once by hand (or use only /dev bench flows).
+appId: host.exp.Exponent
+---
+- runFlow:
+    when:
+      visible: "Get started"
+    commands:
+      - assertVisible: "This flow needs a set-up app: finish setup in Expo Go once"

@@ -1,0 +1,24 @@
+# The recite screen on the /dev/recite bench (completeTask is stood in: nothing saved):
+# "Done already" -> How did it go? -> Solid -> Save -> the result, Continue.
+# Journey: recite a task and rate it. Guards: Save disabled until a rating is chosen; Solid saves without "Which parts?".
+appId: host.exp.Exponent
+---
+- runFlow: ../common/open-project.yaml
+- openLink: exp://127.0.0.1:8081/--/dev/recite?state=done-already
+- runFlow: ../common/accept-open.yaml
+- extendedWaitUntil:
+    visible: "Solid.*"
+    timeout: 20000
+- assertVisible: "Shaky.*"
+- assertVisible: "Forgot.*"
+# Nothing chosen yet: the primary says Save (disabled); tapping it must not leave the step.
+- tapOn: "Save"
+- assertVisible: "Solid.*"
+- tapOn: "Solid.*"
+# Once seen to tap Save before the choice landed (Save still off): let the tile settle first.
+- waitForAnimationToEnd
+- tapOn: "Save"
+- extendedWaitUntil:
+    visible: "Continue"
+    timeout: 10000
+- assertNotVisible: "Save"

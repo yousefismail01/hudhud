@@ -1,0 +1,6 @@
+# iOS asks "Open in “Expo Go”?" each time a flow opens an exp:// link on a simulator: Open, when it is asked.
+appId: host.exp.Exponent
+---
+- tapOn:
+    text: "Open"
+    optional: true

@@ -1,7 +1,11 @@
-# Loads the Hudhud project from the dev server into Expo Go and waits for the tab bar.
+# Loads the Hudhud project from the dev server into Expo Go and waits until it is up: the tab bar on a set-up app,
+# or the first setup screen ("Get started") on one not set up yet (Q-029). /dev benches open either way (the root
+# layout lets /dev through before setup); a flow that opens a real route's preview (/review, /community) runs
+# require-onboarded.yaml after this.
 appId: host.exp.Exponent
 ---
 - openLink: exp://127.0.0.1:8081
+- runFlow: accept-open.yaml
 - extendedWaitUntil:
-    visible: "Quran"
+    visible: "(Quran|Get started)"
     timeout: 90000

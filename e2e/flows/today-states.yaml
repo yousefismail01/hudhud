@@ -1,0 +1,30 @@
+# Today's end-of-day cards on the /dev/today fixtures (no real data): a finished day shows "Daily plan complete";
+# a rest day, an empty day and a day with everything skipped each have their own card and never the finished one.
+# Journey: daily plan. Guards: CLAUDE.md "a rest day or an empty day is never the finished card"; skipped work is never done.
+appId: host.exp.Exponent
+---
+- runFlow: ../common/open-project.yaml
+- openLink: exp://127.0.0.1:8081/--/dev/today?state=finished
+- runFlow: ../common/accept-open.yaml
+- extendedWaitUntil:
+    visible: "Daily plan complete"
+    timeout: 20000
+- assertNotVisible: "Rest day"
+- openLink: exp://127.0.0.1:8081/--/dev/today?state=rest-new
+- runFlow: ../common/accept-open.yaml
+- extendedWaitUntil:
+    visible: "Rest day"
+    timeout: 20000
+- assertNotVisible: "Daily plan complete"
+- openLink: exp://127.0.0.1:8081/--/dev/today?state=nothing
+- runFlow: ../common/accept-open.yaml
+- extendedWaitUntil:
+    visible: "Nothing today"
+    timeout: 20000
+- assertNotVisible: "Daily plan complete"
+- openLink: exp://127.0.0.1:8081/--/dev/today?state=all-skipped
+- runFlow: ../common/accept-open.yaml
+- extendedWaitUntil:
+    visible: "Nothing left today"
+    timeout: 20000
+- assertNotVisible: "Daily plan complete"
