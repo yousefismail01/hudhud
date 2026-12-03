@@ -8,6 +8,7 @@
  * file has no React and no device code, and tests give it a fake.
  */
 import { authFailure, MESSAGES } from '@/lib/account';
+import { dayKey } from '@/lib/strength';
 
 import {
   type Assignment,
@@ -261,11 +262,13 @@ export function redeemFriendCode(client: SocialClient, code: string): Promise<Re
  * week and calendar month (friends_view_on); without it, or from a server before that, the server's date.
  */
 export async function friendsView(client: SocialClient, board: Board = 'noor_week', today?: string): Promise<Result<FriendsView>> {
+  // A friend's streak is read against the viewer's date either way (decode `streakIsCurrent`).
+  const read = (d: unknown) => readFriendsView(d, today ?? dayKey(Date.now()));
   if (today) {
-    const result = await viewOn(client, 'friends_view_on', { p_board: board, p_today: today }, readFriendsView);
+    const result = await viewOn(client, 'friends_view_on', { p_board: board, p_today: today }, read);
     if (result !== null) return result;
   }
-  return call(client, 'friends_view', { p_board: board }, readFriendsView);
+  return call(client, 'friends_view', { p_board: board }, read);
 }
 
 /** A view over the viewer's own periods; null when the server has not had the migration (the caller asks the old one). */
@@ -445,7 +448,7 @@ export function myGroups(client: SocialClient): Promise<Result<GroupBrief[]>> {
 
 /** A group or class as the caller may see it; null value when they are not a member. */
 export async function groupView(client: SocialClient, group: string, today?: string): Promise<Result<GroupView | null>> {
-  const read = (d: unknown) => ({ view: d === null ? null : readGroupView(d) });
+  const read = (d: unknown) => ({ view: d === null ? null : readGroupView(d, today ?? dayKey(Date.now())) });
   const result = (today ? await viewOn(client, 'group_view_on', { p_group: group, p_today: today }, read) : null) ?? (await call(client, 'group_view', { p_group: group }, read));
   return result.ok ? ok(result.value.view) : result;
 }

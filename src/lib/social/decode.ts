@@ -6,6 +6,7 @@
  */
 import { juzOfAyah, passageRange, TOTAL_JUZ, TOTAL_PASSAGES } from '@/data/quran';
 import { clampAvatar } from '@/lib/account';
+import { levelFor } from '@/lib/game';
 import { dayKey, shiftDay } from '@/lib/strength';
 
 import { JUZ_SECTIONS, unpackStates } from './summary';
@@ -49,6 +50,7 @@ export type SharedSummary = {
   juzKept?: number[];
   /** 556 states, index 0 = passage 1. */
   passages?: Uint8Array;
+  /** With the streak bit, and only while it is current: from a summary sent yesterday or today (`streakIsCurrent`). */
   streak?: number;
   bestStreak?: number;
   today?: TodayStatus;
@@ -87,7 +89,18 @@ function juzList(v: unknown): number[] | null {
   return out.length === v.length ? out : null;
 }
 
-export function readSummary(v: unknown): SharedSummary | null {
+/**
+ * A streak is current only from a summary sent yesterday or today by the viewer's date (owner, D2): an older summary's
+ * streak is the last one uploaded, not today's, so it is left out (absent, never 0) and off the Streak board. A day
+ * either side is allowed for time zones, as in `todayOf`. The server's board counts the same way
+ * (supabase/migrations/20261203100000_current_streak.sql).
+ */
+export function streakIsCurrent(day: string, today: string): boolean {
+  return day >= shiftDay(today, -1);
+}
+
+/** A summary as the viewer reads it on `today` (their local date): the streak only while it is current. */
+export function readSummary(v: unknown, today: string): SharedSummary | null {
   if (!isObject(v) || !isDay(v.day)) return null;
   const show = count(v.show, SHOW_ALL);
   if (show === undefined) return null;
@@ -99,7 +112,7 @@ export function readSummary(v: unknown): SharedSummary | null {
   const out: SharedSummary = { day: v.day, show, lastActive: isDay(v.last_active) ? v.last_active : null };
   if (noor !== undefined) {
     out.noor = noor;
-    out.level = Math.floor(noor / 500) + 1;
+    out.level = levelFor(noor).level;
   }
   // Totals come together or not at all.
   if (sectionsKept !== undefined && juzComplete !== undefined) {
@@ -118,10 +131,10 @@ export function readSummary(v: unknown): SharedSummary | null {
   if (states) out.passages = states;
   const streak = count(v.streak, 20000);
   const best = count(v.best_streak, 20000);
-  if (streak !== undefined) out.streak = streak;
+  if (streak !== undefined && streakIsCurrent(v.day, today)) out.streak = streak;
   if (best !== undefined) out.bestStreak = best;
-  const today = TODAY.find((t) => t === v.today);
-  if (today) out.today = today;
+  const status = TODAY.find((t) => t === v.today);
+  if (status) out.today = status;
   const minutes = count(v.today_minutes, 960);
   if (minutes !== undefined) out.todayMinutes = minutes;
   const position = count(v.khatm_position, 6236);
@@ -214,6 +227,16 @@ export type FriendsView = {
 
 const metricOf = (v: unknown) => count(v, 100_000_000) ?? null;
 
+/**
+ * A board figure as the viewer reads it: on the Streak board a streak that is not current counts as none, so the
+ * person is left off the board (hub `standingOf` lists no zeros), not counted as keeping it private. A server before
+ * 20261203100000_current_streak.sql still sends the last uploaded streak.
+ */
+function boardMetric(board: Board, summary: SharedSummary | null, metric: number | null, today: string): number | null {
+  if (board !== 'streak' || metric === null || !summary) return metric;
+  return streakIsCurrent(summary.day, today) ? metric : 0;
+}
+
 function list<T>(v: unknown, read: (item: unknown) => T | null): T[] {
   if (!Array.isArray(v)) return [];
   const out: T[] = [];
@@ -224,7 +247,8 @@ function list<T>(v: unknown, read: (item: unknown) => T | null): T[] {
   return out;
 }
 
-export function readFriendsView(v: unknown): FriendsView | null {
+/** The friends view as the viewer reads it on `today`, their local date. */
+export function readFriendsView(v: unknown, today: string): FriendsView | null {
   if (!isObject(v)) return null;
   const board = BOARDS.find((b) => b === v.board) ?? 'noor_week';
   return {
@@ -235,7 +259,8 @@ export function readFriendsView(v: unknown): FriendsView | null {
       if (!isObject(item)) return null;
       const profile = readCard(item.profile);
       if (!profile) return null;
-      return { profile, since: isDay(item.since) ? item.since : null, summary: readSummary(item.summary), metric: metricOf(item.metric) };
+      const summary = readSummary(item.summary, today);
+      return { profile, since: isDay(item.since) ? item.since : null, summary, metric: boardMetric(board, summary, metricOf(item.metric), today) };
     }),
     incoming: list(v.incoming, (item) => readRequest(item)),
     outgoing: list(v.outgoing, (item) => readRequest(item)),
@@ -345,7 +370,8 @@ function readGoal(v: unknown): GoalProgress | null {
   return null;
 }
 
-export function readGroupView(v: unknown): GroupView | null {
+/** A group as the viewer reads it on `today`, their local date. */
+export function readGroupView(v: unknown, today: string): GroupView | null {
   if (!isObject(v) || !isObject(v.group)) return null;
   const g = v.group;
   const kind = KINDS.find((k) => k === g.kind);
@@ -373,12 +399,13 @@ export function readGroupView(v: unknown): GroupView | null {
     const profile = readCard(item.profile);
     const memberRole = ROLES.find((r) => r === item.role);
     if (!profile || !memberRole) return null;
+    const summary = readSummary(item.summary, today);
     const entry: MemberEntry = {
       profile,
       role: memberRole,
       joinedDay: isDay(item.joined_day) ? item.joined_day : null,
-      summary: readSummary(item.summary),
-      metric: metricOf(item.metric),
+      summary,
+      metric: boardMetric(group.board, summary, metricOf(item.metric), today),
     };
     const teacher = readTeacher(item.teacher);
     if (teacher) entry.teacher = teacher;
