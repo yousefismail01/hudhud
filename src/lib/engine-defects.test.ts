@@ -247,7 +247,7 @@ describe('shape and continuity (Phase 5)', () => {
     expect(reversed).toEqual([]);
   });
 
-  pinned('E11: a passage is never left with a 1–2 ayah tail when finishing it fits the day\'s allowance', () => {
+  test('E11: a passage is never left with a 1–2 ayah tail when finishing it fits the day\'s allowance', () => {
     const tails: string[] = [];
     for (const d of growingDays()) {
       const total = d.plan.reduce((n, t) => n + (t.minutes ?? 0), 0);
@@ -292,7 +292,7 @@ describe('shape and continuity (Phase 5)', () => {
     expect(apart).toEqual([]);
   });
 
-  pinned('E14: young passages of one surah share one due phase (the recent task has no holes)', () => {
+  test('E14: young passages of one surah share one due phase (the recent task has no holes)', () => {
     // Al-Mulk learned over two days, three weeks ago (young): its two passages a day apart in their histories.
     const a = passageRange(passageOfAyah(surahRange(67).start));
     const b = passageRange(passageOfAyah(surahRange(67).end));

@@ -1678,6 +1678,23 @@ function scheduleOf(snapshot: Snapshot, settings: PlanSettings, now: number, mas
     }
     return { ...p, interval, dueDay };
   });
+  // Young passages of one surah share one due phase (E14, D-A): each comes due on the surah's earliest young due
+  // day, never later than its own, so the recent task reads the surah without holes when every rating is Solid.
+  const youngDue = new Map<number, string>();
+  for (const p of passages) {
+    if (!p.young || !p.dueDay) continue;
+    const n = surahOfAyah(passageRange(p.passage).start).n;
+    const d = youngDue.get(n);
+    if (d === undefined || p.dueDay < d) youngDue.set(n, p.dueDay);
+  }
+  if (youngDue.size) {
+    for (let i = 0; i < passages.length; i++) {
+      const p = passages[i];
+      if (!p.young || !p.dueDay) continue;
+      const d = youngDue.get(surahOfAyah(passageRange(p.passage).start).n)!;
+      if (d < p.dueDay) passages[i] = { ...p, dueDay: d };
+    }
+  }
   const checks = heart.map((item): HeartScheduled => {
     let sum = 0;
     let count = 0;
