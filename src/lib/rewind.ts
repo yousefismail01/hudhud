@@ -423,17 +423,31 @@ function belowSolidIn(recite: { rating: Confidence; parts?: [number, number, Con
 }
 
 const inRanges = (id: number, ranges: AyahRange[]) => ranges.some((r) => id >= r.start && id <= r.end);
+const NO_SEQS: ReadonlySet<number> = new Set();
+
+/**
+ * New lines that wrote no row for an ayah in their ranges: a long ayah's part before the last, a part rated Forgot, or
+ * a last part whose graduation a deletion took back (PLAN §7.7). New lines write every ayah they name otherwise
+ * (`ayahAfter` never returns null for them), so such an entry writes nothing in a replay either (E32).
+ */
+const wroteNothing = (event: HistoryEvent, id: number) => 'recite' in event && event.recite.isNew && !event.before.has(id);
 
 /**
  * Undoes `target`: its ayahs start from the rows it replaced, and each later event (oldest first)
  * that touched one of them is worked out again on top. Returns the ayahs' rows afterwards, and the
  * later events whose kept rows changed (their new `before`), to be saved with it.
  */
-export function rewind(target: HistoryEvent, later: HistoryEvent[]): { priors: Map<number, Prior>; changed: HistoryEvent[] } {
+export function rewind(target: HistoryEvent, later: HistoryEvent[], also: ReadonlySet<number> = NO_SEQS): { priors: Map<number, Prior>; changed: HistoryEvent[] } {
   const state = new Map([...target.before].map(([id, p]) => [id, f32(p)]));
   const changed: HistoryEvent[] = [];
   for (const event of [...later].sort((a, b) => a.seq - b.seq)) {
     if (event.seq <= target.seq) continue;
+    if (also.has(event.seq)) {
+      // Left out with the target (a long ayah's graduation the remaining parts no longer justify): the ayahs it wrote
+      // start from what it replaced, unless the replay already holds them.
+      for (const [id, prior] of event.before) if (!state.has(id)) state.set(id, f32(prior));
+      continue;
+    }
     let before: Map<number, Prior> | null = null;
     const touch = () => (before ??= new Map(event.before));
     // Only rows already in `state` are set, so iterating it while setting is safe.
@@ -444,7 +458,7 @@ export function rewind(target: HistoryEvent, later: HistoryEvent[]): { priors: M
         if (!row) continue;
         next = row;
       } else {
-        if (!inRanges(id, event.recite.ranges)) continue;
+        if (!inRanges(id, event.recite.ranges) || wroteNothing(event, id)) continue;
         next = ayahAfter(prior, event.recite.isNew, ratingIn(event.recite, id), event.recite.time);
       }
       if (!next) {
@@ -484,7 +498,7 @@ export function basisPriors(events: HistoryEvent[], removed: ReadonlySet<number>
         if (!row) continue;
         next = row;
       } else {
-        if (!inRanges(id, event.recite.ranges)) continue;
+        if (!inRanges(id, event.recite.ranges) || wroteNothing(event, id)) continue;
         next = ayahAfter(prior, event.recite.isNew, ratingIn(event.recite, id), event.recite.time);
       }
       if (next) state.set(id, f32(next));
@@ -569,7 +583,7 @@ export type ProgressRewind = {
 };
 
 /** Undoes `target` (a recitation or an edit) against the later entries and edits that keep an undo. */
-export function rewindProgress(target: HistoryEvent, later: { logs: LaterLog[]; edits: LaterEdit[] }, snapshot: Snapshot, time: number): ProgressRewind {
+export function rewindProgress(target: HistoryEvent, later: { logs: LaterLog[]; edits: LaterEdit[] }, snapshot: Snapshot, time: number, also: ReadonlySet<number> = NO_SEQS): ProgressRewind {
   const events: HistoryEvent[] = [];
   const logBySeq = new Map<number, LaterLog>();
   const editBySeq = new Map<number, LaterEdit>();
@@ -583,7 +597,7 @@ export function rewindProgress(target: HistoryEvent, later: { logs: LaterLog[]; 
     events.push(eventOfEdit(e.seq, e.undo, e.at));
     editBySeq.set(e.seq, e);
   }
-  const result = rewind(target, events);
+  const result = rewind(target, events, also);
   const rows = rowsOfPriors(result.priors, time);
   const logUndos: { id: number; undo: Undo }[] = [];
   const editUndos: { seq: number; undo: KeptEdit }[] = [];
@@ -702,8 +716,31 @@ export function deletion(input: {
   const today = dayKey(time);
   const kind = deletionCase(entry, undo, input.khatm, later.logs);
 
+  // A long ayah's part deleted after the ayah graduated (PLAN §7.7, D-K, E32): graduation needs every part, so when the
+  // entries left before the last part no longer hold parts 1 to n − 1, that last part's graduation is taken back with
+  // it (left out of the replay; its undo then keeps no rows and no record, so it is inert from here on, a backup too).
+  const laterLogs = [...later.logs].filter((l) => typeof entry.seq !== 'number' || l.seq > entry.seq).sort((a, b) => a.seq - b.seq);
+  const part = undo?.l?.[1];
+  const partsBefore = (ayah: number, until: number | null, skip?: number) => {
+    const have = new Set<number>();
+    for (let i = 1; i <= (undo!.l![0]?.ayah === ayah ? undo!.l![0]!.done : 0); i++) have.add(i);
+    for (const l of laterLogs) {
+      if (until !== null && l.seq >= until) break;
+      const after = l.undo.l?.[1];
+      if (l.id !== skip && after && after.ayah === ayah && l.undo.p?.r !== 'weak') have.add(after.done);
+    }
+    let done = 0;
+    while (have.has(done + 1)) done++;
+    return done;
+  };
+  const graduated = part && undo!.p?.r !== 'weak' ? laterLogs.find((l) => l.undo.l?.[0]?.ayah === part.ayah && l.undo.l[1] === null && l.undo.p?.b.length) : undefined;
+  const ungraduate = graduated && partsBefore(part!.ayah, graduated.seq) < graduated.undo.l![0]!.parts - 1 ? graduated : undefined;
+
   // Progress.
-  const progress = undo?.p && typeof entry.seq === 'number' ? rewindProgress(eventOfUndo(entry.seq, entry.at, undo.p), later, input.snapshot, time) : null;
+  const progress =
+    undo?.p && typeof entry.seq === 'number'
+      ? rewindProgress(eventOfUndo(entry.seq, entry.at, undo.p), later, input.snapshot, time, ungraduate ? new Set([ungraduate.seq]) : undefined)
+      : null;
   const snapshot = progress?.snapshot ?? input.snapshot;
   const upsert = progress?.upsert ?? [];
   const clear = progress?.clear ?? [];
@@ -713,7 +750,6 @@ export function deletion(input: {
   // Beside progress: the walk and a long ayah's parts go back when nothing later moved them; the
   // first later entry that moved them then starts from where this one started.
   let agenda = input.agenda;
-  const laterLogs = [...later.logs].filter((l) => typeof entry.seq !== 'number' || l.seq > entry.seq).sort((a, b) => a.seq - b.seq);
   const rechain = <K extends 'w' | 'l'>(key: K) => {
     const pair = undo?.[key];
     if (!pair) return;
@@ -737,18 +773,36 @@ export function deletion(input: {
   // A long ayah's part deleted while the ayah is still in progress (PLAN §7.7, D-K, E32): the record is what the
   // remaining entries justify, the longest unbroken run of parts from the first that still have a non-Forgot entry
   // (those before the deleted one, `undo.l[0].done`, and every later part entry), never the re-chained count alone.
-  const part = undo?.l?.[1];
   const current = agenda.longAyah;
   if (part && current && current.ayah === part.ayah) {
-    const have = new Set<number>();
-    for (let i = 1; i <= (undo!.l![0]?.ayah === part.ayah ? undo!.l![0]!.done : 0); i++) have.add(i);
-    for (const l of laterLogs) {
-      const after = l.undo.l?.[1];
-      if (after && after.ayah === part.ayah && l.undo.p?.r !== 'weak') have.add(after.done);
-    }
-    let done = 0;
-    while (have.has(done + 1)) done++;
+    const done = partsBefore(part.ayah, null);
     agenda = { ...agenda, longAyah: done > 0 ? { ...current, done } : null };
+  }
+  if (ungraduate && part) {
+    // The graduation taken back: its entry stays (History, Noor) but writes nothing and moves no record any more.
+    const found = logUndos.find((x) => x.id === ungraduate.id);
+    const base = found?.undo ?? ungraduate.undo;
+    const { l: _l, m: _m, ...rest } = base;
+    const updated: Undo = { ...rest, p: { ...base.p!, g: base.p!.g ?? coverOf(ungraduate.undo.p!.b), b: [] } };
+    if (found) found.undo = updated;
+    else logUndos.push({ id: ungraduate.id, undo: updated });
+    // Unless something since memorized it again (an edit, a whole recitation), the ayah is in progress again.
+    if (agenda.longAyah === null && snapshot.state[part.ayah] !== AyahState.Memorized) {
+      const done = partsBefore(part.ayah, null, ungraduate.id);
+      if (done > 0) agenda = { ...agenda, longAyah: { ayah: part.ayah, parts: ungraduate.undo.l![0]!.parts, done } };
+    }
+    // Goals the graduation met that are no longer met.
+    if (ungraduate.undo.m?.length && agenda.goals) {
+      const ids = new Set(ungraduate.undo.m);
+      agenda = {
+        ...agenda,
+        goals: agenda.goals.map((g) => {
+          if (!ids.has(g.id) || !g.met || goalMet(g.target, snapshot)) return g;
+          const { met: _met, ...kept } = g;
+          return kept;
+        }),
+      };
+    }
   }
   // A goal met by this entry alone is unmet again; one whose material is still all memorized stays met.
   if (undo?.m?.length && agenda.goals) {
