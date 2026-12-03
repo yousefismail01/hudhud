@@ -212,7 +212,7 @@ describe('wrong or lost credit, rebuilt plans (Phase 4)', () => {
 });
 
 describe('shape and continuity (Phase 5)', () => {
-  pinned('E9: a fully memorized short surah is read whole or not at all in old review, unless part of it is late', () => {
+  test('E9: a fully memorized short surah is read whole or not at all in old review, unless part of it is late', () => {
     const cuts: string[] = [];
     for (const d of growingDays()) {
       const review = d.plan.filter((t) => t.kind !== 'new').flatMap((t) => idsOf(t.ranges));

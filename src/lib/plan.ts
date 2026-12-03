@@ -569,6 +569,12 @@ export const NEW_OVER_MAX = 0.25;
 export const SHORT_OVER_MAX = 0.5;
 export const SHORT_FLOOR = 0.5;
 const SHORT = new Set(SHORT_SURAHS);
+/** True when passage `p` is a whole short surah (one passage): in review it is read whole or another day (E9, D-B). */
+const isShortPassage = (p: number) => {
+  const r = passageRange(p);
+  const s = surahOfAyah(r.start);
+  return SHORT.has(s.n) && surahRange(s.n).start === r.start && surahRange(s.n).end === r.end;
+};
 /**
  * A day's planned minutes may exceed the reciter's budget by at most the larger
  * of these, apart from a day whose excess is one ayah too long to divide
@@ -1904,6 +1910,10 @@ function walk(
   late: (p: Scheduled) => boolean = () => false,
   /** Passages read today in a piece of their own: the walk ends before one rather than reading on past it. */
   taken: (p: number) => boolean = () => false,
+  /** A whole short surah costing more than this (the day's room for older review) may be divided; within it, never (E9). */
+  shortRoom = limit,
+  /** Minutes beyond `limit` a whole short surah may use to be read whole rather than wait (E9). */
+  shortOver = 0,
 ): Walk {
   const none: Walk = { takes: [], minutes: 0, resume: start, stepped: [], long: false, wrapped: false };
   if (limit <= EPS) return none;
@@ -1956,6 +1966,16 @@ function walk(
       break;
     }
     const fit = prefix(ids, info.perLine, limit - minutes, takes.length === 0);
+    if (fit.ids.length < ids.length && !late(info) && cost <= shortRoom + EPS && ids[0] === passageRange(p).start && isShortPassage(p)) {
+      // A whole short surah is not divided for want of the minutes left (E9, D-B): read whole when `shortOver` pays
+      // for it, else it waits for a day with room for it.
+      if (minutes + cost <= limit + shortOver + EPS) {
+        takes.push({ passage: p, ids, minutes: cost, partial: false });
+        minutes += cost;
+        resume = ids[ids.length - 1] + 1;
+      } else resume = ids[0];
+      break;
+    }
     const worth = takes.length === 0 || fit.minutes >= SPLIT_FROM * cost - EPS || cost > limit;
     if (fit.ids.length && worth) {
       takes.push({ passage: p, ids: fit.ids, minutes: fit.minutes, partial: fit.ids.length < ids.length });
@@ -2679,7 +2699,12 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     if (slipping && oldLeft > EPS) {
       const ids = ayahsOf(slipping.passage, 0);
       // At most PULL_SHARE of the day (overloaded: OVERLOADED_RESCUE_SHARE), so the walk keeps moving; the rest of a long passage comes next time.
-      const fit = prefix(ids, slipping.perLine, oldLeft * (tight ? OVERLOADED_RESCUE_SHARE : PULL_SHARE), true);
+      let fit = prefix(ids, slipping.perLine, oldLeft * (tight ? OVERLOADED_RESCUE_SHARE : PULL_SHARE), true);
+      // A whole short surah is rescued whole when a tenth of the budget (DAY_OVER_SHARE) beyond the share pays for it, out of the run's
+      // minutes (rescue is paid from older review); never overloaded (H1). Otherwise divided as before (E9, D-B).
+      const cost = ids.reduce((m, id) => m + AYAH_LINES[id] * slipping.perLine, 0);
+      if (!tight && fit.ids.length < ids.length && isShortPassage(slipping.passage) && ids[0] === passageRange(slipping.passage).start && cost <= Math.min(oldLeft, oldLeft * PULL_SHARE + DAY_OVER_SHARE * budget) + EPS)
+        fit = { ids, minutes: cost };
       if (fit.ids.length) {
         rescue = { take: { passage: slipping.passage, ids: fit.ids, minutes: fit.minutes, partial: fit.ids.length < ids.length }, info: slipping };
         block([rescue.take]);
@@ -2866,7 +2891,12 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       const first = AYAH_LINES[ids[0]] * late.p.perLine;
       const left = pullRoom - used;
       const room = left >= first - EPS ? left : pulls.length === 0 && afterRescue >= first - EPS ? first : 0;
-      let piece = room > EPS ? walk(byNumber, ayahsOf, joins, ids[0], room, true) : null;
+      // A short surah finished past the pieces' share takes it from the run's minutes (the run is sized after the
+      // pieces), within a tenth of the budget (DAY_OVER_SHARE: the minutes allowance would starve a small day's run); not overloaded (H1: the pieces keep their quarter) and not while late
+      // material is paid from new work's time (the run is then not shortened by the pieces).
+      const shortOver = tight || extra > EPS ? 0 : Math.min(DAY_OVER_SHARE * budget, Math.max(0, afterRescue - pullRoom));
+      const isLateP = (p: Scheduled) => p.reviewedAt > 0 && ageOf(p) > deadlineOf(p);
+      let piece = room > EPS ? walk(byNumber, ayahsOf, joins, ids[0], room, true, undefined, 0, isLateP, () => false, oldLeft, shortOver) : null;
       let fromSpare = 0;
       const whole = !!piece?.takes.length && piece.takes[0].passage === late.p.passage && !piece.takes[0].partial;
       if (late.late > 0 && !whole && spare - spareUsed > EPS) {
