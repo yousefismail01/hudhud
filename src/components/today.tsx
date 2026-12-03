@@ -15,7 +15,7 @@ import { MAX_MINUTES, MIN_MINUTES, planRows, STEP } from '@/components/plan-summ
 import { TabInset } from '@/constants/theme';
 import { thePrint } from '@/data/mushafs';
 import { amountWord, linesOf, READ_LOG, khatmPercent, type ReadingDay, readingAhead, readNoor, readTitle, type ReadingToday } from '@/lib/khatm';
-import { counted, joinSpoken, labelOf, placeParts, spokenText, unbroken } from '@/lib/labels';
+import { counted, everyStretch, joinSpoken, labelOf, placeParts, spokenText, unbroken } from '@/lib/labels';
 import { type BirdMood, restingMood } from '@/lib/bird-director';
 import { forecast, type ForecastDay } from '@/lib/forecast';
 import { adoptLabel, goalsRowDetail } from '@/lib/goal-words';
@@ -49,7 +49,7 @@ import { SKIP_ALL, SkipAllSheet, skipLabel } from '@/ui/skip-flow';
 import { TaskRow } from '@/ui/task-row';
 import { useTodayHandoff } from '@/components/today-handoff';
 import { ProgressBar, ProgressRing, SectionHeader } from '@/ui/stats';
-import { lookOf, READING, READING_SYMBOL, mainRanges, mainTitle, type Mark, marksOf, partProgress, startWord, thenLine } from '@/ui/task-look';
+import { heardStretches, lookOf, READING, READING_SYMBOL, mainRanges, mainTitle, type Mark, marksOf, partProgress, startWord, thenLine } from '@/ui/task-look';
 import { actionMenu } from '@/ui/action-menu';
 import { color, control, hue, type HueName, icon, lip, margin, motion, outline, radius, ratingHue, space, stroke, useLines, usePalette, opacity } from '@/ui/tokens';
 import { face, STACK_SCALE, Txt } from '@/ui/type';
@@ -1545,11 +1545,10 @@ function TaskSheet({ task, skipped: skippedNow, newPaused, onClose, onSkipped }:
       </Sheet>
     );
   }
-  // The assignment is the heading (lib/labels placeParts, as the featured card): a surah over its ayahs, or the
-  // first stretch over what follows it; a review whose round wraps keeps the order its title says.
-  const said = mainTitle(t);
-  const wrap = said.indexOf(', then ');
-  const parts = wrap > 0 ? { name: said.slice(0, wrap), under: `then ${said.slice(wrap + 7)}`, whole: false } : placeParts(mainRanges(t));
+  // The assignment is the heading, as on the featured card (a surah over its ayahs, or the first stretch), but the
+  // line under it names every other stretch, in the order they are read (lib/labels everyStretch; owner D-I: a
+  // concise card, the full coverage here and in History).
+  const parts = everyStretch(t.kind === 'old' && t.pieces?.length ? heardStretches(t) : mainRanges(t));
   const tag = t.extra && !t.logged ? ', extra' : t.logged ? ', logged' : '';
   // How much it is, unless the line under the name already says it ("Ayahs 1–8" is 8 ayahs).
   const count = parts.whole && parts.under ? null : countFact(t.subtitle);

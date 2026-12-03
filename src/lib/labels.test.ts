@@ -1,6 +1,6 @@
 import { thePrint } from '@/data/mushafs';
 import { hizbRange, juzRange, surahRange } from '@/data/quran';
-import { ayahName, counted, factLine, joinSpoken, labelOf, noorText, pageLine, pageRefOf, placeOf, placeParts, spokenText, titleOfRanges, unbroken } from '@/lib/labels';
+import { ayahName, counted, everyStretch, factLine, joinSpoken, labelOf, noorText, pageLine, pageRefOf, placeOf, placeParts, spokenText, titleOfRanges, unbroken } from '@/lib/labels';
 
 // Line-break steering (word joiner, no-break space) is for the eye only: VoiceOver reads it aloud (Q-011).
 const STEERING = /[⁠ ]/;
@@ -81,5 +81,29 @@ describe('one formatter each (Q-044)', () => {
     expect(pageLine({ place: 'Juz 1, Hizb 1, first quarter', pageRef: 'page 2' })).toBe('Juz 1, Hizb 1, first quarter · page 2');
     expect(noorText(12)).toBe('12 Noor');
     expect(noorText(12, true)).toBe('+12 Noor');
+  });
+});
+
+describe('everyStretch (D-I: the sheet names every stretch)', () => {
+  const s = (n: number, a: number, b: number) => ({ start: surahRange(n).start + a - 1, end: surahRange(n).start + b - 1 });
+
+  it('names every stretch after the first, never "and N more"', () => {
+    const ranges = [s(18, 1, 10), s(19, 1, 7), s(19, 20, 30), s(20, 5, 9), s(36, 1, 3)];
+    expect(titleOfRanges(ranges)).toContain('more');
+    const parts = everyStretch(ranges);
+    expect(parts.name).toBe(titleOfRanges([s(18, 1, 10)]));
+    expect(parts.under).not.toContain('more');
+    expect(parts.under).toBe(`and ${titleOfRanges([s(19, 1, 7)])}, 20–30, ${titleOfRanges([s(20, 5, 9)])} and ${titleOfRanges([s(36, 1, 3)])}`);
+    expect(parts.whole).toBe(false);
+  });
+
+  it('keeps the reading order of a review that wraps round', () => {
+    const parts = everyStretch([s(67, 1, 10), s(114, 1, 6), s(1, 1, 7)]);
+    expect(parts.name).toBe(titleOfRanges([s(67, 1, 10)]));
+    expect(parts.under).toBe(`and ${titleOfRanges([s(114, 1, 6)])}, then ${titleOfRanges([s(1, 1, 7)])}`);
+  });
+
+  it('is placeParts for one stretch', () => {
+    expect(everyStretch([s(52, 1, 8)])).toEqual(placeParts([s(52, 1, 8)]));
   });
 });

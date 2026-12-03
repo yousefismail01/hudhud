@@ -135,7 +135,14 @@ export function titleOfRanges(ranges: AyahRange[]): string {
   const runs = mergeRanges(ranges);
   if (runs.length === 0) return '';
   if (runs.length === 1) return titleOf(runs[0]);
-  const parts = runs.map((run, i) => {
+  const parts = runNames(runs);
+  if (parts.length > NAMED_PARTS) return `${parts[0]} and ${parts.length - 1} more`;
+  return listed(parts);
+}
+
+/** Each merged stretch by its own name, in order, a surah's name not repeated inside the stretch before's surah. */
+function runNames(runs: AyahRange[]): string[] {
+  return runs.map((run, i) => {
     const title = titleOf(run);
     const before = i > 0 ? surahOfAyah(runs[i - 1].end) : null;
     const surah = surahOfAyah(run.start);
@@ -143,8 +150,29 @@ export function titleOfRanges(ranges: AyahRange[]): string {
     const inside = before?.n === surah.n && surahOfAyah(run.end).n === surah.n && title.startsWith(`${surah.en} `);
     return inside ? title.slice(surah.en.length + 1) : title;
   });
-  if (parts.length > NAMED_PARTS) return `${parts[0]} and ${parts.length - 1} more`;
-  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : (names[0] ?? ''));
+
+/**
+ * What a task covers as its detail sheet sets it (owner D-I: a concise card, the full coverage in the details): as
+ * `placeParts`, a name over one line, but the line names every other stretch, never "and 3 more stretches". Ranges
+ * come in reading order: where the reading goes back in the mushaf (a review that wraps round to Al-Fatihah) the line
+ * goes on with "then", so the order read is the order said ("and Al-Mulk 1–10, then Al-Fatihah").
+ */
+export function everyStretch(ranges: AyahRange[]): { name: string; under: string | null; whole: boolean } {
+  if (mergeRanges(ranges).length <= 1) return placeParts(ranges);
+  // A new part wherever the reading goes back in the mushaf, as plan's `runTitle` reads a run.
+  const groups: AyahRange[][] = [];
+  for (const [i, r] of ranges.entries()) {
+    if (i > 0 && r.start < ranges[i - 1].end) groups.push([r]);
+    else if (groups.length) groups[groups.length - 1].push(r);
+    else groups.push([r]);
+  }
+  const names = groups.map((group) => runNames(mergeRanges(group)));
+  const [first, ...rest] = names[0];
+  const lines = [rest.length ? `and ${listed(rest)}` : null, ...names.slice(1).map((group) => `then ${listed(group)}`)].filter(Boolean);
+  return { name: first, under: lines.join(', ') || null, whole: false };
 }
 
 /**
