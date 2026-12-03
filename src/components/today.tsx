@@ -14,7 +14,7 @@ import { MAX_MINUTES, MIN_MINUTES, STEP } from '@/components/plan-summary';
 import { TabInset } from '@/constants/theme';
 import { thePrint } from '@/data/mushafs';
 import { amountWord, linesOf, READ_LOG, khatmPercent, type ReadingDay, readingAhead, readNoor, readTitle, type ReadingToday } from '@/lib/khatm';
-import { counted, joinSpoken, labelOf, placeParts, spokenText, titleOfRanges, unbroken } from '@/lib/labels';
+import { counted, joinSpoken, labelOf, placeParts, spokenText, unbroken } from '@/lib/labels';
 import { type BirdMood, restingMood } from '@/lib/bird-director';
 import { forecast, type ForecastDay } from '@/lib/forecast';
 import { goalsRowDetail } from '@/lib/goal-words';
@@ -42,9 +42,12 @@ import { StreakPill } from '@/ui/data';
 import { useGuardedPress } from '@/ui/press-guard';
 import { Sheet } from '@/ui/sheet';
 import { heldTitle, TaskDetailBody, type TaskDetailConfig, type TaskDetailFact } from '@/ui/task-detail';
-import { announce, Skeleton, useAnnounce } from '@/ui/states';
+import { announce, Notice, Skeleton, useAnnounce } from '@/ui/states';
+import { SKIP_ALL, SkipAllSheet, skipLabel } from '@/ui/skip-flow';
+import { TaskRow } from '@/ui/task-row';
+import { useTodayHandoff } from '@/components/today-handoff';
 import { ProgressBar, ProgressRing, SectionHeader } from '@/ui/stats';
-import { lookOf, READING, READING_SYMBOL, mainRanges, mainTitle, type Mark, marksOf, partProgress, shortTitle, startWord, symbolOf, thenLine } from '@/ui/task-look';
+import { lookOf, READING, READING_SYMBOL, mainRanges, mainTitle, type Mark, marksOf, partProgress, startWord, thenLine } from '@/ui/task-look';
 import { actionMenu } from '@/ui/action-menu';
 import { color, control, hue, type HueName, icon, lip, margin, motion, outline, radius, ratingHue, space, stroke, useLines, usePalette, opacity } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
@@ -55,6 +58,8 @@ import { WeekChart } from '@/ui/week-chart';
 import { DAY_WORDS, DayMark, MARK_OF } from '@/ui/calendar';
 
 const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
+/** The featured card's label row as it is drawn; its touch area is the full 44 points around it. */
+const FEATURE_HEAD = 24;
 
 /**
  * How Today is laid out. One list that scrolls, in the order a day is worked through: the title and the date;
@@ -164,18 +169,24 @@ function Today({ preview }: { preview?: TodayPreview }) {
   const readDone = !!reading?.done || (!reading && log.some((row) => row.day === today && row.kind === READ_LOG));
   // The bench opens a task's Why sheet with `open=why-<id>`.
   const [why, setWhy] = useState<Task | null>(() => (preview?.open?.startsWith('why-') ? (plan.find((t) => t.id === preview.open!.slice(4)) ?? null) : null));
-  const [lastSkip, setLastSkip] = useState<Task | null>(() => skippedToday.find((t) => t.id === preview?.skipped) ?? null);
+  // The task skipped a moment ago, by id: found among today's skipped as the store publishes it (a skip from
+  // Recite is handed back before Today has drawn it).
+  const [lastSkipId, setLastSkipId] = useState<string | null>(preview?.skipped ?? null);
+  const lastSkip = lastSkipId ? (skippedToday.find((t) => t.id === lastSkipId) ?? null) : null;
   // Said too: the list changes under VoiceOver without moving its focus.
-  const skipped = (task: Task) => {
+  const skippedId = (id: string, extra: boolean) => {
     // An extra is removed, not skipped: there is nothing to undo (Extra practice offers it again).
-    if (task.extra) {
+    if (extra) {
       announce('Extra removed.');
       return;
     }
-    setLastSkip(task);
+    setLastSkipId(id);
     announce('Skipped for today. Undo is under the card.');
   };
+  const skipped = (task: Task) => skippedId(task.id, !!task.extra);
   const [minutesOpen, setMinutesOpen] = useState(false);
+  // The minutes before "Use N min", while its Undo shows.
+  const [minutesWas, setMinutesWas] = useState<number | null>(null);
   // The minutes sheet steps to the lighter-days choice in place; it opens on the minutes each time.
   const [minutesStep, setMinutesStep] = useState<'minutes' | 'lighter'>('minutes');
   const openMinutes = () => {
@@ -191,7 +202,12 @@ function Today({ preview }: { preview?: TodayPreview }) {
   const [completedOpen, setCompletedOpen] = useState(preview?.expand === 'completed');
   // Skipped opens by itself when it is all that is left of the day (the card over it points there), until it is folded by hand.
   const [skippedChoice, setSkippedOpen] = useState<boolean | null>(preview?.expand === 'skipped' ? true : null);
-  const undoable = !!lastSkip && skippedToday.some((t) => t.id === lastSkip.id);
+  const undoable = !!lastSkip;
+  // Handed back by Recite (a skip there shows its Undo here) or Week ahead (one of today's tasks, opened in its sheet).
+  useTodayHandoff((handoff) => {
+    if ('skipped' in handoff) skippedId(handoff.skipped, handoff.extra);
+    else setOpened(handoff.open);
+  });
 
   // What is still to do, the plan's own order: the first is the one to begin with.
   const queue: Item[] = useMemo(() => [...pending.map((task) => ({ type: 'task' as const, task })), ...(reading && readLeft ? [{ type: 'read' as const, reading }] : [])], [pending, reading, readLeft]);
@@ -410,6 +426,21 @@ function Today({ preview }: { preview?: TodayPreview }) {
             </View>
           </View>
 
+          {minutesWas !== null ? (
+            // "Use N min" reaches past today: what it was is kept, said, and can be put back (as on Goals).
+            <Notice
+              tone="emerald"
+              text={`Daily minutes are now ${settings.minutes}`}
+              action={{
+                label: 'Undo',
+                onPress: () => {
+                  const was = minutesWas;
+                  void updateSettings({ ...settings, minutes: was }).then(() => setMinutesWas(null));
+                },
+              }}
+            />
+          ) : null}
+
           {summary ? (
             <Summary
               summary={summary}
@@ -459,23 +490,21 @@ function Today({ preview }: { preview?: TodayPreview }) {
 
           {undoable ? (
             // The undo sits where the skip happened.
-            <View style={styles.undo}>
-              <Txt variant="label" tone="muted" style={styles.grow}>
-                {lastSkip ? `${lookOf(lastSkip).label} skipped` : 'Skipped'}
-              </Txt>
-              <Button
-                kind="outline"
-                small
-                label="Undo"
-                onPress={() => {
+            // Already said as the skip landed (`skipped`): the notice stays quiet.
+            <Notice
+              quiet
+              tone="emerald"
+              text={lastSkip ? `${lookOf(lastSkip).label} skipped` : 'Skipped'}
+              action={{
+                label: 'Undo',
+                onPress: () => {
                   // The row leaves with the task's return (it shows only while the task is still skipped): one change, drawn together.
                   const t = lastSkip;
                   fold(reduced);
-                  if (t)
-                    void broughtBack(undoSkip(t.id)).then(() => setLastSkip(null));
-                }}
-              />
-            </View>
+                  if (t) void broughtBack(undoSkip(t.id)).then(() => setLastSkipId(null));
+                },
+              }}
+            />
           ) : null}
 
           {upNext.length ? (
@@ -676,7 +705,8 @@ function Today({ preview }: { preview?: TodayPreview }) {
                 <Button
                   label={`Use ${status.neededMinutes} min`}
                   onPress={() => {
-                    void updateSettings({ ...settings, minutes: Math.min(MAX_MINUTES, status.neededMinutes) });
+                    const was = settings.minutes;
+                    void updateSettings({ ...settings, minutes: Math.min(MAX_MINUTES, status.neededMinutes) }).then(() => setMinutesWas((kept) => kept ?? was));
                     setMinutesOpen(false);
                   }}
                 />
@@ -875,32 +905,6 @@ function PlanLine({ tone, label, value }: { tone: HueName; label: string; value:
 }
 
 /**
- * A task as a row of a grouped list (Up next, Skipped, Completed): its kind on a tinted tile, the kind's name,
- * what it covers, and its minutes (or how it went). The row opens the task's sheet, where it can be started,
- * skipped, brought back, explained or found in History.
- */
-function TaskRow({ task, state = 'pending', onPress }: { task: Task; state?: 'pending' | 'skipped' | 'done'; onPress: () => void }) {
-  const look = lookOf(task);
-  const minutes = Math.max(1, Math.round(task.minutes ?? 0));
-  const detail = state === 'done' ? (task.rating ? RATING_WORD[task.rating] : 'Done') : state === 'skipped' ? undefined : `${minutes} min`;
-  const title = task.extra && !task.logged ? `${look.label}, extra` : task.logged ? `${look.label}, logged` : look.label;
-  const place = unbroken(shortTitle(task, titleOfRanges));
-  return (
-    <ListRow
-      strong
-      quiet={state !== 'pending'}
-      leading={<KindTile tone={look.tone} symbol={symbolOf(task)} quiet={state !== 'pending'} />}
-      title={title}
-      subtitle={place}
-      detail={detail}
-      spoken={spokenText([title, place, state === 'done' ? detail : state === 'skipped' ? 'skipped' : counted(minutes, 'minute')].join(', '))}
-      accessibilityHint={state === 'done' ? 'Opens how it went' : state === 'skipped' ? 'Opens it, to bring it back' : 'Opens it, to start or skip'}
-      onPress={onPress}
-    />
-  );
-}
-
-/**
  * The featured card, one layout for every kind of work (and for reading), on the kind's wash. A header: the kind
  * in its colour, and ⋯ at the trailing corner for everything else that can be done with it. The content: what it
  * covers in the card's largest words, its ayahs and where it is under them, and the kind's art at the trailing
@@ -985,7 +989,9 @@ function FeatureCard({
           {label}
         </Txt>
         {onMenu ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="More" accessibilityHint={menuHint} hitSlop={{ right: space.m }} onPress={menu} style={({ pressed }) => [styles.featureMenu, pressed && { opacity: opacity.pressed }]}>
+          // The whole 44-point square is the button, inside its row's bounds (Q-067): iOS does not hit-test outside a
+          // parent's frame, so a touch area made of negative margins and hitSlop missed taps (VoiceOver's at its centre).
+          <Pressable accessibilityRole="button" accessibilityLabel="More" accessibilityHint={menuHint} onPress={menu} style={({ pressed }) => [styles.featureMenu, pressed && { opacity: opacity.pressed }]}>
             <SymbolView accessible={false} name="ellipsis" size={icon.l} weight="semibold" tintColor={hue[tone].text} />
           </Pressable>
         ) : null}
@@ -1127,7 +1133,7 @@ function TaskFeature({ task, newPaused, onWhy, onSkipped, onOpen }: { task: Task
         onMenu={async () => {
           feel.select();
           const picked = await actionMenu([
-            { key: 'skip', label: task.extra ? 'Remove this extra' : 'Skip for today' },
+            { key: 'skip', label: skipLabel(task) },
             { key: 'why', label: whyTitle(task) },
             { key: 'log', label: task.kind === 'new' ? (task.relearn ? 'Mark as relearned' : 'Mark as memorized') : 'Mark as reviewed' },
           ]);
@@ -1137,18 +1143,16 @@ function TaskFeature({ task, newPaused, onWhy, onSkipped, onOpen }: { task: Task
         }}>
         <Button tall label={startWord(task)} kind="go" tone={look.tone} onPress={() => start(task)} feedback={feel.commit} />
       </FeatureCard>
-      <Sheet visible={!!asking} title={SKIP_ALL.title} message={SKIP_ALL.message} onClose={() => setAsking(null)}>
-        <Button label="Keep it" onPress={() => setAsking(null)} />
-        <Button
-          label="Skip anyway"
-          kind="text"
-          onPress={() => {
-            const t = asking;
-            setAsking(null);
-            if (t) void skipTask(t.id).then((ok) => ok && onSkipped(t));
-          }}
-        />
-      </Sheet>
+      <SkipAllSheet
+        visible={!!asking}
+        onClose={() => setAsking(null)}
+        onKeep={() => setAsking(null)}
+        onSkip={() => {
+          const t = asking;
+          setAsking(null);
+          if (t) void skipTask(t.id).then((ok) => ok && onSkipped(t));
+        }}
+      />
     </>
   );
 }
@@ -1421,9 +1425,6 @@ function QuietActions({ hifz, openMemorize }: { hifz: boolean; openMemorize?: bo
   );
 }
 
-/** Asked before a skip that leaves the day with nothing recited: one wording, on the card and in the task's sheet. */
-const SKIP_ALL = { title: 'Skip everything?', message: 'Your streak needs one recitation a day.' } as const;
-
 /**
  * A task of today's in a sheet, opened from its card: its art, what it covers, a few words of why,
  * its flags, and Start, with Open in mushaf, Why this?, Mark as memorized or reviewed and Skip for today. Done, it offers History; skipped, Bring back.
@@ -1490,17 +1491,16 @@ function TaskSheet({ task, skipped: skippedNow, newPaused, onClose, onSkipped }:
   };
   if (step === 'skip') {
     return (
-      <Sheet visible={!!task} title={SKIP_ALL.title} message={SKIP_ALL.message} kicker={{ label: look.label, tone: look.tone }} onClose={onClose}>
-        <Button label="Keep it" onPress={back} />
-        <Button
-          label="Skip anyway"
-          kind="text"
-          onPress={() => {
-            onClose();
-            void skipTask(t.id).then((ok) => ok && onSkipped(t));
-          }}
-        />
-      </Sheet>
+      <SkipAllSheet
+        visible={!!task}
+        kicker={{ label: look.label, tone: look.tone }}
+        onClose={onClose}
+        onKeep={back}
+        onSkip={() => {
+          onClose();
+          void skipTask(t.id).then((ok) => ok && onSkipped(t));
+        }}
+      />
     );
   }
   if (step === 'why') {
@@ -1602,7 +1602,7 @@ function TaskSheet({ task, skipped: skippedNow, newPaused, onClose, onSkipped }:
             },
             {
               key: 'skip',
-              label: t.extra ? 'Remove this extra' : 'Skip for today',
+              label: skipLabel(t),
               symbol: (t.extra ? 'minus.circle' : 'forward') as 'minus.circle',
               destructive: !!t.extra,
               hint: t.extra ? undefined : 'Leaves it out of today’s plan. You can bring it back.',
@@ -1754,9 +1754,10 @@ const styles = StyleSheet.create({
   workFill: { backgroundColor: color.muted },
   workOver: { backgroundColor: hue.sand.base },
   feature: { borderRadius: radius.round, borderCurve: 'continuous', padding: space.ml, gap: space.m },
-  featureHead: { flexDirection: 'row', alignItems: 'center', minHeight: 24 },
+  // The row is the menu button's full height, drawn over the card's padding and gap as the 24-point label row was.
+  featureHead: { flexDirection: 'row', alignItems: 'center', minHeight: control.minTouch, marginVertical: -(control.minTouch - FEATURE_HEAD) / 2, marginRight: -space.m },
   // The ⋯ at the card's trailing corner: a 44-pt touch area drawn into the card's padding, so the glyph sits on the card's own inset.
-  featureMenu: { width: control.minTouch, height: control.minTouch, alignItems: 'flex-end', justifyContent: 'center', marginVertical: -space.m },
+  featureMenu: { width: control.minTouch + space.m, height: control.minTouch, alignItems: 'flex-end', justifyContent: 'center', paddingRight: space.m },
   featureMeta: { gap: space.xs },
   featureFacts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.l, rowGap: space.xs, marginTop: space.s },
   fact: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
@@ -1769,7 +1770,6 @@ const styles = StyleSheet.create({
   stateWords: { gap: space.xs },
   centred: { alignItems: 'center' },
   facts: { flexDirection: 'row', gap: space.s, paddingVertical: space.s },
-  undo: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: control.minTouch, paddingHorizontal: space.xs, marginTop: -space.m },
   quiet: { opacity: 0.6 },
   marks: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   mark: { borderRadius: radius.full, paddingHorizontal: space.m, minHeight: 28, justifyContent: 'center' },

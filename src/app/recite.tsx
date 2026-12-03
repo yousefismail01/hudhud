@@ -40,11 +40,13 @@ import { MushafPages } from '@/ui/mushaf-page';
 import { TaskMeaning } from '@/ui/task-meaning';
 import { AyahSheet } from '@/ui/ayah-sheet';
 import { PlayerBar, PlayerCard } from '@/ui/player-card';
-import { Sheet } from '@/ui/sheet';
 import { useAnnounce } from '@/ui/states';
 import { Chips } from '@/ui/social';
 import { actionMenu } from '@/ui/action-menu';
 import { WhySheet } from '@/ui/why-sheet';
+import { SkipAllSheet, skipLabel } from '@/ui/skip-flow';
+import { backToToday } from '@/components/today-handoff';
+import { whyTitle } from '@/lib/why';
 import { lookOf, mainRanges, mainTitle, thenLine } from '@/ui/task-look';
 import { color, control, hue, icon, margin, radius, ratingHue, space, stroke, useLines } from '@/ui/tokens';
 import { RatingChoices } from '@/ui/rating-choice';
@@ -245,13 +247,26 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const tone = look.tone;
   // Forgot on new lines: they were not learned, so the finish speaks of the effort, not of memorizing.
   const notYet = rated?.rating === 'weak' && task.kind === 'new';
+  // The skip Today's card and sheet make (ui/skip-flow): checked, and on success back on Today with its Undo for this task.
+  const skipNow = async () => {
+    setFailed(false);
+    let ok = false;
+    try {
+      ok = await skipTask(task.id);
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      feel.error();
+      setFailed(true);
+      return;
+    }
+    release();
+    backToToday({ skipped: task.id, extra: !!task.extra });
+  };
   const skip = () => {
     if (skipMissesDay(task.id)) setAsking(true);
-    else
-      void skipTask(task.id).then(() => {
-        release();
-        router.back();
-      });
+    else void skipNow();
   };
   const recitedToday = log.some((row) => row.day === dayKey(now));
   // The pace this task's timing would teach is not yet the reciter's own: the timer is the gentle default.
@@ -363,8 +378,8 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const openMenu = async () => {
     feel.select();
     const picked = await actionMenu([
-      { key: 'skip', label: 'Skip for today' },
-      { key: 'why', label: 'Why this?' },
+      { key: 'skip', label: skipLabel(task) },
+      { key: 'why', label: whyTitle(task) },
       { key: 'mushaf', label: 'Open in mushaf' },
     ]);
     if (picked === 'skip') skip();
@@ -637,20 +652,15 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
           openTafsir(at);
         }}
       />
-      <Sheet visible={asking} title="Skip everything?" message="Your streak needs one recitation a day." onClose={() => setAsking(false)}>
-        <Button label="Keep it" onPress={() => setAsking(false)} />
-        <Button
-          label="Skip anyway"
-          kind="text"
-          onPress={() => {
-            setAsking(false);
-            void skipTask(task.id).then(() => {
-              release();
-              router.back();
-            });
-          }}
-        />
-      </Sheet>
+      <SkipAllSheet
+        visible={asking}
+        onClose={() => setAsking(false)}
+        onKeep={() => setAsking(false)}
+        onSkip={() => {
+          setAsking(false);
+          void skipNow();
+        }}
+      />
     </SafeAreaView>
   );
 }
