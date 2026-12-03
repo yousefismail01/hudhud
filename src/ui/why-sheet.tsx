@@ -125,7 +125,7 @@ export function WhyFacts({ task, why, onClose }: { task: Task | null; why: Why |
 }
 
 /** One section of the task: its name, why it is here, when it was last recited and is due, and how it is held. */
-function SectionRow({ p, kind }: { p: PassageWhy & Partial<Pick<PassageGroup, 'passages' | 'overdueMin' | 'dueInMax'>>; kind: Task['kind'] }) {
+function SectionRow({ p, kind }: { p: PassageWhy & Partial<Pick<PassageGroup, 'passages'>>; kind: Task['kind'] }) {
   const tone = CONFIDENCE_TONE[p.confidence];
   const reason = rowReason(p, kind);
   const timing = rowTiming(p);

@@ -317,23 +317,18 @@ describe('the Why sheet in words (title, a section\u2019s reason, its timing)', 
     expect(rowTiming({ ...t, lastRecitedDays: 1, dueInDays: 4 })).toBe('Recited yesterday · due in 4 days');
     expect(rowTiming({ ...t, lastRecitedDays: null })).toBe('Not recited here yet · due today');
     expect(rowTiming({ ...t, held: 'by heart' })).toBe('Recited 17 days ago · checked once a year');
-    // Several sections in one row need not share a due day: the row says their span, never a bare "past due".
-    expect(rowTiming({ ...t, overdueDays: 5, overdueMin: 3 })).toBe('Recited 17 days ago · due 3–5 days ago');
-    expect(rowTiming({ ...t, overdueDays: 3, overdueMin: 3 })).toBe('Recited 17 days ago · due 3 days ago');
-    expect(rowTiming({ ...t, dueInDays: 2, dueInMax: 4 })).toBe('Recited 17 days ago · due in 2–4 days');
-    expect(rowTiming({ ...t, dueInMax: 0 })).toBe('Recited 17 days ago · due today');
+    // Several sections in one row need not share a due day: only "past due" is said of it, never a figure (CLAUDE.md: a row of several sections claims no figure).
+    expect(rowTiming({ ...t, overdueDays: 3, passages: [1, 2] })).toBe('Recited 17 days ago · past due');
+    expect(rowTiming({ ...t, passages: [1, 2] })).toBe('Recited 17 days ago');
   });
 
-  it('every row of a grouped section carries its figure (groupPassages + rowTiming)', () => {
+  it('a grouped row claims no figure; due today and due later are never one row', () => {
     const mulk = passageOfAyah(surahRange(67).start);
     const base: PassageWhy = { passage: mulk, title: '', lastRecitedDays: 20, comesRoundDays: 14, held: 'steady', overdueDays: 4, dueInDays: 0, confidence: 'solid', chosen: 'walk' };
     const rows = groupPassages([base, { ...base, passage: mulk + 1, overdueDays: 6 }]);
     expect(rows).toHaveLength(1);
-    expect(rowTiming(rows[0])).toBe('Recited 20 days ago · due 4–6 days ago');
-    // Due today beside due later is two rows: one span never mixes the two.
+    expect(rowTiming(rows[0])).toBe('Recited 20 days ago · past due');
     expect(groupPassages([{ ...base, overdueDays: 0 }, { ...base, passage: mulk + 1, overdueDays: 0, dueInDays: 2 }])).toHaveLength(2);
-    for (const row of groupPassages([base, { ...base, passage: mulk + 1, overdueDays: 6 }, { ...base, passage: mulk + 2, overdueDays: 0, dueInDays: 3 }])) {
-      expect(rowTiming(row)).toMatch(/due (today|tomorrow|yesterday|in \d|\d)/);
-    }
   });
+
 });
