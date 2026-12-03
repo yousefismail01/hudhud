@@ -58,6 +58,8 @@ import { WeekChart } from '@/ui/week-chart';
 import { DAY_WORDS, DayMark, MARK_OF } from '@/ui/calendar';
 
 const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
+/** The featured card's label row as it is drawn; its touch area is the full 44 points around it. */
+const FEATURE_HEAD = 24;
 
 /**
  * How Today is laid out. One list that scrolls, in the order a day is worked through: the title and the date;
@@ -987,7 +989,9 @@ function FeatureCard({
           {label}
         </Txt>
         {onMenu ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="More" accessibilityHint={menuHint} hitSlop={{ right: space.m }} onPress={menu} style={({ pressed }) => [styles.featureMenu, pressed && { opacity: opacity.pressed }]}>
+          // The whole 44-point square is the button, inside its row's bounds (Q-067): iOS does not hit-test outside a
+          // parent's frame, so a touch area made of negative margins and hitSlop missed taps (VoiceOver's at its centre).
+          <Pressable accessibilityRole="button" accessibilityLabel="More" accessibilityHint={menuHint} onPress={menu} style={({ pressed }) => [styles.featureMenu, pressed && { opacity: opacity.pressed }]}>
             <SymbolView accessible={false} name="ellipsis" size={icon.l} weight="semibold" tintColor={hue[tone].text} />
           </Pressable>
         ) : null}
@@ -1750,9 +1754,10 @@ const styles = StyleSheet.create({
   workFill: { backgroundColor: color.muted },
   workOver: { backgroundColor: hue.sand.base },
   feature: { borderRadius: radius.round, borderCurve: 'continuous', padding: space.ml, gap: space.m },
-  featureHead: { flexDirection: 'row', alignItems: 'center', minHeight: 24 },
+  // The row is the menu button's full height, drawn over the card's padding and gap as the 24-point label row was.
+  featureHead: { flexDirection: 'row', alignItems: 'center', minHeight: control.minTouch, marginVertical: -(control.minTouch - FEATURE_HEAD) / 2, marginRight: -space.m },
   // The ⋯ at the card's trailing corner: a 44-pt touch area drawn into the card's padding, so the glyph sits on the card's own inset.
-  featureMenu: { width: control.minTouch, height: control.minTouch, alignItems: 'flex-end', justifyContent: 'center', marginVertical: -space.m },
+  featureMenu: { width: control.minTouch + space.m, height: control.minTouch, alignItems: 'flex-end', justifyContent: 'center', paddingRight: space.m },
   featureMeta: { gap: space.xs },
   featureFacts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.l, rowGap: space.xs, marginTop: space.s },
   fact: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
