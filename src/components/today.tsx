@@ -430,7 +430,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
             // "Use N min" reaches past today: what it was is kept, said, and can be put back (as on Goals).
             <Notice
               tone="emerald"
-              text={`Daily minutes are now ${settings.minutes}`}
+              text={`Now ${settings.minutes} min a day`}
               action={{
                 label: 'Undo',
                 onPress: () => {

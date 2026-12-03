@@ -415,7 +415,9 @@ export default function MushafScreen() {
         ref={list}
         data={PAGES}
         extraData={`${prefs.mode}${prefs.translation}${prefs.shade}${textSize}${style}${active}${only}`}
-        keyExtractor={(p) => String(p)}
+        // Keyed by the font style too: a change of light/dark mounts each page fresh with the scheme's page fonts (the
+        // native text kept the first family it was given: dark text on the dark page after a switch, verification D1).
+        keyExtractor={(p) => `${p}-${style}`}
         horizontal
         scrollsToTop={false}
         pagingEnabled

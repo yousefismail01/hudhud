@@ -177,9 +177,9 @@ export default function KhatmScreen() {
           <View style={styles.stats}>
             <StatTile layout="stack" icon={<SymbolView accessible={false} name="book" size={icon.l} tintColor={hue.gold.base} />} value={tally.juzRead} label="Juz read" />
             <View style={styles.statRule} />
-            <StatTile layout="stack" icon={<SymbolView accessible={false} name="calendar" size={icon.l} tintColor={hue.violet.base} />} value={tally.daysActive} label="Days active" />
+            <StatTile layout="stack" icon={<SymbolView accessible={false} name="calendar" size={icon.l} tintColor={hue.violet.base} />} value={tally.daysActive} label={tally.daysActive === 1 ? 'Day active' : 'Days active'} />
             <View style={styles.statRule} />
-            <StatTile layout="stack" icon={<SymbolView accessible={false} name="flag.fill" size={icon.l} tintColor={hue.emerald.base} />} value={tally.daysLeft ?? '–'} label="Days left" />
+            <StatTile layout="stack" icon={<SymbolView accessible={false} name="flag.fill" size={icon.l} tintColor={hue.emerald.base} />} value={tally.daysLeft ?? '–'} label={tally.daysLeft === 1 ? 'Day left' : 'Days left'} />
           </View>
           {late ? (
             <View style={styles.late}>

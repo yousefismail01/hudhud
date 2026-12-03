@@ -375,7 +375,7 @@ export default function GoalsScreen() {
       <NavBar title="Goals" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {minutesWas !== null && !failed ? (
-          <Notice tone="emerald" text={`Daily minutes are now ${settings.minutes}`} action={{ label: 'Undo', onPress: undoMinutes }} />
+          <Notice tone="emerald" text={`Now ${settings.minutes} min a day`} action={{ label: 'Undo', onPress: undoMinutes }} />
         ) : null}
         {failed ? (
           <Txt variant="body" tone="coral">
