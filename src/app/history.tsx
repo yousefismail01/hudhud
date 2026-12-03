@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { type ComponentRef, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { juzOfAyah, pageRange } from '@/data/quran';
@@ -33,6 +33,7 @@ import { useReducedMotion } from '@/components/motion';
 import { Scene } from '@/ui/catalogue-art';
 import { CalendarLegend, DayMark, type DayState } from '@/ui/calendar';
 import { SegmentedControl } from '@/ui/controls';
+import { confirm, tell } from '@/ui/confirm';
 import { Button, feel, IconButton, NavBar } from '@/ui/core';
 import { SearchField } from '@/ui/fields';
 import { announce } from '@/ui/states';
@@ -162,22 +163,16 @@ export default function HistoryScreen() {
     const kase = await deletionOf(id).catch(() => null);
     if (!kase) return;
     feel.press();
-    Alert.alert(DELETE_TITLE, DELETION_WORDS[kase], [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          setOpen(null);
-          deleteEntry(id)
-            .then((done) => (done ? feel.commit() : null))
-            .catch(() => {
-              feel.error();
-              Alert.alert('Not deleted', 'Nothing was changed. Try again.');
-            });
-        },
-      },
-    ]);
+    if (!(await confirm({ title: DELETE_TITLE, message: DELETION_WORDS[kase], confirm: 'Delete', destructive: true }))) return;
+    setOpen(null);
+    // A null answer is a deletion that did not happen (Q-042): said, never silent.
+    const done = await deleteEntry(id).catch(() => null);
+    if (done) {
+      feel.commit();
+      return;
+    }
+    feel.error();
+    void tell('Not deleted', 'Nothing was changed. Try again.');
   };
 
   const inner = Math.min(width, 560) - margin.screen * 2;
