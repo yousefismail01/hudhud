@@ -1,6 +1,6 @@
 import { surahRange } from '@/data/quran';
 
-import { ayahIndexAt, basmalaIn, DEFAULT_RECITER, knownReciter, movePin, opensWithBasmala, RECITERS, playsOn, previousAyah, queueOf, reciterOf, reciterSections, stepQueue, togglePin } from './audio-reciters';
+import { ayahIndexAt, basmalaIn, DEFAULT_RECITER, knownReciter, movePin, opensWithBasmala, RECITERS, inQueue, playsOn, previousAyah, queueOf, reciterOf, reciterSections, stepQueue, togglePin } from './audio-reciters';
 
 describe('reciters', () => {
   it('has each reciter once, the default among them; an id it does not have reads as the default', () => {
@@ -116,5 +116,19 @@ describe('a queue of stretches apart (E2)', () => {
     expect(previousAyah(q)).toBeNull();
     expect(playsOn({ ...q, ayah: 11 })).toBe(false);
     expect(playsOn({ ...q, ayah: 10 })).toBe(true);
+  });
+});
+
+describe('a queue given overlapping stretches', () => {
+  it('recites each ayah once and ends', () => {
+    const q = queueOf([
+      { start: 1, end: 5 },
+      { start: 3, end: 8 },
+      { start: 1, end: 5 },
+    ]);
+    const out: number[] = [];
+    for (let at = q; at && out.length < 50; at = stepQueue(at)) out.push(at.ayah);
+    expect(out).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(inQueue(q!, 9)).toBe(false);
   });
 });

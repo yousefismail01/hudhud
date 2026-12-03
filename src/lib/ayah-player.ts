@@ -55,7 +55,7 @@ import commands from '../../modules/now-playing-commands';
 import { ayahRef, type AyahRange, surahRange } from '@/data/quran';
 
 import { holdSession } from './audio-session';
-import { ayahIndexAt, basmalaIn, nextAyah, opensWithBasmala, playsOn, previousAyah, type Queue, queueOf, reciterOf, stepQueue } from './audio-reciters';
+import { ayahIndexAt, basmalaIn, inQueue, nextAyah, opensWithBasmala, playsOn, previousAyah, type Queue, queueOf, reciterOf, stepQueue } from './audio-reciters';
 import { setFlightGauge } from './flight-recorder';
 import { keepPrefs, readerPrefs, SPEEDS } from './mushaf-place';
 import { recitationOf, type SurahRecitation } from './recitations';
@@ -391,7 +391,8 @@ function tick(ms: number, ended: boolean, fileMs: number) {
     return;
   }
   // The clock well before this ayah (the lock screen's scrubber, dragged back): the queue goes back with it.
-  if (queue.times === 1 && there < index && ms < from - 1000 && queue.ayah - (index - there) >= 1) {
+  // With stretches, only to an ayah the queue recites: never into the ayahs between them (E2).
+  if (queue.times === 1 && there < index && ms < from - 1000 && queue.ayah - (index - there) >= 1 && inQueue(queue, queue.ayah - (index - there))) {
     basmalaFor = null;
     publish({ ...state, queue: { ...queue, ayah: queue.ayah - (index - there), round: 0 } });
     return;

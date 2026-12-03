@@ -4,6 +4,7 @@
  * (lib/recitations.ts, built by scripts/build-recitations.py). Pure.
  */
 import { ayahRef, type AyahRange } from '@/data/quran';
+import { minus } from '@/lib/coverage';
 
 export type Reciter = { id: string; name: string; note?: string };
 
@@ -67,6 +68,11 @@ export function previousAyah(q: Queue): number | null {
   return i > 0 ? q.stretches[i - 1].end : null;
 }
 
+/** True when ayah `id` is one the queue recites (always, without stretches: any ayah from the mushaf). */
+export function inQueue(q: Queue, id: number): boolean {
+  return !q.stretches || q.stretches.some((s) => s.start <= id && id <= s.end);
+}
+
 /** True when the ayah after `q.ayah` follows it in the mushaf (so the surah's file may simply play on). */
 export function playsOn(q: Queue): boolean {
   return nextAyah(q) === q.ayah + 1;
@@ -86,7 +92,13 @@ export function stepQueue(q: Queue): Queue | null {
  * alone. Null when there is nothing to recite.
  */
 export function queueOf(stretches: readonly AyahRange[], times = 1, from?: number): Queue | null {
-  const valid = stretches.filter((s) => Number.isInteger(s.start) && Number.isInteger(s.end) && s.start >= 1 && s.end >= s.start).map((s) => ({ start: s.start, end: s.end }));
+  // Valid, and each ayah once: a part of a stretch already given earlier is dropped, the order kept (overlapping
+  // stretches would otherwise send the queue back round them for ever).
+  const valid: AyahRange[] = [];
+  for (const s of stretches) {
+    if (!Number.isInteger(s.start) || !Number.isInteger(s.end) || s.start < 1 || s.end < s.start) continue;
+    for (const part of minus([s], valid)) valid.push(part);
+  }
   const reps = Math.max(1, times);
   if (from !== undefined && !valid.some((s) => s.start <= from && from <= s.end)) return { ayah: from, end: from, times: reps, round: 0 };
   if (!valid.length) return null;

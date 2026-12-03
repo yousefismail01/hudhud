@@ -96,6 +96,17 @@ export function mainRanges(task: Pick<Task, 'ranges' | 'then'>): Task['ranges'] 
   return own.length ? own : task.ranges;
 }
 
+/**
+ * The stretches as they are recited and heard: an old review in its reading order (its pieces, as its title names
+ * them: a wrapped run, then the pieces from before it), anything else in mushaf order. Playback follows this
+ * (E2, E17); the pages shown stay in mushaf order.
+ */
+export function heardStretches(task: Pick<Task, 'kind' | 'ranges' | 'then' | 'pieces'>): Task['ranges'] {
+  if (task.kind === 'old' && task.pieces?.length) return task.pieces.flatMap((p) => p.ranges);
+  const main = mainRanges(task);
+  return [...main, ...(task.then?.ranges ?? [])].sort((a, b) => a.start - b.start);
+}
+
 /** "Then new: Al-Mulk 6–9 · 4 min", the second line of a relearning task that goes on into new lines. */
 export function thenLine(task: Pick<Task, 'then'>): string | null {
   if (!task.then) return null;

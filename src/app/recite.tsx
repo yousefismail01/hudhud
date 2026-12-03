@@ -46,7 +46,7 @@ import { WhySheet } from '@/ui/why-sheet';
 import { SkipAllSheet, skipLabel } from '@/ui/skip-flow';
 import { backToToday } from '@/components/today-handoff';
 import { whyTitle } from '@/lib/why';
-import { lookOf, mainRanges, mainTitle, thenLine } from '@/ui/task-look';
+import { heardStretches, lookOf, mainRanges, mainTitle, thenLine } from '@/ui/task-look';
 import { color, control, hue, icon, margin, radius, ratingHue, space, stroke, useLines } from '@/ui/tokens';
 import { RatingChoices } from '@/ui/rating-choice';
 import { face, Txt } from '@/ui/type';
@@ -364,7 +364,8 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const minutes = Math.max(1, Math.round(task.minutes ?? 0));
   // New lines are heard each ayah three times, then recited back; review once through.
   // Exactly the stretches shown, in their order: never the ayahs between them (E2).
-  const listen = () => playStretches(stretches, task.kind === 'new' ? LISTEN_TIMES : 1);
+  const heard = heardStretches(task);
+  const listen = () => playStretches(heard, task.kind === 'new' ? LISTEN_TIMES : 1);
   const openMenu = async () => {
     feel.select();
     const picked = await actionMenu([
@@ -628,7 +629,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         }}
         onPlay={() => {
           if (held === null) return;
-          playStretches(stretches, 1, held);
+          playStretches(heard, 1, held);
           setHeld(null);
         }}
         onRepeat={() => {
