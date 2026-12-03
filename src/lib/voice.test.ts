@@ -42,6 +42,8 @@ const RULES: { name: string; pattern: RegExp; use: string }[] = [
   // A day without recitation is never "missed" (CONTENT_STYLE_GUIDE: never shame).
   { name: 'missed day', pattern: /\b[Mm]iss(ed)? (a |the |few |\d+ )?days?\b|\bmissed day\b/, use: 'a day with no recitation' },
   // A question put for effect (the guide bans "Ready to take the next step?" by name).
+  // One error shape (Q-019): a save says "Not saved. Try again."; anything else "Couldn’t <do it>. Try again."
+  { name: 'other error shape', pattern: /Please try again|did not save|didn’t save/i, use: 'Not saved. Try again. / Couldn’t <do it>. Try again.' },
   { name: 'rhetorical opener', pattern: /^Ready (to|for)\b[^.]*\?$/, use: 'the plain statement' },
 ];
 

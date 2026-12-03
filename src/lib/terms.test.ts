@@ -1,6 +1,7 @@
 /**
  * One name per concept (docs/UX_JOURNEY_AUDIT.md recommendation 5, the glossary in docs/DESIGN.md): the names
- * retired from the screens stay retired. Scans src/app, src/components and src/ui (not tests, not comments) for
+ * retired from the screens stay retired. Scans src/app, src/components, src/ui and the libraries that hold screen
+ * words (src/lib/*-words.ts, shown, health, week-report, why, game, social/words; not tests, not comments) for
  * string literals and JSX text that use a retired name.
  */
 type Entry = { name: string; isDirectory: () => boolean };
@@ -37,6 +38,22 @@ const RETIRED: { pattern: RegExp; use: string }[] = [
   { pattern: /(Done|track ·|time ·|done) about /, use: 'around' },
   // The khatm starts one way.
   { pattern: /Begin a khatm|Start a Khatm/, use: 'Start a khatm' },
+  // How memorized material is held (D4): Solid / Developing / Needs attention.
+  { pattern: /strong sections|sections are strong/i, use: 'Solid' },
+  // Your own awards are Badges (D5); "milestone" is a friend's feed item only.
+  { pattern: /title="(Milestones|Achievements)"|(['"`>]\s*)Achievements(\s*['"`<])/, use: 'Badges' },
+  // The learning-order screen (D6); "Up next" is Today's list only.
+  { pattern: /NavBar title="Up next"|label="Up next"|in Up next\b|title="Up next"\s*\n\s*subtitle/, use: 'Learning order' },
+  // A section memorized in full is memorized, never kept (D7).
+  { pattern: /\bsections? kept\b|\} kept so far|\$\{unit\} kept/i, use: 'memorized' },
+  // Lock in is retired (D10).
+  { pattern: /(['"`>]\s*)Lock in\b/, use: 'nothing: the screen is gone' },
+  // Noor is a name: always capitalised (Q-019).
+  { pattern: /(\d|\}|\b[Mm]ost|\b[Pp]lus|progress,) noor\b/, use: 'Noor' },
+  // Freezes are held (Q-032); setting aside has one name.
+  { pattern: /freezes? left\b|Take a break/, use: 'held / Set aside' },
+  // One spelling each (Q-019).
+  { pattern: /Open in Mushaf|daily minutes|Juz’ read|Active Khatm/, use: 'Open in mushaf / minutes a day / Juz read / Your khatm' },
 ];
 
 /** Comment lines are not what a reciter reads. */
@@ -48,7 +65,9 @@ const spoken = (text: string) =>
     .join('\n');
 
 describe('one name per concept', () => {
-  const files = ['src/app', 'src/components', 'src/ui'].flatMap((dir) => walk(path.join(ROOT, dir)));
+  const WORD_LIBS = /^src\/lib\/([\w-]+-words|shown|health|week-report|why|game)\.ts$|^src\/lib\/social\/words\.ts$/;
+  const libs = walk(path.join(ROOT, 'src/lib')).filter((file) => WORD_LIBS.test(path.relative(ROOT, file).split(path.sep).join('/')));
+  const files = [...['src/app', 'src/components', 'src/ui'].flatMap((dir) => walk(path.join(ROOT, dir))), ...libs];
 
   it('no screen uses a retired name', () => {
     const found: string[] = [];
@@ -62,7 +81,8 @@ describe('one name per concept', () => {
     expect(found).toEqual([]);
   });
 
-  it('the scan sees the screens', () => {
+  it('the scan sees the screens and the word libraries', () => {
     expect(files.length).toBeGreaterThan(50);
+    expect(libs.length).toBeGreaterThanOrEqual(8);
   });
 });

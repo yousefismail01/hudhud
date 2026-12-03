@@ -274,7 +274,7 @@ function Flow() {
   /** The sections a sheet changed; one left alone keeps its ayahs. */
   const setSections = (kind: PickKind, n: number, chosen: ReadonlySet<number>, _every: number, before: ReadonlySet<number>, touched: ReadonlySet<number>) =>
     setKnown((mask) => withSections(mask, rangeOf(kind, n), chosen, before, touched));
-  useAnnounce(failed ? 'Your plan did not save. Try again.' : null);
+  useAnnounce(failed ? 'Not saved. Try again.' : null);
   if (step === 'front') {
     return (
       <Front onStart={next} />
@@ -508,7 +508,7 @@ function Flow() {
       <Rise delay={500} style={styles.footer}>
         {failed && (
           <Txt variant="caption" tone="coral" center accessibilityRole="alert">
-            Your plan did not save. Try again.
+            Not saved. Try again.
           </Txt>
         )}
         <Txt variant="caption" center>

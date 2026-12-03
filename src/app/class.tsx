@@ -311,7 +311,7 @@ function Student({ data, screen, act, reload }: { data: ClassData; screen: Socia
                       accessibilityHint="Applies this check to your plan"
                       busy={act.busy === `apply:${c.id}`}
                       disabled={act.busy !== null}
-                      onPress={() => void act.run(`apply:${c.id}`, async () => ((await screen.social.answerCheck(c, true)) ? { ok: true as const, value: 'ok' } : { ok: false as const, offline: false, message: 'That did not save. Try again.' }), { then: reload })}
+                      onPress={() => void act.run(`apply:${c.id}`, async () => ((await screen.social.answerCheck(c, true)) ? { ok: true as const, value: 'ok' } : { ok: false as const, offline: false, message: 'Not saved. Try again.' }), { then: reload })}
                     />
                   ) : (
                     <Tag label={RATING_WORD[c.rating]} tone={ratingHue[c.rating]} />
