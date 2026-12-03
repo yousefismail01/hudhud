@@ -2238,6 +2238,26 @@ function joinSegments(segments: Segment[]): Segment[] {
   return out;
 }
 
+/**
+ * The day's pieces with one surah's pieces in mushaf order (E10): a piece is placed before the first one already
+ * placed that shares a surah with it and begins later, so no surah is read from a later ayah back to an earlier
+ * one. Pieces of different surahs keep the order they were built in (late material and the run first).
+ */
+function inSurahOrder(segments: Segment[]): Segment[] {
+  const span = (s: Segment): [number, number] => [surahOfAyah(firstIdOf(s)).n, surahOfAyah(lastIdOf(s)).n];
+  const out: Segment[] = [];
+  for (const s of segments) {
+    const [a, b] = span(s);
+    const k = out.findIndex((o) => {
+      const [c, d] = span(o);
+      return firstIdOf(o) > firstIdOf(s) && c <= b && a <= d;
+    });
+    if (k < 0) out.push(s);
+    else out.splice(k, 0, s);
+  }
+  return out;
+}
+
 /** A built piece: the walk's role if the run is in it, else its first part's; other reasons kept in `joined`. */
 function pieceOf(s: Segment): TaskPiece {
   const first = s.find((x) => x.role !== 'rescue') ?? s[0];
@@ -2964,7 +2984,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     const joined = joinSegments(rescue ? [...segments, [{ take: rescue.take, role: 'rescue' }]] : segments);
     const alone = (s: Segment) => s.length === 1 && s[0].role === 'rescue';
     const rescueFolded = !!rescue && !joined.some(alone);
-    const kept = joined.filter((s) => !alone(s));
+    const kept = inSurahOrder(joined.filter((s) => !alone(s)));
     const pieces = kept.map(pieceOf);
     const takes = kept.flatMap((s) => s.map((x) => x.take));
     const folded = rescueFolded ? rescue!.take.minutes : 0;

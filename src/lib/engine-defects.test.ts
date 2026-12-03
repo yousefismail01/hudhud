@@ -230,7 +230,7 @@ describe('shape and continuity (Phase 5)', () => {
     expect(cuts).toEqual([]);
   });
 
-  pinned('E10: one surah\'s pieces in a day are read in mushaf order (never later ayahs first)', () => {
+  test('E10: one surah\'s pieces in a day are read in mushaf order (never later ayahs first)', () => {
     const reversed: string[] = [];
     for (const d of growingDays(45, 140)) {
       const old = d.plan.find((t) => t.kind === 'old');
