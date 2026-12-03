@@ -64,4 +64,4 @@ Recorded per phase: the mutation, the test that failed, the commit.
 | 1 | old title rule restored (`pieces[0].title`) | titles.test Q2 (three inventories in the first 20) | killed |
 | 2 | `resolveCompletion` credits the live task instead of the shown one | state/completion E1 | killed |
 | 3 | `planningView` returns `now` unchanged (no noon) | engine-defects E19, planning-view | killed |
-| 4 | `rebuildDay` ignores the basis (rebuild from progress now) | engine-defects E5, E34 | killed (they failed before the basis existed: pins) |
+| 4 | `rebuildDay` ignores the basis (rebuilds from progress now) | engine-defects E4–E34 group: 2 of 6 failed | killed |
