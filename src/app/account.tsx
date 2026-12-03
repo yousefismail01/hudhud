@@ -29,7 +29,7 @@ import { AuthPanel } from '@/ui/email-auth';
 import { OutlinedField } from '@/ui/fields';
 import { Footnote, Row, Rule } from '@/ui/rows';
 import { Sheet } from '@/ui/sheet';
-import { Skeleton } from '@/ui/states';
+import { Skeleton, useAnnounce } from '@/ui/states';
 import { color, margin, radius, space, useLines, opacity } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -129,6 +129,7 @@ function NewPassword({ account }: { account: Account }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useAnnounce(error);
   return (
     <Card style={styles.form}>
       <Txt variant="card" accessibilityRole="header">
@@ -282,6 +283,7 @@ function NameSheet({ visible, account, profile, onClose }: EditProps) {
       onClose();
     }
   };
+  useAnnounce(error);
   return (
     <Sheet keyboard visible={visible} title="Name" onClose={() => !busy && onClose()}>
       <Field
@@ -357,6 +359,7 @@ function HandleSheet({ visible, account, profile, onClose }: EditProps) {
       onClose();
     }
   };
+  useAnnounce(line);
   return (
     <Sheet keyboard visible={visible} title="Handle" message="How friends find you." onClose={() => !busy && onClose()}>
       <Field
@@ -379,7 +382,7 @@ function HandleSheet({ visible, account, profile, onClose }: EditProps) {
         onSubmitEditing={() => void save()}
       />
       {line ? (
-        <Txt variant="caption" tone={error ? 'coral' : ok ? 'emerald' : check === 'checking' ? 'muted' : 'coral'} accessibilityLiveRegion="polite">
+        <Txt variant="caption" tone={error ? 'coral' : ok ? 'emerald' : check === 'checking' ? 'muted' : 'coral'}>
           {line}
         </Txt>
       ) : null}
@@ -415,6 +418,7 @@ function AvatarSheet({ visible, account, profile, onClose }: EditProps) {
       setError(result.message);
     }
   };
+  useAnnounce(error);
   return (
     <Sheet visible={visible} title="Avatar" onClose={onClose}>
       {/* Colours first (the default: their initial on each), then the six illustrated ones; the current one ringed. */}
@@ -489,6 +493,7 @@ function PasswordSheet({ visible, account, onClose }: { visible: boolean; accoun
       onClose();
     }
   };
+  useAnnounce(note?.text);
   return (
     <Sheet keyboard visible={visible} title="New password" onClose={() => !busy && onClose()}>
       <Field
@@ -508,7 +513,7 @@ function PasswordSheet({ visible, account, onClose }: { visible: boolean; accoun
         onSubmitEditing={() => void save()}
       />
       {note ? (
-        <Txt variant="caption" tone={note.tone} accessibilityLiveRegion="polite">
+        <Txt variant="caption" tone={note.tone}>
           {note.text}
         </Txt>
       ) : null}

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { finishRow, monthYear } from '@/components/plan-summary';
@@ -11,6 +11,7 @@ import { Button, Tile } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
 import { type HueName, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
+import { announce } from '@/ui/states';
 
 /** Each choice in the colour its work has everywhere: new lines gold, both emerald, review blue. */
 const TONE: Record<Focus, HueName> = { new: 'gold', balanced: 'emerald', keep: 'blue' };
@@ -82,6 +83,14 @@ export function FocusPicker({
   onChange: (focus: Focus) => void;
 }) {
   const figures = useMemo(() => figuresFor(snapshot, settings, now, agenda, value, outlook), [snapshot, settings, now, agenda, value, outlook]);
+  const said = `${FOCUS_LABEL[value]}: ${figures.join(', ')}`;
+  // A new choice's figures are spoken (iOS has no live regions); the figures on opening are not.
+  const chosen = useRef(value);
+  useEffect(() => {
+    if (chosen.current === value) return;
+    chosen.current = value;
+    announce(said);
+  }, [value, said]);
 
   return (
     <View style={styles.picker}>
@@ -97,7 +106,7 @@ export function FocusPicker({
           </Tile>
         ))}
       </View>
-      <View style={styles.figures} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${FOCUS_LABEL[value]}: ${figures.join(', ')}`}>
+      <View style={styles.figures} accessible accessibilityLabel={said}>
         {figures.map((line) => (
           <Txt key={line} variant="label" style={styles.figure}>
             {line}

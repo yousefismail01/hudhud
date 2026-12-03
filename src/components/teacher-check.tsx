@@ -15,6 +15,7 @@ import { useStore } from '@/state/store';
 import { Button, Card } from '@/ui/core';
 import { ratingHue, space } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
+import { useAnnounce } from '@/ui/states';
 
 /** The words on the card: the check's title and rating. */
 export function checkLine(check: Pick<Check, 'range' | 'rating'>): string {
@@ -58,6 +59,7 @@ export function NewChecks({ social, classId }: { social: Pick<SocialValue, 'newC
   const { settings } = useStore();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  useAnnounce(failed ? 'That did not save. Try again.' : null);
   const list = classId ? newChecks.filter((c) => c.classId === classId) : newChecks;
   if (settings.hifz === false || list.length === 0) return null;
   const check = list[0];

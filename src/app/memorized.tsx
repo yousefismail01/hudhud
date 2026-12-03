@@ -17,6 +17,7 @@ import { confirm, tell } from '@/ui/confirm';
 import { Button, feel, NavBar } from '@/ui/core';
 import { color, type HueName, margin, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
+import { useAnnounce } from '@/ui/states';
 
 type Change = 'same' | Confidence;
 // Four across: each answer takes the rating's own word (Solid, Shaky, Forgot), short enough for a quarter of a small phone.
@@ -114,6 +115,7 @@ export default function MemorizedScreen() {
   // Leaving with choices made asks first, by Close or by the swipe back: nothing here is saved until Apply.
   const leave = () => router.back();
 
+  useAnnounce(diff.rows.length === 0 ? null : diff.summary);
   // A reader who does no hifz has nothing to edit here.
   if (settings.hifz === false) {
     return (
@@ -213,7 +215,7 @@ export default function MemorizedScreen() {
       <View style={styles.footer}>
         {/* What changes, once anything does (the total above is the progress). */}
         {nothing ? null : (
-          <Txt variant="caption" center accessibilityLiveRegion="polite">
+          <Txt variant="caption" center>
             {diff.summary}
           </Txt>
         )}

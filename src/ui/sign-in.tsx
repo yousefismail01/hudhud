@@ -7,6 +7,7 @@ import { useAccount } from '@/state/account';
 import { feel } from '@/ui/core';
 import { brand, radius, space, opacity } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
+import { useAnnounce } from '@/ui/states';
 
 /** The providers' own colours (`brand` in tokens), as their guidelines fix them: the same in both themes. */
 const GOOGLE = { fill: brand.googleFill, stroke: brand.googleStroke, text: brand.googleText } as const;
@@ -52,6 +53,7 @@ export function SignInButtons({ onDone, account: given }: { onDone?: () => void;
     }
   };
 
+  useAnnounce(error);
   return (
     <View style={styles.buttons}>
       <Pressable
@@ -101,7 +103,7 @@ export function SignInButtons({ onDone, account: given }: { onDone?: () => void;
         </View>
       ) : null}
       {error ? (
-        <Txt variant="caption" tone="coral" center accessibilityLiveRegion="polite" accessibilityRole="alert">
+        <Txt variant="caption" tone="coral" center accessibilityRole="alert">
           {error}
         </Txt>
       ) : null}

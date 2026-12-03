@@ -94,4 +94,21 @@ describe('design-system ratchet', () => {
       );
     expect(found).toEqual([]);
   });
+
+  // iOS has no live regions and its alert role says nothing (CLAUDE.md, Accessibility): a file that marks a result that
+  // way must also speak it, with `announce`, `useAnnounce` or `Notice` (ui/states).
+  it('a live region or alert role is also announced', () => {
+    const marked = /accessibilityLiveRegion=|accessibilityRole="alert"/;
+    const spoken = /\b(?:announce|useAnnounce)\(|<Notice\b/;
+    // Being retired by its own batch (docs/quality/BACKLOG.md); remove from here with the file.
+    const ALLOWED = new Set(['src/app/focus.tsx']);
+    const found = walk(path.join(ROOT, 'src'))
+      .filter((file) => !/\.test\.tsx?$/.test(file) && !relative(file).endsWith('ui/states.tsx') && !ALLOWED.has(relative(file)))
+      .filter((file) => {
+        const text = fs.readFileSync(file, 'utf8');
+        return marked.test(text) && !spoken.test(text);
+      })
+      .map(relative);
+    expect(found).toEqual([]);
+  });
 });

@@ -17,6 +17,7 @@ import { Checkbox, SearchField, TextField } from '@/ui/fields';
 import { ProgressBar } from '@/ui/stats';
 import { color, hue, type HueName, radius, ratingHue, space, usePalette } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
+import { useAnnounce } from '@/ui/states';
 
 /**
  * Saying what you have memorized, shared by setup and "What you've memorized"
@@ -668,13 +669,14 @@ function RangeFields({ surah, onAdd }: { surah: number; onAdd: (range: AyahRange
   const filled = from !== '' && to !== '';
   const ok = filled && a >= 1 && b >= a && b <= ayahs;
   const problem = !filled ? ' ' : a < 1 || b > ayahs ? `Surah ${surah} has ayahs 1 to ${ayahs}.` : b < a ? 'To comes after From.' : ' ';
+  useAnnounce(ok ? null : problem.trim());
   return (
     <>
       <View style={styles.fields}>
         <TextField label="From ayah" value={from} onChange={(t) => setFrom(digits(t))} keyboardType="number-pad" placeholder="1" />
         <TextField label="To ayah" value={to} onChange={(t) => setTo(digits(t))} keyboardType="number-pad" placeholder={String(ayahs)} />
       </View>
-      <Txt variant="caption" tone={ok || !filled ? 'muted' : 'coral'} accessibilityLiveRegion="polite">
+      <Txt variant="caption" tone={ok || !filled ? 'muted' : 'coral'}>
         {ok ? `${b - a + 1} ${b === a ? 'ayah' : 'ayahs'} selected` : problem}
       </Txt>
       <Button

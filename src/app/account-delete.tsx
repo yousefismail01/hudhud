@@ -17,6 +17,7 @@ import { OutlinedField } from '@/ui/fields';
 import { Row, ROW_MARGIN, Rule } from '@/ui/rows';
 import { color, hue, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
+import { useAnnounce } from '@/ui/states';
 
 /**
  * Delete account (Account → Delete account; reference #121–#124): one full
@@ -46,6 +47,7 @@ export default function AccountDeleteScreen() {
     router.replace('/you');
   };
 
+  useAnnounce(done ? 'Account deleted. Your progress is still on this phone.' : error);
   if (done) {
     return (
       <SafeAreaView style={styles.screen}>
@@ -54,7 +56,7 @@ export default function AccountDeleteScreen() {
           <Txt variant="display" center accessibilityRole="header">
             Account deleted
           </Txt>
-          <Txt variant="body" tone="muted" center accessibilityLiveRegion="polite">
+          <Txt variant="body" tone="muted" center>
             Your progress is still on this phone.
           </Txt>
         </View>
@@ -185,7 +187,7 @@ export default function AccountDeleteScreen() {
               }}
             />
             {error ? (
-              <Txt variant="caption" tone="coral" accessibilityRole="alert" accessibilityLiveRegion="polite">
+              <Txt variant="caption" tone="coral" accessibilityRole="alert">
                 {error}
               </Txt>
             ) : null}

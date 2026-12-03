@@ -26,6 +26,7 @@ import { GroupedList, ListRow } from '@/ui/list';
 import { Sheet } from '@/ui/sheet';
 import { color, outline, radius, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
+import { useAnnounce } from '@/ui/states';
 
 /** The three facts, as short phrases: "40 sections", "12-day streak", "Last recited 16 Nov". */
 export function factLines(facts: Facts, now: number): [string, string, string] {
@@ -68,6 +69,7 @@ export function RestoreBody({
   onLater: () => void;
 }) {
   const lines = useLines();
+  useAnnounce(error);
   return (
     <View style={styles.body}>
       <View style={[styles.card, { borderColor: lines.hairline }]}>
@@ -77,7 +79,7 @@ export function RestoreBody({
         <FactsList facts={prompt.remote} now={now} />
       </View>
       {error ? (
-        <Txt variant="caption" tone="coral" accessibilityLiveRegion="polite">
+        <Txt variant="caption" tone="coral">
           {error}
         </Txt>
       ) : null}
@@ -128,6 +130,7 @@ export function PartialBody({
   const lines = lossLines(prompt.losses ?? NO_LOSSES);
   // Said only when there is something here to replace.
   const replaces = prompt.local.sections > 0 || prompt.local.lastDay !== null;
+  useAnnounce(error);
   return (
     <View style={styles.body}>
       <GroupedList title={PARTIAL_WORDS.list} footer={PARTIAL_WORDS.kept}>
@@ -136,7 +139,7 @@ export function PartialBody({
         ))}
       </GroupedList>
       {error || replaces ? (
-        <Txt variant="caption" tone={error ? 'coral' : 'muted'} accessibilityLiveRegion="polite">
+        <Txt variant="caption" tone={error ? 'coral' : 'muted'}>
           {error ?? PARTIAL_WORDS.replaces}
         </Txt>
       ) : null}
@@ -179,6 +182,7 @@ export function ConflictSheet({ visible, prompt, now, busy, error, onKeepPhone, 
     if (prompt.rev !== last?.rev) setSide(null);
   }
   const shown = prompt ?? last;
+  useAnnounce(error);
   return (
     <Sheet
       visible={visible && !!prompt}
@@ -205,7 +209,7 @@ export function ConflictSheet({ visible, prompt, now, busy, error, onKeepPhone, 
             </Txt>
             <FactsList facts={shown.remote} now={now} tone={side === 'account' ? 'emerald' : undefined} />
           </PressCard>
-          <Txt variant="caption" tone={error ? 'coral' : 'muted'} accessibilityLiveRegion="polite">
+          <Txt variant="caption" tone={error ? 'coral' : 'muted'}>
             {error ?? (side === 'phone' ? 'The account’s backup is replaced.' : side === 'account' ? 'This phone’s progress is replaced.' : 'The other one is replaced.')}
           </Txt>
           <Button
