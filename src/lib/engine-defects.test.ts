@@ -1,0 +1,480 @@
+/**
+ * The scheduling engine's confirmed defects (docs/quality/engine-audit/CLOSURE.md, E1–E33), pinned at the pure
+ * engine level. Each test states the behaviour AFTER the fix and is marked `test.failing`: it passes today because
+ * the assertion fails, for the defect's own reason (checked by running the file with ENGINE_DEFECTS_PLAIN=1, which
+ * turns every pin into a plain test so its failure message can be read). When a fix lands the pin starts to fail:
+ * make it a plain `test` (move it out of `pinned`) and close its CLOSURE.md row. Never weaken one to keep it failing.
+ *
+ * Store-level defects (E1, E20, E22, E23, E28–E33, and the store half of E19) are in src/state/engine-defects.test.tsx.
+ * E2 lives in a screen (recite.tsx builds the playback span inline; no pure function to call) and is not pinned here.
+ */
+import { juzRange, passageOfAyah, passageRange, surahOfAyah, surahRange, surahs, TOTAL_AYAHS } from '@/data/quran';
+import { settleAgenda, skipTask } from '@/lib/agenda';
+import { addExtra } from '@/lib/extra';
+import { forecast, weakSpots, withRecitation } from '@/lib/forecast';
+import { retentionNow } from '@/lib/health';
+import { SHORT_SURAHS } from '@/lib/heart';
+import { ayahsCount, mergeRanges, spanTitle } from '@/lib/labels';
+import {
+  buildPlan,
+  dayAllowance,
+  DEFAULT_SETTINGS,
+  deadlineDays,
+  explainPlan,
+  FRESH_SHARE,
+  NO_AGENDA,
+  passageOutlook,
+  type PlanSettings,
+  rebuildPlan,
+  type Task,
+} from '@/lib/plan';
+import { applyRecitation } from '@/lib/recitation';
+import { stopPoints, stoppedTask } from '@/lib/stopped';
+import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
+import { AyahState, calendarDaysBetween, type Confidence, DAY_MS, dayKey } from '@/lib/strength';
+import { juz, NOW, snapshotOf } from '@/lib/testing';
+import { auditScenario, idsOf } from '@/lib/testing-gen';
+import { describeLong, mixedStart, simulate, type SimDay, spread } from '@/lib/testing-sim';
+import { mainTitle } from '@/ui/task-look';
+
+// ui/task-look (E18) reaches expo-audio through ui/art; nothing here plays (jest hoists the mock above the imports).
+jest.mock('expo-audio', () => ({ createAudioPlayer: jest.fn(), setAudioModeAsync: jest.fn() }));
+
+/** A pinned defect: `test.failing` today; ENGINE_DEFECTS_PLAIN=1 runs it plainly to read why it fails. */
+const pinned = process.env.ENGINE_DEFECTS_PLAIN ? test : test.failing;
+
+const S = (n: number, a: number) => surahRange(n).start + a - 1;
+const covers = (t: Task, id: number) => t.ranges.some((r) => r.start <= id && id <= r.end);
+const recite = (snapshot: Snapshot, agenda: typeof NO_AGENDA, settings: PlanSettings, task: Task, rating: Confidence = 'solid', time = NOW) => {
+  const rec = applyRecitation({ snapshot, task, rating, time, startedAt: 0, day: dayKey(time), settings, log: [] });
+  return { snapshot: rec.after, agenda: withRecitation(agenda, { ...rec, time }), done: rec.doneTask };
+};
+const settled = (s: ReturnType<typeof auditScenario>) => settleAgenda(s.agenda, s.snapshot, s.settings, NOW).agenda;
+
+// Simulated runs shared by the shape pins (E9–E11): growing from Juz 'Amma with mixed ratings, as shape.md's
+// `growing-from-amma_30_mixed` (days 25 and 73 are the audit's D1 fixtures) and `_45_mixed` (day 132 is D2's).
+const runs = new Map<string, SimDay[]>();
+const growingDays = (minutes = 30, count = 80): SimDay[] => {
+  const key = `${minutes}/${count}`;
+  if (!runs.has(key)) {
+    const days: SimDay[] = [];
+    simulate({ start: spread(30, 30, 0.9, 20), settings: { ...DEFAULT_SETTINGS, minutes, goal: 'all' }, days: count, pattern: 'mixed', onDay: (d) => days.push(d) });
+    runs.set(key, days);
+  }
+  return runs.get(key)!;
+};
+const lateOn = (d: SimDay, id: number) => {
+  const o = d.outlook.get(passageOfAyah(id));
+  return !!o && d.before.reviewedAt[id] > 0 && calendarDaysBetween(d.before.reviewedAt[id], d.time) > deadlineDays(o.tier, o.intervalDays);
+};
+
+describe('wrong or lost credit, rebuilt plans (Phase 4)', () => {
+  pinned('E4: a rebuild after the new lines keeps the recent review of the rest of the same passage (exact holdout)', () => {
+    // Al-'Alaq 14–19 memorized 10 days ago; 1–13 not: new is Al-'Alaq 1–13, recent is 14–19 (oblig.md F2).
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 60, direction: 'end', focus: 'balanced' };
+    const snapshot = snapshotOf([{ ranges: [{ start: 6120, end: 6125 }], strength: 0.89, reviewedDaysAgo: 1, learnedDaysAgo: 10 }]);
+    const plan = buildPlan(snapshot, settings, NOW, NO_AGENDA);
+    expect(plan.some((t) => t.kind === 'recent')).toBe(true);
+    const fresh = plan.find((t) => t.kind === 'new')!;
+    const r = recite(snapshot, NO_AGENDA, settings, fresh);
+    const rebuilt = rebuildPlan(r.snapshot, settings, NOW, plan.map((t) => (t === fresh ? r.done : t)), r.agenda);
+    expect(rebuilt.find((t) => t.kind === 'recent' && !t.done)?.ranges).toEqual([{ start: 6120, end: 6125 }]);
+  });
+
+  pinned('E4: skipping the new lines, then any rebuild, keeps recent review of the same passage (nothing was recited)', () => {
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 60, direction: 'end', focus: 'balanced' };
+    const snapshot = snapshotOf([{ ranges: [{ start: 6120, end: 6125 }], strength: 0.89, reviewedDaysAgo: 1, learnedDaysAgo: 10 }]);
+    const plan = buildPlan(snapshot, settings, NOW, NO_AGENDA);
+    const skipped = skipTask(NO_AGENDA, plan, plan.find((t) => t.kind === 'new')!.id, NOW)!;
+    const rebuilt = rebuildPlan(snapshot, settings, NOW, skipped.plan, skipped.agenda);
+    expect(rebuilt.some((t) => t.kind === 'recent')).toBe(true);
+  });
+
+  pinned('E4: a rebuild after new lines rated Forgot keeps the late old review of the same passage (audit seed 261)', () => {
+    const s = auditScenario(261);
+    const agenda = settled(s);
+    const plan = buildPlan(s.snapshot, s.settings, NOW, agenda);
+    expect(plan.some((t) => t.kind === 'old')).toBe(true);
+    const fresh = plan.find((t) => t.kind === 'new')!;
+    const r = recite(s.snapshot, agenda, s.settings, fresh, 'weak');
+    const rebuilt = rebuildPlan(r.snapshot, s.settings, NOW, plan.map((t) => (t === fresh ? r.done : t)), r.agenda);
+    expect(rebuilt.some((t) => t.kind === 'old' && !t.done)).toBe(true);
+  });
+
+  pinned('E5: rescue keeps its precedence after the old review is recited on a day with late material (audit seed 26)', () => {
+    const s = auditScenario(26);
+    const agenda = settled(s);
+    const plan = buildPlan(s.snapshot, s.settings, NOW, agenda);
+    const old = plan.find((t) => t.kind === 'old')!;
+    const rescue = plan.find((t) => t.kind === 'rescue')!;
+    expect(explainPlan(s.snapshot, s.settings, NOW, [], agenda).trace.old?.late).toBe(true);
+    const r = recite(s.snapshot, agenda, s.settings, old);
+    const rebuilt = rebuildPlan(r.snapshot, s.settings, NOW, plan.map((t) => (t === old ? r.done : t)), r.agenda);
+    expect(rebuilt.find((t) => t.kind === 'rescue' && !t.done)?.ranges).toEqual(rescue.ranges);
+  });
+
+  pinned('E6: the walk never steps over a memorized, unrecited ayah of its run (a removed "Recite now" stretch)', () => {
+    // Al-Mulk and Al-Qalam standard, last reviewed 25 days ago; walk at Al-Mulk 1 (oblig.md F5).
+    const mulk = surahRange(67);
+    const qalam = surahRange(68);
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 30, goal: 'keep' };
+    const snapshot = snapshotOf([{ ranges: [mulk, qalam], strength: 0.85, reviewedDaysAgo: 25 }]);
+    const agenda = { ...NO_AGENDA, walk: mulk.start };
+    const plan = buildPlan(snapshot, settings, NOW, agenda);
+    const chosen: Task = { id: 'extra-1', kind: 'old', title: 'Al-Mulk 1–3', subtitle: '', ranges: [{ start: mulk.start, end: mulk.start + 2 }], noor: 80, done: false, unit: 'passage', extra: true, chosen: true };
+    const withChosen = rebuildPlan(snapshot, settings, NOW, [...plan, chosen], agenda);
+    // The reciter removes the chosen stretch (the store filters it out), then recites the old review.
+    const old = withChosen.filter((t) => t.id !== 'extra-1').find((t) => t.kind === 'old')!;
+    const r = recite(snapshot, agenda, settings, old);
+    const passed: number[] = [];
+    for (let id = mulk.start; id < (r.agenda.walk ?? mulk.start); id++) if (r.snapshot.state[id] === AyahState.Memorized && r.snapshot.reviewedAt[id] < NOW) passed.push(id);
+    expect(passed).toEqual([]);
+  });
+
+  pinned('E7: Do more review holds out what today\'s old review recited (audit seeds 9 and 2)', () => {
+    for (const seed of [9, 2]) {
+      const s = auditScenario(seed);
+      let agenda = settled(s);
+      let snapshot = s.snapshot;
+      let plan = buildPlan(snapshot, s.settings, NOW, agenda);
+      for (const t of plan) {
+        const r = recite(snapshot, agenda, s.settings, t);
+        snapshot = r.snapshot;
+        agenda = r.agenda;
+        plan = plan.map((x) => (x === t ? r.done : x));
+      }
+      const added = addExtra(snapshot, s.settings, NOW, plan, agenda, 'review')!;
+      const recitedToday = new Set(plan.filter((t) => t.done).flatMap((t) => idsOf(t.ranges)));
+      expect({ seed, again: idsOf(added.task.ranges).filter((id) => recitedToday.has(id)) }).toEqual({ seed, again: [] });
+    }
+  });
+
+  pinned('E16: FRESH_SHARE holds out what was recited within its share of the interval (yesterday, at a 3-day interval)', () => {
+    // Al-Mulk's first passage at repair (interval 3): its first seven ayahs recited yesterday, the rest 5 days ago; the
+    // walk stands at An-Naba, so the passage comes as a pulled piece (oblig.md F6). 1 day < 3 × FRESH_SHARE: held out.
+    const p = passageRange(496);
+    const snapshot = snapshotOf([
+      { ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 4 },
+      { ranges: [{ start: surahRange(67).start, end: surahRange(77).end }], strength: 0.9, reviewedDaysAgo: 2 },
+      { ranges: [{ start: p.start, end: p.start + 6 }], strength: 0.55, reviewedDaysAgo: 1 },
+      { ranges: [{ start: p.start + 7, end: p.end }], strength: 0.55, reviewedDaysAgo: 5 },
+    ]);
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'keep', minutes: 20 };
+    const o = passageOutlook(snapshot, settings, NOW).find((x) => x.passage === 496)!;
+    expect(1 < o.intervalDays * FRESH_SHARE).toBe(true);
+    const plan = buildPlan(snapshot, settings, NOW, { ...NO_AGENDA, walk: surahRange(78).start });
+    expect(plan.flatMap((t) => idsOf(t.ranges)).filter((id) => id >= p.start && id <= p.start + 6)).toEqual([]);
+  });
+
+  // E34 (new, found in Phase 0 while covering adv-plan §E5.2; not in CLOSURE.md yet): the morning plan has no rescue
+  // (audit seed 14, 5 min, overloaded); once the old review is recited, a rebuild adds one, a single ayah. Stopped
+  // part-way, that ayah is the stopped review's own unrecited tail (adv-plan B2, which the plan expected only after
+  // Phase 4, already happens today). Funding and rescue's choice should come from the day basis (PLAN §7.1, S10).
+  pinned('E34: a rebuild after the old review is stopped part-way never turns its unrecited tail into a same-day rescue (audit seed 14)', () => {
+    const s = auditScenario(14);
+    const agenda = settled(s);
+    const plan = buildPlan(s.snapshot, s.settings, NOW, agenda);
+    expect(plan.some((t) => t.kind === 'rescue')).toBe(false);
+    const old = plan.find((t) => t.kind === 'old')!;
+    const points = stopPoints(old);
+    const cut = stoppedTask(old, points[Math.floor((points.length - 1) / 2)].upTo, s.snapshot)!;
+    const tail = new Set(idsOf(old.ranges).filter((id) => !idsOf(cut.ranges).includes(id)));
+    const r = recite(s.snapshot, agenda, s.settings, cut, 'shaky');
+    const rebuilt = rebuildPlan(r.snapshot, s.settings, NOW, plan.map((t) => (t === old ? r.done : t)), r.agenda);
+    expect(rebuilt.filter((t) => !t.done && t.kind === 'rescue').flatMap((t) => idsOf(t.ranges)).filter((id) => tail.has(id))).toEqual([]);
+  });
+
+  pinned('E34: a rebuild after the old review is recited adds no rescue the morning plan did not have (audit seed 14)', () => {
+    const s = auditScenario(14);
+    const agenda = settled(s);
+    const plan = buildPlan(s.snapshot, s.settings, NOW, agenda);
+    expect(plan.some((t) => t.kind === 'rescue')).toBe(false);
+    const old = plan.find((t) => t.kind === 'old')!;
+    const r = recite(s.snapshot, agenda, s.settings, old, 'shaky');
+    const rebuilt = rebuildPlan(r.snapshot, s.settings, NOW, plan.map((t) => (t === old ? r.done : t)), r.agenda);
+    expect(rebuilt.filter((t) => t.kind === 'rescue')).toEqual([]);
+  });
+
+  pinned('E27: Forgot material is rescued at every budget where rescue exists (Al-Balad at 5 and 6 minutes)', () => {
+    const s = surahRange(90);
+    const j29 = juzRange(29);
+    const j30 = juzRange(30);
+    const snapshot = snapshotOf([
+      { ranges: [j29, { start: j30.start, end: s.start - 1 }, { start: s.end + 1, end: j30.end }], strength: 0.89, reviewedDaysAgo: 8, learnedDaysAgo: 400 },
+      { ranges: [s], strength: 0.3, reviewedDaysAgo: 3, learnedDaysAgo: 400 },
+    ]);
+    const reaches = (minutes: number) => buildPlan(snapshot, { ...DEFAULT_SETTINGS, minutes, goal: 'keep', focus: 'balanced' }, NOW).some((t) => t.kind !== 'new' && covers(t, s.start));
+    // Rescue exists at this inventory (7 minutes reaches Al-Balad); 5 and 6 must too.
+    expect(reaches(7)).toBe(true);
+    expect({ 5: reaches(5), 6: reaches(6) }).toEqual({ 5: true, 6: true });
+  });
+});
+
+describe('shape and continuity (Phase 5)', () => {
+  pinned('E9: a fully memorized short surah is read whole or not at all in old review, unless part of it is late', () => {
+    const cuts: string[] = [];
+    for (const d of growingDays()) {
+      const review = d.plan.filter((t) => t.kind !== 'new').flatMap((t) => idsOf(t.ranges));
+      const read = new Set(review);
+      for (const n of SHORT_SURAHS) {
+        const r = surahRange(n);
+        const all = idsOf([r]);
+        if (!all.every((id) => d.before.state[id] === AyahState.Memorized)) continue;
+        const inDay = all.filter((id) => read.has(id));
+        if (inDay.length === 0 || inDay.length === all.length) continue;
+        if (inDay.some((id) => lateOn(d, id))) continue;
+        cuts.push(`day ${d.day} surah ${n}: ${inDay.length}/${all.length}`);
+      }
+    }
+    expect(cuts).toEqual([]);
+  });
+
+  pinned('E10: one surah\'s pieces in a day are read in mushaf order (never later ayahs first)', () => {
+    const reversed: string[] = [];
+    for (const d of growingDays(45, 140)) {
+      const old = d.plan.find((t) => t.kind === 'old');
+      if (!old?.pieces) continue;
+      const seen = new Map<number, number>();
+      for (const p of old.pieces)
+        for (const r of p.ranges) {
+          const n = surahOfAyah(r.start).n;
+          const last = seen.get(n);
+          if (last !== undefined && r.start < last) reversed.push(`day ${d.day} surah ${n}: ${r.start} after ${last}`);
+          seen.set(n, Math.max(last ?? 0, r.end));
+        }
+    }
+    expect(reversed).toEqual([]);
+  });
+
+  pinned('E11: a passage is never left with a 1–2 ayah tail when finishing it fits the day\'s allowance', () => {
+    const tails: string[] = [];
+    for (const d of growingDays()) {
+      const total = d.plan.reduce((n, t) => n + (t.minutes ?? 0), 0);
+      const named = new Set(d.plan.flatMap((t) => idsOf(t.ranges)));
+      const old = d.plan.find((t) => t.kind === 'old');
+      if (!old) continue;
+      for (const r of old.ranges) {
+        const p = passageRange(passageOfAyah(r.end));
+        const left = idsOf([{ start: r.end + 1, end: p.end }]);
+        if (left.length < 1 || left.length > 2 || p.end === r.end) continue;
+        if (!left.every((id) => d.before.state[id] === AyahState.Memorized && !named.has(id))) continue;
+        // A minute is far more than two ayahs take; the tail fits when the day has that much allowance left.
+        if (total + 1 <= d.settings.minutes + dayAllowance(d.settings.minutes)) tails.push(`day ${d.day}: ${r.start}-${r.end} leaves ${left.join(',')}`);
+      }
+    }
+    expect(tails).toEqual([]);
+  });
+
+  pinned('E12: one late passage elsewhere does not switch the day\'s run off whole surahs (not overloaded)', () => {
+    // Juz 30 standard and due; one passage of Al-Baqarah long past its deadline; 60 minutes is far more than review needs.
+    const late = passageRange(passageOfAyah(S(2, 30)));
+    const snapshot = snapshotOf([
+      { ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 12 },
+      { ranges: [late], strength: 0.9, reviewedDaysAgo: 200 },
+    ]);
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 60, goal: 'keep' };
+    const o = passageOutlook(snapshot, settings, NOW).find((x) => x.passage === passageOfAyah(late.start))!;
+    expect(calendarDaysBetween(snapshot.reviewedAt[late.start], NOW)).toBeGreaterThan(deadlineDays(o.tier, o.intervalDays));
+    expect(explainPlan(snapshot, settings, NOW, [], NO_AGENDA).trace.old!.whole).toBe(true);
+  });
+
+  pinned('E13: resting passages of one surah share one due phase (neighbours come due together)', () => {
+    // Juz 29 all settled-strength, every ayah reviewed on the same day: identical histories, one surah's passages apart.
+    const snapshot = snapshotOf([{ ranges: [juz(29)], strength: 1, reviewedDaysAgo: 3 }]);
+    const outlook = passageOutlook(snapshot, { ...DEFAULT_SETTINGS, minutes: 30, goal: 'keep' }, NOW);
+    const apart: string[] = [];
+    for (const n of [67, 68, 69, 71, 72, 73, 74, 75]) {
+      const r = surahRange(n);
+      const days = new Set(outlook.filter((o) => o.range.start >= r.start && o.range.end <= r.end && (o.tier === 'firm' || o.tier === 'settled')).map((o) => o.dueDay));
+      if (days.size > 1) apart.push(`${surahs[n - 1].en}: ${[...days].join(', ')}`);
+    }
+    expect(apart).toEqual([]);
+  });
+
+  pinned('E14: young passages of one surah share one due phase (the recent task has no holes)', () => {
+    // Al-Mulk learned over two days, three weeks ago (young): its two passages a day apart in their histories.
+    const a = passageRange(passageOfAyah(surahRange(67).start));
+    const b = passageRange(passageOfAyah(surahRange(67).end));
+    const snapshot = snapshotOf([
+      { ranges: [juz(30)], strength: 0.95, reviewedDaysAgo: 4 },
+      { ranges: [a], strength: 0.9, reviewedDaysAgo: 2, learnedDaysAgo: 20 },
+      { ranges: [b], strength: 0.9, reviewedDaysAgo: 1, learnedDaysAgo: 19 },
+    ]);
+    const outlook = passageOutlook(snapshot, { ...DEFAULT_SETTINGS, minutes: 30, goal: 'all' }, NOW).filter((o) => o.range.start >= a.start && o.range.end <= b.end);
+    expect(outlook.map((o) => o.young)).toEqual([true, true]);
+    expect(new Set(outlook.map((o) => o.dueDay)).size).toBe(1);
+  });
+});
+
+describeLong('shape over a year (Phase 5, LONG)', () => {
+  pinned(
+    'E15: stretches per old-review task in month 12 are at most 1.25 × month 2 (5 juz at 30 min, mixed)',
+    () => {
+      const perMonth = new Map<number, { tasks: number; stretches: number }>();
+      simulate({
+        start: mixedStart(26, 30),
+        settings: { ...DEFAULT_SETTINGS, minutes: 30 },
+        days: 365,
+        pattern: 'mixed',
+        onDay: (d) => {
+          const old = d.plan.find((t) => t.kind === 'old');
+          if (!old) return;
+          const m = Math.floor(d.day / 30.5) + 1;
+          const e = perMonth.get(m) ?? { tasks: 0, stretches: 0 };
+          perMonth.set(m, { tasks: e.tasks + 1, stretches: e.stretches + mergeRanges(old.ranges).length });
+        },
+      });
+      const rate = (m: number) => perMonth.get(m)!.stretches / perMonth.get(m)!.tasks;
+      expect(rate(12)).toBeLessThanOrEqual(1.25 * rate(2));
+    },
+    120_000,
+  );
+});
+
+describe('retention (Phase 6)', () => {
+  pinned('E8: the weakest stretch of a passage decides its tier (a third rated Forgot is not hidden by the mean)', () => {
+    // 20 juz at 30 minutes; At-Takwir's passage 523: its first third rated Forgot yesterday (0.3), the rest settled (ret.md D3).
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'keep', minutes: 30 };
+    const P = 523;
+    const r = passageRange(P);
+    const third = r.start + Math.floor((r.end - r.start) / 3);
+    const mixed = snapshotOf([
+      { ranges: [...Array.from({ length: 19 }, (_, i) => juz(10 + i)), juz(30)], strength: 0.9, reviewedDaysAgo: 5 },
+      { ranges: [{ start: r.start, end: third }], strength: 0.3, reviewedDaysAgo: 1 },
+      { ranges: [{ start: third + 1, end: r.end }], strength: 1, reviewedDaysAgo: 1 },
+    ]);
+    // A third of the passage is at Forgot, far below the repair line: the passage is scheduled at least as repair.
+    expect(passageOutlook(mixed, settings, NOW).find((o) => o.passage === P)!.tier).toBe('repair');
+  });
+
+  // U4 CONFIRMED (joins E8): a settled passage's tail, reviewed 20 days ago (deadline 60), reads as late the day after
+  // its first ten ayahs are rated Forgot: the passage drops to standard (deadline 14) and its age is the tail's.
+  // E8's planned rule alone (the weakest stretch decides the tier) would make it repair, shorter still: the fix needs
+  // the stale stretch judged by its own history.
+  pinned('E8 (U4): rating the head of a settled passage Forgot does not make its untouched tail late the next day', () => {
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'keep', minutes: 30 };
+    const r = passageRange(523);
+    const snap = snapshotOf([{ ranges: [juz(29), juz(30)], strength: 0.9, reviewedDaysAgo: 3 }, { ranges: [r], strength: 1, reviewedDaysAgo: 20 }]);
+    const before = passageOutlook(snap, settings, NOW).find((o) => o.passage === 523)!;
+    expect(calendarDaysBetween(snap.reviewedAt[r.end], NOW)).toBeLessThanOrEqual(deadlineDays(before.tier, before.intervalDays));
+    const head: Task = { id: 'extra-1', kind: 'old', title: 'At-Takwir 1–10', subtitle: '', ranges: [{ start: r.start, end: r.start + 9 }], noor: 80, done: false, unit: 'passage', extra: true };
+    const after = recite(snap, NO_AGENDA, settings, head, 'weak').snapshot;
+    const tomorrow = NOW + DAY_MS;
+    const o = passageOutlook(after, settings, tomorrow).find((x) => x.passage === 523)!;
+    expect(calendarDaysBetween(after.reviewedAt[r.end], tomorrow)).toBeLessThanOrEqual(deadlineDays(o.tier, o.intervalDays));
+  });
+
+  pinned(
+    'E21: a firm passage reviewed Solid on schedule (at least its interval after the last review) settles',
+    () => {
+      const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'keep', minutes: 30 };
+      const stuck: string[] = [];
+      let yesterday: SimDay | null = null;
+      simulate({
+        start: snapshotOf([{ ranges: [juz(28), juz(29), juz(30)], strength: 0.9, reviewedDaysAgo: 3 }]),
+        settings,
+        days: 150,
+        pattern: 'solid',
+        onDay: (d) => {
+          const y = yesterday;
+          yesterday = d;
+          if (!y) return;
+          for (const [p, o] of y.outlook) {
+            if (o.tier !== 'firm') continue;
+            const start = passageRange(p).start;
+            if (!y.plan.some((t) => t.kind !== 'new' && covers(t, start))) continue;
+            const gap = calendarDaysBetween(y.before.reviewedAt[start], y.time);
+            if (gap < o.intervalDays) continue;
+            const now = d.outlook.get(p);
+            if (now && now.tier === 'firm') stuck.push(`day ${y.day} passage ${p}: gap ${gap} ≥ interval ${o.intervalDays}, still firm`);
+          }
+        },
+      });
+      expect(stuck).toEqual([]);
+    },
+    60_000,
+  );
+});
+
+describe('time (Phase 3)', () => {
+  pinned('E3: a recitation stamped a year ahead, the clock then corrected: the material comes due within its interval', () => {
+    const settings = { ...DEFAULT_SETTINGS, goal: 'keep' as const, minutes: 30 };
+    const snap = snapshotOf([{ ranges: [juz(29), juz(30)], strength: 0.9, reviewedDaysAgo: 10 }]);
+    const old = buildPlan(snap, settings, NOW).find((t) => t.id === 'old')!;
+    const r = applyRecitation({ snapshot: snap, task: old, rating: 'solid', time: NOW + 365 * DAY_MS, startedAt: 0, day: dayKey(NOW), settings, log: [] });
+    const id = old.ranges[0].start;
+    const daysPlanned = [1, 15, 30, 45, 60].filter((d) => buildPlan(r.after, settings, NOW + d * DAY_MS).some((t) => covers(t, id)));
+    expect(daysPlanned.length).toBeGreaterThan(0);
+  });
+
+  pinned('E19: the same day planned at 07:00 and at 22:00 gives the same plan', () => {
+    // Juz 30 reviewed 43.1 days before 07:00 crosses the repair line during the day (ret.md C2).
+    const t0 = new Date(2026, 10, 16, 7).getTime();
+    const snapshot = snapshotOf([{ ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 43.1 }, { ranges: [juz(29)], strength: 0.9, reviewedDaysAgo: 5 }], t0);
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'keep', minutes: 30 };
+    const brief = (time: number) => buildPlan(snapshot, settings, time).map((t) => [t.id, t.ranges]);
+    expect(brief(new Date(2026, 10, 16, 22).getTime())).toEqual(brief(t0));
+  });
+});
+
+describe('names (Phase 1)', () => {
+  pinned('E17: an old review\'s title names its whole coverage, pulled pieces included', () => {
+    // Al-Ahzab and Ad-Dukhan memorized; Al-Ahzab 59–73 long unreviewed (late); the walk stands at Ad-Dukhan (ranges.md F3).
+    const rows = snapshotOf([
+      { ranges: [{ start: surahRange(33).start, end: S(33, 58) }], strength: 0.95, reviewedDaysAgo: 20 },
+      { ranges: [{ start: S(33, 59), end: surahRange(33).end }], strength: 0.95, reviewedDaysAgo: 120 },
+      { ranges: [surahRange(44)], strength: 0.95, reviewedDaysAgo: 30 },
+    ]);
+    const t = buildPlan(rows, { ...DEFAULT_SETTINGS, minutes: 30 }, NOW, { ...NO_AGENDA, walk: surahRange(44).start }).find((x) => x.kind === 'old')!;
+    expect(t.pieces!.length).toBeGreaterThan(1);
+    // Every stretch it reads is named: a stretch beginning inside a surah has its first ayah's number in the title.
+    const unnamed = mergeRanges(t.ranges)
+      .map((r) => r.start - surahOfAyah(r.start).start + 1)
+      .filter((ayah) => ayah > 1 && !new RegExp(`(^|[^0-9])${ayah}([^0-9]|$)`).test(t.title));
+    expect({ title: t.title, unnamed }).toEqual({ title: t.title, unnamed: [] });
+  });
+
+  pinned('E18: a relearning task\'s own name never includes the new lines after it (names from structure, not cut at ", then ")', () => {
+    // Al-Mulk 1–3 forgotten (relearn), Al-Qari'ah 1–4 tried and forgotten (new lines after it) (ranges.md F1).
+    const snapshot = withRows(emptySnapshot(), [
+      ...idsOf([{ start: S(67, 1), end: S(67, 3) }]).map((id) => ({ ayah_id: id, state: AyahState.Memorizing, strength: 0.2, last_reviewed_at: NOW - 10 * DAY_MS, memorized_at: 0, updated_at: NOW })),
+      ...idsOf([{ start: S(101, 1), end: S(101, 4) }]).map((id) => ({ ayah_id: id, state: AyahState.NotStarted, strength: 0, last_reviewed_at: NOW - DAY_MS, memorized_at: 0, updated_at: NOW })),
+    ]);
+    const t = buildPlan(snapshot, { ...DEFAULT_SETTINGS, direction: 'start', minutes: 60 }, NOW).find((x) => x.kind === 'new')!;
+    expect(t.relearn).toBe(true);
+    expect(t.then).toBeDefined();
+    expect(mainTitle(t)).not.toContain('Al-Qari');
+  });
+
+  pinned('E26: spanTitle on overlapping input never claims an ayah it was not given (18:4 is not given)', () => {
+    const s = surahRange(18).start;
+    expect(spanTitle([{ start: s, end: s + 2 }, { start: s + 1, end: s + 1 }, { start: s + 4, end: s + 7 }])).not.toBe('Al-Kahf 1–8');
+  });
+
+  pinned('E26: ayahsCount counts each ayah once on overlapping input', () => {
+    expect(ayahsCount([{ start: 1, end: 5 }, { start: 3, end: 7 }])).toBe('7 ayahs');
+  });
+
+  pinned('E26: range normalisation never passes a reversed or out-of-range range through', () => {
+    const out = mergeRanges([{ start: 10, end: 5 }, { start: 0, end: 3 }, { start: 6230, end: 6240 }]);
+    expect(out.every((r) => r.start >= 1 && r.end <= TOTAL_AYAHS && r.start <= r.end)).toBe(true);
+  });
+});
+
+describe('cross-feature (Phase 7)', () => {
+  pinned('E24: the forecast gives a reading-only reciter no hifz tasks on any day', () => {
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'parts', goalJuz: [29, 30], minutes: 30, hifz: false };
+    const s = snapshotOf([{ ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 4 }, { ranges: [juz(29)], strength: 0.7, reviewedDaysAgo: 12 }]);
+    const days = forecast(s, settings, NOW, [], 7, NO_AGENDA);
+    expect(days.map((d) => d.tasks.length)).toEqual(days.map(() => 0));
+  });
+
+  pinned('E25: one weakness rule: a section Weekly insights counts as needing attention is a weak spot, and the reverse', () => {
+    // Al-Mulk recorded 0.70, reviewed yesterday; Juz 30 solid (xf.md K1).
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'parts', goalJuz: [29, 30], minutes: 30 };
+    const s = snapshotOf([{ ranges: [surahRange(67)], strength: 0.7, reviewedDaysAgo: 1 }, { ranges: [juz(30)], strength: 0.95, reviewedDaysAgo: 2 }]);
+    const weak = weakSpots(s, NOW, 20).some((w) => w.surah === 67);
+    const attention = retentionNow(passageOutlook(s, settings, NOW, NO_AGENDA), NOW).surahs.find((x) => x.surah === 67)!.health === 'attention';
+    expect({ weakSpot: weak, needsAttention: attention }).toEqual({ weakSpot: attention, needsAttention: attention });
+  });
+});
