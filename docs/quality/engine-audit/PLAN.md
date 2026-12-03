@@ -1,6 +1,6 @@
 # Scheduling engine: audit findings and implementation plan
 
-Status: **revision 3, after the owner's conditional approval (2026-12-03).** The incremental correction is approved in principle; decisions D-A to D-K are made (§11). This revision resolves the gaps the owner named (§7), adds the defect closure matrix ([CLOSURE.md](CLOSURE.md)), the expanded verification (§9) and the workload rules (§7.8). It goes to a final adversarial review (§12) before any production change. Nothing here has been implemented.
+Status: **revision 4, approved for implementation (owner, 2026-12-03).** Revision 3 recorded the owner's decisions D-A to D-K (§11), resolved the gaps the owner named (§7), and added the defect closure matrix ([CLOSURE.md](CLOSURE.md)), the expanded verification (§9) and the workload rules (§7.8). A third adversarial review found 4 critical, 15 major and 10 minor problems in revision 3; revision 4 resolves all of them (§12), together with the owner's final requirements of the same day. Implementation proceeds by the phases in §13.
 
 Investigation ran on 2026-12-03 at commit 666390b, by six independent investigators, followed by two adversarial reviews that corrected the plan and added E27–E33. Each finding links to a detailed report in this folder, with file:line references and an executable fixture in `fixtures/<area>/*.test.ts(x).txt` (drop the `.txt` and put it in `src/lib/` or `src/state/` to rerun). Labels: **CONFIRMED** (reproduced by a fixture), **SUSPECTED**, **RECOMMENDATION**, **DECIDED** (by the owner).
 
@@ -114,7 +114,7 @@ Each gets a fixture in Phase 0 and a final disposition (confirmed, disproven, un
 6. **Retention fixes** (§11 D-E, D-K): weak stretches no longer hidden by averages, a settling rule that can be met, long-ayah parts.
 7. **Recovery and consistency:** plan recovery from the log's undo, walk recovery from `undo.w`, the forecast filtered for reading-only, one weakness and urgency rule, titles from coverage, attendance counting an empty set day as attended.
 
-**Persisted state.** One addition is needed: the long-ayah record gains its parts' ratings (`agenda.longAyah.rated`, inside the existing `long_ayah` settings key, read tolerantly, kept in the entry's undo `l` pair). No schema change, no new table. The day basis is derived, not stored (§7.1). The completion generation is in memory (§7.6). Backup compatibility: an older app reading a backup with `rated` ignores the field (the reader drops unknown fields); a newer app reading an older backup treats a missing `rated` as parts not yet rated.
+**Persisted state.** One addition: a done task keeps the fingerprint of what was shown (`Task.fp`, a string inside the saved plan's existing JSON, read tolerantly by `readTask`; §7.6). No schema change, no new key, no new table. The day basis is derived (§7.1); the long-ayah record keeps its shape, its part ratings read from the log (§7.7); the completion generation is in memory. Backup compatibility: an older app reading a plan with `fp` ignores the field (`readTask` copies known fields only); a newer app reading an older plan treats a done task without `fp` as matching any submission of its id (today's rule), so nothing changes for plans saved before the update.
 
 ## 7. Resolved designs
 
@@ -122,29 +122,37 @@ Each gets a fixture in Phase 0 and a final disposition (confirmed, disproven, un
 
 **Problem.** A rebuild today calls `compose` on the snapshot after today's recitations. Recited material is then fresh, so the backlog, the late minutes and the split all change, and the done tasks' minutes are subtracted from a split that no longer matches the morning (E5, E29, E30). An allocation kept only in memory would differ after a restart.
 
-**Design.** Every build of a day uses two snapshots:
+**Design (revised after review R1, R2, R11, R29).** Every rebuild of a day works from **the basis plan**: the plan the day would have had with nothing recited today, built from authoritative state.
 
-- **The basis**: progress as it would be without today's recitations. It is derived, never stored: `lib/rewind` already computes "the history without these entries" exactly (the same replay deleting uses, property-tested). The basis removes today's recitation entries (planned tasks, extras, logged sessions) and keeps today's edits, checks and restores, because those are inputs that legitimately change the day. Cost is bounded by today's entries (a bench is added, budget: interaction).
-- **The current snapshot**: progress now.
+- **The basis** is a pair, snapshot and agenda, derived, never stored:
+  - *snapshot*: progress without today's recitation entries (planned tasks, extras, logged sessions, Recite now), selected by the log row's credited `day`, computed by `lib/rewind`'s replay (the same rule deleting uses, property-tested), so today's edits, checks and restores stay applied in their recorded order, and a check replayed onto ayahs it originally skipped gives the counterfactual (consistent with deletion);
+  - *agenda*: the current agenda with today's recitation effects undone from the undo records: `walk` from the earliest of today's `undo.w[0]`, `longAyah` from the earliest `undo.l[0]`, goals marked met today (`undo.m`) unmet, by-heart items ended today (`undo.h`) restored; today's skips and Today only removed (they are applied as holdouts and closed kinds below); asides, pauses and assigned changes kept (inputs).
+  - Recitations credited to yesterday across midnight are not today's and stay in the basis.
+  - An entry without its prior rows (a partial restore, legacy rows) cannot be removed: that day's basis is marked approximate and the rebuild falls back to the current rule (the fresh build on the current snapshot, as today), counted in a test so it is never the common path.
+- **The basis plan** = `compose(basisSnapshot, settings, planning instant, [], basisAgenda)` with a trace. The trace already holds the allocations: the recent minutes, `baseLeft` and the late `extra` of older review, rescue's minutes (folded into old or not), pulled and check minutes, the new minutes.
+- **The rebuild** = the basis plan, less what is held out today (below), with each kind's room = its basis allocation less what that kind used today; plus any obligation created by an input that changed since (an edit, a check, an aside ending, an assignment, a settings change), funded within the same rooms. Pending coverage of each kind ⊆ (the basis plan's coverage of that kind − held out) ∪ coverage created by changed inputs.
 
-The split (each kind's minutes, the late minutes, the lap, rescue's choice of passage) comes from `scheduleOf` on **the basis** at the day's planning instant (§7.5). Each kind is then funded with its basis allocation less what that kind itself used today. Coverage comes from **the current snapshot** less today's holdouts. So:
+Consequences:
 
-- A restarted app, a restored backup (the log and its undo travel with it) and an uninterrupted app with the same authoritative state build the same day.
-- An edit, a check or a settings change re-derives the basis with that input applied, which is the "unless an input changed" clause of S3.
+- A restarted app, a restored backup (the log and its undo travel with it) and an uninterrupted app with the same authoritative state build the same day (P3).
 - A fresh build (nothing recited today) has basis = current: the fresh plan is unchanged by this design.
+- Voluntary work (an extra, a logged session, Recite now) over planned coverage satisfies it: the task shrinks by what was recited and nothing replaces it (no backfill). The planned figure is the basis plan's less what voluntary work satisfied; the satisfied part shows as done by the extra, so the workload is not hidden.
+- Cost: one replay over today's entries and two composes per rebuild (about 2.5 ms at 30 juz today); benched. The undo data is made available at each `rebuildPlan` call site (5 in the store, 1 in `rewind`); today undos are read only at hydrate.
 
-**Holdouts at exact coverage (D-D).** One set, `heldToday`, built from today's frozen and closed records:
+**Holdouts at exact coverage (D-D).** One set, `heldToday`, built from today's records, applied to **every** kind (R10: a skip keeps today's behaviour of not returning under another name):
 
 | Record | Holds out |
 |---|---|
-| A done task or extra (planned, Do more, logged, Recite now) | exactly the ayahs it credited (the stopped cut included) |
-| A skipped task | exactly its coverage, for its own kind only; other kinds may still plan those ayahs if they owe them |
+| A done task or extra (planned, Do more, logged, Recite now) | exactly the ayahs it recited (the stopped cut included) |
+| A skipped task | exactly its coverage |
 | An aside | its coverage (already a mask) |
 | A pending extra | its coverage |
 
-The rest of a passage stays eligible. The whole-surah walk (`allOf`) applies `heldToday`. The stopped tail of an old review continues as old review (the cursor is at it), never as a same-day rescue fragment. `withRecitedToday` keeps its rule for new lines (ayahs recited today stay out of new work even after an edit or a Forgot).
+The rest of a passage stays eligible. The whole-surah walk (`allOf`) applies `heldToday`. `withRecitedToday` keeps its rule for new lines. Removing a pending extra rebuilds the pending tasks (R21).
 
-**Funding.** For each kind k: `room(k) = basisSplit(k) − used(k)`, where `used(k)` is the minutes of done planned tasks of kind k. A skipped kind's allocation is not spent and is not moved to another kind (skipping review never buys new lines; skipping old never shrinks rescue: E30). Extras and logged sessions are voluntary and never planned: they neither use nor free planned minutes (§7.8). Late minutes are granted from the basis's late set less what was recited, whether or not old is closed (E5's cause).
+**Closed kinds.** A kind with a done planned task is closed for the day (unchanged). Its remaining basis coverage (for old: the tail after the stop point) is not re-planned today under another kind; it keeps its due day and the cursor, so it is first tomorrow (S3b).
+
+**Funding.** `room(k) = basisAllocation(k) − used(k)`, with `used(k)` the minutes of done planned tasks of kind k. Rescue keeps its own allocation whether old is done or skipped (whether or not it was folded into old in the basis). A skipped kind's allocation is not spent and not moved to another kind (skipping review never buys new lines; skipping old never shrinks rescue: E30). Late minutes come from the basis's late set less what was recited, whether or not old is closed (E5).
 
 ### 7.2 Review cursor, coverage and cycle completion
 
@@ -165,9 +173,9 @@ The rest of a passage stays eligible. The whole-surah walk (`allOf`) applies `he
 
 **Cycle completion is not inferred from the cursor.** Nothing in the app claims a round is complete when the cursor wraps (checked: no screen or figure reads `wrapped`). Coverage is measured only from `reviewedAt` (S6). The cursor's wrap is not proof of coverage, and no future feature may treat it as such (contract in Phase 8).
 
-**Why nothing can disappear.** An ayah the walk steps over, for any reason, keeps its due day and deadline. If the walk does not reach it before its deadline, it becomes late, and late material is paid first, up to the whole budget, out of new work (the catch-up rule, G5). So the worst a cursor fault can do is delay an obligation to its deadline plus the catch-up, never erase it. E6 is such a delay; S4 removes it.
+**Why nothing can disappear.** An ayah the walk steps over, for any reason, keeps its due day and deadline: its obligation exists as long as its history says so (stored obligations, `assigned`, `returned`, by-heart checks, the long ayah, persist until met). **Existence holds unconditionally. Timeliness is conditional:** when the budget is at or above the needed minutes and old review is not skipped, late material is paid first, up to the whole budget, out of new work (the catch-up rule, G5), so a cursor fault delays an obligation at most to its deadline plus the catch-up. There is no catch-up on a "Today only: new" day, on a lighter day, or while old review is skipped; overloaded, the lap is sized to the minutes there are (up to `LAP_MAX_OVERLOADED`) and the app says overloaded (G15). E6 is a delay of this kind; S4 removes it. A future-dated record could satisfy an obligation falsely; the age rule (§7.5) removes that.
 
-**Adversarial scenarios (Phase 0 property, run in the store harness):** several unreviewed gaps across several surahs; old review skipped on alternate days; inventory edits adding and removing ayahs between recitations; rescue and pulled pieces on most days; rebuilds after every action. Assertions: S4 (the cursor never passes a memorized, eligible, unrecited, non-resting ayah of the run), and every memorized ayah reviewed within its deadline plus the measured catch-up (feasible) or flagged overloaded (G15). If the existing cursor satisfies these after the S4 fix, it is kept (the expectation).
+**Adversarial scenarios (Phase 0 property, run in the store harness):** several unreviewed gaps across several surahs; old review skipped on alternate days, and for N consecutive days then resumed; inventory edits adding and removing ayahs between recitations; rescue and pulled pieces on most days; rebuilds after every action. Assertions: S4 (the cursor never passes a memorized, eligible, unrecited, non-resting ayah of the run, where eligible excludes ayahs inside the fresh share), and every memorized ayah reviewed within its deadline plus the measured catch-up (feasible, old not skipped) or flagged overloaded (G15). If the existing cursor satisfies these after the S4 fix, it is kept (the expectation).
 
 ### 7.3 Obligations, classification and satisfaction
 
@@ -192,11 +200,11 @@ The rest of a passage stays eligible. The whole-surah walk (`allOf`) applies `he
 | Rescue | the ayah's review need; strength from the rating | the rest of a long passage cut by the share (stays owed, tomorrow first) |
 | New task | memorizes (`Forgot`: stays not memorized, retried); its last ayahs also enter tomorrow's recent | review of ayahs it did not name |
 | Extra or logged session | as the matching kind, for its ayahs | nothing it did not name; it closes no kind (logged, Recite now) or closes its kind (Do more, as today) |
-| Teacher check | moves strengths of ayahs not recited that day or later; no log row | a recitation's credit, streak or Noor |
+| Teacher check | moves strengths and `reviewedAt` of ayahs not recited that day or later (`checkOutcome` → `ayahAfter`), so it moves due days and satisfies due and assigned review of those ayahs; no log row | a recitation's credit, streak or Noor |
 
-**When repetition is intended** (the only cases S2 allows): the recent floor over a new task's last ayahs (the next day, not the same day); a retry after Forgot (new lines rated Forgot return as new the next day; a long-ayah part rated Forgot repeats that part, D-K); a Do more chosen explicitly as repetition (only if the reciter picks material already recited today; the default holds it out, D-C).
+**Intentional repetition versus accidental duplicate.** Intentional repetition is a same-coverage recitation that a rule names or the reciter chooses: the recent floor over a new task's last ayahs (the next day); a retry after Forgot (new lines rated Forgot return as new the next day; a long-ayah part rated Forgot repeats that part, D-K); a Do more or Recite now the reciter points at material already recited today (the default Do more holds it out, D-C). Each is its own task (`extra-N` or a later day's task) with its own completion identity (§7.6). An accidental duplicate is the scheduler planning the same ayah twice in a day without such a rule: forbidden (S2).
 
-**Skipped versus completed.** A skip changes no history: the ayahs keep their due days, and today's build leaves that kind out (`skipped`) and holds out exactly the skipped coverage for that kind. Completed coverage changes history and is held out of every kind today.
+**Skipped versus completed.** A skip changes no history: the ayahs keep their due days and are first tomorrow; today's build leaves that kind out (`skipped`) and holds out exactly the skipped coverage from every kind (today's behaviour, now ayah-exact). Completed coverage changes history and is held out of every kind today.
 
 **Becoming eligible again.** A completed assignment's ayahs are eligible again only when their history makes them due again (a later day), or when a rule names same-day repetition above. Within a day a completed coverage is never offered again, through any path (S2).
 
@@ -227,9 +235,13 @@ The rest of a passage stays eligible. The whole-surah walk (`allOf`) applies `he
 4. Coherent order: a day's review reads in mushaf order within each kind.
 5. Predictable continuation: the walk resumes where it stopped; neighbours come due together (D-A).
 
-**Justified fragmentation.** A break between two pieces of one surah in a day, or a cut inside a passage, is **justified** when the ayahs between them are any of: not memorized; ineligible (recent, young not due, by heart, aside); held out today (recited, skipped for that kind); of a different obligation (e.g. a rescue piece beside a resting neighbour); cut by the hard limit or a share cap at the end of that kind's room; or a long surah cut at a passage boundary. Otherwise it is **unnecessary**. The shape metrics in §10 count unnecessary breaks; justified ones are reported apart and are not targets.
+**Justified fragmentation, judged by an independent reference** (R19). The classifier never reads the engine's trace. It sees only the snapshot, the day's held set and the budget. A break between two pieces of one surah in a day, or a cut inside a passage, is **justified** iff the ayahs between them are not memorized, held out today, ineligible (recent, young not due, by heart, aside) or of a different tier, **or** extending the piece across the gap to the surah's end (or the next passage boundary) would exceed the budget plus the allowance, **or** it is a longer surah cut at a passage boundary at the end of the day's room. A share-cap cut counts as justified only when the hard-limit test also holds. Otherwise the break is **unnecessary**. The shape metrics in §10 count unnecessary breaks; justified ones are reported apart.
 
-**D-A, due phase per surah.** Resting passages of one surah share one due phase (the earliest due passage sets it; others are not reviewed before their own interval's lower bound, `FIRM_GAP_DAYS` for firm), so neighbours come due together and are read as one stretch. Each passage keeps its own strength, interval and history. Urgent needs (late, repair, rescue) keep their own timing. Long surahs use a hizb as the phase unit so a phase never asks more than a day's room.
+**D-A, coordinated due phases (revised, R12; owner's scope item 3).** The coordination unit and the assignment size are separate:
+
+- *Coordination*: resting passages of one surah (a hizb inside a long surah) form a group with one target day: the latest own due day among the members within a window, subject to two bounds per member: never later than its own due day + `DEADLINE_SLACK/2` (well inside its deadline), and never earlier than its own due day − 20% of its interval (and never before the tier's lower bound, so settling stays reachable). A member whose bounds cannot meet the group's target keeps its own day: no earlier-due obligation waits to synchronise.
+- *Assignment*: a group larger than the day's room is read as contiguous assignments over consecutive days in mushaf order, each within the day's room, cut at passage boundaries; what is not read today keeps its own due day and deadline (accountable). Urgent needs (late, repair, rescue) keep their own timing and are never pulled into or held back by a group. The hard limit is unchanged.
+- Tests: no review earlier than (due − 20% of interval); no member later than its deadline; a group larger than the budget is read over consecutive days with no member lost; the settling count over 365 days is at least today's. Run over all 114 surahs, the generated inventories and budgets 5–90.
 
 **D-B, splitting.** A short surah (`SHORT_SURAHS`) fully eligible is whole or tomorrow, unless it alone exceeds the day's review room or part of it is past its deadline (then the late part is read, a justified break). Longer surahs may be split at passage boundaries, within `PULL_SHARE` and `REPAIR_FLOOR`.
 
@@ -241,58 +253,80 @@ The rest of a passage stays eligible. The whole-surah walk (`allOf`) applies `he
 |---|---|---|
 | Recorded time | when an event was written: `reviewedAt`, `memorizedAt`, log `at` | the phone's clock at write; never rewritten |
 | Current time | `Date.now()` | the phone |
-| Planning day | the local calendar day the plan is for | `dayKey(current time)`, never earlier than lib/travel `floorDay` |
+| Planning day | the local calendar day the plan is for | always `dayKey(current time)` (unchanged); the floor never moves it (R4) |
 | Planning instant | noon of the planning day, local | one per day; every engine reader uses it (`buildPlan`, `rebuildPlan`, `whyOf`, `passageOutlook`, `explainPlan`, `sessionNew`, `addExtra`, `planStatus`), as `forecast.ts` already does |
 | Credited day | the day a recitation belongs to | `resolveRecitationDay` (unchanged: begun yesterday counts for yesterday; set back counts for the floor day) |
 | Trusted clock | the latest of the current time and the last look (`hudhud.clock`) | lib/travel |
 
-**Age of a recorded time, as the engine reads it** (one helper, used by survey, strength decay, fresh share and recency):
+**Age of a recorded time, as the engine reads it.** One helper (`ageOf` in `strength.ts`) used by every scheduling reader. The list comes from the grep `reviewedAt\[|memorizedAt\[` (36 hits in 15 files): survey, decay, fresh share, `inFloor`, recency and youth, assigned review readiness, teacher checks, by-heart checks, returned asides, `trifleWaits`, `lib/why`, `lib/guidance`, `lib/order`. A guard test (as `ui-guard.test.ts` does for literals) bans raw `calendarDaysBetween(snapshot.…)` and `reviewedAt[id] <` comparisons outside the helper.
 
-- recorded on or before the planning day: its calendar age as now (`calendarDaysBetween`, noon to noon); strength decay is measured from the recorded time to the planning instant, floored at zero, so a session at 23:00 reads as age 0 on its own day;
-- recorded after the end of the planning day (only possible when the clock was set back after writing it): **age unknown**. For review it reads as due today (age = its deadline), so it is never treated as fresh; for `memorizedAt`, as old material (not recent, not young). Stored times are never changed.
+- recorded on or before the planning day: its calendar age (`calendarDaysBetween`, noon to noon); strength decay runs from the recorded **day's noon** to the planning noon (R24: half-lives are in days), so every session of one calendar day reads alike.
+- recorded after the end of the planning day (the clock was ahead when it was written, then corrected). Each time reads in its safe direction (R6):
+  - a future `reviewedAt` reads as **due today** (age = its deadline): never fresh, never satisfying an assigned, returned or by-heart obligation;
+  - a future `memorizedAt` reads as **memorized on the planning day**: recent and in the floor, so new lines are never dropped from their reinforcement. This also bounds today's over-review: a `memorizedAt` a year ahead keeps material recent only until real time passes the stamp plus `RECENT_DAYS`.
+- Stored times are never changed.
 
-This replaces the earlier C5 ("never ahead of the trusted clock"), which contradicted keeping records as written. New C5: *no scheduling decision treats a recorded time after the end of the planning day as recent.* The cost of the rule is at most one early review after a clock correction, which is safe.
+This replaces the earlier C5. New C5: *no scheduling decision treats a recorded review time after the end of the planning day as recent, or a recorded memorization time after it as anything but new.* The rule's cost is at most one early review after a clock correction.
 
-**Validated against** (Phase 3 fixtures, store harness with the clock moved by hand): a session at 00:30 and one at 23:30 on the same day give the same next-day plan; a rebuild at 07:00, 12:00 and 23:00 gives the same plan (S1); midnight with Recite open (credited to the start day, then today's plan built); DST start and end days (noon is never inside the skipped or repeated hour); travel east and west across the date line (lib/travel's existing tests extended with a plan comparison); the clock set forward a year, a recitation, then the clock corrected (the material is due, not hidden: E3); the clock set back (credit to the floor day, unchanged).
+**The clock set ahead, then corrected** (R4, R7; owner's scope item 2):
+
+- *Planning:* plans always follow the real current day. No future planning day can persist.
+- *Crediting:* the floor (lib/travel `floorDay`) still credits a recitation to the day the phone had reached, within `CLOCK_RESET_MS` (7 days), as the anti-abuse rule requires.
+- *Streak and freezes:* when a set-back is detected, the real days between the corrected today and the floor are passed over, as travel days are (never missed, never recited, no freeze spent), so a reciter who recited every real day keeps the streak. Nothing is credited to those days, so the rule gives an abuser nothing.
+- *Review and retention:* progress written while the clock was ahead reads as due (above), never hidden.
+- *History:* the sessions keep their recorded dates (no fabricated timestamps).
+- *Forecast:* follows the real day, as plans do.
+
+**Unavoidable limit:** offline, the phone cannot tell a wrong clock corrected from a clock set back to fill a missed day inside the 1 hour–7 day window; Hudhud treats both the same safe way (credit to the floor day, the window passed over). History shows sessions recorded during the wrong-clock period on the dates the clock said. Above 7 days no floor applies.
+
+**Validated against** (Phase 3 fixtures, store harness with the clock moved by hand): a session at 00:30 and one at 23:30 on the same day give the same next-day plan; a rebuild at 07:00, 12:00 and 23:00 gives the same plan (S1); midnight with Recite open (credited to the start day, then today's plan built); DST start and end days (noon is never inside the skipped or repeated hour); travel east and west across the date line; the clock set forward 3 days and a year, recitations, then corrected: each real day gets its own plan, the material is due, not hidden (E3), the streak holds (R7); the clock set back (credit to the floor day, unchanged).
 
 ### 7.6 Completion identity and idempotency
 
-**Identity.** A completion is bound to the **shown task**: Recite passes the task it showed (id, kind, coverage, `part`, `resume`, the plan day) plus a data generation (an in-memory counter the store bumps on restore and Start over). The store resolves it against the credited day's plan:
+**Task id and credited day are not enough** (review R8, confirmed): `nextExtraId` reuses the lowest free id, so a removed `extra-1` and a new `extra-1` share an id with different coverage; and stop points resolved against the live task can lose a session. So the identity is a **fingerprint of the shown task**: `fp = hash(credited day, id, kind, merged ranges, part, resume)`, computed by one pure function, passed by Recite with the shown task, and stored on the done record (`Task.fp`, inside the saved plan; no new key). A data generation (an in-memory counter bumped on restore and Start over) travels with it; an in-memory counter is enough because Recite does not survive a restart.
+
+The store resolves a submission against the credited day's plan:
 
 | Situation | Behaviour |
 |---|---|
-| Same id pending, same coverage | credit as today (the common path) |
-| Same id pending, different coverage (the plan was rebuilt while Recite was open) | credit the shown coverage (cut at the stop point), each ayah through `ayahAfter` by its state now; the done record replaces the live task of that id; the rest of the day is rebuilt around it (holdout) |
-| Same id already done (a second submission, a double tap, a replay after restart) | nothing written; result `already`, said on screen ("Already saved") |
-| Id no longer in the plan (a kind dropped by Today only, a pause) | credit as an extra of that kind with the shown coverage; never dropped |
-| Generation changed (restore or Start over while Recite was open) | nothing written; result `stale`, said on screen with Log a session offered, since the data it was recited against is gone |
-| Long-ayah part not matching `agenda.longAyah` (another part was recorded meanwhile) | nothing written; result `stale`; the next part is offered |
+| A submission is already being saved (second tap) | nothing written; result `busy` (C2: a reason, not `null`) |
+| Same id done with the same `fp` (a repeated submission) | nothing written; result `already` ("Already saved") |
+| Same id pending, same `fp` | credit as today, the stop point cut on the **shown** task (the common path) |
+| Planned kind (`old`, `recent`, `rescue`, `new`), same id pending with a different `fp` (rebuilt while Recite was open) | until Phase 4: nothing written, result `stale` with its reason. From Phase 4: the shown coverage is credited (cut on the shown task), the done record replaces the live task of that id, the kind closes, the live task's other coverage is "closed kind, first tomorrow" (S3b) |
+| An extra (`extra-*`) pending under the same id with a different `fp`, or no longer there | credited as a **new** extra under `nextExtraId`; a pending extra is never replaced |
+| Planned id no longer in the plan (dropped by Today only or a pause) | credited as a new extra of that kind with the shown coverage (it closes the kind as Do more does; a later "Today only" off does not rebuild it: stated, accepted) |
+| Same id done with a different `fp` (the task was done from elsewhere, then this older screen submits) | credited as a new extra of that kind; never overwrites the done record |
+| Generation changed (restore or Start over while Recite was open) | nothing written; result `stale`, one line saying the data changed while reciting |
+| Long-ayah part not matching the record (another part was recorded meanwhile) | nothing written; result `stale`; the next part is offered |
 | Recite open across midnight | credited to the start day's saved plan (unchanged rule), then today's plan is built |
-| Shown ayahs no longer eligible (an edit unmarked them) | those ayahs get no review credit (`ayahAfter` returns null for review of an unmemorized ayah); the rest is credited |
+| Shown ayahs no longer eligible (an edit unmarked them meanwhile) | those ayahs get no retention credit (`ayahAfter` returns null for review of an unmemorized ayah); the rest is credited |
 
-**Duplicate versus repetition.** A duplicate is the same shown task id on the same credited day when that id is already done: refused. A legitimate repeat is a different task (an extra, `extra-N`), always allowed. A retry after Forgot is a new task on a later day. Restored data starts a new generation; a reset leaves no plan to match.
+**Recited versus credited** (R9). Two coverages are kept apart: *recited* = the shown coverage cut at the stop point, which the log title and History name; *credited* = the rows written (`undo.p`), which retention and figures read. Credited ⊆ recited, always; History never claims a credit it did not make and never hides what was recited. No new copy is added to History.
 
-**Never silent.** Every refusal returns a reason that Recite shows; nothing returns `null` without one (C2). No credit leaves the shown coverage (C1).
+**Why this is sufficient.** A duplicate needs the same id and the same fingerprint on the same credited day, so a legitimate recitation of a regenerated task (different coverage, different `fp`) is never rejected, and a stale screen whose task changed is credited only with what it showed, never by replacing unrelated pending work. Each case of the owner's list maps to a row above (repeated submission, regenerated id, changed coverage, partial, interrupted and resumed: same screen and `fp`; intentional repetition and extras: new extra ids; restarts: Recite gone, the done record's `fp` refuses a replay; midnight; restore and reset: generation; concurrent inventory change: eligibility). The state machine checks C1–C3 on every step.
+
+**Never silent.** Every refusal returns a reason that Recite shows in one short line; nothing returns `null` without one (C2). No credit leaves the shown coverage (C1). No new action is added to the refusal (R27).
 
 ### 7.7 Long-ayah state machine (D-K)
 
-State: `agenda.longAyah = { ayah, parts, done, rated? }` (`rated[i]` is part i+1's rating). Absent or null: no long ayah in progress.
+State: `agenda.longAyah = { ayah, parts, done }`, the record's existing shape (no new field, R15). It is created when part 1 is **recited** (as today; a `done: 0` record would be dropped by `readLongAyah` on reload). Each part's rating is already in the log (the part's entry); the final step reads them from the undo records of that ayah's part entries (at most `parts` entries). Absent or null: no long ayah in progress; part 1 is offered from the task (`part {index: done+1, of: n}`).
 
 | From | Event | To | Writes |
 |---|---|---|---|
-| none | a new task reaches an ayah longer than the day allows | `{ayah, parts:n, done:0}` when part 1 is offered | task `part {index:1, of:n}` |
-| `done = i-1` | part i rated Solid or Shaky, i < n | `done = i`, `rated[i-1]` = rating | log row, Noor; no progress row |
-| `done = i-1` | part i rated Forgot | unchanged (part i repeats next time) | log row; no progress row |
-| `done = n-1` | last part rated Solid or Shaky, and no earlier part rated Forgot unrepeated | null | the ayah's progress row: memorized with strength from the worst part rating; it enters recent review |
+| none | part 1 offered (the ayah is longer than the day allows) | none until recited | task `part {index:1, of:n}` |
+| none or `done = i-1` | part i rated Solid or Shaky, i < n | `{ayah, parts:n, done:i}` | log row (rating, Noor); no progress row; `undo.l` keeps the record before |
+| none or `done = i-1` | part i rated Forgot, i < n | unchanged (part i repeats next time) | log row; no progress row |
+| `done = n-1` | last part rated Solid or Shaky | null | the ayah's progress row: memorized, strength from the worst of the parts' ratings (each part's latest non-Forgot entry); it enters recent review (memorizedAt = that day) |
 | `done = n-1` | last part rated Forgot | unchanged (the last part repeats) | log row |
 | any | Do more or Memorize now while in progress | unchanged; the session offers the long ayah's next part, never the ayah after it (S12) | — |
 | any | interruption (Recite closed, app ended) | unchanged | nothing |
 | any | restart or restore | read from `long_ayah` (restored with the backup) | — |
-| any | deleting a part's entry | the record before that entry (`undo.l`), later parts replayed (lib/rewind) | — |
+| in progress | deleting part j's entry (j ≤ done) | `done = j − 1` plus the later parts that still have entries in an unbroken run after it; later entries kept (their Noor and History stay) | lib/rewind: the record set by the rule, not by re-chaining alone (R14) |
+| graduated | deleting a part's entry (any part) | un-graduated: the progress row is reverted through the final entry's undo, and the record is set by the row above (D-K: graduation needs every part); deleting the final entry reverts as today | lib/rewind |
 | any | an edit marking the ayah memorized | null (`settleAgenda`, unchanged) | — |
 | any | an edit marking it not memorized | unchanged | — |
 
-The ayah is never memorized before its last part; no other new task may write a progress row for it or overwrite the record (S12). Graduation into recent review happens through the ordinary progress row (memorizedAt = that day).
+C4 holds for long ayahs under this rule: deleting an entry leaves exactly the state the remaining entries justify. The ayah is never memorized before every part has a non-Forgot entry; no other new task may write a progress row for it or overwrite the record (S12). Legacy records (an older version advanced on Forgot) are read as they are; their parts' ratings come from the log.
 
 ### 7.8 Workload rules
 
@@ -304,13 +338,13 @@ The ayah is never memorized before its last part; no other new task may write a 
 | Extras, Do more, logged, Recite now | no | voluntary; the reciter may exceed the plan, the scheduler may not |
 | Reading (khatm) | no | its own figure, said apart ("without reading") |
 
-**The hard limit** is on what the scheduler plans: `Σ planned task minutes (done and pending) ≤ budget + dayAllowance(budget)`, except one indivisible long ayah (S5 fresh, S11 rebuilt). A reciter who does more than planned is not a violation and changes no planned figure. After every mid-day transition and restart, the planned total is recomputed from the day basis (§7.1), so the morning allocation is recoverable by derivation.
+**The hard limit** is on what the scheduler plans: `Σ planned task minutes (done and pending) ≤ budget + dayAllowance(budget) + L`, where `L` is the minutes by which **one** indivisible ayah (a single ayah longer than its kind's room, a `Task.part` or a one-ayah `longAyah` piece) exceeds that room, and at most one task a day may use it (R17). Tests assert this bound, not the presence of a flag. A reciter who does more than planned is not a violation and changes no planned figure; voluntary work over planned coverage reduces the pending task, never adds replacement work (§7.1). After every mid-day transition and restart the planned total is derived from the basis plan, so the morning allocation is recoverable.
 
 ### 7.9 Retention (D-E)
 
 - **E21, settling:** a Solid review counts toward settling when it comes at least the tier's current interval after the last review, not a fixed 14 days, so the walk's spacing can promote; measured on the long-run review counts.
-- **E8, weak stretches:** the survey's tier and rescue eligibility read the weakest memorized stretch of a passage (by `RESCUE_BELOW` / `REPAIR_BELOW`), not the mean, so a third of a passage rated Forgot is scheduled at least as soon as it would be alone. No per-ayah performance is invented: strengths are only what ratings wrote.
-- **Large Forgot:** when one rating would set more than one juz to Forgot, Recite's existing "Which parts?" is offered first (no new screen, no new setting); declining applies the rating as given.
+- **E8, weak stretches, and its inverse** (R13; owner's scope item 4): a weak stretch inside a passage (contiguous ayahs below `REPAIR_BELOW`, by their own recorded strengths) becomes its own coverage obligation: repair timing and rescue apply to the stretch (with the existing context rule for a piece's neighbours, at most one ayah each side), while the rest of the passage keeps the tier its own strengths give. So weakness is never averaged away, and one weak ayah never makes the whole passage or surah urgent day after day. Short surahs keep D-B: a rescued stretch inside a short surah is read with the surah only when the surah fits the rescue share; otherwise the stretch alone (a justified break: different tier). Property: a stretch of ≤ 25% of a passage rated Forgot causes at most (stretch + context) to be read early, and the rest's next review day does not move. Simulations: mixed-strength passages, repeated weak ratings, isolated weak ayahs, large grouped assignments, persistent rescue. No per-ayah performance is invented: strengths are only what ratings wrote.
+- **Large Forgot:** no new prompt (R27). "Which parts?" stays a choice the reciter opens on the rating screen, as today.
 - **Deferred** (behind the memory-model gate): lapse history, automatic relearning escalation.
 
 ## 8. Invariants
@@ -321,7 +355,7 @@ Each has a definition, scope, enforcement point, failure behaviour and test. "Fr
 
 | Id | Invariant | Scope | Enforcement | On failure | Test |
 |---|---|---|---|---|---|
-| Q1 | Every task's coverage is valid, inside 1..6236, never reversed, memorized for review, not memorized for new | all builds | `coverage.ts` constructors; compose | throw in tests; in production the task is dropped and `recordError` called | property: 1,500 inventories, all 114 surahs, simulation |
+| Q1 | Every task's coverage is valid, inside 1..6236, never reversed, memorized for review, not memorized for new | all builds | `coverage.ts` constructors; compose | throw in tests; in production the task is clipped to its valid coverage (dropped only when nothing valid remains) and `recordError` called; the clipped ayahs keep their obligations, derived again from history the next build | property: 1,500 inventories, all 114 surahs, simulation; no kind clipped away on two consecutive days |
 | Q2 | A title names exactly its coverage | all tasks, the log | names from coverage | — | title parser vs bitset |
 | Q3 | The player plays exactly the coverage, in recitation order | Recite, Today | player input type | — | unit; E2 regression; device check |
 
@@ -331,9 +365,10 @@ Each has a definition, scope, enforcement point, failure behaviour and test. "Fr
 |---|---|---|---|---|
 | S1 | Same authoritative state on the same day → same plan, at any hour | fresh and rebuilt | planning instant | property, metamorphic |
 | S2 | No ayah in two of today's tasks (pending or done), except the named repetitions (§7.3) | fresh and rebuilt | `heldToday`, compose | property, state machine |
-| S3 | A rebuild keeps every pending obligation of the basis plan except coverage recited since, unless an input it reads changed | rebuilt | day basis | property: basis plan vs rebuild on random sequences, with restarts |
+| S3 | A rebuild keeps every pending obligation of the basis plan except (a) coverage held out today and (b) the remaining coverage of a kind closed today by a done planned task, unless an input it reads changed; and plans nothing beyond the basis plan's coverage except what a changed input created | rebuilt | basis plan | property: basis plan vs rebuild on random sequences, with restarts |
+| S3b | The remaining coverage of a closed kind (e.g. an old review's tail after its stop point) is first in the next day's plan when still due | next day | cursor, due days | property |
 | S4 | The walk never passes a memorized, eligible, unrecited, non-resting ayah of its run | all | `saveRecitation` resume, holdout | E6 regression; property (§7.2) |
-| S5 | Fresh plans keep the hard limit | fresh | allocate | `walk.test` (holds) |
+| S5 | Fresh plans keep the hard limit as bounded in §7.8 (one indivisible ayah's excess at most, one task a day) | fresh | allocate | `walk.test`, asserting the bound, not the flag |
 | S6 | Every eligible ayah reviewed within 90 days | feasible budgets (≥ `neededMinutes`) | whole engine | load harness |
 | S7 | Max gap ≤ 60 + 7 days | feasible | whole engine | load harness |
 | S8 | No unnecessary break (§7.4) | all, measured | construction | shape metrics |
@@ -342,7 +377,7 @@ Each has a definition, scope, enforcement point, failure behaviour and test. "Fr
 | S11 | Rebuilt plans keep the hard limit, counting every kind used | rebuilt | funding | E29 regression; state machine |
 | S12 | A long ayah's record is never overwritten and the ayah never memorized before its last part | all | recitation, `going` | E28 regression; state machine |
 | S13 | Forgot material is rescued at every budget at which rescue exists | all | rescue | E27 regression |
-| S14 | Every memorized ayah is, per day and kind, in exactly one explainable state: planned, done, held out, deferred, not due, ineligible | all | survey and compose trace | property |
+| S14 | Every ayah is, per day and kind, in exactly one explainable state, the first that applies: (1) ineligible (not memorized for review, memorized for new, by heart, recent or young for old); (2) held out: recited today, then skipped, then aside, then pending extra; (3) closed kind remainder; (4) planned; (5) not due (inside its interval, or resting); (6) deferred (due, beyond today's room, or a group's later assignment). "Completed" is the reason inside "held out"; a teacher check is not completion | all | survey and compose trace | property |
 | S15 | Assigned review suppressed by a backlog is offered on the first day the backlog clears | all | assigned | property |
 
 **Completion**
@@ -445,37 +480,71 @@ What cannot be done on the simulator (real clock changes across days, background
 | D-D | Exact coverage-level holdouts replace passage-level ones; CLAUDE.md and the contracts updated | §7.1, Phase 4 |
 | D-E | Fix settling and average masking; defer lapse history and escalation; offer parts before one Forgot covers more than a juz, no mandatory extra step | §7.9, Phase 6 |
 | D-F | One authoritative retention and urgency classification, keeping "Developing" apart from "Needs attention" | Phase 7 |
-| D-G | Replan after a settings change when only extras or logged sessions are done, preserving every record; set-day changes keep their effective-date rule | Phase 3 |
+| D-G | Replan after a settings change when only extras or logged sessions are done, preserving every record; set-day changes keep their effective-date rule | Phase 4 (needs the basis plan) |
 | D-H | Assigned review allocation unchanged; suppressed obligations stay accountable (S15) | §7.3, Phase 4 |
 | D-I | Titles from coverage: a concise card title, full coverage in details and History | Phase 1 |
 | D-J | Tanzil numbering and markers kept; the four differences documented in `MARKERS.md` | Phase 1 |
-| D-K | Each part's progress and rating kept; Forgot repeats that part; graduation needs every part | §7.7, Phase 6 |
+| D-K | Each part's progress and rating kept; Forgot repeats that part; graduation needs every part | §7.7; the record rules that stop overwriting in Phase 4, the ratings and deletion in Phase 6 |
 
-**D-G and set days.** A change of set days made before anything is recited today applies to today (owner, 2026-12-02); otherwise from tomorrow. "Recited" for this rule keeps its meaning (any recitation, extras included), so D-G does not change it: D-G concerns engine-read settings other than days.
+**D-G and set days** (R16). One predicate, `recitedToday(log, day)`, is shared by both rules: true when any log row is credited to today (reading included, as "before anything is recited today" means now). A change of set days applies to today only when it is false (owner, 2026-12-02); otherwise from tomorrow. D-G concerns other engine-read settings: they replan today whenever no planned task is done (extras, logged sessions and readings do not block it). Every replan builds today with the set days **in effect today** (`daysOn(schedule, today)`), never the newly chosen days, so D-G never brings a set-day change into today against the rule.
 
 ## 12. Adversarial reviews
 
-Two reviews of revision 2 (adv-plan.md, hunt.md) found 19 plan problems and six defects; all were resolved in revision 2 (table kept in git history, commit cf7d072). Revision 3 goes to a third, independent review against the owner's requirements; its findings and their resolutions are recorded here before Phase 1 begins.
+Two reviews of revision 2 (adv-plan.md, hunt.md) found 19 plan problems and six defects; all were resolved in revision 2 (table in git history, commit cf7d072). A third independent review of revision 3, against the owner's requirements, found 29 problems (report and probes kept with the audit's scratch work; summarised here). None was rejected.
+
+| Finding | Sev | Resolution in revision 4 |
+|---|---|---|
+| R1 basis rolled back progress, not the agenda (309 of 400 seeds differed) | CRITICAL | basis = snapshot and agenda, undone from `undo.w/l/m/h` (§7.1); regression: basis plan = morning plan |
+| R2 per-kind split undefined; task minutes the wrong unit | CRITICAL | basis plan = traced compose; rooms from its allocations; rescue keeps its own (§7.1) |
+| R3 S3 failed on every stopped old review | CRITICAL | S3 restated with the closed-kind clause; S3b added (§8) |
+| R4 the floor would hold a future planning day for up to 7 days | CRITICAL | planning day is always the real day; the floor credits only (§7.5) |
+| R5 age helper missed readers | MAJOR | full list from the grep, guard test (§7.5) |
+| R6 future `memorizedAt` as old dropped the floor | MAJOR | asymmetric: memorized on the planning day (§7.5) |
+| R7 corrected forward clock broke streaks | MAJOR | window between today and the floor passed over, as travel days; limit documented (§7.5) |
+| R8 id + day insufficient (extra ids reused; live stop points) | MAJOR | shown-task fingerprint `fp`; extras never replaced; stop cut on the shown task (§7.6) |
+| R9 recited vs credited | MAJOR | both kept; credited ⊆ recited; X4 compares (§7.6) |
+| R10 skip "own kind only" re-offered skipped ayahs | MAJOR | skip holds out from every kind, ayah-exact (§7.1, §7.3) |
+| R11 voluntary work triggered backfill | MAJOR | rebuild ⊆ basis plan − held ∪ changed inputs (§7.1, S3) |
+| R12 D-A early reviews, unit vs size | MAJOR | bounded target day, groups split into contiguous assignments (§7.4) |
+| R13 inverse of E8 | MAJOR | weak stretch as its own obligation; rest keeps its tier (§7.9) |
+| R14 long-ayah deletion | MAJOR | deletion sets the record and un-graduates by rule (§7.7) |
+| R15 `rated` unneeded; `done:0` dropped on reload | MAJOR | no new field; ratings from the log; record created on recital (§7.7) |
+| R16 set days vs D-G | MAJOR | one `recitedToday` predicate; replans use today's days (§11) |
+| R17 long-ayah exception unbounded | MAJOR | bound: one ayah's excess, one task a day (§7.8, S5, S11) |
+| R18 gates and order | MAJOR | per-phase gate; D-G and long-ayah record rules to Phase 4; Phase 2 refuses changed coverage until Phase 4 (§13) |
+| R19 fragmentation metric self-certifying | MAJOR | independent reference classifier (§7.4) |
+| R20 S14 overlaps | MINOR | precedence order (§8) |
+| R21 S4 and fresh share; removing an extra | MINOR | eligible excludes the fresh share; removal rebuilds (§7.1, §7.2) |
+| R22 catch-up conditional | MINOR | existence vs timeliness stated (§7.2) |
+| R23 Q1 drop | MINOR | clip, drop only when empty (§8) |
+| R24 decay in hours | MINOR | decay noon to noon (§7.5) |
+| R25 second tap returns null | MINOR | `busy` reason (§7.6) |
+| R26 checks in the matrix | MINOR | stated (§7.3) |
+| R27 UX limits | MINOR | no new prompt, no new action on refusal (§7.6, §7.9) |
+| R28 E18 text | MINOR | aligned in CLOSURE.md |
+| R29 basis lookup details | MINOR | by credited day; approximate fallback; counterfactual stated (§7.1) |
+
+**What held under attack:** no counterexample of an obligation lost permanently (obligations are derived; stored ones persist until met); the cursor carries no coverage claim; an in-memory generation suffices for restore and Start over.
 
 ## 13. Implementation roadmap
 
-Each phase: reproduce, failing tests first where feasible, the smallest coherent correction, `npm test`, `npm run test:long`, `npm run bench`, an independent code review, the phase's device checks, CLOSURE.md updated, committed on its own. No phase advances with a P1 failure open. Engine phases re-record `perf-identity` deliberately, listing changed lines.
+Each phase: reproduce, failing tests first where feasible, the smallest coherent correction, `npm test`, `npm run test:long`, `npm run bench`, an independent code review, the phase's device checks, CLOSURE.md updated, committed on its own. **Gate:** the phase's own CLOSURE rows are fixed (or explicitly unresolved with justification), no new regression or new critical defect, and the pinned tests of later phases stay pinned (never weakened). No unresolved critical correctness defect at final acceptance. Engine phases re-record `perf-identity` deliberately, listing changed lines.
 
 | Phase | Objective | Closes | Main files | Gate |
 |---|---|---|---|---|
 | 0 | Baseline suite: fixtures promoted, generators, the store state machine, the metrics, U1–U5 settled, the nine scenarios of adv-plan §E5 | U1–U5 dispositions | `src/lib/*.test.ts`, `src/state/*.test.tsx`, `testing-sim.ts`, new `testing-gen.ts` | no behaviour change; every confirmed defect pinned by a test that fails or records it |
 | 1 | Canonical coverage, names, playback, markers doc | E2, E17, E18, E26, D-I, D-J | `lib/coverage.ts`, `labels.ts`, `task-look.ts`, `stopped.ts`, `recite.tsx`, `ayah-player.ts`, `plan.ts` titles, `MARKERS.md` | Q1–Q3, X4 (store), title parser |
-| 2 | Completion bound to the shown task; recovery; store fixes | E1, E22, E23, E31, E33, U1, U5 | `store.tsx`, `recite.tsx`, `plan.ts tasksFromLog` | C1–C3, P1, state machine with restarts |
-| 3 | One planning instant; the age helper; engine-read settings only; attendance; D-G | E3, E19, E20 | `store.tsx`, `strength.ts`, `plan.ts`, `why.ts`, `extra.ts`, `attendance.ts` | S1, C5, metamorphic, temporal fixtures |
-| 4 | Day basis, exact holdouts, funding, Do more, long-ayah slot | E4, E5, E6, E7, E16, E27, E28, E29, E30, D-C, D-D, D-H | `plan.ts`, `rewind.ts` (basis), `extra.ts`, `recitation.ts`, `store.tsx` | S2–S4, S10–S15, P3 |
+| 2 | Completion bound to the shown task (fingerprint; changed coverage refused with a reason until Phase 4); recovery; store fixes | E1, E22, E23, E31, E33, U1, U5 | `store.tsx`, `recite.tsx`, `plan.ts tasksFromLog`, `stopped.ts` | C1–C3, P1, state machine with restarts |
+| 3 | One planning instant; the age helper and its guard; engine-read settings only; attendance; the corrected-clock window | E3, E19, E20 | `store.tsx`, `strength.ts`, `plan.ts`, `why.ts`, `extra.ts`, `attendance.ts`, `travel.ts`, `freeze.ts` | S1, C5, metamorphic, temporal fixtures |
+| 4 | Basis plan, exact holdouts, funding, voluntary work, Do more, long-ayah record rules, D-G, changed-coverage credit | E4, E5, E6, E7, E16, E27, E28, E29, E30, D-C, D-D, D-G, D-H | `plan.ts`, `rewind.ts` (basis), `extra.ts`, `recitation.ts`, `store.tsx` | S2–S4, S3b, S10–S15, P3 |
 | 5 | Surah-aware construction, due phase per surah | E9–E15, D-A, D-B | `plan.ts` | S8, S9, shape targets; G1–G10 kept |
-| 6 | Retention | E8, E21, E32, U4, D-E, D-K | `strength.ts`, `plan.ts survey`, `recitation.ts`, `rewind.ts`, `recite.tsx` (parts offer) | §7.9 measures; memory-model gate untouched |
+| 6 | Retention: weak stretches, settling, long-ayah ratings and deletion | E8, E21, E32, U4, D-E, D-K | `strength.ts`, `plan.ts survey`, `recitation.ts`, `rewind.ts` | §7.9 measures; memory-model gate untouched |
 | 7 | Cross-feature | E24, E25, D-F | `forecast.ts`, `lib/health`, screens reading weakness | X1–X3 |
 | 8 | Permanent quality system | — | `docs/SCHEDULING_CONTRACTS.md`, `.claude/skills/hudhud-scheduling-audit`, review checklist, CLAUDE.md, fast and long suites | contracts written; the skill reruns this audit |
 
 **Order:** Phase 1 first (every later phase measures coverage through it); Phase 2 next (wrong credit is the most serious fault); Phase 3 before 4 and 5 (rebuild comparisons need one instant); Phase 4 before 5 (construction depends on holdouts); Phases 6 and 7 independent.
 
-**User experience across phases:** no new settings, warnings, tooltips, banners or paragraphs. Visible changes are limited to: Recite's refusal reasons (one short line each, §7.6), titles naming their whole coverage (D-I), "Which parts?" offered before a juz-sized Forgot (existing control), and the three screens' weakness labels following one rule (D-F). Visual identity, illustrations, semantic colours and interaction patterns unchanged.
+**User experience across phases:** no new settings, warnings, tooltips, banners or paragraphs. Visible changes are limited to: Recite's refusal reasons (one short line each, §7.6), titles naming their whole coverage (D-I), and the three screens' weakness labels following one rule (D-F). Visual identity, illustrations, semantic colours and interaction patterns unchanged.
 
 ## 14. Risks and limits
 
