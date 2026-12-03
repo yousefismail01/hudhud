@@ -7,6 +7,7 @@ import { LogSession } from '@/components/log-session';
 import { TodayScreen } from '@/components/today';
 import { TODAY_STATES, todayFixture, todayNote, type TodayOptions, type TodayState } from '@/components/today-fixtures';
 import type { Task } from '@/lib/plan';
+import { benchStore } from '@/lib/bench-store';
 import { type Store, StoreFixture, useStore } from '@/state/store';
 import { FloatingBar } from '@/ui/tab-bar';
 import { color, margin, space } from '@/ui/tokens';
@@ -78,7 +79,7 @@ function Preview({ state, open, below, expand, options }: { state: TodayState; o
   const plan = moved?.plan ?? fixture.values.plan ?? [];
   const skippedToday = moved?.skipped ?? fixture.values.skippedToday ?? [];
   const value: Store = {
-    ...real,
+    ...benchStore(real),
     ...fixture.values,
     plan,
     skippedToday,

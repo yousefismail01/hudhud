@@ -1,0 +1,32 @@
+# Today on the /dev/today fixture (no real data; Skip and Undo work on the fixture only, nothing saved):
+# the featured card's ⋯ menu skips the task, Undo appears, Undo brings it back.
+# Journey: daily plan (skip and take back). Guards: skipped work stays in the day; Undo after a skip.
+appId: host.exp.Exponent
+---
+- runFlow: ../common/open-project.yaml
+- openLink: exp://127.0.0.1:8081/--/dev/today?state=plan
+- runFlow: ../common/accept-open.yaml
+- extendedWaitUntil:
+    visible: "Start (review|memorizing|relearning)"
+    timeout: 20000
+- assertVisible: "Up next"
+- assertNotVisible: "Undo"
+# The featured card's ⋯ (accessibilityLabel "More"); its ActionSheet offers "Skip for today".
+# A tap at the centre of the "More" element's frame does not open the menu (seen 2026-12-02, iPhone 17 Pro Max,
+# x 382 of 440); the glyph itself does (x 393). Until that is looked at, the flow taps the glyph's point, which
+# holds for the iPhone 17 Pro Max this suite runs on.
+- assertVisible: "More"
+- tapOn:
+    point: "89%,27%"
+- extendedWaitUntil:
+    visible: "Skip for today"
+    timeout: 5000
+- tapOn: "Skip for today"
+# skipMissesDay is false on the plan fixture (other tasks pending), so no "Skip anyway" alert.
+- extendedWaitUntil:
+    visible: "Undo"
+    timeout: 5000
+# The undo row says "<kind> skipped" (components/today.tsx).
+- assertVisible: ".* skipped"
+- tapOn: "Undo"
+- assertNotVisible: "Undo"

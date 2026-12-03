@@ -1,0 +1,21 @@
+# Community's failure states from previews (a preview never reaches the network):
+# offline says "No connection" with Try again; any other failure says "Couldn't load this" with Try again.
+# Journey: community when the server cannot be reached. Guards: ErrorState wording and its one recovery action.
+appId: host.exp.Exponent
+---
+- runFlow: ../common/open-project.yaml
+- runFlow: ../common/require-onboarded.yaml
+- openLink: exp://127.0.0.1:8081/--/community?preview=offline
+- runFlow: ../common/accept-open.yaml
+- extendedWaitUntil:
+    visible: "No connection"
+    timeout: 20000
+- assertVisible: "Check your connection and try again\\."
+- assertVisible: "Try again"
+- openLink: exp://127.0.0.1:8081/--/community?preview=error
+- runFlow: ../common/accept-open.yaml
+- extendedWaitUntil:
+    visible: "Couldn.t load this"
+    timeout: 20000
+- assertVisible: "Try again"
+- assertNotVisible: "No connection"

@@ -10,6 +10,7 @@ import HistoryScreen from '@/app/history';
 import JuzScreen from '@/app/juz/[juz]';
 import QuranScreen from '@/app/(tabs)/journey';
 import YouScreen from '@/app/(tabs)/you';
+import { benchStore } from '@/lib/bench-store';
 import { type Store, StoreFixture, useStore } from '@/state/store';
 
 /**
@@ -40,7 +41,7 @@ export default function EntriesBench() {
   }, [now]);
   const wait = <T,>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), 300));
   const value: Store = {
-    ...real,
+    ...benchStore(real),
     ...fixture.values,
     log,
     noor: log.reduce((n, r) => n + r.noor, 0),

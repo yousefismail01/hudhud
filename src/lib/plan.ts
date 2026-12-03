@@ -600,8 +600,8 @@ const PULL_SHARE = 0.5;
  * of the day and the oldest material went twice a plain rotation unreviewed. The floor's due repair
  * still never waits for new work; it may wait for the walk.
  */
-const OVERLOADED_PULL_SHARE = 0.25;
-const OVERLOADED_RESCUE_SHARE = 0.125;
+export const OVERLOADED_PULL_SHARE = 0.25;
+export const OVERLOADED_RESCUE_SHARE = 0.125;
 /**
  * A due passage is pulled forward once the walk, at today's pace, would reach
  * it only after its deadline; and only within this many days of that deadline,
@@ -667,7 +667,7 @@ const LAP_MAX_DAYS = 60;
  * budget cannot pay), and may run past LAP_MAX_DAYS up to this: a rotation the reciter can finish
  * reaches everything, where a 60-day lap would leave most of it waiting on pieces (audit H1).
  */
-const LAP_MAX_OVERLOADED = 400;
+export const LAP_MAX_OVERLOADED = 400;
 
 /**
  * How often an older passage comes round, as a multiple of the cycle. A passage

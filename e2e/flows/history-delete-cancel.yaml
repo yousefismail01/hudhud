@@ -1,0 +1,20 @@
+# History over Today's fixture (/dev/entries: every action answers and changes nothing):
+# an entry's sheet -> Delete session -> the rewind alert's title -> Cancel leaves the sheet and the entry.
+# Journey: correct a mistake (delete an entry). Guards: deletion always asks first (DELETE_TITLE, DELETION_WORDS).
+appId: host.exp.Exponent
+---
+- runFlow: ../common/open-project.yaml
+- openLink: exp://127.0.0.1:8081/--/dev/entries?screen=history&entry=1
+- runFlow: ../common/accept-open.yaml
+- extendedWaitUntil:
+    visible: "Delete session.*"
+    timeout: 20000
+- assertVisible: "Open in Mushaf.*"
+- tapOn: "Delete session.*"
+- extendedWaitUntil:
+    visible: "Delete this entry\\?"
+    timeout: 5000
+- assertVisible: "It comes off your history.*"
+- tapOn: "Cancel"
+- assertNotVisible: "Delete this entry\\?"
+- assertVisible: "Delete session.*"

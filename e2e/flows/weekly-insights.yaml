@@ -2,7 +2,9 @@
 appId: host.exp.Exponent
 ---
 - runFlow: ../common/open-project.yaml
+- runFlow: ../common/require-onboarded.yaml
 - openLink: exp://127.0.0.1:8081/--/review?preview=mixed
+- runFlow: ../common/accept-open.yaml
 - extendedWaitUntil:
     visible: "Weekly insights.*"
     timeout: 20000
