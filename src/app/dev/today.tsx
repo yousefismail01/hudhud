@@ -128,7 +128,7 @@ function Index() {
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.list}>
         <Txt variant="title">Today, every state</Txt>
-        <Txt variant="caption">Add &expand=summary|completed, &open=old|new|memorize|log, &top=busy|zero, &away=plain|review|week|month, &below=1 or a number of points.</Txt>
+        <Txt variant="caption">Add &expand=summary|completed, &open=old|new|memorize|log|minutes, &top=busy|zero, &away=plain|review|week|month, &below=1 or a number of points.</Txt>
         {TODAY_STATES.map((name) => (
           <Link key={name} href={{ pathname: '/dev/today', params: { state: name } }} accessibilityRole="button">
             <View style={styles.row}>

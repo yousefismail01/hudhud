@@ -190,7 +190,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
     announce('Skipped for today. Undo is under the card.');
   };
   const skipped = (task: Task) => skippedId(task.id, !!task.extra);
-  const [minutesOpen, setMinutesOpen] = useState(false);
+  const [minutesOpen, setMinutesOpen] = useState(preview?.open === 'minutes');
   // The minutes before "Use N min", while its Undo shows.
   const [minutesWas, setMinutesWas] = useState<number | null>(null);
   // The minutes sheet steps to the lighter-days choice in place; it opens on the minutes each time.
@@ -210,7 +210,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
   const [lighterOpen, setLighterOpen] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
   const [heartOpen, setHeartOpen] = useState(false);
-  const [opened, setOpened] = useState<string | null>(preview?.open && preview.open !== 'memorize' && !preview.open.startsWith('why-') ? preview.open : null);
+  const [opened, setOpened] = useState<string | null>(preview?.open && preview.open !== 'memorize' && preview.open !== 'minutes' && !preview.open.startsWith('why-') ? preview.open : null);
   const [summaryOpen, setSummaryOpen] = useState(preview?.expand === 'summary');
   const [completedOpen, setCompletedOpen] = useState(preview?.expand === 'completed');
   // Skipped opens by itself when it is all that is left of the day (the card over it points there), until it is folded by hand.
