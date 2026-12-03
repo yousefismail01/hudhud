@@ -450,6 +450,88 @@ export function rewind(target: HistoryEvent, later: HistoryEvent[]): { priors: M
   return { priors: state, changed };
 }
 
+/**
+ * The day's basis (docs/quality/engine-audit/PLAN.md §7.1): progress as it would be without some recitations (today's),
+ * every other change kept in its recorded order. `events` are every recitation and edit (or check) from the first
+ * removed one on, oldest first; `removed` the seqs of the recitations to leave out. An ayah first written by a removed
+ * recitation starts from the row it replaced; each later kept event that touches it is worked out again on top (as a
+ * deletion does, `rewind`), so an edit or a check made after a recitation keeps its effect. Ayahs no removed recitation
+ * wrote are as they are. Returns the rows of the ayahs that differ, to lay over the current snapshot.
+ */
+export function basisPriors(events: HistoryEvent[], removed: ReadonlySet<number>): Map<number, Prior> {
+  const state = new Map<number, Prior>();
+  for (const event of [...events].sort((a, b) => a.seq - b.seq)) {
+    if (removed.has(event.seq)) {
+      // Left out: the ayahs it wrote start from what it replaced, unless an earlier left-out one already set them.
+      for (const [id, prior] of event.before) if (!state.has(id)) state.set(id, f32(prior));
+      continue;
+    }
+    for (const [id, prior] of state) {
+      let next: Prior | null;
+      if ('edit' in event) {
+        const row = event.edit.get(id);
+        if (!row) continue;
+        next = row;
+      } else {
+        if (!inRanges(id, event.recite.ranges)) continue;
+        next = ayahAfter(prior, event.recite.isNew, ratingIn(event.recite, id), event.recite.time);
+      }
+      if (next) state.set(id, f32(next));
+    }
+  }
+  return state;
+}
+
+/**
+ * The day's basis as a whole (PLAN §7.1): progress and agenda as the day began, every input since kept. `today` are
+ * the recitations credited to the day (oldest first, each with its seq and undo), `later` every recitation and edit
+ * from the first of them on. Progress through `basisPriors`; the agenda from the undo records: the walk and the long
+ * ayah as the first of today's entries found them, goals met today unmet, by heart ended today back; today's skips
+ * and "Today only" are left to the caller (they are held out of the rebuild, not undone). Null when some recitation
+ * of the day kept no undo (older rows, a partial restore): its basis cannot be known, and the caller falls back.
+ */
+export function dayBasis(
+  snapshot: Snapshot,
+  agenda: Agenda,
+  today: readonly { seq: number | null; at: number; undo: Undo | null }[],
+  later: { logs: readonly LaterLog[]; edits: readonly LaterEdit[] },
+): { snapshot: Snapshot; agenda: Agenda } | null {
+  if (!today.length) return { snapshot, agenda };
+  if (today.some((e) => typeof e.seq !== 'number' || !e.undo?.p)) return null;
+  const removed = new Set(today.map((e) => e.seq as number));
+  const first = Math.min(...removed);
+  const events: HistoryEvent[] = [];
+  for (const l of later.logs) if (l.seq >= first && l.undo.p) events.push(eventOfUndo(l.seq, l.at, l.undo.p));
+  for (const e of later.edits) if (e.seq >= first) events.push(eventOfEdit(e.seq, e.undo, e.at));
+  for (const e of today) if (!events.some((x) => x.seq === e.seq)) events.push(eventOfUndo(e.seq as number, e.at, e.undo!.p!));
+  const rows = rowsOfPriors(basisPriors(events, removed), 0).snapshotRows;
+  const ordered = [...today].sort((a, b) => (a.seq as number) - (b.seq as number));
+  let next: Agenda = agenda;
+  const w = ordered.find((e) => e.undo!.w)?.undo!.w;
+  if (w) next = { ...next, walk: w[0] };
+  const l = ordered.find((e) => e.undo!.l)?.undo!.l;
+  if (l) next = { ...next, longAyah: l[0] };
+  const met = new Set(ordered.flatMap((e) => e.undo!.m ?? []));
+  if (met.size && next.goals) {
+    next = {
+      ...next,
+      goals: next.goals.map((g) => {
+        if (!met.has(g.id) || !g.met) return g;
+        const { met: _met, ...rest } = g;
+        return rest;
+      }),
+    };
+  }
+  const ended = ordered.flatMap((e) => e.undo!.h ?? []);
+  if (ended.length) {
+    const heart = next.byHeart ?? NO_HEART;
+    const have = new Set(heart.items.map((i) => i.passage));
+    const back = ended.filter((i) => !have.has(i.passage));
+    if (back.length) next = { ...next, byHeart: { ...heart, items: [...heart.items, ...back].sort((a, b) => a.passage - b.passage) } };
+  }
+  return { snapshot: rows.length ? withRows(snapshot, rows) : snapshot, agenda: next };
+}
+
 /** Rows to save for the rewound ayahs: an upsert for each that has a row, the rest removed. */
 export function rowsOfPriors(priors: Map<number, Prior>, time: number): { upsert: ProgressRow[]; clear: number[]; snapshotRows: ProgressRow[] } {
   const upsert: ProgressRow[] = [];

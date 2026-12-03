@@ -154,10 +154,35 @@ export function stoppedTask(task: Task, upTo: number, snapshot?: Snapshot): Task
   if (at === points.length - 1) return task;
   const order = idsOf(rangesInOrder(task));
   const kept = new Set(order.slice(0, order.indexOf(upTo) + 1));
+  // The walk continues from the ayah after the stop when the stop is inside its run; else as planned.
+  let resume = task.resume;
+  if (task.kind === 'old' && task.pieces?.length && task.resume !== undefined) {
+    const run = task.pieces[0].role === 'run' ? task.pieces[0] : null;
+    const inRun = run && run.ranges.some((r) => r.start <= upTo && upTo <= r.end);
+    const runDone = run && idsOf(run.ranges).every((id) => kept.has(id));
+    resume = inRun && !runDone ? (upTo + 1 > TOTAL_AYAHS ? 1 : upTo + 1) : task.resume;
+  }
+  return keptTask(task, kept, snapshot, resume, at + 1);
+}
+
+/**
+ * The task cut to the ayahs in `kept`, in its own order: itself when all of it is kept, null when none is. What the
+ * whole said that no longer holds of the part kept is left out and set again from it (pieces, titles, minutes and
+ * Noor in proportion, flags of the pieces kept, relearning and the new lines after it). `resume` is the walk's place
+ * afterwards (default: as planned); `sections` the count said for review (default: the passages kept). Used to stop
+ * early (`stoppedTask`) and to hold out of a rebuilt day exactly what was recited, skipped or set aside (lib/rebuild).
+ */
+export function keptTask(task: Task, kept: ReadonlySet<number>, snapshot?: Snapshot, resume = task.resume, sections?: number): Task | null {
+  const order = idsOf(rangesInOrder(task));
+  const count = order.filter((id) => kept.has(id)).length;
+  if (count === order.length) return task;
+  if (!count) return null;
+  if (task.part) return null;
+  const at = (sections ?? new Set(order.filter((id) => kept.has(id)).map(passageOfAyah)).size) - 1;
   const allLines = linesIn(task.ranges);
   let keptLines = 0;
-  for (const id of kept) keptLines += AYAH_LINES[id];
-  const share = allLines > 0 ? keptLines / allLines : kept.size / order.length;
+  for (const id of order) if (kept.has(id)) keptLines += AYAH_LINES[id];
+  const share = allLines > 0 ? keptLines / allLines : count / order.length;
 
   // Everything the full task said that no longer holds of the part done is left out, then set again from it.
   const {
@@ -191,13 +216,7 @@ export function stoppedTask(task: Task, upTo: number, snapshot?: Snapshot): Task
       ...(p.joined ?? []).filter((j) => j.role === 'returned' && j.reason).map((j) => ({ title: titleOfRanges(j.ranges), reason: j.reason! })),
     ]);
     if (task.returnedEarly && back.length) out.returnedEarly = back;
-    // The walk continues from the ayah after the stop when the stop is inside its run; else as planned.
-    if (task.resume !== undefined) {
-      const run = task.pieces[0].role === 'run' ? task.pieces[0] : null;
-      const inRun = run && run.ranges.some((r) => r.start <= upTo && upTo <= r.end);
-      const runDone = run && idsOf(run.ranges).every((id) => kept.has(id));
-      out.resume = inRun && !runDone ? (upTo + 1 > TOTAL_AYAHS ? 1 : upTo + 1) : task.resume;
-    }
+    if (resume !== undefined) out.resume = resume;
     out.subtitle = sectionsCount(at + 1);
     return out;
   }
@@ -213,7 +232,11 @@ export function stoppedTask(task: Task, upTo: number, snapshot?: Snapshot): Task
     const thenIds = new Set(idsOf(task.then.ranges));
     const own = keepRanges(out.ranges, new Set([...kept].filter((id) => !thenIds.has(id))));
     const after = keepRanges(task.then.ranges, kept);
-    if (after.length) {
+    if (after.length && !own.length) {
+      // Only the new lines are left (a rebuild held out the relearning): a task of new lines, no longer relearning.
+      out.title = portionTitle(after);
+      delete out.relearn;
+    } else if (after.length) {
       const then = { title: portionTitle(after), ranges: after, minutes: (task.then.minutes * linesIn(after)) / Math.max(linesIn(task.then.ranges), Number.MIN_VALUE) };
       out.then = then;
       out.title = `${portionTitle(own)}, then ${thenTail(own, then)}`;

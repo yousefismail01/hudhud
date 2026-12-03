@@ -28,6 +28,7 @@ import {
   rebuildPlan,
   type Task,
 } from '@/lib/plan';
+import { rebuildDay } from '@/lib/rebuild';
 import { applyRecitation } from '@/lib/recitation';
 import { stopPoints, stoppedTask } from '@/lib/stopped';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
@@ -69,7 +70,7 @@ const lateOn = (d: SimDay, id: number) => {
 };
 
 describe('wrong or lost credit, rebuilt plans (Phase 4)', () => {
-  pinned('E4: a rebuild after the new lines keeps the recent review of the rest of the same passage (exact holdout)', () => {
+  test('E4: a rebuild after the new lines keeps the recent review of the rest of the same passage (exact holdout)', () => {
     // Al-'Alaq 14–19 memorized 10 days ago; 1–13 not: new is Al-'Alaq 1–13, recent is 14–19 (oblig.md F2).
     const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 60, direction: 'end', focus: 'balanced' };
     const snapshot = snapshotOf([{ ranges: [{ start: 6120, end: 6125 }], strength: 0.89, reviewedDaysAgo: 1, learnedDaysAgo: 10 }]);
@@ -77,31 +78,31 @@ describe('wrong or lost credit, rebuilt plans (Phase 4)', () => {
     expect(plan.some((t) => t.kind === 'recent')).toBe(true);
     const fresh = plan.find((t) => t.kind === 'new')!;
     const r = recite(snapshot, NO_AGENDA, settings, fresh);
-    const rebuilt = rebuildPlan(r.snapshot, settings, NOW, plan.map((t) => (t === fresh ? r.done : t)), r.agenda);
+    const rebuilt = rebuildDay(r.snapshot, settings, NOW, plan.map((t) => (t === fresh ? r.done : t)), r.agenda, { snapshot, agenda: NO_AGENDA });
     expect(rebuilt.find((t) => t.kind === 'recent' && !t.done)?.ranges).toEqual([{ start: 6120, end: 6125 }]);
   });
 
-  pinned('E4: skipping the new lines, then any rebuild, keeps recent review of the same passage (nothing was recited)', () => {
+  test('E4: skipping the new lines, then any rebuild, keeps recent review of the same passage (nothing was recited)', () => {
     const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 60, direction: 'end', focus: 'balanced' };
     const snapshot = snapshotOf([{ ranges: [{ start: 6120, end: 6125 }], strength: 0.89, reviewedDaysAgo: 1, learnedDaysAgo: 10 }]);
     const plan = buildPlan(snapshot, settings, NOW, NO_AGENDA);
     const skipped = skipTask(NO_AGENDA, plan, plan.find((t) => t.kind === 'new')!.id, NOW)!;
-    const rebuilt = rebuildPlan(snapshot, settings, NOW, skipped.plan, skipped.agenda);
+    const rebuilt = rebuildDay(snapshot, settings, NOW, skipped.plan, skipped.agenda);
     expect(rebuilt.some((t) => t.kind === 'recent')).toBe(true);
   });
 
-  pinned('E4: a rebuild after new lines rated Forgot keeps the late old review of the same passage (audit seed 261)', () => {
+  test('E4: a rebuild after new lines rated Forgot keeps the late old review of the same passage (audit seed 261)', () => {
     const s = auditScenario(261);
     const agenda = settled(s);
     const plan = buildPlan(s.snapshot, s.settings, NOW, agenda);
     expect(plan.some((t) => t.kind === 'old')).toBe(true);
     const fresh = plan.find((t) => t.kind === 'new')!;
     const r = recite(s.snapshot, agenda, s.settings, fresh, 'weak');
-    const rebuilt = rebuildPlan(r.snapshot, s.settings, NOW, plan.map((t) => (t === fresh ? r.done : t)), r.agenda);
+    const rebuilt = rebuildDay(r.snapshot, s.settings, NOW, plan.map((t) => (t === fresh ? r.done : t)), r.agenda, { snapshot: s.snapshot, agenda });
     expect(rebuilt.some((t) => t.kind === 'old' && !t.done)).toBe(true);
   });
 
-  pinned('E5: rescue keeps its precedence after the old review is recited on a day with late material (audit seed 26)', () => {
+  test('E5: rescue keeps its precedence after the old review is recited on a day with late material (audit seed 26)', () => {
     const s = auditScenario(26);
     const agenda = settled(s);
     const plan = buildPlan(s.snapshot, s.settings, NOW, agenda);
@@ -109,11 +110,11 @@ describe('wrong or lost credit, rebuilt plans (Phase 4)', () => {
     const rescue = plan.find((t) => t.kind === 'rescue')!;
     expect(explainPlan(s.snapshot, s.settings, NOW, [], agenda).trace.old?.late).toBe(true);
     const r = recite(s.snapshot, agenda, s.settings, old);
-    const rebuilt = rebuildPlan(r.snapshot, s.settings, NOW, plan.map((t) => (t === old ? r.done : t)), r.agenda);
+    const rebuilt = rebuildDay(r.snapshot, s.settings, NOW, plan.map((t) => (t === old ? r.done : t)), r.agenda, { snapshot: s.snapshot, agenda });
     expect(rebuilt.find((t) => t.kind === 'rescue' && !t.done)?.ranges).toEqual(rescue.ranges);
   });
 
-  pinned('E6: the walk never steps over a memorized, unrecited ayah of its run (a removed "Recite now" stretch)', () => {
+  test('E6: the walk never steps over a memorized, unrecited ayah of its run (a removed "Recite now" stretch)', () => {
     // Al-Mulk and Al-Qalam standard, last reviewed 25 days ago; walk at Al-Mulk 1 (oblig.md F5).
     const mulk = surahRange(67);
     const qalam = surahRange(68);
@@ -122,9 +123,9 @@ describe('wrong or lost credit, rebuilt plans (Phase 4)', () => {
     const agenda = { ...NO_AGENDA, walk: mulk.start };
     const plan = buildPlan(snapshot, settings, NOW, agenda);
     const chosen: Task = { id: 'extra-1', kind: 'old', title: 'Al-Mulk 1–3', subtitle: '', ranges: [{ start: mulk.start, end: mulk.start + 2 }], noor: 80, done: false, unit: 'passage', extra: true, chosen: true };
-    const withChosen = rebuildPlan(snapshot, settings, NOW, [...plan, chosen], agenda);
-    // The reciter removes the chosen stretch (the store filters it out), then recites the old review.
-    const old = withChosen.filter((t) => t.id !== 'extra-1').find((t) => t.kind === 'old')!;
+    const withChosen = rebuildDay(snapshot, settings, NOW, [...plan, chosen], agenda);
+    // The reciter removes the chosen stretch (since Phase 4 the store rebuilds the day without it), then recites the old review.
+    const old = rebuildDay(snapshot, settings, NOW, withChosen.filter((t) => t.id !== 'extra-1'), agenda).find((t) => t.kind === 'old')!;
     const r = recite(snapshot, agenda, settings, old);
     const passed: number[] = [];
     for (let id = mulk.start; id < (r.agenda.walk ?? mulk.start); id++) if (r.snapshot.state[id] === AyahState.Memorized && r.snapshot.reviewedAt[id] < NOW) passed.push(id);
@@ -170,7 +171,7 @@ describe('wrong or lost credit, rebuilt plans (Phase 4)', () => {
   // (audit seed 14, 5 min, overloaded); once the old review is recited, a rebuild adds one, a single ayah. Stopped
   // part-way, that ayah is the stopped review's own unrecited tail (adv-plan B2, which the plan expected only after
   // Phase 4, already happens today). Funding and rescue's choice should come from the day basis (PLAN §7.1, S10).
-  pinned('E34: a rebuild after the old review is stopped part-way never turns its unrecited tail into a same-day rescue (audit seed 14)', () => {
+  test('E34: a rebuild after the old review is stopped part-way never turns its unrecited tail into a same-day rescue (audit seed 14)', () => {
     const s = auditScenario(14);
     const agenda = settled(s);
     const plan = buildPlan(s.snapshot, s.settings, NOW, agenda);
@@ -180,18 +181,18 @@ describe('wrong or lost credit, rebuilt plans (Phase 4)', () => {
     const cut = stoppedTask(old, points[Math.floor((points.length - 1) / 2)].upTo, s.snapshot)!;
     const tail = new Set(idsOf(old.ranges).filter((id) => !idsOf(cut.ranges).includes(id)));
     const r = recite(s.snapshot, agenda, s.settings, cut, 'shaky');
-    const rebuilt = rebuildPlan(r.snapshot, s.settings, NOW, plan.map((t) => (t === old ? r.done : t)), r.agenda);
+    const rebuilt = rebuildDay(r.snapshot, s.settings, NOW, plan.map((t) => (t === old ? r.done : t)), r.agenda, { snapshot: s.snapshot, agenda });
     expect(rebuilt.filter((t) => !t.done && t.kind === 'rescue').flatMap((t) => idsOf(t.ranges)).filter((id) => tail.has(id))).toEqual([]);
   });
 
-  pinned('E34: a rebuild after the old review is recited adds no rescue the morning plan did not have (audit seed 14)', () => {
+  test('E34: a rebuild after the old review is recited adds no rescue the morning plan did not have (audit seed 14)', () => {
     const s = auditScenario(14);
     const agenda = settled(s);
     const plan = buildPlan(s.snapshot, s.settings, NOW, agenda);
     expect(plan.some((t) => t.kind === 'rescue')).toBe(false);
     const old = plan.find((t) => t.kind === 'old')!;
     const r = recite(s.snapshot, agenda, s.settings, old, 'shaky');
-    const rebuilt = rebuildPlan(r.snapshot, s.settings, NOW, plan.map((t) => (t === old ? r.done : t)), r.agenda);
+    const rebuilt = rebuildDay(r.snapshot, s.settings, NOW, plan.map((t) => (t === old ? r.done : t)), r.agenda, { snapshot: s.snapshot, agenda });
     expect(rebuilt.filter((t) => t.kind === 'rescue')).toEqual([]);
   });
 
@@ -403,8 +404,12 @@ describe('time (Phase 3)', () => {
     const old = buildPlan(snap, settings, NOW).find((t) => t.id === 'old')!;
     const r = applyRecitation({ snapshot: snap, task: old, rating: 'solid', time: NOW + 365 * DAY_MS, startedAt: 0, day: dayKey(NOW), settings, log: [] });
     const id = old.ranges[0].start;
-    const daysPlanned = [1, 15, 30, 45, 60].filter((d) => buildPlan(r.after, settings, NOW + d * DAY_MS).some((t) => covers(t, id)));
-    expect(daysPlanned.length).toBeGreaterThan(0);
+    // Day by day as the store runs it (the walk moving on): the stamped material is reviewed again within its deadline,
+    // never held back for the year its stamp lies ahead.
+    let first: number | null = null;
+    simulate({ start: r.after, settings, days: 60, now: NOW + DAY_MS, pattern: 'solid', onDay: (d) => { if (first === null && d.plan.some((t) => covers(t, id))) first = d.day; } });
+    expect(first).not.toBeNull();
+    expect(first!).toBeLessThanOrEqual(40 + 7);
   });
 
   test('E19: the same day planned at 07:00 and at 22:00 gives the same plan', () => {

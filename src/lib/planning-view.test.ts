@@ -6,7 +6,7 @@ import { surahRange } from '@/data/quran';
 import { buildPlan, DEFAULT_SETTINGS, planningView } from '@/lib/plan';
 import { emptySnapshot, withRows } from '@/lib/snapshot';
 import { AyahState, dayKey } from '@/lib/strength';
-import { type ClockSample, skippedBySetBack } from '@/lib/travel';
+import { skippedBySetBack } from '@/lib/travel';
 
 const at = (day: number, hour = 12) => new Date(2026, 10, 16 + day, hour).getTime();
 const rowsOf = (n: number, reviewed: number, memorized: number) => {
@@ -30,24 +30,31 @@ describe('planningView', () => {
     const [view] = planningView(snapshot, at(0));
     const mulk = surahRange(67).start;
     const naba = surahRange(78).start;
-    expect(view.reviewedAt[mulk]).toBeLessThan(at(-50));
+    // Read as the planning day, its age unknown: due today (`scheduleOf`), never fresh for the year ahead.
+    expect(view.reviewedAt[mulk]).toBe(at(0));
+    expect(view.unknownAge?.[mulk]).toBe(1);
+    expect(view.unknownAge?.[naba]).toBe(0);
     expect(view.memorizedAt[naba]).toBe(at(0));
     // Stored times untouched.
     expect(snapshot.reviewedAt[mulk]).toBe(ahead);
     expect(snapshot.memorizedAt[naba]).toBe(ahead);
-    expect(dayKey(view.reviewedAt[mulk])).not.toBe(dayKey(ahead));
   });
 });
 
 describe('skippedBySetBack (R7)', () => {
-  test('the real days before the date the phone had reached are passed over, unless recited or already excused', () => {
-    const prev: ClockSample = { at: at(3), offset: -300, high: at(3) };
-    const now = at(0, 10);
-    const offset = -new Date(now).getTimezoneOffset();
-    expect(skippedBySetBack(prev, now, offset, () => false, [])).toEqual([dayKey(at(0)), dayKey(at(1)), dayKey(at(2))]);
-    expect(skippedBySetBack(prev, now, offset, (d) => d === dayKey(at(1)), [dayKey(at(2))])).toEqual([dayKey(at(0))]);
-    // No set-back, or one beyond the floor's week: nothing.
-    expect(skippedBySetBack({ ...prev, high: at(0, 9) }, now, offset, () => false, [])).toEqual([]);
-    expect(skippedBySetBack({ ...prev, high: at(9) }, now, offset, () => false, [])).toEqual([]);
+  test('a past day recited on but credited to a later day (the clock floor) is passed over; nothing else is', () => {
+    const today = dayKey(at(3));
+    const rows = [
+      // Recited on the 16th and 17th (real time), credited to the 19th: the clock had reached it before being put right.
+      { day: dayKey(at(3)), at: at(0, 9) },
+      { day: dayKey(at(3)), at: at(1, 9) },
+      // The 18th: credited to itself, nothing to excuse.
+      { day: dayKey(at(2)), at: at(2, 9) },
+    ];
+    expect(skippedBySetBack(rows, today, [])).toEqual([dayKey(at(0)), dayKey(at(1))]);
+    // Already excused, or not yet behind: left alone. Nothing recited: nothing excused.
+    expect(skippedBySetBack(rows, today, [dayKey(at(0))])).toEqual([dayKey(at(1))]);
+    expect(skippedBySetBack(rows, dayKey(at(1)), [])).toEqual([dayKey(at(0))]);
+    expect(skippedBySetBack([], today, [])).toEqual([]);
   });
 });

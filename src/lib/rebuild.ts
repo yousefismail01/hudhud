@@ -1,0 +1,73 @@
+/**
+ * Today's plan rebuilt during the day (docs/quality/engine-audit/PLAN.md §7.1; defects E4, E5, E6, E29, E30, E34).
+ *
+ * A rebuild is **the basis plan less what today holds out**:
+ * - the basis plan is the plan the day would have with nothing recited today: `buildPlan` on the day's basis (lib/rewind
+ *   `dayBasis`: progress and agenda with today's recitations undone, every edit, check, aside, assignment and setting
+ *   kept). Every input that changed since the morning is in it, so nothing new needs adding; and since it is a fresh
+ *   plan, its kinds are funded and ranked exactly as a fresh day's are (S10), within the hard limit (S5, S11);
+ * - a kind with a done planned task is closed for the day (it keeps its frozen record; what it did not reach is first
+ *   tomorrow, S3b); so is a kind skipped today, and one done as Do more;
+ * - from the rest, exactly the ayahs held today are taken out (owner D-D, 2026-12-03): every ayah a done task or extra
+ *   recited, every ayah of a skipped task, every ayah of a pending extra; and whatever progress no longer allows (review
+ *   only over memorized ayahs, new lines only over ayahs not memorized). The rest of a passage stays (E4).
+ *
+ * Voluntary work (an extra, a logged session, Recite now) over planned ayahs satisfies them: the task shrinks, nothing
+ * replaces it (no backfill). A basis that cannot be known (`null`: a recitation of the day kept no undo) falls back to
+ * the older rule (`rebuildPlan`, passages touched today held out), as before this module.
+ */
+import { type Agenda, buildPlan, NO_AGENDA, type PlanSettings, rebuildPlan, stillEligible, type Task, type TaskKind } from '@/lib/plan';
+import type { Snapshot } from '@/lib/snapshot';
+import { keptTask } from '@/lib/stopped';
+import { AyahState, dayKey } from '@/lib/strength';
+
+export type DayBasis = { snapshot: Snapshot; agenda: Agenda };
+
+const KIND_ORDER: TaskKind[] = ['old', 'recent', 'new', 'rescue'];
+
+/**
+ * Today's plan rebuilt from `previous` (today's plan as it stands) at `now`, with progress `snapshot` and `agenda` now.
+ * `basis`: the day's basis (lib/rewind `dayBasis`); absent, progress and agenda now are taken as the basis (right when
+ * nothing has been recited today); null, unknown: the older rule.
+ */
+export function rebuildDay(snapshot: Snapshot, settings: PlanSettings, now: number, previous: Task[], agenda: Agenda = NO_AGENDA, basis?: DayBasis | null): Task[] {
+  if (basis === null) return rebuildPlan(snapshot, settings, now, previous, agenda);
+  const base = basis ?? { snapshot, agenda };
+  const today = dayKey(now);
+  const skipped = agenda.skipped.day === today ? agenda.skipped.tasks : [];
+  // The morning's plan: nothing recited, nothing skipped; the day's "Today only", lighter day and attendance as now.
+  const morningAgenda: Agenda = { ...base.agenda, skipped: { day: today, tasks: [] }, only: agenda.only, pause: agenda.pause, attendance: agenda.attendance };
+  const morning = buildPlan(base.snapshot, settings, now, morningAgenda);
+
+  const frozen = previous.filter((t) => t.done && !t.extra);
+  // Pending extras as progress now allows them (E33); done ones are records.
+  const extras = previous.filter((t) => t.extra).map((t) => stillEligible(t, snapshot)).filter((t): t is Task => t !== null);
+  const closed = new Set<TaskKind>([
+    ...frozen.map((t) => t.kind),
+    ...skipped.map((t) => t.kind),
+    // A kind done as Do more is not built again today; a logged session or Recite now closes nothing.
+    ...extras.filter((t) => t.done && !t.logged && !t.chosen).map((t) => t.kind),
+  ]);
+  const held = new Uint8Array(snapshot.state.length + 1);
+  for (const t of [...frozen, ...skipped, ...extras]) {
+    if (!Array.isArray(t.ranges)) continue;
+    for (const r of t.ranges) for (let id = Math.max(1, r.start); id <= r.end && id < held.length; id++) held[id] = 1;
+  }
+  const pending: Task[] = [];
+  for (const task of morning) {
+    if (closed.has(task.kind)) continue;
+    const allowed = new Set<number>();
+    for (const r of task.ranges) {
+      for (let id = r.start; id <= r.end; id++) {
+        if (held[id]) continue;
+        const memorized = snapshot.state[id] === AyahState.Memorized;
+        if (task.kind === 'new' ? !memorized : memorized) allowed.add(id);
+      }
+    }
+    const kept = keptTask(task, allowed, snapshot);
+    if (kept) pending.push(kept);
+  }
+  const all = [...frozen, ...pending];
+  return [...KIND_ORDER.flatMap((kind) => all.filter((t) => t.kind === kind)), ...extras];
+}
+

@@ -143,9 +143,9 @@ import {
   type PlanStatus,
   planStatus,
   projectCurve,
+  kindOfLog,
   nextExtraId,
   readPlan,
-  rebuildPlan,
   type Task,
   tasksFromLog,
   type TodayOnly,
@@ -154,6 +154,7 @@ import {
   withFocus,
 } from '@/lib/plan';
 import { fingerprintOf, resolveCompletion } from '@/lib/completion';
+import { type DayBasis, rebuildDay } from '@/lib/rebuild';
 import { type Assigned, assignedText, cleanAssigned } from '@/lib/assigned';
 import { addGoal as withGoal, type GoalOutlook, goalRefusal, type GoalStep, goalSteps, goalTitle, moveGoal, type NewGoal, removeGoal as withoutGoal } from '@/lib/goals';
 import { endPause as withoutPause, pausedDays as pausedDaysOf, pausedOn, pauseMinutes, type PauseView, pauseView, startPause as withPause } from '@/lib/pause';
@@ -177,6 +178,9 @@ import {
   readUndo,
   recoveryOf,
   walkFromLog,
+  dayBasis,
+  type KeptEdit,
+  type Undo,
   recitationUndo,
   rewindProgress,
   evidenceOfLog,
@@ -736,6 +740,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const completing = useRef(false);
   // Bumped by restore and Start over: Recite passes the value it opened with (lib/completion, PLAN §7.6).
   const generationRef = useRef(0);
+  // Set days whose plan asked nothing (E20): attendance passes over them, in the day's plan and the estimates alike.
+  const [emptyDays, setEmptyDays] = useState<string[]>([]);
   const [dataGeneration, setDataGeneration] = useState(0);
   // The khatm (reading), beside the plan: settled each day with it, saved with its own rows.
   const [khatmState, setKhatmState] = useState<KhatmState>(NO_KHATM);
@@ -769,7 +775,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // A clock set ahead and put right: the real days before the date the phone had reached are passed over too (R7).
         const skipped = [
           ...skippedByTravel(prev, time, offset, (day) => recited.has(day), latestTravel.current),
-          ...skippedBySetBack(prev, time, offset, (day) => recited.has(day), latestTravel.current),
+          ...skippedBySetBack(latestLog.current, dayKey(time), latestTravel.current),
         ];
         if (skipped.length) {
           const next = withTravel(latestTravel.current, skipped);
@@ -805,6 +811,42 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    * keeps the tasks already completed in it instead of starting them over.
    * Unqueued: call it only from inside a `planQueue` job; elsewhere use `ensurePlan`.
    */
+  /**
+   * The day's basis (lib/rewind `dayBasis`, PLAN §7.1): progress and agenda as `day` began, every input since kept, for
+   * `rebuildDay`. `pending` is a change being committed with this rebuild (not in the database yet): a recitation (its
+   * undo; `today`: credited to this day, so it is left out like the day's others) or an edit or check (kept). Null when
+   * the day's basis cannot be known (a recitation without its undo): the rebuild falls back to the older rule.
+   */
+  const basisFor = useCallback(
+    async (current: Snapshot, agenda: Agenda, time: number, pending?: { at: number; undo: Undo; today: boolean } | { at: number; edit: KeptEdit }): Promise<DayBasis | null> => {
+      const day = dayKey(time);
+      const rows = await loadDayLog(db, day).catch(() => null);
+      if (!rows) return null;
+      const PENDING = Number.MAX_SAFE_INTEGER;
+      const today: { seq: number | null; at: number; undo: Undo | null }[] = rows.filter((r) => kindOfLog(r.kind) !== null).map((r) => ({ seq: r.seq, at: r.at, undo: readUndo(r.undo) }));
+      if (pending && 'undo' in pending && pending.today) today.push({ seq: PENDING, at: pending.at, undo: pending.undo });
+      if (!today.length) return { snapshot: current, agenda };
+      if (today.some((e) => typeof e.seq !== 'number')) return null;
+      const first = Math.min(...today.map((e) => e.seq as number));
+      const later = first === PENDING ? { logs: [], edits: [] } : await loadLater(db, first - 1).catch(() => null);
+      if (!later) return null;
+      const logs: LaterLog[] = [];
+      for (const l of later.logs) {
+        const undo = readUndo(l.undo);
+        if (undo && typeof l.seq === 'number') logs.push({ id: l.id, seq: l.seq, at: l.at, undo });
+      }
+      const edits: LaterEdit[] = [];
+      for (const e of later.edits) {
+        const undo = readKeptEdit(e.data);
+        if (undo) edits.push({ seq: e.seq, at: e.at, undo });
+      }
+      if (pending && 'undo' in pending && !pending.today) logs.push({ id: -1, seq: PENDING, at: pending.at, undo: pending.undo });
+      if (pending && 'edit' in pending) edits.push({ seq: PENDING, at: pending.at, undo: pending.edit });
+      return dayBasis(current, agenda, today, { logs, edits });
+    },
+    [db],
+  );
+
   const planNow = useCallback(
     async (current: Snapshot, currentSettings: PlanSettings, time: number, rebuild = false, previous?: Task[]) => {
       const day = dayKey(time);
@@ -823,7 +865,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // the days really recited. Kept in memory only (never in `agendaRows`); today is left out, so it holds all day.
       const recitedDays = new Set(latestLog.current.map((row) => row.day));
       // Days whose plan asked nothing are passed over as rest days are: nothing was missed (E20).
-      const empty = await loadEmptyPlanDays(db, shiftDay(day, -ATTENDANCE_WINDOW_DAYS - 1)).catch(() => [] as string[]);
+      // A day whose plan asked nothing is passed over as a rest day (E20); a day emptied by skipping everything is not
+      // (its skips are in `skipDays`): skipped work is never excused.
+      const skippedOn = new Set(Object.values(settled.skipDays).flat());
+      const empty = (await loadEmptyPlanDays(db, shiftDay(day, -ATTENDANCE_WINDOW_DAYS - 1)).catch(() => [] as string[])).filter((d) => !skippedOn.has(d) && d !== day);
+      setEmptyDays(empty);
       const paused = new Set([...pausedDaysOf(settled.pause), ...empty].filter((d) => !recitedDays.has(d) && d !== day));
       const attendance = attendanceOf(recitedDays, judgedDays(latestSchedule.current, currentSettings.days, latestTravel.current), time, paused).share;
       if (attendance !== (settled.attendance ?? 1)) settled = { ...settled, attendance };
@@ -839,13 +885,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!readable && Array.isArray(saved) && !previous) previous = saved;
       let tasks: Task[];
       if (readable) tasks = readable;
-      else if (previous) tasks = rebuildPlan(current, currentSettings, time, previous, settled);
+      else if (previous) tasks = rebuildDay(current, currentSettings, time, previous, settled, await basisFor(current, settled, time));
       else if (text) {
         // The saved plan is unreadable. A blank plan would ask again for what was already
         // recited today, so keep what the log says is done and rebuild the rest.
         // Each entry's undo record says which task it was and what it covered (E22).
         const today = (await loadDayLog(db, day).catch(() => latestLog.current.filter((row) => row.day === day).map((row) => ({ ...row, undo: null })))).map((row) => ({ ...row, ...recoveryOf(row.undo) }));
-        tasks = rebuildPlan(current, currentSettings, time, tasksFromLog(today), settled);
+        tasks = rebuildDay(current, currentSettings, time, tasksFromLog(today), settled, await basisFor(current, settled, time));
       } else tasks = buildPlan(current, currentSettings, time, settled);
       // A reader who does no hifz has no hifz tasks, whatever is marked memorized.
       if (currentSettings.hifz === false && !readable) tasks = tasks.filter((task) => task.done);
@@ -865,7 +911,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Emblem holds read by heart as held: settled with what became by heart.
       if (auto?.added.length) await syncHolds(current, time);
     },
-    [db, syncHolds],
+    [db, syncHolds, basisFor],
   );
 
   /** `planNow` as its own job on the plan queue, for the launch, the foreground and midnight. */
@@ -1305,6 +1351,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         let nextAgenda = withRecitation(agendaBefore, { ...recitation, time });
         // A planned task skipped today (by hand or by "Today only") and recited all the same is no longer skipped.
         if (asExtra && agendaBefore.skipped.day === day && agendaBefore.skipped.tasks.some((t) => t.id === shown.id)) nextAgenda = unskip(nextAgenda, shown.kind, time) ?? nextAgenda;
+        // What deleting it from History needs to undo it exactly (lib/rewind): cheap, the rows it wrote as they were.
+        const undo = recitationUndo({ task, rating, parts: doneTask.parts, rows, before: snapshot, agendaBefore, agendaAfter: nextAgenda });
         // By heart rated below Solid is back in ordinary review: named for the one-line notice.
         const kept = new Set(nextAgenda.byHeart?.items ?? []);
         const leftByHeart = heartViews({ ...NO_HEART, items: (agendaBefore.byHeart?.items ?? []).filter((i) => !kept.has(i)) }, after).map((v) => v.title);
@@ -1316,7 +1364,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         let nextPlan = donePlan;
         // A logged session's passages leave what is still pending today, as an edit's would; so do a task credited as
         // shown in place of a rebuilt one, and one credited as an extra (the kind closes; the rest is first tomorrow).
-        if ((logged || asExtra || resolution.kind === 'replace') && day === today) nextPlan = rebuildPlan(after, settings, time, donePlan, nextAgenda);
+        if ((logged || asExtra || resolution.kind === 'replace') && day === today) nextPlan = rebuildDay(after, settings, time, donePlan, nextAgenda, await basisFor(after, nextAgenda, time, { at: time, undo, today: true }));
         const plans = [{ day, json: JSON.stringify(nextPlan) }];
         if (day !== today) {
           let carried: Task[] = [];
@@ -1325,7 +1373,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           // Credited ahead of today (the clock set back, lib/travel `floorDay`): the task the reciter worked from is
           // done on today's plan too, so Today never offers again what was just recited.
           if (day > today && Array.isArray(carried)) carried = asExtra ? [...carried, doneTask] : carried.map((t) => (t.id === taskId ? doneTask : t));
-          nextPlan = rebuildPlan(after, settings, time, Array.isArray(carried) ? carried : [], nextAgenda);
+          nextPlan = rebuildDay(after, settings, time, Array.isArray(carried) ? carried : [], nextAgenda, await basisFor(after, nextAgenda, time, { at: time, undo, today: false }));
           plans.push({ day: today, json: JSON.stringify(nextPlan) });
         }
         const nextHolds = reconcileHolds(withHeart(after, heartMask(nextAgenda.byHeart)), latestHolds.current, time);
@@ -1337,8 +1385,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const nextLog = [...log, entry];
         const recited = new Set(nextLog.map((row) => row.day));
         const freezeChange = settleRecitation(latestFreezes.current, recited, judgedDays(latestSchedule.current, settings.days, latestTravel.current), today, entry.day, pausedDaysOf(latestAgenda.current.pause));
-        // What deleting it from History needs to undo it exactly (lib/rewind): cheap, the rows it wrote as they were.
-        const undo = recitationUndo({ task, rating, parts: doneTask.parts, rows, before: snapshot, agendaBefore, agendaAfter: nextAgenda });
         // The memory model learns from this review's undo data (strengths before, gaps, rating): the same record a deletion reads, never a second.
         let nextEvidence = latestEvidence.current;
         for (const e of evidenceOfUndo(entry.at, undo.p, snapshot.heart)) nextEvidence = addEvidence(nextEvidence, e);
@@ -1410,7 +1456,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ...(entryId !== undefined ? { entry: entryId } : {}),
         };
     },
-    [db, planNow, onboarded],
+    [db, planNow, onboarded, basisFor],
   );
 
   /** After a recitation's job: a freeze settlement that waited for it runs now. */
@@ -1468,7 +1514,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const nextAgenda = outcome.rows.length ? withRecitation(agendaBefore, { walk: null, longAyah: undefined, after: outcome.after, time, belowSolid: outcome.belowSolid }) : agendaBefore;
         const nextChecks = withAnswer(latestChecks.current, check.id, 'applied', today);
         // Today's pending tasks follow the new strengths, as after any edit; what is done stays as it was.
-        const rebuilt = outcome.rows.length && onboarded && planDay.current === today ? rebuildPlan(outcome.after, settings, time, latestPlan.current, nextAgenda) : null;
+        const rebuilt = outcome.rows.length && onboarded && planDay.current === today ? rebuildDay(outcome.after, settings, time, latestPlan.current, nextAgenda, await basisFor(outcome.after, nextAgenda, time, { at: outcome.time, edit: checkUndo(outcome.rows.map((r) => ({ start: r.ayah_id, end: r.ayah_id })), check.rating, outcome.rows, snapshot) })) : null;
         const nextHolds = outcome.rows.length ? reconcileHolds(withHeart(outcome.after, heartMask(nextAgenda.byHeart)), latestHolds.current, time) : null;
         const extra = [...agendaRows(agendaBefore, nextAgenda), { key: TEACHER_CHECKS_KEY, value: JSON.stringify(nextChecks) }];
         if (nextHolds) extra.push({ key: 'holds', value: JSON.stringify(nextHolds) });
@@ -1500,7 +1546,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         } else if (outcome.rows.length && onboarded) await planNow(published, settings, time, true, planFor(time));
         return { status: 'applied', applied: outcome.applied, newer: outcome.newer, notMemorized: outcome.notMemorized } as const;
       }),
-    [db, onboarded, planNow, planFor],
+    [db, onboarded, planNow, planFor, basisFor],
   );
 
   /** Saves the teacher-check state, then publishes it. */
@@ -1907,7 +1953,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     async (next: Agenda, time: number, plan?: Task[]) => {
       const day = dayKey(time);
       const before = latestAgenda.current;
-      const built = plan ?? rebuildPlan(latest.current, latestSettings.current, time, planFor(time), next);
+      const built = plan ?? rebuildDay(latest.current, latestSettings.current, time, planFor(time), next, await basisFor(latest.current, next, time));
       // A reader who does no hifz has no hifz tasks, whatever is marked memorized (as `planNow`).
       const tasks = latestSettings.current.hifz === false ? built.filter((task) => task.done) : built;
       await saveDay(db, { plans: [{ day, json: JSON.stringify(tasks) }], settings: agendaRows(before, next) });
@@ -1918,7 +1964,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setPlan(tasks);
       setNow(time);
     },
-    [db, planFor],
+    [db, planFor, basisFor],
   );
 
   /** Today's plan in memory, loaded (and the agenda settled) first if the one in memory is for another day. Inside a queue job only. */
@@ -1963,11 +2009,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (!made.ok) return made;
         if (made.existing) return { ok: true, id: made.task.id };
         // Today's pending tasks are rebuilt around it, so its passages are not asked for twice.
-        const tasks = rebuildPlan(latest.current, latestSettings.current, time, [...current, made.task], latestAgenda.current);
+        const tasks = rebuildDay(latest.current, latestSettings.current, time, [...current, made.task], latestAgenda.current, await basisFor(latest.current, latestAgenda.current, time));
         await commitAgenda(latestAgenda.current, time, tasks);
         return { ok: true, id: made.task.id };
       }),
-    [commitAgenda, todayPlan],
+    [commitAgenda, todayPlan, basisFor],
   );
 
   const deletionOf = useCallback(
@@ -2084,7 +2130,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // An extra not wanted after all simply leaves the plan: it was beyond the day, so it is no skip.
         const extra = current.find((t) => t.id === taskId && t.extra && !t.done);
         if (extra) {
-          await commitAgenda(latestAgenda.current, time, current.filter((t) => t !== extra));
+          // The rest of today is rebuilt without it, so what it held out comes back (E6: the walk never steps over it).
+          const rest = current.filter((t) => t !== extra);
+          const agenda = latestAgenda.current;
+          await commitAgenda(agenda, time, rebuildDay(latest.current, latestSettings.current, time, rest, agenda, await basisFor(latest.current, agenda, time)));
           return true;
         }
         const next = skipPlanTask(latestAgenda.current, current, taskId, time);
@@ -2092,7 +2141,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await commitAgenda(next.agenda, time, next.plan);
         return true;
       }),
-    [commitAgenda, todayPlan],
+    [commitAgenda, todayPlan, basisFor],
   );
 
   const undoSkip = useCallback(
@@ -2204,7 +2253,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     async (next: Agenda, time: number) => {
       const before = latestAgenda.current;
       if (latestPlan.current.every((task) => !task.done)) {
-        const tasks = rebuildPlan(latest.current, latestSettings.current, time, planFor(time), next);
+        const tasks = rebuildDay(latest.current, latestSettings.current, time, planFor(time), next, await basisFor(latest.current, next, time));
         const shown = latestSettings.current.hifz === false ? tasks.filter((task) => task.done) : tasks;
         await commitAgenda(next, time, shown);
         return;
@@ -2214,7 +2263,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setAgenda(next);
       setNow(time);
     },
-    [db, commitAgenda, planFor],
+    [db, commitAgenda, planFor, basisFor],
   );
   const commitGoals = useCallback((goals: Agenda['goals'], time: number) => commitOrder({ ...latestAgenda.current, goals }, time), [commitOrder]);
 
@@ -2399,8 +2448,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // The estimates' inputs (lib/attendance): kept as the same object while nothing in them moved, so nothing re-projects.
   // Its figures are rounded (`outlookOf`), so the text is the same until one of them really moves.
   const outlookText = useMemo(
-    () => JSON.stringify(outlookOf(attendanceOf(days, daysSet, now, pausedDays), paceSpread(paceState), biasOf(estimates))),
-    [days, daysSet, now, pausedDays, paceState, estimates],
+    () => JSON.stringify(outlookOf(attendanceOf(days, daysSet, now, new Set([...pausedDays, ...emptyDays.filter((d) => !days.has(d) && d !== dayKey(now))])), paceSpread(paceState), biasOf(estimates))),
+    [days, daysSet, now, pausedDays, emptyDays, paceState, estimates],
   );
   const outlook = useMemo<Outlook>(() => (ready ? (JSON.parse(outlookText) as Outlook) : NO_OUTLOOK), [ready, outlookText]);
   // Not before the estimates are read either (just after the launch): their bias moves the outlook, so projecting

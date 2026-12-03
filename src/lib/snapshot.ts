@@ -23,6 +23,11 @@ export type Snapshot = {
    * Absent or null: nothing learned, today's formula exactly.
    */
   recall?: Float32Array | null;
+  /**
+   * Engine reading only (lib/plan `planningView`): ayahs whose review was stamped after the planning day (the clock was
+   * ahead, then corrected). Their age is unknown: the plan holds them due. Never saved, never on a stored snapshot.
+   */
+  unknownAge?: Uint8Array | null;
 };
 
 export function emptySnapshot(): Snapshot {

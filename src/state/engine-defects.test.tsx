@@ -205,7 +205,7 @@ describe('rebuilt plans and long ayahs (Phase 4)', () => {
     expect(planned(h.store.plan)).toBeLessThanOrEqual(limitOf(20) + 1e-6);
   });
 
-  pinned("E30: skipping old review leaves the pending rescue as it was on any later rebuild", async () => {
+  test("E30: skipping old review leaves the pending rescue as it was on any later rebuild", async () => {
     await setUp({ minutes: 30, goal: 'all', goalJuz: [] }, OVERLOADED);
     const rescue = h.store.plan.find((t) => t.id === 'rescue')!;
     await h.act((s) => s.skipTask('old'));

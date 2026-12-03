@@ -1654,7 +1654,18 @@ function scheduleOf(snapshot: Snapshot, settings: PlanSettings, now: number, mas
   if (attended < 1) split = { ...split, overloaded: allocate(load, settings, rampFloor(settings, now)).overloaded };
   const passages = found.passages.map((p): Scheduled => {
     const interval = p.softened && p.tier === 'standard' ? softenedInterval(split.cycle, p.passage, split.levers) : passageInterval(p.tier, split.cycle, p.passage, split.levers, p.young);
-    const dueDay = p.tier === 'recent' ? nextActiveDayAfter(settings, p.reviewedAt) : dueDayOf(p.reviewedAt, interval);
+    let dueDay = p.tier === 'recent' ? nextActiveDayAfter(settings, p.reviewedAt) : dueDayOf(p.reviewedAt, interval);
+    // A review stamped after the planning day (`planningView`): its age is unknown, so it is due today, not late, until a
+    // review with a true time replaces the stamp (E3, C5).
+    if (snapshot.unknownAge && dueDay > dayKey(now)) {
+      const { start, end } = passageRange(p.passage);
+      for (let id = start; id <= end; id++) {
+        if (snapshot.unknownAge[id]) {
+          dueDay = dayKey(now);
+          break;
+        }
+      }
+    }
     return { ...p, interval, dueDay };
   });
   const checks = heart.map((item): HeartScheduled => {
@@ -1800,9 +1811,11 @@ export function buildPlan(snapshot: Snapshot, settings: PlanSettings, now: numbe
  * The one view of the data every engine reader works from (docs/quality/engine-audit/PLAN.md §7.5; E3, E19):
  * - **the planning instant**: noon of the day `now` falls on, so the same day's plan is the same at any hour (S1),
  *   as the forecast already planned its days;
- * - **times recorded after that day** (written while the phone's clock was ahead, then corrected): a review time
- *   reads as due (as if reviewed `MAX_INTERVAL_DAYS` ago), never as fresh; a memorization time reads as that day, so
- *   new lines keep their reinforcement (C5). Stored times are never changed: this is a copy for reading, and the
+ * - **times recorded after that day** (written while the phone's clock was ahead, then corrected) read as that day,
+ *   at the strength recorded (every other reader clamps a negative age the same way, so screens and plan agree); and
+ *   a review so stamped is marked `unknownAge`: its passage is due today, not late (`scheduleOf`), so the material is
+ *   never hidden for the months the stamp lies ahead (E3), until a review with a true time replaces the stamp. New
+ *   lines so stamped keep their reinforcement (C5). Stored times are never changed: this is a copy for reading, and the
  *   snapshot itself is returned whenever nothing lies ahead, so memoised answers keep their identity.
  */
 const VIEWS = new WeakMap<Snapshot, { day: string; view: Snapshot }>();
@@ -1813,14 +1826,18 @@ export function planningView(snapshot: Snapshot, now: number): [Snapshot, number
   const kept = VIEWS.get(snapshot);
   if (kept && kept.day === day) return [kept.view, noon];
   const rows: ProgressRow[] = [];
-  const due = startOf(shiftDay(day, -MAX_INTERVAL_DAYS)) + 12 * 3_600_000;
   for (let id = 1; id <= TOTAL_AYAHS; id++) {
     const reviewed = snapshot.reviewedAt[id];
     const memorized = snapshot.memorizedAt[id];
     if (reviewed < end && memorized < end) continue;
-    rows.push({ ayah_id: id, state: snapshot.state[id] as AyahStateValue, strength: snapshot.strength[id], last_reviewed_at: reviewed >= end ? due : reviewed, memorized_at: memorized >= end ? noon : memorized, updated_at: 0 });
+    rows.push({ ayah_id: id, state: snapshot.state[id] as AyahStateValue, strength: snapshot.strength[id], last_reviewed_at: reviewed >= end ? noon : reviewed, memorized_at: memorized >= end ? noon : memorized, updated_at: 0 });
   }
-  const view = rows.length ? withRows(snapshot, rows) : snapshot;
+  let view = snapshot;
+  if (rows.length) {
+    const unknownAge = new Uint8Array(TOTAL_AYAHS + 1);
+    for (const r of rows) if (snapshot.reviewedAt[r.ayah_id] >= end) unknownAge[r.ayah_id] = 1;
+    view = { ...withRows(snapshot, rows), unknownAge };
+  }
   VIEWS.set(snapshot, { day, view });
   return [view, noon];
 }
@@ -2483,7 +2500,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     const out: number[] = [];
     for (let id = Math.max(start, from); id <= end; id++) {
       if (snapshot.state[id] !== AyahState.Memorized || masks.review?.[id] || blocked[id]) continue;
-      if (fresh > 0 && snapshot.reviewedAt[id] && calendarDaysBetween(snapshot.reviewedAt[id], now) < fresh) continue;
+      // A review of unknown age (stamped after the planning day, `planningView`) is never "recited lately".
+      if (fresh > 0 && snapshot.reviewedAt[id] && !snapshot.unknownAge?.[id] && calendarDaysBetween(snapshot.reviewedAt[id], now) < fresh) continue;
       out.push(id);
     }
     return out;
@@ -3599,7 +3617,7 @@ export function upNext(snapshot: Snapshot, settings: PlanSettings, now: number, 
  * memorized. Kept as it is while all of it still qualifies, trimmed to what does (its minutes and Noor in proportion),
  * dropped when nothing does. Done extras are frozen records and are never touched.
  */
-function stillEligible(task: Task, snapshot: Snapshot): Task | null {
+export function stillEligible(task: Task, snapshot: Snapshot): Task | null {
   if (task.done) return task;
   const wanted = (id: number) => (task.kind === 'new' ? snapshot.state[id] !== AyahState.Memorized : snapshot.state[id] === AyahState.Memorized);
   const all: number[] = [];

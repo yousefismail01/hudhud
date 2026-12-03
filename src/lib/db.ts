@@ -295,8 +295,8 @@ export function loadLog(db: SQLiteDatabase): Promise<LogRow[]> {
 }
 
 /** One day's log rows with their undo records: what a damaged saved plan is recovered from (`tasksFromLog`). */
-export function loadDayLog(db: SQLiteDatabase, day: string): Promise<(LogRow & { undo: string | null })[]> {
-  return db.getAllAsync('SELECT id, day, kind, title, rating, noor, at, undo FROM review_log WHERE day = ? ORDER BY at, id', day);
+export function loadDayLog(db: SQLiteDatabase, day: string): Promise<(LogRow & { seq: number | null; undo: string | null })[]> {
+  return db.getAllAsync('SELECT id, day, kind, title, rating, noor, at, seq, undo FROM review_log WHERE day = ? ORDER BY at, id', day);
 }
 
 /** The log's rows from day `from` to `to` (inclusive) with their undo records, for Weekly insights (lib/week-report). Read-only. */
