@@ -29,12 +29,13 @@ import { mergeRanges } from '@/lib/labels';
 import { type Evidence, evidenceOfAyahs, MAX_EVIDENCE, readEvidence } from '@/lib/memory-model';
 import type { LogRow, ProgressRow } from '@/lib/db';
 import { type FreezeChange, type FreezeState, resettleFreezes } from '@/lib/freeze';
-import { goalMet } from '@/lib/goals';
+import { type DatedGoal, goalMet, rangeOfGoal } from '@/lib/goals';
 import { type HeartItem, NO_HEART, stillHeld } from '@/lib/heart';
 import { firstUnreadFrom, type KhatmState, rangesWithout, readOf } from '@/lib/khatm';
 import { type PaceState, speedOf, sameSpeed } from '@/lib/pace';
 import { type Agenda, type PartRating, type PlanSettings, type Task } from '@/lib/plan';
 import { rebuildDay } from '@/lib/rebuild';
+import { attemptAround, endsAttempt, heldParts, type KeptEntry, keptEntries } from '@/lib/long-ayah';
 import { ayahAfter, type Prior, priorOf } from '@/lib/recitation';
 import { type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, type AyahStateValue, type Confidence, dayKey, SETTLED_GAP_DAYS, type SettleRun, settleGapIn } from '@/lib/strength';
@@ -730,30 +731,42 @@ export function deletion(input: {
   paused: ReadonlySet<string>;
   /** The days set on each date (lib/schedule `daysAsSet`) freezes are settled again by; `settings.days` for every day when absent. */
   daysSet?: DaysSet;
+  /**
+   * The entries and edits before it that keep an undo, for a long ayah's part (lib/long-ayah: the attempt it belongs to
+   * begins before it). Without them a part's attempt is read from the deleted entry on.
+   */
+  earlier?: { logs: LaterLog[]; edits: LaterEdit[] };
 }): Deletion {
   const { entry, undo, later, time } = input;
   const today = dayKey(time);
   const kind = deletionCase(entry, undo, input.khatm, later.logs);
 
   // A long ayah's part deleted after the ayah graduated (PLAN §7.7, D-K, E32): graduation needs every part, so when the
-  // entries left before the last part no longer hold parts 1 to n − 1, that last part's graduation is taken back with
-  // it (left out of the replay; its undo then keeps no rows and no record, so it is inert from here on, a backup too).
+  // entries left in that attempt (lib/long-ayah: every remaining part entry since the last entry that ended an attempt
+  // at the ayah, those before the deleted one too) no longer hold parts 1 to n − 1, that last part's graduation is taken
+  // back with it (left out of the replay; its undo then keeps no rows and no record, so it is inert from here on, a
+  // backup too).
   const laterLogs = [...later.logs].filter((l) => typeof entry.seq !== 'number' || l.seq > entry.seq).sort((a, b) => a.seq - b.seq);
   const part = undo?.l?.[1];
-  const partsBefore = (ayah: number, until: number | null, skip?: number) => {
-    const have = new Set<number>();
-    for (let i = 1; i <= (undo!.l![0]?.ayah === ayah ? undo!.l![0]!.done : 0); i++) have.add(i);
-    for (const l of laterLogs) {
-      if (until !== null && l.seq >= until) break;
-      const after = l.undo.l?.[1];
-      if (l.id !== skip && after && after.ayah === ayah && l.undo.p?.r !== 'weak') have.add(after.done);
-    }
-    let done = 0;
-    while (have.has(done + 1)) done++;
-    return done;
+  const pivot = typeof entry.seq === 'number' ? entry.seq : Infinity;
+  const entriesOf = (updated: readonly { id: number; undo: Undo }[] = [], edits: readonly { seq: number; undo: KeptEdit }[] = []): KeptEntry[] => {
+    if (!part) return [];
+    const logs = [...(input.earlier?.logs ?? []), ...later.logs].filter((l) => l.id !== entry.id && l.seq !== entry.seq);
+    const allEdits = [...(input.earlier?.edits ?? []), ...later.edits].filter((e) => e.seq !== entry.seq);
+    const newLog = new Map(updated.map((x) => [x.id, x.undo]));
+    const newEdit = new Map(edits.map((x) => [x.seq, x.undo]));
+    return keptEntries(
+      logs.map((l) => ({ seq: l.seq, id: l.id, undo: newLog.get(l.id) ?? l.undo })),
+      allEdits.map((e) => ({ seq: e.seq, undo: newEdit.get(e.seq) ?? e.undo })),
+    );
   };
-  const graduated = part && undo!.p?.r !== 'weak' ? laterLogs.find((l) => l.undo.l?.[0]?.ayah === part.ayah && l.undo.l[1] === null && l.undo.p?.b.length) : undefined;
-  const ungraduate = graduated && partsBefore(part!.ayah, graduated.seq) < graduated.undo.l![0]!.parts - 1 ? graduated : undefined;
+  const before = entriesOf();
+  const closing = part ? before.find((e) => e.seq > pivot && endsAttempt(e, part.ayah)) : undefined;
+  const graduated =
+    part && undo!.p?.r !== 'weak' && closing?.undo?.l?.[0]?.ayah === part.ayah && closing.undo.l[1] === null && closing.undo.p?.b.length
+      ? laterLogs.find((l) => l.id === closing.id)
+      : undefined;
+  const ungraduate = graduated && heldParts(attemptAround(before, part!.ayah, pivot).entries, part!.ayah) < graduated.undo.l![0]!.parts - 1 ? graduated : undefined;
 
   // Progress.
   const progress =
@@ -789,14 +802,6 @@ export function deletion(input: {
   };
   rechain('w');
   rechain('l');
-  // A long ayah's part deleted while the ayah is still in progress (PLAN §7.7, D-K, E32): the record is what the
-  // remaining entries justify, the longest unbroken run of parts from the first that still have a non-Forgot entry
-  // (those before the deleted one, `undo.l[0].done`, and every later part entry), never the re-chained count alone.
-  const current = agenda.longAyah;
-  if (part && current && current.ayah === part.ayah) {
-    const done = partsBefore(part.ayah, null);
-    agenda = { ...agenda, longAyah: done > 0 ? { ...current, done } : null };
-  }
   if (ungraduate && part) {
     // The graduation taken back: its entry stays (History, Noor) but writes nothing and moves no record any more.
     const found = logUndos.find((x) => x.id === ungraduate.id);
@@ -805,18 +810,36 @@ export function deletion(input: {
     const updated: Undo = { ...rest, p: { ...base.p!, g: base.p!.g ?? coverOf(ungraduate.undo.p!.b), b: [] } };
     if (found) found.undo = updated;
     else logUndos.push({ id: ungraduate.id, undo: updated });
-    // Unless something since memorized it again (an edit, a whole recitation), the ayah is in progress again.
-    if (agenda.longAyah === null && snapshot.state[part.ayah] !== AyahState.Memorized) {
-      const done = partsBefore(part.ayah, null, ungraduate.id);
-      if (done > 0) agenda = { ...agenda, longAyah: { ayah: part.ayah, parts: ungraduate.undo.l![0]!.parts, done } };
+  }
+  // The record (PLAN §7.7, D-K, E32), when the deleted part's attempt is the one going now: what the entries left in
+  // that attempt hold (lib/long-ayah `heldParts`, those before the deleted one too), never the re-chained count. After
+  // a graduation taken back the attempt runs on past it (unless something since memorized the ayah: an edit, a whole
+  // recitation). A part of an earlier attempt deleted leaves the record of the attempt going now as it is.
+  if (part) {
+    const attempt = attemptAround(entriesOf(logUndos, editUndos), part.ayah, pivot);
+    const current = agenda.longAyah;
+    const parts = current?.ayah === part.ayah ? current.parts : ungraduate ? ungraduate.undo.l![0]!.parts : 0;
+    const going = current?.ayah === part.ayah || (!!ungraduate && current === null && snapshot.state[part.ayah] !== AyahState.Memorized);
+    if (attempt.open && going && parts) {
+      const done = Math.min(heldParts(attempt.entries, part.ayah), parts - 1);
+      agenda = { ...agenda, longAyah: done > 0 ? { ...(current ?? { ayah: part.ayah, parts }), done } : null };
     }
-    // Goals the graduation met that are no longer met.
-    if (ungraduate.undo.m?.length && agenda.goals) {
-      const ids = new Set(ungraduate.undo.m);
+  }
+  if (ungraduate && part) {
+    // Goals the graduation met, or a later entry met with the ayah memorized (whose material holds the ayah, or an amount),
+    // that are no longer met: without the graduation none of them would have been met then.
+    const ayah = part.ayah;
+    const holds = (g: DatedGoal) => {
+      const range = rangeOfGoal(g.target);
+      return !range || (range.start <= ayah && ayah <= range.end);
+    };
+    const metSince = laterLogs.filter((l) => l.seq > ungraduate.seq).flatMap((l) => l.undo.m ?? []);
+    if ((ungraduate.undo.m?.length || metSince.length) && agenda.goals) {
+      const ids = new Set([...(ungraduate.undo.m ?? []), ...metSince]);
       agenda = {
         ...agenda,
         goals: agenda.goals.map((g) => {
-          if (!ids.has(g.id) || !g.met || goalMet(g.target, snapshot)) return g;
+          if (!ids.has(g.id) || !g.met || !holds(g) || goalMet(g.target, snapshot)) return g;
           const { met: _met, ...kept } = g;
           return kept;
         }),
