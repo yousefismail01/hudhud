@@ -45,3 +45,6 @@ example
 # Scratch folder for art and source files; what the app uses is copied into assets-src/ and scripts/*-sources/.
 /images/
 .agent-device/
+
+# Seed ensemble output (npm run test:ensemble)
+.ensemble/

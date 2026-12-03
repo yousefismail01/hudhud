@@ -65,6 +65,7 @@
     "test:long": "TZ=America/New_York LONG=1 jest",
     "test:shape": "TZ=America/New_York LONG=1 jest src/lib/shape-load.test.ts",
     "bench": "TZ=America/New_York jest --config jest.bench.config.js",
+    "test:ensemble": "node scripts/ensemble.mjs run .ensemble/run",
     "test:sql": "sh supabase/tests/with-postgres.sh supabase/tests/run.sh",
     "test:integration": "sh supabase/tests/integration.sh",
     "typecheck": "tsc --noEmit",

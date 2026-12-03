@@ -21,15 +21,19 @@ import { heartMask } from '@/lib/heart';
 import { type Snapshot, withHeart } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, dayKey, shiftDay } from '@/lib/strength';
 import { NOW, snapshotOf } from '@/lib/testing';
+import { ENSEMBLE_SEED, jitterReviews, noteSimulation, SALT_STEP, VARY_AGES, VARY_DRAWS } from '@/lib/testing-ensemble';
 
 export const noonOf = (key: string) => {
   const [y, m, d] = key.split('-').map(Number);
   return new Date(y, m - 1, d, 12).getTime();
 };
 
+/** Offset of `hash` while a simulation runs under a seed ensemble (lib/testing-ensemble); 0 otherwise. */
+let salt = 0;
+
 /** A fixed pseudo-random number in [0, 1) for each n. */
 export function hash(n: number): number {
-  let x = (n * 2654435761) >>> 0;
+  let x = ((n + salt) * 2654435761) >>> 0;
   x ^= x >>> 13;
   x = Math.imul(x, 1274126177) >>> 0;
   return (x % 1000) / 1000;
@@ -82,7 +86,7 @@ export type SimDay = {
   settings: PlanSettings;
 };
 
-export function simulate(opts: {
+function simulateRun(opts: {
   start: Snapshot;
   settings: PlanSettings;
   days: number;
@@ -219,4 +223,20 @@ function surahOwed(d: SimDay, p: number, mask: Uint8Array): boolean {
     }
   }
   return false;
+}
+
+/**
+ * Runs the plan day by day (`simulateRun`). Under a seed ensemble (lib/testing-ensemble, `ENSEMBLE_SEED` > 0) the run's
+ * draws are offset and the starting ages jittered by the seed; otherwise exactly the single trajectory.
+ */
+export function simulate(opts: Parameters<typeof simulateRun>[0]): ReturnType<typeof simulateRun> {
+  noteSimulation(opts.settings.minutes, opts.days);
+  if (!ENSEMBLE_SEED) return simulateRun(opts);
+  const before = salt;
+  salt = VARY_DRAWS ? ENSEMBLE_SEED * SALT_STEP : 0;
+  try {
+    return simulateRun({ ...opts, start: VARY_AGES ? jitterReviews(opts.start, ENSEMBLE_SEED, opts.now ?? NOW) : opts.start });
+  } finally {
+    salt = before;
+  }
 }
