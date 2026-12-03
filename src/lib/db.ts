@@ -308,6 +308,12 @@ export async function addLog(db: SQLiteDatabase, row: LogRow): Promise<void> {
   await db.runAsync(ADD_LOG, row.day, row.kind, row.title, row.rating, row.noor, row.at, null, null);
 }
 
+/** Days from `from` on whose saved plan asked nothing (an empty task list): attendance passes over them (E20). */
+export async function loadEmptyPlanDays(db: SQLiteDatabase, from: string): Promise<string[]> {
+  const rows = await db.getAllAsync<{ day: string }>("SELECT day FROM daily_plan WHERE day >= ? AND json = '[]'", from);
+  return rows.map((r) => r.day);
+}
+
 export async function loadPlan(db: SQLiteDatabase, day: string): Promise<string | null> {
   const row = await db.getFirstAsync<{ json: string }>('SELECT json FROM daily_plan WHERE day = ?', day);
   return row?.json ?? null;

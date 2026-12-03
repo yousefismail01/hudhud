@@ -103,3 +103,17 @@ describe('a completion is bound to the task Recite showed (E1, C1)', () => {
   });
 });
 
+
+describe('a completion credited as an extra is credited once (review of Phase 2)', () => {
+  test('the same stale screen submitted twice, and a recited task "Today only" had skipped', async () => {
+    const h = await setUp({ goal: 'all', minutes: 30 }, [{ juz: [29, 30], confidence: 'solid', reviewedAt: at(-6) }], at(0, 8));
+    const shown = h.store.plan.find((t) => t.id === 'old')!;
+    expect(await h.act((s) => s.setTodayOnly('new'))).toBe(true);
+    expect(h.store.skippedToday.some((t) => t.id === 'old')).toBe(true);
+    expect(await h.act((s) => s.completeTask(shown, 'solid'))).not.toHaveProperty('refused');
+    expect(await h.act((s) => s.completeTask(shown, 'solid'))).toEqual({ refused: 'already' });
+    expect(h.rows('SELECT kind FROM review_log WHERE day = ?', key(0))).toEqual([{ kind: 'old' }]);
+    // Recited, so no longer counted as skipped.
+    expect(h.store.skippedToday.some((t) => t.id === 'old')).toBe(false);
+  });
+});

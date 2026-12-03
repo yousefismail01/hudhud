@@ -163,7 +163,7 @@ describe('restart identity (P3)', () => {
 });
 
 describe('time (Phase 3)', () => {
-  pinned('E19: a setting the engine never reads (reminders) leaves the plan as it is, at any hour', async () => {
+  test('E19: a setting the engine never reads (reminders) leaves the plan as it is, at any hour', async () => {
     // Juz 30 reviewed 43.1 days before 07:00 crosses the repair line during the day (ret.md C2).
     const t0 = at(0, 7);
     await setUp({ goal: 'keep', minutes: 30 }, [{ juz: [30], confidence: 'solid', reviewedAt: t0 - 43.1 * DAY }, { juz: [29], confidence: 'solid', reviewedAt: t0 - 5 * DAY }], t0);
@@ -173,7 +173,7 @@ describe('time (Phase 3)', () => {
     expect(brief(h.store.plan)).toEqual(morning);
   });
 
-  pinned('E20: a set day with nothing planned counts as attended (the cycle is not stretched for days nothing was asked)', async () => {
+  test('E20: a set day with nothing planned counts as attended (the cycle is not stretched for days nothing was asked)', async () => {
     // Juz 30 settled and reviewed today, a keep reciter: days follow with nothing to review.
     await setUp({ goal: 'keep', minutes: 10 }, [{ juz: [30], confidence: 'solid', reviewedAt: at(0, 9) }]);
     let empty = 0;
@@ -251,8 +251,11 @@ describe('suspicions (Phase 0)', () => {
     await h.background();
     h.setTime(t22);
     await h.foreground();
-    expect(h.store.asides).toHaveLength(0);
-    expect(brief(h.store.plan.filter((t) => !t.done))).not.toEqual(morning);
+    // Since Phase 3 the plan reads one instant a day (noon, PLAN §7.5): the aside's strength is judged the same at
+    // 07:00 and 22:00, so it no longer comes back mid-day and the pending tasks are the morning's (S1). The binding to
+    // the shown task (E1) is what the rest of this test still checks.
+    expect(h.store.asides).toHaveLength(1);
+    expect(brief(h.store.plan.filter((t) => !t.done))).toEqual(morning);
     // Recite submits the task it showed (lib/completion).
     const r = await h.act((s) => s.completeTask(shown, 'solid', t3 + 3_600_000, null, null, stop));
     const credited = h.rows<{ ayah_id: number }>('SELECT ayah_id FROM ayah_progress WHERE last_reviewed_at = ?', t22).map((x) => x.ayah_id);

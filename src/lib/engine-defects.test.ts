@@ -397,7 +397,7 @@ describe('retention (Phase 6)', () => {
 });
 
 describe('time (Phase 3)', () => {
-  pinned('E3: a recitation stamped a year ahead, the clock then corrected: the material comes due within its interval', () => {
+  test('E3: a recitation stamped a year ahead, the clock then corrected: the material comes due within its interval', () => {
     const settings = { ...DEFAULT_SETTINGS, goal: 'keep' as const, minutes: 30 };
     const snap = snapshotOf([{ ranges: [juz(29), juz(30)], strength: 0.9, reviewedDaysAgo: 10 }]);
     const old = buildPlan(snap, settings, NOW).find((t) => t.id === 'old')!;
@@ -407,7 +407,7 @@ describe('time (Phase 3)', () => {
     expect(daysPlanned.length).toBeGreaterThan(0);
   });
 
-  pinned('E19: the same day planned at 07:00 and at 22:00 gives the same plan', () => {
+  test('E19: the same day planned at 07:00 and at 22:00 gives the same plan', () => {
     // Juz 30 reviewed 43.1 days before 07:00 crosses the repair line during the day (ret.md C2).
     const t0 = new Date(2026, 10, 16, 7).getTime();
     const snapshot = snapshotOf([{ ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 43.1 }, { ranges: [juz(29)], strength: 0.9, reviewedDaysAgo: 5 }], t0);

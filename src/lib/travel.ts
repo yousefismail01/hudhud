@@ -148,6 +148,22 @@ export function skippedByTravel(
   return found.slice(0, Math.max(0, MAX_TRAVEL_DAYS - recent)).sort();
 }
 
+/**
+ * The dates passed over after a clock set ahead by mistake and then put right (docs/quality/engine-audit/PLAN.md
+ * §7.5, review R7): from today, as the corrected clock says, up to the day before the date the phone had reached
+ * (`floorDay`). Recitations meanwhile are credited to that date (the anti-abuse rule), so these real days have none:
+ * without this they would be judged missed, spending freezes or breaking the streak of someone who recited every day.
+ * Nothing is credited to them, so passing over them gains a reciter nothing; at most `CLOCK_RESET_MS` (a week) of
+ * days, as the floor itself. Days already recited or already excused are left as they are.
+ */
+export function skippedBySetBack(prev: ClockSample | null, at: number, offset: number, recited: (day: string) => boolean, known: readonly string[]): string[] {
+  const floor = floorDay(prev, at, offset);
+  if (!floor) return [];
+  const found: string[] = [];
+  for (let day = dayAt(at, offset); day < floor; day = shiftDay(day, 1)) if (!recited(day) && !known.includes(day)) found.push(day);
+  return found;
+}
+
 /** The dates kept once `added` join `known`: ascending, each once. */
 export function withTravel(known: readonly string[], added: readonly string[]): string[] {
   return added.length ? [...new Set([...known, ...added])].sort() : [...known];

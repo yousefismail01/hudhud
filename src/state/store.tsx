@@ -36,6 +36,7 @@ import {
   loadLogDetail,
   loadLater,
   loadDayLog,
+  loadEmptyPlanDays,
   loadLog,
   loadPlan,
   loadProgress,
@@ -123,7 +124,7 @@ import { APPEARANCE_KEY, type AppearanceChoice, startAppearance, switchAppearanc
 import { addEvidence, withoutEvidenceAt, type Evidence, MEMORY_LOG_KEY } from '@/lib/memory-model';
 import { addSample, NO_PACE, PACE_KEY, type PaceState, type PaceView, paceView, readPace, readSampleOf, readSpeedOf, speedOf, speedsFrom } from '@/lib/pace';
 import { type Queue, serialQueue } from '@/lib/queue';
-import { attendanceOf, outlookOf, paceSpread } from '@/lib/attendance';
+import { ATTENDANCE_WINDOW_DAYS, attendanceOf, outlookOf, paceSpread } from '@/lib/attendance';
 import { StoreSlices } from '@/state/store-slices';
 import { overview } from '@/lib/overview';
 import { biasOf, type EstimateRecord, ESTIMATES_KEY, readEstimates, recordDue, recordOf, withRecord } from '@/lib/selfcheck';
@@ -185,10 +186,10 @@ import type { DetailRow } from '@/lib/week-report';
 import type { PastEdit } from '@/lib/new-sections';
 import { daysAsSet, type DaysSet, daysOn, readSchedule, SCHEDULE_KEY, type ScheduleHistory, withDays } from '@/lib/schedule';
 import Storage from 'expo-sqlite/kv-store';
-import { CLOCK_STORE_KEY, floorDay, nextSample, offsetAt, readClock, readTravel, setWithTravel, skippedByTravel, TRAVEL_KEY, withTravel } from '@/lib/travel';
+import { CLOCK_STORE_KEY, floorDay, nextSample, offsetAt, readClock, readTravel, setWithTravel, skippedBySetBack, skippedByTravel, TRAVEL_KEY, withTravel } from '@/lib/travel';
 import { emptySnapshot, type Snapshot, withHeart, withRows } from '@/lib/snapshot';
 import { stoppedTask } from '@/lib/stopped';
-import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, dayStart, nextMidnight, resetDayCache } from '@/lib/strength';
+import { AyahState, type AyahStateValue, type Confidence, CONFIDENCE_STRENGTH, dayKey, dayStart, nextMidnight, resetDayCache, shiftDay } from '@/lib/strength';
 
 const NO_GOALS: GoalOutlook[] = [];
 const NO_UP_NEXT: UpNext = { relearning: false, items: [] };
@@ -765,7 +766,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // A look at the clock first (lib/travel): a date the flight took away is excused before it is settled.
         const prev = loadClock();
         const offset = offsetAt(time);
-        const skipped = skippedByTravel(prev, time, offset, (day) => recited.has(day), latestTravel.current);
+        // A clock set ahead and put right: the real days before the date the phone had reached are passed over too (R7).
+        const skipped = [
+          ...skippedByTravel(prev, time, offset, (day) => recited.has(day), latestTravel.current),
+          ...skippedBySetBack(prev, time, offset, (day) => recited.has(day), latestTravel.current),
+        ];
         if (skipped.length) {
           const next = withTravel(latestTravel.current, skipped);
           await setSetting(db, TRAVEL_KEY, JSON.stringify(next));
@@ -817,7 +822,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // The share of set days lately recited (lib/attendance, audit M2): the day's plan finds its cycle for
       // the days really recited. Kept in memory only (never in `agendaRows`); today is left out, so it holds all day.
       const recitedDays = new Set(latestLog.current.map((row) => row.day));
-      const paused = new Set([...pausedDaysOf(settled.pause)].filter((d) => !recitedDays.has(d)));
+      // Days whose plan asked nothing are passed over as rest days are: nothing was missed (E20).
+      const empty = await loadEmptyPlanDays(db, shiftDay(day, -ATTENDANCE_WINDOW_DAYS - 1)).catch(() => [] as string[]);
+      const paused = new Set([...pausedDaysOf(settled.pause), ...empty].filter((d) => !recitedDays.has(d) && d !== day));
       const attendance = attendanceOf(recitedDays, judgedDays(latestSchedule.current, currentSettings.days, latestTravel.current), time, paused).share;
       if (attendance !== (settled.attendance ?? 1)) settled = { ...settled, attendance };
       // Today's reading portion is fixed as the day begins, beside the plan (lib/khatm).
@@ -1264,7 +1271,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // Credited under the shown id, or (an extra changed, a task gone or done from elsewhere) as a new extra:
         // never by overwriting another task.
         const asExtra = resolution.kind === 'extra';
-        const taskId = asExtra ? nextExtraId(dayPlan) : shown.id;
+        // A new extra's id is free in the credited day's plan and in today's, which may also receive it (floor day).
+        const idPool = day !== today && planDay.current === today ? [...dayPlan, ...latestPlan.current] : dayPlan;
+        const taskId = asExtra ? nextExtraId(idPool) : shown.id;
         const base: Task = asExtra ? { ...shown, id: taskId, extra: true, done: false } : { ...shown, done: false };
         // Stopped early: the shown task as far as it was recited (lib/stopped), read against progress now.
         const task = upTo !== null ? stoppedTask(base, upTo, latest.current) : base;
@@ -1293,7 +1302,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const doneTask: Task = { ...recitation.doneTask, fp };
         const donePlan = asExtra ? [...dayPlan, doneTask] : dayPlan.map((t) => (t.id === taskId ? doneTask : t));
         // Reciting the old review moves the walk on to where it stopped; a long ayah's part counts a day.
-        const nextAgenda = withRecitation(agendaBefore, { ...recitation, time });
+        let nextAgenda = withRecitation(agendaBefore, { ...recitation, time });
+        // A planned task skipped today (by hand or by "Today only") and recited all the same is no longer skipped.
+        if (asExtra && agendaBefore.skipped.day === day && agendaBefore.skipped.tasks.some((t) => t.id === shown.id)) nextAgenda = unskip(nextAgenda, shown.kind, time) ?? nextAgenda;
         // By heart rated below Solid is back in ordinary review: named for the one-line notice.
         const kept = new Set(nextAgenda.byHeart?.items ?? []);
         const leftByHeart = heartViews({ ...NO_HEART, items: (agendaBefore.byHeart?.items ?? []).filter((i) => !kept.has(i)) }, after).map((v) => v.title);

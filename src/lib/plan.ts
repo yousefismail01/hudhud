@@ -43,7 +43,7 @@ import {
   TOTAL_AYAHS,
   TOTAL_PASSAGES,
 } from '@/data/quran';
-import type { LogRow } from '@/lib/db';
+import type { LogRow, ProgressRow } from '@/lib/db';
 import {
   activeGoals,
   type DatedGoal,
@@ -67,9 +67,10 @@ import { BALANCED_CYCLE_MAX, BALANCED_YOUNG_EVERY, type Focus, focusOf, planLeve
 import { type Pause, pausedOn, pauseMinutes } from '@/lib/pause';
 import { type AmmaFrom, begunSurahs, DEFAULT_DIRECTION, type Direction, type LearnOrder, orderKeyOf } from '@/lib/order';
 import type { ReminderSettings, TimeOfDay } from '@/lib/reminders';
-import type { Snapshot } from '@/lib/snapshot';
+import { type Snapshot, withRows } from '@/lib/snapshot';
 import {
   AyahState,
+  type AyahStateValue,
   calendarDaysBetween,
   type Confidence,
   DAY_MS,
@@ -1722,6 +1723,7 @@ const heartOutlook = (c: HeartScheduled): PassageOutlook => ({
  * known by heart is listed with its yearly check (`byHeart`).
  */
 export function passageOutlook(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): PassageOutlook[] {
+  [snapshot, now] = planningView(snapshot, now);
   const { passages, checks } = scheduleOf(snapshot, settings, now, masksOf(agenda, now), agenda.byHeart?.items, attendedOf(agenda));
   const out: PassageOutlook[] = passages.map((p) => ({
     passage: p.passage,
@@ -1750,6 +1752,7 @@ export function rangeHealth(
   now: number,
   range: AyahRange,
 ): { strength: number | null; overdue: boolean } {
+  [snapshot, now] = planningView(snapshot, now);
   const { split } = scheduleOf(snapshot, settings, now);
   let sum = 0;
   let count = 0;
@@ -1789,7 +1792,37 @@ export function anythingToLearn(snapshot: Snapshot, settings: PlanSettings, mask
 }
 
 export function buildPlan(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): Task[] {
+  [snapshot, now] = planningView(snapshot, now);
   return compose(snapshot, settings, now, [], agenda);
+}
+
+/**
+ * The one view of the data every engine reader works from (docs/quality/engine-audit/PLAN.md §7.5; E3, E19):
+ * - **the planning instant**: noon of the day `now` falls on, so the same day's plan is the same at any hour (S1),
+ *   as the forecast already planned its days;
+ * - **times recorded after that day** (written while the phone's clock was ahead, then corrected): a review time
+ *   reads as due (as if reviewed `MAX_INTERVAL_DAYS` ago), never as fresh; a memorization time reads as that day, so
+ *   new lines keep their reinforcement (C5). Stored times are never changed: this is a copy for reading, and the
+ *   snapshot itself is returned whenever nothing lies ahead, so memoised answers keep their identity.
+ */
+const VIEWS = new WeakMap<Snapshot, { day: string; view: Snapshot }>();
+export function planningView(snapshot: Snapshot, now: number): [Snapshot, number] {
+  const day = dayKey(now);
+  const noon = startOf(day) + 12 * 3_600_000;
+  const end = startOf(shiftDay(day, 1));
+  const kept = VIEWS.get(snapshot);
+  if (kept && kept.day === day) return [kept.view, noon];
+  const rows: ProgressRow[] = [];
+  const due = startOf(shiftDay(day, -MAX_INTERVAL_DAYS)) + 12 * 3_600_000;
+  for (let id = 1; id <= TOTAL_AYAHS; id++) {
+    const reviewed = snapshot.reviewedAt[id];
+    const memorized = snapshot.memorizedAt[id];
+    if (reviewed < end && memorized < end) continue;
+    rows.push({ ayah_id: id, state: snapshot.state[id] as AyahStateValue, strength: snapshot.strength[id], last_reviewed_at: reviewed >= end ? due : reviewed, memorized_at: memorized >= end ? noon : memorized, updated_at: 0 });
+  }
+  const view = rows.length ? withRows(snapshot, rows) : snapshot;
+  VIEWS.set(snapshot, { day, view });
+  return [view, noon];
 }
 
 /** Ayahs taken from one passage. */
@@ -3342,6 +3375,7 @@ function outlooksOf(agenda: Agenda, snapshot: Snapshot, now: number, marks: Goal
  * missed or the end never reached), so memoise it as the store does.
  */
 export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA, outlook: Outlook = NO_OUTLOOK): PlanStatus {
+  [snapshot, now] = planningView(snapshot, now);
   const masks = masksOf(agenda, now);
   const { found, load, passages } = scheduleOf(snapshot, settings, now, masks);
   const keep = keepMinutes(load, settings);
@@ -3369,6 +3403,7 @@ export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: numb
  * or a date. Reporting only: nothing in the plan reads it.
  */
 export function keepingShort(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): boolean {
+  [snapshot, now] = planningView(snapshot, now);
   const { load, passages } = scheduleOf(snapshot, settings, now, masksOf(agenda, now));
   return overloadedOf(keepMinutes(load, settings), settings.minutes, null, behindCount(passages, now));
 }
@@ -3380,12 +3415,14 @@ export function keepingShort(snapshot: Snapshot, settings: PlanSettings, now: nu
  * plan is new work with the recent review whatever the focus says.
  */
 export function focusOffered(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): boolean {
+  [snapshot, now] = planningView(snapshot, now);
   if (settings.hifz === false || settings.goal === 'keep') return false;
   return dialOffered(loadOf(survey(snapshot, settings, now, masksOf(agenda, now)), settings));
 }
 
 /** The cycle (days for older material to come round) the plan uses on the day of `now`. */
 export function cycleOn(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): number {
+  [snapshot, now] = planningView(snapshot, now);
   return scheduleOf(snapshot, settings, now, masksOf(agenda, now), [], attendedOf(agenda)).split.cycle;
 }
 
@@ -3398,6 +3435,7 @@ export function cycleOn(snapshot: Snapshot, settings: PlanSettings, now: number,
  * walk would now reach late is pulled forward (PULL_RESTING).
  */
 export function withFocus(snapshot: Snapshot, settings: PlanSettings, focus: Focus, now: number, agenda: Agenda = NO_AGENDA): PlanSettings {
+  [snapshot, now] = planningView(snapshot, now);
   // Choosing what is already in effect (a first choice of Balanced) moves nothing.
   if (focusOf(settings) === focus) return settings.focus === focus ? settings : { ...settings, focus };
   const before = cycleOn(snapshot, settings, now, agenda);
@@ -3481,6 +3519,7 @@ const KIND_ORDER: TaskKind[] = ['old', 'recent', 'new', 'rescue'];
  * the day's own tasks: they were asked for, and are beyond the day's plan.
  */
 export function rebuildPlan(snapshot: Snapshot, settings: PlanSettings, now: number, previous: Task[], agenda: Agenda = NO_AGENDA): Task[] {
+  [snapshot, now] = planningView(snapshot, now);
   return planWithTrace(snapshot, settings, now, previous, agenda);
 }
 
@@ -3492,6 +3531,7 @@ export function rebuildPlan(snapshot: Snapshot, settings: PlanSettings, now: num
  * lines are left out (a pending new task's lines are not offered twice). Null when nothing is left to learn.
  */
 export function sessionNew(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA, today: Task[] = []): Task | null {
+  [snapshot, now] = planningView(snapshot, now);
   const task = compose(snapshot, settings, now, [], agenda, undefined, today, true).find((t) => t.kind === 'new');
   if (!task) return null;
   const { skippedTimes: _times, slowed: _slowed, ...rest } = task;
@@ -3516,6 +3556,7 @@ export type UpNext = {
  * Review is not in it.
  */
 export function upNext(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA, count = 6): UpNext {
+  [snapshot, now] = planningView(snapshot, now);
   const masks = masksOf(agenda, now);
   const fresh = wantedFor(snapshot, settings, false, masks.memorize, masks.goal);
   const relearn = wantedFor(snapshot, settings, true, masks.memorize);
@@ -3568,9 +3609,13 @@ function stillEligible(task: Task, snapshot: Snapshot): Task | null {
   if (!kept.length) return null;
   const share = linesIn(coverOfIds(kept)) / Math.max(EPS, linesIn(task.ranges));
   const ranges = task.kind === 'new' ? runsOf(kept, true) : coverOfIds(kept);
-  const { pieces: _pieces, ...rest } = task;
+  // What described the whole is dropped with it: pieces; for new lines, the lines after a relearning (`then`), and
+  // relearning itself unless a kept ayah is still one to relearn (as `stoppedTask` does when it cuts a task).
+  const { pieces: _pieces, then: _then, relearn: _relearn, ...rest } = task;
+  const relearn = task.kind === 'new' && task.relearn && kept.some((id) => snapshot.state[id] === AyahState.Memorizing);
   return {
     ...rest,
+    ...(relearn ? { relearn: true } : {}),
     ranges,
     title: task.kind === 'new' ? portionTitle(ranges) : titleOfRanges(ranges),
     noor: Math.max(1, Math.round(task.noor * share)),
@@ -3595,6 +3640,7 @@ const explainMemo: Memo<Snapshot, Explained> = new WeakMap();
  * passage as the plan sees it. For `whyOf`; it decides nothing of its own.
  */
 export function explainPlan(snapshot: Snapshot, settings: PlanSettings, now: number, today: Task[] = [], agenda: Agenda = NO_AGENDA): Explained {
+  [snapshot, now] = planningView(snapshot, now);
   // Today asks once per card (`whyOf`), with the same inputs: the same answer, worked out once.
   return remembered(explainMemo, snapshot, [settings, now, today, agenda], () => explained(snapshot, settings, now, today, agenda));
 }
@@ -3951,6 +3997,7 @@ function projected(snapshot: Snapshot, settings: PlanSettings, now: number, agen
 
 /** The plan in plain figures, for the summary shown to the reciter. */
 export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA, outlook: Outlook = NO_OUTLOOK): PlanSummary {
+  [snapshot, now] = planningView(snapshot, now);
   const masks = masksOf(agenda, now);
   const { found, load, split, passages } = scheduleOf(snapshot, settings, now, masks);
   const lines = Math.min(MAX_NEW_LINES, split.newMinutes / lineMinutes(settings, load.relearning));
@@ -4023,6 +4070,7 @@ const windowMemo: Memo<Survey, FinishWindow> = new WeakMap();
  * plan, the focus picker, setup's summary, the goals), memoised per survey.
  */
 export function finishWindow(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA, outlook: Outlook = NO_OUTLOOK): FinishWindow {
+  [snapshot, now] = planningView(snapshot, now);
   const masks = masksOf(agenda, now);
   const found = survey(snapshot, settings, now, masks);
   const load = loadOf(found, settings);
@@ -4069,6 +4117,7 @@ export function projectCurve(
   agenda: Agenda = NO_AGENDA,
   pace: Pace = EVERY_DAY,
 ): { juz: number[]; pages: number[]; finishAt: number | null } {
+  [snapshot, now] = planningView(snapshot, now);
   const trace: number[] = [];
   const finishAt = projectFinish(survey(snapshot, settings, now, masksOf(agenda, now)), settings, now, trace, undefined, undefined, undefined, pace);
   const pages = trace.slice(0, 521);
@@ -4082,6 +4131,7 @@ export function projectCurve(
  * than the day's minutes, null when it never does in that time.
  */
 export function reviewOutlook(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): { weeks: number[]; strainWeek: number | null } {
+  [snapshot, now] = planningView(snapshot, now);
   const trace: number[] = [];
   const reviews: number[] = [];
   projectFinish(survey(snapshot, settings, now, masksOf(agenda, now)), settings, now, trace, now + 53 * WEEK_MS, undefined, undefined, EVERY_DAY, 1, reviews);
