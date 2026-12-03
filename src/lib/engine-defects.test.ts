@@ -418,7 +418,7 @@ describe('time (Phase 3)', () => {
 });
 
 describe('names (Phase 1)', () => {
-  pinned('E17: an old review\'s title names its whole coverage, pulled pieces included', () => {
+  test('E17: an old review\'s title names its whole coverage, pulled pieces included', () => {
     // Al-Ahzab and Ad-Dukhan memorized; Al-Ahzab 59–73 long unreviewed (late); the walk stands at Ad-Dukhan (ranges.md F3).
     const rows = snapshotOf([
       { ranges: [{ start: surahRange(33).start, end: S(33, 58) }], strength: 0.95, reviewedDaysAgo: 20 },
@@ -434,7 +434,7 @@ describe('names (Phase 1)', () => {
     expect({ title: t.title, unnamed }).toEqual({ title: t.title, unnamed: [] });
   });
 
-  pinned('E18: a relearning task\'s own name never includes the new lines after it (names from structure, not cut at ", then ")', () => {
+  test('E18: a relearning task\'s own name never includes the new lines after it (names from structure, not cut at ", then ")', () => {
     // Al-Mulk 1–3 forgotten (relearn), Al-Qari'ah 1–4 tried and forgotten (new lines after it) (ranges.md F1).
     const snapshot = withRows(emptySnapshot(), [
       ...idsOf([{ start: S(67, 1), end: S(67, 3) }]).map((id) => ({ ayah_id: id, state: AyahState.Memorizing, strength: 0.2, last_reviewed_at: NOW - 10 * DAY_MS, memorized_at: 0, updated_at: NOW })),
@@ -446,16 +446,16 @@ describe('names (Phase 1)', () => {
     expect(mainTitle(t)).not.toContain('Al-Qari');
   });
 
-  pinned('E26: spanTitle on overlapping input never claims an ayah it was not given (18:4 is not given)', () => {
+  test('E26: spanTitle on overlapping input never claims an ayah it was not given (18:4 is not given)', () => {
     const s = surahRange(18).start;
     expect(spanTitle([{ start: s, end: s + 2 }, { start: s + 1, end: s + 1 }, { start: s + 4, end: s + 7 }])).not.toBe('Al-Kahf 1–8');
   });
 
-  pinned('E26: ayahsCount counts each ayah once on overlapping input', () => {
+  test('E26: ayahsCount counts each ayah once on overlapping input', () => {
     expect(ayahsCount([{ start: 1, end: 5 }, { start: 3, end: 7 }])).toBe('7 ayahs');
   });
 
-  pinned('E26: range normalisation never passes a reversed or out-of-range range through', () => {
+  test('E26: range normalisation never passes a reversed or out-of-range range through', () => {
     const out = mergeRanges([{ start: 10, end: 5 }, { start: 0, end: 3 }, { start: 6230, end: 6240 }]);
     expect(out.every((r) => r.start >= 1 && r.end <= TOTAL_AYAHS && r.start <= r.end)).toBe(true);
   });
