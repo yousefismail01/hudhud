@@ -32,7 +32,7 @@ import { periodOf, type Period } from '@/lib/history';
 import { kindOfLog, type TaskKind } from '@/lib/plan';
 import { ayahAfter, type Prior } from '@/lib/recitation';
 import { priorsOf, readUndo, type Recited } from '@/lib/rewind';
-import { AyahState, type Confidence, shiftDay, weekdayOf } from '@/lib/strength';
+import { AyahState, type Confidence, settleGapIn, shiftDay, weekdayOf } from '@/lib/strength';
 
 /** A log row with its undo record, as the store reads a week (`weekEntries`). */
 export type DetailRow = Pick<LogRow, 'day' | 'kind' | 'rating' | 'noor' | 'at'> & { undo: string | null };
@@ -225,7 +225,7 @@ export function weekReport(input: WeekInput): WeekReport {
       }
       for (const [id, prior] of writtenOf(p)) {
         if (prior.state === AyahState.Memorized) continue;
-        const after = ayahAfter(prior, true, ratingIn(p, id), row.at, id);
+        const after = ayahAfter(prior, true, ratingIn(p, id), row.at, settleGapIn(p.s, id));
         if (after?.state !== AyahState.Memorized) continue;
         // Forgotten and learned again (Memorizing before): relearned; never known: memorized for the first time.
         if (prior.state === AyahState.Memorizing) relearned.add(id);

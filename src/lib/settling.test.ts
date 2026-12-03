@@ -1,147 +1,148 @@
 /**
- * Settling (E21, PLAN §7.9, owner-approved 2026-12-03): a Solid review settles a firm ayah when it comes at
- * least its passage's settling gap (lib/plan `settleGapDays`: the shortest firm interval the plan gives the
- * passage, never above SETTLED_GAP_DAYS) after the last review. The gap is the one that stood before the review,
- * from the ayah's own row and passage, so a replay after a deletion (lib/rewind) gives what reciting gave.
+ * Settling (E21, PLAN §7.9, owner-approved 2026-12-03): a Solid review settles a firm ayah when it comes at least the
+ * settling gap in force before it after the last review: the firm interval the plan gave the passage then (lib/plan
+ * `settleGapsFor`), never above SETTLED_GAP_DAYS, kept in the entry's undo so a replay (lib/rewind) reads the same
+ * gap. No gap kept (older entries, checks, the forecast) is SETTLED_GAP_DAYS, as before.
  */
-import { juzRange, passageRange, TOTAL_PASSAGES } from '@/data/quran';
-import { DEFAULT_SETTINGS, passageOutlook, type PlanSettings, SHORTEST_SETTLE_GAP, settleGapDays } from '@/lib/plan';
-import { ayahAfter, type Prior } from '@/lib/recitation';
-import { AyahState, calendarDaysBetween, DAY_MS, FIRM_STRENGTH, SETTLED_GAP_DAYS, SOFTENED_STRENGTH, strengthAfter } from '@/lib/strength';
+import { juzRange, passageRange } from '@/data/quran';
+import { DEFAULT_SETTINGS, NO_AGENDA, passageOutlook, type PlanSettings, settleGapsFor, SHORTEST_SETTLE_GAP, type Task } from '@/lib/plan';
+import { applyRecitation, ayahAfter, type Prior } from '@/lib/recitation';
+import { AyahState, calendarDaysBetween, type Confidence, DAY_MS, dayKey, FIRM_STRENGTH, SETTLED_GAP_DAYS, settleGapIn, SOFTENED_STRENGTH, strengthAfter } from '@/lib/strength';
 import { juz, NOW, snapshotOf } from '@/lib/testing';
 import { describeLong, type SimDay, simulate } from '@/lib/testing-sim';
 
 const FIRM = Math.fround(FIRM_STRENGTH);
+const ID = 100;
 const firmRow = (at: number): Prior => ({ state: AyahState.Memorized, strength: FIRM, reviewedAt: at, memorizedAt: at - 200 * DAY_MS });
-/** The first ayah of a passage whose settling gap is `gap`. */
-const ayahWithGap = (gap: number) => {
-  for (let p = 1; p <= TOTAL_PASSAGES; p++) if (settleGapDays(p) === gap) return passageRange(p).start;
-  throw new Error(`no passage with gap ${gap}`);
+/** The row after a review `days` calendar days after `row`'s, with the gap kept (none: SETTLED_GAP_DAYS). */
+const next = (row: Prior, days: number, rating: Confidence = 'solid', gap?: number): Prior => {
+  const after = ayahAfter(row, false, rating, row.reviewedAt + days * DAY_MS, gap)!;
+  return { ...after, strength: Math.fround(after.strength) };
 };
-/** Solid on `id`, `days` calendar days after its firm row's review. */
-const solidAfter = (id: number, days: number, row = firmRow(NOW)) => ayahAfter(row, false, 'solid', row.reviewedAt + days * DAY_MS, id)!;
 
 describe('the settling gap', () => {
-  test('is the shortest firm interval, 12 to 14 days, never above SETTLED_GAP_DAYS', () => {
-    const gaps = new Set<number>();
-    for (let p = 1; p <= TOTAL_PASSAGES; p++) {
-      const g = settleGapDays(p);
-      expect(g).toBeGreaterThanOrEqual(SHORTEST_SETTLE_GAP);
-      expect(g).toBeLessThanOrEqual(SETTLED_GAP_DAYS);
-      gaps.add(g);
-    }
-    expect([...gaps].sort()).toEqual([12, 13, 14]);
-    expect(SHORTEST_SETTLE_GAP).toBe(12);
+  test.each([12, 13, 14, 16, 30])('kept as %i: a Solid at the gap (14 at most) settles, one day short does not', (gap) => {
+    const at = Math.min(SETTLED_GAP_DAYS, gap);
+    expect(next(firmRow(NOW), at, 'solid', gap).strength).toBe(1);
+    expect(next(firmRow(NOW), at + 20, 'solid', gap).strength).toBe(1);
+    expect(next(firmRow(NOW), at - 1, 'solid', gap).strength).toBeCloseTo(FIRM_STRENGTH, 6);
   });
 
-  test.each([12, 13, 14])('gap %i: a Solid exactly at the gap settles, one day short does not', (gap) => {
-    const id = ayahWithGap(gap);
-    expect(solidAfter(id, gap).strength).toBe(1);
-    expect(solidAfter(id, gap + 20).strength).toBe(1);
-    expect(solidAfter(id, gap - 1).strength).toBeCloseTo(FIRM_STRENGTH, 6);
+  test('a gap shorter than the interval in force never settles: 12 days against 13, 16 or none kept', () => {
+    for (const gap of [13, 16, undefined]) expect(next(firmRow(NOW), 12, 'solid', gap).strength).toBeCloseTo(FIRM_STRENGTH, 6);
+    expect(next(firmRow(NOW), 12, 'solid', 12).strength).toBe(1);
   });
 
-  test('strengthAfter: the gap given is a ceiling of SETTLED_GAP_DAYS, and the default is SETTLED_GAP_DAYS as before', () => {
+  test('strengthAfter: the default is SETTLED_GAP_DAYS as before; standard material never passes firm', () => {
     expect(strengthAfter(FIRM, 'solid', 13)).toBeCloseTo(FIRM_STRENGTH, 6);
     expect(strengthAfter(FIRM, 'solid', 14)).toBe(1);
     expect(strengthAfter(FIRM, 'solid', 14, 40)).toBe(1);
-    expect(strengthAfter(FIRM, 'solid', 12, 12)).toBe(1);
-    expect(strengthAfter(FIRM, 'solid', 11, 12)).toBeCloseTo(FIRM_STRENGTH, 6);
-    // Standard material is never lifted past firm by the settling gap, however long.
     expect(strengthAfter(0.9, 'solid', 30, 12)).toBe(FIRM_STRENGTH);
+    expect(settleGapIn(null, ID)).toBe(SETTLED_GAP_DAYS);
+    expect(settleGapIn([[90, 110, 12]], ID)).toBe(12);
+    expect(settleGapIn([[90, 110, 30]], ID)).toBe(SETTLED_GAP_DAYS);
+    expect(settleGapIn([[101, 110, 12]], ID)).toBe(SETTLED_GAP_DAYS);
   });
 
-  test('a review sooner than the gap does not count, and restarts the gap: premature reviews never accelerate', () => {
-    const id = ayahWithGap(12);
-    const early = solidAfter(id, 6);
+  test('a review sooner than the gap does not count and restarts it: premature reviews never accelerate', () => {
+    const early = next(firmRow(NOW), 6, 'solid', 12);
     expect(early.strength).toBeCloseTo(FIRM_STRENGTH, 6);
-    // Twelve days from the first review, six from the last: not yet.
-    const again = ayahAfter({ ...early, strength: Math.fround(early.strength) }, false, 'solid', NOW + 12 * DAY_MS, id)!;
+    const again = next(early, 6, 'solid', 12); // 12 days from the first, 6 from the last
     expect(again.strength).toBeCloseTo(FIRM_STRENGTH, 6);
-    // Twelve from the last: settles.
-    expect(ayahAfter({ ...again, strength: Math.fround(again.strength) }, false, 'solid', NOW + 24 * DAY_MS, id)!.strength).toBe(1);
+    expect(next(again, 12, 'solid', 12).strength).toBe(1);
   });
 
   test('the same day twice: the second review is 0 days after the first and does not count', () => {
-    const id = ayahWithGap(12);
-    const morning = ayahAfter(firmRow(NOW), false, 'solid', NOW, id)!;
+    const morning = next(firmRow(NOW), 0, 'solid', 12);
     expect(morning.strength).toBeCloseTo(FIRM_STRENGTH, 6);
-    const evening = ayahAfter({ ...morning, strength: Math.fround(morning.strength) }, false, 'solid', NOW + 6 * 3600_000, id)!;
+    const evening = ayahAfter(morning, false, 'solid', morning.reviewedAt + 6 * 3600_000, 12)!;
     expect(evening.strength).toBeCloseTo(FIRM_STRENGTH, 6);
   });
 
-  test('after a Shaky: firm softens to 0.89, a spaced Solid makes it firm again, and only the next spaced Solid settles', () => {
-    const id = ayahWithGap(12);
-    const shaky = ayahAfter(firmRow(NOW), false, 'shaky', NOW + 20 * DAY_MS, id)!;
-    expect(shaky.strength).toBe(SOFTENED_STRENGTH);
-    const back = ayahAfter({ ...shaky, strength: Math.fround(shaky.strength) }, false, 'solid', NOW + 50 * DAY_MS, id)!;
-    expect(back.strength).toBe(FIRM_STRENGTH);
-    const settled = ayahAfter({ ...back, strength: Math.fround(back.strength) }, false, 'solid', NOW + 62 * DAY_MS, id)!;
-    expect(settled.strength).toBe(1);
-    // Forgot as before.
-    expect(ayahAfter(firmRow(NOW), false, 'weak', NOW + 20 * DAY_MS, id)!.strength).toBe(0.3);
+  test('after a Shaky: firm softens to 0.89, a spaced Solid makes it firm again, only the next spaced Solid settles', () => {
+    const shaky = next(firmRow(NOW), 20, 'shaky', 12);
+    expect(shaky.strength).toBeCloseTo(SOFTENED_STRENGTH, 6);
+    const back = next(shaky, 30, 'solid', 12);
+    expect(back.strength).toBeCloseTo(FIRM_STRENGTH, 6);
+    expect(next(back, 12, 'solid', 12).strength).toBe(1);
+    expect(next(firmRow(NOW), 20, 'weak', 12).strength).toBeCloseTo(0.3, 6);
   });
 
-  test('a long irregular history: each step is the rule applied to the row before it, whatever came earlier', () => {
-    const id = ayahWithGap(13);
-    // [days after the previous review, rating, strength expected after]
-    const steps: [number, 'solid' | 'shaky' | 'weak', number][] = [
-      [3, 'solid', FIRM_STRENGTH], // too soon
-      [12, 'solid', FIRM_STRENGTH], // one short of 13
-      [13, 'solid', 1], // settles
-      [1, 'solid', 1], // never lowered
-      [40, 'shaky', SOFTENED_STRENGTH],
-      [2, 'solid', 0.9], // too soon for firm (FIRM_GAP_DAYS)
-      [5, 'solid', FIRM_STRENGTH],
-      [13, 'weak', 0.3],
-      [20, 'solid', 0.87],
-      [20, 'solid', 0.9],
-      [20, 'solid', FIRM_STRENGTH],
-      [0, 'solid', FIRM_STRENGTH],
-      [13, 'solid', 1],
+  test('a long irregular history: each step is the rule on the row before it and the gap kept with it', () => {
+    // [days after the previous review, rating, gap kept (none: 14), strength expected after]
+    const steps: [number, Confidence, number | undefined, number][] = [
+      [3, 'solid', 13, FIRM_STRENGTH], // too soon
+      [12, 'solid', 13, FIRM_STRENGTH], // one short of 13
+      [12, 'solid', undefined, FIRM_STRENGTH], // none kept: 14
+      [13, 'solid', 13, 1], // settles
+      [1, 'solid', 13, 1], // never lowered
+      [40, 'shaky', undefined, SOFTENED_STRENGTH],
+      [2, 'solid', 12, 0.9], // too soon for firm (FIRM_GAP_DAYS)
+      [5, 'solid', 12, FIRM_STRENGTH],
+      [13, 'weak', 12, 0.3],
+      [20, 'solid', 12, 0.87],
+      [20, 'solid', 12, 0.9],
+      [20, 'solid', 12, FIRM_STRENGTH],
+      [0, 'solid', 12, FIRM_STRENGTH],
+      [16, 'solid', 20, 1], // kept 20: 14 at most
     ];
-    let row: Prior = { state: AyahState.Memorized, strength: Math.fround(FIRM_STRENGTH), reviewedAt: NOW, memorizedAt: NOW - 400 * DAY_MS };
-    for (const [days, rating, expected] of steps) {
-      const next = ayahAfter(row, false, rating, row.reviewedAt + days * DAY_MS, id)!;
-      expect([days, rating, next.strength]).toEqual([days, rating, expect.closeTo(expected, 6)]);
-      row = { ...next, strength: Math.fround(next.strength) };
+    let row: Prior = firmRow(NOW);
+    for (const [days, rating, gap, expected] of steps) {
+      row = next(row, days, rating, gap);
+      expect([days, rating, row.strength]).toEqual([days, rating, expect.closeTo(expected, 6)]);
     }
   });
 
-  test('on schedule settles: at the 7-day cycle every firm passage due on its interval settles, and none a day before its gap', () => {
+  test('settleGapsFor: the firm interval in force for firm passages under 14 days, nothing for the rest', () => {
     const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'keep', minutes: 30 };
-    const snap = snapshotOf([{ ranges: [juz(28), juz(29), juz(30)], strength: FIRM_STRENGTH, reviewedDaysAgo: 1 }]);
-    const firm = passageOutlook(snap, settings, NOW).filter((o) => o.tier === 'firm');
-    expect(firm.length).toBeGreaterThan(50);
-    let shortest = Infinity;
-    for (const o of firm) {
-      const id = o.range.start;
-      const row: Prior = { state: AyahState.Memorized, strength: snap.strength[id], reviewedAt: snap.reviewedAt[id], memorizedAt: snap.memorizedAt[id] };
-      shortest = Math.min(shortest, o.intervalDays);
-      // The interval established before the review is never under the gap: a review on schedule qualifies.
-      expect(o.intervalDays).toBeGreaterThanOrEqual(settleGapDays(o.passage));
-      expect(ayahAfter(row, false, 'solid', row.reviewedAt + o.intervalDays * DAY_MS, id)!.strength).toBe(1);
-      expect(ayahAfter(row, false, 'solid', row.reviewedAt + (settleGapDays(o.passage) - 1) * DAY_MS, id)!.strength).toBeCloseTo(FIRM_STRENGTH, 6);
+    const snap = snapshotOf([
+      { ranges: [juz(29), juz(30)], strength: FIRM_STRENGTH, reviewedDaysAgo: 1 },
+      { ranges: [juz(28)], strength: 0.9, reviewedDaysAgo: 1 },
+    ]);
+    const outlook = passageOutlook(snap, settings, NOW);
+    const runs = settleGapsFor(snap, settings, NOW, NO_AGENDA, [juzRange(28), juzRange(29), juzRange(30)]);
+    expect(runs.length).toBeGreaterThan(20);
+    for (const o of outlook) {
+      const expected = o.tier === 'firm' && o.intervalDays < SETTLED_GAP_DAYS ? o.intervalDays : SETTLED_GAP_DAYS;
+      for (let id = o.range.start; id <= o.range.end; id++) expect([o.passage, settleGapIn(runs, id)]).toEqual([o.passage, expected]);
     }
-    // The case E21 was about: firm intervals under 14 days at this cycle.
-    expect(shortest).toBeLessThan(SETTLED_GAP_DAYS);
+    // Every gap kept is at least the shortest firm interval (the Why sheet's "12+").
+    for (const [, , days] of runs) expect(days).toBeGreaterThanOrEqual(SHORTEST_SETTLE_GAP);
+    // Only the stretch asked for.
+    const from = juzRange(30).start;
+    const part = settleGapsFor(snap, settings, NOW, NO_AGENDA, [{ start: from, end: from + 3 }]);
+    expect(part.length).toBeGreaterThan(0);
+    expect(part.every(([a, b]) => a >= from && b <= from + 3)).toBe(true);
+  });
+
+  test('applyRecitation applies the gaps given and returns those for what it wrote; none given is 14 days', () => {
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'keep', minutes: 30 };
+    const snap = snapshotOf([{ ranges: [{ start: 100, end: 110 }], strength: FIRM_STRENGTH, reviewedDaysAgo: 12 }]);
+    const task: Task = { id: 'old', kind: 'old', title: 'x', subtitle: '', ranges: [{ start: 100, end: 110 }], noor: 80, done: false, unit: 'passage' };
+    const input = { snapshot: snap, task, rating: 'solid' as const, time: NOW, startedAt: 0, day: dayKey(NOW), settings, log: [] };
+    const given = applyRecitation({ ...input, settle: [[100, 104, 12], [200, 210, 12]] });
+    expect(given.settle).toEqual([[100, 104, 12]]);
+    expect(Array.from(given.after.strength.slice(100, 111)).map((x) => +x.toFixed(2))).toEqual([1, 1, 1, 1, 1, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95]);
+    const none = applyRecitation(input);
+    expect(none.settle).toEqual([]);
+    expect(none.after.strength[100]).toBeCloseTo(FIRM_STRENGTH, 6);
   });
 });
 
 describeLong('settling over a year (E21)', () => {
-  // Measured 2026-12-03 (all Solid, 365 days): firm to settled p90 38 and 27 days (96 and 50 with the fixed 14 days).
   // Not every review of a firm passage is on schedule: the walk's lap takes resting firm passages before they are
-  // due (D-A, a later phase), and such a review rightly does not settle, so one passage at 3 juz can stay firm for
-  // months; the bound is on the p90, and on every on-schedule Solid.
+  // due (D-A, a later phase), and such a review rightly does not settle, so a passage can stay firm for months; the
+  // bound is on the p90, on every on-schedule Solid, and on no premature one settling.
   test.each([
     ['3 juz at 30 min', [28, 29, 30], 30],
     ['10 juz at 30 min', [21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 30],
-  ] as const)('%s, all Solid: every firm passage settles, every Solid on schedule settles, the max gap holds', (_, juzs, minutes) => {
+  ] as const)('%s, all Solid: every Solid on schedule settles, none sooner, every firm passage settles, the max gap holds', (_, juzs, minutes) => {
     const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'keep', minutes };
     const start = snapshotOf([{ ranges: juzs.map((j) => juzRange(j)), strength: 0.9, reviewedDaysAgo: 3 }]);
     const firmFrom = new Map<number, number>();
     const settledAt = new Map<number, number>();
     const wasted: string[] = [];
+    const premature: string[] = [];
     let maxGap = 0;
     let yesterday: SimDay | null = null;
     simulate({
@@ -155,18 +156,21 @@ describeLong('settling over a year (E21)', () => {
         for (const [p, o] of d.outlook) {
           if (o.tier === 'firm' && !firmFrom.has(p)) firmFrom.set(p, d.day);
           if (o.tier === 'settled' && !settledAt.has(p)) settledAt.set(p, d.day);
-          const s = passageRange(p).start;
-          const at = d.before.reviewedAt[s];
+          const at = d.before.reviewedAt[passageRange(p).start];
           if (at && d.day > 60) maxGap = Math.max(maxGap, calendarDaysBetween(at, d.time));
-          // Ayah by ayah: each firm ayah of a firm passage recited at least the passage's interval after its own last review settles.
-          // (A passage recited across two days settles ayah by ayah; its tier reads them together.)
+          // Ayah by ayah (a passage recited across two days settles ayah by ayah; its tier reads them together): a firm
+          // ayah of a firm passage settles when recited at least the passage's interval after its own last review
+          // (14 days at most), and never sooner.
           const was = y?.outlook.get(p);
           if (!y || !was || was.tier !== 'firm') continue;
           const r = passageRange(p);
           for (let id = r.start; id <= r.end; id++) {
             const before = y.before.reviewedAt[id];
-            if (d.before.reviewedAt[id] === before || y.before.strength[id] < FIRM - 1e-4) continue;
-            if (calendarDaysBetween(before, d.before.reviewedAt[id]) >= was.intervalDays && d.before.strength[id] !== 1) wasted.push(`day ${y.day} ayah ${id}`);
+            if (d.before.reviewedAt[id] === before || y.before.strength[id] < FIRM - 1e-4 || y.before.strength[id] === 1) continue;
+            const gap = calendarDaysBetween(before, d.before.reviewedAt[id]);
+            const settled = d.before.strength[id] === 1;
+            if (gap >= was.intervalDays && !settled) wasted.push(`day ${y.day} ayah ${id}`);
+            if (gap < Math.min(SETTLED_GAP_DAYS, was.intervalDays) && settled) premature.push(`day ${y.day} ayah ${id}: ${gap} < ${was.intervalDays}`);
           }
         }
       },
@@ -175,6 +179,7 @@ describeLong('settling over a year (E21)', () => {
     expect(firmed.length).toBeGreaterThan(50);
     expect(firmed.filter((p) => !settledAt.has(p) && firmFrom.get(p)! < 300)).toEqual([]);
     expect(wasted).toEqual([]);
+    expect(premature).toEqual([]);
     expect(maxGap).toBeLessThanOrEqual(60 + 7);
     const days = firmed.map((p) => settledAt.get(p)! - firmFrom.get(p)!).sort((a, b) => a - b);
     expect(days[Math.floor(0.9 * days.length)]).toBeLessThanOrEqual(45);

@@ -1,5 +1,4 @@
-import { type AyahRange, passageRange } from '@/data/quran';
-import { settleGapDays } from '@/lib/plan';
+import type { AyahRange } from '@/data/quran';
 import { NO_KHATM, type KhatmState } from '@/lib/khatm';
 import { ayahAfter, NO_PRIOR, type Prior } from '@/lib/recitation';
 import {
@@ -28,7 +27,7 @@ import {
 import { evidenceOf, writeEvidence } from '@/lib/memory-model';
 import { emptySnapshot, withRows } from '@/lib/snapshot';
 import { rowsFor } from '@/lib/testing';
-import { AyahState, type AyahStateValue, type Confidence, DAY_MS } from '@/lib/strength';
+import { AyahState, type AyahStateValue, type Confidence, DAY_MS, type SettleRun, settleGapIn } from '@/lib/strength';
 
 const DAY = 86_400_000;
 const START = new Date(2026, 0, 5, 12).getTime();
@@ -46,7 +45,7 @@ function rng(seed: number) {
   };
 }
 
-type Spec = { recite: { isNew: boolean; rating: Confidence; parts?: [number, number, Confidence][]; ranges: AyahRange[]; time: number } } | { edit: Map<number, Prior>; time: number };
+type Spec = { recite: { isNew: boolean; rating: Confidence; parts?: [number, number, Confidence][]; settle?: SettleRun[]; ranges: AyahRange[]; time: number } } | { edit: Map<number, Prior>; time: number };
 
 function randomPrior(r: () => number, time: number): Prior {
   const x = r();
@@ -90,6 +89,9 @@ function scenario(seed: number, withParts = false) {
         const end = Math.min(within.end, start + Math.floor(r() * 3));
         recite.parts = [[start, end, ratings[Math.floor(r() * ratings.length)]]];
       }
+      // A settling gap kept with every other review (E21), from 5 to 13 days, on its first range: worked out from the
+      // seed and the step, not drawn, so the histories are the same as before it was added.
+      if (i % 2 === 0) recite.settle = [[ranges[0].start, ranges[0].end, 5 + ((seed + i) % 9)]];
       specs.push({ recite });
     }
   }
@@ -116,7 +118,7 @@ function forward(initial: Map<number, Prior>, specs: Spec[]): { state: Map<numbe
         if (seen.has(id)) continue;
         seen.add(id);
         const rating = spec.recite.parts?.find(([a, b]) => a <= id && id <= b)?.[2] ?? spec.recite.rating;
-        const next = ayahAfter(state.get(id)!, spec.recite.isNew, rating, spec.recite.time, id);
+        const next = ayahAfter(state.get(id)!, spec.recite.isNew, rating, spec.recite.time, settleGapIn(spec.recite.settle, id));
         if (!next) continue;
         before.set(id, state.get(id)!);
         // The snapshot keeps strength as a 32-bit float, and the next recitation reads that.
@@ -195,19 +197,19 @@ describe('rewind', () => {
     }
   });
 
-  it('settling (E21): deleting the review that settled, or one that came too soon, replays the rest as the history without it', () => {
-    // A passage whose settling gap is 12 days (lib/plan `settleGapDays`), firm from START.
-    const id = passageRange(5).start;
-    expect(settleGapDays(5)).toBe(12);
+  it('settling (E21): each review settles by the gap kept with it, and a deletion replays the rest by theirs', () => {
+    const id = 3;
     const initial = new Map<number, Prior>([[id, { state: AyahState.Memorized, strength: Math.fround(0.95), reviewedAt: START, memorizedAt: START - 200 * DAY }]]);
-    const solid = (days: number): Spec => ({ recite: { isNew: false, rating: 'solid', ranges: [{ start: id, end: id }], time: START + days * DAY } });
+    const solid = (days: number, gap?: number): Spec => ({ recite: { isNew: false, rating: 'solid', ranges: [{ start: id, end: id }], time: START + days * DAY, ...(gap ? { settle: [[id, id, gap]] as SettleRun[] } : {}) } });
     const cases: [Spec[], number, number, number][] = [
       // [history, entry deleted (1-based), strength with it, strength without it]
-      [[solid(12), solid(20)], 1, 1, 1], // the qualifying review deleted: the next, 20 days after START, settles in its place
-      [[solid(12), solid(15)], 1, 1, 1], // 15 days after START still qualifies
-      [[solid(5), solid(13)], 1, 0.95, 1], // the review too soon deleted: the next is 13 days after START and settles
-      [[solid(12), solid(13)], 2, 1, 1], // a later review deleted: the settling one stands
-      [[solid(6), solid(11)], 2, 0.95, 0.95], // nothing qualifies with or without it
+      [[solid(12, 12), solid(20, 12)], 1, 1, 1], // the settling review deleted: the next, 20 days after START, settles in its place
+      [[solid(12, 12), solid(15, 16)], 1, 1, 1], // the next kept 16 (capped at 14): 15 days after START still settles
+      [[solid(12, 12), solid(13, 16)], 1, 1, 0.95], // 13 days, against its own 14: the replay does not settle it
+      [[solid(5, 12), solid(13, 12)], 1, 0.95, 1], // the review too soon deleted: the next is 13 days after START, past its 12
+      [[solid(12), solid(20)], 1, 0.95, 1], // no gap kept: 14 days, as before E21
+      [[solid(12, 12), solid(13, 12)], 2, 1, 1], // a later review deleted: the settling one stands
+      [[solid(6, 12), solid(11, 12)], 2, 0.95, 0.95], // nothing qualifies with or without it
     ];
     for (const [specs, drop, withIt, without] of cases) {
       const { state, events } = forward(initial, specs);
@@ -217,6 +219,18 @@ describe('rewind', () => {
       expect(view(after)).toEqual(view(reference));
       expect(after.get(id)!.strength).toBeCloseTo(without, 6);
     }
+  });
+
+  it('settling gaps (E21): kept in the undo, read back, a damaged field dropped (14 days) and the entry kept', () => {
+    const undo: Undo = { p: { n: 0, r: 'solid', s: [[3, 5, 12]], b: [[3, 5, AyahState.Memorized, 0.95, START, START]] }, t: 'old' };
+    const read = readUndo(JSON.stringify(undo));
+    expect(read).toEqual(undo);
+    expect(eventOfUndo(4, START + DAY, read!.p!)).toMatchObject({ recite: { settle: [[3, 5, 12]] } });
+    for (const s of [[[3, 5, 'x']], [[5, 3, 12]], [[3, 5, 14]], [[3, 5, 0]], 'x', [[0, 5, 12]]]) {
+      const bad = readUndo(JSON.stringify({ ...undo, p: { ...undo.p, s } }));
+      expect(bad?.p).toEqual({ n: 0, r: 'solid', b: undo.p!.b });
+    }
+    expect(readUndo(JSON.stringify({ ...undo, p: { ...undo.p, s: undefined } }))?.p?.s).toBeUndefined();
   });
 
   it('deleting the last entry puts back exactly what it replaced', () => {

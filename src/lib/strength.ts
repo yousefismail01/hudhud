@@ -65,12 +65,12 @@ export function confidenceOf(effective: number): Confidence {
  * A solid recitation at least FIRM_GAP_DAYS after the last review lifts a page
  * held at 0.9 to FIRM_STRENGTH; one on a page already firm, at least its settling
  * gap after the last, lifts it to 1 (settled). The settling gap is
- * SETTLED_GAP_DAYS, or the passage's shortest firm interval when that is shorter
- * (lib/plan `settleGapDays`, 12 to 14 days; E21, owner-approved 2026-12-03): a
- * firm passage reviewed on schedule settles, where a fixed 14 days left those
- * the plan brings back every 12 or 13 days firm until the walk was late. The
- * plan's tier thresholds (0.93 firm, 0.99 settled, in plan.ts) sit between
- * these rungs.
+ * SETTLED_GAP_DAYS, or the firm interval in force when the review came, where
+ * that is shorter (lib/plan `settleGapsFor`, kept in the review's undo record;
+ * E21, owner-approved 2026-12-03): a firm passage reviewed on schedule settles,
+ * one reviewed before its interval never does, and an entry with no interval
+ * kept settles at SETTLED_GAP_DAYS as before. The plan's tier thresholds (0.93
+ * firm, 0.99 settled, in plan.ts) sit between these rungs.
  */
 const SOLID_CEILING = 0.9;
 export const FIRM_GAP_DAYS = 5;
@@ -95,8 +95,8 @@ export function isSoftened(recorded: number): boolean {
 /**
  * Strength after a review, `gapDays` calendar days after the one before (0
  * when unknown). `previous` is the recorded strength (not decayed); `settleGap`
- * is the ayah's settling gap (lib/plan `settleGapDays` of its passage; never
- * above SETTLED_GAP_DAYS, which it defaults to). A solid
+ * is the settling gap in force before this review (lib/plan `settleGapsFor`;
+ * never above SETTLED_GAP_DAYS, which it defaults to). A solid
  * recitation climbs towards 0.9 as before (0.6 to 0.87 to 0.9), and climbs
  * past it only when spaced, as above, and never lowers what was already
  * earned. Forgot resets the page to 0.3, and Shaky to 0.6 (repair) with one
@@ -113,10 +113,19 @@ export function strengthAfter(previous: number, rating: Confidence, gapDays = 0,
   if (rating !== 'solid') return CONFIDENCE_STRENGTH[rating];
   let next = Math.min(SOLID_CEILING, Math.max(previous, 0.8) + 0.07);
   if (previous >= SOFTENED_STRENGTH - EPSILON && gapDays >= FIRM_GAP_DAYS) next = FIRM_STRENGTH;
-  // The gap is judged against the settling gap as it stood before this review (`settleGap`, from the passage alone),
+  // The gap is judged against the settling gap as it stood before this review (`settleGap`, kept with the review),
   // never one worked out after the rating: a review sooner than that never settles, however it is rated.
   if (previous >= FIRM_STRENGTH - EPSILON && gapDays >= Math.min(SETTLED_GAP_DAYS, settleGap)) next = 1;
   return Math.max(previous, next);
+}
+
+/** A settling gap for a stretch of ayahs: [first, last, days] (lib/plan `settleGapsFor`). */
+export type SettleRun = [number, number, number];
+
+/** The settling gap of ayah `id` in `runs`: SETTLED_GAP_DAYS where none is kept. */
+export function settleGapIn(runs: readonly SettleRun[] | null | undefined, id: number): number {
+  if (runs) for (const [a, b, days] of runs) if (a <= id && id <= b) return Math.min(SETTLED_GAP_DAYS, days);
+  return SETTLED_GAP_DAYS;
 }
 
 /** Whole calendar days from the day of `from` to the day of `to`; 0 when `from` is unknown. */

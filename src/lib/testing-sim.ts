@@ -11,6 +11,7 @@ import {
   passageOutlook,
   type PassageOutlook,
   type PlanSettings,
+  settleGapsFor,
   type Task,
 } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
@@ -162,7 +163,9 @@ export function simulate(opts: {
                 ? 'shaky'
                 : 'weak';
       opts.recited?.(task, rating, snapshot, time);
-      const done = applyRecitation({ snapshot, task, rating, time, startedAt: 0, day: key, settings: settings, log: [] });
+      // The settling gap in force before the review, as the store passes it (E21).
+      const settle = task.kind === 'new' ? null : settleGapsFor(snapshot, settings, time, agenda, task.ranges);
+      const done = applyRecitation({ snapshot, task, rating, time, startedAt: 0, day: key, settings: settings, log: [], settle });
       snapshot = done.after;
       agenda = withRecitation(agenda, { ...done, time });
     }

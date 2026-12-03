@@ -1,10 +1,10 @@
-import { type AyahRange, passageOfAyah, surahOfAyah, surahRange } from '@/data/quran';
+import { type AyahRange, surahOfAyah, surahRange } from '@/data/quran';
 import type { LogRow, ProgressRow } from '@/lib/db';
-import { type Agenda, logKindOf, noorFor, type PartRating, type PlanSettings, settleGapDays, type Task } from '@/lib/plan';
+import { type Agenda, logKindOf, noorFor, type PartRating, type PlanSettings, type Task } from '@/lib/plan';
 import { addSample, type PaceSample, type PaceState, sameSpeed, sampleOf, speedOf } from '@/lib/pace';
 import type { Undo } from '@/lib/rewind';
 import { type Snapshot, withRows } from '@/lib/snapshot';
-import { AyahState, type AyahStateValue, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, dayKey, shiftDay, strengthAfter } from '@/lib/strength';
+import { AyahState, type AyahStateValue, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, dayKey, SETTLED_GAP_DAYS, type SettleRun, settleGapIn, shiftDay, strengthAfter } from '@/lib/strength';
 
 /** One row per distinct ayah in the ranges, for each one `change` returns a row for. */
 export function rowsFor(ranges: AyahRange[], change: (id: number) => ProgressRow | null): ProgressRow[] {
@@ -70,11 +70,13 @@ export const priorOf = (snapshot: Snapshot, id: number): Prior => ({
 });
 
 /**
- * What one recitation makes of one ayah (`id`), from that ayah's row alone (null: it writes nothing there).
+ * What one recitation makes of one ayah, from that ayah's row alone and the settling gap in force before it
+ * (`settleGap`, kept in the entry's undo: lib/strength `settleGapIn`; SETTLED_GAP_DAYS when none was kept)
+ * (null: it writes nothing there).
  * The whole of a recitation's effect on progress, ayah by ayah: `applyRecitation` and the replay that
  * undoes a deleted entry (lib/rewind) both use it, so a replay is exactly what reciting gave.
  */
-export function ayahAfter(prior: Prior, isNew: boolean, rating: Confidence, time: number, id: number): Prior | null {
+export function ayahAfter(prior: Prior, isNew: boolean, rating: Confidence, time: number, settleGap = SETTLED_GAP_DAYS): Prior | null {
   const known = prior.state === AyahState.Memorized;
   if (!isNew && !known) return null;
   // Lines rated "Forgot" were not learned, so they are not counted memorized and weak.
@@ -87,7 +89,7 @@ export function ayahAfter(prior: Prior, isNew: boolean, rating: Confidence, time
   }
   return {
     state: AyahState.Memorized,
-    strength: known ? strengthAfter(prior.strength, rating, calendarDaysBetween(prior.reviewedAt, time), settleGapDays(passageOfAyah(id))) : CONFIDENCE_STRENGTH[rating],
+    strength: known ? strengthAfter(prior.strength, rating, calendarDaysBetween(prior.reviewedAt, time), settleGap) : CONFIDENCE_STRENGTH[rating],
     reviewedAt: time,
     memorizedAt: known ? prior.memorizedAt : time,
   };
@@ -119,6 +121,8 @@ export type Recitation = {
    * (`withRecitation`), whatever strength the rating left (a Shaky on firm material keeps 0.9).
    */
   belowSolid: AyahRange[];
+  /** The settling gaps this recitation applied (`settle` input, for the rows it wrote): keep them in its undo (`recitationUndo`). */
+  settle: SettleRun[];
 };
 
 /**
@@ -150,6 +154,11 @@ export function applyRecitation(input: {
    * recitation's rating (so a replay through `ayahAfter` gives the same row). Noor stays the last part's own.
    */
   partRatings?: readonly Confidence[] | null;
+  /**
+   * The settling gap in force before this review (lib/plan `settleGapsFor`, from the plan as it stands): kept in the
+   * entry's undo (`Recitation.settle`). Absent: SETTLED_GAP_DAYS, never more generous than before.
+   */
+  settle?: readonly SettleRun[] | null;
 }): Recitation {
   const { snapshot, task, time, day, settings } = input;
   const parts = partsWithin(task, input.parts, input.rating);
@@ -173,7 +182,7 @@ export function applyRecitation(input: {
   const rows = inPart
     ? []
     : rowsFor(task.ranges, (id) => {
-        const next = ayahAfter(priorOf(snapshot, id), isNew, lastPart ? rating : ratingOf(id), time, id);
+        const next = ayahAfter(priorOf(snapshot, id), isNew, lastPart ? rating : ratingOf(id), time, settleGapIn(input.settle, id));
         return next ? { ayah_id: id, state: next.state, strength: next.strength, last_reviewed_at: next.reviewedAt, memorized_at: next.memorizedAt, updated_at: time } : null;
       });
   const earned = noorFor(task, own);
@@ -202,7 +211,9 @@ export function applyRecitation(input: {
   const walk = task.kind === 'old' && task.resume ? task.resume : null;
   const longAyah: Agenda['longAyah'] | undefined =
     !longPart || forgotPart ? undefined : inPart ? { ayah: task.part!.ayah, parts: task.part!.of, done: task.part!.index } : null;
-  return { rows, entry, doneTask, after, newEmblems, sample, pace, tunedSettings, walk, longAyah, belowSolid };
+  // The gaps that applied to what was written, for the undo record (a replay reads them back).
+  const settle = rows.length && input.settle?.length ? input.settle.filter(([a, b]) => rows.some((r) => a <= r.ayah_id && r.ayah_id <= b)).map((r): SettleRun => [r[0], r[1], r[2]]) : [];
+  return { rows, entry, doneTask, after, newEmblems, sample, pace, tunedSettings, walk, longAyah, belowSolid, settle };
 }
 
 /**

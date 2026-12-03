@@ -147,6 +147,7 @@ import {
   kindOfLog,
   nextExtraId,
   readPlan,
+  settleGapsFor,
   type Task,
   tasksFromLog,
   type TodayOnly,
@@ -1352,6 +1353,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const last = task.kind === 'new' && task.part && task.part.of > 1 && task.part.index >= task.part.of ? task.part.ayah : null;
         const partRatings = last === null ? null : longAyahRatings((await readLogUndos(db).catch(() => [])).map((u) => ({ at: u.at, undo: readUndo(u.undo) })), last);
 
+        // The settling gap in force before this review (E21: a firm passage's interval as the plan gives it now), kept in
+        // the undo so a replay after a deletion reads the same gap.
+        const settle = task.kind === 'new' ? null : settleGapsFor(snapshot, planSettingsOn(settings, latestSchedule.current, time), time, agendaBefore, task.ranges);
         // Compute: nothing is written or published yet.
         const recitation = applyRecitation({
           snapshot,
@@ -1366,6 +1370,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           pace: latestPace.current,
           parts,
           partRatings,
+          settle,
         });
         const { rows, entry, after, newEmblems, tunedSettings, pace: nextPace } = recitation;
         const doneTask: Task = { ...recitation.doneTask, fp };
@@ -1375,7 +1380,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // A planned task skipped today (by hand or by "Today only") and recited all the same is no longer skipped.
         if (asExtra && agendaBefore.skipped.day === day && agendaBefore.skipped.tasks.some((t) => t.id === shown.id)) nextAgenda = unskip(nextAgenda, shown.kind, time) ?? nextAgenda;
         // What deleting it from History needs to undo it exactly (lib/rewind): cheap, the rows it wrote as they were.
-        const undo = recitationUndo({ task, rating, parts: doneTask.parts, rows, before: snapshot, agendaBefore, agendaAfter: nextAgenda });
+        const undo = recitationUndo({ task, rating, parts: doneTask.parts, rows, before: snapshot, agendaBefore, agendaAfter: nextAgenda, settle: recitation.settle });
         // By heart rated below Solid is back in ordinary review: named for the one-line notice.
         const kept = new Set(nextAgenda.byHeart?.items ?? []);
         const leftByHeart = heartViews({ ...NO_HEART, items: (agendaBefore.byHeart?.items ?? []).filter((i) => !kept.has(i)) }, after).map((v) => v.title);

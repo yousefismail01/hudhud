@@ -37,7 +37,7 @@ import { type Agenda, type PartRating, type PlanSettings, type Task } from '@/li
 import { rebuildDay } from '@/lib/rebuild';
 import { ayahAfter, type Prior, priorOf } from '@/lib/recitation';
 import { type Snapshot, withRows } from '@/lib/snapshot';
-import { AyahState, type AyahStateValue, type Confidence, dayKey } from '@/lib/strength';
+import { AyahState, type AyahStateValue, type Confidence, dayKey, SETTLED_GAP_DAYS, type SettleRun, settleGapIn } from '@/lib/strength';
 
 /** Ayahs `first`..`last` with no row, or with one row: state, strength, last reviewed, memorized. */
 export type PriorRun = [number, number] | [number, number, AyahStateValue, number, number, number];
@@ -109,8 +109,12 @@ export function priorsFrom(snapshot: Snapshot, ids: Iterable<number>): Map<numbe
  * What a change to progress worked out by `ayahAfter` keeps: new lines (1) or review (0), the rating
  * of the rest, the parts rated apart (`q`: first ayah, last, rating; lib/rate-parts), the rows it
  * replaced, and the task's ranges when they are not just the ayahs of those rows (`g`).
+ *
+ * `s`: the settling gap in force before the review, as runs [first, last, days] (lib/plan `settleGapsFor`, E21), where
+ * it was under SETTLED_GAP_DAYS. A replay reads it back, so a deleted entry's later reviews settle by the gap they had;
+ * absent (older entries, checks, a damaged field) is SETTLED_GAP_DAYS, never more generous than before.
  */
-export type Recited = { n: 0 | 1; r: Confidence; q?: [number, number, Confidence][]; g?: [number, number][]; b: PriorRun[] };
+export type Recited = { n: 0 | 1; r: Confidence; q?: [number, number, Confidence][]; g?: [number, number][]; s?: SettleRun[]; b: PriorRun[] };
 
 /** What a recitation's `review_log` row keeps so that it can be deleted exactly. */
 export type Undo = {
@@ -249,7 +253,9 @@ function readRecited(value: unknown): Recited | null {
   const g = Array.isArray(p.g) && p.g.every(isPair) ? (p.g as [number, number][]) : null;
   const q = Array.isArray(p.q) && p.q.every((r) => isPair(r) && isRating((r as unknown[])[2])) ? (p.q as [number, number, Confidence][]) : null;
   if (!b || (p.g !== undefined && !g) || (p.q !== undefined && !q) || (p.n !== 0 && p.n !== 1) || !isRating(p.r)) return null;
-  return { n: p.n, r: p.r, ...(q ? { q } : {}), ...(g ? { g } : {}), b };
+  // A damaged settling gap is dropped, not the entry: without it the review settles at SETTLED_GAP_DAYS, as before E21.
+  const gaps = Array.isArray(p.s) && p.s.every((r) => isPair(r) && (r as number[])[0] >= 1 && (r as number[])[1] <= 6236 && isInt((r as unknown[])[2]) && (r as number[])[2] >= 1 && (r as number[])[2] < SETTLED_GAP_DAYS) ? (p.s as SettleRun[]) : null;
+  return { n: p.n, r: p.r, ...(q ? { q } : {}), ...(g ? { g } : {}), ...(gaps?.length ? { s: gaps } : {}), b };
 }
 
 /** A recitation's kept undo, or null when there is none or it is damaged (then it is deleted as an older entry). */
@@ -349,9 +355,11 @@ export function recitationUndo(input: {
   before: Snapshot;
   agendaBefore: Agenda;
   agendaAfter: Agenda;
+  /** The settling gaps the recitation applied (`Recitation.settle`). */
+  settle?: readonly SettleRun[] | null;
 }): Undo {
   const { task, rating, rows, before, agendaBefore: a, agendaAfter: b } = input;
-  const undo: Undo = { p: recitedOf(task, rating, input.parts, rows, before), t: task.id };
+  const undo: Undo = { p: recitedOf(task, rating, input.parts, rows, before, input.settle), t: task.id };
   if (a.walk !== b.walk) undo.w = [a.walk, b.walk];
   if (JSON.stringify(a.longAyah) !== JSON.stringify(b.longAyah)) undo.l = [a.longAyah, b.longAyah];
   const met = (b.goals ?? []).filter((g) => g.met && !(a.goals ?? []).find((x) => x.id === g.id)?.met).map((g) => g.id);
@@ -363,11 +371,19 @@ export function recitationUndo(input: {
 }
 
 /** The progress part of an undo: what `ayahAfter` needs to work these rows out again. */
-export function recitedOf(task: Pick<Task, 'kind' | 'ranges'>, rating: Confidence, parts: readonly PartRating[] | null | undefined, rows: ProgressRow[], before: Snapshot): Recited {
+export function recitedOf(
+  task: Pick<Task, 'kind' | 'ranges'>,
+  rating: Confidence,
+  parts: readonly PartRating[] | null | undefined,
+  rows: ProgressRow[],
+  before: Snapshot,
+  settle?: readonly SettleRun[] | null,
+): Recited {
   const runs = runsOf(priorsFrom(before, rows.map((r) => r.ayah_id)));
   const g = mergeRanges(task.ranges).map((r): [number, number] => [r.start, r.end]);
   const q = (parts ?? []).filter((p) => p.rating !== rating).flatMap((p) => p.ranges.map((r): [number, number, Confidence] => [r.start, r.end, p.rating]));
-  return { n: task.kind === 'new' ? 1 : 0, r: rating, ...(q.length ? { q } : {}), ...(sameCover(g, runs) ? {} : { g }), b: runs };
+  const s = (settle ?? []).filter((r) => r[2] < SETTLED_GAP_DAYS).map((r): SettleRun => [r[0], r[1], r[2]]);
+  return { n: task.kind === 'new' ? 1 : 0, r: rating, ...(q.length ? { q } : {}), ...(sameCover(g, runs) ? {} : { g }), ...(s.length ? { s } : {}), b: runs };
 }
 
 /** The undo a teacher's check keeps (lib/checks: a review of `ranges` at the check's time). */
@@ -401,10 +417,13 @@ export type HistoryEvent = {
   seq: number;
   /** The rows of the ayahs it wrote, as they were just before it. */
   before: Map<number, Prior>;
-} & ({ recite: { isNew: boolean; rating: Confidence; parts?: [number, number, Confidence][]; ranges: AyahRange[]; time: number } } | { edit: Map<number, Prior> });
+} & (
+  | { recite: { isNew: boolean; rating: Confidence; parts?: [number, number, Confidence][]; settle?: SettleRun[]; ranges: AyahRange[]; time: number } }
+  | { edit: Map<number, Prior> }
+);
 
 export function eventOfUndo(seq: number, at: number, p: Recited): HistoryEvent {
-  return { seq, before: priorsOf(p.b), recite: { isNew: p.n === 1, rating: p.r, ...(p.q ? { parts: p.q } : {}), ranges: (p.g ?? coverOf(p.b)).map(([start, end]) => ({ start, end })), time: at } };
+  return { seq, before: priorsOf(p.b), recite: { isNew: p.n === 1, rating: p.r, ...(p.q ? { parts: p.q } : {}), ...(p.s ? { settle: p.s } : {}), ranges: (p.g ?? coverOf(p.b)).map(([start, end]) => ({ start, end })), time: at } };
 }
 
 /** An edit as an event; a check (no log row, kept beside the edits) as the review it was, at `at`. */
@@ -459,7 +478,7 @@ export function rewind(target: HistoryEvent, later: HistoryEvent[], also: Readon
         next = row;
       } else {
         if (!inRanges(id, event.recite.ranges) || wroteNothing(event, id)) continue;
-        next = ayahAfter(prior, event.recite.isNew, ratingIn(event.recite, id), event.recite.time, id);
+        next = ayahAfter(prior, event.recite.isNew, ratingIn(event.recite, id), event.recite.time, settleGapIn(event.recite.settle, id));
       }
       if (!next) {
         // Without the deleted entry this one would not write the ayah (review of what is not memorized).
@@ -499,7 +518,7 @@ export function basisPriors(events: HistoryEvent[], removed: ReadonlySet<number>
         next = row;
       } else {
         if (!inRanges(id, event.recite.ranges) || wroteNothing(event, id)) continue;
-        next = ayahAfter(prior, event.recite.isNew, ratingIn(event.recite, id), event.recite.time, id);
+        next = ayahAfter(prior, event.recite.isNew, ratingIn(event.recite, id), event.recite.time, settleGapIn(event.recite.settle, id));
       }
       if (next) state.set(id, f32(next));
     }

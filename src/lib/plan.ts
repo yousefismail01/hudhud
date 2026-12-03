@@ -79,6 +79,7 @@ import {
   FIRM_GAP_DAYS,
   halfLifeDays,
   SETTLED_GAP_DAYS,
+  type SettleRun,
   shiftDay,
   SOFTENED_STRENGTH,
   weekdayOf,
@@ -698,7 +699,7 @@ const TIER_FACTOR: Record<OldTier, number> = { repair: 0.5, standard: 1, firm: 2
  * Recorded strength (at the last review, not decayed) that marks a passage firm
  * or settled. Solid recitations close together climb no higher than 0.9; a
  * solid one after at least 5 days away lifts it to 0.95 (firm), and another
- * after at least its firm interval (`settleGapDays`: 12 to 14 days) lifts it to 1
+ * after at least its firm interval (`settleGapsFor`, 14 days at most) lifts it to 1
  * (settled). See `strengthAfter`.
  */
 const FIRM_FROM = 0.93;
@@ -1027,29 +1028,11 @@ function passageInterval(tier: ReviewTier, cycle: number, passage: number, lv?: 
 
 /** The shortest cycle any focus allocates (`allocate` starts its search at the focus's `cycleMin`, never below). */
 const SHORTEST_CYCLE = Math.min(BALANCED_CYCLE_MIN, NEW_CYCLE_MIN);
-const settleGapMemo: number[] = [];
 
 /**
- * Calendar days a Solid review must come after the last one for a firm ayah of this passage to settle
- * (lib/strength `strengthAfter`; E21, PLAN §7.9, owner-approved 2026-12-03): SETTLED_GAP_DAYS, or the
- * passage's firm interval when the plan can schedule it sooner. A firm passage's interval is twice the
- * cycle with its fixed nudge (`passageInterval`), and the cycle is never under SHORTEST_CYCLE, so this
- * is the shortest firm interval the plan ever gives the passage: a review on schedule (at least its
- * interval, whatever the cycle) always qualifies, and one before it never does. It reads only the
- * passage number, so the rule stays a function of the ayah's own row and the review (a replay after a
- * deletion, lib/rewind, gives what reciting gave). The cycle itself is not in the row, which is why the
- * shortest interval is used rather than today's.
+ * The shortest firm interval any passage is given (12: twice the shortest cycle, nudged down), and so the shortest
+ * gap that ever settles (`settleGapsFor`): what can be said of every settled passage, as the Why sheet does.
  */
-export function settleGapDays(passage: number): number {
-  let days = settleGapMemo[passage];
-  if (days === undefined) {
-    days = Math.min(SETTLED_GAP_DAYS, passageInterval('firm', SHORTEST_CYCLE, passage));
-    settleGapMemo[passage] = days;
-  }
-  return days;
-}
-
-/** The shortest settling gap of any passage (12): what can be said of every settled passage, as the Why sheet does. */
 export const SHORTEST_SETTLE_GAP = Math.min(SETTLED_GAP_DAYS, Math.round(2 * SHORTEST_CYCLE * (1 - INTERVAL_SPREAD)));
 
 /**
@@ -1806,6 +1789,29 @@ export function passageOutlook(snapshot: Snapshot, settings: PlanSettings, now: 
   // A passage partly by heart keeps its ordinary entry for the rest.
   const listed = new Set(out.map((o) => o.passage));
   return [...out, ...checks.filter((c) => !listed.has(c.passage)).map(heartOutlook)].sort((a, b) => a.passage - b.passage);
+}
+
+/**
+ * The settling gap in force for the ayahs of `ranges` (E21, PLAN §7.9, owner-approved 2026-12-03), as runs
+ * [first, last, days] for lib/strength `strengthAfter`: a firm passage's interval as the plan gives it now, before
+ * the review, where that is under SETTLED_GAP_DAYS; nothing for the rest (SETTLED_GAP_DAYS applies). The caller
+ * keeps the runs in the review's undo record (lib/rewind `Recited.s`), so a replay after a deletion reads the gap
+ * that was in force, never one worked out again, and an entry without them settles at SETTLED_GAP_DAYS as before.
+ * Only passages in the firm tier get one: an ayah recorded firm inside a passage of another tier keeps 14 days.
+ */
+export function settleGapsFor(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda, ranges: readonly AyahRange[]): SettleRun[] {
+  const wanted = new Set<number>();
+  for (const r of ranges) for (let p = passageOfAyah(r.start); p <= passageOfAyah(r.end); p++) wanted.add(p);
+  const runs: SettleRun[] = [];
+  for (const o of passageOutlook(snapshot, settings, now, agenda)) {
+    if (!wanted.has(o.passage) || o.tier !== 'firm' || o.byHeart || o.intervalDays >= SETTLED_GAP_DAYS) continue;
+    for (const r of ranges) {
+      const start = Math.max(r.start, o.range.start);
+      const end = Math.min(r.end, o.range.end);
+      if (start <= end) runs.push([start, end, o.intervalDays]);
+    }
+  }
+  return runs.sort((a, b) => a[0] - b[0]);
 }
 
 /**
