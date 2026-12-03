@@ -1,7 +1,7 @@
 /** "Log a session" (lib/log-session): what a session recited outside the app records. */
 import { juzRange, surahRange } from '@/data/quran';
 import { addExtra, extraChoices, MAX_EXTRAS } from '@/lib/extra';
-import { LOG_REFUSAL, sessionMinutes, sessionTask } from '@/lib/log-session';
+import { LOG_FAILED, LOG_REFUSAL, loggedLine, sessionMinutes, sessionTask, stretchKind } from '@/lib/log-session';
 import { buildPlan, DEFAULT_SETTINGS, logKindOf, NO_AGENDA, type PlanSettings, readPlan, rebuildPlan } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import { withRows } from '@/lib/snapshot';
@@ -100,5 +100,21 @@ describe('sessionMinutes', () => {
     expect(sessionMinutes('600')).toBeNull();
     expect(sessionMinutes('1.5')).toBeNull();
     expect(sessionMinutes('')).toBeNull();
+  });
+});
+
+describe('the result and the opening kind', () => {
+  it('says every logging the same way', () => {
+    expect(loggedLine('Al-Mulk', 12)).toBe('Logged Al-Mulk, +12 Noor');
+    expect(LOG_FAILED).toBe('Not saved. Try again.');
+  });
+
+  it('opens a stretch as review when any of it is memorized, new lines when none is, reading for a reader', () => {
+    const snapshot = start();
+    expect(stretchKind(snapshot, juzRange(30), true)).toBe('review');
+    expect(stretchKind(snapshot, mulk, true)).toBe('new');
+    // Partly memorized (Al-Mursalat is): review of what is known.
+    expect(stretchKind(snapshot, { start: mulk.start, end: juzRange(30).start }, true)).toBe('review');
+    expect(stretchKind(snapshot, juzRange(30), false)).toBe('read');
   });
 });

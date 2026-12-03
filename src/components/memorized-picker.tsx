@@ -596,6 +596,7 @@ function SectionsSheet({
                 accessibilityRole="button"
                 accessibilityLabel={`Hizb ${hizb}, quarter ${quarter}`}
                 accessibilityValue={{ text: `${inGroup} of ${g.passages.length} selected` }}
+                accessibilityState={{ selected: all }}
                 accessibilityHint={all ? 'Clears its sections' : 'Selects its sections'}
                 onPress={() => set(g.passages, !all)}
                 style={styles.groupHead}>

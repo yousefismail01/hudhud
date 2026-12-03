@@ -12,9 +12,10 @@ import { Txt } from '@/ui/type';
 /**
  * A stretch of the Quran for a teacher to set or check: find a surah by name
  * or number, then all of it or some ayahs. Tells its parent the stretch as it
- * becomes one (null until then).
+ * becomes one (null until then). `onSearch` is told as the surah search is focused or typed in, so a page can
+ * bring the field and its matches above the keyboard.
  */
-export function RangePicker({ onChange }: { onChange: (range: AyahRange | null) => void }) {
+export function RangePicker({ onChange, onSearch }: { onChange: (range: AyahRange | null) => void; onSearch?: () => void }) {
   const [query, setQuery] = useState('');
   const [surah, setSurah] = useState<number | null>(null);
   const [part, setPart] = useState<'all' | 'some'>('all');
@@ -34,7 +35,19 @@ export function RangePicker({ onChange }: { onChange: (range: AyahRange | null) 
     const matches = findSurahs(query);
     return (
       <View style={styles.wrap}>
-        <Field label="Surah" placeholder="Name or number" value={query} onChangeText={setQuery} autoCorrect={false} autoComplete="off" returnKeyType="search" />
+        <Field
+          label="Surah"
+          placeholder="Name or number"
+          value={query}
+          onChangeText={(text) => {
+            setQuery(text);
+            onSearch?.();
+          }}
+          onFocus={onSearch}
+          autoCorrect={false}
+          autoComplete="off"
+          returnKeyType="search"
+        />
         <Group>
           {matches.map((s) => (
             <Row

@@ -127,7 +127,7 @@ function Body({ ayah, translation, saved, highlight, onClose, onSave, onHighligh
       : hifz && !hifz.task && hifz.notStarted && onMemorizeNext
         ? { label: 'Memorize next', symbol: 'sparkles' as SFSymbol, onPress: onMemorizeNext }
         : hifz && !hifz.task && !hifz.notStarted && onLogReview
-          ? { label: 'Log a review', symbol: 'checkmark' as SFSymbol, onPress: onLogReview }
+          ? { label: 'Log a session', symbol: 'checkmark' as SFSymbol, onPress: onLogReview }
           : null;
   const links = [
     hifz && !hifz.task && hifz.notStarted && onMarkMemorized ? { label: 'Mark as memorized', symbol: 'checkmark' as SFSymbol, onPress: onMarkMemorized } : null,

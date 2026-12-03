@@ -1,6 +1,6 @@
 import { thePrint } from '@/data/mushafs';
-import { juzRange, surahRange } from '@/data/quran';
-import { counted, joinSpoken, pageRefOf, placeParts, spokenText, unbroken } from '@/lib/labels';
+import { hizbRange, juzRange, surahRange } from '@/data/quran';
+import { counted, joinSpoken, labelOf, pageRefOf, placeOf, placeParts, spokenText, titleOfRanges, unbroken } from '@/lib/labels';
 
 // Line-break steering (word joiner, no-break space) is for the eye only: VoiceOver reads it aloud (Q-011).
 const STEERING = /[⁠ ]/;
@@ -37,5 +37,38 @@ describe('joinSpoken', () => {
     expect(joinSpoken(['Why this?', 'Reviewed every 3 days'])).toBe('Why this? Reviewed every 3 days');
     expect(joinSpoken(['Solid', 'Plus 5 Noor', null, '', 'Back tomorrow.'])).toBe('Solid. Plus 5 Noor. Back tomorrow.');
     expect(joinSpoken([])).toBe('');
+  });
+});
+
+describe('pageRefOf (Q-066)', () => {
+  const print = thePrint();
+  const page = (id: number) => print.layout!.pageOfAyah(id);
+  it('names the pages a stretch apart is on, never every page between', () => {
+    // 13 ayahs in two surahs far apart: Al-Inshiqaq 1–6 and An-Nas, never "pages 589–604".
+    const ranges = [{ start: surahRange(84).start, end: surahRange(84).start + 5 }, surahRange(114)];
+    expect(spokenText(pageRefOf(ranges, print)!)).toBe(`pages ${page(surahRange(84).start)} and ${page(surahRange(114).start)}`);
+    // Given out of order, the same.
+    expect(pageRefOf([...ranges].reverse(), print)).toBe(pageRefOf(ranges, print));
+  });
+
+  it('keeps one run for stretches on touching pages, and says many runs are in parts', () => {
+    expect(spokenText(pageRefOf([juzRange(30)], print)!)).toBe('pages 582–604');
+    expect(spokenText(pageRefOf([surahRange(113), surahRange(114)], print)!)).toBe('page 604');
+    const apart = [1, 50, 100, 150].map((p) => print.layout!.pageRange(p));
+    expect(spokenText(pageRefOf(apart.slice(0, 3), print)!)).toBe('pages 1, 50 and 100');
+    expect(spokenText(pageRefOf(apart, print)!)).toBe('pages 1–150, in parts');
+  });
+});
+
+describe('labelOf place (Q-066)', () => {
+  it('places a whole juz as the juz and a whole hizb by its hizb, never by a quarter', () => {
+    expect(labelOf(juzRange(30), thePrint())).toMatchObject({ title: 'Juz 30', place: 'Juz 30' });
+    expect(labelOf([juzRange(3)], thePrint())).toMatchObject({ title: 'Juz 3', place: 'Juz 3' });
+    expect(titleOfRanges([juzRange(30)])).toBe('Juz 30');
+    expect(labelOf(hizbRange(6), thePrint())).toMatchObject({ title: 'Hizb 6', place: 'Juz 3, Hizb 6' });
+    // Anything else is placed where it begins, by its quarter, as before.
+    const part = { start: juzRange(3).start, end: juzRange(3).start + 9 };
+    expect(labelOf(part, thePrint()).place).toBe(placeOf(part.start));
+    expect(placeOf(hizbRange(6).start)).toBe('Juz 3, Hizb 6, first quarter');
   });
 });

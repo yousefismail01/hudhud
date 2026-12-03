@@ -183,22 +183,43 @@ export function placeOf(id: number): string {
 }
 
 /**
- * "page 22" or "pages 22–24" of the ranges in the chosen print, or null for none. Never broken across
- * lines: a no-break space after "page(s)" and word joiners around the dash (it sits beside a title).
+ * "page 22", "pages 22–24", or the pages the ranges are actually on when they lie apart ("pages 582 and
+ * 603–604": 13 ayahs in two surahs are never "pages 582–604"), in the chosen print; null for none. Past
+ * NAMED_PARTS runs of pages, the first to the last, said to be in parts. Never broken across lines: a
+ * no-break space after "page(s)" and word joiners around each dash (it sits beside a title).
  */
 export function pageRefOf(ranges: AyahRange[], mushaf: Mushaf): string | null {
   const { layout } = mushaf;
   if (!layout || ranges.length === 0) return null;
-  const first = layout.pageOfAyah(Math.min(...ranges.map((r) => r.start)));
-  const last = layout.pageOfAyah(Math.max(...ranges.map((r) => r.end)));
-  return first === last ? `page\u00A0${first}` : `pages\u00A0${first}\u2060–\u2060${last}`;
+  // Runs of pages touched, from the ranges merged: an ayah is on the page it begins on.
+  const runs: { from: number; to: number }[] = [];
+  for (const r of mergeRanges(ranges)) {
+    const from = layout.pageOfAyah(r.start);
+    const to = layout.pageOfAyah(r.end);
+    const last = runs[runs.length - 1];
+    if (last && from <= last.to + 1) last.to = Math.max(last.to, to);
+    else runs.push({ from, to });
+  }
+  const run = ({ from, to }: { from: number; to: number }) => (from === to ? String(from) : `${from}\u2060–\u2060${to}`);
+  if (runs.length === 1) return runs[0].from === runs[0].to ? `page\u00A0${runs[0].from}` : `pages\u00A0${run(runs[0])}`;
+  if (runs.length > NAMED_PARTS) return `pages\u00A0${runs[0].from}\u2060–\u2060${runs[runs.length - 1].to}, in parts`;
+  return `pages\u00A0${runs.slice(0, -1).map(run).join(', ')} and ${run(runs[runs.length - 1])}`;
 }
 
-/** Title, place and optional page reference for a stretch (one range or several). */
+/**
+ * Title, place and optional page reference for a stretch (one range or several). A whole juz is placed as the
+ * juz, a whole hizb as its juz and hizb: never by the quarter it happens to begin with (Q-066).
+ */
 export function labelOf(ranges: AyahRange | AyahRange[], mushaf: Mushaf): Label {
   const list = Array.isArray(ranges) ? ranges : [ranges];
   const start = list.length ? Math.min(...list.map((r) => r.start)) : 1;
-  return { title: titleOfRanges(list), place: placeOf(start), pageRef: pageRefOf(list, mushaf) };
+  const runs = mergeRanges(list);
+  const whole = runs.length === 1 ? runs[0] : null;
+  const juz = juzOfAyah(start);
+  const hizb = hizbOfAyah(start);
+  const place =
+    whole && same(whole, juzRange(juz)) ? `Juz ${juz}` : whole && same(whole, hizbRange(hizb)) ? `Juz ${juz}, Hizb ${hizb}` : placeOf(start);
+  return { title: titleOfRanges(list), place, pageRef: pageRefOf(list, mushaf) };
 }
 
 /** "1 section" / "3 sections": a count of passages (ruku'). */

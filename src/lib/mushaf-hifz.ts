@@ -30,7 +30,7 @@ export type AyahHifz = {
   tone: 'emerald' | 'sand' | 'coral' | 'gold' | 'muted';
   /** Not started: it can be put first in Up next, or marked memorized. */
   notStarted: boolean;
-  /** The section the ayah is in (what Mark memorized and Log a review act on). */
+  /** The section the ayah is in (what Mark memorized and Log a session act on). */
   section: AyahRange;
   /** Today's pending task it is in. */
   task: Task | null;

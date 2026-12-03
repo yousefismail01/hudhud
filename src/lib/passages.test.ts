@@ -203,7 +203,8 @@ describe('a month of plans speaks in passages', () => {
           expect(`${t.title} ${t.subtitle}`).not.toMatch(/page/i);
           const label = labelOf(t.ranges, madinah);
           expect(`${label.title} ${label.place}`).not.toMatch(/page/i);
-          expect(label.pageRef).toMatch(/^pages?\u00A0\d+(\u2060–\u2060\d+)?$/);
+          // One run of pages, or the runs a plan of stretches apart is on (lib/labels pageRefOf, Q-066).
+          expect(label.pageRef).toMatch(/^pages?\u00A0(\d+(\u2060–\u2060\d+)?)((, (\d+(\u2060–\u2060\d+)?))* and (\d+(\u2060–\u2060\d+)?)|, in parts)?$/);
           expect(labelOf(t.ranges, none).pageRef).toBeNull();
         }
         snapshot = afterDay(snapshot, s, plan, time);

@@ -37,6 +37,27 @@ export const LOG_REFUSAL = {
   reader: 'Memorization is off.',
 } as const;
 
+/**
+ * The one result of logging, wherever it was logged (Log a session, the mushaf's Read to here): one line, said the
+ * same way, shown as a Notice and spoken. A failure is always `LOG_FAILED`.
+ */
+export function loggedLine(title: string, noor: number): string {
+  return `Logged ${title}, +${noor} Noor`;
+}
+
+/** What every logging that did not save says. */
+export const LOG_FAILED = 'Not saved. Try again.';
+
+/**
+ * The kind Log a session opens with for a stretch chosen elsewhere (a juz's section, a surah): reading for a reader,
+ * review when any of it is memorized, else new lines. The reciter can still change it there.
+ */
+export function stretchKind(snapshot: Pick<Snapshot, 'state'>, range: AyahRange, hifz: boolean): SessionKind | 'read' {
+  if (!hifz) return 'read';
+  for (let id = range.start; id <= range.end; id++) if (snapshot.state[id] === AyahState.Memorized) return 'review';
+  return 'new';
+}
+
 /** The most minutes a session may say it took (a typo of 600 is not a session). */
 export const MAX_SESSION_MINUTES = 240;
 
