@@ -724,6 +724,22 @@ export function deletion(input: {
   };
   rechain('w');
   rechain('l');
+  // A long ayah's part deleted while the ayah is still in progress (PLAN §7.7, D-K, E32): the record is what the
+  // remaining entries justify, the longest unbroken run of parts from the first that still have a non-Forgot entry
+  // (those before the deleted one, `undo.l[0].done`, and every later part entry), never the re-chained count alone.
+  const part = undo?.l?.[1];
+  const current = agenda.longAyah;
+  if (part && current && current.ayah === part.ayah) {
+    const have = new Set<number>();
+    for (let i = 1; i <= (undo!.l![0]?.ayah === part.ayah ? undo!.l![0]!.done : 0); i++) have.add(i);
+    for (const l of laterLogs) {
+      const after = l.undo.l?.[1];
+      if (after && after.ayah === part.ayah && l.undo.p?.r !== 'weak') have.add(after.done);
+    }
+    let done = 0;
+    while (have.has(done + 1)) done++;
+    agenda = { ...agenda, longAyah: done > 0 ? { ...current, done } : null };
+  }
   // A goal met by this entry alone is unmet again; one whose material is still all memorized stays met.
   if (undo?.m?.length && agenda.goals) {
     const ids = new Set(undo.m);

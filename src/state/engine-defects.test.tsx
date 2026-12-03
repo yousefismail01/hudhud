@@ -253,6 +253,43 @@ describe('retention (Phase 6)', () => {
     expect(index).toBe(last + 1);
     expect(h.store.snapshot.strength[ayah]).toBeLessThan(0.8);
   });
+
+  test('E32 (D-K, deletion): deleting a part in progress leaves the unbroken run of parts the other entries justify', async () => {
+    await longAyah(5);
+    const { ayah } = h.store.plan.find((t) => t.id === 'new')!.part!;
+    const newest = () => Math.max(...h.store.log.map((e) => e.id!));
+    let day = 0;
+    const recitePart = async (rating: 'solid' | 'weak') => {
+      for (let k = 0; k < 10 && !h.store.plan.find((t) => t.id === 'new' && !t.done)?.part; k++) await h.advanceTo(at(++day));
+      expect(h.store.plan.find((t) => t.id === 'new' && !t.done)?.part?.ayah).toBe(ayah);
+      await h.act((s) => s.completeTask('new', rating));
+      return newest();
+    };
+    await recitePart('solid'); // part 1
+    await h.advanceTo(at(++day));
+    const second = await recitePart('solid'); // part 2
+    await h.advanceTo(at(++day));
+    await recitePart('weak'); // part 3 Forgot: repeats
+    await h.advanceTo(at(++day));
+    await recitePart('solid'); // part 3
+    expect(h.store.agenda.longAyah).toMatchObject({ ayah, done: 3 });
+    await h.act((s) => s.deleteEntry(second));
+    // Part 2 has no entry left: the run stops at part 1, and part 2 is offered next.
+    expect(h.store.agenda.longAyah).toMatchObject({ ayah, done: 1 });
+    expect(h.store.snapshot.state[ayah]).not.toBe(AyahState.Memorized);
+  });
+
+  test('E32 (D-K, deletion): deleting the first part while later parts stand leaves no record', async () => {
+    await longAyah(5);
+    const { ayah } = h.store.plan.find((t) => t.id === 'new')!.part!;
+    await h.act((s) => s.completeTask('new', 'solid'));
+    const first = Math.max(...h.store.log.map((e) => e.id!));
+    for (let d = 1; d < 10 && !h.store.plan.find((t) => t.id === 'new' && !t.done)?.part; d++) await h.advanceTo(at(d));
+    await h.act((s) => s.completeTask('new', 'solid'));
+    expect(h.store.agenda.longAyah).toMatchObject({ ayah, done: 2 });
+    await h.act((s) => s.deleteEntry(first));
+    expect(h.store.agenda.longAyah).toBeNull();
+  });
 });
 
 describe('suspicions (Phase 0)', () => {
