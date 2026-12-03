@@ -41,6 +41,17 @@ Every fixed defect names the regression test that now guards it.
 | Q-031 | Consistency | P2 | Recommendation | Logging a session: 9 entry points, 7 wordings, two code paths (juz screen's own sheet). | — (await consistency pass) | — | open |
 | Q-032 | Consistency | P3 | Defect | Freezes "held" vs "left"; "Bring back" for skip and aside; "Take a break" for set aside; streak target three titles. | glossary | terms.test | open |
 | Q-033 | Code | P3 | Recommendation | `ui/beads.tsx` unused; STACK_SCALE copied in three files; recite's own `unbroken`; focus.tsx re-implements useReducedMotion. | remove / share | — | open |
+| Q-034 | Mushaf | P1 | Defect | "Mark as memorized" from the mushaf has no catch: a failed save is silent; success plays the recitation sound and puts Undo in a system alert (juz screen: feel.commit, inline Undo, error line). | same pattern as juz (shared result line A) | — | open |
+| Q-035 | Logging | P2 | Defect | Logging has four confirmations, three wordings, two field sets (log-session sheet; juz rating sheet; juz Read today one tap; mushaf Read to here sound only, silent on failure). | one result line A, feel.error on every failure | — | open |
+| Q-036 | Tasks | P2 | Defect | The same task row differs: Today Up next (KindTile, kind as title, opens the sheet) vs Week ahead (art, place as title, starts recite); rows print the stored title, so a plan saved before the rename shows "Al-Baqara" beside the sheet's "Al-Baqarah". | one TaskRow; names from ranges via labels.ts | — | open |
+| Q-037 | Skip | P2 | Defect | Skipping from Recite gives no Undo or announcement, ignores failure, says "Skip for today" on an extra and a bare "Why this?"; "Skip everything?" sheet exists three times. | one skipFlow for Today and Recite | — | open |
+| Q-038 | Undo | P2 | Recommendation | Undo after a change looks different in four places; Today's minutes "Use N min" has no Undo (Goals' has). | Notice with an Undo action (A) | — | open |
+| Q-039 | Steppers | P2 | Recommendation | Six stepper implementations; "Use N min" in three button kinds and two labels. | one Stepper in ui/controls (B) | — | open |
+| Q-040 | Progress | P2 | Recommendation | Progress and ProgressBar both used for goals; You and the Quran tab draw their own rings beside ProgressRing. | one bar, one ring (C) | — | open |
+| Q-041 | Empty states | P2 | Recommendation | Hifz screens hand-build empty text (By heart, History, Learning order, Week, mushaf search, reciters) instead of EmptyState. | EmptyState | — | open |
+| Q-042 | History sheet | P2 | Defect | History's session sheet is a second layout for a subject; Delete row shows a chevron but only alerts (no acts); a null deleteEntry is silent; Alert.alert instead of confirm(). | task sheet heading pattern; destructive implies acts (E); feel.error on null | — | open |
+| Q-043 | Mushaf links | P3 | Defect | "Open in mushaf" marks the ayah from History and the player but not from the task sheet, Recite or the juz screen. | pass active everywhere | — | open |
+| Q-044 | Headers | P3 | Recommendation | Khatm builds its own header and rows; You's pills are hand-built Pressables; page refs and Noor formatted per call site; 19 direct Alert.alert confirmations. | NavBar, ListRow, Button; pageLine helper; confirm() | — | open |
 
 ## Owner decisions (2026-12-02)
 
