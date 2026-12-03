@@ -16,7 +16,7 @@ import { type AyahRange, ayahRef, surahs } from '@/data/quran';
 import { BISMILLAH_GLYPHS, BISMILLAH_PAGE, inRanges, QCF_LINE, QCF_WIDEST, qcfFamily, qcfPageRange, type QcfLine, qcfPage, qcfPagesOf, qcfPills, type QcfStyle } from '@/lib/qcf';
 import { arabicDigits } from '@/lib/arabic';
 import { type HighlightColor } from '@/lib/marks';
-import { useQcfFont } from '@/lib/qcf-fonts';
+import { qcfStyleFor, useQcfFont } from '@/lib/qcf-fonts';
 import { ayahText } from '@/lib/quran-text';
 import { SurahFrame } from '@/ui/surah-frame';
 import { type Palette, space, usePalette } from '@/ui/tokens';
@@ -101,7 +101,7 @@ function BlockView({ block: b, tint }: { block: Block; tint: ColorValue }) {
 /** The group of the ayah in hand or being recited, apart from any highlight colour. */
 const ACTIVE = 'active';
 
-function Line({ line, page, size, width, rowHeight, ranges, bismillahReady, blocks, marks, ink, style = 'plain', onTap, onHold, onHoldSurah, onPressing }: { line: QcfLine; page: number; size: number; width: number; rowHeight?: number; /** The theme's colours, as plain strings. */ ink: Palette; onPressing?: (ayah: number | null) => void; ranges: readonly AyahRange[] | null; bismillahReady: boolean; blocks: Block[]; marks: Block[] } & Omit<Touch, 'shade' | 'highlights' | 'active'>) {
+function Line({ line, page, size, width, rowHeight, ranges, bismillahReady, blocks, marks, ink, style = 'plain', openingStyle = style, onTap, onHold, onHoldSurah, onPressing }: { line: QcfLine; page: number; size: number; width: number; rowHeight?: number; /** The theme's colours, as plain strings. */ ink: Palette; onPressing?: (ayah: number | null) => void; ranges: readonly AyahRange[] | null; bismillahReady: boolean; /** The bismillah's own font style (lib/qcf-fonts `qcfStyleFor`): it is a page of its own. */ openingStyle?: QcfStyle; blocks: Block[]; marks: Block[] } & Omit<Touch, 'shade' | 'highlights' | 'active'>) {
   // Whole pixels, so a theme's bands on lines one under another meet with no seam.
   // The words' own line, and the row it sits centred in (taller when the page is spread over the screen, `rowOf`).
   const height = PixelRatio.roundToNearestPixel(size * QCF_LINE);
@@ -130,7 +130,7 @@ function Line({ line, page, size, width, rowHeight, ranges, bismillahReady, bloc
     return (
       <View style={[styles.line, { height: row }]}>
         {bismillahReady ? (
-          <Text allowFontScaling={false} style={[styles.glyphs, { color: ink.color.text, fontFamily: qcfFamily(BISMILLAH_PAGE, style), fontSize: size }, tall]}>
+          <Text allowFontScaling={false} style={[styles.glyphs, { color: ink.color.text, fontFamily: qcfFamily(BISMILLAH_PAGE, openingStyle), fontSize: size }, tall]}>
             {/* Its words parted by a space of the system's font (the page fonts' own has no width): set end to end, the meem ran into the alif after it. */}
             {BISMILLAH_GLYPHS.flatMap((word, i) =>
               i
@@ -261,10 +261,13 @@ function blocksOf(lines: readonly QcfLine[], groupOf: ((ayah: number) => string 
  * load its font now. `offline` (dev previews): only a font already on the phone, never a download.
  */
 export const MushafPage = memo(function MushafPage({ page, width, fill, numbered = true, ranges = null, wanted = true, offline = false, style = 'plain', shade, highlights, active, onTap, onHold, onHoldSurah }: { page: number; width: number; /** Height the 15 lines may spread over (the reader: the screen less its edges). */ fill?: number; /** The page number under it (the reader draws its own footer). */ numbered?: boolean; ranges?: readonly AyahRange[] | null; wanted?: boolean; offline?: boolean } & Touch) {
-  const font = useQcfFont(page, wanted, offline, style);
+  // A page whose other tajweed font holds the shared name this launch is drawn plain (lib/qcf-fonts `qcfStyleFor`, Q-068).
+  const drawn = qcfStyleFor(page, style);
+  const openingStyle = qcfStyleFor(BISMILLAH_PAGE, style);
+  const font = useQcfFont(page, wanted, offline, drawn);
   const ink = usePalette();
   const lines = qcfPage(page);
-  const opening = useQcfFont(BISMILLAH_PAGE, wanted && lines.some((l) => l.kind === 'bismillah'), offline, style);
+  const opening = useQcfFont(BISMILLAH_PAGE, wanted && lines.some((l) => l.kind === 'bismillah'), offline, openingStyle);
   const size = mushafType(width);
   const rowHeight = fill ? rowOf(width, fill) : undefined;
   // The ayah a finger is on, lit only once the press has lasted HOLD_LIGHT_MS (owner: on a hold, never a tap),
@@ -309,7 +312,7 @@ export const MushafPage = memo(function MushafPage({ page, width, fill, numbered
       <View style={[styles.lines, { height: rowHeight ? rowHeight * 15 : mushafHeight(width) }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         {font.state === 'ready'
           ? lines.map((line, i) => (
-              <Line key={i} line={line} page={page} size={size} width={width} ranges={ranges} bismillahReady={opening.state === 'ready'} rowHeight={rowHeight} blocks={blocks[i]} marks={marks[i]} ink={ink} style={style} onTap={onTap} onHold={onHold} onHoldSurah={onHoldSurah} onPressing={onPressing} />
+              <Line key={i} line={line} page={page} size={size} width={width} ranges={ranges} bismillahReady={opening.state === 'ready'} rowHeight={rowHeight} blocks={blocks[i]} marks={marks[i]} ink={ink} style={drawn} openingStyle={openingStyle} onTap={onTap} onHold={onHold} onHoldSurah={onHoldSurah} onPressing={onPressing} />
             ))
           : null}
         {/* The bundled text only while the font is still to download (or failed): one on the phone is a moment away, and the page waits for it rather than flashing another font. */}

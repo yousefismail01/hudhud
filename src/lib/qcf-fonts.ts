@@ -90,6 +90,22 @@ function release(family: string) {
   else held.delete(family);
 }
 
+/**
+ * A page's two tajweed fonts (light and dark) carry one PostScript name (`QCF4001_COLOR` for both). iOS keeps the first
+ * font registered under a name for the life of the process: registering the other is refused (expo-font's
+ * `duplicatedName`), its family then draws the first one's glyphs (Q-068: after a switch to dark, black text on the
+ * dark page), and expo-font cannot unregister a font on iOS (`unloadAsync` is unavailable there). So the first tajweed
+ * style registered for a page (`colour`) is the only one it can have until the app is launched again; asked for the
+ * other, the page is drawn in the plain font (`qcfStyleFor`), whose name is its own and whose ink is the theme's text.
+ */
+const colour = new Map<number, QcfStyle>();
+
+/** The style a page can be drawn in now: `style`, or plain when the page's other tajweed font holds the shared name. */
+export function qcfStyleFor(page: number, style: QcfStyle): QcfStyle {
+  const held = colour.get(page);
+  return style !== 'plain' && held !== undefined && held !== style ? 'plain' : style;
+}
+
 export function qcfFontReady(page: number, style: QcfStyle = 'plain'): boolean {
   return Font.isLoaded(qcfFamily(page, style));
 }
@@ -103,7 +119,10 @@ export function loadQcfFont(page: number, download = true, style: QcfStyle = 'pl
   if (!download && !onPhone(page, style)) return Promise.reject(new Error('not on the phone'));
   const family = qcfFamily(page, style);
   const job = fetchFont(page, style)
-    .then((file) => Font.loadAsync({ [family]: file.uri }))
+    .then(async (file) => {
+      await Font.loadAsync({ [family]: file.uri });
+      if (style !== 'plain' && !colour.has(page)) colour.set(page, style);
+    })
     .then(() => {
       used(family);
       trim();
@@ -226,8 +245,9 @@ export function prefetchQcfFonts(page: number, style: QcfStyle): void {
   const pages = [page, BISMILLAH_PAGE];
   for (let d = 1; d <= PREFETCH_PAGES; d++) pages.push(page + d, page - d);
   for (const p of pages) {
-    if (p < 1 || p > QCF_PAGES || qcfFontReady(p, style) || !onPhone(p, style)) continue;
-    loadQcfFont(p, false, style).catch(() => undefined);
+    const drawn = qcfStyleFor(p, style);
+    if (p < 1 || p > QCF_PAGES || qcfFontReady(p, drawn) || !onPhone(p, drawn)) continue;
+    loadQcfFont(p, false, drawn).catch(() => undefined);
   }
 }
 

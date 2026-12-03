@@ -18,7 +18,7 @@ import { ayahRef, surahs } from '@/data/quran';
 import { arabicDigits } from '@/lib/arabic';
 import { type HighlightColor } from '@/lib/marks';
 import { BISMILLAH_GLYPHS, BISMILLAH_PAGE, qcfFamily, qcfPage, qcfPageRange, type QcfStyle } from '@/lib/qcf';
-import { useQcfFont } from '@/lib/qcf-fonts';
+import { qcfStyleFor, useQcfFont } from '@/lib/qcf-fonts';
 import { ayahText } from '@/lib/quran-text';
 import { translationOf } from '@/lib/translations';
 import { themeOf } from '@/lib/mushaf-shade';
@@ -93,8 +93,11 @@ const FOLLOW_TOP = 140;
 const FRAME_HEIGHT = 64;
 
 export const TranslationPage = memo(function TranslationPage({ page, width, translation, wanted, shade, style = 'plain', highlights, active, follow, size = 1, bare = false, foot = 0, onTap, onHold, onHoldSurah }: Props) {
-  const font = useQcfFont(page, wanted, false, style);
-  const opening = useQcfFont(BISMILLAH_PAGE, wanted, false, style);
+  // A page whose other tajweed font holds the shared name this launch is drawn plain (lib/qcf-fonts `qcfStyleFor`, Q-068).
+  const drawn = qcfStyleFor(page, style);
+  const openingStyle = qcfStyleFor(BISMILLAH_PAGE, style);
+  const font = useQcfFont(page, wanted, false, drawn);
+  const opening = useQcfFont(BISMILLAH_PAGE, wanted, false, openingStyle);
   // Each ayah's place in the list, to bring the one being recited into view (once laid out, if it is not yet).
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
   const tops = useRef(new Map<number, number>());
@@ -136,7 +139,7 @@ export const TranslationPage = memo(function TranslationPage({ page, width, tran
           <View key={id} onLayout={placed(id)}>
             {ref.ayah === 1 ? <SurahOpening surah={ref.surah.n} width={width - margin.screen * 2} style={style} ready={opening.state === 'ready'} size={size} onTap={onTap} onHold={onHoldSurah} /> : null}
             {opens && !bare ? <ThemeBreak text={theme.text} size={size} /> : null}
-            <TranslatedAyah id={id} glyphs={glyphs?.get(id)} family={qcfFamily(page, style)} text={text} translation={translation} tint={tint} size={size} bare={bare} onTap={onTap} onHold={onHold} />
+            <TranslatedAyah id={id} glyphs={glyphs?.get(id)} family={qcfFamily(page, drawn)} text={text} translation={translation} tint={tint} size={size} bare={bare} onTap={onTap} onHold={onHold} />
           </View>
         );
       })}
@@ -160,7 +163,7 @@ export function SurahOpening({ surah, width, style, ready, size = 1, onTap, onHo
       </Pressable>
       {surah !== 1 && surah !== 9 ? (
         ready ? (
-          <Text allowFontScaling={false} accessibilityLabel="Bismillah" style={[styles.bismillah, { color: c.text, fontFamily: qcfFamily(BISMILLAH_PAGE, style) }, scaled(GLYPHS, size), { paddingTop: aired(size).paddingTop, paddingHorizontal: aired(size).paddingHorizontal }]}>
+          <Text allowFontScaling={false} accessibilityLabel="Bismillah" style={[styles.bismillah, { color: c.text, fontFamily: qcfFamily(BISMILLAH_PAGE, qcfStyleFor(BISMILLAH_PAGE, style)) }, scaled(GLYPHS, size), { paddingTop: aired(size).paddingTop, paddingHorizontal: aired(size).paddingHorizontal }]}>
             {spaced(BISMILLAH_GLYPHS.join(WORD_GAP))}
           </Text>
         ) : (

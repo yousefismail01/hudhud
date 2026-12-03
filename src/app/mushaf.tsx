@@ -27,7 +27,7 @@ import { themeOf, themeShade } from '@/lib/mushaf-shade';
 import { similarIn } from '@/lib/similar';
 import { passageOutlook, type PassageOutlook } from '@/lib/plan';
 import { QCF_PAGES, qcfPageOf, qcfPageRange, qcfPlaceOf, readPage } from '@/lib/qcf';
-import { downloadMushaf, loadQcfFont, PREFETCH_PAGES, prefetchQcfFonts, qcfFontReady } from '@/lib/qcf-fonts';
+import { downloadMushaf, loadQcfFont, PREFETCH_PAGES, prefetchQcfFonts, qcfFontReady, qcfStyleFor } from '@/lib/qcf-fonts';
 import { hizbMarkIn } from '@/lib/labels';
 import { pageGlyph } from '@/lib/page-glyph';
 import { router } from '@/lib/router';
@@ -205,7 +205,8 @@ export default function MushafScreen() {
     if (held === null) return;
     for (const s of similarIn([{ start: held, end: held }]).flatMap((x) => x.like)) {
       const at = qcfPageOf(s.start);
-      if (!qcfFontReady(at, style)) loadQcfFont(at, false, style).catch(() => undefined);
+      const drawn = qcfStyleFor(at, style);
+      if (!qcfFontReady(at, drawn)) loadQcfFont(at, false, drawn).catch(() => undefined);
     }
   }, [held, style]);
   const place = qcfPlaceOf(page);
