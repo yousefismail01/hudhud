@@ -3,25 +3,26 @@
  * existing summaries and outlook (no new logic: it only names what they say).
  */
 import { type AyahRange, passageRange } from '@/data/quran';
+import { attentionIn } from '@/lib/health';
 import type { PassageOutlook } from '@/lib/plan';
 import { summarize, type Snapshot } from '@/lib/snapshot';
 import { confidenceOf } from '@/lib/strength';
 import type { PathNodeState } from '@/ui/path-node';
 
-type Tiered = Pick<PassageOutlook, 'tier'> & { byHeart?: true };
-
-function rangeNode(snapshot: Snapshot, range: AyahRange, now: number, outlook?: Tiered): PathNodeState {
+function rangeNode(snapshot: Snapshot, range: AyahRange, now: number, outlook?: PassageOutlook): PathNodeState {
   const found = summarize(snapshot, range, now);
   if (found.memorized === 0 && found.memorizing === 0) return 'locked';
   if (found.memorized < found.total) return 'memorizing';
+  // Needs attention is the one rule (lib/health `attentionIn`, D-F): repair or past its deadline, by heart never.
+  if (outlook && attentionIn(outlook, now)) return 'slipping';
+  if (outlook?.byHeart) return 'settled';
   const level = confidenceOf(found.strength);
-  if (level === 'weak') return 'slipping';
-  if (level === 'shaky') return 'shaky';
+  if (level !== 'solid') return 'shaky';
   return outlook && (outlook.tier === 'settled' || outlook.tier === 'firm') ? 'settled' : 'solid';
 }
 
-/** A passage: nothing kept is locked; partly kept is memorizing; then by strength, with settled for resting firm ones. */
-export function passageNode(snapshot: Snapshot, passage: number, now: number, outlook?: Tiered): PathNodeState {
+/** A passage: nothing kept is locked; partly kept is memorizing; needing attention by the plan's outlook (`attentionIn`); then Developing or Solid by strength, with settled for resting firm ones. */
+export function passageNode(snapshot: Snapshot, passage: number, now: number, outlook?: PassageOutlook): PathNodeState {
   return rangeNode(snapshot, passageRange(passage), now, outlook);
 }
 

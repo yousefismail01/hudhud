@@ -46,8 +46,8 @@ const STATE_WORD: Record<PathNodeState, string> = {
   current: 'Next',
   memorizing: 'Learning',
   solid: 'Solid',
-  shaky: 'Shaky',
-  slipping: 'Slipping',
+  shaky: 'Developing',
+  slipping: 'Needs attention',
   settled: 'Solid',
   juzComplete: 'Complete',
 };

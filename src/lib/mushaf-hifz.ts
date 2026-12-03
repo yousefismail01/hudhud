@@ -48,7 +48,7 @@ export function ayahHifz(snapshot: Snapshot, ayah: number, now: number, outlook:
   const o = outlook.get(passage);
   if (o?.byHeart) return { ...base, line: 'Known by heart', tone: 'emerald' };
   const node = passageNode(snapshot, passage, now, o);
-  if (node === 'slipping') return { ...base, line: 'Slipping', tone: 'coral' };
+  if (node === 'slipping') return { ...base, line: 'Needs attention', tone: 'coral' };
   const tone = node === 'shaky' ? 'sand' : 'emerald';
   if (!o || !o.dueAt) return { ...base, line: 'Memorized', tone };
   if (isDueOn(o.dueDay, now)) return { ...base, line: 'Memorized, due for review', tone };
