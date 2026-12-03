@@ -55,7 +55,7 @@ const SHORT_MAX_LINES = LINES_PER_PAGE + 0.05;
 export const HEART_PRESELECT = [1, 112, 113, 114] as const;
 /**
  * The suggestion: a short surah held settled (every ayah at the top strength,
- * reached only by Solid recitations spaced 5 and then 14+ days apart) for this
+ * reached only by Solid recitations spaced 5 and then 12 to 14+ days apart) for this
  * many days running, and recited Solid again at least SUGGEST_RETESTED_DAYS after it settled.
  */
 export const SUGGEST_SETTLED_DAYS = 180;

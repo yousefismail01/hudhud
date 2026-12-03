@@ -62,7 +62,7 @@ import { ASSIGNED_GOAL_PREFIX, type Assigned, assignedIn, assignedReviews, order
 import { type ByHeart, checkDayOf, checkIds, checkIntervalOf, type HeartItem, SHORT_SURAHS } from '@/lib/heart';
 import { ayahsCount, describeRange, mergeRanges, sectionsCount, spanTitle, titleOf, titleOfRanges } from '@/lib/labels';
 import { coverOfIds, runsOf } from '@/lib/coverage';
-import { BALANCED_CYCLE_MAX, BALANCED_YOUNG_EVERY, type Focus, focusOf, planLevers, type PlanLevers } from '@/lib/focus';
+import { BALANCED_CYCLE_MAX, BALANCED_CYCLE_MIN, BALANCED_YOUNG_EVERY, type Focus, focusOf, NEW_CYCLE_MIN, planLevers, type PlanLevers } from '@/lib/focus';
 
 import { type Pause, pausedOn, pauseMinutes } from '@/lib/pause';
 import { type AmmaFrom, begunSurahs, DEFAULT_DIRECTION, type Direction, type LearnOrder, orderKeyOf } from '@/lib/order';
@@ -78,6 +78,8 @@ import {
   effectiveStrength,
   FIRM_GAP_DAYS,
   halfLifeDays,
+  SETTLED_GAP_DAYS,
+  type SettleRun,
   shiftDay,
   SOFTENED_STRENGTH,
   weekdayOf,
@@ -686,8 +688,8 @@ export const LAP_MAX_OVERLOADED = 400;
 /**
  * How often an older passage comes round, as a multiple of the cycle. A passage
  * that needs repair comes twice as often. One that has held solid after days
- * away is firm and can wait twice as long; one that has also held after two
- * weeks away is settled and waits four times as long. This is what lets a juz
+ * away is firm and can wait twice as long; one that has also held after its
+ * firm interval away is settled and waits four times as long. This is what lets a juz
  * known for years (often the short surahs) rest while newer material gets the
  * attention. The walk honours this two ways: the cycle sets the day's minutes,
  * and firm and settled passages are stepped over until they are due.
@@ -697,7 +699,8 @@ const TIER_FACTOR: Record<OldTier, number> = { repair: 0.5, standard: 1, firm: 2
  * Recorded strength (at the last review, not decayed) that marks a passage firm
  * or settled. Solid recitations close together climb no higher than 0.9; a
  * solid one after at least 5 days away lifts it to 0.95 (firm), and another
- * after at least 14 days lifts it to 1 (settled). See `strengthAfter`.
+ * after at least its firm interval (`settleGapsFor`, 14 days at most) lifts it to 1
+ * (settled). See `strengthAfter`.
  */
 const FIRM_FROM = 0.93;
 const SETTLED_FROM = 0.99;
@@ -1022,6 +1025,15 @@ function passageInterval(tier: ReviewTier, cycle: number, passage: number, lv?: 
   const days = base * (1 + nudge) > capOf(tier, lv) ? base * (1 - Math.abs(nudge)) : base * (1 + nudge);
   return Math.max(1, Math.round(days));
 }
+
+/** The shortest cycle any focus allocates (`allocate` starts its search at the focus's `cycleMin`, never below). */
+const SHORTEST_CYCLE = Math.min(BALANCED_CYCLE_MIN, NEW_CYCLE_MIN);
+
+/**
+ * The shortest firm interval any passage is given (12: twice the shortest cycle, nudged down), and so the shortest
+ * gap that ever settles (`settleGapsFor`): what can be said of every settled passage, as the Why sheet does.
+ */
+export const SHORTEST_SETTLE_GAP = Math.min(SETTLED_GAP_DAYS, Math.round(2 * SHORTEST_CYCLE * (1 - INTERVAL_SPREAD)));
 
 /**
  * A softened passage's interval as a share of its standard one (`softenedInterval`),
@@ -1777,6 +1789,29 @@ export function passageOutlook(snapshot: Snapshot, settings: PlanSettings, now: 
   // A passage partly by heart keeps its ordinary entry for the rest.
   const listed = new Set(out.map((o) => o.passage));
   return [...out, ...checks.filter((c) => !listed.has(c.passage)).map(heartOutlook)].sort((a, b) => a.passage - b.passage);
+}
+
+/**
+ * The settling gap in force for the ayahs of `ranges` (E21, PLAN §7.9, owner-approved 2026-12-03), as runs
+ * [first, last, days] for lib/strength `strengthAfter`: a firm passage's interval as the plan gives it now, before
+ * the review, where that is under SETTLED_GAP_DAYS; nothing for the rest (SETTLED_GAP_DAYS applies). The caller
+ * keeps the runs in the review's undo record (lib/rewind `Recited.s`), so a replay after a deletion reads the gap
+ * that was in force, never one worked out again, and an entry without them settles at SETTLED_GAP_DAYS as before.
+ * Only passages in the firm tier get one: an ayah recorded firm inside a passage of another tier keeps 14 days.
+ */
+export function settleGapsFor(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda, ranges: readonly AyahRange[]): SettleRun[] {
+  const wanted = new Set<number>();
+  for (const r of ranges) for (let p = passageOfAyah(r.start); p <= passageOfAyah(r.end); p++) wanted.add(p);
+  const runs: SettleRun[] = [];
+  for (const o of passageOutlook(snapshot, settings, now, agenda)) {
+    if (!wanted.has(o.passage) || o.tier !== 'firm' || o.byHeart || o.intervalDays >= SETTLED_GAP_DAYS) continue;
+    for (const r of ranges) {
+      const start = Math.max(r.start, o.range.start);
+      const end = Math.min(r.end, o.range.end);
+      if (start <= end) runs.push([start, end, o.intervalDays]);
+    }
+  }
+  return runs.sort((a, b) => a[0] - b[0]);
 }
 
 /**

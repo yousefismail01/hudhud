@@ -39,7 +39,7 @@
 import { passageOfAyah, passageRange } from '@/data/quran';
 import { ayahAfter, type Prior } from '@/lib/recitation';
 import { type PriorRun, priorsOf, readUndo, type Recited } from '@/lib/rewind';
-import { AyahState, type AyahStateValue, type Confidence } from '@/lib/strength';
+import { AyahState, type AyahStateValue, type Confidence, settleGapIn } from '@/lib/strength';
 import type { DetailRow } from '@/lib/week-report';
 
 /** A day before any log row: `weekEntries(EARLIEST_DAY, today)` reads the whole log. */
@@ -98,7 +98,7 @@ export function newSectionDays(rows: readonly DetailRow[], untouched?: (id: numb
     const isNew = row.p.n === 1;
     const candidates = new Set<number>();
     for (const [id, prior] of written[i]) {
-      const after: Prior = ayahAfter(prior, isNew, ratingIn(row.p, id), row.at) ?? prior;
+      const after: Prior = ayahAfter(prior, isNew, ratingIn(row.p, id), row.at, settleGapIn(row.p.s, id)) ?? prior;
       const first = isNew && prior.state === AyahState.NotStarted && after.state === AyahState.Memorized && !ever.has(id);
       if (first) candidates.add(passageOfAyah(id));
       if (prior.state !== AyahState.NotStarted || after.state === AyahState.Memorized) ever.add(id);

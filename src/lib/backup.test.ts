@@ -29,7 +29,7 @@ import {
 import { exportAll, importAll, type LogRow, migrate, type ProgressRow, setSetting } from '@/lib/db';
 import { DEFAULT_SETTINGS, type Task } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
-import { recitationUndo, type Undo } from '@/lib/rewind';
+import { readUndo, recitationUndo, type Undo } from '@/lib/rewind';
 import { shiftDay } from '@/lib/strength';
 import { NOW } from '@/lib/testing';
 import { createTestDb } from '@/lib/testing-db';
@@ -465,6 +465,22 @@ describe('round trip through the database', () => {
       expect(second).toEqual(first);
       expect(hashOf(second)).toBe(hashOf(first));
     }
+  });
+
+  it('keeps a review’s settling gaps (E21, undo `p.s`) through the trip, and reads one without them as before', async () => {
+    const at = 1_731_800_000_000;
+    const withGaps = JSON.stringify({ p: { n: 0, r: 'solid', s: [[1, 3, 12], [9, 10, 13]], b: [[1, 3, 2, 0.95, at - 13 * 86_400_000, at - 99]] }, t: 'old' });
+    const without = JSON.stringify({ p: { n: 0, r: 'solid', b: [[4, 4, 2, 0.95, at - 13 * 86_400_000, at - 99]] }, t: 'old' });
+    const dump: Dump = { ...SMALL, log: [entry(at, { seq: 1, undo: withGaps } as Partial<LogRow>), entry(at + 1, { seq: 2, undo: without } as Partial<LogRow>)] };
+    const first = snapshotOf(dump, META);
+    const read = readBackup(JSON.parse(JSON.stringify(wireOf(first))));
+    if (!read.ok) throw new Error('unreadable');
+    expect(read.dropped).toBe(0);
+    const { db } = await filled(dumpOf(read.backup));
+    const log = (await exportAll(db)).log as (LogRow & { undo?: string | null })[];
+    expect(readUndo(log[0].undo)?.p?.s).toEqual([[1, 3, 12], [9, 10, 13]]);
+    expect(readUndo(log[1].undo)?.p?.s).toBeUndefined();
+    expect(snapshotOf(await exportAll(db), META)).toEqual(first);
   });
 
   it('a second generation is identical too (restore of a restore)', async () => {
