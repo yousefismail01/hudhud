@@ -2364,3 +2364,186 @@ describe('the order of new lines: Memorize next, Later', () => {
     expect(h.store.settings.direction).toBe('end');
   });
 });
+
+/**
+ * Q-025: every action the store offers has a case. Each checks what is published, what SQLite
+ * holds, and (where it is saved) what a new provider reads back from the same database.
+ */
+describe('actions with no other case', () => {
+  test('retry: a launch that failed opens once the failure is gone', async () => {
+    await setUp();
+    // A new day makes the launch build and save a plan; that save fails once.
+    h.setTime(at(1));
+    h.failNext(/daily_plan/);
+    await h.restart();
+    expect(h.store.failure).not.toBeNull();
+    expect(h.store.ready).toBe(false);
+    await h.act((s) => s.retry());
+    for (let i = 0; i < 20 && !h.store.ready; i++) await h.act(() => undefined);
+    expect(h.store.failure).toBeNull();
+    expect(h.store.ready).toBe(true);
+    expect(h.store.onboarded).toBe(true);
+    expect(h.savedPlan(key(1))).not.toBeNull();
+    // A second retry when nothing failed starts no second launch.
+    await h.act((s) => s.retry());
+    expect(h.store.ready).toBe(true);
+    expect(h.store.failure).toBeNull();
+  });
+
+  test('dismissPaceHint: the day is published, saved and read back', async () => {
+    await setUp();
+    await h.act((s) => s.dismissPaceHint());
+    expect(h.store.motiveHints.paceDismissed).toBe(key(0));
+    expect(h.json<{ paceDismissed: string }>('motive_hints')?.paceDismissed).toBe(key(0));
+    await h.restart();
+    expect(h.store.motiveHints.paceDismissed).toBe(key(0));
+  });
+
+  test('dismissGuidance: a focus suggestion keeps its day; "available" is announced for good', async () => {
+    await setUp();
+    await h.act((s) => s.dismissGuidance('more-review'));
+    expect(h.store.motiveHints.focusDismissed['more-review']).toBe(key(0));
+    expect(h.store.motiveHints.focusDismissed['more-new']).toBeNull();
+    await h.act((s) => s.dismissGuidance('available'));
+    expect(h.store.motiveHints.focusAnnounced).toBe(true);
+    const saved = h.json<{ focusDismissed: Record<string, string | null>; focusAnnounced: boolean }>('motive_hints');
+    expect(saved?.focusDismissed['more-review']).toBe(key(0));
+    expect(saved?.focusAnnounced).toBe(true);
+    await h.restart();
+    expect(h.store.motiveHints.focusDismissed['more-review']).toBe(key(0));
+    expect(h.store.motiveHints.focusAnnounced).toBe(true);
+  });
+
+  test('setFocus: the focus is saved in the settings, the change noted in the hints, and kept', async () => {
+    await setUp();
+    expect(h.store.settings.focus).not.toBe('keep');
+    await h.act((s) => s.setFocus('keep'));
+    expect(h.store.settings.focus).toBe('keep');
+    expect(h.json<PlanSettings>('plan_settings')?.focus).toBe('keep');
+    expect(h.store.motiveHints.focusChanged).toBe(key(0));
+    expect(h.json<{ focusChanged: string }>('motive_hints')?.focusChanged).toBe(key(0));
+    // Today's plan as published is the plan saved.
+    expect(h.savedPlan(key(0))!.map((t) => t.id)).toEqual(ids(h.store.plan));
+    await h.restart();
+    expect(h.store.settings.focus).toBe('keep');
+    expect(h.store.motiveHints.focusChanged).toBe(key(0));
+  });
+
+  test('markParts: rows written with an undo, published, and kept', async () => {
+    await setUp();
+    const juz29 = juzRange(29);
+    expect(h.store.snapshot.state[juz29.start]).toBe(AyahState.NotStarted);
+    const seq = await h.act((s) => s.markParts([{ juz: [29], confidence: 'shaky', reviewedAt: at(-2) }]));
+    expect(seq).toBeGreaterThan(0);
+    expect(h.store.snapshot.state[juz29.start]).toBe(AyahState.Memorized);
+    expect(h.store.snapshot.state[juz29.end]).toBe(AyahState.Memorized);
+    const rows = h.rows<{ state: number }>('SELECT state FROM ayah_progress WHERE ayah_id BETWEEN ? AND ?', juz29.start, juz29.end);
+    expect(rows).toHaveLength(juz29.end - juz29.start + 1);
+    expect(rows.every((r) => r.state === AyahState.Memorized)).toBe(true);
+    expect(h.rows('SELECT seq FROM progress_edits WHERE seq = ?', seq)).toHaveLength(1);
+    await h.restart();
+    expect(h.store.snapshot.state[juz29.start]).toBe(AyahState.Memorized);
+  });
+
+  test('asideWarning: weak material is said, out-of-range targets and other purposes are not; nothing is written', async () => {
+    await setUp({}, [...JUZ_30, { juz: [29], confidence: 'shaky', reviewedAt: at(-3) }]);
+    h.clearWrites();
+    expect(h.store.asideWarning({ unit: 'juz', n: 29 })).toBe('weak');
+    expect(h.store.asideWarning({ unit: 'juz', n: 31 })).toBeNull();
+    expect(h.store.asideWarning({ unit: 'juz', n: 29 }, 'memorize')).toBeNull();
+    expect(h.writes).toEqual([]);
+  });
+
+  test('answerHeartSuggestion: yes makes the surah by heart, no is remembered; both saved and kept', async () => {
+    await setUp();
+    const anNas = surahRange(114);
+    const held = () => h.store.agenda.byHeart?.items.some((i) => i.passage === passageOfAyah(anNas.start)) ?? false;
+    await h.act((s) => s.answerHeartSuggestion(114, true));
+    expect(held()).toBe(true);
+    expect(h.json<{ items: { passage: number }[] }>('by_heart')?.items.some((i) => i.passage === passageOfAyah(anNas.start))).toBe(true);
+
+    await h.act((s) => s.answerHeartSuggestion(113, false));
+    expect(h.store.agenda.byHeart?.declined[113]).toBe(key(0));
+    expect(h.json<{ declined: Record<string, string> }>('by_heart')?.declined['113']).toBe(key(0));
+    // Declining adds nothing by heart.
+    expect(h.store.agenda.byHeart?.items.some((i) => i.passage === passageOfAyah(surahRange(113).start))).toBe(false);
+
+    await h.restart();
+    expect(h.store.agenda.byHeart?.declined[113]).toBe(key(0));
+    expect(held()).toBe(true);
+  });
+
+  test('markAsked: the ask is published, saved and not asked again after a restart', async () => {
+    await setUp();
+    expect(h.store.asks.reminders).toBe(false);
+    const next = await h.act((s) => s.markAsked('reminders'));
+    expect(next.reminders).toBe(true);
+    expect(h.store.asks.reminders).toBe(true);
+    expect(h.json<{ reminders: boolean }>('asks')?.reminders).toBe(true);
+    await h.restart();
+    expect(h.store.asks.reminders).toBe(true);
+  });
+
+  test('setAssigned: before setup it changes nothing', async () => {
+    await open();
+    expect(await h.act((s) => s.setAssigned([{ id: 'a1', kind: 'review', range: surahRange(112), due: null, from: key(0) }]))).toBe(false);
+    expect(h.setting('assigned')).toBeNull();
+  });
+
+  test('setAssigned: shapes the agenda, saved and kept; the same list again changes nothing; empty clears', async () => {
+    await setUp();
+    const list = [{ id: 'a1', kind: 'memorize' as const, range: surahRange(78), due: key(10), from: key(0) }];
+    expect(await h.act((s) => s.setAssigned(list))).toBe(true);
+    expect(h.store.agenda.assigned).toEqual(list);
+    expect(h.json('assigned')).toEqual({ assigned: list });
+    expect(await h.act((s) => s.setAssigned(list))).toBe(false);
+    await h.restart();
+    expect(h.store.agenda.assigned).toEqual(list);
+    expect(await h.act((s) => s.setAssigned([]))).toBe(true);
+    expect(h.store.agenda.assigned ?? []).toEqual([]);
+    await h.restart();
+    expect(h.store.agenda.assigned ?? []).toEqual([]);
+  });
+
+  test('setReadingPace: a khatm going takes the new pace, saved and kept; none going is left alone', async () => {
+    await setUp();
+    await h.act((s) => s.setReadingPace({ by: 'amount', unit: 'hizb', count: 1 }));
+    expect(h.store.khatm.current).toBeNull();
+    await h.act((s) => s.startReading({ by: 'amount', unit: 'juz', count: 1 }));
+    await h.act((s) => s.setReadingPace({ by: 'amount', unit: 'hizb', count: 1 }));
+    expect(h.store.khatm.current?.pace).toEqual({ by: 'amount', unit: 'hizb', count: 1 });
+    expect(h.json<{ current: { pace: unknown } }>('khatm')?.current.pace).toEqual({ by: 'amount', unit: 'hizb', count: 1 });
+    await h.restart();
+    expect(h.store.khatm.current?.pace).toEqual({ by: 'amount', unit: 'hizb', count: 1 });
+  });
+
+  test('setAppearance: saved before it is published, and read back; a failed save publishes nothing', async () => {
+    await setUp();
+    expect(h.store.appearance).toBe('system');
+    await h.act((s) => s.setAppearance('dark'));
+    expect(h.store.appearance).toBe('dark');
+    expect(h.setting('appearance')).toBe('dark');
+    // The choice is read back synchronously once per process, before any stylesheet (lib/appearance
+    // `startAppearance`), so a remount in one test process cannot show it; what a relaunch reads is the row.
+    await h.restart();
+    expect(h.setting('appearance')).toBe('dark');
+    h.failNext(/settings/);
+    const shown = h.store.appearance;
+    await expect(h.act((s) => s.setAppearance('light'))).rejects.toThrow('forced failure');
+    expect(h.store.appearance).toBe(shown);
+    expect(h.setting('appearance')).toBe('dark');
+  });
+
+  test('setFeedback: the switches are saved, published and kept; a failed save publishes nothing', async () => {
+    await setUp();
+    const off = { sounds: false, haptics: true, timer: false };
+    await h.act((s) => s.setFeedback(off));
+    expect(h.store.feedback).toEqual(off);
+    expect(h.json('feedback')).toEqual(off);
+    await h.restart();
+    expect(h.store.feedback).toEqual(off);
+    h.failNext(/settings/);
+    await expect(h.act((s) => s.setFeedback({ sounds: true, haptics: true, timer: true }))).rejects.toThrow('forced failure');
+    expect(h.store.feedback).toEqual(off);
+  });
+});
