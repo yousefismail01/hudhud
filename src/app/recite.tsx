@@ -366,7 +366,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
     ]);
     if (picked === 'skip') skip();
     else if (picked === 'why') setWhyOpen(true);
-    else if (picked === 'mushaf') router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(stretches[0].start)) } });
+    else if (picked === 'mushaf') router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(stretches[0].start)), active: String(stretches[0].start) } });
   };
   const next = plan.find((t) => !t.done && t.id !== task.id && t.kind !== 'rescue');
   const progress = rated ? 1 : step === 'parts' ? 0.8 : step === 'rate' ? 0.6 : 0.25;

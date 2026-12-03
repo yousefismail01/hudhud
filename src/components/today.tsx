@@ -1580,7 +1580,7 @@ function TaskSheet({ task, skipped: skippedNow, newPaused, onClose, onSkipped }:
               hint: 'Opens its first page in the mushaf',
               onPress: () => {
                 onClose();
-                router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(t.ranges[0].start)) } });
+                router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(t.ranges[0].start)), active: String(t.ranges[0].start) } });
               },
             },
           ]

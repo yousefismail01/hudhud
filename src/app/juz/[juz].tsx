@@ -713,7 +713,7 @@ function HeartBadge({ size, node }: { size: number; node: number }) {
 
 /** A passage opens in the mushaf on the page its first ayah begins on (as Today's "Open in mushaf"). */
 function openInMushaf(range: AyahRange) {
-  router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(range.start)) } });
+  router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(range.start)), active: String(range.start) } });
 }
 
 function RoundButton({ symbol, label, onPress }: { symbol: 'slider.horizontal.3' | 'moon.zzz' | 'star' | 'star.fill'; label: string; onPress: () => void }) {
