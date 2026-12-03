@@ -1497,6 +1497,19 @@ describe('reading beside hifz', () => {
     expect(h.store.streak).toBe(1);
   });
 
+  test("turning today off after something is recited keeps today's reading until tomorrow (Q-062)", async () => {
+    await setUp();
+    await h.act((s) => s.startReading({ by: 'amount', unit: 'juz', count: 1 }));
+    await h.act((s) => s.logReading(3, 0, 30));
+    const portion = h.store.reading?.portion;
+    expect(portion).toBeTruthy();
+    const off = h.store.settings.days.map((d, i) => (i === weekdayOf(key(0)) ? false : d));
+    await h.act((s) => s.updateSettings({ ...s.settings, days: off }));
+    // Applies from tomorrow: today began as a reading day, and stays one.
+    expect(h.store.reading?.portion).toEqual(portion);
+    expect(h.store.reading?.left).toBeTruthy();
+  });
+
   test('a reading session that cannot be saved changes nothing', async () => {
     await setUp();
     await h.act((s) => s.startReading({ by: 'amount', unit: 'juz', count: 1 }));
