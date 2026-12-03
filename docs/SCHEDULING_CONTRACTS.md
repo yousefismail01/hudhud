@@ -118,6 +118,10 @@ Tests: `state/engine-defects.test.tsx` (E32, E32 (D-K), and "E32: deleting a par
 
 **The state machine** (`src/state/engine-machine.test.tsx`) drives the real store and SQLite through random actions with restarts and checks the invariants that hold after every step. `npm test` runs 8 seeds × 20 steps, `test:long` 250 × 40; `HUNT_SEEDS`, `HUNT_STEPS`, `HUNT_FIRST` chase one seed. Generators: `src/lib/testing-gen.ts` (`genCase`, `genInventory`, `genSettings`, `auditScenario` for the audit's named seeds).
 
+## 8b. Robustness: seed ensembles (owner, 2026-12-03)
+
+Every lateness, coverage and graduation bound is a final acceptance criterion at its stated value; none is raised. A deterministic fixture passing is regression protection, not proof: important scheduling metrics are also judged over reproducible seed ensembles (`npm run test:ensemble`, tuning seeds 1–20, validation seeds 101–120), reporting median, p90, max, seeds past the bound, paired base-vs-candidate deltas and worst regressions. Where the current engine itself fails a bound across the ensemble (E11 tails, E38 steady lateness), an intermediate change may land on a relative non-regression gate (median and p90 no worse, no hidden paired regression, worst cases examined, its own requirements met, all previously satisfied invariants kept); the bound stays an open acceptance requirement. Details: `CLOSURE.md` › Seed ensembles.
+
 ## 9. Open items (from `CLOSURE.md`, 2026-12-03) and what each means for a reciter
 
 | Id | State | What a reciter may see |
