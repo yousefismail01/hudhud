@@ -324,21 +324,33 @@ export function showsTimerNote(input: { timed: boolean; sure: boolean; notedOn: 
  * figure; since audit M1 a late backlog alone also raises `overloaded` with the
  * minutes already enough, and then the pill says so ("Catching up") rather than
  * name a figure at or under the current minutes. `sheet` is the line in the minutes
- * sheet the pill opens (the reason). Null: no pill.
+ * sheet the pill opens: the reason, as Your plan's summary gives it (components/plan-summary):
+ * a date, keeping what is memorized (`slipping`, lib/plan `keepingShort`), or else new work.
+ * "Keeps everything" only when keeping is the cause. Null: no pill.
  */
 export function minutesPill(
-  status: { overloaded: boolean; neededMinutes: number; behind: number; targetMissed?: boolean },
+  status: { overloaded: boolean; neededMinutes: number; behind: number; targetMissed?: boolean; slipping?: boolean },
   minutes: number,
 ): { text: string; label: string; sheet: string } | null {
   if (!status.overloaded) return null;
   if (status.neededMinutes > minutes) {
+    const n = status.neededMinutes;
     return {
-      text: `Needs ${status.neededMinutes} min`,
-      label: `Needs about ${status.neededMinutes} minutes a day`,
-      sheet: status.targetMissed ? `About ${status.neededMinutes} meets your date.` : `About ${status.neededMinutes} keeps everything.`,
+      text: `Needs ${n} min`,
+      label: `Needs about ${n} minutes a day`,
+      sheet: status.targetMissed ? `About ${n} meets your date.` : status.slipping ? `About ${n} keeps everything.` : `About ${n} leaves time for new lines.`,
     };
   }
   return { text: 'Catching up', label: 'Catching up on late review', sheet: 'Your minutes are enough. Late review is being caught up.' };
+}
+
+/**
+ * The minutes sheet's message on Today: the pill's reason, and once something is recited
+ * today also that a change applies from tomorrow (both, so the reason never vanishes).
+ */
+export function minutesSheetLine(reason: string | null, recitedToday: boolean): string | undefined {
+  if (!recitedToday) return reason ?? undefined;
+  return reason ? `${reason} Applies from tomorrow.` : 'Applies from tomorrow.';
 }
 
 /**

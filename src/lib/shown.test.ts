@@ -1,7 +1,7 @@
 import { juzRange, surahRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { BY_HEART_HOW, dayFacts, daySpoken, daySummary, planRowDetail, plannedMinutes, reviewAdvice, showsKhatmRow, showsPlanRow, minutesPill, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, companionSays, beganOn, streakWords, dayRows, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsLogSession, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTrend, showsWeekAhead, showsWeeklyReview, showsWeekPanel, showsYouStats, bestStreakWord, goalStepToSay, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
+import { BY_HEART_HOW, dayFacts, daySpoken, daySummary, planRowDetail, plannedMinutes, reviewAdvice, showsKhatmRow, showsPlanRow, minutesPill, minutesSheetLine, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, companionSays, beganOn, streakWords, dayRows, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsLogSession, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTrend, showsWeekAhead, showsWeeklyReview, showsWeekPanel, showsYouStats, bestStreakWord, goalStepToSay, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
@@ -317,10 +317,21 @@ describe("Today's minutes pill (minutesPill)", () => {
     expect(minutesPill({ overloaded: false, neededMinutes: 40, behind: 0 }, 30)).toBeNull();
   });
   it('names the minutes only when they are more than the day has', () => {
-    const pill = minutesPill({ overloaded: true, neededMinutes: 40, behind: 3 }, 30)!;
+    const pill = minutesPill({ overloaded: true, neededMinutes: 40, behind: 3, slipping: true }, 30)!;
     expect(pill.text).toBe('Needs 40 min');
     expect(pill.sheet).toBe('About 40 keeps everything.');
     expect(minutesPill({ overloaded: true, neededMinutes: 40, behind: 0, targetMissed: true }, 30)!.sheet).toBe('About 40 meets your date.');
+  });
+  it('says keeps everything only when keeping is the cause (Q-045)', () => {
+    expect(minutesPill({ overloaded: true, neededMinutes: 40, behind: 0, slipping: false }, 30)!.sheet).toBe('About 40 leaves time for new lines.');
+    expect(minutesPill({ overloaded: true, neededMinutes: 40, behind: 0 }, 30)!.sheet).not.toMatch(/keeps everything/);
+    expect(minutesPill({ overloaded: true, neededMinutes: 40, behind: 0, slipping: true, targetMissed: true }, 30)!.sheet).toBe('About 40 meets your date.');
+  });
+  it('keeps the reason beside "Applies from tomorrow" after a recitation (Q-045)', () => {
+    expect(minutesSheetLine('About 40 keeps everything.', true)).toBe('About 40 keeps everything. Applies from tomorrow.');
+    expect(minutesSheetLine('About 40 keeps everything.', false)).toBe('About 40 keeps everything.');
+    expect(minutesSheetLine(null, true)).toBe('Applies from tomorrow.');
+    expect(minutesSheetLine(null, false)).toBeUndefined();
   });
   it('says catching up when only a late backlog keeps it overloaded (audit M1)', () => {
     for (const needed of [20, 30]) {

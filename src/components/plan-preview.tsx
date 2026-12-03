@@ -73,6 +73,7 @@ export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, o
                 <Txt variant="label" tone={row.warn ? 'coral' : 'text'} style={styles.pathTitle}>
                   {row.title}
                 </Txt>
+                {row.detail ? <Txt variant="caption">{row.detail}</Txt> : null}
               </View>
             </View>
           ))}

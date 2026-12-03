@@ -22,9 +22,9 @@ import { overview } from '@/lib/overview';
 import { goalToSay } from '@/lib/goals';
 import { orderKeyOf } from '@/lib/order';
 import { qcfPageOf } from '@/lib/qcf';
-import { beganOn, companionLine, minutesPill, companionOfNew, companionSays, type CompanionInput, type DayFact, dayFacts, dayRows, type DaySummary, daySummary, dayWord, focusLine, type FocusLine, type FocusTarget, nearestJuz, type Nothing, type NothingAction, nextLine, nothingToday, planRowDetail, plannedMinutes, restWord, reviewAdvice, showsGoalsRow, showsKhatmRow, showsLogSession, showsPlanRow, showsMemorizeNow, showsWeekAhead, showsWeeklyReview, surahToFinish, tomorrowLine } from '@/lib/shown';
-import { isActiveDay, type Task } from '@/lib/plan';
-import { dayKey, shiftDay } from '@/lib/strength';
+import { beganOn, companionLine, minutesPill, minutesSheetLine, companionOfNew, companionSays, type CompanionInput, type DayFact, dayFacts, dayRows, type DaySummary, daySummary, dayWord, focusLine, type FocusLine, type FocusTarget, nearestJuz, type Nothing, type NothingAction, nextLine, nothingToday, planRowDetail, plannedMinutes, restWord, reviewAdvice, showsGoalsRow, showsKhatmRow, showsLogSession, showsPlanRow, showsMemorizeNow, showsWeekAhead, showsWeeklyReview, surahToFinish, tomorrowLine } from '@/lib/shown';
+import { isActiveDay, keepingShort, type Task } from '@/lib/plan';
+import { dayKey, dayStart, shiftDay } from '@/lib/strength';
 import { useProgress, useSettings, useStoreActions, useToday } from '@/state/store';
 import { Art, type ArtName, FinishArt } from '@/ui/art';
 import { Bird, BirdStage, useBirdEvent } from '@/ui/bird';
@@ -277,7 +277,12 @@ function Today({ preview }: { preview?: TodayPreview }) {
   if (focused && summary && summary.share !== ringShare) setRingShare(summary.share);
   // The minutes pill (lib/shown `minutesPill`): "Needs N min", or "Catching up" when the minutes are enough and only a late backlog is left.
   // After an absence the welcome speaks first (it offers lighter days); the minutes ask waits for the next day.
-  const minutesNote = away ? null : minutesPill(status, settings.minutes);
+  // Whether keeping is the cause (the summary's `slipping`), asked only while the pill could name minutes.
+  const slipping = useMemo(
+    () => (!away && status.overloaded && status.neededMinutes > settings.minutes ? keepingShort(snapshot, settings, dayStart(now), agenda) : false),
+    [away, status.overloaded, status.neededMinutes, snapshot, settings, now, agenda],
+  );
+  const minutesNote = away ? null : minutesPill({ ...status, slipping }, settings.minutes);
   // Back after days away (and no lighter days yet): the pill offers them, one tap from Today (UX_JOURNEY_AUDIT 4).
   const easeIn = hifz && !!away && !pause;
   const began = useMemo(() => beganOn(log), [log]);
@@ -651,7 +656,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
         <Sheet
           visible={minutesOpen}
           title={minutesStep === 'lighter' ? 'Lighter days' : 'Minutes a day'}
-          message={minutesStep === 'lighter' ? LIGHTER_MESSAGE : recitedToday ? 'Applies from tomorrow.' : (minutesNote?.sheet ?? (status.targetMissed ? `About ${status.neededMinutes} meets your date.` : `About ${status.neededMinutes} keeps everything.`))}
+          message={minutesStep === 'lighter' ? LIGHTER_MESSAGE : minutesSheetLine(minutesNote?.sheet ?? null, recitedToday)}
           onClose={() => setMinutesOpen(false)}>
           {minutesStep === 'lighter' ? (
             <>
