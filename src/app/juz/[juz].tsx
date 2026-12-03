@@ -30,7 +30,7 @@ import { outlookLine } from '@/ui/outlook';
 import { PathNode, type PathNodeState } from '@/ui/path-node';
 import { RatingTiles } from '@/ui/rating-tiles';
 import { Choice, Sheet } from '@/ui/sheet';
-import { useAnnounce } from '@/ui/states';
+import { Notice, useAnnounce } from '@/ui/states';
 import { AvatarStack } from '@/ui/social';
 import { useFriendPlaces } from '@/ui/social-hooks';
 import { SurahHeader } from '@/ui/surah';
@@ -600,14 +600,13 @@ function Juz() {
       </ScrollView>
 
       <View style={styles.dock} onLayout={(e) => setDockHeight(Math.round(e.nativeEvent.layout.height))}>
-        {note ? (
-          <View style={[styles.note, { borderColor: lines.hairline }]}>
-            <Txt variant="label" style={styles.flex} numberOfLines={2}>
-              {note.text}
-            </Txt>
-            {note.undo ? <Button kind="text" small label="Undo" onPress={() => void undo(note.undo!)} /> : null}
-          </View>
-        ) : null}
+        {/* The shared result line (ui/states Notice, Q-034); spoken by useAnnounce above. */}
+        <Notice style={styles.note}
+          quiet
+          text={note?.text ?? null}
+          tone={note?.text.startsWith('Not ') ? 'coral' : 'emerald'}
+          action={note?.undo ? { label: 'Undo', onPress: () => void undo(note.undo!) } : undefined}
+        />
         <View style={[styles.dockCard, { borderColor: lines.hairline }]}>
           <Pressable
             accessibilityRole="button"
@@ -778,17 +777,7 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   dockActions: { flexDirection: 'row', alignItems: 'center', gap: space.m, marginTop: space.m },
   quick: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  note: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.s,
-    marginBottom: space.s,
-    paddingVertical: space.s,
-    paddingHorizontal: space.l,
-    borderRadius: radius.full,
-    backgroundColor: color.raised,
-    borderWidth: outline,
-  },
+  note: { marginBottom: space.s },
   badge: {
     position: 'absolute',
     alignItems: 'center',
