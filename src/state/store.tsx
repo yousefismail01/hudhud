@@ -16,6 +16,7 @@ import {
   readKhatm,
   readNoor,
   readTitle,
+  readIntoKhatm,
   recordReading,
   settleKhatm,
   startKhatm,
@@ -321,11 +322,12 @@ export type Store = {
    */
   reciteNow: (request: { kind: SessionRequest['kind']; ranges: AyahRange[] }) => Promise<{ ok: true; id: string } | { ok: false; message: string }>;
   /**
-   * Reading a stretch, logged afterwards (Log a session's Reading, the path's "Read today"): when the
-   * khatm stands inside it, the khatm's reading from there to its end (the khatm moves on); else logged
-   * as reading and the khatm stays. A read day, for the streak, either way. Untimed unless `seconds`.
+   * Reading a stretch (a reading session, Log a session's Reading, the path's "Read today"): read into the khatm
+   * going, wherever it is in it and in any order (lib/khatm `readIntoKhatm`), unless `options.khatm` is false;
+   * with no khatm going, or kept out, logged as reading and the khatm stays. A read day, for the streak, either way.
+   * Untimed unless `seconds`.
    */
-  logRead: (range: AyahRange, startedAt?: number, seconds?: number | null) => Promise<ReadResult | null>;
+  logRead: (range: AyahRange, startedAt?: number, seconds?: number | null, options?: { khatm?: boolean }) => Promise<ReadResult | null>;
   /** What has been asked outside setup, and when (lib/asks): the questions after a recitation and Today's by-heart line. */
   asks: Asks;
   /** Records a question as answered or dismissed today and resolves the new state. Saved, so each is asked once. */
@@ -1496,11 +1498,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    * A reading session, in the recitation's three stages: compute (lib/khatm, pure), commit (the
    * log entry, the khatm, the reading pace and the freezes it settles in one transaction), then
    * publish. Progress, the plan and the agenda are not touched: reading is not memorizing.
-   * `free`: reading somewhere the khatm does not stand (or with no khatm): logged as reading, the
-   * khatm left where it is. Inside a plan queue job only.
+   * `what`: `to`, the khatm read from where it stands to that ayah (null when there is nothing to read); or a
+   * `range` read anywhere, into the khatm when `khatm` (in any order: lib/khatm `readIntoKhatm`), else logged as
+   * reading with the khatm left as it is (as it is with no khatm going). Inside a plan queue job only.
    */
   const readNow = useCallback(
-    async (to: number, startedAt: number, seconds: number | null, free: AyahRange | null): Promise<ReadResult | null> => {
+    async (what: { to: number } | { range: AyahRange; khatm: boolean }, startedAt: number, seconds: number | null): Promise<ReadResult | null> => {
       await freezeQueue.current;
       const time = Date.now();
       const today = dayKey(time);
@@ -1509,9 +1512,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const log = latestLog.current;
       // Compute.
       const before = settleKhatm(latestKhatm.current, today, settings.days, readSpeedOf(latestPace.current)).state;
-      const reading = free ? null : recordReading(before, to, today);
-      if (!free && !reading) return null;
-      const range = reading ? reading.range : free!;
+      const reading = 'to' in what ? recordReading(before, what.to, today) : what.khatm ? readIntoKhatm(before, what.range, today) : null;
+      if ('to' in what && !reading) return null;
+      const range = reading ? reading.range : (what as { range: AyahRange }).range;
       const khatmAfter = reading ? reading.state : latestKhatm.current;
       const earned = readNoor(range);
       const entry: LogRow = { day, kind: READ_LOG, title: readTitle(range), rating: READ_RATING, noor: earned, at: time };
@@ -1525,7 +1528,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Kept so that deleting it puts the khatm back where it was (lib/rewind); and, for every reading, in a khatm or not,
       // what was read and when (`r`, lib/rewind `ReadRecord`; owner, 2026-12-02), so statistics never guess it.
       const record = readRecord({ ranges: [range], startedAt, at: time, seconds, khatm: !!reading });
-      const undo = reading ? { k: readingUndo(before, reading.range.start, reading.state) ?? undefined, r: record } : { r: record };
+      const undo = reading ? { k: readingUndo(before, reading.range.start, reading.state, reading.added) ?? undefined, r: record } : { r: record };
       // Commit: one transaction.
       const id = await saveRecitation(db, { rows: [], entry, plans: [], settings: extra, freezes: freezeChange.changed ? freezeChange.state : undefined, undo: JSON.stringify(undo) });
       nextLog[nextLog.length - 1] = { ...entry, id };
@@ -1574,18 +1577,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logReading = useCallback(
-    (to: number, startedAt = 0, seconds: number | null = null) => readJob(() => readNow(to, startedAt, seconds, null)),
+    (to: number, startedAt = 0, seconds: number | null = null) => readJob(() => readNow({ to }, startedAt, seconds)),
     [readJob, readNow],
   );
 
   const logRead = useCallback(
-    (range: AyahRange, startedAt = 0, seconds: number | null = null) =>
-      readJob(() => {
-        // Through where the khatm stands: it is the khatm's reading, from there to the end of the stretch.
-        const k = latestKhatm.current.current;
-        const onKhatm = !!k && k.position >= range.start && k.position <= range.end;
-        return readNow(range.end, startedAt, seconds, onKhatm ? null : range);
-      }),
+    (range: AyahRange, startedAt = 0, seconds: number | null = null, options?: { khatm?: boolean }) =>
+      // Into the khatm wherever it is (owner, 2026-12-02: reading out of order counts), unless asked to keep it out.
+      readJob(() => readNow({ range, khatm: options?.khatm !== false }, startedAt, seconds)),
     [readJob, readNow],
   );
 
@@ -1891,9 +1890,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (id: number): Promise<DeletionCase | null> =>
       planQueue.current(async () => {
         const row = await loadEntry(db, id);
-        return row ? deletionCase(row, readUndo(row.undo), latestKhatm.current) : null;
+        if (!row) return null;
+        const undo = readUndo(row.undo);
+        const later = row.seq !== null && undo ? await laterOf(row.seq) : { logs: [], edits: [] };
+        return deletionCase(row, undo, latestKhatm.current, later.logs);
       }),
-    [db],
+    [db, laterOf],
   );
 
   // Read straight from the log (nothing is written); not on the plan's queue, so the screen never waits behind a replan.

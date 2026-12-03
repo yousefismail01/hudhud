@@ -2,20 +2,25 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { RangePicker } from '@/components/range-picker';
-import type { AyahRange } from '@/data/quran';
+import { type AyahRange, juzRange } from '@/data/quran';
 import { titleOfRanges } from '@/lib/labels';
 import { type SessionKind, sessionKindOf, sessionMinutes } from '@/lib/log-session';
 import type { Task } from '@/lib/plan';
 import { router } from '@/lib/router';
 import type { Confidence } from '@/lib/strength';
 import { useStore } from '@/state/store';
+import { SegmentedControl } from '@/ui/controls';
 import { Button, feel } from '@/ui/core';
+import { SwitchRow } from '@/ui/rows';
 import { RatingTiles } from '@/ui/rating-tiles';
 import { Sheet } from '@/ui/sheet';
 import { Chips, Field, Group, Page, Row, Say } from '@/ui/social';
 import { lookOf } from '@/ui/task-look';
 import { space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
+
+/** The 30 juz, for reading a whole juz. */
+const JUZ_CHOICES = Array.from({ length: 30 }, (_, i) => ({ key: i + 1, label: String(i + 1) }));
 
 const KINDS = [
   { key: 'new', label: 'New lines' },
@@ -33,20 +38,26 @@ export type LogPrefill = { kind: LogKind; range: AyahRange };
  * if it had been recited here (progress, History, noor, the streak), untimed. One of today's
  * tasks fills it in one tap; otherwise a surah and its ayahs. `prefill` is a task id of today's.
  */
-export function LogSession({ prefill, stretch, onDone = () => router.back() }: { prefill?: string; stretch?: LogPrefill | null; onDone?: () => void }) {
-  const { plan, logSession, logRead, settings } = useStore();
+export function LogSession({ prefill, stretch, kind: opening, onDone = () => router.back() }: { prefill?: string; stretch?: LogPrefill | null; kind?: LogKind; onDone?: () => void }) {
+  const { plan, logSession, logRead, settings, khatm } = useStore();
   const hifz = settings.hifz !== false;
-  const pending = stretch ? [] : plan.filter((t) => !t.done);
+  // Opened for reading (the khatm's Log reading): today's hifz tasks are not offered.
+  const pending = stretch || opening === 'read' ? [] : plan.filter((t) => !t.done);
   const [from, setFrom] = useState<Task | null>(() => pending.find((t) => t.id === prefill) ?? null);
-  const [kind, setKind] = useState<LogKind>(stretch?.kind ?? (from ? sessionKindOf(from) : hifz ? 'review' : 'read'));
+  const [kind, setKind] = useState<LogKind>(stretch?.kind ?? (from ? sessionKindOf(from) : opening ?? (hifz ? 'review' : 'read')));
   const [range, setRange] = useState<AyahRange | null>(stretch?.range ?? null);
+  // Reading may be a surah (and its ayahs) or a whole juz, and counts in the khatm going unless switched off.
+  const [by, setBy] = useState<'surah' | 'juz'>('surah');
+  const [juz, setJuz] = useState<number | null>(null);
+  const [inKhatm, setInKhatm] = useState(true);
   const [rating, setRating] = useState<Confidence | null>(null);
   const [minutes, setMinutes] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [logged, setLogged] = useState<{ title: string; noor: number; streak: number } | null>(null);
 
-  const ranges = from ? from.ranges : range ? [range] : null;
+  const byJuz = kind === 'read' && by === 'juz' && !stretch && !from;
+  const ranges = from ? from.ranges : byJuz ? (juz ? [juzRange(juz)] : null) : range ? [range] : null;
   const typed = minutes.trim();
   const minutesOk = !typed || sessionMinutes(typed) !== null;
   const reading = kind === 'read';
@@ -59,7 +70,7 @@ export function LogSession({ prefill, stretch, onDone = () => router.back() }: {
       setProblem(null);
       try {
         // Untimed, as any logged session: no pace sample.
-        const result = await logRead(ranges[0]);
+        const result = await logRead(ranges[0], 0, null, { khatm: !!khatm.current && inKhatm });
         if (!result) {
           feel.error();
           setProblem('Not saved. Try again.');
@@ -132,9 +143,23 @@ export function LogSession({ prefill, stretch, onDone = () => router.back() }: {
             </Txt>
             <Chips options={hifz ? KINDS : KINDS.filter((k) => k.key === 'read')} value={kind} onChange={setKind} tone={kind === 'new' ? 'gold' : kind === 'read' ? 'violet' : 'blue'} />
           </View>
-          <RangePicker onChange={setRange} />
+          {reading ? (
+            <SegmentedControl
+              accessibilityLabel="Read by"
+              options={[
+                { value: 'surah', label: 'Surah' },
+                { value: 'juz', label: 'Juz' },
+              ]}
+              value={by}
+              onChange={setBy}
+            />
+          ) : null}
+          {byJuz ? <Chips options={JUZ_CHOICES} value={juz} onChange={setJuz} tone="violet" /> : <RangePicker onChange={setRange} />}
         </>
       )}
+      {reading && khatm.current ? (
+        <SwitchRow label="Count in my khatm" hint="Read in any order. It fills in that part." value={inKhatm} onChange={setInKhatm} />
+      ) : null}
       {reading ? null : (
         <View style={styles.part}>
           <Txt variant="micro" tone="muted" accessibilityRole="header">

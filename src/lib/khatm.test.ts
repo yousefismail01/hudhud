@@ -25,8 +25,10 @@ import {
   readingAhead,
   readingDaysBetween,
   readingToday,
+  readIntoKhatm,
   readKhatm,
   readMinutes,
+  readOf,
   readNoor,
   READ_LOG,
   recordReading,
@@ -455,3 +457,76 @@ describe('the khatm percentage (docs/METRICS.md, owner 2026-12-02)', () => {
     expect(khatmPercent({ current: half })).toBe(Math.floor(khatmShareOf(half) * 100));
   });
 });
+
+describe('reading out of order (owner, 2026-12-02)', () => {
+  const EVERY = [true, true, true, true, true, true, true];
+  const DAY = '2026-12-02';
+  const fresh = (pace: KhatmPace = { by: 'amount', unit: 'juz', count: 1 }) => startKhatm(NO_KHATM, pace, DAY, EVERY);
+
+  test('any stretch is read into the khatm; the next to read stays the first unread ayah', () => {
+    const juz30 = juzRange(30);
+    const r = readIntoKhatm(fresh(), juz30, DAY)!;
+    expect(r.added).toEqual([juz30]);
+    expect(r.state.current).toMatchObject({ position: 1, read: [juz30] });
+    // Overlapping and touching stretches merge; only what is new is added.
+    const more = readIntoKhatm(r.state, { start: juz30.start - 10, end: juz30.start + 5 }, DAY)!;
+    expect(more.added).toEqual([{ start: juz30.start - 10, end: juz30.start - 1 }]);
+    expect(more.state.current!.read).toEqual([{ start: juz30.start - 10, end: TOTAL_AYAHS }]);
+    // Reading from the start runs the position on past everything already read.
+    const start = readIntoKhatm(more.state, { start: 1, end: juz30.start - 11 }, DAY)!;
+    expect(start.finished).toBe(true);
+    expect(start.state).toEqual({ current: null, completed: 1, lastFinished: DAY });
+    expect(readIntoKhatm(NO_KHATM, juz30, DAY)).toBeNull();
+    expect(readIntoKhatm(fresh(), { start: 10, end: 5 }, DAY)).toBeNull();
+  });
+
+  test('share, pages and juz count what is read, wherever it is', () => {
+    const r = readIntoKhatm(fresh(), juzRange(30), DAY)!.state;
+    const k = r.current!;
+    expect(khatmShareOf(k)).toBeCloseTo(linesOf(juzRange(30).start, TOTAL_AYAHS) / TOTAL_LINES, 9);
+    const outlook = khatmOutlook(r, DAY, EVERY)!;
+    expect(outlook.share).toBe(khatmShareOf(k));
+    const tally = khatmTally(k, outlook, [], DAY);
+    expect(tally.juzRead).toBe(1);
+    expect(tally.pages).toBeGreaterThan(20);
+  });
+
+  test('the day\'s portion stops where a stretch already read begins, and the next day starts after it', () => {
+    // A juz a day, with Juz 2 already read: today is Juz 1, tomorrow Juz 3.
+    const k0 = settleKhatm(readIntoKhatm(fresh(), juzRange(2), DAY)!.state, shiftDay(DAY, 1), EVERY).state;
+    expect(k0.current!.today).toMatchObject({ from: 1 });
+    expect(k0.current!.today!.to).toBeLessThanOrEqual(juzRange(1).end);
+    const ahead = readingAhead(k0, shiftDay(DAY, 1), EVERY, 1, 3);
+    expect(ahead[1].range!.start).toBe(juzRange(3).start);
+    // Portions never run into a read stretch, even when the amount would.
+    const two = startKhatm(NO_KHATM, { by: 'amount', unit: 'juz', count: 2 }, DAY, EVERY);
+    const gap = readIntoKhatm(two, juzRange(2), DAY)!.state.current!;
+    expect(portionEnd(gap.pace, 1, shiftDay(DAY, 1), EVERY, 1, gap.read)).toBe(juzRange(1).end);
+  });
+
+  test('the finish day counts unread ayahs only', () => {
+    const pace: KhatmPace = { by: 'amount', unit: 'juz', count: 1 };
+    const plain = khatmOutlook(fresh(pace), DAY, EVERY)!;
+    let s = fresh(pace);
+    for (const j of [10, 20, 30]) s = readIntoKhatm(s, juzRange(j), DAY)!.state;
+    const read = khatmOutlook(s, DAY, EVERY)!;
+    expect(read.finish).not.toBeNull();
+    expect(read.finish! < plain.finish!).toBe(true);
+    expect(daysSpanOf(plain.finish!, read.finish!)).toBe(3);
+  });
+
+  test('saved before out of order: everything before the position is read; a damaged list falls back to that', () => {
+    const old = readKhatm(JSON.stringify({ current: { started: DAY, position: 50, pace: { by: 'amount', unit: 'juz', count: 1 }, today: null }, completed: 0, lastFinished: null }));
+    expect(old.current!.read).toBeUndefined();
+    expect(readOf(old.current!)).toEqual([{ start: 1, end: 49 }]);
+    const saved = readKhatm(JSON.stringify({ current: { started: DAY, position: 1, read: [{ start: 100, end: 200 }, { start: 1, end: 9 }], pace: { by: 'amount', unit: 'juz', count: 1 }, today: null }, completed: 0, lastFinished: null }));
+    expect(saved.current).toMatchObject({ position: 10, read: [{ start: 1, end: 9 }, { start: 100, end: 200 }] });
+    const damaged = readKhatm(JSON.stringify({ current: { started: DAY, position: 50, read: [{ start: 9, end: 3 }], pace: { by: 'amount', unit: 'juz', count: 1 }, today: null }, completed: 0, lastFinished: null }));
+    expect(damaged.current).toMatchObject({ position: 50 });
+    expect(readOf(damaged.current!)).toEqual([{ start: 1, end: 49 }]);
+    // The round trip keeps what is read.
+    expect(readKhatm(JSON.stringify(saved))).toEqual(saved);
+  });
+});
+
+const daysSpanOf = (a: string, b: string) => Math.round((Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8)) - Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8))) / 86_400_000);

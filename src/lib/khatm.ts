@@ -8,8 +8,14 @@
  * kind 'read'), so a day with reading done is a recited day for the streak and
  * freezes by the one rule those already use (a day with a log row).
  *
- * A khatm is a position (the next ayah to read, Al-Fatihah 1 to An-Nas 6) and a
- * pace: finish by a day, or a fixed amount each reading day (quarters, hizb,
+ * A khatm is what has been read of it (`read`: ayah ranges, in any order: owner,
+ * 2026-12-02, "if I read a random juz or surah I should be able to log that into
+ * the khatm") and a pace. Its `position` is the first ayah not yet read, where
+ * the day's portion starts; the portion runs over unread ayahs only and stops at
+ * the next stretch already read. It is complete when every ayah is read. A khatm
+ * saved before `read` existed read in order: absent, `read` is everything before
+ * `position` (`readOf`), so older khatms, backups and apps read it the same way.
+ * Its pace: finish by a day, or a fixed amount each reading day (quarters, hizb,
  * juz, or minutes at the reader's own reading speed). Reading days are the
  * reciter's active days (`settings.days`): one schedule for everything, so a
  * rest day is a rest day for reading too, and the streak's rest days are the
@@ -27,7 +33,7 @@
  * measure the plan engine uses too; it is never shown.
  */
 import { AYAH_LINES, type AyahRange, juzOfAyah, juzRange, passageRange, quarterOfAyah, quarterRange, TOTAL_AYAHS, TOTAL_PASSAGES, TOTAL_QUARTERS } from '@/data/quran';
-import { describeRange, titleOf } from '@/lib/labels';
+import { describeRange, mergeRanges, titleOf } from '@/lib/labels';
 import { khatmPagesRead, PRINT_PAGES } from '@/lib/pages';
 import { dayKey, shiftDay, weekdayOf } from '@/lib/strength';
 
@@ -78,8 +84,13 @@ export type KhatmPace =
 export type Khatm = {
   /** The day it began (YYYY-MM-DD). */
   started: string;
-  /** The next ayah to read, 1 to TOTAL_AYAHS. */
+  /** The first ayah not yet read, 1 to TOTAL_AYAHS: where the day's portion starts. */
   position: number;
+  /**
+   * Everything read in this khatm, in any order: merged, ascending, disjoint, always including every ayah before
+   * `position`. Absent (a khatm saved before 2026-12-02, read in order): everything before `position` (`readOf`).
+   */
+  read?: AyahRange[];
   pace: KhatmPace;
   /**
    * The day's portion as fixed when the day began: `from` is where the reader
@@ -118,6 +129,63 @@ export function linesOf(start: number, end: number): number {
   if (end < start) return 0;
   return LINES_BEFORE[Math.min(end, TOTAL_AYAHS)] - LINES_BEFORE[Math.max(1, start) - 1];
 }
+
+// ---------------------------------------------------------------- what is read
+
+/** The khatm's read ranges: `read`, or everything before `position` for a khatm saved before it. */
+export function readOf(k: Pick<Khatm, 'position' | 'read'>): AyahRange[] {
+  return k.read ?? (k.position > 1 ? [{ start: 1, end: Math.min(TOTAL_AYAHS, k.position - 1) }] : []);
+}
+
+/** `ranges` without the ayahs of `cut` (both merged). */
+export function rangesWithout(ranges: readonly AyahRange[], cut: readonly AyahRange[]): AyahRange[] {
+  let out = mergeRanges([...ranges]);
+  for (const c of mergeRanges([...cut])) {
+    const next: AyahRange[] = [];
+    for (const r of out) {
+      if (c.end < r.start || c.start > r.end) {
+        next.push(r);
+        continue;
+      }
+      if (r.start < c.start) next.push({ start: r.start, end: c.start - 1 });
+      if (r.end > c.end) next.push({ start: c.end + 1, end: r.end });
+    }
+    out = next;
+  }
+  return out;
+}
+
+/** The first ayah at or after `from` not in `read` (merged); TOTAL_AYAHS + 1 when there is none. */
+export function firstUnreadFrom(read: readonly AyahRange[], from = 1): number {
+  let at = Math.max(1, from);
+  for (const r of read) {
+    if (r.end < at) continue;
+    if (r.start > at) break;
+    at = r.end + 1;
+  }
+  return at;
+}
+
+/** The last ayah of the unread stretch beginning at `from`: just before the next read range, or An-Nas 6. */
+export function unreadEnd(read: readonly AyahRange[], from: number): number {
+  for (const r of read) if (r.start > from) return r.start - 1;
+  return TOTAL_AYAHS;
+}
+
+/** Lines of ayahs `start` to `end` not in `read` (merged). */
+export function unreadLines(read: readonly AyahRange[] | undefined, start: number, end: number): number {
+  let lines = linesOf(start, end);
+  if (!read) return lines;
+  for (const r of read) {
+    if (r.end < start) continue;
+    if (r.start > end) break;
+    lines -= linesOf(Math.max(start, r.start), Math.min(end, r.end));
+  }
+  return lines;
+}
+
+/** True when every ayah is read. */
+const allRead = (read: readonly AyahRange[]) => read.length === 1 && read[0].start === 1 && read[0].end === TOTAL_AYAHS;
 
 const QUARTER_ENDS = new Set(Array.from({ length: TOTAL_QUARTERS }, (_, i) => quarterRange(i + 1).end));
 
@@ -226,23 +294,27 @@ export function nthReadingDay(days: boolean[], from: string, n: number): string 
  * last ayah. With a finish day, what is left is shared over the reading days
  * left (this one included); past the finish day, or when that is more than
  * MAX_DAY_JUZ, the day is held at MAX_DAY_JUZ. `speed` scales minutes (1 as
- * assumed, 2 twice as long).
+ * assumed, 2 twice as long). `read` (the khatm's read ranges, `from` unread):
+ * what is left counts unread ayahs only, and the portion never runs into a
+ * stretch already read (it ends where that begins). Without it, the plain
+ * in-order khatm.
  */
-export function portionEnd(pace: KhatmPace, from: number, day: string, days: boolean[], speed = 1): number {
+export function portionEnd(pace: KhatmPace, from: number, day: string, days: boolean[], speed = 1, read?: readonly AyahRange[]): number {
   if (from > TOTAL_AYAHS) return TOTAL_AYAHS;
-  const left = linesOf(from, TOTAL_AYAHS);
+  const left = unreadLines(read, from, TOTAL_AYAHS);
+  const stretch = read ? unreadEnd(read, from) : TOTAL_AYAHS;
   if (pace.by === 'date') {
     const daysLeft = readingDaysBetween(days, day, pace.finish);
     const share = daysLeft <= 0 ? Infinity : left / daysLeft;
-    if (share > MAX_DAY_LINES) return stopNear(from, MAX_DAY_LINES);
+    if (share > MAX_DAY_LINES) return Math.min(stretch, stopNear(from, MAX_DAY_LINES));
     // The last reading day takes all that is left, whatever its length.
-    return daysLeft <= 1 ? TOTAL_AYAHS : stopNear(from, share);
+    return daysLeft <= 1 ? stretch : Math.min(stretch, stopNear(from, share));
   }
   const target = pace.unit === 'minutes' ? amountLines(pace, speed) : 0;
-  const end = pace.unit === 'minutes' ? stopNear(from, target) : quartersFrom(from, pace.count * QUARTERS_IN[pace.unit]);
+  const end = Math.min(stretch, pace.unit === 'minutes' ? stopNear(from, target) : quartersFrom(from, pace.count * QUARTERS_IN[pace.unit]));
   // A short tail is read with the day rather than on a day of its own.
   const day1 = linesOf(from, end);
-  return linesOf(end + 1, TOTAL_AYAHS) < TAIL_SHARE * Math.max(day1, 1) ? TOTAL_AYAHS : end;
+  return linesOf(end + 1, stretch) < TAIL_SHARE * Math.max(day1, 1) ? stretch : end;
 }
 
 /** Lines a fixed amount is, at `speed` for minutes. */
@@ -259,7 +331,7 @@ export function amountLines(pace: Extract<KhatmPace, { by: 'amount' }>, speed = 
 export function settleKhatm(state: KhatmState, day: string, days: boolean[], speed = 1): { state: KhatmState; changed: boolean } {
   const k = state.current;
   if (!k || k.today?.day === day) return { state, changed: false };
-  const to = isReadingDay(days, day) ? portionEnd(k.pace, k.position, day, days, speed) : k.position - 1;
+  const to = isReadingDay(days, day) ? portionEnd(k.pace, k.position, day, days, speed, k.read) : k.position - 1;
   return { state: { ...state, current: { ...k, today: { day, from: k.position, to } } }, changed: true };
 }
 
@@ -268,13 +340,13 @@ export function withPace(state: KhatmState, pace: KhatmPace, day: string, days: 
   const k = state.current;
   if (!k) return state;
   const from = k.today?.day === day ? k.today.from : k.position;
-  const to = isReadingDay(days, day) ? portionEnd(pace, from, day, days, speed) : from - 1;
+  const to = isReadingDay(days, day) ? portionEnd(pace, from, day, days, speed, k.read) : from - 1;
   return { ...state, current: { ...k, pace, today: { day, from, to } } };
 }
 
 /** A new khatm from Al-Fatihah 1, today's portion fixed. */
 export function startKhatm(state: KhatmState, pace: KhatmPace, day: string, days: boolean[], speed = 1): KhatmState {
-  const fresh: KhatmState = { ...state, current: { started: day, position: 1, pace, today: null } };
+  const fresh: KhatmState = { ...state, current: { started: day, position: 1, read: [], pace, today: null } };
   return settleKhatm(fresh, day, days, speed).state;
 }
 
@@ -284,27 +356,38 @@ export function stopKhatm(state: KhatmState): KhatmState {
 }
 
 export type Reading = {
-  /** What was read: from the position to the stop chosen. */
+  /** What was read. */
   range: AyahRange;
+  /** The ayahs of it not read before in this khatm (none when it was all read already). */
+  added: AyahRange[];
   state: KhatmState;
-  /** This reading reached An-Nas 6: the khatm is complete. */
+  /** This reading read the last ayahs not yet read: the khatm is complete. */
   finished: boolean;
 };
 
 /**
- * Reading from where the reader stands to ayah `to` (inclusive), on `day`.
- * Null when `to` is before the position or no khatm is going. Reaching An-Nas 6
- * completes the khatm: the count goes up and there is no current khatm until
- * the next is started.
+ * Reading `range` (anywhere, in any order) into the khatm on `day`: its ayahs are read, and `position` moves to the
+ * first ayah still unread. Null when no khatm is going or the range is not one. Reading the last unread ayahs
+ * completes the khatm: the count goes up and there is no current khatm until the next is started.
+ */
+export function readIntoKhatm(state: KhatmState, range: AyahRange, day: string): Reading | null {
+  const k = state.current;
+  if (!k || !Number.isInteger(range.start) || !Number.isInteger(range.end) || range.start < 1 || range.end < range.start || range.end > TOTAL_AYAHS) return null;
+  const before = readOf(k);
+  const added = rangesWithout([range], before);
+  const read = mergeRanges([...before, range]);
+  if (allRead(read)) return { range, added, finished: true, state: { current: null, completed: state.completed + 1, lastFinished: day } };
+  return { range, added, finished: false, state: { ...state, current: { ...k, read, position: firstUnreadFrom(read) } } };
+}
+
+/**
+ * Reading from where the reader stands to ayah `to` (inclusive), on `day`: `readIntoKhatm` from the position. Null
+ * when `to` is before the position or no khatm is going.
  */
 export function recordReading(state: KhatmState, to: number, day: string): Reading | null {
   const k = state.current;
   if (!k || !Number.isInteger(to) || to < k.position || to > TOTAL_AYAHS) return null;
-  const range = { start: k.position, end: to };
-  if (to === TOTAL_AYAHS) {
-    return { range, finished: true, state: { current: null, completed: state.completed + 1, lastFinished: day } };
-  }
-  return { range, finished: false, state: { ...state, current: { ...k, position: to + 1 } } };
+  return readIntoKhatm(state, { start: k.position, end: to }, day);
 }
 
 /** Noor for reading the range: modest, by length, at least 1. */
@@ -349,7 +432,9 @@ export function readingToday(state: KhatmState, day: string, days: boolean[], sp
   const rest = to < from;
   const portion = rest ? null : { start: from, end: to };
   const left = !rest && settled.position <= to ? { start: settled.position, end: to } : null;
-  return { day, rest, portion, left, done: !rest && !left, minutes: readMinutes(left ?? portion, speed), next: settled.position };
+  const shown = left ?? portion;
+  const minutes = shown ? (unreadLines(left ? settled.read : undefined, shown.start, shown.end) * READ_SECONDS_PER_LINE * speed) / 60 : 0;
+  return { day, rest, portion, left, done: !rest && !left, minutes, next: settled.position };
 }
 
 export type ReadingDay = {
@@ -365,12 +450,19 @@ export type ReadingDay = {
  * full: for the week ahead and the finish day. Today shows what is left of it.
  */
 export function readingAhead(state: KhatmState, day: string, days: boolean[], speed: number, count: number, untilDone = false): ReadingDay[] {
+  return projectReading(state, day, days, speed, count, untilDone).days;
+}
+
+/** `readingAhead`, and whether the projection reached the end of the khatm (nothing left unread). */
+function projectReading(state: KhatmState, day: string, days: boolean[], speed: number, count: number, untilDone: boolean): { days: ReadingDay[]; done: boolean } {
   const k = settleKhatm(state, day, days, speed).state.current;
   const out: ReadingDay[] = [];
-  if (!k?.today) return out;
+  if (!k?.today) return { days: out, done: false };
   const today = readingToday({ ...state, current: k }, day, days, speed)!;
   out.push({ day, rest: today.rest, range: today.left, minutes: today.left ? today.minutes : 0 });
-  let position = Math.max(k.position, k.today.to + 1);
+  // Read so far, and each day's portion as if read: the next day starts at the first ayah still unread.
+  let read = k.read ? mergeRanges(today.left ? [...k.read, today.left] : k.read) : undefined;
+  let position = read ? firstUnreadFrom(read) : Math.max(k.position, k.today.to + 1);
   let key = day;
   for (let i = 1; i < count; i++) {
     if (untilDone && position > TOTAL_AYAHS) break;
@@ -379,12 +471,15 @@ export function readingAhead(state: KhatmState, day: string, days: boolean[], sp
       out.push({ day: key, rest: !isReadingDay(days, key), range: null, minutes: 0 });
       continue;
     }
-    const end = portionEnd(k.pace, position, key, days, speed);
+    const end = portionEnd(k.pace, position, key, days, speed, read);
     const range = { start: position, end };
     out.push({ day: key, rest: false, range, minutes: readMinutes(range, speed) });
-    position = end + 1;
+    if (read) {
+      read = mergeRanges([...read, range]);
+      position = firstUnreadFrom(read);
+    } else position = end + 1;
   }
-  return out;
+  return { days: out, done: position > TOTAL_AYAHS };
 }
 
 export type KhatmOutlook = {
@@ -412,7 +507,7 @@ export function khatmOutlook(state: KhatmState, day: string, days: boolean[], sp
   // Today counts as a day left only while its portion is still to read.
   const todayLeft = !!k.today && k.today.day === day && k.today.to >= k.today.from && k.position <= k.today.to;
   const firstDay = todayLeft ? day : shiftDay(day, 1);
-  const left = linesOf(k.position, TOTAL_AYAHS);
+  const left = unreadLines(k.read, k.position, TOTAL_AYAHS);
   let perDay: number;
   let late = false;
   let suggest: string | null = null;
@@ -426,18 +521,20 @@ export function khatmOutlook(state: KhatmState, day: string, days: boolean[], sp
   } else {
     perDay = amountLines(k.pace, speed);
   }
-  const ahead = readingAhead(state, day, days, speed, MAX_PROJECT_DAYS, true);
-  const last = ahead.findIndex((d) => d.range?.end === TOTAL_AYAHS);
-  const finish = left <= 0 ? day : last >= 0 ? ahead[last].day : null;
+  const ahead = projectReading(state, day, days, speed, MAX_PROJECT_DAYS, true);
+  let last = -1;
+  if (ahead.done) for (let i = ahead.days.length - 1; i >= 0 && last < 0; i--) if (ahead.days[i].range) last = i;
+  const finish = left <= 0 ? day : last >= 0 ? ahead.days[last].day : null;
   return { share, juz: juzOfAyah(Math.min(k.position, TOTAL_AYAHS)), finish, perDay, late, suggest, planned };
 }
 
 /**
- * Share of the Quran a khatm has read, 0 to 1, by length (lines before its position over all lines), at full
- * precision. The one khatm share: every ring, bar and percentage reads it (docs/METRICS.md).
+ * Share of the Quran a khatm has read, 0 to 1, by length (lines of what is read, in any order, over all lines), at
+ * full precision. The one khatm share: every ring, bar and percentage reads it (docs/METRICS.md).
  */
-export function khatmShareOf(k: Pick<Khatm, 'position'>): number {
-  return Math.min(1, Math.max(0, linesOf(1, k.position - 1) / TOTAL_LINES));
+export function khatmShareOf(k: Pick<Khatm, 'position' | 'read'>): number {
+  const lines = readOf(k).reduce((sum, r) => sum + linesOf(r.start, r.end), 0);
+  return Math.min(1, Math.max(0, lines / TOTAL_LINES));
 }
 
 /**
@@ -464,7 +561,7 @@ export const KHATM_PAGES = PRINT_PAGES;
 export type KhatmTally = {
   /** Printed pages completed (every ayah of the page read; `lib/pages` `khatmPagesRead`). */
   pages: number;
-  /** Juz read to their end. */
+  /** Juz read whole (every ayah, in any order). */
   juzRead: number;
   /** Days with reading logged since the khatm began. */
   daysActive: number;
@@ -474,11 +571,15 @@ export type KhatmTally = {
 
 /** The khatm screen's figures (owner's design, 2026-12-01), from where the khatm stands, its outlook and the log. */
 export function khatmTally(k: Khatm, outlook: Pick<KhatmOutlook, 'finish'>, log: readonly { day: string; kind: string }[], today: string): KhatmTally {
+  const read = readOf(k);
   let juzRead = 0;
-  for (let j = 1; j <= 30; j++) if (juzRange(j).end < k.position) juzRead = j;
+  for (let j = 1; j <= 30; j++) {
+    const juz = juzRange(j);
+    if (read.some((r) => r.start <= juz.start && r.end >= juz.end)) juzRead++;
+  }
   const days = new Set(log.filter((r) => r.kind === READ_LOG && r.day >= k.started).map((r) => r.day));
   return {
-    pages: khatmPagesRead(k.position),
+    pages: khatmPagesRead(read),
     juzRead,
     daysActive: days.size,
     daysLeft: outlook.finish ? Math.max(0, daysSpan(today, outlook.finish)) : null,
@@ -553,6 +654,16 @@ const UNITS: readonly ReadUnit[] = ['quarter', 'hizb', 'juz', 'minutes'];
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const isAyah = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= TOTAL_AYAHS;
 
+function readRangeList(v: unknown): AyahRange[] | null {
+  if (!Array.isArray(v)) return null;
+  const out: AyahRange[] = [];
+  for (const r of v) {
+    if (!r || typeof r !== 'object' || !isAyah((r as AyahRange).start) || !isAyah((r as AyahRange).end) || (r as AyahRange).end < (r as AyahRange).start) return null;
+    out.push({ start: (r as AyahRange).start, end: (r as AyahRange).end });
+  }
+  return out;
+}
+
 function readPace(v: unknown): KhatmPace | null {
   if (!v || typeof v !== 'object') return null;
   const p = v as Partial<{ by: string; finish: unknown; unit: unknown; count: unknown }>;
@@ -588,7 +699,14 @@ export function readKhatm(text: string | null | undefined): KhatmState {
       t && typeof t === 'object' && isDay(t.day) && isAyah(t.from) && Number.isInteger(t.to) && (t.to as number) >= (t.from as number) - 1 && (t.to as number) <= TOTAL_AYAHS
         ? { day: t.day, from: t.from, to: t.to as number }
         : null;
-    current = { started: c.started, position: c.position, pace, today };
+    // What is read: kept when readable, always with everything before the position; the position is then the first
+    // ayah still unread. A damaged list falls back to the in-order khatm (everything before the position).
+    const listed = readRangeList(c.read);
+    if (listed) {
+      const read = mergeRanges([...listed, ...(c.position > 1 ? [{ start: 1, end: c.position - 1 }] : [])]);
+      const position = firstUnreadFrom(read);
+      current = position <= TOTAL_AYAHS ? { started: c.started, position, read, pace, today } : { started: c.started, position: c.position, pace, today };
+    } else current = { started: c.started, position: c.position, pace, today };
   }
   return { current, completed, lastFinished };
 }

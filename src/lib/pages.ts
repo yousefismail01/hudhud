@@ -120,7 +120,7 @@ export function pagesCompleted(ranges: readonly AyahRange[]): number {
   return pagesCompletedList(ranges).length;
 }
 
-/** Khatm coverage in pages: printed pages completed by everything before `position` (the next ayah to read). */
-export function khatmPagesRead(position: number): number {
-  return position <= 1 ? 0 : pagesCompleted([{ start: 1, end: Math.min(TOTAL_AYAHS, position - 1) }]);
+/** Khatm coverage in pages: printed pages completed by what the khatm has read (lib/khatm `readOf`, in any order). */
+export function khatmPagesRead(read: readonly AyahRange[]): number {
+  return read.length ? pagesCompleted(read) : 0;
 }

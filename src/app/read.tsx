@@ -14,7 +14,7 @@ import { Rise } from '@/components/motion';
 import { type AyahRange, ayahRef, quarterOfAyah, quarterRange, TOTAL_AYAHS } from '@/data/quran';
 import { thePrint } from '@/data/mushafs';
 import { clockText, spokenClock } from '@/lib/clock';
-import { isStop, linesOf, nextPace, readMinutes, readTitle, stopsBetween } from '@/lib/khatm';
+import { isStop, khatmShareOf, nextPace, readMinutes, readOf, readTitle, stopsBetween, unreadEnd } from '@/lib/khatm';
 import { labelOf, pageRefOf, quarterName } from '@/lib/labels';
 import { qcfPageOf } from '@/lib/qcf';
 import { idleLimitMs } from '@/lib/reading-session';
@@ -72,8 +72,9 @@ function Read() {
     if (!k) return null;
     const from = k.position;
     // Today's portion, what is left of it; reading more (or on a rest day) offers the rest of the quarter.
-    const end = more !== '1' && reading?.left ? reading.left.end : quarterRange(quarterOfAyah(from)).end;
-    return { from, end, pace: k.pace, started: k.started, more: more === '1' };
+    // Never into a stretch already read out of order (lib/khatm `unreadEnd`): the next reading starts after it.
+    const end = more !== '1' && reading?.left ? reading.left.end : Math.min(unreadEnd(readOf(k), from), quarterRange(quarterOfAyah(from)).end);
+    return { from, end, pace: k.pace, started: k.started, more: more === '1', share: khatmShareOf(k) };
   });
   // The session (lib/reading-session): begun on Begin, kept on the phone, offered back if left unfinished.
   const timer = useReadingSession();
@@ -100,7 +101,7 @@ function Read() {
   };
   const timing = timer.state !== 'idle';
   const isMore = span?.more ?? false;
-  const share = span ? linesOf(1, span.from - 1) / linesOf(1, TOTAL_AYAHS) : 0;
+  const share = plan?.share ?? 0;
   // Close (or any exit) with time on the timer asks first; once the reading is logged nothing asks.
   const release = useTimerGuard(timer.clock, !done, 'Nothing is logged until you say where you stopped.');
   // Swiping back leaves like Close does (the guard asks once the timer holds time); after logging, the moments lead out.

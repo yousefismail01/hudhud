@@ -208,9 +208,16 @@ export default function KhatmScreen() {
           <View style={styles.rowRule} />
           <Row
             icon={<SymbolView accessible={false} name="list.bullet.indent" size={icon.l} tintColor={hue.emerald.base} />}
-            title="Where you are"
+            title="Next to read"
             line={`${ref(k.position)} · ${placeOf(k.position)}`}
             onPress={() => router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(k.position)) } })}
+          />
+          <View style={styles.rowRule} />
+          <Row
+            icon={<SymbolView accessible={false} name="plus" size={icon.l} tintColor={hue.violet.base} />}
+            title="Log reading"
+            line="A surah or juz, in any order"
+            onPress={() => router.push({ pathname: '/log-session', params: { kind: 'read' } })}
           />
           <View style={styles.rowRule} />
           <Row icon={<SymbolView accessible={false} name="calendar" size={icon.l} tintColor={hue.violet.base} />} title="Schedule" line={readDays === 7 ? 'Reading every day' : `Reading ${readDays} days a week`} onPress={() => router.push('/plan')} />

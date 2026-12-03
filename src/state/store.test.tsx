@@ -2064,7 +2064,7 @@ describe('deleting an entry', () => {
     expect(h.store.log).toHaveLength(2);
   });
 
-  test('a reading session: the khatm goes back to where it was; once read on from, it stays', async () => {
+  test('a reading session: what it read is unread in the khatm again, whatever was read since', async () => {
     await setUp();
     await h.act((s) => s.startReading({ by: 'amount', unit: 'juz', count: 1 }));
     await h.act((s) => s.logReading(7));
@@ -2079,14 +2079,14 @@ describe('deleting an entry', () => {
     await h.act((s) => s.logReading(7));
     await h.act((s) => s.logReading(20));
     const earlier = entryId(h.store, 0);
-    expect(await h.act((s) => s.deletionOf(earlier))).toBe('reading-stays');
-    expect(await h.act((s) => s.deleteEntry(earlier))).toBe('reading-stays');
-    expect(h.store.khatm.current?.position).toBe(21);
-    // The last one now goes back to where it began.
+    expect(await h.act((s) => s.deletionOf(earlier))).toBe('reading');
+    expect(await h.act((s) => s.deleteEntry(earlier))).toBe('reading');
+    // Ayahs 1–7 are unread again; 8–20 stay read.
+    expect(h.store.khatm.current).toMatchObject({ position: 1, read: [{ start: 8, end: 20 }] });
     expect(await h.act((s) => s.deleteEntry(entryId(h.store, 0)))).toBe('reading');
-    expect(h.store.khatm.current?.position).toBe(8);
+    expect(h.store.khatm.current).toMatchObject({ position: 1, read: [] });
     await h.restart();
-    expect(h.store.khatm.current?.position).toBe(8);
+    expect(h.store.khatm.current?.position).toBe(1);
     expect(h.store.log).toEqual([]);
   });
 
@@ -2218,25 +2218,34 @@ describe('quick entry: recite now, read a stretch', () => {
     expect(await h.act((s) => s.reciteNow({ kind: 'new', ranges: fresh.ranges }))).toEqual({ ok: true, id: 'new' });
   });
 
-  test('read a stretch: through the khatm it moves the khatm; elsewhere it is logged as reading and the khatm stays', async () => {
+  test('read a stretch: into the khatm wherever it is, in any order; kept out on request', async () => {
     await setUp();
     await h.act((s) => s.startReading({ by: 'amount', unit: 'juz', count: 1 }));
     const on = await h.act((s) => s.logRead({ start: 1, end: 7 }));
     expect(on).toMatchObject({ range: { start: 1, end: 7 } });
     expect(h.store.khatm.current?.position).toBe(8);
+    // Al-Mulk, far ahead: read into the khatm; the next to read is still ayah 8.
     const away = await h.act((s) => s.logRead({ start: mulk.start, end: mulk.end }));
     expect(away).toMatchObject({ range: mulk, finished: false });
-    expect(h.store.khatm.current?.position).toBe(8);
+    expect(h.store.khatm.current).toMatchObject({ position: 8, read: [{ start: 1, end: 7 }, mulk] });
+    // Kept out of the khatm: logged as reading only.
+    const naba = surahRange(78);
+    await h.act((s) => s.logRead(naba, 0, null, { khatm: false }));
+    expect(h.store.khatm.current?.read).toEqual([{ start: 1, end: 7 }, mulk]);
     expect(h.store.log.map((r) => [r.kind, r.title])).toEqual([
       ['read', expect.any(String)],
       ['read', 'Al-Mulk'],
+      ['read', 'An-Naba'],
     ]);
     expect(h.store.streak).toBe(1);
-    // Deleting the one away from the khatm takes only it.
+    // Deleting the one kept out takes only it; deleting Al-Mulk unreads it in the khatm.
+    const kept = h.store.log[2].id!;
+    expect(await h.act((s) => s.deletionOf(kept))).toBe('plain');
+    expect(await h.act((s) => s.deleteEntry(kept))).toBe('plain');
     const id = h.store.log[1].id!;
-    expect(await h.act((s) => s.deletionOf(id))).toBe('plain');
-    expect(await h.act((s) => s.deleteEntry(id))).toBe('plain');
-    expect(h.store.khatm.current?.position).toBe(8);
+    expect(await h.act((s) => s.deletionOf(id))).toBe('reading');
+    expect(await h.act((s) => s.deleteEntry(id))).toBe('reading');
+    expect(h.store.khatm.current).toMatchObject({ position: 8, read: [{ start: 1, end: 7 }] });
     // With no khatm, reading is still a read day.
     await h.act((s) => s.stopReading());
     await h.advanceTo(at(1));

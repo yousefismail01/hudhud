@@ -31,7 +31,7 @@ import type { LogRow, ProgressRow } from '@/lib/db';
 import { type FreezeChange, type FreezeState, resettleFreezes } from '@/lib/freeze';
 import { goalMet } from '@/lib/goals';
 import { type HeartItem, NO_HEART, stillHeld } from '@/lib/heart';
-import type { KhatmState } from '@/lib/khatm';
+import { firstUnreadFrom, type KhatmState, rangesWithout, readOf } from '@/lib/khatm';
 import { type PaceState, speedOf, sameSpeed } from '@/lib/pace';
 import { type Agenda, type PartRating, type PlanSettings, rebuildPlan, type Task } from '@/lib/plan';
 import { ayahAfter, type Prior, priorOf } from '@/lib/recitation';
@@ -155,16 +155,45 @@ const isReadRecord = (v: unknown): v is ReadRecord => {
 const TOTAL_AYAHS_READ = 6236;
 
 /**
- * What a reading session keeps: the khatm's start day (`s`), the ayah the session began at (`f`), the
- * position after it (`t`, null when it finished the khatm), the count of khatms before it (`c`), and
- * when it finished one, the khatm as it was (`b`).
+ * What a khatm's reading session keeps: the khatm's start day (`s`), the ayah the session began at (`f`), the
+ * position after it (`t`, null when it finished the khatm), the count of khatms before it (`c`), the ayahs it read
+ * that the khatm had not read before (`a`, ranges; absent on sessions saved before reading out of order, which read
+ * from `f` to just before `t`), and when it finished one, the khatm as it was (`b`).
  */
-export type ReadUndo = { s: string; f: number; t: number | null; c: number; b?: KhatmState };
+export type ReadUndo = { s: string; f: number; t: number | null; c: number; a?: [number, number][]; b?: KhatmState };
 
-/** The undo a reading session keeps. */
-export function readingUndo(before: KhatmState, from: number, after: KhatmState): ReadUndo | null {
+/** The undo a khatm's reading session keeps: `added` is what it read that the khatm had not (`Reading.added`). */
+export function readingUndo(before: KhatmState, from: number, after: KhatmState, added?: readonly AyahRange[]): ReadUndo | null {
   if (!before.current) return null;
-  return { s: before.current.started, f: from, t: after.current?.position ?? null, c: before.completed, ...(after.current ? {} : { b: before }) };
+  return {
+    s: before.current.started,
+    f: from,
+    t: after.current?.position ?? null,
+    c: before.completed,
+    ...(added ? { a: added.map((r): [number, number] => [r.start, r.end]) } : {}),
+    ...(after.current ? {} : { b: before }),
+  };
+}
+
+/** The ayahs a khatm's reading session added to it (`a`, or for an older session, `f` to just before `t`). */
+function addedBy(k: ReadUndo): AyahRange[] {
+  if (k.a) return k.a.map(([start, end]) => ({ start, end }));
+  return k.t === null ? [] : k.t > k.f ? [{ start: k.f, end: k.t - 1 }] : [];
+}
+
+/**
+ * What later reading sessions of the same khatm read (`later`: the entries after the one deleted): the ayahs they
+ * read stay read when an earlier session is deleted.
+ */
+export function laterKhatmReading(k: ReadUndo, later: readonly { undo: Undo }[]): AyahRange[] {
+  const out: AyahRange[] = [];
+  for (const { undo } of later) {
+    const o = undo.k;
+    if (!o || o.s !== k.s || o.c !== k.c) continue;
+    if (undo.r?.k) out.push(...undo.r.g.map(([start, end]) => ({ start, end })));
+    else out.push(...addedBy(o));
+  }
+  return out;
 }
 
 /** What an edit keeps: its rows (`a`) and the rows they replaced (`b`). */
@@ -203,7 +232,8 @@ const isKhatm = (v: unknown): v is KhatmState => !!v && typeof v === 'object' &&
 const isReadUndo = (v: unknown): v is ReadUndo => {
   if (!v || typeof v !== 'object') return false;
   const r = v as ReadUndo;
-  return typeof r.s === 'string' && isInt(r.f) && (r.t === null || isInt(r.t)) && isInt(r.c) && (r.b === undefined || isKhatm(r.b));
+  const okAdded = r.a === undefined || (Array.isArray(r.a) && r.a.every((g) => Array.isArray(g) && isInt(g[0]) && isInt(g[1]) && g[0] >= 1 && g[1] >= g[0] && g[1] <= TOTAL_AYAHS_READ));
+  return typeof r.s === 'string' && isInt(r.f) && (r.t === null || isInt(r.t)) && isInt(r.c) && okAdded && (r.b === undefined || isKhatm(r.b));
 };
 const isHeartItem = (v: unknown): v is HeartItem =>
   !!v && typeof v === 'object' && isInt((v as HeartItem).passage) && isNum((v as HeartItem).at) && Array.isArray((v as HeartItem).ranges) && (v as HeartItem).ranges.every((r) => r && isInt(r.start) && isInt(r.end));
@@ -457,15 +487,22 @@ export function settingBack<T>(pair: [T, T], now: T, movedLater: boolean): T {
 }
 
 /**
- * The khatm once a reading session is deleted: back to where it was before it, when nothing since
- * moved it on (no later reading, no new khatm begun); else null, and it stays where it is.
+ * The khatm once a reading session is deleted: what it added to the khatm is unread again, except what a later
+ * session of the same khatm also read (`later`, `laterKhatmReading`), so the khatm is as if it had never been read;
+ * null, and it stays where it is, when that changes nothing or the khatm is another one now (finished, a new one
+ * begun).
  */
-export function khatmBack(now: KhatmState, k: ReadUndo): KhatmState | null {
-  // It finished the khatm: it is being read again, from where that session began, unless the next one was begun.
+export function khatmBack(now: KhatmState, k: ReadUndo, later: readonly AyahRange[] = []): KhatmState | null {
+  // It finished the khatm: it is being read again, as it was before that session, unless the next one was begun.
   if (k.b) return !now.current && now.completed === k.c + 1 ? k.b : null;
   const c = now.current;
-  if (!c || c.started !== k.s || c.position !== k.t || now.completed !== k.c) return null;
-  return { ...now, current: { ...c, position: k.f } };
+  if (!c || c.started !== k.s || now.completed !== k.c) return null;
+  const unread = rangesWithout(addedBy(k), later);
+  if (!unread.length) return null;
+  const before = readOf(c);
+  const read = rangesWithout(before, unread);
+  if (JSON.stringify(read) === JSON.stringify(mergeRanges([...before]))) return null;
+  return { ...now, current: { ...c, read, position: firstUnreadFrom(read) } };
 }
 
 /** What deleting an entry does to progress, for the words of its confirmation. */
@@ -474,16 +511,16 @@ export type DeletionCase =
   | 'exact'
   /** Saved before entries kept anything: only the entry goes; progress stays. */
   | 'older'
-  /** A khatm's reading session: the khatm goes back to where it was. */
+  /** A khatm's reading session: what it alone read is unread in the khatm again. */
   | 'reading'
   /** A khatm's reading session read on from since (or an older one): the entry goes; the khatm stays where it is. */
   | 'reading-stays'
   /** Reading away from the khatm: only the entry was ever there. */
   | 'plain';
 
-export function deletionCase(entry: Pick<LogRow, 'kind'>, undo: Undo | null, khatm: KhatmState): DeletionCase {
+export function deletionCase(entry: Pick<LogRow, 'kind'>, undo: Undo | null, khatm: KhatmState, later: readonly { undo: Undo }[] = []): DeletionCase {
   if (entry.kind === 'read') {
-    if (undo?.k) return khatmBack(khatm, undo.k) ? 'reading' : 'reading-stays';
+    if (undo?.k) return khatmBack(khatm, undo.k, laterKhatmReading(undo.k, later)) ? 'reading' : 'reading-stays';
     return undo ? 'plain' : 'reading-stays';
   }
   return undo?.p ? 'exact' : 'older';
@@ -493,7 +530,7 @@ export function deletionCase(entry: Pick<LogRow, 'kind'>, undo: Undo | null, kha
 export const DELETION_WORDS: Record<DeletionCase, string> = {
   exact: 'It comes off your history, streak and noor. Your progress goes back as if it never happened.',
   older: 'This older entry comes off your history, streak and noor. Your progress for it stays.',
-  reading: 'It comes off your history, streak and noor. Your khatm goes back to where it was.',
+  reading: 'It comes off your history, streak and noor, and out of your khatm.',
   'reading-stays': 'It comes off your history, streak and noor. Your khatm stays where it is.',
   plain: 'It comes off your history, streak and noor.',
 };
@@ -547,7 +584,7 @@ export function deletion(input: {
 }): Deletion {
   const { entry, undo, later, time } = input;
   const today = dayKey(time);
-  const kind = deletionCase(entry, undo, input.khatm);
+  const kind = deletionCase(entry, undo, input.khatm, later.logs);
 
   // Progress.
   const progress = undo?.p && typeof entry.seq === 'number' ? rewindProgress(eventOfUndo(entry.seq, entry.at, undo.p), later, input.snapshot, time) : null;
@@ -615,7 +652,7 @@ export function deletion(input: {
   // The khatm.
   let khatm = input.khatm;
   if (entry.kind === 'read' && undo?.k) {
-    const back = khatmBack(khatm, undo.k);
+    const back = khatmBack(khatm, undo.k, laterKhatmReading(undo.k, later.logs));
     if (back) khatm = back;
   }
 

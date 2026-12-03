@@ -184,12 +184,16 @@ Week = `periodOf('week', day)`; rows read with their undo by the store's `weekEn
 - Status, landing, days left: `planStatus().goals` only.
 
 ### 3.8 Khatm (`src/app/khatm.tsx`, `lib/khatm.ts`)
-- "N% complete" `khatmPercent(khatm)`; share = `khatmShareOf(k)` = lines before `position` / all lines, at full
-  precision (the bar and `khatmOutlook().share` read the same figure).
-- "N of 604 pages" = `khatmPagesRead(position)` (`lib/pages`): printed pages of `THE_PRINT` every ayah of which
-  is before the position. A page half read is not counted. 604 = `PRINT_PAGES`.
-- **Juz' read** = juz whose last ayah is before `position`; **Days active** = distinct days of `read` rows
-  since `k.started`; **Days left** = calendar days to the projected finish.
+- A khatm is what has been read of it, in any order (`read`, owner 2026-12-02; `readOf`: a khatm saved before is
+  everything before `position`). `position` ("Next to read") is the first ayah not yet read.
+- "N% complete" `khatmPercent(khatm)`; share = `khatmShareOf(k)` = lines read / all lines, at full precision (the bar
+  and `khatmOutlook().share` read the same figure).
+- "N of 604 pages" = `khatmPagesRead(readOf(k))` (`lib/pages`): printed pages of `THE_PRINT` every ayah of which is
+  read. A page half read is not counted. 604 = `PRINT_PAGES`.
+- **Juz' read** = juz every ayah of which is read; **Days active** = distinct days of `read` rows since `k.started`;
+  **Days left** = calendar days to the projected finish, which counts unread ayahs only.
+- Friends see the khatm's position and count only (`khatmPosition`): reading out of order ahead of it is not
+  reflected there.
 - "N of 7 days" this week: `thisWeek(read rows)` (`khatm.tsx:50,224`), Monday-first.
 - Reading in the mushaf records nothing, so reading outside a khatm never appears in any figure.
 

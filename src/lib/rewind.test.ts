@@ -12,6 +12,7 @@ import {
   type HistoryEvent,
   isNone,
   khatmBack,
+  laterKhatmReading,
   priorsOf,
   readEditUndo,
   readKeptEdit,
@@ -255,12 +256,15 @@ describe('runs', () => {
 describe('beside progress', () => {
   const khatm = (position: number, completed = 0): KhatmState => ({ current: { started: '2026-11-01', position, pace: { by: 'amount', unit: 'juz', count: 1 }, today: null }, completed, lastFinished: null });
 
-  it('puts the khatm back when nothing moved it on since', () => {
+  it('unreads in the khatm what the session alone read', () => {
     const undo = readingUndo(khatm(100), 100, khatm(300))!;
     expect(undo).toEqual({ s: '2026-11-01', f: 100, t: 300, c: 0 });
     expect(khatmBack(khatm(300), undo)?.current?.position).toBe(100);
-    // A later session read on from it: it stays.
-    expect(khatmBack(khatm(500), undo)).toBeNull();
+    // A later session read on from it: what it read stays read, and only this one's ayahs are unread.
+    expect(khatmBack(khatm(500), undo)?.current).toMatchObject({ position: 100, read: [{ start: 1, end: 99 }, { start: 300, end: 499 }] });
+    // A later session read the same ayahs again: nothing changes.
+    expect(khatmBack(khatm(500), undo, [{ start: 100, end: 299 }])).toBeNull();
+    expect(khatmBack(khatm(500), undo, [{ start: 150, end: 299 }])?.current).toMatchObject({ position: 100, read: [{ start: 1, end: 99 }, { start: 150, end: 499 }] });
     // It finished the khatm: reading it again from where it began.
     const done: KhatmState = { current: null, completed: 1, lastFinished: '2026-11-17' };
     const finished = readingUndo(khatm(6000), 6000, done)!;
@@ -269,6 +273,25 @@ describe('beside progress', () => {
     // The next one was started since: it stays.
     expect(khatmBack({ ...khatm(1, 1), current: { ...khatm(1).current!, started: '2026-11-18' } }, finished)).toBeNull();
     expect(readUndo(JSON.stringify({ k: undo }))).toEqual({ k: undo });
+  });
+
+  it('out of order: a session keeps what it added, and deleting it unreads only that', () => {
+    const at = (read: { start: number; end: number }[]): KhatmState => ({ current: { started: '2026-11-01', position: 1, read, pace: { by: 'amount', unit: 'juz', count: 1 }, today: null }, completed: 0, lastFinished: null });
+    // Juz 30 read first (ayahs 5673–6236), then a stretch overlapping it.
+    const after = at([{ start: 5600, end: 6236 }]);
+    const undo = readingUndo(at([{ start: 5673, end: 6236 }]), 5600, after, [{ start: 5600, end: 5672 }])!;
+    expect(undo.a).toEqual([[5600, 5672]]);
+    expect(readUndo(JSON.stringify({ k: undo }))).toEqual({ k: undo });
+    expect(khatmBack(after, undo)?.current?.read).toEqual([{ start: 5673, end: 6236 }]);
+    // A session that read nothing new: deleting it changes nothing in the khatm.
+    expect(khatmBack(after, readingUndo(after, 6000, after, [])!)).toBeNull();
+    // A later session of the same khatm read part of it again: that part stays read.
+    const later = [{ undo: { k: { ...undo, a: [] }, r: { g: [[5650, 5680]] as [number, number][], a: 0, e: 1, s: null, k: true } } }];
+    expect(laterKhatmReading(undo, later)).toEqual([{ start: 5650, end: 5680 }]);
+    expect(deletionCase({ kind: 'read' }, { k: undo }, after, later)).toBe('reading');
+    expect(khatmBack(after, undo, laterKhatmReading(undo, later))?.current?.read).toEqual([{ start: 5650, end: 6236 }]);
+    // A malformed list of what it added is not a reading's undo.
+    expect(readUndo(JSON.stringify({ k: { ...undo, a: [[9, 3]] } }))?.k).toBeUndefined();
   });
 
   it('a setting goes back only while it is what the entry left', () => {
@@ -281,7 +304,10 @@ describe('beside progress', () => {
     expect(deletionCase({ kind: 'old' }, { p: { n: 0, r: 'solid', g: [], b: [] } }, NO_KHATM)).toBe('exact');
     expect(deletionCase({ kind: 'old' }, null, NO_KHATM)).toBe('older');
     expect(deletionCase({ kind: 'read' }, { k: readingUndo(khatm(1), 1, khatm(20))! }, khatm(20))).toBe('reading');
-    expect(deletionCase({ kind: 'read' }, { k: readingUndo(khatm(1), 1, khatm(20))! }, khatm(90))).toBe('reading-stays');
+    // Read on from since: what it read is still unread again.
+    expect(deletionCase({ kind: 'read' }, { k: readingUndo(khatm(1), 1, khatm(20))! }, khatm(90))).toBe('reading');
+    // Another khatm now: it stays.
+    expect(deletionCase({ kind: 'read' }, { k: readingUndo(khatm(1), 1, khatm(20))! }, { ...khatm(90), completed: 1 })).toBe('reading-stays');
     expect(deletionCase({ kind: 'read' }, null, khatm(90))).toBe('reading-stays');
     expect(deletionCase({ kind: 'read' }, {}, khatm(90))).toBe('plain');
     expect(DELETION_WORDS.older).toMatch(/progress for it stays/);

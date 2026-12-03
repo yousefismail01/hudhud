@@ -61,10 +61,14 @@ describe('lib/pages', () => {
     expect(tenth(2.45)).toBe(2.5);
   });
 
-  test('khatm coverage: pages completed before the position', () => {
-    expect(khatmPagesRead(1)).toBe(0);
-    expect(khatmPagesRead(page(3).start)).toBe(2);
-    expect(khatmPagesRead(page(3).start + 1)).toBe(2);
-    expect(khatmPagesRead(TOTAL_AYAHS)).toBe(603);
+  test('khatm coverage: pages completed by what is read, in any order', () => {
+    const upTo = (end: number) => (end < 1 ? [] : [{ start: 1, end }]);
+    expect(khatmPagesRead([])).toBe(0);
+    expect(khatmPagesRead(upTo(page(3).start - 1))).toBe(2);
+    expect(khatmPagesRead(upTo(page(3).start))).toBe(2);
+    expect(khatmPagesRead(upTo(TOTAL_AYAHS - 1))).toBe(603);
+    // Out of order: the last page alone, then a page in the middle and part of the next.
+    expect(khatmPagesRead([page(604)])).toBe(1);
+    expect(khatmPagesRead([page(300), { start: page(301).start, end: page(301).start }, page(604)])).toBe(2);
   });
 });
