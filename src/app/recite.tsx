@@ -177,7 +177,10 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   // A second tap can arrive before `busy` re-renders the button as disabled.
   const lock = useRef(false);
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
+  // Hudhud on the rating step: a share of the height with a cap, so Forgot stays above the footer on the
+  // smallest phone; at large text the words take his room (Q-048).
+  const rateBird = fontScale > RATE_BIRD_FONT ? 0 : Math.min(RATE_BIRD, Math.round(height * RATE_BIRD_SHARE));
   const player = usePlayer();
   const { marks, toggleBookmark, setHighlight } = useStore();
   const [held, setHeld] = useState<number | null>(null);
@@ -445,7 +448,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         ) : step === 'parts' && choice ? (
         <View style={styles.question}>
           <Rise style={styles.askRow}>
-            {rated ? <View style={{ height: Math.round(RATE_BIRD * 0.8) }} /> : <Bird mood="guide" size={Math.round(RATE_BIRD * 0.8)} arrive />}
+            {rated || !rateBird ? null : <Bird mood="guide" size={Math.round(rateBird * 0.8)} arrive />}
             <Txt variant="title" center accessibilityRole="header">
               Which parts?
             </Txt>
@@ -474,9 +477,11 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
           <Rise style={styles.askRow}>
             {/* Hudhud in a fixed box, so changing the rating never moves the page; he answers the rating chosen
                 (proud, encouraging, comforting: never let down). Once the result sheet rises it takes him. */}
-            <View style={styles.birdBox}>
-              {rated ? null : <Bird mood={choice === 'solid' ? 'proud' : choice === 'shaky' ? 'encourage' : choice === 'weak' ? 'comfort' : 'listening'} size={RATE_BIRD} arrive />}
-            </View>
+            {rated || !rateBird ? null : (
+              <View style={[styles.birdBox, { width: rateBird, height: rateBird }]}>
+                <Bird mood={choice === 'solid' ? 'proud' : choice === 'shaky' ? 'encourage' : choice === 'weak' ? 'comfort' : 'listening'} size={rateBird} arrive />
+              </View>
+            )}
             <Txt variant="caption" tone={tone} center style={styles.bold} numberOfLines={2}>
               {look.label} · {unbroken(mainTitle(recited))}
             </Txt>
@@ -720,6 +725,9 @@ function ResultSheet({
 
 /** Hudhud's box on the rating step: fixed, so a change of rating (and of his pose) never shifts the page. */
 const RATE_BIRD = 112;
+/** His share of the window's height (667-pt SE: 80) and the text size above which he is not drawn. */
+const RATE_BIRD_SHARE = 0.12;
+const RATE_BIRD_FONT = 1.3;
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
@@ -735,7 +743,7 @@ const styles = StyleSheet.create({
   views: { marginTop: -space.s },
   question: { flex: 1, gap: space.l, marginHorizontal: space.xl - margin.screen },
   askRow: { alignItems: 'center', gap: space.xs },
-  birdBox: { width: RATE_BIRD, height: RATE_BIRD, alignItems: 'center', justifyContent: 'flex-end', marginBottom: space.xs },
+  birdBox: { alignItems: 'center', justifyContent: 'flex-end', marginBottom: space.xs },
   back: { minHeight: control.minTouch, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingLeft: space.s, paddingRight: space.m, borderRadius: radius.full, borderWidth: stroke.hair, backgroundColor: color.raised },
   backPressed: { backgroundColor: color.surface },
   stopBody: { gap: space.m },
