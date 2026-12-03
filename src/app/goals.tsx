@@ -16,7 +16,7 @@ import { Progress } from '@/ui/data';
 import { Choice, Sheet } from '@/ui/sheet';
 import { color, hue, type HueName, margin, radius, space } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
-import { useAnnounce } from '@/ui/states';
+import { Notice, useAnnounce } from '@/ui/states';
 
 const AMOUNTS: Record<AmountUnit, number[]> = { juz: [1, 2, 3, 5, 10], sections: [5, 10, 20, 40] };
 const TONE: Record<GoalOutlook['status'], HueName> = { met: 'gold', 'on-track': 'emerald', behind: 'coral', late: 'coral', aside: 'sand' };
@@ -375,12 +375,7 @@ export default function GoalsScreen() {
       <NavBar title="Goals" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {minutesWas !== null && !failed ? (
-          <View style={styles.fix}>
-            <Txt variant="label" style={styles.grow}>
-              Daily minutes are now {settings.minutes}
-            </Txt>
-            <Button kind="text" small label="Undo" accessibilityHint={`Back to ${minutesWas} minutes a day`} onPress={undoMinutes} />
-          </View>
+          <Notice tone="emerald" text={`Daily minutes are now ${settings.minutes}`} action={{ label: 'Undo', onPress: undoMinutes }} />
         ) : null}
         {failed ? (
           <Txt variant="body" tone="coral">

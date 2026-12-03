@@ -14,13 +14,14 @@ import { WEEKDAY_NAMES } from '@/lib/shown';
 import { weekdayOf } from '@/lib/strength';
 import { dayName, hifzMinutesOf, readOf, weekLoad, workloadNotes, type WorkNote } from '@/lib/week-words';
 import { useStore } from '@/state/store';
-import { Art } from '@/ui/art';
 import { Button, NavBar } from '@/ui/core';
-import { GroupedList, LEADING, ListRow } from '@/ui/list';
+import { GroupedList, KindTile, ListRow } from '@/ui/list';
+import { TaskRow } from '@/ui/task-row';
+import { backToToday } from '@/components/today-handoff';
 import { dateWord, rangeWord } from '@/ui/outlook';
 import { ProgressBar, SectionHeader } from '@/ui/stats';
 import { announce } from '@/ui/states';
-import { lookOf, mainTitle, READING } from '@/ui/task-look';
+import { READING, READING_SYMBOL } from '@/ui/task-look';
 import { color, hue, margin, radius, ratingHue, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 import { WeekChart, WeekLegend } from '@/ui/week-chart';
@@ -213,7 +214,7 @@ function DayDetail({ day, index, read, served }: { day: ForecastDay; index: numb
           {pending.length || read ? (
             <GroupedList led>
               {pending.map(({ t, k }) => (
-                <TaskRow key={t.id} task={t} day={day.day} today={today} goals={served[k] ?? []} />
+                <WeekTaskRow key={t.id} task={t} today={today} goals={served[k] ?? []} />
               ))}
               {read ? <ReadRow read={read} today={today} /> : null}
             </GroupedList>
@@ -221,7 +222,7 @@ function DayDetail({ day, index, read, served }: { day: ForecastDay; index: numb
           {done.length ? (
             <GroupedList quiet led>
               <ListRow title="Completed" detail={String(done.length)} expanded={showDone} onPress={() => setShowDone(!showDone)} />
-              {showDone ? done.map((t) => <TaskRow key={t.id} task={t} day={day.day} today goals={[]} />) : null}
+              {showDone ? done.map((t) => <WeekTaskRow key={t.id} task={t} today goals={[]} />) : null}
             </GroupedList>
           ) : null}
         </>
@@ -230,25 +231,21 @@ function DayDetail({ day, index, read, served }: { day: ForecastDay; index: numb
   );
 }
 
-/** A task as a row: its kind's art, the stretch, its size and estimated minutes, the goal it serves. */
-function TaskRow({ task, day, today, goals }: { task: Task; day: string; today: boolean; goals: readonly string[] }) {
-  const look = lookOf(task);
-  const minutes = Math.max(1, Math.round(task.minutes ?? 0));
-  const facts = [look.label, task.subtitle || null, task.done ? null : today ? `${minutes} min` : `about ${minutes} min`].filter(Boolean).join(' · ');
+/**
+ * A day's task: the one task row (ui/task-row, as Today's). Today's open the task's sheet on Today, where it is
+ * started, skipped or explained, the same as from Up next; a later day's open its juz.
+ */
+function WeekTaskRow({ task, today, goals }: { task: Task; today: boolean; goals: readonly string[] }) {
   const goal = goals.length ? `For ${goals.slice(0, 2).join(' and ')}` : null;
   return (
-    <ListRow
-      strong
-      quiet={task.done}
-      leading={<Art name={look.art} size={LEADING} style={task.done ? styles.faded : undefined} />}
-      title={mainTitle(task)}
-      subtitle={goal ? `${facts}\n${goal}` : facts}
-      trailing={task.done ? <Txt variant="caption" tone="emerald">Done</Txt> : undefined}
-      spoken={`${look.label}: ${mainTitle(task)}${task.subtitle ? `, ${task.subtitle}` : ''}${task.done ? ', done' : `, ${today ? '' : 'about '}${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`}${goal ? `, ${goal}` : ''}`}
-      accessibilityHint={task.done ? 'Opens this day in History' : today ? 'Starts this task' : `Opens Juz ${juzOfTask(task)}`}
+    <TaskRow
+      task={task}
+      state={task.done ? 'done' : 'pending'}
+      about={!today}
+      goal={goal}
+      accessibilityHint={today ? undefined : `Opens Juz ${juzOfTask(task)}`}
       onPress={() => {
-        if (task.done) router.push({ pathname: '/history', params: { day } });
-        else if (today) router.push({ pathname: '/recite', params: { task: task.id } });
+        if (today) backToToday({ open: task.id });
         else router.push({ pathname: '/juz/[juz]', params: { juz: String(juzOfTask(task)) } });
       }}
     />
@@ -263,7 +260,7 @@ function ReadRow({ read, today }: { read: ReadingDay; today: boolean }) {
   return (
     <ListRow
       strong
-      leading={<Art name={READING.art} size={LEADING} />}
+      leading={<KindTile tone={READING.tone} symbol={READING_SYMBOL} />}
       title={readTitle(range)}
       subtitle={`${READING.label} · about ${amount} · ${today ? '' : 'about '}${minutes} min`}
       spoken={`${READING.label}: ${readTitle(range)}, about ${amount}, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`}
@@ -346,6 +343,5 @@ const styles = StyleSheet.create({
   monthChart: { height: MONTH_CHART, flexDirection: 'row', alignItems: 'flex-end', gap: space.xs },
   monthBar: { flex: 1, borderTopLeftRadius: space.xxs, borderTopRightRadius: space.xxs },
   budgetLine: { position: 'absolute', left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.muted },
-  faded: { opacity: 0.5 },
   emptyPage: { padding: space.xl },
 });
