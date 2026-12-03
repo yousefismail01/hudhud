@@ -32,11 +32,11 @@ Every fixed defect names the regression test that now guards it.
 | Q-022 | You tab | P2 | Decision | One figure three times as "Sections kept" and "sections memorized". | D7 | — | fixed (118543d (D7)) |
 | Q-023 | Navigation | P2 | Decision | `/focus` (Lock in) cannot be reached in the app, yet Settings says pace learns only from it. | D10 | — | fixed (e8fc622 (D10)) |
 | Q-024 | Tests / gates | P1 | Defect | test:sql exited 0 on failure; releases did not run test:long. | fixed | — | fixed (e24ac27) |
-| Q-025 | Tests | P1 | Defect | 12 store actions have no store case (retry, dismissPaceHint, dismissGuidance, setFocus, markParts, asideWarning, answerHeartSuggestion, markAsked, setAssigned, setReadingPace, setAppearance, setFeedback). | add cases | store.test.tsx | open |
+| Q-025 | Tests | P1 | Defect | 12 store actions have no store case (retry, dismissPaceHint, dismissGuidance, setFocus, markParts, asideWarning, answerHeartSuggestion, markAsked, setAssigned, setReadingPace, setAppearance, setFeedback). | add cases | store.test.tsx | fixed (eead631) |
 | Q-026 | Tests | P2 | Defect | Two tests asserted nothing (push-register failing ask, store pace). | fixed | — | fixed (e24ac27) |
-| Q-027 | Tests | P2 | Defect | No direct tests for overloaded shares (H1), attendance reaching the plan (M2), inputs never mutated. | unit tests | engine tests | open |
-| Q-028 | Dev benches | P2 | Defect | `/dev/goals` and `/dev/recite` write the real store (bench spreads real actions). | stub every writer in benches | — | open |
-| Q-029 | E2E | P2 | Defect | Flows need an onboarded device; open-project waits only for the tab bar. | accept onboarding or document precondition | e2e | open |
+| Q-027 | Tests | P2 | Defect | No direct tests for overloaded shares (H1), attendance reaching the plan (M2), inputs never mutated. | unit tests | engine tests | fixed (10fe239) |
+| Q-028 | Dev benches | P2 | Defect | `/dev/goals` and `/dev/recite` write the real store (bench spreads real actions). | stub every writer in benches | — | fixed (0bfcbd4) |
+| Q-029 | E2E | P2 | Defect | Flows need an onboarded device; open-project waits only for the tab bar. | accept onboarding or document precondition | e2e | fixed (603ddcb) |
 | Q-030 | Consistency | P2 | Recommendation | "This week" means three things (Today/Weekly planned days, You days active, Khatm reading days); You's strip opens History, its link Weekly. | align You with weekReport | — | open |
 | Q-031 | Consistency | P2 | Recommendation | Logging a session: 9 entry points, 7 wordings, two code paths (juz screen's own sheet). | — (await consistency pass) | — | open |
 | Q-032 | Consistency | P3 | Defect | Freezes "held" vs "left"; "Bring back" for skip and aside; "Take a break" for set aside; streak target three titles. | glossary | terms.test | fixed (118543d) |
@@ -73,6 +73,7 @@ Every fixed defect names the regression test that now guards it.
 | Q-063 | Khatm | P2 | Defect | Khatm screen says "3% complete" while the bar tells VoiceOver "4%"; Progress rounds 99.5% up to 100. | Progress takes a spoken percent; pass khatmPercent | unit test | open |
 | Q-064 | Your plan | P2 | Defect | The minutes stepper changes minutes after a recitation without "Applies from tomorrow" (other sheets say it). | show the line when recitedToday | — | open |
 | Q-065 | Recite | P3 | Suspected | A very fast double tap on Save can skip the result sheet. | ignore presses during the sheet's rise | — | open |
+| Q-067 | Today | P2 | Suspected | The featured card's ⋯ "More" does not open when tapped at its frame centre (where VoiceOver activates); a tap on the glyph does. | make the whole hit area the button | e2e today-skip-undo by label | open |
 | Q-066 | Misc | P3 | Defect | Log a session surah matches under the keyboard; a task sheet "Pages 582–604" for 13 ayahs across two surahs; khatm row subtitle names a quarter for a whole juz; History "Juz 30, Reading, read"; picker row selection not spoken. | per item | — | open |
 
 ## Owner decisions (2026-12-02)
