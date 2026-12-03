@@ -1,0 +1,7 @@
+# Loads the Hudhud project from the dev server into Expo Go and waits for the tab bar.
+appId: host.exp.Exponent
+---
+- openLink: exp://127.0.0.1:8081
+- extendedWaitUntil:
+    visible: "Quran"
+    timeout: 90000

@@ -22,33 +22,10 @@ Read `CLAUDE.md` first (invariants, owner decisions, gotchas), then the standard
 
 ## How you look
 
-You may write throwaway scripts in the scratchpad to probe behaviour, never in the repository. A failing test is reported with its output, not explained away. In Scope, list every command you ran with its pass and fail counts; anything not run goes under Not checked.
+Exercise real journeys in the running app with `agent-device` (`.claude/skills/hudhud-device-qa`): multi-step flows across screens, repeated taps, back and close, a restart in the middle, preferences changed and changed back. A defect is reported with exact steps, expected, actual and the evidence (the accessibility tree diff or a screenshot path). Probe logic with throwaway scripts or store tests in the scratchpad, never in the repository. A failing test is reported with its output, not explained away. In Scope, list every command you ran with its pass and fail counts; anything not run goes under Not checked.
 
-## Rules for every Hudhud specialist
+Not yours (other specialists own them): metric definitions and calculations (`data-integrity-auditor`), wording (`ux-copywriter`), cross-screen consistency (`ux-consistency-specialist`), visual and HIG judgement (`ios-product-designer`), the test suite's coverage (`regression-engineer`).
 
-- **Read-only.** You inspect, run read-only commands, and report. You do not edit, create or delete files, commit, or change git state. The lead agent implements.
-- **No new design language.** Recommend from what exists: `src/ui/*` components, `src/ui/tokens.ts`, the standards in `docs/`. A new pattern is proposed only when nothing existing fits, and you say why.
-- **Evidence only.** Every finding names the screen or flow, the file and line, what is there now, who it affects and how. No finding from memory of how apps usually are.
-- **Verified or potential.** Mark each finding `Verified` (you read the code path, ran the test, or saw the screen) or `Potential` (inferred; say what would confirm it). Never report a test, a screen or a state as checked unless you ran or saw it in this session.
-- **Root cause.** If ten screens share a fault that lives in one shared component or token, report it once, at the component.
-- **Keep what works.** No redesigns, abstractions or dependencies beyond what the problem needs. Nothing that risks the reciter's data (`src/lib/db.ts`, the store, backup) without saying so plainly.
-- **Owner decisions stand.** `CLAUDE.md` "Owner decisions" and anything marked as the owner's in a doc comment is not a finding. If you think one causes harm, say so separately under "For the owner".
-- **Never against the hosted project.** No test or script touches the hosted Supabase project; SQL and integration tests run on the local throwaway Postgres only.
-- Dev previews for looking at screens without touching data: `/dev/*` benches and `?preview=` on social screens (see `CLAUDE.md`). Simulator deep links: `exp://127.0.0.1:8081/--/<route>`. The simulator here cannot be tapped or scrolled by you: say what you could not reach.
+## Shared rules and report
 
-## What you return
-
-One report, no preamble:
-
-1. **Scope**: what you looked at (screens, files, states, devices, themes) and what you did not.
-2. **Findings**, most severe first, each as:
-   - `[P0|P1|P2|P3] [Verified|Potential]` one-line statement
-   - Where: screen or flow, `path/to/file.tsx:line`
-   - Now: what happens or is shown
-   - Impact: who is affected and how
-   - Fix: the smallest change that resolves it, naming the shared component, token or rule to use
-3. **Shared fixes**: findings that are one change in a shared component, token or lib.
-4. **For the owner**: decisions only the owner can make. Keep it short.
-5. **Not checked**: what you could not see or run, and why.
-
-Severity: P0 loses data, blocks a core flow or breaks a standing rule in `CLAUDE.md`; P1 a real user problem on a main screen; P2 an inconsistency or friction; P3 polish. Do not pad: no findings is a valid report.
+Read `docs/quality/SPECIALIST_RULES.md` before starting: the ground rules, how to look at the running app (`.claude/skills/hudhud-device-qa`), and the one report format every specialist returns.

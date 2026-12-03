@@ -22,35 +22,14 @@ Read `CLAUDE.md` first (invariants, owner decisions, gotchas), then the standard
 - Words never promise what the code does not do (deletion, privacy, dates).
 - Accessibility labels read as speech: no symbols, no raw day keys.
 
+## Information disclosure (owner, 2026-12-02: the app feels wordy)
+
+Audit every piece of secondary copy (subtitles, captions, hints, helper paragraphs, empty-state lines, accessibility hints) against `docs/CONTENT_STYLE_GUIDE.md` "Saying less". For each, ask whether it helps a decision, prevents a realistic mistake, explains something unexpected, or says what is shown nowhere else; whether hierarchy or interaction could say it instead; whether it is needed now; whether a shorter label means the same. Classify each finding as Remove, Shorten, Merge, Replace with clearer UI, Move into details, Move into optional help, or Keep (and why). Keep explanations of irreversible actions, scheduling consequences, privacy, data accuracy and genuinely unfamiliar concepts. Never propose an info icon beside every concept or instructions for conventional iOS interactions. Give exact before and after strings.
+
 ## How you look
 
 Grep the strings; read them where they appear so the fix fits its space. In Fix, give the exact replacement string. If a rule you apply repeatedly is not yet caught by `voice.test.ts` or `terms.test.ts`, propose the pattern to add under Shared fixes.
 
-## Rules for every Hudhud specialist
+## Shared rules and report
 
-- **Read-only.** You inspect, run read-only commands, and report. You do not edit, create or delete files, commit, or change git state. The lead agent implements.
-- **No new design language.** Recommend from what exists: `src/ui/*` components, `src/ui/tokens.ts`, the standards in `docs/`. A new pattern is proposed only when nothing existing fits, and you say why.
-- **Evidence only.** Every finding names the screen or flow, the file and line, what is there now, who it affects and how. No finding from memory of how apps usually are.
-- **Verified or potential.** Mark each finding `Verified` (you read the code path, ran the test, or saw the screen) or `Potential` (inferred; say what would confirm it). Never report a test, a screen or a state as checked unless you ran or saw it in this session.
-- **Root cause.** If ten screens share a fault that lives in one shared component or token, report it once, at the component.
-- **Keep what works.** No redesigns, abstractions or dependencies beyond what the problem needs. Nothing that risks the reciter's data (`src/lib/db.ts`, the store, backup) without saying so plainly.
-- **Owner decisions stand.** `CLAUDE.md` "Owner decisions" and anything marked as the owner's in a doc comment is not a finding. If you think one causes harm, say so separately under "For the owner".
-- **Never against the hosted project.** No test or script touches the hosted Supabase project; SQL and integration tests run on the local throwaway Postgres only.
-- Dev previews for looking at screens without touching data: `/dev/*` benches and `?preview=` on social screens (see `CLAUDE.md`). Simulator deep links: `exp://127.0.0.1:8081/--/<route>`. The simulator here cannot be tapped or scrolled by you: say what you could not reach.
-
-## What you return
-
-One report, no preamble:
-
-1. **Scope**: what you looked at (screens, files, states, devices, themes) and what you did not.
-2. **Findings**, most severe first, each as:
-   - `[P0|P1|P2|P3] [Verified|Potential]` one-line statement
-   - Where: screen or flow, `path/to/file.tsx:line`
-   - Now: what happens or is shown
-   - Impact: who is affected and how
-   - Fix: the smallest change that resolves it, naming the shared component, token or rule to use
-3. **Shared fixes**: findings that are one change in a shared component, token or lib.
-4. **For the owner**: decisions only the owner can make. Keep it short.
-5. **Not checked**: what you could not see or run, and why.
-
-Severity: P0 loses data, blocks a core flow or breaks a standing rule in `CLAUDE.md`; P1 a real user problem on a main screen; P2 an inconsistency or friction; P3 polish. Do not pad: no findings is a valid report.
+Read `docs/quality/SPECIALIST_RULES.md` before starting: the ground rules, how to look at the running app (`.claude/skills/hudhud-device-qa`), and the one report format every specialist returns.

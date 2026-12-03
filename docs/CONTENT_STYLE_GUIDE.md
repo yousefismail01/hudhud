@@ -69,6 +69,32 @@ Hudhud speaks one line at a time and says what the work is: "Time to review what
 
 Add a row when a new concept gets a name, and a pattern to `terms.test.ts` when a name is retired.
 
+## Saying less (owner, 2026-12-02: "excessively wordy in several areas")
+
+A rich, expressive app is not a wordy one. Hierarchy, layout and interaction say most things; words carry what only
+words can. Secondary copy (a subtitle, caption, hint, helper paragraph, empty-state line, accessibility hint) earns its
+place only if it does at least one of these:
+
+- helps the reciter decide something now;
+- prevents a realistic mistake (an irreversible action, a scheduling consequence, privacy, what is lost);
+- explains something genuinely unexpected or unfamiliar in this app (a freeze, by heart, a section, Noor);
+- says what is shown nowhere else on the screen.
+
+Otherwise: **remove** it; **shorten** it; **merge** it with the label it repeats; **replace** it with clearer UI (a
+better title, a state, a visible value); **move** it into the details the reciter opens (a sheet, Why this?); or move
+it into optional help. Keep it, and say why, when it protects data, time, privacy or trust.
+
+- A subtitle never restates its heading, a figure never gets a sentence saying what the figure says, a button never
+  gets a line saying what tapping it does.
+- No info icon beside every concept; no instructions for conventional iOS interactions (tap, swipe, pull to close).
+- One label per piece of information: not a heading, a caption and an accessibility hint saying the same thing.
+- Progressive disclosure for the complex (the plan's reasons, how retention is judged): the screen says the
+  conclusion, the details say why.
+- Explanations of irreversible actions, what a restore replaces, what is shared and with whom, and figures that are
+  estimates stay, as short as they can be.
+- Implementation never shows: no "the engine", "the forecast", "cache", "sync", setting keys or internal names.
+- Accessibility hints only when the result of an action is not obvious from its label.
+
 ## Before shipping a string
 
 1. Does it say something the screen does not already show?

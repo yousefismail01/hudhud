@@ -1,0 +1,15 @@
+# Weekly insights on its made-up "mixed" week (no real data): the page opens, its sections are there, week navigation behaves.
+appId: host.exp.Exponent
+---
+- runFlow: ../common/open-project.yaml
+- openLink: exp://127.0.0.1:8081/--/review?preview=mixed
+- extendedWaitUntil:
+    visible: "Weekly insights.*"
+    timeout: 20000
+- assertVisible: "Previous week"
+- tapOn: "Previous week"
+- extendedWaitUntil:
+    visible: "Go to this week"
+    timeout: 5000
+- tapOn: "Go to this week"
+- assertNotVisible: "Go to this week"
