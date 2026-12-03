@@ -1,18 +1,17 @@
 /**
- * What follows a rated recitation, one screen at a time (UX_JOURNEY_AUDIT recommendation 1).
+ * What follows a rated recitation, one screen at a time (UX_JOURNEY_AUDIT recommendation 1, Q-046).
  *
- * The result sheet is the task's one confirmation: it says how it went and the noor earned. The full
- * completion screen is kept for the day's last task only ("Done for today!"), so a task in the middle
- * of the day is two taps from its rating to the next task (the rating's Save, the sheet's Continue).
- * Then only what really happened has a moment, in this order: a dated goal met, a new level, the
- * streak grown by the day's first recitation, and a freeze earned with it. Noor is said once: on the
- * sheet, or on the completion screen when that follows (`noorOnSheet`).
+ * The result sheet is the task's one confirmation: it says how it went and the noor earned, and on the
+ * day's last task it also says the plan is complete (`finishOnSheet`), once. There is no separate
+ * completion screen: a first day used to be five screens (result, Done for today, streak, two asks) and
+ * said "complete" four times. Then only what really happened has a moment, in this order: a dated goal
+ * met, a new level, the streak grown by the day's first recitation, and a freeze earned with it.
  */
 
-export type Moment = 'complete' | 'goal' | 'level' | 'streak' | 'freeze';
+export type Moment = 'goal' | 'level' | 'streak' | 'freeze';
 
 export type MomentFacts = {
-  /** The day's last task (not an extra): the completion screen follows the sheet. */
+  /** The day's last task (not an extra): the sheet says the plan is complete. */
   dayFinish: boolean;
   goalsMet: number;
   levelUp: boolean;
@@ -20,12 +19,10 @@ export type MomentFacts = {
   freezeEarned: boolean;
 };
 
-const ORDER: readonly Moment[] = ['complete', 'goal', 'level', 'streak', 'freeze'];
+const ORDER: readonly Moment[] = ['goal', 'level', 'streak', 'freeze'];
 
 const shows = (moment: Moment, facts: MomentFacts): boolean => {
   switch (moment) {
-    case 'complete':
-      return facts.dayFinish;
     case 'goal':
       return facts.goalsMet > 0;
     case 'level':
@@ -52,5 +49,8 @@ export function momentsOf(facts: MomentFacts): Moment[] {
   return out;
 }
 
-/** The sheet says the noor unless the completion screen, which says it too, follows. */
-export const noorOnSheet = (facts: MomentFacts): boolean => !facts.dayFinish;
+/** The sheet says the plan is complete on the day's last task, and nothing after it says so again. */
+export const finishOnSheet = (facts: MomentFacts): boolean => facts.dayFinish;
+
+/** The line under the result on the day's last task: "Plan complete" once, then what the rating said. */
+export const finishLine = (line: string): string => `Plan complete. ${line}`;

@@ -24,7 +24,7 @@ import { Beads } from "@/ui/beads";
 import { CalendarLegend, DayMark } from "@/ui/calendar";
 import { WeekStrip } from "@/ui/stats";
 import { columnOf, WEEK_LETTERS, weekDaysOf } from "@/lib/calendar";
-import { color, control, hue, margin, radius, space, useLines } from "@/ui/tokens";
+import { color, control, hue, icon, margin, radius, space, useLines } from "@/ui/tokens";
 import { face, Txt } from "@/ui/type";
 import { counted } from '@/lib/labels';
 
@@ -385,7 +385,7 @@ function Streak() {
                 <SymbolView
                   accessible={false}
                   name="chevron.left"
-                  size={13}
+                  size={icon.xs}
                   tintColor={color.text}
                 />
               </PressScale>
@@ -416,7 +416,7 @@ function Streak() {
                 <SymbolView
                   accessible={false}
                   name="chevron.right"
-                  size={13}
+                  size={icon.xs}
                   tintColor={offset >= 0 ? color.faint : color.text}
                 />
               </PressScale>

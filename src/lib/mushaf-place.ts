@@ -29,8 +29,8 @@ export function keepPage(page: number): void {
 }
 
 const HOLD_HINT_KEY = 'hudhud.mushaf.holdHint';
-/** What the reader says once about its one hidden gesture: an ayah's actions and a surah's introduction open on a hold. */
-export const HOLD_HINT = 'Hold an ayah for its actions, or a title for its surah.';
+/** What the reader says once about its one hidden gesture, in the place line of its controls (short enough for one line there). */
+export const HOLD_HINT = 'Hold an ayah for its actions';
 let holdHintDone: boolean | null = null;
 
 /** The reader's hint is still owed: until an ayah or a title has been held, or the reader that showed it has closed. Storage that fails reads as already said. */

@@ -132,6 +132,17 @@ export function showsGoalsRow(hifz: boolean | undefined): boolean {
   return hifz !== false;
 }
 
+/**
+ * The You tab's Needs attention row (Q-057): only when some memorized section is no longer solid (`weak`: lib/forecast
+ * `weakSectionsByJuz`, summed), and only for someone doing hifz. Nothing to look at is never a row.
+ */
+export function showsNeedsAttention(hifz: boolean | undefined, weak: number): boolean {
+  return hifz !== false && weak > 0;
+}
+
+/** "3 sections", what the Needs attention row says beside its title. */
+export const needsAttentionDetail = (weak: number): string => `${weak} ${weak === 1 ? 'section' : 'sections'}`;
+
 /** Today's "Your plan" row (minutes and days): for anyone who memorizes; a reader's khatm has its own pace. */
 export function showsPlanRow(hifz: boolean | undefined): boolean {
   return hifz !== false;
@@ -355,6 +366,16 @@ export function minutesPill(
 export function minutesSheetLine(reason: string | null, recitedToday: boolean): string | undefined {
   if (!recitedToday) return reason ?? undefined;
   return reason ? `${reason} Applies from tomorrow.` : 'Applies from tomorrow.';
+}
+
+/**
+ * Under the minutes sheet's stepper while a khatm is going (Q-058): the minutes set are hifz only, so reading is said
+ * apart, with today's portion when there is one to read. Null without a khatm: there is nothing to set apart.
+ */
+export function minutesReadingNote(khatmGoing: boolean, reading: { rest: boolean; minutes: number } | null): string | null {
+  if (!khatmGoing) return null;
+  const left = reading && !reading.rest ? Math.round(reading.minutes) : 0;
+  return left > 0 ? `Without reading. Today’s reading adds about ${left} min.` : 'Without reading.';
 }
 
 /**

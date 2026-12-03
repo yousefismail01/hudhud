@@ -3,17 +3,17 @@
  * 2026-12-01): the surah and ayah; where it stands in the reciter's hifz, with one filled action for that state
  * and at most a quiet link beside it; four neutral actions (Play, Repeat, Save, Highlight, its colours shown only
  * once Highlight is tapped); the meaning in tabs (Translation, Tafsir inline from the bundled Ibn Kathir, Context:
- * the theme it is in); similar verses; then Copy and Share. Colour is kept for meaning: emerald for the action and
- * the chosen tab, the hifz state's own dot, the highlight colours.
+ * the theme it is in, in the app's one SegmentedControl); similar verses; then Copy and Share. Colour is kept for
+ * meaning: emerald for the action, the hifz state's own dot, the highlight colours.
  *
- * It moves as one (owner, 2026-12-01): the tab's underline slides to the tab chosen and its pane fades in as the
+ * It moves as one (owner, 2026-12-01): the chosen meaning's pane fades in as the
  * sheet eases to its new height; buttons give under the finger and spring back; the highlight colours unfold. The
  * Tafsir tab is a preview, its opening paragraphs, with Read more for the whole on its own page. With Reduce Motion
  * everything changes at once.
  */
 import * as Clipboard from 'expo-clipboard';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { announce } from './states';
 import {
   Animated,
@@ -38,6 +38,7 @@ import { type AyahHifz } from '@/lib/mushaf-hifz';
 import { shareText } from '@/lib/quran-text';
 import { translationOf } from '@/lib/translations';
 import { useTranslation } from '@/lib/translation-files';
+import { type SegmentOption, SegmentedControl } from '@/ui/controls';
 import { Button, feel } from '@/ui/core';
 import { Sheet } from '@/ui/sheet';
 import { TafsirText, tafsirIsLong, useTafsir } from '@/ui/tafsir-text';
@@ -133,10 +134,10 @@ function Body({ ayah, translation, saved, highlight, onClose, onSave, onHighligh
     hifz && !hifz.task && hifz.notStarted && onMarkMemorized ? { label: 'Mark as memorized', symbol: 'checkmark' as SFSymbol, onPress: onMarkMemorized } : null,
     onReadToHere ? { label: 'Read to here', symbol: 'book' as SFSymbol, onPress: onReadToHere } : null,
   ].filter((l) => l !== null);
-  const tabs: { key: Tab; label: string }[] = [
-    { key: 'translation', label: 'Translation' },
-    { key: 'tafsir', label: 'Tafsir' },
-    ...(theme ? [{ key: 'context' as const, label: 'Context' }] : []),
+  const tabs: SegmentOption<Tab>[] = [
+    { value: 'translation', label: 'Translation' },
+    { value: 'tafsir', label: 'Tafsir' },
+    ...(theme ? [{ value: 'context' as const, label: 'Context' }] : []),
   ];
 
   return (
@@ -201,11 +202,13 @@ function Body({ ayah, translation, saved, highlight, onClose, onSave, onHighligh
 
       <View style={styles.rule} />
 
-      <Tabs
-        tabs={tabs}
-        chosen={tab}
-        onChoose={(t) => {
-          feel.select();
+      {/* The app's one segmented control (Q-059: the sheet's own underlined tabs were a third style). */}
+      <SegmentedControl
+        options={tabs}
+        value={tab}
+        accessibilityLabel="Meaning"
+        onChange={(t) => {
+          if (t === tab) return;
           flow();
           setTab(t);
         }}
@@ -399,58 +402,6 @@ function FadeIn({ style, children, accessibilityLabel }: { style?: StyleProp<Vie
   );
 }
 
-/** The tabs, the chosen one's underline sliding to it. */
-function Tabs({ tabs, chosen, onChoose }: { tabs: { key: Tab; label: string }[]; chosen: Tab; onChoose: (tab: Tab) => void }) {
-  const reduced = useReducedMotion();
-  const [places, setPlaces] = useState<Partial<Record<Tab, { x: number; width: number }>>>({});
-  const [x] = useState(() => new Animated.Value(0));
-  const [width] = useState(() => new Animated.Value(0));
-  const placed = useRef(false);
-  const lines = useLines();
-  const at = places[chosen];
-  useEffect(() => {
-    if (!at) return;
-    // Drawn where it belongs the first time; slid there after.
-    if (!placed.current || reduced) {
-      x.setValue(at.x + at.width / 2);
-      width.setValue(at.width);
-      placed.current = true;
-      return;
-    }
-    Animated.parallel([
-      Animated.spring(x, { toValue: at.x + at.width / 2, friction: 9, tension: 120, useNativeDriver: true }),
-      Animated.spring(width, { toValue: at.width, friction: 9, tension: 120, useNativeDriver: true }),
-    ]).start();
-  }, [at, reduced, x, width]);
-  return (
-    <View style={[styles.tabs, { borderBottomColor: lines.hairline }]} accessibilityRole="tablist">
-      {tabs.map((t) => {
-        const on = t.key === chosen;
-        return (
-          <Pressable
-            key={t.key}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            onLayout={(e) => {
-              const { x: left, width: w } = e.nativeEvent.layout;
-              setPlaces((p) => (p[t.key]?.x === left && p[t.key]?.width === w ? p : { ...p, [t.key]: { x: left, width: w } }));
-            }}
-            onPress={() => {
-              if (!on) onChoose(t.key);
-            }}
-            style={styles.tab}>
-            <Txt variant="label" tone={on ? 'emerald' : 'muted'} style={styles.bold}>
-              {t.label}
-            </Txt>
-          </Pressable>
-        );
-      })}
-      {/* One unit wide, moved to the tab's middle and stretched to its width. */}
-      {at ? <Animated.View pointerEvents="none" style={[styles.underline, { transform: [{ translateX: x }, { translateX: -0.5 }, { scaleX: width }] }]} /> : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   body: { gap: space.l, paddingBottom: space.s },
   status: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: space.s, paddingHorizontal: space.m, paddingVertical: 6, borderRadius: radius.full, backgroundColor: color.surface },
@@ -467,10 +418,7 @@ const styles = StyleSheet.create({
   swatch: { width: SWATCH, height: SWATCH, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
   none: { borderWidth: stroke.chosen },
   chosen: { borderWidth: 3 },
-  tabs: { flexDirection: 'row', gap: space.xl, borderBottomWidth: StyleSheet.hairlineWidth, marginTop: -space.xs },
   // At least 44 pt tall to the finger, the label centred in it.
-  tab: { minHeight: control.minTouch, justifyContent: 'center' },
-  underline: { position: 'absolute', left: 0, bottom: -StyleSheet.hairlineWidth, width: 1, height: 2, backgroundColor: hue.emerald.base },
   more: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: space.xs, minHeight: control.minTouch },
   pane: { gap: space.m },
   reading: { lineHeight: 26 },

@@ -1,4 +1,4 @@
-import { ASKED_BEFORE, type AskInput, type Asks, heartNudge, HEART_NUDGE_DAYS, MAX_ASKS, newAsks, nextAsk, readAsks, sameTime, withAsked } from './asks';
+import { ASKED_BEFORE, type AskInput, type Asks, firstRecitedDay, heartNudge, HEART_NUDGE_DAYS, MAX_ASKS, newAsks, nextAsk, readAsks, sameTime, withAsked } from './asks';
 
 const DAY1 = '2026-11-16';
 const DAY2 = '2026-11-17';
@@ -6,6 +6,7 @@ const DAY2 = '2026-11-17';
 const input = (over: Partial<AskInput> = {}): AskInput => ({
   asks: newAsks(DAY1),
   today: DAY1,
+  firstDay: false,
   goal: false,
   reminders: { set: false, permission: 'undetermined' },
   account: { configured: true, signedIn: false },
@@ -86,6 +87,27 @@ describe('nextAsk', () => {
     expect(nextAsk(input({ asks: old }))).toBeNull();
     expect(nextAsk(input({ asks: old, goal: true }))).toBe('goal');
     expect(askedOn(old, DAY1, { goal: true }).asked).toEqual(['goal']);
+  });
+});
+
+describe('the first recited day', () => {
+  it('asks nothing on the first day anything is recited, even after a streak moment', () => {
+    expect(nextAsk(input({ firstDay: true }))).toBeNull();
+    expect(nextAsk(input({ firstDay: true, goal: true }))).toBeNull();
+    expect(askedOn(newAsks(DAY1), DAY1, { firstDay: true, goal: true }).asked).toEqual([]);
+  });
+
+  it('keeps every question for the next recited day, in the usual order', () => {
+    const first = askedOn(newAsks(DAY1), DAY1, { firstDay: true });
+    expect(first.asks).toEqual(newAsks(DAY1));
+    expect(askedOn(first.asks, DAY2, { goal: true }).asked).toEqual(['goal', 'reminders']);
+  });
+
+  it('is the first day only while no recitation came before today', () => {
+    expect(firstRecitedDay([], DAY1)).toBe(true);
+    expect(firstRecitedDay([DAY1, DAY1], DAY1)).toBe(true);
+    expect(firstRecitedDay([DAY1], DAY2)).toBe(false);
+    expect(firstRecitedDay(['2026-11-20', DAY1], DAY2)).toBe(false);
   });
 });
 

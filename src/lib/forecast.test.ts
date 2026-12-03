@@ -1,5 +1,6 @@
+import { juzOfAyah, passageRange } from '@/data/quran';
 import { settleAgenda } from '@/lib/agenda';
-import { afterDayWith, expectedRating, forecast, restingWell, weakSpots } from '@/lib/forecast';
+import { afterDayWith, expectedRating, forecast, restingWell, weakSectionsByJuz, weakSpots } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, NO_AGENDA, noorFor, passageOutlook, type PlanSettings, type Task } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, summarize } from '@/lib/snapshot';
@@ -168,6 +169,20 @@ describe('weakSpots', () => {
     expect(spots[0].juz).toBe(1);
     expect(spots[2].juz).toBe(3);
     for (let i = 1; i < spots.length; i++) expect(spots[i].strength).toBeGreaterThanOrEqual(spots[i - 1].strength - 1e-9);
+  });
+
+  test('weakSectionsByJuz counts the same sections, each in the juz it begins in', () => {
+    const byJuz = weakSectionsByJuz(snapshot, NOW);
+    expect(byJuz).toHaveLength(30);
+    const spots = weakSpots(snapshot, NOW, 1000);
+    const expected = new Array<number>(30).fill(0);
+    for (const spot of spots) for (let p = spot.first; p <= spot.last; p++) expected[juzOfAyah(passageRange(p).start) - 1]++;
+    expect(byJuz).toEqual(expected);
+    // The fixture's weak material: Juz 1 (passages 9-12 and 16-17) and Juz 3 (Al-Baqarah 40-41, Al Imran 42-43).
+    expect(byJuz[0]).toBe(6);
+    expect(byJuz[2]).toBe(4);
+    expect(byJuz.reduce((a, b) => a + b, 0)).toBe(10);
+    expect(weakSectionsByJuz(snapshotOf([{ ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 1 }]), NOW).every((n) => n === 0)).toBe(true);
   });
 
   test('respects the limit, and finds nothing when all is solid', () => {

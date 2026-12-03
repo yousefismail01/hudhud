@@ -6,7 +6,7 @@ import { AccountOffer } from '@/components/account-offer';
 import { Rise } from '@/components/motion';
 import { StreakGoal } from '@/components/streak-celebration';
 import { TimeSteppers } from '@/components/time-steppers';
-import { type Ask, type Asks, nextAsk, sameTime } from '@/lib/asks';
+import { type Ask, type Asks, firstRecitedDay, nextAsk, sameTime } from '@/lib/asks';
 import { wantsReminders } from '@/lib/motives';
 import { readTimeOfDay, type TimeOfDay } from '@/lib/reminders';
 import { dayKey } from '@/lib/strength';
@@ -31,7 +31,7 @@ let goalDeclined = false;
  * goal is only asked then. Pass `asks` to ask about a state newer than the render's.
  */
 export function useNextAsk(): (afterStreak: boolean, asks?: Asks) => Ask | null {
-  const { asks: saved, settings } = useStore();
+  const { asks: saved, settings, log } = useStore();
   const account = useAccount();
   const { status } = useNotificationPermission();
   const configured = account.configured;
@@ -39,15 +39,22 @@ export function useNextAsk(): (afterStreak: boolean, asks?: Asks) => Ask | null 
   const set = settings.timeOfDay != null || settings.reminders != null;
   const hasGoal = !!settings.streakGoal;
   return useCallback(
-    (afterStreak, asks = saved) =>
-      nextAsk({
+    (afterStreak, asks = saved) => {
+      const today = dayKey(Date.now());
+      return nextAsk({
         asks,
-        today: dayKey(Date.now()),
+        today,
+        // The first recited day asks nothing (lib/asks): the log already holds today's recitation.
+        firstDay: firstRecitedDay(
+          log.map((row) => row.day),
+          today,
+        ),
         goal: afterStreak && !hasGoal && !goalDeclined,
         reminders: { set, permission: status },
         account: { configured, signedIn },
-      }),
-    [saved, hasGoal, set, status, configured, signedIn],
+      });
+    },
+    [saved, log, hasGoal, set, status, configured, signedIn],
   );
 }
 

@@ -13,7 +13,8 @@ import { goalsRowDetail } from '@/lib/goal-words';
 import { khatmOutlook, khatmPercent } from '@/lib/khatm';
 import { overview } from '@/lib/overview';
 import { router } from '@/lib/router';
-import { bestStreakWord, showsGoalsRow, showsWeeklyReview, showsWeekPanel, showsYouStats, thisWeek } from '@/lib/shown';
+import { weakSectionsByJuz, weakSpots } from '@/lib/forecast';
+import { bestStreakWord, needsAttentionDetail, showsGoalsRow, showsNeedsAttention, showsWeeklyReview, showsWeekPanel, showsYouStats, thisWeek } from '@/lib/shown';
 import { dayKey } from '@/lib/strength';
 import { useAccount } from '@/state/account';
 import { useProgress, useSettings, useStoreActions, useToday } from '@/state/store';
@@ -68,6 +69,13 @@ function You() {
   };
 
   const share = level.needed ? level.into / level.needed : 0;
+  // Sections no longer solid (lib/forecast, the Quran tab's juz rows' figure), and the weakest stretch's juz: the row
+  // opens there, as Week ahead's Needs attention does (Q-057).
+  const weak = useMemo(() => {
+    if (!hifz) return { count: 0, juz: null };
+    const count = weakSectionsByJuz(snapshot, now).reduce((sum, n) => sum + n, 0);
+    return { count, juz: count ? (weakSpots(snapshot, now, 1)[0]?.juz ?? null) : null };
+  }, [hifz, snapshot, now]);
   // The open goal with the nearest day (the plan lists them so), for the Goals row.
   const nearestGoal = goals.find((g) => g.status !== 'met') ?? null;
   // The tab pressed again while in front: back to the top.
@@ -184,6 +192,23 @@ function You() {
                 </Pressable>
               </View>
             ) : null}
+            {/* Material no longer solid, when there is some (lib/shown): opens the weakest stretch's juz. */}
+            {showsNeedsAttention(settings.hifz, weak.count) && weak.juz !== null ? (
+              <Tap label={`Needs attention, ${needsAttentionDetail(weak.count)}`} onPress={() => go({ pathname: '/juz/[juz]', params: { juz: String(weak.juz) } })} style={[styles.goal, styles.attention]}>
+                <View style={styles.attentionMark}>
+                  <SymbolView accessible={false} name="exclamationmark.circle.fill" size={icon.l} tintColor={hue.sand.base} />
+                </View>
+                <View style={styles.flex}>
+                  <Txt variant="label" numberOfLines={2} style={styles.name}>
+                    Needs attention
+                  </Txt>
+                  <Txt variant="small" numberOfLines={1}>
+                    {needsAttentionDetail(weak.count)}
+                  </Txt>
+                </View>
+                <Chevron />
+              </Tap>
+            ) : null}
           </View>
         ) : null}
 
@@ -221,6 +246,8 @@ function You() {
               <Txt variant="caption" style={[styles.goalText, styles.khatmButtonText]}>
                 {outlook ? 'Continue' : 'Start a khatm'}
               </Txt>
+              {/* The standard chevron (Q-059), in the button's own ink. */}
+              <SymbolView accessible={false} name="chevron.right" size={icon.xs} weight="semibold" tintColor={color.onArt} />
             </View>
           </View>
           <YouArt name="khatm" size={178} style={styles.khatmArt} />
@@ -282,7 +309,7 @@ function Tap({ label, onPress, style, children }: { label: string; onPress: () =
   );
 }
 
-const Chevron = () => <SymbolView accessible={false} name="chevron.right" size={14} weight="semibold" tintColor={color.muted} />;
+const Chevron = () => <SymbolView accessible={false} name="chevron.right" size={icon.xs} weight="semibold" tintColor={color.muted} />;
 
 /** The share of the Quran's sections memorized, as a ring with the count in it. */
 function Ring({ share, value, unit }: { share: number; value: number; unit: string }) {
@@ -368,6 +395,9 @@ const styles = StyleSheet.create({
   ringValue: { lineHeight: 25 },
   ringUnit: { lineHeight: 14 },
   goal: { flexDirection: 'row', alignItems: 'center', gap: space.m },
+  // The Needs attention mark in the goal art's 30-pt column, so the two rows' words line up.
+  attentionMark: { width: 30, alignItems: 'center' },
+  attention: { minHeight: control.minTouch },
   goalText: { fontFamily: face.bold },
   goalBar: { marginTop: space.xs },
   goalButton: { paddingHorizontal: space.m + 2, paddingVertical: 6, borderRadius: radius.full, backgroundColor: hue.emerald.wash, borderWidth: StyleSheet.hairlineWidth },

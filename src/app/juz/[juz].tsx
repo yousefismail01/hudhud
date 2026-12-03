@@ -496,10 +496,13 @@ function Juz() {
         {rows.map((row) => {
           if (row.type === 'hizb') {
             return (
-              <View key={`h${row.hizb}`} style={[[styles.banner, { borderColor: lines.hue.emerald.base }]]} accessibilityRole="header">
+              // A label between rules, not a lipped face: it does nothing when pressed (Q-059).
+              <View key={`h${row.hizb}`} style={styles.banner} accessible accessibilityRole="header" accessibilityLabel={`Hizb ${row.hizb}`}>
+                <View style={[styles.bannerRule, { backgroundColor: lines.hairline }]} />
                 <Txt variant="micro" tone="emerald">
                   Hizb {row.hizb}
                 </Txt>
+                <View style={[styles.bannerRule, { backgroundColor: lines.hairline }]} />
               </View>
             );
           }
@@ -741,16 +744,8 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: margin.screen, gap: space.s },
   head: { alignItems: 'center', gap: space.s, paddingHorizontal: space.l, marginBottom: space.l },
   headActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.s },
-  banner: {
-    alignItems: 'center',
-    paddingVertical: space.m,
-    marginTop: space.l,
-    marginBottom: space.s,
-    borderRadius: radius.card,
-    borderWidth: outline,
-    borderBottomWidth: outline + 3,
-    backgroundColor: color.raised,
-  },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s, marginTop: space.l, marginBottom: space.s },
+  bannerRule: { flex: 1, height: StyleSheet.hairlineWidth },
   quarter: { marginVertical: space.s },
   surah: { marginVertical: space.s },
   nodeRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center' },

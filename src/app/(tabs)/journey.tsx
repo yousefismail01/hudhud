@@ -17,6 +17,7 @@ import { TabInset } from '@/constants/theme';
 import { ayahRef, juzOfAyah, MEDINAN, surahs, TOTAL_JUZ } from '@/data/quran';
 import { type HighlightColor } from '@/lib/marks';
 import { lastPage } from '@/lib/mushaf-place';
+import { weakSectionsByJuz } from '@/lib/forecast';
 import { juzCounts, surahCounts } from '@/lib/outline';
 import { qcfJuzPage, qcfPageOf, qcfPlaceOf, qcfSurahPage } from '@/lib/qcf';
 import { router } from '@/lib/router';
@@ -27,12 +28,12 @@ import { sharePercent } from '@/lib/khatm';
 import { useProgress, useSettings, useStore, useToday } from '@/state/store';
 import { actionMenu } from '@/ui/action-menu';
 import { feel, IconButton, Lipped } from '@/ui/core';
-import { color, hue, margin, radius, readHue, space, stroke, useLines, usePalette, opacity } from '@/ui/tokens';
+import { color, hue, icon, margin, radius, readHue, space, stroke, useLines, usePalette, opacity } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 type Shown = 'surah' | 'juz' | 'saved' | 'marked';
 
-type Row = { key: string; number: number | null; title: string; detail: string; /** The detail as VoiceOver says it, when it differs (a goal's day in full). */ spoken?: string; page: number; share: number | null; dot?: HighlightColor; onPress: () => void; hint?: string };
+type Row = { key: string; number: number | null; title: string; detail: string; /** The detail as VoiceOver says it, when it differs (a goal's day in full). */ spoken?: string; page: number; share: number | null; dot?: HighlightColor; onPress: () => void; hint?: string; /** Sections no longer solid (lib/forecast `weakSectionsByJuz`); shown only when some are. */ weak?: number };
 
 const openPage = (page: number) => router.push({ pathname: '/mushaf', params: { page: String(page) } });
 
@@ -70,6 +71,8 @@ export default function QuranScreen() {
       }),
     [snapshot, hifz, goals, today],
   );
+  // Sections no longer solid, by juz (Q-057: weak material was reachable only from Week ahead and Weekly insights).
+  const weakByJuz = useMemo(() => (hifz ? weakSectionsByJuz(snapshot, now) : null), [hifz, snapshot, now]);
   const juzRows = useMemo<Row[]>(
     () =>
       Array.from({ length: TOTAL_JUZ }, (_, i) => {
@@ -90,9 +93,10 @@ export default function QuranScreen() {
           share: hifz ? kept / total : null,
           onPress: () => (hifz ? router.push({ pathname: '/juz/[juz]', params: { juz: String(juz) } }) : openPage(page)),
           hint: hifz ? 'Opens its sections' : undefined,
+          weak: weakByJuz?.[i] ?? 0,
         };
       }),
-    [snapshot, hifz, khatm, goals, today],
+    [snapshot, hifz, khatm, goals, today, weakByJuz],
   );
   const markRows = (list: readonly { ayah: number; color?: HighlightColor }[]): Row[] =>
     list.map((m) => {
@@ -173,7 +177,7 @@ function Continue({ page }: { page: number | null }) {
       depth={3}
       round={radius.tile}
       faceStyle={styles.continue}>
-      <SymbolView accessible={false} name="book.fill" size={26} tintColor={hue[readHue].text} />
+      <SymbolView accessible={false} name="book.fill" size={icon.xl} tintColor={hue[readHue].text} />
       <View style={styles.flex}>
         <Txt variant="micro" tone={readHue}>
           {page ? 'Continue' : 'Open the mushaf'}
@@ -185,7 +189,7 @@ function Continue({ page }: { page: number | null }) {
           Page {page ?? 1} · Juz {place.juz}
         </Txt>
       </View>
-      <SymbolView accessible={false} name="chevron.right" size={16} tintColor={hue[readHue].text} />
+      <SymbolView accessible={false} name="chevron.right" size={icon.s} tintColor={hue[readHue].text} />
     </Lipped>
   );
 }
@@ -195,7 +199,7 @@ function ContentsRow({ row }: { row: Row }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${row.title}, ${row.spoken ?? row.detail}, page ${row.page}${row.share !== null ? `, ${sharePercent(row.share, row.share >= 1)}% memorized` : ''}`}
+      accessibilityLabel={`${row.title}, ${row.spoken ?? row.detail}, page ${row.page}${row.share !== null ? `, ${sharePercent(row.share, row.share >= 1)}% memorized` : ''}${row.weak ? `, ${weakWord(row.weak)}` : ''}`}
       accessibilityHint={row.hint}
       onPress={() => {
         feel.select();
@@ -210,7 +214,7 @@ function ContentsRow({ row }: { row: Row }) {
         </View>
       ) : (
         <View style={[styles.badge, { borderColor: lines.hairline }, row.dot && { backgroundColor: hue[row.dot].wash, borderColor: lines.hue[row.dot].base }]}>
-          <SymbolView accessible={false} name={row.dot ? 'highlighter' : 'bookmark.fill'} size={14} tintColor={row.dot ? hue[row.dot].text : color.text} />
+          <SymbolView accessible={false} name={row.dot ? 'highlighter' : 'bookmark.fill'} size={icon.s} tintColor={row.dot ? hue[row.dot].text : color.text} />
         </View>
       )}
       <View style={styles.flex}>
@@ -221,6 +225,14 @@ function ContentsRow({ row }: { row: Row }) {
           {row.detail}
         </Txt>
       </View>
+      {row.weak ? (
+        <View style={[styles.weak, { backgroundColor: hue.sand.wash }]} accessible={false}>
+          <SymbolView accessible={false} name="exclamationmark" size={icon.xs} weight="bold" tintColor={hue.sand.text} />
+          <Txt variant="small" tone="sand" style={styles.weakCount}>
+            {row.weak}
+          </Txt>
+        </View>
+      ) : null}
       {row.share !== null ? <Ring share={row.share} /> : null}
       <Txt variant="caption" style={styles.page}>
         {row.page}
@@ -228,6 +240,9 @@ function ContentsRow({ row }: { row: Row }) {
     </Pressable>
   );
 }
+
+/** "2 sections need attention", for VoiceOver: what the sand mark beside a juz says. */
+const weakWord = (n: number) => `${n} ${n === 1 ? 'section needs' : 'sections need'} attention`;
 
 /** How much is memorized: an empty ring, a part, or full. */
 function Ring({ share }: { share: number }) {
@@ -268,6 +283,8 @@ const styles = StyleSheet.create({
   pressed: { opacity: opacity.pressedFace },
   badge: { width: 34, height: 34, borderRadius: radius.full, borderWidth: stroke.chosen, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: face.bold, fontVariant: ['tabular-nums'] },
+  weak: { flexDirection: 'row', alignItems: 'center', gap: space.xxs, paddingHorizontal: space.s, paddingVertical: space.xxs, borderRadius: radius.full },
+  weakCount: { fontFamily: face.bold, fontVariant: ['tabular-nums'] },
   page: { minWidth: 30, textAlign: 'right', fontVariant: ['tabular-nums'] },
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: color.hairline, marginLeft: 34 + space.m },
   empty: { paddingVertical: space.xl },

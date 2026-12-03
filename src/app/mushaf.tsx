@@ -26,7 +26,8 @@ import { HOLD_HINT, holdHintDue, holdHintSeen, keepPage, keepPrefs, lastPage, ty
 import { themeOf, themeShade } from '@/lib/mushaf-shade';
 import { similarIn } from '@/lib/similar';
 import { passageOutlook, type PassageOutlook } from '@/lib/plan';
-import { QCF_PAGES, qcfPageOf, qcfPageRange, qcfPlaceOf, readPage } from '@/lib/qcf';
+import { AYAH_SHEET_SHARE, ayahLines, liftFor } from '@/lib/mushaf-lift';
+import { QCF_PAGES, qcfPage, qcfPageOf, qcfPageRange, qcfPlaceOf, readPage } from '@/lib/qcf';
 import { downloadMushaf, loadQcfFont, PREFETCH_PAGES, prefetchQcfFonts, qcfFontReady, qcfStyleFor } from '@/lib/qcf-fonts';
 import { hizbMarkIn } from '@/lib/labels';
 import { pageGlyph } from '@/lib/page-glyph';
@@ -40,7 +41,7 @@ import { Glass } from '@/ui/glass';
 import { tell } from '@/ui/confirm';
 import { feel, IconButton } from '@/ui/core';
 import { Notice } from '@/ui/states';
-import { MushafPage, mushafHeight } from '@/ui/mushaf-page';
+import { MushafPage, mushafHeight, rowOf } from '@/ui/mushaf-page';
 import { color, control, margin, opacity, palettes, radius, space, stroke, usePalette, useScheme } from '@/ui/tokens';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useReducedMotion } from '@/components/motion';
@@ -261,6 +262,21 @@ export default function MushafScreen() {
   // recitation moves on to its next ayah.
   const recitingAtOpen = useRef(reciting);
   const reducedMotion = useReducedMotion();
+  // The held ayah stays in view above its sheet (lib/mushaf-lift, Q-053): the page view lifts the page just enough;
+  // the ayah views scroll to it (`follow`, with room under the last ayah while the sheet is up).
+  const sheetRoom = Math.round(screenHeight * AYAH_SHEET_SHARE);
+  const liftBy = useMemo(() => {
+    if (held === null || prefs.mode !== 'page') return 0;
+    const spot = ayahLines(qcfPage(qcfPageOf(held)), held);
+    if (!spot) return 0;
+    const row = rowOf(pageWidth, pageFill);
+    const blockTop = insets.top + (screenHeight - insets.top - insets.bottom - spot.count * row) / 2;
+    return liftFor({ top: blockTop + spot.first * row, bottom: blockTop + (spot.last + 1) * row, sheetTop: screenHeight - sheetRoom, gap: space.m });
+  }, [held, prefs.mode, pageWidth, pageFill, insets.top, insets.bottom, screenHeight, sheetRoom]);
+  const [lift] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    Animated.timing(lift, { toValue: -liftBy, duration: reducedMotion ? 0 : 240, useNativeDriver: true }).start();
+  }, [liftBy, lift, reducedMotion]);
   useEffect(() => {
     if (reciting === null || reciting === recitingAtOpen.current) return;
     recitingAtOpen.current = null;
@@ -411,11 +427,11 @@ export default function MushafScreen() {
       <HideStatusBar hidden={!chrome} />
       <GestureHandlerRootView style={styles.flex}>
       <GestureDetector gesture={pinch}>
-      <Animated.View style={[styles.flex, { opacity: pageFade }]}>
+      <Animated.View style={[styles.flex, { opacity: pageFade, transform: [{ translateY: lift }] }]}>
       <FlatList
         ref={list}
         data={PAGES}
-        extraData={`${prefs.mode}${prefs.translation}${prefs.shade}${textSize}${style}${active}${only}`}
+        extraData={`${prefs.mode}${prefs.translation}${prefs.shade}${textSize}${style}${active}${held}${only}`}
         // Keyed by the font style too: a change of light/dark mounts each page fresh with the scheme's page fonts (the
         // native text kept the first family it was given: dark text on the dark page after a switch, verification D1).
         keyExtractor={(p) => `${p}-${style}`}
@@ -445,6 +461,7 @@ export default function MushafScreen() {
           const range = qcfPageRange(item);
           const mine = active !== null && active >= range.start && active <= range.end ? active : null;
           const followed = reciting !== null && reciting >= range.start && reciting <= range.end ? reciting : null;
+          const heldHere = held !== null && held >= range.start && held <= range.end ? held : null;
           const headTop = Math.max(space.s, insets.top - HEADER_RISE);
           const footBottom = Math.max(space.s, insets.bottom - FOOTER_SINK);
           return prefs.mode !== 'page' ? (
@@ -464,9 +481,11 @@ export default function MushafScreen() {
                 // While two fingers move, only the page under them is set again; the others take the size once they lift.
                 size={item === page ? textSize : prefs.size}
                 bare={prefs.mode === 'arabic'}
-                foot={footBottom + MARKER_HEIGHT + space.s}
-                // The ayah being recited, else one just landed on (a search result, a similar verse), scrolled into view.
-                follow={followed ?? (landed !== null && landed >= range.start && landed <= range.end ? landed : null)}
+                // While its sheet is up, room under the last ayah so the held one can sit above the sheet.
+                foot={footBottom + MARKER_HEIGHT + space.s + (heldHere !== null ? sheetRoom : 0)}
+                // The held ayah while its sheet is up, else the ayah being recited, else one just landed on (a search
+                // result, a similar verse), scrolled into view.
+                follow={heldHere ?? followed ?? (landed !== null && landed >= range.start && landed <= range.end ? landed : null)}
                 onTap={toggleChrome}
                 onHold={hold}
                 onHoldSurah={holdSurah}
@@ -495,7 +514,7 @@ export default function MushafScreen() {
         <Glass round={radius.full} style={styles.flex}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${surahs[place.surah - 1].en}, juz ${place.juz}, page ${page}. Opens the index`}
+            accessibilityLabel={`${surahs[place.surah - 1].en}, juz ${place.juz}, page ${page}. Opens the index${hint ? `. ${HOLD_HINT}` : ''}`}
             onPress={() => {
               feel.press();
               router.push({
@@ -507,8 +526,9 @@ export default function MushafScreen() {
             <Txt variant="label" numberOfLines={1} style={styles.bold}>
               {surahs[place.surah - 1].en}
             </Txt>
-            <Txt variant="caption" numberOfLines={1}>
-              Juz {place.juz} · {page}
+            {/* The hold hint, once (lib/mushaf-place), in the controls' own line: never a layer over the text (Q-053). */}
+            <Txt variant="caption" numberOfLines={1} tone={hint ? 'text' : undefined}>
+              {hint ? HOLD_HINT : `Juz ${place.juz} · ${page}`}
             </Txt>
           </Pressable>
         </Glass>
@@ -530,13 +550,6 @@ export default function MushafScreen() {
           action={result?.undo !== undefined ? { label: 'Undo', onPress: () => void undoMark(result.undo!) } : undefined}
           style={styles.result}
         />
-        {hint ? (
-          <Glass round={radius.round} style={styles.hint}>
-            <Txt variant="caption" tone="text" center>
-              {HOLD_HINT}
-            </Txt>
-          </Glass>
-        ) : null}
         {today ? (
           <Glass round={radius.full} style={styles.todayFace}>
             <Txt variant="caption" tone="text" numberOfLines={1} style={styles.flex}>
@@ -938,7 +951,6 @@ const styles = StyleSheet.create({
   footerRight: { right: margin.screen + space.xs },
   // The page's foot is `small`, a little smaller than a caption (owner's request): not a line to read.
   footerNumber: { fontVariant: ['tabular-nums'], fontFamily: face.semibold },
-  hint: { paddingHorizontal: space.l, paddingVertical: space.s },
   todayFace: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingLeft: space.l, paddingRight: space.xs, minHeight: control.minTouch },
   todayStart: { paddingHorizontal: space.m, minHeight: control.minTouch, justifyContent: 'center' },
   slot: { alignItems: 'center', justifyContent: 'center' },

@@ -18,6 +18,7 @@ import { HowWell, JuzPickGrid, MEMORIZED_LINE, MemorizedPicker, type PickKind, p
 import { allKnown, knownByJuz, knownPassages, knownShare, partlyKnown, withKnown, withSections } from '@/lib/memorized';
 import { PlanPreview } from '@/components/plan-preview';
 import { juzRange, surahRange, TOTAL_AYAHS } from '@/data/quran';
+import { titleOfRanges } from '@/lib/labels';
 import { amountWord, type KhatmPace, khatmOutlook, NO_KHATM, READ_SECONDS_PER_LINE, shortDate, startKhatm } from '@/lib/khatm';
 import { type KnownPart, partRanges, rowsForParts } from '@/lib/parts';
 import { newOutlook } from '@/lib/attendance';
@@ -160,7 +161,7 @@ function Flow() {
   // Each juz they know all or some of is a part they rate on its own.
   const picked = useMemo(() => {
     if (readingOnly) return [];
-    return knownByJuz(known).map(({ juz, ranges, whole }) => ({ key: `j${juz}`, label: whole ? `Juz ${juz}` : `Juz ${juz}, part`, known: { ranges } }));
+    return knownByJuz(known).map(({ juz, ranges, whole }) => ({ key: `j${juz}`, label: whole ? `Juz ${juz}` : titleOfRanges(ranges), known: { ranges } }));
   }, [readingOnly, known]);
   const size = useMemo(() => measureRanges(picked.flatMap((part) => partRanges({ ...part.known, confidence: 'solid', reviewedAt: 0 }))), [picked]);
   const hasMemorized = picked.length > 0;

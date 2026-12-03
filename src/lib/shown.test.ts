@@ -1,7 +1,7 @@
 import { juzRange, surahRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { BY_HEART_HOW, dayFacts, daySpoken, daySummary, planRowDetail, plannedMinutes, reviewAdvice, showsKhatmRow, showsPlanRow, minutesPill, minutesSheetLine, spokenPercent, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, companionSays, beganOn, streakWords, dayRows, focusLine, type FocusInput, nearestJuz, NEAR_JUZ_LEFT, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsLogSession, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTrend, showsWeekAhead, showsWeeklyReview, showsWeekPanel, showsYouStats, bestStreakWord, goalStepToSay, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
+import { BY_HEART_HOW, dayFacts, daySpoken, daySummary, planRowDetail, plannedMinutes, reviewAdvice, showsKhatmRow, showsPlanRow, minutesPill, minutesSheetLine, spokenPercent, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, companionSays, beganOn, streakWords, dayRows, focusLine, type FocusInput, nearestJuz, NEAR_JUZ_LEFT, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsLogSession, showsNeedsAttention, needsAttentionDetail, minutesReadingNote, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTrend, showsWeekAhead, showsWeeklyReview, showsWeekPanel, showsYouStats, bestStreakWord, goalStepToSay, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
@@ -35,6 +35,27 @@ describe('what a new reciter is shown', () => {
     // The Quran tab's actions: for anyone who memorizes, from the first day; never for a reader.
     expect([showsQuranActions(undefined), showsQuranActions(false)]).toEqual([true, false]);
     expect(showsGoalsRow(false)).toBe(false);
+  });
+});
+
+describe('the minutes sheet and reading', () => {
+  it('says reading apart only while a khatm is going', () => {
+    expect(minutesReadingNote(false, { rest: false, minutes: 12 })).toBeNull();
+    expect(minutesReadingNote(true, { rest: false, minutes: 12.4 })).toBe('Without reading. Today’s reading adds about 12 min.');
+    expect(minutesReadingNote(true, { rest: true, minutes: 12 })).toBe('Without reading.');
+    expect(minutesReadingNote(true, null)).toBe('Without reading.');
+    expect(minutesReadingNote(true, { rest: false, minutes: 0 })).toBe('Without reading.');
+  });
+});
+
+describe('the Needs attention row on You', () => {
+  it('shows only when some section is no longer solid, and only for hifz', () => {
+    expect(showsNeedsAttention(undefined, 0)).toBe(false);
+    expect(showsNeedsAttention(true, 0)).toBe(false);
+    expect(showsNeedsAttention(undefined, 1)).toBe(true);
+    expect(showsNeedsAttention(true, 4)).toBe(true);
+    expect(showsNeedsAttention(false, 4)).toBe(false);
+    expect([needsAttentionDetail(1), needsAttentionDetail(3)]).toEqual(['1 section', '3 sections']);
   });
 });
 

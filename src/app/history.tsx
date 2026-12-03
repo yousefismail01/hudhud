@@ -41,7 +41,7 @@ import { GroupedList, KindTile, ListRow, PlainTile } from '@/ui/list';
 import { Sheet } from '@/ui/sheet';
 import { Figure } from '@/ui/stats';
 import { READING_SYMBOL, symbolOf } from '@/ui/task-look';
-import { color, hue, type HueName, kindHue, margin, opacity, radius, ratingHue, readHue, space, stroke, useLines } from '@/ui/tokens';
+import { color, hue, type HueName, icon, kindHue, margin, opacity, radius, ratingHue, readHue, space, stroke, useLines } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 
 /**
@@ -199,7 +199,8 @@ export default function HistoryScreen() {
     return span === 'week' ? weekDaysOf(period.start) : monthGrid(period.start, period.end);
   }, [span, period.start, period.end]);
   const drawn = [...new Set(calendarDays.filter((k) => k >= period.start && k <= period.end).map((k) => MARK_OF[stateOf(k)]))];
-  const order: DayState[] = ['recited', 'none', 'frozen', 'rest', 'travel', 'open', 'future', 'untracked'];
+  // Every mark the calendar can draw has its line in the key (Q-059: days before you began were drawn without one).
+  const order: DayState[] = ['recited', 'none', 'frozen', 'rest', 'travel', 'open', 'future', 'untracked', 'before'];
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -213,7 +214,8 @@ export default function HistoryScreen() {
 
         {span !== 'all' ? (
           <View style={styles.stepper}>
-            {period.start > periodOf(span, firstDay).start ? <IconButton symbol="chevron.left" label={`Previous ${span}`} onPress={() => setPeriod(span, stepPeriod(span, anchor, -1))} repeat /> : <View style={styles.iconSpace} />}
+            {/* Back to the period before the first session, so even a first week has its chevron (Q-059); never further. */}
+            {period.start > periodOf(span, stepPeriod(span, firstDay, -1)).start ? <IconButton symbol="chevron.left" label={`Previous ${span}`} onPress={() => setPeriod(span, stepPeriod(span, anchor, -1))} repeat /> : <View style={styles.iconSpace} />}
             <Txt variant="label" center style={styles.stepperLabel} accessibilityRole="header">
               {span === 'month' && period.start.slice(0, 4) !== today.slice(0, 4) ? `${period.label} ${period.start.slice(0, 4)}` : period.label}
             </Txt>
@@ -417,7 +419,7 @@ function Entry({ row, onPress, onDelete, stacked }: { row: LogRow; onPress: () =
           {row.noor ? <Txt variant="caption">+{figure(row.noor)} Noor</Txt> : null}
         </View>
       )}
-      <SymbolView accessible={false} name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />
+      <SymbolView accessible={false} name="chevron.right" size={icon.xs} weight="semibold" tintColor={color.faint} />
     </Pressable>
   );
 }
