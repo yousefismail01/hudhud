@@ -36,6 +36,7 @@ import {
   loadLogDetail,
   loadLater,
   loadDayLog,
+  loadLogFrom,
   loadEmptyPlanDays,
   loadLog,
   loadPlan,
@@ -177,6 +178,7 @@ import {
   readRecord,
   readUndo,
   recoveryOf,
+  workedOn,
   walkFromLog,
   dayBasis,
   type KeptEdit,
@@ -898,13 +900,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       let tasks: Task[];
       if (readable) tasks = readable;
       else if (previous) tasks = rebuildDay(current, currentSettings, time, previous, settled, await basisFor(current, settled, time));
-      else if (text) {
-        // The saved plan is unreadable. A blank plan would ask again for what was already
-        // recited today, so keep what the log says is done and rebuild the rest.
-        // Each entry's undo record says which task it was and what it covered (E22).
-        const today = (await loadDayLog(db, day).catch(() => latestLog.current.filter((row) => row.day === day).map((row) => ({ ...row, undo: null })))).map((row) => ({ ...row, ...recoveryOf(row.undo) }));
-        tasks = rebuildDay(current, currentSettings, time, tasksFromLog(today), settled, await basisFor(current, settled, time));
-      } else tasks = buildPlan(current, currentSettings, time, settled);
+      else {
+        // No readable plan for today: it is unreadable, or none is saved although something was recited today (a
+        // restore whose backup did not carry today's plan, E36: the clock set back leaves later days' plans the
+        // newest). A blank plan would ask again for what was already recited today, so keep what the log says is
+        // done and rebuild the rest. Each entry's undo record says which task it was and what it covered (E22).
+        // Entries credited ahead while the clock was set back count as the day they were recited on (`workedOn`).
+        const rows = await loadLogFrom(db, day).catch(() => latestLog.current.filter((row) => row.day >= day).map((row) => ({ ...row, seq: null, undo: null })));
+        const today = workedOn(rows, day).map((row) => ({ ...row, ...recoveryOf(row.undo) }));
+        const done = tasksFromLog(today);
+        tasks = text || done.length ? rebuildDay(current, currentSettings, time, done, settled, await basisFor(current, settled, time)) : buildPlan(current, currentSettings, time, settled);
+      }
       // A reader who does no hifz has no hifz tasks, whatever is marked memorized.
       if (currentSettings.hifz === false && !readable) tasks = tasks.filter((task) => task.done);
       // The plan, the agenda it was built with and the day's reading are saved together, or none is.

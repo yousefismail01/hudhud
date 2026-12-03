@@ -105,6 +105,7 @@ Tests: `state/engine-defects.test.tsx` (E32, E32 (D-K)), `engine-defects.test.ts
 | C1–C4 | Credit bound to the shown task; reasons; once; delete = never | `completion.ts`, store, `rewind` | `state/completion.test.tsx`, `rewind` property tests |
 | C5 | No time after the planning day reads as recent | `planningView` | `engine-defects` E3 |
 | P1 | Damaged plan or walk recovers from the log | `tasksFromLog`, `walkFromLog` | `state/engine-defects` E22, E23 |
+| P1b | No readable plan for today (damaged, or absent after a restore) with entries recited today: done tasks recovered from the undo records (ids, ranges, ratings, extras; entries credited ahead by a set-back clock count as the day recited, `workedOn`), the rest rebuilt on the day's basis; the backup's format and `PLAN_DAYS` unchanged (E36) | store `planNow`, `workedOn`, `recoveryOf` | `state/engine-defects` U2/E36, `state/backup-restore` E36, `lib/worked-on` |
 | P2 | Backup round trip identical | `backup.ts` | backup property tests |
 | P3 | A restart builds the same plan | store hydrate | state machine (restart after steps), `engine-defects` E35 |
 | X1 | Forecast day 0 = the plan, day 1 = the next real plan; inputs never mutated | `forecast.ts` | `forecast.test.ts` › X1 |
@@ -128,7 +129,6 @@ Tests: `state/engine-defects.test.tsx` (E32, E32 (D-K)), `engine-defects.test.ts
 | E21 | Open (Phase 6) | "Settled" needs a Solid 14 days apart while firm intervals are shorter, so material may rarely reach settled and keeps coming back at firm intervals |
 | E27 | Open (Phase 6) | At very small budgets (around 5 minutes) material just rated Forgot can be held out of rescue for a few days |
 | E32 deletion | Partly fixed | Deleting a part of a graduated long ayah does not yet un-graduate it (deletion while in progress is fixed) |
-| E36 | Unresolved | Only after the clock is set back: a same-day restore may rebuild today's plan without its done marks (progress and log intact) |
 | E2, E25 | Fixed, device check pending | Logic tested; not yet seen on a device |
 
 Each open row's root cause and the attempts tried (with the measured regressions that stopped them) are in `CLOSURE.md`.

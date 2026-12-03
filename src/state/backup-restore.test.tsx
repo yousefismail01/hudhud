@@ -8,7 +8,7 @@
  * keeping `seq` and `undo` and the edits, version 1 with six-field log rows and no edits (before lib/rewind). Each goes
  * through JSON and `readBackup`, as from the server. In memory and on the server only; never the hosted project.
  */
-import { readBackup, snapshotOf, wireOf, type Backup, BACKUP_VERSION, type LogEntry, NO_LOSSES, PLAN_DAYS } from '@/lib/backup';
+import { hashOf, readBackup, snapshotOf, wireOf, type Backup, BACKUP_VERSION, type LogEntry, NO_LOSSES, PLAN_DAYS } from '@/lib/backup';
 import { awardsFor } from '@/lib/game';
 import type { KnownPart } from '@/lib/parts';
 import { DEFAULT_SETTINGS, type PlanSettings } from '@/lib/plan';
@@ -464,5 +464,82 @@ describe('a restore interrupted part way', () => {
     // And a second try, with nothing failing, restores it all.
     await h.act((s) => s.restoreFrom(read(asVersion(f.backup, 2))));
     expect(tables(h)).toEqual(expected(f));
+  });
+});
+
+/**
+ * E36: today's completed work after a restore that day, whether or not the backup carries today's plan. A day with no
+ * readable saved plan and entries recited that day is recovered from the log's undo records (store `planNow`, lib/rewind
+ * `workedOn` / `recoveryOf`, plan `tasksFromLog`): the backup's format is unchanged.
+ */
+describe("today's completed work after a same-day restore (E36)", () => {
+  type Shown = { id: string; kind: string; done: boolean; ranges: { start: number; end: number }[]; rating?: string; extra?: boolean };
+  const brief = (plan: readonly Shown[]) => plan.filter((t) => t.done).map((t) => ({ id: t.id, kind: t.kind, ranges: t.ranges, rating: t.rating, extra: t.extra ?? false }));
+  const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }) => a.start <= b.end && b.start <= a.end;
+  const logOf = (x: Harness) => x.rows('SELECT day, kind, title, rating, noor, at, seq, undo FROM review_log ORDER BY id');
+
+  /** A day with a planned task, a Do more extra and a logged session recited; its backup with today's plan as `plan` says. */
+  async function workedDay(plan: 'kept' | 'absent' | 'damaged') {
+    await setUp(at(0, 8), { minutes: 20 }, [{ juz: [28, 29, 30], confidence: 'solid', reviewedAt: at(-20) }]);
+    await h.act((s) => s.completeTask(s.plan.find((t) => !t.done)!.id, 'solid'));
+    const extra = await h.act((s) => s.doMore('review'));
+    if (extra) await h.act((s) => s.completeTask(extra, 'shaky'));
+    await h.act((s) => s.logSession({ kind: 'review', ranges: [surahRange(78)], rating: 'solid' }));
+    const done = brief(h.store.plan);
+    const log = logOf(h);
+    const today = dayKey(Date.now());
+    const backup = snapshotOf(await h.act((s) => s.exportData()), { at: Date.now(), device: 'e36' });
+    const plans: [string, string][] =
+      plan === 'kept' ? backup.plans : plan === 'absent' ? backup.plans.filter(([d]) => d !== today) : backup.plans.map(([d, j]) => [d, d === today ? '{not json' : j]);
+    return { done, log, today, backup: { ...backup, plans } };
+  }
+  const wire = (b: Backup) => read(JSON.parse(JSON.stringify(wireOf(b))));
+
+  test.each(['kept', 'absent', 'damaged'] as const)("today's plan %s in the backup: every done task back with its id, kind, rating and ranges; nothing recited offered again", async (plan) => {
+    const w = await workedDay(plan);
+    expect(w.done.length).toBeGreaterThanOrEqual(3);
+    expect(w.done.filter((t) => t.extra).length).toBeGreaterThanOrEqual(1);
+    // Restored on another phone the same day.
+    await setUp(at(0, 9), { minutes: 10 }, [{ juz: [1], confidence: 'shaky', reviewedAt: at(-9) }]);
+    await h.act((s) => s.restoreFrom(wire(w.backup)));
+    expect(brief(h.store.plan)).toEqual(w.done);
+    const covered = w.done.flatMap((t) => t.ranges);
+    for (const task of h.store.plan.filter((t) => !t.done)) {
+      expect(w.done.map((t) => t.id)).not.toContain(task.id);
+      for (const r of task.ranges) for (const c of covered) expect(overlaps(r, c)).toBe(false);
+    }
+    // The log comes back exactly, recorded times included; the recovered plan is saved and a relaunch reads it.
+    expect(logOf(h)).toEqual(w.log);
+    expect(h.savedPlan(w.today)).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+    const saved = JSON.stringify(h.store.plan);
+    await h.restart();
+    expect(JSON.stringify(h.store.plan)).toBe(saved);
+  });
+
+  test('repeated round trips: the backup taken after a recovered restore restores to the same; its hash does not depend on when it was taken', async () => {
+    const w = await workedDay('absent');
+    await setUp(at(0, 9));
+    await h.act((s) => s.restoreFrom(wire(w.backup)));
+    const once = { tables: tables(h), plan: JSON.stringify(h.store.plan) };
+    const again = snapshotOf(await h.act((s) => s.exportData()), { at: Date.now(), device: 'e36' });
+    expect(hashOf(snapshotOf(await h.act((s) => s.exportData()), { at: Date.now() + 86_400_000, device: 'other' }))).toBe(hashOf(again));
+    await h.act((s) => s.restoreFrom(wire(again)));
+    expect({ tables: tables(h), plan: JSON.stringify(h.store.plan) }).toEqual(once);
+    expect(snapshotOf(await h.act((s) => s.exportData()), { at: Date.now(), device: 'e36' })).toEqual(again);
+  });
+
+  test('a restore on a later day leaves the earlier day alone: nothing on the new day is marked done', async () => {
+    const w = await workedDay('absent');
+    await setUp(at(1, 9));
+    await h.act((s) => s.restoreFrom(wire(w.backup)));
+    expect(h.store.plan.filter((t) => t.done)).toEqual([]);
+  });
+
+  test('an older backup (version 1: log rows without seq or undo) still recovers the done kinds, without ranges', async () => {
+    const w = await workedDay('absent');
+
+    await setUp(at(0, 9));
+    await h.act((s) => s.restoreFrom(read(asVersion(w.backup, 1))));
+    expect(brief(h.store.plan).map((t) => t.kind).sort()).toEqual(w.done.map((t) => t.kind).sort());
   });
 });

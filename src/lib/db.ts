@@ -299,6 +299,15 @@ export function loadDayLog(db: SQLiteDatabase, day: string): Promise<(LogRow & {
   return db.getAllAsync('SELECT id, day, kind, title, rating, noor, at, seq, undo FROM review_log WHERE day = ? ORDER BY at, id', day);
 }
 
+/**
+ * The log's rows credited to `day` or later, with their undo records: what a day's completed work is recovered from
+ * when its saved plan is unreadable or absent (lib/rewind `workedOn` picks the day's own). Rows after `day` exist only
+ * when the clock was set back (lib/travel `floorDay`). Read-only.
+ */
+export function loadLogFrom(db: SQLiteDatabase, day: string): Promise<(LogRow & { seq: number | null; undo: string | null })[]> {
+  return db.getAllAsync('SELECT id, day, kind, title, rating, noor, at, seq, undo FROM review_log WHERE day >= ? ORDER BY at, id', day);
+}
+
 /** The log's rows from day `from` to `to` (inclusive) with their undo records, for Weekly insights (lib/week-report). Read-only. */
 export function loadLogDetail(db: SQLiteDatabase, from: string, to: string): Promise<(Pick<LogRow, 'day' | 'kind' | 'rating' | 'noor' | 'at'> & { undo: string | null })[]> {
   return db.getAllAsync('SELECT day, kind, rating, noor, at, undo FROM review_log WHERE day >= ? AND day <= ? ORDER BY at, id', from, to);

@@ -16,6 +16,8 @@ import { stopPoints } from '@/lib/stopped';
 import { AyahState, dayKey, effectiveStrength } from '@/lib/strength';
 import { closeStore, type Harness, mountStore } from '@/state/testing-store';
 
+// No pin is open here since U2/E36 closed; kept for the next confirmed defect (see the header).
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const pinned = process.env.ENGINE_DEFECTS_PLAIN ? test : test.failing;
 
 const DAY = 86_400_000;
@@ -334,23 +336,45 @@ describe('suspicions (Phase 0)', () => {
     expect(credited.filter((id) => !idsOf(shown.ranges).includes(id))).toEqual([]);
   });
 
-  // U2 CONFIRMED (new defect id needed; backup, outside the engine phases): with the clock set back two days, the two
-  // later days' saved plans are the backup's newest two (lib/backup PLAN_DAYS), so today's plan, with what was recited
-  // today, does not travel: a restore that day would ask again for what was done.
-  pinned("U2: after the clock is set back, today's plan still travels in the backup", async () => {
+  // U2 → E36 (resolved by recovery, not by the backup's format). The original pin asserted that today's plan travels in
+  // the backup. That encoded one remedy, not the contract: with the clock set back, later days' plans are still the
+  // backup's newest two (lib/backup PLAN_DAYS, unchanged), but a restore needs no saved plan for today. A day with no
+  // readable saved plan and entries recited today takes the damaged-plan path (store `planNow`): the done tasks come
+  // back from the log's undo records (ids, ranges, ratings: lib/rewind `recoveryOf`, plan `tasksFromLog`) and the rest
+  // is rebuilt on the day's basis, so nothing recited today is asked for again.
+  test("U2/E36: after the clock is set back, a same-day restore keeps today's completed work", async () => {
     await setUp({ minutes: 20 }, BIG);
     await h.advanceTo(at(1));
     await h.advanceTo(at(2));
-    // The clock set back two days: today's plan is the wall day's, but two later days' plans are saved.
     await h.background();
     h.setTime(at(0, 18));
     await h.foreground();
-    await h.act((s) => s.completeTask(h.store.plan.find((t) => !t.done)!.id, 'solid'));
+    const first = h.store.plan.find((t) => !t.done)!;
+    await h.act((s) => s.completeTask(first.id, 'solid'));
+    const extra = await h.act((s) => s.doMore('review'));
+    if (extra) await h.act((s) => s.completeTask(extra, 'shaky'));
     const today = dayKey(Date.now());
+    const done = brief(h.store.plan.filter((t) => t.done));
+    const covered = h.store.plan.filter((t) => t.done).flatMap((t) => t.ranges);
+    expect(done.length).toBeGreaterThan(0);
     const dump = await h.act((s) => s.exportData());
-    const days = backupOf(dump, { at: Date.now(), device: 'u2' }).plans.map(([day]) => day);
-    expect(h.rows<{ day: string }>('SELECT day FROM daily_plan ORDER BY day').map((r) => r.day)).toContain(today);
-    expect(days).toContain(today);
+    const backup = backupOf(dump, { at: Date.now(), device: 'u2' });
+    // The backup's format is unchanged: the later days' plans are its newest two, today's is not carried.
+    expect(backup.plans.map(([day]) => day)).not.toContain(today);
+    const read = readBackup(JSON.parse(JSON.stringify(backup)));
+    if (!read.ok) throw new Error(read.reason);
+    await h.act((s) => s.restoreFrom(read.backup));
+    // Every done task is back with its id, kind, rating and ranges; none is offered again.
+    expect(brief(h.store.plan.filter((t) => t.done))).toEqual(done);
+    expect(h.store.plan.filter((t) => t.done).flatMap((t) => t.ranges)).toEqual(covered);
+    const pending = h.store.plan.filter((t) => !t.done);
+    for (const task of pending) for (const r of task.ranges) for (const c of covered) expect(r.end < c.start || r.start > c.end).toBe(true);
+    for (const task of pending) expect(done.map((d) => d.id)).not.toContain(task.id);
+    // Saved, and a relaunch reads the same plan.
+    expect(h.savedPlan(today)).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+    const saved = brief(h.store.plan);
+    await h.restart();
+    expect(brief(h.store.plan)).toEqual(saved);
   });
 
   // U5 settles as E1, not a new race: the check and the commit run one after the other on the plan queue (both kept,

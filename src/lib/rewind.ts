@@ -266,6 +266,16 @@ export function walkFromLog(rows: readonly { undo: string | null | undefined }[]
   return null;
 }
 
+/**
+ * The entries a day's completed work is recovered from when its saved plan is unreadable or absent (E36): those
+ * credited to `day`, and those recited on `day` but credited to a later one because the clock was set back (lib/travel
+ * `floorDay`; the store marks them done on the plan they were recited from too). An entry recited on a later day is
+ * not `day`'s. Order kept. Derived from recorded rows only: no backup field and no clock reading.
+ */
+export function workedOn<T extends { day: string; at: number }>(rows: readonly T[], day: string): T[] {
+  return rows.filter((row) => row.day === day || (row.day > day && dayKey(row.at) === day));
+}
+
 /** What a damaged saved plan is recovered from (plan `tasksFromLog`): the entry's task id and the ayahs it covered. */
 export function recoveryOf(text: string | null | undefined): { task?: string; covered?: AyahRange[] } {
   const undo = readUndo(text);
