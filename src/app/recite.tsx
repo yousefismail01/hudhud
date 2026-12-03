@@ -178,6 +178,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const fromFocus = reps !== undefined && Number.isFinite(repetitions);
   // A second tap can arrive before `busy` re-renders the button as disabled.
   const lock = useRef(false);
+  const saved = useRef(false);
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
   // Hudhud on the rating step: a share of the height with a cap, so Forgot stays above the footer on the
@@ -305,6 +306,9 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         if (note) void markTimerNoted();
         setRated({ rating: choice, result });
         bird.react(choice === 'weak' ? 'forgot' : choice);
+        // Saved: the lock stays, so a second tap during the result sheet's rise finds the task done and is ignored,
+        // never sent back with a refusal that leaves the screen before the result (Q-065).
+        saved.current = true;
       } else {
         release();
         router.back();
@@ -313,7 +317,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
       feel.error();
       setFailed(true);
     } finally {
-      lock.current = false;
+      if (!saved.current) lock.current = false;
       setBusy(false);
     }
   };

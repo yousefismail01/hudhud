@@ -131,7 +131,7 @@ function Entry({ item, screen, act, reload }: { item: Item; screen: SocialScreen
           <View style={styles.pair}>
             <Button
               small
-              kind="go"
+              kind="outline"
               label="Accept"
               busy={act.busy === `accept:${person.id}`}
               disabled={busy}

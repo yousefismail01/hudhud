@@ -142,7 +142,7 @@ function Requests({ requests, screen, act, reload }: { requests: RequestEntry[];
             <View style={styles.pair}>
               <Button
                 small
-                kind="go"
+                kind="outline"
                 label="Accept"
                 busy={act.busy === `accept:${request.profile.id}`}
                 disabled={act.busy !== null}
@@ -226,7 +226,7 @@ function PartnerInvites({ invites, screen, act, reload }: { invites: RequestEntr
             <View style={styles.pair}>
               <Button
                 small
-                kind="go"
+                kind="outline"
                 label="Accept"
                 busy={act.busy === `partner:${invite.profile.id}`}
                 disabled={act.busy !== null}

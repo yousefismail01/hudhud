@@ -462,12 +462,15 @@ export function surahToFinish(snapshot: Snapshot, task: Pick<Task, 'id' | 'range
 }
 
 /** The juz with fewest sections left among those begun (`juzCounts`, never counted again here). Null when none is begun and unfinished. */
+/** Sections left for a juz to count as nearly complete: a line about a juz with more to go points away from the plan (Q-055). */
+export const NEAR_JUZ_LEFT = 3;
+
 export function nearestJuz(snapshot: Snapshot): { juz: number; left: number } | null {
   let best: { juz: number; left: number } | null = null;
   for (let juz = 1; juz <= 30; juz++) {
     const { passages } = juzCounts(snapshot, juz);
     const left = passages.total - passages.kept;
-    if (passages.kept === 0 || left === 0) continue;
+    if (passages.kept === 0 || left === 0 || left > NEAR_JUZ_LEFT) continue;
     if (!best || left < best.left) best = { juz, left };
   }
   return best;

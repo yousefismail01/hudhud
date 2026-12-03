@@ -1,7 +1,7 @@
 import { juzRange, surahRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { BY_HEART_HOW, dayFacts, daySpoken, daySummary, planRowDetail, plannedMinutes, reviewAdvice, showsKhatmRow, showsPlanRow, minutesPill, minutesSheetLine, spokenPercent, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, companionSays, beganOn, streakWords, dayRows, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsLogSession, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTrend, showsWeekAhead, showsWeeklyReview, showsWeekPanel, showsYouStats, bestStreakWord, goalStepToSay, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
+import { BY_HEART_HOW, dayFacts, daySpoken, daySummary, planRowDetail, plannedMinutes, reviewAdvice, showsKhatmRow, showsPlanRow, minutesPill, minutesSheetLine, spokenPercent, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, companionSays, beganOn, streakWords, dayRows, focusLine, type FocusInput, nearestJuz, NEAR_JUZ_LEFT, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsLogSession, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTrend, showsWeekAhead, showsWeeklyReview, showsWeekPanel, showsYouStats, bestStreakWord, goalStepToSay, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
@@ -215,9 +215,16 @@ describe("Today's one line", () => {
     const kahf = surahRange(18);
     expect(surahToFinish(snap, { id: 'new', ranges: [{ start: kahf.start, end: kahf.start + 3 }] }, 'juz')).toBeNull();
     expect(nearestJuz(emptySnapshot())).toBeNull();
-    const near = nearestJuz(snap);
+    // Half a surah of Juz 29 leaves most of it to go: not "nearly complete" (Q-055: a first-day student who marked
+    // Al-Fatihah was told "16 sections from Juz 1 complete").
+    expect(nearestJuz(snap)).toBeNull();
+    const juz29 = juzRange(29);
+    const mursalat = surahRange(77);
+    const most = snapshotOf([{ ranges: [{ start: juz29.start, end: mursalat.start - 1 }], strength: 0.9, reviewedDaysAgo: 1, learnedDaysAgo: 30 }]);
+    const near = nearestJuz(most);
     expect(near?.juz).toBe(29);
     expect(near!.left).toBeGreaterThan(0);
+    expect(near!.left).toBeLessThanOrEqual(NEAR_JUZ_LEFT);
   });
 });
 
