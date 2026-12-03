@@ -17,9 +17,9 @@
  */
 import { AYAH_LINES, ayahRef, juzRange, passageOfAyah, passageRange, surahOfAyah, surahRange, TOTAL_AYAHS, TOTAL_PASSAGES, type AyahRange } from '@/data/quran';
 import { SHORT_SURAHS } from '@/lib/heart';
-import { type Agenda, dayAllowance, deadlineDays, DEFAULT_SETTINGS, explainPlan, FRESH_SHARE, keepingShort, planStatus, type PlanSettings, RECENT_DAYS, type Task, YOUNG_DAYS } from '@/lib/plan';
+import { type Agenda, dayAllowance, daysPastDeadline, deadlineDays, DEFAULT_SETTINGS, explainPlan, FRESH_SHARE, keepingShort, type PassageOutlook, planStatus, type PlanSettings, RECENT_DAYS, type Task, YOUNG_DAYS } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
-import { AyahState, calendarDaysBetween, type Confidence } from '@/lib/strength';
+import { AyahState, calendarDaysBetween, type Confidence, dayKey, shiftDay } from '@/lib/strength';
 import { NOW, type Part, snapshotOf } from '@/lib/testing';
 import { asideMask, mixedStart, type Pattern, type SimDay, simulate, spread } from '@/lib/testing-sim';
 
@@ -51,6 +51,192 @@ export function shortCutJustified(d: SimDay, task: Task, surah: number): boolean
   const planned = d.plan.reduce((s, t) => s + (t.minutes ?? 0), 0);
   const budget = d.settings.minutes;
   return planned + missingLines * perLine > budget + dayAllowance(budget) + 1e-9;
+}
+
+/**
+ * Days passage `o` is past its deadline on the day of `time` (lib/plan `daysPastDeadline`: `deadlineDays` of its
+ * tier and interval, counted from the oldest review among its memorized ayahs, never from its due day): late when
+ * above 0. Null when it is not judged: by heart, recent (the recent task's: planStatus().behind passes it too) or
+ * never reviewed. The plan's own late rule, `planStatus().behind`, counts exactly the passages this finds above 0
+ * (late-metric.test). `mask` leaves ayahs out (set aside, by heart), as the survey does.
+ */
+export function passagePastDeadline(o: PassageOutlook, before: Snapshot, time: number, mask?: Uint8Array): number | null {
+  if (o.byHeart || o.tier === 'recent') return null;
+  let oldest = 0;
+  for (let id = o.range.start; id <= o.range.end; id++) {
+    if (before.state[id] !== AyahState.Memorized || mask?.[id]) continue;
+    const at = before.reviewedAt[id];
+    if (at && (!oldest || at < oldest)) oldest = at;
+  }
+  return oldest ? daysPastDeadline(o.tier, o.intervalDays, oldest, time) : null;
+}
+
+/**
+ * The review-timing diagnostics (owner, 2026-12-03, lateness metric correction): reported beside the asserted
+ * deadline lateness so a change in preferred review frequency is seen and investigated, never hidden because the
+ * deadline still holds. Fed one simulated day at a time (`onDay`, before the day's work); figures over the steady
+ * window (from `steadyFrom`) unless said.
+ *
+ * - `lateSteadyAvg` / `lateSteadyMax`: passages past their deadline a day (`passagePastDeadline` > 0).
+ * - `dueLateSteadyAvg`: the scheduling audit's original count (due day more than 7 days past, every passage with a
+ *   due day): kept only as a diagnostic of delay beyond the preferred due date.
+ * - `overdueSteadyAvg`: passages past their preferred due day at all; `overdueMaxDays`: most days one was past it.
+ * - `pastDeadlineMaxDays`, `pastDeadlineMeanDays`: how far past the deadline (the mean over passage-days that are).
+ * - Review events (old material: an ayah memorized and reviewed before, whose passage was not recent, young or by
+ *   heart the day before, read again): `intervalMedian` / `intervalP90` (actual days between reviews),
+ *   `intervalRatioMedian` (actual over the preferred interval the plan gave the day before), `onTimePct` (read no
+ *   later than its preferred due day: the preferred window), `earlyPct` (read before 0.8 of its preferred interval),
+ *   `withinDeadlinePct`; per tier too (`byTier`).
+ * - `maxGapSteady`: the longest any memorized ayah went unreviewed.
+ * - Retention progression: passages per tier every 30 days (`tiersByMonth`), and at the end (`tiersEnd`).
+ */
+export type ReviewDiagnostics = {
+  steadyDays: number;
+  lateSteadyAvg: number;
+  lateSteadyMax: number;
+  dueLateSteadyAvg: number;
+  overdueSteadyAvg: number;
+  overdueMaxDays: number;
+  pastDeadlineMaxDays: number;
+  pastDeadlineMeanDays: number;
+  events: number;
+  intervalMedian: number;
+  intervalP90: number;
+  intervalRatioMedian: number;
+  onTimePct: number;
+  earlyPct: number;
+  withinDeadlinePct: number;
+  byTier: Record<string, { events: number; intervalMedian: number; intervalP90: number; ratioMedian: number; onTimePct: number }>;
+  maxGapSteady: number;
+  tiersByMonth: Record<string, number>[];
+  tiersEnd: Record<string, number>;
+};
+
+const quantile = (xs: number[], q: number) => {
+  if (!xs.length) return NaN;
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.max(0, Math.ceil(q * s.length) - 1))];
+};
+
+export function reviewDiagnostics(steadyFrom: number) {
+  const prevReviewed = new Float64Array(TOTAL_AYAHS + 1);
+  let prevOutlook: Map<number, PassageOutlook> | null = null;
+  let steadyDays = 0;
+  let lateSum = 0;
+  let lateMax = 0;
+  let dueLateSum = 0;
+  let overdueSum = 0;
+  let overdueMaxDays = 0;
+  let pastMax = -Infinity;
+  let pastSum = 0;
+  let pastN = 0;
+  let maxGap = 0;
+  const ev: { tier: string; interval: number; ratio: number; onTime: boolean; within: boolean }[] = [];
+  const tiersByMonth: Record<string, number>[] = [];
+  let tiersEnd: Record<string, number> = {};
+  const tierKey = (o: PassageOutlook) => (o.byHeart ? 'heart' : o.young ? 'young' : o.tier);
+  const onDay = (d: SimDay, mask?: Uint8Array) => {
+    const steady = d.day >= steadyFrom;
+    // Review events since the previous active day, judged by what the plan said then.
+    if (prevOutlook && steady) {
+      for (let id = 1; id <= TOTAL_AYAHS; id++) {
+        const was = prevReviewed[id];
+        const now = d.before.reviewedAt[id];
+        if (!was || !now || now <= was || d.before.state[id] !== AyahState.Memorized) continue;
+        const o = prevOutlook.get(passageOfAyah(id));
+        if (!o || o.byHeart || o.young || o.tier === 'recent') continue;
+        const interval = calendarDaysBetween(was, now);
+        ev.push({
+          tier: o.tier,
+          interval,
+          ratio: interval / Math.max(1, o.intervalDays),
+          onTime: !o.dueDay || dayKey(now) <= o.dueDay,
+          within: interval <= deadlineDays(o.tier, o.intervalDays),
+        });
+      }
+    }
+    prevReviewed.set(d.before.reviewedAt);
+    prevOutlook = d.outlook;
+    const tiers: Record<string, number> = {};
+    for (const o of d.outlook.values()) tiers[tierKey(o)] = (tiers[tierKey(o)] ?? 0) + 1;
+    tiersEnd = tiers;
+    if (d.day % 30 === 0) tiersByMonth[d.day / 30] = tiers;
+    if (!steady) return;
+    steadyDays++;
+    let late = 0;
+    let dueLate = 0;
+    let overdue = 0;
+    const lateLine = shiftDay(d.key, -7);
+    for (const o of d.outlook.values()) {
+      if (o.dueDay && o.dueDay < lateLine) dueLate++;
+      if (o.dueDay && o.dueDay < d.key && !o.byHeart) {
+        overdue++;
+        overdueMaxDays = Math.max(overdueMaxDays, calendarDaysBetween(o.dueAt, d.time));
+      }
+      const past = passagePastDeadline(o, d.before, d.time, mask);
+      if (past === null) continue;
+      if (past > 0) {
+        late++;
+        pastSum += past;
+        pastN++;
+      }
+      pastMax = Math.max(pastMax, past);
+    }
+    for (let id = 1; id <= TOTAL_AYAHS; id++) {
+      if (d.before.state[id] !== AyahState.Memorized || !d.before.reviewedAt[id] || mask?.[id]) continue;
+      maxGap = Math.max(maxGap, calendarDaysBetween(d.before.reviewedAt[id], d.time));
+    }
+    lateSum += late;
+    lateMax = Math.max(lateMax, late);
+    dueLateSum += dueLate;
+    overdueSum += overdue;
+  };
+  const pct = (xs: boolean[]) => (xs.length ? (100 * xs.filter(Boolean).length) / xs.length : NaN);
+  const result = (): ReviewDiagnostics => {
+    const byTier: ReviewDiagnostics['byTier'] = {};
+    for (const tier of [...new Set(ev.map((e) => e.tier))]) {
+      const es = ev.filter((e) => e.tier === tier);
+      const iv = es.map((e) => e.interval);
+      byTier[tier] = { events: es.length, intervalMedian: quantile(iv, 0.5), intervalP90: quantile(iv, 0.9), ratioMedian: quantile(es.map((e) => e.ratio), 0.5), onTimePct: pct(es.map((e) => e.onTime)) };
+    }
+    const iv = ev.map((e) => e.interval);
+    return {
+      steadyDays,
+      lateSteadyAvg: steadyDays ? lateSum / steadyDays : 0,
+      lateSteadyMax: lateMax,
+      dueLateSteadyAvg: steadyDays ? dueLateSum / steadyDays : 0,
+      overdueSteadyAvg: steadyDays ? overdueSum / steadyDays : 0,
+      overdueMaxDays,
+      pastDeadlineMaxDays: pastMax,
+      pastDeadlineMeanDays: pastN ? pastSum / pastN : 0,
+      events: ev.length,
+      intervalMedian: quantile(iv, 0.5),
+      intervalP90: quantile(iv, 0.9),
+      intervalRatioMedian: quantile(ev.map((e) => e.ratio), 0.5),
+      onTimePct: pct(ev.map((e) => e.onTime)),
+      earlyPct: pct(ev.map((e) => e.ratio < 0.8)),
+      withinDeadlinePct: pct(ev.map((e) => e.within)),
+      byTier,
+      maxGapSteady: maxGap,
+      tiersByMonth,
+      tiersEnd,
+    };
+  };
+  return { onDay, result };
+}
+
+/** The diagnostics as flat figures (lib/testing-ensemble `recordFigure` names): reported over seed ensembles, never asserted. */
+export function diagnosticFigures(r: ReviewDiagnostics): [string, number][] {
+  const out: [string, number][] = [
+    ['lateSteadyAvg', r.lateSteadyAvg], ['lateSteadyMax', r.lateSteadyMax], ['dueLateSteadyAvg', r.dueLateSteadyAvg], ['overdueSteadyAvg', r.overdueSteadyAvg],
+    ['overdueMaxDays', r.overdueMaxDays], ['pastDeadlineMaxDays', r.pastDeadlineMaxDays], ['pastDeadlineMeanDays', r.pastDeadlineMeanDays],
+    ['intervalMedian', r.intervalMedian], ['intervalP90', r.intervalP90], ['intervalRatioMedian', r.intervalRatioMedian], ['onTimePct', r.onTimePct], ['earlyPct', r.earlyPct],
+    ['withinDeadlinePct', r.withinDeadlinePct], ['maxGapSteady', r.maxGapSteady], ['reviewEvents', r.events],
+  ];
+  for (const [tier, t] of Object.entries(r.byTier)) out.push([`interval.${tier}.median`, t.intervalMedian], [`interval.${tier}.p90`, t.intervalP90], [`interval.${tier}.ratio`, t.ratioMedian], [`interval.${tier}.onTimePct`, t.onTimePct], [`interval.${tier}.events`, t.events]);
+  for (const tier of ['repair', 'standard', 'firm', 'settled', 'young', 'recent', 'heart']) out.push([`tierEnd.${tier}`, r.tiersEnd[tier] ?? 0]);
+  for (const [i, t] of r.tiersByMonth.entries()) if (t && i % 3 === 0) out.push([`settled.m${i}`, t.settled ?? 0], [`repair.m${i}`, t.repair ?? 0]);
+  return out.filter(([, v]) => Number.isFinite(v));
 }
 
 export type Journey = {
@@ -158,6 +344,8 @@ export type Metrics = {
   holeAyahs: number;
   holeExamples: string[];
   problems: string[];
+  // Review timing (reviewDiagnostics): deadline lateness, the due-day diagnostic, actual intervals, tiers over time
+  review?: ReviewDiagnostics;
 };
 
 const idsOf = (ranges: readonly { start: number; end: number }[]) => ranges.flatMap(({ start, end }) => Array.from({ length: end - start + 1 }, (_, i) => start + i));
@@ -218,6 +406,7 @@ export function measure(j: Journey): Metrics {
   const tierOnDay: (string | null)[][] = []; // per sim day, passage -> tier (sparse: only steady days needed for graduation)
   let lastMask: Uint8Array = new Uint8Array(TOTAL_AYAHS + 2);
   let lastOutlook = new Map<number, { tier: string; intervalDays: number; byHeart?: true; young?: true }>();
+  const diagnostics = reviewDiagnostics(steadyFrom);
 
   const absorb = (s: Snapshot) => {
     for (let id = 1; id <= TOTAL_AYAHS; id++) {
@@ -262,6 +451,7 @@ export function measure(j: Journey): Metrics {
     }
     const mask = asideMask(d.agenda, d.time);
     lastMask = mask;
+    diagnostics.onDay(d, mask);
     const mon = Math.floor(d.day / 30);
     for (const n of SHORT_SURAHS) {
       const sr = surahRange(n);
@@ -426,6 +616,7 @@ export function measure(j: Journey): Metrics {
     agenda: j.agenda?.(start), edit: j.edit, onDay, recited,
   });
   absorb(snapshot);
+  m.review = diagnostics.result();
   m.memorizedEndLines = linesOfSnap(snapshot);
   m.avgPlanned = m.active ? planned / m.active : 0;
   m.avgUse = m.avgPlanned / j.settings.minutes;

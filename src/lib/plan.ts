@@ -997,6 +997,15 @@ export function deadlineDays(tier: ReviewTier, interval?: number): number {
 }
 
 /**
+ * Days a passage last reviewed at `reviewedAt` (its oldest memorized ayah's review) is past its deadline at `now`
+ * (`deadlineDays`): late when above 0. Counted from the review, never from the due day, so a due day moved (a nudge,
+ * a coordinated phase) never moves the deadline. `planStatus().behind` and the scheduling audit's lateness read it.
+ */
+export function daysPastDeadline(tier: ReviewTier, interval: number | undefined, reviewedAt: number, now: number): number {
+  return calendarDaysBetween(reviewedAt, now) - deadlineDays(tier, interval);
+}
+
+/**
  * Typical days between reviews in this tier, at this cycle, for costing the load. Recent passages come every day.
  * Material needing repair keeps the plain plan's interval however long the cycle (the floor, REPAIR_FLOOR):
  * half of at most the plain plan's longest cycle.
@@ -3403,7 +3412,7 @@ function behindCount(passages: Scheduled[], now: number): number {
   let behind = 0;
   for (const p of passages) {
     if (p.recent || !p.reviewedAt) continue;
-    if (calendarDaysBetween(p.reviewedAt, now) > deadlineDays(p.tier, p.interval)) behind++;
+    if (daysPastDeadline(p.tier, p.interval, p.reviewedAt, now) > 0) behind++;
   }
   return behind;
 }

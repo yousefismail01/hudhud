@@ -2,7 +2,7 @@
 /**
  * Seed ensembles for the long simulations (src/lib/testing-ensemble.ts has the design; owner, 2026-12-03, E8/U4).
  *
- *   node scripts/ensemble.mjs run <out-dir> [--seeds 20] [--set tuning|validation] [--jobs 4] [--only <test-name regex>] <test files...>
+ *   node scripts/ensemble.mjs run <out-dir> [--seeds 20] [--set tuning|validation] [--from N] [--jobs 4] [--only <test-name regex>] <test files...>
  *     Runs the files once per seed with LONG=1 and every assertion soft and recorded: <out-dir>/seed-<s>.jsonl. The
  *     tuning set (default) is 0 (the single trajectory, unvaried) then 1 to N; the validation set is 101 to 100 + N,
  *     independent seeds kept for the final check only, never while tuning (owner, 2026-12-03: no overfitting to the
@@ -46,6 +46,8 @@ export const ENSEMBLE_ONLY = [
   '^motives.*steady, three juz at 10 minutes',
   'keep, ten juz at 30 minutes',
   '25 juz kept at 60, mixed',
+  // Every load journey (owner, 2026-12-03, lateness metric correction: re-baseline on them all).
+  'load: J',
 ].join('|');
 
 function args(argv) {
@@ -89,7 +91,10 @@ async function run(opts) {
   mkdirSync(dir, { recursive: true });
   const set = opts.set ?? 'tuning';
   if (set !== 'tuning' && set !== 'validation') throw new Error(`unknown seed set ${set}`);
-  const queue = set === 'tuning' ? Array.from({ length: seeds + 1 }, (_, s) => s) : Array.from({ length: seeds }, (_, s) => VALIDATION_FROM + s);
+  // --from N: N to N + seeds - 1 (a further independent set, e.g. 201 to 220), whatever --set says.
+  const from = opts.from === undefined ? null : Number(opts.from);
+  const queue =
+    from !== null ? Array.from({ length: seeds }, (_, s) => from + s) : set === 'tuning' ? Array.from({ length: seeds + 1 }, (_, s) => s) : Array.from({ length: seeds }, (_, s) => VALIDATION_FROM + s);
   await Promise.all(
     Array.from({ length: jobs }, async () => {
       while (queue.length) await runSeed(dir, queue.shift(), files.length ? files : ENSEMBLE_FILES, opts.only ?? (files.length ? undefined : ENSEMBLE_ONLY));

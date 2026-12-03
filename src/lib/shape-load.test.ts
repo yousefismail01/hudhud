@@ -17,7 +17,8 @@ import { NOW, snapshotOf } from '@/lib/testing';
 import { describeLong, hash, mixedStart } from '@/lib/testing-sim';
 import { deadlineDays } from '@/lib/plan';
 import { AyahState, calendarDaysBetween } from '@/lib/strength';
-import { type Journey, measure, measureShape, type Metrics, SHAPE_PROFILES, type ShapeMetrics } from '@/lib/testing-metrics';
+import { recordFigure } from '@/lib/testing-ensemble';
+import { diagnosticFigures, type Journey, measure, measureShape, type Metrics, SHAPE_PROFILES, type ShapeMetrics } from '@/lib/testing-metrics';
 import { simulate, type SimDay } from '@/lib/testing-sim';
 
 
@@ -169,6 +170,19 @@ const CAPACITY_SHORT = ['J20 ', 'J21 '];
 const OVERLOADED = ['J10 ', 'J20 ', 'J21 '];
 const is = (m: Metrics, set: string[]) => set.some((p) => m.name.startsWith(p));
 
+/** Figures reported beside the asserted ones over seed ensembles (`recordFigure`), never asserted. */
+const LOAD_FIGURES: (keyof Metrics)[] = [
+  'maxLateSteady', 'lateAyahDaysSteady', 'maxGapSteady', 'avgUse', 'cov90', 'graduationLateMax', 'oldRangesAvg', 'oldPiecesAvg', 'tinyRanges', 'shortCutDays',
+  'holeAyahs', 'dribblePassages', 'rescueDays', 'newLines', 'latePassagesPeak',
+];
+function reportLoad(m: Metrics) {
+  for (const k of LOAD_FIGURES) if (typeof m[k] === 'number' && Number.isFinite(m[k])) recordFigure(k, m[k] as number);
+  if (m.review) for (const [name, value] of diagnosticFigures(m.review)) recordFigure(`review.${name}`, value);
+}
+function reportShape(s: ShapeMetrics) {
+  for (const [k, v] of Object.entries(s)) if (typeof v === 'number' && Number.isFinite(v)) recordFigure(k, v);
+}
+
 describeLong('shape and load against the audit baselines', () => {
   const shape: ShapeMetrics[] = [];
   const load: Metrics[] = [];
@@ -204,13 +218,16 @@ describeLong('shape and load against the audit baselines', () => {
     for (const minutes of p.minutes)
       for (const pattern of p.patterns)
         test(`shape: ${p.name} ${minutes} ${pattern}`, () => {
-          shape.push(measureShape(p, minutes, pattern).metrics);
+          const metrics = measureShape(p, minutes, pattern).metrics;
+          shape.push(metrics);
+          reportShape(metrics);
         }, 600000);
 
   for (const j of JOURNEYS)
     test(`load: ${j.name}`, () => {
       const m = measure(j);
       load.push(m);
+      reportLoad(m);
       expect(m.overAllowanceDays).toBe(0); // G1
       if (!is(m, CAPACITY_SHORT)) {
         expect(m.cov90).toBe(1); // G2

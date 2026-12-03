@@ -113,6 +113,16 @@ const boundOf = (args: unknown[]): number | null => {
   return null;
 };
 
+let figureSink: ((name: string, value: number) => void) | null = null;
+
+/**
+ * A figure reported, never asserted (a diagnostic beside an asserted metric): recorded under a seed ensemble as an
+ * entry with matcher 'figure' and the name as its line; nothing outside one.
+ */
+export function recordFigure(name: string, value: number) {
+  figureSink?.(name, value);
+}
+
 /** Makes `expect` soft and records every assertion (see the module comment). */
 export function installEnsembleRecorder() {
   const fs = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string; appendFileSync: (path: string, text: string) => void }>('fs');
@@ -159,6 +169,14 @@ export function installEnsembleRecorder() {
         };
       },
     });
+  figureSink = (name, value) => {
+    const { file } = site();
+    const test = real.getState().currentTestName ?? '?';
+    const key = `${file}|${test}|${name}|${lastSim}`;
+    const ordinal = ordinals.get(key) ?? 0;
+    ordinals.set(key, ordinal + 1);
+    records.push({ file, test, line: `figure ${name}`, sim: lastSim, ordinal, matcher: 'figure', not: false, value, bound: null, pass: true });
+  };
   const soft = ((received: unknown) => wrap(real(received) as object, received, false)) as unknown as jest.Expect;
   Object.assign(soft, real);
   (globalThis as unknown as { expect: jest.Expect }).expect = soft;
