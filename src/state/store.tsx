@@ -159,7 +159,7 @@ import { type Assigned, assignedText, cleanAssigned } from '@/lib/assigned';
 import { addGoal as withGoal, type GoalOutlook, goalRefusal, type GoalStep, goalSteps, goalTitle, moveGoal, type NewGoal, removeGoal as withoutGoal } from '@/lib/goals';
 import { endPause as withoutPause, pausedDays as pausedDaysOf, pausedOn, pauseMinutes, type PauseView, pauseView, startPause as withPause } from '@/lib/pause';
 import { LOG_REFUSAL, type SessionRequest, sessionTask } from '@/lib/log-session';
-import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
+import { applyRecitation, longAyahRatings, resolveRecitationDay, rowsFor } from '@/lib/recitation';
 import { emitRecited } from '@/lib/recited';
 import { answerOf, applyCheck as checkOutcome, type CheckInput, NO_CHECKS, readTeacherChecks, TEACHER_CHECKS_KEY, type TeacherChecks, withAnswer } from '@/lib/checks';
 import {
@@ -1342,6 +1342,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const agendaBefore = latestAgenda.current;
         const noor = log.reduce((sum, row) => sum + row.noor, 0);
 
+        // A long ayah's last part: the earlier parts' ratings, from the log's undo records (PLAN §7.7).
+        const last = task.kind === 'new' && task.part && task.part.of > 1 && task.part.index >= task.part.of ? task.part.ayah : null;
+        const partRatings = last === null ? null : longAyahRatings((await readLogUndos(db).catch(() => [])).map((u) => ({ at: u.at, undo: readUndo(u.undo) })), last);
+
         // Compute: nothing is written or published yet.
         const recitation = applyRecitation({
           snapshot,
@@ -1355,6 +1359,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           seconds,
           pace: latestPace.current,
           parts,
+          partRatings,
         });
         const { rows, entry, after, newEmblems, tunedSettings, pace: nextPace } = recitation;
         const doneTask: Task = { ...recitation.doneTask, fp };

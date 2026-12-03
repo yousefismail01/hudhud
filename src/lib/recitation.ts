@@ -2,6 +2,7 @@ import { type AyahRange, surahOfAyah, surahRange } from '@/data/quran';
 import type { LogRow, ProgressRow } from '@/lib/db';
 import { type Agenda, logKindOf, noorFor, type PartRating, type PlanSettings, type Task } from '@/lib/plan';
 import { addSample, type PaceSample, type PaceState, sameSpeed, sampleOf, speedOf } from '@/lib/pace';
+import type { Undo } from '@/lib/rewind';
 import { type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, type AyahStateValue, calendarDaysBetween, type Confidence, CONFIDENCE_STRENGTH, dayKey, shiftDay, strengthAfter } from '@/lib/strength';
 
@@ -143,6 +144,12 @@ export function applyRecitation(input: {
    * by `rating`. The log and the task keep the worst as the overall rating. Absent: one rating for all.
    */
   parts?: PartRating[] | null;
+  /**
+   * A long ayah's last part: the earlier parts' ratings (`longAyahRatings`, from the log's undo records). The ayah is
+   * memorized at the worst of every part's rating (PLAN §7.7, D-K), which the log and the task then keep as the
+   * recitation's rating (so a replay through `ayahAfter` gives the same row). Noor stays the last part's own.
+   */
+  partRatings?: readonly Confidence[] | null;
 }): Recitation {
   const { snapshot, task, time, day, settings } = input;
   const parts = partsWithin(task, input.parts, input.rating);
@@ -152,18 +159,24 @@ export function applyRecitation(input: {
   // The rest's rating counts only when some ayah is left to it.
   let restUsed = !parts.length;
   for (const r of task.ranges) for (let id = r.start; id <= r.end && !restUsed; id++) if (!parts.some((p) => p.ranges.some((q) => q.start <= id && id <= q.end))) restUsed = true;
-  const rating = worstRating([...(restUsed ? [input.rating] : []), ...parts.map((p) => p.rating)]);
+  const own = worstRating([...(restUsed ? [input.rating] : []), ...parts.map((p) => p.rating)]);
 
-  // A part of a long ayah before its last: recited, credited and logged, but not yet memorized.
-  const inPart = task.kind === 'new' && task.part !== undefined && task.part.index < task.part.of;
+  // A long ayah's part (PLAN §7.7, D-K): a part rated Forgot is logged and repeats next time (the record does not
+  // move, nothing is written); a part before the last is recited, credited and logged, not yet memorized; the last
+  // part memorizes the ayah at the worst of every part's rating.
+  const longPart = task.kind === 'new' && task.part !== undefined;
+  const forgotPart = longPart && own === 'weak';
+  const lastPart = longPart && !forgotPart && task.part!.index >= task.part!.of;
+  const rating = lastPart && input.partRatings?.length ? worstRating([own, ...input.partRatings.filter((r) => r !== 'weak')]) : own;
+  const inPart = longPart && !lastPart;
   const isNew = task.kind === 'new';
   const rows = inPart
     ? []
     : rowsFor(task.ranges, (id) => {
-        const next = ayahAfter(priorOf(snapshot, id), isNew, ratingOf(id), time);
+        const next = ayahAfter(priorOf(snapshot, id), isNew, lastPart ? rating : ratingOf(id), time);
         return next ? { ayah_id: id, state: next.state, strength: next.strength, last_reviewed_at: next.reviewedAt, memorized_at: next.memorizedAt, updated_at: time } : null;
       });
-  const earned = noorFor(task, rating);
+  const earned = noorFor(task, own);
   const entry: LogRow = { day, kind: logKindOf(task), title: task.title, rating, noor: earned, at: time };
   const doneTask: Task = { ...task, done: true, rating, earned, ...(parts.length ? { parts, restRating: input.rating } : {}) };
   const after = withRows(snapshot, rows);
@@ -188,8 +201,25 @@ export function applyRecitation(input: {
 
   const walk = task.kind === 'old' && task.resume ? task.resume : null;
   const longAyah: Agenda['longAyah'] | undefined =
-    task.kind !== 'new' || !task.part ? undefined : inPart ? { ayah: task.part.ayah, parts: task.part.of, done: task.part.index } : null;
+    !longPart || forgotPart ? undefined : inPart ? { ayah: task.part!.ayah, parts: task.part!.of, done: task.part!.index } : null;
   return { rows, entry, doneTask, after, newEmblems, sample, pace, tunedSettings, walk, longAyah, belowSolid };
+}
+
+/**
+ * A long ayah's earlier parts' ratings, from the log's undo records (PLAN §7.7: no new field): for each part an
+ * entry moved the record to, the latest such entry's rating. An entry rated Forgot never moved it (since D-K); one
+ * from an older version that did is passed over, so a legacy Forgot never keeps the ayah from being memorized.
+ */
+export function longAyahRatings(undos: readonly { at: number; undo: Pick<Undo, 'p' | 'l'> | null }[], ayah: number): Confidence[] {
+  const latest = new Map<number, { at: number; r: Confidence }>();
+  for (const { at, undo } of undos) {
+    const after = undo?.l?.[1];
+    const r = undo?.p?.r;
+    if (!after || after.ayah !== ayah || !r || r === 'weak') continue;
+    const was = latest.get(after.done);
+    if (!was || at >= was.at) latest.set(after.done, { at, r });
+  }
+  return [...latest.values()].map((x) => x.r);
 }
 
 /**

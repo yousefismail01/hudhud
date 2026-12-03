@@ -215,11 +215,43 @@ describe('rebuilt plans and long ayahs (Phase 4)', () => {
 });
 
 describe('retention (Phase 6)', () => {
-  pinned('E32: a long-ayah part rated Forgot repeats that part next time', async () => {
+  test('E32: a long-ayah part rated Forgot repeats that part next time', async () => {
     await longAyah(5);
     await h.act((s) => s.completeTask('new', 'weak'));
     await h.advanceTo(at(1));
     expect(h.store.plan.find((t) => t.id === 'new')?.part?.index).toBe(1);
+  });
+
+  test('E32 (D-K): the long ayah is memorized only after every part, at the worst of the parts\' ratings', async () => {
+    await longAyah(10);
+    const { ayah } = h.store.plan.find((t) => t.id === 'new')!.part!;
+    let day = 0;
+    // The next day with the long ayah's part planned (a day may go to review alone).
+    const nextPart = async () => {
+      for (let k = 0; k < 10; k++) {
+        await h.advanceTo(at(++day));
+        const part = h.store.plan.find((t) => t.id === 'new' && !t.done)?.part;
+        if (part) return part;
+      }
+      throw new Error(`no part offered: ${JSON.stringify({ day, rec: h.store.agenda.longAyah, plan: h.store.plan.map((t) => [t.id, t.title, t.done]) })}`);
+    };
+    // The first part Shaky, a Forgot on the second (it repeats), every other Solid. The parts left may be resized
+    // to a day's room (`of` can grow), so the run goes on until the ayah is memorized.
+    let index = 1;
+    let last = 0;
+    for (let n = 0; h.store.snapshot.state[ayah] !== AyahState.Memorized; n++) {
+      if (n > 40) throw new Error('never memorized');
+      const part = n === 0 ? h.store.plan.find((t) => t.id === 'new')!.part! : await nextPart();
+      expect(part).toMatchObject({ ayah, index });
+      last = part.of;
+      const rating = n === 0 ? 'shaky' : n === 1 ? 'weak' : 'solid';
+      await h.act((s) => s.completeTask('new', rating));
+      if (rating !== 'weak') index++;
+      else expect(h.store.snapshot.state[ayah]).not.toBe(AyahState.Memorized);
+    }
+    // Memorized on the last part, never before it, at the first part's Shaky.
+    expect(index).toBe(last + 1);
+    expect(h.store.snapshot.strength[ayah]).toBeLessThan(0.8);
   });
 });
 
