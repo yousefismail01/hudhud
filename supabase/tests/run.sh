@@ -3,6 +3,19 @@
 # project). Needs a running server; PGHOST/PGPORT/PGUSER as usual, e.g.
 #   PGHOST=127.0.0.1 PGPORT=54329 PGUSER=postgres supabase/tests/run.sh
 set -e
+# Every step below filters its output and ends `|| true`, so a failed check or migration would not stop the run:
+# the whole run's output is kept and the script fails if any line says FAIL or ERROR (audit 2026-12-02).
+if [ -z "$HUDHUD_SQL_INNER" ]; then
+  out=$(mktemp)
+  HUDHUD_SQL_INNER=1 sh "$0" "$@" 2>&1 | tee "$out"
+  if grep -qE 'FAIL|ERROR' "$out"; then
+    echo "SQL tests: a check or migration failed (FAIL or ERROR above)." >&2
+    rm -f "$out"
+    exit 1
+  fi
+  rm -f "$out"
+  exit 0
+fi
 cd "$(dirname "$0")/../.."
 DB=hudhud_social_test
 psql -q -d postgres -c "drop database if exists $DB" -c "create database $DB" >/dev/null

@@ -17,6 +17,9 @@ fi
 npm run typecheck
 npx expo lint
 npm test -- --silent
+# The long simulations guard invariants npm test leaves out (the day's budget cap, the memory-model gate, focus and
+# motives, the needed-minutes fixed point, long goal runs): a release runs them too (audit 2026-12-02).
+npm run test:long -- --silent
 
 node scripts/bump-version.mjs "${1:-patch}"
 VERSION=$(node -p "require('./app.json').expo.version")

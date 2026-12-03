@@ -72,7 +72,9 @@ test('a refused send never loops: it is tried again only when asked again', asyn
 });
 
 test('a failing ask sends nothing', async () => {
-  const registrar = createRegistrar({ deviceToken: () => Promise.reject(new Error('no')), send: jest.fn() });
+  const send = jest.fn();
+  const registrar = createRegistrar({ deviceToken: () => Promise.reject(new Error('no')), send });
   await registrar.register();
   await settle();
+  expect(send).not.toHaveBeenCalled();
 });

@@ -202,8 +202,9 @@ describe('a recitation', () => {
     expect(h.store.bestStreak).toBe(1);
     expect(h.store.snapshot.state[first]).toBe(AyahState.Memorized);
     expect(h.store.snapshot.memorizedAt[first]).toBe(at(0));
-    // A timed recitation teaches the pace model.
-    expect(h.store.pace).toBeTruthy();
+    // A timed recitation teaches the pace model: one sample, of new lines.
+    expect(h.store.pace.empty).toBe(false);
+    expect(h.store.pace.fresh.samples).toBe(1);
 
     // SQLite: one transaction's worth, and it agrees with memory.
     expect(h.rows('SELECT day, kind, rating, noor FROM review_log')).toEqual([{ day: key(0), kind: 'new', rating: 'solid', noor: result!.earned }]);
