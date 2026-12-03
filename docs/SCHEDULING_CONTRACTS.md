@@ -73,7 +73,7 @@ Tests: `planning-view.test.ts`, `engine-defects.test.ts` (E3, E19), `state/tempo
 - An ayah too long for a day is one continuing task (`Task.part`), its parts in `agenda.longAyah`. The record is never overwritten and the ayah is never memorized before its last part (S12, E28).
 - **A part rated Forgot** (any part, the last included) is logged and leaves the record and progress untouched: the same part repeats.
 - **Graduation** on the last part memorizes the ayah at the **worst** of every part's rating (`longAyahRatings`: each part's latest non-Forgot entry, read from the log's undo `l` and `p.r`; a legacy Forgot that advanced is passed over). The log and the task keep the ratings, so a replay through `ayahAfter` gives the same row. Noor stays the part's own.
-- **Deletion: not yet to the design.** PLAN §7.7's deletion rows (deleting part j sets the record to the unbroken run the remaining entries justify; deleting a part of a graduated ayah un-graduates it) are not built: deletion re-chains `undo.l` as before (CLOSURE E32, "Partly fixed").
+- **Deletion: partly to the design.** Deleting a part's entry while the ayah is in progress sets the record to the unbroken run of parts the remaining entries justify (`9cd79de`). Deleting a part of a graduated ayah does not yet un-graduate it (CLOSURE E32, "Partly fixed").
 
 Tests: `state/engine-defects.test.tsx` (E32, E32 (D-K)), `engine-defects.test.ts` (E28).
 
@@ -127,7 +127,7 @@ Tests: `state/engine-defects.test.tsx` (E32, E32 (D-K)), `engine-defects.test.ts
 | E15 | Open (pinned, LONG) | Over a year old review splits into more stretches (1.76× month 2 by month 12, bound 1.25×): more, shorter pieces a day |
 | E21 | Open (Phase 6) | "Settled" needs a Solid 14 days apart while firm intervals are shorter, so material may rarely reach settled and keeps coming back at firm intervals |
 | E27 | Open (Phase 6) | At very small budgets (around 5 minutes) material just rated Forgot can be held out of rescue for a few days |
-| E32 deletion | Partly fixed | Deleting one part's entry of a long ayah does not yet recompute the record to the remaining parts or un-graduate a graduated ayah |
+| E32 deletion | Partly fixed | Deleting a part of a graduated long ayah does not yet un-graduate it (deletion while in progress is fixed) |
 | E36 | Unresolved | Only after the clock is set back: a same-day restore may rebuild today's plan without its done marks (progress and log intact) |
 | E2, E25 | Fixed, device check pending | Logic tested; not yet seen on a device |
 
