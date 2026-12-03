@@ -3,7 +3,7 @@ import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { UnfinishedReading, useReadingSession } from '@/components/reading-session';
@@ -16,13 +16,14 @@ import { type AyahRange, ayahRef, quarterOfAyah, quarterRange, TOTAL_AYAHS } fro
 import { thePrint } from '@/data/mushafs';
 import { clockText, spokenClock } from '@/lib/clock';
 import { isStop, khatmShareOf, nextPace, readMinutes, readOf, readTitle, stopsBetween, unreadEnd } from '@/lib/khatm';
-import { labelOf, pageRefOf, quarterName } from '@/lib/labels';
+import { labelOf, noorText, pageLine, pageRefOf, quarterName } from '@/lib/labels';
 import { qcfPageOf } from '@/lib/qcf';
 import { idleLimitMs } from '@/lib/reading-session';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { type ReadResult, useStore } from '@/state/store';
 import { Art, Bolt } from '@/ui/art';
 import { Bird, BirdStage, useBird, useBirdQuiet } from '@/ui/bird';
+import { confirm } from '@/ui/confirm';
 import { Button, feel, IconButton, Lipped, Tile } from '@/ui/core';
 import { AskFlow, useNextAsk } from '@/components/asks';
 import type { Ask } from '@/lib/asks';
@@ -231,11 +232,9 @@ function Read() {
     setStop(s.reached ?? s.end);
     setStep(found?.offer === 'finish' ? 'stop' : s.step);
   };
-  const discardFound = () =>
-    Alert.alert('Discard this reading?', 'Nothing from it is saved.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: timer.discardFound },
-    ]);
+  const discardFound = async () => {
+    if (await confirm({ title: 'Discard this reading?', message: 'Nothing from it is saved.', confirm: 'Discard', destructive: true })) timer.discardFound();
+  };
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -265,7 +264,7 @@ function Read() {
         onTouchStart={timer.touch}>
         {step === 'read' && found ? (
           <Rise>
-            <UnfinishedReading session={found.session} offer={found.offer} onGo={takeUp} onDiscard={discardFound} />
+            <UnfinishedReading session={found.session} offer={found.offer} onGo={takeUp} onDiscard={() => void discardFound()} />
           </Rise>
         ) : null}
         {step === 'read' && found ? null : step === 'read' ? (
@@ -280,7 +279,7 @@ function Read() {
               <Txt variant="display" accessibilityRole="header">
                 {readTitle(portion)}
               </Txt>
-              <Txt variant="caption">{[label.place, label.pageRef].filter(Boolean).join(' · ')}</Txt>
+              <Txt variant="caption">{pageLine(label)}</Txt>
               <Txt variant="caption">About {minutes} min</Txt>
             </Rise>
             {/* Where to read from, opening the app's own mushaf there (owner: the mushaf a tap away at any point). */}
@@ -361,7 +360,7 @@ function Read() {
                   {done.finished ? 'Khatm complete.' : 'Read.'}
                 </Txt>
                 <Txt variant="label" style={[styles.bold, { color: hue.gold.text }]}>
-                  +{done.earned} Noor
+                  {noorText(done.earned, true)}
                 </Txt>
               </View>
               <Txt variant="caption" tone="text">

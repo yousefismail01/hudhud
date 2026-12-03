@@ -4,12 +4,13 @@
  * Off until turned on here; nothing else in the app asks.
  */
 import { useState } from 'react';
-import { Alert, Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { EXAMPLE_RECORD, recordText } from '@/lib/pooled';
 import { usePooled } from '@/state/pooled';
 import { Button } from '@/ui/core';
-import { SwitchRow } from '@/ui/rows';
+import { confirm } from '@/ui/confirm';
+import { SwitchRow } from '@/ui/list';
 import { Sheet } from '@/ui/sheet';
 import { color, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -21,21 +22,14 @@ export function PooledSheet({ visible, onClose }: { visible: boolean; onClose: (
   const [said, setSaid] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const confirmDelete = () =>
-    Alert.alert('Delete what you sent?', 'Removed from the server for good.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          setDeleting(true);
-          void pooled.deleteSent().then((result) => {
-            setDeleting(false);
-            setSaid(result.ok ? 'Deleted.' : result.message);
-          });
-        },
-      },
-    ]);
+  const confirmDelete = async () => {
+    if (!(await confirm({ title: 'Delete what you sent?', message: 'Removed from the server for good.', confirm: 'Delete', destructive: true }))) return;
+    setDeleting(true);
+    void pooled.deleteSent().then((result) => {
+      setDeleting(false);
+      setSaid(result.ok ? 'Deleted.' : result.message);
+    });
+  };
 
   return (
     <Sheet visible={visible} title="Help improve Hudhud" message={POOLED_LINE} onClose={onClose}>
@@ -49,7 +43,7 @@ export function PooledSheet({ visible, onClose }: { visible: boolean; onClose: (
       <Txt variant="caption">Sent weekly, never with your account. No names, dates or titles.</Txt>
       {said ? <Txt variant="caption">{said}</Txt> : null}
       <Button label="Done" onPress={onClose} />
-      {pooled.canDelete ? <Button kind="text" label="Delete sent data" busy={deleting} onPress={confirmDelete} /> : null}
+      {pooled.canDelete ? <Button kind="text" label="Delete sent data" busy={deleting} onPress={() => void confirmDelete()} /> : null}
     </Sheet>
   );
 }

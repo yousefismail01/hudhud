@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Rise } from '@/components/motion';
+import { useWeekNow } from '@/components/week-now';
 import { TabInset } from '@/constants/theme';
 import { TOTAL_PASSAGES } from '@/data/quran';
 import { juzMemorized } from '@/lib/game';
@@ -15,14 +16,16 @@ import { overview } from '@/lib/overview';
 import { router } from '@/lib/router';
 import { bestStreakWord, showsGoalsRow, showsWeeklyReview, showsWeekPanel, showsYouStats, thisWeek } from '@/lib/shown';
 import { dayKey } from '@/lib/strength';
+import { weekDaysFigure } from '@/lib/week-report';
 import { useAccount } from '@/state/account';
 import { useProgress, useSettings, useStoreActions, useToday } from '@/state/store';
 import { Bolt, Sparkle } from '@/ui/art';
 import { Avatar } from '@/ui/avatar';
 import { Bird, BirdStage } from '@/ui/bird';
 import { SectionIcon } from '@/ui/catalogue-art';
-import { Button, feel, HeaderButton } from '@/ui/core';
-import { color, control, hue, icon, margin, radius, space, useLines, usePalette, opacity } from '@/ui/tokens';
+import { Button, feel } from '@/ui/core';
+import { TabHeader } from '@/ui/header';
+import { color, control, hue, margin, radius, space, useLines, usePalette, opacity } from '@/ui/tokens';
 import { ProgressBar, ProgressRing, SectionHeader, StatTile, WeekStrip } from '@/ui/stats';
 import { face, Txt } from '@/ui/type';
 import { YouArt } from '@/ui/you-art';
@@ -31,8 +34,8 @@ import { YouArt } from '@/ui/you-art';
  * You (owner's design, 2026-12-01): the title and the settings gear; who you are (the account, when accounts are set
  * up); your level beside Hudhud; streak, noor and what is kept as three tiles; your Quran journey (the sections
  * memorized as a ring, and your goal); this week, day by day; the khatm as a banner; achievements. What used to be
- * plain rows is reached from these: View progress (what you've memorized), See insights (the weekly review), a day
- * of the week (history).
+ * plain rows is reached from these: View progress (what you've memorized), See insights and the week's strip (the
+ * weekly review).
  */
 export default function YouScreen() {
   return (
@@ -59,6 +62,10 @@ function You() {
   const juzDone = useMemo(() => Array.from({ length: 30 }, (_, i) => i + 1).filter((juz) => juzMemorized(snapshot, juz)).length, [snapshot]);
   const account = useAccount();
   const week = useMemo(() => thisWeek(log, today), [log, today]);
+  // How the week's days are said: planned days recited, from the same report as Today's card and Weekly insights.
+  // Until it is read, the days recited (the same marks the strip shows).
+  const report = useWeekNow();
+  const weekFigure = weekDaysFigure(report ?? { plannedDays: 0, plannedRecited: 0, recitedDays: week.active });
   const recitedToday = week.days.some((d) => d.today && d.recited);
   const steady = streak >= 7;
   const go = (to: Href) => {
@@ -76,12 +83,7 @@ function You() {
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ScrollView ref={scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.head}>
-          <Txt variant="display" style={styles.flex} accessibilityRole="header">
-            You
-          </Txt>
-          <HeaderButton symbol="gearshape" label="Settings" size={icon.l} onPress={() => go('/settings')} />
-        </View>
+        <TabHeader title="You" settings />
 
         {/* Who you are: only where accounts are set up. */}
         {account.configured ? (
@@ -176,11 +178,7 @@ function You() {
                     </View>
                   ) : null}
                 </View>
-                <Pressable accessibilityRole="button" hitSlop={space.s} onPress={() => go('/goals')} style={({ pressed }) => [styles.goalButton, { borderColor: lines.hue.emerald.deep }, pressed && styles.pressed]}>
-                  <Txt variant="caption" tone="emerald" style={styles.goalText}>
-                    {nearestGoal ? 'View' : 'Set a goal'}
-                  </Txt>
-                </Pressable>
+                <Button kind="outline" small label={nearestGoal ? 'View' : 'Set a goal'} onPress={() => go('/goals')} />
               </View>
             ) : null}
           </View>
@@ -188,17 +186,16 @@ function You() {
 
         {showsWeekPanel(log) ? (
           <View style={[styles.panel, edge]}>
+            {/* The week as Today's This week card and Weekly insights count it (lib/week-report, Q-030); the link and the strip open the same page. */}
             <SectionHeader title="This week" link={showsWeeklyReview(log, today) ? 'See insights' : undefined} onPress={() => go('/review')} />
-            <Tap label={`${week.active} ${week.active === 1 ? 'day' : 'days'} active this week`} onPress={() => go('/history')} style={styles.week}>
+            <Tap label={`This week, ${weekFigure.spoken}`} onPress={() => go('/review')} style={styles.week}>
               <WeekStrip days={week.days.map((d) => ({ day: d.day, recited: d.recited, label: d.letter }))} />
               <View style={styles.weekRule} />
               <View style={styles.weekSum}>
                 <Txt variant="card" tone="emerald">
-                  {week.active} {week.active === 1 ? 'day' : 'days'}
+                  {weekFigure.value}
                 </Txt>
-                <Txt variant="small">
-                  active this week
-                </Txt>
+                <Txt variant="small">{weekFigure.label}</Txt>
               </View>
             </Tap>
           </View>
@@ -216,10 +213,9 @@ function You() {
                 {`${khatmPercent(khatm)}% read${khatm.completed ? ` · ${khatm.completed} done` : ''}`}
               </Txt>
             ) : null}
-            <View style={styles.khatmButton}>
-              <Txt variant="caption" style={[styles.goalText, styles.khatmButtonText]}>
-                {outlook ? 'Continue' : 'Start a khatm'}
-              </Txt>
+            {/* The banner is the button (it speaks for the whole); this is its face, the shared reading button. */}
+            <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.khatmButton}>
+              <Button kind="reading" small label={outlook ? 'Continue' : 'Start a khatm'} onPress={() => go('/khatm')} />
             </View>
           </View>
           <YouArt name="khatm" size={178} style={styles.khatmArt} />
@@ -323,7 +319,6 @@ function Award({ art, title, detail, onPress }: { art: ReactNode; title: string;
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   content: { paddingHorizontal: margin.screen + 2, paddingBottom: TabInset + space.xl, gap: space.m - 2 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 60, marginBottom: 2 },
   flex: { flex: 1 },
   flexShrink: { flexShrink: 1 },
   bold: { fontFamily: face.bold },
@@ -353,7 +348,6 @@ const styles = StyleSheet.create({
   goal: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   goalText: { fontFamily: face.bold },
   goalBar: { marginTop: space.xs },
-  goalButton: { paddingHorizontal: space.m + 2, paddingVertical: 6, borderRadius: radius.full, backgroundColor: hue.emerald.wash, borderWidth: StyleSheet.hairlineWidth },
   week: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   weekRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: color.hairline },
   weekSum: { minWidth: 88 },
@@ -361,8 +355,7 @@ const styles = StyleSheet.create({
   khatmWords: { gap: space.xs, paddingVertical: space.m, maxWidth: '54%' },
   khatmTitle: { fontFamily: face.semibold },
   khatmLine: { color: color.text },
-  khatmButton: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: space.xs, marginTop: space.s, paddingHorizontal: space.l, paddingVertical: 7, borderRadius: radius.full, backgroundColor: hue.violet.bright },
-  khatmButtonText: { color: color.onArt },
+  khatmButton: { alignSelf: 'flex-start', marginTop: space.s },
   khatmArt: { position: 'absolute', right: -14, bottom: -6 },
   awards: { flexDirection: 'row', gap: space.s },
   award: { flex: 1, alignItems: 'center', gap: 6, paddingHorizontal: 6, paddingVertical: space.m },

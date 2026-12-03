@@ -1,6 +1,6 @@
 import { router } from '@/lib/router';
 import { useState } from 'react';
-import { Alert, Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { openPage, openReport } from '@/components/open-link';
@@ -17,8 +17,9 @@ import { useAccount } from '@/state/account';
 import { usePooled } from '@/state/pooled';
 import { useNotificationPermission } from '@/state/reminders';
 import { useStore } from '@/state/store';
+import { confirm } from '@/ui/confirm';
 import { Button, NavBar } from '@/ui/core';
-import { Footnote, Row, RowList, Rule, SwitchRow } from '@/ui/rows';
+import { GroupedList, ListNote, ListRow, ListScroll, SwitchRow } from '@/ui/list';
 import { Choice, Sheet } from '@/ui/sheet';
 import { color, space, useLines } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
@@ -28,9 +29,8 @@ type Open = 'reminders' | 'appearance' | 'pace' | 'report' | 'pooled' | null;
 const PACE_LABEL: Record<PaceCategory, string> = { review: 'Review', fresh: 'New lines', relearn: 'Relearning', read: 'Reading' };
 
 /**
- * Settings, as the reference's (#116): a plain list of line icons, chevrons and
- * switches; hairlines between groups; the quiet grey block at the foot. The plan's
- * own settings are one row deep, in `/plan`.
+ * Settings: grouped lists of line icons, chevrons and switches (Q-050): who you are, practice, the app, support,
+ * and Start over apart at the foot. The plan's own settings are one row deep, in `/plan`.
  */
 export default function SettingsScreen() {
   const lines = useLines();
@@ -42,18 +42,11 @@ export default function SettingsScreen() {
   const pooled = usePooled();
   const close = () => setOpen(null);
 
-  const confirmStartOver = () =>
-    Alert.alert('Start over', 'This clears all your progress, Noor and awards. It cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Start over',
-        style: 'destructive',
-        onPress: () => {
-          router.back();
-          startOver();
-        },
-      },
-    ]);
+  const confirmStartOver = async () => {
+    if (!(await confirm({ title: 'Start over', message: 'This clears all your progress, Noor and awards. It cannot be undone.', confirm: 'Start over', destructive: true }))) return;
+    router.back();
+    startOver();
+  };
 
   const reminders = readReminders(settings.reminders);
   const timeOfDay = readTimeOfDay(settings.timeOfDay);
@@ -68,11 +61,9 @@ export default function SettingsScreen() {
     ...(khatm.current || pace.read.samples ? (['read'] as const) : []),
   ];
   const paceSure = paceKinds.every((k) => pace[k].sure);
-  const confirmResetPace = () =>
-    Alert.alert('Reset pace?', 'Your timings are cleared.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Reset', style: 'destructive', onPress: () => void resetPace().then(close) },
-    ]);
+  const confirmResetPace = async () => {
+    if (await confirm({ title: 'Reset pace?', message: 'Your timings are cleared.', confirm: 'Reset', destructive: true })) void resetPace().then(close);
+  };
 
   const profile = account.user ? account.profile : null;
   const accountValue = profile ? profile.displayName || `@${profile.handle}` : account.configured && account.ready && !account.user ? 'Sign in' : undefined;
@@ -80,37 +71,49 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       <NavBar title="Settings" onBack={() => router.back()} />
-      <RowList>
-        <Row symbol="person" label="Account" value={accountValue} onPress={() => router.push('/account')} />
-        {/* What friends, groups and classmates see. Only with accounts set up: there is nothing to share without one. */}
-        {account.configured ? <Row symbol="person.2" label="Sharing" onPress={() => router.push('/sharing')} /> : null}
-        <Row symbol="checklist" label="Your plan" value={hifz ? `${settings.minutes} min` : days === 7 ? 'Every day' : `${days} days`} onPress={() => router.push('/plan')} />
-        <Row symbol="book" label="Reading" value={khatm.current ? paceWord(khatm.current.pace) : 'Off'} onPress={() => router.push('/khatm')} />
-        {/* Every preference is reachable from here: the reader's own settings too (UX_JOURNEY_AUDIT 13). */}
-        <Row symbol="text.book.closed" label="Mushaf" onPress={() => router.push('/mushaf-settings')} />
-        <Row symbol="bell" label="Reminders" value={remindersValue} onPress={() => setOpen('reminders')} />
-        {/* Only iOS has the dark theme. */}
-        {Platform.OS === 'ios' ? (
-          <Row symbol="circle.lefthalf.filled" label="Appearance" value={APPEARANCES.find((a) => a.value === appearance)?.label} onPress={() => setOpen('appearance')} />
-        ) : null}
-        <SwitchRow symbol="speaker.wave.2" label="Sounds" value={feedback.sounds} onChange={(sounds) => void setFeedback({ ...feedback, sounds })} />
-        <SwitchRow symbol="iphone.radiowaves.left.and.right" label="Haptics" value={feedback.haptics} onChange={(haptics) => void setFeedback({ ...feedback, haptics })} />
-        {/* Off: Begin on the recite screen goes straight to the rating; the pace learns only from timed recitations. */}
-        {hifz ? <SwitchRow symbol="stopwatch" label="Time my recitations" value={feedback.timer} onChange={(timer) => void setFeedback({ ...feedback, timer })} /> : null}
-        {paceKinds.length ? <Row symbol="timer" label="Your pace" value={paceSure ? 'Learned' : 'Learning'} onPress={() => setOpen('pace')} /> : null}
-        {/* Opt-in anonymous ratings (state/pooled), signed in or out. Only with the project set up: there is nowhere to send without it. */}
-        {pooled.configured ? <Row symbol="chart.bar" label="Help improve Hudhud" value={pooled.on ? 'On' : 'Off'} onPress={() => setOpen('pooled')} /> : null}
+      <ListScroll>
+        <GroupedList>
+          <ListRow symbol="person" title="Account" detail={accountValue} onPress={() => router.push('/account')} />
+          {/* What friends, groups and classmates see. Only with accounts set up: there is nothing to share without one. */}
+          {account.configured ? <ListRow symbol="person.2" title="Sharing" onPress={() => router.push('/sharing')} /> : null}
+        </GroupedList>
 
-        <Rule />
-        <Row symbol="info.circle" label="About" onPress={() => router.push('/about')} />
-        <Row symbol="lifepreserver" label="Help" external onPress={() => void openPage(SUPPORT_URL)} />
-        <Row symbol="flag" label="Report a problem" external onPress={() => void openReport().then((sent) => (sent ? null : setOpen('report')))} />
+        <GroupedList title="Practice">
+          <ListRow symbol="checklist" title="Your plan" detail={hifz ? `${settings.minutes} min` : days === 7 ? 'Every day' : `${days} days`} onPress={() => router.push('/plan')} />
+          <ListRow symbol="book" title="Reading" detail={khatm.current ? paceWord(khatm.current.pace) : 'Off'} onPress={() => router.push('/khatm')} />
+          {/* Every preference is reachable from here: the reader's own settings too (UX_JOURNEY_AUDIT 13). */}
+          <ListRow symbol="text.book.closed" title="Mushaf" onPress={() => router.push('/mushaf-settings')} />
+          <ListRow symbol="bell" title="Reminders" detail={remindersValue} onPress={() => setOpen('reminders')} />
+          {/* Off: Begin on the recite screen goes straight to the rating; the pace learns only from timed recitations. */}
+          {hifz ? <SwitchRow symbol="stopwatch" label="Time my recitations" value={feedback.timer} onChange={(timer) => void setFeedback({ ...feedback, timer })} /> : null}
+          {paceKinds.length ? <ListRow symbol="timer" title="Your pace" detail={paceSure ? 'Learned' : 'Learning'} onPress={() => setOpen('pace')} /> : null}
+        </GroupedList>
 
-        <Rule />
-        {/* Log out lives in Account only, asked first there. */}
-        <Row tone="danger" bare label="Start over" accessibilityHint="Clears all progress after asking" onPress={confirmStartOver} />
-        <Footnote>{versionText(APP)}</Footnote>
-      </RowList>
+        <GroupedList title="App">
+          {/* Only iOS has the dark theme. */}
+          {Platform.OS === 'ios' ? (
+            <ListRow symbol="circle.lefthalf.filled" title="Appearance" detail={APPEARANCES.find((a) => a.value === appearance)?.label} onPress={() => setOpen('appearance')} />
+          ) : null}
+          <SwitchRow symbol="speaker.wave.2" label="Sounds" value={feedback.sounds} onChange={(sounds) => void setFeedback({ ...feedback, sounds })} />
+          <SwitchRow symbol="iphone.radiowaves.left.and.right" label="Haptics" value={feedback.haptics} onChange={(haptics) => void setFeedback({ ...feedback, haptics })} />
+          {/* Opt-in anonymous ratings (state/pooled), signed in or out. Only with the project set up: there is nowhere to send without it. */}
+          {pooled.configured ? <ListRow symbol="chart.bar" title="Help improve Hudhud" detail={pooled.on ? 'On' : 'Off'} onPress={() => setOpen('pooled')} /> : null}
+        </GroupedList>
+
+        <GroupedList title="Support">
+          <ListRow symbol="info.circle" title="About" onPress={() => router.push('/about')} />
+          <ListRow symbol="lifepreserver" title="Help" external onPress={() => void openPage(SUPPORT_URL)} />
+          <ListRow symbol="flag" title="Report a problem" external onPress={() => void openReport().then((sent) => (sent ? null : setOpen('report')))} />
+        </GroupedList>
+
+        <View style={styles.foot}>
+          {/* Log out lives in Account only, asked first there. */}
+          <GroupedList>
+            <ListRow destructive title="Start over" accessibilityHint="Clears all progress after asking" onPress={() => void confirmStartOver()} />
+          </GroupedList>
+          <ListNote>{versionText(APP)}</ListNote>
+        </View>
+      </ListScroll>
 
       <RemindersSheet visible={open === 'reminders'} permission={permission} onClose={close} />
       <PooledSheet visible={open === 'pooled'} onClose={close} />
@@ -168,4 +171,5 @@ const styles = StyleSheet.create({
   bold: { fontFamily: face.bold },
   paceRow: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 48, borderBottomWidth: 1 },
   address: { fontSize: 18, paddingVertical: space.s },
+  foot: { gap: space.s },
 });

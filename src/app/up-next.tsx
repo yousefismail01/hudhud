@@ -11,7 +11,7 @@ import { useStore } from '@/state/store';
 import { actionMenu } from '@/ui/action-menu';
 import { tell } from '@/ui/confirm';
 import { Button, feel, NavBar } from '@/ui/core';
-import { Footnote, Row, RowList, Rule } from '@/ui/rows';
+import { GroupedList, ListNote, ListRow, ListScroll } from '@/ui/list';
 import { EmptyState } from '@/ui/states';
 import { color } from '@/ui/tokens';
 
@@ -97,24 +97,26 @@ export default function UpNextScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       <NavBar title="Learning order" onBack={() => router.back()} />
-      <RowList>
-        {upNext.relearning ? <Footnote>Relearning comes first.</Footnote> : null}
-        {upNext.items.map((it, i) => (
-          <Row key={`${it.surah}-${i}`} symbol={i === 0 ? 'play.circle' : 'circle'} label={it.title} value={WHY[it.why] || undefined} onPress={() => void openItem(it)} />
-        ))}
-        {!upNext.items.length ? (
+      <ListScroll>
+        {upNext.relearning ? <ListNote>Relearning comes first.</ListNote> : null}
+        {upNext.items.length ? (
+          <GroupedList>
+            {upNext.items.map((it, i) => (
+              <ListRow key={`${it.surah}-${i}`} symbol={i === 0 ? 'play.circle' : 'circle'} title={it.title} detail={WHY[it.why] || undefined} onPress={() => void openItem(it)} />
+            ))}
+          </GroupedList>
+        ) : (
           // A next step rather than a dead end (UI_AUDIT P3): what is counted as known is where to look.
           <EmptyState compact symbol="checkmark.circle" title="Nothing to learn" action={<Button kind="outline" symbol="checklist" label="What you’ve memorized" onPress={() => router.push('/memorized')} />} />
-        ) : null}
+        )}
         {order.later.length ? (
-          <>
-            <Rule />
+          <GroupedList title="Later">
             {order.later.map((n) => (
-              <Row key={n} symbol="clock" label={surahs[n - 1].en} value="Later" onPress={() => void openLater(n)} />
+              <ListRow key={n} symbol="clock" title={surahs[n - 1].en} detail="Later" onPress={() => void openLater(n)} />
             ))}
-          </>
+          </GroupedList>
         ) : null}
-      </RowList>
+      </ListScroll>
     </SafeAreaView>
   );
 }

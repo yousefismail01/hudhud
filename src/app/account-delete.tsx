@@ -2,7 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { previewOf } from '@/components/account-preview';
@@ -12,10 +12,11 @@ import { previewGroups } from '@/lib/social/fixtures';
 import { useAccount } from '@/state/account';
 import { useBackup } from '@/state/backup';
 import { useSocial } from '@/state/social';
+import { confirm } from '@/ui/confirm';
 import { Button, feel, NavBar } from '@/ui/core';
 import { OutlinedField } from '@/ui/fields';
-import { Row, ROW_MARGIN, Rule } from '@/ui/rows';
-import { color, hue, space } from '@/ui/tokens';
+import { GroupedList, ListRow } from '@/ui/list';
+import { color, hue, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 import { useAnnounce } from '@/ui/states';
 
@@ -104,12 +105,9 @@ export default function AccountDeleteScreen() {
     }
   };
 
-  const ask = () => {
+  const ask = async () => {
     if (!confirmed || busy) return;
-    Alert.alert('Delete account?', 'This can’t be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => void remove() },
-    ]);
+    if (await confirm({ title: 'Delete account?', message: 'This can’t be undone.', confirm: 'Delete', destructive: true })) void remove();
   };
 
   const logOut = async () => {
@@ -154,11 +152,11 @@ export default function AccountDeleteScreen() {
           </View>
 
           {/* The alternatives, offered, never required. */}
-          <View>
-            <Rule />
-            <ExportRow />
-            <Row label="Just log out" busy={busy === 'leave'} accessibilityHint="Keeps your account" onPress={() => void logOut()} />
-            <Rule />
+          <View style={styles.block}>
+            <GroupedList>
+              <ExportRow />
+              <ListRow title="Just log out" acts busy={busy === 'leave'} accessibilityHint="Keeps your account" onPress={() => void logOut()} />
+            </GroupedList>
           </View>
 
           <View style={styles.block}>
@@ -191,7 +189,7 @@ export default function AccountDeleteScreen() {
                 {error}
               </Txt>
             ) : null}
-            <Button kind="go" tone="coral" label="Delete account" disabled={!confirmed || busy === 'leave'} busy={busy === 'delete'} accessibilityHint="Asks once more" onPress={ask} />
+            <Button kind="go" tone="coral" label="Delete account" disabled={!confirmed || busy === 'leave'} busy={busy === 'delete'} accessibilityHint="Asks once more" onPress={() => void ask()} />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -204,9 +202,9 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   top: { height: StyleSheet.hairlineWidth, backgroundColor: color.ledge },
   content: { paddingTop: space.xl, paddingBottom: space.xxl, gap: space.l },
-  block: { paddingHorizontal: ROW_MARGIN, gap: space.m },
+  block: { paddingHorizontal: margin.screen, gap: space.m },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: space.m },
   mark: { width: 20, height: 20, marginTop: 2 },
   done: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.m, paddingHorizontal: space.xl },
-  foot: { paddingHorizontal: ROW_MARGIN, paddingBottom: space.l },
+  foot: { paddingHorizontal: margin.screen, paddingBottom: space.l },
 });

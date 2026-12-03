@@ -27,7 +27,7 @@ import { confirm } from '@/ui/confirm';
 import { Button, Card, feel, NavBar } from '@/ui/core';
 import { AuthPanel } from '@/ui/email-auth';
 import { OutlinedField } from '@/ui/fields';
-import { Footnote, Row, Rule } from '@/ui/rows';
+import { GroupedList, ListRow } from '@/ui/list';
 import { Sheet } from '@/ui/sheet';
 import { Skeleton, useAnnounce } from '@/ui/states';
 import { color, margin, radius, space, useLines, opacity } from '@/ui/tokens';
@@ -86,12 +86,13 @@ export default function AccountScreen() {
   );
 }
 
-/** Without an account the reciter's data is still theirs to take: the export, under a hairline. */
+/** Without an account the reciter's data is still theirs to take: the export, in its own group. */
 function LocalData() {
   return (
-    <View>
-      <Rule />
-      <ExportRow />
+    <View style={styles.groups}>
+      <GroupedList>
+        <ExportRow />
+      </GroupedList>
     </View>
   );
 }
@@ -184,8 +185,11 @@ function SignedIn({ account }: { account: Account }) {
               {profileError}
             </Txt>
             <RetryProfile reload={account.reloadProfile} />
-            <LogOutRow account={account} />
-        <Footnote>{SIGN_OUT_NOTE}</Footnote>
+            <View style={styles.stretch}>
+              <GroupedList footer={SIGN_OUT_NOTE}>
+                <LogOutRow account={account} />
+              </GroupedList>
+            </View>
           </>
         ) : (
           <Skeleton blocks={[96, 52, 52]} style={styles.loading} />
@@ -211,27 +215,30 @@ function ProfileView({ account, profile }: { account: Account; profile: AccountP
   const email = emailLogin(account.user);
   return (
     <>
-      <View>
-        <View style={styles.topRule} />
-        <BackupRow />
-        <Row label="Name" value={profile.displayName || 'Add'} onPress={() => setEditing('name')} />
-        <Row label="Handle" value={`@${profile.handle}`} onPress={() => setEditing('handle')} />
-        <Row label="Avatar" right={<Avatar avatar={profile.avatar} of={profile} size={32} />} accessibilityHint={avatarWord(profile.avatar)} onPress={() => setEditing('avatar')} />
+      <View style={styles.groups}>
+        <GroupedList>
+          <BackupRow />
+        </GroupedList>
+        <GroupedList title="Profile">
+          <ListRow title="Name" detail={profile.displayName || 'Add'} onPress={() => setEditing('name')} />
+          <ListRow title="Handle" detail={`@${profile.handle}`} onPress={() => setEditing('handle')} />
+          <ListRow title="Avatar" trailing={<Avatar avatar={profile.avatar} of={profile} size={32} />} accessibilityHint={avatarWord(profile.avatar)} onPress={() => setEditing('avatar')} />
+        </GroupedList>
         {email ? (
-          <>
-            <Rule />
+          <GroupedList title="Sign-in">
             {/* There is no way to change the address yet, so it only says it: no chevron. */}
-            <Row label="Email" value={email} />
-            <Row label="Password" onPress={() => setEditing('password')} />
-          </>
+            <ListRow title="Email" detail={email} />
+            <ListRow title="Password" onPress={() => setEditing('password')} />
+          </GroupedList>
         ) : null}
-        <Rule />
-        <ExportRow />
-        {/* Its own page (`account-delete`): what goes, what stays, a typed word. The preview carries on into it. */}
-        <Row label="Delete account" tone="danger" onPress={() => router.push(previewing ? '/account-delete?preview=in' : '/account-delete')} />
-        <Rule />
-        <LogOutRow account={account} />
-        <Footnote>Your progress stays on this phone.</Footnote>
+        <GroupedList title="Your data">
+          <ExportRow />
+          {/* Its own page (`account-delete`): what goes, what stays, a typed word. The preview carries on into it. */}
+          <ListRow title="Delete account" destructive onPress={() => router.push(previewing ? '/account-delete?preview=in' : '/account-delete')} />
+        </GroupedList>
+        <GroupedList footer={SIGN_OUT_NOTE}>
+          <LogOutRow account={account} />
+        </GroupedList>
       </View>
 
       <NameSheet visible={editing === 'name'} account={account} profile={profile} onClose={close} />
@@ -525,24 +532,22 @@ function PasswordSheet({ visible, account, onClose }: { visible: boolean; accoun
 function LogOutRow({ account }: { account: Account }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // One row of a GroupedList: a failed log out is said under its title.
   return (
-    <>
-      <Row
-        tone="quiet"
-        bare
-        label="Log out"
-        busy={busy}
-        onPress={async () => {
-          if (!(await confirm(LOG_OUT_ASK))) return;
-          setBusy(true);
-          setError(null);
-          const result = await account.signOut();
-          setBusy(false);
-          if (result.status === 'error') setError(result.message);
-        }}
-      />
-      {error ? <Footnote>{error}</Footnote> : null}
-    </>
+    <ListRow
+      title="Log out"
+      subtitle={error ?? undefined}
+      acts
+      busy={busy}
+      onPress={async () => {
+        if (!(await confirm(LOG_OUT_ASK))) return;
+        setBusy(true);
+        setError(null);
+        const result = await account.signOut();
+        setBusy(false);
+        if (result.status === 'error') setError(result.message);
+      }}
+    />
   );
 }
 
@@ -553,7 +558,8 @@ const styles = StyleSheet.create({
   pad: { paddingHorizontal: margin.screen, gap: space.xl },
   loading: { marginTop: space.l, paddingHorizontal: margin.screen },
   hero: { alignItems: 'center', gap: space.s, paddingTop: space.l },
-  topRule: { height: StyleSheet.hairlineWidth, backgroundColor: color.ledge, marginBottom: space.s },
+  groups: { paddingHorizontal: margin.screen, gap: space.xl },
+  stretch: { alignSelf: 'stretch' },
   dim: { opacity: opacity.pressed },
   swatches: { flexDirection: 'row', justifyContent: 'space-between' },
   swatch: { borderRadius: radius.full, borderWidth: 3, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },

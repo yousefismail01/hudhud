@@ -1,11 +1,11 @@
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 
 import { END_PAUSE_ASK, PAUSE_LENGTHS, PAUSE_MAX_DAYS, pauseChangeLabel, pauseLengthLabel, pausePill, pauseStanding } from '@/lib/pause';
 import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
-import { confirm } from '@/ui/confirm';
+import { confirm, tell } from '@/ui/confirm';
 import { Button, feel } from '@/ui/core';
 import { Choice, Sheet } from '@/ui/sheet';
 import { hue, icon, opacity, radius, space } from '@/ui/tokens';
@@ -92,7 +92,7 @@ export function LighterChoices({ onClose }: { onClose: () => void }) {
 /** The sheet has closed by the time a change is saved, so a failure is said in an alert (VoiceOver reads it). */
 function failed() {
   const text = 'Couldn’t change lighter days. Try again.';
-  Alert.alert('Not saved', text);
+  void tell('Not saved', text);
 }
 
 /**

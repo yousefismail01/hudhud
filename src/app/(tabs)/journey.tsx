@@ -26,6 +26,7 @@ import { sharePercent } from '@/lib/khatm';
 import { useProgress, useSettings, useStore, useToday } from '@/state/store';
 import { actionMenu } from '@/ui/action-menu';
 import { feel, IconButton, Lipped } from '@/ui/core';
+import { TabHeader } from '@/ui/header';
 import { color, hue, margin, radius, readHue, space, stroke, useLines, usePalette, opacity } from '@/ui/tokens';
 import { ProgressRing } from '@/ui/stats';
 import { face, Txt } from '@/ui/type';
@@ -118,12 +119,7 @@ export default function QuranScreen() {
 
   const head = (
     <View style={styles.head}>
-      <View style={styles.titleRow}>
-        <Txt variant="title" accessibilityRole="header" style={styles.flex}>
-          Quran
-        </Txt>
-        {hifz ? <IconButton symbol="ellipsis" label="More" onPress={() => void more()} /> : null}
-      </View>
+      <TabHeader title="Quran" actions={hifz ? <IconButton symbol="ellipsis" label="More" onPress={() => void more()} /> : null} />
       <Continue page={left} />
       <SegmentedControl
         accessibilityLabel="Show"
@@ -251,7 +247,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   content: { paddingHorizontal: margin.screen, paddingBottom: TabInset + space.xl },
   head: { gap: space.m, paddingTop: space.s, paddingBottom: space.s },
-  titleRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   flex: { flex: 1 },
   bold: { fontFamily: face.bold },
   continue: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m },

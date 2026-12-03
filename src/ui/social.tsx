@@ -27,7 +27,7 @@ import { Avatar } from '@/ui/avatar';
 import { confirm } from '@/ui/confirm';
 import { Button, feel, Lipped, NavBar } from '@/ui/core';
 import { OutlinedField } from '@/ui/fields';
-import { SwitchRow as SharedSwitchRow } from '@/ui/rows';
+import { SwitchRow as SharedSwitchRow } from '@/ui/list';
 import { EmptyState, ErrorState, Notice as NoticeLine, Skeleton } from '@/ui/states';
 import type { Load, Notice } from '@/ui/social-hooks';
 import { color, control, hue, icon, type HueName, margin, outline, radius, space, useLines, usePalette } from '@/ui/tokens';

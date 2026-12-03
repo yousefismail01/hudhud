@@ -1,6 +1,6 @@
 import { thePrint } from '@/data/mushafs';
 import { hizbRange, juzRange, surahRange } from '@/data/quran';
-import { counted, joinSpoken, labelOf, pageRefOf, placeOf, placeParts, spokenText, titleOfRanges, unbroken } from '@/lib/labels';
+import { ayahName, counted, factLine, joinSpoken, labelOf, noorText, pageLine, pageRefOf, placeOf, placeParts, spokenText, titleOfRanges, unbroken } from '@/lib/labels';
 
 // Line-break steering (word joiner, no-break space) is for the eye only: VoiceOver reads it aloud (Q-011).
 const STEERING = /[⁠ ]/;
@@ -70,5 +70,16 @@ describe('labelOf place (Q-066)', () => {
     const part = { start: juzRange(3).start, end: juzRange(3).start + 9 };
     expect(labelOf(part, thePrint()).place).toBe(placeOf(part.start));
     expect(placeOf(hizbRange(6).start)).toBe('Juz 3, Hizb 6, first quarter');
+  });
+});
+
+describe('one formatter each (Q-044)', () => {
+  it('names an ayah, joins facts, says a place with its page, and writes Noor', () => {
+    expect(ayahName(surahRange(2).start + 4)).toBe('Al-Baqarah 5');
+    expect(factLine('Juz 2', null, '', undefined, false, 'page 22')).toBe('Juz 2 · page 22');
+    expect(pageLine({ place: 'Juz 1, Hizb 1, first quarter', pageRef: null })).toBe('Juz 1, Hizb 1, first quarter');
+    expect(pageLine({ place: 'Juz 1, Hizb 1, first quarter', pageRef: 'page 2' })).toBe('Juz 1, Hizb 1, first quarter · page 2');
+    expect(noorText(12)).toBe('12 Noor');
+    expect(noorText(12, true)).toBe('+12 Noor');
   });
 });

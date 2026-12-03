@@ -9,7 +9,7 @@ import { usePushSettings } from '@/state/push';
 import { type Permission, scheduleTestReminder } from '@/state/reminders';
 import { useStore } from '@/state/store';
 import { Button } from '@/ui/core';
-import { SwitchRow } from '@/ui/rows';
+import { SwitchRow } from '@/ui/list';
 import { Notice } from '@/ui/states';
 import { Sheet } from '@/ui/sheet';
 import { space } from '@/ui/tokens';

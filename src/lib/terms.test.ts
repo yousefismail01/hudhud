@@ -44,6 +44,8 @@ const RETIRED: { pattern: RegExp; use: string }[] = [
   { pattern: /title="(Milestones|Achievements)"|(['"`>]\s*)Achievements(\s*['"`<])/, use: 'Badges' },
   // The learning-order screen (D6); "Up next" is Today's list only.
   { pattern: /NavBar title="Up next"|label="Up next"|in Up next\b|title="Up next"\s*\n\s*subtitle/, use: 'Learning order' },
+  // Which way new lines go is Direction, never "Order" beside Learning order (Q-071). History's sort order is its own group.
+  { pattern: /title="Order" (detail|message)=|label="Order"/, use: 'Direction' },
   // A section memorized in full is memorized, never kept (D7).
   { pattern: /\bsections? kept\b|\} kept so far|\$\{unit\} kept/i, use: 'memorized' },
   // Lock in is retired (D10).

@@ -7,7 +7,7 @@ import { passageOfAyah, passageRange, surahRange } from '@/data/quran';
 import { AyahState } from '@/lib/strength';
 import { hasPerfectWeek } from '@/lib/game';
 import { daysAsSet } from '@/lib/schedule';
-import { consistencyHeadline, type DetailRow, MIN_RATED_FOR_SHARE, qualitySummary, statesDrawn, valueOf, weekInsight, weekReport, type WeekInput, weekTrend, wholeShares } from '@/lib/week-report';
+import { consistencyHeadline, type DetailRow, MIN_RATED_FOR_SHARE, qualitySummary, statesDrawn, valueOf, weekDaysFigure, weekInsight, weekReport, type WeekInput, weekTrend, wholeShares } from '@/lib/week-report';
 
 // Monday 2026-11-30 to Sunday 2026-12-06 (lib/calendar); "today" is Thursday 2026-12-03.
 const SUN = '2026-11-30';
@@ -337,5 +337,17 @@ describe('the trend carries reading', () => {
     const read: DetailRow = { day: SUN, kind: 'read', rating: 'read', noor: 5, at: at(SUN), undo: JSON.stringify({ r: { g: [[1, 148]], a: 0, e: at(SUN), s: 300, k: false } }) };
     const trend = weekTrend({ ...base([read]), count: 2 });
     expect(trend.map((w) => valueOf(w, 'read'))).toEqual([0, tenth(pageEquivalents([{ start: 1, end: 148 }]))]);
+  });
+});
+
+describe('the week in a few words (Q-030)', () => {
+  it('says planned days recited while they say more than the days recited', () => {
+    expect(weekDaysFigure({ plannedDays: 4, plannedRecited: 3, recitedDays: 3 })).toEqual({ value: '3 of 4', label: 'planned days', spoken: '3 of 4 planned days recited so far' });
+    expect(weekDaysFigure({ plannedDays: 1, plannedRecited: 1, recitedDays: 1 }).label).toBe('planned day');
+  });
+
+  it('says the days recited alone once more were recited than planned, or none were planned', () => {
+    expect(weekDaysFigure({ plannedDays: 1, plannedRecited: 1, recitedDays: 3 })).toEqual({ value: '3', label: 'days recited', spoken: '3 days recited' });
+    expect(weekDaysFigure({ plannedDays: 0, plannedRecited: 0, recitedDays: 1 })).toEqual({ value: '1', label: 'day recited', spoken: '1 day recited' });
   });
 });

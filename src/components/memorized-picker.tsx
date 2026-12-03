@@ -1,6 +1,6 @@
 import { type SFSymbol, SymbolView } from 'expo-symbols';
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { PressScale } from '@/components/motion';
 import { Cell, FadingScroll, PillRow, SegmentedControl } from '@/ui/controls';
@@ -12,6 +12,7 @@ import { surahMatches } from '@/lib/mushaf-search';
 import { pageRefOf, spokenText, titleOf } from '@/lib/labels';
 import { type Confidence } from '@/lib/strength';
 import { Sheet } from '@/ui/sheet';
+import { confirm } from '@/ui/confirm';
 import { Button, feel } from '@/ui/core';
 import { Checkbox, SearchField, TextField } from '@/ui/fields';
 import { ProgressBar } from '@/ui/stats';
@@ -526,10 +527,7 @@ function SectionsSheet({
       onClose();
       return;
     }
-    Alert.alert('Discard changes?', 'What you chose here is not applied.', [
-      { text: 'Keep choosing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: onClose },
-    ]);
+    void confirm({ title: 'Discard changes?', message: 'What you chose here is not applied.', confirm: 'Discard', cancel: 'Keep choosing', destructive: true }).then((yes) => yes && onClose());
   };
   const title = kind === 'juz' ? `Juz ${n}` : surahs[n - 1].en;
   const first = surahOfAyah(within.start);

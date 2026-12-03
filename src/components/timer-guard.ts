@@ -1,8 +1,7 @@
 import { usePreventRemove } from 'expo-router';
 import { useState } from 'react';
-import { Alert } from 'react-native';
-
 import { activeMs, type Clock, holdsTime, leaveTimerWords } from '@/lib/clock';
+import { confirm } from '@/ui/confirm';
 
 /**
  * Leaving a timed recitation or reading asks first, as Lock in does (UX_JOURNEY_AUDIT recommendation 2):
@@ -21,10 +20,7 @@ export function useTimerGuard(clock: Clock, armed: boolean, message: string): ()
     const now = Date.now();
     if (!holdsTime(clock, now)) return leave();
     const words = leaveTimerWords(activeMs(clock, now));
-    Alert.alert(words.title, message, [
-      { text: words.keep, style: 'cancel' },
-      { text: words.leave, style: 'destructive', onPress: leave },
-    ]);
+    void confirm({ title: words.title, message, confirm: words.leave, cancel: words.keep, destructive: true }).then((yes) => yes && leave());
   });
   return () => {
     setReleased(true);
