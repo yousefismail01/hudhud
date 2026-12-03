@@ -6,7 +6,7 @@ import { surahRange } from '@/data/quran';
 import { buildPlan, DEFAULT_SETTINGS, planningView } from '@/lib/plan';
 import { emptySnapshot, withRows } from '@/lib/snapshot';
 import { AyahState, dayKey } from '@/lib/strength';
-import { skippedBySetBack } from '@/lib/travel';
+import { offsetAt, skippedBySetBack } from '@/lib/travel';
 
 const at = (day: number, hour = 12) => new Date(2026, 10, 16 + day, hour).getTime();
 const rowsOf = (n: number, reviewed: number, memorized: number) => {
@@ -42,8 +42,11 @@ describe('planningView', () => {
 });
 
 describe('skippedBySetBack (R7)', () => {
+  const NY = offsetAt(at(0));
   test('a past day recited on but credited to a later day (the clock floor) is passed over; nothing else is', () => {
-    const today = dayKey(at(3));
+    // The clock had reached the 19th, evening, and was put right: it is now the 19th, 9:00 (set back, within the window).
+    const prev = { at: at(3, 20), offset: NY, high: at(3, 20) };
+    const now = at(3, 9);
     const rows = [
       // Recited on the 16th and 17th (real time), credited to the 19th: the clock had reached it before being put right.
       { day: dayKey(at(3)), at: at(0, 9) },
@@ -51,10 +54,30 @@ describe('skippedBySetBack (R7)', () => {
       // The 18th: credited to itself, nothing to excuse.
       { day: dayKey(at(2)), at: at(2, 9) },
     ];
-    expect(skippedBySetBack(rows, today, [])).toEqual([dayKey(at(0)), dayKey(at(1))]);
-    // Already excused, or not yet behind: left alone. Nothing recited: nothing excused.
-    expect(skippedBySetBack(rows, today, [dayKey(at(0))])).toEqual([dayKey(at(1))]);
-    expect(skippedBySetBack(rows, dayKey(at(1)), [])).toEqual([dayKey(at(0))]);
-    expect(skippedBySetBack([], today, [])).toEqual([]);
+    expect(skippedBySetBack(prev, now, NY, rows, [])).toEqual([dayKey(at(0)), dayKey(at(1))]);
+    // Already excused: left alone. Nothing recited: nothing excused.
+    expect(skippedBySetBack(prev, now, NY, rows, [dayKey(at(0))])).toEqual([dayKey(at(1))]);
+    expect(skippedBySetBack(prev, now, NY, [], [])).toEqual([]);
+    // Today (the 17th, set back further but still within the window) is never excused.
+    expect(skippedBySetBack(prev, at(1, 12), NY, rows, [])).toEqual([dayKey(at(0))]);
+    // No set-back seen (the clock never ahead): nothing, whatever the rows say.
+    expect(skippedBySetBack(null, now, NY, rows, [])).toEqual([]);
+    expect(skippedBySetBack({ at: at(3, 8), offset: NY, high: at(3, 8) }, now, NY, rows, [])).toEqual([]);
+    // A row before the window (more than a week before the latest instant) is never read.
+    expect(skippedBySetBack(prev, now, NY, [{ day: dayKey(at(3)), at: at(-6, 9) }], [])).toEqual([]);
+  });
+
+  test('moving west excuses no day genuinely missed', () => {
+    // Recited Dec 3, nothing Dec 4, recited Dec 5 at 00:30 in New York; then the phone is in Los Angeles (Dec 5, 9:00).
+    const dec = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
+    const rows = [
+      { day: '2026-12-03', at: dec(3, 9) },
+      { day: '2026-12-05', at: dec(5, 0, 30) },
+    ];
+    const prev = { at: dec(5, 0, 30), offset: offsetAt(dec(5, 0)), high: dec(5, 0, 30) };
+    const west = offsetAt(dec(5, 0)) - 180;
+    expect(skippedBySetBack(prev, dec(5, 9), west, rows, [])).toEqual([]);
+    // Even read just after the shift (the instant before the last look's own: no set-back past the tolerance).
+    expect(skippedBySetBack(prev, dec(5, 0, 31), west, rows, [])).toEqual([]);
   });
 });

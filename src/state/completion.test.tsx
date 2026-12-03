@@ -138,4 +138,23 @@ describe('a settings change after only an extra (owner D-G)', () => {
     await h.act((s) => s.updateSettings({ ...s.settings, days: s.settings.days.map((on, i) => (i === weekday ? false : on)) }));
     expect(h.store.plan.some((t) => !t.extra && !t.done)).toBe(true);
   });
+
+  test('today turned off after a recitation: every later rebuild today still plans the day as it began', async () => {
+    const h = await setUp({ goal: 'all', minutes: 20 }, [{ juz: [29, 30], confidence: 'solid', reviewedAt: at(-6) }], at(0, 8));
+    const r = await h.act((s) => s.reciteNow({ kind: 'review', ranges: [{ start: 6222, end: 6230 }] }));
+    expect(r.ok).toBe(true);
+    const extra = h.store.plan.find((t) => t.id === (r as { ok: true; id: string }).id)!;
+    expect(await h.act((s) => s.completeTask(extra, 'solid'))).not.toHaveProperty('refused');
+    const pendingIds = () => h.store.plan.filter((t) => !t.extra && !t.done).map((t) => t.id).sort();
+    const before = pendingIds();
+    expect(before.length).toBeGreaterThan(0);
+    const weekday = new Date(at(0)).getDay();
+    await h.act((s) => s.updateSettings({ ...s.settings, days: s.settings.days.map((on, i) => (i === weekday ? false : on)) }));
+    expect(pendingIds()).toEqual(before);
+    // A rebuild for another reason (setting a surah aside): today's pending tasks are still there.
+    h.setTime(at(0, 10));
+    await h.act((s) => s.setAside({ unit: 'surah', n: 2 }, 'memorize', 7));
+    expect(pendingIds()).toEqual(before);
+    expect(h.store.settings.days[weekday]).toBe(false);
+  });
 });

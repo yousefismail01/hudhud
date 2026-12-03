@@ -41,7 +41,7 @@
  * never backed up: another phone's clock says nothing about this one).
  */
 import { parseJson } from '@/lib/json';
-import { dayKey, shiftDay } from '@/lib/strength';
+import { shiftDay } from '@/lib/strength';
 import { type DaysSet, daysFor } from '@/lib/schedule';
 
 /** The `settings` key holding the dates skipped by travel, ascending. */
@@ -154,16 +154,37 @@ export function skippedByTravel(
  * later date (the clock floor, `floorDay`), with nothing credited to the date itself. Without this, someone who
  * recited every real day would see those days judged missed, spending freezes or breaking the streak. Only a day
  * already behind and really recited on is excused: never today, never a day ahead, never a day nothing was recited,
- * so it gains nothing to anyone who did not recite. Days already excused are left as they are.
+ * so it gains nothing to anyone who did not recite. Days already excused are left as they are. It runs only while
+ * the clock is seen set back (`floorDay` not null), reads only rows written in the set-back window (from the latest
+ * instant less `CLOCK_RESET_MS` to now), takes each row's real date in the zone of the last look (`prev.offset`,
+ * never today's zone: moving west must not turn a late-evening recitation into the day before) and excuses at most
+ * the window's 7 days.
  */
-export function skippedBySetBack(rows: readonly { day: string; at: number }[], today: string, known: readonly string[]): string[] {
+export function skippedBySetBack(
+  prev: ClockSample | null,
+  at: number,
+  offset: number,
+  rows: readonly { day: string; at: number }[],
+  known: readonly string[],
+): string[] {
+  // Only while the clock is seen set back (within `CLOCK_RESET_MS` of what it had reached): otherwise no recitation
+  // was credited ahead by the floor, and a change of zone alone must never excuse a day.
+  const floor = floorDay(prev, at, offset);
+  if (!prev || !floor) return [];
+  const today = dayAt(at, offset);
+  const from = prev.high - CLOCK_RESET_MS;
+  // Real days are read in the zone of the last look (the zone the rows were written in), never today's.
+  const earliest = dayAt(from, prev.offset);
   const credited = new Set(rows.map((r) => r.day));
   const found = new Set<string>();
   for (const r of rows) {
-    const real = dayKey(r.at);
-    if (real < today && r.day > real && !credited.has(real) && !known.includes(real)) found.add(real);
+    if (r.at < from || r.at > at) continue;
+    const real = dayAt(r.at, prev.offset);
+    if (real < earliest || real >= today || real >= floor || r.day <= real) continue;
+    if (!credited.has(real) && !known.includes(real)) found.add(real);
   }
-  return [...found].sort();
+  // At most the floor's window: the latest days.
+  return [...found].sort().slice(-Math.round(CLOCK_RESET_MS / (24 * 60 * 60 * 1000)));
 }
 
 /** The dates kept once `added` join `known`: ascending, each once. */

@@ -795,7 +795,9 @@ export function deletion(input: {
         }
       }
     }
-    // Today rebuilt as any rebuild is (lib/rebuild): from progress and agenda after the deletion as the day's basis.
+    // Today rebuilt from progress and agenda after the deletion (lib/rebuild). The day's basis (today's other entries
+    // undone) needs the log as committed without this entry, so the store rebuilds once more on it after the commit
+    // (store `deleteEntry`); this plan is what is committed with the deletion, and stands if that cannot be done.
     const tasks = rebuildDay(snapshot, settings ?? input.settings, time, previous, agenda);
     plan = input.settings.hifz === false ? tasks.filter((t) => t.done) : tasks;
   }
