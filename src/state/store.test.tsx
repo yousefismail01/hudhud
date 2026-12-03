@@ -23,6 +23,7 @@ import { evidenceOfLog } from '@/lib/rewind';
 import { stoppedTask, stopPoints } from '@/lib/stopped';
 import type { Store } from '@/state/store';
 import { closeStore, type Harness, mountStore } from '@/state/testing-store';
+import { BENCH_REFUSAL, benchStore } from '@/lib/bench-store';
 
 /** Local time on a day counted from Monday 16 November 2026 (day 0). */
 const at = (day: number, hour = 12, minute = 0) => new Date(2026, 10, 16 + day, hour, minute).getTime();
@@ -2545,5 +2546,30 @@ describe('actions with no other case', () => {
     h.failNext(/settings/);
     await expect(h.act((s) => s.setFeedback({ sounds: true, haptics: true, timer: true }))).rejects.toThrow('forced failure');
     expect(h.store.feedback).toEqual(off);
+  });
+});
+
+describe('the dev benches never write (Q-028)', () => {
+  test('benchStore: every action of the real store is replaced, and calling each writes nothing', async () => {
+    await setUp();
+    const real = h.store;
+    const bench = benchStore(real);
+    const before = tables(h);
+    h.clearWrites();
+    const actions = Object.entries(real).filter(([, v]) => typeof v === 'function');
+    expect(actions.length).toBeGreaterThan(50);
+    for (const [name, fn] of actions) {
+      const stub = (bench as unknown as Record<string, () => unknown>)[name];
+      expect(stub).not.toBe(fn);
+      await stub();
+    }
+    await h.act(() => undefined);
+    expect(h.writes).toEqual([]);
+    expect(tables(h)).toEqual(before);
+    // The data is the real store's, untouched.
+    expect(bench.plan).toBe(real.plan);
+    expect(bench.snapshot).toBe(real.snapshot);
+    expect(await bench.addGoal({ unit: 'surah', n: 67 }, key(5))).toEqual({ ok: false, message: BENCH_REFUSAL });
+    expect(bench.skipMissesDay('old')).toBe(false);
   });
 });

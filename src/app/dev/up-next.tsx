@@ -9,6 +9,7 @@ import type { LearnOrder } from '@/lib/order';
 import { type Agenda, DEFAULT_SETTINGS, upNext } from '@/lib/plan';
 import { emptySnapshot, withRows } from '@/lib/snapshot';
 import { AyahState, DAY_MS } from '@/lib/strength';
+import { benchStore } from '@/lib/bench-store';
 import { StoreFixture, useStore } from '@/state/store';
 
 const ORDERS: Record<string, LearnOrder | undefined> = {
@@ -40,7 +41,7 @@ export default function UpNextBench() {
     const order = ORDERS[state];
     const agenda: Agenda = order ? { ...real.agenda, order } : real.agenda;
     const settings = { ...DEFAULT_SETTINGS, ...real.settings, direction: 'juz' as const, goal: 'all' as const, hifz: true };
-    return { ...real, snapshot, agenda, settings, order: order ?? { next: [], later: [] }, upNext: upNext(snapshot, settings, now, agenda) };
+    return { ...benchStore(real), snapshot, agenda, settings, order: order ?? { next: [], later: [] }, upNext: upNext(snapshot, settings, now, agenda) };
   }, [real, state]);
   if (!__DEV__) return <Redirect href="/" />;
   return <StoreFixture value={value}>{page === 'plan' ? <PlanScreen /> : <UpNextScreen />}</StoreFixture>;

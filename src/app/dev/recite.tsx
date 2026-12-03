@@ -10,6 +10,7 @@ import { titleOfRanges } from '@/lib/labels';
 import type { Task } from '@/lib/plan';
 import type { Check } from '@/lib/social/assignments';
 import { dayKey, shiftDay } from '@/lib/strength';
+import { benchStore } from '@/lib/bench-store';
 import { type Store, StoreFixture, type TaskResult, useStore } from '@/state/store';
 import { color, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -76,7 +77,7 @@ function Bench({ state }: { state: Exclude<State, 'checks'> }) {
     [real.level, state],
   );
   const value: Store = {
-    ...real,
+    ...benchStore(real),
     plan: [state === 'stop-new' || state === 'read-new' ? NEW_TASK : TASK],
     feedback: state === 'untimed' ? { ...real.feedback, timer: false } : real.feedback,
     // The pace is not yet the reciter's own, and the line was not shown today.
