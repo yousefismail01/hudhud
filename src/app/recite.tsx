@@ -13,7 +13,7 @@ import { AskFlow, useNextAsk } from '@/components/asks';
 import { surahOfAyah } from '@/data/quran';
 import { thePrint } from '@/data/mushafs';
 import { clockText, heldClock, IDLE_CLOCK, spokenClock } from '@/lib/clock';
-import { joinSpoken, mergeRanges, pageRefOf } from '@/lib/labels';
+import { joinSpoken, mergeRanges, pageRefOf, unbroken } from '@/lib/labels';
 import type { Ask } from '@/lib/asks';
 import { offersParts, partsOf, ratingsFor } from '@/lib/rate-parts';
 import { passageOutlook } from '@/lib/plan';
@@ -52,9 +52,6 @@ import { color, control, hue, icon, margin, radius, ratingHue, space, stroke, us
 import { RatingChoices } from '@/ui/rating-choice';
 import { face, Txt } from '@/ui/type';
 import { SegmentedControl } from '@/ui/controls';
-
-/** Surah names keep their hyphen on one line ("At-Talaq"), so a title never breaks inside a name. */
-const unbroken = (text: string) => text.replace(/-/g, '\u2011');
 
 const KEEP_AWAKE_TAG = 'hifz-recite-timer';
 /** New lines are played each ayah this many times (the player bar), as is Repeat in the ayah's sheet. */

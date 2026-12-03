@@ -118,8 +118,11 @@ export function fixOf(outlook: GoalOutlook, neededMinutes: number, minutes: numb
   return { kind: 'move' };
 }
 
-/** Its label on a button: "Use 35 min a day", "Move the date", "See that goal". */
-export const fixLabel = (fix: Exclude<GoalFix, null>) => (fix.kind === 'minutes' ? `Use ${fix.minutes} min a day` : fix.kind === 'waits' ? 'See that goal' : 'Move the date');
+/** The one label for taking a minutes figure as the minutes a day, wherever it is offered (Today, Goals, Your plan, setup): "Use 35 min". Always an outline button. */
+export const adoptLabel = (minutes: number) => `Use ${minutes} min`;
+
+/** Its label on a button: "Use 35 min", "Move the date", "See that goal". */
+export const fixLabel = (fix: Exclude<GoalFix, null>) => (fix.kind === 'minutes' ? adoptLabel(fix.minutes) : fix.kind === 'waits' ? 'See that goal' : 'Move the date');
 
 /** What a fix does, said before it is applied: one short line under the goal. */
 export function fixLine(fix: Exclude<GoalFix, null>, minutes: number): string {

@@ -17,7 +17,7 @@ import { amountWord, linesOf, READ_LOG, khatmPercent, type ReadingDay, readingAh
 import { counted, joinSpoken, labelOf, placeParts, spokenText, unbroken } from '@/lib/labels';
 import { type BirdMood, restingMood } from '@/lib/bird-director';
 import { forecast, type ForecastDay } from '@/lib/forecast';
-import { goalsRowDetail } from '@/lib/goal-words';
+import { adoptLabel, goalsRowDetail } from '@/lib/goal-words';
 import { overview } from '@/lib/overview';
 import { goalToSay } from '@/lib/goals';
 import { orderKeyOf } from '@/lib/order';
@@ -40,6 +40,7 @@ import { TodayOnlyLine } from '@/ui/today-only';
 import { Button, Card, feel, IconButton } from '@/ui/core';
 import { StreakPill } from '@/ui/data';
 import { useGuardedPress } from '@/ui/press-guard';
+import { Stepper } from '@/ui/controls';
 import { Sheet } from '@/ui/sheet';
 import { heldTitle, TaskDetailBody, type TaskDetailConfig, type TaskDetailFact } from '@/ui/task-detail';
 import { announce, Notice, Skeleton, useAnnounce } from '@/ui/states';
@@ -50,7 +51,7 @@ import { ProgressBar, ProgressRing, SectionHeader } from '@/ui/stats';
 import { lookOf, READING, READING_SYMBOL, mainRanges, mainTitle, type Mark, marksOf, partProgress, startWord, thenLine } from '@/ui/task-look';
 import { actionMenu } from '@/ui/action-menu';
 import { color, control, hue, type HueName, icon, lip, margin, motion, outline, radius, ratingHue, space, stroke, useLines, usePalette, opacity } from '@/ui/tokens';
-import { face, Txt } from '@/ui/type';
+import { face, STACK_SCALE, Txt } from '@/ui/type';
 import { whyTitle } from '@/lib/why';
 import { useShortWhy, useWhy, WhyFacts, WhySheet } from '@/ui/why-sheet';
 import { dayName, dayShort, hifzMinutesOf, weekInsight, weekLoad } from '@/lib/week-words';
@@ -74,8 +75,7 @@ const HUDHUD = 48;
 /** The featured card's art: a share of the width, never larger than this. */
 const ART_SHARE = 0.29;
 const ART_MAX = 116;
-/** Text larger than this gives the featured card's width to its words (the art is not drawn: Start stays on the first screen), and draws the week as a list. */
-const STACK_SCALE = 1.3;
+/** Text larger than this draws the week as a list (`STACK_SCALE`, from ui/type, gives the featured card's width to its words: the art is not drawn, Start stays on the first screen). */
 const LIST_SCALE = 1.4;
 /** The podium's and the sleeping Hudhud's size, as a share of the width. */
 const FINISH_SHARE = 0.38;
@@ -708,25 +708,26 @@ function Today({ preview }: { preview?: TodayPreview }) {
             </>
           ) : (
             <>
-              <Card style={styles.minutes}>
-                <Txt variant="title" style={styles.grow}>
-                  {settings.minutes} min
-                </Txt>
-                <IconButton symbol="minus" label={`Fewer minutes, now ${settings.minutes}`} onPress={() => void updateSettings({ ...settings, minutes: Math.max(MIN_MINUTES, settings.minutes - STEP) })} />
-                <IconButton symbol="plus" label={`More minutes, now ${settings.minutes}`} onPress={() => void updateSettings({ ...settings, minutes: Math.min(MAX_MINUTES, settings.minutes + STEP) })} />
+              <Card>
+                <Stepper
+                  text={`${settings.minutes} min`}
+                  label="Minutes a day"
+                  onLess={settings.minutes > MIN_MINUTES ? () => void updateSettings({ ...settings, minutes: Math.max(MIN_MINUTES, settings.minutes - STEP) }) : null}
+                  onMore={settings.minutes < MAX_MINUTES ? () => void updateSettings({ ...settings, minutes: Math.min(MAX_MINUTES, settings.minutes + STEP) }) : null}
+                />
               </Card>
               {status.neededMinutes > settings.minutes ? (
                 <Button
-                  label={`Use ${status.neededMinutes} min`}
+                  kind="outline"
+                  label={adoptLabel(status.neededMinutes)}
                   onPress={() => {
                     const was = settings.minutes;
                     void updateSettings({ ...settings, minutes: Math.min(MAX_MINUTES, status.neededMinutes) }).then(() => setMinutesWas((kept) => kept ?? was));
                     setMinutesOpen(false);
                   }}
                 />
-              ) : (
-                <Button label="Done" onPress={() => setMinutesOpen(false)} />
-              )}
+              ) : null}
+              <Button label="Done" onPress={() => setMinutesOpen(false)} />
               {/* More than the minutes allow: lighter days are the other way through a hard stretch (a step of this sheet, never a second one). */}
               {!pause ? <Button kind="text" label="Lighter days" onPress={() => setMinutesStep('lighter')} /> : null}
             </>
@@ -1792,7 +1793,6 @@ const styles = StyleSheet.create({
   // The pill beside the date: compact, clear of the streak capsule above it (the touch area kept by hitSlop).
   status: { borderRadius: radius.full, paddingHorizontal: space.s, minHeight: 24, justifyContent: 'center' },
   statusText: { fontFamily: face.semibold },
-  minutes: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   grow: { flex: 1 },
   // The longer of two labels side by side gets the room to stay on one line on a narrow phone.
   wider: { flex: 1.5 },

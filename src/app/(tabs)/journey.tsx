@@ -10,7 +10,6 @@ import { SymbolView } from 'expo-symbols';
 import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle } from 'react-native-svg';
 
 import { SegmentedControl } from '@/ui/controls';
 import { TabInset } from '@/constants/theme';
@@ -28,6 +27,7 @@ import { useProgress, useSettings, useStore, useToday } from '@/state/store';
 import { actionMenu } from '@/ui/action-menu';
 import { feel, IconButton, Lipped } from '@/ui/core';
 import { color, hue, margin, radius, readHue, space, stroke, useLines, usePalette, opacity } from '@/ui/tokens';
+import { ProgressRing } from '@/ui/stats';
 import { face, Txt } from '@/ui/type';
 
 type Shown = 'surah' | 'juz' | 'saved' | 'marked';
@@ -229,19 +229,10 @@ function ContentsRow({ row }: { row: Row }) {
   );
 }
 
-/** How much is memorized: an empty ring, a part, or full. */
+/** How much is memorized: an empty ring, a part, or full (the shared ring, its track the hairline). */
 function Ring({ share }: { share: number }) {
   const p = usePalette();
-  const r = 8;
-  const c = 2 * Math.PI * r;
-  return (
-    <Svg width={22} height={22} accessible={false}>
-      <Circle cx={11} cy={11} r={r} stroke={p.color.hairline} strokeWidth={3} fill="none" />
-      {share > 0 ? (
-        <Circle cx={11} cy={11} r={r} stroke={p.hue.emerald.base} strokeWidth={3} fill="none" strokeDasharray={`${c * share} ${c}`} strokeLinecap="round" transform="rotate(-90 11 11)" />
-      ) : null}
-    </Svg>
-  );
+  return <ProgressRing value={share} size={22} width={3} track={p.color.hairline} />;
 }
 
 function Rule() {

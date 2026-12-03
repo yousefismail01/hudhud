@@ -12,9 +12,8 @@ import { useStore } from '@/state/store';
 import { Art } from '@/ui/art';
 import { hasMedal, MedalArt } from '@/ui/badges';
 import { Button, feel, NavBar } from '@/ui/core';
-import { Progress } from '@/ui/data';
 import { ShareCardButton } from '@/ui/share-card';
-import { SectionHeader, StatTile } from '@/ui/stats';
+import { ProgressBar, SectionHeader, StatTile } from '@/ui/stats';
 import { Sheet } from '@/ui/sheet';
 import { color, hue, type HueName, margin, radius, space, useLines, opacity } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
@@ -61,7 +60,7 @@ export default function AwardsScreen() {
             accessibilityLabel={`Level ${level.level}, ${level.into} of ${level.needed} Noor`}
             onPress={() => router.push('/history')}>
             <View style={styles.levelBar}>
-              <Progress value={level.needed ? level.into / level.needed : 0} tone="gold" />
+              <ProgressBar spoken value={level.needed ? level.into / level.needed : 0} tone="gold" />
             </View>
           </StatTile>
         </View>

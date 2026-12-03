@@ -10,8 +10,9 @@ import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { actionMenu } from '@/ui/action-menu';
 import { tell } from '@/ui/confirm';
-import { feel, NavBar } from '@/ui/core';
+import { Button, feel, NavBar } from '@/ui/core';
 import { Footnote, Row, RowList, Rule } from '@/ui/rows';
+import { EmptyState } from '@/ui/states';
 import { color } from '@/ui/tokens';
 
 /** A word for why a stretch is where it is: the row's grey value. */
@@ -103,10 +104,7 @@ export default function UpNextScreen() {
         ))}
         {!upNext.items.length ? (
           // A next step rather than a dead end (UI_AUDIT P3): what is counted as known is where to look.
-          <>
-            <Row label="Nothing to learn" />
-            <Row symbol="checklist" label="What you’ve memorized" onPress={() => router.push('/memorized')} />
-          </>
+          <EmptyState compact symbol="checkmark.circle" title="Nothing to learn" action={<Button kind="outline" symbol="checklist" label="What you’ve memorized" onPress={() => router.push('/memorized')} />} />
         ) : null}
         {order.later.length ? (
           <>

@@ -3,9 +3,11 @@ import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { MAX_MINUTES, MIN_MINUTES, monthYear, planRows, STEP } from '@/components/plan-summary';
+import { adoptLabel } from '@/lib/goal-words';
 import { type Agenda, finishWindow, NO_OUTLOOK, type Outlook, type PlanSettings, summarizePlan } from '@/lib/plan';
 import { dayStart } from '@/lib/strength';
 import type { Snapshot } from '@/lib/snapshot';
+import { Stepper } from '@/ui/controls';
 import { Button, Card, IconButton } from '@/ui/core';
 import { color, hue, space, useLines } from '@/ui/tokens';
 import { PathNode, type PathNodeState } from '@/ui/path-node';
@@ -54,12 +56,14 @@ export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, o
 
   return (
     <View style={styles.preview}>
-      <Card style={styles.minutes}>
-        <View style={styles.grow}>
-          <Txt variant="title">{settings.minutes} minutes a day</Txt>
-        </View>
-        <IconButton symbol="minus" label={`Fewer minutes, now ${settings.minutes}`} onPress={() => setMinutes(settings.minutes - STEP)} repeat />
-        <IconButton symbol="plus" label={`More minutes, now ${settings.minutes}`} onPress={() => setMinutes(settings.minutes + STEP)} repeat />
+      <Card>
+        <Stepper
+          text={`${settings.minutes} min a day`}
+          label="Minutes a day"
+          value={`${settings.minutes} min`}
+          onLess={settings.minutes > MIN_MINUTES ? () => setMinutes(settings.minutes - STEP) : null}
+          onMore={settings.minutes < MAX_MINUTES ? () => setMinutes(settings.minutes + STEP) : null}
+        />
       </Card>
       {when ? <Txt variant="caption">{when}</Txt> : null}
 
@@ -99,7 +103,7 @@ export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, o
       )}
 
       {!plan.targetMissed && plan.minimumMinutes !== null && (
-        <Button kind="outline" label={`Use ${plan.minimumMinutes} minutes`} onPress={() => setMinutes(plan.minimumMinutes ?? settings.minutes)} />
+        <Button kind="outline" label={adoptLabel(plan.minimumMinutes)} onPress={() => setMinutes(plan.minimumMinutes ?? settings.minutes)} />
       )}
 
       {plan.targetMissed && (
@@ -111,7 +115,7 @@ export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, o
               : 'A later date would be kinder.'}
           </Txt>
           {plan.neededMinutes ? (
-            <Button kind="outline" label={`Use ${plan.neededMinutes} minutes`} onPress={() => setMinutes(plan.neededMinutes ?? settings.minutes)} />
+            <Button kind="outline" label={adoptLabel(plan.neededMinutes)} onPress={() => setMinutes(plan.neededMinutes ?? settings.minutes)} />
           ) : (
             <Button kind="outline" label="Remove date" onPress={() => onChange({ ...settings, targetAt: 0 })} />
           )}
@@ -124,7 +128,6 @@ export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, o
 const styles = StyleSheet.create({
   grow: { flex: 1 },
   preview: { gap: space.l },
-  minutes: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   row: { flexDirection: 'row', gap: space.m, paddingVertical: space.m, borderTopWidth: StyleSheet.hairlineWidth },
   rowIcon: { marginTop: 2 },
   target: { gap: space.s },

@@ -698,7 +698,7 @@ export function planRowDetail(minutes: number, days: readonly boolean[]): string
 }
 
 /**
- * The percent a progress bar speaks (ui/data `Progress`): the screen's own figure when it says one beside the bar
+ * The percent a progress bar speaks (ui/stats `ProgressBar`): the screen's own figure when it says one beside the bar
  * (`khatmPercent`), so VoiceOver hears what is written; else the share rounded down, never 100 until complete (Q-063).
  */
 export function spokenPercent(share: number, percent?: number | null): number {

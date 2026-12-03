@@ -22,6 +22,7 @@ import { useReducedMotion } from '@/components/motion';
 import { feel } from '@/ui/core';
 import { SearchField } from '@/ui/fields';
 import { ModalHeader } from '@/ui/header';
+import { EmptyState } from '@/ui/states';
 import { color, control, hue, icon, margin, opacity, radius, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -142,9 +143,7 @@ export default function RecitersScreen() {
             <View style={styles.group}>{rest.map((r, i) => row(r, i, i === rest.length - 1, false))}</View>
           </>
         ) : (
-          <Txt variant="caption" center style={styles.lead}>
-            No reciter by that name
-          </Txt>
+          <EmptyState compact symbol="magnifyingglass" title="No reciter by that name" />
         )}
       </ScrollView>
     </SafeAreaView>
@@ -306,7 +305,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: opacity.pressedFace },
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxl },
   search: { marginTop: space.s },
-  lead: { marginTop: space.s },
   section: { marginTop: space.xl, marginBottom: space.s, marginLeft: space.l },
   group: { backgroundColor: color.raised, borderRadius: radius.tile, overflow: 'hidden' },
   rowWrap: { backgroundColor: color.raised },

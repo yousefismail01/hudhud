@@ -3,7 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { type ComponentRef, type ReactNode, useMemo, useRef } from 'react';
 import { Pressable, ScrollView, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
@@ -22,9 +22,8 @@ import { Avatar } from '@/ui/avatar';
 import { Bird, BirdStage } from '@/ui/bird';
 import { SectionIcon } from '@/ui/catalogue-art';
 import { Button, feel, HeaderButton } from '@/ui/core';
-import { Progress } from '@/ui/data';
 import { color, control, hue, icon, margin, radius, space, useLines, usePalette, opacity } from '@/ui/tokens';
-import { ProgressBar, SectionHeader, StatTile, WeekStrip } from '@/ui/stats';
+import { ProgressBar, ProgressRing, SectionHeader, StatTile, WeekStrip } from '@/ui/stats';
 import { face, Txt } from '@/ui/type';
 import { YouArt } from '@/ui/you-art';
 
@@ -126,7 +125,7 @@ function You() {
               {Math.max(0, level.needed - level.into)} Noor until Level {level.level + 1}
             </Txt>
             <View style={styles.levelBar}>
-              <Progress value={share} tone="gold" />
+              <ProgressBar spoken value={share} tone="gold" />
             </View>
           </View>
         </Rise>
@@ -284,32 +283,16 @@ function Tap({ label, onPress, style, children }: { label: string; onPress: () =
 
 const Chevron = () => <SymbolView accessible={false} name="chevron.right" size={14} weight="semibold" tintColor={color.muted} />;
 
-/** The share of the Quran's sections memorized, as a ring with the count in it. */
+/** The share of the Quran's sections memorized, as the shared ring with the count in it. */
 function Ring({ share, value, unit }: { share: number; value: number; unit: string }) {
   const ink = usePalette();
   // Wide enough inside for "sections" under the figure, clear of the ring.
   const size = 84;
-  const stroke = 8;
-  const r = (size - stroke) / 2;
-  const around = 2 * Math.PI * r;
+  const width = 8;
   return (
-    <View style={{ width: size, height: size }} accessible={false}>
-      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={ink.hue.emerald.wash} strokeWidth={stroke} fill="none" />
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          stroke={ink.hue.emerald.base}
-          strokeWidth={stroke}
-          fill="none"
-          strokeLinecap="round"
-          strokeDasharray={`${around * Math.max(0.01, Math.min(1, share))} ${around}`}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
-      </Svg>
+    <ProgressRing value={share} size={size} width={width} track={ink.hue.emerald.wash}>
       {/* Held to the ring's inside (less a little, for the chord where the unit sits) and centred in it; at large text both shrink to fit rather than cross the ring. */}
-      <View style={[styles.ringWords, { paddingHorizontal: stroke + 8 }]}>
+      <View style={[styles.ringWords, { paddingHorizontal: width + space.s }]}>
         <Txt variant="title" center numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} maxFontSizeMultiplier={1.2} style={styles.ringValue}>
           {value}
         </Txt>
@@ -317,7 +300,7 @@ function Ring({ share, value, unit }: { share: number; value: number; unit: stri
           {unit}
         </Txt>
       </View>
-    </View>
+    </ProgressRing>
   );
 }
 

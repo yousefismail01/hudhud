@@ -23,6 +23,12 @@ export const face = {
   bold: 'HankenGrotesk_700Bold',
 } as const;
 /** Running Arabic: a surah's name in a row or label. */
+/**
+ * Above this text size (the phone's `fontScale`) a layout gives the art's width to the words and stacks what sat side by side:
+ * a row's value goes under its label, Today's featured card and a task's sheet drop the art, History's tools stack. One figure everywhere.
+ */
+export const STACK_SCALE = 1.3;
+
 export const ARABIC = 'Amiri_400Regular';
 /** Display Arabic: the name inside a surah's chapter heading. */
 export const ARABIC_TITLE = 'Amiri_700Bold';

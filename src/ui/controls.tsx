@@ -246,6 +246,73 @@ export function SegmentedControl<V extends string>({
   );
 }
 
+/**
+ * The one stepper (Q-039): − and + on round raised faces either side of the value, every press going (a held run of
+ * taps is never dropped) and felt as a selection. To VoiceOver the whole row is one adjustable control: its name, its
+ * value, swipe up or down to step. An end that cannot move (`onLess` / `onMore` null) is dimmed and refuses.
+ */
+export function Stepper({
+  text,
+  caption,
+  label,
+  value,
+  onLess,
+  onMore,
+}: {
+  /** The value as drawn ("45 min", "Mar 3", "Hour"). */
+  text: string;
+  /** A quieter line under it ("Exact ayah"). */
+  caption?: string;
+  /** What is being set, spoken before the value ("Minutes a day"). */
+  label: string;
+  /** The value as spoken, when it is not `text` (a clock time beside the word "Hour"). */
+  value?: string;
+  onLess: (() => void) | null;
+  onMore: (() => void) | null;
+}) {
+  const step = (move: (() => void) | null) => {
+    if (!move) return;
+    feel.select();
+    move();
+  };
+  return (
+    <View
+      style={styles.stepper}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={label}
+      accessibilityValue={{ text: value ?? (caption ? `${text}, ${caption}` : text) }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(event) => step(event.nativeEvent.actionName === 'increment' ? onMore : onLess)}>
+      <StepFace symbol="minus" onPress={onLess ? () => step(onLess) : null} />
+      <View style={styles.stepValue}>
+        <Txt variant="title" center>
+          {text}
+        </Txt>
+        {caption ? (
+          <Txt variant="caption" center>
+            {caption}
+          </Txt>
+        ) : null}
+      </View>
+      <StepFace symbol="plus" onPress={onMore ? () => step(onMore) : null} />
+    </View>
+  );
+}
+
+function StepFace({ symbol, onPress }: { symbol: 'minus' | 'plus'; onPress: (() => void) | null }) {
+  const lines = useLines();
+  return (
+    <Pressable
+      accessible={false}
+      disabled={!onPress}
+      onPress={onPress ?? undefined}
+      style={({ pressed }) => [styles.stepFace, { borderColor: lines.hairline }, { opacity: !onPress ? opacity.disabled : pressed ? opacity.pressedFace : 1 }]}>
+      <SymbolView accessible={false} name={symbol} size={icon.m} weight="bold" tintColor={color.text} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   grow: { flex: 1 },
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 40 },
@@ -283,4 +350,15 @@ const styles = StyleSheet.create({
   },
   segmentOn: { backgroundColor: color.raised },
   segmentLabel: { flexShrink: 1, fontFamily: face.bold },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: space.m },
+  stepValue: { flex: 1 },
+  stepFace: {
+    width: control.minTouch,
+    height: control.minTouch,
+    borderRadius: radius.full,
+    borderWidth: stroke.hair,
+    backgroundColor: color.raised,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

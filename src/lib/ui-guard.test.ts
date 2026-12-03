@@ -37,7 +37,7 @@ const BASELINE: Record<string, [number, number, number]> = {
   'src/components/onboarding.tsx': [3, 0, 2],
   'src/components/plan-preview.tsx': [0, 1, 1],
   'src/components/streak-celebration.tsx': [1, 0, 0],
-  'src/components/time-steppers.tsx': [3, 0, 0],
+  'src/components/time-steppers.tsx': [2, 0, 0],
 };
 
 const ROOT = process.cwd();
