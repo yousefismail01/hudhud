@@ -34,6 +34,7 @@ import {
   loadEntry,
   loadEdits,
   loadLogDetail,
+  loadKeptBefore,
   loadLater,
   loadDayLog,
   loadLogFrom,
@@ -162,7 +163,7 @@ import { addGoal as withGoal, type GoalOutlook, goalRefusal, type GoalStep, goal
 import { endPause as withoutPause, pausedDays as pausedDaysOf, pausedOn, pauseMinutes, type PauseView, pauseView, startPause as withPause } from '@/lib/pause';
 import { LOG_REFUSAL, type SessionRequest, sessionTask } from '@/lib/log-session';
 import { applyRecitation, resolveRecitationDay, rowsFor } from '@/lib/recitation';
-import { keptEntries, longAyahRatings } from '@/lib/long-ayah';
+import { attemptBefore, type KeptEntry, longAyahRatings } from '@/lib/long-ayah';
 import { emitRecited } from '@/lib/recited';
 import { answerOf, applyCheck as checkOutcome, type CheckInput, NO_CHECKS, readTeacherChecks, TEACHER_CHECKS_KEY, type TeacherChecks, withAnswer } from '@/lib/checks';
 import {
@@ -1124,6 +1125,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, [onboarded, ensurePlan, syncFreezes]);
 
+  /**
+   * An edit naming the long ayah in progress ends its attempt (lib/long-ayah `endsAttempt`: marked memorized, or not
+   * started to begin it again), so the record goes with it, saved in the edit's transaction. Published by `endedAttempt`.
+   */
+  const attemptEnd = useCallback((rows: ProgressRow[]) => {
+    const before = latestAgenda.current;
+    const long = before.longAyah;
+    if (!long || !rows.some((r) => r.ayah_id === long.ayah)) return null;
+    const next: Agenda = { ...before, longAyah: null };
+    return { next, settings: agendaRows(before, next) };
+  }, []);
+  const endedAttempt = useCallback((ended: { next: Agenda } | null) => {
+    if (!ended) return;
+    latestAgenda.current = ended.next;
+    setAgenda(ended.next);
+  }, []);
+
   const markRanges = useCallback(
     (ranges: AyahRange[], state: AyahStateValue, confidence: Confidence = 'solid') => planQueue.current(async () => {
       const time = Date.now();
@@ -1139,7 +1157,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         updated_at: time,
       }));
       // Kept with what it replaced, so it can be undone and a later deletion can work it out again.
-      const seq = await saveEdit(db, rows, time, JSON.stringify(editUndo(rows, base)));
+      const ended = attemptEnd(rows);
+      const seq = await saveEdit(db, rows, time, JSON.stringify(editUndo(rows, base)), ended?.settings);
+      endedAttempt(ended);
       const next = withRows(base, rows);
       latest.current = next;
       setSnapshot(next);
@@ -1148,14 +1168,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (onboarded) await planNow(next, latestSettings.current, time, true, planFor(time));
       return seq;
     }),
-    [db, onboarded, planNow, planFor, syncHolds],
+    [db, onboarded, planNow, planFor, syncHolds, attemptEnd, endedAttempt],
   );
 
   const markParts = useCallback(
     (parts: KnownPart[]) => planQueue.current(async () => {
       const time = Date.now();
       const rows = rowsForParts(parts, time);
-      const seq = await saveEdit(db, rows, time, JSON.stringify(editUndo(rows, latest.current)));
+      const ended = attemptEnd(rows);
+      const seq = await saveEdit(db, rows, time, JSON.stringify(editUndo(rows, latest.current)), ended?.settings);
+      endedAttempt(ended);
       const next = withRows(latest.current, rows);
       latest.current = next;
       setSnapshot(next);
@@ -1164,14 +1186,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (onboarded) await planNow(next, latestSettings.current, time, true, planFor(time));
       return seq;
     }),
-    [db, onboarded, planNow, planFor, syncHolds],
+    [db, onboarded, planNow, planFor, syncHolds, attemptEnd, endedAttempt],
   );
 
   const editMemorized = useCallback(
     (rows: ProgressRow[]) => planQueue.current(async () => {
       if (!rows.length) return 0;
       const time = Date.now();
-      const seq = await saveEdit(db, rows, time, JSON.stringify(editUndo(rows, latest.current)));
+      const ended = attemptEnd(rows);
+      const seq = await saveEdit(db, rows, time, JSON.stringify(editUndo(rows, latest.current)), ended?.settings);
+      endedAttempt(ended);
       const next = withRows(latest.current, rows);
       latest.current = next;
       setSnapshot(next);
@@ -1180,7 +1204,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (onboarded) await planNow(next, latestSettings.current, time, true, planFor(time));
       return seq;
     }),
-    [db, onboarded, planNow, planFor, syncHolds],
+    [db, onboarded, planNow, planFor, syncHolds, attemptEnd, endedAttempt],
   );
 
   /** Later entries and edits that keep an undo, read for a replay (lib/rewind). Inside a plan queue job only. */
@@ -1199,6 +1223,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       return { logs, edits };
     },
+    [db],
+  );
+
+  /** The entries before `seq` back to where a long ayah's attempt began (lib/long-ayah `attemptBefore`), read a page at a time. */
+  const attemptOf = useCallback(
+    (seq: number, ayah: number): Promise<KeptEntry[]> =>
+      attemptBefore(
+        async (before, limit) =>
+          (await loadKeptBefore(db, Math.min(before, Number.MAX_SAFE_INTEGER), limit)).map(
+            (r): KeptEntry => (r.edit ? { seq: r.seq, edit: readKeptEdit(r.data) } : { seq: r.seq, id: r.id ?? undefined, undo: readUndo(r.data) }),
+          ),
+        seq,
+        ayah,
+      ),
     [db],
   );
 
@@ -1355,10 +1393,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // memory unchanged, the reciter told it was not saved), never memorized at the last part's rating alone.
         const last = task.kind === 'new' && task.part && task.part.of > 1 && task.part.index >= task.part.of ? task.part : null;
         let partRatings: Confidence[] | null = null;
-        if (last) {
-          const kept = await laterOf(0);
-          partRatings = longAyahRatings(keptEntries(kept.logs, kept.edits), last.ayah, last.index);
-        }
+        if (last) partRatings = longAyahRatings(await attemptOf(Infinity, last.ayah), last.ayah, last.index);
 
         // The settling gap in force before this review (E21: a firm passage's interval as the plan gives it now), kept in
         // the undo so a replay after a deletion reads the same gap.
@@ -1491,7 +1526,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ...(entryId !== undefined ? { entry: entryId } : {}),
         };
     },
-    [db, planNow, onboarded, basisFor, laterOf],
+    [db, planNow, onboarded, basisFor, laterOf, attemptOf],
   );
 
   /** After a recitation's job: a freeze settlement that waited for it runs now. */
@@ -2093,14 +2128,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // What came after it, worked out again on top (progress), or moved what it moved since (the walk). A long ayah's
         // part: its attempt begins before it (lib/long-ayah), so the entries before it are read too.
         const seq = row.seq;
-        const all = seq !== null && undo?.l ? await laterOf(0) : null;
-        const later =
-          all && seq !== null
-            ? { logs: all.logs.filter((l) => l.seq > seq), edits: all.edits.filter((e) => e.seq > seq) }
-            : seq !== null && undo
-              ? await laterOf(seq)
-              : { logs: [], edits: [] };
-        const earlier = all && seq !== null ? { logs: all.logs.filter((l) => l.seq < seq), edits: all.edits.filter((e) => e.seq < seq) } : undefined;
+        const later = seq !== null && undo ? await laterOf(seq) : { logs: [], edits: [] };
+        const part = undo?.l?.[1];
+        const earlier = seq !== null && part ? await attemptOf(seq, part.ayah) : undefined;
         const agendaBefore = latestAgenda.current;
         const khatmBefore = latestKhatm.current;
         // Compute: nothing is written or published yet.
@@ -2172,7 +2202,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (d.plan && onboarded) await planNow(latest.current, latestSettings.current, time, true, latestPlan.current).catch(() => {});
         return d.case;
       }),
-    [db, laterOf, onboarded, planNow],
+    [db, laterOf, attemptOf, onboarded, planNow],
   );
 
   const skipTask = useCallback(

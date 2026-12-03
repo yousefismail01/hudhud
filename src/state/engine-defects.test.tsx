@@ -516,7 +516,7 @@ describe('E32: a long ayah\'s attempt (lib/long-ayah): deletion and the last par
       await recite(ayah, 'solid');
     }
     const logged = h.store.log.length;
-    const spy = jest.spyOn(dbModule, 'loadLater').mockRejectedValueOnce(new Error('disk'));
+    const spy = jest.spyOn(dbModule, 'loadKeptBefore').mockRejectedValueOnce(new Error('disk'));
     await expect(h.act((s) => s.completeTask('new', 'solid'))).rejects.toThrow('disk');
     spy.mockRestore();
     expect(memorized(ayah)).toBe(false);
@@ -538,6 +538,97 @@ describe('E32: a long ayah\'s attempt (lib/long-ayah): deletion and the last par
     await h.act((s) => s.deleteEntry(steps[0].id));
     expect(memorized(ayah)).toBe(false);
     expect(h.store.agenda.goals?.find((g) => g.target.unit === 'surah')?.met).toBeFalsy();
+  });
+
+  const forgotWhole = (ayah: number) => h.act((s) => s.logSession({ kind: 'new', ranges: [{ start: ayah, end: ayah }], rating: 'weak' }));
+
+  test('a whole-ayah session rated Forgot mid-attempt is a try: the attempt goes on, its Shaky part still counts (V1)', async () => {
+    const ayah = await start();
+    await recite(ayah, 'shaky');
+    await recite(ayah, 'solid');
+    const record = h.store.agenda.longAyah;
+    await forgotWhole(ayah);
+    expect(h.store.agenda.longAyah).toEqual(record);
+    await untilMemorized(ayah);
+    expect(h.store.snapshot.strength[ayah]).toBeCloseTo(CONFIDENCE_STRENGTH.shaky, 5);
+  });
+
+  test('a part deleted after a whole-ayah Forgot session: the parts before the session still hold (V1)', async () => {
+    clock = 0;
+    await longAyah(5);
+    const ayah = h.store.plan.find((t) => t.id === 'new')!.part!.ayah;
+    await recite(ayah, 'solid');
+    await recite(ayah, 'solid');
+    await forgotWhole(ayah);
+    const p3 = await recite(ayah, 'solid');
+    expect(p3.index).toBe(3);
+    await recite(ayah, 'solid');
+    await h.act((s) => s.deleteEntry(p3.id));
+    expect(h.store.agenda.longAyah).toMatchObject({ ayah, done: 2 });
+  });
+
+  test('an edit naming the ayah in progress ends the attempt in the engine and the history alike', async () => {
+    const ayah = await start();
+    await recite(ayah, 'shaky');
+    await recite(ayah, 'solid');
+    await h.act((s) => s.markRanges([{ start: ayah, end: ayah }], AyahState.NotStarted, 'solid'));
+    expect(h.store.agenda.longAyah).toBeNull();
+    await h.restart();
+    expect(h.store.agenda.longAyah).toBeNull();
+    // Begun again from part 1; the first attempt's Shaky is not this attempt's.
+    const again = await untilMemorized(ayah);
+    expect(again[0].index).toBe(1);
+    expect(h.store.snapshot.strength[ayah]).toBeCloseTo(CONFIDENCE_STRENGTH.solid, 5);
+  });
+
+  test('a goal met by an edit after the graduation is unmet when the graduation is taken back (V2)', async () => {
+    const ayah = await start();
+    await h.act((s) => s.addGoal({ unit: 'surah', n: 2 }, key(200)));
+    const steps = await untilMemorized(ayah);
+    await h.act((s) => s.markRanges([{ start: ayah + 1, end: surahRange(2).end }], AyahState.Memorized, 'solid'));
+    expect(h.store.agenda.goals?.find((g) => g.met)).toBeDefined();
+    await h.act((s) => s.deleteEntry(steps[0].id));
+    expect(memorized(ayah)).toBe(false);
+    expect(h.store.agenda.goals?.find((g) => g.met)).toBeUndefined();
+  });
+
+  test('an amount goal: unmet only when the ayah completed one of its sections, judged by the count it was met at (S1)', async () => {
+    // 2:282 is its section with 2:283 (not memorized): it completes no section, so a goal met by 2:284–286 stands, even
+    // with the count lowered since by an edit (a goal met stays met).
+    const ayah = await start();
+    await h.act((s) => s.addGoal({ unit: 'amount', of: 'sections', count: 1 }, key(200)));
+    const steps = await untilMemorized(ayah);
+    await h.act((s) => s.logSession({ kind: 'new', ranges: [{ start: ayah + 2, end: surahRange(2).end }], rating: 'solid' }));
+    expect(h.store.agenda.goals?.[0].met).toBeTruthy();
+    await h.act((s) => s.markRanges([{ start: surahRange(78).start, end: surahRange(78).start + 29 }], AyahState.NotStarted, 'solid'));
+    await h.act((s) => s.deleteEntry(steps[0].id));
+    expect(memorized(ayah)).toBe(false);
+    expect(h.store.agenda.goals?.[0].met).toBeTruthy();
+  });
+
+  test('an amount goal met by the graduation completing a section is unmet when it is taken back (S1)', async () => {
+    const ayah = await start();
+    await h.act((s) => s.logSession({ kind: 'new', ranges: [{ start: ayah + 1, end: ayah + 1 }], rating: 'solid' }));
+    await h.act((s) => s.addGoal({ unit: 'amount', of: 'sections', count: 1 }, key(200)));
+    expect(h.store.agenda.goals?.[0].met).toBeFalsy();
+    const steps = await untilMemorized(ayah);
+    expect(h.store.agenda.goals?.[0].met).toBeTruthy();
+    await h.act((s) => s.deleteEntry(steps[0].id));
+    expect(h.store.agenda.goals?.[0].met).toBeFalsy();
+  });
+
+  test('the attempt is read back only as far as it began, never the whole history (S3)', async () => {
+    const ayah = await start();
+    const first = await untilMemorized(ayah);
+    await h.act((s) => s.markRanges([{ start: ayah, end: ayah }], AyahState.NotStarted, 'solid'));
+    await recite(ayah, 'solid');
+    const p = await recite(ayah, 'solid');
+    const pages = jest.spyOn(dbModule, 'loadKeptBefore');
+    // One page reaches the reset edit; nothing before it is read.
+    await h.act((s) => s.deleteEntry(p.id));
+    expect(pages.mock.calls.length).toBe(1);
+    pages.mockRestore();
+    expect(first.length).toBeGreaterThan(2);
   });
 
   // Property: two attempts at the ayah (the first graduated, in-progress deletions and redone parts along the way,
@@ -565,15 +656,19 @@ describe('E32: a long ayah\'s attempt (lib/long-ayah): deletion and the last par
     const attemptOf = async (n: number, whole: boolean): Promise<Attempt> => {
       const a: Attempt = { steps: [], final: null, rating: null };
       let redone = 0;
+      let tried = false;
       const stop = 2 + rand(4);
       for (let k = 0; whole ? !memorized(ayah) : k < stop; k++) {
         if (k > 60) throw new Error('never memorized');
         const part = (await (async () => {
           for (let d = 0; d < 30 && !h.store.plan.find((t) => t.id === 'new' && !t.done)?.part; d++) await h.advanceTo(at(++clock));
           const found = h.store.plan.find((t) => t.id === 'new' && !t.done)?.part;
+          // The second attempt may meet the fixture's review load (about two months in, new work is held): it stays unfinished.
+          if (!found && n === 1) return null;
           if (!found) throw new Error(JSON.stringify({ n, k, clock, rec: h.store.agenda.longAyah, st: h.store.snapshot.state[ayah], steps: a.steps, plan: h.store.plan.map((t) => [t.id, t.title, t.done]) }));
           return found;
         })());
+        if (!part) break;
         const last = part.index >= part.of;
         if (!whole && last) break;
         const step = { ...(await recite(ayah, RATINGS[rand(last ? 3 : 4)])), attempt: n };
@@ -587,6 +682,10 @@ describe('E32: a long ayah\'s attempt (lib/long-ayah): deletion and the last par
           const gone = a.steps.splice(rand(a.steps.length - 1), 1)[0];
           redone++;
           await h.act((s) => s.deleteEntry(gone.id));
+        } else if (n === 0 && !tried && rand(4) === 0) {
+          tried = true;
+          // A whole-ayah session rated Forgot: a try, the attempt goes on (nothing in the model).
+          await forgotWhole(ayah);
         }
       }
       return a;

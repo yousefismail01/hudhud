@@ -1,4 +1,4 @@
-import { attemptAround, endsAttempt, heldParts, type KeptEntry, longAyahRatings } from '@/lib/long-ayah';
+import { ATTEMPT_PAGE, attemptAround, attemptBefore, endsAttempt, heldParts, type KeptEntry, longAyahRatings } from '@/lib/long-ayah';
 import type { Confidence } from '@/lib/strength';
 
 const A = 289;
@@ -53,5 +53,40 @@ describe('long-ayah attempts (E32)', () => {
     expect(longAyahRatings([...first, part(8, 1, 'solid', 3), part(9, 2, 'solid', 3)], A, 3)).toEqual(['solid', 'solid']);
     // Within one attempt the latest entry of a part counts; parts at or past the last are not earlier parts.
     expect(longAyahRatings([part(1, 1, 'shaky'), part(2, 2), part(3, 1, 'solid'), part(4, 3, 'shaky')], A, 3).sort()).toEqual(['solid', 'solid']);
+  });
+
+  test('new lines on the ayah rated Forgot are a try, not an end; rated otherwise they memorize it and end it (V1)', () => {
+    const whole = (r: Confidence, known = false): KeptEntry => ({ seq: 3, undo: { p: { n: 1, r, b: known ? [[A, A, 2, 0.9, 1, 1]] : [[A, A]] } } });
+    expect(endsAttempt(whole('weak'), A)).toBe(false);
+    expect(endsAttempt(whole('shaky'), A)).toBe(true);
+    // Known before: the attempt was over before it.
+    expect(endsAttempt(whole('weak', true), A)).toBe(true);
+    // The ayah's own rating among parts rated apart decides.
+    expect(endsAttempt({ seq: 1, undo: { p: { n: 1, r: 'solid', q: [[A, A, 'weak']], b: [[A - 1, A]] } } }, A)).toBe(false);
+    expect(heldParts(attemptAround([part(1, 1), part(2, 2), whole('weak'), part(4, 3)], A, Infinity).entries, A)).toBe(3);
+  });
+
+  test('an entry that keeps nothing readable ends an attempt (the safe side); a reading does not (S2)', () => {
+    expect(endsAttempt({ seq: 1, undo: null }, A)).toBe(true);
+    expect(endsAttempt({ seq: 1, edit: null }, A)).toBe(true);
+    expect(endsAttempt({ seq: 1, undo: { r: { g: [[1, 7]], a: 0, e: 1, s: null, k: true } } }, A)).toBe(false);
+    expect(heldParts(attemptAround([part(1, 1), { seq: 2, undo: null }, part(3, 2)], A, Infinity).entries, A)).toBe(0);
+  });
+
+  test('attemptBefore reads back a page at a time and stops at the entry that ended the attempt (S3)', async () => {
+    const history: KeptEntry[] = [];
+    for (let s = 1; s <= 1000; s++) history.push(s === 900 ? graduation(s) : { seq: s, undo: { p: { n: 0, r: 'solid', b: [[5000, 5000, 2, 0.9, 1, 1]] } } });
+    history.push(part(1001, 1), part(1002, 2));
+    const asked: number[] = [];
+    const page = async (before: number, limit: number) => {
+      asked.push(before);
+      return history.filter((e) => e.seq < before).reverse().slice(0, limit);
+    };
+    const got = await attemptBefore(page, Infinity, A);
+    expect(got.map((e) => e.seq)).toEqual(Array.from({ length: 103 }, (_, i) => 900 + i));
+    expect(asked.length).toBe(Math.ceil(103 / ATTEMPT_PAGE));
+    // No end at all: the whole history, oldest first.
+    const short = history.slice(0, 5);
+    expect((await attemptBefore(async (b, l) => short.filter((e) => e.seq < b).reverse().slice(0, l), Infinity, 9999)).map((e) => e.seq)).toEqual([1, 2, 3, 4, 5]);
   });
 });

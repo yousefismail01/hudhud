@@ -24,7 +24,7 @@
  * with no row (or a row of zeros, which reads the same) is a run of two numbers.
  */
 import { type DaysSet } from '@/lib/schedule';
-import type { AyahRange } from '@/data/quran';
+import { type AyahRange, juzOfAyah, juzRange, passageOfAyah, passageRange } from '@/data/quran';
 import { mergeRanges } from '@/lib/labels';
 import { type Evidence, evidenceOfAyahs, MAX_EVIDENCE, readEvidence } from '@/lib/memory-model';
 import type { LogRow, ProgressRow } from '@/lib/db';
@@ -732,10 +732,10 @@ export function deletion(input: {
   /** The days set on each date (lib/schedule `daysAsSet`) freezes are settled again by; `settings.days` for every day when absent. */
   daysSet?: DaysSet;
   /**
-   * The entries and edits before it that keep an undo, for a long ayah's part (lib/long-ayah: the attempt it belongs to
-   * begins before it). Without them a part's attempt is read from the deleted entry on.
+   * For a long ayah's part, the entries before it back to where its attempt began (lib/long-ayah `attemptBefore`). Without
+   * them a part's attempt is read from the deleted entry on.
    */
-  earlier?: { logs: LaterLog[]; edits: LaterEdit[] };
+  earlier?: KeptEntry[];
 }): Deletion {
   const { entry, undo, later, time } = input;
   const today = dayKey(time);
@@ -751,14 +751,15 @@ export function deletion(input: {
   const pivot = typeof entry.seq === 'number' ? entry.seq : Infinity;
   const entriesOf = (updated: readonly { id: number; undo: Undo }[] = [], edits: readonly { seq: number; undo: KeptEdit }[] = []): KeptEntry[] => {
     if (!part) return [];
-    const logs = [...(input.earlier?.logs ?? []), ...later.logs].filter((l) => l.id !== entry.id && l.seq !== entry.seq);
-    const allEdits = [...(input.earlier?.edits ?? []), ...later.edits].filter((e) => e.seq !== entry.seq);
+    const logs = later.logs.filter((l) => l.id !== entry.id && l.seq > pivot);
+    const allEdits = later.edits.filter((e) => e.seq > pivot);
     const newLog = new Map(updated.map((x) => [x.id, x.undo]));
     const newEdit = new Map(edits.map((x) => [x.seq, x.undo]));
-    return keptEntries(
+    const after = keptEntries(
       logs.map((l) => ({ seq: l.seq, id: l.id, undo: newLog.get(l.id) ?? l.undo })),
       allEdits.map((e) => ({ seq: e.seq, undo: newEdit.get(e.seq) ?? e.undo })),
     );
+    return [...(input.earlier ?? []).filter((e) => e.seq < pivot), ...after];
   };
   const before = entriesOf();
   const closing = part ? before.find((e) => e.seq > pivot && endsAttempt(e, part.ayah)) : undefined;
@@ -826,20 +827,29 @@ export function deletion(input: {
     }
   }
   if (ungraduate && part) {
-    // Goals the graduation met, or a later entry met with the ayah memorized (whose material holds the ayah, or an amount),
-    // that are no longer met: without the graduation none of them would have been met then.
+    // Goals met since the graduation (by it, a later recitation or an edit: met on or after its day) that are no longer
+    // met, unless something since memorized the ayah. Without the graduation the ayah was not memorized when they were
+    // met: a goal whose material holds it was not met then; an amount only when the ayah completes one of its units (a
+    // juz or a section), judged as the count stood when it was met, which is the count it asked for (a goal is marked
+    // met as it is reached), not today's.
     const ayah = part.ayah;
-    const holds = (g: DatedGoal) => {
-      const range = rangeOfGoal(g.target);
-      return !range || (range.start <= ayah && ayah <= range.end);
+    const since = dayKey(ungraduate.at);
+    const ids = new Set([...(ungraduate.undo.m ?? []), ...laterLogs.filter((l) => l.seq > ungraduate.seq).flatMap((l) => l.undo.m ?? [])]);
+    const whole = (r: { start: number; end: number }) => {
+      for (let id = r.start; id <= r.end; id++) if (id !== ayah && snapshot.state[id] !== AyahState.Memorized) return false;
+      return true;
     };
-    const metSince = laterLogs.filter((l) => l.seq > ungraduate.seq).flatMap((l) => l.undo.m ?? []);
-    if ((ungraduate.undo.m?.length || metSince.length) && agenda.goals) {
-      const ids = new Set([...(ungraduate.undo.m ?? []), ...metSince]);
+    const needed = (g: DatedGoal) => {
+      const range = rangeOfGoal(g.target);
+      if (range) return range.start <= ayah && ayah <= range.end;
+      if (g.target.unit !== 'amount') return false;
+      return whole(g.target.of === 'juz' ? juzRange(juzOfAyah(ayah)) : passageRange(passageOfAyah(ayah)));
+    };
+    if (agenda.goals && snapshot.state[ayah] !== AyahState.Memorized) {
       agenda = {
         ...agenda,
         goals: agenda.goals.map((g) => {
-          if (!ids.has(g.id) || !g.met || !holds(g) || goalMet(g.target, snapshot)) return g;
+          if (!g.met || !(ids.has(g.id) || g.met >= since) || !needed(g) || goalMet(g.target, snapshot)) return g;
           const { met: _met, ...kept } = g;
           return kept;
         }),

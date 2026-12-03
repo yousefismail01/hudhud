@@ -199,13 +199,14 @@ export async function saveRecitation(
  * An edit of what is memorized, saved as one unit with what it replaced (lib/rewind `EditUndo`), so a
  * later deletion can work it out again and a quick fix can be undone. Resolves the edit's `seq`.
  */
-export async function saveEdit(db: SQLiteDatabase, rows: ProgressRow[], at: number, undo: string): Promise<number> {
+export async function saveEdit(db: SQLiteDatabase, rows: ProgressRow[], at: number, undo: string, settings: { key: string; value: string }[] = []): Promise<number> {
   let seq = 0;
   if (rows.length === 0) return seq;
   await db.withExclusiveTransactionAsync(async (txn) => {
     await upsertProgress(txn, rows);
     seq = await nextSeq(txn);
     await txn.runAsync(ADD_EDIT, seq, at, undo);
+    for (const setting of settings) await txn.runAsync(SET_SETTING, setting.key, setting.value);
   });
   return seq;
 }
@@ -229,6 +230,20 @@ export async function loadLater(db: SQLiteDatabase, seq: number): Promise<{ logs
     db.getAllAsync<{ seq: number; at: number; data: string }>('SELECT seq, at, data FROM progress_edits WHERE seq > ? ORDER BY seq', seq),
   ]);
   return { logs, edits };
+}
+
+/**
+ * Recitations (readings left out: they touch no ayah) and edits before `seq`, newest first, at most `limit`: read back a
+ * page at a time to where a long ayah's attempt began (lib/long-ayah `attemptBefore`). `data` is the undo (null when the
+ * entry kept none) or the edit's record.
+ */
+export function loadKeptBefore(db: SQLiteDatabase, seq: number, limit: number): Promise<{ seq: number; id: number | null; data: string | null; edit: number }[]> {
+  return db.getAllAsync<{ seq: number; id: number | null; data: string | null; edit: number }>(
+    "SELECT seq, id, undo AS data, 0 AS edit FROM review_log WHERE seq IS NOT NULL AND seq < ? AND kind != 'read' UNION ALL SELECT seq, NULL AS id, data, 1 AS edit FROM progress_edits WHERE seq < ? ORDER BY seq DESC LIMIT ?",
+    seq,
+    seq,
+    limit,
+  );
 }
 
 /** Every kept edit of what is memorized (and check), oldest first: what new sections read to date an ayah no row wrote. */
