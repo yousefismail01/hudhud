@@ -5,14 +5,15 @@ import { Animated, type ColorValue, type DimensionValue, Easing, Pressable, Styl
 import { useReducedMotion } from '@/components/motion';
 import Svg, { Circle } from 'react-native-svg';
 
+import { spokenPercent } from '@/lib/shown';
 import { feel } from '@/ui/core';
 import { color, hue, type HueName, motion, opacity, radius, space, stroke, useLines, usePalette } from '@/ui/tokens';
-import { face, Txt } from '@/ui/type';
+import { face, STACK_SCALE, Txt } from '@/ui/type';
 
 /**
  * The pieces of a progress page (You, Khatm, What you've memorized): a section's heading with its "View all ›" link,
  * a figure with its label, a thin bar, and the week as seven circles. Flat and quiet, borders from `useLines()`.
- * `Progress` (ui/data) stays the chunky bar of lessons and levels; `ProgressBar` is the thin one inside cards and rows.
+ * `ProgressBar` is the one bar and `ProgressRing` the one ring, everywhere (Q-040).
  */
 
 /** A card's or section's title, with a link at its right ("View progress ›"). */
@@ -45,14 +46,42 @@ export function SectionHeader({ title, link, onPress, detail, large }: { title: 
 }
 
 /**
- * A thin bar: the share filled in a hue (emerald by default) on a pale track. Give `width` for a short one in a row.
- * With `from` it fills from that share to `value` once as it appears (progress just made: a goal after a
- * recitation); with Reduce Motion it is drawn at `value`.
+ * The one progress bar (Q-040): the share filled in a hue (emerald by default) on a pale track. Give `width` for a
+ * short one in a row, `height` for the lesson bar over a flow. With `from` it fills from that share to `value` once as
+ * it appears (progress just made: a goal after a recitation); with Reduce Motion it is drawn at `value`. With `segments`
+ * the track splits into that many pieces, each filled in turn (setup's three steps).
+ * Decorative unless `spoken`: then it is a progress bar to VoiceOver with its percent (`percent`, the figure written
+ * beside it, when there is one: lib/shown `spokenPercent`).
  */
-export function ProgressBar({ value, tone = 'emerald', height = 5, width, min = 0, from, track }: { value: number; tone?: HueName; height?: number; width?: DimensionValue; min?: number; from?: number; /** The track's colour on a tinted surface, where the pale track would not show. */ track?: ColorValue }) {
+export function ProgressBar({
+  value,
+  tone = 'emerald',
+  height = 5,
+  width,
+  min = 0,
+  from,
+  track,
+  segments = 1,
+  spoken,
+  percent,
+}: {
+  value: number;
+  tone?: HueName;
+  height?: number;
+  width?: DimensionValue;
+  min?: number;
+  from?: number;
+  /** The track's colour on a tinted surface, where the pale track would not show. */
+  track?: ColorValue;
+  segments?: number;
+  /** Read by VoiceOver as a progress bar (no words beside it say the figure). */
+  spoken?: boolean;
+  /** The percent written beside the bar, so VoiceOver hears the same figure. */
+  percent?: number | null;
+}) {
   const share = Math.min(1, Math.max(min, value));
   const reduced = useReducedMotion();
-  const moves = from !== undefined && !reduced;
+  const moves = from !== undefined && !reduced && segments === 1;
   const [fill] = useState(() => new Animated.Value(moves ? Math.min(1, Math.max(min, from)) : share));
   useEffect(() => {
     if (!moves) {
@@ -63,8 +92,26 @@ export function ProgressBar({ value, tone = 'emerald', height = 5, width, min = 
     run.start();
     return () => run.stop();
   }, [fill, moves, share]);
+  const trackStyle = [styles.track, { height, borderRadius: height / 2 }, track !== undefined && { backgroundColor: track }];
+  const a11y = spoken
+    ? ({ accessible: true, accessibilityRole: 'progressbar', accessibilityValue: { min: 0, max: 100, now: spokenPercent(share, percent) } } as const)
+    : ({ accessible: false } as const);
+  if (segments > 1) {
+    return (
+      <View {...a11y} style={[styles.segmented, width !== undefined && { width }]}>
+        {Array.from({ length: segments }, (_, i) => {
+          const part = Math.max(0, Math.min(1, share * segments - i));
+          return (
+            <View key={i} style={[trackStyle, styles.segment]}>
+              {part > 0 ? <View style={{ height, borderRadius: height / 2, width: `${part * 100}%`, backgroundColor: hue[tone].base }} /> : null}
+            </View>
+          );
+        })}
+      </View>
+    );
+  }
   return (
-    <View style={[styles.track, { height, borderRadius: height / 2 }, width !== undefined && { width }, track !== undefined && { backgroundColor: track }]}>
+    <View {...a11y} style={[trackStyle, width !== undefined && { width }]}>
       <Animated.View style={{ height, borderRadius: height / 2, width: fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }), backgroundColor: hue[tone].base }} />
     </View>
   );
@@ -124,11 +171,28 @@ export function Figure({ value, unit, label, tone, spoken, style }: { value: str
 const RingArc = Animated.createAnimatedComponent(Circle);
 
 /**
- * How much of something is done, as a ring (Today's summary): the share drawn in a hue on a pale track, a check
- * in it once it is whole. A change of share is drawn over a moment; under Reduce Motion it is drawn at once.
+ * The one ring (Q-040): how much of something is done (Today's summary, You's sections, a surah on the Quran tab),
+ * the share drawn in a hue on a pale track, a check in it once it is whole (or `children` in its middle instead: a
+ * figure). A change of share is drawn over a moment; under Reduce Motion it is drawn at once.
  * Decorative: the words beside it say the figure.
  */
-export function ProgressRing({ value, size = 40, width = 4, tone = 'emerald', track }: { value: number; size?: number; width?: number; tone?: HueName; /** The empty ring's colour, as a plain string: on a quiet fill the usual track is too pale to see. */ track?: string }) {
+export function ProgressRing({
+  value,
+  size = 40,
+  width = 4,
+  tone = 'emerald',
+  track,
+  children,
+}: {
+  value: number;
+  size?: number;
+  width?: number;
+  tone?: HueName;
+  /** The empty ring's colour, as a plain string: on a quiet fill the usual track is too pale to see. */
+  track?: string;
+  /** What sits inside the ring, in place of the check. */
+  children?: ReactNode;
+}) {
   const palette = usePalette();
   const reduced = useReducedMotion();
   const share = Math.min(1, Math.max(0, value));
@@ -161,7 +225,7 @@ export function ProgressRing({ value, size = 40, width = 4, tone = 'emerald', tr
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
       </Svg>
-      {share >= 1 ? <SymbolView accessible={false} name="checkmark" size={size * 0.38} weight="bold" tintColor={hue[tone].text} /> : null}
+      {children ?? (share >= 1 ? <SymbolView accessible={false} name="checkmark" size={size * 0.38} weight="bold" tintColor={hue[tone].text} /> : null)}
     </View>
   );
 }
@@ -207,7 +271,7 @@ export function StatTile({
   const lines = useLines();
   // Three row tiles on a 375-pt phone, or at large text, stack the icon over the figure (UI audit: tiny labels on an SE).
   const { width, fontScale } = useWindowDimensions();
-  const narrow = width < 400 || fontScale > 1.3;
+  const narrow = width < 400 || fontScale > STACK_SCALE;
   const words =
     layout === 'tinted' ? (
       <>
@@ -371,6 +435,8 @@ const styles = StyleSheet.create({
   linkText: { fontSize: 13, fontFamily: face.semibold },
   pressed: { opacity: opacity.pressedFace },
   track: { flexDirection: 'row', backgroundColor: color.pillOn, overflow: 'hidden' },
+  segmented: { flex: 1, flexDirection: 'row', gap: space.xs, alignItems: 'center' },
+  segment: { flex: 1 },
   shrink: { flexShrink: 1 },
   tile: {
     flex: 1,

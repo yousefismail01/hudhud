@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, type ScrollViewProps, StyleSh
 import { useGuardedPress } from '@/ui/press-guard';
 import { feel } from '@/ui/core';
 import { color, hue, margin, opacity, space } from '@/ui/tokens';
-import { Txt } from '@/ui/type';
+import { STACK_SCALE, Txt } from '@/ui/type';
 import { spokenText } from '@/lib/labels';
 
 /**
@@ -35,8 +35,6 @@ type RowProps = {
   accessibilityHint?: string;
 };
 
-/** Above this text size a row's label wraps and its value goes under it (as Today's and History's `STACK_SCALE`). */
-const STACK_SCALE = 1.3;
 
 export function Row({ label, symbol, value, right, onPress, external, tone = 'text', bare, busy, accessibilityHint }: RowProps) {
   // One press per tap (lib/press-gap): a quick double tap on a row opens its sheet or page once.

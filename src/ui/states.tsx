@@ -44,11 +44,31 @@ export function announce(text: string) {
   }
 }
 
-/** Nothing here yet: a symbol, a title, one line, and the way to change that. */
-export function EmptyState({ symbol, title, line, action, style }: { symbol: SFSymbol; title: string; line?: string; action?: ReactNode; style?: StyleProp<ViewStyle> }) {
+/**
+ * Nothing here: a symbol (or the owner's art, `art`), a title, one line, and the way to change that. The one empty
+ * state (Q-041); `compact` for one inside a list or under a search field, where the full height would push it away.
+ */
+export function EmptyState({
+  symbol,
+  art,
+  title,
+  line,
+  action,
+  compact,
+  style,
+}: {
+  symbol?: SFSymbol;
+  /** Decorative art in place of the symbol (History's empty scene). */
+  art?: ReactNode;
+  title: string;
+  line?: string;
+  action?: ReactNode;
+  compact?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
   return (
-    <View style={[styles.state, style]}>
-      <SymbolView accessible={false} name={symbol} size={icon.xl + space.s + space.xxs} weight="semibold" tintColor={color.faint} />
+    <View style={[styles.state, compact && styles.stateCompact, style]}>
+      {art ?? (symbol ? <SymbolView accessible={false} name={symbol} size={icon.xl + space.s + space.xxs} weight="semibold" tintColor={color.faint} /> : null)}
       <Txt variant="title" center accessibilityRole="header">
         {title}
       </Txt>
@@ -160,6 +180,7 @@ const styles = StyleSheet.create({
   boneHeading: { height: 22, width: '48%', marginBottom: space.xs },
   block: { width: '100%', borderRadius: radius.soft },
   state: { alignItems: 'center', gap: space.s, paddingVertical: space.xxxl, paddingHorizontal: space.xl },
+  stateCompact: { paddingVertical: space.xl },
   action: { alignSelf: 'stretch', marginTop: space.m },
   notice: { borderRadius: radius.tile, paddingVertical: space.m, paddingHorizontal: space.l },
   noticeText: { fontFamily: face.semibold },

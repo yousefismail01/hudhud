@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
   Animated,
   AppState,
   Easing,
@@ -23,6 +22,7 @@ import {
   tapReaction,
   transitionFor,
 } from '@/lib/bird-director';
+import { useReducedMotion } from '@/components/motion';
 import { feel } from '@/ui/core';
 import { Picture } from '@/ui/picture';
 import { palettes } from '@/ui/tokens';
@@ -447,7 +447,7 @@ export function Hudhud({
   frame,
   onReady,
 }: HudhudProps) {
-  const [systemReducedMotion, setSystemReducedMotion] = useState(false);
+  const systemReducedMotion = useReducedMotion();
   const reduced = reduceMotion ?? systemReducedMotion;
   const still = reduced || quiet;
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
@@ -535,19 +535,8 @@ export function Hudhud({
   });
 
   useEffect(() => {
-    let on = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (on) setSystemReducedMotion(enabled);
-      })
-      .catch(() => {});
-    const motionSub = AccessibilityInfo.addEventListener('reduceMotionChanged', setSystemReducedMotion);
     const appSub = AppState.addEventListener('change', (state) => setAppActive(state === 'active'));
-    return () => {
-      on = false;
-      motionSub.remove();
-      appSub.remove();
-    };
+    return () => appSub.remove();
   }, []);
 
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);

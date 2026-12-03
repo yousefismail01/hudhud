@@ -6,8 +6,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { isDueOn } from '@/lib/plan';
 import { BY_HEART_HOW } from '@/lib/shown';
 import { useStore } from '@/state/store';
-import { Button, Card, feel, NavBar } from '@/ui/core';
+import { Button, feel, NavBar } from '@/ui/core';
 import { GroupedList, ListRow } from '@/ui/list';
+import { EmptyState } from '@/ui/states';
 import { shortDate } from '@/lib/khatm';
 import { color, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -44,11 +45,13 @@ export default function ByHeartScreen() {
         </Txt>
         {byHeart.length === 0 ? (
           // Never a dead end: how to mark something, and the way there (lib/shown BY_HEART_HOW).
-          <Card style={styles.empty}>
-            <Txt variant="label">Nothing by heart yet.</Txt>
-            <Txt variant="caption">{BY_HEART_HOW}</Txt>
-            <Button kind="outline" small symbol="book" label="Open Quran" onPress={() => router.navigate('/journey')} />
-          </Card>
+          <EmptyState
+            compact
+            symbol="heart"
+            title="Nothing by heart yet"
+            line={BY_HEART_HOW}
+            action={<Button kind="outline" symbol="book" label="Open Quran" onPress={() => router.navigate('/journey')} />}
+          />
         ) : null}
         {byHeart.length > 0 ? (
           <GroupedList>
@@ -73,5 +76,4 @@ export default function ByHeartScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   content: { paddingHorizontal: margin.screen, paddingBottom: space.xxl, gap: space.m },
-  empty: { gap: space.s, padding: space.l, alignItems: 'flex-start' },
 });

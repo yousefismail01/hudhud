@@ -36,13 +36,13 @@ import { SegmentedControl } from '@/ui/controls';
 import { confirm, tell } from '@/ui/confirm';
 import { Button, feel, IconButton, NavBar } from '@/ui/core';
 import { SearchField } from '@/ui/fields';
-import { announce } from '@/ui/states';
+import { announce, EmptyState } from '@/ui/states';
 import { GroupedList, KindTile, ListRow, PlainTile } from '@/ui/list';
 import { Sheet } from '@/ui/sheet';
 import { Figure } from '@/ui/stats';
 import { READING_SYMBOL, symbolOf } from '@/ui/task-look';
 import { color, hue, type HueName, kindHue, margin, opacity, radius, ratingHue, readHue, space, stroke, useLines } from '@/ui/tokens';
-import { face, Txt } from '@/ui/type';
+import { face, STACK_SCALE, Txt } from '@/ui/type';
 
 /**
  * History (owner's redesign, 2026-12-02): the record of every session, to find one and look at it. Weekly
@@ -64,8 +64,6 @@ const symbolOfKind = (logged: string, kind: EntryKind) => (kind === 'read' ? REA
 const RATING_MARK = { solid: 'checkmark.circle.fill', shaky: 'minus.circle.fill', weak: 'xmark.circle.fill' } as const;
 /** How many entries are drawn at first, and added with each "Show more" (years of entries are never mounted at once). */
 const LIST_STEP = 80;
-/** Above this text size a row's trailing pieces go under its words, and the tools stack (as Today's `STACK_SCALE`). */
-const STACK_SCALE = 1.3;
 
 const SPANS: { value: Span; label: string }[] = [
   { value: 'week', label: 'Week' },
@@ -308,26 +306,21 @@ export default function HistoryScreen() {
         ) : null}
 
         {shown.length === 0 ? (
-          <View style={styles.empty}>
-            {narrowed && rows.length ? (
-              <>
-                <Txt variant="label" center>
-                  {query.trim() ? `No sessions match “${query.trim()}”` : day ? 'No sessions this day' : 'No sessions match these filters'}
-                </Txt>
-                <Txt variant="caption" center>
-                  {query.trim() ? 'Try a surah’s name or number, a juz, or a kind.' : 'Show all to see every session of the period.'}
-                </Txt>
-              </>
-            ) : (
-              <>
-                <Scene name="noRecitation" size={Math.min(180, inner * 0.5)} />
-                <Txt variant="label" center>
-                  {log.length ? `No sessions ${where}` : 'No sessions yet'}
-                </Txt>
-                {period.end >= today || !log.length ? <Button kind="outline" label="Go to Today" onPress={() => router.navigate('/')} /> : null}
-              </>
-            )}
-          </View>
+          narrowed && rows.length ? (
+            <EmptyState
+              compact
+              symbol="magnifyingglass"
+              title={query.trim() ? `No sessions match “${query.trim()}”` : day ? 'No sessions this day' : 'No sessions match these filters'}
+              line={query.trim() ? 'Try a surah’s name or number, a juz, or a kind.' : 'Show all to see every session of the period.'}
+            />
+          ) : (
+            <EmptyState
+              compact
+              art={<Scene name="noRecitation" size={Math.min(180, inner * 0.5)} />}
+              title={log.length ? `No sessions ${where}` : 'No sessions yet'}
+              action={period.end >= today || !log.length ? <Button kind="outline" label="Go to Today" onPress={() => router.navigate('/')} /> : undefined}
+            />
+          )
         ) : (
           groupsOf(listed).map((group) => (
             <GroupedList key={group.day} led title={group.day === today ? 'Today' : group.day === shiftDay(today, -1) ? 'Yesterday' : group.day.slice(0, 4) === today.slice(0, 4) ? longDay(group.day) : longDayYear(group.day)}>
@@ -533,7 +526,6 @@ const styles = StyleSheet.create({
   markChosen: { backgroundColor: hue.emerald.wash, borderWidth: 1.5 },
   tools: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   narrowed: { flexDirection: 'row', alignItems: 'center', gap: space.s, marginTop: -space.s },
-  empty: { alignItems: 'center', gap: space.s, paddingVertical: space.l },
   entry: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 64, paddingVertical: space.m, paddingHorizontal: space.l },
   entryEnd: { alignItems: 'flex-end', gap: space.xxs },
   outcome: { flexDirection: 'row', alignItems: 'center', gap: space.xs },

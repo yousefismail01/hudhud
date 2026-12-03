@@ -16,6 +16,7 @@ import { router } from '@/lib/router';
 import { useTranslation } from '@/lib/translation-files';
 import { feel, NavBar } from '@/ui/core';
 import { SearchField } from '@/ui/fields';
+import { EmptyState } from '@/ui/states';
 import { color, margin, opacity, space, useLines } from '@/ui/tokens';
 import { ARABIC, face, Txt } from '@/ui/type';
 
@@ -48,9 +49,7 @@ export default function MushafSearchScreen() {
         contentContainerStyle={styles.list}
         ListEmptyComponent={
           typed ? (
-            <Txt variant="caption" center style={styles.empty}>
-              Nothing found.
-            </Txt>
+            <EmptyState compact symbol="magnifyingglass" title="Nothing found" />
           ) : (
             <View style={styles.hint}>
               <Txt variant="caption">You can search for</Txt>
@@ -117,7 +116,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: opacity.pressedFace },
   bold: { fontFamily: face.bold },
   arabic: { textAlign: 'right' },
-  empty: { paddingVertical: space.xl },
   hint: { paddingTop: space.l, gap: space.m },
   hintRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.m },
   example: { width: 96, fontFamily: face.semibold },

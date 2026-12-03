@@ -15,11 +15,10 @@ import { useStore } from '@/state/store';
 import { actionMenu } from '@/ui/action-menu';
 import { confirm } from '@/ui/confirm';
 import { Button, feel, HeaderButton } from '@/ui/core';
-import { Progress } from '@/ui/data';
 import { PacePicker } from '@/ui/khatm-pace';
 import { Sheet } from '@/ui/sheet';
 import { color, control, hue, icon, margin, opacity, radius, readHue, space, useLines } from '@/ui/tokens';
-import { StatTile, WeekStrip } from '@/ui/stats';
+import { ProgressBar, StatTile, WeekStrip } from '@/ui/stats';
 import { face, Txt } from '@/ui/type';
 import { YouArt } from '@/ui/you-art';
 
@@ -173,7 +172,7 @@ export default function KhatmScreen() {
               {tally.pages} of {KHATM_PAGES} pages
             </Txt>
           </View>
-          <Progress value={outlook.share} tone={readHue} percent={khatmPercent(khatm)} />
+          <ProgressBar spoken value={outlook.share} tone={readHue} percent={khatmPercent(khatm)} />
           <View style={styles.stats}>
             <StatTile layout="stack" icon={<SymbolView accessible={false} name="book" size={icon.l} tintColor={hue.gold.base} />} value={tally.juzRead} label="Juz read" />
             <View style={styles.statRule} />

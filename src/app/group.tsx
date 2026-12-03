@@ -11,11 +11,11 @@ import type { GroupView } from '@/lib/social/decode';
 import { inviteMessage } from '@/lib/social/invite';
 import { ASK, goalWords, refusalOf, roleWord } from '@/lib/social/words';
 import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
+import { ProgressBar } from '@/ui/stats';
 import { actionMenu, reportMenu } from '@/ui/action-menu';
 import { BoardEntry } from '@/ui/board';
 import { confirm } from '@/ui/confirm';
 import { Card, IconButton } from '@/ui/core';
-import { Progress } from '@/ui/data';
 import { CodeCard, Empty, Glyph, Group, GroupMark, Loaded, Page, Row, Say, Tag } from '@/ui/social';
 import { type Act, useAct, useLoad } from '@/ui/social-hooks';
 import { space } from '@/ui/tokens';
@@ -113,7 +113,7 @@ function Body({ view, screen, act }: { view: GroupView; screen: SocialScreen; ac
             </View>
           </View>
           <View style={styles.bar}>
-            <Progress value={goal.share} tone="gold" />
+            <ProgressBar spoken value={goal.share} tone="gold" />
           </View>
         </Card>
       ) : staff ? (

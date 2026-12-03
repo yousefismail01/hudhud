@@ -1,4 +1,4 @@
-import { aheadWord, countLine, fixLabel, fixLine, fixOf, goalDay, goalFact, goalFor, goalOfTask, goalRowSpoken, goalRowWord, goalShort, goalsRowDetail, moveDays, paceLine, planGoalValue, prefillOf, previewGoal, sheetMessage, shortDay, standingLine, stepLine, suggestedDays, weekGoalLines } from '@/lib/goal-words';
+import { adoptLabel, aheadWord, countLine, fixLabel, fixLine, fixOf, goalDay, goalFact, goalFor, goalOfTask, goalRowSpoken, goalRowWord, goalShort, goalsRowDetail, moveDays, paceLine, planGoalValue, prefillOf, previewGoal, sheetMessage, shortDay, standingLine, stepLine, suggestedDays, weekGoalLines } from '@/lib/goal-words';
 import { addGoal, type DatedGoal, type GoalOutlook, MAX_GOALS } from '@/lib/goals';
 import { DEFAULT_SETTINGS, NO_AGENDA, planStatus } from '@/lib/plan';
 import { emptySnapshot } from '@/lib/snapshot';
@@ -98,7 +98,8 @@ describe('words', () => {
     expect(fixOf(outlook({ status: 'behind', canMeet: true }), 40, 30)).toEqual({ kind: 'minutes', minutes: 40 });
     expect(fixOf(outlook({ status: 'behind', canMeet: false }), 40, 30)).toEqual({ kind: 'move' });
     expect(fixOf(outlook({ status: 'late', canMeet: false }), 30, 30)).toEqual({ kind: 'move' });
-    expect(fixLabel({ kind: 'minutes', minutes: 40 })).toBe('Use 40 min a day');
+    expect(fixLabel({ kind: 'minutes', minutes: 40 })).toBe('Use 40 min');
+    expect(adoptLabel(40)).toBe('Use 40 min');
     expect(fixLabel({ kind: 'move' })).toBe('Move the date');
   });
 

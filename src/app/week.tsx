@@ -20,7 +20,7 @@ import { TaskRow } from '@/ui/task-row';
 import { backToToday } from '@/components/today-handoff';
 import { dateWord, rangeWord } from '@/ui/outlook';
 import { ProgressBar, SectionHeader } from '@/ui/stats';
-import { announce } from '@/ui/states';
+import { announce, EmptyState } from '@/ui/states';
 import { READING, READING_SYMBOL } from '@/ui/task-look';
 import { color, hue, margin, radius, ratingHue, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -81,9 +81,7 @@ export default function WeekScreen() {
     return (
       <SafeAreaView style={styles.screen}>
         <NavBar title="Week ahead" onBack={() => router.back()} />
-        <Txt variant="body" tone="muted" center style={styles.emptyPage}>
-          Nothing planned this week.
-        </Txt>
+        <EmptyState symbol="calendar" title="Nothing planned this week" />
       </SafeAreaView>
     );
   }
@@ -343,5 +341,4 @@ const styles = StyleSheet.create({
   monthChart: { height: MONTH_CHART, flexDirection: 'row', alignItems: 'flex-end', gap: space.xs },
   monthBar: { flex: 1, borderTopLeftRadius: space.xxs, borderTopRightRadius: space.xxs },
   budgetLine: { position: 'absolute', left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.muted },
-  emptyPage: { padding: space.xl },
 });

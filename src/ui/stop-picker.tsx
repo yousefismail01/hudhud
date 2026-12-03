@@ -11,6 +11,7 @@ import { ayahRef, juzOfAyah, juzRange, quarterOfAyah } from '@/data/quran';
 import { stopsBetween } from '@/lib/khatm';
 import { quarterName } from '@/lib/labels';
 import { feel, Button, IconButton } from '@/ui/core';
+import { Stepper } from '@/ui/controls';
 import { Sheet } from '@/ui/sheet';
 import { hue, opacity, radius, readHue, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -97,18 +98,14 @@ export function StopPicker({
           })
         )}
       </ScrollView>
-      <View style={styles.exact}>
-        {picked > min ? <IconButton symbol="minus" label={`One ayah back, now ${ref(picked)}`} onPress={() => setPicked(picked - 1)} /> : <View style={styles.space} />}
-        <View style={styles.grow}>
-          <Txt variant="label" center style={styles.bold}>
-            {ref(picked)}
-          </Txt>
-          <Txt variant="caption" center>
-            Exact ayah
-          </Txt>
-        </View>
-        {picked < max ? <IconButton symbol="plus" label={`One ayah on, now ${ref(picked)}`} onPress={() => setPicked(picked + 1)} /> : <View style={styles.space} />}
-      </View>
+      <Stepper
+        text={ref(picked)}
+        caption="Exact ayah"
+        label="Exact ayah"
+        value={ref(picked)}
+        onLess={picked > min ? () => setPicked(picked - 1) : null}
+        onMore={picked < max ? () => setPicked(picked + 1) : null}
+      />
       <Button
         label="Done"
         onPress={() => {
@@ -135,6 +132,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.tile,
     borderWidth: 2,
   },
-  exact: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   space: { width: 44, height: 44 },
 });

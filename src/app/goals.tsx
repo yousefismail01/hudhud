@@ -4,15 +4,15 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Cell, SegmentedControl } from '@/ui/controls';
+import { ProgressBar } from '@/ui/stats';
+import { Cell, SegmentedControl, Stepper } from '@/ui/controls';
 import { juzOfAyah, juzRange, surahOfAyah, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
-import { countLine, fixLabel, fixLine, fixOf, goalDay, goalFor, moveDays, paceLine, paceTone, prefillOf, previewGoal, sheetMessage, standingLine, suggestedDays } from '@/lib/goal-words';
+import { adoptLabel, countLine, fixLabel, fixLine, fixOf, goalDay, goalFor, moveDays, paceLine, paceTone, prefillOf, previewGoal, sheetMessage, standingLine, suggestedDays } from '@/lib/goal-words';
 import { type AmountUnit, daysWord, GOAL_PRESETS, GOAL_WORD, type GoalOutlook, type GoalTarget, GOALS_FULL, goalTitle, MAX_GOALS, type NewGoal, rangeOfGoal, sameTarget } from '@/lib/goals';
 import { finishWindow, type Window } from '@/lib/plan';
 import { AyahState, dayKey, dayStart, shiftDay } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { Button, feel, NavBar, PressCard } from '@/ui/core';
-import { Progress } from '@/ui/data';
 import { Choice, Sheet } from '@/ui/sheet';
 import { color, hue, type HueName, margin, radius, space } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
@@ -187,13 +187,7 @@ export default function GoalsScreen() {
         {GOAL_PRESETS.map((p) => (
           <Choice key={p.days} label={p.label} hint={dayWord(shiftDay(today, p.days), today)} selected={days === p.days} onPress={() => set(p.days)} />
         ))}
-        <View style={styles.stepper}>
-          <Button kind="outline" small label="− 1 week" disabled={days <= 7} onPress={() => set(Math.max(1, days - 7))} repeat />
-          <Txt variant="label" center style={styles.grow} accessibilityLabel={`By ${dayWord(on, today)}`}>
-            {dayWord(on, today)}
-          </Txt>
-          <Button kind="outline" small label="+ 1 week" onPress={() => set(days + 7)} repeat />
-        </View>
+        <Stepper text={dayWord(on, today)} label="Goal date" value={`By ${dayWord(on, today)}`} onLess={days > 7 ? () => set(Math.max(1, days - 7)) : null} onMore={() => set(days + 7)} />
         {preview ? (
           <Txt variant="label" tone={paceTone(preview)} center>
             {paceLine(preview, today)}
@@ -302,7 +296,7 @@ export default function GoalsScreen() {
           body: (
             <>
               <View style={styles.sheetProgress}>
-                <Progress value={shown.count.total ? shown.count.kept / shown.count.total : 0} tone={shown.status === 'met' ? 'gold' : 'emerald'} />
+                <ProgressBar spoken value={shown.count.total ? shown.count.kept / shown.count.total : 0} tone={shown.status === 'met' ? 'gold' : 'emerald'} />
                 <View style={styles.head}>
                   <Txt variant="caption" style={styles.grow}>
                     {countLine(shown)}
@@ -316,7 +310,7 @@ export default function GoalsScreen() {
                   {fixLine(fix, settings.minutes)}
                 </Txt>
               ) : null}
-              {fix?.kind === 'minutes' ? <Button label={fixLabel(fix)} accessibilityHint="Changes your minutes a day" onPress={() => adoptMinutes(fix.minutes)} /> : null}
+              {fix?.kind === 'minutes' ? <Button kind="outline" label={fixLabel(fix)} accessibilityHint="Changes your minutes a day" onPress={() => adoptMinutes(fix.minutes)} /> : null}
               {fix?.kind === 'waits' ? <Button kind="outline" label={fixLabel(fix)} onPress={() => setOpen({ k: 'goal', id: fix.id })} /> : null}
               {/* Set-aside material is brought back where it was set aside: its juz. */}
               {shown.status === 'aside' && material ? (
@@ -394,7 +388,7 @@ export default function GoalsScreen() {
                   <Txt variant="label">Needs {status.neededMinutes} min a day</Txt>
                   <Txt variant="caption">You have {settings.minutes} now.</Txt>
                 </View>
-                <Button kind="go" tone="coral" small label={`Use ${status.neededMinutes} min`} accessibilityHint="Sets your minutes a day to what your goals need" onPress={() => adoptMinutes(status.neededMinutes)} />
+                <Button kind="outline" small label={adoptLabel(status.neededMinutes)} accessibilityHint="Sets your minutes a day to what your goals need" onPress={() => adoptMinutes(status.neededMinutes)} />
               </View>
             ) : null}
             {unmet.map((g) => (
@@ -489,7 +483,7 @@ function GoalCard({
             {GOAL_WORD[g.status]}
           </Txt>
         </View>
-        <Progress value={g.count.total ? g.count.kept / g.count.total : 0} tone={g.status === 'on-track' ? 'emerald' : 'gold'} />
+        <ProgressBar spoken value={g.count.total ? g.count.kept / g.count.total : 0} tone={g.status === 'on-track' ? 'emerald' : 'gold'} />
         <View style={styles.head}>
           <Txt variant="caption" style={styles.grow}>
             {countLine(g)}
@@ -524,5 +518,4 @@ const styles = StyleSheet.create({
   cells: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   list: { maxHeight: 360 },
   listContent: { gap: space.s, paddingBottom: space.s },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: space.s },
 });

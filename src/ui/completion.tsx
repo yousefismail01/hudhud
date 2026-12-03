@@ -8,10 +8,10 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Pop, Rise } from '@/components/motion';
+import { ProgressBar } from '@/ui/stats';
 import { FinishArt, Sparkle } from '@/ui/art';
 import { Confetti } from '@/ui/confetti';
 import { Wash } from '@/ui/core';
-import { Progress } from '@/ui/data';
 import { color, hue, margin, outline, radius, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -75,7 +75,7 @@ export function CompletionMoment({
               Level
             </Txt>
             <View style={styles.bar}>
-              <Progress value={level.needed > 0 ? level.into / level.needed : 0} tone="gold" />
+              <ProgressBar spoken value={level.needed > 0 ? level.into / level.needed : 0} tone="gold" />
             </View>
             <Txt variant="caption" tone="muted">
               {level.into} of {level.needed}

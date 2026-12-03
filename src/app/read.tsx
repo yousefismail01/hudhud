@@ -7,6 +7,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } f
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { UnfinishedReading, useReadingSession } from '@/components/reading-session';
+import { ProgressBar } from '@/ui/stats';
 import { useAnnounce } from '@/ui/states';
 import { stop as stopAudio } from '@/lib/ayah-player';
 import { useTimerGuard } from '@/components/timer-guard';
@@ -23,7 +24,6 @@ import { type ReadResult, useStore } from '@/state/store';
 import { Art, Bolt } from '@/ui/art';
 import { Bird, BirdStage, useBird, useBirdQuiet } from '@/ui/bird';
 import { Button, feel, IconButton, Lipped, Tile } from '@/ui/core';
-import { Progress } from '@/ui/data';
 import { AskFlow, useNextAsk } from '@/components/asks';
 import type { Ask } from '@/lib/asks';
 import { KhatmMoment } from '@/ui/khatm-moment';
@@ -251,7 +251,7 @@ function Read() {
           }}
         />
         <View style={styles.flex}>
-          <Progress value={share} tone={readHue} />
+          <ProgressBar spoken height={8} value={share} tone={readHue} />
         </View>
         <IconButton symbol="book" label="Open the mushaf" onPress={openMushaf} />
         <View style={styles.bolt} accessible accessibilityLabel={recitedToday ? 'Streak kept today' : 'Streak not yet kept today'}>

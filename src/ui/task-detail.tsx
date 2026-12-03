@@ -7,7 +7,7 @@ import { Art, type ArtName } from '@/ui/art';
 import { Button, feel } from '@/ui/core';
 import { GroupedList, ListRow } from '@/ui/list';
 import { color, hue, type HueName, opacity, space, useLines } from '@/ui/tokens';
-import { face, Txt } from '@/ui/type';
+import { face, STACK_SCALE, Txt } from '@/ui/type';
 
 /**
  * The one task detail sheet (owner's redesign, 2026-12-02): new memorization, recent and old review, rescue, and any
@@ -61,8 +61,6 @@ export type TaskDetailConfig = {
   actions: readonly TaskDetailAction[];
 };
 
-/** Text larger than this gives the art's width to the words (as the featured card does). */
-const STACK_SCALE = 1.3;
 /** The art beside the summary: a share of the width, with a cap, so a small phone keeps room for the words. */
 const ART_SHARE = 0.24;
 const ART_MAX = 84;

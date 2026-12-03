@@ -10,13 +10,13 @@ import { cellLine, cellWord, countWord, juzActions, type KhatmCell, khatmCells, 
 import { ASK, dateWord, refusalOf } from '@/lib/social/words';
 import { shiftDay } from '@/lib/strength';
 import type { SocialScreen } from '@/state/social-screen';
+import { ProgressBar } from '@/ui/stats';
 import { actionMenu } from '@/ui/action-menu';
 import { Art, Glow } from '@/ui/art';
 import { Avatar } from '@/ui/avatar';
 import { Confetti } from '@/ui/confetti';
 import { confirm } from '@/ui/confirm';
 import { Button, Card, feel, IconButton, Lipped } from '@/ui/core';
-import { Progress } from '@/ui/data';
 import { ordinal, shareLine, shareMessage } from '@/lib/share-card';
 import { ShareCorner } from '@/ui/share-card';
 import { Choice, Sheet } from '@/ui/sheet';
@@ -164,7 +164,7 @@ export function GroupKhatm({ screen, group, members, isPublic = false }: Props) 
         {open ? (
           <>
             <View style={styles.bar}>
-              <Progress value={khatmCount(open).share} tone={readHue} />
+              <ProgressBar spoken value={khatmCount(open).share} tone={readHue} />
             </View>
             <View style={styles.grid}>
               {cells.map((c) => (

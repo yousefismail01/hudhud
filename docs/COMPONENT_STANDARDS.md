@@ -15,10 +15,11 @@ Build screens from `src/ui/*`. Look here before writing a component: if one of t
 | Rows of people | `Group` + `Row` / `PersonRow`; in a virtualized list `GroupCell` | `ui/social` |
 | Tabs of one screen | `SegmentedControl` | `ui/controls` |
 | One of a few answers | `Chips`, `Cell`, `PillRow`, `Tile` | `ui/social`, `ui/controls`, `ui/core` |
+| A value set in steps (minutes, a date, an ayah, a time) | `Stepper` (one adjustable control to VoiceOver); "Use N min" is `adoptLabel`, always an outline button | `ui/controls`, `lib/goal-words` |
 | Switch | `SwitchRow` | `ui/rows` |
 | Text entry | `TextField`, `OutlinedField`, `SearchField`, `Checkbox` | `ui/fields` |
 | Section heading with a link | `SectionHeader` | `ui/stats` |
-| Figures and progress | `StatTile`, `ProgressBar`, `ProgressRing`, `WeekStrip`, `Progress` / `LessonBar` | `ui/stats`, `ui/data` |
+| Figures and progress | `StatTile`, `ProgressBar` (the one bar), `ProgressRing` (the one ring), `WeekStrip`, `LessonBar` | `ui/stats`, `ui/data` |
 | Days ahead as bars of minutes | `WeekChart`, `WeekLegend` | `ui/week-chart` |
 | Calendar days | `DayMark`, `CalendarLegend` | `ui/calendar` |
 | Bottom sheet | `Sheet` + `Choice` | `ui/sheet` |

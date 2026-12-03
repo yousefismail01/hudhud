@@ -3,10 +3,10 @@ import { Animated, Easing, StyleSheet, useAnimatedValue, View } from 'react-nati
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import { PressScale, Rise, useReducedMotion } from '@/components/motion';
+import { ProgressBar } from '@/ui/stats';
 import { Bird } from '@/ui/bird';
 import { chosen, dimmed, pale, Tick } from '@/ui/controls';
 import { Button, Card, feel, IconButton, Wash } from '@/ui/core';
-import { Progress } from '@/ui/data';
 import type { HudhudMood } from '@/ui/hudhud';
 import { OnboardingArt } from '@/ui/onboarding-art';
 import { color, hue, space, usePalette } from '@/ui/tokens';
@@ -25,7 +25,7 @@ export function TopBar({ onBack, progress }: { onBack?: () => void; progress?: n
   return (
     <View style={styles.top}>
       {onBack ? <IconButton symbol="chevron.left" label="Back" onPress={onBack} /> : <View style={styles.corner} />}
-      {progress !== undefined ? <Progress value={progress} segments={3} /> : <View style={styles.grow} />}
+      {progress !== undefined ? <ProgressBar spoken height={8} value={progress} segments={3} /> : <View style={styles.grow} />}
       <View style={styles.corner} />
     </View>
   );

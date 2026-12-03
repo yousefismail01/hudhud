@@ -1,52 +1,10 @@
 import { StyleSheet, View } from 'react-native';
 
-import { spokenPercent } from '@/lib/shown';
 import { Art, Bolt } from '@/ui/art';
 import { feel, Lipped } from '@/ui/core';
-import { color, hue, type HueName, outline, useLines } from '@/ui/tokens';
+import { ProgressBar } from '@/ui/stats';
+import { color, hue, outline, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
-
-/**
- * The lesson bar: a green fill on a grey track with a lighter line along its
- * top. With `segments`, the track splits into that many pieces, each filled in turn.
- */
-export function Progress({
-  value,
-  segments = 1,
-  tone = 'emerald',
-  night,
-  percent,
-}: {
-  value: number;
-  segments?: number;
-  tone?: HueName;
-  night?: boolean;
-  /** The percent written beside the bar, so VoiceOver hears the same figure (lib/shown `spokenPercent`). */
-  percent?: number | null;
-}) {
-  const ramp = hue[tone];
-  const clamped = Math.max(0, Math.min(1, value));
-  return (
-    <View
-      accessible
-      accessibilityRole="progressbar"
-      accessibilityValue={{ min: 0, max: 100, now: spokenPercent(clamped, percent) }}
-      style={styles.progress}>
-      {Array.from({ length: segments }, (_, i) => {
-        const share = Math.max(0, Math.min(1, clamped * segments - i));
-        return (
-          <View key={i} style={[styles.track, night && { backgroundColor: color.nightLine }]}>
-            {share > 0 ? (
-              <View style={[styles.fill, { width: `${share * 100}%`, backgroundColor: ramp.base }]}>
-                <View style={[styles.shine, { backgroundColor: ramp.bright }]} />
-              </View>
-            ) : null}
-          </View>
-        );
-      })}
-    </View>
-  );
-}
 
 /**
  * The lesson bar: one track for this recitation, then a dot for each other
@@ -55,7 +13,9 @@ export function Progress({
 export function LessonBar({ value, dots }: { value: number; dots: boolean[] }) {
   return (
     <View style={styles.lesson}>
-      <Progress value={value} />
+      <View style={styles.lessonTrack}>
+        <ProgressBar spoken height={8} value={value} />
+      </View>
       {dots.length > 0 ? (
         <View style={styles.lessonDots} accessible accessibilityLabel={`${dots.filter(Boolean).length} of ${dots.length} other tasks done today`}>
           {dots.map((done, i) => (
@@ -99,13 +59,10 @@ export function StreakPill({ days, lit, freezes = 0, onPress, compact }: { days:
 }
 
 const styles = StyleSheet.create({
-  progress: { flex: 1, flexDirection: 'row', gap: 5, alignItems: 'center' },
   lesson: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  lessonTrack: { flex: 1 },
   lessonDots: { flexDirection: 'row', gap: 6 },
   lessonDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: color.dot },
-  track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: color.track, overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4, overflow: 'hidden' },
-  shine: { position: 'absolute', left: 4, right: 4, top: 1.5, height: 2, borderRadius: 1, opacity: 0.7 },
   streak: {
     flexDirection: 'row',
     alignItems: 'center',
