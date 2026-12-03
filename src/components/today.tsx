@@ -10,7 +10,8 @@ import { Animated, LayoutAnimation, type NativeScrollEvent, type NativeSynthetic
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Rise, useReducedMotion } from '@/components/motion';
-import { MAX_MINUTES, MIN_MINUTES, STEP } from '@/components/plan-summary';
+import { PlanRows } from '@/components/plan-preview';
+import { MAX_MINUTES, MIN_MINUTES, planRows, STEP } from '@/components/plan-summary';
 import { TabInset } from '@/constants/theme';
 import { thePrint } from '@/data/mushafs';
 import { amountWord, linesOf, READ_LOG, khatmPercent, type ReadingDay, readingAhead, readNoor, readTitle, type ReadingToday } from '@/lib/khatm';
@@ -22,10 +23,10 @@ import { overview } from '@/lib/overview';
 import { goalToSay } from '@/lib/goals';
 import { orderKeyOf } from '@/lib/order';
 import { qcfPageOf } from '@/lib/qcf';
-import { beganOn, companionLine, minutesPill, minutesSheetLine, companionOfNew, companionSays, type CompanionInput, type DayFact, dayFacts, dayRows, type DaySummary, daySummary, dayWord, focusLine, type FocusLine, type FocusTarget, nearestJuz, type Nothing, type NothingAction, nextLine, nothingToday, planRowDetail, plannedMinutes, restWord, reviewAdvice, showsGoalsRow, showsKhatmRow, showsLogSession, showsPlanRow, showsMemorizeNow, showsWeekAhead, showsWeeklyReview, surahToFinish, tomorrowLine } from '@/lib/shown';
-import { isActiveDay, keepingShort, type Task } from '@/lib/plan';
+import { beganOn, companionLine, minutesPill, minutesReadingNote, minutesSheetLine, companionOfNew, companionSays, type CompanionInput, type DayFact, dayFacts, dayRows, type DaySummary, daySummary, dayWord, focusLine, type FocusLine, type FocusTarget, nearestJuz, type Nothing, type NothingAction, nextLine, nothingToday, planRowDetail, plannedMinutes, restWord, reviewAdvice, showsGoalsRow, showsKhatmRow, showsLogSession, showsPlanRow, showsMemorizeNow, showsWeekAhead, showsWeeklyReview, surahToFinish, tomorrowLine } from '@/lib/shown';
+import { isActiveDay, keepingShort, summarizePlan, type Task } from '@/lib/plan';
 import { dayKey, dayStart, shiftDay } from '@/lib/strength';
-import { useProgress, useSettings, useStoreActions, useToday } from '@/state/store';
+import { useProgress, useSettings, useStore, useStoreActions, useToday } from '@/state/store';
 import { Art, type ArtName, FinishArt } from '@/ui/art';
 import { Bird, BirdStage, useBirdEvent } from '@/ui/bird';
 import { MAX_NOTES, MotiveNotes } from '@/ui/motive-notes';
@@ -197,6 +198,13 @@ function Today({ preview }: { preview?: TodayPreview }) {
   const openMinutes = () => {
     setMinutesStep('minutes');
     setMinutesOpen(true);
+  };
+  // "Use N min": the plan's needed figure, with Undo on Today while it shows. Always the outline offer beside Done (Q-039,
+  // Q-058): lowering the minutes on purpose is never pushed back up.
+  const takeNeeded = () => {
+    const was = settings.minutes;
+    void updateSettings({ ...settings, minutes: Math.min(MAX_MINUTES, status.neededMinutes) }).then(() => setMinutesWas((kept) => kept ?? was));
+    setMinutesOpen(false);
   };
   // Lighter days, offered where they help: beside the welcome back and in the minutes sheet (UX_JOURNEY_AUDIT 4).
   const [lighterOpen, setLighterOpen] = useState(false);
@@ -716,15 +724,15 @@ function Today({ preview }: { preview?: TodayPreview }) {
                   onMore={settings.minutes < MAX_MINUTES ? () => void updateSettings({ ...settings, minutes: Math.min(MAX_MINUTES, settings.minutes + STEP) }) : null}
                 />
               </Card>
+              {/* Reading is never in these minutes: said apart while a khatm is going (lib/shown). */}
+              {minutesReadingNote(!!khatm.current, reading) ? <Txt variant="caption">{minutesReadingNote(!!khatm.current, reading)}</Txt> : null}
+              {/* What the minutes chosen mean, as the plan says it (Q-058): only while the sheet is open. */}
+              {minutesOpen ? <MinutesOutcome /> : null}
               {status.neededMinutes > settings.minutes ? (
                 <Button
                   kind="outline"
                   label={adoptLabel(status.neededMinutes)}
-                  onPress={() => {
-                    const was = settings.minutes;
-                    void updateSettings({ ...settings, minutes: Math.min(MAX_MINUTES, status.neededMinutes) }).then(() => setMinutesWas((kept) => kept ?? was));
-                    setMinutesOpen(false);
-                  }}
+                  onPress={takeNeeded}
                 />
               ) : null}
               <Button label="Done" onPress={() => setMinutesOpen(false)} />
@@ -737,6 +745,18 @@ function Today({ preview }: { preview?: TodayPreview }) {
       </SafeAreaView>
     </Info>
   );
+}
+
+/**
+ * Under the minutes sheet's stepper: the plan's own rows at the minutes now set (components/plan-preview `PlanRows`), so a
+ * change shows what it does (new lines a day, the review cycle, the finish). `summarizePlan` only: Today never asks
+ * the costly `finishWindow`. The days row is left out: the sheet sets minutes, not days.
+ */
+function MinutesOutcome() {
+  const { snapshot, settings, now, agenda, outlook } = useStore();
+  const plan = useMemo(() => summarizePlan(snapshot, settings, dayStart(now), agenda, outlook), [snapshot, settings, now, agenda, outlook]);
+  const rows = useMemo(() => planRows(plan, now).filter((row) => row.symbol !== 'calendar'), [plan, now]);
+  return <PlanRows rows={rows} />;
 }
 
 /** "A freeze covered yesterday", in plain words, whichever day it was. */
@@ -1290,7 +1310,7 @@ function SetAsideCard({ skipped }: { skipped: Task[] }) {
  * The week ahead, after today's work (owner's redesign, 2026-12-02): a compact preview of the Week ahead page, the
  * whole card opening it. The average estimated minutes a day (memorizing and review; reading said apart, since the
  * minutes set are without it), the seven days as small bars in the kinds' colours with today marked, the next day
- * with work, and one coral line when days run over the minutes set (lib/week-words `weekLoad`, hifz only). The legend,
+ * with work, and one sand line when days run over the minutes set (lib/week-words `weekLoad`, hifz only). The legend,
  * a day's breakdown and the reasons are on the page. While the week is read a skeleton holds its place; with nothing
  * ahead the section is not drawn. At large text the bars give way to the words.
  */
@@ -1332,7 +1352,8 @@ function WeekAhead({ week, minutes }: { week: { days: ForecastDay[]; reads: Read
       <Pressable accessibilityRole="button" accessibilityLabel={spoken} onPress={open} style={({ pressed }) => [styles.surface, styles.weekCard, { borderColor: lines.hairline }, pressed && styles.rowPressed]}>
         <View style={styles.weekCardHead}>
           <View style={styles.grow}>
-            <Txt variant="title">{average !== null ? `About ${average} min a day` : 'Reading only'}</Txt>
+            {/* A card heading under the section's title, never the same size (Q-059). */}
+            <Txt variant="card">{average !== null ? `About ${average} min a day` : 'Reading only'}</Txt>
             {reading !== null ? <Txt variant="caption">{`Reading adds about ${reading} min.`}</Txt> : null}
           </View>
           <SymbolView accessible={false} name="chevron.right" size={icon.xs} weight="semibold" tintColor={color.faint} />
@@ -1341,7 +1362,8 @@ function WeekAhead({ week, minutes }: { week: { days: ForecastDay[]; reads: Read
         {nextWords || over ? (
           <View style={styles.weekCardFoot}>
             {nextWords ? <Txt variant="caption" tone="text">{nextWords}</Txt> : null}
-            {over ? <Txt variant="caption" tone="coral">{over}</Txt> : null}
+            {/* Over the minutes set is a caution, not a loss: sand, the warning colour (Q-059). */}
+            {over ? <Txt variant="caption" tone="sand">{over}</Txt> : null}
           </View>
         ) : null}
       </Pressable>
@@ -1522,8 +1544,8 @@ function TaskSheet({ task, skipped: skippedNow, newPaused, onClose, onSkipped }:
     return (
       <Sheet visible={!!task} title={whyTitle(t)} message={why?.summary} kicker={{ label: look.label, tone: look.tone }} onClose={onClose}>
         <WhyFacts task={t} why={why} onClose={onClose} />
-        <Button label="Got it" onPress={onClose} />
-        <Button kind="text" label="Back" onPress={back} />
+        {/* One way on from the reasons (Q-059): back to the task. The sheet's own close leaves altogether. */}
+        <Button kind="outline" label="Back" onPress={back} />
       </Sheet>
     );
   }

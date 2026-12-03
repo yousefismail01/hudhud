@@ -17,7 +17,7 @@ import { awayOf } from '@/lib/away';
 import { bytesOf, hashOf, snapshotOf } from '@/lib/backup';
 import { buildExport } from '@/lib/export';
 import { extraChoices } from '@/lib/extra';
-import { forecast, restingWell, weakSpots } from '@/lib/forecast';
+import { forecast, restingWell, weakSectionsByJuz, weakSpots } from '@/lib/forecast';
 import { settleFreezes } from '@/lib/freeze';
 import { awardsFor, longestStreak, streakFor } from '@/lib/game';
 import { daysAsSet, withDays } from '@/lib/schedule';
@@ -112,6 +112,7 @@ export const BENCHES: Bench[] = [
   { name: 'themeShade (a juz of pages)', when: 'render', run: () => qcfPagesOf([juzRange(2)]).map((p) => themeShade(qcfPageRange(p))) },
   { name: 'qcfPagesOf + qcfPage (a juz)', when: 'render', run: () => qcfPagesOf([juzRange(15)]).map(qcfPage) },
   { name: 'weakSpots', when: 'render', run: (r) => weakSpots(r.snapshot, r.now, 3) },
+  { name: 'weakSectionsByJuz', when: 'render', run: (r) => weakSectionsByJuz(r.snapshot, r.now) },
   { name: 'summarizePlan', when: 'render', run: (r) => summarizePlan(r.snapshot, r.settings, r.now, r.agenda) },
   { name: 'buildSummary (social)', when: 'render', run: (r) => buildSummary({ snapshot: r.snapshot, now: r.now, settings: r.settings, plan: r.plan, log: r.log, streak: 5, bestStreak: 9, noor: 1000, khatm: r.khatm, reading: null }) },
   { name: 'overview', when: 'render', run: (r) => overview(r.snapshot, r.now) },
@@ -307,6 +308,7 @@ export const PERF_BUDGETS: Record<string, number> = {
   'whyOf × tasks': 5,
   'whyOf × tasks (warm)': 0.2,
   weakSpots: 3,
+  weakSectionsByJuz: 3,
   summarizePlan: 20,
   'buildSummary (social)': 1,
   overview: 3,

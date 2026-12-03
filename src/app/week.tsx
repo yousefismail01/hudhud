@@ -310,14 +310,14 @@ function Workload() {
     <View style={styles.section}>
       <SectionHeader title="Review in the months ahead" />
       <View style={[styles.surface, { borderColor: lines.hairline }]}>
-        <Txt variant="body" style={strained ? { color: hue.coral.text } : undefined}>
+        <Txt variant="body" style={strained ? { color: hue.sand.text } : undefined}>
           {line ?? 'Review stays as it is today while nothing new is learned.'}
         </Txt>
         {months.length > 1 ? (
           <View style={styles.monthChart} accessible accessibilityLabel={`Review minutes a day, month by month: ${months.map((m) => Math.round(m)).join(', ')}. Your plan is ${settings.minutes} minutes.`}>
             <View style={[styles.budgetLine, { bottom: (settings.minutes / top) * MONTH_CHART }]} />
             {months.map((m, i) => (
-              <View key={i} style={[styles.monthBar, { height: Math.max(3, (m / top) * MONTH_CHART), backgroundColor: m > settings.minutes + 0.5 ? hue.coral.base : hue.blue.base }]} />
+              <View key={i} style={[styles.monthBar, { height: Math.max(3, (m / top) * MONTH_CHART), backgroundColor: m > settings.minutes + 0.5 ? hue.sand.base : hue.blue.base }]} />
             ))}
           </View>
         ) : null}

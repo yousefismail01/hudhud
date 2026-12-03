@@ -66,9 +66,9 @@ export default function AwardsScreen() {
         </View>
 
         <View style={styles.records}>
-          {/* A record of nothing is not a record: only what has happened is shown. */}
+          {/* A record of nothing is not a record: only what has happened is shown. Records are rewards, so gold (Q-059: indigo is old review). */}
           {records.slice(0, 4).filter((record) => record.value !== '0').map((record) => (
-            <Record key={record.id} value={record.value} label={record.title} tone="blue" />
+            <Record key={record.id} value={record.value} label={record.title} tone="gold" />
           ))}
         </View>
 

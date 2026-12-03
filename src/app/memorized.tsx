@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { HowWell, MEMORIZED_LINE, MemorizedPicker, type PickKind, pickerStyles, REVIEW_DAYS, type Reviewed, STRENGTHS } from '@/components/memorized-picker';
 import { FadingScroll, PillRow, SegmentedControl } from '@/ui/controls';
 import { type AyahRange, juzRange, surahRange, TOTAL_AYAHS, TOTAL_JUZ } from '@/data/quran';
+import { titleOfRanges } from '@/lib/labels';
 import { allKnown, applyAsk, diffMemorized, DISCARD, type Hold, type HoldChange, knownMask, knownPassages, knownShare, NOT_SAVED, partlyKnown, withKnown, withSections } from '@/lib/memorized';
 import { AyahState, type Confidence, DAY_MS } from '@/lib/strength';
 import { useStore } from '@/state/store';
@@ -74,7 +75,7 @@ export default function MemorizedScreen() {
       const fresh = within(juz, (id) => known[id] === 1 && snapshot.state[id] === AyahState.NotStarted);
       if (fresh.length) {
         const whole = fresh.length === 1 && fresh[0].start === juzRange(juz).start && fresh[0].end === juzRange(juz).end;
-        addedParts.push({ key: `j${juz}`, label: whole ? `Juz ${juz}` : `Juz ${juz}, part`, ranges: fresh });
+        addedParts.push({ key: `j${juz}`, label: whole ? `Juz ${juz}` : titleOfRanges(fresh), ranges: fresh });
       }
       const kept = within(juz, (id) => known[id] === 1 && snapshot.state[id] !== AyahState.NotStarted);
       if (kept.length) existing.push({ juz, ranges: kept });

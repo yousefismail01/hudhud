@@ -5,6 +5,9 @@
  * next given what has been asked and when; the screens only show it.
  *
  * The rule, so the end of a recitation stays calm:
+ * - nothing on the first day anything is recited: that day already has its
+ *   result, the streak begun and Today's finish (Q-046); the questions start on
+ *   the next recited day;
  * - at most MAX_ASKS questions a day, whatever the number of recitations; the
  *   rest wait for the next day's first recitation;
  * - in this order: the streak goal (only straight after a streak moment),
@@ -86,6 +89,8 @@ export type AskInput = {
   asks: Asks;
   /** Today, YYYY-MM-DD. */
   today: string;
+  /** Nothing was recited before today: the first recited day asks nothing. */
+  firstDay: boolean;
   /** The streak goal may be asked now: a streak moment was just shown, no goal is set, and it was not declined since the app opened. */
   goal: boolean;
   reminders: {
@@ -98,7 +103,8 @@ export type AskInput = {
 };
 
 /** The question to ask next after a recitation's moments, or null: go on. */
-export function nextAsk({ asks, today, goal, reminders, account }: AskInput): Ask | null {
+export function nextAsk({ asks, today, firstDay, goal, reminders, account }: AskInput): Ask | null {
+  if (firstDay) return null;
   const used = asks.day === today ? asks.count : 0;
   if (used >= MAX_ASKS) return null;
   if (goal) return 'goal';
@@ -122,6 +128,12 @@ export function withAsked(asks: Asks, kind: Asked, today: string): Asks {
 export function heartNudge(asks: Asks, today: string, choices: number): boolean {
   if (asks.heart || !asks.since || choices <= 0) return false;
   return today >= asks.since && today < shiftDay(asks.since, HEART_NUDGE_DAYS);
+}
+
+/** True when no recitation in `days` (the log's days) came before `today`: today is the first recited day. */
+export function firstRecitedDay(days: Iterable<string>, today: string): boolean {
+  for (const day of days) if (day < today) return false;
+  return true;
 }
 
 /** "Same time tomorrow?": the clock time now, on the quarter hour, as a time of day to confirm. */

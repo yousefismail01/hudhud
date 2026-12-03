@@ -2,7 +2,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { router } from '@/lib/router';
 import { SymbolView } from 'expo-symbols';
-import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -27,8 +27,7 @@ import { type TaskResult, useStore } from '@/state/store';
 import { Bolt } from '@/ui/art';
 import { Bird, BirdStage, useBird, useBirdEvent, useBirdQuiet } from '@/ui/bird';
 import { DoMore } from '@/ui/do-more';
-import { CompletionMoment } from '@/ui/completion';
-import { type Moment, type MomentFacts, nextMoment, noorOnSheet } from '@/lib/moments';
+import { finishLine, finishOnSheet, type Moment, type MomentFacts, nextMoment } from '@/lib/moments';
 import { Button, feel, IconButton, Lipped } from '@/ui/core';
 import { LessonBar } from '@/ui/data';
 import { FreezeMoment, GoalMoment, LevelUpMoment, StreakMoment } from '@/ui/moments';
@@ -81,7 +80,7 @@ const NOT_YET = { title: 'Not yet.', line: 'Back tomorrow to learn.' };
  * then "How was your recitation?": the three ratings as full-width cards (ui/rating-choice, none chosen first), Hudhud
  * answering the one chosen, Continue pinned with "I stopped early" under it. Back (the labelled pill, Android's back)
  * steps from the rating to the passage, the timer paused as it was and nothing saved. Then a result sheet rises tinted by the
- * rating (the task's one confirmation; the completion screen only for the day's last task, lib/moments),
+ * rating (the task's one confirmation, which on the day's last task says the plan is done: lib/moments),
  * then a goal, level, streak or freeze moment when one happened, then at most
  * two questions a day (lib/asks): a streak goal, reminders, a free profile.
  */
@@ -205,15 +204,12 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   };
   // While the passage is recited he keeps still; reactions wait until it is over.
   useBirdQuiet(step === 'read' && !rated);
-  // Read once, as the completion screen opens: was that the day's last task?
+  // Read once, as the screen opens: is this the day's last task? Its result sheet then says the plan is complete (lib/moments).
   const [lastOfDay] = useState(() => plan.filter((t) => !t.done).length <= 1);
   // An extra ("Do more") comes after the day was already done: it is a task's finish, never the day's again.
   const dayFinish = lastOfDay && !task?.extra;
-  useBirdEvent(after?.step === 'complete' ? 'dayDone' : null);
-  const completing = after?.step === 'complete';
-  useEffect(() => {
-    if (completing) feel.day();
-  }, [completing]);
+  // The day's finish, on the sheet itself: Hudhud's day-done pose (a Forgot keeps his comfort).
+  useBirdEvent(rated && dayFinish && rated.rating !== 'weak' ? 'dayDone' : null);
   const [asking, setAsking] = useState(false);
   // Android's back on the rating (or "Which parts?") steps back as the chevron does, saving nothing;
   // on the passage it leaves the screen (the timer guard asks first when time is on the timer).
@@ -297,12 +293,14 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
       const rated = wholeTask ? { rating: choice, parts: null } : ratingsFor(parts, picked, choice);
       const result = await completeTask(task.id, rated.rating, timer.clock.started || openedAt, seconds, rated.parts, stop);
       if (result) {
-        feel.rated(choice);
+        // One piece of feedback: the day's on its last task, else the rating's.
+        if (dayFinish) feel.day();
+        else feel.rated(choice);
         const note = showsTimerNote({ timed: seconds !== null, sure: paceSure, notedOn: motiveHints.timerNoted, today: dayKey(now), timerOff: !feedback.timer });
         setTimerNote(note);
         if (note) void markTimerNoted();
         setRated({ rating: choice, result });
-        bird.react(choice === 'weak' ? 'forgot' : choice);
+        if (!dayFinish || choice === 'weak') bird.react(choice === 'weak' ? 'forgot' : choice);
         // Saved: the lock stays, so a second tap during the result sheet's rise finds the task done and is ignored,
         // never sent back with a refusal that leaves the screen before the result (Q-065).
         saved.current = true;
@@ -321,8 +319,8 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
 
   const leave = (nextId: string | null) => (nextId ? router.replace({ pathname: '/recite', params: { task: nextId } }) : router.back());
 
-  // What follows the result sheet (lib/moments): the completion screen for the day's last task only,
-  // then a goal met, a new level, the streak and a freeze, each only when it happened.
+  // What follows the result sheet (lib/moments): a goal met, a new level, the streak and a freeze, each
+  // only when it happened. The day's finish is said on the sheet itself.
   const facts: MomentFacts | null = rated
     ? {
         dayFinish,
@@ -332,6 +330,11 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         freezeEarned: rated.result.freezeEarned,
       }
     : null;
+  // What the sheet says: the rating's words (or the day it comes back), and on the day's last task "Plan complete" once before them.
+  const ratedWords = (rating: Confidence) => {
+    const base = notYet ? NOT_YET : backLine ? { title: RESULT[rating].title, line: rating === 'weak' ? `${backLine} It gets easier.` : backLine } : RESULT[rating];
+    return facts && finishOnSheet(facts) ? { title: base.title, line: finishLine(base.line) } : base;
+  };
   // From the sheet or a moment to the next one; when they are over, a question if the rule allows one now (lib/asks), else on.
   const onward = (from: 'rated' | Moment, next: string | null) => {
     if (!facts) return;
@@ -350,22 +353,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
       return <LevelUpMoment level={result.levelAfter.level} needed={result.levelAfter.needed - result.levelAfter.into} onDone={() => onward('level', after.next)} />;
     }
     if (after.step === 'freeze') return <FreezeMoment held={freezes} max={maxFreezes} onDone={() => onward('freeze', after.next)} />;
-    if (after.step === 'goal') return <GoalMoment titles={result.goalsMet} onDone={() => onward('goal', after.next)} />;
-    // The completion screen: the day's last task only. `next` is where to go after the moments: an extra just added ("Do more"), or back.
-    const lvl = result.levelAfter;
-    return (
-      <CompletionMoment
-        title={notYet ? 'Good effort' : 'Done for today'}
-        line={notYet ? 'Back tomorrow to learn.' : mainTitle(recited)}
-        earned={result.earned}
-        level={lvl}
-        confetti={rated?.rating !== 'weak'}
-        note={backInReview(result)}>
-        <Button label="Continue" onPress={() => onward('complete', after.next)} />
-        {/* One more for today (lib/extra), after the moments; nothing when none can be added. */}
-        <DoMore kind="text" onAdded={(id) => onward('complete', id)} />
-      </CompletionMoment>
-    );
+    return <GoalMoment titles={result.goalsMet} onDone={() => onward('goal', after.next)} />;
   }
 
   // The task's stretches, relearning and the new lines after it (`then`) together, in mushaf order.
@@ -533,12 +521,13 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
       ) : null}
       {rated ? (
         <ResultSheet
-          words={notYet ? NOT_YET : backLine ? { title: RESULT[rated.rating].title, line: rated.rating === 'weak' ? `${backLine} It gets easier.` : backLine } : RESULT[rated.rating]}
+          words={ratedWords(rated.rating)}
           rating={rated.rating}
-          earned={facts && noorOnSheet(facts) ? rated.result.earned : null}
-          note={[timerNote ? TIMER_NOTE : null, dayFinish ? null : backInReview(rated.result)].filter(Boolean).join(' ') || null}
+          earned={rated.result.earned}
+          note={[timerNote ? TIMER_NOTE : null, backInReview(rated.result)].filter(Boolean).join(' ') || null}
           goal={goalStepToSay(rated.result.goalSteps)}
           nextTitle={next?.title ?? null}
+          more={facts && finishOnSheet(facts) ? <DoMore kind="text" onAdded={(id) => onward('rated', id)} /> : null}
           onNext={() => onward('rated', next ? next.id : null)}
           onDone={() => onward('rated', null)}
           bottom={insets.bottom}
@@ -678,8 +667,11 @@ function ResultSheet({
   words,
   note,
   goal,
+  more,
 }: {
   words: { title: string; line: string };
+  /** Under the buttons on the day's last task: Extra practice (ui/do-more), or null. */
+  more?: ReactNode;
   /** A dated goal this recitation moved and did not finish (lib/shown `goalStepToSay`): its count, with a bar filling from where it was. */
   goal?: GoalStep | null;
   /** One quiet line under the result (the timer's, after an untimed recitation), or null. */
@@ -687,14 +679,14 @@ function ResultSheet({
   bird: number;
   bottom: number;
   rating: Confidence;
-  /** The noor earned, or null when the completion screen that follows says it (lib/moments). */
-  earned: number | null;
+  /** The noor earned, said here only (lib/moments). */
+  earned: number;
   nextTitle: string | null;
   onNext: () => void;
   onDone: () => void;
 }) {
   const ramp = hue[ratingHue[rating]];
-  const said = joinSpoken([words.title, earned !== null ? `Plus ${earned} Noor` : null, words.line, note, goal ? `Your goal, ${stepLine(goal)}` : null]);
+  const said = joinSpoken([words.title, `Plus ${earned} Noor`, words.line, note, goal ? `Your goal, ${stepLine(goal)}` : null]);
   // The result arrives without moving focus: iOS speaks neither a live region nor the alert role, so it is announced.
   useAnnounce(said);
   return (
@@ -706,11 +698,9 @@ function ResultSheet({
             <Txt variant="title" style={{ color: ramp.text }}>
               {words.title}
             </Txt>
-            {earned !== null ? (
-              <Txt variant="label" style={[styles.bold, { color: hue.gold.text }]}>
-                {noorText(earned, true)}
-              </Txt>
-            ) : null}
+            <Txt variant="label" style={[styles.bold, { color: hue.gold.text }]}>
+              {noorText(earned, true)}
+            </Txt>
           </View>
           <Txt variant="caption" tone="text">
             {words.line}
@@ -730,6 +720,7 @@ function ResultSheet({
         {nextTitle ? <Button kind="outline" label="Done for now" onPress={onDone} /> : null}
         <Button kind="go" tone={ratingHue[rating] === 'sand' ? 'gold' : ratingHue[rating]} label="Continue" onPress={nextTitle ? onNext : onDone} style={styles.flex} />
       </View>
+      {more}
     </Rise>
   );
 }

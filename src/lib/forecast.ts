@@ -8,7 +8,7 @@
  * `weakSpots` and `restingWell` name the material that needs attention and the
  * material that has earned a rest.
  */
-import { type AyahRange, juzOfAyah, passageOfAyah, passageRange, surahRange, surahs } from '@/data/quran';
+import { type AyahRange, juzOfAyah, passageOfAyah, passageRange, surahRange, surahs, TOTAL_JUZ } from '@/data/quran';
 import { settleAgenda } from '@/lib/agenda';
 import {
   type Agenda,
@@ -281,6 +281,21 @@ export function weakSpots(snapshot: Snapshot, now: number, limit: number): WeakS
     .sort((a, b) => Math.round(a.strength * 1000) - Math.round(b.strength * 1000) || a.first - b.first)
     .slice(0, limit)
     .map(({ key: _key, ...spot }) => spot);
+}
+
+/**
+ * How many memorized sections are no longer solid (shaky or forgotten: what `weakSpots` finds, without its limit), in
+ * each juz; index 0 is Juz 1. A section counts in the juz it begins in, as lib/outline `juzCounts` counts it. The
+ * Quran tab's juz rows and You's Needs attention row read it (Q-057), so no screen counts weak material again.
+ */
+export function weakSectionsByJuz(snapshot: Snapshot, now: number): number[] {
+  const out = new Array<number>(TOTAL_JUZ).fill(0);
+  for (const { n } of surahs) {
+    for (const stat of surahPassages(snapshot, now, n)) {
+      if (stat.count && confidenceOf(stat.sum / stat.count) !== 'solid') out[juzOfAyah(passageRange(stat.passage).start) - 1]++;
+    }
+  }
+  return out;
 }
 
 /** Firm and settled material (not what is by heart), in runs of passages within a surah, with when it next comes back, soonest first. */

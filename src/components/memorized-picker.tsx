@@ -1,6 +1,6 @@
 import { type SFSymbol, SymbolView } from 'expo-symbols';
 import { useMemo, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { FlatList, Keyboard, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { PressScale } from '@/components/motion';
 import { Cell, FadingScroll, PillRow, SegmentedControl } from '@/ui/controls';
@@ -16,7 +16,7 @@ import { confirm } from '@/ui/confirm';
 import { Button, feel } from '@/ui/core';
 import { Checkbox, SearchField, TextField } from '@/ui/fields';
 import { ProgressBar } from '@/ui/stats';
-import { color, hue, type HueName, radius, ratingHue, space, usePalette } from '@/ui/tokens';
+import { color, hue, type HueName, icon, radius, ratingHue, space, usePalette } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
 import { useAnnounce } from '@/ui/states';
 
@@ -176,8 +176,14 @@ export function MemorizedPicker({
   const open = (kind: PickKind, n: number) => {
     setUndoAll(null);
     feel.select();
+    Keyboard.dismiss();
     setOpened({ kind, n });
     setSheetOpen(true);
+  };
+  // All of a juz or surah in one tap, from its own checkbox (Q-054: a short surah took four actions through its sheet).
+  const wholeOf = (kind: PickKind, n: number) => {
+    setUndoAll(null);
+    onWhole(kind, n);
   };
   const rangeOf = (kind: PickKind, n: number) => (kind === 'juz' ? juzRange(n) : surahRange(n));
   const share = (kind: PickKind, n: number): number => {
@@ -244,7 +250,7 @@ export function MemorizedPicker({
             ) : null}
             <View style={[styles.grid, { gap: GAP }]}>
               {juzShares.map((s, i) => (
-                <JuzTile key={i} juz={i + 1} share={s} width={tile} onPress={() => open('juz', i + 1)} />
+                <JuzTile key={i} juz={i + 1} share={s} width={tile} onPress={() => open('juz', i + 1)} onWhole={() => wholeOf('juz', i + 1)} />
               ))}
             </View>
             <View style={styles.legendRow}>
@@ -265,7 +271,7 @@ export function MemorizedPicker({
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               renderItem={({ item, index }) => (
-                <SurahRow surah={item} share={share('surah', item.n)} first={index === 0} last={index === found.length - 1} onPress={() => open('surah', item.n)} />
+                <SurahRow surah={item} share={share('surah', item.n)} first={index === 0} last={index === found.length - 1} onPress={() => open('surah', item.n)} onWhole={() => wholeOf('surah', item.n)} />
               )}
               ListEmptyComponent={
                 <Txt variant="caption" center style={styles.empty}>
@@ -298,9 +304,22 @@ export function MemorizedPicker({
         partOf={partOf}
         onApply={(next, touched) => opened && onSections(opened.kind, opened.n, next, openedPassages.length, openedPicked, touched)}
         onRange={opened?.kind === 'surah' ? onRange : undefined}
-        onClose={() => setSheetOpen(false)}
+        onClose={() => {
+          // The range fields may have held the keyboard: it never stays up over Continue once the sheet is gone (Q-054).
+          Keyboard.dismiss();
+          setSheetOpen(false);
+        }}
       />
-      {onRange ? <CustomRangeSheet visible={custom} onAdd={onRange} onClose={() => setCustom(false)} /> : null}
+      {onRange ? (
+        <CustomRangeSheet
+          visible={custom}
+          onAdd={onRange}
+          onClose={() => {
+            Keyboard.dismiss();
+            setCustom(false);
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -348,25 +367,31 @@ function useEdges() {
   );
 }
 
-/** A juz: its number; partly memorized, an accent outline and its share; complete, a check. */
-function JuzTile({ juz, share, width, onPress }: { juz: number; share: number; width: number; onPress: () => void }) {
+/** A juz: its number and its own checkbox (all of it in one tap, Q-054); partly memorized, an accent outline and its share. A tap elsewhere opens its sections. */
+function JuzTile({ juz, share, width, onPress, onWhole }: { juz: number; share: number; width: number; onPress: () => void; onWhole: () => void }) {
   const edges = useEdges();
   const done = share >= 1;
   const part = !done && share > 0;
+  const toggle = done ? `Clear Juz ${juz}` : `Mark all of Juz ${juz}`;
   return (
     <PressScale
       accessibilityRole="button"
       accessibilityLabel={`Juz ${juz}`}
-      accessibilityValue={{ text: done ? 'complete' : part ? `${percentWord(share, true)} memorized` : 'not memorized' }}
+      accessibilityValue={{ text: done ? 'memorized' : part ? `${percentWord(share, true)} memorized` : 'not memorized' }}
       accessibilityHint="Opens its sections"
       accessibilityState={{ selected: done }}
+      // The checkbox is inside the tile's label for VoiceOver, so all of it is an action of the tile.
+      accessibilityActions={[{ name: 'activate' }, { name: 'whole', label: toggle }]}
+      onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'whole' ? onWhole() : onPress())}
       onPress={onPress}
       style={[styles.tile, { width, minHeight: Math.round(width * 0.82) }, part && [styles.tilePart, edges.part], done && [styles.tileDone, edges.done]]}>
       <View style={styles.tileTop}>
         <Txt variant="card" style={(done || part) && styles.accentText}>
           {juz}
         </Txt>
-        {done ? <SymbolView accessible={false} name="checkmark.circle.fill" size={16} tintColor={hue.emerald.text} /> : null}
+        <View style={styles.tileCheck}>
+          <Checkbox state={done ? 'on' : part ? 'partial' : 'off'} onPress={onWhole} label={toggle} />
+        </View>
       </View>
       {part ? (
         <Txt variant="small" style={styles.tileShare}>
@@ -406,17 +431,21 @@ function TextLink({ label, symbol = 'plus', onPress }: { label: string; symbol?:
   );
 }
 
-/** A surah in the grouped list: number, name and ayahs, its state (a circle, a share with a bar, or a check), a chevron. */
-function SurahRow({ surah: x, share, first, last, onPress }: { surah: (typeof surahs)[number]; share: number; first: boolean; last: boolean; onPress: () => void }) {
+/** A surah in the grouped list: number, name and ayahs, its share when partly chosen, its own checkbox (all of it in one tap, Q-054), a chevron to its sections. */
+function SurahRow({ surah: x, share, first, last, onPress, onWhole }: { surah: (typeof surahs)[number]; share: number; first: boolean; last: boolean; onPress: () => void; onWhole: () => void }) {
   const edges = useEdges();
   const done = share >= 1;
   const part = !done && share > 0;
+  const toggle = done ? `Clear ${x.en}` : `Mark all of ${x.en}`;
   return (
     <PressScale
       accessibilityRole="button"
       accessibilityLabel={`${x.n}, ${x.en}, ${x.ayahs} ayahs`}
-      accessibilityValue={{ text: done ? 'complete' : part ? `${percentWord(share, true)} memorized` : 'not memorized' }}
+      accessibilityValue={{ text: done ? 'memorized' : part ? `${percentWord(share, true)} memorized` : 'not memorized' }}
       accessibilityHint="Opens its sections"
+      accessibilityState={{ selected: done }}
+      accessibilityActions={[{ name: 'activate' }, { name: 'whole', label: toggle }]}
+      onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'whole' ? onWhole() : onPress())}
       onPress={onPress}
       style={[styles.surahRow, first && styles.groupTop, last && styles.groupBottom, !first && [styles.rowLine, edges.line]]}>
       <Txt variant="caption" style={styles.surahNumber}>
@@ -428,19 +457,16 @@ function SurahRow({ surah: x, share, first, last, onPress }: { surah: (typeof su
         </Txt>
         <Txt variant="caption">{x.ayahs} ayahs</Txt>
       </View>
-      {done ? (
-        <SymbolView accessible={false} name="checkmark.circle.fill" size={20} tintColor={hue.emerald.text} />
-      ) : part ? (
+      {part ? (
         <View style={styles.partStatus}>
           <Txt variant="caption" style={styles.accentText}>
             {percentWord(share, true)}
           </Txt>
           <ProgressBar value={share} height={4} width={36} min={0.04} />
         </View>
-      ) : (
-        <View style={[styles.emptyDot, edges.emptyDot, edges.empty]} />
-      )}
-      <SymbolView accessible={false} name="chevron.right" size={13} weight="semibold" tintColor={color.muted} />
+      ) : null}
+      <Checkbox state={done ? 'on' : part ? 'partial' : 'off'} onPress={onWhole} label={toggle} />
+      <SymbolView accessible={false} name="chevron.right" size={icon.xs} weight="semibold" tintColor={color.muted} />
     </PressScale>
   );
 }
@@ -859,6 +885,8 @@ const styles = StyleSheet.create({
   tilePart: { },
   tileDone: { backgroundColor: hue.emerald.wash },
   tileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  // The checkbox's 44-pt target reaches past the tile's padding, so the tile keeps its size.
+  tileCheck: { margin: -space.s - space.xxs },
   accentText: { color: hue.emerald.text },
   tileShare: { color: hue.emerald.text, fontFamily: face.semibold },
   allRow: { flexDirection: 'row', justifyContent: 'flex-end' },

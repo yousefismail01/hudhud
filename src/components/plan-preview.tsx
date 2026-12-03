@@ -2,7 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { MAX_MINUTES, MIN_MINUTES, monthYear, planRows, STEP } from '@/components/plan-summary';
+import { MAX_MINUTES, MIN_MINUTES, monthYear, type PlanRow, planRows, STEP } from '@/components/plan-summary';
 import { adoptLabel } from '@/lib/goal-words';
 import { type Agenda, finishWindow, NO_OUTLOOK, type Outlook, type PlanSettings, summarizePlan } from '@/lib/plan';
 import { dayStart } from '@/lib/strength';
@@ -44,7 +44,6 @@ const NODE_FOR: Record<string, PathNodeState> = {
  * as the older `PlanSummaryCard` that Awards still shows, so all three say the same thing.
  */
 export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, outlook = NO_OUTLOOK, onAbout, when }: PreviewProps) {
-  const lines = useLines();
   const plan = useMemo(() => summarizePlan(snapshot, settings, dayStart(now), agenda, outlook), [snapshot, settings, now, agenda, outlook]);
   // The finish as a window: two projections more than the summary, only while there is a finish to say.
   const estimate = useMemo(
@@ -86,20 +85,7 @@ export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, o
           ))}
         </View>
       ) : (
-        <View>
-          {rows.map((row) => (
-            <View key={row.symbol} style={[styles.row, { borderTopColor: lines.hairline }]} accessible accessibilityLabel={row.detail ? `${row.title}. ${row.detail}` : row.title}>
-              <SymbolView accessible={false} name={row.symbol} size={18} weight="light" tintColor={row.warn ? hue.coral.base : hue.emerald.base} style={styles.rowIcon} />
-              <View style={styles.grow}>
-                <Txt variant="label" tone={row.warn ? 'coral' : 'text'}>
-                  {row.title}
-                </Txt>
-                {row.detail ? <Txt variant="caption">{row.detail}</Txt> : null}
-              </View>
-              {onAbout && row.symbol === 'flag.fill' && plan.finishAt !== null ? <IconButton symbol="info.circle" label="About this estimate" onPress={onAbout} /> : null}
-            </View>
-          ))}
-        </View>
+        <PlanRows rows={rows} onAbout={onAbout && plan.finishAt !== null ? onAbout : undefined} />
       )}
 
       {!plan.targetMissed && plan.minimumMinutes !== null && (
@@ -121,6 +107,30 @@ export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, o
           )}
         </Card>
       )}
+    </View>
+  );
+}
+
+/**
+ * The plan's rows (`planRows`) as hairline rows: PlanPreview's own list, and on Today the minutes sheet's, under its
+ * stepper, so the consequence of the minutes chosen is in view (Q-058). `onAbout`: an ⓘ beside the finish row.
+ */
+export function PlanRows({ rows, onAbout }: { rows: readonly PlanRow[]; onAbout?: () => void }) {
+  const lines = useLines();
+  return (
+    <View>
+      {rows.map((row) => (
+        <View key={row.symbol} style={[styles.row, { borderTopColor: lines.hairline }]} accessible accessibilityLabel={row.detail ? `${row.title}. ${row.detail}` : row.title}>
+          <SymbolView accessible={false} name={row.symbol} size={18} weight="light" tintColor={row.warn ? hue.coral.base : hue.emerald.base} style={styles.rowIcon} />
+          <View style={styles.grow}>
+            <Txt variant="label" tone={row.warn ? 'coral' : 'text'}>
+              {row.title}
+            </Txt>
+            {row.detail ? <Txt variant="caption">{row.detail}</Txt> : null}
+          </View>
+          {onAbout && row.symbol === 'flag.fill' ? <IconButton symbol="info.circle" label="About this estimate" onPress={onAbout} /> : null}
+        </View>
+      ))}
     </View>
   );
 }
