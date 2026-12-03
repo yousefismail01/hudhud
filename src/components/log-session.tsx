@@ -15,7 +15,7 @@ import { GroupedList, ListRow } from '@/ui/list';
 import { SwitchRow } from '@/ui/rows';
 import { RatingTiles } from '@/ui/rating-tiles';
 import { Chips, Field, Page } from '@/ui/social';
-import { Notice } from '@/ui/states';
+import { announce, Notice } from '@/ui/states';
 import { lookOf } from '@/ui/task-look';
 import { space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -43,7 +43,7 @@ export type LogPrefill = { kind: LogKind; range: AyahRange };
  * The result is one line (lib/log-session `loggedLine`, a Notice, spoken), a failure `LOG_FAILED`.
  */
 export function LogSession({ prefill, stretch, kind: opening, onDone = () => router.back() }: { prefill?: string; stretch?: LogPrefill | null; kind?: LogKind; onDone?: () => void }) {
-  const { plan, logSession, logRead, settings, khatm } = useStore();
+  const { plan, logSession, logRead, deleteEntry, settings, khatm } = useStore();
   const hifz = settings.hifz !== false;
   // Opened for reading (the khatm's Log reading) or on a stretch: today's hifz tasks are not offered.
   const pending = stretch || opening === 'read' ? [] : plan.filter((t) => !t.done);
@@ -59,7 +59,7 @@ export function LogSession({ prefill, stretch, kind: opening, onDone = () => rou
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // The one result line once it is logged: the form gives way to it, and the footer to Done.
-  const [logged, setLogged] = useState<string | null>(null);
+  const [logged, setLogged] = useState<{ text: string; entry?: number } | null>(null);
   // The surah search, brought to the top of the page as it is used so its matches sit above the keyboard (Q-066).
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const pickerAt = useRef(0);
@@ -88,13 +88,13 @@ export function LogSession({ prefill, stretch, kind: opening, onDone = () => rou
         const result = await logRead(ranges[0], 0, null, { khatm: !!khatm.current && inKhatm });
         if (!result) return failed();
         feel.commit();
-        setLogged(loggedLine(titleOfRanges([result.range]), result.earned));
+        setLogged({ text: loggedLine(titleOfRanges([result.range]), result.earned), entry: result.entry });
         return;
       }
       const result = await logSession({ kind: kind as SessionKind, ranges, rating: rating!, minutes: sessionMinutes(typed) });
       if (!result.ok) return failed(result.message);
       feel.rated(rating!);
-      setLogged(loggedLine(result.title, result.result.earned));
+      setLogged({ text: loggedLine(result.title, result.result.earned), entry: result.result.entry });
     } catch {
       failed();
     } finally {
@@ -102,10 +102,23 @@ export function LogSession({ prefill, stretch, kind: opening, onDone = () => rou
     }
   };
 
+  // Undo deletes the entry just written (lib/rewind, as History's Delete): the form comes back as it was.
+  const undo = async (entry: number) => {
+    try {
+      if ((await deleteEntry(entry)) === null) return failed();
+      feel.select();
+      announce('Undone');
+      setLogged(null);
+    } catch {
+      setLogged(null);
+      failed();
+    }
+  };
+
   if (logged) {
     return (
       <Page title="Log a session" onBack={onDone} close footer={<Button label="Done" onPress={onDone} />}>
-        <Notice text={logged} tone="emerald" />
+        <Notice text={logged.text} tone="emerald" action={logged.entry !== undefined ? { label: 'Undo', onPress: () => void undo(logged.entry!) } : undefined} />
       </Page>
     );
   }

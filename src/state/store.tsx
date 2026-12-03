@@ -204,6 +204,8 @@ export type TaskResult = {
   goalsMet: string[];
   /** Every open goal this recitation moved (lib/goals `goalSteps`): its count before and after, the nearest day first. Empty for a review: only memorizing moves a goal. */
   goalSteps: GoalStep[];
+  /** The log row this recitation wrote (its `id`): Undo deletes it through `deleteEntry`. */
+  entry?: number;
 };
 
 /** What applying a teacher's check did (lib/checks): how many ayahs it moved, and how many kept the student's own newer recitation. */
@@ -1292,6 +1294,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const planBefore = { tasks: latestPlan.current, day: planDay.current };
         latestPlan.current = nextPlan;
         planDay.current = day !== today ? today : day;
+        let entryId: number | undefined;
         try {
           // Commit: progress, log, plan and settings in one transaction.
           const id = await saveRecitation(db, {
@@ -1303,6 +1306,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             undo: JSON.stringify(undo),
           });
           nextLog[nextLog.length - 1] = { ...entry, id };
+          entryId = id;
         } catch (error) {
           latestPlan.current = planBefore.tasks;
           planDay.current = planBefore.day;
@@ -1349,6 +1353,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           goalsMet,
           // Read from the two snapshots (cheap, no projection): never from `status`, which is deferred.
           goalSteps: goalSteps(agendaBefore.goals, snapshot, after),
+          ...(entryId !== undefined ? { entry: entryId } : {}),
         };
     },
     [db, planNow, onboarded],
@@ -1565,6 +1570,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         range,
         finished: reading?.finished ?? false,
         completed: khatmAfter.completed,
+        entry: id,
       };
     },
     [db],

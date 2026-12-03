@@ -704,6 +704,17 @@ describe('"Log a session"', () => {
     expect(ayahsIn(old).has(naba.start)).toBe(false);
   });
 
+  test('a logged session names its log row, and Undo (deleting it) leaves the log as before', async () => {
+    await setUp();
+    const before = h.store.snapshot.reviewedAt[naba.start];
+    const logged = await h.act((s) => s.logSession({ kind: 'review', ranges: [naba], rating: 'solid' }));
+    if (!logged.ok) throw new Error(logged.message);
+    expect(logged.result.entry).toBe(h.store.log[0].id);
+    expect(await h.act((s) => s.deleteEntry(logged.result.entry!))).not.toBeNull();
+    expect(h.store.log).toEqual([]);
+    expect(h.store.snapshot.reviewedAt[naba.start]).toBe(before);
+  });
+
   test('a stretch with nothing of that kind is refused, and nothing is written', async () => {
     await setUp();
     const saved = tables(h);
