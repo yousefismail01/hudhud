@@ -155,7 +155,7 @@ export function useReminderTaps() {
       if (typeof url !== 'string' || !(identifier.startsWith(REMINDER_PREFIX) || identifier.startsWith('test:'))) return;
       // Handled once: a later launch must not replay it.
       Notifications.clearLastNotificationResponse();
-      if (where.current.startsWith('/recite') || where.current.startsWith('/focus')) return;
+      if (where.current.startsWith('/recite')) return;
       try {
         router.navigate(url as '/');
       } catch {

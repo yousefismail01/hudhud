@@ -63,8 +63,6 @@ export const feel = {
   start: pair(light, 'start'),
   pause: pair(tick, 'pause'),
   done: pair(medium, 'done'),
-  /** Lock in's count reaching its target, mid-recitation: the haptic says so, the sound stays a tick. */
-  reached: pair(cheer, 'select'),
   /** How a recitation went, once it is saved: warm, neutral, or soft and low. Never a buzzer. */
   rated: (rating: 'solid' | 'shaky' | 'weak') =>
     rating === 'solid' ? pair(cheer, 'solid')() : rating === 'shaky' ? pair(medium, 'shaky')() : pair(soft, 'forgot')(),

@@ -53,9 +53,9 @@ export function routeOfPush(push: PushPayload): string {
   }
 }
 
-/** A recitation, Lock in or a reading session is never interrupted by a tap's navigation. */
+/** A recitation or a reading session is never interrupted by a tap's navigation. */
 export function mayOpenOver(pathname: string): boolean {
-  return !['/recite', '/focus', '/read'].some((busy) => pathname === busy || pathname.startsWith(`${busy}/`) || pathname.startsWith(`${busy}?`));
+  return !['/recite', '/read'].some((busy) => pathname === busy || pathname.startsWith(`${busy}/`) || pathname.startsWith(`${busy}?`));
 }
 
 /** What a push that arrives while the app is open makes stale. */

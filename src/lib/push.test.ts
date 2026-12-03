@@ -52,8 +52,8 @@ describe('push on the phone: which screen a tap opens', () => {
     }
   });
 
-  test('never over a recitation, Lock in or reading', () => {
-    for (const path of ['/recite', '/focus', '/read', '/recite?task=old']) expect(mayOpenOver(path)).toBe(false);
+  test('never over a recitation or reading', () => {
+    for (const path of ['/recite', '/read', '/recite?task=old']) expect(mayOpenOver(path)).toBe(false);
     for (const path of ['/', '/community', '/group', '/reading-list', '/recited']) expect(mayOpenOver(path)).toBe(true);
   });
 

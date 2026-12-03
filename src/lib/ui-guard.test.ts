@@ -22,7 +22,6 @@ const BASELINE: Record<string, [number, number, number]> = {
   'src/app/dev/arabic.tsx': [1, 2, 0],
   'src/app/dev/bird.tsx': [0, 1, 0],
   'src/app/dev/perf.tsx': [1, 0, 0],
-  'src/app/focus.tsx': [2, 0, 0],
   'src/app/group.tsx': [1, 0, 0],
   'src/app/history.tsx': [5, 2, 0],
   'src/app/mushaf.tsx': [1, 1, 0],
@@ -101,7 +100,7 @@ describe('design-system ratchet', () => {
     const marked = /accessibilityLiveRegion=|accessibilityRole="alert"/;
     const spoken = /\b(?:announce|useAnnounce)\(|<Notice\b/;
     // Being retired by its own batch (docs/quality/BACKLOG.md); remove from here with the file.
-    const ALLOWED = new Set(['src/app/focus.tsx']);
+    const ALLOWED = new Set<string>();
     const found = walk(path.join(ROOT, 'src'))
       .filter((file) => !/\.test\.tsx?$/.test(file) && !relative(file).endsWith('ui/states.tsx') && !ALLOWED.has(relative(file)))
       .filter((file) => {
