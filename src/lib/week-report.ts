@@ -327,6 +327,22 @@ function plannedLine(r: Pick<WeekReport, 'plannedDays' | 'plannedRecited' | 'rec
 export const STRONG_WEEK = 0.8;
 
 /**
+ * The week's days in a few words, as Today's This week card and You's say them (Q-030: one meaning of "this week"):
+ * planned days recited against the planned days while those say more than the days recited; once more days were
+ * recited than planned (rest days, or days before the set days were tracked), the days recited alone: never "1 of 1"
+ * beside three marks.
+ */
+export function weekDaysFigure(r: Pick<WeekReport, 'plannedDays' | 'plannedRecited' | 'recitedDays'>): { value: string; label: string; spoken: string } {
+  const byPlan = r.plannedDays > 0 && r.recitedDays <= r.plannedDays;
+  if (byPlan) {
+    const label = r.plannedDays === 1 ? 'planned day' : 'planned days';
+    return { value: `${r.plannedRecited} of ${r.plannedDays}`, label, spoken: `${r.plannedRecited} of ${r.plannedDays} ${label} recited so far` };
+  }
+  const label = r.recitedDays === 1 ? 'day recited' : 'days recited';
+  return { value: `${r.recitedDays}`, label, spoken: `${r.recitedDays} ${label}` };
+}
+
+/**
  * Weekly consistency (owner's brief, 2026-12-02): a headline the days back up, the planned-days figure under it, and
  * both as VoiceOver says them. Never guilt: a week with nothing recited is said plainly, never "missed".
  * - "A perfect week": a completed week meeting the perfect-week rule (`report.perfect`, lib/game hasPerfectWeek's).

@@ -8,7 +8,7 @@
 import { useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { reciterOf } from '@/lib/audio-reciters';
@@ -24,6 +24,7 @@ import { TAFSIRS } from '@/lib/tafsir';
 import { translationOf } from '@/lib/translations';
 import { feel, NavBar } from '@/ui/core';
 import { SegmentedControl } from '@/ui/controls';
+import { confirm, tell } from '@/ui/confirm';
 import { GroupedList, ListRow } from '@/ui/list';
 import { color, control, hue, icon, margin, opacity, radius, space, useScheme } from '@/ui/tokens';
 import { face, Txt } from '@/ui/type';
@@ -49,23 +50,15 @@ export default function MushafSettingsScreen() {
     const later = setTimeout(() => setRoom({ pages: mushafBytes(), audio: keptAudioBytes() }), 250);
     return () => clearTimeout(later);
   }, [audioVersion, download.have]);
-  const clearAudio = () => {
+  const clearAudio = async () => {
     if (downloadingAudio()) {
-      Alert.alert('Still downloading', 'Clear once the download in progress is done.');
+      void tell('Still downloading', 'Clear once the download in progress is done.');
       return;
     }
-    Alert.alert('Clear recitations?', 'They play by streaming again, and can be downloaded again.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Clear',
-        style: 'destructive',
-        onPress: () => {
-          stopRecitation();
-          if (clearKeptAudio()) feel.done();
-          setRoom((r) => (r ? { ...r, audio: keptAudioBytes() } : r));
-        },
-      },
-    ]);
+    if (!(await confirm({ title: 'Clear recitations?', message: 'They play by streaming again, and can be downloaded again.', confirm: 'Clear', destructive: true }))) return;
+    stopRecitation();
+    if (clearKeptAudio()) feel.done();
+    setRoom((r) => (r ? { ...r, audio: keptAudioBytes() } : r));
   };
   return (
     <SafeAreaView style={styles.screen}>
@@ -167,7 +160,7 @@ export default function MushafSettingsScreen() {
             symbol="waveform"
             title="Recitations"
             subtitle={room === null ? ' ' : room.audio > 0 ? `Kept for offline · ${sizeWords(room.audio)}` : 'Streamed, none kept'}
-            trailing={room && room.audio > 0 ? <SmallButton label="Clear" spoken="Clear recitations" tone="coral" onPress={clearAudio} /> : undefined}
+            trailing={room && room.audio > 0 ? <SmallButton label="Clear" spoken="Clear recitations" tone="coral" onPress={() => void clearAudio()} /> : undefined}
           />
         </GroupedList>
       </ScrollView>

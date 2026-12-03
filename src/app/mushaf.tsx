@@ -28,7 +28,7 @@ import { similarIn } from '@/lib/similar';
 import { passageOutlook, type PassageOutlook } from '@/lib/plan';
 import { QCF_PAGES, qcfPageOf, qcfPageRange, qcfPlaceOf, readPage } from '@/lib/qcf';
 import { downloadMushaf, loadQcfFont, PREFETCH_PAGES, prefetchQcfFonts, qcfFontReady, qcfStyleFor } from '@/lib/qcf-fonts';
-import { hizbMarkIn } from '@/lib/labels';
+import { factLine, hizbMarkIn, noorText } from '@/lib/labels';
 import { pageGlyph } from '@/lib/page-glyph';
 import { router } from '@/lib/router';
 import { AyahState } from '@/lib/strength';
@@ -726,7 +726,7 @@ export default function MushafScreen() {
                   (read) => {
                     if (!read) throw new Error('not read');
                     feel.commit();
-                    say({ text: `Read · +${read.earned} Noor`, tone: 'emerald' });
+                    say({ text: factLine('Read', noorText(read.earned, true)), tone: 'emerald' });
                   },
                 ).catch(() => {
                   feel.error();

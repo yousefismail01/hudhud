@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { RangePicker } from '@/components/range-picker';
 import { type AyahRange, juzRange } from '@/data/quran';
-import { titleOfRanges } from '@/lib/labels';
+import { factLine, noorText, titleOfRanges } from '@/lib/labels';
 import { type SessionKind, sessionKindOf, sessionMinutes } from '@/lib/log-session';
 import type { Task } from '@/lib/plan';
 import { router } from '@/lib/router';
@@ -11,7 +11,7 @@ import type { Confidence } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { SegmentedControl } from '@/ui/controls';
 import { Button, feel } from '@/ui/core';
-import { SwitchRow } from '@/ui/rows';
+import { SwitchRow } from '@/ui/list';
 import { RatingTiles } from '@/ui/rating-tiles';
 import { Sheet } from '@/ui/sheet';
 import { Chips, Field, Group, Page, Row, Say } from '@/ui/social';
@@ -169,7 +169,7 @@ export function LogSession({ prefill, stretch, kind: opening, onDone = () => rou
         </View>
       )}
       {reading ? null : <Field label="Minutes (optional)" placeholder="15" value={minutes} onChangeText={setMinutes} keyboardType="number-pad" maxLength={3} returnKeyType="done" />}
-      <Sheet visible={!!logged} title="Logged" message={logged ? `${logged.title} · +${logged.noor} Noor` : undefined} onClose={onDone}>
+      <Sheet visible={!!logged} title="Logged" message={logged ? factLine(logged.title, noorText(logged.noor, true)) : undefined} onClose={onDone}>
         {logged && logged.streak > 0 ? (
           <Txt variant="body" tone="muted">
             {logged.streak === 1 ? '1-day streak' : `${logged.streak}-day streak`}

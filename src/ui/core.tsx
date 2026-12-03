@@ -319,10 +319,10 @@ export function Button({ label, onPress, kind = 'primary', tone = 'emerald', nig
  * The top of a pushed screen: a back chevron (or a close X) at the left and the
  * title centred in bold, like the reference's settings pages.
  */
-export function NavBar({ title, onBack, close, right }: { title?: string; onBack: () => void; close?: boolean; right?: ReactNode }) {
+export function NavBar({ title, onBack, close, right, wide }: { title?: string; onBack: () => void; close?: boolean; right?: ReactNode; /** Room for two glyphs at the right (both sides widen, so the title stays centred). */ wide?: boolean }) {
   return (
     <View style={styles.navBar}>
-      <View style={styles.navSide}>
+      <View style={[styles.navSide, wide && styles.navWide]}>
         <IconButton symbol={close ? 'xmark' : 'chevron.left'} label={close ? 'Close' : 'Back'} onPress={onBack} />
       </View>
       {title ? (
@@ -332,7 +332,7 @@ export function NavBar({ title, onBack, close, right }: { title?: string; onBack
       ) : (
         <View style={styles.flexOne} />
       )}
-      <View style={[styles.navSide, styles.navRight]}>{right}</View>
+      <View style={[styles.navSide, wide && styles.navWide, styles.navRight]}>{right}</View>
     </View>
   );
 }
@@ -525,7 +525,8 @@ export function Tile({
 const styles = StyleSheet.create({
   navBar: { height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.s },
   navSide: { width: 52, alignItems: 'flex-start' },
-  navRight: { alignItems: 'flex-end' },
+  navRight: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
+  navWide: { width: 96 },
   navTitle: { flex: 1, textAlign: 'center', fontSize: 17, lineHeight: 22, fontFamily: face.semibold },
   flexOne: { flex: 1 },
   button: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl },

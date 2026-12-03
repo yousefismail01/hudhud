@@ -8,7 +8,7 @@ import { APP } from '@/constants/app';
 import { buildExport, exportFileName, exportText } from '@/lib/export';
 import { useStore } from '@/state/store';
 import { feel } from '@/ui/core';
-import { Footnote, Row } from '@/ui/rows';
+import { ListRow } from '@/ui/list';
 
 /**
  * On an iOS Simulator the share sheet is not opened. On this project's
@@ -54,10 +54,6 @@ export function ExportRow() {
     }
   };
 
-  return (
-    <>
-      <Row label="Export your data" busy={busy} accessibilityHint="Makes a file of your progress to save or share" onPress={() => void run()} />
-      {note ? <Footnote>{note}</Footnote> : null}
-    </>
-  );
+  // One row of a GroupedList: what happened is said under its title (the error or the simulator's note).
+  return <ListRow title="Export your data" subtitle={note ?? undefined} busy={busy} accessibilityHint="Makes a file of your progress to save or share" onPress={() => void run()} />;
 }

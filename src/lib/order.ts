@@ -17,7 +17,7 @@
  * Saved 'end' from before 'juz' existed was the default nobody chose (setup
  * stopped asking on 2026-11-16, and the Order row cannot be told apart from it),
  * so `migrateDirection` reads it as 'juz' until the reciter picks an order on
- * Your plan → Order (`orderChosen`), after which their choice stands.
+ * Your plan → Direction (`orderChosen`), after which their choice stands.
  *
  * Finish what's begun (`begunSurahs`). A surah partly known (some ayahs not yet
  * memorized and wanted by the plan) is continued before the direction's next
@@ -46,7 +46,7 @@ export type Direction = 'juz' | 'end' | 'start';
 export const DEFAULT_DIRECTION: Direction = 'juz';
 export const DIRECTIONS: Direction[] = ['juz', 'start', 'end'];
 
-/** The Order sheet's words, the recommended first. */
+/** The Direction sheet's words, the recommended first. */
 export const DIRECTION_LABEL: Record<Direction, string> = {
   juz: "A juz at a time, from Juz 'Amma",
   start: 'From Al-Fatihah',

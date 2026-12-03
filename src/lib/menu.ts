@@ -15,7 +15,7 @@ export const MORE = 'More';
 export const OK = 'OK';
 
 /** A confirmation: title 1–4 words, at most one short line, a 1–3 word button. */
-export type Ask = { title: string; message?: string; confirm: string; destructive?: boolean };
+export type Ask = { title: string; message?: string; confirm: string; destructive?: boolean; /** In place of "Cancel", when staying is said as an action ("Keep choosing"). */ cancel?: string };
 
 /** One action in a menu. */
 export type MenuItem<K extends string = string> = { key: K; label: string; destructive?: boolean };
@@ -28,7 +28,7 @@ export type AlertButton = { text: string; style: 'cancel' | 'default' | 'destruc
 /** Cancel first (iOS puts it where it belongs), then the one confirming button. */
 export function confirmButtons(ask: Ask): AlertButton[] {
   return [
-    { text: CANCEL, style: 'cancel' },
+    { text: ask.cancel ?? CANCEL, style: 'cancel' },
     { text: ask.confirm, style: ask.destructive ? 'destructive' : 'default' },
   ];
 }

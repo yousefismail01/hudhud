@@ -1,12 +1,11 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { type ReactNode, useMemo, useState } from 'react';
-import { type ColorValue, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { type ColorValue, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Rise } from '@/components/motion';
-import { ayahRef } from '@/data/quran';
 import { finishIn, type KhatmPace, khatmOutlook, khatmPercent, khatmTally, KHATM_PAGES, MAX_DAY_JUZ, paceWord, READ_LOG, shortDate } from '@/lib/khatm';
-import { placeOf } from '@/lib/labels';
+import { ayahName, factLine, placeOf } from '@/lib/labels';
 import { qcfPageOf } from '@/lib/qcf';
 import { router } from '@/lib/router';
 import { thisWeek } from '@/lib/shown';
@@ -14,19 +13,16 @@ import { dayKey } from '@/lib/strength';
 import { useStore } from '@/state/store';
 import { actionMenu } from '@/ui/action-menu';
 import { confirm } from '@/ui/confirm';
-import { Button, feel, HeaderButton } from '@/ui/core';
+import { Button, IconButton, NavBar } from '@/ui/core';
 import { Progress } from '@/ui/data';
 import { PacePicker } from '@/ui/khatm-pace';
+import { GroupedList, LEADING, ListRow } from '@/ui/list';
 import { Sheet } from '@/ui/sheet';
-import { color, control, hue, icon, margin, opacity, radius, readHue, space, useLines } from '@/ui/tokens';
+import { color, control, hue, icon, margin, radius, readHue, space, useLines } from '@/ui/tokens';
 import { StatTile, WeekStrip } from '@/ui/stats';
 import { face, Txt } from '@/ui/type';
 import { YouArt } from '@/ui/you-art';
 
-const ref = (id: number) => {
-  const a = ayahRef(id);
-  return `${a.surah.en} ${a.ayah}`;
-};
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /**
@@ -57,20 +53,19 @@ export default function KhatmScreen() {
       void stopReading();
   };
 
+  // The shared bar of a pushed screen (Q-044); the mushaf a tap away at any point (owner): at where the khatm stands, or its beginning.
   const head = (
-    <View style={styles.head}>
-      <View style={styles.headLeft}>
-        <HeaderButton symbol="chevron.left" label="Back" onPress={() => router.back()} />
-      </View>
-      <Txt variant="title" center accessibilityRole="header" style={styles.headTitle}>
-        Khatm
-      </Txt>
-      {/* The mushaf a tap away at any point (owner): at where the khatm stands, or its beginning. */}
-      <View style={styles.headRight}>
-        <HeaderButton symbol="book" label="Open the mushaf" onPress={() => router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(k?.position ?? 1)) } })} />
-        {k ? <HeaderButton symbol="ellipsis" label="More" onPress={() => void menu()} /> : null}
-      </View>
-    </View>
+    <NavBar
+      title="Khatm"
+      onBack={() => router.back()}
+      wide
+      right={
+        <>
+          <IconButton symbol="book" label="Open the mushaf" onPress={() => router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(k?.position ?? 1)) } })} />
+          {k ? <IconButton symbol="ellipsis" label="More" onPress={() => void menu()} /> : null}
+        </>
+      }
+    />
   );
 
   const pace = choosing ?? (k ? k.pace : { by: 'date' as const, finish: finishIn(today, 30) });
@@ -192,30 +187,29 @@ export default function KhatmScreen() {
           <Button kind="reading" style={styles.lavender} symbol="play.fill" label={reading?.left ? 'Continue reading' : 'Read more'} onPress={() => router.push({ pathname: '/read', params: reading?.left ? {} : { more: '1' } })} />
         </View>
 
-        <View style={[styles.panel, edge, styles.rows]}>
-          <Row icon={<YouArt name="goal" size={26} />} title="Reading plan" line={outlook.finish && k.pace.by === 'amount' ? `${paceWord(k.pace)} · done ${shortDate(outlook.finish, today)}` : paceWord(k.pace)} onPress={() => setPacing(true)} />
-          <View style={styles.rowRule} />
-          <Row
-            icon={<SymbolView accessible={false} name="list.bullet.indent" size={icon.l} tintColor={hue.emerald.base} />}
+        <GroupedList led>
+          <ListRow strong leading={<RowIcon>{<YouArt name="goal" size={26} />}</RowIcon>} title="Reading plan" subtitle={outlook.finish && k.pace.by === 'amount' ? factLine(paceWord(k.pace), `done ${shortDate(outlook.finish, today)}`) : paceWord(k.pace)} onPress={() => setPacing(true)} />
+          <ListRow
+            strong
+            leading={<RowIcon>{<SymbolView accessible={false} name="list.bullet.indent" size={icon.l} tintColor={hue.emerald.base} />}</RowIcon>}
             title="Next to read"
-            line={`${ref(k.position)} · ${placeOf(k.position)}`}
+            subtitle={factLine(ayahName(k.position), placeOf(k.position))}
             onPress={() => router.push({ pathname: '/mushaf', params: { page: String(qcfPageOf(k.position)) } })}
           />
-          <View style={styles.rowRule} />
-          <Row
-            icon={<SymbolView accessible={false} name="plus" size={icon.l} tintColor={hue.violet.base} />}
+          <ListRow
+            strong
+            leading={<RowIcon>{<SymbolView accessible={false} name="plus" size={icon.l} tintColor={hue.violet.base} />}</RowIcon>}
             title="Log reading"
-            line="A surah or juz, in any order"
+            subtitle="A surah or juz, in any order"
             onPress={() => router.push({ pathname: '/log-session', params: { kind: 'read' } })}
           />
-          <View style={styles.rowRule} />
-          <Row icon={<SymbolView accessible={false} name="calendar" size={icon.l} tintColor={hue.violet.base} />} title="Reading days" line={readDays === 7 ? 'Reading every day' : `Reading ${readDays} days a week`} onPress={() => router.push('/plan')} />
-        </View>
+          <ListRow strong leading={<RowIcon>{<SymbolView accessible={false} name="calendar" size={icon.l} tintColor={hue.violet.base} />}</RowIcon>} title="Reading days" subtitle={readDays === 7 ? 'Reading every day' : `Reading ${readDays} days a week`} onPress={() => router.push('/plan')} />
+        </GroupedList>
 
         <View style={[styles.panel, edge]}>
           <View style={styles.between}>
-            <Txt variant="card">
-              This week
+            <Txt variant="card" accessibilityRole="header">
+              Read this week
             </Txt>
             <Txt variant="caption">{week.active} of 7 days</Txt>
           </View>
@@ -254,28 +248,9 @@ function Offer({ symbol, tint, title, line }: { symbol: SFSymbol; tint: ColorVal
   );
 }
 
-function Row({ icon: glyph, title, line, onPress }: { icon: ReactNode; title: string; line: string; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${title}, ${line}`}
-      onPress={() => {
-        feel.select();
-        onPress();
-      }}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-      <View style={styles.rowIcon}>{glyph}</View>
-      <View style={styles.flex}>
-        <Txt variant="label" style={styles.bold}>
-          {title}
-        </Txt>
-        <Txt variant="caption" numberOfLines={1}>
-          {line}
-        </Txt>
-      </View>
-      <SymbolView accessible={false} name="chevron.right" size={icon.xs} weight="semibold" tintColor={color.muted} />
-    </Pressable>
-  );
+/** A row's leading piece here: its glyph on the round pale tile the page's offers use, `LEADING` wide. */
+function RowIcon({ children }: { children: ReactNode }) {
+  return <View style={styles.rowIcon}>{children}</View>;
 }
 
 const styles = StyleSheet.create({
@@ -284,12 +259,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   bold: { fontFamily: face.bold },
   semibold: { fontFamily: face.semibold },
-  pressed: { opacity: opacity.pressedFace },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: margin.screen, paddingVertical: space.s },
-  headTitle: { flex: 1 },
-  headLeft: { width: 88 },
-  headRight: { width: 88, flexDirection: 'row', justifyContent: 'flex-end', gap: space.s },
   panel: { padding: space.l, gap: space.m, borderRadius: radius.round, borderWidth: StyleSheet.hairlineWidth, backgroundColor: color.raised },
   hero: { alignItems: 'center', gap: space.xs, paddingBottom: space.s },
   heroTitle: { marginTop: space.s },
@@ -305,9 +275,6 @@ const styles = StyleSheet.create({
   stats: { flexDirection: 'row', alignItems: 'center', marginTop: space.xs },
   statRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: color.hairline },
   late: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-  rows: { paddingVertical: space.xs, gap: 0 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 64 },
-  rowIcon: { width: 40, height: 40, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color.pillOn },
-  rowRule: { height: StyleSheet.hairlineWidth, backgroundColor: color.hairline, marginLeft: 52 },
+  rowIcon: { width: LEADING, height: LEADING, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color.pillOn },
   sheetList: { maxHeight: 420 },
 });

@@ -70,6 +70,7 @@ Hudhud speaks one line at a time and says what the work is: "Time to review what
 | How memorized material is held (Weekly insights, Why, Week ahead) | Solid / Developing / Needs attention | Strong |
 | A section memorized in full | memorized ("12 sections memorized") | kept |
 | The order new ayahs are learned in (its screen and every link to it) | Learning order | Up next (that is Today's list of the day's remaining tasks) |
+| Which way new memorization goes through the Quran (Your plan's row and sheet, `settings.direction`) | Direction | Order (it read as a second Learning order) |
 | Streak freezes still available | held ("2 held") | left |
 | Reward points, spelled | Noor (always capitalised) | noor |
 

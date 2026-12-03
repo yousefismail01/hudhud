@@ -14,7 +14,8 @@ import { type SocialScreen, useSocialScreen } from '@/state/social-screen';
 import { Bird, BirdStage } from '@/ui/bird';
 import { Scene } from '@/ui/catalogue-art';
 import { SegmentedControl } from '@/ui/controls';
-import { Button, feel, HeaderButton, IconButton } from '@/ui/core';
+import { Button, feel, IconButton } from '@/ui/core';
+import { TabHeader } from '@/ui/header';
 import { GroupedList, ListRow } from '@/ui/list';
 import { GroupMark, Loaded, Loading, Problem, Say, Tag } from '@/ui/social';
 import { useAct, useLoad } from '@/ui/social-hooks';
@@ -47,14 +48,7 @@ export default function CommunityScreen() {
 }
 
 function Head({ right }: { right?: React.ReactNode }) {
-  return (
-    <View style={styles.head}>
-      <Txt variant="title" style={styles.flex} accessibilityRole="header">
-        Community
-      </Txt>
-      {right}
-    </View>
-  );
+  return <TabHeader title="Community" actions={right} />;
 }
 
 /** Not in yet: what the tab is for, in a line, and the one thing to do next. */
@@ -147,8 +141,8 @@ function Hub({ screen }: { screen: SocialScreen }) {
         right={
           <View style={styles.headRight}>
             <IconButton symbol="eye" label="Sharing" onPress={() => open('/sharing')} />
-            {tab === 'friends' ? <HeaderButton symbol="person.badge.plus" label="Add a friend" onPress={() => open('/friend-add')} /> : null}
-            {tab === 'groups' ? <HeaderButton symbol="plus" label="New group" onPress={() => open('/group-new', { kind: 'group', mode: 'create' })} /> : null}
+            {tab === 'friends' ? <IconButton symbol="person.badge.plus" label="Add a friend" onPress={() => open('/friend-add')} /> : null}
+            {tab === 'groups' ? <IconButton symbol="plus" label="New group" onPress={() => open('/group-new', { kind: 'group', mode: 'create' })} /> : null}
           </View>
         }
       />
@@ -297,7 +291,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   flex: { flex: 1 },
   content: { paddingHorizontal: margin.screen, paddingBottom: TabInset + space.xl, gap: space.l },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 64 },
   headRight: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   door: { alignItems: 'center', gap: space.s, paddingTop: space.xl },
   stretch: { alignSelf: 'stretch', marginTop: space.l },

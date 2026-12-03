@@ -27,6 +27,7 @@ import { DELETE_TITLE, DELETION_WORDS } from '@/lib/rewind';
 import { router } from '@/lib/router';
 import { NO_RECITATION, showsLogSession } from '@/lib/shown';
 import { dayKey, shiftDay, weekdayOf } from '@/lib/strength';
+import { noorText } from '@/lib/labels';
 import { figure } from '@/lib/week-report';
 import { useStore } from '@/state/store';
 import { useReducedMotion } from '@/components/motion';
@@ -407,14 +408,14 @@ function Entry({ row, onPress, onDelete, stacked }: { row: LogRow; onPress: () =
         {stacked ? (
           <View style={styles.entryUnder}>
             <Outcome row={row} />
-            {row.noor ? <Txt variant="caption">+{figure(row.noor)} Noor</Txt> : null}
+            {row.noor ? <Txt variant="caption">{noorText(row.noor, true)}</Txt> : null}
           </View>
         ) : null}
       </View>
       {stacked ? null : (
         <View style={styles.entryEnd}>
           <Outcome row={row} />
-          {row.noor ? <Txt variant="caption">+{figure(row.noor)} Noor</Txt> : null}
+          {row.noor ? <Txt variant="caption">{noorText(row.noor, true)}</Txt> : null}
         </View>
       )}
       <SymbolView accessible={false} name="chevron.right" size={13} weight="semibold" tintColor={color.faint} />

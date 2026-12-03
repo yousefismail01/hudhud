@@ -2,7 +2,8 @@ import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { feel } from '@/ui/core';
+import { router } from '@/lib/router';
+import { feel, IconButton } from '@/ui/core';
 import { useGuardedPress } from '@/ui/press-guard';
 import { color, control, icon, margin, opacity, radius, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -96,7 +97,30 @@ export function CloseButton({ onClose, label = 'Close' }: { onClose: () => void;
   );
 }
 
+/** The row of a tab's large title: the height of Today's bar row, where its streak and Settings sit. */
+export const TAB_TITLE_ROW = 52;
+
+/**
+ * The head of a tab root (Quran, Community, You; Q-051): the large title at Today's size, and the tab's actions at
+ * its trailing side as Today's bar draws them (bodiless glyphs, `IconButton`), Settings last when `settings`. Today
+ * keeps its own pinned bar with the small title that fades in, at the same size and with the same Settings.
+ */
+export function TabHeader({ title, actions, settings }: { title: string; /** Bodiless glyph buttons (`IconButton`) before Settings. */ actions?: ReactNode; settings?: boolean }) {
+  return (
+    <View style={styles.tabHead}>
+      <Txt variant="display" accessibilityRole="header" style={styles.tabTitle}>
+        {title}
+      </Txt>
+      {actions}
+      {settings ? <IconButton symbol="gearshape" label="Settings" onPress={() => router.push('/settings')} /> : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  // The trailing glyph sits where Today's pinned Settings does (its bar is inset `space.xs`, not the page margin).
+  tabHead: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: TAB_TITLE_ROW, marginRight: space.xs - margin.screen },
+  tabTitle: { flex: 1 },
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: margin.screen, paddingTop: space.l, paddingBottom: space.s, gap: space.s },
   words: { flex: 1, alignItems: 'center' },
   // A bar's title as UIKit's (17 semibold), the same as NavBar's.

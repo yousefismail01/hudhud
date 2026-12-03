@@ -13,12 +13,13 @@
  * plain props, for the dev preview.
  */
 import { SymbolView } from 'expo-symbols';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { agoText } from '@/lib/backup';
 import type { Prompt } from '@/lib/backup-engine';
 import { type BackupStatus, useBackup } from '@/state/backup';
 import { useStore } from '@/state/store';
+import { confirm, tell } from '@/ui/confirm';
 import { feel } from '@/ui/core';
 import { space, usePalette, opacity } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -127,18 +128,11 @@ export function BackupRow({ onSignIn }: { onSignIn?: () => void }) {
   const backup = useBackup();
   const { now } = useStore();
   // Replacing the damaged original is the reciter's choice alone, and cannot be undone: asked first.
-  const replace = () =>
-    Alert.alert(REPLACE_WORDS.title, REPLACE_WORDS.message, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: REPLACE_WORDS.confirm,
-        style: 'destructive',
-        onPress: () =>
-          void backup.replace().then((result) => {
-            if (!result.ok) Alert.alert(REPLACE_WORDS.failed, result.message);
-          }),
-      },
-    ]);
+  const replace = async () => {
+    if (!(await confirm({ title: REPLACE_WORDS.title, message: REPLACE_WORDS.message, confirm: REPLACE_WORDS.confirm, destructive: true }))) return;
+    const result = await backup.replace();
+    if (!result.ok) void tell(REPLACE_WORDS.failed, result.message);
+  };
   const onPress =
     backup.status === 'off'
       ? onSignIn
@@ -147,7 +141,7 @@ export function BackupRow({ onSignIn }: { onSignIn?: () => void }) {
         : backup.status === 'held'
           ? backup.busy
             ? undefined
-            : replace
+            : () => void replace()
           : backup.status === 'error'
             ? backup.backUpNow
             : undefined;

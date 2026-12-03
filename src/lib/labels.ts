@@ -182,6 +182,30 @@ export function placeOf(id: number): string {
   return `Juz ${juzOfAyah(id)}, ${quarterName(quarter)}`;
 }
 
+/** "Al-Baqarah 5": one ayah by its surah's name and its number. */
+export function ayahName(id: number): string {
+  const a = ayahRef(id);
+  return `${a.surah.en} ${a.ayah}`;
+}
+
+/**
+ * A metadata line: short facts joined by a middle dot, the empty ones left out ("Juz 2, Hizb 3 · page 22"). The one
+ * way two facts are put side by side (docs/CONTENT_STYLE_GUIDE: a dot only between two short facts).
+ */
+export function factLine(...facts: (string | null | undefined | false)[]): string {
+  return facts.filter(Boolean).join(' · ');
+}
+
+/** Where a stretch begins and its pages in the print: "Juz 2, Hizb 3, second quarter · page 22" (no page when none). */
+export function pageLine(label: Pick<Label, 'place' | 'pageRef'>): string {
+  return factLine(label.place, label.pageRef);
+}
+
+/** "12 Noor", or "+12 Noor" for Noor just earned: the one way Noor is written beside a figure (grouped as the phone writes numbers). */
+export function noorText(n: number, earned = false): string {
+  return `${earned ? '+' : ''}${new Intl.NumberFormat().format(n)} Noor`;
+}
+
 /**
  * "page 22" or "pages 22–24" of the ranges in the chosen print, or null for none. Never broken across
  * lines: a no-break space after "page(s)" and word joiners around the dash (it sits beside a title).

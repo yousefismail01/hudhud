@@ -12,7 +12,7 @@ import { type AsideTarget, rangeOfTarget } from '@/lib/agenda';
 import { goalFor, shortDay } from '@/lib/goal-words';
 import { GOAL_WORD } from '@/lib/goals';
 import { heartPassages, type HeartTarget } from '@/lib/heart';
-import { pageRefOf, spokenText } from '@/lib/labels';
+import { factLine, noorText, pageRefOf, spokenText } from '@/lib/labels';
 import { countWord, juzCounts, juzOutline, type PassageEntry } from '@/lib/outline';
 import { type AsidePurpose, passageOutlook, type Task } from '@/lib/plan';
 import { qcfPageOf } from '@/lib/qcf';
@@ -245,7 +245,7 @@ function Juz() {
       }
       feel.rated(rating);
       setMode(null);
-      setNote({ text: `Logged ${done.title}, +${done.result.earned} Noor` });
+      setNote({ text: `Logged ${done.title}, ${noorText(done.result.earned, true)}` });
     } catch {
       feel.error();
       setProblem('Not saved. Try again.');
@@ -265,7 +265,7 @@ function Juz() {
       }
       feel.commit();
       setMode(null);
-      setNote({ text: `Read · +${done.earned} Noor` });
+      setNote({ text: factLine('Read', noorText(done.earned, true)) });
     } catch {
       feel.error();
       setProblem('Not saved. Try again.');

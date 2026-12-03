@@ -11,7 +11,7 @@ import { useStore } from '@/state/store';
 import { actionMenu } from '@/ui/action-menu';
 import { tell } from '@/ui/confirm';
 import { feel, NavBar } from '@/ui/core';
-import { Footnote, Row, RowList, Rule } from '@/ui/rows';
+import { GroupedList, ListNote, ListRow, ListScroll } from '@/ui/list';
 import { color } from '@/ui/tokens';
 
 /** A word for why a stretch is where it is: the row's grey value. */
@@ -96,27 +96,24 @@ export default function UpNextScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       <NavBar title="Learning order" onBack={() => router.back()} />
-      <RowList>
-        {upNext.relearning ? <Footnote>Relearning comes first.</Footnote> : null}
-        {upNext.items.map((it, i) => (
-          <Row key={`${it.surah}-${i}`} symbol={i === 0 ? 'play.circle' : 'circle'} label={it.title} value={WHY[it.why] || undefined} onPress={() => void openItem(it)} />
-        ))}
-        {!upNext.items.length ? (
-          // A next step rather than a dead end (UI_AUDIT P3): what is counted as known is where to look.
-          <>
-            <Row label="Nothing to learn" />
-            <Row symbol="checklist" label="What you’ve memorized" onPress={() => router.push('/memorized')} />
-          </>
-        ) : null}
+      <ListScroll>
+        {upNext.relearning ? <ListNote>Relearning comes first.</ListNote> : null}
+        <GroupedList>
+          {upNext.items.map((it, i) => (
+            <ListRow key={`${it.surah}-${i}`} symbol={i === 0 ? 'play.circle' : 'circle'} title={it.title} detail={WHY[it.why] || undefined} onPress={() => void openItem(it)} />
+          ))}
+          {/* A next step rather than a dead end (UI_AUDIT P3): what is counted as known is where to look. */}
+          {!upNext.items.length ? <ListRow title="Nothing to learn" /> : null}
+          {!upNext.items.length ? <ListRow symbol="checklist" title="What you’ve memorized" onPress={() => router.push('/memorized')} /> : null}
+        </GroupedList>
         {order.later.length ? (
-          <>
-            <Rule />
+          <GroupedList title="Later">
             {order.later.map((n) => (
-              <Row key={n} symbol="clock" label={surahs[n - 1].en} value="Later" onPress={() => void openLater(n)} />
+              <ListRow key={n} symbol="clock" title={surahs[n - 1].en} detail="Later" onPress={() => void openLater(n)} />
             ))}
-          </>
+          </GroupedList>
         ) : null}
-      </RowList>
+      </ListScroll>
     </SafeAreaView>
   );
 }

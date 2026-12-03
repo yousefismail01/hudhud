@@ -13,7 +13,7 @@ import { AskFlow, useNextAsk } from '@/components/asks';
 import { surahOfAyah } from '@/data/quran';
 import { thePrint } from '@/data/mushafs';
 import { clockText, heldClock, IDLE_CLOCK, spokenClock } from '@/lib/clock';
-import { joinSpoken, mergeRanges, pageRefOf } from '@/lib/labels';
+import { joinSpoken, mergeRanges, noorText, pageRefOf } from '@/lib/labels';
 import type { Ask } from '@/lib/asks';
 import { offersParts, partsOf, ratingsFor } from '@/lib/rate-parts';
 import { passageOutlook } from '@/lib/plan';
@@ -711,7 +711,7 @@ function ResultSheet({
             </Txt>
             {earned !== null ? (
               <Txt variant="label" style={[styles.bold, { color: hue.gold.text }]}>
-                +{earned} Noor
+                {noorText(earned, true)}
               </Txt>
             ) : null}
           </View>

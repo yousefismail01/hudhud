@@ -19,12 +19,13 @@ import { hasMotive, knownMotives, MOTIVE_LABEL, MOTIVES, toggleMotive } from '@/
 import type { Goal, PlanSettings } from '@/lib/plan';
 import { lastMonth, lastMonthLine } from '@/lib/selfcheck';
 import { DAY_MS, dayKey } from '@/lib/strength';
+import { sectionsCount } from '@/lib/labels';
 import { useSocial } from '@/state/social';
 import { useStore } from '@/state/store';
 import { Button, NavBar } from '@/ui/core';
 import { FocusSheet } from '@/ui/focus-picker';
 import { LighterSheet } from '@/ui/lighter-sheet';
-import { Footnote, Row, RowList, ROW_MARGIN, Rule, SwitchRow } from '@/ui/rows';
+import { GroupedList, ListRow, ListScroll, SwitchRow } from '@/ui/list';
 import { Choice, Sheet } from '@/ui/sheet';
 import { color, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -44,8 +45,9 @@ type Open = 'days' | 'goal' | 'order' | 'target' | 'streak' | 'hifz' | 'motives'
 
 /**
  * Your plan (Settings → Your plan): the plan in words with its minutes, then
- * what shapes it, each row a short sheet. A change replans today only while
- * nothing has been recited; after that the sheets say "Applies from tomorrow."
+ * what shapes it in groups (schedule, memorization, new lines, goals), each row a
+ * short sheet. A change replans today only while nothing has been recited; after
+ * that the sheets say "Applies from tomorrow."
  */
 /** Where each juz begins under the 'juz' order (lib/order `AmmaFrom`), the default first. */
 const AMMA_FROM: { value: AmmaFrom; label: string; hint?: string }[] = [
@@ -87,61 +89,66 @@ export default function PlanScreen() {
   const days = settings.days.filter(Boolean).length;
   const years = settings.targetAt ? Math.max(1, Math.round((settings.targetAt - now) / (365 * DAY_MS))) : 0;
   const motives = knownMotives(settings.motives).length;
+  // Something is left to learn: new lines in the learning order, relearning, or surahs pushed later. Without any, the
+  // rows that steer new lines change nothing and are not drawn (Q-050).
+  const leftToLearn = upNext.relearning || upNext.items.length > 0 || order.later.length > 0;
+  const learningRows = hifz && (learning || order.next.length > 0) && leftToLearn;
   const cell = Math.floor((Math.min(width, 480) - margin.screen * 2 - space.s * 6) / 7);
   const juzCell = Math.floor((Math.min(width, 480) - margin.screen * 2 - space.s * 5) / 6);
 
   return (
     <SafeAreaView style={styles.screen}>
       <NavBar title="Your plan" onBack={() => router.back()} />
-      <RowList>
-        {hifz ? (
-          <>
-            <View style={styles.plan}>
-              <PlanPreview snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} agenda={agenda} outlook={outlook} onAbout={() => setOpen('estimate')} when={when} />
-            </View>
-            <Rule />
-          </>
+      <ListScroll>
+        {hifz ? <PlanPreview snapshot={snapshot} settings={settings} now={now} onChange={updateSettings} agenda={agenda} outlook={outlook} onAbout={() => setOpen('estimate')} when={when} /> : null}
+
+        <GroupedList title="Schedule">
+          <ListRow symbol="calendar" title="Days" detail={days === 7 ? 'Every day' : `${days} a week`} onPress={() => setOpen('days')} />
+          {/* Lighter days (lib/pause), for travel or illness: a third of the minutes, review only, the streak kept. */}
+          {hifz ? <ListRow symbol="leaf" title="Lighter days" detail={pauseValue(pause, dayKey(now))} onPress={() => setOpen('lighter')} /> : null}
+          <ListRow symbol="bolt" title="Streak target" detail={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
+        </GroupedList>
+
+        <GroupedList title="Memorization">
+          {hifz ? (
+            <ListRow symbol="scope" title="Memorizing" detail={GOALS.find((g) => g.value === settings.goal)?.label} onPress={() => setOpen('goal')} />
+          ) : (
+            <ListRow symbol="scope" title="Memorization" detail="Off" onPress={() => setOpen('hifz')} />
+          )}
+          {/* What they know, edited as setup asked it: add, remove, or say how well a juz is held. */}
+          {hifz ? <ListRow symbol="checkmark.seal" title="What you’ve memorized" detail={sectionsCount(kept)} onPress={() => router.push('/memorized')} /> : null}
+          {hifz && byHeart.length ? <ListRow symbol="star" title="By heart" detail={String(byHeart.length)} onPress={() => router.push('/by-heart')} /> : null}
+          {/* The focus dial (lib/focus), once it means something: hidden below half a juz, where it would change nothing. */}
+          {hifz && focusOffered ? <ListRow symbol="dial.medium" title="Focus" detail={FOCUS_LABEL[focusOf(settings)]} onPress={() => setOpen('focus')} /> : null}
+        </GroupedList>
+
+        {/* How new lines are learned: only while there is something left to learn (Q-050). */}
+        {learningRows ? (
+          <GroupedList title="New lines">
+            {learning ? <ListRow symbol="arrow.up.arrow.down" title="Direction" detail={DIRECTION_VALUE[settings.direction]} onPress={() => setOpen('order')} /> : null}
+            {/* What new work learns next (lib/order): pin, push later, take a break. */}
+            <ListRow symbol="list.number" title="Learning order" detail={upNext.items[0]?.title ?? 'Nothing'} onPress={() => router.push('/up-next')} />
+            {learning ? <ListRow symbol="flag" title="Finish date" detail={years ? `In ${years} ${years === 1 ? 'year' : 'years'}` : 'None'} onPress={() => setOpen('target')} /> : null}
+          </GroupedList>
         ) : null}
-        <Row symbol="calendar" label="Days" value={days === 7 ? 'Every day' : `${days} a week`} onPress={() => setOpen('days')} />
-        {hifz ? (
-          <Row symbol="scope" label="Memorizing" value={GOALS.find((g) => g.value === settings.goal)?.label} onPress={() => setOpen('goal')} />
-        ) : (
-          <Row symbol="scope" label="Memorization" value="Off" onPress={() => setOpen('hifz')} />
-        )}
-        {/* What they know, edited as setup asked it: add, remove, or say how well a juz is held. */}
-        {hifz ? <Row symbol="checkmark.seal" label="What you’ve memorized" value={`${kept} ${kept === 1 ? 'section' : 'sections'}`} onPress={() => router.push('/memorized')} /> : null}
-        {learning ? <Row symbol="arrow.up.arrow.down" label="Order" value={DIRECTION_VALUE[settings.direction]} onPress={() => setOpen('order')} /> : null}
-        {/* What new work learns next (lib/order): pin, push later, take a break. */}
-        {hifz && (learning || order.next.length > 0) ? <Row symbol="list.number" label="Learning order" value={upNext.items[0]?.title ?? 'Nothing'} onPress={() => router.push('/up-next')} /> : null}
-        {learning ? <Row symbol="flag" label="Finish date" value={years ? `In ${years} ${years === 1 ? 'year' : 'years'}` : 'None'} onPress={() => setOpen('target')} /> : null}
+
         {/* Dated goals (lib/goals): the three nearest with how they stand, then the way to all of them and to a new one. */}
-        {hifz
-          ? openGoals
-              .slice(0, GOAL_ROWS)
-              .map((g) => (
-                <Row
-                  key={g.goal.id}
-                  symbol="target"
-                  label={g.title}
-                  value={planGoalValue(g, today)}
-                  onPress={() => router.push({ pathname: '/goals', params: { id: g.goal.id } })}
-                />
-              ))
-          : null}
-        {hifz && goals.length ? <Row symbol="target" label="Goals" value={openGoals.length ? String(openGoals.length) : 'All met'} onPress={() => router.push('/goals')} /> : null}
-        {hifz ? <Row symbol="plus" label="Add a goal" tone={goalsFull ? 'quiet' : 'text'} onPress={goalsFull ? undefined : () => router.push({ pathname: '/goals', params: { add: '1' } })} /> : null}
-        {hifz && goalsFull ? <Footnote>{GOALS_FULL}</Footnote> : null}
-        {/* The focus dial (lib/focus), once it means something: hidden below half a juz, where it would change nothing. */}
-        {hifz && focusOffered ? <Row symbol="dial.medium" label="Focus" value={FOCUS_LABEL[focusOf(settings)]} onPress={() => setOpen('focus')} /> : null}
-        {/* Lighter days (lib/pause), for travel or illness: a third of the minutes, review only, the streak kept. */}
-        {hifz ? <Row symbol="leaf" label="Lighter days" value={pauseValue(pause, dayKey(now))} onPress={() => setOpen('lighter')} /> : null}
-        {/* What matters to them (lib/motives); each toggle replans as other settings do. */}
-        <Row symbol="heart" label="What matters" value={motives ? `${motives} chosen` : 'None'} onPress={() => setOpen('motives')} />
-        <Row symbol="bolt" label="Streak target" value={settings.streakGoal ? `${settings.streakGoal} days` : 'None'} onPress={() => setOpen('streak')} />
-        {hifz && byHeart.length ? <Row symbol="star" label="By heart" value={String(byHeart.length)} onPress={() => router.push('/by-heart')} /> : null}
-        {hifz && student ? <SwitchRow symbol="checkmark.message" label="Apply checks automatically" value={teacherChecks.auto} onChange={(on) => void setAutoChecks(on)} /> : null}
-      </RowList>
-      {hifz && student ? <Footnote>Your teacher’s checks update your plan without asking.</Footnote> : null}
+        {hifz ? (
+          <GroupedList title="Goals" footer={goalsFull ? GOALS_FULL : undefined}>
+            {openGoals.slice(0, GOAL_ROWS).map((g) => (
+              <ListRow key={g.goal.id} symbol="target" title={g.title} detail={planGoalValue(g, today)} onPress={() => router.push({ pathname: '/goals', params: { id: g.goal.id } })} />
+            ))}
+            {goals.length ? <ListRow symbol="list.bullet" title="All goals" detail={openGoals.length ? String(openGoals.length) : 'All met'} onPress={() => router.push('/goals')} /> : null}
+            <ListRow symbol="plus" title="Add a goal" disabled={goalsFull} onPress={goalsFull ? undefined : () => router.push({ pathname: '/goals', params: { add: '1' } })} />
+          </GroupedList>
+        ) : null}
+
+        <GroupedList footer={hifz && student ? 'Your teacher’s checks update your plan without asking.' : undefined}>
+          {/* What matters to them (lib/motives); each toggle replans as other settings do. */}
+          <ListRow symbol="heart" title="What matters" detail={motives ? `${motives} chosen` : 'None'} onPress={() => setOpen('motives')} />
+          {hifz && student ? <SwitchRow symbol="checkmark.message" label="Apply checks automatically" value={teacherChecks.auto} onChange={(on) => void setAutoChecks(on)} /> : null}
+        </GroupedList>
+      </ListScroll>
 
       <Sheet visible={open === 'days'} title="Days" message={when} onClose={close}>
         <View style={styles.cells}>
@@ -206,7 +213,7 @@ export default function PlanScreen() {
         ))}
       </Sheet>
 
-      <Sheet visible={open === 'order'} title="Order" message={when} onClose={close}>
+      <Sheet visible={open === 'order'} title="Direction" message={when} onClose={close}>
         {DIRECTIONS.map((d) => (
           <Choice
             key={d}
@@ -273,6 +280,5 @@ export default function PlanScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  plan: { paddingHorizontal: ROW_MARGIN, paddingTop: space.m },
   cells: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
 });

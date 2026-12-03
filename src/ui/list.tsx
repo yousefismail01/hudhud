@@ -1,6 +1,6 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { Children, Fragment, isValidElement, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, type ScrollViewProps, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
 
 import { feel } from '@/ui/core';
 import { useGuardedPress } from '@/ui/press-guard';
@@ -10,8 +10,9 @@ import { spokenText } from '@/lib/labels';
 
 /**
  * A grouped list (UI_AUDIT §5): rows on one raised surface with a hairline edge, hairlines between them inset from the
- * leading edge, an optional title above and a grey line below. Rows read as rows.tsx's (icon, label, grey value,
- * chevron only when the row goes somewhere); rows.tsx stays the plain list of the settings pages.
+ * leading edge, an optional title above and a grey line below. A row is an icon, a label, a grey value and a chevron
+ * only when the row goes somewhere. Every list of settings is built from these (Settings, Your plan, Account, About:
+ * Q-050 retired the flat ui/rows list), on a `ListScroll`.
  */
 export function GroupedList({ title, footer, led: ledRows, quiet, children }: { title?: string; footer?: string; /** A quieter group (what is finished or set aside): the quiet fill, no outline. */ quiet?: boolean; /** The rows have a `leading` piece (said here when they are wrapped in their own component, so their props cannot be read). */ led?: boolean; children: ReactNode }) {
   const lines = useLines();
@@ -70,6 +71,8 @@ export type ListRowProps = {
   onPress?: () => void;
   /** The row acts at once (sets something aside, removes it) rather than opening anything: a button with no chevron. */
   acts?: boolean;
+  /** Leaves the app (a web page, mail): an arrow out instead of a chevron, and a link to VoiceOver. */
+  external?: boolean;
   /** Chosen in a list of choices: a tick, and `selected` to VoiceOver (no chevron). */
   selected?: boolean;
   /** Removes something: coral words. Implies `acts`: it confirms or acts, never opens anything, so no chevron (Q-042). */
@@ -82,7 +85,7 @@ export type ListRowProps = {
 };
 
 /** One row of a GroupedList: at least 48 pt, a button only when it has somewhere to go. */
-export function ListRow({ title, subtitle, symbol, symbolTone, leading, strong, quiet, expanded, detail, trailing, below, onPress, acts, selected, destructive, disabled, busy, accessibilityHint, spoken: said }: ListRowProps) {
+export function ListRow({ title, subtitle, symbol, symbolTone, leading, strong, quiet, expanded, detail, trailing, below, onPress, acts, external, selected, destructive, disabled, busy, accessibilityHint, spoken: said }: ListRowProps) {
   const guarded = useGuardedPress(
     onPress
       ? () => {
@@ -94,6 +97,8 @@ export function ListRow({ title, subtitle, symbol, symbolTone, leading, strong, 
   const ink = destructive ? hue.coral.text : symbolTone ? hue[symbolTone].text : color.text;
   const choice = selected !== undefined;
   const folds = expanded !== undefined;
+  // At large text the value goes under the title instead of both squeezing onto one line.
+  const stacked = useWindowDimensions().fontScale > STACK_SCALE;
   const body = (
     <>
       <View style={styles.line}>
@@ -103,9 +108,15 @@ export function ListRow({ title, subtitle, symbol, symbolTone, leading, strong, 
             {title}
           </Txt>
           {subtitle ? <Txt variant="caption">{subtitle}</Txt> : null}
+          {detail && stacked ? (
+            <Txt variant="body" tone="muted">
+              {detail}
+            </Txt>
+          ) : null}
         </View>
-        {detail ? (
-          <Txt variant="body" tone="muted" numberOfLines={1} style={styles.detail}>
+        {detail && !stacked ? (
+          // Wraps between words rather than cutting one ("39 sectio…" on the SE, Q-050); a long value keeps to its share.
+          <Txt variant="body" tone="muted" style={styles.detail}>
             {detail}
           </Txt>
         ) : null}
@@ -117,7 +128,7 @@ export function ListRow({ title, subtitle, symbol, symbolTone, leading, strong, 
         ) : folds ? (
           <SymbolView accessible={false} name={expanded ? 'chevron.up' : 'chevron.down'} size={icon.xs} weight="semibold" tintColor={color.faint} />
         ) : onPress && !choice && !acts && !destructive ? (
-          <SymbolView accessible={false} name="chevron.right" size={icon.xs} weight="semibold" tintColor={color.faint} />
+          <SymbolView accessible={false} name={external ? 'arrow.up.right' : 'chevron.right'} size={icon.xs} weight="semibold" tintColor={color.faint} />
         ) : null}
       </View>
       {below}
@@ -133,7 +144,7 @@ export function ListRow({ title, subtitle, symbol, symbolTone, leading, strong, 
   }
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={external ? 'link' : 'button'}
       accessibilityLabel={spoken}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ selected: choice ? !!selected : undefined, expanded: folds ? !!expanded : undefined, disabled: !!disabled || !!busy, busy: !!busy }}
@@ -142,6 +153,58 @@ export function ListRow({ title, subtitle, symbol, symbolTone, leading, strong, 
       style={({ pressed }) => [styles.row, pressed && styles.pressed, disabled && styles.off]}>
       {body}
     </Pressable>
+  );
+}
+
+/** Above this text size a row's value goes under its title (as Today's and History's `STACK_SCALE`). */
+const STACK_SCALE = 1.3;
+
+/**
+ * A row that is its own answer: the label and a switch. An optional grey line under the label says what it does;
+ * disabled, the row dims and the switch cannot be moved. In a GroupedList, or alone in a sheet.
+ */
+export function SwitchRow({ label, symbol, value, onChange, hint, disabled }: { label: string; symbol?: SFSymbol; value: boolean; onChange: (on: boolean) => void; hint?: string; disabled?: boolean }) {
+  return (
+    <ListRow
+      title={label}
+      subtitle={hint}
+      symbol={symbol}
+      disabled={disabled}
+      // The switch speaks the label; the words beside it are for the eye (a row with a trailing control is not one stop).
+      trailing={
+        <Switch
+          accessibilityLabel={spokenText(label)}
+          accessibilityHint={hint}
+          disabled={disabled}
+          value={value}
+          onValueChange={(on) => {
+            onChange(on);
+            feel.toggle();
+          }}
+          trackColor={{ true: hue.emerald.base, false: color.hairline }}
+          // React Native's iOS Switch sets alignSelf: 'flex-start'; centre it with the label.
+          style={styles.switch}
+        />
+      }
+    />
+  );
+}
+
+/** The scrolling body of a page of grouped lists (Settings, Your plan, Account, About), under its NavBar. */
+export function ListScroll({ children, ...rest }: ScrollViewProps & { children: ReactNode }) {
+  return (
+    <ScrollView showsVerticalScrollIndicator={false} {...rest} contentContainerStyle={[styles.page, rest.contentContainerStyle]}>
+      {children}
+    </ScrollView>
+  );
+}
+
+/** A small grey line between or under groups, not under one group (that is GroupedList's `footer`): the version, a credit. */
+export function ListNote({ children, selectable }: { children: ReactNode; selectable?: boolean }) {
+  return (
+    <Txt variant="micro" tone="muted" selectable={selectable} style={styles.footer}>
+      {children}
+    </Txt>
   );
 }
 
@@ -187,5 +250,7 @@ const styles = StyleSheet.create({
   off: { opacity: opacity.disabled },
   icon: { width: icon.xl, height: icon.xl },
   words: { flex: 1, gap: space.xxs },
-  detail: { flexShrink: 1, textAlign: 'right' },
+  detail: { flexShrink: 1, maxWidth: '55%', textAlign: 'right' },
+  switch: { alignSelf: 'center' },
+  page: { paddingHorizontal: margin.screen, paddingTop: space.s, paddingBottom: space.xxxl, gap: space.xl },
 });

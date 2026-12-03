@@ -13,7 +13,7 @@ import { describeRecord } from '@/lib/last-error';
 import { versionText } from '@/lib/support';
 import { Wordmark } from '@/ui/art';
 import { NavBar } from '@/ui/core';
-import { Footnote, Row, RowList, Rule } from '@/ui/rows';
+import { GroupedList, ListNote, ListRow, ListScroll } from '@/ui/list';
 import { color, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
@@ -26,42 +26,35 @@ export default function AboutScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       <NavBar title="About" onBack={() => router.back()} />
-      <RowList>
+      <ListScroll>
         <View style={styles.head}>
           <Wordmark width={168} />
           <Txt variant="caption" selectable>
             {versionText(APP)}
           </Txt>
         </View>
-        <Rule />
-        <Row label="Credits" external onPress={() => void openPage(CREDITS_URL)} />
-        <Row label="Privacy" external onPress={() => void openPage(PRIVACY_URL)} />
-        <Row label="Terms" external onPress={() => void openPage(TERMS_URL)} />
-        <Rule />
-        <Footnote>Quran text and data (surahs, juz, hizb, ruku&apos;) from Tanzil (tanzil.net), CC BY 3.0.</Footnote>
-        <Footnote>Page tables from DigitalKhatt, MIT.</Footnote>
-        <Footnote>Mushaf fonts and layout by KFGQPC, via Quran.com and QUL.</Footnote>
-        <Footnote>Saheeh International, surah introductions (Tafhim al-Qur&apos;an), Tafsir Ibn Kathir and the recitations&apos; timings via QUL; recitation audio from Tarteel and QuranicAudio.</Footnote>
-        <Footnote>Ayah themes from QUL (qul.tarteel.ai).</Footnote>
-        <Footnote>Emblem symbols adapted from Lucide, ISC.</Footnote>
-        {lastError ? (
-          <>
-            <Rule />
-            <Footnote selectable>{`Last error: ${describeRecord(lastError)}`}</Footnote>
-          </>
-        ) : null}
-        {lastFlight ? (
-          <>
-            <Rule />
-            <Footnote selectable>{describeSession(lastFlight)}</Footnote>
-          </>
-        ) : null}
-      </RowList>
+        <GroupedList>
+          <ListRow title="Credits" external onPress={() => void openPage(CREDITS_URL)} />
+          <ListRow title="Privacy" external onPress={() => void openPage(PRIVACY_URL)} />
+          <ListRow title="Terms" external onPress={() => void openPage(TERMS_URL)} />
+        </GroupedList>
+        <View style={styles.notes}>
+          <ListNote>Quran text and data (surahs, juz, hizb, ruku&apos;) from Tanzil (tanzil.net), CC BY 3.0.</ListNote>
+          <ListNote>Page tables from DigitalKhatt, MIT.</ListNote>
+          <ListNote>Mushaf fonts and layout by KFGQPC, via Quran.com and QUL.</ListNote>
+          <ListNote>Saheeh International, surah introductions (Tafhim al-Qur&apos;an), Tafsir Ibn Kathir and the recitations&apos; timings via QUL; recitation audio from Tarteel and QuranicAudio.</ListNote>
+          <ListNote>Ayah themes from QUL (qul.tarteel.ai).</ListNote>
+          <ListNote>Emblem symbols adapted from Lucide, ISC.</ListNote>
+        </View>
+        {lastError ? <ListNote selectable>{`Last error: ${describeRecord(lastError)}`}</ListNote> : null}
+        {lastFlight ? <ListNote selectable>{describeSession(lastFlight)}</ListNote> : null}
+      </ListScroll>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  head: { alignItems: 'center', gap: space.m, paddingTop: space.xxl, paddingBottom: space.l },
+  head: { alignItems: 'center', gap: space.m, paddingTop: space.xl },
+  notes: { gap: space.m },
 });
