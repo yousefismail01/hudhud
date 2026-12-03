@@ -83,7 +83,7 @@ export function MotiveNotes({
       key: 'date',
       text: fix ? `${status.neededMinutes} min a day meets your finish date` : 'Finish date needs more time',
       spoken: fix ? `Your finish date needs more time. ${status.neededMinutes} minutes a day would meet it.` : 'Your finish date needs more time',
-      hint: fix ? 'Opens your daily minutes' : 'Opens your plan',
+      hint: fix ? 'Opens your minutes a day' : 'Opens your plan',
       symbol: 'flag',
       tone: 'coral',
       onPress: fix ? onMinutes : () => router.push('/plan'),
@@ -144,7 +144,7 @@ export function MotiveNotes({
     all.push({
       key: 'pace',
       text: 'Fewer minutes may fit better',
-      hint: 'Opens your daily minutes',
+      hint: 'Opens your minutes a day',
       symbol: 'tortoise',
       tone: 'blue',
       onPress: onMinutes,

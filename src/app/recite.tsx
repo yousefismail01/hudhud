@@ -80,7 +80,7 @@ const NOT_YET = { title: 'Not yet.', line: 'Back tomorrow to learn.' };
  * mushaf), its mushaf pages or their meaning (translation, tafsir), the player bar, and Begin (the timer) with
  * Done already beside it (recited away from the timer: straight to the rating, untimed, so no pace sample);
  * then "How was your recitation?": the three ratings as full-width cards (ui/rating-choice, none chosen first), Hudhud
- * answering the one chosen, Continue pinned with "I stopped early." under it. Back (the labelled pill, Android's back)
+ * answering the one chosen, Continue pinned with "I stopped early" under it. Back (the labelled pill, Android's back)
  * steps from the rating to the passage, the timer paused as it was and nothing saved. Then a result sheet rises tinted by the
  * rating (the task's one confirmation; the completion screen only for the day's last task, lib/moments),
  * then a goal, level, streak or freeze moment when one happened, then at most
@@ -145,7 +145,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   );
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  useAnnounce(failed ? 'That did not save. Try again.' : null);
+  useAnnounce(failed ? 'Not saved. Try again.' : null);
   // What follows the result sheet, one screen at a time, and where to go afterwards.
   const [after, setAfter] = useState<{ step: Moment; next: string | null } | { step: 'ask'; ask: Ask; next: string | null } | null>(null);
   // Arriving from a Lock in session, the recitation began when the session did.
@@ -483,16 +483,10 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
             <Txt variant="heading" center accessibilityRole="header">
               How was your recitation?
             </Txt>
-            <Txt variant="body" tone="muted" center>
-              Rate how well you recalled these ayahs.
-            </Txt>
           </Rise>
           <Rise delay={80}>
             <RatingChoices value={choice} onChange={(rating) => !rated && choose(rating)} disabled={!!rated} />
           </Rise>
-          <Txt variant="caption" tone="muted" center>
-            Your rating helps determine your next review.
-          </Txt>
           {points.length > 1 && stopOpen ? (
             <View style={styles.stopBody} onLayout={preview ? undefined : () => body.current?.scrollToEnd({ animated: true })}>
               <Txt variant="caption" center>
@@ -533,7 +527,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         <View style={[styles.footer, { paddingBottom: insets.bottom + space.xs }]}>
           {failed ? (
             <Txt variant="caption" tone="coral" center accessibilityRole="alert">
-              That did not save. Try again.
+              Not saved. Try again.
             </Txt>
           ) : null}
           {step === 'read' && timing ? (
@@ -600,7 +594,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
               {points.length > 1 ? (
                 <Button
                   kind="text"
-                  label={stopOpen ? 'Count all of it' : 'I stopped early.'}
+                  label={stopOpen ? 'Count all of it' : 'I stopped early'}
                   accessibilityHint={stopOpen ? 'Counts all of it again' : 'Say where you stopped'}
                   onPress={toggleStop}
                 />

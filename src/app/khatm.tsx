@@ -31,7 +31,7 @@ const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /**
  * Reading (owner's design, 2026-12-01). Before a khatm: the night scene, what a khatm is and what it does, Start (the
- * pace chosen in a sheet), and the last khatm finished. During one: Active Khatm, how far (percent, pages, the bar),
+ * pace chosen in a sheet), and the last khatm finished. During one: Your khatm, how far (percent, pages, the bar),
  * juz read, days read and days left, Continue reading; the reading plan (its pace), where you are (opens the mushaf
  * there) and the reading days (Your plan); this week's reading days. Stopping is under ⋯. Reached from Today, You
  * and Settings.
@@ -53,7 +53,7 @@ export default function KhatmScreen() {
     if (!k) return;
     const picked = await actionMenu([{ key: 'pace', label: 'Change pace' }, { key: 'stop', label: 'Stop this khatm', destructive: true }], { title: 'Khatm' });
     if (picked === 'pace') setPacing(true);
-    else if (picked === 'stop' && (await confirm({ title: 'Stop this khatm?', message: 'Where you are is forgotten. Khatms done stay.', confirm: 'Stop', destructive: true })))
+    else if (picked === 'stop' && (await confirm({ title: 'Stop this khatm?', message: 'Your place is cleared. Finished khatms stay.', confirm: 'Stop', destructive: true })))
       void stopReading();
   };
 
@@ -103,9 +103,6 @@ export default function KhatmScreen() {
             <YouArt name="khatm" size={300} />
             <Txt variant="display" center accessibilityRole="header" style={styles.heroTitle}>
               Read the whole Quran
-            </Txt>
-            <Txt variant="body" tone="muted" center>
-              Cover to cover, at your own pace.
             </Txt>
           </Rise>
           <View style={[styles.panel, edge]}>
@@ -159,18 +156,10 @@ export default function KhatmScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Rise style={styles.top}>
           <View style={[styles.flex, styles.topWords]}>
-            <View style={styles.badge}>
-              <View style={styles.badgeDot} />
-              <Txt variant="caption" tone="emerald" style={styles.semibold}>
-                Active Khatm
-              </Txt>
-            </View>
             <Txt variant="heading" accessibilityRole="header">
-              Your Khatm
+              Your khatm
             </Txt>
-            <Txt variant="caption">
-              {done ? `Khatm ${done + 1}, a complete reading` : 'A complete reading of the Quran'}
-            </Txt>
+            {done ? <Txt variant="caption">{`Khatm ${done + 1}`}</Txt> : null}
           </View>
           <YouArt name="khatm" size={150} style={styles.topArt} />
         </Rise>
@@ -186,7 +175,7 @@ export default function KhatmScreen() {
           </View>
           <Progress value={outlook.share} tone={readHue} />
           <View style={styles.stats}>
-            <StatTile layout="stack" icon={<SymbolView accessible={false} name="book" size={icon.l} tintColor={hue.gold.base} />} value={tally.juzRead} label="Juz’ read" />
+            <StatTile layout="stack" icon={<SymbolView accessible={false} name="book" size={icon.l} tintColor={hue.gold.base} />} value={tally.juzRead} label="Juz read" />
             <View style={styles.statRule} />
             <StatTile layout="stack" icon={<SymbolView accessible={false} name="calendar" size={icon.l} tintColor={hue.violet.base} />} value={tally.daysActive} label="Days active" />
             <View style={styles.statRule} />
@@ -220,7 +209,7 @@ export default function KhatmScreen() {
             onPress={() => router.push({ pathname: '/log-session', params: { kind: 'read' } })}
           />
           <View style={styles.rowRule} />
-          <Row icon={<SymbolView accessible={false} name="calendar" size={icon.l} tintColor={hue.violet.base} />} title="Schedule" line={readDays === 7 ? 'Reading every day' : `Reading ${readDays} days a week`} onPress={() => router.push('/plan')} />
+          <Row icon={<SymbolView accessible={false} name="calendar" size={icon.l} tintColor={hue.violet.base} />} title="Reading days" line={readDays === 7 ? 'Reading every day' : `Reading ${readDays} days a week`} onPress={() => router.push('/plan')} />
         </View>
 
         <View style={[styles.panel, edge]}>
@@ -312,8 +301,6 @@ const styles = StyleSheet.create({
   check: { width: 32, height: 32, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: hue.emerald.solid },
   top: { flexDirection: 'row', alignItems: 'center', minHeight: 130 },
   topWords: { gap: space.xs },
-  badge: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, paddingHorizontal: space.m, paddingVertical: 4, borderRadius: radius.full, backgroundColor: hue.emerald.wash },
-  badgeDot: { width: 7, height: 7, borderRadius: radius.full, backgroundColor: hue.emerald.base },
   topArt: { marginRight: -space.l },
   stats: { flexDirection: 'row', alignItems: 'center', marginTop: space.xs },
   statRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: color.hairline },

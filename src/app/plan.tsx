@@ -112,7 +112,7 @@ export default function PlanScreen() {
         {hifz ? <Row symbol="checkmark.seal" label="What you’ve memorized" value={`${kept} ${kept === 1 ? 'section' : 'sections'}`} onPress={() => router.push('/memorized')} /> : null}
         {learning ? <Row symbol="arrow.up.arrow.down" label="Order" value={DIRECTION_VALUE[settings.direction]} onPress={() => setOpen('order')} /> : null}
         {/* What new work learns next (lib/order): pin, push later, take a break. */}
-        {hifz && (learning || order.next.length > 0) ? <Row symbol="list.number" label="Up next" value={upNext.items[0]?.title ?? 'Nothing'} onPress={() => router.push('/up-next')} /> : null}
+        {hifz && (learning || order.next.length > 0) ? <Row symbol="list.number" label="Learning order" value={upNext.items[0]?.title ?? 'Nothing'} onPress={() => router.push('/up-next')} /> : null}
         {learning ? <Row symbol="flag" label="Finish date" value={years ? `In ${years} ${years === 1 ? 'year' : 'years'}` : 'None'} onPress={() => setOpen('target')} /> : null}
         {/* Dated goals (lib/goals): the three nearest with how they stand, then the way to all of them and to a new one. */}
         {hifz

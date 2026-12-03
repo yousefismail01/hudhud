@@ -82,7 +82,7 @@ describe('the class’s week', () => {
 
   it('adds the class up', () => {
     expect(report.thisWeek.sections).toBe(report.students.reduce((n, s) => n + s.thisWeek.sections, 0));
-    expect(sectionsLine(report)).toBe(`${report.thisWeek.sections} sections kept, ${report.lastWeek.sections} last week`);
+    expect(sectionsLine(report)).toBe(`${report.thisWeek.sections} sections memorized, ${report.lastWeek.sections} last week`);
     expect(rangeWord(report)).toBe('Nov 10 to Nov 16');
   });
 

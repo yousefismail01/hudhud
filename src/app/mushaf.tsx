@@ -646,7 +646,7 @@ export default function MushafScreen() {
           const name = ayahRef(held).surah.en;
           setHeld(null);
           void pinNext(ayahRef(held).surah.n).then((pinned) => {
-            if (pinned) void tell(`${name} is next`, 'It comes first in Up next.');
+            if (pinned) void tell(`${name} is next`, 'It comes first in your learning order.');
           });
         }}
         onMarkMemorized={() => {

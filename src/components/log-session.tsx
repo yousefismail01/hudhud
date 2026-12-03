@@ -107,7 +107,7 @@ export function LogSession({ prefill, stretch, kind: opening, onDone = () => rou
   return (
     <Page title="Log a session" onBack={onDone} close footer={<Button label="Log it" busy={busy} disabled={!ready} onPress={() => void save()} />}>
       <Txt variant="body" tone="muted">
-        Recited away from the app today? Add it here.
+        For recitation away from the app today.
       </Txt>
       <Say notice={problem ? { text: problem, tone: 'coral' } : !minutesOk ? { text: 'Minutes: a number from 1 to 240.', tone: 'coral' } : null} />
       {pending.length > 0 ? (
@@ -158,7 +158,7 @@ export function LogSession({ prefill, stretch, kind: opening, onDone = () => rou
         </>
       )}
       {reading && khatm.current ? (
-        <SwitchRow label="Count in my khatm" hint="Read in any order. It fills in that part." value={inKhatm} onChange={setInKhatm} />
+        <SwitchRow label="Count in my khatm" hint="Fills in that part of your khatm." value={inKhatm} onChange={setInKhatm} />
       ) : null}
       {reading ? null : (
         <View style={styles.part}>
@@ -169,7 +169,7 @@ export function LogSession({ prefill, stretch, kind: opening, onDone = () => rou
         </View>
       )}
       {reading ? null : <Field label="Minutes (optional)" placeholder="15" value={minutes} onChangeText={setMinutes} keyboardType="number-pad" maxLength={3} returnKeyType="done" />}
-      <Sheet visible={!!logged} title="Logged" message={logged ? `${logged.title} · +${logged.noor} noor` : undefined} onClose={onDone}>
+      <Sheet visible={!!logged} title="Logged" message={logged ? `${logged.title} · +${logged.noor} Noor` : undefined} onClose={onDone}>
         {logged && logged.streak > 0 ? (
           <Txt variant="body" tone="muted">
             {logged.streak === 1 ? '1-day streak' : `${logged.streak}-day streak`}

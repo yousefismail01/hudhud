@@ -43,7 +43,7 @@ type Level = Confidence | 'none';
 /** How a node reads in words: plain, never the engine's own terms. */
 const STATE_WORD: Record<PathNodeState, string> = {
   locked: 'Not started',
-  current: 'Up next',
+  current: 'Next',
   memorizing: 'Learning',
   solid: 'Solid',
   shaky: 'Shaky',
@@ -245,7 +245,7 @@ function Juz() {
       }
       feel.rated(rating);
       setMode(null);
-      setNote({ text: `Logged ${done.title}, +${done.result.earned} noor` });
+      setNote({ text: `Logged ${done.title}, +${done.result.earned} Noor` });
     } catch {
       feel.error();
       setProblem('Not saved. Try again.');
@@ -265,7 +265,7 @@ function Juz() {
       }
       feel.commit();
       setMode(null);
-      setNote({ text: `Read · +${done.earned} noor` });
+      setNote({ text: `Read · +${done.earned} Noor` });
     } catch {
       feel.error();
       setProblem('Not saved. Try again.');

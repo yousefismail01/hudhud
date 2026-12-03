@@ -263,7 +263,7 @@ export function LevelUpMoment({ level, needed, onDone }: { level: number; needed
             Level up
           </Txt>
           <Txt variant="body" tone="muted" center>
-            {needed} noor to the next
+            {needed} Noor to the next
           </Txt>
         </Rise>
       </ScrollView>

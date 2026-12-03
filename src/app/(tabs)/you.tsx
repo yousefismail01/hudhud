@@ -8,6 +8,7 @@ import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { Rise } from '@/components/motion';
 import { TabInset } from '@/constants/theme';
 import { TOTAL_PASSAGES } from '@/data/quran';
+import { juzMemorized } from '@/lib/game';
 import { goalsRowDetail } from '@/lib/goal-words';
 import { khatmOutlook, khatmPercent } from '@/lib/khatm';
 import { overview } from '@/lib/overview';
@@ -55,6 +56,8 @@ function You() {
   const outlook = useMemo(() => khatmOutlook(khatm, today, settings.days, readSpeed), [khatm, today, settings.days, readSpeed]);
   // One unit everywhere: sections (passages) kept in full, the same count as each juz's.
   const { sections } = useMemo(() => overview(snapshot, now), [snapshot, now]);
+  // The card's second line says what the ring does not: whole juz complete, as the awards count them.
+  const juzDone = useMemo(() => Array.from({ length: 30 }, (_, i) => i + 1).filter((juz) => juzMemorized(snapshot, juz)).length, [snapshot]);
   const account = useAccount();
   const week = useMemo(() => thisWeek(log, today), [log, today]);
   const recitedToday = week.days.some((d) => d.today && d.recited);
@@ -136,7 +139,7 @@ function You() {
             <StatTile value={streak} label="Day streak" icon={<YouArt name="streak" size={40} />} onPress={() => go('/streak')} />
             <StatTile value={noor} label="Total Noor" icon={<YouArt name="noor" size={40} />} onPress={() => go('/awards')} />
             {hifz ? (
-              <StatTile value={sections} label="Sections kept" icon={<YouArt name="kept" size={40} />} onPress={() => go('/memorized')} />
+              <StatTile value={sections} label="Sections memorized" icon={<YouArt name="kept" size={40} />} onPress={() => go('/memorized')} />
             ) : (
               <StatTile value={khatm.completed} label={khatm.completed === 1 ? 'Khatm' : 'Khatms'} icon={<YouArt name="kept" size={40} />} onPress={() => go('/khatm')} />
             )}
@@ -145,7 +148,7 @@ function You() {
 
         {hifz ? (
           <View style={[styles.panel, edge]}>
-            {/* One card, one destination: the header's link and the card both open the Quran tab (Sections kept opens /memorized). */}
+            {/* One card, one destination: the header's link and the card both open the Quran tab (Sections memorized opens /memorized). */}
             <SectionHeader title="Your Quran" link="View progress" onPress={() => go('/journey')} />
             <Tap label={`${sections} ${sections === 1 ? 'section' : 'sections'} memorized`} onPress={() => go('/journey')} style={[styles.journey, edge]}>
               <Ring share={sections / TOTAL_PASSAGES} value={sections} unit={sections === 1 ? 'section' : 'sections'} />
@@ -155,7 +158,7 @@ function You() {
                   Memorization
                 </Txt>
                 <Txt variant="small" numberOfLines={2}>
-                  {sections} {sections === 1 ? 'section' : 'sections'} memorized
+                  {juzDone} of 30 juz complete
                 </Txt>
               </View>
               <YouArt name="journey" size={144} style={styles.mountain} />
@@ -210,26 +213,27 @@ function You() {
           <Wash />
           <View style={[styles.flex, styles.khatmWords]}>
             <Txt variant="voice" style={styles.khatmTitle}>
-              {outlook ? 'Your khatm' : 'Start a khatm'}
+              {outlook ? 'Your khatm' : 'Read the whole Quran'}
             </Txt>
-            <Txt variant="caption" style={styles.khatmLine}>
-              {outlook ? `${khatmPercent(khatm)}% read${khatm.completed ? ` · ${khatm.completed} done` : ''}` : 'Read the entire Quran at your own pace.'}
-            </Txt>
+            {outlook ? (
+              <Txt variant="caption" style={styles.khatmLine}>
+                {`${khatmPercent(khatm)}% read${khatm.completed ? ` · ${khatm.completed} done` : ''}`}
+              </Txt>
+            ) : null}
             <View style={styles.khatmButton}>
               <Txt variant="caption" style={[styles.goalText, styles.khatmButtonText]}>
                 {outlook ? 'Continue' : 'Start a khatm'}
               </Txt>
-              <SymbolView accessible={false} name="arrow.right" size={14} weight="bold" tintColor={color.onArt} />
             </View>
           </View>
           <YouArt name="khatm" size={178} style={styles.khatmArt} />
         </Tap>
 
         <View style={[styles.panel, edge]}>
-          <SectionHeader title="Achievements" link="View all" onPress={() => go('/awards')} />
+          <SectionHeader title="Badges" link="View all" onPress={() => go('/awards')} />
           <View style={styles.awards}>
             <Award art={<Bolt size={32} lit={recitedToday} />} title="Best streak" detail={bestStreakWord(bestStreak)} onPress={() => go('/streak')} />
-            <Award art={<SectionIcon name="awards" size={32} />} title="Milestones" detail="Explore" onPress={() => go('/awards')} />
+            <Award art={<SectionIcon name="awards" size={32} />} title="Badges" detail="Explore" onPress={() => go('/awards')} />
             <Award art={<SectionIcon name="collection" size={32} />} title="Collection" detail="Explore" onPress={() => go('/collection')} />
           </View>
         </View>

@@ -197,9 +197,9 @@ export function trendLine(s: Pick<StudentWeek, 'thisWeek' | 'lastWeek'> & Partia
   return `${count(Math.abs(diff), 'day', 'days')} ${diff > 0 ? 'more' : 'fewer'} than last week`;
 }
 
-/** The class's sections this week against last: "12 sections kept · 9 last week". */
+/** The class's sections this week against last: "12 sections memorized, 9 last week". */
 export function sectionsLine(report: Pick<ClassReport, 'thisWeek' | 'lastWeek'>): string {
-  return `${count(report.thisWeek.sections, 'section', 'sections')} kept, ${report.lastWeek.sections} last week`;
+  return `${count(report.thisWeek.sections, 'section', 'sections')} memorized, ${report.lastWeek.sections} last week`;
 }
 
 const shortDate = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });

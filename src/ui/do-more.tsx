@@ -35,7 +35,7 @@ export function DoMore({ onAdded, kind = 'outline', label }: { onAdded: (id: str
       setOpen(false);
       if (id) onAdded(id);
     } catch {
-      setFailed('Couldn’t add it. Please try again.');
+      setFailed('Couldn’t add it. Try again.');
     } finally {
       setBusy(false);
     }

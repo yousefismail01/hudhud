@@ -91,7 +91,7 @@ export function LighterChoices({ onClose }: { onClose: () => void }) {
 
 /** The sheet has closed by the time a change is saved, so a failure is said in an alert (VoiceOver reads it). */
 function failed() {
-  const text = 'Lighter days couldn’t be changed. Please try again.';
+  const text = 'Couldn’t change lighter days. Try again.';
   Alert.alert('Not saved', text);
 }
 

@@ -59,7 +59,7 @@ export function NewChecks({ social, classId }: { social: Pick<SocialValue, 'newC
   const { settings } = useStore();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  useAnnounce(failed ? 'That did not save. Try again.' : null);
+  useAnnounce(failed ? 'Not saved. Try again.' : null);
   const list = classId ? newChecks.filter((c) => c.classId === classId) : newChecks;
   if (settings.hifz === false || list.length === 0) return null;
   const check = list[0];
@@ -75,7 +75,7 @@ export function NewChecks({ social, classId }: { social: Pick<SocialValue, 'newC
       <CheckCard check={check} more={list.length - 1} busy={busy} onApply={() => void answer(true)} onLater={() => void answer(false)} />
       {failed ? (
         <Txt variant="caption" tone="coral" accessibilityRole="alert">
-          That did not save. Try again.
+          Not saved. Try again.
         </Txt>
       ) : null}
     </View>

@@ -63,7 +63,7 @@ export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, o
       {path ? (
         <View>
           {rows.map((row, index) => (
-            <View key={row.symbol} style={styles.pathRow} accessible accessibilityLabel={`${row.title}. ${row.detail}`}>
+            <View key={row.symbol} style={styles.pathRow} accessible accessibilityLabel={row.detail ? `${row.title}. ${row.detail}` : row.title}>
               <View style={styles.pathRail}>
                 {index > 0 ? <View style={[styles.pathLine, styles.pathLineTop]} /> : null}
                 {index < rows.length - 1 ? <View style={[styles.pathLine, styles.pathLineBottom]} /> : null}
@@ -80,13 +80,13 @@ export function PlanPreview({ snapshot, settings, now, onChange, path, agenda, o
       ) : (
         <View>
           {rows.map((row) => (
-            <View key={row.symbol} style={[styles.row, { borderTopColor: lines.hairline }]} accessible accessibilityLabel={`${row.title}. ${row.detail}`}>
+            <View key={row.symbol} style={[styles.row, { borderTopColor: lines.hairline }]} accessible accessibilityLabel={row.detail ? `${row.title}. ${row.detail}` : row.title}>
               <SymbolView accessible={false} name={row.symbol} size={18} weight="light" tintColor={row.warn ? hue.coral.base : hue.emerald.base} style={styles.rowIcon} />
               <View style={styles.grow}>
                 <Txt variant="label" tone={row.warn ? 'coral' : 'text'}>
                   {row.title}
                 </Txt>
-                <Txt variant="caption">{row.detail}</Txt>
+                {row.detail ? <Txt variant="caption">{row.detail}</Txt> : null}
               </View>
               {onAbout && row.symbol === 'flag.fill' && plan.finishAt !== null ? <IconButton symbol="info.circle" label="About this estimate" onPress={onAbout} /> : null}
             </View>

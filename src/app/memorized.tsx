@@ -222,7 +222,7 @@ export default function MemorizedScreen() {
         {step === 'pick' ? (
           <Button kind="accent" label="Continue" feedback={feel.select} onPress={() => setStep('hold')} />
         ) : (
-          <Button label={nothing ? 'No changes' : 'Review'} disabled={nothing} busy={busy} onPress={() => void apply()} />
+          <Button label={nothing ? 'No changes' : 'Apply'} disabled={nothing} busy={busy} onPress={() => void apply()} />
         )}
       </View>
     </SafeAreaView>

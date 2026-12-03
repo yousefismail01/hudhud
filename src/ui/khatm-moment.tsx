@@ -60,7 +60,7 @@ export function KhatmMoment({ count, earned, onNext, onDone }: { count: number; 
               {count === 1 ? 'Khatm' : 'Khatms'}
             </Txt>
           </View>
-          <View style={[styles.stat, { borderColor: lines.hue.gold.wash }]} accessible accessibilityLabel={`${earned} noor earned`}>
+          <View style={[styles.stat, { borderColor: lines.hue.gold.wash }]} accessible accessibilityLabel={`${earned} Noor earned`}>
             <Wash from={color.raised} to={hue.gold.wash} />
             <Txt variant="numeral" style={styles.value}>
               {earned}

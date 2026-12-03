@@ -141,7 +141,7 @@ export function goalWords(group: Pick<GroupInfo, 'goalJuz' | 'goalSections' | 'g
     const kept = progress?.kind === 'sections' ? progress.kept : 0;
     return {
       title: `${group.goalSections.toLocaleString('en-US')} sections together`,
-      detail: `${Math.min(kept, group.goalSections).toLocaleString('en-US')} kept so far`,
+      detail: `${Math.min(kept, group.goalSections).toLocaleString('en-US')} memorized so far`,
       share: Math.min(1, kept / group.goalSections),
       by,
     };

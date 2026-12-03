@@ -56,7 +56,7 @@ export function HeartSheet({ visible, onClose }: { visible: boolean; onClose: ()
       onClose();
     } catch {
       // Surahs marked before the failure stay marked (each is its own commit); say so and let them try the rest.
-      setFailed('Couldn’t mark them all. Please try again.');
+      setFailed('Couldn’t mark them all. Try again.');
     } finally {
       setBusy(false);
     }

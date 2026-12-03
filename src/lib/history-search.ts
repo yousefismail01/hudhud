@@ -102,7 +102,7 @@ export function filterEntries<T extends Pick<LogRow, 'title' | 'kind' | 'rating'
 export const filterCount = (f: HistoryFilter) => f.kinds.length + f.ratings.length;
 
 /**
- * Where an entry's title points in the mushaf, for "Open in Mushaf" and its juz: a surah named first (by any
+ * Where an entry's title points in the mushaf, for "Open in mushaf" and its juz: a surah named first (by any
  * spelling it has had) and its first ayah number ("Al-Waqi'ah 1–9", "Al-Baqarah 142 to Ali 'Imran 10"), a whole juz,
  * hizb or quarter ("Juz 2", "Hizb 5", "Hizb 3, second quarter"), or an older title's first page ("Pages 582–585").
  */

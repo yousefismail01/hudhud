@@ -85,10 +85,10 @@ function Read() {
   const [picking, setPicking] = useState<'earlier' | 'further' | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  useAnnounce(failed ? 'That did not save. Try again.' : null);
+  useAnnounce(failed ? 'Not saved. Try again.' : null);
   const [done, setDone] = useState<ReadResult | null>(null);
   const [after, setAfter] = useState<'sheet' | 'khatm' | 'level' | 'streak' | 'freeze' | 'ask' | null>(null);
-  useAnnounce(done && after === 'sheet' ? `Read. Plus ${done.earned} noor.` : null);
+  useAnnounce(done && after === 'sheet' ? `Read. ${done.earned} Noor earned.` : null);
   // What setup left for later (lib/asks): reminders and a profile, once each, after the session's moments.
   const nextAsk = useNextAsk();
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -353,7 +353,7 @@ function Read() {
 
       {done && after === 'sheet' ? (
         <Rise distance={60} style={[styles.sheet, { backgroundColor: tone.wash, paddingBottom: insets.bottom + space.s }]}>
-          <View style={styles.sheetHead} accessible accessibilityRole="alert" accessibilityLabel={`Read. Plus ${done.earned} noor.`}>
+          <View style={styles.sheetHead} accessible accessibilityRole="alert" accessibilityLabel={`Read. ${done.earned} Noor earned.`}>
             <Bird mood="celebrate" size={Math.round(width * 0.3)} priority={1} arrive from="above" style={[styles.sheetBird, { marginTop: -width * 0.16 }]} />
             <View style={styles.flex}>
               <View style={styles.sheetTitleRow}>
@@ -361,7 +361,7 @@ function Read() {
                   {done.finished ? 'Khatm complete.' : 'Read.'}
                 </Txt>
                 <Txt variant="label" style={[styles.bold, { color: hue.gold.text }]}>
-                  +{done.earned} noor
+                  +{done.earned} Noor
                 </Txt>
               </View>
               <Txt variant="caption" tone="text">
@@ -380,7 +380,7 @@ function Read() {
         <View style={[styles.footer, { paddingBottom: insets.bottom + space.xs }]}>
           {failed ? (
             <Txt variant="caption" tone="coral" center accessibilityRole="alert">
-              That did not save. Try again.
+              Not saved. Try again.
             </Txt>
           ) : null}
           {step === 'read' && timing ? (

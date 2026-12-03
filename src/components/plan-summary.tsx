@@ -22,7 +22,7 @@ function howLong(from: number, to: number): string {
   return `about ${years} years`;
 }
 
-export type PlanRow = { symbol: SFSymbol; title: string; detail: string; warn?: boolean };
+export type PlanRow = { symbol: SFSymbol; title: string; detail?: string; warn?: boolean };
 
 /**
  * The finish in words, as a window (lib/estimate-words): "Finish around March–May 2027". The
@@ -40,11 +40,11 @@ export function finishRow(window: Window, firm: boolean, now: number): { title: 
 /** The plan in words, one row per fact, shared by every view of the plan so they always say the same thing. */
 export function planRows(plan: PlanSummary, now: number, estimate?: { window: Window; firm: boolean }): PlanRow[] {
   const fresh = plan.maintaining
-    ? { title: 'Keeping what you know', detail: 'Nothing new to memorize in this plan.' }
+    ? { title: 'Keeping what you know' }
     : plan.slowed === 'paused'
       ? { title: 'New memorization is paused', detail: 'Review what slipped first.' }
       : plan.newLater
-        ? { title: 'New lines once review eases', detail: 'Review comes first for now.' }
+        ? { title: 'New lines once review eases' }
         : plan.weekLines === 0
           ? { title: 'No time left for new lines', detail: 'Add minutes to start.' }
           : {
@@ -52,12 +52,7 @@ export function planRows(plan: PlanSummary, now: number, estimate?: { window: Wi
                 plan.lines === 0
                   ? `About ${plan.weekLines} ${plan.relearning ? 'lines to relearn' : 'new lines'} a week`
                   : `About ${plan.lines} ${plan.relearning ? 'lines to relearn' : 'new lines'} a day`,
-              detail:
-                plan.slowed === 'halved'
-                  ? 'Halved while some is shaky.'
-                  : plan.relearning
-                    ? 'Forgotten lines come back first.'
-                    : 'A mushaf page has 15 lines.',
+              detail: plan.slowed === 'halved' ? 'Halved while some is shaky.' : plan.relearning ? 'Forgotten lines come back first.' : undefined,
             };
 
   const finish = plan.maintaining
@@ -75,7 +70,7 @@ export function planRows(plan: PlanSummary, now: number, estimate?: { window: Wi
     {
       symbol: 'calendar',
       title: plan.days === 7 ? 'Every day' : `${plan.days} ${plan.days === 1 ? 'day' : 'days'} a week`,
-      detail: plan.days === 7 ? 'No rest days.' : 'Rest days never break your streak.',
+      detail: plan.days === 7 ? undefined : 'Rest days never break your streak.',
     },
     { symbol: 'leaf.fill', ...fresh, warn: plan.slowed === 'paused' || (!plan.maintaining && plan.weekLines === 0 && !plan.newLater) },
   ];

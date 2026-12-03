@@ -40,7 +40,7 @@ export function MemorizeNow({ kind = 'text', style, startOpen, maxScale, symbol 
       setOpen(false);
       if (id) router.push({ pathname: '/recite', params: { task: id } });
     } catch {
-      setFailed('Couldn’t start it. Please try again.');
+      setFailed('Couldn’t start it. Try again.');
     } finally {
       setBusy(false);
     }

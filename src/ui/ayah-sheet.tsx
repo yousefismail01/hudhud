@@ -61,7 +61,7 @@ type Props = {
   theme?: string | null;
   /** Today's task it is in: start it. */
   onStartTask?: () => void;
-  /** Not started: put its surah first in Up next, or mark its section memorized. */
+  /** Not started: put its surah first in the learning order, or mark its section memorized. */
   onMemorizeNext?: () => void;
   onMarkMemorized?: () => void;
   /** Memorized: log a review of its section done away from a task. */

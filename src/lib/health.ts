@@ -18,7 +18,7 @@ import { calendarDaysBetween } from '@/lib/strength';
 export type Health = 'strong' | 'developing' | 'attention';
 export type SurahHealth = { surah: number; name: string; health: Health };
 
-export const HEALTH_WORD: Record<Health, string> = { strong: 'Strong', developing: 'Developing', attention: 'Needs attention' };
+export const HEALTH_WORD: Record<Health, string> = { strong: 'Solid', developing: 'Developing', attention: 'Needs attention' };
 
 /** Each memorized surah (any passage of it in the outlook), in mushaf order, with its group. `late`: passages past their deadline. */
 export function retentionHealth(outlook: readonly PassageOutlook[], late: ReadonlySet<number> = new Set()): SurahHealth[] {

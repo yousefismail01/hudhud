@@ -12,9 +12,9 @@ import { face, Txt } from '@/ui/type';
 
 /** What each rating means, in the reciter's words: the same weight for all three, so the honest one is as easy to pick. */
 export const RATING_WORDS: Record<Confidence, string> = {
-  solid: 'Recited confidently without help.',
-  shaky: 'Hesitated or needed a few prompts.',
-  weak: 'Needed significant help to recall.',
+  solid: 'Without help.',
+  shaky: 'A few hesitations or prompts.',
+  weak: 'Needed a lot of help.',
 };
 
 /**

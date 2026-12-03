@@ -54,7 +54,7 @@ export function BoardPicker({ value, onChange }: { value: Board; onChange: (b: B
 
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
 
-/** What VoiceOver hears for a place on a board: "2nd, Maryam, 420 noor". */
+/** What VoiceOver hears for a place on a board: "2nd, Maryam, 420 Noor". */
 export const placeLabel = (row: BoardRow, sub?: string | null) =>
   [row.rank ? ordinal(row.rank) : null, row.you ? 'You' : nameOf(row.profile), row.text, sub].filter(Boolean).join(', ');
 

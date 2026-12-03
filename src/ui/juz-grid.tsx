@@ -22,7 +22,7 @@ export function JuzGrid({ positions, current, name, onOpen }: { positions: JuzPo
           <View key={p.juz} style={styles.cellWrap}>
             <Lipped
               accessibilityRole="button"
-              accessibilityLabel={`Juz ${p.juz}, ${p.kept} of ${p.total} sections kept${here ? `. ${name} is here` : ''}. Opens its path`}
+              accessibilityLabel={`Juz ${p.juz}, ${p.kept} of ${p.total} sections memorized${here ? `. ${name} is here` : ''}`}
               onPress={() => {
                 feel.select();
                 onOpen(p.juz);

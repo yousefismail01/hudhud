@@ -528,11 +528,11 @@ export function deletionCase(entry: Pick<LogRow, 'kind'>, undo: Undo | null, kha
 
 /** The confirmation's words for each case: always true of what will happen. */
 export const DELETION_WORDS: Record<DeletionCase, string> = {
-  exact: 'It comes off your history, streak and noor. Your progress goes back as if it never happened.',
-  older: 'This older entry comes off your history, streak and noor. Your progress for it stays.',
+  exact: 'It comes off your history, streak and Noor. Your progress goes back as if it never happened.',
+  older: 'This older entry comes off your history, streak and Noor. Your progress for it stays.',
   reading: 'It comes off your history, streak and noor, and out of your khatm.',
-  'reading-stays': 'It comes off your history, streak and noor. Your khatm stays where it is.',
-  plain: 'It comes off your history, streak and noor.',
+  'reading-stays': 'It comes off your history, streak and Noor. Your khatm stays where it is.',
+  plain: 'It comes off your history, streak and Noor.',
 };
 
 export const DELETE_TITLE = 'Delete this entry?';

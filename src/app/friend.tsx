@@ -100,7 +100,7 @@ function Person({ found, screen, group }: { found: Found; screen: SocialScreen; 
   // Only what they show: a figure they keep private is left out, never shown as zero.
   const figures = [
     ...(summary?.level !== undefined ? [{ value: String(summary.level), label: 'Level' }] : []),
-    ...(summary?.sectionsKept !== undefined ? [{ value: summary.sectionsKept.toLocaleString('en-US'), label: 'Sections kept' }] : []),
+    ...(summary?.sectionsKept !== undefined ? [{ value: summary.sectionsKept.toLocaleString('en-US'), label: 'Sections memorized' }] : []),
     ...(summary?.juzComplete !== undefined ? [{ value: String(summary.juzComplete), label: 'Juz complete' }] : []),
   ];
 

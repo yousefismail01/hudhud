@@ -60,7 +60,7 @@ export function useWhy(task: Task | null): Why | null {
 
 /**
  * The body of the Why sheet, and of the step a task's own sheet takes (Today), so the reasons never need a second
- * sheet: the sections in one grouped list, then the day's facts in another, and "Up next" for new ayahs.
+ * sheet: the sections in one grouped list, then the day's facts in another, and "Learning order" for new ayahs.
  * `onClose` closes whichever sheet holds it.
  */
 export function WhyFacts({ task, why, onClose }: { task: Task | null; why: Why | null; onClose: () => void }) {
@@ -109,8 +109,7 @@ export function WhyFacts({ task, why, onClose }: { task: Task | null; why: Why |
               {task.kind === 'new' ? (
                 <ListRow
                   key="order"
-                  title="Up next"
-                  subtitle="The order new ayahs are learned in"
+                  title="Learning order"
                   onPress={() => {
                     onClose();
                     router.push('/up-next');

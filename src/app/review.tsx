@@ -96,7 +96,7 @@ const weekdayShort = (key: string) => new Date(Number(key.slice(0, 4)), Number(k
 const HEALTH_TONE: Record<Health, HueName> = { strong: 'emerald', developing: 'sand', attention: 'coral' };
 const HEALTH_SYMBOL = { attention: 'exclamationmark.circle', developing: 'circle.lefthalf.filled', strong: 'checkmark.circle' } as const;
 /** Retention's key, after a count of sections: "2 need attention". */
-const KEY_WORD: Record<Health, string> = { strong: 'strong', developing: 'developing', attention: 'need attention' };
+const KEY_WORD: Record<Health, string> = { strong: 'solid', developing: 'developing', attention: 'need attention' };
 const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
 const RATING_MARK = { solid: 'checkmark.circle.fill', shaky: 'minus.circle.fill', weak: 'xmark.circle.fill' } as const;
 
@@ -309,7 +309,7 @@ function Review() {
               <Txt variant={insight.title ? 'caption' : 'label'} style={insight.title ? { color: color.text } : null}>
                 {insight.text}
               </Txt>
-              {insight.juz ? <Button kind="text" small label="View material" onPress={() => router.push({ pathname: '/juz/[juz]', params: { juz: String(insight.juz) } })} /> : null}
+              {insight.juz ? <Button kind="text" small label="Open its juz" onPress={() => router.push({ pathname: '/juz/[juz]', params: { juz: String(insight.juz) } })} /> : null}
             </View>
           </View>
         ) : null}
@@ -381,7 +381,7 @@ function Review() {
                 </View>
               </>
             ) : (
-              <Txt variant="caption">Your weeks are compared here from your second week.</Txt>
+              <Txt variant="caption">Compared from your second week.</Txt>
             )}
           </View>
         ) : null}
@@ -485,7 +485,7 @@ function Retention({
   return (
     <View style={styles.section}>
       <SectionHeader title={current ? 'Retention health' : 'Retention now'} large />
-      <Txt variant="caption">{current ? 'Strong sections have held over spaced reviews. Those needing attention are slipping or overdue.' : 'As of today. Retention is not recorded for past weeks.'}</Txt>
+      {current ? null : <Txt variant="caption">Past weeks aren’t recorded.</Txt>}
       <View style={[styles.surface, { borderColor: lines.hairline }]}>
         {/* Every section with a memorized ayah (the plan's outlook), not overview()'s sections kept in full: said so. */}
         <Txt variant="card">{plural(total, 'section with memorized ayahs', 'sections with memorized ayahs')}</Txt>
@@ -524,7 +524,7 @@ function Progress({ weeks, measure, chosen, current, width, onWeek }: { weeks: R
   const average = averageBefore(weeks, chosen, measure.value);
   const say = (n: number) => (measure.value === 'read' ? quantity(n) : figure(n));
   const said = value === null ? null : `${say(value)} ${value === 1 ? measure.unit[0] : measure.unit[1]}${mine?.current ? ' so far' : ''}`;
-  const against = average === null ? null : `Average of the complete weeks before: ${quantity(average)}`;
+  const against = average === null ? null : `Earlier weeks’ average: ${quantity(average)}`;
   return (
     <View style={styles.progress}>
       {said ? (

@@ -43,7 +43,7 @@ export function RemindersSheet({
   const [failed, setFailed] = useState<string | null>(null);
   const save = (next: { reminders?: ReminderSettings; timeOfDay?: TimeOfDay }) => {
     setFailed(null);
-    void updateSettings({ ...settings, reminders: switches, timeOfDay: time, ...next }).catch(() => setFailed('Couldn’t save. Please try again.'));
+    void updateSettings({ ...settings, reminders: switches, timeOfDay: time, ...next }).catch(() => setFailed('Not saved. Try again.'));
   };
 
   const turn = async (want: boolean) => {

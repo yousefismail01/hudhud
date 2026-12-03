@@ -52,7 +52,7 @@ import { face, Txt } from '@/ui/type';
  * list to that day and says so, with the way back) and its figures (days active, sessions, Noor: always the whole
  * period, never the day chosen); search and filters (kind, rating, order: lib/history-search, which says what a
  * search finds); then the sessions, newest first, a grouped list a day, each row the stretch recited, its kind
- * and time, and how it went. A row opens the session: its facts, Open in Mushaf, its juz, Delete.
+ * and time, and how it went. A row opens the session: its facts, Open in mushaf, its juz, Delete.
  */
 
 const KINDS: EntryKind[] = ['old', 'recent', 'new', 'rescue', 'read'];
@@ -484,7 +484,7 @@ function EntrySheet({ row, onClose, onDelete }: { row: LogRow | null; onClose: (
           <ListRow
             strong
             leading={<PlainTile symbol="book" />}
-            title="Open in Mushaf"
+            title="Open in mushaf"
             onPress={() => {
               onClose();
               router.push({ pathname: '/mushaf', params: { active: String(ayah) } });

@@ -137,9 +137,9 @@ export function juzComplete(snapshot: Snapshot, juz: number): boolean {
   return kept === total;
 }
 
-/** "3 of 8 quarters kept" */
+/** "3 of 8 quarters memorized" */
 export function countWord(count: Count, unit: 'hizb' | 'quarters' | 'sections'): string {
-  return `${count.kept} of ${count.total} ${unit} kept`;
+  return `${count.kept} of ${count.total} ${unit} memorized`;
 }
 
 /** Markers inside a range: sajda ayahs, and manzils that begin there. */

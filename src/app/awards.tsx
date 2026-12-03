@@ -20,7 +20,7 @@ import { color, hue, type HueName, margin, radius, space, useLines, opacity } fr
 import { face, Txt } from '@/ui/type';
 
 /**
- * Milestones, in the reference's profile and completion parts (#39, #114):
+ * Badges, in the reference's profile and completion parts (#39, #114):
  * the streak and level as two tiles, records as small tiles, the badges as a
  * grid of medals that open to say what earns them, and the emblem shelf.
  */
@@ -35,7 +35,7 @@ export default function AwardsScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <NavBar title="Milestones" onBack={() => router.back()} />
+      <NavBar title="Badges" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.tiles}>
           <StatTile
@@ -58,7 +58,7 @@ export default function AwardsScreen() {
             icon={<Art name="levelUpBadge" size={64} />}
             value={level.level}
             label="Level"
-            accessibilityLabel={`Level ${level.level}, ${level.into} of ${level.needed} noor. Open History`}
+            accessibilityLabel={`Level ${level.level}, ${level.into} of ${level.needed} Noor`}
             onPress={() => router.push('/history')}>
             <View style={styles.levelBar}>
               <Progress value={level.needed ? level.into / level.needed : 0} tone="gold" />

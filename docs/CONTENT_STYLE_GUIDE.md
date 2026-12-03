@@ -66,6 +66,12 @@ Hudhud speaks one line at a time and says what the work is: "Time to review what
 | People | friend, partner, group, class, teacher, student | follower, buddy |
 | The friends' ranking | board ("Noor this week") | league |
 | A friend's achievement in the feed | milestone | |
+| Your own awards (the You tile, the screen, its section) | Badges | Achievements, Milestones |
+| How memorized material is held (Weekly insights, Why, Week ahead) | Solid / Developing / Needs attention | Strong |
+| A section memorized in full | memorized ("12 sections memorized") | kept |
+| The order new ayahs are learned in (its screen and every link to it) | Learning order | Up next (that is Today's list of the day's remaining tasks) |
+| Streak freezes still available | held ("2 held") | left |
+| Reward points, spelled | Noor (always capitalised) | noor |
 
 Add a row when a new concept gets a name, and a pattern to `terms.test.ts` when a name is retired.
 

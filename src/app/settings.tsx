@@ -43,7 +43,7 @@ export default function SettingsScreen() {
   const close = () => setOpen(null);
 
   const confirmStartOver = () =>
-    Alert.alert('Start over', 'This clears all your progress, noor and awards. It cannot be undone.', [
+    Alert.alert('Start over', 'This clears all your progress, Noor and awards. It cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Start over',

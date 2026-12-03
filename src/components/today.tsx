@@ -633,7 +633,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
             <View style={styles.noticeArt}>
               <Art name="streakFreeze" size={120} />
               <Txt variant="caption" center>
-                {freezes} of {maxFreezes} freezes left
+                {freezes} of {maxFreezes} freezes held
               </Txt>
             </View>
             <Button label="Continue" onPress={() => void markFreezeSeen()} />
@@ -690,11 +690,11 @@ function Today({ preview }: { preview?: TodayPreview }) {
   );
 }
 
-/** "Yesterday was covered", in plain words, whichever day it was. */
+/** "A freeze covered yesterday", in plain words, whichever day it was. */
 function coveredTitle(notice: { day: string; count: number }, now: number) {
-  if (notice.count > 1) return `${notice.count} days were covered`;
+  if (notice.count > 1) return `Freezes covered ${notice.count} days`;
   const yesterday = shiftDay(dayKey(now), -1);
-  if (notice.day === yesterday) return 'Yesterday was covered';
+  if (notice.day === yesterday) return 'A freeze covered yesterday';
   return `${new Date(`${notice.day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long' })} was covered`;
 }
 
@@ -811,7 +811,7 @@ function PlanLines({ plan, reading, minutes, lighter, hifz, onMinutes }: { plan:
   return (
     <>
       <Txt variant="micro" tone="muted" accessibilityRole="header" style={styles.planHead}>
-        Today’s targets
+        Today’s tasks
       </Txt>
       {plan.map((task) => {
         const look = lookOf(task);
@@ -1306,11 +1306,11 @@ function WeekAhead({ week, minutes }: { week: { days: ForecastDay[]; reads: Read
   return (
     <View style={styles.section}>
       <SectionHeader large title="Week ahead" />
-      <Pressable accessibilityRole="button" accessibilityLabel={spoken} accessibilityHint="Opens the week ahead" onPress={open} style={({ pressed }) => [styles.surface, styles.weekCard, { borderColor: lines.hairline }, pressed && styles.rowPressed]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={spoken} onPress={open} style={({ pressed }) => [styles.surface, styles.weekCard, { borderColor: lines.hairline }, pressed && styles.rowPressed]}>
         <View style={styles.weekCardHead}>
           <View style={styles.grow}>
             <Txt variant="title">{average !== null ? `About ${average} min a day` : 'Reading only'}</Txt>
-            <Txt variant="caption">{reading !== null ? `Estimated for the next 7 days. Reading adds about ${reading} min.` : 'Estimated for the next 7 days.'}</Txt>
+            {reading !== null ? <Txt variant="caption">{`Reading adds about ${reading} min.`}</Txt> : null}
           </View>
           <SymbolView accessible={false} name="chevron.right" size={icon.xs} weight="semibold" tintColor={color.faint} />
         </View>

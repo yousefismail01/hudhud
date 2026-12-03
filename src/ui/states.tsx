@@ -22,7 +22,7 @@ import { face, Txt } from '@/ui/type';
 
 /**
  * Reads `text` aloud whenever it becomes something new: for a result a screen shows without moving focus (a note,
- * "That did not save", a running summary). iOS has no live regions and its alert role says nothing, so a line that
+ * "Not saved", a running summary). iOS has no live regions and its alert role says nothing, so a line that
  * only carries `accessibilityLiveRegion` is silent there; this is the same on both platforms.
  */
 export function useAnnounce(text: string | null | undefined) {

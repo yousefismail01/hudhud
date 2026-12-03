@@ -105,8 +105,7 @@ export default function WeekScreen() {
           {hifz ? (
             <>
               <Txt variant="title">{average !== null ? `About ${average} min a day` : 'Nothing planned'}</Txt>
-              <Txt variant="caption">{`Estimated for memorizing and review. Your plan is ${budget} min a day.`}</Txt>
-              {reading !== null ? <Txt variant="caption" style={{ color: hue.violet.text }}>{`Reading adds about ${reading} min, outside your ${budget} min.`}</Txt> : null}
+              <Txt variant="caption">{`Your plan is ${budget} min a day.${reading !== null ? ` Reading adds about ${reading}.` : ''}`}</Txt>
             </>
           ) : (
             <Txt variant="title">{reading !== null ? `About ${reading} min of reading a day` : 'No reading planned'}</Txt>
@@ -182,7 +181,7 @@ export default function WeekScreen() {
 
 function overviewSpoken(hifz: boolean, average: number | null, budget: number, reading: number | null): string {
   if (!hifz) return reading !== null ? `About ${reading} minutes of reading a day` : 'No reading planned';
-  return [average !== null ? `About ${average} minutes a day estimated for memorizing and review` : 'Nothing planned', `Your plan is ${budget} minutes a day`, reading !== null ? `Reading adds about ${reading} minutes, outside your ${budget}` : null].filter(Boolean).join('. ');
+  return [average !== null ? `About ${average} minutes a day` : 'Nothing planned', `Your plan is ${budget} minutes a day`, reading !== null ? `Reading adds about ${reading} minutes` : null].filter(Boolean).join('. ');
 }
 
 /**
@@ -225,7 +224,6 @@ function DayDetail({ day, index, read, served }: { day: ForecastDay; index: numb
               {showDone ? done.map((t) => <TaskRow key={t.id} task={t} day={day.day} today goals={[]} />) : null}
             </GroupedList>
           ) : null}
-          {!today && !empty ? <Txt variant="caption">A projection: it moves with how today and the days before go.</Txt> : null}
         </>
       )}
     </View>
@@ -328,7 +326,7 @@ function Workload() {
             ))}
           </View>
         ) : null}
-        {months.length > 1 ? <Txt variant="caption">{`Review a day, month by month. The line is your ${settings.minutes} min.`}</Txt> : null}
+        {months.length > 1 ? <Txt variant="caption">{`The line is your ${settings.minutes} min a day.`}</Txt> : null}
         <Button label="Your plan" kind="outline" small onPress={() => router.push('/plan')} />
       </View>
     </View>

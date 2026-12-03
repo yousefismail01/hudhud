@@ -55,7 +55,7 @@ export function CompletionMoment({
           ) : null}
         </Rise>
         <Rise delay={240} style={[styles.card, { borderColor: lines.hairline }]}>
-          <View style={styles.cell} accessible accessibilityLabel={`${earned} noor earned`}>
+          <View style={styles.cell} accessible accessibilityLabel={`${earned} Noor earned`}>
             <View style={styles.earned}>
               <Txt variant="numeral" style={styles.value}>
                 +{earned}
@@ -67,7 +67,7 @@ export function CompletionMoment({
             </Txt>
           </View>
           <View style={styles.rule} />
-          <View style={styles.cell} accessible accessibilityLabel={`Level ${level.level}, ${level.into} of ${level.needed} noor`}>
+          <View style={styles.cell} accessible accessibilityLabel={`Level ${level.level}, ${level.into} of ${level.needed} Noor`}>
             <Txt variant="numeral" style={styles.value}>
               {level.level}
             </Txt>

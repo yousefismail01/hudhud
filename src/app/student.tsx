@@ -122,7 +122,7 @@ function Body({ data, studentId, screen, act, reload }: { data: ClassData; stude
 
       {summary ? (
         <Group>
-          <Row title="Kept" detail={keptWord(summary)} />
+          <Row title="Memorized" detail={keptWord(summary)} />
           {summary.streak !== undefined ? <Row title="Streak" detail={`${summary.streak} ${summary.streak === 1 ? 'day' : 'days'}`} /> : null}
           {teacher ? <Row title="Assignments done" detail={`${teacher.done} of ${teacher.assigned}`} /> : null}
           <Row title="Last check" detail={teacher?.lastCheck ? dateWord(teacher.lastCheck) : 'None yet'} />

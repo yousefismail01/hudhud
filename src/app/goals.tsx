@@ -316,7 +316,7 @@ export default function GoalsScreen() {
                   {fixLine(fix, settings.minutes)}
                 </Txt>
               ) : null}
-              {fix?.kind === 'minutes' ? <Button label={fixLabel(fix)} accessibilityHint="Changes your daily minutes" onPress={() => adoptMinutes(fix.minutes)} /> : null}
+              {fix?.kind === 'minutes' ? <Button label={fixLabel(fix)} accessibilityHint="Changes your minutes a day" onPress={() => adoptMinutes(fix.minutes)} /> : null}
               {fix?.kind === 'waits' ? <Button kind="outline" label={fixLabel(fix)} onPress={() => setOpen({ k: 'goal', id: fix.id })} /> : null}
               {/* Set-aside material is brought back where it was set aside: its juz. */}
               {shown.status === 'aside' && material ? (
@@ -399,7 +399,7 @@ export default function GoalsScreen() {
                   <Txt variant="label">Needs {status.neededMinutes} min a day</Txt>
                   <Txt variant="caption">You have {settings.minutes} now.</Txt>
                 </View>
-                <Button kind="go" tone="coral" small label={`Use ${status.neededMinutes} min`} accessibilityHint="Sets your daily minutes to what your goals need" onPress={() => adoptMinutes(status.neededMinutes)} />
+                <Button kind="go" tone="coral" small label={`Use ${status.neededMinutes} min`} accessibilityHint="Sets your minutes a day to what your goals need" onPress={() => adoptMinutes(status.neededMinutes)} />
               </View>
             ) : null}
             {unmet.map((g) => (

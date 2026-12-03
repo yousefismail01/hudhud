@@ -37,6 +37,8 @@ type Cell = {
   today: boolean;
   future: boolean;
   rest: boolean;
+  /** A date skipped by travel east (lib/travel): its own mark, as History draws it, never a rest day. */
+  travel: boolean;
 };
 
 /** The streak in full: the count, a month of recited days, the record and the goal. */
@@ -64,7 +66,9 @@ function Streak() {
     pausedDays,
     daysSet,
     daysToNextFreeze,
+    travel,
   } = useStore();
+  const travelDays = useMemo(() => new Set(travel), [travel]);
   // A past day by the days set on it (lib/schedule, as the streak counts it); today and ahead by today's settings.
   const restDay = useCallback(
     (key: string, todayKey: string) => (key < todayKey ? restOn(daysSet, key) : settings.days[weekdayOf(key)] === false),
@@ -91,8 +95,9 @@ function Streak() {
       lighter: pausedDays.has(key),
       ahead: key > todayKey,
       rest: restDay(key, todayKey) || pausedDays.has(key),
+      travel: travelDays.has(key),
     }));
-  }, [now, recited, restDay, frozenDays, pausedDays]);
+  }, [now, recited, restDay, frozenDays, pausedDays, travelDays]);
 
   const month = useMemo(() => {
     const today = new Date(now);
@@ -114,6 +119,7 @@ function Streak() {
         today: key === todayKey,
         future: key > todayKey,
         rest: restDay(key, todayKey),
+        travel: travelDays.has(key),
       });
     }
     return {
@@ -127,7 +133,7 @@ function Streak() {
       cells,
       done: cells.filter((c) => c.recited).length,
     };
-  }, [now, offset, recited, restDay]);
+  }, [now, offset, recited, restDay, travelDays]);
 
   const step = (by: number) => {
     feel.select();
@@ -236,7 +242,7 @@ function Streak() {
             style={styles.week}
             dayStyle={styles.weekDay}
             slotOf={(day) => ({
-              accessibilityLabel: `${day.name}, ${day.kept ? "kept" : day.frozen ? "covered by a freeze" : day.lighter ? "lighter day" : day.ahead ? "still to come" : day.rest ? "rest day" : NO_RECITATION.toLowerCase()}`,
+              accessibilityLabel: `${day.name}, ${day.kept ? "kept" : day.frozen ? "covered by a freeze" : day.lighter ? "lighter day" : day.travel ? "time zone change" : day.ahead ? "still to come" : day.rest ? "rest day" : NO_RECITATION.toLowerCase()}`,
             })}
             renderDay={(day) => (
               <>
@@ -246,7 +252,7 @@ function Streak() {
                     { borderColor: lines.dotRing },
                     (day.kept || day.frozen) && styles.weekDotLit,
                     day.frozen && styles.weekDotFrozen,
-                    (day.ahead || day.rest) && !day.kept && { borderColor: lines.dotAhead },
+                    (day.ahead || day.rest || day.travel) && !day.kept && { borderColor: lines.dotAhead },
                   ]}
                 >
                   {day.kept ? (
@@ -321,8 +327,8 @@ function Streak() {
             accessibilityRole="button"
             accessibilityLabel={
               goal > 0
-                ? `Streak target ${goal} days, ${Math.min(streak, goal)} kept. Change target`
-                : "Set a streak target"
+                ? `Streak target ${goal} days, ${Math.min(streak, goal)} kept`
+                : "Streak target, not set"
             }
             onPress={() => {
               feel.select();
@@ -366,7 +372,6 @@ function Streak() {
             <View style={styles.monthHead}>
               <View style={styles.goalText}>
                 <Txt variant="title">{month.title}</Txt>
-                <Txt variant="caption">Tap a day to open it in History.</Txt>
               </View>
             </View>
             <View style={styles.stepper}>
@@ -436,7 +441,7 @@ function Streak() {
                   <View key={cell.key} style={styles.cell}>
                     <PressScale
                       accessibilityRole="button"
-                      accessibilityLabel={`${new Date(`${cell.key}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}, ${cell.recited ? "recited" : pausedDays.has(cell.key) ? "lighter day" : frozenDays.has(cell.key) ? "covered by a freeze" : cell.rest ? "rest day" : NO_RECITATION.toLowerCase()}. Open in History`}
+                      accessibilityLabel={`${new Date(`${cell.key}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}, ${cell.recited ? "recited" : pausedDays.has(cell.key) ? "lighter day" : frozenDays.has(cell.key) ? "covered by a freeze" : cell.travel ? "time zone change" : cell.rest ? "rest day" : NO_RECITATION.toLowerCase()}`}
                       accessibilityState={{ disabled: cell.future }}
                       disabled={cell.future}
                       onPress={() => openDay(cell.key)}
@@ -462,6 +467,8 @@ function Streak() {
                           ) : frozenDays.has(cell.key) &&
                             !pausedDays.has(cell.key) ? (
                             <DayMark state="frozen" size={22} />
+                          ) : cell.travel && !cell.future ? (
+                            <DayMark state="travel" size={22} />
                           ) : (cell.rest || pausedDays.has(cell.key)) &&
                             !cell.future ? (
                             <DayMark state="rest" size={22} />
@@ -481,17 +488,17 @@ function Streak() {
                 );
               })}
             </View>
-            <CalendarLegend states={["recited", "frozen", "rest"]} />
+            <CalendarLegend states={month.cells.some((cell) => cell.travel) ? ["recited", "frozen", "rest", "travel"] : ["recited", "frozen", "rest"]} />
           </Panel>
         </Rise>
       </ScrollView>
 
       <Sheet
         visible={goalOpen}
-        title="Your streak target"
+        title="Streak target"
         message={
           problem ??
-          "How many days in a row will you keep? Rest days do not count against you."
+          "Rest days never break it."
         }
         onClose={() => setGoalOpen(false)}
       >

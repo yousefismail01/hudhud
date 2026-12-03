@@ -27,11 +27,11 @@ export const BOARD_HINT: Record<Board, string> = {
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
-/** A board's figure in words: "12 days", "340 noor", "4 sections", "5 of 7 days". A figure kept private says so: never a zero. */
+/** A board's figure in words: "12 days", "340 Noor", "4 sections", "5 of 7 days". A figure kept private says so: never a zero. */
 export function metricText(board: Board, metric: number | null): string {
   if (metric === null) return 'Private';
   if (board === 'streak') return plural(metric, 'day', 'days');
-  if (board === 'noor_week') return `${metric.toLocaleString('en-US')} noor`;
+  if (board === 'noor_week') return `${metric.toLocaleString('en-US')} Noor`;
   if (board === 'sections_month') return plural(metric, 'section', 'sections');
   return `${Math.min(metric, 7)} of 7 days`;
 }

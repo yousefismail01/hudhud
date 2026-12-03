@@ -216,7 +216,7 @@ export function recordsFor(log: LogRow[], active?: DaysSet, frozen: ReadonlySet<
   const most = (map: Map<string, number>) => Math.max(0, ...map.values());
   return [
     { id: 'streak', title: 'Longest streak', value: String(best), symbol: 'flame.fill' },
-    { id: 'noor', title: 'Most noor in a day', value: String(most(noorByDay)), symbol: 'sparkle' },
+    { id: 'noor', title: 'Most Noor in a day', value: String(most(noorByDay)), symbol: 'sparkle' },
     { id: 'count', title: 'Busiest day', value: String(most(countByDay)), symbol: 'checkmark.seal.fill' },
     { id: 'days', title: 'Days recited', value: String(noorByDay.size), symbol: 'calendar' },
   ];

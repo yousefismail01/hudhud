@@ -22,7 +22,7 @@ import { face, Txt } from '@/ui/type';
 
 /** A shared section as a platform: nothing of a rating or a weak spot, only how far along it is. */
 const NODE: Record<PassageShareState, PathNodeState> = { none: 'locked', learning: 'memorizing', kept: 'solid', settled: 'settled' };
-const WORD: Record<PassageShareState, string> = { none: 'Not started', learning: 'Learning', kept: 'Kept', settled: 'Kept' };
+const WORD: Record<PassageShareState, string> = { none: 'Not started', learning: 'Learning', kept: 'Memorized', settled: 'Memorized' };
 
 type Row =
   | { type: 'hizb'; hizb: number }
@@ -129,7 +129,7 @@ function Path({ found, juz, refresh }: { found: Found; juz: number; refresh: Rea
           <Avatar avatar={found.profile.avatar} of={found.profile} size={28} />
           <Txt variant="label" tone="muted">
             {name}
-            {counts ? ` · ${counts.kept} of ${counts.total} kept` : ''}
+            {counts ? ` · ${counts.kept} of ${counts.total} memorized` : ''}
           </Txt>
         </View>
       </View>

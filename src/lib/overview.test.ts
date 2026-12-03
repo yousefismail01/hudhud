@@ -62,7 +62,7 @@ describe('kept counts agree, in one unit', () => {
       for (let j = 1; j <= 30; j++) {
         const c = juzCounts(snapshot, j);
         expect(c.passages.kept).toBeLessThanOrEqual(c.passages.total);
-        expect(countWord(c.passages, 'sections')).toBe(`${c.passages.kept} of ${c.passages.total} sections kept`);
+        expect(countWord(c.passages, 'sections')).toBe(`${c.passages.kept} of ${c.passages.total} sections memorized`);
         kept += c.passages.kept;
       }
       expect(kept).toBe(overview(snapshot, NOW).sections);

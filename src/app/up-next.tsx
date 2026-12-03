@@ -19,9 +19,9 @@ const WHY: Record<UpNextWhy, string> = { goal: 'Goal', assigned: 'Class', pin: '
 const BREAK: Record<string, string> = { '7': '1 week', '14': '2 weeks', '30': '1 month', null: 'Until I bring it back' };
 
 /**
- * Up next (Your plan → Up next): the next stretches new work will learn, in the
+ * Learning order (Your plan → Learning order): the next stretches new work will learn, in the
  * plan's own order (lib/plan `upNext`, read from `learningOrder`), each with a
- * native menu: Memorize next, Later, Take a break (its lengths a second menu),
+ * native menu: Memorize next, Later, Set aside (its lengths a second menu),
  * Already know it. Pins can be moved; what was pushed later is listed under its
  * own rule. Review is never in it.
  */
@@ -58,7 +58,7 @@ export default function UpNextScreen() {
         pinAt >= 0 && pinAt < order.next.length - 1 && { key: 'down' as const, label: 'Move down' },
         pinAt >= 0 && { key: 'order' as const, label: 'Back in order' },
         steerable && { key: 'later' as const, label: 'Later' },
-        { key: 'break' as const, label: 'Take a break' },
+        { key: 'break' as const, label: 'Set aside' },
         { key: 'know' as const, label: 'Already know it' },
       ],
       { title: item.title, message: when },
@@ -95,7 +95,7 @@ export default function UpNextScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <NavBar title="Up next" onBack={() => router.back()} />
+      <NavBar title="Learning order" onBack={() => router.back()} />
       <RowList>
         {upNext.relearning ? <Footnote>Relearning comes first.</Footnote> : null}
         {upNext.items.map((it, i) => (
