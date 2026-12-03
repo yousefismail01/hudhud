@@ -116,7 +116,9 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   const nextAsk = useNextAsk();
   const lines = useLines();
   // Captured once, so a rollover or rebuild while this screen is open cannot swap or remove it.
-  const [task] = useState(() => plan.find((t) => t.id === taskId));
+  // Never a task already done: a screen opened (or mounted again) on a saved task offered it again (device check
+  // 2026-12-03: Recite came back on the task just saved, and a second Save recorded it twice).
+  const [task] = useState(() => plan.find((t) => t.id === taskId && !t.done));
   // The data this screen was opened on: a restore or Start over meanwhile refuses the save (lib/completion).
   const [generation] = useState(dataGeneration);
   // Read once as the screen opens, against what the reciter knew before this recitation.

@@ -41,7 +41,9 @@ const PLANNED = new Set(['old', 'recent', 'rescue', 'new']);
  * agenda's long-ayah record now: a part whose turn has passed is refused.
  */
 export function resolveCompletion(shown: Task, fp: string, plan: readonly Task[], longAyah: { ayah: number; done: number } | null): Resolution {
-  // This very task was already saved, under its own id or as an extra: never credited twice (C3).
+  // A done record submitted (a screen that opened on a task already saved, device check 2026-12-03), or this very task
+  // already saved, under its own id or as an extra: never credited twice (C3).
+  if (shown.done) return { kind: 'already' };
   if (plan.some((t) => t.done && t.fp === fp)) return { kind: 'already' };
   if (shown.part && shown.part.index > 1 && (!longAyah || longAyah.ayah !== shown.part.ayah || longAyah.done !== shown.part.index - 1)) return { kind: 'stale', reason: 'part' };
   if (shown.part && shown.part.index === 1 && longAyah && longAyah.ayah === shown.part.ayah && longAyah.done > 0) return { kind: 'stale', reason: 'part' };

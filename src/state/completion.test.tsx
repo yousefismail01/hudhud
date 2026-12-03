@@ -158,3 +158,15 @@ describe('a settings change after only an extra (owner D-G)', () => {
     expect(h.store.settings.days[weekday]).toBe(false);
   });
 });
+
+describe('a done task submitted again (device check 2026-12-03)', () => {
+  test('a screen holding the saved record, its coverage cut by a stop, is refused as already saved', async () => {
+    const h = await setUp({ goal: 'keep', minutes: 20 }, [{ juz: [29, 30], confidence: 'solid', reviewedAt: at(-20) }], at(0, 8));
+    const shown = h.store.plan.find((t) => t.id === 'old')!;
+    expect(await h.act((s) => s.completeTask(shown, 'solid'))).not.toHaveProperty('refused');
+    const record = h.store.plan.find((t) => t.id === 'old')!;
+    expect(record.done).toBe(true);
+    expect(await h.act((s) => s.completeTask({ ...record, ranges: record.ranges.slice(0, 1) }, 'shaky'))).toEqual({ refused: 'already' });
+    expect(h.rows('SELECT kind FROM review_log WHERE day = ?', key(0))).toEqual([{ kind: 'old' }]);
+  });
+});
