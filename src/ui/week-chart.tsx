@@ -20,6 +20,9 @@ import { face, Txt } from '@/ui/type';
  * `dated`: the day of the month under each name ("Wed 2").
  */
 
+/** Text larger than this gives the bars over to words (Today's card, the Week ahead page): seven columns of names do not fit. */
+export const WEEK_LIST_SCALE = 1.4;
+
 /** How many dashes the minutes line has across one column. */
 const DASHES = 4;
 

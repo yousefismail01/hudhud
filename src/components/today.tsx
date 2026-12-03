@@ -15,9 +15,10 @@ import { MAX_MINUTES, MIN_MINUTES, planRows, STEP } from '@/components/plan-summ
 import { TabInset } from '@/constants/theme';
 import { thePrint } from '@/data/mushafs';
 import { amountWord, linesOf, READ_LOG, khatmPercent, type ReadingDay, readingAhead, readNoor, readTitle, type ReadingToday } from '@/lib/khatm';
-import { counted, everyStretch, joinSpoken, labelOf, placeParts, spokenText, unbroken } from '@/lib/labels';
+import { counted, everyStretch, joinSpoken, labelOf, spokenText, taskParts, unbroken } from '@/lib/labels';
 import { type BirdMood, restingMood } from '@/lib/bird-director';
 import { forecast, type ForecastDay } from '@/lib/forecast';
+import { attentionOf, lateSections } from '@/lib/health';
 import { adoptLabel, goalsRowDetail } from '@/lib/goal-words';
 import { overview } from '@/lib/overview';
 import { goalToSay } from '@/lib/goals';
@@ -56,7 +57,7 @@ import { face, STACK_SCALE, Txt } from '@/ui/type';
 import { whyTitle } from '@/lib/why';
 import { useShortWhy, useWhy, WhyFacts, WhySheet } from '@/ui/why-sheet';
 import { dayName, dayShort, hifzMinutesOf, weekInsight, weekLoad } from '@/lib/week-words';
-import { WeekChart } from '@/ui/week-chart';
+import { WEEK_LIST_SCALE, WeekChart } from '@/ui/week-chart';
 import { DAY_WORDS, DayMark, MARK_OF } from '@/ui/calendar';
 
 const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
@@ -76,8 +77,8 @@ const HUDHUD = 48;
 /** The featured card's art: a share of the width, never larger than this. */
 const ART_SHARE = 0.29;
 const ART_MAX = 116;
-/** Text larger than this draws the week as a list (`STACK_SCALE`, from ui/type, gives the featured card's width to its words: the art is not drawn, Start stays on the first screen). */
-const LIST_SCALE = 1.4;
+/** Text larger than this draws the week as words (ui/week-chart `WEEK_LIST_SCALE`, the Week ahead page's too; `STACK_SCALE`, from ui/type, gives the featured card's width to its words: the art is not drawn, Start stays on the first screen). */
+const LIST_SCALE = WEEK_LIST_SCALE;
 /** The podium's and the sleeping Hudhud's size, as a share of the width. */
 const FINISH_SHARE = 0.38;
 const FINISH_MAX = 176;
@@ -100,13 +101,13 @@ const BELOW = 520;
  * down, a task (by id) or "Memorize now" to open in its sheet (`why-<id>` for its Why sheet), and which folded parts to open
  * (the summary, Completed).
  */
-export type TodayPreview = { skipped?: string; below?: boolean | number; open?: string; expand?: string };
+export type TodayPreview = { skipped?: string; below?: boolean | number; open?: string; expand?: string; /** Late sections, as the bench state sets them. */ late?: number };
 
 /**
  * What the cards that are not a task say (lib/shown): why a day is empty and what fits it,
  * what comes next and when, tomorrow in a line. From the forecast, so it is what the plan will do.
  */
-type DayInfo = { nothing: Nothing; next: string | null; tomorrow: string | null; streak: number; night: BirdRest; /** Passages late now (`status.behind`): what a catching-up mark counts. */ behind: number };
+type DayInfo = { nothing: Nothing; next: string | null; tomorrow: string | null; streak: number; night: BirdRest; /** Sections past their deadline now (lib/health `lateSections`, the one attention rule): what a catching-up mark counts. */ behind: number };
 type BirdRest = ReturnType<typeof restingMood>;
 const Info = createContext<DayInfo | null>(null);
 /** Days of forecast read on an empty day (to find what comes next), and on any other (tomorrow only). */
@@ -263,6 +264,10 @@ function Today({ preview }: { preview?: TodayPreview }) {
     return () => clearTimeout(timer);
   }, [hifz, empty, nearNext, focused, ahead, snapshot, settings, now, plan, agenda, today]);
   const known = useMemo(() => overview(snapshot, now).ayahs, [snapshot, now]);
+  // Sections past their deadline, by the one attention rule (lib/health, D-F): never more than You's Needs attention.
+  // A bench state may set it (dev/today: its fixture's own count).
+  const previewLate = preview?.late;
+  const late = useMemo(() => (!hifz ? 0 : (previewLate ?? lateSections(attentionOf(snapshot, settings, now, agenda)))), [hifz, previewLate, snapshot, settings, now, agenda]);
   const info: DayInfo = useMemo(
     () => ({
       nothing: nothingToday({
@@ -282,9 +287,9 @@ function Today({ preview }: { preview?: TodayPreview }) {
       streak,
       // Asleep only on a rest day or at night: an empty day in the daytime is not a day of rest.
       night: restingMood({ now: new Date(now), restDay: resting }),
-      behind: hifz ? status.behind : 0,
+      behind: late,
     }),
-    [settings, known, status, asides, extras, reading, ahead, streak, now, resting, pause, hifz, khatm, readSpeed, nearNext, farNext],
+    [settings, known, status, asides, extras, reading, ahead, streak, now, resting, pause, khatm, readSpeed, nearNext, farNext, late],
   );
 
   // After a recitation (or reading) the screen comes back with one more thing done: back at the top, where the
@@ -364,7 +369,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
           streak,
           tomorrow: info.tomorrow,
           away: hifz && away ? { reviewFirst: away.reviewFirst } : null,
-          behind: hifz ? status.behind : 0,
+          behind: late,
           reviewTask,
           goal: goal ? { id: goal.goal.id, title: goal.title, status: goal.status, by: dayWord(goal.goal.by, today), daysLeft: goal.daysLeft } : null,
           finishing,
@@ -386,7 +391,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
   // "Review first" is never said over another task without leading to that review.
   const featuredId = featured?.type === 'task' ? featured.task.id : null;
   const lateTask = pending.find((t) => t.kind === 'old' && (t.catchUp || t.overdue))?.id ?? null;
-  const advice = hifz && !greeting ? reviewAdvice({ behind: status.behind, reviewTask: lateTask, featured: featuredId }) : null;
+  const advice = hifz && !greeting ? reviewAdvice({ behind: late, reviewTask: lateTask, featured: featuredId }) : null;
   // A goal's line or a milestone. The welcome is the greeting, said once before anything is recited: it does not come back as a line.
   const lineFocus = !greeting && !advice && focus && (focus.kind === 'goal' || focus.kind === 'finish' || focus.kind === 'progress') ? focus : null;
   const companion: CompanionInput | null = featured ? (featured.type === 'read' ? { kind: 'read' } : featured.task.kind === 'new' ? companionOfNew(snapshot, featured.task) : { kind: featured.task.kind }) : startRead ? { kind: 'read' } : skippedToday.length ? { kind: 'skipped' } : null;
@@ -1124,13 +1129,11 @@ function TaskFeature({ task, newPaused, onWhy, onSkipped, onOpen }: { task: Task
   const minutes = Math.max(1, Math.round(task.minutes ?? 0));
   const own = mainRanges(task);
   const label = labelOf(own, thePrint());
-  // A name and a line under it (lib/labels placeParts): a surah over its ayahs, or the first stretch over what follows it.
+  // A name and a line under it (lib/labels taskParts, the rows' words too): a surah over its ayahs, or the first stretch over what follows it.
   // A review whose round wraps is recited in the order its title says ("Al-Ma'arij, then Al-Qalam 1–33 and
   // Al-Haqqah 38–52"): the card keeps that order and those words, so it says what Recite and the highlighted
   // pages show. (Sorting the stretches into mushaf order glued the end of the round to its new beginning.)
-  const said = mainTitle(task);
-  const wrap = said.indexOf(', then ');
-  const parts = wrap > 0 ? { name: said.slice(0, wrap), under: `then ${said.slice(wrap + 7)}`, whole: false } : placeParts(own);
+  const parts = taskParts(mainTitle(task), own);
   const amount = parts.under ? unbroken(parts.under) : null;
   // The amount is said when the line under the name does not already say it ("Ayahs 1–8" is 8 ayahs), then its pages.
   const where = sentence([parts.whole && parts.under ? null : task.subtitle, label.pageRef].filter(Boolean).join(', ')) || null;

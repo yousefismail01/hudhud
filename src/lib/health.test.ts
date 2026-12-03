@@ -1,6 +1,6 @@
 import { juzOfAyah, passageOfAyah, passageRange, surahRange } from '@/data/quran';
 import { weakSectionsByJuz, weakSpots } from '@/lib/forecast';
-import { attentionIn, attentionOf, isLate, retentionHealth, retentionNow, surahLine } from '@/lib/health';
+import { attentionIn, attentionOf, isLate, lateSections, retentionHealth, retentionNow, surahLine } from '@/lib/health';
 import { passageOutlook, DEFAULT_SETTINGS, NO_AGENDA, type PassageOutlook, type PlanSettings } from '@/lib/plan';
 import { FIRM_STRENGTH } from '@/lib/strength';
 import { juz, NOW, type Part, snapshotOf } from '@/lib/testing';
@@ -105,6 +105,9 @@ describe('X3 (D-F, E25): one rule behind every "Needs attention"', () => {
     expect(now.sections.attention).toBe(listed.size);
     expect(now.surahs.reduce((a, x) => a + x.slipping, 0)).toBe([...rule.values()].filter((w) => w === 'slipping').length);
     expect(now.surahs.reduce((a, x) => a + x.late, 0)).toBe([...rule.values()].filter((w) => w === 'late').length);
+    // Today's "N overdue" and "N sections need review": the late part of the same rule, never more than You's count.
+    expect(lateSections(rule)).toBe(now.surahs.reduce((a, x) => a + x.late, 0));
+    expect(lateSections(rule)).toBeLessThanOrEqual(byJuz.reduce((a, b) => a + b, 0));
     // Developing is never Needs attention anywhere.
     for (const p of outlook) if (!listed.has(p.passage)) expect(p.byHeart || p.tier !== 'repair').toBe(true);
   });

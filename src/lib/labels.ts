@@ -95,6 +95,29 @@ export function placeParts(ranges: AyahRange[]): { name: string; under: string |
   return { name: a.surah.en, under: a.ayah === b.ayah ? `Ayah ${a.ayah}` : `Ayahs ${a.ayah}\u2060–\u2060${b.ayah}`, whole: true };
 }
 
+/**
+ * What a task covers as the featured card sets it, from its title (`said`, the plan's words in reading order) and its
+ * own ranges. A review whose round wraps is recited in the order its title says ("Al-Ma'arij, then Al-Qalam 1–33
+ * and Al-Haqqah 38–52"): the name is the first part, the line the rest, in those words. Anything else is
+ * `placeParts`. One answer for the card and the rows (`taskPlace`), so a task reads the same wherever it is named.
+ */
+export function taskParts(said: string, own: AyahRange[]): { name: string; under: string | null; whole: boolean } {
+  const wrap = said.indexOf(', then ');
+  return wrap > 0 ? { name: said.slice(0, wrap), under: `then ${said.slice(wrap + 7)}`, whole: false } : placeParts(own);
+}
+
+/**
+ * What a task covers as a row sets it (Up next, Completed, Skipped, Week ahead): the featured card's name and line
+ * on one line ("Al-Fajr, then An-Naba to An-Nazi'at and Al-Mutaffifin", "Al-Mulk 1–10 and 3 more stretches"), so a
+ * task reads the same in a row as on the card (owner D-I: short in rows and on the card, every stretch in the sheet).
+ * One stretch inside a surah is its title ("At-Tur 1–8").
+ */
+export function taskPlace(said: string, own: AyahRange[]): string {
+  const parts = taskParts(said, own);
+  if (parts.whole || !parts.under) return parts.under ? titleOfRanges(own) : parts.name;
+  return `${parts.name}${parts.under.startsWith('then ') ? ', ' : ' '}${parts.under}`;
+}
+
 /** A name as VoiceOver is given it: without the joiners and no-break spaces that only steer line breaks. */
 export function spokenText(words: string): string {
   return words.replace(/\u2060/g, '').replace(/\u00a0/g, ' ');

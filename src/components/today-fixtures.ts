@@ -55,6 +55,8 @@ export type TodayFixture = {
   values: Partial<Store>;
   /** A task to show as skipped a moment ago (its Undo shows). */
   skipped?: string;
+  /** Sections past their deadline, as Today counts them (lib/health `lateSections`), when the state sets them. */
+  late?: number;
 };
 
 export const TODAY_STATES = [
@@ -66,6 +68,9 @@ export const TODAY_STATES = [
   'relearn',
   'relearn-then',
   'part',
+  'part-forgot',
+  'part-repeat',
+  'part-last',
   'extra',
   'short',
   'long',
@@ -136,6 +141,9 @@ const NOTES: Record<TodayState, string> = {
   relearn: 'Relearning, no new lines after',
   'relearn-then': 'Relearning, then new lines',
   part: 'A part of a long ayah',
+  'part-forgot': 'Long ayah: today’s part rated Forgot, no other new lines today',
+  'part-repeat': 'Long ayah: the day after a Forgot, the same part again',
+  'part-last': 'Long ayah: the last part, which memorizes the ayah',
   extra: 'An extra from Do more, after a done day',
   short: 'The shortest title',
   long: 'The longest titles',
@@ -279,6 +287,25 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
     case 'part': {
       const ayah = surahRange(2).start + 281;
       values = { plan: [mark(fresh, { title: 'Al-Baqarah 282, day 2 of 4', subtitle: '1 ayah', ranges: [{ start: ayah, end: ayah }], part: { ayah, index: 2, of: 4 }, longAyah: true }), recent] };
+      break;
+    }
+    // Long ayah (owner D-K): a part rated Forgot is logged and leaves progress untouched, so the same part comes again;
+    // while a part was recited today no other new lines are offered; the last part memorizes the ayah.
+    case 'part-forgot': {
+      const ayah = surahRange(2).start + 281;
+      const part = done(mark(fresh, { title: 'Al-Baqarah 282, day 2 of 4', subtitle: '1 ayah', ranges: [{ start: ayah, end: ayah }], part: { ayah, index: 2, of: 4 }, longAyah: true }), 'weak');
+      values = { plan: [part, recent], log: log([part]), extras: { ...base.extras!, new: null } };
+      break;
+    }
+    case 'part-repeat': {
+      // The day after a Forgot: the same part, day 2 of 4 again (1 of 4 done before it).
+      const ayah = surahRange(2).start + 281;
+      values = { plan: [mark(fresh, { title: 'Al-Baqarah 282, day 2 of 4', subtitle: '1 ayah', ranges: [{ start: ayah, end: ayah }], part: { ayah, index: 2, of: 4 }, longAyah: true }), recent] };
+      break;
+    }
+    case 'part-last': {
+      const ayah = surahRange(2).start + 281;
+      values = { plan: [mark(fresh, { title: 'Al-Baqarah 282, day 4 of 4', subtitle: '1 ayah', ranges: [{ start: ayah, end: ayah }], part: { ayah, index: 4, of: 4 }, longAyah: true }), recent] };
       break;
     }
     case 'extra': {
@@ -532,7 +559,8 @@ export function todayFixture(state: TodayState, now: number, real: Store, option
     const reviewFirst = options.away !== 'plain';
     merged.status = { ...(merged.status ?? status), away: { days, missedDays: days - 1, reviewFirst, newHeld: reviewFirst && options.away !== 'week' } };
   }
-  return { note: NOTES[state], values: merged, skipped };
+  // A state that sets late sections (`status.behind` here) has Today count them so, not from the fixture's snapshot.
+  return { note: NOTES[state], values: merged, skipped, late: values.status?.behind };
 }
 
 export const todayNote = (state: TodayState) => NOTES[state];

@@ -64,36 +64,72 @@ export function surahsIn(title: string): ReadonlySet<number> {
 
 const JUZ = /^juz\s*(\d{1,2})$/;
 
-/** Whether an entry answers what was typed (empty: every entry). */
-export function entryMatches(query: string, row: Pick<LogRow, 'title' | 'kind' | 'rating'>): boolean {
+/** A title folded, kept per title (History asks for the same titles on every keystroke). */
+const foldedTitles = new Map<string, string>();
+function foldTitle(title: string): string {
+  let out = foldedTitles.get(title);
+  if (out === undefined) {
+    out = fold(title);
+    foldedTitles.set(title, out);
+  }
+  return out;
+}
+
+type Matcher = (row: Pick<LogRow, 'title' | 'kind' | 'rating'>) => boolean;
+
+/**
+ * What was typed, worked out once for every entry: its folding, the juz or number it names, the kinds and ratings
+ * it begins, and the surahs it answers (`surahMatches` over the 114, not over each entry's surahs again). The test
+ * of an entry is then lookups (History search was 44 ms on Hermes over a long log, against a 16 ms budget).
+ */
+function matcherOf(query: string): Matcher {
   const q = fold(query);
-  if (!q) return true;
-  const named = surahsIn(row.title);
-  const title = fold(row.title);
+  if (!q) return () => true;
   // A juz, or a number alone (a surah's): exact, before any text match ("juz 3" is not "Juz 30", "18" not "An-Naba 1–18").
   const juz = JUZ.exec(q);
-  if (juz) return title === `juz ${Number(juz[1])}` || [...named].some((n) => juzOfAyah(surahs[n - 1].start) === Number(juz[1]));
-  if (/^\d+$/.test(q)) return named.has(Number(q));
+  if (juz) {
+    const n = Number(juz[1]);
+    return (row) => foldTitle(row.title) === `juz ${n}` || [...surahsIn(row.title)].some((s) => juzOfAyah(surahs[s - 1].start) === n);
+  }
+  if (/^\d+$/.test(q)) return (row) => surahsIn(row.title).has(Number(q));
   // Whole words of the title ("an nas" is not inside "an nasr"); a part of a surah's name is found below, by name.
-  if (new RegExp(`(^| )${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($| )`).test(title)) return true;
-  const kind = entryKind(row.kind);
-  if (kind && fold(KIND_WORD[kind]).startsWith(q)) return true;
-  const rating = entryRating(row);
-  if (rating !== 'unrated' && fold(RATING_WORD[rating]).startsWith(q)) return true;
+  const words = new RegExp(`(^| )${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($| )`);
+  const kinds = new Set((Object.keys(KIND_WORD) as EntryKind[]).filter((k) => fold(KIND_WORD[k]).startsWith(q)));
+  const ratings = new Set((Object.keys(RATING_WORD) as EntryRating[]).filter((r) => r !== 'unrated' && fold(RATING_WORD[r]).startsWith(q)));
   // A surah's full name typed: that surah only ("An-Nas" is not An-Nasr); anything shorter, the forgiving match.
   const exact = SPELLINGS.filter((sp) => sp.folded === q).map((sp) => sp.n);
-  if (exact.length) return exact.some((n) => named.has(n));
-  return [...named].some((n) => surahMatches(query, surahs[n - 1]));
+  const answers = new Set(exact.length ? exact : surahs.filter((surah) => surahMatches(query, surah)).map((surah) => surah.n));
+  return (row) => {
+    if (words.test(foldTitle(row.title))) return true;
+    const kind = entryKind(row.kind);
+    if (kind && kinds.has(kind)) return true;
+    if (ratings.has(entryRating(row))) return true;
+    for (const n of surahsIn(row.title)) if (answers.has(n)) return true;
+    return false;
+  };
+}
+
+/** The last query worked out: asked again for every entry, and as the filters change. */
+let lastMatcher: { query: string; matches: Matcher } | null = null;
+function matcherFor(query: string): Matcher {
+  if (lastMatcher?.query !== query) lastMatcher = { query, matches: matcherOf(query) };
+  return lastMatcher.matches;
+}
+
+/** Whether an entry answers what was typed (empty: every entry). */
+export function entryMatches(query: string, row: Pick<LogRow, 'title' | 'kind' | 'rating'>): boolean {
+  return matcherFor(query)(row);
 }
 
 /** The entries shown: those matching the search and filters, in the order asked. */
 export function filterEntries<T extends Pick<LogRow, 'title' | 'kind' | 'rating' | 'at'>>(rows: readonly T[], query: string, filter: HistoryFilter, day?: string): T[] {
+  const entryMatches = matcherFor(query);
   const out = rows.filter((r) => {
     if (day && (r as unknown as { day: string }).day !== day) return false;
     const kind = entryKind(r.kind);
     if (filter.kinds.length && (!kind || !filter.kinds.includes(kind))) return false;
     if (filter.ratings.length && !filter.ratings.includes(entryRating(r))) return false;
-    return entryMatches(query, r);
+    return entryMatches(r);
   });
   return out.sort((a, b) => (filter.sort === 'newest' ? b.at - a.at : a.at - b.at));
 }

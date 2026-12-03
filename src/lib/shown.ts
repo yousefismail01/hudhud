@@ -408,7 +408,7 @@ export type FocusInput = {
   tomorrow: string | null;
   /** Back after days away (`status.away`). */
   away: { reviewFirst: boolean } | null;
-  /** Passages already late (`status.behind`), and today's pending review task, if any. */
+  /** Sections past their deadline (lib/health `lateSections`), and today’s pending review task, if any. */
   behind: number;
   reviewTask: string | null;
   /** The goal Today speaks of (lib/goals `goalToSay`), with its day in words. */

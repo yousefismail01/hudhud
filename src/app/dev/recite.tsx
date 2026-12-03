@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReciteBench, type RecitePreview } from '@/app/recite';
 import { NewChecks } from '@/components/teacher-check';
 import { passageOfAyah, passageRange, surahRange } from '@/data/quran';
+import { refusalLine } from '@/lib/completion';
 import { titleOfRanges } from '@/lib/labels';
 import type { Task } from '@/lib/plan';
 import type { Check } from '@/lib/social/assignments';
@@ -15,7 +16,9 @@ import { type Store, StoreFixture, type TaskResult, useStore } from '@/state/sto
 import { color, margin, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
 
-const STATES = ['read', 'read-new', 'untimed', 'done-already', 'rate', 'parts', 'forgot', 'note', 'stop', 'stop-new', 'stop-parts', 'checks'] as const;
+const REFUSED = { 'refused-already': 'already', 'refused-stale': 'stale', 'refused-nothing': 'nothing', 'refused-gone': 'gone' } as const;
+type RefusedState = keyof typeof REFUSED;
+const STATES = ['read', 'read-new', 'untimed', 'done-already', 'rate', 'parts', 'forgot', 'note', 'stop', 'stop-new', 'stop-parts', 'part-forgot', 'part-last', 'refused-already', 'refused-stale', 'refused-nothing', 'refused-gone', 'checks'] as const;
 type State = (typeof STATES)[number];
 const LINE: Record<State, string> = {
   read: 'The passage: header, its pages, the player bar, Begin and Done already',
@@ -29,6 +32,12 @@ const LINE: Record<State, string> = {
   stop: 'Stopped early? open on review, the second passage chosen',
   'stop-new': 'Stopped early? open on new lines, nothing chosen yet',
   'stop-parts': 'Which parts? after Shaky, stopped after the third passage',
+  'part-forgot': 'Long ayah: a part rated Forgot (it comes again; nothing is memorized)',
+  'part-last': 'Long ayah: the result after its last part (the ayah is memorized)',
+  'refused-already': 'Not saved: already saved (Done tapped again)',
+  'refused-stale': 'Not saved: progress changed while reciting',
+  'refused-nothing': 'Not saved: none of the ayahs can be counted now',
+  'refused-gone': 'Not saved: today’s plan changed',
   checks: 'A teacher’s new checks (cards)',
 };
 
@@ -67,6 +76,10 @@ const TASK: Task = { id: 'old', kind: 'old', title: titleOfRanges(RANGES), subti
 /** Five new lines of Al-Mulk, for "Stopped early?" by the ayah. */
 const FIVE = [{ start: surahRange(67).start, end: surahRange(67).start + 4 }];
 const NEW_TASK: Task = { id: 'new', kind: 'new', title: titleOfRanges(FIVE), subtitle: '5 ayahs', ranges: FIVE, noor: 60, minutes: 20, done: false, unit: 'passage' };
+/** A long ayah's part (Al-Baqarah 282, in four days): `index` of 4. */
+const LONG = surahRange(2).start + 281;
+const partTask = (index: number): Task => ({ id: 'new', kind: 'new', title: `Al-Baqarah 282, day ${index} of 4`, subtitle: '1 ayah', ranges: [{ start: LONG, end: LONG }], part: { ayah: LONG, index, of: 4 }, longAyah: true, noor: 30, minutes: 9, done: false, unit: 'passage' });
+const isRefused = (state: State): state is RefusedState => state in REFUSED;
 /** The last ayah of the task's `n`th passage (1-based): where one stops after it. */
 const afterPassage = (n: number) => passageRange(passageOfAyah(surahRange(67).start) + n - 1).end;
 
@@ -76,20 +89,28 @@ function Bench({ state }: { state: Exclude<State, 'checks'> }) {
     () => ({ earned: 28, levelBefore: real.level, levelAfter: real.level, streak: 3, streakGrew: false, newEmblems: [], freezeEarned: false, leftByHeart: [], goalsMet: [], goalSteps: state === 'stop-new' || state === 'read-new' ? [{ id: 'g1', title: 'Juz 29', unit: 'sections', before: { kept: 12, total: 34 }, after: { kept: 13, total: 34 }, met: false }] : [] }),
     [real.level, state],
   );
+  const newLines = state === 'stop-new' || state === 'read-new';
+  const part = state === 'part-forgot' ? partTask(2) : state === 'part-last' ? partTask(4) : null;
   const value: Store = {
     ...benchStore(real),
-    plan: [state === 'stop-new' || state === 'read-new' ? NEW_TASK : TASK],
+    plan: [part ?? (newLines ? NEW_TASK : TASK)],
     feedback: state === 'untimed' ? { ...real.feedback, timer: false } : real.feedback,
     // The pace is not yet the reciter's own, and the line was not shown today.
     pace: { ...real.pace, review: { ...real.pace.review, sure: false } },
     motiveHints: { ...real.motiveHints, timerNoted: null },
     markTimerNoted: async () => {},
-    completeTask: async () => result,
+    // A refusal state refuses again when Done is tapped: the line stays what lib/completion says.
+    completeTask: async () => (isRefused(state) ? { refused: REFUSED[state] } : result),
     skipTask: async () => false,
     skipMissesDay: () => false,
   };
-  const preview: RecitePreview | undefined =
-    state === 'done-already'
+  const preview: RecitePreview | undefined = isRefused(state)
+    ? { step: 'rate', choice: 'solid', failed: refusalLine(REFUSED[state]) ?? undefined }
+    : state === 'part-forgot'
+      ? { step: 'rate', choice: 'weak' }
+      : state === 'part-last'
+        ? { step: 'rate', choice: 'solid', rated: result }
+        : state === 'done-already'
       ? { step: 'rate' }
       : state === 'rate'
         ? { step: 'rate', choice: 'shaky' }
@@ -108,7 +129,7 @@ function Bench({ state }: { state: Exclude<State, 'checks'> }) {
                   : undefined;
   return (
     <StoreFixture value={value}>
-      <ReciteBench task={state === 'stop-new' || state === 'read-new' ? 'new' : 'old'} preview={preview} />
+      <ReciteBench task={part || newLines ? 'new' : 'old'} preview={preview} />
     </StoreFixture>
   );
 }

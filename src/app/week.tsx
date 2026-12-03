@@ -1,6 +1,6 @@
 import { router } from '@/lib/router';
 import { type ComponentRef, useMemo, useRef, useState } from 'react';
-import { type NativeScrollEvent, type NativeSyntheticEvent, ScrollView, StyleSheet, View } from 'react-native';
+import { type NativeScrollEvent, type NativeSyntheticEvent, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { juzOfAyah } from '@/data/quran';
@@ -12,7 +12,7 @@ import { amountWord, linesOf, type ReadingDay, readingAhead, readTitle } from '@
 import { reviewOutlook, type Task } from '@/lib/plan';
 import { WEEKDAY_NAMES } from '@/lib/shown';
 import { weekdayOf } from '@/lib/strength';
-import { dayName, hifzMinutesOf, readOf, weekLoad, workloadNotes, type WorkNote } from '@/lib/week-words';
+import { dayName, dayRowWord, daySaid, hifzMinutesOf, readOf, weekLoad, workloadNotes, type WorkNote } from '@/lib/week-words';
 import { useStore } from '@/state/store';
 import { Button, NavBar } from '@/ui/core';
 import { GroupedList, KindTile, ListRow } from '@/ui/list';
@@ -24,7 +24,7 @@ import { announce, EmptyState } from '@/ui/states';
 import { READING, READING_SYMBOL } from '@/ui/task-look';
 import { color, hue, margin, radius, ratingHue, space, useLines } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
-import { WeekChart, WeekLegend } from '@/ui/week-chart';
+import { WEEK_LIST_SCALE, WeekChart, WeekLegend } from '@/ui/week-chart';
 
 // What a weak spot needs (lib/forecast `WeakNeed`): slipping, as it holds now, or past its deadline (lib/health surahLine's word).
 const NEED_WORD = { shaky: 'Shaky', weak: 'Slipping', late: 'Overdue' } as const;
@@ -73,6 +73,7 @@ export default function WeekScreen() {
   const resting = useMemo(() => (hifz ? restingWell(snapshot, settings, now, SHOWN, agenda) : []), [hifz, snapshot, settings, now, agenda]);
   const [chosen, setChosen] = useState(0);
   const lines = useLines();
+  const listed = useWindowDimensions().fontScale > WEEK_LIST_SCALE;
   const [titled, setTitled] = useState(false);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -113,6 +114,24 @@ export default function WeekScreen() {
           )}
         </View>
 
+        {listed ? (
+          // At large text the bars give way to words, as on Today's card (`WEEK_LIST_SCALE`): a day's name is never cut to "M…".
+          <GroupedList>
+            {days.map((d, i) => (
+              <ListRow
+                key={d.day}
+                title={i > 1 ? longDay(d.day) : `${dayName(i, d.day)}, ${shortDate(d.day)}`}
+                detail={dayRowWord(days, reads, i)}
+                spoken={daySaid(days, reads, i)}
+                selected={i === chosen}
+                onPress={() => {
+                  setChosen(i);
+                  announce(`${longDay(d.day)} chosen`);
+                }}
+              />
+            ))}
+          </GroupedList>
+        ) : (
         <View style={[styles.chart, { borderColor: lines.hairline }]}>
           {/* The bars in layers, one per kind of work in its colour, and the key to them (ui/week-chart, shared with Today). */}
           <WeekChart
@@ -128,6 +147,7 @@ export default function WeekScreen() {
           />
           <WeekLegend days={days} reads={reads} budget={hifz ? budget : undefined} />
         </View>
+        )}
 
         <DayDetail day={day} index={chosen} read={readOf(reads, chosen)} served={servedBy[chosen]} />
 

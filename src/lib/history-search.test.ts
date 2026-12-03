@@ -1,6 +1,49 @@
 /** History's search and filters (lib/history-search): found by what an entry says and what it is. */
-import { entryMatches, filterCount, filterEntries, NO_FILTER, placeOfTitle, surahsIn } from '@/lib/history-search';
-import { hizbRange, juzRange, quarterRange, surahs } from '@/data/quran';
+import { entryKind, entryMatches, entryRating, filterCount, filterEntries, KIND_WORD, NO_FILTER, placeOfTitle, RATING_WORD, surahsIn } from '@/lib/history-search';
+import { hizbRange, juzOfAyah, juzRange, quarterRange, surahs } from '@/data/quran';
+import { surahMatches, surahSpellings } from '@/lib/mushaf-search';
+import { PERF_NOW, reciterLog } from '@/lib/perf-fixtures';
+
+describe('the search worked out once per query (perf), with the same answers', () => {
+  // The rule as it read before the query was compiled: every entry worked out on its own.
+  const fold = (text: string) =>
+    text
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .replace(/['’`\-–]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const spellings = surahs.flatMap((s) => surahSpellings(s).map((spelling) => ({ n: s.n, folded: fold(spelling) })));
+  function reference(query: string, r: { title: string; kind: string; rating: string | null }): boolean {
+    const q = fold(query);
+    if (!q) return true;
+    const named = surahsIn(r.title);
+    const title = fold(r.title);
+    const juz = /^juz\s*(\d{1,2})$/.exec(q);
+    if (juz) return title === `juz ${Number(juz[1])}` || [...named].some((n) => juzOfAyah(surahs[n - 1].start) === Number(juz[1]));
+    if (/^\d+$/.test(q)) return named.has(Number(q));
+    if (new RegExp(`(^| )${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($| )`).test(title)) return true;
+    const kind = entryKind(r.kind);
+    if (kind && fold(KIND_WORD[kind]).startsWith(q)) return true;
+    const rating = entryRating(r as never);
+    if (rating !== 'unrated' && fold(RATING_WORD[rating]).startsWith(q)) return true;
+    const exact = spellings.filter((sp) => sp.folded === q).map((sp) => sp.n);
+    if (exact.length) return exact.some((n) => named.has(n));
+    return [...named].some((n) => surahMatches(query, surahs[n - 1]));
+  }
+  test('every query over the bench log finds exactly what the per-entry rule found', () => {
+    const log = reciterLog(400, PERF_NOW, true);
+    const queries = ['', 'mulk', 'al mulk', 'An-Nas', 'an nas', 'nas', 'juz 30', 'juz 3', '18', '67', '2', 'rescue', 're', 'shaky', 'sol', 'forgot', 'reading', 'baqara', 'Al-Baqarah 1', 'light', 'الملك', 'pages', 'x', '((', "ma'arij", 'Ya-Sin'];
+    for (const q of queries) {
+      const expected = log.filter((r) => reference(q, r));
+      const got = filterEntries(log, q, { ...NO_FILTER, sort: 'oldest' });
+      expect(got.length).toBe(expected.length);
+      expect(new Set(got)).toEqual(new Set(expected));
+      for (const r of log.slice(0, 50)) expect(entryMatches(q, r)).toBe(reference(q, r));
+    }
+  });
+});
 
 const row = (title: string, kind = 'old', rating = 'solid', at = 1, day = '2026-12-01') => ({ title, kind, rating, at, day, noor: 10 });
 const name = (n: number) => surahs[n - 1].en;

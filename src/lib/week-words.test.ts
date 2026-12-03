@@ -1,7 +1,7 @@
 import type { ForecastDay } from '@/lib/forecast';
 import type { ReadingDay } from '@/lib/khatm';
 import type { Task } from '@/lib/plan';
-import { dayDate, dayMinutes, dayName, daySaid, dayShort, legendOf, mostOf, runsOver, stackOf, weekInsight, weekLoad, workloadNotes } from '@/lib/week-words';
+import { dayDate, dayMinutes, dayName, dayRowWord, daySaid, dayShort, legendOf, mostOf, runsOver, stackOf, weekInsight, weekLoad, wholeParts, workloadNotes } from '@/lib/week-words';
 
 const task = (kind: Task['kind'], minutes: number, more: Partial<Task> = {}): Task => ({ id: kind, kind, title: 'x', subtitle: '', ranges: [], noor: 0, minutes, done: false, ...more });
 const day = (key: string, tasks: Task[], more: Partial<ForecastDay> = {}): ForecastDay => ({ day: key, rest: false, tasks, minutes: tasks.reduce((n, t) => n + (t.minutes ?? 0), 0), skipped: [], returning: [], ...more });
@@ -38,6 +38,23 @@ describe('the week in words and layers', () => {
     expect(daySaid(days, [], 2)).toBe('Friday, nothing planned');
     expect(daySaid(days, [], 3)).toBe('Saturday, 10 minutes, rescue 10, lighter day');
     expect(daySaid(days, [undefined, read(9)], 1)).toBe('Tomorrow, 9 minutes, reading 9');
+  });
+
+  it('says parts that add up to the minutes said (largest remainder)', () => {
+    // Old 4.6 and recent 0.6: 5 minutes said and drawn, so old 4 and recent 1, never old 5 and recent 1.
+    const uneven = [day('2026-12-06', [task('old', 4.6), task('recent', 0.6)])];
+    expect(daySaid(uneven, [], 0)).toBe('Today, 5 minutes, old 4, recent 1');
+    expect(daySaid([day('2026-12-06', [task('old', 5.1), task('recent', 0.2)])], [], 0)).toBe('Today, 5 minutes, old 5, recent under a minute');
+    expect(wholeParts([5.4, 0.6])).toEqual([5, 1]);
+    expect(wholeParts([1.5, 1.5, 1.5])).toEqual([2, 2, 1]);
+    for (const values of [[0.3, 0.3, 0.3], [12.49, 7.51], [3.333, 3.333, 3.334], [0, 0.4]]) {
+      expect(wholeParts(values).reduce((a, b) => a + b, 0)).toBe(Math.round(values.reduce((a, b) => a + b, 0)));
+    }
+  });
+
+  it('says a day in a row at large text, the minutes as the bar and VoiceOver say them', () => {
+    expect(days.map((_, i) => dayRowWord(days, [], i))).toEqual(['20 min', 'Rest day', 'Nothing planned', '10 min']);
+    expect(dayRowWord(days, [undefined, read(9)], 1)).toBe('9 min');
   });
 
   it('names a day in three letters under its bar', () => {

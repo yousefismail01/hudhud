@@ -99,7 +99,7 @@ export default function ReciteScreen() {
  * (`rated`) the result sheet as it rises after an untimed recitation (`note`: with the timer's line).
  * `stop`: "Stopped early?" open, that stop point chosen (null: open, none chosen yet).
  */
-export type RecitePreview = { step?: 'rate' | 'parts'; choice?: Confidence; rated?: TaskResult; note?: boolean; stop?: number | null };
+export type RecitePreview = { step?: 'rate' | 'parts'; choice?: Confidence; rated?: TaskResult; note?: boolean; stop?: number | null; /** A refusal line already said (dev/recite: lib/completion `refusalLine`). */ failed?: string };
 
 /** The recite screen over whatever store is above it: the route's, or a /dev bench's fixture (`StoreFixture`). */
 export function ReciteBench({ task, preview }: { task: string; preview?: RecitePreview }) {
@@ -148,7 +148,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   );
   const [busy, setBusy] = useState(false);
   // Why nothing was saved, said under the button (lib/completion `refusalLine`): never a silent return.
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(preview?.failed ?? null);
   useAnnounce(failed);
   // What follows the result sheet, one screen at a time, and where to go afterwards.
   const [after, setAfter] = useState<{ step: Moment; next: string | null } | { step: 'ask'; ask: Ask; next: string | null } | null>(null);

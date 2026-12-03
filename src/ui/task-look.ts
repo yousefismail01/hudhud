@@ -54,18 +54,6 @@ export function mainTitle(task: Pick<Task, 'title' | 'then' | 'ranges'>): string
 }
 
 /**
- * The card's short name for what a task covers: its first stretch, and how many more after it
- * ("Al-Baqarah 1–20 +3 more"). The task's sheet lists them all. Named from the ranges, never the stored
- * title: a plan saved before a surah's spelling changed keeps the old name in its title (Q-036).
- */
-export function shortTitle(task: Pick<Task, 'title' | 'then' | 'ranges'>, titleOf: (ranges: Task['ranges']) => string): string {
-  const ranges = mainRanges(task);
-  if (!ranges.length) return mainTitle(task);
-  if (ranges.length === 1) return titleOf(ranges);
-  return `${titleOf([ranges[0]])} +${ranges.length - 1} more`;
-}
-
-/**
  * Start, said for what it starts. A long ayah spread over days (`part`) is the one piece of work that is
  * kept half done from one day to the next: after its first day it continues.
  */

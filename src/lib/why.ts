@@ -156,6 +156,10 @@ export type PassageGroup = PassageWhy & {
   passages: number[];
   /** The longest of their intervals ("every 9–11 days"); equal to `comesRoundDays` for one passage. */
   comesRoundMax: number;
+  /** The fewest days past due among them (`overdueDays` is the most): the row says the span ("due 3–5 days ago"). */
+  overdueMin: number;
+  /** The most days until due among them (`dueInDays` is the fewest). */
+  dueInMax: number;
 };
 
 /**
@@ -177,9 +181,10 @@ export function groupPassages(list: PassageWhy[]): PassageGroup[] {
       last.held === p.held &&
       last.confidence === p.confidence &&
       last.chosen === p.chosen &&
-      (last.overdueDays > 0) === (p.overdueDays > 0);
+      (last.overdueDays > 0) === (p.overdueDays > 0) &&
+      (last.dueInDays > 0) === (p.dueInDays > 0);
     if (!alike) {
-      out.push({ ...p, passages: [p.passage], comesRoundMax: p.comesRoundDays });
+      out.push({ ...p, passages: [p.passage], comesRoundMax: p.comesRoundDays, overdueMin: p.overdueDays, dueInMax: p.dueInDays });
       continue;
     }
     last.passages.push(p.passage);
@@ -187,7 +192,9 @@ export function groupPassages(list: PassageWhy[]): PassageGroup[] {
     last.comesRoundDays = Math.min(last.comesRoundDays, p.comesRoundDays);
     last.comesRoundMax = Math.max(last.comesRoundMax, p.comesRoundDays);
     last.overdueDays = Math.max(last.overdueDays, p.overdueDays);
+    last.overdueMin = Math.min(last.overdueMin, p.overdueDays);
     last.dueInDays = Math.min(last.dueInDays, p.dueInDays);
+    last.dueInMax = Math.max(last.dueInMax, p.dueInDays);
   }
   return out;
 }
@@ -215,10 +222,19 @@ export function backLine(p: Pick<PassageWhy, 'held' | 'comesRoundDays'> & { come
   return `Back in ${days}: ${HELD_REASON[p.held]}`;
 }
 
+/**
+ * The task's passages in the order they are recited: an old review in its reading order (its pieces as its title
+ * names them: a round that wraps, then what comes before it), so the sheet's rows follow "Picks up at …"; anything
+ * else in mushaf order.
+ */
 function passagesOf(task: Task): number[] {
   const out = new Set<number>();
-  for (const { start, end } of task.ranges) for (let p = passageOfAyah(start); p <= passageOfAyah(end); p++) out.add(p);
-  return [...out].sort((a, b) => a - b);
+  const read = task.kind === 'old' && task.pieces?.length;
+  const ranges = read ? task.pieces!.flatMap((piece) => piece.ranges) : task.ranges;
+  for (const { start, end } of ranges) for (let p = passageOfAyah(start); p <= passageOfAyah(end); p++) out.add(p);
+  // Pieces that miss a range of the task (never expected) still list every passage, after the rest.
+  if (read) for (const { start, end } of task.ranges) for (let p = passageOfAyah(start); p <= passageOfAyah(end); p++) out.add(p);
+  return read ? [...out] : [...out].sort((a, b) => a - b);
 }
 
 const same = (a: Task, b: Task) => a.kind === b.kind && JSON.stringify(a.ranges) === JSON.stringify(b.ranges);
@@ -552,14 +568,23 @@ const agoWord = (n: number) => (n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n
  * When a section was last recited and how it stands against its due day: two facts, each what the engine
  * recorded. "Recited 17 days ago" is the days since its last recitation; "due 3 days ago" is the days past its
  * due day (its interval), which is not the same as late: a section is late only past its deadline. Sections
- * listed as one row (`passages`) need not share a due day, so the row says "past due" without a figure.
+ * listed as one row (`groupPassages`) need not share a due day: the row says the span its sections have ("due 3–5
+ * days ago", "due in 2–4 days"), as `backLine` gives the span of their intervals, so every row carries its figure.
  */
-export function rowTiming(p: Pick<PassageWhy, 'lastRecitedDays' | 'overdueDays' | 'dueInDays' | 'held'> & { passages?: number[] }): string {
+export function rowTiming(p: Pick<PassageWhy, 'lastRecitedDays' | 'overdueDays' | 'dueInDays' | 'held'> & { overdueMin?: number; dueInMax?: number }): string {
   const recited = p.lastRecitedDays === null ? 'Not recited here yet' : `Recited ${agoWord(p.lastRecitedDays)}`;
   if (p.held === 'by heart') return `${recited} · checked once a year`;
-  const several = (p.passages?.length ?? 1) > 1;
-  // Several sections in one row need not share a due day (the row holds the largest days past due and the smallest days until due): only "past due" can be said of it, and otherwise nothing.
-  if (several) return p.overdueDays > 0 ? `${recited} · past due` : recited;
-  const due = p.overdueDays > 0 ? `due ${agoWord(p.overdueDays)}` : p.dueInDays > 0 ? (p.dueInDays === 1 ? 'due tomorrow' : `due in ${p.dueInDays} days`) : 'due today';
-  return `${recited} · ${due}`;
+  return `${recited} · ${dueWord(p)}`;
+}
+
+/** Days past due or until due, one figure or a group's span (`overdueMin`–`overdueDays`, `dueInDays`–`dueInMax`). */
+function dueWord(p: Pick<PassageWhy, 'overdueDays' | 'dueInDays'> & { overdueMin?: number; dueInMax?: number }): string {
+  if (p.overdueDays > 0) {
+    const least = Math.max(1, Math.min(p.overdueDays, p.overdueMin ?? p.overdueDays));
+    return least === p.overdueDays ? `due ${agoWord(p.overdueDays)}` : `due ${least}–${p.overdueDays} days ago`;
+  }
+  if (p.dueInDays <= 0) return 'due today';
+  const most = Math.max(p.dueInDays, p.dueInMax ?? p.dueInDays);
+  if (most > p.dueInDays) return `due in ${p.dueInDays}–${most} days`;
+  return p.dueInDays === 1 ? 'due tomorrow' : `due in ${p.dueInDays} days`;
 }

@@ -52,13 +52,45 @@ export const readOf = (reads: readonly (ReadingDay | null | undefined)[], i: num
  */
 export const dayMinutes = (days: readonly ForecastDay[], reads: readonly (ReadingDay | null | undefined)[], i: number) => hifzMinutesOf(days[i]) + (readOf(reads, i)?.minutes ?? 0);
 
+/**
+ * Minutes rounded so the parts add up to their rounded total (largest remainder): 5.4 and 0.6 are 5 and 1 of 6,
+ * never 5 and 1 of 5. A part can come out 0 beside a larger one (said "under a minute").
+ */
+export function wholeParts(values: readonly number[]): number[] {
+  const clean = values.map((v) => (Number.isFinite(v) ? Math.max(0, v) : 0));
+  const total = Math.round(clean.reduce((sum, v) => sum + v, 0));
+  const out = clean.map(Math.floor);
+  let left = total - out.reduce((sum, v) => sum + v, 0);
+  const order = clean.map((v, k) => ({ k, rest: v - Math.floor(v) })).sort((x, y) => y.rest - x.rest || x.k - y.k);
+  for (const { k } of order) {
+    if (left <= 0) break;
+    out[k]++;
+    left--;
+  }
+  return out;
+}
+
 /** What VoiceOver says of a day: its name, and its minutes or that it is a rest day. */
 export function daySaid(days: readonly ForecastDay[], reads: readonly (ReadingDay | null | undefined)[], i: number): string {
   const d = days[i];
   const read = readOf(reads, i);
   const layers = stackOf(d, read);
-  const what = d.rest && !read ? 'rest day' : layers.length === 0 ? 'nothing planned' : `${counted(Math.round(dayMinutes(days, reads, i)), 'minute')}, ${[...layers].reverse().map((l) => `${l.label.toLowerCase()} ${Math.max(1, Math.round(l.minutes))}`).join(', ')}`;
+  const top = [...layers].reverse();
+  // The parts add up to the minutes said (and drawn over the bar): rounded together, never each on its own.
+  const whole = wholeParts(top.map((l) => l.minutes));
+  const total = whole.reduce((sum, n) => sum + n, 0);
+  const what =
+    d.rest && !read ? 'rest day' : layers.length === 0 ? 'nothing planned' : `${counted(total, 'minute')}, ${top.map((l, k) => `${l.label.toLowerCase()} ${whole[k] > 0 ? whole[k] : 'under a minute'}`).join(', ')}`;
   return `${dayName(i, d.day)}, ${what}${d.lighter && !d.rest ? ', lighter day' : ''}`;
+}
+
+/** A day's minutes as its row says them at large text, where the bars give way to words: "12 min", "Rest day". */
+export function dayRowWord(days: readonly ForecastDay[], reads: readonly (ReadingDay | null | undefined)[], i: number): string {
+  const d = days[i];
+  const read = readOf(reads, i);
+  if (d.rest && !read) return 'Rest day';
+  if (stackOf(d, read).length === 0) return 'Nothing planned';
+  return `${wholeParts(stackOf(d, read).map((l) => l.minutes)).reduce((sum, n) => sum + n, 0)} min`;
 }
 
 /**

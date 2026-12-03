@@ -115,7 +115,7 @@ function Preview({ state, open, below, expand, options }: { state: TodayState; o
         <LogSession prefill={plan.find((t) => !t.done)?.id} onDone={() => {}} />
       ) : (
         <>
-          <TodayScreen preview={{ open, skipped: fixture.skipped, below, expand }} />
+          <TodayScreen preview={{ open, skipped: fixture.skipped, below, expand, late: fixture.late }} />
           <FloatingBar state={TABS as never} navigateToTab={() => {}} emitter={{ emit: () => ({ defaultPrevented: false }) } as never} />
         </>
       )}

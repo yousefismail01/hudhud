@@ -79,6 +79,18 @@ export function attentionOf(snapshot: Snapshot, settings: PlanSettings, now: num
   return out;
 }
 
+/**
+ * How many memorized sections are past their deadline now: the late part of `attentionOf` (D-F). What Today's
+ * "N overdue" mark and "N sections need review" line count, so they never say more than You's "Needs attention"
+ * (which adds the slipping ones) for the same store. (The engine's `planStatus().behind` is its own overloaded
+ * input, read at the start of the day; no screen counts with it.)
+ */
+export function lateSections(attention: ReadonlyMap<number, Attention>): number {
+  let late = 0;
+  for (const why of attention.values()) if (why === 'late') late++;
+  return late;
+}
+
 const attentionMemo = new WeakMap<Snapshot, { settings: PlanSettings; now: number; agenda: Agenda; out: ReadonlyMap<number, Attention> }>();
 
 /** A surah's health with what it is made of: its memorized sections, how many need attention (slipping or past their date), and the juz of its weakest section. */

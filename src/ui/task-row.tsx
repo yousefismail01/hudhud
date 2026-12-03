@@ -1,7 +1,7 @@
-import { counted, spokenText, titleOfRanges, unbroken } from '@/lib/labels';
+import { counted, spokenText, taskPlace, unbroken } from '@/lib/labels';
 import type { Task } from '@/lib/plan';
 import { KindTile, ListRow } from '@/ui/list';
-import { lookOf, shortTitle, symbolOf } from '@/ui/task-look';
+import { lookOf, mainRanges, mainTitle, symbolOf } from '@/ui/task-look';
 
 const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
 
@@ -9,7 +9,7 @@ export type TaskRowState = 'pending' | 'skipped' | 'done';
 
 /**
  * A task as a row of a grouped list, the one row for Today (Up next, Skipped, Completed) and Week ahead (Q-036):
- * its kind on a tinted tile, the kind's name, what it covers (named from its ranges, never the stored title),
+ * its kind on a tinted tile, the kind's name, what it covers (as the featured card names it),
  * and its minutes (or how it went). `about` marks a forecast day's minutes as an estimate; `goal` adds the
  * goal it serves under the place. Today's rows open the task's sheet; a later day's opens where the work is.
  */
@@ -33,7 +33,8 @@ export function TaskRow({
   const amount = about ? `about ${minutes} min` : `${minutes} min`;
   const detail = state === 'done' ? (task.rating ? RATING_WORD[task.rating] : 'Done') : state === 'skipped' ? undefined : amount;
   const title = task.extra && !task.logged ? `${look.label}, extra` : task.logged ? `${look.label}, logged` : look.label;
-  const place = unbroken(shortTitle(task, titleOfRanges));
+  // The featured card's own words on one line (lib/labels `taskPlace`): a task reads the same wherever it is named.
+  const place = unbroken(taskPlace(mainTitle(task), mainRanges(task)));
   const quiet = state !== 'pending';
   return (
     <ListRow

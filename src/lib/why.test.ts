@@ -1,10 +1,10 @@
-import { passageRange, surahOfAyah, surahs } from '@/data/quran';
+import { passageOfAyah, passageRange, surahOfAyah, surahRange, surahs } from '@/data/quran';
 import { afterDayWith } from '@/lib/forecast';
 import { addGoal } from '@/lib/goals';
 import { buildPlan, DEFAULT_SETTINGS, explainPlan, isDueOn, NO_AGENDA, noorFor, type PlanSettings, rebuildPlan } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { juz, NOW, type Part, snapshotOf } from '@/lib/testing';
-import { backLine, rowReason, rowTiming, SHORT_WORDS, SUMMARY_WORDS, type Why, whyOf, whyTitle } from '@/lib/why';
+import { backLine, groupPassages, type PassageWhy, rowReason, rowTiming, SHORT_WORDS, SUMMARY_WORDS, type Why, whyOf, whyTitle } from '@/lib/why';
 
 const noonOf = (key: string) => {
   const [y, m, d] = key.split('-').map(Number);
@@ -83,7 +83,10 @@ describe('reasons agree with what the engine did, over a simulated month', () =>
           }
           // Pieces are the engine's, the run first; a run that continues from yesterday says where.
           expect(why.pieces.map((x) => x.role)).toEqual(task.pieces!.map((x) => x.role));
-          expect(why.pieces.flatMap((piece) => piece.passages).sort((x, y) => x - y)).toEqual(why.passages.map((p) => p.passage));
+          expect(why.pieces.flatMap((piece) => piece.passages).sort((x, y) => x - y)).toEqual(why.passages.map((p) => p.passage).sort((x, y) => x - y));
+          // The rows follow the order recited (the pieces' own order, as "Picks up at …" reads it), never mushaf order.
+          expect(why.passages.map((p) => p.passage)).toEqual([...new Set(task.pieces!.flatMap((piece) => piece.ranges.flatMap((r) => why.passages.map((p) => p.passage).filter((n) => passageRange(n).start <= r.end && passageRange(n).end >= r.start))))]);
+          if (why.picksUpAt && why.passages.length) expect(why.passages[0].title.startsWith(why.picksUpAt.replace(/ \d+$/, ''))).toBe(true);
           // The first words say truly where it begins.
           if (why.newRound) expect(why.summary).toMatch(/^New round from /);
           else if (why.picksUpAt) expect(why.summary).toContain(why.picksUpAt);
@@ -314,8 +317,23 @@ describe('the Why sheet in words (title, a section\u2019s reason, its timing)', 
     expect(rowTiming({ ...t, lastRecitedDays: 1, dueInDays: 4 })).toBe('Recited yesterday · due in 4 days');
     expect(rowTiming({ ...t, lastRecitedDays: null })).toBe('Not recited here yet · due today');
     expect(rowTiming({ ...t, held: 'by heart' })).toBe('Recited 17 days ago · checked once a year');
-    // Several sections in one row need not share a due day: no figure is claimed.
-    expect(rowTiming({ ...t, overdueDays: 3, passages: [1, 2] })).toBe('Recited 17 days ago · past due');
-    expect(rowTiming({ ...t, passages: [1, 2] })).toBe('Recited 17 days ago');
+    // Several sections in one row need not share a due day: the row says their span, never a bare "past due".
+    expect(rowTiming({ ...t, overdueDays: 5, overdueMin: 3 })).toBe('Recited 17 days ago · due 3–5 days ago');
+    expect(rowTiming({ ...t, overdueDays: 3, overdueMin: 3 })).toBe('Recited 17 days ago · due 3 days ago');
+    expect(rowTiming({ ...t, dueInDays: 2, dueInMax: 4 })).toBe('Recited 17 days ago · due in 2–4 days');
+    expect(rowTiming({ ...t, dueInMax: 0 })).toBe('Recited 17 days ago · due today');
+  });
+
+  it('every row of a grouped section carries its figure (groupPassages + rowTiming)', () => {
+    const mulk = passageOfAyah(surahRange(67).start);
+    const base: PassageWhy = { passage: mulk, title: '', lastRecitedDays: 20, comesRoundDays: 14, held: 'steady', overdueDays: 4, dueInDays: 0, confidence: 'solid', chosen: 'walk' };
+    const rows = groupPassages([base, { ...base, passage: mulk + 1, overdueDays: 6 }]);
+    expect(rows).toHaveLength(1);
+    expect(rowTiming(rows[0])).toBe('Recited 20 days ago · due 4–6 days ago');
+    // Due today beside due later is two rows: one span never mixes the two.
+    expect(groupPassages([{ ...base, overdueDays: 0 }, { ...base, passage: mulk + 1, overdueDays: 0, dueInDays: 2 }])).toHaveLength(2);
+    for (const row of groupPassages([base, { ...base, passage: mulk + 1, overdueDays: 6 }, { ...base, passage: mulk + 2, overdueDays: 0, dueInDays: 3 }])) {
+      expect(rowTiming(row)).toMatch(/due (today|tomorrow|yesterday|in \d|\d)/);
+    }
   });
 });
