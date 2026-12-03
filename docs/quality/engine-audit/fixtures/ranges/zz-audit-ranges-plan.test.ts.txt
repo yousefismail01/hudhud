@@ -1,0 +1,225 @@
+/**
+ * AUDIT (engine-audit/ranges): random inventories across all 114 surahs through buildPlan (day 0) and simulate
+ * (several weeks), checked against an independent coverage model: ids valid, review only memorized, new only
+ * not memorized, no ayah twice in a task or across the day's tasks, pieces add up to the task, titles name
+ * what the task covers. Seeded; prints counts and the first examples of each finding.
+ */
+import { hizbRange, juzRange, passageRange, quarterRange, surahOfAyah, surahRange, surahs, TOTAL_AYAHS } from '@/data/quran';
+import type { ProgressRow } from '@/lib/db';
+import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
+import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
+import { AyahState, DAY_MS } from '@/lib/strength';
+import { NOW } from '@/lib/testing';
+import { simulate } from '@/lib/testing-sim';
+
+type R = { start: number; end: number };
+const N = TOTAL_AYAHS;
+function mulberry32(seed: number) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const ref = (id: number) => { const s = surahOfAyah(id); return `${s.n}:${id - s.start + 1}`; };
+const rr = (rs: R[]) => rs.map((r) => (r.start === r.end ? ref(r.start) : `${ref(r.start)}-${ref(r.end)}`)).join(',');
+
+/** A random inventory: memorized ranges of mixed strength and age, some relearning, some tried-and-forgotten. */
+function inventory(rand: () => number): { snapshot: Snapshot; label: string } {
+  const int = (a: number, b: number) => a + Math.floor(rand() * (b - a + 1));
+  const rows = new Map<number, ProgressRow>();
+  const shape = int(0, 9);
+  const parts: R[] = [];
+  const add = (r: R) => parts.push({ start: Math.max(1, r.start), end: Math.min(N, r.end) });
+  if (shape === 0) { /* empty */ }
+  else if (shape === 1) { const a = int(1, N); add({ start: a, end: a }); }
+  else if (shape === 2) { for (let k = int(1, 8); k > 0; k--) add(surahRange(int(1, 114))); }
+  else if (shape === 3) { for (let k = int(1, 4); k > 0; k--) add(juzRange(int(1, 30))); }
+  else if (shape === 4) { add({ start: 1, end: N }); for (let k = int(0, 20); k > 0; k--) { const a = int(1, N); rows.set(a, { ayah_id: a, state: AyahState.NotStarted, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: NOW }); } }
+  else if (shape === 5) { for (let k = int(1, 6); k > 0; k--) { const s = surahRange(int(1, 114)); const a = int(s.start, s.end); add({ start: a, end: int(a, s.end) }); } }
+  else if (shape === 6) { for (let k = int(1, 30); k > 0; k--) add(passageRange(int(1, 556))); }
+  else if (shape === 7) { add(surahRange(2)); for (let k = int(1, 10); k > 0; k--) { const a = int(surahRange(2).start, surahRange(2).end); rows.set(a, { ayah_id: a, state: AyahState.NotStarted, strength: 0, last_reviewed_at: 0, memorized_at: 0, updated_at: NOW }); } }
+  else if (shape === 8) { add(juzRange(30)); add(juzRange(29)); const a = int(1, N - 300); add({ start: a, end: a + int(0, 300) }); }
+  else { for (let k = int(5, 40); k > 0; k--) { const a = int(1, N); add({ start: a, end: Math.min(N, a + int(0, 40)) }); } }
+  for (const r of parts) {
+    const kind = rand();
+    const strength = [0.3, 0.5, 0.6, 0.75, 0.89, 0.95, 1][int(0, 6)];
+    const reviewed = int(0, 90);
+    const learned = rand() < 0.4 ? int(0, 40) : -1;
+    for (let id = r.start; id <= r.end; id++) {
+      if (rows.has(id)) continue;
+      if (kind < 0.08) rows.set(id, { ayah_id: id, state: AyahState.Memorizing, strength: 0.2, last_reviewed_at: NOW - reviewed * DAY_MS, memorized_at: 0, updated_at: NOW });
+      else if (kind < 0.12) rows.set(id, { ayah_id: id, state: AyahState.NotStarted, strength: 0, last_reviewed_at: NOW - int(0, 3) * DAY_MS, memorized_at: 0, updated_at: NOW });
+      else rows.set(id, { ayah_id: id, state: AyahState.Memorized, strength, last_reviewed_at: NOW - reviewed * DAY_MS, memorized_at: learned < 0 ? 0 : NOW - learned * DAY_MS, updated_at: NOW });
+    }
+  }
+  return { snapshot: withRows(emptySnapshot(), [...rows.values()]), label: `shape ${shape}, parts ${parts.length}` };
+}
+
+function settingsOf(rand: () => number): PlanSettings {
+  const int = (a: number, b: number) => a + Math.floor(rand() * (b - a + 1));
+  return {
+    ...DEFAULT_SETTINGS,
+    minutes: [5, 10, 15, 30, 45, 60, 90, 120][int(0, 7)],
+    direction: (['juz', 'end', 'start'] as const)[int(0, 2)],
+    goal: (['all', 'all', 'keep'] as const)[int(0, 2)],
+  };
+}
+
+// ---------------------------------------------------------------- title parser (reader's reading)
+const byName = new Map(surahs.map((s) => [s.en, s.n]));
+const surahN = (w: string) => { const n = byName.get(w); if (!n) throw new Error(`unknown surah word "${w}"`); return n; };
+const at = (s: number, a: number) => { const r = surahRange(s); if (a < 1 || a > surahs[s - 1].ayahs) throw new Error(`no ayah ${s}:${a}`); return r.start + a - 1; };
+const NAME = `(${[...surahs].map((x) => x.en).sort((a, b) => b.length - a.length).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`;
+const re = (src: string) => new RegExp(`^${src.replace(/\(\\S\+\)/g, NAME)}$`);
+const QW: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4 };
+/** Ayahs a title claims, and whether the claim is exact (false: "and N more" / "in parts"). */
+function parseTitle(t: string): { claimed: R[]; exact: boolean } {
+  let s = t.replace(/⁠/g, '').replace(/ /g, ' ');
+  s = s.replace(/Hizb (\d+), (first|second|third|fourth) quarter/g, (_m, h, q) => `§Q${(Number(h) - 1) * 4 + QW[q]}`);
+  let exact = true;
+  const more = s.match(/^(.*) and (\d+) more$/);
+  if (more) { s = more[1]; exact = false; }
+  const parts = s.split(/, | and /);
+  const claimed: R[] = [];
+  let ctx = 0;
+  for (const p of parts) {
+    let m: RegExpMatchArray | null;
+    let r: R;
+    if ((m = p.match(/^§Q(\d+)$/))) r = quarterRange(Number(m[1]));
+    else if ((m = p.match(/^Juz (\d+)$/))) r = juzRange(Number(m[1]));
+    else if ((m = p.match(/^Hizb (\d+)$/))) r = hizbRange(Number(m[1]));
+    else if ((m = p.match(re(String.raw`(\S+) (\d+) to (\S+) (\d+)`)))) r = { start: at(surahN(m[1]), +m[2]), end: at(surahN(m[3]), +m[4]) };
+    else if ((m = p.match(re(String.raw`(\S+) to (\S+)`)))) r = { start: surahRange(surahN(m[1])).start, end: surahRange(surahN(m[2])).end };
+    else if ((m = p.match(re(String.raw`(\S+) (\d+)–(\d+)`)))) r = { start: at(surahN(m[1]), +m[2]), end: at(surahN(m[1]), +m[3]) };
+    else if ((m = p.match(re(String.raw`(\S+) (\d+)`)))) r = { start: at(surahN(m[1]), +m[2]), end: at(surahN(m[1]), +m[2]) };
+    else if ((m = p.match(/^(\d+)–(\d+)$/))) r = { start: at(ctx, +m[1]), end: at(ctx, +m[2]) };
+    else if ((m = p.match(/^(\d+)$/))) r = { start: at(ctx, +m[1]), end: at(ctx, +m[1]) };
+    else if ((m = p.match(re(String.raw`(\S+)`)))) r = surahRange(surahN(m[1]));
+    else throw new Error(`unparsed part "${p}" of "${t}"`);
+    if (r.end < r.start) throw new Error(`reversed claim "${p}" in "${t}"`);
+    claimed.push(r);
+    ctx = surahOfAyah(r.end).n;
+  }
+  return { claimed, exact };
+}
+
+let simDays = 0;
+type Finding = { kind: string; text: string };
+const found = new Map<string, { n: number; examples: string[] }>();
+const note = (f: Finding) => {
+  const e = found.get(f.kind) ?? { n: 0, examples: [] };
+  e.n++;
+  if (e.examples.length < 4) e.examples.push(f.text);
+  found.set(f.kind, e);
+};
+afterAll(() => {
+  const lines = [...found.entries()].map(([k, v]) => `${k}: ${v.n}\n    ${v.examples.join('\n    ')}`);
+  console.log(`PLAN FUZZ FINDINGS (sim days ${simDays})\n${lines.join('\n') || '(none)'}`);
+});
+
+const idsOf = (rs: R[]) => rs.flatMap((r) => Array.from({ length: Math.max(0, r.end - r.start + 1) }, (_, i) => r.start + i));
+const covered = (rs: R[]) => { const c = new Uint8Array(N + 2); for (const id of idsOf(rs)) c[id] = 1; return c; };
+
+const mainTitleOf = (t: Task) => { if (!t.then) return t.title; const cut = t.title.lastIndexOf(', then '); return cut > 0 ? t.title.slice(0, cut) : t.title; };
+function checkPlan(plan: Task[], snap: Snapshot, ctx: string) {
+  const dayCount = new Map<number, string>();
+  for (const t of plan) {
+    const where = `${ctx} ${t.id} "${t.title}" [${rr(t.ranges)}]`;
+    for (const r of t.ranges) {
+      if (!Number.isInteger(r.start) || !Number.isInteger(r.end) || r.start < 1 || r.end > N) note({ kind: 'A invalid id', text: where });
+      if (r.end < r.start) note({ kind: 'A reversed/empty range', text: where });
+    }
+    const ids = idsOf(t.ranges);
+    const seen = new Set<number>();
+    for (const id of ids) {
+      if (seen.has(id)) { note({ kind: 'D ayah twice within a task', text: `${where} at ${ref(id)}` }); break; }
+      seen.add(id);
+    }
+    const review = t.kind !== 'new';
+    const badState = ids.find((id) => (review ? snap.state[id] !== AyahState.Memorized : snap.state[id] === AyahState.Memorized));
+    if (badState !== undefined) note({ kind: review ? 'B review names an unmemorized ayah' : 'C new names a memorized ayah', text: `${where} at ${ref(badState)} state ${snap.state[badState]}` });
+    for (const id of seen) {
+      const other = dayCount.get(id);
+      if (other && other !== t.id) { note({ kind: 'D ayah in two tasks of the day', text: `${ctx} ${ref(id)} in ${other} and ${t.id}` }); break; }
+      dayCount.set(id, t.id);
+    }
+    // representation: sorted? merged?
+    const sorted = t.ranges.every((r, i) => i === 0 || r.start > t.ranges[i - 1].end);
+    const merged = t.ranges.every((r, i) => i === 0 || r.start > t.ranges[i - 1].end + 1);
+    if (!sorted) note({ kind: `R ${t.kind} ranges not in mushaf order`, text: where });
+    else if (!merged) note({ kind: `R ${t.kind} ranges adjacent, unmerged`, text: where });
+    if (t.pieces) {
+      const c = covered(t.ranges);
+      const pc = new Uint8Array(N + 2);
+      for (const p of t.pieces) for (const id of idsOf(p.ranges)) {
+        if (pc[id]) note({ kind: 'E ayah in two pieces', text: `${where} ${ref(id)}` });
+        pc[id] = 1;
+      }
+      for (let i = 1; i <= N; i++) if (c[i] !== pc[i]) { note({ kind: 'E pieces differ from task ranges', text: `${where} at ${ref(i)}` }); break; }
+      for (const p of t.pieces) for (const j of p.joined ?? []) {
+        const inPiece = covered(p.ranges);
+        if (idsOf(j.ranges).some((id) => !inPiece[id])) note({ kind: 'E joined outside its piece', text: where });
+      }
+      // The task's title (what the log keeps) against what it covers.
+      if (t.pieces.length > 1 && t.title === t.pieces[0].title) note({ kind: 'G old title names the first piece only (log keeps it)', text: `${where} pieces: ${t.pieces.map((p) => `${p.role} "${p.title}"`).join(' + ')}` });
+    }
+    if (t.kind === 'old' && t.pieces && t.pieces.length > 1 && mainTitleOf(t).includes(', then ')) note({ kind: 'H Today card/sheet name from a wrapped title: pulled pieces never named', text: `${where} pieces: ${t.pieces.map((p) => `${p.role} "${p.title}"`).join(' + ')}` });
+    // Claims of the words against the ranges.
+    const claimCheck = (title: string, ranges: R[], label: string) => {
+      const truth = covered(ranges);
+      const parts = title.split(', then ');
+      const claimed: R[] = [];
+      let exact = true;
+      for (const part of parts) {
+        if (/, in parts$/.test(part)) { exact = false; continue; }
+        try { const c = parseTitle(part); if (!c.exact) exact = false; for (const r of c.claimed) claimed.push(r.start <= r.end ? r : { start: r.end, end: r.start }); }
+        catch (e) {
+          // backward portion titles: "An-Nas to Al-Falaq", "Al-Falaq 3 to Al-Ikhlas 2"
+          const m = part.match(re(String.raw`(\S+)(?: (\d+))? to (\S+)(?: (\d+))?`));
+          if (m && surahN(m[1]) > surahN(m[3])) {
+            const hi = surahN(m[1]); const lo = surahN(m[3]);
+            claimed.push({ start: m[4] ? at(lo, +m[4]) : surahRange(lo).start, end: m[2] ? at(hi, +m[2]) : surahRange(hi).end });
+            note({ kind: `T backward title read in mushaf order (${label})`, text: `"${part}" for [${rr(ranges)}]` });
+          } else { note({ kind: `T unparsed title (${label})`, text: `"${title}": ${(e as Error).message}` }); return; }
+        }
+      }
+      const cc = covered(claimed);
+      let extra = 0; let missing = 0; let ex = 0;
+      for (let i = 1; i <= N; i++) { if (cc[i] && !truth[i]) { extra++; ex ||= i; } if (!cc[i] && truth[i]) missing++; }
+      if (extra) note({ kind: `T title claims ayahs not in the task (${label})`, text: `"${title}" claims ${extra} extra e.g. ${ref(ex)} for [${rr(ranges)}] task title "${t.title}" then ${t.then ? `"${t.then.title}" [${rr(t.then.ranges)}]` : '-'} retry ${!!t.retry} relearn ${!!t.relearn}` });
+      if (exact && missing) note({ kind: `T title omits ayahs of the task (${label})`, text: `"${title}" omits ${missing} for [${rr(ranges)}] then ${t.then ? `"${t.then.title}" [${rr(t.then.ranges)}]` : '-'}` });
+    };
+    if (t.pieces) for (const p of t.pieces) claimCheck(p.title, p.ranges, `old piece ${p.role}`);
+    else if (!t.part) claimCheck(t.then ? mainTitleOf(t) : t.title, t.then ? t.ranges.filter((r) => !t.then!.ranges.some((x) => x.start === r.start && x.end === r.end)) : t.ranges, t.kind);
+    if (t.then) {
+      const c = covered(t.ranges);
+      if (idsOf(t.then.ranges).some((id) => !c[id])) note({ kind: 'F then outside the task', text: where });
+    }
+  }
+}
+
+describe('AUDIT plans from random inventories', () => {
+  test('day 0: buildPlan over 1500 random inventories', () => {
+    const rand = mulberry32(42);
+    for (let i = 0; i < 1500; i++) {
+      const { snapshot, label } = inventory(rand);
+      const settings = settingsOf(rand);
+      const plan = buildPlan(snapshot, settings, NOW);
+      checkPlan(plan, snapshot, `#${i} ${label} ${settings.minutes}min ${settings.direction}/${settings.goal}`);
+    }
+  });
+
+  test('simulate 40 days over 60 random inventories (mixed ratings)', () => {
+    const rand = mulberry32(7);
+    for (let i = 0; i < 60; i++) {
+      const { snapshot, label } = inventory(rand);
+      const settings = settingsOf(rand);
+      simulate({
+        start: snapshot, settings, days: 40, pattern: (['mixed', 'skips', 'partial', 'solid'] as const)[i % 4],
+        onDay: (d) => (simDays++, checkPlan)(d.plan, d.before, `sim#${i} ${label} ${settings.minutes}min ${settings.direction} day ${d.day}`),
+      });
+    }
+  });
+});

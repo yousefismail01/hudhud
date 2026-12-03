@@ -1,0 +1,61 @@
+import { settleAgenda } from '@/lib/agenda';
+import { addExtra } from '@/lib/extra';
+import { withRecitation } from '@/lib/forecast';
+import { buildPlan, rebuildPlan, type Task } from '@/lib/plan';
+import { applyRecitation } from '@/lib/recitation';
+import { type Confidence, dayKey } from '@/lib/strength';
+import { NOW } from '@/lib/testing';
+import { scenario } from '@/lib/zz-audit-oblig-gen';
+
+const show = (ts: Task[]) =>
+  ts
+    .map(
+      (t) =>
+        `  ${t.id}${t.done ? '(done)' : ''} ${t.kind} "${t.title}" ${JSON.stringify(t.ranges)} ${t.minutes?.toFixed(2)}m${t.pieces ? ' pieces=' + t.pieces.map((p) => p.role + ':' + JSON.stringify(p.ranges)).join(';') : ''}`,
+    )
+    .join('\n');
+const rate = (seed: number, k: number): Confidence => (['solid', 'solid', 'shaky', 'weak'] as const)[(seed * 7 + k * 3) % 4];
+const SEEDS = (process.env.SEEDS ?? '').split(',').filter(Boolean).map(Number);
+const MODE = process.env.MODE ?? 'rebuild';
+it('debug', () => {
+  for (const seed of SEEDS) {
+    const s = scenario(seed);
+    let agenda = settleAgenda(s.agenda, s.snapshot, s.settings, NOW).agenda;
+    let snapshot = s.snapshot;
+    let plan = buildPlan(snapshot, s.settings, NOW, agenda);
+    const lines = [`SEED ${seed}: ${s.desc}`, 'built:', show(plan)];
+    if (MODE === 'rebuild') {
+      const order = seed % 2 ? [...plan].reverse() : [...plan];
+      for (const [k, t0] of order.entries()) {
+        const task = plan.find((t) => t.id === t0.id && !t.done);
+        if (!task) continue;
+        const rating = rate(seed, k);
+        const rec = applyRecitation({ snapshot, task, rating, time: NOW, startedAt: 0, day: dayKey(NOW), settings: s.settings, log: [] });
+        snapshot = rec.after;
+        agenda = withRecitation(agenda, { ...rec, time: NOW });
+        plan = rebuildPlan(snapshot, s.settings, NOW, plan.map((t) => (t.id === task.id ? rec.doneTask : t)), agenda);
+        lines.push(`after reciting ${task.id} (${rating}) and rebuilding:`, show(plan));
+      }
+    } else {
+      for (let round = 0; round < 6; round++) {
+        const task = plan.find((t) => !t.done);
+        if (task) {
+          const rec = applyRecitation({ snapshot, task, rating: 'solid', time: NOW, startedAt: 0, day: dayKey(NOW), settings: s.settings, log: [] });
+          snapshot = rec.after;
+          agenda = withRecitation(agenda, { ...rec, time: NOW });
+          plan = plan.map((t) => (t === task ? rec.doneTask : t));
+          lines.push(`recited ${task.id} solid; walk=${agenda.walk}`);
+          continue;
+        }
+        for (const kind of ['review', 'new'] as const) {
+          const added = addExtra(snapshot, s.settings, NOW, plan, agenda, kind);
+          if (!added) continue;
+          plan = added.plan;
+          lines.push(`added extra ${kind}:`, show([added.task]));
+          break;
+        }
+      }
+    }
+    console.log(lines.join('\n'));
+  }
+});

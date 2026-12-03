@@ -1,0 +1,37 @@
+/** AUDIT (temporary): a passage whose ayahs hold different recorded strengths (recited across two days). */
+import { appendFileSync, writeFileSync } from 'fs';
+import { passageRange } from '@/data/quran';
+import { DEFAULT_SETTINGS, passageOutlook } from '@/lib/plan';
+import { NOW, snapshotOf, juz } from '@/lib/testing';
+const OUT = process.env.OUT ?? '/dev/null';
+const log = (s: string) => appendFileSync(OUT, s + '\n');
+beforeAll(() => writeFileSync(OUT, ''));
+test('mixed passage tiers', () => {
+  const settings = { ...DEFAULT_SETTINGS, goal: 'keep' as const, minutes: 30 };
+  const P = 523;
+  const r = passageRange(P);
+  const mid = Math.floor((r.start + r.end) / 2);
+  const base = [{ ranges: [juz(28), juz(30)], strength: 0.9, reviewedDaysAgo: 3 }];
+  const cases: [string, { ranges: { start: number; end: number }[]; strength: number; reviewedDaysAgo: number }[]][] = [
+    ['all softened 0.89', [{ ranges: [r], strength: 0.89, reviewedDaysAgo: 1 }]],
+    ['first half softened 0.89, rest settled 1.0', [{ ranges: [{ start: r.start, end: mid }], strength: 0.89, reviewedDaysAgo: 1 }, { ranges: [{ start: mid + 1, end: r.end }], strength: 1, reviewedDaysAgo: 1 }]],
+    ['first half forgot 0.3 (yesterday), rest settled 1.0', [{ ranges: [{ start: r.start, end: mid }], strength: 0.3, reviewedDaysAgo: 1 }, { ranges: [{ start: mid + 1, end: r.end }], strength: 1, reviewedDaysAgo: 1 }]],
+    ['first half shaky 0.6, rest settled 1.0', [{ ranges: [{ start: r.start, end: mid }], strength: 0.6, reviewedDaysAgo: 1 }, { ranges: [{ start: mid + 1, end: r.end }], strength: 1, reviewedDaysAgo: 1 }]],
+    ['all settled 1.0', [{ ranges: [r], strength: 1, reviewedDaysAgo: 1 }]],
+  ];
+  for (const [name, parts] of cases) {
+    const snap = snapshotOf([...base, ...parts]);
+    const o = passageOutlook(snap, settings, NOW).find((p) => p.passage === P)!;
+    log(`${name}: tier=${o.tier} interval=${o.intervalDays} due=${o.dueDay} effective(avg)=${o.strength.toFixed(3)}`);
+  }
+  // A longer cycle: 20 juz at 30 minutes; a third of the passage Forgot yesterday, the rest settled
+  const third = r.start + Math.floor((r.end - r.start) / 3);
+  const big = snapshotOf([
+    { ranges: Array.from({ length: 19 }, (_, i) => juz(10 + i)), strength: 0.9, reviewedDaysAgo: 5 },
+    { ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 5 },
+    { ranges: [{ start: r.start, end: third }], strength: 0.3, reviewedDaysAgo: 1 },
+    { ranges: [{ start: third + 1, end: r.end }], strength: 1, reviewedDaysAgo: 1 },
+  ]);
+  const o2 = passageOutlook(big, settings, NOW).find((p) => p.passage === P)!;
+  log(`20 juz @30, first third forgot (0.3), rest settled: tier=${o2.tier} interval=${o2.intervalDays} due=${o2.dueDay} effective(avg)=${o2.strength.toFixed(3)}`);
+});

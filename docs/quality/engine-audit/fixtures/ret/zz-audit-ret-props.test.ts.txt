@@ -1,0 +1,103 @@
+/** AUDIT (temporary, never committed): coverage-of-credit and determinism properties over simulated days. */
+import { appendFileSync, writeFileSync } from 'fs';
+import { TOTAL_AYAHS } from '@/data/quran';
+import { DEFAULT_SETTINGS, type PlanSettings, type Task, buildPlan, rebuildPlan } from '@/lib/plan';
+import { applyRecitation } from '@/lib/recitation';
+import { withRows } from '@/lib/snapshot';
+import { stopPoints, stoppedTask } from '@/lib/stopped';
+import { AyahState, resetDayCache } from '@/lib/strength';
+import { mixedStart, simulate, spread, type Pattern } from '@/lib/testing-sim';
+
+const OUT = process.env.OUT ?? '/dev/null';
+const log = (s: string) => appendFileSync(OUT, s + '\n');
+beforeAll(() => writeFileSync(OUT, ''));
+
+const idsOf = (ranges: { start: number; end: number }[]) => {
+  const s = new Set<number>();
+  for (const r of ranges) for (let id = r.start; id <= r.end; id++) s.add(id);
+  return s;
+};
+const canon = (v: any): any => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => [k, canon(v[k])])) : v);
+const eq = (a: unknown, b: unknown) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+
+const SCENARIOS: { name: string; start: () => ReturnType<typeof spread>; settings: PlanSettings; pattern: Pattern }[] = [
+  { name: 'mixed 1-30 @30 mixed', start: () => mixedStart(1, 30), settings: { ...DEFAULT_SETTINGS, goal: 'keep', minutes: 30 }, pattern: 'mixed' },
+  { name: 'spread 20-30 @20 skips', start: () => spread(20, 30, 0.9, 40), settings: { ...DEFAULT_SETTINGS, goal: 'all', minutes: 20 }, pattern: 'skips' },
+  { name: 'spread 26-30 @45 solid learning', start: () => spread(26, 30, 0.9, 20), settings: { ...DEFAULT_SETTINGS, goal: 'all', minutes: 45 }, pattern: 'solid' },
+  { name: 'mixed 15-30 @10 partial', start: () => mixedStart(15, 30), settings: { ...DEFAULT_SETTINGS, goal: 'keep', minutes: 10 }, pattern: 'partial' },
+];
+
+test('P1–P4 over simulated days', () => {
+  for (const sc of SCENARIOS) {
+    let days = 0;
+    let piecesMismatch = 0;
+    let creditOutside = 0;
+    let creditUnmemorizedReview = 0;
+    let stopOutside = 0;
+    let stopsChecked = 0;
+    let buildNondet = 0;
+    let rebuildDiff = 0;
+    let lateDiff = 0;
+    const examples: string[] = [];
+    simulate({
+      start: sc.start(),
+      settings: sc.settings,
+      days: 120,
+      pattern: sc.pattern,
+      onDay: (d) => {
+        days++;
+        // P3 determinism: same inputs, cache cleared, copied snapshot
+        resetDayCache();
+        const again = buildPlan(withRows(d.before, []), d.settings, d.time, d.agenda);
+        if (!eq(again, d.plan)) buildNondet++;
+        // P4a: rebuilding with nothing done at the same instant gives the same plan
+        const rebuilt = rebuildPlan(d.before, d.settings, d.time, d.plan, d.agenda);
+        if (!eq(rebuilt, d.plan)) {
+          rebuildDiff++;
+          if (examples.length < 3) examples.push(`rebuild same-now d${d.day}: ${d.plan.map((t) => t.id).join(',')} -> ${rebuilt.map((t) => t.id).join(',')}`);
+        }
+        // P4b: same day, 11 hours later (noon -> 23:00)
+        const late = rebuildPlan(d.before, d.settings, d.time + 11 * 3600_000, d.plan, d.agenda);
+        if (!eq(late.map((t) => [t.id, t.ranges]), d.plan.map((t) => [t.id, t.ranges]))) {
+          lateDiff++;
+          if (examples.length < 6) examples.push(`rebuild 23:00 d${d.day}: ${d.plan.map((t) => `${t.id}:${t.ranges.map((r) => `${r.start}-${r.end}`).join(',')}`).join(' ')} -> ${late.map((t) => `${t.id}:${t.ranges.map((r) => `${r.start}-${r.end}`).join(',')}`).join(' ')}`);
+        }
+        for (const task of d.plan) {
+          // P1: an old review's ranges are exactly its pieces
+          if (task.kind === 'old' && task.pieces?.length) {
+            const a = idsOf(task.ranges);
+            const b = idsOf(task.pieces.flatMap((p) => p.ranges));
+            if (a.size !== b.size || [...a].some((id) => !b.has(id))) piecesMismatch++;
+          }
+          // P2: credit only to the task's own ayahs; review credits only memorized ayahs
+          const r = applyRecitation({ snapshot: d.before, task, rating: 'solid', time: d.time, startedAt: 0, day: d.key, settings: d.settings, log: [] });
+          const own = idsOf(task.ranges);
+          for (const row of r.rows) {
+            if (!own.has(row.ayah_id)) creditOutside++;
+            if (task.kind !== 'new' && d.before.state[row.ayah_id] !== AyahState.Memorized) creditUnmemorizedReview++;
+          }
+          // P2b: every stop point credits only the recited prefix
+          if (task.part) continue;
+          const points = stopPoints(task);
+          if (points.length < 2) continue;
+          const order: number[] = [];
+          const seen = new Set<number>();
+          const rs = task.kind === 'old' && task.pieces?.length ? task.pieces.flatMap((p) => p.ranges) : task.ranges;
+          for (const x of rs) for (let id = x.start; id <= x.end; id++) if (!seen.has(id)) (seen.add(id), order.push(id));
+          for (const p of points.slice(0, -1)) {
+            stopsChecked++;
+            const cut = stoppedTask(task, p.upTo, d.before)!;
+            const prefix = new Set(order.slice(0, order.indexOf(p.upTo) + 1));
+            const rr = applyRecitation({ snapshot: d.before, task: cut, rating: 'solid', time: d.time, startedAt: 0, day: d.key, settings: d.settings, log: [] });
+            for (const row of rr.rows) if (!prefix.has(row.ayah_id)) stopOutside++;
+          }
+        }
+      },
+    });
+    log(
+      `${sc.name}: days=${days} P1 piecesMismatch=${piecesMismatch} P2 creditOutside=${creditOutside} reviewCreditUnmemorized=${creditUnmemorizedReview} P2b stopsChecked=${stopsChecked} stopOutside=${stopOutside} P3 buildNondet=${buildNondet} P4a rebuildSameNowDiff=${rebuildDiff} P4b rebuildAt23Diff=${lateDiff}`,
+    );
+    for (const e of examples) log('   ' + e);
+  }
+  void TOTAL_AYAHS;
+});

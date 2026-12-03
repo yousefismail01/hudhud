@@ -1,0 +1,200 @@
+/**
+ * AUDIT ONLY (never commit). Part 1 extracts the exact state (snapshot rows, settings, agenda, time) of chosen
+ * simulated days to JSON fixtures; part 2 replays each fixture through buildPlan alone and checks the defect.
+ */
+import * as fs from 'fs';
+import { ayahRef, juzRange, passageOfAyah, passageRange, surahRange, TOTAL_AYAHS, type AyahRange } from '@/data/quran';
+import type { ProgressRow } from '@/lib/db';
+import { SHORT_SURAHS } from '@/lib/heart';
+import { type Agenda, buildPlan, DEFAULT_SETTINGS, explainPlan, type PlanSettings, type Task } from '@/lib/plan';
+import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
+import { AyahState, calendarDaysBetween } from '@/lib/strength';
+import { type Part, snapshotOf } from '@/lib/testing';
+import { mixedStart, type Pattern, simulate, spread } from '@/lib/testing-sim';
+
+const DIR = '/private/tmp/claude-501/-Users-yousef-Projects-hifz-app/902dcbd0-baf7-4739-9bd7-0b573902b3fb/scratchpad/engine-audit/shape/fixtures';
+const ref = (id: number) => {
+  const { surah, ayah } = ayahRef(id);
+  return `${surah.n}:${ayah}`;
+};
+const rr = (r: AyahRange) => (r.start === r.end ? ref(r.start) : `${ref(r.start)}-${ref(r.end)}`);
+const S = (n: number, a: number) => surahRange(n).start + a - 1;
+const R = (n: number, a: number, b: number): AyahRange => ({ start: S(n, a), end: S(n, b) });
+const mixedParts = (ranges: AyahRange[], seed: number): Part[] =>
+  ranges.map((r, i) => {
+    const h = ((seed * 31 + i * 17) % 100) / 100;
+    return { ranges: [r], strength: h < 0.25 ? 1 : h < 0.5 ? 0.95 : h < 0.85 ? 0.9 : 0.7, reviewedDaysAgo: Math.round((seed + i * 7) % 45) };
+  });
+
+type Fixture = { name: string; settings: PlanSettings; time: number; agenda: Agenda; rows: ProgressRow[] };
+const toRows = (s: Snapshot): ProgressRow[] => {
+  const rows: ProgressRow[] = [];
+  for (let id = 1; id <= TOTAL_AYAHS; id++) {
+    if (!s.state[id] && !s.reviewedAt[id]) continue;
+    rows.push({ ayah_id: id, state: s.state[id] as ProgressRow['state'], strength: s.strength[id], last_reviewed_at: s.reviewedAt[id], memorized_at: s.memorizedAt[id], updated_at: 0 });
+  }
+  return rows;
+};
+
+const RUNS: { tag: string; start: () => Snapshot; goal: PlanSettings['goal']; minutes: number; pattern: Pattern; days: number[] }[] = [
+  { tag: 'growing-from-amma_30_mixed', start: () => spread(30, 30, 0.9, 20), goal: 'all', minutes: 30, pattern: 'mixed', days: [25, 73] },
+  { tag: 'growing-from-amma_45_mixed', start: () => spread(30, 30, 0.9, 20), goal: 'all', minutes: 45, pattern: 'mixed', days: [132, 229] },
+  { tag: 'j29-30_10_skips', start: () => mixedStart(29, 30), goal: 'keep', minutes: 10, pattern: 'skips', days: [142] },
+  {
+    tag: 'gaps-in-surahs_20_solid',
+    start: () => snapshotOf(mixedParts([R(2, 1, 20), R(2, 40, 80), R(2, 142, 176), R(2, 255, 286), R(3, 1, 30), R(3, 100, 120), R(18, 1, 10), R(18, 101, 110), R(36, 1, 83), R(67, 1, 30)], 11)),
+    goal: 'keep',
+    minutes: 20,
+    pattern: 'solid',
+    days: [55],
+  },
+  { tag: 'amma_20_solid', start: () => mixedStart(30, 30), goal: 'keep', minutes: 20, pattern: 'solid', days: [22, 24] },
+];
+
+describe('extract', () => {
+  it.each(RUNS.map((r) => [r.tag, r] as const))('%s', (_tag, r) => {
+    fs.mkdirSync(DIR, { recursive: true });
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: r.minutes, goal: r.goal };
+    simulate({
+      start: r.start(),
+      settings,
+      days: Math.max(...r.days) + 1,
+      pattern: r.pattern,
+      onDay: (d) => {
+        if (!r.days.includes(d.day)) return;
+        const f: Fixture = { name: `${r.tag}_D${d.day}`, settings: d.settings, time: d.time, agenda: d.agenda, rows: toRows(d.before) };
+        fs.writeFileSync(`${DIR}/${f.name}.json`, JSON.stringify(f));
+      },
+    });
+  }, 600000);
+});
+
+const load = (name: string) => {
+  const f = JSON.parse(fs.readFileSync(`${DIR}/${name}.json`, 'utf8')) as Fixture;
+  return { ...f, snapshot: withRows(emptySnapshot(), f.rows) };
+};
+const describeOld = (t?: Task) => (t ? `${(t.minutes ?? 0).toFixed(2)}m «${t.title}» ${t.pieces?.map((p) => `[${p.role}${p.continues ? '+cont' : ''} ${p.minutes.toFixed(2)}m ${p.ranges.map(rr).join(',')}]`).join(' ')} resume=${t.resume ? ref(t.resume) : '-'}` : '-');
+const out: string[] = [];
+afterAll(() => fs.writeFileSync(`${DIR}/../replay.txt`, out.join('\n')));
+const plan = (name: string) => {
+  const f = load(name);
+  const p = buildPlan(f.snapshot, f.settings, f.time, f.agenda);
+  const ex = explainPlan(f.snapshot, f.settings, f.time, [], f.agenda);
+  const old = p.find((t) => t.kind === 'old');
+  out.push(`${name}: budget ${f.settings.minutes} walk=${f.agenda.walk ? ref(f.agenda.walk) : '-'} trace.whole=${ex.trace.old?.whole} lap=${ex.trace.old?.lap} limit=${ex.trace.old?.limit.toFixed(2)}`);
+  for (const t of p) out.push(`   ${t.kind}: ${t.kind === 'old' ? describeOld(t) : `${(t.minutes ?? 0).toFixed(2)}m ${t.ranges.map(rr).join(',')}`}`);
+  return { f, p, old, ex };
+};
+const idsOf = (rs: AyahRange[]) => rs.flatMap(({ start, end }) => Array.from({ length: end - start + 1 }, (_, i) => start + i));
+
+describe('replay', () => {
+  it('F1 a short surah (Al-Buruj, one passage) is cut to its first two ayahs by an overdue piece (0.3 min)', () => {
+    const { old, p } = plan('growing-from-amma_30_mixed_D73');
+    const buruj = surahRange(85);
+    const read = idsOf(p.flatMap((t) => (t.kind === 'new' ? [] : t.ranges))).filter((id) => id >= buruj.start && id <= buruj.end);
+    out.push(`   F1 Al-Buruj ayahs in today's review: ${read.length} of ${buruj.end - buruj.start + 1}; short surah: ${SHORT_SURAHS.includes(85)}`);
+    expect(read.length).toBeGreaterThan(0);
+    expect(read.length).toBeLessThan(buruj.end - buruj.start + 1);
+    expect(old?.pieces?.some((pc) => pc.continues && pc.ranges.some((r) => r.start === buruj.start))).toBe(true);
+  });
+  it('F1b Al-Kafirun split 1-3 / 4-6 across two days by an overdue piece', () => {
+    const { p } = plan('growing-from-amma_30_mixed_D25');
+    const k = surahRange(109);
+    const read = idsOf(p.flatMap((t) => (t.kind === 'new' ? [] : t.ranges))).filter((id) => id >= k.start && id <= k.end);
+    out.push(`   F1b Al-Kafirun ayahs: ${read.map(ref).join(',')}`);
+    expect(read.length).toBe(3);
+  });
+  it('F2 one surah in two pieces of one day, the later ayahs first (Al-Hashr 18-24, then Al-Hashr 1)', () => {
+    const { old } = plan('growing-from-amma_45_mixed_D132');
+    const pcs = old!.pieces!;
+    const i = pcs.findIndex((pc) => pc.ranges.some((r) => r.start === S(59, 18)));
+    const j = pcs.findIndex((pc) => pc.ranges.some((r) => r.start === S(59, 1)));
+    out.push(`   F2 Al-Hashr pieces at positions ${i} (18-24) and ${j} (1)`);
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(j).toBeGreaterThan(i);
+  });
+  it('F2b At-Taghabun 13 to At-Talaq 4, then At-Taghabun 1', () => {
+    const { old } = plan('growing-from-amma_45_mixed_D229');
+    const starts = old!.pieces!.flatMap((pc) => pc.ranges.map((r) => r.start));
+    expect(starts.indexOf(S(64, 13))).toBeLessThan(starts.indexOf(S(64, 1)));
+    expect(starts.indexOf(S(64, 1))).toBeGreaterThan(-1);
+  });
+  it('F3 the run stops at Al-Qalam 51, leaving its last ayah alone (passage-by-passage walk on a day with something late)', () => {
+    const { old, ex } = plan('j29-30_10_skips_D142');
+    out.push(`   F3 trace.whole=${ex.trace.old?.whole}`);
+    expect(old?.resume).toBe(S(68, 52));
+    expect(ex.trace.old?.whole).toBe(false);
+  });
+  it('F4 a keep reciter with 20 minutes gets 1.0 minute of old review: Al-Baqarah 164-167 alone', () => {
+    const { old, p, f } = plan('gaps-in-surahs_20_solid_D55');
+    const total = p.reduce((s, t) => s + (t.minutes ?? 0), 0);
+    out.push(`   F4 day total ${total.toFixed(2)} of ${f.settings.minutes}`);
+    expect(old!.minutes!).toBeLessThan(1.5);
+    expect(total).toBeLessThan(2);
+  });
+  it('F5 Juz Amma, firm/settled: a day of six scattered short surahs ("in parts")', () => {
+    const { old } = plan('amma_20_solid_D22');
+    out.push(`   F5 ranges ${old!.ranges.length}`);
+    expect(old!.ranges.length).toBeGreaterThanOrEqual(5);
+  });
+  it('F5b the next days: tiny scattered days', () => {
+    plan('amma_20_solid_D24');
+  });
+});
+
+describe('continuity', () => {
+  it('C3 a budget change keeps where the run begins', () => {
+    for (const name of ['gaps-in-surahs_20_solid_D55', 'j29-30_10_skips_D142', 'growing-from-amma_45_mixed_D132', 'amma_20_solid_D24']) {
+      const f = load(name);
+      const rows: string[] = [];
+      for (const minutes of [5, 10, 20, 30, 45, 60, 90]) {
+        const p = buildPlan(f.snapshot, { ...f.settings, minutes }, f.time, f.agenda);
+        const old = p.find((t) => t.kind === 'old');
+        const run = old?.pieces?.find((pc) => pc.role === 'run');
+        rows.push(`${minutes}: run ${run ? run.ranges.map(rr).join(',') : '-'} (${(old?.minutes ?? 0).toFixed(1)}m, ${old?.pieces?.length ?? 0} pieces)`);
+      }
+      out.push(`C3 ${name} walk=${f.agenda.walk ? ref(f.agenda.walk) : '-'}\n   ${rows.join('\n   ')}`);
+    }
+  });
+});
+
+it('C3b amma D24 at 5 minutes', () => {
+  const f = load('amma_20_solid_D24');
+  for (const minutes of [5, 8, 9, 10, 12]) {
+    const s = { ...f.settings, minutes };
+    const p = buildPlan(f.snapshot, s, f.time, f.agenda);
+    const ex = explainPlan(f.snapshot, s, f.time, [], f.agenda);
+    out.push(`C3b ${minutes}: ${p.map((t) => `${t.kind} ${(t.minutes ?? 0).toFixed(1)}m ${t.ranges.map(rr).join(',')}`).join(' | ')} trace.old=${JSON.stringify(ex.trace.old ? { limit: ex.trace.old.limit, lap: ex.trace.old.lap, whole: ex.trace.old.whole } : null)} trifle=${JSON.stringify(ex.trace.trifle ?? null)}`);
+  }
+});
+
+it('C1 stopping part-way: the next day begins where the reciter stopped', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { stopPoints, stoppedTask } = require('@/lib/stopped');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { applyRecitation } = require('@/lib/recitation');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { withRecitation } = require('@/lib/forecast');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { dayKey, shiftDay } = require('@/lib/strength');
+  const f = load('growing-from-amma_45_mixed_D132');
+  const p = buildPlan(f.snapshot, f.settings, f.time, f.agenda);
+  const old = p.find((t) => t.kind === 'old')!;
+  const points = stopPoints(old) as { upTo: number; title: string }[];
+  for (const k of [0, 1, points.length - 2]) {
+    const pt = points[k];
+    const cut = stoppedTask(old, pt.upTo, f.snapshot) as Task;
+    const done = applyRecitation({ snapshot: f.snapshot, task: cut, rating: 'solid', time: f.time, startedAt: 0, day: dayKey(f.time), settings: f.settings, log: [] });
+    const agenda = withRecitation(f.agenda, { ...done, time: f.time });
+    const tomorrow = f.time + 86400000;
+    const next = buildPlan(done.after, f.settings, tomorrow, agenda).find((t) => t.kind === 'old');
+    const run = next?.pieces?.find((pc) => pc.role === 'run');
+    out.push(`C1 stop after ${ref(pt.upTo)} (point ${k + 1}/${points.length}): cut resume ${cut.resume ? ref(cut.resume) : '-'}; agenda.walk ${agenda.walk ? ref(agenda.walk) : '-'}; tomorrow run ${run ? run.ranges.map(rr).join(',') : '-'} [${shiftDay(dayKey(f.time), 1)}]`);
+  }
+});
+
+void passageOfAyah;
+void passageRange;
+void juzRange;
+void calendarDaysBetween;
+void AyahState;

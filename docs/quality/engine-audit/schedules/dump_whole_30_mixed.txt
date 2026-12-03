@@ -1,0 +1,202 @@
+{"profile":"whole","minutes":30,"pattern":"mixed","days":150,"oldDays":150,"meanPieces":2.64,"maxPieces":5,"multiPiecePct":100,"meanRanges":3.62,"maxRanges":8,"tinyPieces":64,"tinyOld":0,"meanOldMin":27.2,"wholeSurahDaysPct":0,"surahPartialPct":67.4,"surahPartialFits":341,"surahHoles":103,"passageCut":368,"passageHoles":1,"lateAyahDays":158631,"maxLateExcess":49,"maxAge":76,"cursorBack":0,"cursorJumpOwed":0,"cursorJumpOwedAyahs":0,"repeatsLt3d":0,"oldReps":21167,"rescueDays":100,"rescueSplitPassage":36,"lateTaskDays":150,"lateAD45":109450,"lateX45":49,"repOldOld":0,"repRescOld":0,"repOldResc":0,"skewedSurahs":3,"passageModePct":100,"traceLatePct":100,"splitByRun":255,"splitByPull":229,"splitByBoth":18,"shortSplit":0,"sameSurahMultiPiece":31,"reversedPieces":7,"oneAyahPieces":34,"tails":62,"rescuePrefix":36,"meanGapRatio":1.7,"earlyPct":2.9,"latePct":39.2}
+-- short splits:
+-- reversed pieces:
+D66 [run 9:60-9:107] [overdue 10:83-10:92] [overdue 10:1]
+D76 [run 22:65-23:77] [overdue 25:45-25:72] [overdue 25:21]
+D92 [run 55:46-56:74,56:78-56:96,57:11-57:28] [overdue 2:189-2:196] [overdue 2:166-2:168]
+D94 [run 62:1-67:14] [overdue 2:177-2:182] [overdue 2:113-2:116]
+D97 [run 88:1-114:6,1:1-2:7] [overdue 2:263-2:266] [overdue 6:51-6:55] [overdue 2:122]
+D146 [run 76:23-81:29] [overdue 2:261-2:266] [overdue 2:197-2:199]
+D148 [run 94:1-114:6,1:1-2:39] [overdue 2:217-2:221] [overdue 2:153]
+-- tails:
+D4 old passage 2:249-2:253 read to 2:252, 1 left
+D8 old passage 6:11-6:20 read to 6:19, 1 left
+D14 old passage 7:189-7:206 read to 7:205, 1 left
+D15 old passage 29:64-29:69 read to 29:68, 1 left
+D32 old passage 26:192-26:227 read to 26:226, 1 left
+D35 old passage 64:1-64:10 read to 64:8, 2 left
+D36 old passage 29:64-29:69 read to 29:68, 1 left
+D36 old passage 66:8-66:12 read to 66:10, 2 left
+-- surah holes:
+D0 surah 2: 2:153-2:167, 2:189-2:191 (owned 286) [run+overdue+overdue] Al-Mulk 1 to Al-Muddaththir 31
+D2 surah 2: 2:142-2:152, 2:177-2:179 (owned 286) [run+overdue+overdue] Hizb 60, then Al-Fatihah
+D3 surah 2: 2:1-2:103, 2:217-2:228 (owned 286) [run+overdue] Al-Baqarah 1–103
+D4 surah 2: 2:104-2:141, 2:168-2:176, 2:180-2:188, 2:208-2:216, 2:243-2:252 (owned 286) [run+overdue+overdue] Al-Baqarah 104–216, in parts
+D5 surah 4: 4:148-4:162, 4:164-4:176 (owned 176) [run+overdue+overdue+overdue] Al-Baqarah 229–242, Hizb 11, first quarter and 164–176
+D5 surah 5: 5:20-5:34, 5:57 (owned 120) [run+overdue+overdue+overdue] Al-Baqarah 229–242, Hizb 11, first quarter and 164–176
+D6 surah 5: 5:1-5:19, 5:35-5:43 (owned 120) [run+overdue+overdue] Al-Ma'idah 1–19 and 35–43
+D6 surah 20: 20:27-20:54, 20:116-20:124 (owned 135) [run+overdue+overdue] Al-Ma'idah 1–19 and 35–43
+D7 surah 5: 5:44-5:56, 5:58-5:86 (owned 120) [run+overdue] Al-Ma'idah 44–56 and 58–86
+D12 surah 20: 19:83-20:24, 20:90-20:92 (owned 135) [run+overdue+overdue] Al-A'raf 11–69
+-- partial surahs that fit:
+D0 74 covered 31/56 cost 3.9 <= task 29.1: Al-Mulk 1 to Al-Muddaththir 31
+D1 74 covered 25/56 cost 3.9 <= task 30.0: Al-Muddaththir 32 to At-Tariq 17
+D11 19 covered 9/98 cost 21.6 <= task 29.0: Al-An'am 130 to Al-A'raf 10
+D12 19 covered 16/98 cost 21.6 <= task 29.6: Al-A'raf 11–69
+D12 20 covered 27/135 cost 29.4 <= task 29.6: Al-A'raf 11–69
+D13 20 covered 31/135 cost 29.0 <= task 29.6: Al-A'raf 70–84 and 105–151
+D14 30 covered 17/60 cost 19.4 <= task 30.0: Al-A'raf 152–205
+D14 31 covered 6/34 cost 12.0 <= task 30.0: Al-A'raf 152–205
+-- cursor jumps over owed:
+-- late:
+D31 1242 late ayahs, first 3:93
+D32 1235 late ayahs, first 2:253
+D33 1215 late ayahs, first 2:253
+D34 1400 late ayahs, first 2:253
+D35 1334 late ayahs, first 2:153
+D36 1260 late ayahs, first 2:153
+-- skew:
+4: first-half avg 2.0 min 2, second-half avg 3.2 min 2
+51: first-half avg 3.5 min 3, second-half avg 5.0 min 5
+55: first-half avg 5.0 min 5, second-half avg 3.3 min 3
+-- days:
+D000 2026-11-16 walk=- | OLD 29.1m [run 21.7m 67:1-74:31] [overdue 5.4m 2:153-2:167] [overdue+cont 2.0m 2:189-2:191] -> resume 74:32 CATCHUP OVERDUE «Al-Mulk 1 to Al-Muddaththir 31»
+D001 2026-11-17 walk=74:32 | OLD 30.0m [run 22.6m 74:32-86:17] [overdue+cont 7.4m 2:192-2:207] -> resume 87:1 CATCHUP OVERDUE «Al-Muddaththir 32 to At-Tariq 17»
+D002 2026-11-18 walk=87:1 | OLD 29.1m [run 21.7m 87:1-114:6,1:1-1:7] [overdue 5.6m 2:142-2:152] [overdue+cont 1.8m 2:177-2:179] -> resume 2:1 CATCHUP OVERDUE «Hizb 60, then Al-Fatihah»
+D003 2026-11-19 walk=2:1 | OLD 29.0m [run 21.8m 2:1-2:103] [overdue 7.3m 2:217-2:228] -> resume 2:104 CATCHUP OVERDUE «Al-Baqarah 1–103»
+D004 2026-11-20 walk=2:104 | OLD 29.8m [run 22.3m 2:104-2:141,2:168-2:176,2:180-2:188,2:208-2:216] [overdue+cont 7.1m 2:243-2:252] [overdue+cont 0.4m 4:163] -> resume 2:229 CATCHUP OVERDUE «Al-Baqarah 104–216, in parts»
+D005 2026-11-21 walk=2:229 | OLD 27.9m [run 20.4m 2:229-2:242,4:148-4:162,4:164-4:176] [overdue 6.8m 5:20-5:34] [overdue+cont 0.4m 5:57] [overdue+cont 0.2m 20:25-20:26] -> resume 5:1 CATCHUP OVERDUE «Al-Baqarah 229–242, Hizb 11, first quarter and 164–176»
+D006 2026-11-22 walk=5:1 | OLD 28.0m [run 20.7m 5:1-5:19,5:35-5:43] [overdue 5.0m 20:27-20:54] [overdue+cont 2.3m 20:116-20:124] -> resume 5:44 CATCHUP OVERDUE «Al-Ma'idah 1–19 and 35–43»
+D007 2026-11-23 walk=5:44 | OLD 28.3m [run 20.8m 5:44-5:56,5:58-5:86] [overdue+cont 7.5m 7:85-7:104] -> resume 5:87 CATCHUP OVERDUE «Al-Ma'idah 44–56 and 58–86»
+D008 2026-11-24 walk=5:87 | OLD 30.0m [run+cont 22.6m 5:87-6:19] [overdue+cont 7.3m 11:25-11:45] -> resume 6:20 CATCHUP OVERDUE «Al-Ma'idah 87 to Al-An'am 19»
+D009 2026-11-25 walk=6:20 | OLD 29.7m [run+cont 22.4m 6:20-6:78] [overdue+cont 7.3m 11:84-11:105] -> resume 6:79 CATCHUP OVERDUE «Al-An'am 20–78»
+D010 2026-11-26 walk=6:79 | OLD 28.6m [run 21.3m 6:79-6:129] [overdue 5.9m 12:21-12:35] [overdue+cont 1.4m 18:83-18:88] -> resume 6:130 CATCHUP OVERDUE «Al-An'am 79–129»
+D011 2026-11-27 walk=6:130 | OLD 29.0m [run 21.6m 6:130-7:10] [overdue+cont 7.4m 18:89-19:9] -> resume 7:11 CATCHUP OVERDUE «Al-An'am 130 to Al-A'raf 10»
+D012 2026-11-28 walk=7:11 | OLD 29.6m [run+cont 22.3m 7:11-7:69] [overdue 6.5m 19:83-20:24] [overdue+cont 0.8m 20:90-20:92] -> resume 7:70 CATCHUP OVERDUE «Al-A'raf 11–69»
+D013 2026-11-29 walk=7:70 | OLD 29.6m [run 22.1m 7:70-7:84,7:105-7:151] [overdue+cont 7.5m 20:93-20:115,20:125-20:132] -> resume 7:152 CATCHUP OVERDUE «Al-A'raf 70–84 and 105–151»
+D014 2026-11-30 walk=7:152 | OLD 30.0m [run+cont 22.7m 7:152-7:205] [overdue 5.6m 30:11-30:27] [overdue+cont 1.6m 31:1-31:6] -> resume 7:206 CATCHUP OVERDUE «Al-A'raf 152–205»
+D015 2026-12-01 walk=7:206 | OLD 29.4m [run 22.0m 7:206-8:75] [overdue 6.1m 32:23-33:8] [overdue+cont 1.4m 29:64-29:68] -> resume 9:1 CATCHUP OVERDUE «Al-A'raf 206 to Al-Anfal 75»
+D016 2026-12-02 walk=9:1 | OLD 28.9m [run 21.6m 9:1-9:89] [overdue 7.0m 30:41-30:60,31:7-31:11] [overdue+cont 0.3m 32:1] -> resume 9:90 CATCHUP OVERDUE «At-Tawbah 1–89»
+D017 2026-12-03 walk=9:90 | OLD 29.6m [run+cont 22.2m 9:90-10:5] [overdue 6.3m 32:2-32:22] [overdue+cont 0.9m 33:21-33:22] [overdue+cont 0.3m 51:24-51:25] -> resume 10:6 CATCHUP OVERDUE «At-Tawbah 90 to Yunus 5»
+D018 2026-12-04 walk=10:6 | OLD 28.5m [run 21.1m 10:6-10:60] [overdue+cont 7.4m 53:26-54:15] -> resume 10:61 CATCHUP OVERDUE «Yunus 6–60»
+D019 2026-12-05 walk=10:61 | OLD 27.1m [run 19.7m 10:61-11:8] [overdue 7.0m 57:11-57:25] [overdue+cont 0.4m 29:45] -> resume 11:9 CATCHUP OVERDUE «Yunus 61 to Hud 8»
+D020 2026-12-06 walk=11:9 | OLD 29.8m [run+cont 22.4m 11:9-11:24,11:46-11:91] [overdue 6.1m 29:46-29:63,29:69] [overdue+cont 1.1m 31:12-31:14] [overdue+cont 0.2m 52:29] -> resume 11:92 CATCHUP OVERDUE «Hud 9–24 and 46–91»
+D021 2026-12-07 walk=11:92 | OLD 29.3m [run 22.0m 11:96-12:20,12:36-12:57] [overdue+cont 7.3m 51:26-52:18] -> resume 12:58 CATCHUP OVERDUE «Hud 96 to Yusuf 20 and 36–57»
+D022 2026-12-08 walk=12:58 | OLD 29.7m [run 22.2m 12:58-14:12] [overdue 6.2m 52:30-53:25] [overdue+cont 1.3m 54:23-54:31] -> resume 14:13 CATCHUP OVERDUE «Yusuf 58 to Ibrahim 12»
+D023 2026-12-09 walk=14:13 | OLD 29.9m [run+cont 22.5m 14:13-16:45] [overdue 5.7m 55:1-55:45] [overdue+cont 1.7m 56:75-56:87] -> resume 16:46 CATCHUP OVERDUE «Ibrahim 13 to An-Nahl 45»
+D024 2026-12-10 walk=16:46 | OLD 30.0m [run 22.6m 16:46-17:52] [overdue 2.9m 30:1-30:10] [overdue 3.7m 56:1-56:38] [overdue+cont 0.8m 57:1-57:4] -> resume 17:53 CATCHUP OVERDUE «An-Nahl 46 to Al-Isra 52»
+D025 2026-12-11 walk=17:53 | OLD 28.7m [run 21.5m 17:53-18:70] [overdue 4.5m 30:28-30:40] [overdue+cont 2.7m 31:20-31:27] -> resume 18:71 CATCHUP OVERDUE «Al-Isra 53 to Al-Kahf 70»
+D026 2026-12-12 walk=18:71 | OLD 28.4m [run 21.0m 18:71-18:101,19:1-19:65] [overdue 6.4m 33:9-33:20,33:23-33:27] [overdue+cont 0.8m 46:27-46:28] [overdue+cont 0.3m 48:1] -> resume 19:66 CATCHUP OVERDUE «Al-Kahf 71–101 and Maryam 1–65»
+D027 2026-12-13 walk=19:66 | OLD 30.0m [run+cont 22.5m 19:66-20:100] [overdue 6.4m 48:2-48:17] [overdue+cont 0.9m 49:11-49:12] [overdue+cont 0.1m 54:41] [overdue+cont 0.1m 56:39] -> resume 20:101 CATCHUP OVERDUE «Maryam 66 to Taha 100»
+D028 2026-12-14 walk=20:101 | OLD 29.4m [run 22.1m 20:101-21:112] [overdue 1.9m 54:42-54:55] [overdue+cont 5.5m 56:40-56:74,56:88-56:96,57:5-57:7] -> resume 22:1 CATCHUP OVERDUE «Taha 101 to Al-Anbya 112»
+D029 2026-12-15 walk=22:1 | OLD 30.0m [run 22.8m 22:1-23:77] [overdue+cont 7.2m 57:26-58:9] -> resume 23:78 CATCHUP OVERDUE «Al-Hajj 1 to Al-Mu'minun 77»
+D030 2026-12-16 walk=23:78 | OLD 29.7m [run 22.2m 23:78-25:20] [overdue 6.6m 46:11-46:26] [overdue+cont 0.9m 47:20-47:22] -> resume 25:21 CATCHUP OVERDUE «Al-Mu'minun 78 to Al-Furqan 20»
+D031 2026-12-17 walk=25:21 | OLD 29.9m [run+cont 22.4m 25:21-26:49] [overdue 6.8m 48:27-49:10] [overdue+cont 0.6m 50:30-50:33] [overdue+cont 0.1m 54:1] -> resume 26:50 CATCHUP OVERDUE «Al-Furqan 21 to Ash-Shu'ara 49»
+D032 2026-12-18 walk=26:50 | OLD 29.9m [run+cont 22.4m 26:50-26:226] [overdue 5.4m 50:34-51:23] [overdue+cont 2.1m 54:2-54:16] -> resume 26:227 CATCHUP OVERDUE «Ash-Shu'ara 50–226»
+D033 2026-12-19 walk=26:227 | OLD 29.9m [run 22.6m 26:227-27:82] [overdue 3.7m 55:46-55:78] [overdue 3.2m 58:14-58:22] [overdue+cont 0.5m 60:7] -> resume 27:83 CATCHUP OVERDUE «Ash-Shu'ara 227 to An-Naml 82»
+D034 2026-12-20 walk=27:83 | OLD 29.8m [run 22.5m 27:83-28:50] [overdue 6.8m 46:27-47:11] [overdue+cont 0.5m 60:8] -> resume 28:51 CATCHUP OVERDUE «An-Naml 83 to Al-Qasas 50»
+D035 2026-12-21 walk=28:51 | OLD 28.0m [run 20.7m 28:51-29:22] [overdue+cont 7.4m 63:1-64:8] -> resume 29:23 CATCHUP OVERDUE «Al-Qasas 51 to Al-'Ankabut 22»
+D036 2026-12-22 walk=29:23 | OLD 29.8m [run+cont 22.4m 29:23-29:51,29:64-29:68,30:11-30:27,30:41-31:8] [overdue+cont 6.9m 65:8-66:10] [overdue+cont 0.4m 50:1-50:2] -> resume 31:9 CATCHUP OVERDUE «Al-'Ankabut 23 to Luqman 8, in parts»
+D037 2026-12-23 walk=31:9 | OLD 24.9m [run 21.1m 31:9-31:19,31:28-33:8,33:21-33:22,33:28-33:52] [overdue 3.4m 49:11-49:18] [overdue+cont 0.4m 50:3-50:4] -> resume 33:53 CATCHUP OVERDUE «Luqman 9 to Al-Ahzab 52, in parts» | RESC 3.6m 22:1-22:7
+D038 2026-12-24 walk=33:53 | OLD 28.0m [run 21.9m 33:53-35:45] [overdue 4.3m 50:5-50:29] [overdue+cont 1.9m 59:18-59:22] -> resume 36:1 CATCHUP OVERDUE «Al-Ahzab 53 to Fatir 45» | RESC 1.2m 22:23-22:25
+D039 2026-12-25 walk=36:1 | OLD 26.7m [run+cont 22.6m 36:1-37:70] [overdue+cont 3.8m 59:23-60:5] [overdue+cont 0.4m 62:1] -> resume 37:71 CATCHUP OVERDUE «Ya-Sin 1 to As-Saffat 70» | RESC 3.3m 22:26-22:33
+D040 2026-12-26 walk=37:71 | OLD 24.6m [run 21.1m 37:71-38:40] [overdue+cont 3.5m 62:2-62:10] -> resume 38:41 CATCHUP OVERDUE «As-Saffat 71 to Sad 40» | RESC 3.8m 22:11-22:21
+D041 2026-12-27 walk=38:41 | OLD 25.8m [run 22.2m 38:41-39:52] [overdue+cont 3.3m 64:11-65:1] [overdue+cont 0.3m 46:1] -> resume 39:53 CATCHUP OVERDUE «Sad 41 to Az-Zumar 52» | RESC 3.7m 22:39-22:48
+D042 2026-12-28 walk=39:53 | OLD 26.3m [run 22.5m 39:53-41:25] [overdue 2.9m 46:2-46:10] [overdue+cont 1.0m 47:29-47:31] -> resume 41:26 CATCHUP OVERDUE «Az-Zumar 53 to Fussilat 25» | RESC 3.6m 23:51-23:69
+D043 2026-12-29 walk=41:26 | OLD 25.8m [run 22.5m 41:26-43:67] [overdue 3.4m 60:7-60:13] -> resume 43:68 CATCHUP OVERDUE «Fussilat 26 to Az-Zukhruf 67» | RESC 3.4m 23:33-23:50
+D044 2026-12-30 walk=43:68 | OLD 25.5m [run 21.7m 43:68-45:37,47:12-47:28,47:32-48:10] [overdue+cont 3.8m 59:1-59:6] -> resume 48:18 CATCHUP OVERDUE «Az-Zukhruf 68 to Al-Jathiyah 37, Muhammad 12–28 and Muhammad 32 to Al-Fath 10» | RESC 3.6m 23:1-23:19
+D045 2026-12-31 walk=48:18 | OLD 27.6m [run+cont 22.4m 48:18-50:15,50:30-50:33,51:24-52:17] [overdue 5.1m 61:1-61:14] -> resume 52:18 CATCHUP OVERDUE «Al-Fath 18 to Qaf 15, 30–33 and Adh-Dhariyat 24 to At-Tur 17» | RESC 2.3m 22:58-22:64
+D046 2027-01-01 walk=52:18 | OLD 27.3m [run+cont 22.5m 52:18-53:62,54:17-55:45,56:1-57:4,57:8] [overdue 3.6m 58:7-58:13] [overdue+cont 1.2m 65:2-65:3] -> resume 57:9 CATCHUP OVERDUE «At-Tur 18 to Al-Hadid 8, in parts» | RESC 2.5m 23:23-23:32
+D047 2027-01-02 walk=57:9 | OLD 27.2m [run 21.8m 57:9-58:6,59:7-59:17,60:6,62:11,64:9-64:10,65:4-65:7,66:11-67:14] [overdue 5.4m 2:153-2:167] -> resume 67:15 CATCHUP OVERDUE «Al-Hadid 9 to Al-Mulk 14, in parts» | RESC 1.9m 22:34-22:38
+D048 2027-01-03 walk=67:15 | OLD 25.8m [run 21.3m 67:15-74:56] [overdue 4.5m 2:189-2:196] -> resume 75:1 CATCHUP OVERDUE «Al-Mulk 15 to Al-Muddaththir 56» | RESC 3.0m 22:73-22:78
+D049 2027-01-04 walk=75:1 | OLD 26.6m [run 22.2m 75:1-87:19] [overdue 3.8m 2:142-2:147] [overdue+cont 0.6m 2:177] -> resume 88:1 CATCHUP OVERDUE «Al-Qiyamah to Al-A'la» | RESC 3.0m 22:49-22:57
+D050 2027-01-05 walk=88:1 | OLD 25.3m [run 20.8m 88:1-114:6,1:1-1:7] [overdue+cont 4.5m 2:197-2:206] -> resume 2:1 OVERDUE «Al-Ghashiyah to An-Nas, then Al-Fatihah» | RESC 3.0m 22:65-22:72
+D051 2027-01-06 walk=2:1 | OLD 27.2m [run 21.8m 2:1-2:103] [overdue+cont 5.4m 2:178-2:186] -> resume 2:104 CATCHUP OVERDUE «Al-Baqarah 1–103» | RESC 2.0m 6:51-6:55
+D052 2027-01-07 walk=2:104 | OLD 26.0m [run+cont 22.2m 2:104-2:141,2:148-2:152,2:168-2:176,2:187-2:188,2:207-2:220] [overdue 3.8m 2:249-2:253] -> resume 2:221 CATCHUP OVERDUE «Al-Baqarah 104–220, in parts» | RESC 3.5m 6:31-6:40
+D053 2027-01-08 walk=2:221 | OLD 26.1m [run 22.1m 2:221-2:248,2:254-2:266] [overdue 3.4m 4:23-4:33] [overdue+cont 0.6m 4:142-4:144] -> resume 2:267 CATCHUP OVERDUE «Al-Baqarah 221–248 and 254–266» | RESC 3.5m 6:21-6:30
+D054 2027-01-09 walk=2:267 | OLD 29.9m [run+cont 22.4m 2:267-3:79] [overdue 7.1m 4:145-4:176] [overdue+cont 0.3m 11:25] -> resume 3:80 CATCHUP OVERDUE «Al-Baqarah 267 to Ali 'Imran 79»
+D055 2027-01-10 walk=3:80 | OLD 29.0m [run 21.6m 3:80-3:143] [overdue+cont 7.4m 11:26-11:46] -> resume 3:144 CATCHUP OVERDUE «Ali 'Imran 80–143»
+D056 2027-01-11 walk=3:144 | OLD 28.4m [run 21.0m 3:144-3:189] [overdue+cont 7.4m 4:11-4:20] -> resume 3:190 CATCHUP OVERDUE «Ali 'Imran 144–189»
+D057 2027-01-12 walk=3:190 | OLD 30.0m [run+cont 22.6m 3:190-4:10,4:21-4:22,4:34-4:84] [overdue 3.3m 6:42-6:50] [overdue+cont 4.1m 11:84-11:94] -> resume 4:85 CATCHUP OVERDUE «Ali 'Imran 190 to An-Nisa 10, 21–22 and 34–84»
+D058 2027-01-13 walk=4:85 | OLD 29.9m [run+cont 22.6m 4:85-4:141,5:1-5:23] [overdue+cont 7.3m 11:95-11:118] -> resume 5:24 CATCHUP OVERDUE «An-Nisa 85–141 and Al-Ma'idah 1–23»
+D059 2027-01-14 walk=5:24 | OLD 29.9m [run+cont 22.7m 5:24-5:114] [overdue+cont 7.2m 6:61-6:77] -> resume 5:115 CATCHUP OVERDUE «Al-Ma'idah 24–114»
+D060 2027-01-15 walk=5:115 | OLD 26.5m [run+cont 22.6m 5:115-6:30,6:41,6:56-6:60,6:78-6:120] [overdue 3.4m 12:21-12:29] [overdue+cont 0.5m 6:155] -> resume 6:121 CATCHUP OVERDUE «Al-Ma'idah 115 to Al-An'am 120, in parts» | RESC 3.5m 10:11-10:18
+D061 2027-01-16 walk=6:121 | OLD 25.8m [run 22.3m 6:121-6:154,6:156-6:165] [overdue 3.5m 7:40-7:47] -> resume 7:1 CATCHUP OVERDUE «Al-An'am 121–154 and 156–165» | RESC 3.8m 10:21-10:27
+D062 2027-01-17 walk=7:1 | OLD 26.2m [run+cont 22.5m 7:1-7:39,7:48-7:71] [overdue 2.5m 12:30-12:35] [overdue+cont 1.2m 18:102-18:106] -> resume 7:72 CATCHUP OVERDUE «Al-A'raf 1–39 and 48–71» | RESC 3.7m 10:41-10:53
+D063 2027-01-18 walk=7:72 | OLD 26.2m [run 22.5m 7:72-7:162] [overdue 3.7m 9:17-9:24] -> resume 7:163 CATCHUP OVERDUE «Al-A'raf 72–162» | RESC 3.5m 10:31-10:40
+D064 2027-01-19 walk=7:163 | OLD 26.2m [run 21.4m 7:163-8:69] [overdue+cont 4.8m 9:38-9:46] -> resume 8:70 CATCHUP OVERDUE «Al-A'raf 163 to Al-Anfal 69» | RESC 2.6m 10:54-10:60
+D065 2027-01-20 walk=8:70 | OLD 26.2m [run 22.1m 8:70-9:16,9:25-9:37,9:47-9:59] [overdue+cont 4.1m 9:119-9:126] -> resume 9:60 CATCHUP OVERDUE «Al-Anfal 70 to At-Tawbah 16, 25–37 and 47–59» | RESC 3.4m 10:61-10:70
+D066 2027-01-21 walk=9:60 | OLD 26.1m [run+cont 22.5m 9:60-9:107] [overdue 3.1m 10:83-10:92] [overdue+cont 0.5m 10:1] -> resume 9:108 CATCHUP OVERDUE «At-Tawbah 60–107» | RESC 3.6m 10:71-10:80
+D067 2027-01-22 walk=9:108 | OLD 25.7m [run 21.1m 9:108-9:118,9:127-9:129,10:2-10:10,10:19-10:20,10:28-10:30,10:81-10:82,10:93-11:8] [overdue+cont 4.6m 11:61-11:74] -> resume 11:9 CATCHUP OVERDUE «At-Tawbah 108 to Hud 8, in parts» | RESC 2.7m 25:35-25:44
+D068 2027-01-23 walk=11:9 | OLD 26.3m [run 22.6m 11:9-11:35,11:47-11:60,11:75-11:95,11:119-12:6] [overdue 3.7m 12:43-12:57] -> resume 12:7 CATCHUP OVERDUE «Hud 9 to Yusuf 6, in parts» | RESC 3.7m 26:10-26:33
+D069 2027-01-24 walk=12:7 | OLD 28.3m [run 22.3m 12:7-12:20,12:36-12:42,12:58-13:18] [overdue+cont 6.0m 19:1-19:25] -> resume 13:19 CATCHUP OVERDUE «Yusuf 7–20, 36–42 and Yusuf 58 to Ar-Ra'd 18» | RESC 1.4m 26:1-26:9
+D070 2027-01-25 walk=13:19 | OLD 29.2m [run 21.7m 13:19-15:79] [overdue 5.2m 18:83-18:101,18:107-18:110] [overdue+cont 2.3m 19:26-19:35] -> resume 15:80 CATCHUP OVERDUE «Ar-Ra'd 19 to Al-Hijr 79»
+D071 2027-01-26 walk=15:80 | OLD 29.3m [run 22.0m 15:80-16:119] [overdue 5.3m 20:25-20:54] [overdue+cont 2.1m 19:36-19:44] -> resume 16:120 CATCHUP OVERDUE «Al-Hijr 80 to An-Nahl 119»
+D072 2027-01-27 walk=16:120 | OLD 28.9m [run 21.4m 16:120-18:17] [overdue+cont 7.5m 19:51-19:84] -> resume 18:18 CATCHUP OVERDUE «An-Nahl 120 to Al-Kahf 17»
+D073 2027-01-28 walk=18:18 | OLD 28.0m [run 20.6m 18:18-18:82,19:45-19:50,19:85-20:24] [overdue+cont 7.5m 20:90-20:121] -> resume 20:55 CATCHUP OVERDUE «Al-Kahf 18–82, Maryam 45–50 and Maryam 85 to Taha 24»
+D074 2027-01-29 walk=20:55 | OLD 29.9m [run 22.4m 20:55-20:89,20:122-21:75] [overdue+cont 7.5m 22:11-22:30] -> resume 21:76 CATCHUP OVERDUE «Taha 55–89 and Taha 122 to Al-Anbya 75»
+D075 2027-01-30 walk=21:76 | OLD 29.5m [run 22.0m 21:76-22:10,22:31-22:64] [overdue 6.0m 31:20-31:34] [overdue+cont 1.5m 26:34-26:43] -> resume 22:65 CATCHUP OVERDUE «Al-Anbya 76 to Al-Hajj 10 and 31–64»
+D076 2027-01-31 walk=22:65 | OLD 29.1m [run 21.6m 22:65-23:77] [overdue+cont 7.2m 25:45-25:72] [overdue+cont 0.3m 25:21] -> resume 23:78 CATCHUP OVERDUE «Al-Hajj 65 to Al-Mu'minun 77»
+D077 2027-02-01 walk=23:78 | OLD 25.9m [run 22.2m 23:78-25:20] [overdue 3.0m 54:1-54:22] [overdue+cont 0.7m 30:41-30:42] -> resume 25:22 CATCHUP OVERDUE «Al-Mu'minun 78 to Al-Furqan 20» | RESC 3.5m 12:7-12:17
+D078 2027-02-02 walk=25:22 | OLD 25.4m [run 21.5m 25:22-25:44,25:73-25:77,26:44-27:14] [overdue 3.0m 32:1-32:11] [overdue+cont 0.9m 30:54-30:56] -> resume 27:15 CATCHUP OVERDUE «Al-Furqan 22–44, 73–77 and Ash-Shu'ara 44 to An-Naml 14» | RESC 3.4m 12:36-12:42
+D079 2027-02-03 walk=27:15 | OLD 26.9m [run 22.5m 27:15-28:60] [overdue+cont 4.4m 32:23-33:4] -> resume 28:61 CATCHUP OVERDUE «An-Naml 15 to Al-Qasas 60» | RESC 2.6m 12:105-12:111
+D080 2027-02-04 walk=28:61 | OLD 25.3m [run 21.7m 28:61-30:19] [overdue+cont 3.6m 33:35-33:43] -> resume 30:20 CATCHUP OVERDUE «Al-Qasas 61 to Ar-Rum 19» | RESC 3.6m 12:58-12:67
+D081 2027-02-05 walk=30:20 | OLD 24.9m [run 21.1m 30:20-30:40,30:43-30:53,30:57-31:19,32:12-32:22,33:5-33:20] [overdue 3.0m 34:22-34:30] [overdue+cont 0.8m 35:8-35:9] -> resume 33:21 CATCHUP OVERDUE «Ar-Rum 20 to Al-Ahzab 20, in parts» | RESC 3.5m 12:69-12:78
+D082 2027-02-06 walk=33:21 | OLD 25.9m [run 22.1m 33:21-33:34,33:44-34:9] [overdue 3.0m 34:46-34:54] [overdue+cont 0.4m 35:38] [overdue+cont 0.4m 37:22-37:24] -> resume 34:10 CATCHUP OVERDUE «Al-Ahzab 21–34 and Al-Ahzab 44 to Saba 9» | RESC 3.8m 13:1-13:7
+D083 2027-02-07 walk=34:10 | OLD 25.8m [run 22.0m 34:10-34:21,34:31-34:45,35:1-35:7,35:10-35:37] [overdue+cont 3.8m 37:25-37:58] -> resume 35:39 CATCHUP OVERDUE «Saba 10 to Fatir 37, in parts» | RESC 3.6m 12:80-12:89
+D084 2027-02-08 walk=35:39 | OLD 24.9m [run 21.1m 35:39-37:21,37:59-37:74] [overdue+cont 3.8m 59:18-60:4] -> resume 37:75 CATCHUP OVERDUE «Fatir 39 to As-Saffat 21 and 59–74» | RESC 3.7m 12:94-12:103
+D085 2027-02-09 walk=37:75 | OLD 24.9m [run 20.9m 37:75-38:40] [overdue 3.0m 57:1-57:10] [overdue+cont 0.9m 39:10-39:11] [overdue+cont 0.2m 50:16] -> resume 38:41 CATCHUP OVERDUE «As-Saffat 75 to Sad 40» | RESC 3.5m 13:8-13:15
+D086 2027-02-10 walk=38:41 | OLD 25.1m [run 21.3m 38:41-39:9,39:12-39:52] [overdue+cont 3.8m 50:17-50:40] -> resume 39:53 CATCHUP OVERDUE «Sad 41 to Az-Zumar 9 and 12–52» | RESC 3.6m 19:1-19:14
+D087 2027-02-11 walk=39:53 | OLD 26.2m [run 22.5m 39:53-41:25] [overdue+cont 3.6m 48:27-49:3] [overdue+cont 0.1m 53:26] -> resume 41:26 CATCHUP OVERDUE «Az-Zumar 53 to Fussilat 25» | RESC 3.7m 20:90-20:104
+D088 2027-02-12 walk=41:26 | OLD 26.2m [run 22.5m 41:26-43:67] [overdue+cont 3.8m 53:27-53:50] -> resume 43:68 CATCHUP OVERDUE «Fussilat 26 to Az-Zukhruf 67» | RESC 3.7m 20:1-20:23
+D089 2027-02-13 walk=43:68 | OLD 25.6m [run 22.0m 43:68-46:35] [overdue 3.3m 48:11-48:17] [overdue+cont 0.4m 50:1-50:2] -> resume 47:1 CATCHUP OVERDUE «Az-Zukhruf 68 to Al-Ahqaf 35» | RESC 3.7m 18:32-18:43
+D090 2027-02-14 walk=47:1 | OLD 26.4m [run+cont 22.6m 47:1-48:10,48:18-48:26,49:4-49:18,50:3-50:15,50:41-51:22] [overdue 3.5m 52:29-52:49] [overdue+cont 0.3m 54:23-54:24] -> resume 51:23 CATCHUP OVERDUE «Muhammad to Adh-Dhariyat 22, in parts» | RESC 3.6m 18:71-18:82
+D091 2027-02-15 walk=51:23 | OLD 26.0m [run 21.3m 51:23-52:28,53:1-53:25,53:51-53:62,54:25-55:45] [overdue+cont 4.4m 2:153-2:165] [overdue+cont 0.4m 56:75-56:77] -> resume 55:46 CATCHUP OVERDUE «Adh-Dhariyat 23 to Ar-Rahman 45, in parts» | RESC 2.7m 18:18-18:22
+D092 2027-02-16 walk=55:46 | OLD 28.5m [run+cont 22.5m 55:46-56:74,56:78-56:96,57:11-57:28] [overdue 4.5m 2:189-2:196] [overdue+cont 1.5m 2:166-2:168] -> resume 57:29 CATCHUP OVERDUE «Ar-Rahman 46 to Al-Waqi'ah 74, 78–96 and Al-Hadid 11–28» | RESC 1.5m 18:50-18:53
+D093 2027-02-17 walk=57:29 | OLD 25.8m [run 22.1m 57:29-59:24,60:5-61:14] [overdue 3.8m 2:142-2:147] -> resume 62:1 CATCHUP OVERDUE «Al-Hadid 29 to Al-Hashr 24 and Al-Mumtahanah 5 to As-Saf 14» | RESC 3.4m 18:23-18:30
+D094 2027-02-18 walk=62:1 | OLD 27.4m [run 22.1m 62:1-67:14] [overdue 3.6m 2:177-2:182] [overdue+cont 1.7m 2:113-2:116] -> resume 67:15 CATCHUP OVERDUE «Al-Jumu'ah 1 to Al-Mulk 14» | RESC 1.8m 18:45-18:49
+D095 2027-02-19 walk=67:15 | OLD 26.5m [run 21.3m 67:15-74:56] [overdue+cont 5.3m 2:197-2:208] -> resume 75:1 CATCHUP OVERDUE «Al-Mulk 15 to Al-Muddaththir 56» | RESC 2.3m 18:54-18:59
+D096 2027-02-20 walk=75:1 | OLD 26.9m [run 22.2m 75:1-87:19] [overdue 3.5m 2:217-2:221] [overdue+cont 1.2m 2:261-2:262] -> resume 88:1 CATCHUP OVERDUE «Al-Qiyamah to Al-A'la» | RESC 2.8m 18:60-18:70
+D097 2027-02-21 walk=88:1 | OLD 27.4m [run 22.6m 88:1-114:6,1:1-2:7] [overdue 2.4m 2:263-2:266] [overdue 2.0m 6:51-6:55] [overdue+cont 0.4m 2:122] -> resume 2:8 CATCHUP OVERDUE «Al-Ghashiyah to An-Nas, then Al-Fatihah 1 to Al-Baqarah 7» | RESC 2.3m 20:105-20:115
+D098 2027-02-22 walk=2:8 | OLD 27.0m [run+cont 22.3m 2:8-2:107] [overdue 3.9m 2:183-2:188] [overdue 0.8m 2:209-2:210] -> resume 2:108 CATCHUP OVERDUE «Al-Baqarah 8–107» | RESC 2.7m 33:21-33:27
+D099 2027-02-23 walk=2:108 | OLD 24.6m [run 20.6m 2:108-2:112,2:117-2:121,2:123-2:141,2:148-2:167,2:169-2:176] [overdue+cont 4.0m 2:229-2:233] -> resume 2:189 CATCHUP OVERDUE «Al-Baqarah 108–176, in parts» | RESC 3.1m 33:59-33:68
+D100 2027-02-24 walk=2:189 | OLD 26.9m [run 21.1m 2:189-2:196,2:211-2:216,2:222-2:228,2:234-2:248] [overdue+cont 5.9m 4:23-4:31] -> resume 2:249 CATCHUP OVERDUE «Al-Baqarah 189–248, in parts» | RESC 1.4m 33:69-33:73
+D101 2027-02-25 walk=2:249 | OLD 27.0m [run 22.7m 2:249-2:260,2:267-3:30] [overdue 3.9m 6:31-6:41] [overdue+cont 0.4m 4:32] -> resume 3:31 CATCHUP OVERDUE «Al-Baqarah 249–260 and Al-Baqarah 267 to Ali 'Imran 30» | RESC 3.0m 33:53-33:58
+D102 2027-02-26 walk=3:31 | OLD 26.2m [run 22.3m 3:31-3:148] [overdue+cont 3.9m 4:33-4:38] -> resume 3:149 CATCHUP OVERDUE «Ali 'Imran 31–148» | RESC 3.5m 33:28-33:34
+D103 2027-02-27 walk=3:149 | OLD 25.6m [run 21.6m 3:149-4:14] [overdue+cont 3.9m 4:51-4:60] -> resume 4:15 CATCHUP OVERDUE «Ali 'Imran 149 to An-Nisa 14» | RESC 3.4m 34:1-34:8
+D104 2027-02-28 walk=4:15 | OLD 26.4m [run 22.1m 4:15-4:22,4:39-4:50,4:61-4:96] [overdue 3.3m 6:42-6:50] [overdue+cont 1.0m 11:36-11:38] -> resume 4:97 CATCHUP OVERDUE «An-Nisa 15–22, 39–50 and 61–96» | RESC 3.0m 34:46-34:54
+D105 2027-03-01 walk=4:97 | OLD 24.3m [run 20.6m 4:97-5:5] [overdue+cont 3.3m 6:61-6:69] [overdue+cont 0.5m 6:155] -> resume 5:6 CATCHUP OVERDUE «An-Nisa 97 to Al-Ma'idah 5» | RESC 3.7m 20:90-20:104
+D106 2027-03-02 walk=5:6 | OLD 25.4m [run 21.9m 5:6-5:86] [overdue+cont 3.5m 6:70-6:76] -> resume 5:87 CATCHUP OVERDUE «Al-Ma'idah 6–86» | RESC 3.7m 44:1-44:23
+D107 2027-03-03 walk=5:87 | OLD 25.9m [run 22.2m 5:87-6:30,6:56-6:60,6:77-6:100] [overdue+cont 3.7m 11:96-11:108] -> resume 6:101 CATCHUP OVERDUE «Al-Ma'idah 87 to Al-An'am 30, 56–60 and 77–100» | RESC 3.6m 43:68-43:85
+D108 2027-03-04 walk=6:101 | OLD 28.0m [run 22.1m 6:101-6:150] [overdue 5.9m 12:21-12:35] -> resume 6:151 CATCHUP OVERDUE «Al-An'am 101–150» | RESC 1.5m 45:22-45:26
+D109 2027-03-05 walk=6:151 | OLD 28.1m [run 22.6m 6:151-6:154,6:156-7:47] [overdue 4.5m 10:11-10:20] [overdue+cont 1.0m 11:110-11:112] -> resume 7:48 CATCHUP OVERDUE «Al-An'am 151–154 and Al-An'am 156 to Al-A'raf 47» | RESC 1.9m 44:30-44:42
+D110 2027-03-06 walk=7:48 | OLD 25.8m [run 21.6m 7:48-7:129] [overdue 3.5m 10:31-10:40] [overdue+cont 0.8m 7:172-7:173] -> resume 7:130 CATCHUP OVERDUE «Al-A'raf 48–129» | RESC 3.1m 45:12-45:21
+D111 2027-03-07 walk=7:130 | OLD 26.8m [run+cont 22.7m 7:130-7:171,7:174-7:202] [overdue 3.1m 8:20-8:28] [overdue+cont 1.0m 8:59-8:61] -> resume 7:203 CATCHUP OVERDUE «Al-A'raf 130–171 and 174–202» | RESC 3.2m 46:1-46:10
+D112 2027-03-08 walk=7:203 | OLD 27.4m [run+cont 22.5m 7:203-8:19,8:29-8:58,8:62-8:68] [overdue 4.9m 10:21-10:30] -> resume 8:69 CATCHUP OVERDUE «Al-A'raf 203 to Al-Anfal 19, 29–58 and 62–68» | RESC 2.5m 44:43-44:59
+D113 2027-03-09 walk=8:69 | OLD 26.6m [run 23.0m 8:69-9:66] [overdue 3.7m 10:41-10:53] -> resume 9:67 CATCHUP OVERDUE «Al-Anfal 69 to At-Tawbah 66» | RESC 3.3m 46:11-46:18
+D114 2027-03-10 walk=9:67 | OLD 27.1m [run 22.3m 9:67-9:122] [overdue+cont 4.8m 18:102-19:10] -> resume 9:123 CATCHUP OVERDUE «At-Tawbah 67–122» | RESC 2.5m 45:1-45:11
+D115 2027-03-11 walk=9:123 | OLD 24.8m [run 20.8m 9:123-10:10,10:54-10:92] [overdue+cont 4.0m 11:61-11:72] -> resume 10:93 CATCHUP OVERDUE «At-Tawbah 123 to Yunus 10 and 54–92» | RESC 3.3m 45:27-45:37
+D116 2027-03-12 walk=10:93 | OLD 26.5m [run 21.3m 10:93-11:35,11:39-11:49] [overdue 4.6m 11:84-11:95,11:109] [overdue+cont 0.6m 12:1-12:2] -> resume 11:50 CATCHUP OVERDUE «Yunus 93 to Hud 35 and 39–49» | RESC 2.3m 46:21-46:26
+D117 2027-03-13 walk=11:50 | OLD 26.2m [run 22.6m 11:50-11:60,11:73-11:83,11:113-11:123,12:3-12:20,12:36-12:49] [overdue+cont 3.6m 12:80-12:89] -> resume 12:50 CATCHUP OVERDUE «Hud 50 to Yusuf 49, in parts» | RESC 3.8m 46:27-46:35
+D118 2027-03-14 walk=12:50 | OLD 25.1m [run 20.9m 12:50-12:79,12:90-13:7] [overdue+cont 4.2m 19:11-19:29] -> resume 13:8 CATCHUP OVERDUE «Yusuf 50–79 and Yusuf 90 to Ar-Ra'd 7» | RESC 3.3m 48:11-48:17
+D119 2027-03-15 walk=13:8 | OLD 25.7m [run 21.8m 13:8-15:15] [overdue+cont 3.9m 26:1-26:25] -> resume 15:16 CATCHUP OVERDUE «Ar-Ra'd 8 to Al-Hijr 15» | RESC 3.6m 52:1-52:24
+D120 2027-03-16 walk=15:16 | OLD 25.8m [run 21.5m 15:16-16:89] [overdue+cont 4.2m 19:30-19:47] [overdue+cont 0.2m 19:83] -> resume 16:90 CATCHUP OVERDUE «Al-Hijr 16 to An-Nahl 89» | RESC 3.2m 51:24-51:46
+D121 2027-03-17 walk=16:90 | OLD 27.0m [run 21.6m 16:90-17:93] [overdue+cont 5.5m 19:84-20:17] -> resume 17:94 CATCHUP OVERDUE «An-Nahl 90 to Al-Isra 93» | RESC 1.9m 51:47-51:60
+D122 2027-03-18 walk=17:94 | OLD 27.0m [run 21.6m 17:94-18:59] [overdue+cont 5.2m 20:116-20:134] [overdue+cont 0.2m 19:51] -> resume 18:60 CATCHUP OVERDUE «Al-Isra 94 to Al-Kahf 59» | RESC 2.0m 54:41-54:55
+D123 2027-03-19 walk=18:60 | OLD 26.8m [run 21.8m 18:60-19:10,19:48-19:50,19:52-19:82,20:18-20:24] [overdue+cont 5.0m 21:42-21:62] -> resume 20:25 CATCHUP OVERDUE «Al-Kahf 60 to Taha 24, in parts» | RESC 2.4m 55:26-55:45
+D124 2027-03-20 walk=20:25 | OLD 26.9m [run+cont 22.3m 20:25-20:115,20:135-21:26] [overdue 4.1m 22:11-22:22] [overdue+cont 0.3m 22:49] [overdue+cont 0.2m 26:34] -> resume 21:27 CATCHUP OVERDUE «Taha 25–115 and Taha 135 to Al-Anbya 26» | RESC 2.9m 53:1-53:25
+D125 2027-03-21 walk=21:27 | OLD 26.4m [run 22.3m 21:27-21:41,21:63-22:10,22:23-22:38] [overdue 2.6m 26:35-26:52] [overdue+cont 1.5m 23:23-23:27] -> resume 22:39 CATCHUP OVERDUE «Al-Anbya 27–41, Al-Anbya 63 to Al-Hajj 10 and 23–38» | RESC 3.3m 55:1-55:25
+D126 2027-03-22 walk=22:39 | OLD 26.2m [run+cont 22.5m 22:39-22:48,22:50-23:22,23:28-23:44] [overdue+cont 3.7m 25:35-25:48] -> resume 23:45 CATCHUP OVERDUE «Al-Hajj 39–48, Al-Hajj 50 to Al-Mu'minun 22 and 28–44» | RESC 3.7m 44:1-44:23
+D127 2027-03-23 walk=23:45 | OLD 25.3m [run 21.6m 23:45-24:57] [overdue+cont 3.6m 30:41-30:51] -> resume 24:58 CATCHUP OVERDUE «Al-Mu'minun 45 to An-Nur 57» | RESC 3.8m 4:116-4:124
+D128 2027-03-24 walk=24:58 | OLD 27.7m [run 22.0m 24:58-25:34,25:49-25:77,26:26-26:33,26:53-26:104] [overdue+cont 5.5m 30:54-31:16] [overdue+cont 0.3m 54:1-54:2] -> resume 26:105 CATCHUP OVERDUE «An-Nur 58 to Ash-Shu'ara 104, in parts» | RESC 1.7m 4:97-4:100
+D129 2027-03-25 walk=26:105 | OLD 25.4m [run 20.6m 26:105-27:93] [overdue+cont 4.7m 54:3-54:36] -> resume 28:1 CATCHUP OVERDUE «Ash-Shu'ara 105 to An-Naml 93» | RESC 2.7m 4:101-4:104
+D130 2027-03-26 walk=28:1 | OLD 25.9m [run 21.8m 28:1-29:30] [overdue 0.6m 30:52-30:53] [overdue+cont 3.3m 33:41-33:48] [overdue+cont 0.3m 37:22-37:23] -> resume 29:31 CATCHUP OVERDUE «Al-Qasas 1 to Al-'Ankabut 30» | RESC 3.4m 4:105-4:112
+D131 2027-03-27 walk=29:31 | OLD 28.7m [run+cont 22.4m 29:31-30:40,31:17-32:7] [overdue 5.9m 37:24-37:74] [overdue+cont 0.4m 34:1] -> resume 32:8 CATCHUP OVERDUE «Al-'Ankabut 31 to Ar-Rum 40 and Luqman 17 to As-Sajdah 7» | RESC 1.1m 4:113-4:115
+D132 2027-03-28 walk=32:8 | OLD 26.2m [run+cont 22.2m 32:8-33:40,33:49-33:63] [overdue 3.6m 35:38-35:45] [overdue+cont 0.2m 36:13] [overdue+cont 0.2m 36:68] -> resume 33:64 CATCHUP OVERDUE «As-Sajdah 8 to Al-Ahzab 40 and 49–63» | RESC 3.5m 4:127-4:134
+D133 2027-03-29 walk=33:64 | OLD 26.1m [run 22.0m 33:64-33:73,34:2-35:37] [overdue 3.4m 36:69-36:83] [overdue+cont 0.7m 38:15-38:17] -> resume 36:1 CATCHUP OVERDUE «Al-Ahzab 64–73 and Saba 2 to Fatir 37» | RESC 3.4m 4:172-4:176
+D134 2027-03-30 walk=36:1 | OLD 25.7m [run 21.2m 36:1-36:12,36:14-36:67,37:1-37:21,37:75-37:113] [overdue 3.6m 39:10-39:21] [overdue+cont 0.8m 38:27-38:30] [overdue+cont 0.1m 38:65] -> resume 37:114 CATCHUP OVERDUE «Ya-Sin 1 to As-Saffat 113, in parts» | RESC 3.0m 5:1-5:3
+D135 2027-03-31 walk=37:114 | OLD 26.6m [run 22.6m 37:114-38:14,38:18-38:26,38:31-38:64,38:66-38:88] [overdue+cont 4.0m 53:26-53:51] -> resume 39:1 CATCHUP OVERDUE «As-Saffat 114 to Sad 88, in parts» | RESC 3.4m 4:135-4:141
+D136 2027-04-01 walk=39:1 | OLD 25.3m [run 21.3m 39:1-39:9,39:22-40:37] [overdue+cont 3.6m 48:27-49:3] [overdue+cont 0.5m 50:16-50:18] -> resume 40:38 CATCHUP OVERDUE «Az-Zumar 1–9 and Az-Zumar 22 to Ghafir 37» | RESC 3.4m 4:142-4:149
+D137 2027-04-02 walk=40:38 | OLD 24.8m [run 21.0m 40:38-42:19] [overdue+cont 3.8m 46:11-46:19] -> resume 42:20 CATCHUP OVERDUE «Ghafir 38 to Ash-Shuraa 19» | RESC 3.6m 4:163-4:171
+D138 2027-04-03 walk=42:20 | OLD 26.4m [run 22.4m 42:20-44:29] [overdue+cont 4.0m 50:19-51:12] -> resume 44:30 CATCHUP OVERDUE «Ash-Shuraa 20 to Ad-Dukhan 29» | RESC 3.5m 4:153-4:161
+D139 2027-04-04 walk=44:30 | OLD 24.9m [run 20.6m 44:30-46:10,46:20-46:26] [overdue 3.0m 50:1-50:15] [overdue+cont 1.3m 56:75-56:84] -> resume 46:27 CATCHUP OVERDUE «Ad-Dukhan 30 to Al-Ahqaf 10 and 20–26» | RESC 3.1m 9:67-9:71
+D140 2027-04-05 walk=46:27 | OLD 27.5m [run+cont 22.5m 46:27-48:26,49:4-49:16] [overdue 3.9m 57:11-57:19] [overdue+cont 1.1m 53:52-53:60] -> resume 49:17 CATCHUP OVERDUE «Al-Ahqaf 27 to Al-Fath 26 and Al-Hujurat 4–16» | RESC 2.4m 9:119-9:122
+D141 2027-04-06 walk=49:17 | OLD 25.5m [run 21.9m 49:17-49:18,51:13-53:25,53:61-53:62,54:37-55:78] [overdue 3.1m 56:85-57:10] [overdue+cont 0.5m 57:20] -> resume 56:1 CATCHUP OVERDUE «Al-Hujurat 17 to Ar-Rahman, in parts» | RESC 3.4m 9:73-9:80
+D142 2027-04-07 walk=56:1 | OLD 24.8m [run 20.7m 56:1-56:74,57:21-58:22] [overdue+cont 4.0m 68:1-68:30] -> resume 59:1 CATCHUP OVERDUE «Hizb 54, second quarter and Al-Hadid 21 to Al-Mujadila 22» | RESC 3.4m 9:81-9:88
+D143 2027-04-08 walk=59:1 | OLD 25.8m [run 22.2m 59:1-64:18] [overdue+cont 3.6m 71:21-72:10] -> resume 65:1 CATCHUP OVERDUE «Al-Hashr to At-Taghabun» | RESC 3.7m 9:90-9:97
+D144 2027-04-09 walk=65:1 | OLD 26.4m [run+cont 22.5m 65:1-67:30,68:31-70:24] [overdue+cont 3.8m 74:1-74:27] -> resume 70:25 CATCHUP OVERDUE «At-Talaq to Al-Mulk and Al-Qalam 31 to Al-Ma'arij 24» | RESC 3.6m 9:100-9:107
+D145 2027-04-10 walk=70:25 | OLD 26.3m [run 22.7m 70:25-71:20,72:11-73:20,74:28-76:22] [overdue+cont 3.6m 2:168-2:175] -> resume 76:23 CATCHUP OVERDUE «Al-Ma'arij 25 to Nuh 20, Al-Jinn 11 to Al-Muzzammil 20 and Al-Muddaththir 28 to Al-Insan 22» | RESC 3.6m 9:111-9:117
+D146 2027-04-11 walk=76:23 | OLD 26.6m [run 21.5m 76:23-81:29] [overdue 3.6m 2:261-2:266] [overdue+cont 1.5m 2:197-2:199] -> resume 82:1 CATCHUP OVERDUE «Al-Insan 23 to At-Takwir 29» | RESC 2.4m 12:50-12:57
+D147 2027-04-12 walk=82:1 | OLD 26.0m [run 22.2m 82:1-93:11] [overdue+cont 3.8m 2:200-2:208] -> resume 94:1 CATCHUP OVERDUE «Al-Infitar to Ad-Duhaa» | RESC 3.6m 12:58-12:67
+D148 2027-04-13 walk=94:1 | OLD 25.6m [run 21.7m 94:1-114:6,1:1-2:39] [overdue 3.5m 2:217-2:221] [overdue+cont 0.4m 2:153] -> resume 2:40 CATCHUP OVERDUE «Ash-Sharh to An-Nas, then Al-Fatihah 1 to Al-Baqarah 39» | RESC 3.5m 12:69-12:78
+D149 2027-04-14 walk=2:40 | OLD 26.0m [run 22.2m 2:40-2:141] [overdue+cont 3.8m 6:51-6:59] -> resume 2:142 CATCHUP OVERDUE «Al-Baqarah 40–141» | RESC 3.7m 12:94-12:103

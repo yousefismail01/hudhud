@@ -1,0 +1,27 @@
+/** AUDIT (temporary): a recitation stamped by a wrong clock (set forward, then corrected). */
+import { appendFileSync, writeFileSync } from 'fs';
+import { DEFAULT_SETTINGS, buildPlan, passageOutlook } from '@/lib/plan';
+import { applyRecitation } from '@/lib/recitation';
+import { DAY_MS, dayKey, strengthAfter, calendarDaysBetween } from '@/lib/strength';
+import { NOW, snapshotOf, juz } from '@/lib/testing';
+const OUT = process.env.OUT ?? '/dev/null';
+const log = (s: string) => appendFileSync(OUT, s + '\n');
+beforeAll(() => writeFileSync(OUT, ''));
+test('clock forward a year for one recitation, then corrected', () => {
+  const settings = { ...DEFAULT_SETTINGS, goal: 'keep' as const, minutes: 30 };
+  const snap = snapshotOf([{ ranges: [juz(29), juz(30)], strength: 0.9, reviewedDaysAgo: 10 }]);
+  const plan = buildPlan(snap, settings, NOW);
+  const old = plan.find((t) => t.id === 'old')!;
+  const wrong = NOW + 365 * DAY_MS;
+  const r = applyRecitation({ snapshot: snap, task: old, rating: 'solid', time: wrong, startedAt: 0, day: dayKey(NOW), settings, log: [] });
+  const after = r.after;
+  const id = old.ranges[0].start;
+  log(`recited ${old.ranges.map((x) => `${x.start}-${x.end}`).join(',')} with the clock at ${dayKey(wrong)}; strength ${snap.strength[id]} -> ${after.strength[id].toFixed(3)} (gap ${calendarDaysBetween(snap.reviewedAt[id], wrong)} days)`);
+  for (const d of [1, 30, 60, 120, 200, 365, 400]) {
+    const now = NOW + d * DAY_MS;
+    const o = passageOutlook(after, settings, now).find((p) => p.range.start <= id && id <= p.range.end)!;
+    const inPlan = buildPlan(after, settings, now).some((t) => t.ranges.some((x) => x.start <= id && id <= x.end));
+    log(`  day +${d}: tier=${o.tier} interval=${o.intervalDays} due=${o.dueDay} effective=${o.strength.toFixed(3)} inPlan=${inPlan}`);
+  }
+  log(`clock set back: strengthAfter(0.9,'solid',gap=-3) = ${strengthAfter(0.9, 'solid', -3)}; (0.95, solid, -20) = ${strengthAfter(0.95, 'solid', -20)}`);
+});

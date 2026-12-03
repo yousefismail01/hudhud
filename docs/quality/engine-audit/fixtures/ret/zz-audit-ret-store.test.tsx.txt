@@ -1,0 +1,192 @@
+/** AUDIT (temporary, never committed): completion, determinism and temporal probes through the real store. */
+import { writeFileSync, appendFileSync } from 'fs';
+import { juzRange } from '@/data/quran';
+import type { KnownPart } from '@/lib/parts';
+import { DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
+import { stopPoints } from '@/lib/stopped';
+import { dayKey } from '@/lib/strength';
+import { closeStore, type Harness, mountStore } from '@/state/testing-store';
+
+const OUT = process.env.OUT ?? '/dev/null';
+const log = (s: string) => appendFileSync(OUT, s + '\n');
+beforeAll(() => writeFileSync(OUT, ''));
+
+const DAY = 86_400_000;
+const at = (day: number, hour = 12, minute = 0) => new Date(2026, 10, 16 + day, hour, minute).getTime();
+const key = (day: number) => dayKey(at(day));
+const NO_AUTO_HEART = JSON.stringify({ items: [], settledSince: {}, declined: {}, auto: Object.fromEntries(Array.from({ length: 114 }, (_, i) => [i + 1, '2000-01-01'])) });
+
+let h: Harness;
+let opened: Harness[] = [];
+afterEach(async () => {
+  for (const each of opened) await closeStore(each);
+  opened = [];
+});
+
+async function setUp(settings: Partial<PlanSettings>, parts: KnownPart[], time: number): Promise<Harness> {
+  h = await mountStore(time);
+  opened.push(h);
+  h.corrupt('by_heart', NO_AUTO_HEART);
+  await h.restart();
+  await h.act((s) => s.finishOnboarding({ ...DEFAULT_SETTINGS, ...settings }, parts));
+  return h;
+}
+
+const brief = (plan: readonly Task[]) => plan.map((t) => `${t.id}${t.done ? '(done)' : ''}:${t.ranges.map((r) => `${r.start}-${r.end}`).join(',')}`).join(' | ');
+const canon = (v: any): any => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => [k, canon(v[k])])) : v);
+const strip = (plan: readonly Task[]) => canon(JSON.parse(JSON.stringify(plan)));
+
+describe('C1 completion after a rebuild during the recitation', () => {
+  test('a teacher check applied while Recite is open changes what completeTask credits', async () => {
+    await setUp({ goal: 'keep', minutes: 20 }, [{ juz: [28, 29, 30], confidence: 'solid', reviewedAt: at(-20) }], at(0, 8));
+    const shown = h.store.plan.find((t) => t.id === 'old')!;
+    log(`C1 shown old: ${brief([shown])}`);
+    const points = stopPoints(shown);
+    // The check: a teacher rated the first passage of the shown task Forgot yesterday (auto-apply on)
+    const first = shown.ranges[0];
+    h.setTime(at(0, 9));
+    await h.act((s) => s.applyCheck({ id: 'k1', range: { start: first.start, end: first.end }, rating: 'weak', day: key(-1) }));
+    const rebuilt = h.store.plan.find((t) => t.id === 'old');
+    log(`C1 old after check: ${rebuilt ? brief([rebuilt]) : 'none'}`);
+    log(`C1 whole plan after check: ${brief(h.store.plan)}`);
+    // The reciter now taps Done on the screen that showed `shown`, stopping at the 1st stop point of what they saw
+    const before = h.rows<{ ayah_id: number; last_reviewed_at: number }>('SELECT ayah_id, last_reviewed_at FROM ayah_progress WHERE last_reviewed_at >= ?', at(0, 9));
+    h.setTime(at(0, 9, 30));
+    const r = await h.act((s) => s.completeTask('old', 'solid', at(0, 8, 30), null, null, points.length > 1 ? points[0].upTo : null));
+    const credited = h.rows<{ ayah_id: number }>('SELECT ayah_id FROM ayah_progress WHERE last_reviewed_at = ?', at(0, 9, 30)).map((x) => x.ayah_id);
+    const shownIds = new Set<number>();
+    for (const rr of shown.ranges) for (let id = rr.start; id <= rr.end; id++) shownIds.add(id);
+    const outside = credited.filter((id) => !shownIds.has(id));
+    log(`C1 completeTask(upTo=${points[0]?.upTo}) result=${r === null ? 'null' : 'credited'}; credited ${credited.length} ayahs, ${outside.length} outside what was shown; before=${before.length}`);
+    log(`C1 log rows today: ${h.rows('SELECT kind,title FROM review_log WHERE day = ?', key(0)).map((x: any) => `${x.kind}:${x.title}`).join('; ')}`);
+    // full completion, no stop
+    const r2 = await h.act((s) => s.completeTask('old', 'solid', at(0, 8, 30)));
+    const credited2 = h.rows<{ ayah_id: number }>('SELECT ayah_id FROM ayah_progress WHERE last_reviewed_at = ?', at(0, 9, 30)).map((x) => x.ayah_id);
+    const outside2 = credited2.filter((id) => !shownIds.has(id));
+    const shownNot = [...shownIds].filter((id) => !credited2.includes(id));
+    log(`C1 second call (full) result=${r2 === null ? 'null' : 'credited'}; credited ${credited2.length}; ${outside2.length} never shown (${outside2[0]}..${outside2[outside2.length-1]}); ${shownNot.length} shown but not credited`);
+  });
+});
+
+describe('C2 unrelated settings change later in the day', () => {
+  test('changing reminders at 22:00 (nothing recited) rebuilds the plan at a new now', async () => {
+    // Juz 30 solid reviewed 43.1 days before 07:00 so that it crosses the repair line (0.65) during the day.
+    const t0 = at(0, 7);
+    await setUp({ goal: 'keep', minutes: 30 }, [{ juz: [30], confidence: 'solid', reviewedAt: t0 - 43.1 * DAY }, { juz: [29], confidence: 'solid', reviewedAt: t0 - 5 * DAY }], t0);
+    const morning = strip(h.store.plan);
+    log(`C2 07:00 plan: ${brief(morning)}`);
+    h.setTime(at(0, 22));
+    await h.act((s) => s.updateSettings({ ...s.settings, reminders: { on: true, streak: true } }));
+    const evening = strip(h.store.plan);
+    log(`C2 22:00 plan after a reminders change: ${brief(evening)}`);
+    log(`C2 identical: ${JSON.stringify(morning) === JSON.stringify(evening)}`);
+    // Control: a restart at 22:00 loads the saved plan (no rebuild)
+    await h.restart();
+    log(`C2 after restart identical to post-change: ${JSON.stringify(strip(h.store.plan)) === JSON.stringify(evening)}`);
+  });
+
+  test('appearance and feedback leave the plan object and saved plan untouched', async () => {
+    await setUp({ goal: 'keep', minutes: 30 }, [{ juz: [29, 30], confidence: 'solid', reviewedAt: at(-10) }], at(0, 8));
+    const plan = h.store.plan;
+    const saved = h.savedPlan(key(0));
+    h.setTime(at(0, 20));
+    await h.act((s) => s.setAppearance('dark'));
+    await h.act((s) => s.setFeedback({ ...s.feedback, sounds: !s.feedback?.sounds } as never));
+    log(`C2b same plan object: ${h.store.plan === plan}; saved equal: ${JSON.stringify(h.savedPlan(key(0))) === JSON.stringify(saved)}`);
+    await h.restart();
+    log(`C2b after restart deep-equal: ${JSON.stringify(strip(h.store.plan)) === JSON.stringify(strip(plan))}`);
+    log(`C2b before: ${JSON.stringify(strip(plan))}`);
+    log(`C2b after : ${JSON.stringify(strip(h.store.plan))}`);
+    log(`C2b saved : ${JSON.stringify(h.savedPlan(key(0)))}`);
+  });
+});
+
+describe('C3 repeated and out-of-order completion', () => {
+  test('sequential double completion, completion after restart, and out of order', async () => {
+    await setUp({ goal: 'parts', goalJuz: [29, 30], minutes: 30 }, [{ juz: [30], confidence: 'solid', reviewedAt: at(-3) }], at(0, 8));
+    log(`C3 plan: ${brief(h.store.plan)}`);
+    const ids = h.store.plan.map((t) => t.id);
+    // out of order: last task first
+    const last = ids[ids.length - 1];
+    const a = await h.act((s) => s.completeTask(last, 'solid'));
+    const b = await h.act((s) => s.completeTask(last, 'solid'));
+    await h.restart();
+    const c = await h.act((s) => s.completeTask(last, 'solid'));
+    const rows = h.rows('SELECT id FROM review_log WHERE day = ?', key(0)).length;
+    log(`C3 ${last}: first=${a ? 'credited' : 'null'} second=${b ? 'credited' : 'null'} afterRestart=${c ? 'credited' : 'null'} logRows=${rows}`);
+    // Two different tasks in one act (two quick taps on two cards)
+    const rest = ids.filter((i) => i !== last);
+    if (rest.length >= 2) {
+      const both = await h.act((s) => Promise.all([s.completeTask(rest[0], 'solid'), s.completeTask(rest[1], 'solid')]));
+      log(`C3 two taps on two tasks: ${both.map((x) => (x ? 'credited' : 'null')).join(',')}; log rows=${h.rows('SELECT id FROM review_log WHERE day = ?', key(0)).length}`);
+    }
+  });
+
+  test('skip then complete the skipped task; undo then complete', async () => {
+    await setUp({ goal: 'keep', minutes: 30 }, [{ juz: [29, 30], confidence: 'solid', reviewedAt: at(-10) }], at(0, 8));
+    const before = h.store.plan.find((t) => t.id === 'old')!;
+    await h.act((s) => s.skipTask('old'));
+    const r = await h.act((s) => s.completeTask('old', 'solid'));
+    log(`C3b complete after skip: ${r ? 'credited' : 'null'}`);
+    await h.act((s) => s.undoSkip('old'));
+    const back = h.store.plan.find((t) => t.id === 'old');
+    log(`C3b after undo old task identical to before skip: ${JSON.stringify(back) === JSON.stringify(before)}`);
+    const r2 = await h.act((s) => s.completeTask('old', 'solid'));
+    log(`C3b complete after undo: ${r2 ? 'credited' : 'null'}`);
+  });
+});
+
+describe('C4 delete the only entry then recite again', () => {
+  test('recite old, delete it, recite again: plan and walk identical to the first time', async () => {
+    await setUp({ goal: 'keep', minutes: 20 }, [{ juz: [28, 29, 30], confidence: 'solid', reviewedAt: at(-20) }], at(0, 8));
+    const first = strip(h.store.plan);
+    await h.act((s) => s.completeTask('old', 'solid'));
+    const walk1 = h.setting('review_walk');
+    const id = h.rows<{ id: number }>('SELECT id FROM review_log ORDER BY id DESC LIMIT 1')[0].id;
+    await h.act((s) => s.deleteEntry(id));
+    const afterDelete = strip(h.store.plan);
+    log(`C4 plan after delete equals the first plan: ${JSON.stringify(afterDelete) === JSON.stringify(first)}; walk after delete=${h.setting('review_walk')}`);
+    if (JSON.stringify(afterDelete) !== JSON.stringify(first)) log(`C4 first: ${brief(first)}\nC4 after: ${brief(afterDelete)}`);
+    await h.act((s) => s.completeTask('old', 'solid'));
+    log(`C4 walk after re-recite=${h.setting('review_walk')} (first time ${walk1})`);
+  });
+});
+
+describe('T1 spring forward (America/New_York, 2027-03-14)', () => {
+  test('midnight before the clock change, a recitation at 01:59 and 03:01, one plan for the day', async () => {
+    const d = (day: number, hh: number, mm = 0) => new Date(2027, 2, day, hh, mm).getTime();
+    await setUp({ goal: 'keep', minutes: 20 }, [{ juz: [29, 30], confidence: 'solid', reviewedAt: d(10, 12) }], d(13, 22));
+    await h.act((s) => s.completeTask('old', 'solid'));
+    await h.advanceTo(d(14, 1, 59));
+    const builds1 = h.written(/INSERT.*daily_plan|daily_plan/).length;
+    log(`T1 day after midnight: ${dayKey(Date.now())}; plan days saved: ${h.rows<{ day: string }>('SELECT day FROM daily_plan ORDER BY day').map((r) => r.day).join(',')}`);
+    await h.advanceTo(d(14, 3, 1));
+    log(`T1 at 03:01 local ${new Date().toString()} dayKey=${dayKey(Date.now())}`);
+    const plan14 = strip(h.store.plan);
+    await h.foreground();
+    log(`T1 foreground keeps plan: ${JSON.stringify(strip(h.store.plan)) === JSON.stringify(plan14)}`);
+    const r = await h.act((s) => s.completeTask(h.store.plan.find((t) => !t.done)?.id ?? 'old', 'solid', d(14, 1, 58)));
+    log(`T1 recitation begun 01:58 saved 03:01: ${r ? 'credited' : 'null'}; log days: ${h.rows<{ day: string }>('SELECT day FROM review_log ORDER BY id').map((x) => x.day).join(',')}`);
+    await h.advanceTo(d(15, 0, 1));
+    log(`T1 next midnight: ${dayKey(Date.now())}; plan days: ${h.rows<{ day: string }>('SELECT day FROM daily_plan ORDER BY day').map((x) => x.day).join(',')}; streak=${h.store.streak}`);
+    void builds1;
+  });
+});
+
+describe('T2 multiple missed days then return', () => {
+  test('away 10 days: one plan for the return day, nothing built for the days away', async () => {
+    await setUp({ goal: 'keep', minutes: 20 }, [{ juz: [28, 29, 30], confidence: 'solid', reviewedAt: at(-5) }], at(0, 8));
+    await h.act((s) => s.completeTask('old', 'solid'));
+    await h.background();
+    h.setTime(at(10, 9));
+    await h.foreground();
+    log(`T2 plan days saved: ${h.rows<{ day: string }>('SELECT day FROM daily_plan ORDER BY day').map((x) => x.day).join(',')}`);
+    log(`T2 streak=${h.store.streak}; freezes=${JSON.stringify(h.store.freezes)}`);
+    log(`T2 return-day plan: ${brief(h.store.plan)}`);
+    const p1 = strip(h.store.plan);
+    await h.restart();
+    log(`T2 restart same plan: ${JSON.stringify(strip(h.store.plan)) === JSON.stringify(p1)}`);
+  });
+});
+
+void juzRange;

@@ -1,0 +1,88 @@
+/**
+ * AUDIT (engine-audit/ranges): hand-built fixtures for the confirmed findings. Each test prints what production
+ * returns; the assertions state the current (defective) behaviour so the file passes today and fails once fixed.
+ */
+import { surahOfAyah, surahRange } from '@/data/quran';
+import type { ProgressRow } from '@/lib/db';
+import { mergeRanges, placeParts, spanTitle } from '@/lib/labels';
+import { buildPlan, DEFAULT_SETTINGS, NO_AGENDA, type Task } from '@/lib/plan';
+import { emptySnapshot, withRows } from '@/lib/snapshot';
+import { AyahState, DAY_MS } from '@/lib/strength';
+import { NOW } from '@/lib/testing';
+
+// Copied verbatim from src/ui/task-look.ts:50-54 and :92-97 (importing it pulls expo-audio into Jest).
+function mainTitle(task: Pick<Task, 'title' | 'then'>): string {
+  if (!task.then) return task.title;
+  const cut = task.title.lastIndexOf(', then ');
+  return cut > 0 ? task.title.slice(0, cut) : task.title;
+}
+function mainRanges(task: Pick<Task, 'ranges' | 'then'>): Task['ranges'] {
+  if (!task.then) return task.ranges;
+  const after = task.then.ranges;
+  const own = task.ranges.filter((r) => !after.some((t) => t.start <= r.end && t.end >= r.start));
+  return own.length ? own : task.ranges;
+}
+
+const ref = (id: number) => { const s = surahOfAyah(id); return `${s.n}:${id - s.start + 1}`; };
+const at = (s: number, a: number) => surahRange(s).start + a - 1;
+const rows = (from: number, to: number, row: Omit<ProgressRow, 'ayah_id'>) => Array.from({ length: to - from + 1 }, (_, i) => ({ ayah_id: from + i, ...row }));
+const mem = (strength: number, reviewedDaysAgo: number) => ({ state: AyahState.Memorized, strength, last_reviewed_at: NOW - reviewedDaysAgo * DAY_MS, memorized_at: 0, updated_at: NOW });
+const out: string[] = [];
+afterAll(() => console.log(out.join('\n')));
+
+/** What Recite's "Play these ayahs" is given (src/app/recite.tsx:360 and :366, copied). */
+const playBounds = (task: Task) => {
+  const stretches = [...mergeRanges(mainRanges(task)), ...mergeRanges(task.then?.ranges ?? [])].sort((a, b) => a.start - b.start);
+  return { from: stretches[0].start, to: stretches[stretches.length - 1].end, inTask: stretches.reduce((n, r) => n + r.end - r.start + 1, 0) };
+};
+
+describe('AUDIT confirmed range/naming defects', () => {
+  test('F1 mainTitle cuts at the LAST ", then ": new lines named as relearning', () => {
+    const snap = withRows(emptySnapshot(), [
+      ...rows(at(67, 1), at(67, 3), { state: AyahState.Memorizing, strength: 0.2, last_reviewed_at: NOW - 10 * DAY_MS, memorized_at: 0, updated_at: NOW }),
+      ...rows(at(101, 1), at(101, 4), { state: AyahState.NotStarted, strength: 0, last_reviewed_at: NOW - DAY_MS, memorized_at: 0, updated_at: NOW }),
+    ]);
+    const plan = buildPlan(snap, { ...DEFAULT_SETTINGS, direction: 'start', minutes: 60 }, NOW);
+    const t = plan.find((x) => x.kind === 'new')!;
+    out.push(`F1 title "${t.title}"\n   then.title "${t.then?.title}"\n   mainTitle -> "${mainTitle(t)}" (the relearning is ${t.ranges.filter((r) => !t.then!.ranges.includes(r)).map((r) => `${ref(r.start)}-${ref(r.end)}`)})`);
+    expect(t.relearn).toBe(true);
+    expect(t.then!.title).toContain(', then ');
+    expect(mainTitle(t)).toContain('Al-Qari');
+  });
+
+  test('F2 Recite "Play these ayahs" plays every ayah between the first and last stretch', () => {
+    const snap = withRows(emptySnapshot(), [
+      ...rows(at(67, 1), at(67, 3), { state: AyahState.Memorizing, strength: 0.2, last_reviewed_at: NOW - 10 * DAY_MS, memorized_at: 0, updated_at: NOW }),
+      ...rows(at(101, 1), at(101, 4), { state: AyahState.NotStarted, strength: 0, last_reviewed_at: NOW - DAY_MS, memorized_at: 0, updated_at: NOW }),
+    ]);
+    const t = buildPlan(snap, { ...DEFAULT_SETTINGS, direction: 'start', minutes: 60 }, NOW).find((x) => x.kind === 'new')!;
+    const b = playBounds(t);
+    out.push(`F2 new task [${t.ranges.map((r) => `${ref(r.start)}-${ref(r.end)}`)}]: play(${ref(b.from)}, ${ref(b.to)}, 3) = ${b.to - b.from + 1} ayahs x3; the task has ${b.inTask}`);
+    expect(b.to - b.from + 1).toBeGreaterThan(10 * b.inTask);
+  });
+
+  test('F3/F4 old review: a wrapped run with a pulled piece; title (log, Recite header, Today card) names the run only', () => {
+    // Al-Ahzab and Ad-Dukhan memorized; Al-Ahzab 59-73 long unreviewed and weak (late); the walk stands at Ad-Dukhan.
+    const snap = withRows(emptySnapshot(), [
+      ...rows(surahRange(33).start, at(33, 58), mem(0.95, 20)),
+      ...rows(at(33, 59), surahRange(33).end, mem(0.95, 120)),
+      ...rows(surahRange(44).start, surahRange(44).end, mem(0.95, 30)),
+    ]);
+    const plan = buildPlan(snap, { ...DEFAULT_SETTINGS, minutes: 30 }, NOW, { ...NO_AGENDA, walk: surahRange(44).start });
+    const t = plan.find((x) => x.kind === 'old')!;
+    const said = mainTitle(t);
+    const wrap = said.indexOf(', then ');
+    // Today's card / task sheet heading (src/components/today.tsx:1131-1133 and :1550-1552, copied)
+    const parts = wrap > 0 ? { name: said.slice(0, wrap), under: `then ${said.slice(wrap + 7)}` } : placeParts(mainRanges(t));
+    out.push(`F3 old title (kept in review_log.title, shown in History and Recite's header) "${t.title}"\n   ranges [${t.ranges.map((r) => `${ref(r.start)}-${ref(r.end)}`)}]\n   pieces ${t.pieces!.map((p) => `${p.role} "${p.title}"`).join(' + ')}\nF4 Today card: name "${parts.name}" / under "${parts.under}"`);
+    expect(t.pieces!.length).toBeGreaterThan(1);
+    expect(t.title).toBe(t.pieces![0].title);
+  });
+
+  test('S1 spanTitle trusts its input to be sorted and disjoint (latent: an overlap hides a gap)', () => {
+    const s = surahRange(18).start;
+    const t = spanTitle([{ start: s, end: s + 2 }, { start: s + 1, end: s + 1 }, { start: s + 4, end: s + 7 }]);
+    out.push(`S1 spanTitle([18:1-3, 18:2, 18:5-8]) = "${t}" (18:4 not given)`);
+    expect(t).toBe('Al-Kahf 1–8');
+  });
+});

@@ -1,0 +1,116 @@
+/** AUDIT SCRATCH (never commit): the owner's journeys through the metrics harness. LONG=1. */
+import { juzRange, passageRange, surahRange, TOTAL_PASSAGES } from '@/data/quran';
+import type { DatedGoal } from '@/lib/goals';
+import { DEFAULT_SETTINGS, NO_AGENDA, type PlanSettings, planStatus, type Task } from '@/lib/plan';
+import { emptySnapshot, type Snapshot } from '@/lib/snapshot';
+import { type Confidence, dayKey, shiftDay } from '@/lib/strength';
+import { NOW, snapshotOf } from '@/lib/testing';
+import { describeLong, hash, mixedStart } from '@/lib/testing-sim';
+import { HEADER, type Journey, measure, type Metrics, row } from '@/lib/zz-audit-load-harness';
+
+const fs = jest.requireActual<{ writeFileSync: (p: string, t: string) => void; appendFileSync: (p: string, t: string) => void }>('fs');
+const OUT = '/private/tmp/claude-501/-Users-yousef-Projects-hifz-app/902dcbd0-baf7-4739-9bd7-0b573902b3fb/scratchpad/engine-audit/load';
+
+const rateWith = (solid: number, shaky: number, newWeak: number, salt = 0) => (task: Task, _s: Snapshot, _t: number, day: number, k: number): Confidence => {
+  const h = hash(day * 7 + k + salt);
+  if (task.kind === 'new' && !task.relearn) return h < newWeak ? 'weak' : 'solid';
+  return h < solid ? 'solid' : h < shaky ? 'shaky' : 'weak';
+};
+const MIXED = rateWith(0.7, 0.9, 0.05);
+const FORGETS = rateWith(0.5, 0.75, 0.15);
+const S = (minutes: number, extra: Partial<PlanSettings> = {}): PlanSettings => ({ ...DEFAULT_SETTINGS, minutes, ...extra });
+const WEEKDAYS = [false, true, true, true, true, true, false];
+const D = dayKey(NOW);
+
+function weak10(): Snapshot {
+  const parts = [];
+  for (let j = 21; j <= 30; j++) parts.push({ ranges: [juzRange(j)], strength: 0.55, reviewedDaysAgo: Math.round(hash(j) * 30) });
+  return snapshotOf(parts);
+}
+function strong10(): Snapshot {
+  const parts = [];
+  for (let j = 21; j <= 30; j++) parts.push({ ranges: [juzRange(j)], strength: 1, reviewedDaysAgo: Math.round(hash(j * 3) * 50) });
+  return snapshotOf(parts);
+}
+/** Every other passage of juz 21-30, and single ayahs from 30 further passages in juz 11-20. */
+function scattered(): Snapshot {
+  const a = juzRange(21).start;
+  const b = juzRange(30).end;
+  const ranges = [];
+  for (let p = 1; p <= TOTAL_PASSAGES; p++) {
+    const r = passageRange(p);
+    if (r.start >= a && r.end <= b && p % 2 === 0) ranges.push(r);
+  }
+  const lo = juzRange(11).start;
+  const hi = juzRange(20).end;
+  let n = 0;
+  for (let p = 1; p <= TOTAL_PASSAGES && n < 30; p++) {
+    const r = passageRange(p);
+    if (r.start >= lo && r.end <= hi && p % 3 === 0) {
+      const mid = r.start + Math.floor((r.end - r.start) / 2);
+      ranges.push({ start: mid, end: mid });
+      n++;
+    }
+  }
+  return snapshotOf([{ ranges, strength: 0.9, reviewedDaysAgo: 10 }]);
+}
+const tiny = () => snapshotOf([{ ranges: [{ start: surahRange(112).start, end: surahRange(112).start }, { start: surahRange(108).start, end: surahRange(108).start }, { start: surahRange(103).start, end: surahRange(103).start + 1 }], strength: 0.9, reviewedDaysAgo: 3 }]);
+const tinyInLarge = () => snapshotOf([
+  ...Array.from({ length: 9 }, (_, i) => ({ ranges: [juzRange(21 + i)], strength: [1, 0.95, 0.9, 0.7][i % 4], reviewedDaysAgo: Math.round(hash(i * 5) * 40) })),
+  { ranges: [{ start: surahRange(108).start, end: surahRange(108).start }, { start: 262, end: 262 }], strength: 0.9, reviewedDaysAgo: 5 },
+]);
+const longSurahs = () => snapshotOf([{ ranges: [surahRange(2), surahRange(3), surahRange(4)], strength: 0.9, reviewedDaysAgo: 5 }]);
+
+const goals: DatedGoal[] = [
+  { id: 'g1', target: { unit: 'juz', n: 27 }, by: shiftDay(D, 30), from: D },
+  { id: 'g2', target: { unit: 'juz', n: 26 }, by: shiftDay(D, 60), from: D },
+];
+
+export const JOURNEYS: Journey[] = [
+  { name: 'J1 beginner, nothing, 10 min', start: () => emptySnapshot(), settings: S(10), days: 365, rate: MIXED },
+  { name: 'J1b beginner, nothing, 20 min weekdays', start: () => emptySnapshot(), settings: S(20, { days: WEEKDAYS }), days: 365, rate: MIXED },
+  { name: 'J2 steady, 5 juz, 30 min', start: () => mixedStart(26, 30), settings: S(30), days: 365, rate: MIXED },
+  { name: 'J3 irregular (35% missed), 5 juz, 30', start: () => mixedStart(26, 30), settings: S(30), days: 365, rate: MIXED, attend: (d) => hash(d * 13 + 5) >= 0.35 },
+  { name: 'J4 several ajza, 10 juz, 45', start: () => mixedStart(21, 30), settings: S(45), days: 365, rate: MIXED },
+  { name: 'J5 whole Quran keep, 60', start: () => mixedStart(1, 30), settings: S(60, { goal: 'keep' }), days: 365, rate: MIXED },
+  { name: 'J6 strengthening only, 3 juz keep, 20', start: () => mixedStart(28, 30), settings: S(20, { goal: 'keep' }), days: 365, rate: MIXED },
+  { name: 'J7 extensive weak, 10 juz @0.55, 30, forgets', start: weak10, settings: S(30), days: 365, rate: FORGETS },
+  { name: 'J8 strong, 10 juz settled, 20 keep, solid', start: strong10, settings: S(20, { goal: 'keep' }), days: 365, pattern: 'solid' },
+  { name: 'J9a away 30 (d60), 10 juz, 30', start: () => mixedStart(21, 30), settings: S(30), days: 365, rate: MIXED, away: [60, 30] },
+  { name: 'J9b away 90 (d60), 10 juz, 30', start: () => mixedStart(21, 30), settings: S(30), days: 365, rate: MIXED, away: [60, 90] },
+  { name: 'J10 10 juz at 10 min', start: () => mixedStart(21, 30), settings: S(10), days: 365, rate: MIXED },
+  {
+    name: 'J11 changes every 10d (15/45/20/60, days)', start: () => mixedStart(26, 30), settings: S(30), days: 365, rate: MIXED,
+    settingsOn: (d) => S([15, 45, 20, 60][Math.floor(d / 10) % 4], Math.floor(d / 21) % 2 ? { days: WEEKDAYS } : {}),
+  },
+  { name: 'J12 partial (first task only), 5 juz, 30', start: () => mixedStart(26, 30), settings: S(30), days: 365, pattern: 'partial' },
+  { name: 'J12b skips (25%), 5 juz, 30', start: () => mixedStart(26, 30), settings: S(30), days: 365, pattern: 'skips' },
+  { name: 'J14 ambitious goals, 3 juz, 15', start: () => mixedStart(28, 30), settings: S(15), days: 365, rate: MIXED, agenda: () => ({ ...NO_AGENDA, goals }) },
+  { name: 'J15 backlog (15 min to d120) then 60', start: () => mixedStart(21, 30), settings: S(15), settingsOn: (d) => S(d < 120 ? 15 : 60), days: 365, rate: MIXED },
+  { name: 'J16 scattered passages + single ayahs, keep 20', start: scattered, settings: S(20, { goal: 'keep' }), days: 365, rate: MIXED },
+  { name: 'J17 tiny pieces only, keep 5', start: tiny, settings: S(5, { goal: 'keep' }), days: 365, pattern: 'solid' },
+  { name: 'J18 long surahs 2-4, keep 20', start: longSurahs, settings: S(20, { goal: 'keep' }), days: 365, rate: MIXED },
+  { name: 'J19 tiny piece in a large inventory (9 juz + 108:1, 2:255)', start: tinyInLarge, settings: S(25, { goal: 'keep' }), days: 365, rate: MIXED, watch: [surahRange(108).start, 262] },
+  { name: 'J20 whole Quran keep, 20', start: () => mixedStart(1, 30), settings: S(20, { goal: 'keep' }), days: 365, rate: MIXED, steadyFrom: 120 },
+  { name: 'J21 whole Quran keep, 10 (min)', start: () => mixedStart(1, 30), settings: S(10, { goal: 'keep' }), days: 365, rate: MIXED, steadyFrom: 120 },
+  { name: 'J22 beginner, nothing, 90 min', start: () => emptySnapshot(), settings: S(90), days: 365, rate: MIXED },
+  { name: 'J23 15 juz at 20, goal all (keep short)', start: () => mixedStart(16, 30), settings: S(20), days: 365, rate: MIXED, steadyFrom: 120 },
+];
+
+describeLong('owner journeys: baseline metrics', () => {
+  const only = process.env.J;
+  const results: Metrics[] = [];
+  afterAll(() => {
+    fs.writeFileSync(`${OUT}/baseline${only ? '-' + only : ''}.json`, JSON.stringify(results, null, 1));
+    fs.writeFileSync(`${OUT}/baseline${only ? '-' + only : ''}.txt`, [HEADER, ...results.map(row)].join('\n'));
+    console.log([HEADER, ...results.map(row)].join('\n'));
+  });
+  for (const j of JOURNEYS) {
+    if (only && !j.name.startsWith(only + ' ')) continue;
+    test(j.name, () => {
+      const m = measure(j);
+      if (j.name.startsWith('J5 ')) (m as Metrics & { neededStart?: number }).neededStart = planStatus(j.start(), j.settings, NOW).neededMinutes;
+      results.push(m);
+    });
+  }
+});

@@ -1,0 +1,211 @@
+{"profile":"j29-30","minutes":30,"pattern":"mixed","days":180,"oldDays":151,"meanPieces":1.75,"maxPieces":4,"multiPiecePct":46.4,"meanRanges":3.25,"maxRanges":9,"tinyPieces":33,"tinyOld":0,"meanOldMin":8,"wholeSurahDaysPct":68.2,"surahPartialPct":10.2,"surahPartialFits":79,"surahHoles":0,"passageCut":31,"passageHoles":0,"lateAyahDays":0,"maxLateExcess":0,"maxAge":42,"cursorBack":3,"cursorJumpOwed":0,"cursorJumpOwedAyahs":0,"repeatsLt3d":1597,"oldReps":16889,"rescueDays":53,"rescueSplitPassage":4,"lateTaskDays":70,"lateAD45":0,"lateX45":0,"repOldOld":731,"repRescOld":206,"repOldResc":643,"skewedSurahs":0,"passageModePct":0,"traceLatePct":0,"splitByRun":2,"splitByPull":77,"splitByBoth":0,"shortSplit":9,"sameSurahMultiPiece":0,"reversedPieces":0,"oneAyahPieces":4,"tails":5,"rescuePrefix":4,"meanGapRatio":0.84,"earlyPct":15.6,"latePct":0.3}
+-- short splits:
+D72 old surah 98 1/8: 98:1
+D72 old surah 101 1/11: 101:1
+D73 old surah 101 3/11: 101:1-101:3
+D75 rescue surah 81 26/29: 81:1-81:26
+D83 rescue surah 81 28/29: 81:1-81:28
+D99 old surah 81 21/29: 81:1-81:21
+D142 old surah 94 6/8: 94:1-94:6
+D162 old surah 85 14/22: 84:1-85:14
+-- reversed pieces:
+-- tails:
+D83 rescue passage 81:1-81:29 read to 81:28, 1 left
+D106 old passage 76:23-76:31 read to 76:30, 1 left
+D142 old passage 94:1-94:8 read to 94:6, 2 left
+D167 old passage 98:1-98:8 read to 98:6, 2 left
+D171 old passage 74:32-74:56 read to 74:55, 1 left
+-- surah holes:
+-- partial surahs that fit:
+D51 75 covered 10/40 cost 2.2 <= task 5.0: Al-Fajr and Ash-Shams to Ad-Duhaa
+D52 75 covered 30/40 cost 2.2 <= task 4.1: Ash-Sharh, Al-'Alaq and Al-Bayyinah
+D69 68 covered 33/52 cost 3.5 <= task 10.6: An-Nazi'at to Al-Qari'ah, in parts
+D72 98 covered 1/8 cost 1.3 <= task 8.0: An-Naba to An-Nazi'at
+D72 101 covered 1/11 cost 1.1 <= task 8.0: An-Naba to An-Nazi'at
+D73 101 covered 3/11 cost 1.1 <= task 3.8: At-Takwir
+D93 77 covered 10/50 cost 2.9 <= task 11.3: Al-Humazah to Al-Falaq, in parts, then Al-Qalam and Al-Jinn
+D94 83 covered 32/36 cost 3.7 <= task 7.4: Al-Qiyamah
+-- cursor jumps over owed:
+-- late:
+-- skew:
+-- days:
+D000 2026-11-16 walk=- | OLD 30.0m [run 30.0m 67:1-77:50] -> resume 78:1 «Juz 29»
+D001 2026-11-17 walk=78:1 | OLD 30.0m [run 30.0m 78:1-105:5] -> resume 106:1 «An-Naba to Al-Fil»
+D002 2026-11-18 walk=106:1 | OLD 4.5m [run 4.5m 106:1-114:6] -> resume 1:1 «Quraysh to An-Nas»
+D003 2026-11-19 walk=1:1 | OLD -
+D004 2026-11-20 walk=1:1 | OLD -
+D005 2026-11-21 walk=1:1 | OLD -
+D006 2026-11-22 walk=1:1 | OLD -
+D007 2026-11-23 walk=1:1 | OLD -
+D008 2026-11-24 walk=1:1 | OLD -
+D009 2026-11-25 walk=1:1 | OLD -
+D010 2026-11-26 walk=1:1 | OLD -
+D011 2026-11-27 walk=1:1 | OLD -
+D012 2026-11-28 walk=1:1 | OLD -
+D013 2026-11-29 walk=1:1 | OLD -
+D014 2026-11-30 walk=1:1 | OLD -
+D015 2026-12-01 walk=1:1 | OLD -
+D016 2026-12-02 walk=1:1 | OLD -
+D017 2026-12-03 walk=1:1 | OLD -
+D018 2026-12-04 walk=1:1 | OLD -
+D019 2026-12-05 walk=1:1 | OLD -
+D020 2026-12-06 walk=1:1 | OLD -
+D021 2026-12-07 walk=1:1 | OLD 8.0m [run 8.0m 71:1-71:28,74:1-74:56,76:1-76:31] -> resume 77:1 «Nuh, Al-Muddaththir and Al-Insan»
+D022 2026-12-08 walk=77:1 | OLD 7.4m [run 7.4m 100:1-100:11,105:1-105:5,68:1-68:52,70:1-70:44] -> resume 71:1 «Al-'Adiyat and Al-Fil, then Al-Qalam and Al-Ma'arij»
+D023 2026-12-09 walk=71:1 | OLD 6.8m [run 6.8m 72:1-73:20,75:1-75:40] -> resume 77:1 «Al-Jinn to Al-Muzzammil and Al-Qiyamah»
+D024 2026-12-10 walk=77:1 | OLD 7.1m [run 7.1m 77:1-79:46] -> resume 81:1 «Al-Mursalat to An-Nazi'at»
+D025 2026-12-11 walk=81:1 | OLD 7.0m [run 7.0m 81:1-81:29,83:1-84:25,86:1-86:17,88:1-88:26] -> resume 89:1 «At-Takwir to Al-Ghashiyah, in parts»
+D026 2026-12-12 walk=89:1 | OLD 7.6m [run 7.6m 89:1-89:30,91:1-94:8,96:1-96:19,98:1-99:8] -> resume 101:1 «Al-Fajr to Az-Zalzalah, in parts»
+D027 2026-12-13 walk=101:1 | OLD 10.4m [run 10.4m 101:1-101:11,103:1-104:9,106:1-106:4,108:1-108:3,110:1-111:5,113:1-113:5,67:1-67:30,69:1-69:52] -> resume 70:1 «Al-Qari'ah to Al-Falaq, in parts, then Al-Mulk and Al-Haqqah»
+D028 2026-12-14 walk=70:1 | OLD 2.0m [run 2.0m 82:1-82:19,87:1-87:19] -> resume 88:1 «Al-Infitar and Al-A'la»
+D029 2026-12-15 walk=88:1 | OLD -
+D030 2026-12-16 walk=88:1 | OLD 3.9m [run 3.9m 97:1-97:5,102:1-102:8,109:1-109:6,114:1-114:6,80:1-80:42] -> resume 81:1 «Al-Qadr to An-Nas, in parts, then 'Abasa»
+D031 2026-12-17 walk=81:1 | OLD -
+D032 2026-12-18 walk=81:1 | OLD 4.2m [run 4.2m 85:1-85:22,90:1-90:20,95:1-95:8,107:1-107:7,112:1-112:4] -> resume 113:1 «Al-Buruj to Al-Ikhlas, in parts»
+D033 2026-12-19 walk=113:1 | OLD -
+D034 2026-12-20 walk=113:1 | OLD -
+D035 2026-12-21 walk=113:1 | OLD -
+D036 2026-12-22 walk=113:1 | OLD -
+D037 2026-12-23 walk=113:1 | OLD -
+D038 2026-12-24 walk=113:1 | OLD -
+D039 2026-12-25 walk=113:1 | OLD -
+D040 2026-12-26 walk=113:1 | OLD -
+D041 2026-12-27 walk=113:1 | OLD -
+D042 2026-12-28 walk=113:1 | OLD 4.6m [run 4.6m 71:1-71:28,76:1-76:31] -> resume 77:1 «Nuh and Al-Insan»
+D043 2026-12-29 walk=77:1 | OLD 4.9m [run 4.9m 100:1-100:11,105:1-105:5,68:1-68:52] -> resume 70:1 «Al-'Adiyat and Al-Fil, then Al-Qalam»
+D044 2026-12-30 walk=70:1 | OLD 2.5m [run 2.5m 70:1-70:44] -> resume 71:1 «Al-Ma'arij»
+D045 2026-12-31 walk=71:1 | OLD 8.0m [run 8.0m 72:1-74:56] -> resume 75:1 «Al-Jinn to Al-Muddaththir»
+D046 2027-01-01 walk=75:1 | OLD 2.2m [run 2.2m 75:1-75:40] -> resume 77:1 «Al-Qiyamah»
+D047 2027-01-02 walk=77:1 | OLD 2.6m [run 2.6m 77:1-77:50] -> resume 78:1 «Al-Mursalat»
+D048 2027-01-03 walk=78:1 | OLD 4.5m [run 4.5m 78:1-79:46] -> resume 81:1 «An-Naba to An-Nazi'at»
+D049 2027-01-04 walk=81:1 | OLD 3.5m [run 3.5m 81:1-81:29,83:1-83:36] -> resume 84:1 «At-Takwir and Al-Mutaffifin»
+D050 2027-01-05 walk=84:1 | OLD 3.5m [run 3.5m 84:1-84:25,86:1-86:17,88:1-88:26] -> resume 89:1 «Al-Inshiqaq, At-Tariq and Al-Ghashiyah»
+D051 2027-01-06 walk=89:1 | OLD 5.0m [run 4.4m 89:1-89:30,91:1-93:11] [overdue 0.6m 75:31-75:40] -> resume 94:1 OVERDUE «Al-Fajr and Ash-Shams to Ad-Duhaa»
+D052 2027-01-07 walk=94:1 | OLD 4.1m [run 2.5m 94:1-94:8,96:1-96:19,98:1-98:8] [overdue 1.7m 75:1-75:30] -> resume 99:1 OVERDUE «Ash-Sharh, Al-'Alaq and Al-Bayyinah»
+D053 2027-01-08 walk=99:1 | OLD 4.6m [run 4.6m 99:1-99:8,101:1-101:11,103:1-104:9,106:1-106:4,108:1-108:3,110:1-111:5,113:1-113:5] -> resume 67:1 «Az-Zalzalah to Al-Falaq, in parts»
+D054 2027-01-09 walk=67:1 | OLD 10.3m [run 10.3m 67:1-67:30,69:1-69:52,75:1-75:40] -> resume 76:1 «Al-Mulk, Al-Haqqah and Al-Qiyamah»
+D055 2027-01-10 walk=76:1 | OLD 5.1m [run 5.1m 82:1-82:19,87:1-87:19,94:1-94:8,96:1-96:19,98:1-98:8,103:1-103:3,110:1-110:3] -> resume 111:1 «Al-Infitar to An-Nasr, in parts»
+D056 2027-01-11 walk=111:1 | OLD 4.0m [run 4.0m 111:1-111:5,113:1-113:5,99:1-99:8,101:1-101:11,104:1-104:9,106:1-106:4,108:1-108:3] -> resume 109:1 «Al-Masad and Al-Falaq, then Az-Zalzalah to Al-Kawthar, in parts»
+D057 2027-01-12 walk=109:1 | OLD 3.9m [run 3.9m 109:1-109:6,114:1-114:6,80:1-80:42,97:1-97:5,102:1-102:8] -> resume 103:1 «Al-Kafirun and An-Nas, then 'Abasa, Al-Qadr and At-Takathur»
+D058 2027-01-13 walk=103:1 | OLD 5.3m [run 5.3m 103:1-103:3,110:1-110:3,75:1-75:40,94:1-94:8,96:1-96:19,98:1-98:8] -> resume 99:1 «Al-'Asr and An-Nasr, then Al-Qiyamah to Al-Bayyinah, in parts»
+D059 2027-01-14 walk=99:1 | OLD 5.2m [run 5.2m 99:1-99:8,101:1-101:11,104:1-104:9,106:1-108:3,111:1-113:5] -> resume 85:1 «Az-Zalzalah to Al-Falaq, in parts»
+D060 2027-01-15 walk=85:1 | OLD 5.5m [run 5.5m 85:1-85:22,90:1-90:20,95:1-95:8,97:1-97:5,102:1-102:8,109:1-109:6,114:1-114:6] -> resume 1:1 «Al-Buruj to An-Nas, in parts»
+D061 2027-01-16 walk=1:1 | OLD 6.1m [run 6.1m 71:1-71:28,76:1-76:31,80:1-80:42] -> resume 81:1 «Nuh, Al-Insan and 'Abasa»
+D062 2027-01-17 walk=81:1 | OLD 5.9m [run 5.9m 94:1-94:8,96:1-96:19,98:1-101:11,103:1-104:9] -> resume 105:1 «Ash-Sharh to Al-Humazah, in parts»
+D063 2027-01-18 walk=105:1 | OLD 3.8m [run 3.8m 105:1-106:4,108:1-111:5,113:1-114:6] -> resume 68:1 «Al-Fil to Quraysh, Al-Kawthar to Al-Masad and Al-Falaq to An-Nas»
+D064 2027-01-19 walk=68:1 | OLD 3.5m [run 3.5m 68:1-68:52] -> resume 70:1 «Al-Qalam»
+D065 2027-01-20 walk=70:1 | OLD 2.5m [run 2.5m 70:1-70:44] -> resume 72:1 «Al-Ma'arij»
+D066 2027-01-21 walk=72:1 | OLD 4.6m [run 4.6m 72:1-73:20] -> resume 74:1 «Al-Jinn to Al-Muzzammil»
+D067 2027-01-22 walk=74:1 | OLD 5.6m [run 5.6m 74:1-75:40] -> resume 76:1 «Al-Muddaththir to Al-Qiyamah»
+D068 2027-01-23 walk=76:1 | OLD 2.6m [run 2.6m 77:1-77:50] -> resume 78:1 «Al-Mursalat»
+D069 2027-01-24 walk=78:1 | OLD 10.6m [run 8.5m 79:1-80:42,94:1-94:8,96:1-99:8,101:1-101:11] [overdue 2.2m 68:1-68:33] -> resume 102:1 OVERDUE «An-Nazi'at to Al-Qari'ah, in parts»
+D070 2027-01-25 walk=102:1 | OLD 5.0m [run 5.0m 102:1-104:9,106:1-106:4,108:1-111:5,113:1-114:6] -> resume 68:1 «At-Takathur to An-Nas, in parts» | RESC 2.9m 79:1-79:26
+D071 2027-01-26 walk=68:1 | OLD 5.7m [run 5.7m 68:1-68:52] -> resume 69:1 «Al-Qalam» | RESC 3.0m 80:1-80:42
+D072 2027-01-27 walk=69:1 | OLD 8.0m [run 5.5m 78:1-79:46] [overdue 2.1m 96:1-96:19] [overdue+cont 0.3m 98:1] [overdue+cont 0.1m 101:1] -> resume 80:1 OVERDUE «An-Naba to An-Nazi'at» | RESC 0.9m 94:1-94:8
+D073 2027-01-28 walk=80:1 | OLD 3.8m [run 1.5m 81:1-81:29] [overdue 1.9m 98:1-98:8] [overdue+cont 0.4m 101:1-101:3] -> resume 83:1 OVERDUE «At-Takwir» | RESC 1.3m 97:1-97:5
+D074 2027-01-29 walk=83:1 | OLD 3.5m [run 2.0m 83:1-83:36] [overdue 1.6m 101:1-101:11] -> resume 84:1 OVERDUE «Al-Mutaffifin» | RESC 1.3m 99:1-99:8
+D075 2027-01-30 walk=84:1 | OLD 3.5m [run 3.5m 84:1-84:25,86:1-86:17,88:1-88:26] -> resume 89:1 «Al-Inshiqaq, At-Tariq and Al-Ghashiyah» | RESC 2.7m 81:1-81:26
+D076 2027-01-31 walk=89:1 | OLD 2.7m [run 2.7m 89:1-89:30,91:1-91:15] -> resume 92:1 «Al-Fajr and Ash-Shams» | RESC 1.9m 98:1-98:8
+D077 2027-02-01 walk=92:1 | OLD 4.9m [run 3.3m 92:1-94:8,96:1-96:19] [overdue 1.6m 101:1-101:11] -> resume 97:1 OVERDUE «Al-Layl to Ash-Sharh and Al-'Alaq»
+D078 2027-02-02 walk=97:1 | OLD 3.8m [run 3.8m 97:1-97:5,99:1-100:11,102:1-104:9] -> resume 105:1 «Al-Qadr, Az-Zalzalah to Al-'Adiyat and At-Takathur to Al-Humazah»
+D079 2027-02-03 walk=105:1 | OLD 10.9m [run 8.9m 106:1-106:4,108:1-108:3,110:1-111:5,113:1-113:5,67:1-68:52] [overdue 2.0m 83:1-83:36] -> resume 69:1 OVERDUE «Quraysh to Al-Falaq, in parts, then Al-Mulk to Al-Qalam»
+D080 2027-02-04 walk=69:1 | OLD 7.9m [run 7.9m 69:1-69:52,71:1-71:28,75:1-75:40] -> resume 76:1 «Al-Haqqah, Nuh and Al-Qiyamah»
+D081 2027-02-05 walk=76:1 | OLD 6.0m [run 6.0m 76:1-76:31,79:1-80:42] -> resume 81:1 «Al-Insan and An-Nazi'at to 'Abasa»
+D082 2027-02-06 walk=81:1 | OLD 4.0m [run 4.0m 81:1-82:19,87:1-87:19,94:1-94:8] -> resume 95:1 «At-Takwir to Al-Infitar, Al-A'la and Ash-Sharh»
+D083 2027-02-07 walk=95:1 | OLD 3.3m [run 3.3m 96:1-99:8] -> resume 100:1 «Al-'Alaq to Az-Zalzalah» | RESC 2.9m 81:1-81:28
+D084 2027-02-08 walk=100:1 | OLD 2.6m [run 2.6m 101:1-101:11,105:1-105:5,107:1-107:7,109:1-109:6] -> resume 112:1 «Al-Qari'ah to Al-Kafirun, in parts» | RESC 2.3m 82:1-82:19
+D085 2027-02-09 walk=112:1 | OLD 5.0m [run 5.0m 112:1-114:6,68:1-68:52] -> resume 69:1 «Al-Ikhlas to An-Nas, then Al-Qalam» | RESC 0.9m 94:1-94:8
+D086 2027-02-10 walk=69:1 | OLD 2.5m [run 2.5m 70:1-70:44] -> resume 72:1 «Al-Ma'arij» | RESC 1.8m 87:1-87:19
+D087 2027-02-11 walk=72:1 | OLD 3.2m [run 1.6m 73:1-73:20] [overdue 1.6m 101:1-101:11] -> resume 74:1 OVERDUE «Al-Muzzammil»
+D088 2027-02-12 walk=74:1 | OLD 3.4m [run 3.4m 74:1-74:56] -> resume 75:1 «Al-Muddaththir»
+D089 2027-02-13 walk=75:1 | OLD 7.7m [run 7.3m 75:1-75:40,77:1-77:50,79:1-79:46] [overdue 0.4m 105:1-105:5] -> resume 80:1 OVERDUE «Al-Qiyamah, Al-Mursalat and An-Nazi'at»
+D090 2027-02-14 walk=80:1 | OLD 5.5m [run 4.1m 80:1-82:19] [overdue 0.8m 107:1-107:7] [overdue 0.6m 109:1-109:6] -> resume 83:1 OVERDUE «'Abasa to Al-Infitar» | RESC 2.9m 79:1-79:26
+D091 2027-02-15 walk=83:1 | OLD 4.4m [run 4.4m 83:1-83:36,85:1-85:22,87:1-87:19] -> resume 88:1 «Al-Mutaffifin, Al-Buruj and Al-A'la» | RESC 3.4m 77:1-77:31
+D092 2027-02-16 walk=88:1 | OLD 6.9m [run 6.9m 90:1-90:20,94:1-99:8,101:1-103:3] -> resume 104:1 «Al-Balad, Ash-Sharh to Az-Zalzalah and Al-Qari'ah to Al-'Asr» | RESC 1.2m 75:31-75:40
+D093 2027-02-17 walk=104:1 | OLD 11.3m [run 10.3m 104:1-106:4,108:1-108:3,110:1-111:5,113:1-113:5,68:1-68:52,72:1-72:28] [overdue 1.0m 77:41-77:50] -> resume 73:1 OVERDUE «Al-Humazah to Al-Falaq, in parts, then Al-Qalam and Al-Jinn» | RESC 1.9m 79:27-79:46
+D094 2027-02-18 walk=73:1 | OLD 7.4m [run 3.9m 75:1-75:40] [overdue+cont 3.5m 83:1-83:32] -> resume 76:1 OVERDUE «Al-Qiyamah» | RESC 1.8m 87:1-87:19
+D095 2027-02-19 walk=76:1 | OLD 6.7m [run 4.8m 77:1-77:50] [overdue 1.9m 98:1-98:8] -> resume 78:1 OVERDUE «Al-Mursalat» | RESC 3.0m 85:1-85:22
+D096 2027-02-20 walk=78:1 | OLD 8.5m [run 6.0m 78:1-79:46,81:1-81:29] [overdue 1.6m 101:1-101:11] [overdue 0.9m 94:1-94:8] -> resume 82:1 OVERDUE «An-Naba to An-Nazi'at and At-Takwir»
+D097 2027-02-21 walk=82:1 | OLD 8.7m [run 8.5m 82:1-84:25,86:1-86:17,88:1-88:26,90:1-91:15] [overdue 0.3m 103:1-103:3] -> resume 93:1 OVERDUE «Al-Infitar to Ash-Shams, in parts»
+D098 2027-02-22 walk=93:1 | OLD 9.9m [run 5.6m 93:1-98:8] [overdue 4.3m 77:1-77:40] -> resume 99:1 OVERDUE «Ad-Duhaa to Al-Bayyinah»
+D099 2027-02-23 walk=99:1 | OLD 9.2m [run 4.1m 99:1-102:8,105:1-105:5] [overdue 2.9m 79:1-79:26] [overdue+cont 2.2m 81:1-81:21] -> resume 71:1 OVERDUE «Az-Zalzalah to At-Takathur and Al-Fil»
+D100 2027-02-24 walk=71:1 | OLD 7.3m [run 4.7m 71:1-71:28,75:1-75:40] [overdue 1.0m 77:41-77:50] [overdue+cont 1.6m 79:27-79:43] -> resume 76:1 OVERDUE «Nuh and Al-Qiyamah»
+D101 2027-02-25 walk=76:1 | OLD 7.7m [run 7.4m 76:1-78:40] [overdue 0.3m 79:44-79:46] -> resume 79:1 OVERDUE «Al-Insan to An-Naba»
+D102 2027-02-26 walk=79:1 | OLD 9.8m [run 9.8m 79:1-81:29,83:1-83:36,85:1-85:22] -> resume 86:1 «An-Nazi'at to At-Takwir, Al-Mutaffifin and Al-Buruj»
+D103 2027-02-27 walk=86:1 | OLD 8.0m [run 6.8m 87:1-87:19,89:1-89:30,92:1-92:21,94:1-94:8,98:1-98:8,101:1-101:11,103:1-103:3,105:1-105:5] [overdue 1.2m 75:31-75:40] -> resume 107:1 OVERDUE «Al-A'la to Al-Fil, in parts»
+D104 2027-02-28 walk=107:1 | OLD 10.4m [run 5.2m 107:1-107:7,109:1-109:6,113:1-113:5,67:1-67:30] [overdue 3.3m 75:1-75:30] [overdue+cont 1.9m 77:1-77:16] -> resume 68:1 OVERDUE «Al-Ma'un, Al-Kafirun and Al-Falaq, then Al-Mulk»
+D105 2027-03-01 walk=68:1 | OLD 6.4m [run 3.1m 69:1-69:52] [overdue 3.0m 78:1-78:30] [overdue+cont 0.3m 71:21-71:23] -> resume 70:1 OVERDUE «Al-Haqqah»
+D106 2027-03-02 walk=70:1 | OLD 8.4m [run 5.7m 70:1-71:28] [overdue 1.0m 77:41-77:50] [overdue 1.2m 78:31-78:40] [overdue+cont 0.5m 76:23-76:30] -> resume 72:1 OVERDUE «Al-Ma'arij to Nuh» | RESC 3.0m 78:1-78:30
+D107 2027-03-03 walk=72:1 | OLD 6.0m [run 6.0m 73:1-73:20,75:1-76:31] -> resume 77:1 «Al-Muzzammil and Al-Qiyamah to Al-Insan» | RESC 3.6m 69:1-69:28
+D108 2027-03-04 walk=77:1 | OLD 10.8m [run 10.8m 77:1-79:46] -> resume 80:1 «Al-Mursalat to An-Nazi'at» | RESC 1.6m 69:38-69:52
+D109 2027-03-05 walk=80:1 | OLD 7.0m [run 7.0m 81:1-83:36,85:1-85:22,87:1-87:19] -> resume 88:1 «At-Takwir to Al-Mutaffifin, Al-Buruj and Al-A'la»
+D110 2027-03-06 walk=88:1 | OLD 6.1m [run 6.1m 90:1-90:20,94:1-99:8,101:1-101:11] -> resume 102:1 «Al-Balad, Ash-Sharh to Az-Zalzalah and Al-Qari'ah»
+D111 2027-03-07 walk=102:1 | OLD 6.6m [run 6.6m 102:1-103:3,105:1-105:5,110:1-110:3,112:1-114:6,68:1-68:52] -> resume 69:1 «At-Takathur to An-Nas, in parts, then Al-Qalam»
+D112 2027-03-08 walk=69:1 | OLD 5.5m [run 5.5m 69:1-69:52] -> resume 70:1 «Al-Haqqah»
+D113 2027-03-09 walk=70:1 | OLD 2.5m [run 2.5m 71:1-71:28] -> resume 72:1 «Nuh»
+D114 2027-03-10 walk=72:1 | OLD 6.4m [run 6.4m 72:1-72:28,74:1-74:56] -> resume 75:1 «Al-Jinn and Al-Muddaththir»
+D115 2027-03-11 walk=75:1 | OLD 9.6m [run 9.6m 74:32-77:50 joined:rescue 74:32-74:56] -> resume 78:1 «Al-Muddaththir 32 to Al-Mursalat 50»
+D116 2027-03-12 walk=78:1 | OLD 4.5m [run 4.5m 78:1-79:46] -> resume 80:1 «An-Naba to An-Nazi'at» | RESC 4.2m 74:1-74:31
+D117 2027-03-13 walk=80:1 | OLD 6.6m [run 3.0m 80:1-81:29] [overdue+cont 3.6m 72:1-72:16] -> resume 82:1 OVERDUE «'Abasa to At-Takwir» | RESC 1.8m 72:20-72:28
+D118 2027-03-14 walk=82:1 | OLD 7.1m [run 3.1m 82:1-83:36] [overdue 2.6m 74:32-74:56] [overdue 1.2m 75:31-75:40] [overdue+cont 0.2m 77:1-77:2] -> resume 84:1 OVERDUE «Al-Infitar to Al-Mutaffifin»
+D119 2027-03-15 walk=84:1 | OLD 6.4m [run 2.9m 84:1-85:22] [overdue+cont 3.5m 77:1-77:32] -> resume 86:1 OVERDUE «Al-Inshiqaq to Al-Buruj» | RESC 2.6m 74:32-74:56
+D120 2027-03-16 walk=86:1 | OLD 3.9m [run 1.7m 86:1-87:19] [overdue+cont 2.2m 75:1-75:20] -> resume 88:1 OVERDUE «At-Tariq to Al-A'la» | RESC 3.9m 83:1-83:36
+D121 2027-03-17 walk=88:1 | OLD 12.4m [run 9.7m 88:1-88:26,90:1-91:15,93:1-101:11] [overdue 1.2m 75:21-75:30] [overdue 1.0m 77:41-77:50] [overdue 0.6m 76:23-76:31] -> resume 102:1 OVERDUE «Al-Ghashiyah, Al-Balad to Ash-Shams and Ad-Duhaa to Al-Qari'ah» | RESC 1.2m 75:31-75:40
+D122 2027-03-18 walk=102:1 | OLD 20.3m [run 18.7m 103:1-106:4,108:1-108:3,111:1-111:5,113:1-113:5,69:1-69:52,71:1-72:28,74:1-74:56] [overdue 1.6m 76:1-76:22] -> resume 75:1 OVERDUE «Al-'Asr to Al-Falaq, in parts, then Al-Haqqah, Nuh to Al-Jinn and Al-Muddaththir» | RESC 2.3m 82:1-82:19
+D123 2027-03-19 walk=75:1 | OLD 7.1m [run 7.1m 75:1-75:40,77:1-77:50] -> resume 78:1 «Al-Qiyamah and Al-Mursalat» | RESC 1.6m 86:1-86:17
+D124 2027-03-20 walk=78:1 | OLD 2.1m [run 2.1m 78:1-78:40] -> resume 79:1 «An-Naba» | RESC 1.8m 87:1-87:19
+D125 2027-03-21 walk=79:1 | OLD 7.0m [run 7.0m 79:1-79:46,81:1-83:36] -> resume 84:1 «An-Nazi'at and At-Takwir to Al-Mutaffifin»
+D126 2027-03-22 walk=84:1 | OLD 6.6m [run 6.6m 86:1-86:17,89:1-89:30,102:1-102:8,67:1-67:30] -> resume 70:1 «At-Tariq, Al-Fajr and At-Takathur, then Al-Mulk»
+D127 2027-03-23 walk=70:1 | OLD 8.5m [run 5.5m 70:1-70:44,72:1-72:28] [overdue 3.0m 78:1-78:30] -> resume 73:1 OVERDUE «Al-Ma'arij and Al-Jinn»
+D128 2027-03-24 walk=73:1 | OLD 11.2m [run 7.2m 73:1-75:40] [overdue 3.9m 83:1-83:36] -> resume 76:1 OVERDUE «Al-Muzzammil to Al-Qiyamah»
+D129 2027-03-25 walk=76:1 | OLD 13.1m [run 10.8m 76:1-79:46] [overdue 2.3m 82:1-82:19] -> resume 80:1 OVERDUE «Al-Insan to An-Nazi'at»
+D130 2027-03-26 walk=80:1 | OLD 9.6m [run 5.4m 81:1-81:29,83:1-83:36] [overdue 4.2m 72:1-72:19] -> resume 85:1 OVERDUE «At-Takwir and Al-Mutaffifin»
+D131 2027-03-27 walk=85:1 | OLD 10.8m [run 5.4m 85:1-87:19,90:1-90:20,92:1-92:21] [overdue 1.8m 72:20-72:28] [overdue+cont 3.5m 74:1-74:24] -> resume 94:1 OVERDUE «Al-Buruj to Al-A'la, Al-Balad and Al-Layl»
+D132 2027-03-28 walk=94:1 | OLD 8.9m [run 4.2m 94:1-99:8] [overdue+cont 4.7m 74:32-75:20] -> resume 101:1 OVERDUE «Ash-Sharh to Az-Zalzalah»
+D133 2027-03-29 walk=101:1 | OLD 19.2m [run 15.4m 101:1-101:11,103:1-103:3,105:1-105:5,107:1-107:7,109:1-110:3,113:1-113:5,68:1-71:28] [overdue 2.3m 75:21-75:40] [overdue 1.5m 73:1-73:19] -> resume 72:1 OVERDUE «Al-Qari'ah to Al-Falaq, in parts, then Al-Qalam to Nuh»
+D134 2027-03-30 walk=72:1 | OLD 13.3m [run 6.7m 72:1-73:20] [overdue 3.0m 81:1-81:29] [overdue+cont 3.6m 83:1-83:33] -> resume 74:1 OVERDUE «Al-Jinn to Al-Muzzammil»
+D135 2027-03-31 walk=74:1 | OLD 7.5m [run 4.7m 74:1-74:56] [overdue+cont 2.9m 83:1-83:26] -> resume 75:1 OVERDUE «Al-Muddaththir» | RESC 4.2m 72:1-72:19
+D136 2027-04-01 walk=75:1 | OLD 3.9m [run 3.9m 75:1-75:40] -> resume 76:1 «Al-Qiyamah» | RESC 3.0m 81:1-81:29
+D137 2027-04-02 walk=76:1 | OLD 13.6m [run 9.6m 76:1-76:31,78:1-79:46,81:1-81:29] [overdue 3.0m 73:1-73:19] [overdue 1.0m 98:1-98:8] -> resume 82:1 OVERDUE «Al-Insan, An-Naba to An-Nazi'at and At-Takwir» | RESC 1.8m 72:20-72:28
+D138 2027-04-03 walk=82:1 | OLD 8.6m [run 7.9m 82:1-83:36,87:1-87:19,94:1-96:19] [overdue 0.7m 99:1-99:8] -> resume 97:1 OVERDUE «Al-Infitar to Al-Mutaffifin, Al-A'la and Ash-Sharh to Al-'Alaq» | RESC 0.2m 73:20
+D139 2027-04-04 walk=97:1 | OLD 8.5m [run 8.5m 97:1-97:5,100:1-100:11,105:1-105:5,112:1-112:4,114:1-114:6,71:1-72:28] -> resume 73:1 «Al-Qadr to An-Nas, in parts, then Nuh to Al-Jinn»
+D140 2027-04-05 walk=73:1 | OLD 7.3m [run 7.3m 73:1-75:40] -> resume 77:1 «Al-Muzzammil to Al-Qiyamah»
+D141 2027-04-06 walk=77:1 | OLD 8.7m [run 4.7m 77:1-78:40] [overdue 3.9m 83:1-83:36] -> resume 79:1 OVERDUE «Al-Mursalat to An-Naba»
+D142 2027-04-07 walk=79:1 | OLD 9.9m [run 5.3m 80:1-82:19] [overdue 2.1m 96:1-96:19] [overdue 1.8m 87:1-87:19] [overdue+cont 0.7m 94:1-94:6] -> resume 83:1 OVERDUE «'Abasa to Al-Infitar»
+D143 2027-04-08 walk=83:1 | OLD 6.2m [run 3.9m 83:1-83:36] [overdue 0.9m 95:1-95:8] [overdue 1.3m 99:1-99:8] -> resume 84:1 OVERDUE «Al-Mutaffifin»
+D144 2027-04-09 walk=84:1 | OLD 6.7m [run 3.7m 84:1-86:17] [overdue 3.0m 78:1-78:30] -> resume 87:1 OVERDUE «Al-Inshiqaq to At-Tariq»
+D145 2027-04-10 walk=87:1 | OLD 7.3m [run 7.3m 88:1-88:26,90:1-91:15,93:1-94:8,96:1-96:19,98:1-98:8,101:1-101:11,103:1-103:3] -> resume 104:1 «Al-Ghashiyah to Al-'Asr, in parts»
+D146 2027-04-11 walk=104:1 | OLD 3.0m [run 3.0m 104:1-106:4,108:1-108:3,111:1-111:5,113:1-113:5] -> resume 67:1 «Al-Humazah to Al-Falaq, in parts» | RESC 3.0m 78:1-78:30
+D147 2027-04-12 walk=67:1 | OLD 8.9m [run 5.7m 69:1-70:44] [overdue 2.6m 77:1-77:50] [overdue 0.6m 78:31-78:40] -> resume 71:1 OVERDUE «Al-Haqqah to Al-Ma'arij» | RESC 1.6m 86:1-86:17
+D148 2027-04-13 walk=71:1 | OLD 13.5m [run 10.5m 71:1-74:56] [overdue 3.0m 85:1-85:22] -> resume 75:1 OVERDUE «Nuh to Al-Muddaththir» | RESC 2.8m 84:1-84:25
+D149 2027-04-14 walk=75:1 | OLD 8.9m [run 8.9m 75:1-76:31,78:1-79:46] -> resume 80:1 «Al-Qiyamah to Al-Insan and An-Naba to An-Nazi'at»
+D150 2027-04-15 walk=80:1 | OLD 6.3m [run 6.3m 81:1-83:36,86:1-87:19] -> resume 88:1 «At-Takwir to Al-Mutaffifin and At-Tariq to Al-A'la»
+D151 2027-04-16 walk=88:1 | OLD 4.3m [run 3.9m 89:1-89:30,94:1-96:19] [overdue 0.4m 105:1-105:5] -> resume 97:1 OVERDUE «Al-Fajr and Ash-Sharh to Al-'Alaq»
+D152 2027-04-17 walk=97:1 | OLD 4.9m [run 3.9m 97:1-99:8,102:1-104:9] [overdue 0.5m 111:1-111:5] [overdue 0.5m 113:1-113:5] -> resume 105:1 OVERDUE «Al-Qadr to Az-Zalzalah and At-Takathur to Al-Humazah»
+D153 2027-04-18 walk=105:1 | OLD 6.5m [run 6.5m 106:1-106:4,108:1-108:3,110:1-111:5,113:1-113:5,67:1-67:30] -> resume 68:1 «Quraysh to Al-Falaq, in parts, then Al-Mulk»
+D154 2027-04-19 walk=68:1 | OLD 3.5m [run 3.5m 68:1-68:52] -> resume 71:1 «Al-Qalam»
+D155 2027-04-20 walk=71:1 | OLD 7.1m [run 7.1m 71:1-73:20] -> resume 74:1 «Nuh to Al-Muzzammil»
+D156 2027-04-21 walk=74:1 | OLD 8.5m [run 5.6m 74:1-75:40] [overdue 1.3m 99:1-99:8] [overdue 1.6m 104:1-104:9] -> resume 76:1 OVERDUE «Al-Muddaththir to Al-Qiyamah»
+D157 2027-04-22 walk=76:1 | OLD 8.1m [run 6.9m 76:1-78:40] [overdue 1.0m 98:1-98:8] [overdue 0.3m 103:1-103:3] -> resume 79:1 OVERDUE «Al-Insan to An-Naba» | RESC 3.7m 71:1-71:20
+D158 2027-04-23 walk=79:1 | OLD 16.4m [run 9.2m 79:1-79:46,82:1-86:17] [overdue 4.2m 72:1-72:19] [overdue 3.0m 73:1-73:19] -> resume 87:1 OVERDUE «An-Nazi'at and Al-Infitar to At-Tariq» | RESC 1.3m 71:21-71:28
+D159 2027-04-24 walk=87:1 | OLD 12.1m [run 9.8m 87:1-87:19,92:1-92:21,94:1-97:5,99:1-102:8,104:1-104:9] [overdue 2.2m 68:1-68:33] [overdue 0.2m 73:20] -> resume 105:1 OVERDUE «Al-A'la to Al-Humazah, in parts» | RESC 1.8m 72:20-72:28
+D160 2027-04-25 walk=105:1 | OLD 11.4m [run 11.4m 105:1-105:5,107:1-107:7,109:1-109:6,111:1-111:5,113:1-113:5,68:1-68:52,71:1-71:28] -> resume 72:1 «Al-Fil to Al-Falaq, in parts, then Al-Qalam and Nuh»
+D161 2027-04-26 walk=72:1 | OLD 17.1m [run 11.6m 72:1-74:56] [overdue 3.9m 83:1-83:36] [overdue 1.6m 86:1-86:17] -> resume 75:1 OVERDUE «Al-Jinn to Al-Muddaththir»
+D162 2027-04-27 walk=75:1 | OLD 11.9m [run 7.2m 74:32-75:40,79:1-79:46 joined:rescue 74:32-74:56] [overdue+cont 4.7m 84:1-85:14] -> resume 81:1 OVERDUE «Al-Muddaththir 32 to Al-Qiyamah 40 and An-Nazi'at»
+D163 2027-04-28 walk=81:1 | OLD 10.7m [run 10.7m 81:1-83:36,85:1-85:22] -> resume 86:1 «At-Takwir to Al-Mutaffifin and Al-Buruj» | RESC 4.2m 74:1-74:31
+D164 2027-04-29 walk=86:1 | OLD 9.7m [run 5.2m 86:1-86:17,88:1-88:26,93:1-93:11,98:1-99:8] [overdue 4.2m 72:1-72:19] [overdue+cont 0.3m 73:1-73:2] -> resume 100:1 OVERDUE «At-Tariq to Az-Zalzalah, in parts» | RESC 1.8m 72:20-72:28
+D165 2027-04-30 walk=100:1 | OLD 11.1m [run 6.3m 103:1-104:9,106:1-106:4,108:1-108:3,111:1-114:6,71:1-71:28] [overdue 2.6m 74:32-74:56] [overdue 1.2m 75:31-75:40] [overdue+cont 1.1m 79:1-79:9] -> resume 72:1 OVERDUE «Al-'Asr to An-Nas, in parts, then Nuh» | RESC 2.6m 88:1-88:26
+D166 2027-05-01 walk=72:1 | OLD 9.9m [run 5.1m 72:1-72:28] [overdue 3.3m 75:1-75:30] [overdue+cont 1.5m 79:27-79:41] -> resume 73:1 OVERDUE «Al-Jinn» | RESC 1.6m 86:1-86:17
+D167 2027-05-02 walk=73:1 | OLD 11.3m [run 6.6m 73:1-74:56] [overdue 0.5m 79:42-79:46] [overdue 2.8m 84:1-84:25] [overdue+cont 1.5m 98:1-98:6] -> resume 75:1 OVERDUE «Al-Muzzammil to Al-Muddaththir» | RESC 1.3m 93:1-93:11
+D168 2027-05-03 walk=75:1 | OLD 10.6m [run 8.7m 75:1-77:50] [overdue 1.9m 98:1-98:8] -> resume 78:1 OVERDUE «Al-Qiyamah to Al-Mursalat» | RESC 1.3m 99:1-99:8
+D169 2027-05-04 walk=78:1 | OLD 11.1m [run 6.9m 78:1-79:46] [overdue 4.2m 72:1-72:19] -> resume 80:1 OVERDUE «An-Naba to An-Nazi'at» | RESC 1.6m 86:1-86:17
+D170 2027-05-05 walk=80:1 | OLD 16.2m [run 8.9m 80:1-84:25] [overdue 4.8m 72:20-73:19] [overdue+cont 2.5m 74:1-74:15] -> resume 85:1 OVERDUE «'Abasa to Al-Inshiqaq»
+D171 2027-05-06 walk=85:1 | OLD 13.1m [run 6.4m 85:1-88:26,90:1-90:20] [overdue+cont 6.7m 74:1-74:55] -> resume 91:1 OVERDUE «Al-Buruj to Al-Ghashiyah and Al-Balad»
+D172 2027-05-07 walk=91:1 | OLD 12.7m [run 6.6m 91:1-91:15,93:1-99:8] [overdue+cont 6.0m 74:32-75:31] [overdue 0.2m 73:20] -> resume 100:1 OVERDUE «Ash-Shams and Ad-Duhaa to Az-Zalzalah» | RESC 2.6m 88:1-88:26
+D173 2027-05-08 walk=100:1 | OLD 12.4m [run 7.7m 102:1-106:4,108:1-108:3,110:1-111:5,113:1-113:5,68:1-68:52] [overdue 1.2m 75:31-75:40] [overdue 3.0m 73:1-73:19] [overdue 0.6m 76:23-76:31] -> resume 69:1 OVERDUE «At-Takathur to Al-Falaq, in parts, then Al-Qalam» | RESC 4.2m 74:1-74:31
+D174 2027-05-09 walk=69:1 | OLD 21.1m [run 12.1m 69:1-72:28] [overdue 9.0m 82:1-84:25] -> resume 73:1 OVERDUE «Al-Haqqah to Al-Jinn» | RESC 1.6m 86:1-86:17
+D175 2027-05-10 walk=73:1 | OLD 11.2m [run 7.1m 73:1-74:56,76:1-76:31] [overdue 1.8m 87:1-87:19] [overdue 2.2m 90:1-90:20] -> resume 77:1 OVERDUE «Al-Muzzammil to Al-Muddaththir and Al-Insan» | RESC 3.0m 85:1-85:22
+D176 2027-05-11 walk=77:1 | OLD 16.4m [run 16.4m 77:1-83:36] -> resume 84:1 «Al-Mursalat to Al-Mutaffifin» | RESC 1.6m 86:1-86:17
+D177 2027-05-12 walk=84:1 | OLD 17.8m [run 12.2m 84:1-84:25,86:1-90:20,93:1-93:11] [overdue 5.5m 71:21-72:19] -> resume 94:1 OVERDUE «Al-Inshiqaq, At-Tariq to Al-Balad and Ad-Duhaa» | RESC 2.9m 79:1-79:26
+D178 2027-05-13 walk=94:1 | OLD 17.1m [run 9.0m 98:1-100:11,67:1-67:30,69:1-69:52] [overdue 3.0m 73:1-73:19] [overdue+cont 5.1m 74:1-74:40] -> resume 70:1 OVERDUE «Al-Bayyinah to Al-'Adiyat, then Al-Mulk and Al-Haqqah» | RESC 4.3m 77:1-77:40
+D179 2027-05-14 walk=70:1 | OLD 16.7m [run 7.5m 70:1-71:28] [overdue 3.1m 76:1-76:22] [overdue 3.0m 78:1-78:30] [overdue 3.0m 81:1-81:29] -> resume 72:1 OVERDUE «Al-Ma'arij to Nuh» | RESC 1.0m 77:41-77:50

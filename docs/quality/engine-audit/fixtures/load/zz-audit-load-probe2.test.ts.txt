@@ -1,0 +1,44 @@
+/** AUDIT SCRATCH: J7 old ayahs in recent passages waiting. */
+import { juzRange, passageOfAyah, passageRange, TOTAL_AYAHS } from '@/data/quran';
+import { DEFAULT_SETTINGS, RECENT_DAYS, type Task } from '@/lib/plan';
+import { AyahState, calendarDaysBetween, type Confidence } from '@/lib/strength';
+import { snapshotOf } from '@/lib/testing';
+import { hash, simulate } from '@/lib/testing-sim';
+
+const ids = (rs: { start: number; end: number }[]) => rs.flatMap((r) => Array.from({ length: r.end - r.start + 1 }, (_, i) => r.start + i));
+
+test('B2: J7 old ayahs in recent passages waiting', () => {
+  const parts = [];
+  for (let j = 21; j <= 30; j++) parts.push({ ranges: [juzRange(j)], strength: 0.55, reviewedDaysAgo: Math.round(hash(j) * 30) });
+  const start = snapshotOf(parts);
+  const rate = (task: Task, _s: unknown, _t: number, day: number, k: number): Confidence => {
+    const h = hash(day * 7 + k);
+    if (task.kind === 'new' && !task.relearn) return h < 0.15 ? 'weak' : 'solid';
+    return h < 0.5 ? 'solid' : h < 0.75 ? 'shaky' : 'weak';
+  };
+  const out: string[] = [];
+  let shown = 0;
+  simulate({
+    start, settings: { ...DEFAULT_SETTINGS, minutes: 30 }, days: 365, pattern: 'mixed', rate,
+    onDay: (d) => {
+      if (shown > 12) return;
+      for (let id = 1; id <= TOTAL_AYAHS; id++) {
+        if (d.before.state[id] !== AyahState.Memorized) continue;
+        const o = d.outlook.get(passageOfAyah(id));
+        if (!o || o.tier !== 'recent') continue;
+        const fresh = d.before.memorizedAt[id] > 0 && calendarDaysBetween(d.before.memorizedAt[id], d.time) < RECENT_DAYS;
+        if (fresh) continue;
+        const age = calendarDaysBetween(d.before.reviewedAt[id], d.time);
+        if (age <= 8) continue;
+        const pr = passageRange(o.passage);
+        const fr = ids([pr]).filter((x) => d.before.memorizedAt[x] > 0 && calendarDaysBetween(d.before.memorizedAt[x], d.time) < RECENT_DAYS);
+        const recent = d.plan.find((t) => t.kind === 'recent');
+        const states = ids([pr]).map((x) => d.before.state[x]).join('');
+        out.push(`d${d.day} ayah ${id} passage ${o.passage} (${pr.start}-${pr.end}) age ${age} memAge ${d.before.memorizedAt[id] ? calendarDaysBetween(d.before.memorizedAt[id], d.time) : 'none'} str ${d.before.strength[id].toFixed(2)} freshInPassage ${fr[0]}..${fr[fr.length - 1]} states ${states} recentTask ${JSON.stringify(recent?.ranges)} floor=${recent?.floor} plan=${d.plan.map((t) => t.kind + ':' + (t.minutes ?? 0).toFixed(1)).join(',')}`);
+        shown++;
+        break;
+      }
+    },
+  });
+  console.log(out.join('\n'));
+});

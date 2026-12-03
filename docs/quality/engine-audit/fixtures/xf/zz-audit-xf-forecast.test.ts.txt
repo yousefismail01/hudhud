@@ -1,0 +1,80 @@
+/** AUDIT (temporary, never committed): forecast and Week ahead consistency with the plan. */
+import { juzRange } from '@/data/quran';
+import { forecast } from '@/lib/forecast';
+import { buildPlan, DEFAULT_SETTINGS, NO_AGENDA, type PlanSettings } from '@/lib/plan';
+import { plannedMinutes } from '@/lib/shown';
+import { hifzMinutesOf, weekLoad } from '@/lib/week-words';
+import { NOW, snapshotOf } from '@/lib/testing';
+
+const SETTINGS: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'parts', goalJuz: [29, 30], minutes: 30 };
+const snap = () =>
+  snapshotOf([
+    { ranges: [juzRange(30)], strength: 0.9, reviewedDaysAgo: 4 },
+    { ranges: [juzRange(29)], strength: 0.7, reviewedDaysAgo: 12 },
+  ]);
+
+function deepFreeze<T>(o: T): T {
+  if (o && typeof o === 'object' && !ArrayBuffer.isView(o)) {
+    Object.freeze(o);
+    for (const v of Object.values(o as object)) deepFreeze(v);
+  }
+  return o;
+}
+
+describe('XF classification across screens', () => {
+  test('XF-K1 one section at strength 0.70: Week ahead / Quran tab (weakSpots, weakSectionsByJuz) vs Weekly insights (retentionNow) vs the plan tier', () => {
+    const { weakSectionsByJuz, weakSpots } = jest.requireActual<typeof import('@/lib/forecast')>('@/lib/forecast');
+    const { passageOutlook } = jest.requireActual<typeof import('@/lib/plan')>('@/lib/plan');
+    const { retentionNow } = jest.requireActual<typeof import('@/lib/health')>('@/lib/health');
+    const { surahRange } = jest.requireActual<typeof import('@/data/quran')>('@/data/quran');
+    // Al-Mulk (one surah, two passages) recorded 0.70, reviewed yesterday; juz 30 solid.
+    const s = snapshotOf([
+      { ranges: [surahRange(67)], strength: 0.7, reviewedDaysAgo: 1 },
+      { ranges: [juzRange(30)], strength: 0.95, reviewedDaysAgo: 2 },
+    ]);
+    const outlook = passageOutlook(s, SETTINGS, NOW, NO_AGENDA).filter((p) => p.range.start >= surahRange(67).start && p.range.end <= surahRange(67).end);
+    const weak = weakSpots(s, NOW, 10).map((w) => [w.name, w.confidence, Math.round(w.strength * 100) / 100]);
+    const byJuz = weakSectionsByJuz(s, NOW)[28];
+    const health = retentionNow(passageOutlook(s, SETTINGS, NOW, NO_AGENDA), NOW).surahs.find((x) => x.surah === 67);
+    const plan = buildPlan(s, SETTINGS, NOW, NO_AGENDA).map((t) => `${t.kind}:${t.title}`);
+    console.log('XF-K1', JSON.stringify({ tiers: outlook.map((p) => [p.passage, p.tier, Math.round(p.strength * 100) / 100]), weakSpots: weak, weakSectionsJuz29: byJuz, retentionNow: health, plan }));
+  });
+});
+
+describe('XF forecast', () => {
+  test('XF-F1 day 0 is the plan given, minutes are the sum of its tasks', () => {
+    const s = snap();
+    const plan = buildPlan(s, SETTINGS, NOW, NO_AGENDA);
+    const days = forecast(s, SETTINGS, NOW, plan, 7, NO_AGENDA);
+    expect(days[0].tasks).toBe(plan);
+    const sum = plan.reduce((t, x) => t + (x.minutes ?? 0), 0);
+    console.log('XF-F1', { day0Minutes: days[0].minutes, sum, hifzMinutesOf: hifzMinutesOf(days[0]), planned: plannedMinutes(plan).hifz });
+    expect(hifzMinutesOf(days[0])).toBeCloseTo(plannedMinutes(plan).hifz, 9);
+  });
+
+  test('XF-F2 forecast never mutates its inputs (frozen agenda/settings/plan, typed arrays compared)', () => {
+    const s = snap();
+    const plan = deepFreeze(buildPlan(s, SETTINGS, NOW, NO_AGENDA));
+    const settings = deepFreeze({ ...SETTINGS });
+    const agenda = deepFreeze({ ...NO_AGENDA, walk: juzRange(29).start + 40 });
+    const before = { state: Array.from(s.state), strength: Array.from(s.strength), reviewedAt: Array.from(s.reviewedAt), memorizedAt: Array.from(s.memorizedAt) };
+    const days = forecast(s, settings, NOW, plan, 14, agenda);
+    expect(days).toHaveLength(14);
+    expect({ state: Array.from(s.state), strength: Array.from(s.strength), reviewedAt: Array.from(s.reviewedAt), memorizedAt: Array.from(s.memorizedAt) }).toEqual(before);
+    console.log('XF-F2 ok, days with tasks:', days.filter((d) => d.tasks.length).length);
+  });
+
+  test('XF-F3 a reader who does no hifz (hifz: false) with memorized ayahs: what does the forecast give later days?', () => {
+    const s = snap();
+    const settings: PlanSettings = { ...SETTINGS, hifz: false };
+    // The store's today for a reading-only reciter: done hifz tasks only (store.tsx planNow), here none.
+    const today = buildPlan(s, settings, NOW, NO_AGENDA).filter((t) => t.done);
+    const days = forecast(s, settings, NOW, today, 7, NO_AGENDA);
+    const shape = days.map((d) => ({ day: d.day, tasks: d.tasks.map((t) => `${t.kind}:${t.title}`), hifz: Math.round(hifzMinutesOf(d)) }));
+    console.log('XF-F3', JSON.stringify(shape, null, 1));
+    const load = weekLoad(days, [], settings.minutes);
+    console.log('XF-F3 weekLoad', JSON.stringify(load));
+    // Record the observation (not an assertion of what should be).
+    expect(days.slice(1).some((d) => d.tasks.length > 0)).toBe(true);
+  });
+});

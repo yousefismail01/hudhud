@@ -1,0 +1,37 @@
+/** AUDIT ONLY: amma D24 empty at small budgets. */
+import * as fs from 'fs';
+import { ayahRef, surahRange } from '@/data/quran';
+import type { ProgressRow } from '@/lib/db';
+import { type Agenda, buildPlan, passageOutlook, planStatus, type PlanSettings } from '@/lib/plan';
+import { emptySnapshot, withRows } from '@/lib/snapshot';
+import { mixedStart } from '@/lib/testing-sim';
+import { NOW } from '@/lib/testing';
+import { DEFAULT_SETTINGS, NO_AGENDA } from '@/lib/plan';
+
+const DIR = '/private/tmp/claude-501/-Users-yousef-Projects-hifz-app/902dcbd0-baf7-4739-9bd7-0b573902b3fb/scratchpad/engine-audit/shape/fixtures';
+const ref = (id: number) => {
+  const { surah, ayah } = ayahRef(id);
+  return `${surah.n}:${ayah}`;
+};
+it('probe', () => {
+  const f = JSON.parse(fs.readFileSync(`${DIR}/amma_20_solid_D24.json`, 'utf8')) as { settings: PlanSettings; time: number; agenda: Agenda; rows: ProgressRow[] };
+  const snap = withRows(emptySnapshot(), f.rows);
+  for (const minutes of [5, 8, 9]) {
+    const s = { ...f.settings, minutes };
+    const st = planStatus(snap, s, f.time, f.agenda);
+    const variants: [string, Agenda][] = [
+      ['as is', f.agenda],
+      ['walk null', { ...f.agenda, walk: null }],
+      ['walk 78:1', { ...f.agenda, walk: surahRange(78).start }],
+      ['no attendance', { ...f.agenda, attendance: undefined }],
+    ];
+    for (const [label, ag] of variants) {
+      const p = buildPlan(snap, s, f.time, ag);
+      console.log(minutes, label, 'overloaded', st.overloaded, 'needed', st.neededMinutes.toFixed(1), 'behind', st.behind, '=>', p.map((t) => `${t.kind} ${(t.minutes ?? 0).toFixed(1)}`).join(' | ') || 'EMPTY', 'attendance', ag.attendance);
+    }
+  }
+  const due = passageOutlook(snap, f.settings, f.time, f.agenda).filter((o) => o.dueDay <= '2026-12-10');
+  console.log('due today', due.map((o) => `${ref(o.range.start)} ${o.tier} ${o.dueDay}`).join('; '));
+  // Fresh reciter, same juz, 8 minutes, day 0:
+  console.log('fresh juz 30 at 8 min', buildPlan(mixedStart(30, 30), { ...DEFAULT_SETTINGS, goal: 'keep', minutes: 8 }, NOW, NO_AGENDA).map((t) => `${t.kind} ${(t.minutes ?? 0).toFixed(1)}`));
+});

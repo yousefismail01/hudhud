@@ -1,0 +1,308 @@
+/**
+ * AUDIT (engine-audit/ranges): production range operations against an independent reference model.
+ * The model is a Uint8Array over 1..6236 (`Cover`), and a title/page parser written from what a reader would
+ * understand by the words, not from the production code. Seeded (mulberry32), many random inputs.
+ */
+import { thePrint } from '@/data/mushafs';
+import { hizbRange, juzRange, passageRange, quarterRange, surahOfAyah, surahRange, surahs, TOTAL_AYAHS } from '@/data/quran';
+import { rangesWithout } from '@/lib/khatm';
+import { labelOf, mergeRanges, pageRefOf, placeParts, spanTitle, titleOfRanges, ayahsCount } from '@/lib/labels';
+import { coverOf, pagesCompletedList, pagesTouchedList } from '@/lib/pages';
+
+type R = { start: number; end: number };
+const N = TOTAL_AYAHS;
+
+// ---------------------------------------------------------------- reference model
+const cover = (rs: readonly R[]) => {
+  const c = new Uint8Array(N + 2);
+  for (const r of rs) for (let i = Math.max(1, r.start); i <= Math.min(N, r.end); i++) c[i] = 1;
+  return c;
+};
+const count = (c: Uint8Array) => c.reduce((n, x) => n + x, 0);
+const runsOfCover = (c: Uint8Array): R[] => {
+  const out: R[] = [];
+  for (let i = 1; i <= N; i++) if (c[i] && !c[i - 1]) { let j = i; while (c[j + 1]) j++; out.push({ start: i, end: j }); }
+  return out;
+};
+const diff = (a: Uint8Array, b: Uint8Array) => {
+  const extra: number[] = [];
+  const missing: number[] = [];
+  for (let i = 1; i <= N; i++) { if (a[i] && !b[i]) extra.push(i); if (!a[i] && b[i]) missing.push(i); }
+  return { extra, missing };
+};
+const ref = (id: number) => { const s = surahOfAyah(id); return `${s.n}:${id - s.start + 1}`; };
+
+// ---------------------------------------------------------------- generator
+function mulberry32(seed: number) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function gen(rand: () => number): R[] {
+  const int = (a: number, b: number) => a + Math.floor(rand() * (b - a + 1));
+  const k = int(1, 6);
+  const out: R[] = [];
+  let anchor = int(1, N);
+  for (let i = 0; i < k; i++) {
+    const kind = int(0, 9);
+    let r: R;
+    if (kind === 0) r = surahRange(int(1, 114));
+    else if (kind === 1) r = juzRange(int(1, 30));
+    else if (kind === 2) r = hizbRange(int(1, 60));
+    else if (kind === 3) r = quarterRange(int(1, 240));
+    else if (kind === 4) r = passageRange(int(1, 556));
+    else if (kind === 5) { const s = int(1, 114); const sr = surahRange(s); const a = int(sr.start, sr.end); r = { start: a, end: int(a, sr.end) }; }
+    else if (kind === 6) { const a = int(1, N); r = { start: a, end: a }; }
+    else if (kind === 7) { const a = Math.min(N, Math.max(1, anchor + int(-3, 3))); r = { start: a, end: Math.min(N, a + int(0, 20)) }; }
+    else if (kind === 8) { const s = int(1, 113); r = { start: surahRange(s).end - int(0, 4), end: surahRange(s + 1).start + int(0, 4) }; }
+    else { const s = int(78, 113); r = { start: surahRange(s).start, end: surahRange(Math.min(114, s + int(0, 3))).end }; }
+    r = { start: Math.max(1, r.start), end: Math.min(N, r.end) };
+    anchor = r.end + 1;
+    out.push(r);
+  }
+  return out;
+}
+const disjointSorted = (rs: R[]) => runsOfCover(cover(rs)); // canonical: sorted, disjoint, non-adjacent
+
+// ---------------------------------------------------------------- title parser (reader's reading)
+const byName = new Map(surahs.map((s) => [s.en, s.n]));
+const surahN = (w: string) => { const n = byName.get(w); if (!n) throw new Error(`unknown surah word "${w}"`); return n; };
+const at = (s: number, a: number) => { const r = surahRange(s); if (a < 1 || a > surahs[s - 1].ayahs) throw new Error(`no ayah ${s}:${a}`); return r.start + a - 1; };
+const NAME = `(${[...surahs].map((x) => x.en).sort((a, b) => b.length - a.length).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`;
+const re = (src: string) => new RegExp(`^${src.replace(/\(\\S\+\)/g, NAME)}$`);
+const QW: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4 };
+/** Ayahs a title claims, and whether the claim is exact (false: "and N more" / "in parts"). */
+function parseTitle(t: string): { claimed: R[]; exact: boolean } {
+  let s = t.replace(/⁠/g, '').replace(/ /g, ' ');
+  s = s.replace(/Hizb (\d+), (first|second|third|fourth) quarter/g, (_m, h, q) => `§Q${(Number(h) - 1) * 4 + QW[q]}`);
+  let exact = true;
+  const more = s.match(/^(.*) and (\d+) more$/);
+  if (more) { s = more[1]; exact = false; }
+  const parts = s.split(/, | and /);
+  const claimed: R[] = [];
+  let ctx = 0;
+  for (const p of parts) {
+    let m: RegExpMatchArray | null;
+    let r: R;
+    if ((m = p.match(/^§Q(\d+)$/))) r = quarterRange(Number(m[1]));
+    else if ((m = p.match(/^Juz (\d+)$/))) r = juzRange(Number(m[1]));
+    else if ((m = p.match(/^Hizb (\d+)$/))) r = hizbRange(Number(m[1]));
+    else if ((m = p.match(re(String.raw`(\S+) (\d+) to (\S+) (\d+)`)))) r = { start: at(surahN(m[1]), +m[2]), end: at(surahN(m[3]), +m[4]) };
+    else if ((m = p.match(re(String.raw`(\S+) to (\S+)`)))) r = { start: surahRange(surahN(m[1])).start, end: surahRange(surahN(m[2])).end };
+    else if ((m = p.match(re(String.raw`(\S+) (\d+)–(\d+)`)))) r = { start: at(surahN(m[1]), +m[2]), end: at(surahN(m[1]), +m[3]) };
+    else if ((m = p.match(re(String.raw`(\S+) (\d+)`)))) r = { start: at(surahN(m[1]), +m[2]), end: at(surahN(m[1]), +m[2]) };
+    else if ((m = p.match(/^(\d+)–(\d+)$/))) r = { start: at(ctx, +m[1]), end: at(ctx, +m[2]) };
+    else if ((m = p.match(/^(\d+)$/))) r = { start: at(ctx, +m[1]), end: at(ctx, +m[1]) };
+    else if ((m = p.match(re(String.raw`(\S+)`)))) r = surahRange(surahN(m[1]));
+    else throw new Error(`unparsed part "${p}" of "${t}"`);
+    if (r.end < r.start) throw new Error(`reversed claim "${p}" in "${t}"`);
+    claimed.push(r);
+    ctx = surahOfAyah(r.end).n;
+  }
+  return { claimed, exact };
+}
+function parsePages(t: string): { pages: number[]; exact: boolean; first: number; last: number } {
+  const s = t.replace(/⁠/g, '').replace(/ /g, ' ');
+  let m = s.match(/^page (\d+)$/);
+  if (m) return { pages: [+m[1]], exact: true, first: +m[1], last: +m[1] };
+  m = s.match(/^pages (\d+)–(\d+), in parts$/);
+  if (m) return { pages: [], exact: false, first: +m[1], last: +m[2] };
+  m = s.match(/^pages (.*)$/);
+  if (!m) throw new Error(`unparsed pages "${t}"`);
+  const pages: number[] = [];
+  for (const p of m[1].split(/, | and /)) {
+    const q = p.match(/^(\d+)(?:–(\d+))?$/);
+    if (!q) throw new Error(`unparsed page part "${p}"`);
+    for (let x = +q[1]; x <= +(q[2] ?? q[1]); x++) pages.push(x);
+  }
+  return { pages, exact: true, first: pages[0], last: pages[pages.length - 1] };
+}
+
+const SEEDS = 3000;
+const record: string[] = [];
+afterAll(() => console.log(record.join('\n')));
+
+describe('AUDIT range operations vs reference model', () => {
+  test('mergeRanges: same coverage, sorted, disjoint, non-adjacent, input untouched', () => {
+    const rand = mulberry32(1);
+    for (let i = 0; i < SEEDS; i++) {
+      const input = gen(rand);
+      const frozen = JSON.stringify(input);
+      const out = mergeRanges(input);
+      expect(JSON.stringify(input)).toBe(frozen);
+      expect(out).toEqual(disjointSorted(input));
+    }
+  });
+
+  test('coverOf: same as the model (valid inputs)', () => {
+    const rand = mulberry32(2);
+    for (let i = 0; i < SEEDS; i++) { const input = gen(rand); expect(coverOf(input)).toEqual(disjointSorted(input)); }
+  });
+
+  test('invalid inputs: mergeRanges passes reversed/out-of-range ranges through; coverOf drops/clamps', () => {
+    const bad: R[][] = [[{ start: 10, end: 5 }], [{ start: 0, end: 3 }], [{ start: 6230, end: 6240 }], [{ start: 5, end: 9 }, { start: 8, end: 2 }]];
+    for (const b of bad) record.push(`invalid ${JSON.stringify(b)}: mergeRanges -> ${JSON.stringify(mergeRanges(b))}; coverOf -> ${JSON.stringify(coverOf(b))}`);
+  });
+
+  test('rangesWithout (khatm): model subtraction', () => {
+    const rand = mulberry32(3);
+    for (let i = 0; i < SEEDS; i++) {
+      const a = gen(rand);
+      const b = gen(rand);
+      const want = cover(a);
+      const cb = cover(b);
+      for (let x = 1; x <= N; x++) if (cb[x]) want[x] = 0;
+      expect(rangesWithout(a, b)).toEqual(runsOfCover(want));
+    }
+  });
+
+  test('ayahsCount: counts each ayah once?', () => {
+    const rand = mulberry32(4);
+    let wrong = 0;
+    let example = '';
+    for (let i = 0; i < SEEDS; i++) {
+      const input = gen(rand);
+      const said = Number(ayahsCount(input).split(' ')[0]);
+      const truth = count(cover(input));
+      if (said !== truth) { wrong++; if (!example) example = `${JSON.stringify(input)} -> "${ayahsCount(input)}", distinct ${truth}`; }
+      // On canonical input it must be exact.
+      expect(Number(ayahsCount(disjointSorted(input)).split(' ')[0])).toBe(truth);
+    }
+    record.push(`ayahsCount on raw (overlapping) inputs wrong ${wrong}/${SEEDS}; e.g. ${example}`);
+  });
+
+  test('titleOfRanges names exactly the ayahs given (any order, overlaps)', () => {
+    const rand = mulberry32(5);
+    const fails: string[] = [];
+    let inexact = 0;
+    for (let i = 0; i < SEEDS; i++) {
+      const input = gen(rand);
+      const t = titleOfRanges(input);
+      const { claimed, exact } = parseTitle(t);
+      const truth = cover(input);
+      if (!exact) {
+        inexact++;
+        const d = diff(cover(claimed), truth);
+        if (d.extra.length) fails.push(`"${t}" claims ${d.extra.length} ayahs not given, e.g. ${ref(d.extra[0])}; input ${JSON.stringify(input)}`);
+        continue;
+      }
+      const d = diff(cover(claimed), truth);
+      if (d.extra.length || d.missing.length) fails.push(`"${t}" extra ${d.extra.length} (${d.extra.slice(0, 2).map(ref)}) missing ${d.missing.length} (${d.missing.slice(0, 2).map(ref)}); input ${JSON.stringify(input)}`);
+    }
+    record.push(`titleOfRanges: ${fails.length} failures over ${SEEDS} (inexact "and N more" ${inexact})${fails.length ? `\n  ${fails.slice(0, 8).join('\n  ')}` : ''}`);
+    expect(fails).toEqual([]);
+  });
+
+  test('placeParts: name + line under name exactly the ayahs (or a prefix when "more stretches")', () => {
+    const rand = mulberry32(6);
+    const fails: string[] = [];
+    for (let i = 0; i < SEEDS; i++) {
+      const input = gen(rand);
+      const { name, under, whole } = placeParts(input);
+      const truth = cover(input);
+      let claimed: R[];
+      let exact = true;
+      if (under === null) claimed = parseTitle(name).claimed;
+      else if (/^Ayahs? /.test(under)) {
+        const u = under.replace(/⁠/g, '').replace(/^Ayahs? /, '');
+        claimed = parseTitle(`${name} ${u}`).claimed;
+      } else if (/^and \d+ more stretches$/.test(under)) { claimed = parseTitle(name).claimed; exact = false; }
+      else claimed = [...parseTitle(name).claimed, ...parseTitle(under.replace(/^and /, '')).claimed];
+      const d = diff(cover(claimed), truth);
+      if (d.extra.length || (exact && d.missing.length)) fails.push(`"${name}" / "${under}" extra ${d.extra.length} missing ${d.missing.length}; ${JSON.stringify(input)}`);
+      if (whole !== (disjointSorted(input).length === 1)) fails.push(`whole=${whole} for ${disjointSorted(input).length} runs`);
+    }
+    record.push(`placeParts: ${fails.length} failures${fails.length ? `\n  ${fails.slice(0, 5).join('\n  ')}` : ''}`);
+    expect(fails).toEqual([]);
+  });
+
+  test('spanTitle on canonical (sorted, disjoint) input: exact, or ends right when "in parts"', () => {
+    const rand = mulberry32(7);
+    const fails: string[] = [];
+    for (let i = 0; i < SEEDS; i++) {
+      const input = disjointSorted(gen(rand));
+      const t = spanTitle(input);
+      const truth = cover(input);
+      if (/, in parts$/.test(t)) {
+        const first = input[0].start;
+        const last = input[input.length - 1].end;
+        const body = t.replace(/, in parts$/, '');
+        const m = body.match(re(String.raw`(\S+)(?: (\d+)–(\d+))?`)) ?? null;
+        const x = body.match(re(String.raw`(\S+)(?: (\d+))? to (\S+)(?: (\d+))?`));
+        if (x) {
+          const s1 = surahN(x[1]); const s2 = surahN(x[3]);
+          const a = x[2] ? at(s1, +x[2]) : surahRange(s1).start;
+          const b = x[4] ? at(s2, +x[4]) : surahRange(s2).end;
+          if (a !== first || b !== last) fails.push(`"${t}" ends ${ref(a)}..${ref(b)} vs ${ref(first)}..${ref(last)}`);
+        } else if (m) {
+          const s1 = surahN(m[1]);
+          const a = m[2] ? at(s1, +m[2]) : surahRange(s1).start;
+          const b = m[3] ? at(s1, +m[3]) : surahRange(s1).end;
+          if (a !== first || b !== last) fails.push(`"${t}" ends ${ref(a)}..${ref(b)} vs ${ref(first)}..${ref(last)}`);
+        } else fails.push(`unparsed "${t}"`);
+        continue;
+      }
+      const { claimed, exact } = parseTitle(t);
+      const d = diff(cover(claimed), truth);
+      if (d.extra.length || (exact && d.missing.length)) fails.push(`"${t}" extra ${d.extra.length} missing ${d.missing.length}; ${JSON.stringify(input)}`);
+    }
+    record.push(`spanTitle canonical: ${fails.length} failures${fails.length ? `\n  ${fails.slice(0, 5).join('\n  ')}` : ''}`);
+    expect(fails).toEqual([]);
+  });
+
+  test('spanTitle on raw (unsorted / overlapping) input: claims vs model', () => {
+    const rand = mulberry32(8);
+    const fails: string[] = [];
+    for (let i = 0; i < SEEDS; i++) {
+      const input = gen(rand);
+      let t: string;
+      try { t = spanTitle(input); } catch (e) { fails.push(`throws ${(e as Error).message} on ${JSON.stringify(input)}`); continue; }
+      if (/, in parts$/.test(t)) continue;
+      let claimed: R[];
+      try { claimed = parseTitle(t).claimed; } catch (e) { fails.push(`${(e as Error).message}; input ${JSON.stringify(input)}`); continue; }
+      const d = diff(cover(claimed), cover(input));
+      if (d.extra.length || d.missing.length) fails.push(`"${t}" extra ${d.extra.length} (${d.extra.slice(0, 2).map(ref)}) missing ${d.missing.length}; input ${JSON.stringify(input)}`);
+    }
+    record.push(`spanTitle raw input (not how plan calls it): ${fails.length}/${SEEDS} wrong${fails.length ? `\n  ${fails.slice(0, 4).join('\n  ')}` : ''}`);
+  });
+
+  test('spanTitle: overlapping parts that hide a gap', () => {
+    const s = surahRange(18).start; // Al-Kahf
+    const input = [{ start: s, end: s + 2 }, { start: s + 1, end: s + 1 }, { start: s + 4, end: s + 7 }];
+    record.push(`spanTitle(${JSON.stringify(input)}) = "${spanTitle(input)}" (ayah 18:4 is not given)`);
+  });
+
+  test('pageRefOf / pagesTouchedList name exactly the pages touched (THE_PRINT)', () => {
+    const rand = mulberry32(9);
+    const layout = thePrint().layout!;
+    const fails: string[] = [];
+    for (let i = 0; i < SEEDS; i++) {
+      const input = gen(rand);
+      const truth = new Set<number>();
+      const c = cover(input);
+      for (let x = 1; x <= N; x++) if (c[x]) truth.add(layout.pageOfAyah(x));
+      const want = [...truth].sort((a, b) => a - b);
+      expect(pagesTouchedList(input)).toEqual(want);
+      const p = parsePages(pageRefOf(input, thePrint())!);
+      if (p.exact ? JSON.stringify(p.pages) !== JSON.stringify(want) : p.first !== want[0] || p.last !== want[want.length - 1]) fails.push(`${pageRefOf(input, thePrint())} vs [${want}]`);
+      // completed pages: every ayah on the page covered
+      const done: number[] = [];
+      for (let pg = 1; pg <= layout.totalPages; pg++) { const r = layout.pageRange(pg); let all = true; for (let x = r.start; x <= r.end; x++) if (!c[x]) { all = false; break; } if (all) done.push(pg); }
+      expect(pagesCompletedList(input)).toEqual(done);
+    }
+    record.push(`pageRefOf: ${fails.length} failures${fails.length ? `\n  ${fails.slice(0, 5).join('\n  ')}` : ''}`);
+    expect(fails).toEqual([]);
+  });
+
+  test('labelOf: title from titleOfRanges, place where the first ayah sits', () => {
+    const rand = mulberry32(10);
+    for (let i = 0; i < 500; i++) {
+      const input = gen(rand);
+      const l = labelOf(input, thePrint());
+      expect(l.title).toBe(titleOfRanges(input));
+    }
+  });
+});

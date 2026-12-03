@@ -1,0 +1,67 @@
+/** AUDIT SCRATCH: short surahs read in part by review: are the left-out ayahs "fresh" (by design) or simply not given room? LONG=1 */
+import { passageOfAyah, surahRange } from '@/data/quran';
+import { SHORT_SURAHS } from '@/lib/heart';
+import { DEFAULT_SETTINGS, FRESH_SHARE, type PlanSettings, type Task } from '@/lib/plan';
+import { emptySnapshot, type Snapshot } from '@/lib/snapshot';
+import { AyahState, calendarDaysBetween, type Confidence } from '@/lib/strength';
+import { describeLong, hash, mixedStart, simulate } from '@/lib/testing-sim';
+
+const MIXED = (task: Task, _s: Snapshot, _t: number, day: number, k: number): Confidence => {
+  const h = hash(day * 7 + k);
+  if (task.kind === 'new' && !task.relearn) return h < 0.05 ? 'weak' : 'solid';
+  return h < 0.7 ? 'solid' : h < 0.9 ? 'shaky' : 'weak';
+};
+
+function classify(name: string, start: Snapshot, settings: PlanSettings, days: number) {
+  const tally: Record<string, number> = {};
+  const ex: string[] = [];
+  simulate({
+    start, settings, days, pattern: 'mixed', rate: MIXED,
+    onDay: (d) => {
+      for (const n of SHORT_SURAHS) {
+        const sr = surahRange(n);
+        let all = true;
+        for (let id = sr.start; id <= sr.end; id++) if (d.before.state[id] !== AyahState.Memorized) all = false;
+        if (!all) continue;
+        const o = d.outlook.get(passageOfAyah(sr.start));
+        if (!o || o.byHeart) continue;
+        for (const t of d.plan) {
+          if (t.kind === 'new') continue;
+          const inT = new Set<number>();
+          for (const r of t.ranges) for (let id = Math.max(r.start, sr.start); id <= Math.min(r.end, sr.end); id++) inT.add(id);
+          if (!inT.size || inT.size === sr.end - sr.start + 1) continue;
+          const fresh = Math.floor(o.intervalDays * FRESH_SHARE);
+          let staleOut = 0;
+          let freshOut = 0;
+          for (let id = sr.start; id <= sr.end; id++) {
+            if (inT.has(id)) continue;
+            const age = calendarDaysBetween(d.before.reviewedAt[id], d.time);
+            if (fresh > 0 && age < fresh) freshOut++;
+            else staleOut++;
+          }
+          const otherTask = d.plan.some((u) => u !== t && u.kind !== 'new' && u.ranges.some((r) => r.end >= sr.start && r.start <= sr.end));
+          const kind = staleOut ? (otherTask ? 'rest-in-another-task' : 'stale-ayahs-left-out') : 'only-fresh-left-out';
+          tally[kind] = (tally[kind] ?? 0) + 1;
+          if (staleOut && !otherTask && ex.length < 5) {
+            const ages = [];
+            for (let id = sr.start; id <= sr.end; id++) ages.push(`${inT.has(id) ? '*' : ''}${calendarDaysBetween(d.before.reviewedAt[id], d.time)}`);
+            ex.push(`${name} d${d.day} ${t.kind} "${t.title}" surah ${n}: ${inT.size}/${sr.end - sr.start + 1} read, ${staleOut} stale left out (fresh < ${fresh}d); ages (* = read) [${ages.join(' ')}]; plan ${d.plan.map((u) => `${u.kind}:${(u.minutes ?? 0).toFixed(1)}`).join(',')} of ${settings.minutes}`);
+          }
+        }
+      }
+    },
+  });
+  return { name, tally, ex };
+}
+
+describeLong('short surah cuts', () => {
+  test('classify', () => {
+    const rs = [
+      classify('J2 5juz@30', mixedStart(26, 30), { ...DEFAULT_SETTINGS, minutes: 30 }, 365),
+      classify('J22 beginner@90', emptySnapshot(), { ...DEFAULT_SETTINGS, minutes: 90 }, 365),
+      classify('J1 beginner@10', emptySnapshot(), { ...DEFAULT_SETTINGS, minutes: 10 }, 365),
+      classify('J6 3juz keep@20', mixedStart(28, 30), { ...DEFAULT_SETTINGS, minutes: 20, goal: 'keep' }, 365),
+    ];
+    for (const r of rs) console.log(`${r.name}: ${JSON.stringify(r.tally)}\n${r.ex.join('\n')}`);
+  });
+});

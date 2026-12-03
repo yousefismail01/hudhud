@@ -1,0 +1,133 @@
+/** Audit-only property tests: overlap and loss of obligations within a day. Not committed. */
+import { TOTAL_AYAHS } from '@/data/quran';
+import { settleAgenda } from '@/lib/agenda';
+import { addExtra } from '@/lib/extra';
+import { withRecitation } from '@/lib/forecast';
+import { buildPlan, rebuildPlan, type Task } from '@/lib/plan';
+import { applyRecitation } from '@/lib/recitation';
+import { AyahState, type Confidence, dayKey } from '@/lib/strength';
+import { NOW } from '@/lib/testing';
+import { coverage, scenario, selfOverlap } from '@/lib/zz-audit-oblig-gen';
+
+const N = Number(process.env.AUDIT_N ?? 400);
+const reviewKinds = new Set(['old', 'recent', 'rescue']);
+
+type Finding = { seed: number; what: string; detail: string; desc: string };
+
+function check(tasks: Task[], snap: { state: Uint8Array | ArrayLike<number> }, reviewMask: Uint8Array | null, label: string, seed: number, desc: string, out: Finding[]) {
+  const cov = coverage(tasks);
+  const pairs = new Map<string, number>();
+  for (const [id, ts] of cov) if (ts.length > 1) pairs.set(ts.join('+'), (pairs.get(ts.join('+')) ?? 0) + 1);
+  for (const [k, n] of pairs) out.push({ seed, what: `${label}: overlap ${k.replace(/\d+/g, (x) => x)}`, detail: `${n} ayahs`, desc });
+  for (const t of tasks) {
+    const so = selfOverlap(t);
+    if (so) out.push({ seed, what: `${label}: self-overlap ${t.id}`, detail: `${so}`, desc });
+    if (t.done) continue;
+    for (const r of t.ranges) {
+      if (r.start < 1 || r.end > TOTAL_AYAHS || r.start > r.end) out.push({ seed, what: `${label}: bad range ${t.id}`, detail: JSON.stringify(r), desc });
+      for (let id = r.start; id <= r.end; id++) {
+        const st = snap.state[id];
+        if (reviewKinds.has(t.kind) && st !== AyahState.Memorized) {
+          out.push({ seed, what: `${label}: review of unmemorized ${t.kind}`, detail: `${id}`, desc });
+          break;
+        }
+        if (t.kind === 'new' && st === AyahState.Memorized && !t.part) {
+          out.push({ seed, what: `${label}: new of memorized`, detail: `${id}`, desc });
+          break;
+        }
+      }
+    }
+  }
+}
+
+function summarize(out: Finding[]) {
+  const by = new Map<string, Finding[]>();
+  for (const f of out) {
+    const k = f.what.replace(/extra-\d/g, 'extra');
+    by.set(k, [...(by.get(k) ?? []), f]);
+  }
+  return [...by.entries()].map(([k, fs]) => `${k}: ${fs.length} (seeds ${[...new Set(fs.map((f) => f.seed))].slice(0, 6).join(',')}) e.g. ${fs[0].detail} | ${fs[0].desc}`);
+}
+
+const rate = (seed: number, k: number): Confidence => (['solid', 'solid', 'shaky', 'weak'] as const)[(seed * 7 + k * 3) % 4];
+
+describe('audit: obligations within a day', () => {
+  it('fresh build: no ayah in two tasks, review only memorized, new only unmemorized', () => {
+    const out: Finding[] = [];
+    for (let seed = 1; seed <= N; seed++) {
+      const s = scenario(seed);
+      const agenda = settleAgenda(s.agenda, s.snapshot, s.settings, NOW).agenda;
+      const plan = buildPlan(s.snapshot, s.settings, NOW, agenda);
+      check(plan, s.snapshot, null, 'build', seed, s.desc, out);
+    }
+    console.log('BUILD\n' + summarize(out).join('\n'));
+  });
+
+  it('recite tasks one by one, rebuilding after each: done vs pending, pending vs pending, kinds lost', () => {
+    const out: Finding[] = [];
+    const lost = new Map<string, number[]>();
+    const shrunk = new Map<string, number[]>();
+    let days = 0;
+    for (let seed = 1; seed <= N; seed++) {
+      const s = scenario(seed);
+      let agenda = settleAgenda(s.agenda, s.snapshot, s.settings, NOW).agenda;
+      let snapshot = s.snapshot;
+      let plan = buildPlan(snapshot, s.settings, NOW, agenda);
+      if (!plan.length) continue;
+      days++;
+      // Recite in different orders: plan order on even seeds, reversed on odd (Up next lets any be opened).
+      const order = seed % 2 ? [...plan].reverse() : [...plan];
+      for (const [k, t0] of order.entries()) {
+        const task = plan.find((t) => t.id === t0.id && !t.done);
+        if (!task) continue;
+        const rating = rate(seed, k);
+        const rec = applyRecitation({ snapshot, task, rating, time: NOW, startedAt: 0, day: dayKey(NOW), settings: s.settings, log: [] });
+        snapshot = rec.after;
+        agenda = withRecitation(agenda, { ...rec, time: NOW });
+        const before = plan.map((t) => (t.id === task.id ? rec.doneTask : t));
+        const pendingBefore = new Map(before.filter((t) => !t.done).map((t) => [t.id, t]));
+        plan = rebuildPlan(snapshot, s.settings, NOW, before, agenda);
+        check(plan, snapshot, null, `after ${task.id} (order ${seed % 2 ? 'rev' : 'plan'})`, seed, s.desc, out);
+        for (const [id, prev] of pendingBefore) {
+          const now = plan.find((t) => t.id === id && !t.done);
+          const ay = (x: Task) => x.ranges.reduce((n, r) => n + r.end - r.start + 1, 0);
+          if (!now) lost.set(`${id} lost after ${task.id}`, [...(lost.get(`${id} lost after ${task.id}`) ?? []), seed]);
+          else if (ay(now) < ay(prev)) shrunk.set(`${id} shrank after ${task.id}`, [...(shrunk.get(`${id} shrank after ${task.id}`) ?? []), seed]);
+        }
+      }
+    }
+    console.log(`REBUILD (days with a plan: ${days})\n` + summarize(out).join('\n'));
+    console.log('LOST\n' + [...lost].map(([k, v]) => `${k}: ${v.length} (seeds ${v.slice(0, 8).join(',')})`).join('\n'));
+    console.log('SHRUNK\n' + [...shrunk].map(([k, v]) => `${k}: ${v.length} (seeds ${v.slice(0, 8).join(',')})`).join('\n'));
+  });
+
+  it('extras after the day: never what was recited today', () => {
+    const out: Finding[] = [];
+    let offered = 0;
+    for (let seed = 1; seed <= N; seed++) {
+      const s = scenario(seed);
+      let agenda = settleAgenda(s.agenda, s.snapshot, s.settings, NOW).agenda;
+      let snapshot = s.snapshot;
+      let plan = buildPlan(snapshot, s.settings, NOW, agenda);
+      for (let round = 0; round < 6; round++) {
+        const task = plan.find((t) => !t.done);
+        if (task) {
+          const rec = applyRecitation({ snapshot, task, rating: 'solid', time: NOW, startedAt: 0, day: dayKey(NOW), settings: s.settings, log: [] });
+          snapshot = rec.after;
+          agenda = withRecitation(agenda, { ...rec, time: NOW });
+          plan = plan.map((t) => (t === task ? rec.doneTask : t));
+          continue;
+        }
+        for (const kind of ['review', 'new'] as const) {
+          const added = addExtra(snapshot, s.settings, NOW, plan, agenda, kind);
+          if (!added) continue;
+          offered++;
+          check(added.plan, snapshot, null, `extra ${kind} r${round}`, seed, s.desc, out);
+          plan = added.plan;
+          break;
+        }
+      }
+    }
+    console.log(`EXTRAS (offered ${offered})\n` + summarize(out).join('\n'));
+  });
+});

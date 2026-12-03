@@ -1,0 +1,38 @@
+/** AUDIT SCRATCH: why a 1-2 ayah fragment appears in old review (J2, steady 5 juz at 30). */
+import { passageOfAyah, passageRange, surahOfAyah, surahRange, ayahRef } from '@/data/quran';
+import { DEFAULT_SETTINGS, type Task } from '@/lib/plan';
+import type { Snapshot } from '@/lib/snapshot';
+import { AyahState, calendarDaysBetween, type Confidence } from '@/lib/strength';
+import { hash, mixedStart, simulate } from '@/lib/testing-sim';
+
+const MIXED = (task: Task, _s: Snapshot, _t: number, day: number, k: number): Confidence => {
+  const h = hash(day * 7 + k);
+  if (task.kind === 'new' && !task.relearn) return h < 0.05 ? 'weak' : 'solid';
+  return h < 0.7 ? 'solid' : h < 0.9 ? 'shaky' : 'weak';
+};
+
+test('fragments', () => {
+  const out: string[] = [];
+  simulate({
+    start: mixedStart(26, 30), settings: { ...DEFAULT_SETTINGS, minutes: 30 }, days: 200, rate: MIXED, pattern: 'mixed',
+    onDay: (d) => {
+      if (d.day < 90 || out.length >= 6) return;
+      const old = d.plan.find((t) => t.kind === 'old');
+      if (!old) return;
+      for (const r of old.ranges) {
+        const sr = surahRange(surahOfAyah(r.start).n);
+        if (r.end - r.start > 1 || (r.start === sr.start && r.end === sr.end)) continue;
+        const p = passageOfAyah(r.start);
+        const pr = passageRange(p);
+        const o = d.outlook.get(p)!;
+        const ages: string[] = [];
+        for (let id = pr.start; id <= pr.end; id++) ages.push(d.before.state[id] === AyahState.Memorized ? String(calendarDaysBetween(d.before.reviewedAt[id], d.time)) : '-');
+        const piece = old.pieces?.find((pc) => pc.ranges.some((x) => x.start <= r.start && x.end >= r.end) || pc.joined?.some((j) => j.ranges.some((x) => x.start <= r.start && x.end >= r.end)));
+        const role = piece?.joined?.find((j) => j.ranges.some((x) => x.start <= r.start && x.end >= r.end))?.role ?? piece?.role;
+        out.push(`d${d.day} "${old.title}": fragment ${ayahRef(r.start).surah.en} ${ayahRef(r.start).ayah}-${ayahRef(r.end).ayah} role=${role}; passage ${p} (${ayahRef(pr.start).ayah}-${ayahRef(pr.end).ayah}) ${o.tier} int ${o.intervalDays}; ayah ages [${ages.join(' ')}]; all ranges ${old.pieces?.map((pc) => `${pc.role}:${pc.title}`).join(' | ')}`);
+        break;
+      }
+    },
+  });
+  console.log(out.join('\n'));
+});

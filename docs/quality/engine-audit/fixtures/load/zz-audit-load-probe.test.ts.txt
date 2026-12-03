@@ -1,0 +1,37 @@
+/** AUDIT SCRATCH: targeted probes. */
+import { passageOfAyah, passageRange, surahRange } from '@/data/quran';
+import { DEFAULT_SETTINGS, type PlanSettings } from '@/lib/plan';
+import { AyahState, calendarDaysBetween } from '@/lib/strength';
+import { snapshotOf } from '@/lib/testing';
+import { simulate } from '@/lib/testing-sim';
+
+const ids = (rs: { start: number; end: number }[]) => rs.flatMap((r) => Array.from({ length: r.end - r.start + 1 }, (_, i) => r.start + i));
+
+test('B: old ayahs of a passage that new lines continue into', () => {
+  const mulk = surahRange(67);
+  const p = passageOfAyah(mulk.start);
+  const pr = passageRange(p);
+  const half = mulk.start + Math.floor((pr.end - pr.start) / 2);
+  // also juz 30 memorized long ago so there is other review
+  const start = snapshotOf([
+    { ranges: [{ start: mulk.start, end: half }], strength: 0.9, reviewedDaysAgo: 20 },
+    { ranges: [surahRange(78), surahRange(79), surahRange(80)], strength: 0.9, reviewedDaysAgo: 10 },
+  ]);
+  const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 15 };
+  const oldIds = ids([{ start: mulk.start, end: half }]);
+  const log: string[] = [`passage ${p} = ${pr.start}-${pr.end}; old half ${mulk.start}-${half}`];
+  simulate({
+    start, settings, days: 70, pattern: 'solid',
+    onDay: (d) => {
+      const o = d.outlook.get(p);
+      const ages = oldIds.map((id) => calendarDaysBetween(d.before.reviewedAt[id], d.time));
+      const newIds = ids([pr]).filter((id) => id > half && d.before.state[id] === AyahState.Memorized);
+      const tasks = d.plan.filter((t) => ids(t.ranges).some((id) => id >= pr.start && id <= pr.end)).map((t) => {
+        const inP = ids(t.ranges).filter((id) => id >= pr.start && id <= pr.end);
+        return `${t.kind}[${inP[0]}-${inP[inP.length - 1]} n${inP.length}]`;
+      });
+      log.push(`d${d.day} tier=${o?.tier}${o?.young ? '/young' : ''} int=${o?.intervalDays} due=${o?.dueDay} oldAgeMax=${Math.max(...ages)} newMem=${newIds.length} ${tasks.join(' ')}`);
+    },
+  });
+  console.log(log.join('\n'));
+});

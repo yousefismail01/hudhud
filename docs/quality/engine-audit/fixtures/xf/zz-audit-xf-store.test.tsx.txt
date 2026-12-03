@@ -1,0 +1,242 @@
+/** AUDIT (temporary, never committed): persistence, races and cross-feature checks over the real store. */
+import { juzRange } from '@/data/quran';
+import { readBackup, snapshotOf } from '@/lib/backup';
+import { expectedRating, forecast } from '@/lib/forecast';
+import type { KnownPart } from '@/lib/parts';
+import { DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
+import { dayKey } from '@/lib/strength';
+import type { Store } from '@/state/store';
+import { closeStore, type Harness, mountStore } from '@/state/testing-store';
+
+const at = (day: number, hour = 12, minute = 0) => new Date(2026, 10, 16 + day, hour, minute).getTime();
+const key = (day: number) => dayKey(at(day));
+const JUZ_30: KnownPart[] = [{ juz: [30], confidence: 'solid', reviewedAt: at(-3) }];
+const BIG: KnownPart[] = [{ juz: [26, 27, 28, 29, 30], confidence: 'solid', reviewedAt: at(-5) }];
+const GOAL: Partial<PlanSettings> = { goal: 'parts', goalJuz: [29, 30] };
+const NO_AUTO_HEART = JSON.stringify({ items: [], settledSince: {}, declined: {}, auto: Object.fromEntries(Array.from({ length: 114 }, (_, i) => [i + 1, '2000-01-01'])) });
+
+let h: Harness;
+let opened: Harness[] = [];
+afterEach(async () => {
+  for (const each of opened) await closeStore(each);
+  opened = [];
+});
+async function open(time = at(0), raw?: Harness['raw']) {
+  h = await mountStore(time, raw);
+  opened.push(h);
+  return h;
+}
+async function setUp(settings: Partial<PlanSettings> = {}, parts: KnownPart[] = JUZ_30, time = at(0)) {
+  await open(time);
+  h.corrupt('by_heart', NO_AUTO_HEART);
+  await h.restart();
+  await h.act((s) => s.finishOnboarding({ ...DEFAULT_SETTINGS, ...GOAL, ...settings }, parts));
+  return h;
+}
+const brief = (plan: Task[]) => plan.map((t) => ({ id: t.id, kind: t.kind, done: t.done, title: t.title, ranges: t.ranges, minutes: Math.round((t.minutes ?? 0) * 100) / 100 }));
+const pendingBrief = (plan: Task[]) => brief(plan.filter((t) => !t.done));
+
+describe('XF races on the plan queue', () => {
+  test('XF-R1 a recitation and a settings change in one go: recitation kept, plan not rebuilt, settings saved', async () => {
+    await setUp({ minutes: 30 }, BIG);
+    const old = h.store.plan.find((t) => t.id === 'old')!;
+    const [res] = await h.act((s) => Promise.all([s.completeTask('old', 'solid'), s.updateSettings({ ...s.settings, minutes: 60 })]));
+    expect(res).not.toBeNull();
+    console.log('XF-R1 plan after', JSON.stringify(brief(h.store.plan)));
+    expect(h.store.plan.find((t) => t.id === 'old')).toMatchObject({ done: true, title: old.title });
+    expect(h.store.settings.minutes).toBe(60);
+    expect(h.store.agenda.walk).toBe(old.resume ?? null);
+    // Saved and in memory agree.
+    expect(h.savedPlan(key(0))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+    // The other way round: settings first, then the recitation, in one go.
+    await setUp({ minutes: 30 }, BIG);
+    await h.act((s) => Promise.all([s.updateSettings({ ...s.settings, minutes: 60 }), s.completeTask('old', 'solid')]));
+    console.log('XF-R1b plan after', JSON.stringify(brief(h.store.plan)));
+    expect(h.store.plan.filter((t) => t.kind === 'old')).toHaveLength(1);
+    expect(h.store.log).toHaveLength(1);
+  });
+
+  test('XF-R2 recitation begun before midnight, finished after with the midnight job already run: no task done twice, walk once', async () => {
+    await setUp({ minutes: 30 }, BIG);
+    const old0 = h.store.plan.find((t) => t.id === 'old')!;
+    // Started 23:50, the app open: midnight fires and builds day 1 (same walk), then the recitation lands at 00:10.
+    await h.advanceTo(at(1, 0, 10));
+    const day1Before = h.store.plan.find((t) => t.id === 'old')!;
+    const res = await h.act((s) => s.completeTask('old', 'solid', at(0, 23, 50), 900));
+    console.log('XF-R2', JSON.stringify({ day0Old: old0.title, day1Before: day1Before.title, res: !!res, walk: h.store.agenda.walk, resume0: old0.resume, day1After: brief(h.store.plan), log: h.store.log.map((r) => [r.day, r.kind, r.title]) }));
+    // Credited to day 0 (its start), day 0's old task done.
+    expect(h.savedPlan(key(0))!.find((t) => t.id === 'old')!.done).toBe(true);
+    // Today (day 1) still has an old review, pending, not the same ranges as the one just recited.
+    const day1Old = h.store.plan.find((t) => t.id === 'old');
+    if (day1Old) expect(day1Old.title).not.toBe(old0.title);
+  });
+});
+
+describe('XF persistence and recovery', () => {
+  test('XF-P1 a damaged review_walk: where does old review resume after a restart?', async () => {
+    await setUp({ minutes: 20 }, BIG);
+    for (let d = 0; d < 3; d++) {
+      if (d) await h.advanceTo(at(d));
+      await h.act((s) => s.completeTask('old', 'solid'));
+    }
+    await h.advanceTo(at(3));
+    const walk = h.store.agenda.walk;
+    const intact = h.store.plan.find((t) => t.id === 'old')!;
+    h.corrupt('review_walk', '{oops');
+    await h.restart();
+    const after = h.store.plan.find((t) => t.id === 'old');
+    console.log('XF-P1', JSON.stringify({ walkBefore: walk, walkAfter: h.store.agenda.walk, intactTitle: intact.title, intactStart: intact.ranges[0], afterTitle: after?.title, afterStart: after?.ranges[0] }));
+  });
+
+  test('XF-P1b damaged review_walk AND no saved plan for today (next day): walk restart point', async () => {
+    await setUp({ minutes: 20 }, BIG);
+    for (let d = 0; d < 3; d++) {
+      if (d) await h.advanceTo(at(d));
+      await h.act((s) => s.completeTask('old', 'solid'));
+    }
+    const walk = h.store.agenda.walk;
+    // A twin phone with the walk intact, for the same next day.
+    await h.unmount();
+    const raw = h.raw;
+    const twin = await open(at(3), raw);
+    const intact = twin.store.plan.find((t) => t.id === 'old')!;
+    await twin.unmount();
+    raw.prepare("DELETE FROM daily_plan WHERE day = ?").run(key(3));
+    raw.prepare("UPDATE settings SET value = '{oops' WHERE key = 'review_walk'").run();
+    await open(at(3), raw);
+    const after = h.store.plan.find((t) => t.id === 'old');
+    console.log('XF-P1b', JSON.stringify({ walkBefore: walk, walkAfter: h.store.agenda.walk, intact: intact.title, intactStart: intact.ranges[0], damaged: after?.title, damagedStart: after?.ranges[0] }));
+  });
+
+  test("XF-P2 today's saved plan unreadable after an old review and a Do more extra of the same kind: what is rebuilt?", async () => {
+    await setUp({ minutes: 30 }, BIG);
+    await h.act((s) => s.completeTask('old', 'solid'));
+    await h.act((s) => s.completeTask('new', 'solid'));
+    const before = brief(h.store.plan);
+    h.raw.prepare('UPDATE daily_plan SET json = ? WHERE day = ?').run('{not json', key(0));
+    await h.restart();
+    console.log('XF-P2', JSON.stringify({ before, after: brief(h.store.plan) }));
+    expect(h.store.plan.filter((t) => t.id === 'old')).toHaveLength(1);
+    expect(h.store.plan.find((t) => t.id === 'old')!.done).toBe(true);
+  });
+
+  test('XF-P3 a logged session recited first, then the plan damaged: the logged session becomes the "new" task', async () => {
+    await setUp({ minutes: 30 }, BIG);
+    // A logged session of new lines far from today's new task (Log a session): logged as kind new, extra.
+    const r = await h.act((s) => s.logSession({ ranges: [{ start: juzRange(1).start, end: juzRange(1).start + 4 }], kind: 'new', rating: 'solid' } as never));
+    console.log('XF-P3 logSession result', JSON.stringify(r));
+    const before = brief(h.store.plan);
+    h.raw.prepare('UPDATE daily_plan SET json = ? WHERE day = ?').run('{not json', key(0));
+    await h.restart();
+    console.log('XF-P3', JSON.stringify({ before, after: brief(h.store.plan) }));
+  });
+
+  test('XF-P4 backup taken day 0, restored on day 4 onto a fresh phone: walk and plan', async () => {
+    await setUp({ minutes: 20 }, BIG);
+    await h.act((s) => s.completeTask('old', 'solid'));
+    const walk = h.store.agenda.walk;
+    const dump = await h.act((s) => s.exportData());
+    const read = readBackup(JSON.parse(JSON.stringify(snapshotOf(dump, { at: Date.now(), device: 'a' }))));
+    if (!read.ok) throw new Error(read.reason);
+    // Same history, kept on the first phone to day 4 (nothing recited since).
+    await h.background();
+    h.setTime(at(4));
+    await h.foreground();
+    const stay = brief(h.store.plan);
+    await open(at(4));
+    await h.act((s) => s.restoreFrom(read.backup));
+    console.log('XF-P4', JSON.stringify({ walk, restoredWalk: h.store.agenda.walk, stayed: stay, restored: brief(h.store.plan) }));
+    expect(h.store.agenda.walk).toBe(walk);
+    expect(brief(h.store.plan)).toEqual(stay);
+  });
+});
+
+describe('XF forecast vs the store', () => {
+  async function compare(label: string, setup: () => Promise<void>) {
+    await setup();
+    const s0: Store = h.store;
+    const f = forecast(s0.snapshot, s0.settings, s0.now, s0.plan, 3, s0.agenda);
+    // Recite today's pending tasks at the forecast's own assumed rating, at noon, in plan order.
+    for (const t of s0.plan.filter((x) => !x.done)) {
+      const cur = h.store;
+      const task = cur.plan.find((x) => x.id === t.id && !x.done);
+      if (!task) continue;
+      const rating = expectedRating(cur.snapshot, task, Date.now());
+      await h.act((s) => s.completeTask(task.id, rating));
+    }
+    const day1 = f[1];
+    await h.advanceTo(new Date(`${day1.day}T12:00:00`).getTime());
+    const store1 = pendingBrief(h.store.plan);
+    const fore1 = pendingBrief(day1.tasks);
+    console.log(label, JSON.stringify({ day: day1.day, attendance: h.store.agenda.attendance, forecast: fore1, store: store1 }, null, 1));
+    return { fore1, store1 };
+  }
+
+  test('XF-C1 every day recited: forecast tomorrow = store tomorrow', async () => {
+    const { fore1, store1 } = await compare('XF-C1', async () => {
+      await setUp({ minutes: 30 }, BIG);
+    });
+    expect(store1).toEqual(fore1);
+  });
+
+  test('XF-P3b damaged plan after a logged new-lines session: does today keep its real new task?', async () => {
+    await setUp({ minutes: 30 }, JUZ_30);
+    const newTask = h.store.plan.find((t) => t.id === 'new')!;
+    const r = await h.act((s) => s.logSession({ ranges: [{ start: 1, end: 7 }], kind: 'new', rating: 'solid' } as never));
+    expect((r as { ok: boolean }).ok).toBe(true);
+    const before = brief(h.store.plan);
+    h.raw.prepare('UPDATE daily_plan SET json = ? WHERE day = ?').run('{not json', key(0));
+    await h.restart();
+    console.log('XF-P3b', JSON.stringify({ realNew: newTask.title, before, after: brief(h.store.plan) }, null, 1));
+  });
+
+  test("XF-P1c damaged walk after a logged review stamped the walk's next passages", async () => {
+    await setUp({ minutes: 20 }, BIG);
+    for (let d = 0; d < 3; d++) {
+      if (d) await h.advanceTo(at(d));
+      await h.act((s) => s.completeTask('old', 'solid'));
+    }
+    const walk = h.store.agenda.walk!;
+    await h.act((s) => s.logSession({ ranges: [{ start: walk, end: walk + 59 }], kind: 'review', rating: 'solid' } as never));
+    expect(h.store.agenda.walk).toBe(walk);
+    await h.unmount();
+    const raw = h.raw;
+    const twin = await open(at(3), raw);
+    const intact = twin.store.plan.find((t) => t.id === 'old');
+    await twin.unmount();
+    raw.prepare('DELETE FROM daily_plan WHERE day = ?').run(key(3));
+    raw.prepare("UPDATE settings SET value = '{oops' WHERE key = 'review_walk'").run();
+    await open(at(3), raw);
+    const after = h.store.plan.find((t) => t.id === 'old');
+    console.log('XF-P1c', JSON.stringify({ walk, intact: intact && [intact.title, intact.ranges], damaged: after && [after.title, after.ranges], walkAfter: h.store.agenda.walk }));
+  });
+
+  test('XF-R3 delete an old review and recite new in one go', async () => {
+    await setUp({ minutes: 30 }, JUZ_30);
+    await h.act((s) => s.completeTask('old', 'solid'));
+    const id = h.store.log[0].id!;
+    const walkBefore = h.store.agenda.walk;
+    const [del, rec] = await h.act((s) => Promise.all([s.deleteEntry(id), s.completeTask('new', 'solid')]));
+    console.log('XF-R3', JSON.stringify({ del, rec: !!rec, walkBefore, walk: h.store.agenda.walk, plan: brief(h.store.plan), log: h.store.log.map((x) => x.kind) }));
+    expect(h.savedPlan(key(0))).toEqual(JSON.parse(JSON.stringify(h.store.plan)));
+  });
+
+  test('XF-R5 settings change with only an extra done today: is today replanned?', async () => {
+    await setUp({ minutes: 30 }, JUZ_30);
+    await h.act((s) => s.logSession({ ranges: [{ start: 1, end: 7 }], kind: 'new', rating: 'solid' } as never));
+    const before = brief(h.store.plan);
+    await h.act((s) => s.updateSettings({ ...s.settings, minutes: 10 }));
+    console.log('XF-R5', JSON.stringify({ before, after: brief(h.store.plan), minutes: h.store.settings.minutes }));
+  });
+
+  test('XF-C2 after missed days (attendance below 1): forecast tomorrow vs store tomorrow', async () => {
+    await compare('XF-C2', async () => {
+      await setUp({ minutes: 30 }, BIG);
+      // Recite on day 0 only, then away (set days, nothing recited) for days 1..9, back on day 10.
+      await h.act((s) => s.completeTask('old', 'solid'));
+      await h.background();
+      h.setTime(at(10));
+      await h.foreground();
+    });
+  });
+});

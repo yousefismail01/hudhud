@@ -1,0 +1,55 @@
+/** AUDIT ONLY: days with nothing planned count as missed in attendance (store's rule, mirrored by simulate). */
+import * as fs from 'fs';
+import { juzRange, passageOfAyah, TOTAL_AYAHS } from '@/data/quran';
+import { DEFAULT_SETTINGS, deadlineDays, type PlanSettings } from '@/lib/plan';
+import { type Snapshot } from '@/lib/snapshot';
+import { AyahState, calendarDaysBetween } from '@/lib/strength';
+import { snapshotOf } from '@/lib/testing';
+import { mixedStart, simulate } from '@/lib/testing-sim';
+
+const OUT = '/private/tmp/claude-501/-Users-yousef-Projects-hifz-app/902dcbd0-baf7-4739-9bd7-0b573902b3fb/scratchpad/engine-audit/shape/attendance.txt';
+const rows: string[] = [];
+afterAll(() => fs.writeFileSync(OUT, rows.join('\n')));
+const CASES: [string, () => Snapshot, number][] = [
+  ['amma mixedStart', () => mixedStart(30, 30), 10],
+  ['amma mixedStart', () => mixedStart(30, 30), 20],
+  ['amma all settled 1.0, reviewed today', () => snapshotOf([{ ranges: [juzRange(30)], strength: 1, reviewedDaysAgo: 0 }]), 10],
+  ['juz 29-30 mixedStart', () => mixedStart(29, 30), 10],
+];
+it.each(CASES)('%s at %i', (name, start, minutes) => {
+  const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes, goal: 'keep' };
+  for (const attendance of [true, false]) {
+    let empty = 0;
+    let emptyWithDue = 0;
+    let maxAge = 0;
+    let lateDays = 0;
+    let minShare = 1;
+    let oldMin = 0;
+    simulate({
+      start: start(),
+      settings,
+      days: 180,
+      pattern: 'solid',
+      attendance,
+      onDay: (d) => {
+        minShare = Math.min(minShare, d.agenda.attendance ?? 1);
+        if (!d.plan.length) {
+          empty++;
+          // Passages due today by the plain (attendance 1) outlook? d.outlook is with the day's agenda; recount by tier deadline instead.
+        }
+        oldMin += d.plan.find((t) => t.kind === 'old')?.minutes ?? 0;
+        let late = false;
+        for (let id = 1; id <= TOTAL_AYAHS; id++) {
+          if (d.before.state[id] !== AyahState.Memorized || !d.before.reviewedAt[id]) continue;
+          const age = calendarDaysBetween(d.before.reviewedAt[id], d.time);
+          maxAge = Math.max(maxAge, age);
+          const o = d.outlook.get(passageOfAyah(id));
+          if (o && age > deadlineDays(o.tier, o.intervalDays)) late = true;
+          if (!d.plan.length && o && o.dueDay && o.dueDay <= d.key) emptyWithDue++;
+        }
+        if (late) lateDays++;
+      },
+    });
+    rows.push(`${name} @${minutes} attendance=${attendance}: empty days ${empty}/180, ayah-days due on an empty day ${emptyWithDue}, min share ${minShare.toFixed(2)}, mean old ${(oldMin / 180).toFixed(2)} min, max age ${maxAge}, days with late ${lateDays}`);
+  }
+}, 600000);

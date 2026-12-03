@@ -1,0 +1,9 @@
+import { DEFAULT_SETTINGS } from '@/lib/plan';
+import { mixedStart } from '@/lib/testing-sim';
+import { HEADER, measure, row } from '@/lib/zz-audit-load-harness';
+test('smoke', () => {
+  const t = Date.now();
+  const m = measure({ name: 'steady 5juz', start: () => mixedStart(26, 30), settings: { ...DEFAULT_SETTINGS, minutes: 30 }, days: 120 });
+  console.log(HEADER + '\n' + row(m) + `\n${Date.now() - t}ms`);
+  console.log(JSON.stringify({ ...m, lateSeries: undefined }));
+});

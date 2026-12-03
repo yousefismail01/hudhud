@@ -1,0 +1,442 @@
+/** AUDIT ONLY (never commit): old/recent review shape over long runs, many profiles. Writes dumps + metrics. */
+import * as fs from 'fs';
+import { AYAH_LINES, ayahRef, juzRange, passageOfAyah, passageRange, surahOfAyah, surahRange, TOTAL_AYAHS, type AyahRange } from '@/data/quran';
+import { DEFAULT_SETTINGS, deadlineDays, explainPlan, FRESH_SHARE, type PlanSettings, type Task } from '@/lib/plan';
+import { type Snapshot } from '@/lib/snapshot';
+import { AyahState, calendarDaysBetween } from '@/lib/strength';
+import { type Part, snapshotOf } from '@/lib/testing';
+import { SHORT_SURAHS } from '@/lib/heart';
+import { mixedStart, type Pattern, simulate, spread } from '@/lib/testing-sim';
+
+const OUT = process.env.SHAPE_OUT ?? '/private/tmp/claude-501/-Users-yousef-Projects-hifz-app/902dcbd0-baf7-4739-9bd7-0b573902b3fb/scratchpad/engine-audit/shape';
+const S = (n: number, a: number) => surahRange(n).start + a - 1;
+const R = (n: number, a: number, b: number): AyahRange => ({ start: S(n, a), end: S(n, b) });
+
+const ref = (id: number) => {
+  const { surah, ayah } = ayahRef(id);
+  return `${surah.n}:${ayah}`;
+};
+const rr = (r: AyahRange) => (r.start === r.end ? ref(r.start) : `${ref(r.start)}-${ref(r.end)}`);
+const ids = (ranges: AyahRange[]) => ranges.flatMap(({ start, end }) => Array.from({ length: end - start + 1 }, (_, i) => start + i));
+
+type Profile = { name: string; start: () => Snapshot; goal: PlanSettings['goal']; minutes: number[]; days: number; patterns: Pattern[] };
+
+const mixedParts = (ranges: AyahRange[], seed: number): Part[] =>
+  ranges.map((r, i) => {
+    const h = ((seed * 31 + i * 17) % 100) / 100;
+    return { ranges: [r], strength: h < 0.25 ? 1 : h < 0.5 ? 0.95 : h < 0.85 ? 0.9 : 0.7, reviewedDaysAgo: Math.round(((seed + i * 7) % 45)) };
+  });
+
+const PROFILES: Profile[] = [
+  { name: 'amma', start: () => mixedStart(30, 30), goal: 'keep', minutes: [10, 20, 30], days: 180, patterns: ['solid', 'mixed', 'skips', 'partial'] },
+  { name: 'j29-30', start: () => mixedStart(29, 30), goal: 'keep', minutes: [10, 20, 30, 45], days: 180, patterns: ['solid', 'mixed', 'skips', 'partial'] },
+  {
+    name: 'five-nonconsec',
+    start: () => snapshotOf(mixedParts([juzRange(1), juzRange(5), juzRange(12), juzRange(20), juzRange(30)], 3)),
+    goal: 'keep',
+    minutes: [20, 30, 45, 60],
+    days: 180,
+    patterns: ['solid', 'mixed', 'skips'],
+  },
+  { name: 'whole', start: () => mixedStart(1, 30), goal: 'keep', minutes: [30, 45, 60, 90], days: 150, patterns: ['solid', 'mixed', 'skips'] },
+  {
+    name: 'baqarah-half+amma',
+    start: () => snapshotOf([...mixedParts([R(2, 1, 141)], 5), ...mixedParts([juzRange(30)], 9)]),
+    goal: 'keep',
+    minutes: [10, 20, 30],
+    days: 180,
+    patterns: ['solid', 'mixed', 'skips'],
+  },
+  {
+    name: 'gaps-in-surahs',
+    start: () => snapshotOf(mixedParts([R(2, 1, 20), R(2, 40, 80), R(2, 142, 176), R(2, 255, 286), R(3, 1, 30), R(3, 100, 120), R(18, 1, 10), R(18, 101, 110), R(36, 1, 83), R(67, 1, 30)], 11)),
+    goal: 'keep',
+    minutes: [10, 20, 30],
+    days: 180,
+    patterns: ['solid', 'mixed', 'skips'],
+  },
+  { name: 'growing-from-amma', start: () => spread(30, 30, 0.9, 20), goal: 'all', minutes: [20, 30, 45], days: 365, patterns: ['solid', 'mixed', 'skips'] },
+  { name: 'growing-from-zero', start: () => snapshotOf([]), goal: 'all', minutes: [30, 60], days: 365, patterns: ['solid', 'mixed'] },
+];
+
+type DayRow = string;
+type Metrics = Record<string, number | string>;
+
+function run(p: Profile, minutes: number, pattern: Pattern) {
+  const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes, goal: p.goal };
+  const lines: DayRow[] = [];
+  const m = {
+    days: 0,
+    oldDays: 0,
+    piecesSum: 0,
+    piecesMax: 0,
+    rangesSum: 0,
+    rangesMax: 0,
+    multiPieceDays: 0,
+    tinyPieces: 0,
+    tinyOld: 0,
+    oldMinSum: 0,
+    surahTouches: 0,
+    surahPartial: 0,
+    surahPartialFits: 0,
+    surahHoles: 0,
+    passageHoles: 0,
+    passageSplitEnds: 0,
+    wholeWalkDays: 0,
+    lateAyahDays: 0,
+    maxLateExcess: 0,
+    maxAge: 0,
+    cursorBack: 0,
+    cursorJumpOwed: 0,
+    cursorJumpOwedAyahs: 0,
+    repeatsUnderFresh: 0,
+    oldReps: 0,
+    rescueDays: 0,
+    rescueSplitPassage: 0,
+    recentDays: 0,
+    recentRangesMax: 0,
+    overloadDays: 0,
+    lateTaskDays: 0,
+    lateAD45: 0,
+    lateX45: 0,
+    repOldOld: 0,
+    repRescOld: 0,
+    repOldResc: 0,
+  };
+  const lastKind = new Map<number, string>();
+  const X = { splitByRun: 0, splitByPull: 0, splitByBoth: 0, passageModeDays: 0, lateDays: 0, shortSplit: 0, sameSurahMultiPiece: 0, reversedPieces: 0, tails: 0, earlyReads: 0, ratioN: 0, ratioSum: 0, lateReads: 0, rescuePrefix: 0, oneAyahPieces: 0 };
+  const shortSet = new Set(SHORT_SURAHS);
+  const shortEx: string[] = [];
+  const revEx: string[] = [];
+  const tailEx: string[] = [];
+  let curOutlook: Map<number, { tier: string; intervalDays: number }> | null = null;
+  const lastReview = new Map<number, number>(); // ayah -> time of last old/rescue/recent recitation
+  const oldCount = new Int32Array(TOTAL_AYAHS + 2);
+  const holeExamples: string[] = [];
+  const fitsExamples: string[] = [];
+  const jumpExamples: string[] = [];
+  const lateExamples: string[] = [];
+  let prevResume: number | null = null;
+  let prevRecitedOld = false;
+  simulate({
+    start: p.start(),
+    settings,
+    days: p.days,
+    pattern,
+    onDay: (d) => {
+      m.days++;
+      const inOld = (id: number) => {
+        if (d.before.state[id] !== AyahState.Memorized) return false;
+        const o = d.outlook.get(passageOfAyah(id));
+        return !!o && o.tier !== 'recent' && !o.young && !o.byHeart;
+      };
+      // Coverage: memorized old ayahs older than their passage's deadline (from passage outlook).
+      let lateHere = 0;
+      let firstLate = 0;
+      for (let id = 1; id <= TOTAL_AYAHS; id++) {
+        if (!inOld(id) || !d.before.reviewedAt[id]) continue;
+        const o = d.outlook.get(passageOfAyah(id))!;
+        const age = calendarDaysBetween(d.before.reviewedAt[id], d.time);
+        if (age > m.maxAge) m.maxAge = age;
+        const over = age - deadlineDays(o.tier, o.intervalDays);
+        if (over > 0) {
+          lateHere++;
+          if (!firstLate) firstLate = id;
+          if (over > m.maxLateExcess) m.maxLateExcess = over;
+          if (d.day >= 45) { m.lateAD45++; if (over > m.lateX45) m.lateX45 = over; }
+        }
+      }
+      m.lateAyahDays += lateHere;
+      if (lateHere && lateExamples.length < 6 && d.day > 30) lateExamples.push(`D${d.day} ${lateHere} late ayahs, first ${ref(firstLate)}`);
+      const old = d.plan.find((t) => t.kind === 'old');
+      const rec = d.plan.find((t) => t.kind === 'recent');
+      const resc = d.plan.find((t) => t.kind === 'rescue');
+      const skippedKinds = d.skipped.map((t) => t.kind).join(',');
+      let row = `D${String(d.day).padStart(3, '0')} ${d.key} walk=${d.agenda.walk ? ref(d.agenda.walk) : '-'}`;
+      if (old) {
+        m.oldDays++;
+        const tr = explainPlan(d.before, d.settings, d.time, [], d.agenda).trace.old;
+        if (tr && !tr.whole) X.passageModeDays++;
+        if (tr && tr.late) X.lateDays++;
+        const pieces = old.pieces ?? [];
+        m.piecesSum += pieces.length;
+        m.piecesMax = Math.max(m.piecesMax, pieces.length);
+        if (pieces.length > 1) m.multiPieceDays++;
+        m.rangesSum += old.ranges.length;
+        m.rangesMax = Math.max(m.rangesMax, old.ranges.length);
+        m.oldMinSum += old.minutes ?? 0;
+        if ((old.minutes ?? 0) < 1) m.tinyOld++;
+        for (const pc of pieces) if (pc.minutes < 1) m.tinyPieces++;
+        if (old.catchUp || old.overdue) m.lateTaskDays++;
+        // Surah shape of the old task.
+        const set = new Set(ids(old.ranges));
+        const perLine = (old.minutes ?? 0) / Math.max(1e-9, [...set].reduce((s, id) => s + AYAH_LINES[id], 0));
+        const surahsTouched = new Set([...set].map((id) => surahOfAyah(id).n));
+        let allWhole = true;
+        for (const n of surahsTouched) {
+          m.surahTouches++;
+          const { start, end } = surahRange(n);
+          const owned: number[] = [];
+          for (let id = start; id <= end; id++) if (inOld(id)) owned.push(id);
+          const covered = owned.filter((id) => set.has(id));
+          if (covered.length < owned.length) {
+            allWhole = false;
+            m.surahPartial++;
+            const cost = owned.reduce((s, id) => s + AYAH_LINES[id], 0) * perLine;
+            {
+              const runIds = new Set(ids(pieces.filter((pc) => pc.role === 'run').flatMap((pc) => pc.ranges)));
+              const inRun = covered.some((id) => runIds.has(id));
+              const inPull = covered.some((id) => !runIds.has(id));
+              if (inRun && !inPull) X.splitByRun++; else if (!inRun && inPull) X.splitByPull++; else X.splitByBoth++;
+            }
+            if (cost <= (old.minutes ?? 0) + 1e-6) {
+              m.surahPartialFits++;
+              if (fitsExamples.length < 8) fitsExamples.push(`D${d.day} ${n} covered ${covered.length}/${owned.length} cost ${cost.toFixed(1)} <= task ${(old.minutes ?? 0).toFixed(1)}: ${old.title}`);
+            }
+            // Holes: covered ayahs of the surah not contiguous within owned order.
+            const idx = covered.map((id) => owned.indexOf(id));
+            let gaps = 0;
+            for (let i = 1; i < idx.length; i++) if (idx[i] !== idx[i - 1] + 1) gaps++;
+            if (gaps) {
+              m.surahHoles++;
+              if (holeExamples.length < 10) holeExamples.push(`D${d.day} surah ${n}: ${old.ranges.filter((r) => surahOfAyah(r.start).n === n || surahOfAyah(r.end).n === n).map(rr).join(', ')} (owned ${owned.length}) [${pieces.map((pc) => pc.role).join('+')}] ${old.title}`);
+            }
+          }
+        }
+        if (allWhole) m.wholeWalkDays++;
+        // Passage holes / passages cut.
+        const passages = new Set([...set].map(passageOfAyah));
+        for (const q of passages) {
+          const { start, end } = passageRange(q);
+          const owned: number[] = [];
+          for (let id = start; id <= end; id++) if (inOld(id)) owned.push(id);
+          const cov = owned.filter((id) => set.has(id));
+          if (cov.length < owned.length) {
+            m.passageSplitEnds++;
+            const idx = cov.map((id) => owned.indexOf(id));
+            for (let i = 1; i < idx.length; i++) if (idx[i] !== idx[i - 1] + 1) m.passageHoles++;
+          }
+        }
+        // Cursor: today's run start vs the walk saved.
+        const runPiece = pieces.find((pc) => pc.role === 'run');
+        const runStart = runPiece?.ranges[0]?.start;
+        if (runStart && d.agenda.walk) {
+          if (runStart < d.agenda.walk) {
+            // Backward: is anything owed at/after the saved walk? (owed = in old, not fresh, passage not resting)
+            m.cursorBack++;
+          }
+          if (runStart > d.agenda.walk) {
+            let owed = 0;
+            for (let id = d.agenda.walk; id < runStart; id++) {
+              if (!inOld(id)) continue;
+              const o = d.outlook.get(passageOfAyah(id))!;
+              const fresh = Math.floor(o.intervalDays * FRESH_SHARE);
+              const age = d.before.reviewedAt[id] ? calendarDaysBetween(d.before.reviewedAt[id], d.time) : 999;
+              const restingNotDue = (o.tier === 'firm' || o.tier === 'settled') && o.dueDay > d.key;
+              if (age >= fresh && !restingNotDue && !set.has(id)) owed++;
+            }
+            if (owed) {
+              m.cursorJumpOwed++;
+              m.cursorJumpOwedAyahs += owed;
+              if (jumpExamples.length < 8) jumpExamples.push(`D${d.day} walk=${ref(d.agenda.walk)} runStart=${ref(runStart)} owed-skipped=${owed} ${old.title}`);
+            }
+          }
+        }
+        row += ` | OLD ${(old.minutes ?? 0).toFixed(1)}m ${pieces.map((pc) => `[${pc.role}${pc.continues ? '+cont' : ''} ${pc.minutes.toFixed(1)}m ${pc.ranges.map(rr).join(',')}${pc.joined ? ' joined:' + pc.joined.map((j) => j.role + ' ' + j.ranges.map(rr).join(',')).join(';') : ''}]`).join(' ')} -> resume ${old.resume ? ref(old.resume) : '-'}${old.catchUp ? ' CATCHUP' : ''}${old.overdue ? ' OVERDUE' : ''}${old.holdsNew ? ' HOLDSNEW' : ''} «${old.title}»`;
+      } else row += ' | OLD -';
+      if (rec) {
+        m.recentDays++;
+        m.recentRangesMax = Math.max(m.recentRangesMax, rec.ranges.length);
+        row += ` | REC ${(rec.minutes ?? 0).toFixed(1)}m ${rec.ranges.map(rr).join(',')}`;
+      }
+      if (resc) {
+        m.rescueDays++;
+        const q = passageOfAyah(resc.ranges[0].start);
+        const { start, end } = passageRange(q);
+        let owned = 0;
+        for (let id = start; id <= end; id++) if (inOld(id)) owned++;
+        if (ids(resc.ranges).length < owned) m.rescueSplitPassage++;
+        row += ` | RESC ${(resc.minutes ?? 0).toFixed(1)}m ${resc.ranges.map(rr).join(',')}`;
+      }
+      const nw = d.plan.find((t) => t.kind === 'new');
+      if (nw) row += ` | NEW ${(nw.minutes ?? 0).toFixed(1)}m ${nw.ranges.map(rr).join(',')}`;
+      if (skippedKinds) row += ` | SKIP ${skippedKinds}`;
+      curOutlook = d.outlook as never;
+      for (const t of d.plan) {
+        if (t.kind === 'new') continue;
+        const set = new Set(ids(t.ranges));
+        for (const n of new Set([...set].map((id) => surahOfAyah(id).n))) {
+          if (!shortSet.has(n)) continue;
+          const { start, end } = surahRange(n);
+          let owned = 0, cov = 0;
+          for (let id = start; id <= end; id++) if (inOld(id) || (t.kind === 'recent' && d.before.state[id] === AyahState.Memorized)) { owned++; if (set.has(id)) cov++; }
+          if (cov && cov < owned) { X.shortSplit++; if (shortEx.length < 8) shortEx.push(`D${d.day} ${t.kind} surah ${n} ${cov}/${owned}: ${t.ranges.filter((r) => surahOfAyah(r.start).n <= n && surahOfAyah(r.end).n >= n).map(rr).join(',')}`); }
+        }
+        if (t.kind === 'old') {
+          const pcs = t.pieces ?? [];
+          const firstSeen = new Map<number, number>();
+          let multi = false, rev = false;
+          pcs.forEach((pc, i) => {
+            for (const r of pc.ranges) {
+              const n = surahOfAyah(r.start).n;
+              if (firstSeen.has(n) && firstSeen.get(n) !== i) { multi = true; const prev = pcs[firstSeen.get(n)!].ranges.find((x) => surahOfAyah(x.start).n === n)!; if (r.start < prev.start) rev = true; }
+              if (!firstSeen.has(n)) firstSeen.set(n, i);
+            }
+            if (ids(pc.ranges).length === 1) X.oneAyahPieces++;
+          });
+          if (multi) X.sameSurahMultiPiece++;
+          if (rev) { X.reversedPieces++; if (revEx.length < 8) revEx.push(`D${d.day} ${pcs.map((pc) => `[${pc.role} ${pc.ranges.map(rr).join(',')}]`).join(' ')}`); }
+        }
+        if (t.kind === 'old' || t.kind === 'rescue') {
+          // Tails: a passage cut so that at most 2 owned ayahs of it remain after the task's last ayah in it.
+          for (const q of new Set([...set].map(passageOfAyah))) {
+            const { start, end } = passageRange(q);
+            const owned: number[] = [];
+            for (let id = start; id <= end; id++) if (inOld(id)) owned.push(id);
+            const lastIn = Math.max(...owned.filter((id) => set.has(id)));
+            const after = owned.filter((id) => id > lastIn && !set.has(id)).length;
+            if (after > 0 && after <= 2) { X.tails++; if (tailEx.length < 8) tailEx.push(`D${d.day} ${t.kind} passage ${rr({ start, end })} read to ${ref(lastIn)}, ${after} left`); }
+            if (t.kind === 'rescue' && after > 0) X.rescuePrefix++;
+          }
+        }
+      }
+      lines.push(row);
+    },
+    recited: (task: Task, _rating, before, time) => {
+      if (task.kind === 'new') return;
+      for (const id of ids(task.ranges)) {
+        if (before.state[id] !== AyahState.Memorized) continue;
+        const prev = lastReview.get(id);
+        if ((task.kind === 'old' || task.kind === 'rescue') && prev !== undefined && curOutlook) {
+          const o = curOutlook.get(passageOfAyah(id));
+          if (o && o.tier !== 'recent') { const r = calendarDaysBetween(prev, time) / Math.max(1, o.intervalDays); X.ratioN++; X.ratioSum += r; if (r < 0.6) X.earlyReads++; if (r > 1.5) X.lateReads++; }
+        }
+        if (task.kind === 'old' || task.kind === 'rescue') {
+          m.oldReps++;
+          oldCount[id]++;
+          if (prev !== undefined && calendarDaysBetween(prev, time) < 3) { m.repeatsUnderFresh++; const k = lastKind.get(id); if (k === 'old' && task.kind === 'old') m.repOldOld++; else if (k === 'rescue' && task.kind === 'old') m.repRescOld++; else if (k === 'old' && task.kind === 'rescue') m.repOldResc++; }
+        }
+        lastReview.set(id, time);
+        lastKind.set(id, task.kind);
+      }
+      if (task.kind === 'old') prevRecitedOld = true;
+    },
+  });
+  void prevResume;
+  void prevRecitedOld;
+  // Surah beginning vs end coverage, for surahs with >= 2 memorized passages (old review).
+  const skew: string[] = [];
+  for (let n = 1; n <= 114; n++) {
+    const { start, end } = surahRange(n);
+    const ps = new Set<number>();
+    for (let id = start; id <= end; id++) if (oldCount[id] || 0) ps.add(passageOfAyah(id));
+    if (passageOfAyah(end) - passageOfAyah(start) < 1) continue;
+    const first: number[] = [];
+    const last: number[] = [];
+    const mid = (start + end) / 2;
+    for (let id = start; id <= end; id++) {
+      if (!oldCount[id] && !lastReview.has(id)) continue;
+      (id < mid ? first : last).push(oldCount[id]);
+    }
+    if (!first.length || !last.length) continue;
+    const avg = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length;
+    const minOf = (a: number[]) => Math.min(...a);
+    const f = avg(first);
+    const l = avg(last);
+    if (Math.abs(f - l) / Math.max(f, l, 1) > 0.25 || minOf(last) === 0 || minOf(first) === 0) skew.push(`${n}: first-half avg ${f.toFixed(1)} min ${minOf(first)}, second-half avg ${l.toFixed(1)} min ${minOf(last)}`);
+  }
+  const metrics: Metrics = {
+    profile: p.name,
+    minutes,
+    pattern,
+    days: m.days,
+    oldDays: m.oldDays,
+    meanPieces: +(m.piecesSum / Math.max(1, m.oldDays)).toFixed(2),
+    maxPieces: m.piecesMax,
+    multiPiecePct: +((100 * m.multiPieceDays) / Math.max(1, m.oldDays)).toFixed(1),
+    meanRanges: +(m.rangesSum / Math.max(1, m.oldDays)).toFixed(2),
+    maxRanges: m.rangesMax,
+    tinyPieces: m.tinyPieces,
+    tinyOld: m.tinyOld,
+    meanOldMin: +(m.oldMinSum / Math.max(1, m.oldDays)).toFixed(1),
+    wholeSurahDaysPct: +((100 * m.wholeWalkDays) / Math.max(1, m.oldDays)).toFixed(1),
+    surahPartialPct: +((100 * m.surahPartial) / Math.max(1, m.surahTouches)).toFixed(1),
+    surahPartialFits: m.surahPartialFits,
+    surahHoles: m.surahHoles,
+    passageCut: m.passageSplitEnds,
+    passageHoles: m.passageHoles,
+    lateAyahDays: m.lateAyahDays,
+    maxLateExcess: m.maxLateExcess,
+    maxAge: m.maxAge,
+    cursorBack: m.cursorBack,
+    cursorJumpOwed: m.cursorJumpOwed,
+    cursorJumpOwedAyahs: m.cursorJumpOwedAyahs,
+    repeatsLt3d: m.repeatsUnderFresh,
+    oldReps: m.oldReps,
+    rescueDays: m.rescueDays,
+    rescueSplitPassage: m.rescueSplitPassage,
+    lateTaskDays: m.lateTaskDays,
+    lateAD45: m.lateAD45,
+    lateX45: m.lateX45,
+    repOldOld: m.repOldOld,
+    repRescOld: m.repRescOld,
+    repOldResc: m.repOldResc,
+    skewedSurahs: skew.length,
+    passageModePct: +((100 * X.passageModeDays) / Math.max(1, m.oldDays)).toFixed(1),
+    traceLatePct: +((100 * X.lateDays) / Math.max(1, m.oldDays)).toFixed(1),
+    splitByRun: X.splitByRun,
+    splitByPull: X.splitByPull,
+    splitByBoth: X.splitByBoth,
+    shortSplit: X.shortSplit,
+    sameSurahMultiPiece: X.sameSurahMultiPiece,
+    reversedPieces: X.reversedPieces,
+    oneAyahPieces: X.oneAyahPieces,
+    tails: X.tails,
+    rescuePrefix: X.rescuePrefix,
+    meanGapRatio: +(X.ratioSum / Math.max(1, X.ratioN)).toFixed(2),
+    earlyPct: +((100 * X.earlyReads) / Math.max(1, X.ratioN)).toFixed(1),
+    latePct: +((100 * X.lateReads) / Math.max(1, X.ratioN)).toFixed(1),
+  };
+  const tag = `${p.name}_${minutes}_${pattern}`;
+  fs.writeFileSync(
+    `${OUT}/dump_${tag}.txt`,
+    [
+      JSON.stringify(metrics),
+      '-- short splits:',
+      ...shortEx,
+      '-- reversed pieces:',
+      ...revEx,
+      '-- tails:',
+      ...tailEx,
+      '-- surah holes:',
+      ...holeExamples,
+      '-- partial surahs that fit:',
+      ...fitsExamples,
+      '-- cursor jumps over owed:',
+      ...jumpExamples,
+      '-- late:',
+      ...lateExamples,
+      '-- skew:',
+      ...skew,
+      '-- days:',
+      ...lines,
+    ].join('\n'),
+  );
+  return metrics;
+}
+
+const ONLY = process.env.SHAPE_ONLY;
+describe('shape audit', () => {
+  const all: Metrics[] = [];
+  afterAll(() => {
+    fs.writeFileSync(`${OUT}/metrics${ONLY ? '_' + ONLY : ''}.json`, JSON.stringify(all, null, 1));
+  });
+  for (const p of PROFILES) {
+    if (ONLY && !ONLY.split(',').includes(p.name)) continue;
+    for (const minutes of p.minutes)
+      for (const pattern of p.patterns)
+        it(`${p.name} ${minutes} ${pattern}`, () => {
+          all.push(run(p, minutes, pattern));
+        }, 600000);
+  }
+});

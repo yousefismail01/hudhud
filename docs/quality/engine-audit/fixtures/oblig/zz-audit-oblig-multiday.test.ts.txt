@@ -1,0 +1,88 @@
+/** Audit-only: multi-day overlap and repetition. Not committed. */
+import { skipTask } from '@/lib/agenda';
+import { rebuildPlan, type Task } from '@/lib/plan';
+import { passageOfAyah } from '@/data/quran';
+import { AyahState, calendarDaysBetween } from '@/lib/strength';
+import { simulate, type Pattern } from '@/lib/testing-sim';
+import { coverage, scenario } from '@/lib/zz-audit-oblig-gen';
+
+const N = Number(process.env.AUDIT_N ?? 60);
+const DAYS = Number(process.env.AUDIT_DAYS ?? 45);
+
+it('multi-day: per-day overlap, review of unmemorized, and old ayahs asked again within 2 days', () => {
+  const issues = new Map<string, number[]>();
+  const note = (k: string, seed: number) => issues.set(k, [...(issues.get(k) ?? []), seed]);
+  let oldAyahs = 0;
+  let reread1 = 0;
+  let reread2 = 0;
+  let rereadPieceNext = 0;
+  let planDays = 0;
+  let recitedYesterday = 0;
+  const why = new Map<string, number>();
+  let example = '';
+  for (let seed = 1; seed <= N; seed++) {
+    const s = scenario(seed);
+    const pattern: Pattern = (['solid', 'mixed', 'skips', 'partial'] as const)[seed % 4];
+    const lastOld = new Map<number, number>();
+    const pieceAyahs = new Map<number, number>();
+    let prevOld: Task | undefined;
+    simulate({
+      start: s.snapshot,
+      settings: s.settings,
+      agenda: s.agenda,
+      days: DAYS,
+      pattern,
+      onDay: (d) => {
+        if (!d.plan.length) return;
+        planDays++;
+        for (const [, ts] of coverage(d.plan)) if (ts.length > 1) note(`day plan overlap ${ts.join('+')}`, seed);
+        for (const t of d.plan)
+          for (const r of t.ranges)
+            for (let id = r.start; id <= r.end; id++) {
+              if (t.kind !== 'new' && d.before.state[id] !== AyahState.Memorized) note(`review of unmemorized (${t.kind})`, seed);
+              if (t.kind === 'new' && d.before.state[id] === AyahState.Memorized && !t.part) note('new of memorized', seed);
+            }
+        // Rebuild after each skip (as an unskip/aside/Recite now would), checked again.
+        let agenda = d.agenda;
+        let plan: Task[] = d.plan;
+        for (const sk of d.skipped) {
+          const next = skipTask(agenda, plan, sk.id, d.time);
+          if (!next) continue;
+          agenda = next.agenda;
+          plan = rebuildPlan(d.before, d.settings, d.time, next.plan, agenda);
+          for (const [, ts] of coverage(plan)) if (ts.length > 1) note(`after skip rebuild overlap ${ts.join('+')}`, seed);
+          const skippedIds = new Set<number>();
+          for (const r of sk.ranges) for (let id = r.start; id <= r.end; id++) skippedIds.add(id);
+          for (const t of plan) for (const r of t.ranges) for (let id = r.start; id <= r.end; id++) if (skippedIds.has(id)) note(`skipped ${sk.kind} material back in ${t.kind} same day`, seed);
+        }
+        const old = d.plan.find((t) => t.kind === 'old');
+        if (!old) return;
+        const dayNo = d.day;
+        for (const r of old.ranges)
+          for (let id = r.start; id <= r.end; id++) {
+            oldAyahs++;
+            const last = lastOld.get(id);
+            if (last !== undefined && dayNo - last <= 1) reread1++;
+            if (last !== undefined && dayNo - last <= 2) reread2++;
+            if (pieceAyahs.get(id) === dayNo - 1) rereadPieceNext++;
+            const at = d.before.reviewedAt[id];
+            if (at && calendarDaysBetween(at, d.time) === 1) {
+              recitedYesterday++;
+              const st = d.before.strength[id];
+              const k = `${pattern} str=${st.toFixed(2)} piece=${pieceAyahs.get(id) === dayNo - 1}`;
+              why.set(k, (why.get(k) ?? 0) + 1);
+              if (pieceAyahs.get(id) === dayNo - 1 && pattern === 'solid' && !example) example = `seed ${seed} day ${dayNo} ayah ${id}: yesterday ${JSON.stringify(prevOld?.pieces?.map((p) => [p.role, p.ranges]))}; today ${JSON.stringify(old.pieces?.map((p) => [p.role, p.ranges]))}; outlook ${JSON.stringify(d.outlook.get(passageOfAyah(id)))} recorded ${d.before.strength[id]}`;
+            }
+          }
+        for (const r of old.ranges) for (let id = r.start; id <= r.end; id++) lastOld.set(id, dayNo);
+        prevOld = old;
+        for (const p of old.pieces ?? []) if (p.role !== 'run') for (const r of p.ranges) for (let id = r.start; id <= r.end; id++) pieceAyahs.set(id, dayNo);
+      },
+    });
+  }
+  console.log(
+    `MULTIDAY seeds ${N} x ${DAYS} days, plan days ${planDays}\n` +
+      [...issues].map(([k, v]) => `${k}: ${v.length} (seeds ${[...new Set(v)].slice(0, 8).join(',')})`).join('\n') +
+      `\nold ayahs planned ${oldAyahs}; in old again the next day ${reread1} (${((100 * reread1) / Math.max(1, oldAyahs)).toFixed(2)}%), within 2 days ${reread2}; pulled-piece ayahs in old the next day ${rereadPieceNext}; old ayahs actually recited yesterday ${recitedYesterday}\n` + [...why].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, v]) => `  ${k}: ${v}`).join('\n') + '\nEXAMPLE ' + example,
+  );
+});

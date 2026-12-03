@@ -1,0 +1,12 @@
+/** AUDIT SCRATCH: which dribbled surahs are SHORT_SURAHS, and how pull pieces are sized. */
+import { AYAH_LINES, surahRange } from '@/data/quran';
+import { isShortSurah } from '@/lib/heart';
+
+test('short', () => {
+  for (const n of [84, 88, 79, 83, 68, 69, 74]) {
+    const r = surahRange(n);
+    let l = 0;
+    for (let id = r.start; id <= r.end; id++) l += AYAH_LINES[id];
+    console.log(n, 'short', isShortSurah(n), 'lines', l.toFixed(1), 'ayahs', r.end - r.start + 1);
+  }
+});

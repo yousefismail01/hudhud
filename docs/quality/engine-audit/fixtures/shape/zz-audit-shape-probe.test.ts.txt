@@ -1,0 +1,25 @@
+/** AUDIT ONLY: probe one day of a run. */
+import { ayahRef, passageOfAyah, passageRange, surahRange } from '@/data/quran';
+import { DEFAULT_SETTINGS, explainPlan, type PlanSettings } from '@/lib/plan';
+import { calendarDaysBetween } from '@/lib/strength';
+import { mixedStart, type SimDay, simulate } from '@/lib/testing-sim';
+
+const ref = (id: number) => {
+  const { surah, ayah } = ayahRef(id);
+  return `${surah.n}:${ayah}`;
+};
+const S = (n: number, a: number) => surahRange(n).start + a - 1;
+
+it('j29-30 10 skips, day 143: does the walk start at 68:52?', () => {
+  const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 10, goal: 'keep' };
+  let day: SimDay | null = null;
+  simulate({ start: mixedStart(29, 30), settings, days: 144, pattern: 'skips', onDay: (d) => { if (d.day === 143) day = d; } });
+  const d = day! as SimDay;
+  const id = S(68, 52);
+  const p = passageOfAyah(id);
+  const o = d.outlook.get(p)!;
+  console.log('walk', d.agenda.walk && ref(d.agenda.walk), 'passage', p, ref(passageRange(p).start), ref(passageRange(p).end), 'tier', o.tier, 'int', o.intervalDays, 'due', o.dueDay, 'age 68:52', calendarDaysBetween(d.before.reviewedAt[id], d.time), 'age 68:51', calendarDaysBetween(d.before.reviewedAt[id - 1], d.time));
+  const ex = explainPlan(d.before, d.settings, d.time, [], d.agenda);
+  const old = ex.tasks?.find?.((t: { kind: string }) => t.kind === 'old');
+  console.log(JSON.stringify({ trace: (ex as unknown as { trace?: unknown }).trace ?? Object.keys(ex) }, (k, v) => (v instanceof Map ? [...v.entries()] : v)).slice(0, 3000), old?.title);
+});

@@ -1,0 +1,224 @@
+{"profile":"gaps-in-surahs","minutes":30,"pattern":"mixed","days":180,"oldDays":180,"meanPieces":1.69,"maxPieces":4,"multiPiecePct":48.3,"meanRanges":2.23,"maxRanges":6,"tinyPieces":20,"tinyOld":0,"meanOldMin":7.3,"wholeSurahDaysPct":5.6,"surahPartialPct":86.3,"surahPartialFits":30,"surahHoles":33,"passageCut":55,"passageHoles":0,"lateAyahDays":395,"maxLateExcess":23,"maxAge":39,"cursorBack":8,"cursorJumpOwed":0,"cursorJumpOwedAyahs":0,"repeatsLt3d":489,"oldReps":6880,"rescueDays":50,"rescueSplitPassage":11,"lateTaskDays":91,"lateAD45":0,"lateX45":0,"repOldOld":209,"repRescOld":26,"repOldResc":236,"skewedSurahs":0,"passageModePct":1.7,"traceLatePct":1.1,"splitByRun":149,"splitByPull":89,"splitByBoth":14,"shortSplit":0,"sameSurahMultiPiece":32,"reversedPieces":9,"oneAyahPieces":4,"tails":21,"rescuePrefix":11,"meanGapRatio":0.87,"earlyPct":18.9,"latePct":2.2}
+-- short splits:
+-- reversed pieces:
+D33 [run 2:261-2:273] [overdue 2:62-2:70]
+D43 [run 2:255-2:257] [overdue 2:8-2:20]
+D44 [run 2:258-2:260] [overdue 2:1-2:7] [overdue 2:40-2:42]
+D45 [run 2:261-2:286] [overdue 2:43-2:46]
+D86 [run 2:153-2:167] [overdue 2:1-2:7]
+D155 [run 2:255-2:260] [overdue 2:8-2:19]
+D167 [run 2:261-2:273] [overdue 2:1-2:7]
+D175 [run 2:142-2:176,2:255-2:257] [overdue 3:110-3:120] [overdue 36:68-36:83] [overdue 36:51-36:53]
+-- tails:
+D1 old passage 2:60-2:61 read to 2:60, 1 left
+D19 old passage 67:1-67:14 read to 67:13, 1 left
+D33 old passage 2:62-2:71 read to 2:70, 1 left
+D40 old passage 67:1-67:14 read to 67:12, 2 left
+D70 rescue passage 2:72-2:82 read to 2:78, 2 left
+D71 rescue passage 2:142-2:147 read to 2:145, 2 left
+D92 rescue passage 3:21-3:30 read to 3:28, 2 left
+D93 old passage 3:10-3:20 read to 3:18, 2 left
+-- surah holes:
+D1 surah 2: 2:1-2:20, 2:40-2:60, 2:164-2:176, 2:278-2:286 (owned 128) [run+overdue+overdue] Ya-Sin 68–83 and Al-Mulk, then Al-Baqarah 1–20 and 40–60
+D15 surah 2: 2:1-2:7, 2:40-2:46 (owned 128) [run+overdue+overdue] Al-Kahf 1–10, 101–110 and Ya-Sin 13–32
+D24 surah 2: 2:142-2:152, 2:164 (owned 128) [run+overdue+overdue] Al-Kahf 1–10 and 101–110
+D25 surah 2: 2:165-2:167, 2:255-2:260 (owned 128) [run+overdue+overdue] Ya-Sin 1–32
+D33 surah 2: 2:62-2:70, 2:261-2:273 (owned 128) [run+overdue] Al-Baqarah 261–273
+D43 surah 2: 2:8-2:20, 2:255-2:257 (owned 128) [run+overdue] Al-Baqarah 255–257
+D44 surah 2: 2:1-2:7, 2:40-2:42, 2:258-2:260 (owned 128) [run+overdue+overdue] Al-Baqarah 258–260
+D45 surah 2: 2:43-2:46, 2:261-2:286 (owned 128) [run+overdue] Al-Baqarah 261–286
+D76 surah 2: 2:60-2:71, 2:142-2:143 (owned 128) [run+overdue] Al-Baqarah 60–71
+D86 surah 2: 2:1-2:7, 2:153-2:167 (owned 128) [run+overdue] Al-Baqarah 153–167
+-- partial surahs that fit:
+D0 3 covered 30/51 cost 14.2 <= task 29.2: Ali 'Imran 1–30, Al-Kahf 101–110 and Ya-Sin 1–67
+D0 18 covered 10/20 cost 3.4 <= task 29.2: Ali 'Imran 1–30, Al-Kahf 101–110 and Ya-Sin 1–67
+D0 36 covered 67/83 cost 11.9 <= task 29.2: Ali 'Imran 1–30, Al-Kahf 101–110 and Ya-Sin 1–67
+D1 36 covered 16/83 cost 13.5 <= task 29.7: Ya-Sin 68–83 and Al-Mulk, then Al-Baqarah 1–20 and 40–60
+D19 67 covered 13/30 cost 4.6 <= task 5.8: Al-Baqarah 255–260
+D20 67 covered 19/30 cost 4.5 <= task 8.4: Al-Baqarah 261–273
+D23 36 covered 7/83 cost 10.3 <= task 11.8: Ali 'Imran 21–30 and 100–120
+D23 67 covered 16/30 cost 3.8 <= task 11.8: Ali 'Imran 21–30 and 100–120
+-- cursor jumps over owed:
+-- late:
+-- skew:
+-- days:
+D000 2026-11-16 walk=- | OLD 29.2m [run 14.4m 3:1-3:30,18:101-18:110,36:1-36:67] [overdue+cont 14.8m 2:255-2:277] -> resume 36:68 CATCHUP OVERDUE «Ali 'Imran 1–30, Al-Kahf 101–110 and Ya-Sin 1–67»
+D001 2026-11-17 walk=36:68 | OLD 29.7m [run+cont 16.0m 36:68-36:83,67:1-67:30,2:1-2:20,2:40-2:60] [overdue 7.7m 2:278-2:286] [overdue 6.0m 2:164-2:176] -> resume 2:61 CATCHUP OVERDUE «Ya-Sin 68–83 and Al-Mulk, then Al-Baqarah 1–20 and 40–60»
+D002 2026-11-18 walk=2:61 | OLD 13.2m [run 13.2m 2:61-2:80,2:142-2:163] -> resume 18:1 CATCHUP «Al-Baqarah 61–80 and 142–163»
+D003 2026-11-19 walk=18:1 | OLD 2.5m [run 2.5m 18:1-18:10,18:101-18:110] -> resume 2:1 «Al-Kahf 1–10 and 101–110»
+D004 2026-11-20 walk=2:1 | OLD 4.3m [run 4.3m 2:255-2:266] -> resume 2:267 «Al-Baqarah 255–266»
+D005 2026-11-21 walk=2:267 | OLD 6.9m [run 6.9m 2:267-2:286] -> resume 3:1 «Al-Baqarah 267–286»
+D006 2026-11-22 walk=3:1 | OLD 4.1m [run 4.1m 3:102-3:120] -> resume 36:1 «Ali 'Imran 102–120»
+D007 2026-11-23 walk=36:1 | OLD 3.5m [run 3.5m 36:1-36:32] -> resume 36:33 «Ya-Sin 1–32»
+D008 2026-11-24 walk=36:33 | OLD 3.3m [run 3.3m 67:1-67:30] -> resume 2:1 «Al-Mulk»
+D009 2026-11-25 walk=2:1 | OLD 4.7m [run 4.7m 2:1-2:20,2:40-2:46] -> resume 2:47 «Al-Baqarah 1–20 and 40–46»
+D010 2026-11-26 walk=2:47 | OLD 5.2m [run 5.2m 2:47-2:71] -> resume 2:72 «Al-Baqarah 47–71»
+D011 2026-11-27 walk=2:72 | OLD 4.7m [run 4.7m 2:72-2:80,2:142-2:152] -> resume 2:153 «Al-Baqarah 72–80 and 142–152»
+D012 2026-11-28 walk=2:153 | OLD 9.0m [run 9.0m 2:153-2:176,2:255-2:266] -> resume 2:267 «Al-Baqarah 153–176 and 255–266»
+D013 2026-11-29 walk=2:267 | OLD 6.9m [run 6.9m 2:267-2:286] -> resume 3:1 «Al-Baqarah 267–286»
+D014 2026-11-30 walk=3:1 | OLD 3.9m [run 1.9m 3:100-3:109] [overdue 2.0m 2:8-2:20] -> resume 3:110 OVERDUE «Ali 'Imran 100–109»
+D015 2026-12-01 walk=3:110 | OLD 7.3m [run 4.6m 18:1-18:10,18:101-18:110,36:13-36:32] [overdue 1.8m 2:1-2:7] [overdue 1.0m 2:40-2:46] -> resume 36:33 OVERDUE «Al-Kahf 1–10, 101–110 and Ya-Sin 13–32»
+D016 2026-12-02 walk=36:33 | OLD 8.7m [run 8.7m 36:33-36:83,67:1-67:30] -> resume 68:1 «Ya-Sin 33–83 and Al-Mulk»
+D017 2026-12-03 walk=68:1 | OLD 4.6m [run 4.6m 2:60-2:80] -> resume 2:142 «Al-Baqarah 60–80»
+D018 2026-12-04 walk=2:142 | OLD 5.5m [run 5.5m 2:142-2:167] -> resume 2:168 «Al-Baqarah 142–167»
+D019 2026-12-05 walk=2:168 | OLD 5.8m [run 2.5m 2:255-2:260] [overdue+cont 3.2m 67:1-67:13] -> resume 2:261 OVERDUE «Al-Baqarah 255–260»
+D020 2026-12-06 walk=2:261 | OLD 8.4m [run 3.9m 2:261-2:273] [overdue+cont 4.5m 67:1-67:19] -> resume 2:274 OVERDUE «Al-Baqarah 261–273»
+D021 2026-12-07 walk=2:274 | OLD 4.8m [run 4.8m 2:274-2:286] -> resume 3:1 «Al-Baqarah 274–286»
+D022 2026-12-08 walk=3:1 | OLD 8.7m [run 4.1m 3:1-3:20] [overdue+cont 4.6m 36:33-36:76] -> resume 3:21 OVERDUE «Ali 'Imran 1–20»
+D023 2026-12-09 walk=3:21 | OLD 11.8m [run 6.5m 3:21-3:30,3:100-3:120] [overdue 3.2m 67:15-67:30] [overdue 0.8m 36:77-36:83] [overdue+cont 1.2m 2:153-2:160] -> resume 3:121 OVERDUE «Ali 'Imran 21–30 and 100–120»
+D024 2026-12-10 walk=3:121 | OLD 5.6m [run 2.5m 18:1-18:10,18:101-18:110] [overdue 2.8m 2:142-2:152] [overdue+cont 0.3m 2:164] -> resume 36:1 OVERDUE «Al-Kahf 1–10 and 101–110»
+D025 2026-12-11 walk=36:1 | OLD 6.8m [run 3.5m 36:1-36:32] [overdue 0.8m 2:165-2:167] [overdue 2.5m 2:255-2:260] -> resume 36:33 OVERDUE «Ya-Sin 1–32»
+D026 2026-12-12 walk=36:33 | OLD 3.3m [run 3.3m 67:1-67:30] -> resume 2:1 «Al-Mulk»
+D027 2026-12-13 walk=2:1 | OLD 3.8m [run 3.8m 2:1-2:20] -> resume 2:40 «Al-Baqarah 1–20»
+D028 2026-12-14 walk=2:40 | OLD 4.2m [run 4.2m 2:40-2:61] -> resume 2:62 «Al-Baqarah 40–61»
+D029 2026-12-15 walk=2:62 | OLD 3.9m [run 3.9m 2:62-2:80] -> resume 2:142 «Al-Baqarah 62–80»
+D030 2026-12-16 walk=2:142 | OLD 2.8m [run 2.8m 2:142-2:152] -> resume 2:153 «Al-Baqarah 142–152» | RESC 2.6m 2:72-2:77
+D031 2026-12-17 walk=2:153 | OLD 2.7m [run 2.7m 2:153-2:167] -> resume 2:168 «Al-Baqarah 153–167» | RESC 2.3m 2:62-2:67
+D032 2026-12-18 walk=2:168 | OLD 4.6m [run 4.6m 2:168-2:176,2:255-2:260] -> resume 2:261 «Al-Baqarah 168–176 and 255–260»
+D033 2026-12-19 walk=2:261 | OLD 7.3m [run 3.9m 2:261-2:273] [overdue+cont 3.4m 2:62-2:70] -> resume 2:274 OVERDUE «Al-Baqarah 261–273»
+D034 2026-12-20 walk=2:274 | OLD 4.8m [run 4.8m 2:274-2:286] -> resume 3:1 «Al-Baqarah 274–286»
+D035 2026-12-21 walk=3:1 | OLD 10.4m [run 6.6m 3:102-3:120,18:1-18:10,18:101-18:110] [overdue 3.9m 2:72-2:80] -> resume 36:1 OVERDUE «Ali 'Imran 102–120, Al-Kahf 1–10 and 101–110»
+D036 2026-12-22 walk=36:1 | OLD 10.6m [run 8.9m 36:1-36:83] [overdue 1.7m 2:153-2:163] -> resume 67:1 OVERDUE «Ya-Sin»
+D037 2026-12-23 walk=67:1 | OLD 4.3m [run 3.3m 67:1-67:30] [overdue 1.0m 2:164-2:167] -> resume 2:1 OVERDUE «Al-Mulk»
+D038 2026-12-24 walk=2:1 | OLD 4.7m [run 4.7m 2:1-2:20,2:40-2:46] -> resume 2:47 «Al-Baqarah 1–20 and 40–46»
+D039 2026-12-25 walk=2:47 | OLD 4.6m [run 4.6m 2:60-2:80] -> resume 2:142 «Al-Baqarah 60–80»
+D040 2026-12-26 walk=2:142 | OLD 5.8m [run 2.8m 2:142-2:152] [overdue+cont 3.0m 67:1-67:12] -> resume 2:153 OVERDUE «Al-Baqarah 142–152»
+D041 2026-12-27 walk=2:153 | OLD 4.4m [run 1.7m 2:153-2:163] [overdue+cont 2.7m 67:15-67:27] -> resume 2:164 OVERDUE «Al-Baqarah 153–163»
+D042 2026-12-28 walk=2:164 | OLD 4.0m [run 4.0m 2:164-2:176] -> resume 2:255 «Al-Baqarah 164–176»
+D043 2026-12-29 walk=2:255 | OLD 3.2m [run 1.3m 2:255-2:257] [overdue 2.0m 2:8-2:20] -> resume 2:258 OVERDUE «Al-Baqarah 255–257»
+D044 2026-12-30 walk=2:258 | OLD 3.5m [run 1.3m 2:258-2:260] [overdue 1.8m 2:1-2:7] [overdue+cont 0.4m 2:40-2:42] -> resume 2:261 OVERDUE «Al-Baqarah 258–260»
+D045 2026-12-31 walk=2:261 | OLD 9.2m [run 8.7m 2:261-2:286] [overdue 0.5m 2:43-2:46] -> resume 3:1 OVERDUE «Al-Baqarah 261–286»
+D046 2027-01-01 walk=3:1 | OLD 10.6m [run 10.6m 3:1-3:30,3:100-3:120] -> resume 3:121 «Ali 'Imran 1–30 and 100–120»
+D047 2027-01-02 walk=3:121 | OLD 5.8m [run 5.8m 18:1-18:10,18:101-18:110,67:1-67:30] -> resume 2:1 «Al-Kahf 1–10, 101–110 and Al-Mulk»
+D048 2027-01-03 walk=2:1 | OLD 4.6m [run 4.6m 2:60-2:80] -> resume 2:142 «Al-Baqarah 60–80»
+D049 2027-01-04 walk=2:142 | OLD 4.5m [run 4.5m 2:142-2:163] -> resume 2:164 «Al-Baqarah 142–163»
+D050 2027-01-05 walk=2:164 | OLD 4.3m [run 4.3m 2:164-2:176,2:255-2:257] -> resume 2:258 «Al-Baqarah 164–176 and 255–257»
+D051 2027-01-06 walk=2:258 | OLD 8.1m [run 8.1m 3:1-3:30,3:100-3:109 joined:overdue 3:102-3:109] -> resume 3:110 OVERDUE «Ali 'Imran 1–30 and 100–109»
+D052 2027-01-07 walk=3:110 | OLD 4.6m [run 4.6m 3:110-3:120,36:13-36:32] -> resume 36:33 «Ali 'Imran 110–120 and Ya-Sin 13–32»
+D053 2027-01-08 walk=36:33 | OLD 5.4m [run 5.4m 36:33-36:83] -> resume 67:1 «Ya-Sin 33–83»
+D054 2027-01-09 walk=67:1 | OLD 3.3m [run 3.3m 67:1-67:30] -> resume 2:1 «Al-Mulk»
+D055 2027-01-10 walk=2:1 | OLD 4.7m [run 4.7m 2:1-2:20,2:40-2:46] -> resume 2:47 «Al-Baqarah 1–20 and 40–46»
+D056 2027-01-11 walk=2:47 | OLD 5.8m [run 3.3m 2:47-2:61] [overdue+cont 2.6m 3:110-3:115] -> resume 2:62 OVERDUE «Al-Baqarah 47–61»
+D057 2027-01-12 walk=2:62 | OLD 4.0m [run 1.9m 2:62-2:71] [overdue 2.1m 36:13-36:32] -> resume 2:72 OVERDUE «Al-Baqarah 62–71»
+D058 2027-01-13 walk=2:72 | OLD 4.7m [run 4.7m 2:72-2:80,2:142-2:152] -> resume 2:153 «Al-Baqarah 72–80 and 142–152»
+D059 2027-01-14 walk=2:153 | OLD 21.4m [run 15.9m 2:153-2:176,2:255-2:286] [overdue 5.4m 36:33-36:83] -> resume 3:1 OVERDUE «Al-Baqarah 153–176 and 255–286»
+D060 2027-01-15 walk=3:1 | OLD 10.7m [run 6.5m 3:1-3:30,3:100-3:101] [overdue 4.2m 36:13-36:32] -> resume 3:102 OVERDUE «Ali 'Imran 1–30 and 100–101»
+D061 2027-01-16 walk=3:102 | OLD 6.6m [run 6.6m 3:102-3:120] -> resume 3:121 «Ali 'Imran 102–120»
+D062 2027-01-17 walk=3:121 | OLD 2.5m [run 2.5m 18:1-18:10,18:101-18:110] -> resume 36:1 «Al-Kahf 1–10 and 101–110»
+D063 2027-01-18 walk=36:1 | OLD 3.3m [run 1.4m 36:1-36:12] [overdue 1.9m 2:62-2:71] -> resume 36:13 OVERDUE «Ya-Sin 1–12»
+D064 2027-01-19 walk=36:13 | OLD 2.1m [run 2.1m 36:13-36:32] -> resume 36:33 «Ya-Sin 13–32»
+D065 2027-01-20 walk=36:33 | OLD 3.3m [run 3.3m 67:1-67:30] -> resume 2:1 «Al-Mulk»
+D066 2027-01-21 walk=2:1 | OLD 3.8m [run 3.8m 2:1-2:20] -> resume 2:40 «Al-Baqarah 1–20»
+D067 2027-01-22 walk=2:40 | OLD 3.2m [run 1.0m 2:40-2:46] [overdue+cont 2.2m 36:13-36:23] -> resume 2:47 OVERDUE «Al-Baqarah 40–46»
+D068 2027-01-23 walk=2:47 | OLD 2.7m [run 2.7m 2:60-2:71] -> resume 2:72 «Al-Baqarah 60–71»
+D069 2027-01-24 walk=2:72 | OLD 3.8m [run 3.8m 2:72-2:80,2:142-2:147] -> resume 2:148 «Al-Baqarah 72–80 and 142–147»
+D070 2027-01-25 walk=2:148 | OLD 3.6m [run 3.6m 2:148-2:167] -> resume 2:168 «Al-Baqarah 148–167» | RESC 3.0m 2:72-2:78
+D071 2027-01-26 walk=2:168 | OLD 2.5m [run 2.5m 2:255-2:260] -> resume 2:261 «Al-Baqarah 255–260» | RESC 3.0m 2:142-2:145
+D072 2027-01-27 walk=2:261 | OLD 10.6m [run 10.6m 3:1-3:30,3:100-3:120] -> resume 3:121 «Ali 'Imran 1–30 and 100–120»
+D073 2027-01-28 walk=3:121 | OLD 7.8m [run 7.8m 36:13-36:67] -> resume 36:68 «Ya-Sin 13–67»
+D074 2027-01-29 walk=36:68 | OLD 1.8m [run 1.8m 36:68-36:83] -> resume 2:8 «Ya-Sin 68–83» | RESC 3.5m 36:13-36:29
+D075 2027-01-30 walk=2:8 | OLD 2.9m [run 2.9m 2:8-2:20,2:40-2:46] -> resume 2:47 «Al-Baqarah 8–20 and 40–46» | RESC 3.1m 36:33-36:46
+D076 2027-01-31 walk=2:47 | OLD 4.2m [run 2.7m 2:60-2:71] [overdue+cont 1.5m 2:142-2:143] -> resume 2:72 OVERDUE «Al-Baqarah 60–71» | RESC 3.3m 36:51-36:67
+D077 2027-02-01 walk=2:72 | OLD 7.6m [run 7.6m 2:72-2:80,2:142-2:147] -> resume 2:148 «Al-Baqarah 72–80 and 142–147»
+D078 2027-02-02 walk=2:148 | OLD 3.6m [run 3.6m 2:148-2:167] -> resume 2:168 «Al-Baqarah 148–167»
+D079 2027-02-03 walk=2:168 | OLD 4.3m [run 4.3m 2:255-2:266] -> resume 2:267 «Al-Baqarah 255–266»
+D080 2027-02-04 walk=2:267 | OLD 15.7m [run 10.6m 3:1-3:30,3:100-3:120] [overdue 5.1m 36:68-36:83,67:1-67:30] -> resume 36:1 OVERDUE «Ali 'Imran 1–30 and 100–120»
+D081 2027-02-05 walk=36:1 | OLD 9.8m [run 9.8m 36:13-36:67] -> resume 36:68 «Ya-Sin 13–67»
+D082 2027-02-06 walk=36:68 | OLD 3.8m [run 3.8m 2:1-2:20] -> resume 2:40 «Al-Baqarah 1–20»
+D083 2027-02-07 walk=2:40 | OLD 4.2m [run 4.2m 2:40-2:61] -> resume 2:62 «Al-Baqarah 40–61»
+D084 2027-02-08 walk=2:62 | OLD 1.9m [run 1.9m 2:62-2:71] -> resume 2:72 «Al-Baqarah 62–71» | RESC 2.4m 2:1-2:4
+D085 2027-02-09 walk=2:72 | OLD 4.7m [run 4.7m 2:72-2:80,2:142-2:152] -> resume 2:153 «Al-Baqarah 72–80 and 142–152» | RESC 4.0m 2:8-2:20
+D086 2027-02-10 walk=2:153 | OLD 6.2m [run 2.7m 2:153-2:167] [overdue 3.5m 2:1-2:7] -> resume 2:168 OVERDUE «Al-Baqarah 153–167»
+D087 2027-02-11 walk=2:168 | OLD 4.6m [run 4.6m 2:168-2:176,2:255-2:260] -> resume 2:261 «Al-Baqarah 168–176 and 255–260»
+D088 2027-02-12 walk=2:261 | OLD 8.7m [run 8.7m 2:261-2:286] -> resume 3:1 «Al-Baqarah 261–286»
+D089 2027-02-13 walk=3:1 | OLD 6.5m [run 6.5m 3:1-3:30,3:100-3:101] -> resume 3:102 «Ali 'Imran 1–30 and 100–101»
+D090 2027-02-14 walk=3:102 | OLD 8.5m [run 6.6m 3:102-3:120,18:1-18:10,18:101-18:110] [overdue 1.9m 2:62-2:71] -> resume 19:1 OVERDUE «Ali 'Imran 102–120, Al-Kahf 1–10 and 101–110» | RESC 3.0m 3:1-3:9
+D091 2027-02-15 walk=19:1 | OLD 3.5m [run 3.5m 36:1-36:32] -> resume 36:33 «Ya-Sin 1–32» | RESC 3.4m 3:10-3:16
+D092 2027-02-16 walk=36:33 | OLD 5.4m [run 5.4m 36:33-36:83] -> resume 37:1 «Ya-Sin 33–83» | RESC 3.4m 3:21-3:28
+D093 2027-02-17 walk=37:1 | OLD 8.0m [run 3.8m 2:1-2:20] [overdue+cont 4.3m 3:10-3:18] -> resume 2:40 OVERDUE «Al-Baqarah 1–20» | RESC 0.7m 3:100-3:101
+D094 2027-02-18 walk=2:40 | OLD 3.6m [run 1.0m 2:40-2:46] [overdue+cont 2.6m 36:13-36:25] -> resume 2:47 OVERDUE «Al-Baqarah 40–46» | RESC 2.8m 36:1-36:12
+D095 2027-02-19 walk=2:47 | OLD 6.0m [run 2.7m 2:60-2:71] [overdue+cont 3.3m 36:33-36:47] -> resume 2:72 OVERDUE «Al-Baqarah 60–71»
+D096 2027-02-20 walk=2:72 | OLD 10.3m [run 4.7m 2:72-2:80,2:142-2:152] [overdue+cont 5.6m 36:33-36:58] -> resume 2:153 OVERDUE «Al-Baqarah 72–80 and 142–152»
+D097 2027-02-21 walk=2:153 | OLD 14.9m [run 9.0m 2:153-2:176,2:255-2:266] [overdue 4.2m 36:13-36:32] [overdue 1.7m 36:59-36:67] -> resume 2:267 OVERDUE «Al-Baqarah 153–176 and 255–266»
+D098 2027-02-22 walk=2:267 | OLD 10.1m [run 8.3m 3:1-3:30] [overdue 1.8m 36:68-36:83] -> resume 3:100 OVERDUE «Ali 'Imran 1–30»
+D099 2027-02-23 walk=3:100 | OLD 7.5m [run 4.4m 3:100-3:120] [overdue+cont 3.1m 36:33-36:46] -> resume 3:121 OVERDUE «Ali 'Imran 100–120»
+D100 2027-02-24 walk=3:121 | OLD 4.2m [run 3.5m 36:1-36:32] [overdue 0.8m 2:60-2:61] -> resume 36:33 OVERDUE «Ya-Sin 1–32»
+D101 2027-02-25 walk=36:33 | OLD 5.6m [run 2.0m 36:33-36:50] [overdue+cont 3.6m 2:62-2:79] -> resume 36:51 OVERDUE «Ya-Sin 33–50»
+D102 2027-02-26 walk=36:51 | OLD 10.2m [run 5.1m 36:51-36:83] [overdue+cont 5.0m 2:72-2:80,2:142-2:144] [overdue+cont 0.2m 2:148] -> resume 67:1 OVERDUE «Ya-Sin 51–83»
+D103 2027-02-27 walk=67:1 | OLD 9.0m [run 3.3m 67:1-67:30] [overdue 1.5m 2:145-2:147,2:149-2:152] [overdue 4.2m 36:13-36:32] -> resume 2:1 OVERDUE «Al-Mulk»
+D104 2027-02-28 walk=2:1 | OLD 11.2m [run 4.7m 2:1-2:20,2:40-2:46] [overdue 2.8m 36:1-36:12] [overdue+cont 3.8m 36:33-36:49] -> resume 2:47 OVERDUE «Al-Baqarah 1–20 and 40–46»
+D105 2027-03-01 walk=2:47 | OLD 9.2m [run 9.2m 2:60-2:80,2:142-2:147] -> resume 2:148 «Al-Baqarah 60–80 and 142–147»
+D106 2027-03-02 walk=2:148 | OLD 5.9m [run 5.9m 2:153-2:176,2:255-2:257] -> resume 2:258 «Al-Baqarah 153–176 and 255–257» | RESC 1.5m 2:60-2:61
+D107 2027-03-03 walk=2:258 | OLD 1.5m [run 1.5m 3:1-3:9] -> resume 3:10 «Ali 'Imran 1–9» | RESC 3.4m 2:62-2:70
+D108 2027-03-04 walk=3:10 | OLD 12.9m [run 9.1m 3:10-3:30,3:100-3:120] [overdue 3.8m 2:142-2:147] -> resume 3:121 OVERDUE «Ali 'Imran 10–30 and 100–120» | RESC 3.9m 2:72-2:80
+D109 2027-03-05 walk=3:121 | OLD 3.5m [run 3.5m 36:1-36:32] -> resume 36:33 «Ya-Sin 1–32» | RESC 1.5m 2:60-2:61
+D110 2027-03-06 walk=36:33 | OLD 5.4m [run 5.4m 36:33-36:83] -> resume 37:1 «Ya-Sin 33–83»
+D111 2027-03-07 walk=37:1 | OLD 3.8m [run 3.8m 2:1-2:20] -> resume 2:40 «Al-Baqarah 1–20»
+D112 2027-03-08 walk=2:40 | OLD 1.5m [overdue 1.5m 2:60-2:61] -> resume 2:40 OVERDUE «Al-Baqarah 60–61»
+D113 2027-03-09 walk=2:40 | OLD 4.2m [run 4.2m 2:40-2:61] -> resume 2:62 «Al-Baqarah 40–61»
+D114 2027-03-10 walk=2:62 | OLD 5.7m [run 5.7m 2:62-2:80,2:142-2:147] -> resume 2:148 «Al-Baqarah 62–80 and 142–147»
+D115 2027-03-11 walk=2:148 | OLD 3.6m [run 3.6m 2:148-2:167] -> resume 2:168 «Al-Baqarah 148–167» | RESC 3.0m 2:72-2:78
+D116 2027-03-12 walk=2:168 | OLD 4.3m [run 4.3m 2:255-2:266] -> resume 2:267 «Al-Baqarah 255–266» | RESC 3.9m 2:62-2:71
+D117 2027-03-13 walk=2:267 | OLD 6.9m [run 6.9m 2:267-2:286] -> resume 3:1 «Al-Baqarah 267–286» | RESC 3.8m 2:142-2:147
+D118 2027-03-14 walk=3:1 | OLD 11.4m [run 11.4m 18:1-18:10,18:101-18:110,36:1-36:83] -> resume 37:1 «Al-Kahf 1–10, 101–110 and Ya-Sin»
+D119 2027-03-15 walk=37:1 | OLD 4.7m [run 4.7m 2:1-2:20,2:40-2:46] -> resume 2:47 «Al-Baqarah 1–20 and 40–46» | RESC 4.2m 36:13-36:32
+D120 2027-03-16 walk=2:47 | OLD 4.4m [run 2.7m 2:60-2:71] [overdue 1.7m 2:153-2:163] -> resume 2:72 OVERDUE «Al-Baqarah 60–71» | RESC 2.7m 18:1-18:10
+D121 2027-03-17 walk=2:72 | OLD 13.8m [run 6.7m 2:72-2:80,2:142-2:152] [overdue 0.2m 18:101] [overdue 4.0m 36:33-36:50] [overdue+cont 2.9m 36:68-36:80] -> resume 2:153 OVERDUE «Al-Baqarah 72–80 and 142–152» | RESC 2.1m 18:102-18:110
+D122 2027-03-18 walk=2:153 | OLD 16.4m [run 8.9m 2:153-2:176,2:255-2:260] [overdue 4.2m 36:13-36:32] [overdue 3.3m 36:51-36:67] -> resume 2:261 OVERDUE «Al-Baqarah 153–176 and 255–260» | RESC 2.8m 36:1-36:12
+D123 2027-03-19 walk=2:261 | OLD 5.6m [run 4.1m 3:1-3:20] [overdue 1.5m 2:60-2:61] -> resume 3:21 OVERDUE «Ali 'Imran 1–20» | RESC 3.9m 2:62-2:71
+D124 2027-03-20 walk=3:21 | OLD 6.5m [run 6.5m 3:21-3:30,3:100-3:120] -> resume 3:121 «Ali 'Imran 21–30 and 100–120» | RESC 2.1m 18:102-18:110
+D125 2027-03-21 walk=3:121 | OLD 3.9m [run 3.9m 18:1-18:10,18:101-18:110,36:1-36:12] -> resume 36:13 «Al-Kahf 1–10, 101–110 and Ya-Sin 1–12»
+D126 2027-03-22 walk=36:13 | OLD 9.3m [run 9.3m 36:13-36:83] -> resume 37:1 «Ya-Sin 13–83»
+D127 2027-03-23 walk=37:1 | OLD 5.1m [run 5.1m 67:1-67:30,2:1-2:7] -> resume 2:8 «Al-Mulk, then Al-Baqarah 1–7»
+D128 2027-03-24 walk=2:8 | OLD 8.4m [run 5.5m 2:8-2:20,2:40-2:59] [overdue 3.0m 18:1-18:10,18:101] -> resume 2:60 OVERDUE «Al-Baqarah 8–20 and 40–59»
+D129 2027-03-25 walk=2:60 | OLD 10.7m [run 4.6m 2:60-2:80] [overdue 1.5m 3:102-3:109] [overdue+cont 4.6m 18:102-18:110,36:1-36:11] -> resume 2:142 OVERDUE «Al-Baqarah 60–80»
+D130 2027-03-26 walk=2:142 | OLD 7.1m [run 2.8m 2:142-2:152] [overdue 2.5m 3:21-3:30,3:100-3:101] [overdue+cont 1.8m 3:110-3:117] -> resume 2:153 OVERDUE «Al-Baqarah 142–152»
+D131 2027-03-27 walk=2:153 | OLD 9.1m [run 4.7m 2:153-2:176] [overdue 4.5m 3:118-3:120,18:1-18:10,18:101] -> resume 2:255 OVERDUE «Al-Baqarah 153–176»
+D132 2027-03-28 walk=2:255 | OLD 6.5m [run 6.5m 3:21-3:30,3:100-3:109] -> resume 3:110 «Ali 'Imran 21–30 and 100–109»
+D133 2027-03-29 walk=3:110 | OLD 15.1m [run 7.6m 3:110-3:120,18:1-18:10,18:101-18:110] [overdue 3.8m 2:1-2:20] [overdue 3.8m 2:142-2:147] -> resume 36:1 OVERDUE «Ali 'Imran 110–120, Al-Kahf 1–10 and 101–110»
+D134 2027-03-30 walk=36:1 | OLD 15.7m [run 12.2m 36:1-36:83,67:1-67:30] [overdue 3.5m 2:40-2:59] -> resume 68:1 OVERDUE «Ya-Sin and Al-Mulk»
+D135 2027-03-31 walk=68:1 | OLD 7.7m [run 7.7m 2:40-2:61] -> resume 2:62 «Al-Baqarah 40–61» | RESC 4.2m 36:13-36:32
+D136 2027-04-01 walk=2:62 | OLD 7.7m [run 3.9m 2:62-2:80] [overdue+cont 3.9m 3:21-3:29] -> resume 2:142 OVERDUE «Al-Baqarah 62–80» | RESC 2.8m 36:1-36:12
+D137 2027-04-02 walk=2:142 | OLD 12.3m [run 5.5m 2:142-2:167] [overdue 2.2m 3:100-3:109] [overdue 4.0m 36:33-36:50] [overdue+cont 0.6m 36:68-36:70] -> resume 2:168 OVERDUE «Al-Baqarah 142–167» | RESC 3.4m 67:1-67:14
+D138 2027-04-03 walk=2:168 | OLD 6.5m [run 2.5m 2:255-2:260] [overdue 3.6m 36:68-36:83] [overdue+cont 0.4m 67:15-67:16] -> resume 2:261 OVERDUE «Al-Baqarah 255–260» | RESC 3.3m 36:51-36:67
+D139 2027-04-04 walk=2:261 | OLD 4.4m [run 1.8m 2:261-2:266] [overdue+cont 2.6m 67:17-67:29] -> resume 2:267 OVERDUE «Al-Baqarah 261–266» | RESC 2.8m 36:1-36:12
+D140 2027-04-05 walk=2:267 | OLD 6.9m [run 6.9m 2:267-2:286] -> resume 3:1 «Al-Baqarah 267–286»
+D141 2027-04-06 walk=3:1 | OLD 14.2m [run 10.6m 3:1-3:30,3:100-3:120] [overdue 3.6m 36:68-36:83] -> resume 3:121 OVERDUE «Ali 'Imran 1–30 and 100–120»
+D142 2027-04-07 walk=3:121 | OLD 12.7m [run 12.7m 18:1-18:10,18:101-18:110,36:1-36:67 joined:overdue 36:51-36:67] -> resume 36:68 OVERDUE «Al-Kahf 1–10, 101–110 and Ya-Sin 1–67»
+D143 2027-04-08 walk=36:68 | OLD 8.1m [run 6.9m 36:68-36:83,67:1-67:30] [overdue 1.3m 2:255-2:257] -> resume 2:1 OVERDUE «Ya-Sin 68–83 and Al-Mulk»
+D144 2027-04-09 walk=2:1 | OLD 6.0m [run 4.7m 2:1-2:20,2:40-2:46] [overdue 1.3m 2:258-2:260] -> resume 2:47 OVERDUE «Al-Baqarah 1–20 and 40–46»
+D145 2027-04-10 walk=2:47 | OLD 10.1m [run 5.2m 2:47-2:71] [overdue 4.9m 3:21-3:30,3:100-3:101] -> resume 2:72 OVERDUE «Al-Baqarah 47–71»
+D146 2027-04-11 walk=2:72 | OLD 5.0m [run 1.9m 2:72-2:80] [overdue+cont 3.1m 3:110-3:116] -> resume 2:142 OVERDUE «Al-Baqarah 72–80» | RESC 3.5m 2:1-2:7
+D147 2027-04-12 walk=2:142 | OLD 12.6m [run 5.5m 2:142-2:167] [overdue 4.1m 3:1-3:20] [overdue+cont 3.0m 3:102-3:109,3:117-3:119] -> resume 2:168 OVERDUE «Al-Baqarah 142–167» | RESC 4.0m 2:8-2:20
+D148 2027-04-13 walk=2:168 | OLD 8.8m [run 8.3m 2:258-2:281] [overdue 0.5m 3:120] -> resume 2:282 OVERDUE «Al-Baqarah 258–281» | RESC 1.9m 2:40-2:46
+D149 2027-04-14 walk=2:282 | OLD 4.0m [run 4.0m 3:21-3:30,3:100-3:109] -> resume 3:110 «Ali 'Imran 21–30 and 100–109»
+D150 2027-04-15 walk=3:110 | OLD 7.6m [run 7.6m 3:110-3:120,18:1-18:10,18:101-18:110] -> resume 36:1 «Ali 'Imran 110–120, Al-Kahf 1–10 and 101–110»
+D151 2027-04-16 walk=36:1 | OLD 14.1m [run 12.2m 36:1-36:83,67:1-67:30] [overdue 1.9m 2:72-2:80] -> resume 2:1 OVERDUE «Ya-Sin and Al-Mulk»
+D152 2027-04-17 walk=2:1 | OLD 4.7m [run 4.7m 2:1-2:20,2:40-2:46] -> resume 2:47 «Al-Baqarah 1–20 and 40–46»
+D153 2027-04-18 walk=2:47 | OLD 5.2m [run 5.2m 2:47-2:71] -> resume 2:72 «Al-Baqarah 47–71»
+D154 2027-04-19 walk=2:72 | OLD 5.5m [run 5.5m 2:142-2:167] -> resume 2:168 «Al-Baqarah 142–167»
+D155 2027-04-20 walk=2:168 | OLD 6.1m [run 2.5m 2:255-2:260] [overdue+cont 3.6m 2:8-2:19] -> resume 2:261 OVERDUE «Al-Baqarah 255–260»
+D156 2027-04-21 walk=2:261 | OLD 5.1m [run 1.5m 3:1-3:9] [overdue+cont 3.6m 2:8-2:19] -> resume 3:10 OVERDUE «Ali 'Imran 1–9» | RESC 2.5m 2:255-2:257
+D157 2027-04-22 walk=3:10 | OLD 10.9m [run 5.0m 3:10-3:30,3:100-3:101] [overdue 5.9m 2:8-2:20,2:40-2:46] -> resume 3:102 OVERDUE «Ali 'Imran 10–30 and 100–101» | RESC 2.6m 2:258-2:260
+D158 2027-04-23 walk=3:102 | OLD 7.6m [run 4.1m 3:102-3:120] [overdue 3.5m 2:1-2:7] -> resume 18:1 OVERDUE «Ali 'Imran 102–120»
+D159 2027-04-24 walk=18:1 | OLD 5.6m [run 3.9m 18:1-18:10,18:101-18:110,36:1-36:12] [overdue 1.7m 2:153-2:163] -> resume 36:13 OVERDUE «Al-Kahf 1–10, 101–110 and Ya-Sin 1–12»
+D160 2027-04-25 walk=36:13 | OLD 5.6m [run 2.1m 36:13-36:32] [overdue 2.8m 2:142-2:152] [overdue+cont 0.8m 2:164-2:166] -> resume 36:33 OVERDUE «Ya-Sin 13–32»
+D161 2027-04-26 walk=36:33 | OLD 9.0m [run 5.4m 36:33-36:83] [overdue 2.6m 2:258-2:260] [overdue+cont 1.0m 3:1-3:6] -> resume 37:1 OVERDUE «Ya-Sin 33–83»
+D162 2027-04-27 walk=37:1 | OLD 5.7m [run+cont 3.0m 2:1-2:5] [overdue+cont 2.7m 3:1-3:8] -> resume 2:6 OVERDUE «Al-Baqarah 1–5» | RESC 4.0m 36:33-36:50
+D163 2027-04-28 walk=2:6 | OLD 17.5m [run 8.7m 2:6-2:20,2:40-2:71] [overdue 3.0m 3:1-3:9] [overdue 5.1m 3:110-3:120] [overdue+cont 0.8m 3:102-3:105] -> resume 2:72 OVERDUE «Al-Baqarah 6–20 and 40–71» | RESC 2.6m 2:258-2:260
+D164 2027-04-29 walk=2:72 | OLD 8.1m [run 3.8m 2:72-2:80,2:142-2:147] [overdue 0.8m 3:106-3:109] [overdue 3.6m 36:68-36:83] -> resume 2:148 OVERDUE «Al-Baqarah 72–80 and 142–147» | RESC 3.3m 36:51-36:67
+D165 2027-04-30 walk=2:148 | OLD 2.7m [run 2.7m 2:153-2:167] -> resume 2:168 «Al-Baqarah 153–167» | RESC 3.9m 2:72-2:80
+D166 2027-05-01 walk=2:168 | OLD 7.6m [run 4.6m 2:168-2:176,2:255-2:260] [overdue 3.1m 3:102-3:109] -> resume 2:261 OVERDUE «Al-Baqarah 168–176 and 255–260» | RESC 3.8m 2:142-2:147
+D167 2027-05-02 walk=2:261 | OLD 7.4m [run 3.9m 2:261-2:273] [overdue 3.5m 2:1-2:7] -> resume 2:274 OVERDUE «Al-Baqarah 261–273» | RESC 3.6m 36:68-36:83
+D168 2027-05-03 walk=2:274 | OLD 4.8m [run 4.8m 2:274-2:286] -> resume 3:1 «Al-Baqarah 274–286» | RESC 3.8m 2:142-2:147
+D169 2027-05-04 walk=3:1 | OLD 9.0m [run 6.5m 3:1-3:30,3:100-3:101] [overdue 2.5m 2:255-2:257] -> resume 3:102 OVERDUE «Ali 'Imran 1–30 and 100–101»
+D170 2027-05-05 walk=3:102 | OLD 10.7m [run 8.1m 3:102-3:120,18:1-18:10,18:101-18:110] [overdue 2.6m 2:258-2:260] -> resume 36:1 OVERDUE «Ali 'Imran 102–120, Al-Kahf 1–10 and 101–110»
+D171 2027-05-06 walk=36:1 | OLD 15.4m [run 8.9m 36:1-36:83] [overdue 6.5m 2:1-2:20,2:40-2:46] -> resume 37:1 OVERDUE «Ya-Sin»
+D172 2027-05-07 walk=37:1 | OLD 7.1m [run 3.3m 67:1-67:30] [overdue 2.0m 2:168-2:176] [overdue 1.8m 2:261-2:266] -> resume 2:8 OVERDUE «Al-Mulk» | RESC 4.2m 36:13-36:32
+D173 2027-05-08 walk=2:8 | OLD 12.2m [run 7.5m 2:1-2:20 joined:rescue 2:1-2:7] [overdue 2.1m 2:267-2:273] [overdue 1.9m 2:282-2:283] [overdue+cont 0.8m 3:102-3:103] -> resume 2:40 OVERDUE «Al-Baqarah 1–20»
+D174 2027-05-09 walk=2:40 | OLD 16.5m [run 9.0m 2:40-2:80] [overdue 3.1m 3:102-3:109] [overdue 2.6m 2:258-2:260] [overdue 1.8m 2:274-2:281] -> resume 2:142 OVERDUE «Al-Baqarah 40–80» | RESC 2.8m 36:1-36:12
+D175 2027-05-10 walk=2:142 | OLD 18.0m [run 8.8m 2:142-2:176,2:255-2:257] [overdue 5.1m 3:110-3:120] [overdue 3.6m 36:68-36:83] [overdue+cont 0.6m 36:51-36:53] -> resume 2:258 OVERDUE «Al-Baqarah 142–176 and 255–257» | RESC 4.0m 36:33-36:50
+D176 2027-05-11 walk=2:258 | OLD 11.7m [run 6.5m 2:258-2:273] [overdue 2.7m 36:54-36:67] [overdue 2.5m 18:1-18:10,18:101-18:110] -> resume 2:274 OVERDUE «Al-Baqarah 258–273» | RESC 2.8m 36:1-36:12
+D177 2027-05-12 walk=2:274 | OLD 12.4m [run 6.6m 2:274-2:286] [overdue 1.9m 2:40-2:46] [overdue 3.9m 2:72-2:80] -> resume 3:1 OVERDUE «Al-Baqarah 274–286»
+D178 2027-05-13 walk=3:1 | OLD 14.5m [run 6.5m 3:1-3:30,3:100-3:101] [overdue 3.8m 2:142-2:147] [overdue 2.5m 2:255-2:257] [overdue+cont 1.7m 36:68-36:75] -> resume 3:102 OVERDUE «Ali 'Imran 1–30 and 100–101» | RESC 2.6m 2:258-2:260
+D179 2027-05-14 walk=3:102 | OLD 18.1m [run 13.2m 3:102-3:120,18:1-18:10,18:101-18:110] [overdue 0.8m 2:60-2:61] [overdue 4.2m 2:267-2:273] -> resume 36:1 OVERDUE «Ali 'Imran 102–120, Al-Kahf 1–10 and 101–110» | RESC 3.6m 2:261-2:266

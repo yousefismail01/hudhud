@@ -1,0 +1,176 @@
+/** Audit-only deterministic fixtures for the confirmed findings. Not committed. */
+import { passageOfAyah, passageRange, surahRange } from '@/data/quran';
+import { settleAgenda, skipTask } from '@/lib/agenda';
+
+it('F2c: skipping the new lines, then any rebuild, drops recent review of the same passage though nothing was recited', () => {
+  const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 60, direction: 'end', focus: 'balanced' };
+  const snapshot = snapshotOf([{ ranges: [{ start: 6120, end: 6125 }], strength: 0.89, reviewedDaysAgo: 1, learnedDaysAgo: 10 }]);
+  const plan = buildPlan(snapshot, settings, NOW, NO_AGENDA);
+  const fresh = plan.find((t) => t.kind === 'new')!;
+  const skipped = skipTask(NO_AGENDA, plan, fresh.id, NOW)!;
+  const rebuilt = rebuildPlan(snapshot, settings, NOW, skipped.plan, skipped.agenda);
+  console.log(`F2c built ${brief(plan)}\n    after skip (store keeps): ${brief(skipped.plan)}\n    after any later rebuild: ${brief(rebuilt)}`);
+  expect(rebuilt.some((t) => t.kind === 'recent')).toBe(false);
+});
+import { addExtra } from '@/lib/extra';
+import { withRecitation } from '@/lib/forecast';
+import { buildPlan, DEFAULT_SETTINGS, explainPlan, NO_AGENDA, type PlanSettings, rebuildPlan, type Task } from '@/lib/plan';
+import { applyRecitation } from '@/lib/recitation';
+import { withRows } from '@/lib/snapshot';
+import { AyahState, type Confidence, DAY_MS, dayKey } from '@/lib/strength';
+import { NOW, snapshotOf } from '@/lib/testing';
+import { scenario } from '@/lib/zz-audit-oblig-gen';
+
+const brief = (ts: Task[]) => ts.map((t) => `${t.id}${t.done ? '*' : ''}:${t.ranges.map((r) => `${r.start}-${r.end}`).join(',')}`).join(' | ');
+const recite = (snapshot: ReturnType<typeof snapshotOf>, agenda: typeof NO_AGENDA, settings: PlanSettings, task: Task, rating: Confidence = 'solid') => {
+  const rec = applyRecitation({ snapshot, task, rating, time: NOW, startedAt: 0, day: dayKey(NOW), settings, log: [] });
+  return { snapshot: rec.after, agenda: withRecitation(agenda, { ...rec, time: NOW }), done: rec.doneTask };
+};
+const overlap = (a: Task, b: Task) => {
+  const s = new Set<number>();
+  for (const r of a.ranges) for (let i = r.start; i <= r.end; i++) s.add(i);
+  const out: number[] = [];
+  for (const r of b.ranges) for (let i = r.start; i <= r.end; i++) if (s.has(i)) out.push(i);
+  return out;
+};
+
+it('F1: "Do more" review asks again for ayahs recited in today\'s old review (generator seeds 9, 2)', () => {
+  for (const seed of [9, 2]) {
+    const s = scenario(seed);
+    const settings = s.settings;
+    let agenda = settleAgenda(s.agenda, s.snapshot, settings, NOW).agenda;
+    let snapshot = s.snapshot;
+    let plan = buildPlan(snapshot, settings, NOW, agenda);
+    for (const t of plan) {
+      const r = recite(snapshot, agenda, settings, t);
+      snapshot = r.snapshot;
+      agenda = r.agenda;
+      plan = plan.map((x) => (x === t ? r.done : x));
+    }
+    const added = addExtra(snapshot, settings, NOW, plan, agenda, 'review')!;
+    const old = plan.find((t) => t.kind === 'old')!;
+    const again = overlap(old, added.task);
+    console.log(`F1 seed ${seed} built: ${brief(plan)}\n   walk after: ${agenda.walk}; extra: ${brief([added.task])}; recited today and asked again: ${again.length} ayahs ${again[0]}-${again[again.length - 1]}`);
+    expect(again.length).toBeGreaterThan(0);
+  }
+});
+
+it('F2: a rebuild after the new lines drops recent / late review in the same passage', () => {
+  // Al-'Alaq 14-19 memorized 10 days ago; 1-13 not memorized: new is Al-'Alaq 1-13, recent clips to 14-19.
+  const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 60, direction: 'end', focus: 'balanced' };
+  let snapshot = snapshotOf([{ ranges: [{ start: 6120, end: 6125 }], strength: 0.89, reviewedDaysAgo: 1, learnedDaysAgo: 10 }]);
+  let agenda = NO_AGENDA;
+  let plan = buildPlan(snapshot, settings, NOW, agenda);
+  console.log(`F2 passage of 6107: ${passageOfAyah(6107)} ${JSON.stringify(passageRange(passageOfAyah(6107)))}`);
+  console.log('F2 built: ' + brief(plan));
+  const fresh = plan.find((t) => t.kind === 'new')!;
+  const r = recite(snapshot, agenda, settings, fresh);
+  snapshot = r.snapshot;
+  agenda = r.agenda;
+  const rebuilt = rebuildPlan(snapshot, settings, NOW, plan.map((t) => (t === fresh ? r.done : t)), agenda);
+  console.log('F2 after new recited + rebuild: ' + brief(rebuilt));
+  expect(plan.some((t) => t.kind === 'recent')).toBe(true);
+  expect(rebuilt.some((t) => t.kind === 'recent' && !t.done)).toBe(false);
+});
+
+it('F2b: same mechanism drops late old review (generator seed 261)', () => {
+  const s = scenario(261);
+  let agenda = settleAgenda(s.agenda, s.snapshot, s.settings, NOW).agenda;
+  let snapshot = s.snapshot;
+  const plan = buildPlan(snapshot, s.settings, NOW, agenda);
+  const fresh = plan.find((t) => t.kind === 'new')!;
+  const r = recite(snapshot, agenda, s.settings, fresh, 'weak');
+  snapshot = r.snapshot;
+  agenda = r.agenda;
+  const rebuilt = rebuildPlan(snapshot, s.settings, NOW, plan.map((t) => (t === fresh ? r.done : t)), agenda);
+  console.log('F2b built: ' + brief(plan) + '\nF2b rebuilt: ' + brief(rebuilt));
+  console.log(`F2b passages: old 6154 in ${passageOfAyah(6154)}, new 6147 in ${passageOfAyah(6147)}; 6154 reviewed ${Math.round((NOW - s.snapshot.reviewedAt[6154]) / DAY_MS)} days ago`);
+  expect(rebuilt.some((t) => t.kind === 'old')).toBe(false);
+});
+
+it('F3: rebuild after old is recited: rescue vanishes and its minutes go to new (seed 76); oldLeft before/after (seed 30)', () => {
+  for (const seed of [76, 30]) {
+    const s = scenario(seed);
+    let agenda = settleAgenda(s.agenda, s.snapshot, s.settings, NOW).agenda;
+    let snapshot = s.snapshot;
+    const plan = buildPlan(snapshot, s.settings, NOW, agenda);
+    const before = explainPlan(snapshot, s.settings, NOW, [], agenda).trace.old;
+    const old = plan.find((t) => t.kind === 'old')!;
+    const r = recite(snapshot, agenda, s.settings, old, 'solid');
+    snapshot = r.snapshot;
+    agenda = r.agenda;
+    const previous = plan.map((t) => (t === old ? r.done : t));
+    const rebuilt = rebuildPlan(snapshot, s.settings, NOW, previous, agenda);
+    const after = explainPlan(snapshot, s.settings, NOW, previous, agenda).trace;
+    console.log(`F3 seed ${seed} built: ${brief(plan)}\n   rebuilt: ${brief(rebuilt)}\n   old limit before ${before?.limit.toFixed(2)} (old minutes ${old.minutes?.toFixed(2)}), rescue minutes ${plan.find((t) => t.kind === 'rescue')?.minutes?.toFixed(2)}; trace.old after: ${after.old ? after.old.limit.toFixed(2) : 'none (old closed)'}`);
+    expect(plan.some((t) => t.kind === 'rescue')).toBe(true);
+    expect(rebuilt.some((t) => t.kind === 'rescue' && !t.done)).toBe(false);
+  }
+});
+
+it('F4: rebuild after rescue is recited: recent loses an ayah and an old task appears (seed 11)', () => {
+  const s = scenario(11);
+  let agenda = settleAgenda(s.agenda, s.snapshot, s.settings, NOW).agenda;
+  let snapshot = s.snapshot;
+  const plan = buildPlan(snapshot, s.settings, NOW, agenda);
+  const rescue = plan.find((t) => t.kind === 'rescue')!;
+  const r = recite(snapshot, agenda, s.settings, rescue);
+  snapshot = r.snapshot;
+  agenda = r.agenda;
+  const rebuilt = rebuildPlan(snapshot, s.settings, NOW, plan.map((t) => (t === rescue ? r.done : t)), agenda);
+  console.log(`F4 ${s.settings.minutes} min: built ${brief(plan)}\n   rebuilt ${brief(rebuilt)}`);
+  console.log(`F4 3380 learned ${Math.round((NOW - s.snapshot.memorizedAt[3380]) / DAY_MS)} days ago`);
+  const recentBefore = plan.find((t) => t.kind === 'recent')!;
+  const recentAfter = rebuilt.find((t) => t.kind === 'recent')!;
+  expect(recentAfter.ranges[0].end).toBeLessThan(recentBefore.ranges[0].end);
+});
+
+it('F5: a pending "Recite now" stretch of a few ayahs takes the whole passage out of the walk; removed, the walk passes it unrecited', () => {
+  // Al-Mulk (67) and Al-Qalam (68) standard, last reviewed 25 days ago; walk stands at Al-Mulk 1.
+  const mulk = surahRange(67);
+  const qalam = surahRange(68);
+  const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 30, goal: 'keep' };
+  let snapshot = snapshotOf([{ ranges: [mulk, qalam], strength: 0.85, reviewedDaysAgo: 25 }]);
+  let agenda = { ...NO_AGENDA, walk: mulk.start };
+  const plan = buildPlan(snapshot, settings, NOW, agenda);
+  console.log(`F5 Al-Mulk passages: ${passageOfAyah(mulk.start)}..${passageOfAyah(mulk.end)}; ${JSON.stringify(passageRange(passageOfAyah(mulk.start)))}`);
+  console.log('F5 built: ' + brief(plan));
+  const chosen: Task = { id: 'extra-1', kind: 'old', title: 'Al-Mulk 1–3', subtitle: '', ranges: [{ start: mulk.start, end: mulk.start + 2 }], noor: 80, done: false, unit: 'passage', extra: true, chosen: true };
+  const withChosen = rebuildPlan(snapshot, settings, NOW, [...plan, chosen], agenda);
+  console.log('F5 with chosen pending: ' + brief(withChosen));
+  // The reciter removes the chosen stretch: the store filters it out (no rebuild), then recites the old review.
+  const left = withChosen.filter((t) => t.id !== 'extra-1');
+  const old = left.find((t) => t.kind === 'old')!;
+  const r = recite(snapshot, agenda, settings, old);
+  snapshot = r.snapshot;
+  agenda = r.agenda;
+  const p1 = passageRange(passageOfAyah(mulk.start));
+  const unrecited = [] as number[];
+  for (let id = p1.start; id <= p1.end; id++) if (snapshot.reviewedAt[id] < NOW - DAY_MS) unrecited.push(id);
+  console.log(`F5 walk now ${agenda.walk} (Al-Mulk starts ${mulk.start}); ayahs of Al-Mulk's first passage left unreviewed: ${unrecited.length}`);
+  expect(agenda.walk!).toBeGreaterThan(p1.end);
+  expect(unrecited.length).toBeGreaterThan(3);
+});
+
+it('F6: walkWhole re-reads, the next day, an overdue piece pulled forward ahead of the walk (seed 2)', () => {
+  const s = scenario(2);
+  let agenda = settleAgenda(s.agenda, s.snapshot, s.settings, NOW).agenda;
+  let snapshot = s.snapshot;
+  const plan = buildPlan(snapshot, s.settings, NOW, agenda);
+  for (const t of plan) {
+    const r = recite(snapshot, agenda, s.settings, t);
+    snapshot = r.snapshot;
+    agenda = r.agenda;
+  }
+  const tomorrow = NOW + DAY_MS;
+  agenda = settleAgenda(agenda, snapshot, s.settings, tomorrow).agenda;
+  const next = buildPlan(snapshot, s.settings, tomorrow, agenda);
+  const a = plan.find((t) => t.kind === 'old')!;
+  const b = next.find((t) => t.kind === 'old');
+  console.log(`F6 day1 old: ${brief([a])} pieces ${a.pieces?.map((p) => p.role).join(',')}\n   day2 old: ${b ? brief([b]) : 'none'}; re-read ${b ? overlap(a, b).length : 0} ayahs`);
+});
+
+it('withRows import guard', () => {
+  expect(typeof withRows).toBe('function');
+  expect(AyahState.Memorized).toBe(2);
+});

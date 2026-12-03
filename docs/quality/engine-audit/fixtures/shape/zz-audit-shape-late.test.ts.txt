@@ -1,0 +1,61 @@
+/** AUDIT ONLY: who is late, and why. */
+import * as fs from 'fs';
+import { ayahRef, juzRange, passageOfAyah, TOTAL_AYAHS, type AyahRange } from '@/data/quran';
+import { DEFAULT_SETTINGS, deadlineDays, type PlanSettings } from '@/lib/plan';
+import { type Snapshot } from '@/lib/snapshot';
+import { AyahState, calendarDaysBetween } from '@/lib/strength';
+import { snapshotOf, type Part } from '@/lib/testing';
+import { mixedStart, type Pattern, simulate, spread } from '@/lib/testing-sim';
+
+const OUT = '/private/tmp/claude-501/-Users-yousef-Projects-hifz-app/902dcbd0-baf7-4739-9bd7-0b573902b3fb/scratchpad/engine-audit/shape';
+const ref = (id: number) => {
+  const { surah, ayah } = ayahRef(id);
+  return `${surah.n}:${ayah}`;
+};
+const mixedParts = (ranges: AyahRange[], seed: number): Part[] =>
+  ranges.map((r, i) => {
+    const h = ((seed * 31 + i * 17) % 100) / 100;
+    return { ranges: [r], strength: h < 0.25 ? 1 : h < 0.5 ? 0.95 : h < 0.85 ? 0.9 : 0.7, reviewedDaysAgo: Math.round((seed + i * 7) % 45) };
+  });
+const CASES: [string, () => Snapshot, PlanSettings['goal'], number, Pattern, number][] = [
+  ['growing-from-amma', () => spread(30, 30, 0.9, 20), 'all', 45, 'mixed', 365],
+  ['growing-from-amma', () => spread(30, 30, 0.9, 20), 'all', 20, 'skips', 365],
+  ['j29-30', () => mixedStart(29, 30), 'keep', 10, 'skips', 180],
+  ['five-nonconsec', () => snapshotOf(mixedParts([juzRange(1), juzRange(5), juzRange(12), juzRange(20), juzRange(30)], 3)), 'keep', 20, 'mixed', 180],
+];
+it.each(CASES)('%s %s %i %s', (name, start, goal, minutes, pattern, days) => {
+  const rows: string[] = [];
+  const settings = { ...DEFAULT_SETTINGS, minutes, goal };
+  simulate({
+    start: start(),
+    settings,
+    days,
+    pattern,
+    onDay: (d) => {
+      if (d.day < 45) return;
+      let worst = 0;
+      let wid = 0;
+      for (let id = 1; id <= TOTAL_AYAHS; id++) {
+        if (d.before.state[id] !== AyahState.Memorized || !d.before.reviewedAt[id]) continue;
+        const o = d.outlook.get(passageOfAyah(id));
+        if (!o || o.tier === 'recent' || o.young || o.byHeart) continue;
+        const over = calendarDaysBetween(d.before.reviewedAt[id], d.time) - deadlineDays(o.tier, o.intervalDays);
+        if (over > worst) {
+          worst = over;
+          wid = id;
+        }
+      }
+      if (worst >= 3) {
+        const o = d.outlook.get(passageOfAyah(wid))!;
+        const inPlan = d.plan.filter((t) => t.ranges.some((r) => r.start <= wid && wid <= r.end)).map((t) => t.kind);
+        const old = d.plan.find((t) => t.kind === 'old');
+        const pr = [];
+        for (let id = o.range.start; id <= o.range.end; id++) pr.push(d.before.reviewedAt[id] ? calendarDaysBetween(d.before.reviewedAt[id], d.time) : -1);
+        rows.push(
+          `D${d.day} worst ${ref(wid)} over=${worst} tier=${o.tier} int=${o.intervalDays} due=${o.dueDay} memAgo=${d.before.memorizedAt[wid] ? calendarDaysBetween(d.before.memorizedAt[wid], d.time) : '-'} plan=${inPlan} skipped=${d.skipped.map((t) => t.kind)} oldMin=${old?.minutes?.toFixed(1)} pieces=${old?.pieces?.length} passageAges=[${pr.join(',')}] walk=${d.agenda.walk ? ref(d.agenda.walk) : '-'}`,
+        );
+      }
+    },
+  });
+  fs.writeFileSync(`${OUT}/late_${name}_${minutes}_${pattern}.txt`, rows.join('\n'));
+}, 600000);

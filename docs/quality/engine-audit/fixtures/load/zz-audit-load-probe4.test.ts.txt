@@ -1,0 +1,35 @@
+/** AUDIT SCRATCH: old task title vs its ranges (J18, long surahs kept at 20). */
+import { surahRange } from '@/data/quran';
+import { DEFAULT_SETTINGS, type Task } from '@/lib/plan';
+import { titleOfRanges } from '@/lib/labels';
+import type { Snapshot } from '@/lib/snapshot';
+import type { Confidence } from '@/lib/strength';
+import { snapshotOf } from '@/lib/testing';
+import { hash, simulate } from '@/lib/testing-sim';
+
+const MIXED = (task: Task, _s: Snapshot, _t: number, day: number, k: number): Confidence => {
+  const h = hash(day * 7 + k);
+  if (task.kind === 'new' && !task.relearn) return h < 0.05 ? 'weak' : 'solid';
+  return h < 0.7 ? 'solid' : h < 0.9 ? 'shaky' : 'weak';
+};
+
+test('old task title names only the run piece', () => {
+  const start = snapshotOf([{ ranges: [surahRange(2), surahRange(3), surahRange(4)], strength: 0.9, reviewedDaysAgo: 5 }]);
+  const out: string[] = [];
+  let mismatched = 0;
+  let oldDays = 0;
+  simulate({
+    start, settings: { ...DEFAULT_SETTINGS, minutes: 20, goal: 'keep' }, days: 60, rate: MIXED, pattern: 'mixed',
+    onDay: (d) => {
+      const old = d.plan.find((t) => t.kind === 'old');
+      if (!old) return;
+      oldDays++;
+      const full = titleOfRanges(old.ranges);
+      if (full !== old.title) {
+        mismatched++;
+        if (out.length < 5) out.push(`d${d.day}: title "${old.title}" | ranges ${JSON.stringify(old.ranges)} = "${full}" | pieces ${old.pieces?.map((p) => `${p.role}:"${p.title}"`).join(', ')}`);
+      }
+    },
+  });
+  console.log(`${mismatched} of ${oldDays} old tasks titled differently from their ranges\n${out.join('\n')}`);
+});

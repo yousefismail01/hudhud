@@ -1,0 +1,66 @@
+/** AUDIT SCRATCH: days with new work planned while a late passage is left out of the plan. LONG=1 */
+import { passageRange } from '@/data/quran';
+import { deadlineDays, DEFAULT_SETTINGS, type PlanSettings, planStatus, type Task } from '@/lib/plan';
+import type { Snapshot } from '@/lib/snapshot';
+import { AyahState, calendarDaysBetween, type Confidence, dayKey } from '@/lib/strength';
+import { describeLong, hash, mixedStart, simulate, type SimDay } from '@/lib/testing-sim';
+
+const ids = (rs: readonly { start: number; end: number }[]) => rs.flatMap((r) => Array.from({ length: r.end - r.start + 1 }, (_, i) => r.start + i));
+const MIXED = (task: Task, _s: Snapshot, _t: number, day: number, k: number): Confidence => {
+  const h = hash(day * 7 + k);
+  if (task.kind === 'new' && !task.relearn) return h < 0.05 ? 'weak' : 'solid';
+  return h < 0.7 ? 'solid' : h < 0.9 ? 'shaky' : 'weak';
+};
+
+function probe(name: string, start: () => Snapshot, settings: PlanSettings, days: number, attend?: (d: number) => boolean) {
+  const out: string[] = [];
+  let newDaysWithLateOut = 0;
+  let newDays = 0;
+  let lateOutAny = 0;
+  let statusAgree = 0;
+  let checked = 0;
+  simulate({
+    start: start(), settings, days, pattern: 'mixed', rate: MIXED, attend,
+    onDay: (d: SimDay) => {
+      if (!d.plan.length) return;
+      const inPlan = new Set(d.plan.flatMap((t) => ids(t.ranges)));
+      const lateOut: string[] = [];
+      let lateCount = 0;
+      for (const o of d.outlook.values()) {
+        if (o.tier === 'recent' || o.byHeart || !o.dueDay) continue;
+        // the passage's age as the engine counts it: its due day less its interval
+        const reviewedDay = new Date(o.dueAt - 0).getTime();
+        const age = calendarDaysBetween(reviewedDay, d.time) + o.intervalDays;
+        if (age <= deadlineDays(o.tier, o.intervalDays)) continue;
+        lateCount++;
+        const memo = ids([o.range]).filter((id) => d.before.state[id] === AyahState.Memorized);
+        const missing = memo.filter((id) => !inPlan.has(id) && calendarDaysBetween(d.before.reviewedAt[id], d.time) > deadlineDays(o.tier, o.intervalDays));
+        if (missing.length) lateOut.push(`p${o.passage}(${o.tier} int${o.intervalDays} age${age} dl${deadlineDays(o.tier, o.intervalDays)} missing ${missing.length}/${memo.length})`);
+      }
+      const hasNew = d.plan.some((t) => t.kind === 'new' && !t.relearn);
+      if (hasNew) newDays++;
+      if (lateOut.length) lateOutAny++;
+      if (hasNew && lateOut.length) {
+        newDaysWithLateOut++;
+        const plannedMin = d.plan.reduce((s, t) => s + (t.minutes ?? 0), 0);
+        if (out.length < 8) out.push(`${name} d${d.day} ${dayKey(d.time)}: late out ${lateOut.slice(0, 3).join(', ')}${lateOut.length > 3 ? ` +${lateOut.length - 3}` : ''}; plan ${d.plan.map((t) => `${t.kind}:${(t.minutes ?? 0).toFixed(1)}${t.catchUp ? '[catchUp]' : ''}${t.holdsNew ? '[holdsNew]' : ''}`).join(',')} = ${plannedMin.toFixed(1)}/${settings.minutes}`);
+        if (checked < 30) {
+          checked++;
+          if (planStatus(d.before, settings, d.time, d.agenda).behind === lateCount) statusAgree++;
+        }
+      }
+    },
+  });
+  return { name, newDays, newDaysWithLateOut, lateOutAny, statusAgree, checked, out };
+}
+
+describeLong('late material left out on new-work days', () => {
+  test('runs', () => {
+    const rs = [
+      probe('J2 5juz@30', () => mixedStart(26, 30), { ...DEFAULT_SETTINGS, minutes: 30 }, 365),
+      probe('J4 10juz@45', () => mixedStart(21, 30), { ...DEFAULT_SETTINGS, minutes: 45 }, 365),
+      probe('J3 5juz@30 irregular', () => mixedStart(26, 30), { ...DEFAULT_SETTINGS, minutes: 30 }, 365, (d) => hash(d * 13 + 5) >= 0.35),
+    ];
+    for (const r of rs) console.log(`${r.name}: new days ${r.newDays}, of which a late passage was left out ${r.newDaysWithLateOut}; days with late left out ${r.lateOutAny}; my late count = planStatus.behind on ${r.statusAgree}/${r.checked}\n${r.out.join('\n')}`);
+  });
+});

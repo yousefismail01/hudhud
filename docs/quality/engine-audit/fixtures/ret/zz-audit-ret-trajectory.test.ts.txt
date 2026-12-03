@@ -1,0 +1,113 @@
+/** AUDIT (temporary, never committed): retention trajectories through the real engine. */
+import { passageRange } from '@/data/quran';
+import { DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
+import { CONFIDENCE_STRENGTH, type Confidence, effectiveStrength, halfLifeDays, strengthAfter } from '@/lib/strength';
+import { snapshotOf, juz } from '@/lib/testing';
+import { simulate } from '@/lib/testing-sim';
+
+const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'keep', minutes: 30 };
+
+// Passage under watch: the first passage of Juz 29 (Al-Mulk 1..)
+const P = 523;
+const range = passageRange(P);
+
+function run(name: string, seq: (n: number) => Confidence, days = 240, opts: { away?: [number, number]; start?: number } = {}) {
+  const start = snapshotOf([
+    { ranges: [juz(28), juz(29), juz(30)], strength: opts.start ?? 0.9, reviewedDaysAgo: 10 },
+  ]);
+  const out: string[] = [];
+  let n = 0;
+  let lastDay = -1;
+  simulate({
+    start,
+    settings,
+    days,
+    pattern: 'solid',
+    away: opts.away,
+    onDay: (d) => {
+      const o = d.outlook.get(P);
+      const hits = d.plan.some((t) => t.ranges.some((r) => r.start <= range.end && r.end >= range.start));
+      if (hits && o) {
+        const rec = d.before.strength[range.start];
+        const eff = effectiveStrength(rec, d.before.reviewedAt[range.start], d.time);
+        out.push(
+          `d${String(d.day).padStart(3)} gap=${lastDay < 0 ? '-' : d.day - lastDay} tier=${o.tier} int=${o.intervalDays} rec=${rec.toFixed(3)} eff=${eff.toFixed(3)} kinds=${d.plan
+            .filter((t) => t.ranges.some((r) => r.start <= range.end && r.end >= range.start))
+            .map((t) => t.kind)
+            .join('+')}`,
+        );
+      }
+    },
+    rate: (task: Task, snap) => {
+      const covers = task.ranges.some((r) => r.start <= range.end && r.end >= range.start);
+      if (!covers) return 'solid';
+      const r = seq(n++);
+      out[out.length - 1] += ` -> ${r}`;
+      return r;
+    },
+    recited: (task) => {
+      if (task.ranges.some((r) => r.start <= range.end && r.end >= range.start)) lastDay = -1;
+    },
+  });
+  return `### ${name}\n` + out.join('\n');
+}
+
+test('trajectories', () => {
+  const tables: string[] = [];
+  // Track the day of recitation correctly: rebuild lastDay via parsing
+  const fix = (s: string) => {
+    const lines = s.split('\n');
+    let prev = -1;
+    return lines
+      .map((l) => {
+        const m = /^d\s*(\d+) gap=[^ ]+/.exec(l);
+        if (!m) return l;
+        const d = Number(m[1]);
+        const out = l.replace(/gap=[^ ]+/, `gap=${prev < 0 ? '-' : d - prev}`);
+        if (l.includes('->')) prev = d;
+        return out;
+      })
+      .join('\n');
+  };
+  tables.push(fix(run('all solid', () => 'solid')));
+  tables.push(fix(run('alternating solid/shaky', (n) => (n % 2 ? 'shaky' : 'solid'))));
+  tables.push(fix(run('repeated shaky', () => 'shaky')));
+  tables.push(fix(run('repeated forgot', () => 'weak', 120)));
+  tables.push(fix(run('forgot once, then solid', (n) => (n === 0 ? 'weak' : 'solid'))));
+  tables.push(fix(run('solid x3 then shaky then solid', (n) => (n === 3 ? 'shaky' : 'solid'))));
+  tables.push(fix(run('away 90 days at day 20, all solid', () => 'solid', 240, { away: [20, 90] })));
+  tables.push(fix(run('settled start (1.0), all solid', () => 'solid', 240, { start: 1 })));
+  tables.push(fix(run('settled start, shaky once at first review, then solid', (n) => (n === 0 ? 'shaky' : 'solid'), 240, { start: 1 })));
+  // Pure ladder
+  const ladder: string[] = ['### pure strengthAfter ladder'];
+  const step = (prev: number, r: Confidence, gap: number) => strengthAfter(prev, r, gap);
+  const seqs: [string, [Confidence, number][]][] = [
+    ['solid daily x5', [['solid', 1], ['solid', 1], ['solid', 1], ['solid', 1], ['solid', 1]]],
+    ['new solid, solid@5, solid@14', [['solid', 5], ['solid', 14]]],
+    ['new shaky then solid daily x4', [['solid', 1], ['solid', 1], ['solid', 1], ['solid', 1]]],
+    ['firm then shaky then solid@4 then solid@5', [['shaky', 30], ['solid', 4], ['solid', 5]]],
+    ['settled, forgot, solid@1, solid@1, solid@5', [['weak', 60], ['solid', 1], ['solid', 1], ['solid', 5]]],
+  ];
+  const starts = [0.9, 0.9, CONFIDENCE_STRENGTH.shaky, 0.95, 1];
+  seqs.forEach(([name, s], i) => {
+    let v = starts[i];
+    const path = [v.toFixed(3)];
+    for (const [r, g] of s) {
+      v = step(v, r, g);
+      path.push(`${r}@${g}->${v.toFixed(3)}`);
+    }
+    ladder.push(`${name}: ${path.join(' ')}`);
+  });
+  ladder.push('half-lives: ' + [0.3, 0.6, 0.65, 0.89, 0.9, 0.95, 1].map((s) => `${s}:${halfLifeDays(s).toFixed(0)}d`).join(' '));
+  ladder.push(
+    'effective after N days (0.9): ' + [7, 14, 30, 34, 60].map((d) => `${d}d:${effectiveStrength(0.9, 1, 1 + d * 86400000).toFixed(3)}`).join(' '),
+  );
+  ladder.push(
+    'effective after N days (0.6): ' + [3, 7, 15, 30].map((d) => `${d}d:${effectiveStrength(0.6, 1, 1 + d * 86400000).toFixed(3)}`).join(' '),
+  );
+  ladder.push(
+    'effective after N days (0.3): ' + [1, 3, 7, 15].map((d) => `${d}d:${effectiveStrength(0.3, 1, 1 + d * 86400000).toFixed(3)}`).join(' '),
+  );
+  tables.push(ladder.join('\n'));
+  require('fs').writeFileSync(process.env.OUT ?? '/dev/null', tables.join('\n\n'));
+});

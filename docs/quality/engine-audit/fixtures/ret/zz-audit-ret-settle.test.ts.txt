@@ -1,0 +1,60 @@
+/** AUDIT (temporary): how long all-solid material stays firm before it can settle. */
+import { appendFileSync, writeFileSync } from 'fs';
+import { DEFAULT_SETTINGS, type PlanSettings } from '@/lib/plan';
+import { snapshotOf, juz } from '@/lib/testing';
+import { simulate } from '@/lib/testing-sim';
+import { calendarDaysBetween } from '@/lib/strength';
+import { passageRange } from '@/data/quran';
+const OUT = process.env.OUT ?? '/dev/null';
+const log = (s: string) => appendFileSync(OUT, s + '\n');
+beforeAll(() => writeFileSync(OUT, ''));
+
+function run(name: string, juzList: number[], minutes: number) {
+  const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'keep', minutes };
+  const start = snapshotOf([{ ranges: juzList.map(juz), strength: 0.9, reviewedDaysAgo: 3 }]);
+  const firmSince = new Map<number, number>();
+  const settledOn = new Map<number, number>();
+  const firmReviewsShort = new Map<number, number>();
+  const cycles = new Set<number>();
+  const firmIntervals: number[] = [];
+  simulate({
+    start,
+    settings,
+    days: 365,
+    pattern: 'solid',
+    onDay: (d) => {
+      for (const [p, o] of d.outlook) {
+        if (o.tier === 'firm' && !firmSince.has(p)) {
+          firmSince.set(p, d.day);
+          firmIntervals.push(o.intervalDays);
+        }
+        if (o.tier === 'settled' && !settledOn.has(p)) settledOn.set(p, d.day);
+      }
+      // firm passages recited today with a gap under 14 days
+      for (const t of d.plan) {
+        for (const [p, o] of d.outlook) {
+          if (o.tier !== 'firm') continue;
+          const r = passageRange(p);
+          if (!t.ranges.some((x) => x.start <= r.start && r.start <= x.end)) continue;
+          const gap = calendarDaysBetween(d.before.reviewedAt[r.start], d.time);
+          if (gap < 14) firmReviewsShort.set(p, (firmReviewsShort.get(p) ?? 0) + 1);
+        }
+      }
+    },
+  });
+  const stuck = [...firmSince.entries()].map(([p, f]) => (settledOn.get(p) ?? 365) - f);
+  stuck.sort((a, b) => a - b);
+  const never = [...firmSince.keys()].filter((p) => !settledOn.has(p)).length;
+  const intervalsUnder14 = firmIntervals.filter((i) => i < 14).length;
+  const shortReviews = [...firmReviewsShort.values()].reduce((a, b) => a + b, 0);
+  log(
+    `${name}: passages firm=${firmSince.size}, firm interval<14d for ${intervalsUnder14} (interval range ${Math.min(...firmIntervals)}..${Math.max(...firmIntervals)}), days firm before settling median=${stuck[Math.floor(stuck.length / 2)]} p90=${stuck[Math.floor(stuck.length * 0.9)]} max=${stuck[stuck.length - 1]}, never settled in 365d=${never}, firm reviews with gap<14 (no promotion possible)=${shortReviews}`,
+  );
+  void cycles;
+}
+
+test('firm to settled', () => {
+  run('3 juz @30 (cycle 7)', [28, 29, 30], 30);
+  run('10 juz @30', [21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 30);
+  run('20 juz @45', Array.from({ length: 20 }, (_, i) => 11 + i), 45);
+});

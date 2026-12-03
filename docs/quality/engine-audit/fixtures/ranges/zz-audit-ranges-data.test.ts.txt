@@ -1,0 +1,147 @@
+/**
+ * AUDIT (engine-audit/ranges): dataset integrity, independent of production helpers where possible.
+ * Reference values (surah ayah counts, juz starts, sajda list) are typed in from the standard Hafs numbering,
+ * not read from the app's data.
+ */
+import markers from '@/data/quran-markers.json';
+import meta from '@/data/quran-meta.json';
+import madinah1421 from '@/data/mushaf-madinah-1421.json';
+import indopak from '@/data/mushaf-indopak-15.json';
+import { MUSHAFS } from '@/data/mushafs';
+import {
+  AYAH_LINES, hizbOfAyah, hizbRange, juzOfAyah, juzPages, juzRange, manzilOfAyah, manzilRange, pageOfAyah, pageRange, passageOfAyah,
+  passageRange, quarterOfAyah, quarterRange, startsQuarter, surahOfAyah, surahRange, surahs, TOTAL_AYAHS, TOTAL_PAGES, TOTAL_PASSAGES,
+} from '@/data/quran';
+
+const COUNTS = [7, 286, 200, 176, 120, 165, 206, 75, 129, 109, 123, 111, 43, 52, 99, 128, 111, 110, 98, 135, 112, 78, 118, 64, 77, 227, 93, 88, 69, 60, 34, 30, 73, 54, 45, 83, 182, 88, 75, 85, 54, 53, 89, 59, 37, 35, 38, 29, 18, 45, 60, 49, 62, 55, 78, 96, 29, 22, 24, 13, 14, 11, 11, 18, 12, 12, 30, 52, 52, 44, 28, 28, 20, 56, 40, 31, 50, 40, 46, 42, 29, 19, 36, 25, 22, 17, 19, 26, 30, 20, 15, 21, 11, 8, 8, 19, 5, 8, 8, 11, 11, 8, 3, 9, 5, 4, 7, 3, 6, 3, 5, 4, 5, 6];
+const JUZ_STARTS: [number, number][] = [[1, 1], [2, 142], [2, 253], [3, 93], [4, 24], [4, 148], [5, 82], [6, 111], [7, 88], [8, 41], [9, 93], [11, 6], [12, 53], [15, 1], [17, 1], [18, 75], [21, 1], [23, 1], [25, 21], [27, 56], [29, 46], [33, 31], [36, 28], [39, 32], [41, 47], [46, 1], [51, 31], [58, 1], [67, 1], [78, 1]];
+const SAJDAS: [number, number][] = [[7, 206], [13, 15], [16, 50], [17, 109], [19, 58], [22, 18], [22, 77], [25, 60], [27, 26], [32, 15], [38, 24], [41, 38], [53, 62], [84, 21], [96, 19]];
+
+const start = new Array(115).fill(0);
+for (let n = 1, s = 1; n <= 114; n++) { start[n] = s; s += COUNTS[n - 1]; }
+const id = (s: number, a: number) => start[s] + a - 1;
+
+function checkStarts(name: string, starts: readonly number[]) {
+  expect(starts[0]).toBe(1);
+  for (let i = 1; i < starts.length; i++) {
+    if (!(starts[i] > starts[i - 1])) throw new Error(`${name}: start ${i} (${starts[i]}) not > previous (${starts[i - 1]})`);
+  }
+  expect(starts[starts.length - 1]).toBeLessThanOrEqual(TOTAL_AYAHS);
+}
+
+/** Coverage by a range function over 1..n units: contiguous, disjoint, complete. */
+function checkPartition(name: string, count: number, rangeOf: (n: number) => { start: number; end: number }, ofAyah: (id: number) => number) {
+  const seen = new Uint8Array(TOTAL_AYAHS + 2);
+  let expectNext = 1;
+  for (let n = 1; n <= count; n++) {
+    const r = rangeOf(n);
+    if (r.start !== expectNext) throw new Error(`${name} ${n}: starts ${r.start}, expected ${expectNext}`);
+    if (r.end < r.start) throw new Error(`${name} ${n}: reversed ${r.start}-${r.end}`);
+    for (let i = r.start; i <= r.end; i++) {
+      if (seen[i]) throw new Error(`${name}: ayah ${i} twice`);
+      seen[i] = 1;
+      if (ofAyah(i) !== n) throw new Error(`${name}: ofAyah(${i}) = ${ofAyah(i)}, expected ${n}`);
+    }
+    expectNext = r.end + 1;
+  }
+  expect(expectNext).toBe(TOTAL_AYAHS + 1);
+}
+
+describe('AUDIT dataset integrity', () => {
+  test('surah ayah counts match the standard Hafs list, total 6236', () => {
+    expect(COUNTS.reduce((a, b) => a + b, 0)).toBe(6236);
+    expect(TOTAL_AYAHS).toBe(6236);
+    expect(surahs.length).toBe(114);
+    surahs.forEach((s, i) => {
+      expect(s.n).toBe(i + 1);
+      expect(s.ayahs).toBe(COUNTS[i]);
+      expect(s.start).toBe(start[i + 1]);
+    });
+    checkPartition('surah', 114, surahRange, (i) => surahOfAyah(i).n);
+  });
+
+  test('juz: 30, start at the standard places, partition', () => {
+    expect(meta.juzStarts.length).toBe(30);
+    JUZ_STARTS.forEach(([s, a], i) => expect(juzRange(i + 1).start).toBe(id(s, a)));
+    checkStarts('juz', meta.juzStarts);
+    checkPartition('juz', 30, juzRange, juzOfAyah);
+  });
+
+  test('quarters (240) and hizb (60) partition, each juz = 8 quarters, each hizb = 4', () => {
+    expect(markers.quarterStarts.length).toBe(240);
+    checkStarts('quarter', markers.quarterStarts);
+    checkPartition('quarter', 240, quarterRange, quarterOfAyah);
+    checkPartition('hizb', 60, hizbRange, hizbOfAyah);
+    for (let j = 1; j <= 30; j++) {
+      expect(quarterRange(8 * (j - 1) + 1).start).toBe(juzRange(j).start);
+      expect(hizbRange(2 * j - 1).start).toBe(juzRange(j).start);
+      expect(hizbRange(2 * j).end).toBe(juzRange(j).end);
+    }
+    for (let i = 1; i <= TOTAL_AYAHS; i++) expect(startsQuarter(i)).toBe(quarterRange(quarterOfAyah(i)).start === i);
+  });
+
+  test('passages: 556, partition, never cross a surah, every surah begins a passage', () => {
+    expect(TOTAL_PASSAGES).toBe(556);
+    checkStarts('ruku', markers.rukuStarts);
+    checkPartition('passage', 556, passageRange, passageOfAyah);
+    for (let p = 1; p <= 556; p++) {
+      const r = passageRange(p);
+      expect(surahOfAyah(r.start).n).toBe(surahOfAyah(r.end).n);
+    }
+    for (const s of surahs) expect(passageRange(passageOfAyah(s.start)).start).toBe(s.start);
+  });
+
+  test('manzils: 7, partition, begin at surah starts 1,5,10,17,26,37,50', () => {
+    checkPartition('manzil', 7, manzilRange, manzilOfAyah);
+    expect([1, 2, 3, 4, 5, 6, 7].map((m) => surahOfAyah(manzilRange(m).start).n)).toEqual([1, 5, 10, 17, 26, 37, 50]);
+    for (let m = 1; m <= 7; m++) expect(surahRange(surahOfAyah(manzilRange(m).start).n).start).toBe(manzilRange(m).start);
+  });
+
+  test('sajdas are the 15 standard ayahs', () => {
+    expect([...markers.sajdas].sort((a, b) => a - b)).toEqual(SAJDAS.map(([s, a]) => id(s, a)));
+  });
+
+  test('pages (Madinah 1405 table): 604, partition, juz n>=2 begins at the top of page 20(n-1)+2', () => {
+    expect(TOTAL_PAGES).toBe(604);
+    checkStarts('page', meta.pageStarts);
+    checkPartition('page', 604, pageRange, pageOfAyah);
+    const mism: string[] = [];
+    for (let j = 2; j <= 30; j++) { const ps = pageRange(20 * (j - 1) + 2).start; if (ps !== juzRange(j).start) mism.push(`juz ${j}: data starts ${juzRange(j).start} (${surahOfAyah(juzRange(j).start).n}:${juzRange(j).start - surahOfAyah(juzRange(j).start).start + 1}), page ${20 * (j - 1) + 2} starts ${ps} (${surahOfAyah(ps).n}:${ps - surahOfAyah(ps).start + 1})`); }
+    console.log(`juz/page-top mismatches (1405): ${mism.length}\n${mism.join('\n')}`);
+    expect(pageRange(2).start).toBe(id(2, 1));
+    expect(juzPages.flat().length).toBe(604);
+    for (let i = 1; i <= TOTAL_AYAHS; i++) if (!(AYAH_LINES[i] > 0 && AYAH_LINES[i] <= 15)) throw new Error(`AYAH_LINES[${i}] = ${AYAH_LINES[i]}`);
+    const total = Array.from(AYAH_LINES).reduce((a, b) => a + b, 0);
+    expect(Math.round(total)).toBe(604 * 15);
+  });
+
+  test('other prints: strictly increasing page starts; layouts partition their pages', () => {
+    checkStarts('madinah-1421', madinah1421.pageStarts);
+    checkStarts('indopak', indopak.pageStarts);
+    for (const m of MUSHAFS) {
+      const l = m.layout;
+      if (!l) continue;
+      checkPartition(`layout ${l.id}`, l.totalPages, (n) => l.pageRange(n + l.firstPage - 1), (i) => l.pageOfAyah(i) - l.firstPage + 1);
+    }
+    // 1421: juz still begin at page tops? (recorded, not asserted)
+    const l = MUSHAFS.find((m) => m.id === 'madinah-1421')!.layout!;
+    const offTop = [];
+    for (let j = 2; j <= 30; j++) if (l.pageRange(l.pageOfAyah(juzRange(j).start)).start !== juzRange(j).start) offTop.push(j);
+    const diff: number[] = [];
+    for (let p = 1; p <= 604; p++) if (l.pageRange(p).start !== pageRange(p).start) diff.push(p);
+    console.log(`1421: juz not at page top: [${offTop}]; pages whose first ayah differs from the 1405 table: ${diff.length} [${diff.slice(0, 40)}]`);
+  });
+
+  test('binary searches at every boundary and out of range inputs', () => {
+    const fns: [string, (i: number) => number, number][] = [
+      ['page', pageOfAyah, 604], ['juz', juzOfAyah, 30], ['quarter', quarterOfAyah, 240], ['passage', passageOfAyah, 556], ['surah', (i) => surahOfAyah(i).n, 114],
+    ];
+    const out: string[] = [];
+    for (const [name, f, max] of fns) out.push(`${name}(0)=${f(0)} ${name}(-5)=${f(-5)} ${name}(6237)=${f(6237)} ${name}(NaN)=${f(NaN)} ${name}(1.5)=${f(1.5)} max=${max}`);
+    out.push(`juzRange(31)=${JSON.stringify(juzRange(31))} juzRange(0)=${JSON.stringify(juzRange(0))} passageRange(557)=${JSON.stringify(passageRange(557))}`);
+    let surahRange115: string;
+    try { surahRange115 = JSON.stringify(surahRange(115)); } catch (e) { surahRange115 = `throws ${(e as Error).message}`; }
+    out.push(`surahRange(115): ${surahRange115}`);
+    console.log(out.join('\n'));
+  });
+});
