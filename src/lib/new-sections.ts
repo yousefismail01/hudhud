@@ -30,13 +30,15 @@
  * The state the latest earlier row left it in; else the state the first later row found it in (that row's undo
  * prior); else, for an ayah no row ever wrote (known from setup or an edit, never recited), `untouched(id)`. A row
  * with no undo record (logged before undo was kept) can move nothing and complete nothing: unknown, never a guess.
+ * `untouched` is asked with the session's time: an edit after the session never changes what it completed (owner, D3,
+ * 2026-12-03; `untouchedAt` reads each ayah as the first later edit found it).
  *
  * Pass the whole log, oldest first (as `weekEntries` reads it), not only the period: "first time" needs what came
  * before. Each section is dated to exactly one day, so a sum over any window of days counts each section once.
  */
 import { passageOfAyah, passageRange } from '@/data/quran';
 import { ayahAfter, type Prior } from '@/lib/recitation';
-import { priorsOf, readUndo, type Recited } from '@/lib/rewind';
+import { type PriorRun, priorsOf, readUndo, type Recited } from '@/lib/rewind';
 import { AyahState, type AyahStateValue, type Confidence } from '@/lib/strength';
 import type { DetailRow } from '@/lib/week-report';
 
@@ -47,11 +49,30 @@ const ratingIn = (p: Recited, id: number): Confidence => p.q?.find(([start, end]
 
 type Parsed = { day: string; at: number; p: Recited };
 
+/** An edit of what is memorized, as `newSectionDays` reads it: when, and the rows it replaced (lib/rewind `EditUndo.b`). */
+export type PastEdit = { at: number; b: PriorRun[] };
+
+/**
+ * Whether an ayah no log row wrote was memorized at a time: as the first edit after that time found it (its replaced
+ * row), else as it is now (`memorizedNow`). Edits oldest or newest first, either.
+ */
+export function untouchedAt(edits: readonly PastEdit[], memorizedNow: (id: number) => boolean): (id: number, at: number) => boolean {
+  const sorted = [...edits].sort((a, b) => a.at - b.at);
+  return (id, at) => {
+    for (const edit of sorted) {
+      if (edit.at <= at) continue;
+      const run = edit.b.find((r) => r[0] <= id && id <= r[1]);
+      if (run) return run.length === 6 && run[2] === AyahState.Memorized;
+    }
+    return memorizedNow(id);
+  };
+}
+
 /**
  * Every section the log shows newly memorized, with the day it was (see the doc comment). `untouched` says whether an
- * ayah no row ever wrote is memorized (absent: it is not).
+ * ayah no row ever wrote was memorized at a time (absent: it is not).
  */
-export function newSectionDays(rows: readonly DetailRow[], untouched?: (id: number) => boolean): Map<number, string> {
+export function newSectionDays(rows: readonly DetailRow[], untouched?: (id: number, at: number) => boolean): Map<number, string> {
   const parsed: Parsed[] = [];
   for (const row of rows) {
     if (row.kind === 'read') continue;
@@ -68,9 +89,9 @@ export function newSectionDays(rows: readonly DetailRow[], untouched?: (id: numb
   const now = new Map<number, AyahStateValue>();
   const ever = new Set<number>();
   const out = new Map<number, string>();
-  const memorized = (id: number): boolean => {
+  const memorized = (id: number, at: number): boolean => {
     const known = now.get(id) ?? firstSeen.get(id);
-    return known === undefined ? !!untouched?.(id) : known === AyahState.Memorized;
+    return known === undefined ? !!untouched?.(id, at) : known === AyahState.Memorized;
   };
 
   parsed.forEach((row, i) => {
@@ -87,7 +108,7 @@ export function newSectionDays(rows: readonly DetailRow[], untouched?: (id: numb
       if (out.has(passage)) continue;
       const { start, end } = passageRange(passage);
       let whole = true;
-      for (let id = start; id <= end && whole; id++) whole = memorized(id);
+      for (let id = start; id <= end && whole; id++) whole = memorized(id, row.at);
       if (whole) out.set(passage, row.day);
     }
   });
@@ -95,14 +116,14 @@ export function newSectionDays(rows: readonly DetailRow[], untouched?: (id: numb
 }
 
 /** Sections newly memorized on each day from `from` to `to` (inclusive), days with none left out. */
-export function newSectionsByDay(rows: readonly DetailRow[], from: string, to: string, untouched?: (id: number) => boolean): Map<string, number> {
+export function newSectionsByDay(rows: readonly DetailRow[], from: string, to: string, untouched?: (id: number, at: number) => boolean): Map<string, number> {
   const out = new Map<string, number>();
   for (const day of newSectionDays(rows, untouched).values()) if (day >= from && day <= to) out.set(day, (out.get(day) ?? 0) + 1);
   return out;
 }
 
 /** Unique sections newly memorized from `from` to `to` (inclusive): a calendar month, a week. */
-export function newSectionsIn(rows: readonly DetailRow[], from: string, to: string, untouched?: (id: number) => boolean): number {
+export function newSectionsIn(rows: readonly DetailRow[], from: string, to: string, untouched?: (id: number, at: number) => boolean): number {
   let count = 0;
   for (const n of newSectionsByDay(rows, from, to, untouched).values()) count += n;
   return count;

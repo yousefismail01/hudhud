@@ -1,5 +1,6 @@
 import { passageOfAyah, passageRange } from '@/data/quran';
-import { newSectionDays, newSectionsByDay, newSectionsIn } from '@/lib/new-sections';
+import { newSectionDays, newSectionsByDay, newSectionsIn, untouchedAt } from '@/lib/new-sections';
+import type { PriorRun } from '@/lib/rewind';
 import { AyahState } from '@/lib/strength';
 import type { DetailRow } from '@/lib/week-report';
 
@@ -73,6 +74,19 @@ describe('newSectionDays', () => {
     // Known and reviewed later: the later row's prior says where it stood.
     const reviewed = [...rows, row('2026-11-09', 'old', [known(start, start + 1)])];
     expect(newSectionDays(reviewed)).toEqual(new Map([[S, '2026-11-03']]));
+  });
+
+  it('an edit after a session never changes what that session completed (D3, Q-005)', () => {
+    const rows = [row('2026-11-03', 'new', [never(start + 2, end)])];
+    // Marked memorized by an edit on the 10th: not memorized on the 3rd, so the 3rd completed nothing.
+    const markedLater = untouchedAt([{ at: atOf('2026-11-10'), b: [never(start, start + 1)] as PriorRun[] }], (id) => id < start + 2);
+    expect(newSectionDays(rows, markedLater).size).toBe(0);
+    // Known from setup and cleared by an edit on the 10th: memorized on the 3rd, so the 3rd still completed it.
+    const clearedLater = untouchedAt([{ at: atOf('2026-11-10'), b: [known(start, start + 1, '2026-10-01')] as PriorRun[] }], () => false);
+    expect(newSectionDays(rows, clearedLater)).toEqual(new Map([[S, '2026-11-03']]));
+    // An edit before the session: the state now stands for the session's time.
+    const markedBefore = untouchedAt([{ at: atOf('2026-11-01'), b: [never(start, start + 1)] as PriorRun[] }], (id) => id < start + 2);
+    expect(newSectionDays(rows, markedBefore)).toEqual(new Map([[S, '2026-11-03']]));
   });
 
   it('never counts an ayah memorized before, though an edit cleared it since', () => {

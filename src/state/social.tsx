@@ -23,7 +23,7 @@ import { useCameBack } from '@/components/came-back';
 
 import { MESSAGES } from '@/lib/account';
 import { type Assigned, assignedOf } from '@/lib/assigned';
-import { EARLIEST_DAY, newSectionsByDay } from '@/lib/new-sections';
+import { EARLIEST_DAY, newSectionsByDay, untouchedAt } from '@/lib/new-sections';
 import { AyahState, dayKey } from '@/lib/strength';
 import * as api from '@/lib/social/api';
 import { assignedWork } from '@/lib/social/assignments';
@@ -282,12 +282,14 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
   useEffect(() => {
     held.current = agenda.assigned;
   }, [agenda.assigned]);
-  const { setAssigned, weekEntries } = useStoreActions();
-  // The log with its undo records, read when an upload runs: what lib/new-sections counts.
+  const { setAssigned, weekEntries, pastEdits } = useStoreActions();
+  // The log with its undo records, and the edits, read when an upload runs: what lib/new-sections counts.
   const entries = useRef(weekEntries);
+  const editsOf = useRef(pastEdits);
   useEffect(() => {
     entries.current = weekEntries;
-  }, [weekEntries]);
+    editsOf.current = pastEdits;
+  }, [weekEntries, pastEdits]);
   const sharingKnown = sharing !== null;
   const shares = sharing?.on === true;
   const classes = useMemo(() => groups.filter((g) => g.kind === 'class' && g.role === 'member').map((g) => [g.id, g.name] as const), [groups]);
@@ -330,13 +332,14 @@ function SignedIn({ userId, publish }: { userId: string; publish: (v: { userId: 
       const book = ledger.current;
       if (!sharingOn.current || !current || !book) return 'done';
       // Sections newly memorized on each day of the window, from the whole log ("first time" needs what came before),
-      // so a retry sends the same figure. An ayah no row ever wrote (setup, an edit) is as the phone holds it now.
+      // so a retry sends the same figure. An ayah no row ever wrote (setup, an edit) is as it stood at each session:
+      // an edit afterwards never changes a past day (D3).
       const today = dayKey(current.now);
       let sectionsNew: ReadonlyMap<string, number>;
       try {
-        const rows = await entries.current(EARLIEST_DAY, today);
+        const [rows, edits] = await Promise.all([entries.current(EARLIEST_DAY, today), editsOf.current()]);
         const { state } = current.snapshot;
-        sectionsNew = newSectionsByDay(rows, oldestDay(today), today, (id) => state[id] === AyahState.Memorized);
+        sectionsNew = newSectionsByDay(rows, oldestDay(today), today, untouchedAt(edits, (id) => state[id] === AyahState.Memorized));
       } catch {
         return 'retry';
       }

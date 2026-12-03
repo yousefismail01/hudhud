@@ -1970,6 +1970,20 @@ describe('weekly insights read the log', () => {
     // Nothing outside the days asked.
     expect(await h.act((s) => s.weekEntries('2000-01-01', '2000-01-07'))).toEqual([]);
   });
+
+  test('past edits come back with when they were made and what they replaced (new sections read them, D3)', async () => {
+    await setUp();
+    expect(await h.act((s) => s.pastEdits())).toEqual([]);
+    const old = taskOf(h.store, 'old')!;
+    await h.act((s) => s.editMemorized(diffMemorized(s.snapshot, { known: withKnown(knownMask(s.snapshot), old.ranges, false) }, Date.now()).rows));
+    const edits = await h.act((s) => s.pastEdits());
+    expect(edits).toHaveLength(1);
+    expect(edits[0].at).toBeGreaterThan(0);
+    // What it replaced: the ayahs as memorized before the edit.
+    const replaced = edits[0].b.find((r) => r[0] <= old.ranges[0].start && old.ranges[0].start <= r[1]);
+    expect(replaced?.length).toBe(6);
+    expect(replaced?.[2]).toBe(AyahState.Memorized);
+  });
 });
 
 describe('deleting an entry', () => {

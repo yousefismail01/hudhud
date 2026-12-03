@@ -231,6 +231,11 @@ export async function loadLater(db: SQLiteDatabase, seq: number): Promise<{ logs
   return { logs, edits };
 }
 
+/** Every kept edit of what is memorized (and check), oldest first: what new sections read to date an ayah no row wrote. */
+export function loadEdits(db: SQLiteDatabase): Promise<{ seq: number; at: number; data: string }[]> {
+  return db.getAllAsync<{ seq: number; at: number; data: string }>('SELECT seq, at, data FROM progress_edits ORDER BY seq');
+}
+
 /** The edit saved as `seq`, or null. */
 export function loadEdit(db: SQLiteDatabase, seq: number): Promise<{ seq: number; at: number; data: string } | null> {
   return db.getFirstAsync<{ seq: number; at: number; data: string }>('SELECT seq, at, data FROM progress_edits WHERE seq = ?', seq);

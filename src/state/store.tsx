@@ -32,6 +32,7 @@ import {
   importAll,
   loadEdit,
   loadEntry,
+  loadEdits,
   loadLogDetail,
   loadLater,
   loadLog,
@@ -175,6 +176,7 @@ import {
   evidenceOfUndo,
 } from '@/lib/rewind';
 import type { DetailRow } from '@/lib/week-report';
+import type { PastEdit } from '@/lib/new-sections';
 import { daysAsSet, type DaysSet, daysOn, readSchedule, SCHEDULE_KEY, type ScheduleHistory, withDays } from '@/lib/schedule';
 import Storage from 'expo-sqlite/kv-store';
 import { CLOCK_STORE_KEY, floorDay, nextSample, offsetAt, readClock, readTravel, setWithTravel, skippedByTravel, TRAVEL_KEY, withTravel } from '@/lib/travel';
@@ -315,6 +317,8 @@ export type Store = {
   deletionOf: (id: number) => Promise<DeletionCase | null>;
   /** The log from day `from` to `to` with each row's undo record, for Weekly insights (lib/week-report). Reads only. */
   weekEntries: (from: string, to: string) => Promise<DetailRow[]>;
+  /** Every edit of what is memorized, as new sections read them (lib/new-sections `PastEdit`), oldest first. */
+  pastEdits: () => Promise<PastEdit[]>;
   /**
    * "Recite now" for a stretch (the path's section or surah): today's own task when it is exactly that,
    * else an extra of today's plan of the right kind (new lines of what is not memorized, else review),
@@ -1912,6 +1916,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   // Read straight from the log (nothing is written); not on the plan's queue, so the screen never waits behind a replan.
   const weekEntries = useCallback((from: string, to: string): Promise<DetailRow[]> => loadLogDetail(db, from, to), [db]);
+  const pastEdits = useCallback(async (): Promise<PastEdit[]> => {
+    const out: PastEdit[] = [];
+    for (const row of await loadEdits(db)) {
+      const edit = readEditUndo(row.data);
+      if (edit) out.push({ at: row.at, b: edit.b });
+    }
+    return out;
+  }, [db]);
 
   const deleteEntry = useCallback(
     (id: number): Promise<DeletionCase | null> =>
@@ -2455,6 +2467,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       deleteEntry,
       deletionOf,
       weekEntries,
+      pastEdits,
       reciteNow,
       logRead,
       finishOnboarding,
@@ -2564,6 +2577,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       deleteEntry,
       deletionOf,
       weekEntries,
+      pastEdits,
       reciteNow,
       logRead,
       finishOnboarding,

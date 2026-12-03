@@ -30,6 +30,7 @@ function emptyOf(real: Store): Partial<Record<keyof Store, unknown>> {
     deleteEntry: null,
     deletionOf: null,
     weekEntries: [],
+    pastEdits: [],
     reciteNow: refused,
     logRead: null,
     markAsked: real.asks,
