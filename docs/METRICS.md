@@ -71,81 +71,23 @@ from "memorized by a recitation in this period" are listed in §4.
   minus its `then`.
 - **Noor today:** sum of today's log rows' Noor, reading included (`today.tsx:201`).
 
-### 2.3 "This week" glance: Days `d/p`, Solid `%`, New ayahs
-- **Calculation:** `weekGlance(log, snapshot, today, settings.days, pausedDays, began, freezeDays)`
-  (`lib/shown.ts:506-539`), `today.tsx:277`, drawn at `:558-560`. Shown when `showsWeeklyReview`.
-- **Days:** distinct log days (any kind, reading included) from the week's Monday to today.
-- **Planned:** active weekdays from Monday to today, less lighter days, less frozen days not recited, less
-  today until something is recited, less days before `beganOn(log)` not recited. Displayed planned is
-  `max(planned, days)` (`:538`).
-- **Solid %:** Solid rows / rated rows this week (reading excluded; one per session, not per ayah).
-- **New ayahs:** ayahs now `Memorized` whose `memorizedAt` ≥ local midnight of the week's Monday (`:537`).
-  Includes relearned ayahs and anything restored from a backup with a time in the week; excludes ayahs marked
-  in setup or by hand (memorizedAt 0); an ayah memorized this week and later edited to forgotten or removed
-  drops out. See C1.
-
-### 2.4 Streak capsule
-- `streak` from the store: `streakFor(days, now, settings.days, frozenDays)` (`lib/game.ts:27-46`,
-  `store.tsx:1087`). Counts recited days (any kind, reading included) back from today, or from yesterday when
-  today has nothing yet; rest weekdays, freeze days and lighter days with nothing recited are passed over
-  without counting. `lit` = recited today.
-
-### 2.5 Other figures on Today
-- **Minutes pill:** `minutesPill(status, settings.minutes)`: "Needs N min" from `planStatus().neededMinutes`
-  (`minutesNeeded`, the one figure), or "Catching up".
-- **Review advice:** "N sections need review" from `status.behind` (`reviewAdvice`, `lib/shown` ~422).
-- **Hudhud's line:** "N ayahs left of <surah>" (`companionOfNew`: ayahs of the surah not Memorized, today's
-  included); `surahToFinish`, `nearestJuz` (sections left by `juzCounts`).
-- **Khatm row:** `khatmPercent(khatm)% read` (`lib/khatm`). See C7.
-- **Week ahead:** forecast minutes per day (`forecast`, `ui/week-chart`), reading as the Week screen counts
-  it (`readingAhead`). **Unverified** in detail.
-- **Freeze notice:** "`freezes` of `maxFreezes` freezes left" (`today.tsx:615`).
-
----
-
-## 3. Other screens
-
-### 3.1 You (`src/app/(tabs)/you.tsx`)
-| Figure | Calculation | Notes |
-|---|---|---|
-| Level N, "X Noor until Level N+1", bar | `levelFor(noor)` (`lib/game.ts:10`): `floor(noor/500)+1`, `noor % 500` | `noor` = all log rows, reading included (`store.tsx:1080`) |
-| Day streak | `streak` (§2.4) | |
-| Total Noor | `noor` | |
-| Sections kept | `overview(snapshot, now).sections` (`lib/overview.ts:31-54`): passages with every ayah Memorized | by heart counts as kept |
-| Khatms (reading-only) | `khatm.completed` | |
-| Memorization ring, "N sections memorized" | same `sections` / `TOTAL_PASSAGES` (556) (`you.tsx:150-158`) | labelled "memorized" here, "kept" in the tile (C10) |
-| Goal bar | `goal.count.kept / count.total` (`goalCount`) | |
-| This week: strip, "N days active this week" | `thisWeek(log, today)` (`lib/shown.ts:52`): Monday-first, recited = any log row | no planned denominator (C2) |
-| Khatm banner "N% read · M done" | `khatmPercent(khatm)` (`lib/khatm`) | C7 |
-| Best streak | `bestStreak` = `longestStreak(days, settings.days, frozenDays)` (`store.tsx:1088`) | |
-
-### 3.2 Weekly insights (`src/app/review.tsx`, `lib/week-report.ts`, `lib/health.ts`)
-Week = `periodOf('week', day)`; rows read with their undo by the store's `weekEntries` (`review.tsx:128`).
-- **Days `x of y`** (`consistencyWords`, `week-report.ts` ~280): recited days (any kind) of planned days.
-  Planned (`weekReport`, ~133-155): active weekday (by `weekdayOf`), not lighter, up to today, today only
-  once recited, not before `began` unless recited; frozen days not recited are excused (~152, as read).
-  Headline shows `min(recited, planned)` and "You also recited on N more".
-- **Day states:** recited, ahead, today, before, lighter, rest, freeze, missed (in that precedence).
-- **Sessions:** log rows in the week, every kind.
-- **Noor:** sum of the rows' Noor.
-- **Ayahs memorized / relearned** (`newAyahs`, `relearnedAyahs`): from each `new`/`relearn` row's undo,
-  replaying `ayahAfter` on its priors: NotStarted → Memorized is "memorized", Memorizing → Memorized is
-  "relearned"; each ayah once. **A `new`/`relearn` row without `undo.p` makes both figures `null` ("unknown")**.
-  Edits and setup never count (they write no log row).
-- **Sections reviewed:** distinct passages of old/recent/rescue rows (from `undo.p.g` ranges, else the rows
-  written); any review row without undo → `null`.
-- **Page equivalents read:** reading volume, `lib/pages`: each reading row's lines (its record's ranges
-  merged, so one session counts a line once; else an older khatm reading's from/to) / 15, sessions added (the
-  same pages read twice count twice), to a tenth; missing record → `null`. Said "page equivalents read".
-- **Ratings:** Solid/Shaky/Forgot counts, one per rated row.
+### 2.3 "This week" on Today: days, ratings, new ayahs
+- **Calculation:** `weekReport` (`lib/week-report.ts`) over the week's session records, read after the screen is
+  drawn (`today.tsx` ~300: this week, last week, and today's new ayahs), the same report Weekly insights reads.
+  Shown when `showsWeeklyReview`. `weekGlance` is gone.
+- **Days:** `consistencyHeadline`: recited days (any kind, reading included) of planned days, Monday to today;
+  planned as §3.2 (the schedule in force that day, not lighter, frozen-unrecited excused, today only once
+  recited, nothing before `began` unless recited).
+- **Ratings:** `qualitySummary`: Solid/Shaky/Forgot counts, one per rated row, against last week.
 - **Finished surahs:** surahs with an ayah memorized/relearned this week and all of them Memorized now.
 - **Trend** (`weekTrend`, `averageBefore`): the same figures per week; average of up to 4 complete earlier
   weeks, null with fewer than 2 or any unknown.
 - **Retention now** (`retentionNow`, `health.ts:59-79`): memorized passages from `passageOutlook` grouped
-  Strong (firm/settled or by heart), Developing, Needs attention (repair tier, or late by `isLate`); a surah
+  Solid (firm/settled or by heart), Developing, Needs attention (repair tier, or late by `isLate`); a surah
   takes its weakest section. Labelled as now, never as the week's.
 - **Insight** (`weekInsight`, ~338): one line from the figures above.
-- `weekReflection` (`health.ts:95`) reads `WeekGlance`; **no screen calls it** (grep, 2026-12-02).
+- **Ratings against last week** (`qualitySummary`) and the headline (`consistencyHeadline`) come from
+  `weekReport`; `weekGlance` and `weekReflection` are gone.
 
 ### 3.3 History (`src/app/history.tsx`)
 - Period `periodOf(span, anchor)` (week Monday-first as read, month, all); `rowsIn` (`history.tsx:117`).
@@ -158,7 +100,7 @@ Week = `periodOf('week', day)`; rows read with their undo by the store's `weekEn
 ### 3.4 Streak (`src/app/streak.tsx`)
 - Big figure `streak`; **Longest streak** `bestStreak`; **"N days recited in <month>"** = recited days in the
   calendar month (`:124`); **Freezes** "`freezes` of `maxFreezes` held"; **target** "N days to go" =
-  `streakGoal − streak`, "kept" `min(streak, goal)`. Week strip and month grid are Sunday-first (C6).
+  `streakGoal − streak`, "kept" `min(streak, goal)`. Week strip and month grid are Monday-first (`lib/calendar`); a date skipped by travel is marked "Time zone change", as History.
 - Share text "N day streak on Hudhud" (`:157`).
 
 ### 3.5 Awards and records (`src/app/awards.tsx`, `lib/game.ts`)
@@ -251,8 +193,8 @@ Status words as in `AUDIT.md`: **Verified** (implemented, tests named), **Device
 
 | # | Conflict | Status | Final definition | Tests |
 |---|---|---|---|---|
-| C1 | Today's "New ayahs" vs Weekly's "Ayahs memorized" | Verified | Both from the week's session records (`lib/week-report`): ayahs first memorized by new-lines sessions; relearned said apart; edits, setup and restores never new. | `week-report.test.ts` |
-| C2 | Weekly day counts: three denominators | Verified | A planned day is an active day of the schedule in force that day, not lighter, not frozen-unrecited. Today shows recited of planned, never above it; Weekly adds "N more" for unplanned recited days. | `week-report.test.ts`, `shown.test.ts` |
+| C1 | Today's "New ayahs" vs Weekly's "Ayahs memorized" | Verified | Both `weekReport().newAyahs`, from the week's session records (`lib/week-report`; `weekGlance` is gone): ayahs first memorized by new-lines sessions; relearned said apart; edits, setup and restores never new. | `week-report.test.ts` |
+| C2 | Weekly day counts: three denominators | Verified | A planned day is an active day of the schedule in force that day, not lighter, not frozen-unrecited. Today and Weekly both say it through `consistencyHeadline` over `weekReport` (`weekGlance`/`weekReflection` are gone): recited of planned, never above it; Weekly adds "N more" for unplanned recited days. | `week-report.test.ts`, `shown.test.ts` |
 | C3 | Week boundaries | Verified | Monday to Sunday everywhere, `lib/calendar` (§6). | `calendar.test.ts`, `temporal-calendar.test.ts` |
 | C4 | Frozen and lighter days vs Perfect week | Verified | `hasPerfectWeek`: Monday to Sunday; frozen, lighter, rest and travel-skipped days excused; every eligible day recited, at least one; decided only once the week has ended (2026-12-02); computed, never stored, so never granted twice. | `game.test.ts` |
 | C5 | Day-state precedence | Verified | One schedule (`DaysSet`) and one week; recited, frozen, lighter, rest, missed and "Not tracked" drawn apart. | `history.test.ts`, `week-report.test.ts` |

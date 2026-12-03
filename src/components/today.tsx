@@ -1065,8 +1065,8 @@ const sentence = (words: string) => (words ? words[0].toUpperCase() + words.slic
 
 /**
  * The task to begin with, featured: its surah and ayahs, where it is, how long and what it earns, a few words of
- * why and its marks, its art, and Start in its colour, the full width. ⋯ holds Skip for today, Why this? and "Done it
- * already?"; the words and art open the task's sheet. A long ayah's later days continue, with how many days are done.
+ * why and its marks, its art, and Start in its colour, the full width. ⋯ holds Skip for today, Why this? and Mark as …;
+ * the words and art open the task's sheet. A long ayah's later days continue, with how many days are done.
  */
 function TaskFeature({ task, newPaused, onWhy, onSkipped, onOpen }: { task: Task; newPaused: boolean; onWhy: (task: Task) => void; onSkipped: (task: Task) => void; onOpen: (task: Task) => void }) {
   const info = use(Info);
