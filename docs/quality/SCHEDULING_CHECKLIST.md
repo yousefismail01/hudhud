@@ -28,6 +28,7 @@ For any change touching memorization, review, rescue, retention, goals, set days
 ## Tests (expensive: every engine change)
 
 - [ ] `npm run test:long` green (year-long simulations, load and shape bounds, the state machine at 250 seeds × 40 steps). A broken measured bound is a regression, not a calibration to loosen.
+- [ ] `npm run test:shape` green (about a minute): the audit's full shape grid (83 profile × budget × pattern runs) and the 25 load journeys with the baselines' fixtures and seeds (`src/lib/shape-load.test.ts`, metrics in `src/lib/testing-metrics.ts`). It asserts load.md §6's G1–G10, G14, G15 and writes `shape-load.md` / `.json` to `SHAPE_LOAD_OUT` (default `$TMPDIR/hudhud-shape-load`, never the repo). For a change to review shape, compare that table with `docs/quality/engine-audit/baseline-*.md` and the last `results-current.md`, and update `results-current.md` with the before → after.
 - [ ] `npm run bench` within `PERF_BUDGETS`; a new function a screen or the store calls on render has a bench.
 - [ ] `perf-identity` passes, or the re-record (`WRITE_IDENTITY=1`) moves only the keys the stated behaviour change explains, each named in the commit.
 - [ ] For a store change, the state machine chased longer on the touched actions (`HUNT_SEEDS=400 HUNT_STEPS=40 npm test -- src/state/engine-machine.test.tsx`).
