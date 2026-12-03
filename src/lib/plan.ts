@@ -247,11 +247,11 @@ export type PlanSettings = {
    */
   direction: Direction;
   /**
-   * The reciter picked the order on Your plan → Order. Until then a saved 'end' was the
+   * The reciter picked the order on Your plan → Direction. Until then a saved 'end' was the
    * old default and reads as 'juz' (`migrateDirection`). Never set except by that choice.
    */
   orderChosen?: boolean;
-  /** Under the 'juz' order, where each juz begins (lib/order `AmmaFrom`; absent = 'start', every juz from its first surah). Set only on Your plan → Order. */
+  /** Under the 'juz' order, where each juz begins (lib/order `AmmaFrom`; absent = 'start', every juz from its first surah). Set only on Your plan → Direction. */
   ammaFrom?: AmmaFrom;
   /** The whole Quran, chosen juz only, or just keeping what is memorized. */
   goal: Goal;

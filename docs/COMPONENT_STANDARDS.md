@@ -11,7 +11,7 @@ Build screens from `src/ui/*`. Look here before writing a component: if one of t
 | Icon-only action | `IconButton`; in a header `HeaderButton` | `ui/core` |
 | Pushed screen's bar | `NavBar`; a modal's `ModalHeader` | `ui/core`, `ui/header` |
 | A social page with its states | `Page`, `Loaded`, `Say` | `ui/social` |
-| Rows of settings or links, rows of tasks | `GroupedList` + `ListRow` (`leading` for a tinted icon tile, `expanded` for a row that folds what follows); settings pages `rows.tsx` | `ui/list`, `ui/rows` |
+| Rows of settings or links, rows of tasks | `GroupedList` + `ListRow` (`leading` for a tinted icon tile, `expanded` for a row that folds what follows); settings pages too (grouped, with headers) | `ui/list` |
 | Rows of people | `Group` + `Row` / `PersonRow`; in a virtualized list `GroupCell` | `ui/social` |
 | Tabs of one screen | `SegmentedControl` | `ui/controls` |
 | One of a few answers | `Chips`, `Cell`, `PillRow`, `Tile` | `ui/social`, `ui/controls`, `ui/core` |
