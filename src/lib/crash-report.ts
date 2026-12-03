@@ -31,7 +31,7 @@ export const FILTERED_ROUTE_PARAMS: readonly string[] = [
   'active', 'add', 'auto', 'ayah', 'board', 'class', 'code', 'compact', 'day', 'end', 'entry', 'from', 'go', 'group', 'id', 'juz', 'kind', 'many', 'mode',
   'more', 'n', 'only', 'preview', 'remote', 'reps', 'show', 'start', 'started', 'student', 'surah', 'task', 'unit', 'week',
   // Development previews.
-  'state', 'page', 'top', 'below', 'away', 'skipped', 'screen', 'sheet', 'q',
+  'state', 'page', 'top', 'below', 'away', 'skipped', 'screen', 'sheet', 'q', 'real',
   // Sign-in returns (auth/callback): never sent anywhere.
   'token_hash', 'type', 'error', 'error_code', 'error_description', 'access_token', 'refresh_token', 'provider_token',
   'provider_refresh_token', 'expires_at', 'expires_in', 'token_type',
