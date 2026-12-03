@@ -18,6 +18,7 @@ import type { KnownPart } from '@/lib/parts';
 import { DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
 import { AyahState, dayKey, shiftDay, weekdayOf } from '@/lib/strength';
 import { memorizedRows } from '@/lib/testing';
+import { diffMemorized, knownMask, withKnown } from '@/lib/memorized';
 import { evidenceOfLog } from '@/lib/rewind';
 import { stoppedTask, stopPoints } from '@/lib/stopped';
 import type { Store } from '@/state/store';
@@ -1080,6 +1081,68 @@ describe('set aside, goals and by heart', () => {
 });
 
 describe('editMemorized', () => {
+  // Owner's report, 2026-12-02: a session in Completed and History, and the same ayahs pending in Up next after an edit.
+  const overlaps = (a: Task, b: Task) => a.ranges.some((r) => b.ranges.some((q) => r.start <= q.end && q.start <= r.end));
+  const noRepeat = (store: Store) => {
+    const done = store.plan.filter((t) => t.done);
+    for (const t of store.plan.filter((x) => !x.done)) for (const d of done) expect(overlaps(t, d)).toBe(false);
+  };
+  const unmark = (store: Store, ranges: { start: number; end: number }[]) =>
+    diffMemorized(store.snapshot, { known: withKnown(knownMask(store.snapshot), ranges, false) }, Date.now()).rows;
+
+  test('lines logged today, then unmarked: never offered again today as new lines; back tomorrow', async () => {
+    await setUp();
+    const fresh = taskOf(h.store, 'new')!;
+    const lines = { start: fresh.ranges[0].start, end: fresh.ranges[0].start + 2 };
+    await h.act((s) => s.logSession({ kind: 'new', ranges: [lines], rating: 'solid' }));
+    const logged = taskOf(h.store, 'extra-1')!;
+    expect(logged.done).toBe(true);
+    await h.act((s) => s.editMemorized(unmark(h.store, [lines])));
+    expect(taskOf(h.store, 'extra-1')).toEqual(logged);
+    expect(h.store.log).toHaveLength(1);
+    noRepeat(h.store);
+    await h.restart();
+    noRepeat(h.store);
+    // Tomorrow the plan offers them again as it would any line not memorized.
+    await h.advanceTo(at(1));
+    expect(h.store.plan.find((t) => t.kind === 'new' && !t.done && overlaps(t, logged))).toBeDefined();
+  });
+
+  test('Recite now over the start of today\u2019s new lines: today\u2019s new task moves past it, before and after reciting it', async () => {
+    await setUp();
+    const fresh = taskOf(h.store, 'new')!;
+    const lines = { start: fresh.ranges[0].start, end: fresh.ranges[0].start + 2 };
+    expect(await h.act((s) => s.reciteNow({ kind: 'new', ranges: [lines] }))).toEqual({ ok: true, id: 'extra-1' });
+    const pending = h.store.plan.filter((t) => t.kind === 'new' && !t.done && t.id !== 'extra-1');
+    for (const t of pending) expect(t.ranges.some((r) => r.start <= lines.end && lines.start <= r.end)).toBe(false);
+    await h.act((s) => s.completeTask('extra-1', 'solid'));
+    noRepeat(h.store);
+    await h.restart();
+    noRepeat(h.store);
+  });
+
+  test('a review recited today, then unmarked: not relearned again today', async () => {
+    await setUp();
+    await h.act((s) => s.completeTask('old', 'solid'));
+    const old = taskOf(h.store, 'old')!;
+    await h.act((s) => s.editMemorized(unmark(h.store, old.ranges)));
+    expect(taskOf(h.store, 'old')).toEqual(old);
+    noRepeat(h.store);
+    await h.restart();
+    expect(taskOf(h.store, 'old')).toEqual(old);
+    noRepeat(h.store);
+  });
+
+  test('new lines logged as Forgot: tried again tomorrow, not straight away', async () => {
+    await setUp();
+    const fresh = taskOf(h.store, 'new')!;
+    const lines = { start: fresh.ranges[0].start, end: fresh.ranges[0].start + 2 };
+    await h.act((s) => s.logSession({ kind: 'new', ranges: [lines], rating: 'weak' }));
+    noRepeat(h.store);
+    await h.advanceTo(at(1));
+    expect(h.store.plan.find((t) => t.kind === 'new' && !t.done && t.ranges.some((r) => r.start <= lines.end && lines.start <= r.end))?.retry).toBe(true);
+  });
+
   test('one transaction: a failure part way saves nothing and changes nothing in memory', async () => {
     await setUp();
     const rows = memorizedRows({ ranges: [juzRange(29)], strength: 0.9, reviewedDaysAgo: 2 }, at(0));

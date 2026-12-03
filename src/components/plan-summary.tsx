@@ -83,10 +83,11 @@ export function planRows(plan: PlanSummary, now: number, estimate?: { window: Wi
     rows.push({
       symbol: 'arrow.triangle.2.circlepath',
       title: `Everything comes round every ${plan.cycle} days`,
-      detail: plan.overloaded
+      // "Some will slip" only when something will (lib/plan `slipping`); a missed date alone has its own card.
+      detail: plan.slipping
         ? 'Add minutes, or some will slip.'
         : 'Weaker ones come round sooner.',
-      warn: plan.overloaded,
+      warn: plan.slipping,
     });
   }
   if (finish) rows.push({ symbol: 'flag.fill', ...finish, warn: plan.finishAt === null });

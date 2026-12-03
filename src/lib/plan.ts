@@ -2373,6 +2373,29 @@ function withHeld(masks: Masks, today: Task[]): Masks {
   return { ...masks, memorize };
 }
 
+/**
+ * The memorize mask with what was recited today (done tasks and done extras) held out of new work: a passage recited
+ * today is never offered again today as new lines, even when a log or an edit since left it not memorized (owner's
+ * report, 2026-12-02: a logged session in Completed and the same ayahs in Up next after editing What you've
+ * memorized; and new lines logged as Forgot). It comes back tomorrow through the normal plan. The same mask, by
+ * identity, when every ayah recited today is memorized (always, in the usual day).
+ */
+function withRecitedToday(memorize: Uint8Array | null, snapshot: Snapshot, done: readonly Task[]): Uint8Array | null {
+  let out: Uint8Array | null = null;
+  for (const t of done) {
+    if (!Array.isArray(t.ranges)) continue;
+    for (const r of t.ranges) {
+      if (!r || !Number.isInteger(r.start) || !Number.isInteger(r.end)) continue;
+      for (let id = Math.max(1, r.start); id <= Math.min(TOTAL_AYAHS, r.end); id++) {
+        if (snapshot.state[id] === AyahState.Memorized) continue;
+        out ??= memorize ? memorize.slice() : new Uint8Array(TOTAL_AYAHS + 2);
+        out[id] = 1;
+      }
+    }
+  }
+  return out ?? memorize;
+}
+
 function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen: Task[], agenda: Agenda, trace?: PlanTrace, extras: Task[] = [], session = false): Task[] {
   // A session asked for (`sessionNew`) is new lines only, on any day: none of the day's own rules hold it back.
   if (!session && !isActiveDay(settings, now)) return [];
@@ -2966,10 +2989,14 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   if (lines >= 1 && !skip.has('new')) {
     const room = (budget - reviewAll + dayAllowance(budget)) / perLine;
     const ceiling = Math.min(lines * (1 + NEW_OVER_MAX), room);
-    const wanted = wantedFor(snapshot, settings, load.relearning, masks.memorize, masks.goal);
+    // What was recited today is not new work again today (`withRecitedToday`); the schedule above is untouched.
+    // A stretch chosen with Recite now and not yet recited is held out too (audit 2026-12-02: a chosen "Al-Mulk 1–5"
+    // beside a pending new "Al-Mulk 1–8"), as `withHeld` does for a session; done tasks are held whatever their state.
+    const learnMask = session ? masks.memorize : withRecitedToday(withHeld(masks, extras).memorize, snapshot, [...frozen.filter((t) => t.done), ...extras.filter((t) => t.done)]);
+    const wanted = wantedFor(snapshot, settings, load.relearning, learnMask, masks.goal);
     // An ayah longer than a day's new work, already begun, carries on before anything else (relearned the same way).
     const going = agenda.longAyah && wanted(agenda.longAyah.ayah) ? agenda.longAyah : null;
-    const found = going ? null : nextPortion(snapshot, settings, lines, ceiling, load.relearning, masks.memorize, room, masks.goals, masks.later);
+    const found = going ? null : nextPortion(snapshot, settings, lines, ceiling, load.relearning, learnMask, room, masks.goals, masks.later);
     const single = found && found.long && found.ranges.length === 1 && found.ranges[0].start === found.ranges[0].end ? found.ranges[0].start : 0;
     // Lines tried before and not learned: new lines again, said so (see `Task.retry`).
     const tried = (ranges: AyahRange[]) =>
@@ -3022,7 +3049,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         if (freshLines >= 1) {
           const freshRoom = (budget - reviewAll - portionMinutes + dayAllowance(budget)) / freshPerLine;
           const freshCeiling = Math.min(freshLines * (1 + NEW_OVER_MAX), freshRoom);
-          const next = nextPortion(snapshot, settings, freshLines, freshCeiling, false, masks.memorize, freshRoom, masks.goals, masks.later);
+          const next = nextPortion(snapshot, settings, freshLines, freshCeiling, false, learnMask, freshRoom, masks.goals, masks.later);
           if (next.ranges.length && !next.long) {
             then = { title: portionTitle(next.ranges), ranges: next.ranges, minutes: linesIn(next.ranges) * freshPerLine };
             if (trace?.new && next.cutShort) trace.new.cutShort = true;
@@ -3696,8 +3723,13 @@ function projectFinish(
       rampFloor(settings, now + week * WEEK_MS),
       days,
     ));
-    // Nothing for new work, and nothing left that a review would make lighter: never at this budget.
+    // Nothing for new work, and nothing left that a review or time would make lighter: never at this budget. Lines
+    // still in the recent or young blocks get lighter by themselves (they age into the cycle at a fraction of their
+    // daily cost), so a spike the projection's own front-loaded weeks made is waited out, not taken as permanent
+    // (owner's report 2026-12-02: "About 170 min a day" for a target about 85 met; more minutes made a bigger spike
+    // and an earlier "never", so the search's "more minutes never finish later" failed).
     const lighter =
+      lastWeek + weekBefore + weekThree + weekFour > EPS ||
       held.repair >= 0.5 ||
       recentExtra > EPS ||
       recentWeak > EPS ||
@@ -3800,6 +3832,12 @@ export type PlanSummary = {
   slowed: Slowed;
   /** The same answer as `planStatus().overloaded` (`overloadedOf`). */
   overloaded: boolean;
+  /**
+   * Overloaded because something will slip: the minutes cannot keep what is memorized, or memorized material is past
+   * its deadline. False when only a date or goal is missed (owner's report, 2026-12-02: "some will slip" was said with
+   * everything coming round in time; the missed date has its own card).
+   */
+  slipping: boolean;
   /** Estimated finish, or null when the goal is never reached at this budget. */
   finishAt: number | null;
   /** A target date is set and the projection misses it. */
@@ -3889,6 +3927,7 @@ export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: n
     slowed: split.slowed,
     // The same rule as `planStatus` (`overloadedOf`), so the summary and Today never disagree.
     overloaded: overloadedOf(keepMinutes(load, settings), settings.minutes, needed.minutes, behindCount(passages, now)),
+    slipping: overloadedOf(keepMinutes(load, settings), settings.minutes, null, behindCount(passages, now)),
     finishAt,
     targetMissed,
     neededMinutes,
