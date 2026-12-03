@@ -11,6 +11,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { NO_RECITATION } from '@/lib/shown';
+import type { DayState as WeekDayState } from '@/lib/week-report';
 import { Art } from '@/ui/art';
 import { color, space } from '@/ui/tokens';
 import { Txt } from '@/ui/type';
@@ -34,6 +35,9 @@ export const DAY_WORDS: Record<DayState, string> = {
 };
 
 /** A day's mark, drawn `size` across (the art; dashes and dots are a fixed small size). */
+/** A week's day (lib/week-report) as its mark: one mapping for Weekly insights and Today's week. */
+export const MARK_OF: Record<WeekDayState, DayState> = { recited: 'recited', freeze: 'frozen', missed: 'none', rest: 'rest', lighter: 'rest', today: 'open', ahead: 'future', before: 'before', unknown: 'untracked', travel: 'travel' };
+
 export function DayMark({ state, size }: { state: DayState; size: number }) {
   if (state === 'recited') return <Art name="streakLit" size={size} />;
   if (state === 'frozen') return <Art name="streakFreeze" size={size} />;

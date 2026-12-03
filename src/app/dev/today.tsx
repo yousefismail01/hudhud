@@ -20,7 +20,7 @@ const TABS = { index: 0, routes: ['index', 'journey', 'community', 'you'].map((n
  * `/dev/today` lists the states; `/dev/today?state=finished&top=busy&away=review`
  * opens one (`expand`: `summary` or `completed`, the folded part to open; `open`: a task's id to open in its sheet, or `memorize` for the Memorize now sheet, or `log`
  * for the Log a session screen over the same day; `top`: `busy` or `zero`; `away`: `plain`, `review`, `week` or `month`;
- * `below=1`: scrolled to what is under the first screen).
+ * `below=1`: scrolled to what is under the first screen; `below=<points>`: scrolled that far).
  * Skip and Undo work, on the fixture only: nothing is saved.
  *
  * For screenshots by script, `/dev/today?remote=8123` follows `http://127.0.0.1:8123/state.json`
@@ -35,7 +35,7 @@ export default function TodayBench() {
   const known = TODAY_STATES.find((name) => name === state);
   if (!known) return <Index />;
   const options: TodayOptions = { top: top === 'busy' || top === 'zero' ? top : undefined, away: away === 'plain' || away === 'review' || away === 'week' || away === 'month' ? away : undefined };
-  return <Preview key={`${known}-${open}-${top}-${away}-${below}-${expand}`} state={known} open={open} below={below === '1'} expand={expand} options={options} />;
+  return <Preview key={`${known}-${open}-${top}-${away}-${below}-${expand}`} state={known} open={open} below={below === '1' ? true : below && Number(below) > 0 ? Number(below) : false} expand={expand} options={options} />;
 }
 
 type Asked = { state?: string; open?: string; top?: string; away?: string; below?: string; expand?: string };
@@ -69,7 +69,7 @@ function useRemote(port: string | undefined): Asked | null {
   return asked;
 }
 
-function Preview({ state, open, below, expand, options }: { state: TodayState; open?: string; below: boolean; expand?: string; options: TodayOptions }) {
+function Preview({ state, open, below, expand, options }: { state: TodayState; open?: string; below: boolean | number; expand?: string; options: TodayOptions }) {
   const real = useStore();
   const [now] = useState(() => Date.now());
   const fixture = useMemo(() => todayFixture(state, now, real, options), [state, now, real, options]);
@@ -127,7 +127,7 @@ function Index() {
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.list}>
         <Txt variant="title">Today, every state</Txt>
-        <Txt variant="caption">Add &expand=summary|completed, &open=old|new|memorize|log, &top=busy|zero, &away=plain|review|week|month, &below=1.</Txt>
+        <Txt variant="caption">Add &expand=summary|completed, &open=old|new|memorize|log, &top=busy|zero, &away=plain|review|week|month, &below=1 or a number of points.</Txt>
         {TODAY_STATES.map((name) => (
           <Link key={name} href={{ pathname: '/dev/today', params: { state: name } }} accessibilityRole="button">
             <View style={styles.row}>

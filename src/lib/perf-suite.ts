@@ -28,7 +28,7 @@ import { NO_HINTS } from '@/lib/motives';
 import { orderKeyOf } from '@/lib/order';
 import { themeShade } from '@/lib/mushaf-shade';
 import { qcfPage, qcfPageRange, qcfPagesOf } from '@/lib/qcf';
-import { nearestJuz, surahToFinish, weekGlance } from '@/lib/shown';
+import { nearestJuz, surahToFinish } from '@/lib/shown';
 import { juzCounts, juzOutline, surahCounts } from '@/lib/outline';
 import { overview } from '@/lib/overview';
 import { type Reciter, withUndo } from '@/lib/perf-fixtures';
@@ -87,7 +87,6 @@ export const BENCHES: Bench[] = [
   },
   { name: 'awayOf', when: 'render', run: (r) => awayOf(r.days, r.now, r.settings.days, r.plan) },
   // Today's glance and one line (lib/shown): the juz nearest complete and the surah being finished.
-  { name: 'weekGlance', when: 'render', run: (r) => weekGlance(r.log, r.snapshot, dayKey(r.now), r.settings.days) },
   { name: 'nearestJuz + surahToFinish', when: 'render', run: (r) => [nearestJuz(r.snapshot), surahToFinish(r.snapshot, r.plan.find((t) => t.kind === 'new') ?? null, orderKeyOf(r.settings))] },
   { name: 'streakFor + longest', when: 'render', run: (r) => streakFor(r.days, r.now, r.settings.days) + longestStreak(r.days, r.settings.days) },
   // The days as they were (lib/schedule): a history with a change, read day by day as the store passes it.
@@ -295,7 +294,6 @@ export const PERF_BUDGETS: Record<string, number> = {
   guidanceOf: 0.5,
   awayOf: 0.5,
   'nearestJuz + surahToFinish': 1,
-  weekGlance: 1,
   'streakFor + longest': 1,
   'streakFor + longest (schedule)': 1,
   awardsFor: 15,

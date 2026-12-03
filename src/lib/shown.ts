@@ -16,7 +16,7 @@ import { begunSurahs, type OrderKey } from '@/lib/order';
 import { juzCounts } from '@/lib/outline';
 import type { PassageOutlook, PlanSettings, Task, TaskKind } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
-import { AyahState, shiftDay, weekdayOf } from '@/lib/strength';
+import { AyahState, shiftDay } from '@/lib/strength';
 
 /** Recited days before a weekly review has anything to say (or one recitation in a week already over). */
 export const REVIEW_FROM_DAYS = 3;
@@ -503,50 +503,6 @@ export function companionOfNew(snapshot: Snapshot, task: Pick<Task, 'ranges' | '
   return { kind: 'new', relearn: !!task.relearn, surah: titleOfRanges([{ start, end }]), begins: first === start, left };
 }
 
-/**
- * The weekly card's three figures (owner's notes, 2026-11-30: insights on the card itself), this week so far:
- * consistency (days recited of the planned days up to today), retention (the share of rated recitations that
- * were Solid; reading is never rated), and ayahs memorized this week. A figure with nothing behind it is null.
- */
-export type WeekGlance = { days: number; planned: number; solidShare: number | null; ayahs: number };
-
-export function weekGlance(
-  log: readonly Pick<LogRow, 'day' | 'kind' | 'rating'>[],
-  snapshot: Pick<Snapshot, 'memorizedAt' | 'state'>,
-  today: string,
-  /** `settings.days`, or the days set on each day as they were (lib/schedule; null: not known, never planned). */
-  activeDays: readonly boolean[] | ((day: string) => readonly boolean[] | null),
-  /** Lighter days and the first recited day: planned days follow Weekly insights' rule (lib/week-report). */
-  pausedDays: ReadonlySet<string> = new Set(),
-  began: string | null = null,
-  frozenDays: ReadonlySet<string> = new Set(),
-): WeekGlance {
-  const start = weekStart(today);
-  const rows = log.filter((r) => r.day >= start && r.day <= today);
-  const days = new Set(rows.map((r) => r.day)).size;
-  let planned = 0;
-  // Weekly insights' rule (lib/week-report): a set day that is not a lighter day, after the first recitation, and
-  // today only once something is recited, so the two screens never disagree on the same week.
-  const recited = new Set(rows.map((r) => r.day));
-  for (let key = start, i = 0; key <= today && i < 7; key = shiftDay(key, 1), i++) {
-    const set = typeof activeDays === 'function' ? activeDays(key) : activeDays;
-    if (!set || set[weekdayOf(key)] === false || pausedDays.has(key)) continue;
-    // A frozen day is excused (owner, 2026-12-02): not counted against the week, and never as recited.
-    if (frozenDays.has(key) && !recited.has(key)) continue;
-    if (key === today && !recited.has(key)) continue;
-    // Nothing recited ever (no first day): no day is planned yet, as in Weekly insights.
-    if ((began === null || key < began) && !recited.has(key)) continue;
-    planned++;
-  }
-  const rated = rows.filter((r) => r.kind !== 'read' && (r.rating === 'solid' || r.rating === 'shaky' || r.rating === 'weak'));
-  const solidShare = rated.length ? rated.filter((r) => r.rating === 'solid').length / rated.length : null;
-  // The day an ayah was memorized, from its time: the week's start at local midnight is the bound.
-  const [y, m, d] = start.split('-').map(Number);
-  const from = new Date(y, m - 1, d).getTime();
-  let ayahs = 0;
-  for (let id = 1; id < snapshot.memorizedAt.length; id++) if (snapshot.state[id] === AyahState.Memorized && snapshot.memorizedAt[id] >= from) ayahs++;
-  return { days, planned: Math.max(planned, days), solidShare, ayahs };
-}
 
 /**
  * Today's summary under its title: how much of the day's plan is done, and the minutes still to go, from

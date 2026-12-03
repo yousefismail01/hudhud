@@ -27,7 +27,9 @@ const LAYERS: Omit<Layer, 'minutes'>[] = [
 /** A day's layers, top of the bar first: reading, then repair, new, recent, old at the foot. */
 export function stackOf(d: Pick<ForecastDay, 'tasks'>, read: Pick<ReadingDay, 'minutes'> | null): Layer[] {
   const by = new Map<string, number>();
+  // The plan's own tasks: an extra the reciter added (Do more, Recite now, a logged session) is not planned work.
   for (const t of d.tasks) {
+    if (t.extra) continue;
     const key = t.kind === 'new' && t.relearn ? 'rescue' : t.kind;
     by.set(key, (by.get(key) ?? 0) + Math.max(0, t.minutes ?? 0));
   }
@@ -43,13 +45,18 @@ export function legendOf(days: readonly Pick<ForecastDay, 'tasks'>[], reads: rea
 
 /** A day's minutes with its reading, and whether the day has anything in it. */
 export const readOf = (reads: readonly (ReadingDay | null | undefined)[], i: number) => (reads[i]?.range ? reads[i]! : null);
-export const dayMinutes = (days: readonly ForecastDay[], reads: readonly (ReadingDay | null | undefined)[], i: number) => days[i].minutes + (readOf(reads, i)?.minutes ?? 0);
+/**
+ * A day's planned minutes: the plan's own tasks (done or not; extras are not planned, audit 2026-12-02: a Do more
+ * pushed today's bar over the line while the line under it said nothing) and its reading.
+ */
+export const dayMinutes = (days: readonly ForecastDay[], reads: readonly (ReadingDay | null | undefined)[], i: number) => hifzMinutesOf(days[i]) + (readOf(reads, i)?.minutes ?? 0);
 
 /** What VoiceOver says of a day: its name, and its minutes or that it is a rest day. */
 export function daySaid(days: readonly ForecastDay[], reads: readonly (ReadingDay | null | undefined)[], i: number): string {
   const d = days[i];
   const read = readOf(reads, i);
-  const what = d.rest && !read ? 'rest day' : d.tasks.length === 0 && !read ? 'nothing planned' : `${Math.round(dayMinutes(days, reads, i))} minutes`;
+  const layers = stackOf(d, read);
+  const what = d.rest && !read ? 'rest day' : layers.length === 0 ? 'nothing planned' : `${Math.round(dayMinutes(days, reads, i))} minutes, ${[...layers].reverse().map((l) => `${l.label.toLowerCase()} ${Math.max(1, Math.round(l.minutes))}`).join(', ')}`;
   return `${dayName(i, d.day)}, ${what}${d.lighter && !d.rest ? ', lighter day' : ''}`;
 }
 
@@ -65,4 +72,99 @@ export function weekInsight(days: readonly Pick<ForecastDay, 'minutes' | 'rest' 
   if (over === 0) return null;
   const which = over === days.length ? 'Every day is' : over === 1 ? '1 day is' : `${over} days are`;
   return `${which} above your ${minutes} min${reading ? ', without reading' : ''}`;
+}
+
+// ---------------------------------------------------------------- the week's load (Today's card, the Week ahead page)
+
+/** A day's hifz minutes as judged against the minutes set: the plan's own tasks (an extra the reciter added is not the plan running over). */
+export const hifzMinutesOf = (d: Pick<ForecastDay, 'tasks'>): number => d.tasks.filter((t) => !t.extra).reduce((sum, t) => sum + Math.max(0, t.minutes ?? 0), 0);
+
+/** A day over the minutes set: hifz only (reading has its own pace), never a rest or lighter day, a minute over is rounding. */
+export const runsOver = (d: Pick<ForecastDay, 'tasks' | 'rest' | 'lighter'>, budget: number): boolean => !d.rest && !d.lighter && Math.round(hifzMinutesOf(d)) > budget + 1;
+
+export type WeekLoad = {
+  /** Days with something to do (not rest days, not empty). */
+  workDays: number;
+  /** Average estimated hifz minutes over those days; null with none. */
+  average: number | null;
+  /** Average estimated reading minutes over the days with reading; null with none. */
+  reading: number | null;
+  /** The next day with work after today (tomorrow, or the next set day): its index, hifz and reading minutes. */
+  next: { index: number; hifz: number; reading: number } | null;
+  /** Days whose hifz minutes run over the minutes set (`runsOver`), by index. */
+  over: number[];
+  /** The heaviest day by hifz minutes when it stands out (at least HEAVY_SHARE of the average and HEAVY_MINUTES above it); null otherwise. */
+  heavy: number | null;
+};
+
+/** A day stands out as heavy at this share of the week's average and at least HEAVY_MINUTES above it. */
+const HEAVY_SHARE = 1.5;
+const HEAVY_MINUTES = 10;
+
+/** The week's estimated load from the forecast (and each day's reading): what Today's card and the Week ahead page say. */
+export function weekLoad(days: readonly ForecastDay[], reads: readonly (ReadingDay | null | undefined)[], budget: number): WeekLoad {
+  const work = days.map((d, i) => ({ i, hifz: d.rest ? 0 : hifzMinutesOf(d), read: readOf(reads, i)?.minutes ?? 0 })).filter((d) => !days[d.i].rest && (d.hifz > 0 || d.read > 0));
+  const hifzDays = work.filter((d) => d.hifz > 0);
+  const readDays = work.filter((d) => d.read > 0);
+  const average = hifzDays.length ? hifzDays.reduce((s, d) => s + d.hifz, 0) / hifzDays.length : null;
+  const reading = readDays.length ? readDays.reduce((s, d) => s + d.read, 0) / readDays.length : null;
+  const next = work.find((d) => d.i > 0) ?? null;
+  const over = days.map((d, i) => (runsOver(d, budget) ? i : -1)).filter((i) => i >= 0);
+  let heavy: number | null = null;
+  if (average !== null && hifzDays.length >= 3) {
+    const top = hifzDays.reduce((a, b) => (b.hifz > a.hifz ? b : a));
+    if (top.hifz >= average * HEAVY_SHARE && top.hifz - average >= HEAVY_MINUTES) heavy = top.i;
+  }
+  return { workDays: work.length, average, reading, next: next && { index: next.i, hifz: next.hifz, reading: next.read }, over, heavy };
+}
+
+/** "Wed 2": a day's short name and date under its bar. */
+export const dayDate = (key: string) => `${dayShort(key)} ${Number(key.slice(8))}`;
+
+/** What most of a day's hifz minutes are: the largest kind, said in words ("old review"). */
+const KIND_WORDS: Record<string, string> = { old: 'old review', recent: 'recent review', new: 'new lines', rescue: 'rescue' };
+export function mostOf(d: Pick<ForecastDay, 'tasks'>): string | null {
+  const top = stackOf({ tasks: d.tasks.filter((t) => !t.extra) }, null).reduce<Layer | null>((a, b) => (!a || b.minutes > a.minutes ? b : a), null);
+  return top ? KIND_WORDS[top.key] ?? null : null;
+}
+
+/** A note about the week ahead: what it says, its colour, and what it opens (Your plan's minutes, or Goals). */
+export type WorkNote = { key: string; text: string; tone: 'coral' | 'sand' | 'gold'; opens: 'minutes' | 'goals' | null };
+
+/**
+ * What the Week ahead page points out, only when the forecast has it (owner, 2026-12-02: no warnings for a week that
+ * fits): days over the minutes set and what most of them is; a day that stands out as heavy; rescue coming up; new
+ * lines that serve a dated goal (`goalNames[i]`: the goals day i's new lines serve, from lib/goals `goalsServed`).
+ * Each says its cause from the forecast's own tasks; none changes the plan. Nothing for a reader doing no hifz.
+ */
+export function workloadNotes(days: readonly ForecastDay[], reads: readonly (ReadingDay | null | undefined)[], budget: number, goalNames: readonly (readonly string[])[] = []): WorkNote[] {
+  const load = weekLoad(days, reads, budget);
+  const out: WorkNote[] = [];
+  if (load.over.length === 1) {
+    const i = load.over[0];
+    const extra = Math.round(hifzMinutesOf(days[i])) - budget;
+    const most = mostOf(days[i]);
+    out.push({ key: 'over', tone: 'coral', opens: 'minutes', text: `${dayName(i, days[i].day)} runs ${extra} min over your ${budget} min${most ? `, mostly ${most}` : ''}.` });
+  } else if (load.over.length > 1) {
+    const kinds = load.over.map((i) => mostOf(days[i])).filter(Boolean);
+    const most = kinds.length && kinds.every((k) => k === kinds[0]) ? kinds[0] : null;
+    const which = load.over.length === days.length ? 'Every day runs' : `${load.over.length} days run`;
+    out.push({ key: 'over', tone: 'coral', opens: 'minutes', text: `${which} over your ${budget} min${most ? `, mostly ${most}` : ''}.` });
+  }
+  if (load.heavy !== null && !load.over.includes(load.heavy)) {
+    const d = days[load.heavy];
+    const most = mostOf(d);
+    out.push({ key: 'heavy', tone: 'sand', opens: null, text: `${dayName(load.heavy, d.day)} is the heaviest day, about ${Math.round(hifzMinutesOf(d))} min${most ? ` with ${most}` : ''}.` });
+  }
+  const rescueDays = days.map((d, i) => (d.tasks.some((t) => !t.done && (t.kind === 'rescue' || (t.kind === 'new' && t.relearn))) ? i : -1)).filter((i) => i >= 0);
+  if (rescueDays.length) {
+    const when = rescueDays.length === 1 ? dayName(rescueDays[0], days[rescueDays[0]].day) : `${rescueDays.length} days`;
+    out.push({ key: 'rescue', tone: 'coral', opens: null, text: rescueDays.length === 1 ? `${when}: lines that slipped are repaired first.` : `On ${when}, lines that slipped are repaired first.` });
+  }
+  const goals = [...new Set(goalNames.flat())];
+  if (goals.length) {
+    const list = goals.length <= 2 ? goals.join(' and ') : `${goals.slice(0, 2).join(', ')} and ${goals.length - 2} more`;
+    out.push({ key: 'goals', tone: 'gold', opens: 'goals', text: `New lines this week are for ${list}.` });
+  }
+  return out;
 }

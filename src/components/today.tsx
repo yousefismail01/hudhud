@@ -1,6 +1,6 @@
 import { daysShown } from '@/lib/schedule';
 import { weekStartOf } from '@/lib/calendar';
-import { weekReport } from '@/lib/week-report';
+import { qualitySummary, type WeekReport, weekReport } from '@/lib/week-report';
 import { router } from '@/lib/router';
 import { type SFSymbol, SymbolView } from 'expo-symbols';
 import { useScrollToTop } from 'expo-router';
@@ -22,7 +22,7 @@ import { overview } from '@/lib/overview';
 import { goalToSay } from '@/lib/goals';
 import { orderKeyOf } from '@/lib/order';
 import { qcfPageOf } from '@/lib/qcf';
-import { beganOn, companionLine, minutesPill, weekGlance, companionOfNew, companionSays, type CompanionInput, type DayFact, dayFacts, dayRows, type DaySummary, daySummary, dayWord, focusLine, type FocusLine, type FocusTarget, nearestJuz, type Nothing, type NothingAction, nextLine, nothingToday, planRowDetail, plannedMinutes, restWord, reviewAdvice, showsGoalsRow, showsKhatmRow, showsLogSession, showsPlanRow, showsMemorizeNow, showsWeekAhead, showsWeeklyReview, surahToFinish, tomorrowLine } from '@/lib/shown';
+import { beganOn, companionLine, minutesPill, companionOfNew, companionSays, type CompanionInput, type DayFact, dayFacts, dayRows, type DaySummary, daySummary, dayWord, focusLine, type FocusLine, type FocusTarget, nearestJuz, type Nothing, type NothingAction, nextLine, nothingToday, planRowDetail, plannedMinutes, restWord, reviewAdvice, showsGoalsRow, showsKhatmRow, showsLogSession, showsPlanRow, showsMemorizeNow, showsWeekAhead, showsWeeklyReview, surahToFinish, tomorrowLine } from '@/lib/shown';
 import { isActiveDay, type Task } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { useProgress, useSettings, useStoreActions, useToday } from '@/state/store';
@@ -50,8 +50,9 @@ import { color, control, hue, type HueName, icon, lip, margin, motion, outline, 
 import { face, Txt } from '@/ui/type';
 import { whyTitle } from '@/lib/why';
 import { useShortWhy, useWhy, WhyFacts, WhySheet } from '@/ui/why-sheet';
-import { dayMinutes, dayName, daySaid, stackOf, weekInsight } from '@/lib/week-words';
-import { WeekChart, WeekLegend } from '@/ui/week-chart';
+import { dayName, dayShort, hifzMinutesOf, weekInsight, weekLoad } from '@/lib/week-words';
+import { WeekChart } from '@/ui/week-chart';
+import { DAY_WORDS, DayMark, MARK_OF } from '@/ui/calendar';
 
 const RATING_WORD = { solid: 'Solid', shaky: 'Shaky', weak: 'Forgot' } as const;
 
@@ -77,7 +78,9 @@ const FINISH_MAX = 176;
 const SLEEP_SHARE = 0.3;
 const SLEEP_MAX = 128;
 /** The week's bars on Today. */
-const WEEK_BARS = 84;
+/** Today's week cards: the compact bars' height, and the skeleton's while the week is read. */
+const WEEK_CARD_BARS = 40;
+const WEEK_CARD = 150;
 /** Where the small title in the top bar begins to show as the large one scrolls away, and where it is whole. */
 const BAR_FROM = 28;
 const BAR_TO = 52;
@@ -91,7 +94,7 @@ const BELOW = 520;
  * down, a task (by id) or "Memorize now" to open in its sheet (`why-<id>` for its Why sheet), and which folded parts to open
  * (the summary, Completed).
  */
-export type TodayPreview = { skipped?: string; below?: boolean; open?: string; expand?: string };
+export type TodayPreview = { skipped?: string; below?: boolean | number; open?: string; expand?: string };
 
 /**
  * What the cards that are not a task say (lib/shown): why a day is empty and what fits it,
@@ -280,19 +283,26 @@ function Today({ preview }: { preview?: TodayPreview }) {
   const began = useMemo(() => beganOn(log), [log]);
   // New ayahs this week as Weekly insights counts them (lib/week-report: from the sessions' own records, never from what
   // is marked memorized, which edits, setup and restores also set; docs/METRICS.md C1). Read after the log changes.
-  const [weekAyahs, setWeekAyahs] = useState<number | null | undefined>(undefined);
+  // The week as Weekly insights reports it (the same function and inputs: the days set as they were, travel days),
+  // so the card and the page never disagree. The week before is read too, for the ratings' comparison.
+  const [weekNow, setWeekNow] = useState<{ report: WeekReport; before: WeekReport } | null | undefined>(undefined);
   // The log's last entry: what changes the week's rows.
   const lastAt = log.length ? log[log.length - 1].at : 0;
   useEffect(() => {
     let live = true;
-    weekEntries(weekStartOf(today), today)
-      .then((rows) => live && setWeekAyahs(weekReport({ rows, day: today, today, activeDays: settings.days, frozenDays: freezeDays, pausedDays, began, memorizedNow: () => false }).newAyahs))
-      .catch(() => live && setWeekAyahs(null));
+    const start = weekStartOf(today);
+    const travelDays = new Set(travel);
+    weekEntries(shiftDay(start, -7), today)
+      .then((rows) => {
+        if (!live) return;
+        const input = { rows, today, activeDays: daysShown(schedule, settings.days, today, travelDays), frozenDays: freezeDays, pausedDays, travelDays, began, memorizedNow: () => false };
+        setWeekNow({ report: weekReport({ ...input, day: today }), before: weekReport({ ...input, day: shiftDay(start, -7) }) });
+      })
+      .catch(() => live && setWeekNow(null));
     return () => {
       live = false;
     };
-  }, [weekEntries, today, lastAt, log.length, settings.days, freezeDays, pausedDays, began]);
-  const week = useMemo(() => weekGlance(log, snapshot, today, daysShown(schedule, settings.days, today, new Set(travel)), pausedDays, began, freezeDays), [log, snapshot, today, settings.days, schedule, travel, pausedDays, began, freezeDays]);
+  }, [weekEntries, today, lastAt, log.length, settings.days, schedule, travel, freezeDays, pausedDays, began]);
 
   // The one line beside Hudhud: the single most useful thing now. It counts as one of Today's notes (MotiveNotes), and a goal it names is not said there again.
   const reviewTask = pending.find((t) => t.kind === 'old' || t.kind === 'recent' || t.kind === 'rescue')?.id ?? null;
@@ -345,7 +355,8 @@ function Today({ preview }: { preview?: TodayPreview }) {
   // The tab pressed again while in front: back to the top.
   useScrollToTop(whole);
   // The small title in the bar shows as the large one scrolls under it: drawn natively, no state per scroll event.
-  const [scrollY] = useState(() => new Animated.Value(preview?.below ? BELOW : 0));
+  const belowAt = typeof preview?.below === 'number' ? preview.below : preview?.below ? BELOW : 0;
+  const [scrollY] = useState(() => new Animated.Value(belowAt));
   // Once the bar's face is shown it is a bar: a tap on it must not reach a row scrolled under it. Set only as the scroll crosses, never per event.
   const [barSolid, setBarSolid] = useState(!!preview?.below);
   const [onScroll] = useState(() =>
@@ -368,7 +379,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
           onScroll={onScroll}
-          contentOffset={preview?.below ? { x: 0, y: BELOW } : undefined}>
+          contentOffset={belowAt ? { x: 0, y: belowAt } : undefined}>
           <View style={styles.top}>
           <View style={styles.head}>
             <View style={styles.titleRow}>
@@ -568,18 +579,7 @@ function Today({ preview }: { preview?: TodayPreview }) {
           {hifz && (weekDays || known > 0 || plan.length > 0) ? <WeekAhead week={weekDays} minutes={settings.minutes} /> : null}
 
           {/* A week to look back on first: nothing for a reciter who joined today. */}
-          {showsWeeklyReview(log, today) ? (
-            <View style={styles.section}>
-              <SectionHeader large title="This week" link="See insights" onPress={() => router.push('/review')} />
-              {/* The week at a glance (lib/shown weekGlance): consistency, retention, ayahs memorized. */}
-              <View style={[styles.surface, styles.glance, { borderColor: lines.hairline }]}>
-                {/* As Weekly insights says it: recited of the planned days so far (never above them). */}
-                <Glance value={week.planned ? `${Math.min(week.days, week.planned)}/${week.planned}` : `${week.days}`} label="Days" spoken={week.planned ? `${Math.min(week.days, week.planned)} of ${week.planned} planned days` : `${week.days} days`} />
-                <Glance value={week.solidShare === null ? '–' : `${Math.round(week.solidShare * 100)}%`} label="Solid" tone="emerald" spoken={week.solidShare === null ? 'Solid, no ratings yet' : `Solid, ${Math.round(week.solidShare * 100)} percent`} />
-                {typeof weekAyahs === 'number' ? <Glance value={`${weekAyahs}`} label="New ayahs" tone="gold" spoken={`${weekAyahs} new ${weekAyahs === 1 ? 'ayah' : 'ayahs'}`} /> : null}
-              </View>
-            </View>
-          ) : null}
+          {showsWeeklyReview(log, today) && weekNow !== null ? <WeekProgress week={weekNow} today={today} hifz={hifz} /> : null}
 
           {/* What is set, as rows that open it: the plan (minutes and days), the goals, a khatm going. */}
           {bottomRows ? (
@@ -760,19 +760,6 @@ function StatusPill({ text, label, hint, tone, onPress }: { text: string; label:
   );
 }
 
-/** One figure of the week: the number in its colour, a word under it. */
-function Glance({ value, label, tone, spoken }: { value: string; label: string; tone?: HueName; /** As VoiceOver says it: words, never a slash or a dash. */ spoken: string }) {
-  return (
-    <View style={styles.glanceItem} accessible accessibilityLabel={spoken}>
-      <Txt variant="title" style={tone ? { color: hue[tone].text } : undefined}>
-        {value}
-      </Txt>
-      <Txt variant="caption" center>
-        {label}
-      </Txt>
-    </View>
-  );
-}
 
 /**
  * The day's summary: a ring of how much is done, the count and the minutes left, and a chevron. The whole row
@@ -1275,71 +1262,143 @@ function SetAsideCard({ skipped }: { skipped: Task[] }) {
 }
 
 /**
- * The week ahead, after today's work: the next seven days as bars of minutes in the kinds' colours
- * (ui/week-chart, the Week ahead screen's own), with "View week" to that screen. A tap on a day says its minutes
- * and what they are made of. While the week is being read a skeleton holds its place; with nothing ahead (a new
- * reciter, nothing memorized) the section is not drawn. At large text the days are a list.
+ * The week ahead, after today's work (owner's redesign, 2026-12-02): a compact preview of the Week ahead page, the
+ * whole card opening it. The average estimated minutes a day (memorizing and review; reading said apart, since the
+ * minutes set are without it), the seven days as small bars in the kinds' colours with today marked, the next day
+ * with work, and one coral line when days run over the minutes set (lib/week-words `weekLoad`, hifz only). The legend,
+ * a day's breakdown and the reasons are on the page. While the week is read a skeleton holds its place; with nothing
+ * ahead the section is not drawn. At large text the bars give way to the words.
  */
 function WeekAhead({ week, minutes }: { week: { days: ForecastDay[]; reads: ReadingDay[] } | null; /** The minutes set for a day: the dashed line. */ minutes: number }) {
-  const lines = useLines();
   const { fontScale } = useWindowDimensions();
-  const [chosen, setChosen] = useState<number | null>(null);
+  const lines = useLines();
   if (week && !showsWeekAhead(week.days)) return null;
-  const open = () => router.push('/week');
-  const days = week?.days ?? [];
-  const reads = week?.reads ?? [];
-  const picked = chosen !== null ? (days[chosen] ?? null) : null;
-  // What a day's minutes are made of, the foot of the bar first.
-  const madeOf = (i: number, unit: string) =>
-    stackOf(days[i], reads[i]?.range ? reads[i] : null)
-      .reverse()
-      .map((l) => `${l.label} ${Math.max(1, Math.round(l.minutes))} ${unit}`)
-      .join(', ');
-  // Today is compared by the plan's own tasks: an extra the reciter added is not the plan running over.
-  const own = days.map((d, i) => (i === 0 ? { ...d, minutes: d.tasks.filter((t) => !t.extra).reduce((sum, t) => sum + Math.max(0, t.minutes ?? 0), 0) } : d));
-  const insight = weekInsight(own, minutes, reads.some((r) => !!r?.range));
-  const emptyWord = (d: ForecastDay, i: number) => (reads[i]?.range ? null : d.rest ? 'Rest day' : d.tasks.length === 0 ? 'Nothing planned' : null);
+  const open = () => {
+    feel.select();
+    router.push('/week');
+  };
+  if (!week) {
+    return (
+      <View style={styles.section}>
+        <SectionHeader large title="Week ahead" />
+        <Skeleton heading={false} blocks={[WEEK_CARD]} />
+      </View>
+    );
+  }
+  const { days, reads } = week;
+  const load = weekLoad(days, reads, minutes);
+  const average = load.average !== null ? Math.max(1, Math.round(load.average)) : null;
+  const reading = load.reading !== null ? Math.max(1, Math.round(load.reading)) : null;
+  const next = load.next;
+  const nextWords = next ? `${next.index === 1 ? 'Tomorrow' : dayName(next.index, days[next.index].day)}: about ${Math.max(1, Math.round(next.hifz + next.reading))} min` : null;
+  const over = weekInsight(days.map((d) => ({ ...d, minutes: hifzMinutesOf(d) })), minutes);
+  const spoken = [
+    'Week ahead',
+    average !== null ? `about ${average} minutes a day for memorizing and review` : null,
+    reading !== null ? `reading about ${reading} more` : null,
+    nextWords,
+    over,
+  ]
+    .filter(Boolean)
+    .join('. ');
   return (
     <View style={styles.section}>
-      <SectionHeader large title="Week ahead" link="View week" onPress={open} />
-      {!week ? (
-        <Skeleton heading={false} blocks={[WEEK_BARS + 96]} />
-      ) : fontScale > LIST_SCALE ? (
-        <GroupedList>
-          {days.map((d, i) => (
-            <ListRow key={d.day} title={dayName(i, d.day)} detail={emptyWord(d, i) ?? `${Math.round(dayMinutes(days, reads, i))} min`} spoken={daySaid(days, reads, i)} onPress={open} />
-          ))}
-        </GroupedList>
-      ) : (
-        <View style={[styles.surface, styles.week, { borderColor: lines.hairline }]}>
-          {/* What the bars are: minutes, and estimates. */}
-          <Txt variant="caption">Estimated minutes a day</Txt>
-          <WeekChart
-            days={days}
-            reads={reads}
-            chosen={chosen}
-            height={WEEK_BARS}
-            budget={minutes}
-            onChoose={(i) => {
-              setChosen(i === chosen ? null : i);
-              // What appears under the bars, said: the column's own label was just heard.
-              if (i !== chosen) announce([emptyWord(days[i], i) ?? madeOf(i, 'minutes'), days[i].lighter && !days[i].rest ? 'lighter day' : ''].filter(Boolean).join(', '));
-            }}
-          />
-          <WeekLegend days={days} reads={reads} budget={minutes} />
-          {/* One line the bars do not make plain, only when the forecast has it (lib/week-words weekInsight). */}
-          {insight && chosen === null ? <Txt variant="caption" tone="text">{insight}</Txt> : null}
-          {picked && chosen !== null ? (
-            <View style={[styles.weekDay, { borderTopColor: lines.hairline }]} accessible accessibilityLabel={`${daySaid(days, reads, chosen)}${emptyWord(picked, chosen) ? '' : `: ${madeOf(chosen, 'minutes')}`}`}>
-              <Txt variant="label">
-                {dayName(chosen, picked.day)}
-                {emptyWord(picked, chosen) ? '' : `, ${Math.round(dayMinutes(days, reads, chosen))} min`}
-              </Txt>
-              <Txt variant="caption">{emptyWord(picked, chosen) ?? `${picked.lighter ? 'Lighter day: ' : ''}${madeOf(chosen, 'min')}`}</Txt>
-            </View>
-          ) : null}
+      <SectionHeader large title="Week ahead" />
+      <Pressable accessibilityRole="button" accessibilityLabel={spoken} accessibilityHint="Opens the week ahead" onPress={open} style={({ pressed }) => [styles.surface, styles.weekCard, { borderColor: lines.hairline }, pressed && styles.rowPressed]}>
+        <View style={styles.weekCardHead}>
+          <View style={styles.grow}>
+            <Txt variant="title">{average !== null ? `About ${average} min a day` : 'Reading only'}</Txt>
+            <Txt variant="caption">{reading !== null ? `Estimated for the next 7 days. Reading adds about ${reading} min.` : 'Estimated for the next 7 days.'}</Txt>
+          </View>
+          <SymbolView accessible={false} name="chevron.right" size={icon.xs} weight="semibold" tintColor={color.faint} />
         </View>
-      )}
+        {fontScale > LIST_SCALE ? null : <WeekChart compact days={days} reads={reads} chosen={null} onChoose={() => {}} height={WEEK_CARD_BARS} budget={minutes} />}
+        {nextWords || over ? (
+          <View style={styles.weekCardFoot}>
+            {nextWords ? <Txt variant="caption" tone="text">{nextWords}</Txt> : null}
+            {over ? <Txt variant="caption" tone="coral">{over}</Txt> : null}
+          </View>
+        ) : null}
+      </Pressable>
+    </View>
+  );
+}
+
+/**
+ * This week, beside Today (owner's redesign, 2026-12-02): the week's days as Weekly insights marks them, days recited
+ * of the planned days so far, new ayahs memorized, and how sessions were rated (lib/week-report `qualitySummary`:
+ * one rated session is said as one, never as 100%). The same report the page reads; the whole card opens it.
+ */
+function WeekProgress({ week, today, hifz }: { week: { report: WeekReport; before: WeekReport } | undefined; today: string; hifz: boolean }) {
+  const lines = useLines();
+  if (!week) {
+    return (
+      <View style={styles.section}>
+        <SectionHeader large title="This week" />
+        <Skeleton heading={false} blocks={[WEEK_CARD]} />
+      </View>
+    );
+  }
+  const { report, before } = week;
+  const quality = hifz ? qualitySummary(report.ratings, before.ratings) : null;
+  // The card's short form of the same summary (a share only with enough sessions; one session said as one).
+  const qualityShort = quality && quality.rated ? { value: quality.short, label: quality.label } : null;
+  // Planned days recited, day by day (a recitation on a rest day is not a planned day: lib/week-report `plannedRecited`).
+  // Against the planned days while they say more than the days recited; once more days were recited than planned
+  // (rest days, or days before the set days were tracked), the days recited alone: never "1 of 1" beside three marks.
+  const byPlan = report.plannedDays > 0 && report.recitedDays <= report.plannedDays;
+  const days = byPlan ? `${report.plannedRecited} of ${report.plannedDays}` : `${report.recitedDays}`;
+  const daysLabel = byPlan ? (report.plannedDays === 1 ? 'planned day' : 'planned days') : report.recitedDays === 1 ? 'day recited' : 'days recited';
+  const daysSpoken = byPlan ? `${report.plannedRecited} of ${report.plannedDays} ${daysLabel} recited so far` : `${report.recitedDays} ${daysLabel}`;
+  const ayahs = hifz ? report.newAyahs : null;
+  const marks = report.days.map((d) => `${dayShort(d.day)} ${DAY_WORDS[MARK_OF[d.state]].toLowerCase()}`).join(', ');
+  const spoken = ['This week', daysSpoken, ayahs !== null ? `${ayahs} new ${ayahs === 1 ? 'ayah' : 'ayahs'}` : null, quality?.rated ? quality.spoken.replace(/\.$/, '') : null, marks].filter(Boolean).join('. ');
+  return (
+    <View style={styles.section}>
+      <SectionHeader large title="This week" />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={spoken}
+        accessibilityHint="Opens weekly insights"
+        onPress={() => {
+          feel.select();
+          router.push('/review');
+        }}
+        style={({ pressed }) => [styles.surface, styles.weekCard, { borderColor: lines.hairline }, pressed && styles.rowPressed]}>
+        <View style={styles.weekMarks}>
+          {report.days.map((d) => (
+            <View key={d.day} style={styles.weekMark}>
+              <View style={styles.weekMarkBox}>
+                <DayMark state={MARK_OF[d.state]} size={22} />
+              </View>
+              <Txt variant="small" style={[styles.weekMarkDay, (d.day === today || d.state === 'recited') && { color: color.text }]}>
+                {dayShort(d.day).slice(0, 1)}
+              </Txt>
+              <View style={[styles.todayDot, d.day === today && styles.todayDotOn]} />
+            </View>
+          ))}
+          <SymbolView accessible={false} name="chevron.right" size={icon.xs} weight="semibold" tintColor={color.faint} />
+        </View>
+        <View style={styles.weekFigures}>
+          <WeekFigure value={days} label={daysLabel} />
+          {ayahs !== null ? <WeekFigure value={String(ayahs)} label={ayahs === 1 ? 'new ayah' : 'new ayahs'} tone={ayahs ? 'gold' : undefined} /> : null}
+          {qualityShort ? <WeekFigure value={qualityShort.value} label={qualityShort.label} /> : null}
+        </View>
+      </Pressable>
+    </View>
+  );
+}
+
+/** One figure of the week card: the value, its word under it. Read with the card, never alone. */
+function WeekFigure({ value, label, tone }: { value: string; label: string; tone?: HueName }) {
+  return (
+    <View style={styles.weekFigure}>
+      <Txt variant="label" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.weekFigureValue, tone && { color: hue[tone].text }]}>
+        {value}
+      </Txt>
+      <Txt variant="small" tone="muted" numberOfLines={2}>
+        {label}
+      </Txt>
     </View>
   );
 }
@@ -1724,7 +1783,18 @@ const styles = StyleSheet.create({
   heartActions: { flexDirection: 'row', gap: space.m },
   glance: { flexDirection: 'row', gap: space.s, padding: space.l },
   glanceItem: { flex: 1, alignItems: 'center', gap: space.xxs },
-  week: { padding: space.l, gap: space.m },
-  weekDay: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space.m, gap: space.xxs },
+  // Today's two week cards: one surface each, the whole of it pressable, no borders inside.
+  weekCard: { padding: space.l, gap: space.m },
+  weekCardHead: { flexDirection: 'row', alignItems: 'center', gap: space.m },
+  weekCardFoot: { gap: space.xxs },
+  weekMarks: { flexDirection: 'row', alignItems: 'center' },
+  weekMark: { flex: 1, alignItems: 'center', gap: space.xxs },
+  weekMarkBox: { height: 26, alignItems: 'center', justifyContent: 'center' },
+  weekMarkDay: { fontFamily: face.semibold, color: color.muted },
+  todayDot: { width: 4, height: 4, borderRadius: radius.full },
+  todayDotOn: { backgroundColor: color.text },
+  weekFigures: { flexDirection: 'row', gap: space.m },
+  weekFigure: { flex: 1, gap: space.xxs },
+  weekFigureValue: { fontFamily: face.bold },
   quietActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: space.s },
 });

@@ -1,7 +1,7 @@
 import type { ForecastDay } from '@/lib/forecast';
 import type { ReadingDay } from '@/lib/khatm';
 import type { Task } from '@/lib/plan';
-import { dayMinutes, dayName, daySaid, dayShort, legendOf, stackOf, weekInsight } from '@/lib/week-words';
+import { dayDate, dayMinutes, dayName, daySaid, dayShort, legendOf, mostOf, runsOver, stackOf, weekInsight, weekLoad, workloadNotes } from '@/lib/week-words';
 
 const task = (kind: Task['kind'], minutes: number, more: Partial<Task> = {}): Task => ({ id: kind, kind, title: 'x', subtitle: '', ranges: [], noor: 0, minutes, done: false, ...more });
 const day = (key: string, tasks: Task[], more: Partial<ForecastDay> = {}): ForecastDay => ({ day: key, rest: false, tasks, minutes: tasks.reduce((n, t) => n + (t.minutes ?? 0), 0), skipped: [], returning: [], ...more });
@@ -33,11 +33,11 @@ describe('the week in words and layers', () => {
   });
 
   it('tells a rest day from a day with nothing planned', () => {
-    expect(daySaid(days, [], 0)).toBe('Today, 20 minutes');
+    expect(daySaid(days, [], 0)).toBe('Today, 20 minutes, old 12, new 8');
     expect(daySaid(days, [], 1)).toBe('Tomorrow, rest day');
     expect(daySaid(days, [], 2)).toBe('Friday, nothing planned');
-    expect(daySaid(days, [], 3)).toBe('Saturday, 10 minutes, lighter day');
-    expect(daySaid(days, [undefined, read(9)], 1)).toBe('Tomorrow, 9 minutes');
+    expect(daySaid(days, [], 3)).toBe('Saturday, 10 minutes, rescue 10, lighter day');
+    expect(daySaid(days, [undefined, read(9)], 1)).toBe('Tomorrow, 9 minutes, reading 9');
   });
 
   it('names a day in three letters under its bar', () => {
@@ -52,5 +52,56 @@ describe('the week in words and layers', () => {
     expect(weekInsight([d(52), d(60)], 45)).toBe('Every day is above your 45 min');
     // A rest day and a lighter day are never over.
     expect(weekInsight([d(0, { rest: true }), d(60, { lighter: true })], 45)).toBeNull();
+  });
+});
+
+describe('the week\u2019s load', () => {
+  const week = [
+    day('2026-12-02', [task('old', 20), task('new', 10), task('new', 30, { extra: true })]),
+    day('2026-12-03', [task('old', 25)]),
+    day('2026-12-04', [], { rest: true }),
+    day('2026-12-05', [task('old', 50), task('recent', 10)]),
+    day('2026-12-06', [task('old', 20)], { lighter: true }),
+    day('2026-12-07', [task('rescue', 5), task('old', 20)]),
+    day('2026-12-08', [task('old', 25)]),
+  ];
+
+  it('averages hifz over days with work, reading apart; extras are not the plan', () => {
+    const load = weekLoad(week, [read(10), null, null, read(14)], 45);
+    expect(load.workDays).toBe(6);
+    expect(load.average).toBeCloseTo((30 + 25 + 60 + 20 + 25 + 25) / 6, 6);
+    expect(load.reading).toBe(12);
+    expect(load.next).toEqual({ index: 1, hifz: 25, reading: 0 });
+    expect(load.over).toEqual([3]);
+    expect(load.heavy).toBe(3);
+    // Nothing ahead: no average, no next day.
+    expect(weekLoad([day('2026-12-02', [], { rest: true })], [], 30)).toMatchObject({ average: null, next: null, over: [], heavy: null });
+  });
+
+  it('reading never makes a day run over; nor does a lighter or rest day, or a minute of rounding', () => {
+    expect(runsOver(day('2026-12-02', [task('old', 46)]), 45)).toBe(false);
+    expect(runsOver(day('2026-12-02', [task('old', 47)]), 45)).toBe(true);
+    expect(runsOver(day('2026-12-02', [task('old', 80)], { lighter: true }), 45)).toBe(false);
+    expect(weekLoad([day('2026-12-02', [task('old', 40)])], [read(30)], 45).over).toEqual([]);
+  });
+
+  it('says what most of a day is, and dates the bars', () => {
+    expect(mostOf(week[3])).toBe('old review');
+    expect(mostOf(day('2026-12-02', []))).toBeNull();
+    expect(dayDate('2026-12-02')).toBe('Wed 2');
+  });
+
+  it('points out only what the forecast has, with its cause', () => {
+    const notes = workloadNotes(week, [], 45, [[], [], [], ['Juz 29'], [], ['Juz 29', 'Al-Mulk']]);
+    expect(notes.map((n) => [n.key, n.text])).toEqual([
+      ['over', 'Saturday runs 15 min over your 45 min, mostly old review.'],
+      ['rescue', 'Monday: lines that slipped are repaired first.'],
+      ['goals', 'New lines this week are for Juz 29 and Al-Mulk.'],
+    ]);
+    // A week that fits says nothing.
+    expect(workloadNotes([day('2026-12-02', [task('old', 20)]), day('2026-12-03', [task('old', 22)])], [], 45)).toEqual([]);
+    // Several days over: counted, the kind named when it is the same on each.
+    const heavy = [day('2026-12-02', [task('old', 60)]), day('2026-12-03', [task('old', 70)])];
+    expect(workloadNotes(heavy, [], 45)[0].text).toBe('Every day runs over your 45 min, mostly old review.');
   });
 });

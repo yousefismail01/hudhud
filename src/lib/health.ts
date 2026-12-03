@@ -14,7 +14,6 @@
 import { juzOfAyah, surahOfAyah, surahs } from '@/data/quran';
 import { deadlineDays, type PassageOutlook } from '@/lib/plan';
 import { calendarDaysBetween } from '@/lib/strength';
-import type { WeekGlance } from '@/lib/shown';
 
 export type Health = 'strong' | 'developing' | 'attention';
 export type SurahHealth = { surah: number; name: string; health: Health };
@@ -87,20 +86,3 @@ export function surahLine(s: Pick<SurahDetail, 'sections' | 'slipping' | 'late'>
   return `${s.sections} ${s.sections === 1 ? 'section' : 'sections'}`;
 }
 
-/**
- * Hudhud's one observation on the week, most useful first: a surah needing attention; every planned day
- * recited; ayahs learned; how many recitations were Solid; or how many days were recited. Each only when the
- * figures behind it are there.
- */
-export function weekReflection(week: WeekGlance, health: readonly SurahHealth[]): string | null {
-  const attention = health.filter((h) => h.health === 'attention');
-  const all = week.planned > 0 && week.days >= week.planned;
-  if (attention.length === 1) return `${attention[0].name} needs a little extra review.`;
-  if (attention.length > 1) return `${attention.length} surahs need a little extra review, ${attention[0].name} first.`;
-  if (all && week.ayahs > 0) return `MashaAllah, you recited every planned day and learned ${week.ayahs} ${week.ayahs === 1 ? 'ayah' : 'ayahs'}.`;
-  if (all) return 'MashaAllah, you recited every planned day this week.';
-  if (week.ayahs > 0) return `You learned ${week.ayahs} new ${week.ayahs === 1 ? 'ayah' : 'ayahs'} this week.`;
-  if (week.solidShare !== null && week.solidShare >= 0.8) return `${Math.round(week.solidShare * 100)}% of your recitations were Solid.`;
-  if (week.days > 0) return `You recited on ${week.days} of ${week.planned} days. A short session still counts.`;
-  return null;
-}

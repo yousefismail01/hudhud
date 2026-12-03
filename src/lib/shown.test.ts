@@ -1,10 +1,8 @@
 import { juzRange, surahRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { daysOn, daysShown, withDays } from '@/lib/schedule';
-import { BY_HEART_HOW, dayFacts, daySpoken, daySummary, planRowDetail, plannedMinutes, reviewAdvice, showsKhatmRow, showsPlanRow, minutesPill, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, companionSays, beganOn, streakWords, dayRows, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsLogSession, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTrend, showsWeekAhead, showsWeeklyReview, showsWeekPanel, showsYouStats, bestStreakWord, goalStepToSay, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine, weekGlance } from '@/lib/shown';
-import { weekStartOf } from '@/lib/calendar';
-import { calendarDaysBetween, dayKey, shiftDay } from '@/lib/strength';
+import { BY_HEART_HOW, dayFacts, daySpoken, daySummary, planRowDetail, plannedMinutes, reviewAdvice, showsKhatmRow, showsPlanRow, minutesPill, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, companionSays, beganOn, streakWords, dayRows, focusLine, type FocusInput, nearestJuz, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsLogSession, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTrend, showsWeekAhead, showsWeeklyReview, showsWeekPanel, showsYouStats, bestStreakWord, goalStepToSay, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
+import { dayKey, shiftDay } from '@/lib/strength';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
 
@@ -281,79 +279,7 @@ describe('Hudhud’s line for the page in view (companionLine)', () => {
   });
 });
 
-describe('the weekly card’s figures (weekGlance)', () => {
-  test('days of the planned days so far, the share rated Solid, and ayahs memorized this week', () => {
-    const today = dayKey(NOW);
-    const start = weekStartOf(today);
-    const log = [
-      { day: start, kind: 'old', rating: 'solid' },
-      { day: start, kind: 'new', rating: 'shaky' },
-      { day: today, kind: 'recent', rating: 'solid' },
-      { day: today, kind: 'read', rating: 'solid' },
-      { day: shiftDay(start, -1), kind: 'old', rating: 'weak' },
-    ];
-    const snapshot = snapshotOf([
-      { ranges: [{ start: 1, end: 7 }], strength: 0.9, reviewedDaysAgo: 0, learnedDaysAgo: 0 },
-      { ranges: [{ start: 8, end: 20 }], strength: 0.9, reviewedDaysAgo: 0, learnedDaysAgo: 30 },
-    ]);
-    const all = [true, true, true, true, true, true, true];
-    const g = weekGlance(log, snapshot, today, all, new Set(), shiftDay(start, -1));
-    expect(g.days).toBe(start === today ? 1 : 2);
-    expect(g.planned).toBe(calendarDaysBetween(new Date(`${start}T12:00`).getTime(), NOW) + 1);
-    expect(g.solidShare).toBeCloseTo(2 / 3);
-    expect(g.ayahs).toBe(7);
-    expect(weekGlance([], snapshot, today, all).solidShare).toBeNull();
-  });
-});
 
-describe("Today's This week agrees with Weekly insights", () => {
-  test('today counts only once recited; lighter days and days before the first recitation are not planned', () => {
-    const snapshot = snapshotOf([]);
-    const all = [true, true, true, true, true, true, true];
-    // Wednesday 2026-12-02, Monday 2026-11-30 the week's first day; Sunday the 29th is the week before's.
-    const log = [{ day: '2026-11-30', kind: 'old', rating: 'solid' }];
-    const began = '2026-11-30';
-    expect(weekGlance(log, snapshot, '2026-12-02', all, new Set(), began).planned).toBe(2);
-    expect(weekGlance([{ day: '2026-11-29', kind: 'old', rating: 'solid' }, ...log], snapshot, '2026-12-02', all).days).toBe(1);
-    expect(weekGlance(log, snapshot, '2026-12-02', all, new Set(['2026-12-01']), began).planned).toBe(1);
-    expect(weekGlance(log, snapshot, '2026-12-02', all, new Set(), '2026-11-30').planned).toBe(2);
-    // A frozen day is excused: not planned unless recited.
-    expect(weekGlance(log, snapshot, '2026-12-02', all, new Set(), began, new Set(['2026-12-01'])).planned).toBe(1);
-    expect(weekGlance(log, snapshot, '2026-12-02', all, new Set(), began, new Set(['2026-11-30'])).planned).toBe(2);
-    expect(weekGlance([{ day: '2026-12-01', kind: 'old', rating: 'solid' }], snapshot, '2026-12-02', all, new Set(), '2026-12-01').planned).toBe(1);
-  });
-
-  test('nothing ever recited: no day is planned yet (began null, as Weekly insights)', () => {
-    const all = [true, true, true, true, true, true, true];
-    expect(weekGlance([], snapshotOf([]), '2026-12-04', all, new Set(), null).planned).toBe(0);
-  });
-
-  test('today read by the current settings: today just turned off or on counts at once; past days by the history', () => {
-    const all = [true, true, true, true, true, true, true];
-    // Wednesday 2026-12-02 (weekday 3); the history began on Monday the 30th with every day set.
-    const history = [{ from: '2026-11-30', days: all }];
-    const wedOff = all.map((on, i) => i !== 3);
-    const log = [
-      { day: '2026-11-30', kind: 'old', rating: 'solid' },
-      { day: '2026-12-02', kind: 'old', rating: 'solid' },
-    ];
-    // Today (recited) turned off now: the change is in the history from tomorrow, yet today is a rest day already.
-    const off = withDays(history, wedOff, '2026-12-02');
-    expect(daysOn(off, '2026-12-02')).toEqual(all);
-    // Monday and Tuesday planned, today a rest day now (the history alone would plan it: 3).
-    expect(weekGlance(log, snapshotOf([]), '2026-12-02', daysShown(off, wedOff, '2026-12-02'), new Set(), '2026-11-30').planned).toBe(2);
-    expect(weekGlance(log, snapshotOf([]), '2026-12-02', (d) => daysOn(off, d), new Set(), '2026-11-30').planned).toBe(3);
-    expect(weekGlance(log, snapshotOf([]), '2026-12-02', daysShown(off, wedOff, '2026-12-02'), new Set(), '2026-11-30').days).toBe(2);
-    // Today off in the history and turned on now: counted today.
-    const restWed = [{ from: '2026-11-30', days: wedOff }];
-    const on = withDays(restWed, all, '2026-12-02');
-    expect(weekGlance(log, snapshotOf([]), '2026-12-02', daysShown(on, all, '2026-12-02'), new Set(), '2026-11-30').planned).toBe(3);
-    expect(weekGlance(log, snapshotOf([]), '2026-12-02', (d) => daysOn(on, d), new Set(), '2026-11-30').planned).toBe(2);
-    // A past day keeps the history: Tuesday stays set although nothing changed it.
-    expect(daysShown(off, wedOff, '2026-12-02')('2026-12-01')).toEqual(all);
-    expect(daysShown(off, wedOff, '2026-12-02')('2026-11-29')).toBeNull();
-  });
-});
 
 describe('You: this week', () => {
   test('Monday to Sunday around today, recited days checked (reading too), the days ahead marked', () => {
