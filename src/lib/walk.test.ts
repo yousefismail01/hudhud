@@ -93,6 +93,9 @@ function check(c: Case): Report {
       const mask = asideMask(d.agenda, d.time);
       const { trace } = explainPlan(d.before, settings, d.time, [], d.agenda);
       const lapEnd = shiftDay(d.key, trace.old?.lap ?? 0);
+      // The run's own minutes, roughly: older review less its pieces and a rescue of its own (E43's step-over is judged by them).
+      const rescueOwn = d.plan.find((t) => t.kind === 'rescue')?.minutes ?? 0;
+      const runRoom = trace.old ? trace.old.limit - (trace.old.pulledMinutes - trace.old.leftoverMinutes) - rescueOwn : undefined;
 
       // A4: the day's minutes, within the budget and its allowance, unless one long ayah is why.
       const over = minutesOf(d.plan) - settings.minutes;
@@ -161,12 +164,12 @@ function check(c: Case): Report {
           if (ranges[i].start <= ranges[i - 1].end) {
             wraps++;
             if (wraps > 1 || ranges[i].start >= ranges[0].start) problem(d, 'run out of mushaf order');
-            for (let id = ranges[i - 1].end + 1; id <= TOTAL_AYAHS; id++) if (!walkMaySkip(d, id, pulled, mask, lapEnd)) problem(d, `run wraps before the end, leaving ${id}`);
-            for (let id = 1; id < ranges[i].start; id++) if (!walkMaySkip(d, id, pulled, mask, lapEnd)) problem(d, `run wraps past ${id}`);
+            for (let id = ranges[i - 1].end + 1; id <= TOTAL_AYAHS; id++) if (!walkMaySkip(d, id, pulled, mask, lapEnd, runRoom)) problem(d, `run wraps before the end, leaving ${id}`);
+            for (let id = 1; id < ranges[i].start; id++) if (!walkMaySkip(d, id, pulled, mask, lapEnd, runRoom)) problem(d, `run wraps past ${id}`);
             continue;
           }
           for (let id = ranges[i - 1].end + 1; id < ranges[i].start; id++) {
-            if (!walkMaySkip(d, id, pulled, mask, lapEnd)) {
+            if (!walkMaySkip(d, id, pulled, mask, lapEnd, runRoom)) {
               problem(d, `run leaves out ayah ${id} in its middle`);
               break;
             }
@@ -176,7 +179,7 @@ function check(c: Case): Report {
         if (d.agenda.walk) {
           let id = d.agenda.walk;
           for (let n = 0; n <= TOTAL_AYAHS && id !== ranges[0].start; n++) {
-            if (!walkMaySkip(d, id, pulled, mask, lapEnd)) {
+            if (!walkMaySkip(d, id, pulled, mask, lapEnd, runRoom)) {
               problem(d, `run starts at ${ranges[0].start}, not where the last ended (${d.agenda.walk}); ${id} skipped`);
               break;
             }

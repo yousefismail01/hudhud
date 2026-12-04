@@ -2228,7 +2228,15 @@ export function walkWhole(
     // Divided at its passages, from the first one due (what rests before it is passed, as the walk passes it).
     const from = parts.findIndex((b) => b.due);
     for (const b of parts.slice(0, from)) stepped.push(b.p);
+    // After stepping over a resting passage longer than the day (E43, below), what is read begins at the next passage due
+    // for the walk (as `from` does): resting ones not due within the lap are passed.
+    let skipping = false;
     for (const [k, b] of parts.slice(from).entries()) {
+      if (skipping && !b.due) {
+        stepped.push(b.p);
+        continue;
+      }
+      skipping = false;
       if (minutes + b.cost <= limit + EPS) {
         take(b);
         continue;
@@ -2247,6 +2255,7 @@ export function walkWhole(
             // Longer than the day and its allowance, in a surah owed today: stepped over to what is owed (E43: waiting
             // left the run empty, the walk standing still and the owed passage unread, S4). Never divided.
             stepped.push(b.p);
+            skipping = true;
             continue;
           } else resume = b.ids[0];
           break walking;
@@ -3125,8 +3134,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     }
   }
   // Second pull pass (E42b, E42c): minutes the run left of its own (it stopped before a resting passage it may only read
-  // whole, or with less than SPLIT_FROM of the next passage room) go to late material left out of the day, longest late
-  // first, then, while keeping falls short (`keepShort`: new work gets nothing), to due material (below); otherwise they
+  // whole, or with less than SPLIT_FROM of the next passage room) go to late material left out of the day (or late
+  // tomorrow: at its deadline today), longest late first, then, while keeping falls short (`keepShort`: new work gets nothing), to due material (below); otherwise they
   // stay new work's. Whole passages only (beginning a late passage in part left its tail late for days at seed 505).
   // Within the run's minutes, so never past the budget for review; the walk does not move for them. This is also what
   // keeps E42a's cases within their deadlines: a passage stepped over at a wrap against a lap the pieces made too short
@@ -3139,7 +3148,10 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       const inRun = new Set(run.takes.map((t) => t.passage));
       const out = (p: Scheduled) => p.reviewedAt > 0 && !inRun.has(p.passage) && !pulledToday.has(p.passage) && rescue?.take.passage !== p.passage;
       const lateness = (p: Scheduled) => ageOf(p) - deadlineOf(p);
-      const lateOnes = old.filter((p) => out(p) && isLate(p)).sort((a, b) => lateness(b) - lateness(a) || a.passage - b.passage);
+      // Late, or late tomorrow (at its deadline today): read now rather than late.
+      // Not when overloaded (H1): the rotation is what brings the oldest material round there; reading the most late
+      // first out of order left the oldest longer unread (whole Quran at 30 minutes: longest gap 66 to 77 days).
+      const lateOnes = old.filter((p) => !tight && out(p) && p.reviewedAt > 0 && lateness(p) >= 0).sort((a, b) => lateness(b) - lateness(a) || a.passage - b.passage);
       for (const p of lateOnes) {
         if (left <= EPS) break;
         const ids = ayahsOf(p.passage, 0);
