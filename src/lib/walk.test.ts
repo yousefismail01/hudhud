@@ -289,6 +289,15 @@ test('E41: a passage an overdue piece cuts short and the run goes on with is one
   expect(report.problems.filter((p) => !deadlineProblem(p))).toEqual([]);
 });
 
+// E42a, found by the seed ensemble at seed 505 (validation-501): the lap was estimated from every minute of older review
+// (13 days at a wrap) while overdue pieces took half of them, so a firm passage of Al-Ma'idah resting at the wrap was
+// stepped over, the walk took 24 days to come back, and it was read at 46 days against its 40-day deadline.
+test('E42a: a passage stepped over at a wrap is back within its deadline when pieces slow the walk (seed 505, 25 juz kept at 60)', () => {
+  const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 60, goal: 'keep' };
+  const report = check({ name: '25 juz kept at 60', start: () => mixedStart(6, 30), settings, days: 60, pattern: 'mixed', seed: 505 });
+  expect(report.problems).toEqual([]);
+});
+
 describeLong('A4: a day never runs past its budget by more than max(3 minutes, 10%)', () => {
   const RECITERS: Record<string, () => Snapshot> = {
     nothing: () => emptySnapshot(),
