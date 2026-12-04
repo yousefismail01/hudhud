@@ -2087,8 +2087,9 @@ function walk(
  * - Else (a surah longer than the day, or a day mostly unused) it is divided at its passages, from the first one
  *   due, and the next walk continues from where it stopped. A passage is divided between ayahs only when it is the
  *   day's first and longer than the whole day (`walk`'s rule), so a few ayahs of a passage are left only on a day whose
- *   older review is shorter than one passage. A resting one is divided too, by the ayahs that fit (never a forced
- *   one), rather than waiting for a day with room for all of it: the walk never stands still.
+ *   older review is shorter than one passage. A resting one is never divided: as the day's first it is read whole
+ *   within the allowance rather than waiting for a day with room for it (the walk stood still meanwhile); only one
+ *   longer than the day and its allowance waits.
  *
  * `walk` keeps everything else: late passages finished with `lateRoom`, a passage taken today in a piece of its
  * own ends the run, and the run wraps past An-Nas and stops before where it began. Exported for its tests.
@@ -2225,11 +2226,12 @@ export function walkWhole(
         break walking;
       }
       if (!takes.length) {
-        // A resting one is divided by the ayahs the day holds, so the walk moves on: waiting for a day with room for all
-        // of it left the run empty, the walk standing still, day after day until it fell due (a stall). Never as the one
-        // ayah a day must have, though: a day without room for an ayah of it reads none (`walk`'s rule for resting ones).
-        if (early(b.info) && !prefix(b.ids, b.info.perLine, limit, false).ids.length) {
-          resume = b.ids[0];
+        if (early(b.info)) {
+          // A resting one is never divided (dividing it cut passages and left tails day after day). Waiting for a day with
+          // room for all of it left the run empty, the walk standing still, day after day until it fell due (a stall):
+          // it is read whole within the day's allowance when that holds it; only one longer than that waits.
+          if (b.cost <= limit + over + EPS) take(b);
+          else resume = b.ids[0];
           break walking;
         }
         // The day's first passage, longer than the whole day: divided by ayahs, at least one, as `walk` does. (Taking

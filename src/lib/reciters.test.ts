@@ -429,10 +429,14 @@ describeLong('real reciters over months', () => {
     });
     // The checks themselves: read off the plans.
     for (const [day, plan] of r.plans) {
-      for (const t of plan) for (const p of t.pieces ?? []) if (p.role === 'check') for (const id of idsOf(p.ranges)) {
-        checked.add(id);
-        lastCheck = Math.max(lastCheck, day);
-      }
+      // A check is its own piece, or joined to another it runs on from (the run, read as one stretch: `joined`).
+      for (const t of plan)
+        for (const p of t.pieces ?? [])
+          for (const ranges of [...(p.role === 'check' ? [p.ranges] : []), ...(p.joined ?? []).filter((j) => j.role === 'check').map((j) => j.ranges)])
+            for (const id of idsOf(ranges)) {
+              checked.add(id);
+              lastCheck = Math.max(lastCheck, day);
+            }
     }
     const juz30 = juzRange(30);
     let unchecked = 0;

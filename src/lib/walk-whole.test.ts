@@ -85,19 +85,18 @@ test("a piece on material recited lately owes the walk nothing: its surah's rest
 test.each([
   ['nothing of which is owed', { 381: 'rest', 382: 'rest', 383: 'rest', 384: 'rest', 385: 'rest', 386: 'std' }],
   ['owed today (S4: never passed)', { 381: 'rest', 382: 'std', 383: 'rest' }],
-] as const)('the walk never stands still: a resting first passage longer than the day, in a surah %s, is divided by the ayahs that fit', (_name, layout) => {
-  // Ten minutes: Ya-Sin's first passage (14 lines) is longer than the day. Waiting for a day with room for all of it
-  // left the run empty and the walk where it stood, day after day until the passage fell due.
-  const r = run(layout as Record<number, Kind>, YASIN, 10, 3);
+] as const)('the walk never stands still: a resting first passage longer than the day, in a surah %s, is read whole within the allowance', (_name, layout) => {
+  // Ten minutes and four of allowance: Ya-Sin's first passage (13.8 lines) is longer than the day. Waiting for a day
+  // with room for it left the run empty and the walk where it stood, day after day until the passage fell due.
+  const r = run(layout as Record<number, Kind>, YASIN, 10, 4);
   expect(r.passages).toEqual([381]);
-  expect(r.partial).toEqual([true]);
-  expect(r.minutes).toBeLessThanOrEqual(10);
-  expect(r.resume).toBeGreaterThan(YASIN);
-  expect(r.resume).toBeLessThanOrEqual(passageRange(381).end);
+  expect(r.partial).toEqual([false]);
+  expect(r.minutes).toBeLessThanOrEqual(14);
+  expect(r.resume).toBe(passageRange(381).end + 1);
 });
 
-test('a day without room for one ayah of a resting passage reads none of it (never the forced ayah)', () => {
-  const r = run({ 381: 'rest', 382: 'std' }, YASIN, 0.01, 0);
+test('a resting passage longer than the day and its allowance is never divided: it waits (cut passages and tails otherwise)', () => {
+  const r = run({ 381: 'rest', 382: 'std' }, YASIN, 10, 3);
   expect(r.passages).toEqual([]);
   expect(r.resume).toBe(YASIN);
 });
