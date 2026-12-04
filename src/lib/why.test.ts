@@ -1,7 +1,7 @@
 import { passageOfAyah, passageRange, surahOfAyah, surahRange, surahs } from '@/data/quran';
 import { afterDayWith } from '@/lib/forecast';
 import { addGoal } from '@/lib/goals';
-import { buildPlan, DEFAULT_SETTINGS, explainPlan, isDueOn, NO_AGENDA, noorFor, type PlanSettings, rebuildPlan } from '@/lib/plan';
+import { buildPlan, dayAllowance, DEFAULT_SETTINGS, explainPlan, isDueOn, NO_AGENDA, noorFor, type PlanSettings, rebuildPlan } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { juz, NOW, type Part, snapshotOf } from '@/lib/testing';
 import { backLine, groupPassages, type PassageWhy, rowReason, rowTiming, SHORT_WORDS, SUMMARY_WORDS, type Why, whyOf, whyTitle } from '@/lib/why';
@@ -92,7 +92,10 @@ describe('reasons agree with what the engine did, over a simulated month', () =>
           else if (why.picksUpAt) expect(why.summary).toContain(why.picksUpAt);
           else if (why.continuesFrom) expect(why.summary).toContain(why.continuesFrom);
           if (why.pieces.some((x) => x.role === 'overdue') && !why.skippedTimes) expect(why.summary).toMatch(/brought forward|Brought forward|due or overdue/);
-          expect(why.minutes).toBeLessThanOrEqual(why.dayMinutes + 3);
+          // Within the day's older review plus the allowance a surah may be finished in (walkWhole, SCHEDULING_CONTRACTS
+          // §7: max(3 minutes, 10%), 4.5 at 45), and half a minute for `dayMinutes` being rounded. Was a flat 3, under the
+          // allowance at 45 minutes; met only while no day finished a surah past 3 (a trajectory moved by E42 did).
+          expect(why.minutes).toBeLessThanOrEqual(why.dayMinutes + dayAllowance(s.minutes) + 0.5);
         }
         if (why.kind === 'new') {
           expect(why.end).not.toBeNull();

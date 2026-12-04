@@ -97,6 +97,8 @@ export type Row = {
   noNewDays: number;
   noNewRun: number;
   recoverDays: number | null;
+  /** Passages past their deadline on each day (the late count), for comparisons beside another run of the same cell. */
+  lateByDay: number[];
   /** What the app says on day 0 and on the last day planned: minutes a day needed, and overloaded. */
   neededStart: number;
   overloadedStart: boolean;
@@ -116,7 +118,7 @@ function memorizedLines(s: Snapshot): number {
   return l;
 }
 
-export function run(level: Level, minutes: number, retention: Retention, attendance: Attendance, days: number): Row {
+export function run(level: Level, minutes: number, retention: Retention, attendance: Attendance, days: number, seed?: number): Row {
   const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes };
   const start = startOf(level);
   const r = RETENTION[retention];
@@ -217,7 +219,7 @@ export function run(level: Level, minutes: number, retention: Retention, attenda
     if (task.relearn) relearnLines += linesOf(task.ranges);
     else newLines += linesOf(task.ranges);
   };
-  const { snapshot } = simulate({ start, settings, days, pattern: 'mixed', onDay, rate, recited, attend });
+  const { snapshot } = simulate({ start, settings, days, pattern: 'mixed', onDay, rate, recited, attend }, seed);
   return {
     level,
     minutes,
@@ -246,6 +248,7 @@ export function run(level: Level, minutes: number, retention: Retention, attenda
     noNewDays,
     noNewRun,
     recoverDays,
+    lateByDay,
     neededStart,
     overloadedStart,
     neededEnd,
@@ -323,25 +326,64 @@ describeLong('scheduling audit simulations', () => {
     });
   }
 
+  // Recovery after a gap (E42d, 2026-12-04). Originally asserted on every gap cell: the late count returns to its maximum
+  // before the gap (`recoverDays` not null, at most 45 days: a regression bound measured at 0 to 33 days on 2026-12-01).
+  // That assumed the count before the gap is a level the plan holds, which is so only where the budget meets the needed
+  // minutes. At 15 juz forgetting on 30 minutes the same cell without the gap needs 31 to 40 by day 90 (overloaded, the
+  // app says so) and its late count grows on its own (seed 3: 23 at the end, its maximum), so "back to the level before"
+  // may never come, gap or not (seeds 2, 3, 8 of 60). SCHEDULING_CONTRACTS §7: feasibility-dependent bounds hold only at
+  // budgets at or above the needed figure. Replacement, keeping the purpose (the plan pays back what the gap cost):
+  // - feasible (the same cell without the gap needs no more than the budget on day 0 and on its last day): the original
+  //   assertion, unchanged;
+  // - below the needed figure: against the same cell without the gap on the same days. The excess of late passages the
+  //   gap left never grows after the first day back, and a three-week gap's (100 or more) is at least halved by day 89.
+  const recovered = (row: Row, daily: Row) => {
+    const feasible = Math.max(daily.neededStart, daily.neededEnd) <= row.minutes;
+    if (feasible) {
+      expect(row.recoverDays).not.toBeNull();
+      expect(row.recoverDays!).toBeLessThanOrEqual(45);
+      return;
+    }
+    const back = GAP_FROM + (row.attendance === 'gap7' ? 7 : 21);
+    const excessBack = Math.max(0, row.lateByDay[back] - daily.lateByDay[back]);
+    const excessEnd = row.lateEnd - daily.lateEnd;
+    expect(excessEnd).toBeLessThanOrEqual(excessBack);
+    if (row.attendance === 'gap21') expect(excessEnd).toBeLessThanOrEqual(excessBack / 2);
+  };
+
   // Retention and attendance at two levels and one budget; 90 days (the gaps sit at day 30).
   for (const level of ['5juz', '15juz'] as Level[]) {
     it(`${level}, 30 min: retention × attendance, 90 days`, () => {
       for (const retention of ['solid', 'mixed', 'forgets'] as Retention[]) {
+        let daily: Row | null = null;
         for (const attendance of ['daily', 'weekly-miss', 'gap7', 'gap21', 'erratic'] as Attendance[]) {
           const row = run(level, 30, retention, attendance, 90);
           rows.push(row);
           report(row);
           expect(row.overBudgetDays).toBe(0);
-          // After a gap the late count returns to where it was before it (a regression
-          // bound, measured at 0 to 33 days on 2026-12-01; not a design figure).
-          if (attendance.startsWith('gap')) expect(row.recoverDays).not.toBeNull();
-          if (attendance.startsWith('gap')) expect(row.recoverDays!).toBeLessThanOrEqual(45);
+          if (attendance === 'daily') daily = row;
+          if (attendance.startsWith('gap')) recovered(row, daily!);
           if (attendance === 'erratic' && ERRATIC_PINNED.has(`${level} ${retention}`)) erraticPinned.push(row);
           else if (attendance === 'erratic') expect(row.lateSteadyAvg).toBeLessThanOrEqual(ERRATIC_LATE[level]![retention]);
         }
       }
     });
   }
+
+  // E42d boundary: the seeds where the original assertion failed (15 juz forgetting, three weeks away, below the needed
+  // minutes) are held to the relative contract; the same seeds at mixed ratings (within the needed minutes) keep the
+  // original one; and the classification is seen to take both branches.
+  it('E42d: recovery after a gap on both sides of the needed minutes (seeds 2, 3, 8)', () => {
+    for (const seed of [2, 3, 8]) {
+      for (const retention of ['forgets', 'mixed'] as Retention[]) {
+        const daily = run('15juz', 30, retention, 'daily', 90, seed);
+        const gap = run('15juz', 30, retention, 'gap21', 90, seed);
+        const feasible = Math.max(daily.neededStart, daily.neededEnd) <= 30;
+        expect([seed, retention, feasible]).toEqual([seed, retention, retention === 'mixed']);
+        recovered(gap, daily);
+      }
+    }
+  });
 
   // Reads the rows measured above (tests run in order).
   test.failing('E39: erratic attendance, 5 juz forgetting and 15 juz solid or mixed, within their late bounds against the deadline', () => {
