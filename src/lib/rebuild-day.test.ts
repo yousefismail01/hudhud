@@ -82,3 +82,61 @@ describe('fitLimit', () => {
     expect(pending).toHaveLength(2);
   });
 });
+
+// E40 review follow-up: parts joined to the run for another reason (rescue, a check, assigned review) were cut with the
+// walk's own tail, the last first, so assigned review and a check went before the run and the walk resumed inside them.
+describe('fitLimit with parts joined to the run', () => {
+  const [own, slipping, check, assigned] = [67, 68, 69, 70].map((n) => surahRange(n));
+  const joinedRun: TaskPiece = {
+    role: 'run',
+    title: 'Run',
+    ranges: [own, slipping, check, assigned],
+    joined: [
+      { role: 'rescue', ranges: [slipping] },
+      { role: 'check', ranges: [check] },
+      { role: 'assigned', ranges: [assigned] },
+    ],
+    minutes: 0,
+  };
+  const all = lines(own.start, assigned.end);
+  const task = (): Task => ({
+    id: 'old',
+    kind: 'old',
+    title: 'Old',
+    subtitle: '',
+    ranges: [{ start: own.start, end: assigned.end }],
+    pieces: [joinedRun],
+    resume: assigned.end + 1,
+    heartCheck: true,
+    assigned: true,
+    noor: 10,
+    minutes: all,
+    done: false,
+  });
+  const s = { ...DEFAULT_SETTINGS, minutes: Math.ceil(all) };
+  const limit = s.minutes + dayAllowance(s.minutes);
+  const covered = (t: Task, r: { start: number; end: number }) => t.ranges.some((x) => x.start <= r.start && r.end <= x.end);
+
+  test("the walk's own ayahs are cut first, from their end; the joined rescue, check and assigned parts stay; the walk resumes inside its own part", () => {
+    const pending = [task()];
+    fitLimit(pending, [recent(limit - all + 4)], s, NO_AGENDA, TODAY, emptySnapshot());
+    const cut = pending[0];
+    for (const r of [slipping, check, assigned]) expect(covered(cut, r)).toBe(true);
+    expect(cut.resume).toBeGreaterThan(own.start);
+    expect(cut.resume).toBeLessThanOrEqual(own.end);
+    expect(covered(cut, { start: own.start, end: cut.resume! - 1 })).toBe(true);
+    expect(cut).toMatchObject({ heartCheck: true, assigned: true });
+  });
+
+  test('then the joined rescue from its end; check and assigned parts are never cut; the walk resumes where its own part began', () => {
+    const over = lines(own.start, own.end) + 2;
+    const pending = [task()];
+    fitLimit(pending, [recent(limit - all + over)], s, NO_AGENDA, TODAY, emptySnapshot());
+    const cut = pending[0];
+    expect(cut.ranges.some((x) => x.start <= own.end && own.start <= x.end)).toBe(false);
+    expect(covered(cut, { start: slipping.start, end: slipping.start })).toBe(true);
+    expect(covered(cut, slipping)).toBe(false);
+    for (const r of [check, assigned]) expect(covered(cut, r)).toBe(true);
+    expect(cut.resume).toBe(own.start);
+  });
+});

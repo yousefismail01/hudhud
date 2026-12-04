@@ -222,6 +222,35 @@ describe('the old-review reason says truly where the run begins', () => {
     expect(why.summary).toBe(`Continues after ${why.continuesFrom}, plus sections brought forward.`);
   });
 
+  // E41 review follow-up: with no trace (a recited task) the run's first range was taken as where it began, though a
+  // late part joined to it comes first, and the saved walk (moved past the recitation) as where it stood before: Why
+  // said "New round" of a plain day's review.
+  test('a recited review never claims a new round from the walk it moved', () => {
+    const snapshot = snapshotOf([
+      { ranges: [juz(28)], strength: 0.9, reviewedDaysAgo: 10 },
+      { ranges: [{ start: 5218, end: 5220 }], strength: 0.3, reviewedDaysAgo: 40 },
+    ]);
+    const agenda = { ...NO_AGENDA, walk: 5221 };
+    const task = buildPlan(snapshot, keep, NOW, agenda).find((t) => t.kind === 'old')!;
+    const live = whyOf(task, snapshot, keep, NOW, [], agenda);
+    if (live.kind !== 'old') throw new Error('not old');
+    expect(live.newRound).toBe(false);
+    const done = { ...task, done: true, rating: 'solid' as const, earned: noorFor(task, 'solid') };
+    const why = whyOf(done, snapshot, keep, NOW, [done], { ...agenda, walk: task.resume! });
+    if (why.kind !== 'old') throw new Error('not old');
+    expect(why.newRound).toBe(false);
+    expect(why.short).not.toBe('Starts a new round');
+    expect(why.summary).not.toMatch(/^New round/);
+    // A plain run, recited: the saved walk now stands past it.
+    const { task: plain } = oldWhy([{ ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 12 }], juz(30).start);
+    const recited = { ...plain, done: true, rating: 'solid' as const, earned: noorFor(plain, 'solid') };
+    const after = whyOf(recited, snapshotOf([{ ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 12 }]), keep, NOW, [recited], { ...NO_AGENDA, walk: plain.resume! });
+    if (after.kind !== 'old') throw new Error('not old');
+    expect(plain.resume!).toBeGreaterThan(juz(30).start);
+    expect(after.newRound).toBe(false);
+    expect(after.summary).not.toMatch(/^New round/);
+  });
+
   test('every surah name keeps the lines within their word limits', () => {
     // The longest English surah name, in words, in the longest sentence shape.
     const longest = Math.max(...surahs.map((s) => s.en.split(/\s+/).length));

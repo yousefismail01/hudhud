@@ -2073,26 +2073,29 @@ function walk(
  *   which is due is passed, as `walk` passes a passage. Entry needs a passage due, and what is read becomes
  *   fresh, so the same surah is not entered again the next day (the bug of an earlier attempt that read every
  *   ayah however lately recited: a lone standard passage came back day after day). A passage owed today but read
- *   in a piece of its own (an overdue piece, rescue: `taken`) leaves its surah owed too: entered by a passage due
+ *   in a piece of its own (an overdue piece, rescue: `taken`; owed as any passage is, `owes`) leaves its surah owed too: entered by a passage due
  *   within the lap, it is read through beside the piece, not passed with those passages left behind the walk (E40, S4).
  * - It is read whole when it fits what is left of the day's minutes, or, when something of it is owed today (not
  *   only resting passages taken ahead of their due day), within `over` more: the day's allowance (DAY_OVER_*),
  *   never past the budget for review; new work keeps its minutes and gives up only its own allowance (compose's
  *   `surahOver`), so the day stays within budget plus allowance. The run then ends at that surah's end.
- * - Else, when the run already has SURAH_STOP_FROM of its minutes, it ends at the surah's end before this one,
- *   which is first in line next time (the minutes left go to new work, as any day's unused review does).
+ * - Else, when the run already has SURAH_STOP_FROM of its minutes, or the surah is owed only for a piece read beside
+ *   it (its own passages resting) and a day could hold it, it ends at the surah's end before this one, which is first
+ *   in line next time (the minutes left go to new work, as any day's unused review does): never read in half.
  * - Else, a surah of resting passages only, that a day can hold, is passed today (never read in half) and read
  *   whole once due; the deadline rules pull it forward if the walk is not back in time.
  * - Else (a surah longer than the day, or a day mostly unused) it is divided at its passages, from the first one
  *   due, and the next walk continues from where it stopped. A passage is divided between ayahs only when it is the
- *   day's first and longer than the whole day (`walk`'s rule; a resting one waits instead), so a few ayahs of a
- *   passage are left only on a day whose older review is shorter than one passage.
+ *   day's first and longer than the whole day (`walk`'s rule), so a few ayahs of a passage are left only on a day whose
+ *   older review is shorter than one passage. A resting one is never divided: as the day's first it is read whole
+ *   within the allowance rather than waiting for a day with room for it (the walk stood still meanwhile); only one
+ *   longer than the day and its allowance waits.
  *
  * `walk` keeps everything else: late passages finished with `lateRoom`, a passage taken today in a piece of its
- * own ends the run, and the run wraps past An-Nas and stops before where it began.
+ * own ends the run, and the run wraps past An-Nas and stops before where it began. Exported for its tests.
  */
 const SURAH_STOP_FROM = 0.5;
-function walkWhole(
+export function walkWhole(
   byNumber: ReadonlyMap<number, Scheduled>,
   ayahsOf: (p: number, from: number) => number[],
   /** Memorized ayahs of a passage in old review, recited lately or not (less what is set aside, by heart or taken today). */
@@ -2108,6 +2111,8 @@ function walkWhole(
   lateRoom: number,
   late: (p: Scheduled) => boolean,
   taken: (p: number) => boolean,
+  /** A passage some ayah of which waits for review (not recited lately), whatever today's pieces took. */
+  owes: (p: number) => boolean,
 ): Walk {
   const none: Walk = { takes: [], minutes: 0, resume: start, stepped: [], long: false, wrapped: false };
   if (limit <= EPS) return none;
@@ -2155,7 +2160,9 @@ function walkWhole(
     let pieceOwed = false;
     for (let q = p; q <= last; q++) {
       const info = byNumber.get(q);
-      if (taken(q) && info && inOld(info) && eligible(info) && !early(info)) pieceOwed = true;
+      // Owed as the walk owes any passage (S4): not resting, with ayahs not recited lately. A piece on material recited
+      // lately (assigned review asks for it all the same) owes the walk nothing, so spends no allowance on its surah.
+      if (taken(q) && info && inOld(info) && eligible(info) && !early(info) && owes(q)) pieceOwed = true;
       if ((takes.length || parts.length) && taken(q)) {
         cut = true;
         break;
@@ -2190,7 +2197,9 @@ function walkWhole(
       for (const b of parts) take(b);
       break;
     }
-    if (takes.length && minutes >= SURAH_STOP_FROM * limit - EPS) {
+    // Owed only for a piece read beside it: what the run would read of it rests, so it is never read in half for that.
+    const pieceOnly = pieceOwed && !parts.some((b) => b.due && !early(b.info));
+    if (takes.length && (minutes >= SURAH_STOP_FROM * limit - EPS || (pieceOnly && total <= limit + over + EPS))) {
       // The run ends at the surah's end before this one, which is first in line next time.
       resume = parts[0].ids[0];
       break;
@@ -2218,7 +2227,11 @@ function walkWhole(
       }
       if (!takes.length) {
         if (early(b.info)) {
-          resume = b.ids[0];
+          // A resting one is never divided (dividing it cut passages and left tails day after day). Waiting for a day with
+          // room for all of it left the run empty, the walk standing still, day after day until it fell due (a stall):
+          // it is read whole within the day's allowance when that holds it; only one longer than that waits.
+          if (b.cost <= limit + over + EPS) take(b);
+          else resume = b.ids[0];
           break walking;
         }
         // The day's first passage, longer than the whole day: divided by ayahs, at least one, as `walk` does. (Taking
@@ -2306,21 +2319,26 @@ const lastIdOf = (s: Segment) => {
  * between them are read by neither (recited lately: FRESH_SHARE): a piece cut short inside a passage (an overdue
  * piece at its minutes) and the run reading the rest of it are one stretch, never the passage in two pieces (E41, S2).
  */
-function runsOn(a: Segment, b: Segment, others: Segment[]): boolean {
+function runsOn(a: Segment, b: Segment, others: Segment[], rests: (id: number) => boolean): boolean {
   const last = lastIdOf(a);
   const first = firstIdOf(b);
   if (last + 1 === first) return true;
   if (last >= first || passageOfAyah(last) !== passageOfAyah(first)) return false;
-  return !others.some((s) => s.some((x) => x.take.ids.some((id) => id > last && id < first)));
+  if (others.some((s) => s.some((x) => x.take.ids.some((id) => id > last && id < first)))) return false;
+  // Only over ayahs nobody owes today (not memorized, set aside, by heart or recited lately): a gap of ayahs still waiting
+  // would be hidden inside one stretch that claims to read them.
+  for (let id = last + 1; id < first; id++) if (!rests(id)) return false;
+  return true;
 }
 
-function joinSegments(segments: Segment[]): Segment[] {
+/** The day's pieces joined where one runs on from another (`runsOn`). Exported for its tests. */
+export function joinSegments(segments: Segment[], rests: (id: number) => boolean): Segment[] {
   const out = segments.map((s) => [...s]);
   for (let joined = true; joined; ) {
     joined = false;
     search: for (let i = 0; i < out.length; i++) {
       for (let j = 0; j < out.length; j++) {
-        if (i === j || !runsOn(out[i], out[j], out.filter((_, k) => k !== i && k !== j))) continue;
+        if (i === j || !runsOn(out[i], out[j], out.filter((_, k) => k !== i && k !== j), rests)) continue;
         // A rescue is read with the walk's run when it runs on from it (or into it); beside pulled
         // pieces it stays its own task, so slipping material keeps its own place in the day.
         const rescueOnly = (s: Segment) => s.every((x) => x.role === 'rescue');
@@ -2618,28 +2636,44 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // today, and what was recited lately (see FRESH_SHARE): a passage recited in part is continued
   // from the ayahs still waiting, never begun again from its first.
   const blocked = new Uint8Array(TOTAL_AYAHS + 2);
+  // Whole days only (FRESH_SHARE's doc, E16).
+  const freshOf = (p: number) => Math.floor((byNumber.get(p)?.interval ?? 1) * FRESH_SHARE);
+  // Whether ayah `id` waits for old review, whatever today's pieces took: memorized, not set aside or by heart, and not
+  // recited lately (`fresh`: its passage's threshold). A review of unknown age (stamped after the planning day,
+  // `planningView`) is never "recited lately".
+  const waits = (id: number, fresh: number) =>
+    snapshot.state[id] === AyahState.Memorized &&
+    !masks.review?.[id] &&
+    !(fresh > 0 && snapshot.reviewedAt[id] && !snapshot.unknownAge?.[id] && calendarDaysBetween(snapshot.reviewedAt[id], now) < fresh);
   const ayahsOf = (p: number, from: number) => {
     const { start, end } = passageRange(p);
-    // Whole days only (FRESH_SHARE's doc, E16).
-    const fresh = Math.floor((byNumber.get(p)?.interval ?? 1) * FRESH_SHARE);
+    const fresh = freshOf(p);
+    const out: number[] = [];
+    for (let id = Math.max(start, from); id <= end; id++) if (!blocked[id] && waits(id, fresh)) out.push(id);
+    return out;
+  };
+  // A passage that would be owed to the walk were it not read in a piece of its own today: some ayah of it waits.
+  const owes = (p: number) => {
+    const { start, end } = passageRange(p);
+    const fresh = freshOf(p);
+    for (let id = start; id <= end; id++) if (waits(id, fresh)) return true;
+    return false;
+  };
+  // The same, recited lately or not: what a surah the run has entered is read through (walkWhole). Of a passage part of
+  // which is already taken today (rescue, a pulled piece, a check), what is left of it, so the two read as one stretch
+  // (joinSegments) and nothing in it is read twice: before the piece as `walk` reads it (not recited lately), after it
+  // everything (leaving its ayahs recited lately out there left a hole inside the run beside the piece: the surah read
+  // in part, E40 review).
+  const allOf = (p: number, from: number) => {
+    const { start, end } = passageRange(p);
+    let after = 0;
+    for (let id = end; id >= start && !after; id--) if (blocked[id]) after = id + 1;
+    if (!after) after = start;
+    const fresh = freshOf(p);
     const out: number[] = [];
     for (let id = Math.max(start, from); id <= end; id++) {
       if (snapshot.state[id] !== AyahState.Memorized || masks.review?.[id] || blocked[id]) continue;
-      // A review of unknown age (stamped after the planning day, `planningView`) is never "recited lately".
-      if (fresh > 0 && snapshot.reviewedAt[id] && !snapshot.unknownAge?.[id] && calendarDaysBetween(snapshot.reviewedAt[id], now) < fresh) continue;
-      out.push(id);
-    }
-    return out;
-  };
-  // The same, recited lately or not: what a surah the run has entered is read through (walkWhole). A passage part of
-  // which is already taken today (rescue, a pulled piece, a check) is read as `walk` reads it, what is left of it not
-  // recited lately, so the two read as one stretch (joinSegments) and nothing in it is read twice.
-  const allOf = (p: number, from: number) => {
-    const { start, end } = passageRange(p);
-    for (let id = start; id <= end; id++) if (blocked[id]) return ayahsOf(p, from);
-    const out: number[] = [];
-    for (let id = Math.max(start, from); id <= end; id++) {
-      if (snapshot.state[id] !== AyahState.Memorized || masks.review?.[id]) continue;
+      if (id < after && !waits(id, fresh)) continue;
       out.push(id);
     }
     return out;
@@ -2754,7 +2788,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const runWalk = (start: number, limit: number, over: number, lateRoom = 0, late: (p: Scheduled) => boolean = () => false, taken: (p: number) => boolean = () => false) =>
     keepWhole
       ? // The rescued passage ends the run too: reading on through it would read it in two pieces.
-        walkWhole(byNumber, ayahsOf, allOf, eligible, inOld, start, limit, Math.min(dayAllowance(budget), over), early, lateRoom, late, (n) => taken(n) || rescue?.take.passage === n)
+        walkWhole(byNumber, ayahsOf, allOf, eligible, inOld, start, limit, Math.min(dayAllowance(budget), over), early, lateRoom, late, (n) => taken(n) || rescue?.take.passage === n, owes)
       : walk(byNumber, ayahsOf, eligible, start, limit, false, early, lateRoom, late, taken);
   const reach = !skip.has('old') ? runWalk(begin, baseLeft, Math.max(0, free - baseLeft)) : null;
   const inReach = new Set(reach?.takes.map((t) => t.passage) ?? []);
@@ -2762,6 +2796,22 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // day: on top of the day's usual older review, out of new work's time, and only for those pieces.
   let pastDue = 0;
   const wholeInReach = new Set(reach?.takes.filter((t) => !t.partial).map((t) => t.passage) ?? []);
+  // The passage the walk begins in, entered mid-way (it stopped inside it), may hold ayahs before where it begins that
+  // are due by their own last review: the walk has passed them, and reading on would leave them a whole lap. They are
+  // pulled today, as a piece of their own read with the run (late material paid first: not counted as in reach).
+  const startPassage = passageOfAyah(Math.min(Math.max(1, begin), TOTAL_AYAHS));
+  const behind: number[] = [];
+  {
+    const p = byNumber.get(startPassage);
+    if (!skip.has('old') && p && inOld(p) && !resting(p, now) && inReach.has(startPassage) && begin > passageRange(startPassage).start) {
+      for (const id of ayahsOf(startPassage, 0)) {
+        if (id >= begin) break;
+        const at = snapshot.reviewedAt[id];
+        if (!at || snapshot.unknownAge?.[id] || calendarDaysBetween(at, now) >= p.interval) behind.push(id);
+      }
+    }
+    if (behind.length) wholeInReach.delete(startPassage);
+  }
   for (const p of old) if (!wholeInReach.has(p.passage) && p.reviewedAt && ageOf(p) > deadlineOf(p)) pastDue += p.minutes;
   // The floor's due repair (`repairFloor`, above) the walk does not reach is paid first in the same way.
   const floorDue = (p: Scheduled) => repairFloor && p.tier === 'repair' && p.reviewedAt > 0 && isDueOn(p.dueDay, now) && ageOf(p) <= deadlineOf(p);
@@ -2996,6 +3046,19 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       block(piece.takes);
       for (const t of piece.takes) pulledPassages.add(t.passage);
     }
+    // What the walk passed in the passage it begins in (`behind`): after late and pulled pieces, before the rest of the
+    // run, read with it.
+    if (behind.length) {
+      const p = byNumber.get(startPassage)!;
+      // The walk's own debt (it passed them): from the run's minutes too, not only the pieces' share (the run is sized after).
+      const fit = prefix(behind, p.perLine, Math.max(pullRoom, afterRescue) - used, pulls.length === 0 && afterRescue >= AYAH_LINES[behind[0]] * p.perLine);
+      if (fit.ids.length) {
+        const take = { passage: startPassage, ids: fit.ids, minutes: fit.minutes, partial: fit.ids.length < behind.length };
+        pulls.push({ takes: [take], role: 'overdue' });
+        used += fit.minutes;
+        block([take]);
+      }
+    }
   }
   const pulled = pulls.reduce((s, x) => s + minutesIn(x.takes), 0);
   // The yearly checks are read with the day's pieces.
@@ -3091,7 +3154,9 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     const segments: Segment[] = [];
     if (run.takes.length) segments.push(run.takes.map((take) => ({ take, role: 'run' as const })));
     for (const x of pulls) segments.push(x.takes.map((take) => ({ take, role: x.role, reason: x.reason })));
-    const joined = joinSegments(rescue ? [...segments, [{ take: rescue.take, role: 'rescue' }]] : segments);
+    // A gap inside one passage is joined over only when no ayah of it waits (`waits` ignores what pieces took).
+    const rests = (id: number) => !waits(id, freshOf(passageOfAyah(id)));
+    const joined = joinSegments(rescue ? [...segments, [{ take: rescue.take, role: 'rescue' }]] : segments, rests);
     const alone = (s: Segment) => s.length === 1 && s[0].role === 'rescue';
     const rescueFolded = !!rescue && !joined.some(alone);
     const kept = inSurahOrder(joined.filter((s) => !alone(s)));
