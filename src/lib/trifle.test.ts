@@ -120,7 +120,9 @@ describe('the threshold', () => {
 
 describe('the wait is bounded', () => {
   it('day after day with nothing recited: waits only to its due day plus TRIFLE_WAIT_DAYS, never into its deadline', () => {
-    const { snapshot, agenda } = scene([GHASHIYAH_26], 0);
+    // Al-Ghashiyah 26 alone memorized in its passage. (With the rest of the passage memorized and recited the same day,
+    // the rest comes due with it, behind where the walk stands: it is read that day with it, no trifle: below.)
+    const { snapshot, agenda } = scene([GHASHIYAH_26], 0, [], true);
     const passage = passageOfAyah(GHASHIYAH_26);
     let pastDue = 0;
     let firstTask = -1;
@@ -146,6 +148,20 @@ describe('the wait is bounded', () => {
     expect(firstTask).toBeGreaterThan(0);
     // Here the bound is what ends the wait: three days past due, then a task.
     expect(pastDue).toBe(TRIFLE_WAIT_DAYS);
+  });
+
+  it('the rest of its passage, behind where the walk stands and due with it, is read with it the day it is due (E41 review)', () => {
+    const { snapshot, agenda } = scene([GHASHIYAH_26], 0);
+    const passage = passageRange(passageOfAyah(GHASHIYAH_26));
+    for (let day = 1; day <= 90; day++) {
+      const now = NOW + day * DAY_MS;
+      const o = outlookOf(snapshot, SETTINGS, now, agenda, passageOfAyah(GHASHIYAH_26));
+      if (calendarDaysBetween(snapshot.reviewedAt[GHASHIYAH_26], now) < o.intervalDays) continue;
+      const ids = Array.from({ length: passage.end - passage.start + 1 }, (_, k) => passage.start + k);
+      expect(covers(oldOf(buildPlan(snapshot, SETTINGS, now, agenda)), ids)).toBe(true);
+      return;
+    }
+    throw new Error('never due');
   });
 
   it('a trifle whose passage is late, or whose ayahs are a day from their deadline, is a task', () => {

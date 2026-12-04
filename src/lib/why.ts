@@ -356,10 +356,18 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
       reason: piece.reason ?? null,
     }));
     const run = builtPieces.find((p) => p.role === 'run') ?? null;
-    const begin = traced?.old?.begin ?? run?.ranges[0]?.start ?? null;
+    // Where the walk's own part of the run begins: what was joined to it (late, back early, slipping) may come first.
+    const ownStart = (() => {
+      if (!run) return null;
+      const joined = (run.joined ?? []).flatMap((j) => j.ranges);
+      for (const r of run.ranges) for (let id = r.start; id <= r.end; id++) if (!joined.some((j) => j.start <= id && id <= j.end)) return id;
+      return null;
+    })();
+    const begin = traced?.old?.begin ?? ownStart;
     // Where the last recited review stopped is the saved walk position, not the ayah before today's start:
-    // the walk may have stepped over resting, set-aside or unlearned material, or begun a new round.
-    const from = traced ? traced.old?.from ?? null : agenda.walk;
+    // the walk may have stepped over resting, set-aside or unlearned material, or begun a new round. Once the task is
+    // recited the saved position has moved on past it, and the task does not keep where it stood before: nothing is said.
+    const from = traced ? traced.old?.from ?? null : task.done ? null : agenda.walk;
     const newRound = Boolean(run && begin && from && begin < from);
     const continuesFrom = run && begin && from && from > 1 && !newRound ? refOf(from - 1) : null;
     const picksUpAt = run && begin && from && !newRound && begin > from ? refOf(begin) : null;

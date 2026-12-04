@@ -129,8 +129,10 @@ const idsOf = (ranges: { start: number; end: number }[]): number[] => {
 };
 
 /**
- * Old review with the tail of its walk's run cut by `over` minutes (at most the run, never a late ayah joined to it): the
- * task itself when nothing can be cut, null when nothing is left. `resume` becomes the first ayah cut.
+ * Old review with the tail of its walk's run cut by `over` minutes, in reverse precedence: first the walk's own ayahs from
+ * the end (what was joined to the run for another reason is passed over, never cut with them), then a rescue joined to
+ * the run from its end; never a late, returned, check or assigned part joined to it. The task itself when nothing can be
+ * cut, null when nothing is left. `resume` becomes the first of the walk's own ayahs cut (never inside a joined part).
  */
 function trimRun(task: Task, over: number, snapshot: Snapshot): Task | null {
   const run = task.pieces?.find((p) => p.role === 'run');
@@ -139,23 +141,31 @@ function trimRun(task: Task, over: number, snapshot: Snapshot): Task | null {
   const lines = all.reduce((m, id) => m + AYAH_LINES[id], 0);
   if (!lines) return task;
   const perLine = minutesOf(task) / lines;
-  const late = new Set(idsOf((run.joined ?? []).filter((j) => j.role === 'overdue').flatMap((j) => j.ranges)));
+  const joined = new Set(idsOf((run.joined ?? []).flatMap((j) => j.ranges)));
+  const rescued = new Set(idsOf((run.joined ?? []).filter((j) => j.role === 'rescue').flatMap((j) => j.ranges)));
   const order = idsOf(run.ranges);
   // Ayahs of other pieces stay whatever happens (a run and a pulled piece never share an ayah, but be sure).
   const elsewhere = new Set(idsOf(task.pieces!.filter((p) => p !== run).flatMap((p) => p.ranges)));
-  let end = order.length;
+  const cutIds = new Set<number>();
   let freed = 0;
-  while (end > 0 && freed < over - 1e-9) {
-    const id = order[end - 1];
-    if (late.has(id) || elsewhere.has(id)) break;
-    freed += AYAH_LINES[id] * perLine;
-    end--;
-  }
-  if (end === order.length) return task;
-  const cutIds = new Set(order.slice(end));
+  let resume: number | undefined;
+  const cutFrom = (may: (id: number) => boolean) => {
+    for (let k = order.length - 1; k >= 0 && freed < over - 1e-9; k--) {
+      const id = order[k];
+      if (cutIds.has(id) || elsewhere.has(id) || !may(id)) continue;
+      freed += AYAH_LINES[id] * perLine;
+      cutIds.add(id);
+    }
+  };
+  // The walk's own ayahs first; it resumes at the first of them cut.
+  cutFrom((id) => !joined.has(id));
+  const own = order.filter((id) => !joined.has(id) && cutIds.has(id));
+  if (own.length) resume = own[0];
+  // Then rescue read with the run.
+  cutFrom((id) => rescued.has(id));
+  if (!cutIds.size) return task;
   const kept = new Set(all.filter((id) => !cutIds.has(id)));
-  const resume = order[end];
-  const out = keptTask(task, kept, snapshot, resume);
+  const out = keptTask(task, kept, snapshot, resume ?? task.resume);
   if (!out) return null;
   // Flags of late material no longer said once none of it is left (keptTask keeps `overdue` only with a late piece).
   const stillLate = !!out.overdue || (out.pieces ?? []).some((p) => (p.joined ?? []).some((j) => j.role === 'overdue'));
