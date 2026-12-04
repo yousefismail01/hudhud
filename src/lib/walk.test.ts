@@ -279,6 +279,16 @@ test('E40: a surah whose owed passage is read in a piece of its own is not passe
   expect(report.problems.filter((p) => !deadlineProblem(p))).toEqual([]);
 });
 
+// E41 (S2), found by the seed ensemble at seed 432: on day 175 At-Talaq's first passage (repair) was due in an overdue
+// piece, which its minutes cut after ayah 2; ayah 3 was recited lately, and the run, starting in that passage, read
+// ayahs 4 to 12. The two did not meet (joinSegments joined only pieces that touch), so the passage was in two pieces.
+// A piece and the run going on later in the same passage are one stretch.
+test('E41: a passage an overdue piece cuts short and the run goes on with is one piece (seed 432, three juz at 10, weak+steady)', () => {
+  const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 10, direction: 'juz', motives: ['weak', 'steady'] };
+  const report = check({ name: 'three juz', start: () => mixedStart(28, 30), settings, days: 176, pattern: 'mixed', seed: 432 });
+  expect(report.problems.filter((p) => !deadlineProblem(p))).toEqual([]);
+});
+
 describeLong('A4: a day never runs past its budget by more than max(3 minutes, 10%)', () => {
   const RECITERS: Record<string, () => Snapshot> = {
     nothing: () => emptySnapshot(),

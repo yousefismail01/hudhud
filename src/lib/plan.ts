@@ -2301,14 +2301,26 @@ const lastIdOf = (s: Segment) => {
  * Pieces that run on from each other made one, in reading order: one that ends
  * at the ayah before another begins takes it on, until none do. The run stays
  * first; a lone rescue is left as it is (the caller keeps it its own task).
+ *
+ * One that ends inside a passage the other goes on with, later in that passage, runs on from it too, though ayahs
+ * between them are read by neither (recited lately: FRESH_SHARE): a piece cut short inside a passage (an overdue
+ * piece at its minutes) and the run reading the rest of it are one stretch, never the passage in two pieces (E41, S2).
  */
+function runsOn(a: Segment, b: Segment, others: Segment[]): boolean {
+  const last = lastIdOf(a);
+  const first = firstIdOf(b);
+  if (last + 1 === first) return true;
+  if (last >= first || passageOfAyah(last) !== passageOfAyah(first)) return false;
+  return !others.some((s) => s.some((x) => x.take.ids.some((id) => id > last && id < first)));
+}
+
 function joinSegments(segments: Segment[]): Segment[] {
   const out = segments.map((s) => [...s]);
   for (let joined = true; joined; ) {
     joined = false;
     search: for (let i = 0; i < out.length; i++) {
       for (let j = 0; j < out.length; j++) {
-        if (i === j || lastIdOf(out[i]) + 1 !== firstIdOf(out[j])) continue;
+        if (i === j || !runsOn(out[i], out[j], out.filter((_, k) => k !== i && k !== j))) continue;
         // A rescue is read with the walk's run when it runs on from it (or into it); beside pulled
         // pieces it stays its own task, so slipping material keeps its own place in the day.
         const rescueOnly = (s: Segment) => s.every((x) => x.role === 'rescue');
