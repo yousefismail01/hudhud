@@ -149,7 +149,8 @@ const meets = (r, e) => (strict(r) ? e < 0 : e <= 0);
 /** Lower is better for every bound here (lateness, problems), except a lower bound. */
 const worse = (r, a, b) => (r.matcher.startsWith('toBeGreater') ? a < b : a > b);
 
-const figureOf = (r) => (r.value === null || r.bound === null ? (r.pass ? 0 : 1) : r.value);
+// The figure a row records: its value whenever it has one (a figure has no bound), else 0 when it holds, 1 when it fails.
+const figureOf = (r) => (r.value === null ? (r.pass ? 0 : 1) : r.value);
 
 /**
  * Seed by seed against the base, over the varied seeds both ran: worse / better / equal by the figure asserted, and the
@@ -180,7 +181,7 @@ function paired(sample, cand, base, moving) {
 function stats(seeds) {
   const single = seeds.get(0);
   const varied = [...seeds.values()].filter((r) => r.seed > 0);
-  const figure = (r) => (r.value === null || r.bound === null ? (r.pass ? 0 : 1) : r.value);
+  const figure = figureOf;
   const vals = varied.map(figure).sort((a, b) => a - b);
   const exc = varied.map(excessOf).sort((a, b) => a - b);
   const bounds = new Set(varied.map((r) => r.bound));
