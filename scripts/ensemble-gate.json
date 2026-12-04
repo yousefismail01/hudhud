@@ -101,6 +101,7 @@
     { "name": "dev", "seeds": [1, 60], "status": "development", "note": "the statistical gate's development set (owner: seeds 1-60)" },
     { "name": "aa", "seeds": [61, 120], "status": "calibration", "note": "base only: the A/A calibration of the gate (61-100 new, 101-120 already seen)" },
     { "name": "validation-401", "seeds": [401, 460], "status": "spent", "note": "held out; spent 2026-12-03 on E13 refined (e13-eval 2934acc) and its base (stat-gate 2eeb2c4): a later candidate needs a new set" },
-    { "name": "validation-501", "seeds": [501, 560], "status": "untouched", "note": "the next held-out set" }
+    { "name": "validation-501", "seeds": [501, 560], "status": "spent", "note": "held out; spent 2026-12-03 on E40 (e40 b099af0) and its base (65102d0): a later candidate needs a new set" },
+    { "name": "validation-601", "seeds": [601, 660], "status": "untouched", "note": "the next held-out set" }
   ]
 }
