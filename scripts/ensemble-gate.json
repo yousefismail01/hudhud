@@ -11,6 +11,7 @@
     { "class": "invariant", "file": "scheduling-audit", "line": "overBudgetDays\\)\\.toBe\\(0\\)", "why": "hard workload limit" },
     { "class": "invariant", "file": "scheduling-audit", "line": "expect\\(late\\)\\.toBe\\(st\\.behind\\)", "why": "the status agrees with the late material it reports (incorrect retention transition otherwise)" },
     { "class": "invariant", "file": "scheduling-audit", "line": "recoverDays\\)\\.not\\.toBeNull", "why": "recovery after a gap happens at all (persistence/recovery)" },
+    { "class": "invariant", "file": "scheduling-audit", "line": "excessEnd\\)\\.toBeLessThanOrEqual", "why": "E42d: below the needed minutes, the late passages a gap left beyond the same reciter without it never grow after return, and a three-week gap's are halved (recovery, judged where feasibility-dependent bounds do not apply)" },
     { "class": "invariant", "file": "shape-load", "line": "overAllowanceDays\\)\\.toBe\\(0\\)", "why": "G1 hard workload limit" },
     { "class": "invariant", "file": "shape-load", "line": "cov90\\)\\.toBe\\(1\\)", "why": "G2/G14 coverage: every memorized ayah reviewed within 90 days" },
     { "class": "invariant", "file": "shape-load", "line": "starved90\\)\\.toBe\\(0\\)", "why": "unaccounted starvation" },

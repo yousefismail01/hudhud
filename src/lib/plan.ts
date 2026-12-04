@@ -669,8 +669,6 @@ const MAX_OVERDUE_PIECES = 3;
  * more day still keeps it within its deadline. From then on it is a task whatever its size.
  */
 const OLD_TRIFLE_MINUTES = 0.1;
-/** The second pull pass's due material (E42c) is read only as a stretch of at least this many minutes. */
-const DUE_STRETCH_MIN = 1;
 /**
  * Days from its due day on that a trifle may still wait (see OLD_TRIFLE_MINUTES): it is a task by its
  * due day plus this at the latest. Under half of DEADLINE_SLACK_DAYS, which is kept for rest days and
@@ -1624,7 +1622,7 @@ export type PlanTrace = {
     wrapped: boolean;
     /** Minutes of the task pulled forward (overdue or back early) rather than walked. */
     pulledMinutes: number;
-    /** Of those, what the second pull pass took of minutes the run left unused (E42b, E42c): beyond the pieces' share. */
+    /** Of those, what the second pull pass took of minutes the run left unused (E42b): beyond the pieces' share. */
     leftoverMinutes: number;
     /** Something memorized was past its deadline today, so review was paid first. */
     late: boolean;
@@ -2789,7 +2787,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const tight = split.overloaded;
   // Keeping falls short (owner, 2026-12-04, G6, E42c): the minutes cannot keep what is memorized at the longest cycle
   // (`keepingShort`'s rule without the late count). New lines stay at what `allocate` gives, nothing, whatever the day's
-  // review leaves; its unused minutes go to late or due review (the second pull pass) or stay unused. Relearning (the
+  // review leaves; its unused minutes go to late review (the second pull pass) or stay unused. Relearning (the
   // floor) is sized as before. A session asked for is the reciter's own.
   const keepShort = !session && keepMinutes(load, settings) > settings.minutes + OVERLOAD_SLACK;
   const pullShare = tight ? OVERLOADED_PULL_SHARE : PULL_SHARE;
@@ -2952,8 +2950,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
 
   // Pieces pulled forward: set-aside material back early; then material needing repair that is
   // due, what is past its deadline, and what the walk would reach only after it, longest late first.
-  // `due`: a second-pass piece of due material, not late (E42c): brought forward, never said overdue.
-  type Pull = { takes: Take[]; role: 'overdue' | 'returned' | 'check' | 'assigned'; reason?: ReturnReason; due?: true };
+  type Pull = { takes: Take[]; role: 'overdue' | 'returned' | 'check' | 'assigned'; reason?: ReturnReason };
   const pulls: Pull[] = [];
   // The day's free minutes beyond its older review and those found for late material (new work's time),
   // and how much of them late passages that did not otherwise fit took (see the overdue pieces below).
@@ -3135,8 +3132,10 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   }
   // Second pull pass (E42b, E42c): minutes the run left of its own (it stopped before a resting passage it may only read
   // whole, or with less than SPLIT_FROM of the next passage room) go to late material left out of the day (or late
-  // tomorrow: at its deadline today), longest late first, then, while keeping falls short (`keepShort`: new work gets nothing), to due material (below); otherwise they
-  // stay new work's. Whole passages only (beginning a late passage in part left its tail late for days at seed 505).
+  // tomorrow: at its deadline today), longest late first; otherwise they stay new work's, or, while keeping falls short
+  // (`keepShort`: new work gets nothing), unused. (Due material read in them, on from where the run stopped, was built
+  // and measured: the passage the run stopped before then waited longer, and the longest gap at 15 juz and the whole
+  // Quran on short days grew by days; not kept.) Whole passages only (beginning a late passage in part left its tail late for days at seed 505).
   // Within the run's minutes, so never past the budget for review; the walk does not move for them. This is also what
   // keeps E42a's cases within their deadlines: a passage stepped over at a wrap against a lap the pieces made too short
   // is read in minutes the run leaves once late, instead of waiting for the pieces' share (sizing the lap and lookahead
@@ -3164,37 +3163,6 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         pulledToday.add(p.passage);
         left -= cost;
         secondPulled += cost;
-      }
-      // Due material, while keeping falls short: what the walk reads next, in mushaf order on from where the run stopped
-      // (past the passage it stopped before, which the walk still begins at tomorrow), whole passages, as one stretch: it
-      // ends at the first passage that waits and is not taken. (Due passages picked anywhere scattered the day in pieces.)
-      if (keepShort && left > EPS) {
-        const from = passageOfAyah(Math.min(Math.max(1, run.resume), TOTAL_AYAHS));
-        const due: Take[] = [];
-        for (let i = 0; i < TOTAL_PASSAGES && left > EPS; i++) {
-          const n = ((from - 1 + i) % TOTAL_PASSAGES) + 1;
-          const p = byNumber.get(n);
-          if (!p || p.recent || p.young || exclude.has(n)) continue;
-          const ids = ayahsOf(n, 0);
-          if (!ids.length) continue;
-          if (i === 0 && !due.length) continue;
-          const owed = out(p) && !isLate(p) && !resting(p, now) && isDueOn(p.dueDay, now);
-          const cost = ids.reduce((m, id) => m + AYAH_LINES[id] * p.perLine, 0);
-          if (!owed || cost > left + EPS) {
-            if (due.length) break;
-            continue;
-          }
-          due.push({ passage: n, ids, minutes: cost, partial: false });
-          left -= cost;
-        }
-        // Not for a trifle: a stretch under DUE_STRETCH_MIN minutes waits (a scatter of single ayahs otherwise).
-        const got = minutesIn(due);
-        if (due.length && got >= DUE_STRETCH_MIN - EPS) {
-          pulls.push({ takes: due, role: 'overdue', due: true });
-          block(due);
-          for (const t of due) pulledToday.add(t.passage);
-          secondPulled += got;
-        }
       }
     }
   }
@@ -3275,7 +3243,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       unit: 'passage',
       pieces,
       resume: resume > TOTAL_AYAHS ? 1 : resume,
-      ...(pulls.some((x) => x.role === 'overdue' && !x.due) ? { overdue: true } : {}),
+      ...(pulls.some((x) => x.role === 'overdue') ? { overdue: true } : {}),
       ...(lateIn ? { catchUp: true } : {}),
       ...(checkTakes.length ? { heartCheck: true } : {}),
       ...(assignedTakes.length ? { assigned: true } : {}),

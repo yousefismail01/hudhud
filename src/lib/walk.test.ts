@@ -176,7 +176,8 @@ function check(c: Case): Report {
           }
         }
         // It follows on from where the last recited run stopped.
-        if (d.agenda.walk) {
+        // Or a little before it in the same passage: the ayahs it passed there, due by their own review, begin the run (E43).
+        if (d.agenda.walk && !(ranges[0].start < d.agenda.walk && passageOfAyah(ranges[0].start) === passageOfAyah(d.agenda.walk))) {
           let id = d.agenda.walk;
           for (let n = 0; n <= TOTAL_AYAHS && id !== ranges[0].start; n++) {
             if (!walkMaySkip(d, id, pulled, mask, lapEnd, runRoom)) {
