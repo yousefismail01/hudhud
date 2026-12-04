@@ -669,6 +669,8 @@ const MAX_OVERDUE_PIECES = 3;
  * more day still keeps it within its deadline. From then on it is a task whatever its size.
  */
 const OLD_TRIFLE_MINUTES = 0.1;
+/** The second pull pass's due material (E42c) is read only as a stretch of at least this many minutes. */
+const DUE_STRETCH_MIN = 1;
 /**
  * Days from its due day on that a trifle may still wait (see OLD_TRIFLE_MINUTES): it is a task by its
  * due day plus this at the latest. Under half of DEADLINE_SLACK_DAYS, which is kept for rest days and
@@ -2574,30 +2576,6 @@ function lapDays(passages: Scheduled[], perDay: number, settings: PlanSettings, 
 }
 
 /**
- * The walk's own minutes a day (E42a): `minutes` of older review less what rescue and pulled pieces are expected to
- * take of them. Rescue: the weakest slipping passage, up to its share. Pieces: the material they are for (past its
- * deadline, due repair, a softened passage due), up to their share, less what the day's free minutes beyond older
- * review (`spare`) pay for late material on top. An estimate on the safe side: material the run itself reaches is
- * counted as a piece's, so the lap comes out longer, never shorter, than the walk takes.
- */
-function walkPace(old: Scheduled[], minutes: number, spare: number, tight: boolean, now: number): number {
-  if (minutes <= EPS) return 0;
-  let slip: Scheduled | null = null;
-  let late = 0;
-  let due = 0;
-  for (const p of old) {
-    if (p.strength < RESCUE_BELOW && (!slip || p.strength < slip.strength)) slip = p;
-    if (!p.reviewedAt) continue;
-    if (calendarDaysBetween(p.reviewedAt, now) > deadlineDays(p.tier, p.interval)) late += p.minutes;
-    else if ((p.tier === 'repair' || (p.softened && p.tier === 'standard')) && isDueOn(p.dueDay, now)) due += p.minutes;
-  }
-  const rescue = slip ? Math.min(slip.minutes, minutes * (tight ? OVERLOADED_RESCUE_SHARE : PULL_SHARE)) : 0;
-  const room = tight ? Math.max(0, minutes * OVERLOADED_PULL_SHARE - rescue) : Math.max(0, minutes - rescue) * PULL_SHARE;
-  const pieces = Math.min(room, Math.max(0, late - spare) + due);
-  return Math.max(0, minutes - rescue - pieces);
-}
-
-/**
  * Builds the tasks for a day. `closed` are the tasks already done today (frozen)
  * and `agenda` says what was skipped today and what is set aside: kinds done or
  * skipped are not built again, their passages are left out of the rest, and
@@ -2806,27 +2784,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // floor) is sized as before. A session asked for is the reciter's own.
   const keepShort = !session && keepMinutes(load, settings) > settings.minutes + OVERLOAD_SLACK;
   const pullShare = tight ? OVERLOADED_PULL_SHARE : PULL_SHARE;
-  // The walk's own pace (E42a): the day's older review less what rescue and pulled pieces are expected to take of it,
-  // on the days really recited. Sized from every minute of older review, the lap came out short whenever pieces took
-  // their share (a late backlog, due repair) or days were missed, so a resting passage passed at a wrap against it
-  // came back past its deadline, and the lookahead below pulled forward too late.
-  const paceFrom = tight ? baseLeft : Math.max(split.oldMinutes, baseLeft);
-  // What the walk reaches today anyway (from where it stands, its due material up to the day's older review) is read by
-  // the run, not by a piece: left out of the pieces' estimate.
-  const nearWalk = new Set<number>();
-  {
-    let minutes = 0;
-    const from = passageOfAyah(Math.min(Math.max(1, agenda.walk ?? 1), TOTAL_AYAHS));
-    for (let i = 0; i < TOTAL_PASSAGES && minutes < paceFrom; i++) {
-      const n = ((from - 1 + i) % TOTAL_PASSAGES) + 1;
-      const p = byNumber.get(n);
-      if (!p || p.recent || p.young || exclude.has(n) || resting(p, now)) continue;
-      nearWalk.add(n);
-      minutes += p.minutes;
-    }
-  }
-  const runPace = walkPace(old.filter((p) => !nearWalk.has(p.passage)), paceFrom, Math.max(0, free - baseLeft), tight, now) * attendedOf(agenda);
-  const lap = lapDays(old, runPace, settings, split.cycle, now, tight);
+  const lap = tight ? lapDays(old, baseLeft, settings, split.cycle, now, true) : lapDays(old, Math.max(split.oldMinutes, baseLeft), settings, split.cycle, now);
   const lapEnd = shiftDay(today, lap);
   const eligible = (p: Scheduled) => !p.recent && !p.young && !exclude.has(p.passage) && (!resting(p, now) || p.dueDay <= lapEnd);
   const early = (p: Scheduled) => resting(p, now);
@@ -3021,8 +2979,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         minutes += p.minutes;
       }
     }
-    // At the walk's own pace (`runPace`, E42a), not every minute of older review: the pieces take theirs.
-    const perWeek = runPace * activeDays(settings);
+    const perWeek = oldLeft * activeDays(settings);
     const pullResting = split.levers.focus !== 'balanced' || switchedLately(settings, now);
     // "Fix my weak spots" (lib/motives): material needing repair comes forward from this share of its interval, not only once due.
     const repairFrom = split.levers.repairFrom;
@@ -3169,10 +3126,12 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   }
   // Second pull pass (E42b, E42c): minutes the run left of its own (it stopped before a resting passage it may only read
   // whole, or with less than SPLIT_FROM of the next passage room) go to late material left out of the day, longest late
-  // first, then, while keeping falls short (`keepShort`: new work gets nothing), to due material left out, soonest due
-  // first; otherwise they stay new work's. Whole passages only (beginning a late passage in part left its tail late for
-  // days at seed 505).
-  // Within the run's minutes, so never past the budget for review; the walk does not move for them.
+  // first, then, while keeping falls short (`keepShort`: new work gets nothing), to due material (below); otherwise they
+  // stay new work's. Whole passages only (beginning a late passage in part left its tail late for days at seed 505).
+  // Within the run's minutes, so never past the budget for review; the walk does not move for them. This is also what
+  // keeps E42a's cases within their deadlines: a passage stepped over at a wrap against a lap the pieces made too short
+  // is read in minutes the run leaves once late, instead of waiting for the pieces' share (sizing the lap and lookahead
+  // from the run's expected minutes instead was measured: more pieces and more lateness elsewhere, not kept).
   let secondPulled = 0;
   if (run && !skip.has('old')) {
     let left = Math.max(0, runCap - run.minutes);
@@ -3181,21 +3140,49 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       const out = (p: Scheduled) => p.reviewedAt > 0 && !inRun.has(p.passage) && !pulledToday.has(p.passage) && rescue?.take.passage !== p.passage;
       const lateness = (p: Scheduled) => ageOf(p) - deadlineOf(p);
       const lateOnes = old.filter((p) => out(p) && isLate(p)).sort((a, b) => lateness(b) - lateness(a) || a.passage - b.passage);
-      const dueOnes = keepShort
-        ? old.filter((p) => out(p) && !isLate(p) && !resting(p, now) && isDueOn(p.dueDay, now)).sort((a, b) => (a.dueDay < b.dueDay ? -1 : a.dueDay > b.dueDay ? 1 : a.passage - b.passage))
-        : [];
-      for (const p of [...lateOnes, ...dueOnes]) {
+      for (const p of lateOnes) {
         if (left <= EPS) break;
         const ids = ayahsOf(p.passage, 0);
         if (!ids.length) continue;
         const cost = ids.reduce((m, id) => m + AYAH_LINES[id] * p.perLine, 0);
         if (cost > left + EPS) continue;
         const take = { passage: p.passage, ids, minutes: cost, partial: false };
-        pulls.push({ takes: [take], role: 'overdue', ...(isLate(p) ? {} : { due: true }) });
+        pulls.push({ takes: [take], role: 'overdue' });
         block([take]);
         pulledToday.add(p.passage);
         left -= cost;
         secondPulled += cost;
+      }
+      // Due material, while keeping falls short: what the walk reads next, in mushaf order on from where the run stopped
+      // (past the passage it stopped before, which the walk still begins at tomorrow), whole passages, as one stretch: it
+      // ends at the first passage that waits and is not taken. (Due passages picked anywhere scattered the day in pieces.)
+      if (keepShort && left > EPS) {
+        const from = passageOfAyah(Math.min(Math.max(1, run.resume), TOTAL_AYAHS));
+        const due: Take[] = [];
+        for (let i = 0; i < TOTAL_PASSAGES && left > EPS; i++) {
+          const n = ((from - 1 + i) % TOTAL_PASSAGES) + 1;
+          const p = byNumber.get(n);
+          if (!p || p.recent || p.young || exclude.has(n)) continue;
+          const ids = ayahsOf(n, 0);
+          if (!ids.length) continue;
+          if (i === 0 && !due.length) continue;
+          const owed = out(p) && !isLate(p) && !resting(p, now) && isDueOn(p.dueDay, now);
+          const cost = ids.reduce((m, id) => m + AYAH_LINES[id] * p.perLine, 0);
+          if (!owed || cost > left + EPS) {
+            if (due.length) break;
+            continue;
+          }
+          due.push({ passage: n, ids, minutes: cost, partial: false });
+          left -= cost;
+        }
+        // Not for a trifle: a stretch under DUE_STRETCH_MIN minutes waits (a scatter of single ayahs otherwise).
+        const got = minutesIn(due);
+        if (due.length && got >= DUE_STRETCH_MIN - EPS) {
+          pulls.push({ takes: due, role: 'overdue', due: true });
+          block(due);
+          for (const t of due) pulledToday.add(t.passage);
+          secondPulled += got;
+        }
       }
     }
   }

@@ -4,7 +4,9 @@ import { settleAgenda, skipTask } from '@/lib/agenda';
 import { expectedRating, withRecitation } from '@/lib/forecast';
 import {
   type Agenda,
+  assumedCost,
   buildPlan,
+  dayAllowance,
   FRESH_SHARE,
   isDueOn,
   NO_AGENDA,
@@ -201,7 +203,13 @@ export function walkMaySkip(d: SimDay, id: number, pulled: ReadonlySet<number>, 
   if (o.tier === 'recent' || !!o.young || ((o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time) && o.dueDay > lapEnd)) return true;
   // Old review reads whole surahs (plan.ts walkWhole): a resting passage is passed with its surah when nothing of the
   // surah is owed today (a standard or due passage with ayahs not recited lately).
-  return (o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time) && !surahOwed(d, passageOfAyah(id), mask);
+  if (!((o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time))) return false;
+  if (!surahOwed(d, passageOfAyah(id), mask)) return true;
+  // A resting passage longer than the whole day and its allowance, in a surah owed today: never divided, so the run steps
+  // over it to what is owed (E43). Judged against the budget (the run's minutes are at most that), so only a passage that
+  // could not have been read whole on any day of this budget.
+  const cost = assumedCost({ id: 'old', kind: 'old', title: '', subtitle: '', ranges: [o.range], noor: 0, minutes: 0, done: false, unit: 'passage' } as Task, d.before, d.time).review.minutes * d.settings.speed.review;
+  return cost > d.settings.minutes + dayAllowance(d.settings.minutes);
 }
 
 /** True when some passage of the surah passage `p` is in is owed to old review today (see `walkMaySkip`). */

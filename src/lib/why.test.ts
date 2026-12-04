@@ -79,7 +79,9 @@ describe('reasons agree with what the engine did, over a simulated month', () =>
             const surahOf = (n: number) => surahOfAyah(passageRange(n).start).n;
             if (o.tier === 'firm' || o.tier === 'settled') expect(owed(p.passage) || why.passages.some((q) => q.passage !== p.passage && surahOf(q.passage) === surahOf(p.passage) && owed(q.passage))).toBe(true);
             const piece = task.pieces!.find((x) => x.ranges.some((r) => r.start <= passageRange(p.passage).end && r.end >= passageRange(p.passage).start))!;
-            expect(p.chosen).toBe(piece.role === 'run' ? 'walk' : piece.role);
+            // A part joined to the run for another reason (a late piece read on from it, E42b) keeps that reason.
+            const joined = (piece.joined ?? []).find((j) => j.ranges.some((r) => r.start <= passageRange(p.passage).end && r.end >= passageRange(p.passage).start));
+            expect(p.chosen).toBe(joined ? joined.role : piece.role === 'run' ? 'walk' : piece.role);
           }
           // Pieces are the engine's, the run first; a run that continues from yesterday says where.
           expect(why.pieces.map((x) => x.role)).toEqual(task.pieces!.map((x) => x.role));
