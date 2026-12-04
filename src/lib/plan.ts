@@ -2657,15 +2657,21 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     for (let id = start; id <= end; id++) if (waits(id, fresh)) return true;
     return false;
   };
-  // The same, recited lately or not: what a surah the run has entered is read through (walkWhole). A passage part of
-  // which is already taken today (rescue, a pulled piece, a check) is read as `walk` reads it, what is left of it not
-  // recited lately, so the two read as one stretch (joinSegments) and nothing in it is read twice.
+  // The same, recited lately or not: what a surah the run has entered is read through (walkWhole). Of a passage part of
+  // which is already taken today (rescue, a pulled piece, a check), what is left of it, so the two read as one stretch
+  // (joinSegments) and nothing in it is read twice: before the piece as `walk` reads it (not recited lately), after it
+  // everything (leaving its ayahs recited lately out there left a hole inside the run beside the piece: the surah read
+  // in part, E40 review).
   const allOf = (p: number, from: number) => {
     const { start, end } = passageRange(p);
-    for (let id = start; id <= end; id++) if (blocked[id]) return ayahsOf(p, from);
+    let after = 0;
+    for (let id = end; id >= start && !after; id--) if (blocked[id]) after = id + 1;
+    if (!after) after = start;
+    const fresh = freshOf(p);
     const out: number[] = [];
     for (let id = Math.max(start, from); id <= end; id++) {
-      if (snapshot.state[id] !== AyahState.Memorized || masks.review?.[id]) continue;
+      if (snapshot.state[id] !== AyahState.Memorized || masks.review?.[id] || blocked[id]) continue;
+      if (id < after && !waits(id, fresh)) continue;
       out.push(id);
     }
     return out;
