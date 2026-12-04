@@ -227,15 +227,16 @@ function surahOwed(d: SimDay, p: number, mask: Uint8Array): boolean {
 
 /**
  * Runs the plan day by day (`simulateRun`). Under a seed ensemble (lib/testing-ensemble, `ENSEMBLE_SEED` > 0) the run's
- * draws are offset and the starting ages jittered by the seed; otherwise exactly the single trajectory.
+ * draws are offset and the starting ages jittered by the seed; otherwise exactly the single trajectory. `seed` names one
+ * ensemble variation explicitly (a pin for a defect the ensemble found), whatever the environment says.
  */
-export function simulate(opts: Parameters<typeof simulateRun>[0]): ReturnType<typeof simulateRun> {
+export function simulate(opts: Parameters<typeof simulateRun>[0], seed = ENSEMBLE_SEED): ReturnType<typeof simulateRun> {
   noteSimulation(opts.settings.minutes, opts.days);
-  if (!ENSEMBLE_SEED) return simulateRun(opts);
+  if (!seed) return simulateRun(opts);
   const before = salt;
-  salt = VARY_DRAWS ? ENSEMBLE_SEED * SALT_STEP : 0;
+  salt = VARY_DRAWS ? seed * SALT_STEP : 0;
   try {
-    return simulateRun({ ...opts, start: VARY_AGES ? jitterReviews(opts.start, ENSEMBLE_SEED, opts.now ?? NOW) : opts.start });
+    return simulateRun({ ...opts, start: VARY_AGES ? jitterReviews(opts.start, seed, opts.now ?? NOW) : opts.start });
   } finally {
     salt = before;
   }

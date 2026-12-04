@@ -2072,7 +2072,9 @@ function walk(
  *   its ayahs recited lately (FRESH_SHARE) are read with it, so there is no gap inside it. A surah nothing of
  *   which is due is passed, as `walk` passes a passage. Entry needs a passage due, and what is read becomes
  *   fresh, so the same surah is not entered again the next day (the bug of an earlier attempt that read every
- *   ayah however lately recited: a lone standard passage came back day after day).
+ *   ayah however lately recited: a lone standard passage came back day after day). A passage owed today but read
+ *   in a piece of its own (an overdue piece, rescue: `taken`) leaves its surah owed too: entered by a passage due
+ *   within the lap, it is read through beside the piece, not passed with those passages left behind the walk (E40, S4).
  * - It is read whole when it fits what is left of the day's minutes, or, when something of it is owed today (not
  *   only resting passages taken ahead of their due day), within `over` more: the day's allowance (DAY_OVER_*),
  *   never past the budget for review; new work keeps its minutes and gives up only its own allowance (compose's
@@ -2148,12 +2150,16 @@ function walkWhole(
     if (last < p) break;
     const parts: Part[] = [];
     let cut = false;
+    // A passage of this surah owed today but read in a piece of its own (an overdue piece, rescue): the surah is owed
+    // all the same, so the resting passages due within the lap that enter it are read through, never passed (E40, S4).
+    let pieceOwed = false;
     for (let q = p; q <= last; q++) {
+      const info = byNumber.get(q);
+      if (taken(q) && info && inOld(info) && eligible(info) && !early(info)) pieceOwed = true;
       if ((takes.length || parts.length) && taken(q)) {
         cut = true;
         break;
       }
-      const info = byNumber.get(q);
       if (!info || !inOld(info)) continue;
       const from = q === first.passage && !wrapped && seen === 0 ? first.from : 0;
       const ids = allOf(q, from);
@@ -2178,7 +2184,7 @@ function walkWhole(
     }
     // The allowance is only for a surah something of which is owed today: resting passages taken ahead of their
     // due day (`early`) alone are read when the day has room for them, never past it.
-    const owed = parts.some((b) => b.due && !early(b.info));
+    const owed = pieceOwed || parts.some((b) => b.due && !early(b.info));
     if (owed && minutes + total <= limit + over + EPS) {
       // Finished within the day's allowance: the run ends at this surah's end.
       for (const b of parts) take(b);

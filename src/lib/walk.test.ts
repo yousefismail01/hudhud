@@ -52,7 +52,17 @@ type Report = {
   settledLow: number;
 };
 
-type Case = { name: string; start: () => Snapshot; settings: PlanSettings; days: number; pattern: Pattern; away?: [number, number]; agenda?: (start: Snapshot) => Agenda };
+type Case = {
+  name: string;
+  start: () => Snapshot;
+  settings: PlanSettings;
+  days: number;
+  pattern: Pattern;
+  away?: [number, number];
+  agenda?: (start: Snapshot) => Agenda;
+  /** One seed-ensemble variation (lib/testing-ensemble), named explicitly: a pin for what the ensemble found. */
+  seed?: number;
+};
 
 /** Runs one case and checks every day it is opened. */
 function check(c: Case): Report {
@@ -200,7 +210,7 @@ function check(c: Case): Report {
         if (late > TOLERANCE_DAYS) problem(d, `ayah ${id} (${o.tier}) unreviewed ${late} days past its deadline`);
       }
     },
-  });
+  }, c.seed);
   return report;
 }
 
@@ -257,6 +267,16 @@ test('late material is paid first up to the whole day: a day that holds new work
   });
   expect(held).toBeGreaterThan(0);
   expect(problems).toEqual([]);
+});
+
+// E40 (S4), found by the seed ensemble at seed 55: on day 68 the walk stood at the end of Al-Ahzab (resting, passed
+// with its surah); Saba's first passage was due repair, read in an overdue piece of its own, and the run, finding
+// nothing else of Saba due, passed the rest of it (resting passages due within the lap) and began in Fatir. A
+// passage owed today in a piece of its own leaves its surah owed: the run reads the rest of it beside the piece.
+test('E40: a surah whose owed passage is read in a piece of its own is not passed by the walk (seed 55, ten juz at 30, weak+steady)', () => {
+  const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 30, direction: 'juz', motives: ['weak', 'steady'] };
+  const report = check({ name: 'ten juz', start: () => mixedStart(21, 30), settings, days: 70, pattern: 'mixed', seed: 55 });
+  expect(report.problems.filter((p) => !deadlineProblem(p))).toEqual([]);
 });
 
 describeLong('A4: a day never runs past its budget by more than max(3 minutes, 10%)', () => {
