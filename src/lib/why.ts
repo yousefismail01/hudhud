@@ -368,7 +368,8 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
     // the walk may have stepped over resting, set-aside or unlearned material, or begun a new round. Once the task is
     // recited the saved position has moved on past it, and the task does not keep where it stood before: nothing is said.
     const from = traced ? traced.old?.from ?? null : task.done ? null : agenda.walk;
-    const newRound = Boolean(run && begin && from && begin < from);
+    // The run may begin a little before where it stood, in the same passage: the ayahs it passed there (E43). Not a new round.
+    const newRound = traced?.old ? Boolean(run && traced.old.restarted) : Boolean(run && begin && from && begin < from && passageOfAyah(begin) !== passageOfAyah(from));
     const continuesFrom = run && begin && from && from > 1 && !newRound ? refOf(from - 1) : null;
     const picksUpAt = run && begin && from && !newRound && begin > from ? refOf(begin) : null;
     const wrapsToday = Boolean(traced?.old?.wrapped);

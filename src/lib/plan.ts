@@ -2089,7 +2089,8 @@ function walk(
  *   day's first and longer than the whole day (`walk`'s rule), so a few ayahs of a passage are left only on a day whose
  *   older review is shorter than one passage. A resting one is never divided: as the day's first it is read whole
  *   within the allowance rather than waiting for a day with room for it (the walk stood still meanwhile); only one
- *   longer than the day and its allowance waits.
+ *   longer than the day and its allowance is stepped over when a later passage of its surah is owed today (the run goes
+ *   on to that one, E43), and otherwise waits.
  *
  * `walk` keeps everything else: late passages finished with `lateRoom`, a passage taken today in a piece of its
  * own ends the run, and the run wraps past An-Nas and stops before where it began. Exported for its tests.
@@ -2216,7 +2217,7 @@ export function walkWhole(
     // Divided at its passages, from the first one due (what rests before it is passed, as the walk passes it).
     const from = parts.findIndex((b) => b.due);
     for (const b of parts.slice(0, from)) stepped.push(b.p);
-    for (const b of parts.slice(from)) {
+    for (const [k, b] of parts.slice(from).entries()) {
       if (minutes + b.cost <= limit + EPS) {
         take(b);
         continue;
@@ -2231,7 +2232,12 @@ export function walkWhole(
           // room for all of it left the run empty, the walk standing still, day after day until it fell due (a stall):
           // it is read whole within the day's allowance when that holds it; only one longer than that waits.
           if (b.cost <= limit + over + EPS) take(b);
-          else resume = b.ids[0];
+          else if (parts.slice(from + k + 1).some((x) => x.due && !early(x.info))) {
+            // Longer than the day and its allowance, in a surah owed today: stepped over to what is owed (E43: waiting
+            // left the run empty, the walk standing still and the owed passage unread, S4). Never divided.
+            stepped.push(b.p);
+            continue;
+          } else resume = b.ids[0];
           break walking;
         }
         // The day's first passage, longer than the whole day: divided by ayahs, at least one, as `walk` does. (Taking
@@ -2797,8 +2803,10 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   let pastDue = 0;
   const wholeInReach = new Set(reach?.takes.filter((t) => !t.partial).map((t) => t.passage) ?? []);
   // The passage the walk begins in, entered mid-way (it stopped inside it), may hold ayahs before where it begins that
-  // are due by their own last review: the walk has passed them, and reading on would leave them a whole lap. They are
-  // pulled today, as a piece of their own read with the run (late material paid first: not counted as in reach).
+  // are due by their own last review: the walk has passed them, and reading on would leave them a whole lap. The run
+  // begins at the first of them today and reads on in order (E43: as a piece of their own they were marked overdue though
+  // not late, could not be cut by the hard limit, and on a short day were read in part beside the run: one passage in two
+  // pieces, and review over the budget). Late material is paid first: the passage is not counted as in reach.
   const startPassage = passageOfAyah(Math.min(Math.max(1, begin), TOTAL_AYAHS));
   const behind: number[] = [];
   {
@@ -3046,19 +3054,6 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       block(piece.takes);
       for (const t of piece.takes) pulledPassages.add(t.passage);
     }
-    // What the walk passed in the passage it begins in (`behind`): after late and pulled pieces, before the rest of the
-    // run, read with it.
-    if (behind.length) {
-      const p = byNumber.get(startPassage)!;
-      // The walk's own debt (it passed them): from the run's minutes too, not only the pieces' share (the run is sized after).
-      const fit = prefix(behind, p.perLine, Math.max(pullRoom, afterRescue) - used, pulls.length === 0 && afterRescue >= AYAH_LINES[behind[0]] * p.perLine);
-      if (fit.ids.length) {
-        const take = { passage: startPassage, ids: fit.ids, minutes: fit.minutes, partial: fit.ids.length < behind.length };
-        pulls.push({ takes: [take], role: 'overdue' });
-        used += fit.minutes;
-        block([take]);
-      }
-    }
   }
   const pulled = pulls.reduce((s, x) => s + minutesIn(x.takes), 0);
   // The yearly checks are read with the day's pieces.
@@ -3082,7 +3077,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // so the day stays within it.
   const runOver = () => Math.max(0, free - runLimit - pulled - checked - (rescue?.take.minutes ?? 0));
   let runCap = runLimit;
-  let run = !skip.has('old') ? runWalk(begin, runLimit, runOver(), lateLeft, isLate, taken) : null;
+  const runFrom = behind.length ? behind[0] : begin;
+  let run = !skip.has('old') ? runWalk(runFrom, runLimit, runOver(), lateLeft, isLate, taken) : null;
   // Late material in the first pass's reach was not counted as late material to pay first, since the
   // walk would read it. When rescue and pulled pieces leave the run too little to get there, it is paid
   // first after all: the run takes what it needs to get as far as the last such passage, out of the
@@ -3102,7 +3098,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     const room = Math.max(0, spare - spareUsed);
     const short = Math.min(Math.max(0, owed - runLimit), room);
     if (short > EPS) {
-      const longer = runWalk(begin, runLimit + short, Math.max(0, runOver() - short), lateLeft, isLate, taken);
+      const longer = runWalk(runFrom, runLimit + short, Math.max(0, runOver() - short), lateLeft, isLate, taken);
       if (longer.minutes > run.minutes + EPS) {
         run = longer;
         runCap = runLimit + short;
@@ -3211,7 +3207,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         resumed: agenda.walk !== null && agenda.walk > 0,
         from: agenda.walk,
         // Began behind the saved position: nothing was left after it, so the walk started a new round.
-        restarted: agenda.walk !== null && run.takes.length > 0 && runBegin < agenda.walk,
+        restarted: agenda.walk !== null && run.takes.length > 0 && runBegin < runFrom,
         wrapped: run.wrapped,
         stepped: run.stepped,
         continues: !!lastOfRun?.partial,

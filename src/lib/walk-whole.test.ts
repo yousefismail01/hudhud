@@ -3,7 +3,7 @@
  * Follow-ups of E40's independent review (docs/quality/engine-audit/CLOSURE.md, E40): a surah owed only for a piece read
  * beside it is never read in half; a piece on material recited lately owes the walk nothing; the walk never stands still.
  */
-import { AYAH_LINES, passageRange } from '@/data/quran';
+import { AYAH_LINES, juzRange, passageRange } from '@/data/quran';
 import { buildPlan, DEFAULT_SETTINGS, joinSegments, NO_AGENDA, walkWhole } from '@/lib/plan';
 import { juz, NOW, snapshotOf } from '@/lib/testing';
 
@@ -95,10 +95,31 @@ test.each([
   expect(r.resume).toBe(passageRange(381).end + 1);
 });
 
-test('a resting passage longer than the day and its allowance is never divided: it waits (cut passages and tails otherwise)', () => {
+// E43 (F3), independent review of the walk follow-ups: this case was asserted as `passages [] and resume at Ya-Sin` (the
+// resting passage waits). That encoded a defect: 382 is owed today in the same surah, so the run stood empty, the walk
+// stood still and the owed passage went unread (S4: an owed surah is never passed, the walk moves on), its minutes
+// unused. Replacement contract: a resting passage longer than the day and its allowance is never divided; in a surah
+// owed today it is stepped over to the owed passage (read as the day's first, divided by ayahs only because it is
+// longer than the day); in a surah nothing of which is owed it waits (the calm day's no-divide intent, kept below).
+test('a resting passage longer than the day and its allowance is never divided: in a surah owed today the run steps over it to the owed passage (E43)', () => {
   const r = run({ 381: 'rest', 382: 'std' }, YASIN, 10, 3);
+  expect(r.passages).toEqual([382]);
+  expect(r.passages).not.toContain(381);
+  expect(r.minutes).toBeGreaterThan(0);
+  expect(r.minutes).toBeLessThanOrEqual(10 + 1);
+});
+
+test('a resting passage longer than the day and its allowance, in a surah nothing of which is owed, waits: never divided', () => {
+  const r = run({ 381: 'rest', 382: 'rest', 383: 'rest', 384: 'rest', 385: 'rest' }, YASIN, 10, 3);
   expect(r.passages).toEqual([]);
   expect(r.resume).toBe(YASIN);
+});
+
+test('boundary: a resting passage that fits the day and its allowance is read whole, the owed one after it not reached', () => {
+  // 381 is 13.8 lines: within 10 + 4, read whole (da89049), and the run ends there.
+  const r = run({ 381: 'rest', 382: 'std' }, YASIN, 10, 4);
+  expect(r.passages).toEqual([381]);
+  expect(r.partial).toEqual([false]);
 });
 
 // E41 review follow-up: a piece and the run later in the same passage were joined over any gap no other piece held,
@@ -127,8 +148,51 @@ test('late ayahs before where the walk stands in its first passage are read the 
     const plan = buildPlan(snapshot, { ...DEFAULT_SETTINGS, minutes, goal: 'keep' }, NOW, { ...NO_AGENDA, walk: 5221 });
     const read = new Set(plan.filter((t) => t.kind !== 'new').flatMap((t) => t.ranges.flatMap((r) => Array.from({ length: r.end - r.start + 1 }, (_, k) => r.start + k))));
     expect([5218, 5219, 5220].filter((id) => !read.has(id))).toEqual([]);
-    // Read as one stretch with the run, the walk's own part still beginning where it stands.
-    const run = plan.find((t) => t.kind === 'old')!.pieces!.find((p) => p.role === 'run')!;
-    expect(run.joined?.find((j) => j.role === 'overdue')?.ranges).toEqual([{ start: 5218, end: 5220 }]);
+    // Read as one stretch with the run. Since E43 the run itself begins at the first of them (they were a joined
+    // 'overdue' part: uncuttable, and read in part beside the run on a short day); being late, the task says catching up.
+    const old = plan.find((t) => t.kind === 'old')!;
+    const run = old.pieces!.find((p) => p.role === 'run')!;
+    expect(run.ranges[0].start).toBe(5218);
+    expect(old.pieces!.filter((p) => p.ranges.some((r) => r.start <= 5224 && r.end >= 5218))).toHaveLength(1);
+    expect(old.catchUp).toBe(true);
   }
+});
+
+// E43 (F1, F2), independent review of the walk follow-ups. Passage 26 (2:204-217); the walk stands at 210.
+const idsIn = (rs: { start: number; end: number }[]) => rs.flatMap(({ start, end }) => Array.from({ length: end - start + 1 }, (_, k) => start + k));
+describe('ayahs the walk passed in its first passage are the walk\'s own (E43)', () => {
+  // F1: due, not late (interval 14, reviewed 15-35 days ago at 0.97): they were joined as 'overdue', so the task was
+  // marked Overdue (coral) and Today advised late review first, though nothing was late.
+  test.each([15, 20, 25])('due but not late (reviewed %i days ago): read by the run in order, never marked overdue', (age) => {
+    const snapshot = snapshotOf([
+      { ranges: [{ start: 204, end: 217 }], strength: 0.97, reviewedDaysAgo: age },
+      { ranges: [{ start: 218, end: 260 }], strength: 0.95, reviewedDaysAgo: 5 },
+    ]);
+    const plan = buildPlan(snapshot, { ...DEFAULT_SETTINGS, minutes: 20, goal: 'keep' }, NOW, { ...NO_AGENDA, walk: 210 });
+    const old = plan.find((t) => t.kind === 'old')!;
+    expect(old.overdue).toBeFalsy();
+    expect(old.pieces!.map((p) => p.role)).toEqual(['run']);
+    expect(old.pieces![0].joined ?? []).toEqual([]);
+    expect(old.pieces![0].ranges[0]).toEqual({ start: 204, end: 217 });
+  });
+  // F2: overloaded (Juz 3 70 days late), passage 26 due: an overdue piece 204-207, the run 210 alone, 208-209 left: the
+  // passage in two pieces, and older review 3.0 at 3 minutes (4.3 at 4) where the walk standing at 204 gives 2.6 (3.9).
+  test.each([3, 4, 6])('overloaded at %i minutes: the passage is one piece, read from its first waiting ayah, review as with the walk at 204', (minutes) => {
+    const snapshot = snapshotOf([
+      { ranges: [juzRange(3)], strength: 0.9, reviewedDaysAgo: 70 },
+      { ranges: [juzRange(4), juzRange(5)], strength: 0.9, reviewedDaysAgo: 3 },
+      { ranges: [{ start: 204, end: 209 }], strength: 0.9, reviewedDaysAgo: 31 },
+      { ranges: [{ start: 210, end: 217 }], strength: 0.9, reviewedDaysAgo: 31 },
+    ]);
+    const settings = { ...DEFAULT_SETTINGS, minutes, days: [true, true, true, true, true, true, true] };
+    const at = (walk: number) => buildPlan(snapshot, settings, NOW, { ...NO_AGENDA, walk }).find((t) => t.kind === 'old')!;
+    const old = at(210);
+    const of26 = old.pieces!.filter((p) => p.ranges.some((r) => r.start <= 217 && r.end >= 204));
+    expect(of26).toHaveLength(1);
+    const read = idsIn(of26[0].ranges).filter((id) => id >= 204 && id <= 217);
+    // In order from 204, no hole.
+    expect(read).toEqual(Array.from({ length: read.length }, (_, k) => 204 + k));
+    expect(old.minutes!).toBeLessThanOrEqual(minutes + 1e-9);
+    expect(old.minutes!).toBeCloseTo(at(204).minutes!, 6);
+  });
 });
