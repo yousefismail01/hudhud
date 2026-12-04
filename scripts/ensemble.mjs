@@ -48,6 +48,8 @@ export const ENSEMBLE_ONLY = [
   '25 juz kept at 60, mixed',
   // Every load journey (owner, 2026-12-03, lateness metric correction: re-baseline on them all).
   'load: J',
+  // The shape grid (fragmentation, tails, review frequency, unit episodes): the statistical gate's stochastic figures.
+  'shape: ',
 ].join('|');
 
 function args(argv) {

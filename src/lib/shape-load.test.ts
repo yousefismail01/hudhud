@@ -149,6 +149,8 @@ const SHAPE_COLS: [string, string][] = [
   ['surah2pcs', 'sameSurahMultiPiece'], ['reversed', 'reversedPieces'], ['1ayahPc', 'oneAyahPieces'], ['tails', 'tails'], ['rescCut', 'rescuePrefix'],
   ['lateAyahDays45+', 'lateAD45'], ['maxLate45+', 'lateX45'], ['maxAge', 'maxAge'], ['rep<3d', 'repOldOld'], ['early%', 'earlyPct'],
   ['shortJust', 'shortJustified'], ['shortUnnec', 'shortUnnecessary'],
+  ['uDaysR', 'unitDaysResting'], ['uSplitR', 'unitSplitResting'], ['uEpR', 'unitEpisodesResting'], ['uDaysA', 'unitDaysAll'], ['uSplitA', 'unitSplitAll'],
+  ['oldReps', 'oldReps'], ['gapRatio', 'meanGapRatio'],
 ];
 const month = (m: Metrics, i: number) => (m.rangesByMonth[i] === undefined || Number.isNaN(m.rangesByMonth[i]) ? '–' : +m.rangesByMonth[i].toFixed(2));
 const loadRow = (m: Metrics) =>

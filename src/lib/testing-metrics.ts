@@ -15,7 +15,7 @@
  * - `shortCutJustified`: PLAN.md §7.4's independent reference for a short surah read in part. It
  *   never reads the engine's trace or outlook: only the snapshot, the day's held set and the budget.
  */
-import { AYAH_LINES, ayahRef, juzRange, passageOfAyah, passageRange, surahOfAyah, surahRange, TOTAL_AYAHS, TOTAL_PASSAGES, type AyahRange } from '@/data/quran';
+import { AYAH_LINES, ayahRef, hizbOfAyah, juzRange, passageOfAyah, passageRange, surahOfAyah, surahRange, TOTAL_AYAHS, TOTAL_PASSAGES, type AyahRange } from '@/data/quran';
 import { SHORT_SURAHS } from '@/lib/heart';
 import { type Agenda, dayAllowance, daysPastDeadline, deadlineDays, DEFAULT_SETTINGS, explainPlan, FRESH_SHARE, keepingShort, type PassageOutlook, planStatus, type PlanSettings, RECENT_DAYS, type Task, YOUNG_DAYS } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
@@ -816,6 +816,52 @@ export const SHAPE_PROFILES: ShapeProfile[] = [
   { name: 'growing-from-zero', start: () => snapshotOf([]), goal: 'all', minutes: [30, 60], days: 365, patterns: ['solid', 'mixed'] },
 ];
 
+/**
+ * E13's direct measure (D-A): the reading unit of an ayah, independent of the engine's own: its surah, or its surah and
+ * hizb when the surah is longer than a hizb's ten pages (150 lines). Only units of two or more passages are counted.
+ */
+const UNIT_OF: Int32Array = (() => {
+  const unit = new Int32Array(TOTAL_AYAHS + 2);
+  const lines = new Float64Array(115);
+  for (let id = 1; id <= TOTAL_AYAHS; id++) lines[surahOfAyah(id).n] += AYAH_LINES[id];
+  for (let id = 1; id <= TOTAL_AYAHS; id++) {
+    const n = surahOfAyah(id).n;
+    unit[id] = lines[n] > 150 ? n * 100 + hizbOfAyah(id) - hizbOfAyah(surahRange(n).start) + 1 : n * 100;
+  }
+  return unit;
+})();
+const UNIT_PASSAGES: Map<number, number> = (() => {
+  const count = new Map<number, Set<number>>();
+  for (let id = 1; id <= TOTAL_AYAHS; id++) {
+    const set = count.get(UNIT_OF[id]) ?? new Set<number>();
+    set.add(passageOfAyah(id));
+    count.set(UNIT_OF[id], set);
+  }
+  return new Map([...count].map(([u, s]) => [u, s.size]));
+})();
+/** Days a unit's read days are gathered into one episode (a window shorter than any resting interval). */
+const EPISODE_DAYS = 7;
+/** Episodes of a unit's read days: each opens on a read day and holds the read days within EPISODE_DAYS of it. */
+function episodesOf(reads: Map<number, Set<number>>): { episodes: number; days: number; split: number } {
+  let episodes = 0;
+  let days = 0;
+  let split = 0;
+  for (const [unit, set] of reads) {
+    if ((UNIT_PASSAGES.get(unit) ?? 0) < 2) continue;
+    const sorted = [...set].sort((a, b) => a - b);
+    let i = 0;
+    while (i < sorted.length) {
+      let j = i;
+      while (j < sorted.length && sorted[j] - sorted[i] < EPISODE_DAYS) j++;
+      episodes++;
+      days += j - i;
+      if (j - i > 1) split++;
+      i = j;
+    }
+  }
+  return { episodes, days, split };
+}
+
 type DayRow = string;
 export type ShapeMetrics = Record<string, number | string>;
 
@@ -867,6 +913,10 @@ export function measureShape(p: ShapeProfile, minutes: number, pattern: Pattern)
   const revEx: string[] = [];
   const tailEx: string[] = [];
   let curOutlook: Map<number, { tier: string; intervalDays: number }> | null = null;
+  // E13: per unit, the days its memorized ayahs were read by old review or rescue: resting tiers (firm, settled) and all.
+  const unitReadsResting = new Map<number, Set<number>>();
+  const unitReadsAll = new Map<number, Set<number>>();
+  let curDay = 0;
   const lastReview = new Map<number, number>(); // ayah -> time of last old/rescue/recent recitation
   const oldCount = new Int32Array(TOTAL_AYAHS + 2);
   const holeExamples: string[] = [];
@@ -1019,6 +1069,7 @@ export function measureShape(p: ShapeProfile, minutes: number, pattern: Pattern)
       if (nw) row += ` | NEW ${(nw.minutes ?? 0).toFixed(1)}m ${nw.ranges.map(rr).join(',')}`;
       if (skippedKinds) row += ` | SKIP ${skippedKinds}`;
       curOutlook = d.outlook as never;
+      curDay = d.day;
       for (const t of d.plan) {
         if (t.kind === 'new') continue;
         const set = new Set(ids(t.ranges));
@@ -1069,6 +1120,16 @@ export function measureShape(p: ShapeProfile, minutes: number, pattern: Pattern)
           if (o && o.tier !== 'recent') { const r = calendarDaysBetween(prev, time) / Math.max(1, o.intervalDays); X.ratioN++; X.ratioSum += r; if (r < 0.6) X.earlyReads++; if (r > 1.5) X.lateReads++; }
         }
         if (task.kind === 'old' || task.kind === 'rescue') {
+          const o = curOutlook?.get(passageOfAyah(id));
+          if (o && o.tier !== 'recent') {
+            const u = UNIT_OF[id];
+            if (!unitReadsAll.has(u)) unitReadsAll.set(u, new Set());
+            unitReadsAll.get(u)!.add(curDay);
+            if (o.tier === 'firm' || o.tier === 'settled') {
+              if (!unitReadsResting.has(u)) unitReadsResting.set(u, new Set());
+              unitReadsResting.get(u)!.add(curDay);
+            }
+          }
           m.oldReps++;
           oldCount[id]++;
           if (prev !== undefined && calendarDaysBetween(prev, time) < 3) { m.repeatsUnderFresh++; const k = lastKind.get(id); if (k === 'old' && task.kind === 'old') m.repOldOld++; else if (k === 'rescue' && task.kind === 'old') m.repRescOld++; else if (k === 'old' && task.kind === 'rescue') m.repOldResc++; }
@@ -1102,6 +1163,8 @@ export function measureShape(p: ShapeProfile, minutes: number, pattern: Pattern)
     const l = avg(last);
     if (Math.abs(f - l) / Math.max(f, l, 1) > 0.25 || minOf(last) === 0 || minOf(first) === 0) skew.push(`${n}: first-half avg ${f.toFixed(1)} min ${minOf(first)}, second-half avg ${l.toFixed(1)} min ${minOf(last)}`);
   }
+  const e13R = episodesOf(unitReadsResting);
+  const e13A = episodesOf(unitReadsAll);
   const metrics: ShapeMetrics = {
     profile: p.name,
     minutes,
@@ -1155,6 +1218,13 @@ export function measureShape(p: ShapeProfile, minutes: number, pattern: Pattern)
     meanGapRatio: +(X.ratioSum / Math.max(1, X.ratioN)).toFixed(2),
     earlyPct: +((100 * X.earlyReads) / Math.max(1, X.ratioN)).toFixed(1),
     latePct: +((100 * X.lateReads) / Math.max(1, X.ratioN)).toFixed(1),
+    // E13: mean distinct read days per unit episode (1 = the unit read on one day), and episodes read over two or more days.
+    unitDaysResting: +(e13R.days / Math.max(1, e13R.episodes)).toFixed(2),
+    unitSplitResting: e13R.split,
+    unitEpisodesResting: e13R.episodes,
+    unitDaysAll: +(e13A.days / Math.max(1, e13A.episodes)).toFixed(2),
+    unitSplitAll: e13A.split,
+    unitEpisodesAll: e13A.episodes,
   };
   const dump = [
       JSON.stringify(metrics),
