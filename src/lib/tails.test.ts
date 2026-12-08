@@ -12,6 +12,7 @@ import { passageOfAyah, passageRange, surahRange, TOTAL_AYAHS } from '@/data/qur
 import { dayAllowance, DEFAULT_SETTINGS, explainPlan, type PlanSettings, planStatus, type Task } from '@/lib/plan';
 import { AyahState } from '@/lib/strength';
 import { juz, NOW, snapshotOf } from '@/lib/testing';
+import { passagePastDeadline } from '@/lib/testing-metrics';
 import { describeLong, mixedStart, simulate, spread } from '@/lib/testing-sim';
 
 const EPS = 1e-9;
@@ -30,6 +31,8 @@ describe('the tail rule (E11)', () => {
     expect(t.whole).toBe(true);
     expect(passageRange(passageOfAyah(494))).toEqual({ start: 494, end: 503 });
     expect(span(pieceOf(old, 'run')[0].ranges)).toBe('494-503');
+    // Not one indivisible long ayah (review fix: the flag let the hard limit's trim keep a rebuilt day over it).
+    expect(old.longAyah).toBeUndefined();
     // Past the run's own minutes (it would not fit), within its allowance and the day's.
     expect(old.minutes!).toBeGreaterThan(t.runLimit + EPS);
     expect(old.minutes!).toBeLessThanOrEqual(t.runLimit + t.runAllowance + EPS);
@@ -72,6 +75,39 @@ describe('the tail rule (E11)', () => {
     const late = pieceOf(old, 'overdue').map((p) => span(p.ranges));
     expect(late).toEqual(['37-51', '67-68']);
     expect(passageRange(passageOfAyah(51)).end).toBe(53);
+  });
+
+  // Review fix (2026-12-08): the guard read only the late passages outside the walk's reach, so a piece's tail, paid by
+  // the run, could stop the run before a late passage it would have read (three juz at 5 minutes, back from three weeks
+  // away, day 88: passages 553 and 554; ten juz at 15, day 83: 409; three juz at 5, partial days, day 82). On a day a
+  // piece finishes a tail, no passage past its deadline is left out of the day.
+  test('a tail is never finished while late material is left out of the day (the review\'s three days, their runs whole)', () => {
+    const left: string[] = [];
+    let tailDays = 0;
+    for (const [fromJuz, minutes, pattern, away] of [
+      [28, 5, 'mixed', true],
+      [28, 5, 'partial', false],
+      [21, 15, 'mixed', true],
+    ] as const) {
+      simulate({
+        start: mixedStart(fromJuz, 30),
+        settings: { ...DEFAULT_SETTINGS, minutes, goal: 'keep' },
+        days: 90,
+        pattern,
+        away: away ? [30, 21] : undefined,
+        onDay: (d) => {
+          const { trace, tasks } = explainPlan(d.before, d.settings, d.time, [], d.agenda);
+          if (!trace.old || trace.old.tailMinutes <= 0) return;
+          tailDays++;
+          const read = new Set<number>();
+          for (const t of tasks) for (const r of t.ranges) for (let id = r.start; id <= r.end; id++) read.add(passageOfAyah(id));
+          for (const [n, o] of d.outlook) if ((passagePastDeadline(o, d.before, d.time) ?? 0) > 0 && !read.has(n)) left.push(`juz ${fromJuz} at ${minutes}, day ${d.day}: passage ${n}`);
+        },
+      });
+    }
+    expect(left).toEqual([]);
+    // The rule acts on these runs, so the check is not met by nothing.
+    expect(tailDays).toBeGreaterThan(0);
   });
 
   test('an overloaded day finishes no tail past older review\'s minutes (H1)', () => {
