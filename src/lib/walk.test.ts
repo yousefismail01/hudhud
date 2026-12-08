@@ -68,8 +68,13 @@ type Case = {
 /** Runs one case and checks every day it is opened. */
 function check(c: Case): Report {
   const report: Report = { days: 0, longAyahDays: 0, problems: [], maxLate: -Infinity, settledLow: 1 };
+  // Deadline problems come in runs (a late passage is many ayahs, day after day): the first 8 are kept. Every other
+  // problem is kept, so a check that filters the deadline ones out sees all the rest (review fix: with one cap for
+  // both, 8 deadline problems on one day hid every later day from the checks that read the others).
+  let deadlineKept = 0;
   const problem = (d: SimDay, text: string) => {
-    if (report.problems.length < 8) report.problems.push(`${c.name} ${c.pattern} day ${d.day}: ${text}`);
+    if (deadlineProblem(text) && deadlineKept++ >= 8) return;
+    report.problems.push(`${c.name} ${c.pattern} day ${d.day}: ${text}`);
   };
   // Each passage's deadline on each day so far: an ayah is judged by the most generous deadline its
   // passage had since the ayah was last reviewed (a passage re-rated weak becomes "repair" at once).
@@ -175,9 +180,17 @@ function check(c: Case): Report {
             }
           }
         }
-        // It follows on from where the last recited run stopped.
-        // Or a little before it in the same passage: the ayahs it passed there, due by their own review, begin the run (E43).
-        if (d.agenda.walk && !(ranges[0].start < d.agenda.walk && passageOfAyah(ranges[0].start) === passageOfAyah(d.agenda.walk))) {
+        // It follows on from where the last recited run stopped. Or a little before it in the same passage (E43): the ayahs
+        // the walk passed there begin the run when they are due by their own last review (plan.ts `behind`: never
+        // reviewed, of unknown age, or reviewed at least the passage's interval ago); the run reads on in order from the
+        // first of them, the checks above holding the rest of it.
+        const startsBehind = !!d.agenda.walk && ranges[0].start < d.agenda.walk && passageOfAyah(ranges[0].start) === passageOfAyah(d.agenda.walk);
+        if (startsBehind) {
+          const id = ranges[0].start;
+          const at = d.before.reviewedAt[id];
+          const due = !at || !!d.before.unknownAge?.[id] || calendarDaysBetween(at, d.time) >= d.outlook.get(passageOfAyah(id))!.intervalDays;
+          if (!due) problem(d, `run starts at ${id}, before where the last ended (${d.agenda.walk}), though ${id} is not due by its own review`);
+        } else if (d.agenda.walk) {
           let id = d.agenda.walk;
           for (let n = 0; n <= TOTAL_AYAHS && id !== ranges[0].start; n++) {
             // Before the run's first passage: where E43's step-over can be (judged by the run's exact limit and allowance).
@@ -305,7 +318,7 @@ describe('E42a: a passage stepped over at a wrap is back within its deadline whe
   let report: Report | null = null;
   const run = () => (report ??= check({ name: '25 juz kept at 60', start: () => mixedStart(6, 30), settings: { ...DEFAULT_SETTINGS, minutes: 60, goal: 'keep' }, days: 60, pattern: 'mixed', seed: 505 }));
   // Plain: nothing else is wrong that day (order, nothing twice, budget, memorized only), and the residual is bounded at
-  // the 4 days measured, so the pin below cannot hide a worse case. (The report keeps its first 8 problems.)
+  // the 4 days measured, so the pin below cannot hide a worse case. (Every problem but the deadline ones is kept, on every day.)
   test('no other problem, and at most 4 days past the deadline (the pinned residual bounded)', () => {
     expect(run().problems.filter((p) => !deadlineProblem(p))).toEqual([]);
     expect(run().maxLate).toBeLessThanOrEqual(4);
