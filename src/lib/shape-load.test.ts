@@ -277,10 +277,14 @@ describeLong('shape and load against the audit baselines', () => {
   // could not have read them under either rule. Base meets G10 here and fails it at seeds 9, 31 and 41 (one day each).
   // Seed 0 comes to such a day with the review fixes and the tail rule, constrained or not; without the tail rule, or on
   // e42 before the review fixes, its trajectory does not (a trajectory effect, not a rule reading them late).
-  // A `test.failing` stating the behaviour after the fix; it becomes plain again when E42a is fixed.
-  (J19_PINNED ? test.failing : test.skip)('E42a: J19 at the single trajectory, the watched tiny pieces never past their deadline (G10)', () => {
+  // A `test.failing` stating the behaviour after the fix; it becomes plain again when E42a is fixed. The plain test beside
+  // it bounds the residual (a day, as measured) and checks J19 was measured at all, so the pin cannot hide a worse case.
+  (J19_PINNED ? test : test.skip)('E42a: J19 at the single trajectory, measured, the watched pieces at most a day late (the pinned residual bounded)', () => {
     expect(j19Pinned).toHaveLength(1);
-    expect(j19Pinned[0].watchLateMax).toBeLessThanOrEqual(0);
+    expect(j19Pinned[0].watchLateMax).toBeLessThanOrEqual(1);
+  });
+  (J19_PINNED ? test.failing : test.skip)('E42a: J19 at the single trajectory, the watched tiny pieces never past their deadline (G10)', () => {
+    expect(j19Pinned[0]?.watchLateMax ?? Infinity).toBeLessThanOrEqual(0);
   });
 
   const G5: [string, () => Snapshot, number, ((d: number) => boolean) | undefined][] = [

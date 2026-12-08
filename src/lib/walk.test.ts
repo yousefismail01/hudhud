@@ -300,10 +300,19 @@ test('E41: a passage an overdue piece cuts short and the run goes on with is one
 // tail rule, or the tail rule held to the owner's constraints (no tail while another late passage waits), the second pull
 // pass alone leaves the passage 4 days late on day 44: E42a is not fixed at this seed (CLOSURE E42a). A `test.failing`
 // stating the behaviour after the fix, never weakened; it starts failing (passing) when E42a is fixed and becomes plain.
-test.failing('E42a: a passage stepped over at a wrap is back within its deadline when pieces slow the walk (seed 505, 25 juz kept at 60)', () => {
-  const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 60, goal: 'keep' };
-  const report = check({ name: '25 juz kept at 60', start: () => mixedStart(6, 30), settings, days: 60, pattern: 'mixed', seed: 505 });
-  expect(report.problems).toEqual([]);
+describe('E42a: a passage stepped over at a wrap is back within its deadline when pieces slow the walk (seed 505, 25 juz kept at 60)', () => {
+  let report: Report | null = null;
+  const run = () => (report ??= check({ name: '25 juz kept at 60', start: () => mixedStart(6, 30), settings: { ...DEFAULT_SETTINGS, minutes: 60, goal: 'keep' }, days: 60, pattern: 'mixed', seed: 505 }));
+  // Plain: nothing else is wrong that day (order, nothing twice, budget, memorized only), and the residual is bounded at
+  // the 4 days measured, so the pin below cannot hide a worse case. (The report keeps its first 8 problems.)
+  test('no other problem, and at most 4 days past the deadline (the pinned residual bounded)', () => {
+    expect(run().problems.filter((p) => !deadlineProblem(p))).toEqual([]);
+    expect(run().maxLate).toBeLessThanOrEqual(4);
+  });
+  // The pin: the lateness itself, the behaviour after the fix.
+  test.failing('every passage back within its deadline', () => {
+    expect(run().problems.filter((p) => deadlineProblem(p))).toEqual([]);
+  });
 });
 
 describeLong('A4: a day never runs past its budget by more than max(3 minutes, 10%)', () => {
