@@ -17,7 +17,7 @@ import { NOW, snapshotOf } from '@/lib/testing';
 import { describeLong, hash, mixedStart } from '@/lib/testing-sim';
 import { deadlineDays } from '@/lib/plan';
 import { AyahState, calendarDaysBetween } from '@/lib/strength';
-import { ENSEMBLE_SEED, recordFigure } from '@/lib/testing-ensemble';
+import { recordFigure } from '@/lib/testing-ensemble';
 import { diagnosticFigures, type Journey, measure, measureShape, type Metrics, SHAPE_PROFILES, type ShapeMetrics } from '@/lib/testing-metrics';
 import { simulate, type SimDay } from '@/lib/testing-sim';
 
@@ -185,10 +185,6 @@ function reportShape(s: ShapeMetrics) {
   for (const [k, v] of Object.entries(s)) if (typeof v === 'number' && Number.isFinite(v)) recordFigure(k, v);
 }
 
-/** J19's G10 at the single trajectory is a pinned E42a case (below); under a seed ensemble it is asserted as before. */
-const J19_PINNED = !ENSEMBLE_SEED;
-const j19Pinned: Metrics[] = [];
-
 describeLong('shape and load against the audit baselines', () => {
   const shape: ShapeMetrics[] = [];
   const load: Metrics[] = [];
@@ -259,33 +255,13 @@ describeLong('shape and load against the audit baselines', () => {
       }
       expect(m.newWhileKeepShort).toBe(0); // G6
       if (is(m, DAILY_LEARNING) && m.learnedAyahs) expect(m.recentShort).toBe(0); // G7: each learned ayah against its own active days (load.md §6)
-      // G10. At the single trajectory J19 is pinned below (E42a, 2026-12-08); the seed ensembles judge it here as before.
-      if (!J19_PINNED) {
-        if (m.name.startsWith('J19 ')) expect(m.watchLateMax).toBeLessThanOrEqual(0); // G10
-      } else if (m.name.startsWith('J19 ')) j19Pinned.push(m);
+      if (m.name.startsWith('J19 ')) expect(m.watchLateMax).toBeLessThanOrEqual(0); // G10
       if (m.name.startsWith('J7 ')) {
         expect(m.cov90).toBe(1); // G14
         expect(m.maxLateSteady).toBeLessThanOrEqual(4);
       }
       if (is(m, OVERLOADED) && m.maxLateSteady > 3) expect(m.overloadedSamples).toBe(m.statusSamples); // G15
     }, 600000);
-
-  // E42a at J19's single trajectory (2026-12-08, the E42 review's final candidate): the watched pieces (Al-Kawthar 1 and
-  // Ayat al-Kursi, settled at 55-56 days' interval) reach their deadline on day 183 unread and are read on day 184, one
-  // day past it. The pull lookahead reckoned the walk would reach them that day (its pace from every minute of older
-  // review) while the pieces left the run 11.5 of them (E42a's cause); the run left 0.04 minutes, so the second pull pass
-  // could not have read them under either rule. Base meets G10 here and fails it at seeds 9, 31 and 41 (one day each).
-  // Seed 0 comes to such a day with the review fixes and the tail rule, constrained or not; without the tail rule, or on
-  // e42 before the review fixes, its trajectory does not (a trajectory effect, not a rule reading them late).
-  // A `test.failing` stating the behaviour after the fix; it becomes plain again when E42a is fixed. The plain test beside
-  // it bounds the residual (a day, as measured) and checks J19 was measured at all, so the pin cannot hide a worse case.
-  (J19_PINNED ? test : test.skip)('E42a: J19 at the single trajectory, measured, the watched pieces at most a day late (the pinned residual bounded)', () => {
-    expect(j19Pinned).toHaveLength(1);
-    expect(j19Pinned[0].watchLateMax).toBeLessThanOrEqual(1);
-  });
-  (J19_PINNED ? test.failing : test.skip)('E42a: J19 at the single trajectory, the watched tiny pieces never past their deadline (G10)', () => {
-    expect(j19Pinned[0]?.watchLateMax ?? Infinity).toBeLessThanOrEqual(0);
-  });
 
   const G5: [string, () => Snapshot, number, ((d: number) => boolean) | undefined][] = [
     ['J2 5juz@30', () => mixedStart(26, 30), 30, undefined],
