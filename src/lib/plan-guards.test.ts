@@ -50,10 +50,12 @@ describe('overloaded: rescue and pulled pieces share a quarter of older review (
         const rescue = tasks.find((t) => t.id === 'rescue')?.minutes ?? 0;
         // Rescue alone: an eighth of older review (a rescue folded into old review is in pulledMinutes).
         expect(rescue).toBeLessThanOrEqual(old!.limit * OVERLOADED_RESCUE_SHARE + EPS);
-        // Rescue, checks, assigned review and pulled pieces together: a quarter. Since E42b/E42c the minutes the run itself
-        // left unused afterwards go to late (or, keeping short, due) material left out (`leftoverMinutes`): those are not
-        // taken from the walk, so they are outside the quarter, and the whole stays within older review's minutes.
-        expect(rescue + old!.pulledMinutes - old!.leftoverMinutes).toBeLessThanOrEqual(old!.limit * OVERLOADED_PULL_SHARE + EPS);
+        // Rescue, checks, assigned review and pulled pieces together: a quarter.
+        expect(rescue + old!.pulledMinutes).toBeLessThanOrEqual(old!.limit * OVERLOADED_PULL_SHARE + EPS);
+        // The second pull pass (E42b: minutes the run left go to late material left out) never runs on an overloaded day
+        // (owner, 2026-12-08: the rotation brings the oldest material round there; reading the most late first out of order
+        // left the oldest longer unread), so nothing it takes is outside the quarter.
+        expect(old!.leftoverMinutes).toBe(0);
         expect(old!.minutes).toBeLessThanOrEqual(old!.limit + EPS);
         // Something is rescued or pulled, so the bounds above are tested, not met by nothing.
         if (stale || minutes < 20) expect(rescue + old!.pulledMinutes).toBeGreaterThan(0);

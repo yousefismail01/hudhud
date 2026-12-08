@@ -94,10 +94,11 @@ describe('reasons agree with what the engine did, over a simulated month', () =>
           else if (why.picksUpAt) expect(why.summary).toContain(why.picksUpAt);
           else if (why.continuesFrom) expect(why.summary).toContain(why.continuesFrom);
           if (why.pieces.some((x) => x.role === 'overdue') && !why.skippedTimes) expect(why.summary).toMatch(/brought forward|Brought forward|due or overdue/);
-          // Within the day's older review plus the allowance a surah may be finished in (walkWhole, SCHEDULING_CONTRACTS
-          // §7: max(3 minutes, 10%), 4.5 at 45), and half a minute for `dayMinutes` being rounded. Was a flat 3, under the
-          // allowance at 45 minutes; met only while no day finished a surah past 3 (a trajectory moved by E42 did).
-          expect(why.minutes).toBeLessThanOrEqual(why.dayMinutes + dayAllowance(s.minutes) + 0.5);
+          // Within the day's older review (the trace's own limit) plus the allowance a surah may be finished in (walkWhole,
+          // SCHEDULING_CONTRACTS §7: max(3 minutes, 10%), 4.5 at 45), on the unrounded figures (`why.minutes` and
+          // `why.dayMinutes` are rounded for words); 1e-6 is floating point only. Was a flat 3 over the rounded figures,
+          // under the allowance at 45 minutes; met only while no day finished a surah past 3 (a trajectory moved by E42 did).
+          expect(task.minutes ?? 0).toBeLessThanOrEqual(trace.old!.limit + dayAllowance(s.minutes) + 1e-6);
         }
         if (why.kind === 'new') {
           expect(why.end).not.toBeNull();

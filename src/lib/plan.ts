@@ -1624,6 +1624,12 @@ export type PlanTrace = {
     pulledMinutes: number;
     /** Of those, what the second pull pass took of minutes the run left unused (E42b): beyond the pieces' share. */
     leftoverMinutes: number;
+    /** The passages the second pull pass took (E42b): each past its deadline. */
+    leftoverPassages: number[];
+    /** The run's own minutes (older review less its pieces, rescue and checks; more when late material it reaches is paid first). */
+    runLimit: number;
+    /** Minutes past `runLimit` a surah owed today may take to be finished (walkWhole's `over`; 0 when the run is not by whole surahs). */
+    runAllowance: number;
     /** Something memorized was past its deadline today, so review was paid first. */
     late: boolean;
     /** The walk's estimated lap, in calendar days (see LAP_MARGIN). */
@@ -3104,6 +3110,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   let runCap = runLimit;
   const runFrom = behind.length ? behind[0] : begin;
   let run = !skip.has('old') ? runWalk(runFrom, runLimit, runOver(), lateLeft, isLate, taken) : null;
+  // The minutes past the run's limit a surah owed today may take (walkWhole's `over`, as `runWalk` caps it): for the trace.
+  let runAllowance = keepWhole ? Math.min(dayAllowance(budget), runOver()) : 0;
   // Late material in the first pass's reach was not counted as late material to pay first, since the
   // walk would read it. When rescue and pulled pieces leave the run too little to get there, it is paid
   // first after all: the run takes what it needs to get as far as the last such passage, out of the
@@ -3127,13 +3135,15 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       if (longer.minutes > run.minutes + EPS) {
         run = longer;
         runCap = runLimit + short;
+        runAllowance = keepWhole ? Math.min(dayAllowance(budget), Math.max(0, runOver() - short)) : 0;
       }
     }
   }
   // Second pull pass (E42b, E42c): minutes the run left of its own (it stopped before a resting passage it may only read
-  // whole, or with less than SPLIT_FROM of the next passage room) go to late material left out of the day (or late
-  // tomorrow: at its deadline today), longest late first; otherwise they stay new work's, or, while keeping falls short
-  // (`keepShort`: new work gets nothing), unused. (Due material read in them, on from where the run stopped, was built
+  // whole, or with less than SPLIT_FROM of the next passage room) go to late material left out of the day (past its
+  // deadline, `isLate`: `deadlineDays`' rule), longest late first; otherwise they stay new work's, or, while keeping falls
+  // short (`keepShort`: new work gets nothing), unused. (Material at its deadline today, not yet late, was read here too:
+  // marked Overdue though not late and uncut by the hard limit, as E43 F1 was; it is not, review fix 2026-12-08.) (Due material read in them, on from where the run stopped, was built
   // and measured: the passage the run stopped before then waited longer, and the longest gap at 15 juz and the whole
   // Quran on short days grew by days; not kept.) Whole passages only (beginning a late passage in part left its tail late for days at seed 505).
   // Within the run's minutes, so never past the budget for review; the walk does not move for them. This is also what
@@ -3141,16 +3151,19 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // is read in minutes the run leaves once late, instead of waiting for the pieces' share (sizing the lap and lookahead
   // from the run's expected minutes instead was measured: more pieces and more lateness elsewhere, not kept).
   let secondPulled = 0;
+  const secondPassages: number[] = [];
   if (run && !skip.has('old')) {
     let left = Math.max(0, runCap - run.minutes);
     if (left > EPS) {
       const inRun = new Set(run.takes.map((t) => t.passage));
       const out = (p: Scheduled) => p.reviewedAt > 0 && !inRun.has(p.passage) && !pulledToday.has(p.passage) && rescue?.take.passage !== p.passage;
       const lateness = (p: Scheduled) => ageOf(p) - deadlineOf(p);
-      // Late, or late tomorrow (at its deadline today): read now rather than late.
-      // Not when overloaded (H1): the rotation is what brings the oldest material round there; reading the most late
-      // first out of order left the oldest longer unread (whole Quran at 30 minutes: longest gap 66 to 77 days).
-      const lateOnes = old.filter((p) => !tight && out(p) && p.reviewedAt > 0 && lateness(p) >= 0).sort((a, b) => lateness(b) - lateness(a) || a.passage - b.passage);
+      // Not when overloaded (H1; owner, 2026-12-08): the rotation is what brings the oldest material round there. Late
+      // passages read out of the rotation's order fall out of step with it: the walk next passes one too soon after (resting,
+      // stepped over) and comes back a whole lap later (whole Quran at 30 minutes: longest gap 66 to 77 days, measured with
+      // the run's minutes and pace unchanged). Continuing the rotation in these minutes instead (dividing the next passage
+      // below SPLIT_FROM) nearly doubled the passages cut: not kept. The minutes stay unused (CLOSURE E44).
+      const lateOnes = old.filter((p) => !tight && out(p) && isLate(p)).sort((a, b) => lateness(b) - lateness(a) || a.passage - b.passage);
       for (const p of lateOnes) {
         if (left <= EPS) break;
         const ids = ayahsOf(p.passage, 0);
@@ -3163,6 +3176,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         pulledToday.add(p.passage);
         left -= cost;
         secondPulled += cost;
+        secondPassages.push(p.passage);
       }
     }
   }
@@ -3274,6 +3288,9 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         continues: !!lastOfRun?.partial,
         pulledMinutes: pulled + secondPulled + checked + folded,
         leftoverMinutes: secondPulled,
+        leftoverPassages: secondPassages,
+        runLimit: runCap,
+        runAllowance,
         late: pastDue > 0,
         lap,
         whole: keepWhole,

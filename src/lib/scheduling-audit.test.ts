@@ -299,6 +299,75 @@ const ERRATIC_PINNED = new Set(['5juz forgets', '15juz solid', '15juz mixed']);
 const LEVELS: Level[] = ['none', 'amma', '5juz', '15juz', 'all'];
 const MINUTES = [10, 20, 30, 60, 90];
 
+/**
+ * Recovery after a gap (E42d; contract revised 2026-12-08 after independent review).
+ *
+ * Original assertion (2026-12-01), on every gap cell: the late count returns to its maximum before the gap within 45
+ * days of return (`recoverDays` not null and at most 45; a regression bound measured at 0 to 33 days, not a design
+ * figure).
+ *
+ * Obsolete assumption: the count before the gap is a level the plan holds. That is so only where the budget meets the
+ * needed minutes (SCHEDULING_CONTRACTS §7: feasibility-dependent bounds hold at or above the needed figure). At 15 juz
+ * forgetting on 30 minutes the same reciter without the gap needs 31 to 40 minutes (overloaded, and the app says so) and
+ * its late count grows on its own, so "back to the level before" may never come, gap or not (seeds 2, 3, 8 of 60).
+ *
+ * First replacement (2026-12-04, withdrawn): below the needed minutes, the gap's excess over the same seed without the
+ * gap never grows after return and a three-week gap's is halved by day 89. Comparing two overloaded trajectories on one
+ * day measured their drift, not the gap: validation seed 856 passed the original assertion and failed this one.
+ *
+ * Replacement contract: where the same reciter without the gap needs no more than the budget (day 0 and the last day),
+ * the original assertion, unchanged. Below it: the original assertion, or the gap's excess of late passages over the
+ * same-seed reciter without the gap falls to about 0, within `RECOVERY_NOISE`, on some day from the first day back to
+ * `RECOVERY_WINDOW` days after it (the simulation's last day at most).
+ *
+ * Purpose kept: the plan pays back what the gap cost, within the same 45 days; what remains is what the reciter
+ * without the gap also carries (the plan's own overload, said by the app), not the gap's.
+ *
+ * `RECOVERY_NOISE` was stated before any candidate's gap rows were read: the 90th percentile of |late(s) - late(s + 60)|
+ * between two reciters without a gap (the A/A pairing), days 37 to 89, every dev seed (1-60) whose cell is below the
+ * needed minutes, on the base engine (5dff5f2): 15 juz forgetting only, 34 seeds, 1802 seed-days; p50 6, p90 17, p95 22,
+ * max 38 (the late level itself: median 6, p90 19). A three-week gap leaves an excess of 112 to 170 on return, a week's
+ * 11 to 43: within the band means as close as two reciters without any gap. Boundary cases: `recoveryOf` below.
+ */
+export const RECOVERY_NOISE = 17;
+export const RECOVERY_WINDOW = 45;
+
+/** How a gap row recovered beside the same seed without the gap (see `RECOVERY_NOISE`). Pure: tested on its own. */
+export function recoveryOf(row: Pick<Row, 'minutes' | 'attendance' | 'recoverDays' | 'lateByDay'>, daily: Pick<Row, 'neededStart' | 'neededEnd' | 'lateByDay'>) {
+  const feasible = Math.max(daily.neededStart, daily.neededEnd) <= row.minutes;
+  const original = row.recoverDays !== null && row.recoverDays <= 45;
+  const back = GAP_FROM + (row.attendance === 'gap7' ? 7 : 21);
+  const last = Math.min(row.lateByDay.length - 1, back + RECOVERY_WINDOW);
+  let minExcess = Infinity;
+  for (let d = back; d <= last; d++) minExcess = Math.min(minExcess, row.lateByDay[d] - daily.lateByDay[d]);
+  return { feasible, original, minExcess, holds: feasible ? original : original || minExcess <= RECOVERY_NOISE };
+}
+
+describe('recovery after a gap: the judgment (E42d)', () => {
+  const days = (n: number, at: (d: number) => number) => Array.from({ length: n }, (_, d) => at(d));
+  const daily = { neededStart: 25, neededEnd: 35, lateByDay: days(90, () => 10) };
+  const gap = (excess: (d: number) => number, recoverDays: number | null = null) => ({ minutes: 30, attendance: 'gap21' as Attendance, recoverDays, lateByDay: days(90, (d) => 10 + excess(d)) });
+  test('below the needed minutes: within the band on some day in the window holds, just over it does not', () => {
+    expect(recoveryOf(gap((d) => (d === 70 ? RECOVERY_NOISE : 100)), daily).holds).toBe(true);
+    expect(recoveryOf(gap(() => RECOVERY_NOISE + 1), daily).holds).toBe(false);
+  });
+  test('the window: the first day back counts, a day before it does not', () => {
+    expect(recoveryOf(gap((d) => (d === GAP_FROM + 21 ? 0 : 100)), daily).holds).toBe(true);
+    expect(recoveryOf(gap((d) => (d === GAP_FROM + 20 ? 0 : 100)), daily).holds).toBe(false);
+    // A week away: the window ends 45 days after return.
+    const week = (d0: number) => ({ ...gap((d) => (d === d0 ? 0 : 100)), attendance: 'gap7' as Attendance });
+    expect(recoveryOf(week(GAP_FROM + 7 + RECOVERY_WINDOW), daily).holds).toBe(true);
+    expect(recoveryOf(week(GAP_FROM + 7 + RECOVERY_WINDOW + 1), daily).holds).toBe(false);
+  });
+  test('the original assertion alone suffices below the needed minutes; above them it is the only one', () => {
+    expect(recoveryOf(gap(() => 100, 45), daily).holds).toBe(true);
+    expect(recoveryOf(gap(() => 100, 46), daily).holds).toBe(false);
+    const feasibleDaily = { ...daily, neededEnd: 30 };
+    expect(recoveryOf(gap(() => 0, null), feasibleDaily)).toMatchObject({ feasible: true, holds: false });
+    expect(recoveryOf(gap(() => 100, 45), feasibleDaily)).toMatchObject({ feasible: true, holds: true });
+  });
+});
+
 describeLong('scheduling audit simulations', () => {
   const erraticPinned: Row[] = [];
   afterAll(() => {
@@ -326,29 +395,17 @@ describeLong('scheduling audit simulations', () => {
     });
   }
 
-  // Recovery after a gap (E42d, 2026-12-04). Originally asserted on every gap cell: the late count returns to its maximum
-  // before the gap (`recoverDays` not null, at most 45 days: a regression bound measured at 0 to 33 days on 2026-12-01).
-  // That assumed the count before the gap is a level the plan holds, which is so only where the budget meets the needed
-  // minutes. At 15 juz forgetting on 30 minutes the same cell without the gap needs 31 to 40 by day 90 (overloaded, the
-  // app says so) and its late count grows on its own (seed 3: 23 at the end, its maximum), so "back to the level before"
-  // may never come, gap or not (seeds 2, 3, 8 of 60). SCHEDULING_CONTRACTS §7: feasibility-dependent bounds hold only at
-  // budgets at or above the needed figure. Replacement, keeping the purpose (the plan pays back what the gap cost):
-  // - feasible (the same cell without the gap needs no more than the budget on day 0 and on its last day): the original
-  //   assertion, unchanged;
-  // - below the needed figure: against the same cell without the gap on the same days. The excess of late passages the
-  //   gap left never grows after the first day back, and a three-week gap's (100 or more) is at least halved by day 89.
   const recovered = (row: Row, daily: Row) => {
-    const feasible = Math.max(daily.neededStart, daily.neededEnd) <= row.minutes;
-    if (feasible) {
+    const r = recoveryOf(row, daily);
+    if (r.feasible) {
       expect(row.recoverDays).not.toBeNull();
       expect(row.recoverDays!).toBeLessThanOrEqual(45);
       return;
     }
-    const back = GAP_FROM + (row.attendance === 'gap7' ? 7 : 21);
-    const excessBack = Math.max(0, row.lateByDay[back] - daily.lateByDay[back]);
-    const excessEnd = row.lateEnd - daily.lateEnd;
-    expect(excessEnd).toBeLessThanOrEqual(excessBack);
-    if (row.attendance === 'gap21') expect(excessEnd).toBeLessThanOrEqual(excessBack / 2);
+    // Below the needed minutes: the original assertion, or the gap's excess back within the noise band (0 when the
+    // original holds, so the figure the ensemble records is what is judged).
+    const excessLow = r.original ? 0 : r.minExcess;
+    expect(excessLow).toBeLessThanOrEqual(RECOVERY_NOISE);
   };
 
   // Retention and attendance at two levels and one budget; 90 days (the gaps sit at day 30).
@@ -371,9 +428,10 @@ describeLong('scheduling audit simulations', () => {
   }
 
   // E42d boundary: the seeds where the original assertion failed (15 juz forgetting, three weeks away, below the needed
-  // minutes) are held to the relative contract; the same seeds at mixed ratings (within the needed minutes) keep the
-  // original one; and the classification is seen to take both branches.
-  it('E42d: recovery after a gap on both sides of the needed minutes (seeds 2, 3, 8)', () => {
+  // minutes) are held to the replacement contract; the same seeds at mixed ratings (within the needed minutes) keep the
+  // original one; the classification is seen to take both branches. Seed 856 (validation-801, spent): a week away, the
+  // original assertion holds where the withdrawn day-89 comparison failed (the gap's excess 12 on return, 17 on day 89).
+  it('E42d: recovery after a gap on both sides of the needed minutes (seeds 2, 3, 8; 856)', () => {
     for (const seed of [2, 3, 8]) {
       for (const retention of ['forgets', 'mixed'] as Retention[]) {
         const daily = run('15juz', 30, retention, 'daily', 90, seed);
@@ -383,6 +441,9 @@ describeLong('scheduling audit simulations', () => {
         recovered(gap, daily);
       }
     }
+    const daily = run('15juz', 30, 'forgets', 'daily', 90, 856);
+    const week = run('15juz', 30, 'forgets', 'gap7', 90, 856);
+    expect(recoveryOf(week, daily)).toMatchObject({ feasible: false, holds: true });
   });
 
   // Reads the rows measured above (tests run in order).
