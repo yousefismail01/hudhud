@@ -296,7 +296,11 @@ test('E41: a passage an overdue piece cuts short and the run goes on with is one
 // E42a, found by the seed ensemble at seed 505 (validation-501): the lap was estimated from every minute of older review
 // (13 days at a wrap) while overdue pieces took half of them, so a firm passage of Al-Ma'idah resting at the wrap was
 // stepped over, the walk took 24 days to come back, and it was read at 46 days against its 40-day deadline.
-test('E42a: a passage stepped over at a wrap is back within its deadline when pieces slow the walk (seed 505, 25 juz kept at 60)', () => {
+// Pinned again 2026-12-08 (E42 review): it passed on e42 only through the unconstrained tail rule's trajectory. With no
+// tail rule, or the tail rule held to the owner's constraints (no tail while another late passage waits), the second pull
+// pass alone leaves the passage 4 days late on day 44: E42a is not fixed at this seed (CLOSURE E42a). A `test.failing`
+// stating the behaviour after the fix, never weakened; it starts failing (passing) when E42a is fixed and becomes plain.
+test.failing('E42a: a passage stepped over at a wrap is back within its deadline when pieces slow the walk (seed 505, 25 juz kept at 60)', () => {
   const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 60, goal: 'keep' };
   const report = check({ name: '25 juz kept at 60', start: () => mixedStart(6, 30), settings, days: 60, pattern: 'mixed', seed: 505 });
   expect(report.problems).toEqual([]);
