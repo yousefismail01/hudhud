@@ -100,8 +100,8 @@ describe('old review: what runs on is one piece', () => {
     expect(plan.some((t) => t.kind === 'rescue')).toBe(false);
     const old = plan.find((t) => t.kind === 'old')!;
     // Every piece named (E17, owner D-I): the run with the rescue folded in, then the piece read after it.
-    // Since E42b/E42c the minutes the run leaves go to material left out that is late (or due, while keeping falls short):
-    // Al-Muzzammil 20, a passage of one ayah, read whole in them.
+    // Since E42b the minutes the run leaves go to material left out that is past its deadline (never on an overloaded
+    // day): Al-Muzzammil 20, a passage of one ayah, read whole in them.
     expect(old.title).toBe('Al-\'Asr to Al-Ikhlas, then Al-Qalam 1 to Al-Haqqah 17 and Al-Muzzammil 20');
     expect(old.pieces![0].joined).toEqual([{ role: 'rescue', ranges: [surahRange(103)] }]);
     // The same minutes as before, now in old review: the day's budget is unchanged.
