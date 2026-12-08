@@ -4,8 +4,9 @@
  * run's own allowance (a run by whole surahs whose first passage is longer than the day), or, for a piece pulled forward,
  * a tenth of the budget taken from the run's minutes, while no other late passage waits and never on an overloaded day.
  *
- * Each case below fails with `FINISH_TAILS` false (finished cases) or with the guards removed (deferred cases): the
- * mutations recorded in CLOSURE E11.
+ * The finished cases fail with `FINISH_TAILS` false, the deferred ones with their guard removed (the room check, the
+ * late-waiting guard): the mutations recorded in CLOSURE E11. The overloaded case guards H1; removing the pieces'
+ * overloaded guard changed no plan found (no overloaded day without late material produced a piece's tail).
  */
 import { passageOfAyah, passageRange, surahRange, TOTAL_AYAHS } from '@/data/quran';
 import { dayAllowance, DEFAULT_SETTINGS, explainPlan, type PlanSettings, planStatus, type Task } from '@/lib/plan';
@@ -132,5 +133,5 @@ describeLong('the tail rule across the Quran and budgets 5 to 90 (E11)', () => {
       tails.push(`${minutes} min: ${left}`);
     }
     console.log(`${name}, tails left in 45 days: ${tails.join(', ')}`);
-  });
+  }, 600000);
 });

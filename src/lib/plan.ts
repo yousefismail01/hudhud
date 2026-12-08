@@ -3189,10 +3189,11 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       const out = (p: Scheduled) => p.reviewedAt > 0 && !inRun.has(p.passage) && !pulledToday.has(p.passage) && rescue?.take.passage !== p.passage;
       const lateness = (p: Scheduled) => ageOf(p) - deadlineOf(p);
       // Not when overloaded (H1; owner, 2026-12-08): the rotation is what brings the oldest material round there. Late
-      // passages read out of the rotation's order fall out of step with it: the walk next passes one too soon after (resting,
-      // stepped over) and comes back a whole lap later (whole Quran at 30 minutes: longest gap 66 to 77 days, measured with
-      // the run's minutes and pace unchanged). Continuing the rotation in these minutes instead (dividing the next passage
-      // below SPLIT_FROM) nearly doubled the passages cut: not kept. The minutes stay unused (CLOSURE E44).
+      // passages read out of the rotation's order fall out of step with it: the walk next reaches one inside its freshness
+      // window (FRESH_SHARE of its interval), passes it as recited lately and comes back a whole lap later (whole Quran at
+      // 30 minutes: longest gap 62 to 77 days against its bound of 66, with the run's minutes and pace unchanged).
+      // Continuing the rotation in these minutes instead (dividing the next passage below SPLIT_FROM) nearly doubled the
+      // passages cut: not kept. The minutes stay unused (CLOSURE E44).
       const lateOnes = old.filter((p) => !tight && out(p) && isLate(p)).sort((a, b) => lateness(b) - lateness(a) || a.passage - b.passage);
       for (const p of lateOnes) {
         if (left <= EPS) break;
