@@ -34,7 +34,7 @@ import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, DAY_MS, dayKey } from '@/lib/strength';
 import { juz, NOW, snapshotOf } from '@/lib/testing';
 import { auditScenario, idsOf } from '@/lib/testing-gen';
-import { describeLong, mixedStart, simulate, type SimDay, spread } from '@/lib/testing-sim';
+import { describeLong, mixedStart, type Pattern, simulate, type SimDay, spread } from '@/lib/testing-sim';
 import { mainTitle } from '@/ui/task-look';
 
 // ui/task-look (E18) reaches expo-audio through ui/art; nothing here plays (jest hoists the mock above the imports).
@@ -482,5 +482,37 @@ describe('cross-feature (Phase 7)', () => {
     const weak = weakSpots(s, settings, NOW, 20).some((w) => w.surah === 67);
     const attention = retentionNow(passageOutlook(s, settings, NOW, NO_AGENDA), NOW).surahs.find((x) => x.surah === 67)!.health === 'attention';
     expect({ weakSpot: weak, needsAttention: attention }).toEqual({ weakSpot: attention, needsAttention: attention });
+  });
+});
+
+describe('workload (E45)', () => {
+  // The E42 merge's independent review (2026-12-09) found a day's review past the budget on 15 of 12,150 days of the
+  // merged engine (40 on pre-E42 d313aca): Juz 'Amma, two and three juz at 5, 8 and 10 minutes, mixed, skips and
+  // partial, seeds 0 to 2, 150 days, days with a long ayah left out. Every such day is overloaded, with a late
+  // older-review task beside rescue. These two runs hold six of them: Juz 'Amma at 5, partial, seed 2, days 17, 18,
+  // 21, 22 and 23; three juz at 10, mixed, seed 2, day 23.
+  pinned("E45: a day's review (old, recent and rescue) stays within the budget (Juz 'Amma at 5, three juz at 10)", () => {
+    const over: string[] = [];
+    const runs: [string, Snapshot, number, Pattern][] = [
+      ["Juz 'Amma", mixedStart(30, 30), 5, 'partial'],
+      ['three juz', mixedStart(28, 30), 10, 'mixed'],
+    ];
+    for (const [name, start, minutes, pattern] of runs) {
+      simulate(
+        {
+          start,
+          settings: { ...DEFAULT_SETTINGS, minutes, goal: 'all' },
+          days: 24,
+          pattern,
+          onDay: (d) => {
+            if (d.plan.some((t) => t.longAyah)) return;
+            const review = d.plan.filter((t) => t.kind === 'old' || t.kind === 'recent' || t.kind === 'rescue').reduce((m, t) => m + (t.minutes ?? 0), 0);
+            if (review > minutes + 1e-6) over.push(`${name} at ${minutes}, day ${d.day}: review ${review.toFixed(2)} min`);
+          },
+        },
+        2,
+      );
+    }
+    expect(over).toEqual([]);
   });
 });
