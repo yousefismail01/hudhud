@@ -2,7 +2,7 @@
 
 Tester: independent UX pass on the iPhone 15 Pro Max simulator (Expo Go), branch `redesign/reference`, dev server on 8081. Times are the simulator's local time (EST) when the screen was seen; the build changed under the test many times (merges at 01:14, 01:21, 01:48, 02:02, 02:04 and later), so an older finding may already be fixed.
 
-Screenshots: `/private/tmp/claude-501/-Users-yousef-Projects-hifz-app/ce86571f-d926-4572-a9ab-fb7574a35096/scratchpad/ux/` (referred to below as `ux/`).
+Screenshots: a session's scratchpad on the old machine (not migrated), folder `ux/` (referred to below as `ux/`).
 
 Severity: **blocks** the flow / **misleads** / **slows** / **cosmetic**.
 

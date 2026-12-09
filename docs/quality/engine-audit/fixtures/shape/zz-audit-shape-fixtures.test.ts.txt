@@ -12,7 +12,7 @@ import { AyahState, calendarDaysBetween } from '@/lib/strength';
 import { type Part, snapshotOf } from '@/lib/testing';
 import { mixedStart, type Pattern, simulate, spread } from '@/lib/testing-sim';
 
-const DIR = '/private/tmp/claude-501/-Users-yousef-Projects-hifz-app/902dcbd0-baf7-4739-9bd7-0b573902b3fb/scratchpad/engine-audit/shape/fixtures';
+const DIR = `${process.env.AUDIT_SCRATCH ?? '/tmp/hudhud-engine-audit'}/engine-audit/shape/fixtures`; // the audit's scratchpad: AUDIT_SCRATCH, or a folder under /tmp (on the old machine, session 902dcbd0's; archived in .claude/handoff/scratchpad-902dcbd0)
 const ref = (id: number) => {
   const { surah, ayah } = ayahRef(id);
   return `${surah.n}:${ayah}`;

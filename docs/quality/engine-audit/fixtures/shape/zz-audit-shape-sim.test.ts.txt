@@ -8,7 +8,7 @@ import { type Part, snapshotOf } from '@/lib/testing';
 import { SHORT_SURAHS } from '@/lib/heart';
 import { mixedStart, type Pattern, simulate, spread } from '@/lib/testing-sim';
 
-const OUT = process.env.SHAPE_OUT ?? '/private/tmp/claude-501/-Users-yousef-Projects-hifz-app/902dcbd0-baf7-4739-9bd7-0b573902b3fb/scratchpad/engine-audit/shape';
+const OUT = process.env.SHAPE_OUT ?? `${process.env.AUDIT_SCRATCH ?? '/tmp/hudhud-engine-audit'}/engine-audit/shape`; // the audit's scratchpad: AUDIT_SCRATCH, or a folder under /tmp (on the old machine, session 902dcbd0's; archived in .claude/handoff/scratchpad-902dcbd0)
 const S = (n: number, a: number) => surahRange(n).start + a - 1;
 const R = (n: number, a: number, b: number): AyahRange => ({ start: S(n, a), end: S(n, b) });
 

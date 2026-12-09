@@ -4,7 +4,7 @@ Written 2026-11-15. This records what the reference actually does, so the Hifz r
 
 ## Sources
 
-- **Local screenshots (source of truth):** `/Users/yousef/Projects/How We Feel iOS Nov 2026/`, 323 PNGs at 1180 × 2676, a Mobbin export. All 323 were reviewed. Numbers such as **#037** below are the file numbers in that folder.
+- **Local screenshots (source of truth):** the owner's folder `How We Feel iOS Nov 2026` (on the old machine until it is copied to this one), 323 PNGs at 1180 × 2676, a Mobbin export. All 323 were reviewed. Numbers such as **#037** below are the file numbers in that folder.
 - **Mobbin:** the same app, searched through the Mobbin connector for cross-checking. Nothing was found there that is not in the local set.
 - The screenshots are not copied into this repository. They are another company's artwork; this project references them by number only.
 

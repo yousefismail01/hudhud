@@ -117,7 +117,7 @@ A synchronous throw in render, an effect, a timer or a native event callback goe
 
 ## 2. Assets and imports excluded from the build
 
-Script: `/private/tmp/claude-501/-Users-yousef-Projects-hifz-app/45c02501-e0a2-4faf-8f36-f845c0680a0d/scratchpad/check-imports.mjs` (not in the repo). It reads every tracked non-test `.ts/.tsx/.js` under `src/` and `assets/` (217 files), resolves every `import`, `export … from`, `require()` and `import()` specifier (2041, of which 276 name an asset or JSON file) through the `@/` alias and relative paths, and compares the result **byte for byte** with `git ls-files`, so a path that only works on macOS's case-insensitive disk is reported.
+Script: `check-imports.mjs`, in a session's scratchpad on the old machine (not in the repo, not migrated). It reads every tracked non-test `.ts/.tsx/.js` under `src/` and `assets/` (217 files), resolves every `import`, `export … from`, `require()` and `import()` specifier (2041, of which 276 name an asset or JSON file) through the `@/` alias and relative paths, and compares the result **byte for byte** with `git ls-files`, so a path that only works on macOS's case-insensitive disk is reported.
 
 | Check | Verdict |
 | --- | --- |

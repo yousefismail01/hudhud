@@ -9,7 +9,7 @@ import { describeLong, hash, mixedStart } from '@/lib/testing-sim';
 import { HEADER, type Journey, measure, type Metrics, row } from '@/lib/zz-audit-load-harness';
 
 const fs = jest.requireActual<{ writeFileSync: (p: string, t: string) => void; appendFileSync: (p: string, t: string) => void }>('fs');
-const OUT = '/private/tmp/claude-501/-Users-yousef-Projects-hifz-app/902dcbd0-baf7-4739-9bd7-0b573902b3fb/scratchpad/engine-audit/load';
+const OUT = `${process.env.AUDIT_SCRATCH ?? '/tmp/hudhud-engine-audit'}/engine-audit/load`; // the audit's scratchpad: AUDIT_SCRATCH, or a folder under /tmp (on the old machine, session 902dcbd0's; archived in .claude/handoff/scratchpad-902dcbd0)
 
 const rateWith = (solid: number, shaky: number, newWeak: number, salt = 0) => (task: Task, _s: Snapshot, _t: number, day: number, k: number): Confidence => {
   const h = hash(day * 7 + k + salt);

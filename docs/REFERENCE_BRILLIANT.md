@@ -1,7 +1,7 @@
 # Reference: Brilliant iOS (Oct 2026)
 
 The owner's brief: "change everything to be like this". The reference is 132 screenshots in
-`/Users/yousef/Projects/Brilliant iOS Oct 2026/` (1180×2676, 3 px per point). Closeness is judged by eye,
+the owner's folder `Brilliant iOS Oct 2026` (1180×2676, 3 px per point; on the old machine until it is copied to this one). Closeness is judged by eye,
 screen against screen. We match the design language — layout, type, controls, shapes, colour logic,
 the chunky lit-from-above artwork — never its artwork, branding, copy or mascot. Brilliant's green tutor
 creature has no equivalent here: where it appears we use our own abstract, faceless mark (an

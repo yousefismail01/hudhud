@@ -10,10 +10,10 @@ Evidence from the running app, verified to work on 2026-12-02. Never test agains
 ## The setup
 
 - Dev server: `npx expo start` on port 8081 (check with `lsof -i :8081`). The app runs in **Expo Go** (`host.exp.Exponent`), not a dev build: no push, no Universal Links, no share sheet, the `hudhud` scheme is not owned.
-- Booted simulators (UDIDs never collide; names can):
-  - iPhone SE (3rd generation), iOS 17.5: `B8990B0B-EED7-4093-8ABA-46C8DB4F1C4C` (the smallest phone)
-  - iPhone 17 Pro, iOS 26.2: `C9D57F5D-482B-4CA7-9458-3B5291DE471D` (a large phone, Liquid Glass)
-  - Each simulator's Expo Go has its own app data: the Pro's is the owner's test data, treat it as real.
+- Simulators on this Mac (UDIDs never collide; names can). Boot one for a check and shut it down after (`xcrun simctl shutdown <udid>`):
+  - iPhone SE (3rd generation), iOS 26.2: `8DE0BA3E-0F45-4AFB-82CD-33CB0EF1F354` (the smallest phone, 375 pt)
+  - iPhone 18 Pro Max, iOS 27.2: `4E9F898C-DD00-4CA6-B35B-7D562AD3E051` (the largest phone, Liquid Glass)
+  - Each simulator's Expo Go has its own app data. The owner's test-data simulator (an iPhone 17 Pro, `C9D57F5D-…`, on the old machine) is never a QA device: if it is copied here, never boot, drive or reset it.
 - **One driver per simulator.** Two agents driving the same simulator see each other's screens. The lead assigns devices.
 
 ## Getting to a screen
@@ -32,7 +32,7 @@ Evidence from the running app, verified to work on 2026-12-02. Never test agains
 ## Acting (agent-device 0.21.46)
 
 ```
-agent-device open "Expo Go" "exp://127.0.0.1:8081/--/week" --platform ios --device "iPhone 17 Pro" --foreground --timeout 60000
+agent-device open "Expo Go" "exp://127.0.0.1:8081/--/week" --platform ios --device "iPhone 18 Pro Max" --foreground --timeout 60000
 agent-device snapshot -i                  # the accessibility tree with @refs: labels are what VoiceOver says
 agent-device press @e7 --settle           # or press 'label="Week ahead…"' --settle
 agent-device scroll down 900 --settle
@@ -42,7 +42,7 @@ agent-device close                        # always, so the device is free
 ```
 
 - The accessibility tree is evidence in itself: labels with stray characters (U+2060 word joiners), wrong plurals ("1 minutes"), double full stops, missing labels.
-- Known limit: `scroll`/`gesture fling` did not move Today on the iPhone SE (iOS 17.5) runner; they work on the iPhone 17 Pro. On the SE, open screens scrolled with a bench's `below=<points>` instead.
+- Known limit (old machine): `scroll`/`gesture fling` did not move Today on the iPhone SE's iOS 17.5 runner and worked on the iPhone 17 Pro; not yet tried on this Mac's SE (iOS 26.2). Where they do not move a screen, open it scrolled with a bench's `below=<points>` instead.
 - Refs go stale after a change: take the next target from the diff a `--settle` prints, or `snapshot -i` again.
 
 ## End-to-end flows
@@ -50,7 +50,7 @@ agent-device close                        # always, so the device is free
 Maestro-format YAML in `e2e/flows/`, run by agent-device's Maestro engine (Maestro itself is not installed):
 
 ```
-agent-device test e2e/flows --maestro --platform ios --device "iPhone 17 Pro"
+agent-device test e2e/flows --maestro --platform ios --device "iPhone 18 Pro Max"
 ```
 
 Flows open benches or previews, never real data; see `e2e/README.md` for what each covers and its limits.
