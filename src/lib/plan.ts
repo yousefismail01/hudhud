@@ -2714,6 +2714,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     snapshot.state[id] === AyahState.Memorized &&
     !masks.review?.[id] &&
     !(fresh > 0 && snapshot.reviewedAt[id] && !snapshot.unknownAge?.[id] && calendarDaysBetween(snapshot.reviewedAt[id], now) < fresh);
+  // The second pull pass (E42b) inlines this filter, with an early exit for speed: change the two together.
   const ayahsOf = (p: number, from: number) => {
     const { start, end } = passageRange(p);
     const fresh = freshOf(p);
@@ -2815,7 +2816,18 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // Older review: the day's minutes, from the cycle, or more while a backlog is due (up to the review cap).
   const old = passages.filter((p) => !p.recent && !p.young && !exclude.has(p.passage));
   const deadlineOf = (p: Scheduled) => deadlineDays(p.tier, p.interval);
-  const ageOf = (p: Scheduled) => (p.reviewedAt ? calendarDaysBetween(p.reviewedAt, now) : 0);
+  // A passage's age in days, reckoned once a plan: the loops over older review ask it again and again (the second pull
+  // pass alone looks at every late passage each day). Kept with the review time it was reckoned for, so the same answer.
+  const ageAt = new Float64Array(TOTAL_PASSAGES + 1);
+  const ageDays = new Float64Array(TOTAL_PASSAGES + 1);
+  const ageOf = (p: Scheduled) => {
+    if (!p.reviewedAt) return 0;
+    if (ageAt[p.passage] !== p.reviewedAt) {
+      ageAt[p.passage] = p.reviewedAt;
+      ageDays[p.passage] = calendarDaysBetween(p.reviewedAt, now);
+    }
+    return ageDays[p.passage];
+  };
   let backlog = 0;
   for (const p of old) if (!resting(p, now) && isDueOn(p.dueDay, now)) backlog += p.minutes;
   const room = Math.max(0, reviewCap(load, settings) - recentTaken - spentRecent);
@@ -3222,13 +3234,25 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       // 30 minutes: longest gap 62 to 77 days against its bound of 66, with the run's minutes and pace unchanged).
       // Continuing the rotation in these minutes instead (dividing the next passage below SPLIT_FROM) nearly doubled the
       // passages cut: not kept. The minutes stay unused (CLOSURE E44).
-      const lateOnes = old.filter((p) => !tight && out(p) && isLate(p)).sort((a, b) => lateness(b) - lateness(a) || a.passage - b.passage);
-      for (const p of lateOnes) {
+      // Each passage's lateness is reckoned once, not twice a comparison; the same values, so the same order.
+      const lateOnes = old
+        .filter((p) => !tight && out(p) && isLate(p))
+        .map((p) => ({ p, by: lateness(p) }))
+        .sort((a, b) => b.by - a.by || a.p.passage - b.p.passage);
+      for (const { p } of lateOnes) {
         if (left <= EPS) break;
-        const ids = ayahsOf(p.passage, 0);
-        if (!ids.length) continue;
-        const cost = ids.reduce((m, id) => m + AYAH_LINES[id] * p.perLine, 0);
-        if (cost > left + EPS) continue;
+        // Its waiting ayahs (`ayahsOf`), given up once they cost more than is left: the sum only grows, so such a passage is
+        // passed either way, without every ayah's last review reckoned. One that fits is summed whole, in the same order.
+        const { start, end } = passageRange(p.passage);
+        const fresh = freshOf(p.passage);
+        const ids: number[] = [];
+        let cost = 0;
+        for (let id = start; id <= end && cost <= left + EPS; id++) {
+          if (blocked[id] || !waits(id, fresh)) continue;
+          ids.push(id);
+          cost += AYAH_LINES[id] * p.perLine;
+        }
+        if (!ids.length || cost > left + EPS) continue;
         const take = { passage: p.passage, ids, minutes: cost, partial: false };
         pulls.push({ takes: [take], role: 'overdue' });
         block([take]);
