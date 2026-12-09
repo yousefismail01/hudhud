@@ -1,7 +1,7 @@
 import { passageOfAyah, passageRange, surahOfAyah, surahRange, surahs } from '@/data/quran';
 import { afterDayWith } from '@/lib/forecast';
 import { addGoal } from '@/lib/goals';
-import { buildPlan, DEFAULT_SETTINGS, explainPlan, isDueOn, NO_AGENDA, noorFor, type PlanSettings, rebuildPlan } from '@/lib/plan';
+import { buildPlan, dayAllowance, DEFAULT_SETTINGS, explainPlan, isDueOn, NO_AGENDA, noorFor, type PlanSettings, rebuildPlan } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { juz, NOW, type Part, snapshotOf } from '@/lib/testing';
 import { backLine, groupPassages, type PassageWhy, rowReason, rowTiming, SHORT_WORDS, SUMMARY_WORDS, type Why, whyOf, whyTitle } from '@/lib/why';
@@ -79,7 +79,9 @@ describe('reasons agree with what the engine did, over a simulated month', () =>
             const surahOf = (n: number) => surahOfAyah(passageRange(n).start).n;
             if (o.tier === 'firm' || o.tier === 'settled') expect(owed(p.passage) || why.passages.some((q) => q.passage !== p.passage && surahOf(q.passage) === surahOf(p.passage) && owed(q.passage))).toBe(true);
             const piece = task.pieces!.find((x) => x.ranges.some((r) => r.start <= passageRange(p.passage).end && r.end >= passageRange(p.passage).start))!;
-            expect(p.chosen).toBe(piece.role === 'run' ? 'walk' : piece.role);
+            // A part joined to the run for another reason (a late piece read on from it, E42b) keeps that reason.
+            const joined = (piece.joined ?? []).find((j) => j.ranges.some((r) => r.start <= passageRange(p.passage).end && r.end >= passageRange(p.passage).start));
+            expect(p.chosen).toBe(joined ? joined.role : piece.role === 'run' ? 'walk' : piece.role);
           }
           // Pieces are the engine's, the run first; a run that continues from yesterday says where.
           expect(why.pieces.map((x) => x.role)).toEqual(task.pieces!.map((x) => x.role));
@@ -92,7 +94,11 @@ describe('reasons agree with what the engine did, over a simulated month', () =>
           else if (why.picksUpAt) expect(why.summary).toContain(why.picksUpAt);
           else if (why.continuesFrom) expect(why.summary).toContain(why.continuesFrom);
           if (why.pieces.some((x) => x.role === 'overdue') && !why.skippedTimes) expect(why.summary).toMatch(/brought forward|Brought forward|due or overdue/);
-          expect(why.minutes).toBeLessThanOrEqual(why.dayMinutes + 3);
+          // Within the day's older review (the trace's own limit) plus the allowance a surah may be finished in (walkWhole,
+          // SCHEDULING_CONTRACTS §7: max(3 minutes, 10%), 4.5 at 45), on the unrounded figures (`why.minutes` and
+          // `why.dayMinutes` are rounded for words); 1e-6 is floating point only. Was a flat 3 over the rounded figures,
+          // under the allowance at 45 minutes; met only while no day finished a surah past 3 (a trajectory moved by E42 did).
+          expect(task.minutes ?? 0).toBeLessThanOrEqual(trace.old!.limit + dayAllowance(s.minutes) + 1e-6);
         }
         if (why.kind === 'new') {
           expect(why.end).not.toBeNull();

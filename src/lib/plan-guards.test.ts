@@ -9,7 +9,9 @@
  * - Inputs are never mutated: the engine memoises by identity and callers share results.
  */
 import { forecast } from '@/lib/forecast';
+import { passageOfAyah } from '@/data/quran';
 import {
+  assumedCost,
   buildPlan,
   DEFAULT_SETTINGS,
   explainPlan,
@@ -27,6 +29,8 @@ import {
 import { applyRecitation } from '@/lib/recitation';
 import { dayKey, DAY_MS } from '@/lib/strength';
 import { juz, NOW, snapshotOf, type Part } from '@/lib/testing';
+import { passagePastDeadline } from '@/lib/testing-metrics';
+import { mixedStart, simulate } from '@/lib/testing-sim';
 
 const EPS = 1e-9;
 
@@ -52,6 +56,11 @@ describe('overloaded: rescue and pulled pieces share a quarter of older review (
         expect(rescue).toBeLessThanOrEqual(old!.limit * OVERLOADED_RESCUE_SHARE + EPS);
         // Rescue, checks, assigned review and pulled pieces together: a quarter.
         expect(rescue + old!.pulledMinutes).toBeLessThanOrEqual(old!.limit * OVERLOADED_PULL_SHARE + EPS);
+        // The second pull pass (E42b: minutes the run left go to late material left out) never runs on an overloaded day
+        // (owner, 2026-12-08: the rotation brings the oldest material round there; reading the most late first out of order
+        // left the oldest longer unread), so nothing it takes is outside the quarter.
+        expect(old!.leftoverMinutes).toBe(0);
+        expect(old!.minutes).toBeLessThanOrEqual(old!.limit + EPS);
         // Something is rescued or pulled, so the bounds above are tested, not met by nothing.
         if (stale || minutes < 20) expect(rescue + old!.pulledMinutes).toBeGreaterThan(0);
         expect(old!.lap).toBeGreaterThan(0);
@@ -59,6 +68,42 @@ describe('overloaded: rescue and pulled pieces share a quarter of older review (
       });
     }
   }
+});
+
+// The second pull pass never runs on an overloaded day (owner, 2026-12-08: the rotation brings the oldest material round
+// there), on days where it could have: late passages left out of the day that the minutes the run left would hold (review
+// fix: the fixed reciters above never had one, so dropping the guard could not fail them).
+test('overloaded: minutes the run leaves stay unused though a late passage would fit them (whole Quran at 30)', () => {
+  const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 30 };
+  let overloaded = 0;
+  let couldHave = 0;
+  simulate({
+    start: mixedStart(1, 30),
+    settings,
+    days: 40,
+    pattern: 'mixed',
+    onDay: (d) => {
+      const { tasks, trace } = explainPlan(d.before, d.settings, d.time, [], d.agenda);
+      const old = trace.old;
+      const task = tasks.find((t) => t.kind === 'old');
+      if (!old?.overloaded || !task) return;
+      overloaded++;
+      expect(old.leftoverMinutes).toBe(0);
+      const unused = old.runLimit - (old.minutes - old.pulledMinutes);
+      const read = new Set<number>();
+      for (const t of tasks) for (const r of t.ranges) for (let id = r.start; id <= r.end; id++) read.add(passageOfAyah(id));
+      for (const [n, o] of d.outlook) {
+        if (read.has(n) || (passagePastDeadline(o, d.before, d.time) ?? 0) <= 0) continue;
+        const cost = assumedCost({ ...task, ranges: [o.range], pieces: undefined }, d.before, d.time).review.minutes * settings.speed.review;
+        if (cost <= unused - EPS) {
+          couldHave++;
+          break;
+        }
+      }
+    },
+  });
+  expect(overloaded).toBeGreaterThan(30);
+  expect(couldHave).toBeGreaterThan(0);
 });
 
 describe('attendance reaches the day plan only (M2)', () => {

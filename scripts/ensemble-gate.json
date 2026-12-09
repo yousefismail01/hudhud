@@ -11,6 +11,7 @@
     { "class": "invariant", "file": "scheduling-audit", "line": "overBudgetDays\\)\\.toBe\\(0\\)", "why": "hard workload limit" },
     { "class": "invariant", "file": "scheduling-audit", "line": "expect\\(late\\)\\.toBe\\(st\\.behind\\)", "why": "the status agrees with the late material it reports (incorrect retention transition otherwise)" },
     { "class": "invariant", "file": "scheduling-audit", "line": "recoverDays\\)\\.not\\.toBeNull", "why": "recovery after a gap happens at all (persistence/recovery)" },
+    { "class": "invariant", "file": "scheduling-audit", "line": "excessLow\\)\\.toBeLessThanOrEqual", "why": "E42d (revised 2026-12-08): below the needed minutes, the original recovery or the late passages a gap left beyond the same seed without it back within the noise band (RECOVERY_NOISE, from no-gap pairs) within 45 days of return" },
     { "class": "invariant", "file": "shape-load", "line": "overAllowanceDays\\)\\.toBe\\(0\\)", "why": "G1 hard workload limit" },
     { "class": "invariant", "file": "shape-load", "line": "cov90\\)\\.toBe\\(1\\)", "why": "G2/G14 coverage: every memorized ayah reviewed within 90 days" },
     { "class": "invariant", "file": "shape-load", "line": "starved90\\)\\.toBe\\(0\\)", "why": "unaccounted starvation" },
@@ -104,6 +105,9 @@
     { "name": "validation-501", "seeds": [501, 560], "status": "spent", "note": "held out; spent 2026-12-03 on E40 (e40 b099af0) and its base (65102d0): a later candidate needs a new set" },
     { "name": "validation-601", "seeds": [601, 660], "status": "spent", "note": "held out; spent 2026-12-04 on E41 (e41 b0bb06c) and its base (e26f44a): a later candidate needs a new set" },
     { "name": "validation-701", "seeds": [701, 760], "status": "spent", "note": "held out; spent 2026-12-04 on the E40/E41 review follow-ups (walk-followups) and their base (e725f0d): a later candidate needs a new set" },
-    { "name": "validation-801", "seeds": [801, 860], "status": "untouched", "note": "the next held-out set" }
+    { "name": "validation-801", "seeds": [801, 860], "status": "spent", "note": "held out; spent 2026-12-08 on E42/E43 (e42 2d20e8d) and its base (5dff5f2): a later candidate needs a new set" },
+    { "name": "validation-901", "seeds": [901, 960], "status": "spent", "note": "held out; spent 2026-12-08 on the E42 review's final candidate (e42-final dc9a8ca, and its FINISH_TAILS-false counterfactual) and its base (redesign/reference d313aca): a later candidate needs a new set" },
+    { "name": "validation-1001", "seeds": [1001, 1060], "status": "spent", "note": "held out; spent 2026-12-08 on the E42 review's final candidate after its second review (e42-final 06ff9bd, and its FINISH_TAILS-false counterfactual) and its base (redesign/reference d313aca): a later candidate needs a new set" },
+    { "name": "validation-1101", "seeds": [1101, 1160], "status": "untouched", "note": "the next held-out set" }
   ]
 }

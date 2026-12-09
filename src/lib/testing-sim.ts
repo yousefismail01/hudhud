@@ -1,9 +1,10 @@
 /** Test-only: runs the plan day by day as the store would, with ratings and skips chosen by a pattern. */
-import { juzRange, passageOfAyah, passageRange, surahOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
+import { type AyahRange, juzRange, passageOfAyah, passageRange, surahOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
 import { settleAgenda, skipTask } from '@/lib/agenda';
 import { expectedRating, withRecitation } from '@/lib/forecast';
 import {
   type Agenda,
+  assumedCost,
   buildPlan,
   FRESH_SHARE,
   isDueOn,
@@ -189,8 +190,13 @@ export function asideMask(agenda: Agenda, time: number, purpose: 'review' | 'mem
 /**
  * True when ayah `id` is one the walk may step over on this day: not memorized,
  * set aside, recent, resting, or taken by a pulled-forward piece.
+ *
+ * `stepOver`: the run's exact minutes and allowance (the trace's `runLimit` and `runAllowance`), given only where the
+ * step-over of E43 can happen: before the run's first passage of a run by whole surahs (walkWhole steps over a resting
+ * passage only while it has taken nothing). There a resting passage costing more than the run's limit and its allowance,
+ * in a surah a later passage of which is owed today, is never divided and is stepped over to what is owed.
  */
-export function walkMaySkip(d: SimDay, id: number, pulled: ReadonlySet<number>, mask: Uint8Array, lapEnd = ''): boolean {
+export function walkMaySkip(d: SimDay, id: number, pulled: ReadonlySet<number>, mask: Uint8Array, lapEnd = '', stepOver?: { limit: number; over: number }): boolean {
   if (d.before.state[id] !== AyahState.Memorized || mask[id] || pulled.has(id)) return true;
   const o = d.outlook.get(passageOfAyah(id));
   if (!o) return true;
@@ -201,16 +207,32 @@ export function walkMaySkip(d: SimDay, id: number, pulled: ReadonlySet<number>, 
   if (o.tier === 'recent' || !!o.young || ((o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time) && o.dueDay > lapEnd)) return true;
   // Old review reads whole surahs (plan.ts walkWhole): a resting passage is passed with its surah when nothing of the
   // surah is owed today (a standard or due passage with ayahs not recited lately).
-  return (o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time) && !surahOwed(d, passageOfAyah(id), mask);
+  if (!((o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time))) return false;
+  if (!surahOwed(d, o.passage, mask)) return true;
+  if (!stepOver || !surahOwed(d, o.passage, mask, true)) return false;
+  // What the run would read of it (memorized, not set aside, not in today's pieces), at the survey's pace.
+  const ranges: AyahRange[] = [];
+  const { start, end } = passageRange(o.passage);
+  for (let a = start; a <= end; a++) {
+    if (d.before.state[a] !== AyahState.Memorized || mask[a] || pulled.has(a)) continue;
+    const last = ranges[ranges.length - 1];
+    if (last && last.end === a - 1) last.end = a;
+    else ranges.push({ start: a, end: a });
+  }
+  const cost = assumedCost({ id: 'old', kind: 'old', title: '', subtitle: '', ranges, noor: 0, minutes: 0, done: false, unit: 'passage' } as Task, d.before, d.time).review.minutes * d.settings.speed.review;
+  return cost > stepOver.limit + stepOver.over + 1e-9;
 }
 
-/** True when some passage of the surah passage `p` is in is owed to old review today (see `walkMaySkip`). */
-function surahOwed(d: SimDay, p: number, mask: Uint8Array): boolean {
+/**
+ * True when some passage of the surah passage `p` is in is owed to old review today (see `walkMaySkip`); with `after`,
+ * only a passage after `p`.
+ */
+function surahOwed(d: SimDay, p: number, mask: Uint8Array, after = false): boolean {
   const s = surahOfAyah(passageRange(p).start).n;
   const { start, end } = surahRange(s);
   // From where the walk stands when that is inside this surah, before the passage or inside it (walkWhole reads on from there).
   const walk = d.agenda.walk;
-  const from = walk && walk >= start && walk <= passageRange(p).end ? passageOfAyah(walk) : passageOfAyah(start);
+  const from = after ? p + 1 : walk && walk >= start && walk <= passageRange(p).end ? passageOfAyah(walk) : passageOfAyah(start);
   for (let q = from; q <= passageOfAyah(end); q++) {
     const o = d.outlook.get(q);
     if (!o || o.tier === 'recent' || o.young || o.byHeart) continue;

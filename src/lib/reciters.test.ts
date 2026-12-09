@@ -19,6 +19,7 @@ import {
   dayAllowance,
   DEFAULT_SETTINGS,
   deadlineDays,
+  explainPlan,
   FLOOR_RECENT_DAYS,
   isActiveDay,
   NO_AGENDA,
@@ -33,6 +34,7 @@ import { emptySnapshot, type Snapshot } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, dayKey, resetDayCache, shiftDay } from '@/lib/strength';
 import { NOW } from '@/lib/testing';
 import { asideMask, describeLong, hash, mixedStart, type Pattern, type SimDay, simulate } from '@/lib/testing-sim';
+import { passagePastDeadline } from '@/lib/testing-metrics';
 import { SHORT_WORDS, SUMMARY_WORDS, whyOf } from '@/lib/why';
 
 const minutesOf = (tasks: Task[]) => tasks.reduce((sum, t) => sum + (t.minutes ?? 0), 0);
@@ -61,6 +63,8 @@ type Run = {
   before?: (day: number) => void;
   /** Called with each day planned, for checks of a scenario's own. */
   check?: (d: SimDay) => void;
+  /** One seed-ensemble variation (lib/testing-ensemble), named explicitly: a pin for what the ensemble found. */
+  seed?: number;
 };
 
 type Report = {
@@ -278,7 +282,7 @@ function run(c: Run): Report {
         if (late.length) problem(d, 'empty-day', `an empty day while ${late.length} passages are late`);
       }
     },
-  });
+  }, c.seed);
   return r;
 }
 
@@ -409,6 +413,56 @@ describeLong('real reciters over months', () => {
     const r = run({ name: 'lighter', start: () => mixedStart(21, 30), settings: { ...DEFAULT_SETTINGS, minutes: 30 }, days: 240, edit, forgiven });
     results.push(summary('ten juz, lighter days', r));
     expect(r.problems).toEqual([]);
+  });
+
+  // E42b, found by the seed ensemble (seeds 25 and 34): the run stopped short of its minutes (at a resting passage, or
+  // with less than SPLIT_FROM of the next passage left) and the pieces were held to their quarter while a late passage
+  // waited outside the day, so the day was planned under its budget less the allowance with late material left out.
+  test.each([25, 34])('E42b: no idle minutes while late material waits (ten juz at 30 with lighter days, seed %i)', (seed) => {
+    const edit = (agenda: Agenda, day: number, _s: Snapshot, time: number) => {
+      if (day === 40) return { ...agenda, pause: startPause(agenda.pause, dayKey(time), 14) ?? agenda.pause };
+      if (day === 100) return { ...agenda, pause: startPause(agenda.pause, dayKey(time), 7) ?? agenda.pause };
+      return agenda;
+    };
+    const forgiven = (day: number) => (day >= 40 && day < 54 + 40) || (day >= 100 && day < 107 + 30);
+    const r = run({ name: 'lighter', start: () => mixedStart(21, 30), settings: { ...DEFAULT_SETTINGS, minutes: 30 }, days: 240, edit, forgiven, seed });
+    expect(r.problems).toEqual([]);
+  });
+
+  // Review fix (2026-12-08): the second pull pass took material at its deadline (not yet late) too, as an 'overdue' piece:
+  // the coral Overdue mark on material that is not late and a piece the hard limit may not cut (E43 F1's defect again).
+  // Late is `deadlineDays`' rule, past the deadline. Every passage it takes is past its deadline; the days it acts on are
+  // counted so the check is not met by nothing.
+  test.each([25, 34, 0])('the second pull pass takes only material past its deadline (ten juz at 30 with lighter days, seed %i)', (seed) => {
+    const edit = (agenda: Agenda, day: number, _s: Snapshot, time: number) => {
+      if (day === 40) return { ...agenda, pause: startPause(agenda.pause, dayKey(time), 14) ?? agenda.pause };
+      if (day === 100) return { ...agenda, pause: startPause(agenda.pause, dayKey(time), 7) ?? agenda.pause };
+      return agenda;
+    };
+    const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 30 };
+    const notLate: string[] = [];
+    let taken = 0;
+    simulate(
+      {
+        start: mixedStart(21, 30),
+        settings,
+        days: 240,
+        pattern: 'mixed',
+        edit,
+        onDay: (d: SimDay) => {
+          const { trace } = explainPlan(d.before, d.settings, d.time, [], d.agenda);
+          for (const n of trace.old?.leftoverPassages ?? []) {
+            taken++;
+            const past = passagePastDeadline(d.outlook.get(n)!, d.before, d.time) ?? 0;
+            if (past <= 0) notLate.push(`day ${d.day} passage ${n}: ${past} days past its deadline`);
+            expect(trace.old!.chosen.get(n)).toBe('overdue');
+          }
+        },
+      },
+      seed,
+    );
+    expect(notLate).toEqual([]);
+    expect(taken).toBeGreaterThan(0);
   });
 
   test('three juz, Juz ‘Amma by heart, 420 days: its yearly checks come and the rest is on time', () => {

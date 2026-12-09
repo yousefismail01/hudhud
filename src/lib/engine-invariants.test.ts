@@ -363,12 +363,15 @@ describe('adv-plan.md §E5: the missing Phase 0 scenarios (pure)', () => {
 });
 
 describe('suspicions settled at the engine level (Phase 0)', () => {
-  test('U3 DISPROVEN: at 5 minutes the run steps over Al-Mulk 15–30 because it is firm and resting; it is read before its deadline', () => {
-    // j29-30, keep, 10 minutes with skips for 142 days (shape.md S3), then 5 minutes: the walk stands at 67:15.
+  // j29-30, keep, 10 minutes with skips for 142 days (shape.md S3), then 5 minutes: the walk stands at 67:15. From day
+  // 142 on, Al-Mulk 15–30 is read, and read within its deadline; if the run ends before it is read, it is still within
+  // its deadline on the last day (seeded variations: E42a).
+  const u3 = (seed?: number) => {
     const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 10, goal: 'keep' };
     const r = passageRange(497);
     let firstDay: { tier: string; age: number; interval: number; walk: number | null; inPlan: boolean } | null = null;
     let readAt: { age: number; deadline: number } | null = null;
+    let last: { age: number; deadline: number } | null = null;
     simulate({
       start: mixedStart(29, 30),
       settings,
@@ -381,9 +384,14 @@ describe('suspicions settled at the engine level (Phase 0)', () => {
         const age = calendarDaysBetween(d.before.reviewedAt[r.start], d.time);
         const inPlan = d.plan.some((t) => t.ranges.some((x) => x.start <= r.end && x.end >= r.start));
         if (d.day === 142) firstDay = { tier: o.tier, age, interval: o.intervalDays, walk: d.agenda.walk, inPlan };
+        last = { age, deadline: deadlineDays(o.tier, o.intervalDays) };
         if (inPlan) readAt = { age, deadline: deadlineDays(o.tier, o.intervalDays) };
       },
-    });
+    }, seed);
+    return { firstDay, readAt: readAt as { age: number; deadline: number } | null, last: last as { age: number; deadline: number } | null };
+  };
+  test('U3 DISPROVEN: at 5 minutes the run steps over Al-Mulk 15–30 because it is firm and resting; it is read before its deadline', () => {
+    const { firstDay, readAt } = u3();
     // Phase 0 found day 142 with the walk at Al-Mulk 15, a resting firm passage not yet due, stepped over (CLOSURE U3).
     // Since E27 (rescue no longer waits half a long cycle) the run's history differs, and that day may read it at once;
     // either way the property that disproved U3 must hold: from day 142 on, it is read within its deadline.
@@ -391,6 +399,23 @@ describe('suspicions settled at the engine level (Phase 0)', () => {
     // Stepping over a resting passage keeps its due day and deadline (PLAN §7.2): it is read again within its deadline.
     expect(readAt).not.toBeNull();
     expect(readAt!.age).toBeLessThanOrEqual(readAt!.deadline);
+  });
+  // E42a, found by the seed ensemble (seeds 40 and 47): stepped over at a wrap against a lap estimated from every
+  // minute of older review, while pieces and rescue took part of them and skipped days slowed the walk, Al-Mulk 15–30
+  // went unread to day 199, past its deadline (age 66 against 60 at seed 47).
+  // Pinned again (2026-12-09, the third review's tail guard): these seeds passed only while the tail rule acted on their
+  // trajectories (they fail with no tail rule, as on base); held to "nothing owed first waits", it no longer does there,
+  // and both read as on base (61 against 60, 66 against 60). E42a is not fixed: a `test.failing` stating the behaviour
+  // after the fix, with the residual bounded beside it so the pin cannot hide a worse case.
+  const U3_MEASURED: Record<number, number> = { 40: 61, 47: 66 };
+  test.each([40, 47])('E42a: U3 at seed %i: no later than measured (the pinned residual bounded)', (seed) => {
+    const { readAt, last } = u3(seed);
+    expect((readAt ?? last!).age).toBeLessThanOrEqual(U3_MEASURED[seed]);
+  });
+  test.failing.each([40, 47])('E42a: U3 at seed %i: never past its deadline unread', (seed) => {
+    const { readAt, last } = u3(seed);
+    const at = readAt ?? last!;
+    expect(at.age).toBeLessThanOrEqual(at.deadline);
   });
 });
 

@@ -10,7 +10,7 @@
  */
 import { juzRange, passageRange, surahRange, TOTAL_PASSAGES } from '@/data/quran';
 import type { DatedGoal } from '@/lib/goals';
-import { DEFAULT_SETTINGS, NO_AGENDA, type PlanSettings, type Task } from '@/lib/plan';
+import { DEFAULT_SETTINGS, keepingShort, NO_AGENDA, planStatus, type PlanSettings, type Task } from '@/lib/plan';
 import { emptySnapshot, type Snapshot } from '@/lib/snapshot';
 import { type Confidence, dayKey, shiftDay } from '@/lib/strength';
 import { NOW, snapshotOf } from '@/lib/testing';
@@ -274,6 +274,29 @@ describeLong('shape and load against the audit baselines', () => {
       g5.push(`- ${name}: ${r.violations} of ${r.newDays} new-work days left a late ayah out`);
       expect(r.violations).toBe(0);
     }, 600000);
+
+  // E42c, found by the seed ensemble (J11, 16 of 60 seeds; seed 18 on day 364): G6 held only on the plan's split, while
+  // the day sized new work from its actual review, so a day whose run stopped short gave the rest to new lines while
+  // keeping fell short. Owner, 2026-12-04: no new lines while keeping falls short (relearning, the floor, unaffected).
+  // Every day here, not every 7th.
+  test('E42c: no new lines while keeping falls short (J11, seed 18, every day)', () => {
+    const j = JOURNEYS.find((x) => x.name.startsWith('J11 '))!;
+    const bad: string[] = [];
+    let samples = 0;
+    simulate({
+      start: j.start(), settings: j.settings, settingsOn: j.settingsOn, days: j.days, rate: j.rate, pattern: 'mixed',
+      onDay: (d) => {
+        if (!d.plan.length) return;
+        const st = planStatus(d.before, d.settings, d.time, d.agenda);
+        if (st.behind > 0 || !keepingShort(d.before, d.settings, d.time, d.agenda)) return;
+        samples++;
+        const fresh = d.plan.find((t) => t.kind === 'new' && !t.relearn);
+        if (fresh) bad.push(`day ${d.day}: ${fresh.title} (${(fresh.minutes ?? 0).toFixed(1)} min)`);
+      },
+    }, 18);
+    expect(samples).toBeGreaterThan(0);
+    expect(bad).toEqual([]);
+  }, 600000);
 
   // E37 (review of Phase 5, 2026-12-03): the whole-short-surah rule (9c0f765, E9) made three journeys later than the
   // audit baseline: J5 (whole Quran, 60 min) maxLate 4 → 6, late ayah-days 13 → 373; J12 3 → 8, 0 → 74; J15 3 → 5,

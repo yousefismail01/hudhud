@@ -218,8 +218,10 @@ describe('the plan on a lighter day', () => {
     expect(old.catchUp).toBe(true);
     expect(minutesOf(light)).toBeLessThanOrEqual(pauseMinutes(45) + 1e-6);
     expect(minutesOf(usual)).toBeGreaterThan(minutesOf(light) * 2);
-    // It begins with the material that waited longest, as the usual day does.
-    expect(old.ranges[0].start).toBe(usual.find((t) => t.kind === 'old')!.ranges[0].start);
+    // Its run begins with the material that waited longest, as the usual day's does. (The run's first ayah, not the
+    // task's lowest one: since E42b a late passage earlier in the mushaf may take minutes the run left over.)
+    const runStart = (t: Task) => t.pieces!.find((p) => p.role === 'run')!.ranges[0].start;
+    expect(runStart(old)).toBe(runStart(usual.find((t) => t.kind === 'old')!));
   });
 
   test('reminders: the daily one is worded for the lighter day, and there is no streak reminder for it', () => {
