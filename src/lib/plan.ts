@@ -613,9 +613,25 @@ const SPLIT_FROM = 0.5;
  */
 export const FINISH_TAILS = true;
 const TAIL_AYAHS = 2;
+/** Set only while `withoutTailRule` runs. */
+let tailRuleWithheld = false;
+/**
+ * Runs `make` with the tail rule withheld, as if `FINISH_TAILS` were false, so a test can set a day's plan beside the same
+ * day without the rule (CLOSURE E11's S3 pin: what new work would have had). `buildPlan` reflects it; memoised readers
+ * (`explainPlan`, the projections) return what they cached. Tests only: the app never calls it.
+ */
+export function withoutTailRule<T>(make: () => T): T {
+  const was = tailRuleWithheld;
+  tailRuleWithheld = true;
+  try {
+    return make();
+  } finally {
+    tailRuleWithheld = was;
+  }
+}
 /** True when the passage `ids`, of which `fit` ayahs fit, is finished whole at `cost` within `room` rather than leave a tail. */
 function finishesTail(ids: readonly number[], fit: number, cost: number, room: number): boolean {
-  return FINISH_TAILS && fit > 0 && ids.length - fit <= TAIL_AYAHS && cost <= room + EPS;
+  return FINISH_TAILS && !tailRuleWithheld && fit > 0 && ids.length - fit <= TAIL_AYAHS && cost <= room + EPS;
 }
 /**
  * Rescue, and pieces pulled forward (overdue or back early from being set

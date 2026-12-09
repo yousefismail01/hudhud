@@ -16,6 +16,7 @@ import { retentionNow } from '@/lib/health';
 import { SHORT_SURAHS } from '@/lib/heart';
 import { ayahsCount, mergeRanges, spanTitle } from '@/lib/labels';
 import {
+  type Agenda,
   buildPlan,
   dayAllowance,
   DEFAULT_SETTINGS,
@@ -26,6 +27,7 @@ import {
   passageOutlook,
   type PlanSettings,
   type Task,
+  withoutTailRule,
 } from '@/lib/plan';
 import { rebuildDay } from '@/lib/rebuild';
 import { applyRecitation } from '@/lib/recitation';
@@ -514,5 +516,49 @@ describe('workload (E45)', () => {
       );
     }
     expect(over).toEqual([]);
+  });
+});
+
+describe("the tail rule's cost (E11, S3)", () => {
+  // The E42 merge's independent review (2026-12-09, finding S3): on 16 of 583 days where a piece finished a tail, the
+  // same day planned without the rule had more new work, so the tail was paid in part from new work's time, against the
+  // owner's terms for the rule (2026-12-08: the ordinary run pays for it). Three of those days, saved on the merged
+  // engine (ba19be4, which plans as cffc3d6) in `__fixtures__/e11-s3-new-work.json`, trajectory-free: three juz at 8,
+  // mixed, seed 2, day 68; two juz at 15, mixed, seed 1, day 105; Juz 'Amma at 10, New first, mixed, seed 2, day 98.
+  const fs = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs');
+  type Row = [number, number, number, number, number];
+  type Saved = { settings: PlanSettings; time: number; agenda: Agenda; rows: Row[] };
+  const days = Object.entries(JSON.parse(fs.readFileSync(`${process.cwd()}/src/lib/__fixtures__/e11-s3-new-work.json`, 'utf8')) as Record<string, Saved>).map(
+    ([name, x]) => {
+      const snapshot = emptySnapshot();
+      for (const [id, state, strength, reviewedAt, memorizedAt] of x.rows) {
+        snapshot.state[id] = state;
+        snapshot.strength[id] = strength;
+        snapshot.reviewedAt[id] = reviewedAt;
+        snapshot.memorizedAt[id] = memorizedAt;
+      }
+      return { name, ...x, snapshot };
+    },
+  );
+  const minutesOf = (tasks: Task[], kinds: string[]) => tasks.filter((t) => kinds.includes(t.kind)).reduce((m, t) => m + (t.minutes ?? 0), 0);
+
+  // The premise, kept plain: on each saved day the rule finishes a tail. When it stops (an engine change moves these
+  // days), the pin below says nothing and the days are saved again from a run where the rule acts.
+  test('E11 S3: the tail rule finishes a tail on each saved day', () => {
+    expect(days.map((d) => d.name).sort()).toEqual(['juz-amma-10-new-first-seed-2-day-98', 'three-juz-8-seed-2-day-68', 'two-juz-15-seed-1-day-105']);
+    for (const d of days) expect([d.name, explainPlan(d.snapshot, d.settings, d.time, [], d.agenda).trace.old!.tailMinutes > 0]).toEqual([d.name, true]);
+  });
+
+  pinned('E11 S3: a tail takes nothing from new work, and the run pays for it (each saved day against itself without the rule)', () => {
+    const paid: string[] = [];
+    for (const d of days) {
+      const withRule = buildPlan(d.snapshot, d.settings, d.time, d.agenda);
+      const without = withoutTailRule(() => buildPlan(d.snapshot, d.settings, d.time, d.agenda));
+      const [newWith, newWithout] = [minutesOf(withRule, ['new']), minutesOf(without, ['new'])];
+      const [reviewWith, reviewWithout] = [minutesOf(withRule, ['old', 'rescue']), minutesOf(without, ['old', 'rescue'])];
+      if (newWith < newWithout - 1e-9) paid.push(`${d.name}: new work ${newWith.toFixed(2)} min, ${newWithout.toFixed(2)} without the rule`);
+      if (reviewWith > reviewWithout + 1e-9) paid.push(`${d.name}: older review and rescue ${reviewWith.toFixed(2)} min, ${reviewWithout.toFixed(2)} without the rule`);
+    }
+    expect(paid).toEqual([]);
   });
 });
