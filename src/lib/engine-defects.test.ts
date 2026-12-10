@@ -896,23 +896,41 @@ describe("a rescue of a passage the run reads on in is read in the run's piece (
 
 describe("E12's choice counts what E46 reads after each run (sixth review, finding 1)", () => {
   // The sixth independent review (2026-12-10): E12 chose whole surahs when the late passages the run and the second pull
-  // pass read were at least those passage by passage would, not counting what E46 reads after the run. One day of the
-  // review's grid, saved trajectory-free in `__fixtures__/e12-late-read.json` (a generated inventory, testing-gen
-  // `genCase(115)`, long-ayah, 10 minutes, simulated at seed 16; day 28, the same on either engine's trajectory): passage by
-  // passage the run reads Al-Baqarah 218–219 and E46 then reads Al-Baqarah 222–228, past its deadline; by whole surahs
-  // the run read 218–221 on the day's allowance and left E46 3.47 minutes for its 3.8, so the late passage waited, new
-  // work was held and 6.53 of 10 minutes were planned.
-  const d = restored(savedIn('e12-late-read.json')['gen-115-long-ayah-10-min-day-28']);
-  const late = { start: S(2, 222), end: S(2, 228) };
-  test('premise: Al-Baqarah 222–228 is one passage past its deadline, and the walk stands at Al-Baqarah 218', () => {
+  // pass read were at least those passage by passage would, not counting what E46 reads after the run. The review's day
+  // (`genCase(115)`, day 28) is refused first by the allowance (finding 3), so it no longer bore on this rule. The case
+  // left: whole surahs spending no more of the allowance, yet more of the budget's own minutes, so that E46 has too few.
+  // Built by hand, one record per passage (so the survey by stretches reads it as the passage survey does: the same plans
+  // on 3b101c5 and with E8): passage by passage the run reads Al-Ma'idah 109 to Al-An'am 30 and E46 then reads Yusuf
+  // 30–35, 109 days past its deadline (23.2 of 25 minutes); by whole surahs the run also read Al-An'am 31–41, settled and
+  // not due, within its limit, and left E46 too few minutes, so Yusuf 30–35 waited, new work was held and 22.58 minutes
+  // were planned.
+  const part = (n: number, from: number, to: number, strength: number, reviewedDaysAgo: number) => ({ ranges: [{ start: S(n, from), end: S(n, to) }], strength, reviewedDaysAgo });
+  const snapshot = snapshotOf([
+    part(5, 109, 115, 0.6, 81),
+    part(5, 116, 120, 0.6, 4),
+    part(6, 1, 10, 0.8, 40),
+    part(6, 11, 20, 0.9, 64),
+    part(6, 21, 30, 0.6, 29),
+    part(6, 31, 41, 1, 20),
+    part(12, 30, 35, 0.5, 120),
+    part(39, 53, 63, 0.5, 54),
+  ]);
+  const settings: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 25, speed: { ...DEFAULT_SETTINGS.speed, review: 1.06 } };
+  const agenda: Agenda = { ...NO_AGENDA, walk: S(6, 1) };
+  const late = { start: S(12, 30), end: S(12, 35) };
+  const resting = { start: S(6, 31), end: S(6, 41) };
+  test("premise: Yusuf 30–35 is one passage past its deadline, Al-An'am 31–41 one not due, and the walk stands at Al-An'am 1", () => {
     expect(passageRange(passageOfAyah(late.start))).toEqual(late);
-    const o = passageOutlook(d.snapshot, d.settings, d.time, d.agenda).find((x) => x.passage === passageOfAyah(late.start))!;
-    const oldest = Math.min(...idsOf([late]).map((id) => d.snapshot.reviewedAt[id]));
-    expect(daysPastDeadline(o.tier, o.intervalDays, oldest, d.time)).toBe(15);
-    expect(d.agenda.walk).toBe(S(2, 218));
+    expect(passageRange(passageOfAyah(resting.start))).toEqual(resting);
+    const outlook = passageOutlook(snapshot, settings, NOW, agenda);
+    const o = outlook.find((x) => x.passage === passageOfAyah(late.start))!;
+    const oldest = Math.min(...idsOf([late]).map((id) => snapshot.reviewedAt[id]));
+    expect(daysPastDeadline(o.tier, o.intervalDays, oldest, NOW)).toBe(109);
+    expect(isDueOn(outlook.find((x) => x.passage === passageOfAyah(resting.start))!.dueDay, NOW)).toBe(false);
+    expect(agenda.walk).toBe(S(6, 1));
   });
   test('the late passage is read after the run passage by passage, and new work is not held', () => {
-    const { tasks, trace } = explainPlan(d.snapshot, d.settings, d.time, [], d.agenda);
+    const { tasks, trace } = explainPlan(snapshot, settings, NOW, [], agenda);
     const old = tasks.find((t) => t.kind === 'old')!;
     expect(old.ranges.some((r) => r.start <= late.start && late.end <= r.end)).toBe(true);
     expect(old.holdsNew).toBeUndefined();
