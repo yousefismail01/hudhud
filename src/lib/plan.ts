@@ -2936,7 +2936,9 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     for (const p of order) {
       if (p.young && !youngLate(p) && (squeezed || youngUsed > 0) && youngUsed + p.minutes > youngRoom + EPS) continue;
       const every = ayahsOf(p.passage, 0);
-      const ids = only === 'new' || lighter ? every.filter(inFloor) : every;
+      // A lighter day keeps the floor's lines, and young material at its own deadline, which waits no longer on any day
+      // (before the young block, such material was older review, read first when late on a lighter day).
+      const ids = only === 'new' || (lighter && !(p.young && youngLate(p))) ? every.filter(inFloor) : every;
       if (only === 'new') for (const id of every) if (!inFloor(id)) recentDropped += AYAH_LINES[id] * p.perLine;
       if (!ids.length) continue;
       const fit = prefix(ids, p.perLine, room - used, recentTakes.length === 0);
