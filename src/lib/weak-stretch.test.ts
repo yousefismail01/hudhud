@@ -3,9 +3,9 @@
  * rating recorded) is surveyed as one record per stretch. The weak stretch has its own tier, interval, deadline and
  * rescue; the rest keeps its own classification and timing; coverage is exact; at most one piece of a passage a day.
  */
-import { type AyahRange, passageOfAyah, passageRange, surahOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
+import { type AyahRange, juzOfAyah, passageOfAyah, passageRange, surahOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
 import { restingWell, weakSpots, withRecitation } from '@/lib/forecast';
-import { attentionIn, attentionOf, retentionNow } from '@/lib/health';
+import { attentionIn, attentionOf, type Health, retentionNow, standingsOf } from '@/lib/health';
 import { ayahHifz } from '@/lib/mushaf-hifz';
 import { isShortSurah } from '@/lib/heart';
 import {
@@ -14,6 +14,7 @@ import {
   cycleOn,
   DEFAULT_SETTINGS,
   deadlineDays,
+  isDueOn,
   NO_AGENDA,
   outlookAt,
   outlookByPassage,
@@ -28,12 +29,13 @@ import {
   withoutWeakStretches,
 } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
-import { type Snapshot, withRows } from '@/lib/snapshot';
-import { AyahState, type AyahStateValue, calendarDaysBetween, type Confidence, DAY_MS, dayKey, SETTLED_GAP_DAYS, SOFTENED_STRENGTH } from '@/lib/strength';
+import { type Snapshot, summarize, withRows } from '@/lib/snapshot';
+import { AyahState, type AyahStateValue, calendarDaysBetween, type Confidence, confidenceOf, DAY_MS, dayKey, SETTLED_GAP_DAYS, SOFTENED_STRENGTH } from '@/lib/strength';
 import { juz, NOW, snapshotOf } from '@/lib/testing';
 import { mixedStart, type Pattern, simulate, spread } from '@/lib/testing-sim';
 import { whyOf } from '@/lib/why';
 import { passageNode } from '@/ui/nodes';
+import { outlookLine } from '@/ui/outlook';
 
 const KEEP: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'keep', minutes: 30 };
 // Al-Mulk's first passage: in a surah of two passages, so no short-surah rule (D-B) reads it whole.
@@ -604,7 +606,7 @@ describe('the row that speaks for a passage is one needing attention (sixth revi
     const by = outlookByPassage(rows, NOW).get(P)!;
     expect(by).toBe(head);
     expect(attentionOf(s, KEEP, NOW).get(P)).toBe('late');
-    expect(passageNode(s, P, NOW, by)).toBe('slipping');
+    expect(passageNode(s, P, NOW, standingsOf(rows, NOW).get(P))).toBe('slipping');
     expect(weakSpots(s, KEEP, NOW, 50).some((w) => w.range.start <= R.end && R.start <= w.range.end)).toBe(true);
     expect(restingWell(s, KEEP, NOW, 50).some((w) => w.range.start <= R.end && R.start <= w.range.end)).toBe(false);
     const task: Task = { id: 'old', kind: 'old', title: 'x', subtitle: '', ranges: [R], noor: 80, done: false, unit: 'passage' };
@@ -722,7 +724,7 @@ describe('readers keyed by passage get the row that speaks for it', () => {
     const by = outlookByPassage(rows, NOW);
     expect(by.get(P)!.tier).toBe('repair');
     expect(attentionIn(by.get(P)!, NOW)).toBe('slipping');
-    expect(passageNode(s, P, NOW, by.get(P))).toBe('slipping');
+    expect(passageNode(s, P, NOW, standingsOf(rows, NOW).get(P))).toBe('slipping');
     expect(attentionOf(s, KEEP, NOW).get(P)).toBe('slipping');
   });
 
@@ -735,7 +737,9 @@ describe('readers keyed by passage get the row that speaks for it', () => {
     // Ayahs 6–14 forgotten today: the passage's mean is shaky; the settled head is held well.
     const weakTail = world([{ ids: idsOf([{ start: R.start + 5, end: R.end }]), strength: 0.3, reviewedDaysAgo: 0 }]);
     const all = passageOutlook(weakTail, KEEP, NOW);
-    expect(passageNode(weakTail, P, NOW, outlookAt(all, R.start))).toBe('shaky');
+    expect(confidenceOf(summarize(weakTail, R, NOW).strength)).toBe('shaky');
+    // The passage as one section needs attention (its tail): the juz path's node.
+    expect(passageNode(weakTail, P, NOW, standingsOf(all, NOW).get(P))).toBe('slipping');
     expect(ayahHifz(weakTail, R.start, NOW, all, []).tone).toBe('emerald');
     expect(ayahHifz(weakTail, R.end, NOW, all, [])).toMatchObject({ line: 'Needs attention', tone: 'coral' });
   });
@@ -763,5 +767,205 @@ describe('settling gaps follow each stretch (E21 with E8)', () => {
     if (firm.intervalDays < SETTLED_GAP_DAYS) expect(runs).toEqual([[firm.range.start, firm.range.end, firm.intervalDays]]);
     else expect(runs).toEqual([]);
     for (const [a] of runs) expect(a).toBeGreaterThan(head[head.length - 1]);
+  });
+});
+
+describe('a passage reads as its weakest stretch and comes back with its first (review of 6b410ee and its device check)', () => {
+  const S = (n: number, a: number) => surahRange(n).start + a - 1;
+  /** A day saved trajectory-free in `__fixtures__/<file>`, as engine-defects' `restored` reads it. */
+  const saved = (file: string) => {
+    const fs = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs');
+    type Run = [number, number, AyahStateValue, number, number, number];
+    const [x] = Object.values(JSON.parse(fs.readFileSync(`${process.cwd()}/src/lib/__fixtures__/${file}`, 'utf8')) as Record<string, { settings: PlanSettings; time: number; agenda: Agenda; runs: Run[] }>);
+    const rows = x.runs.flatMap(([first, last, state, strength, reviewedAt, memorizedAt]) =>
+      Array.from({ length: last - first + 1 }, (_, k) => ({ ayah_id: first + k, state, strength, last_reviewed_at: reviewedAt, memorized_at: memorizedAt, updated_at: x.time })),
+    );
+    return { ...x, snapshot: withRows(snapshotOf([]), rows) };
+  };
+
+  // Saved day (`__fixtures__/e8-passage-readers.json`): mixed from Juz 1, 8 minutes every day, all of it and New first,
+  // partial ratings, seed 0, day 50. An-Nisa 172-174 and 176 firm, 175 standard: by its row due first (a firm one) Week
+  // ahead listed the section as Resting well and Juz 6 drew it settled, while Weekly insights counted it Developing.
+  test('a section with a stretch still Developing is not Resting well, not settled on the juz path, and Developing in Weekly insights', () => {
+    const d = saved('e8-passage-readers.json');
+    const p = passageOfAyah(S(4, 172));
+    expect(passageRange(p)).toEqual({ start: S(4, 172), end: S(4, 176) });
+    const rows = passageOutlook(d.snapshot, d.settings, d.time, d.agenda);
+    const mine = rows.filter((o) => o.passage === p);
+    expect(mine.map((o) => [o.range.start - S(4, 1) + 1, o.range.end - S(4, 1) + 1, o.tier])).toEqual([
+      [172, 174, 'firm'],
+      [175, 175, 'standard'],
+      [176, 176, 'firm'],
+    ]);
+    expect(outlookByPassage(rows, d.time).get(p)).toBe(mine[0]);
+    expect(retentionNow(mine, d.time).sections).toEqual({ strong: 0, developing: 1, attention: 0 });
+    const standing = standingsOf(rows, d.time).get(p)!;
+    expect([standing.health, standing.resting, standing.why]).toEqual(['developing', null, null]);
+    expect(restingWell(d.snapshot, d.settings, d.time, 1000, d.agenda).some((w) => w.first <= p && p <= w.last)).toBe(false);
+    expect(['solid', 'shaky']).toContain(passageNode(d.snapshot, p, d.time, standing));
+    // It comes back when its first stretch does.
+    expect(standing.due).toBe(mine[0]);
+  });
+
+  // The device check (2026-12-10): Juz 30, Al-Mulk and Al-Qalam held, last recited 15 days ago; An-Naba 1-10 logged as
+  // Forgot today, Al-Mulk 6-14 rated Shaky today.
+  const SETTINGS: PlanSettings = { ...DEFAULT_SETTINGS, minutes: 30 };
+  const checked = () => {
+    const rated = (start: number, end: number, strength: number) =>
+      idsOf([{ start, end }]).map((id) => ({ ayah_id: id, state: AyahState.Memorized, strength, last_reviewed_at: NOW, memorized_at: 0, updated_at: NOW }));
+    const held = snapshotOf([{ ranges: [juz(30), surahRange(67), surahRange(68)], strength: 0.9, reviewedDaysAgo: 15 }]);
+    return withRows(held, [...rated(S(78, 1), S(78, 10), 0.3), ...rated(S(67, 6), S(67, 14), 0.6)]);
+  };
+
+  test('the juz dock says a section is due when a stretch of it is late, not when its slipping stretch comes back (F1)', () => {
+    const s = checked();
+    const naba = passageOfAyah(S(78, 1));
+    const rows = passageOutlook(s, SETTINGS, NOW);
+    const [forgot, rest] = rows.filter((o) => o.passage === naba);
+    expect([forgot.range, forgot.tier, rest.range, rest.tier]).toEqual([{ start: S(78, 1), end: S(78, 10) }, 'repair', { start: S(78, 11), end: S(78, 30) }, 'standard']);
+    expect([isDueOn(forgot.dueDay, NOW), rowLate(rest, NOW)]).toEqual([false, true]);
+    const plan = buildPlan(s, SETTINGS, NOW);
+    expect(ayahHifz(s, S(78, 20), NOW, rows, plan).line).toBe("In today's old review");
+    // Attention stays with the stretch needing repair (`rowFirst`, `attentionOf`): the section is slipping.
+    expect(outlookByPassage(rows, NOW).get(naba)).toBe(forgot);
+    const standing = standingsOf(rows, NOW).get(naba)!;
+    expect([standing.why, attentionOf(s, SETTINGS, NOW).get(naba), passageNode(s, naba, NOW, standing)]).toEqual(['slipping', 'slipping', 'slipping']);
+    // The date is its row due first's: due now. By the slipping row the dock said when that row comes back.
+    expect(standing.due).toBe(rest);
+    expect(outlookLine(standing.due, NOW)).toBe('Steady. Due for review now.');
+    expect(outlookLine(forgot, NOW)).toMatch(/^Needs repair\. Back around /);
+  });
+
+  test('Needs attention words a section by its weakest stretch, never by a mean that holds it up (F2)', () => {
+    const s = checked();
+    const naba = passageOfAyah(S(78, 1));
+    const mulk = passageOfAyah(S(67, 1));
+    const spots = weakSpots(s, SETTINGS, NOW, 50);
+    // An-Naba 1-30 holds as shaky on its mean; its stretch 1-10, logged as Forgot, is slipping: Slipping.
+    expect(confidenceOf(summarize(s, passageRange(naba), NOW).strength)).toBe('shaky');
+    expect(spots.find((w) => w.first === naba)?.need).toBe('weak');
+    // Al-Mulk 1-14's weakest stretch (6-14) was rated Shaky and holds as shaky: Shaky.
+    expect(spots.find((w) => w.first === mulk)?.need).toBe('shaky');
+    // Weekly insights counts a slipping section in each.
+    const surahs = retentionNow(passageOutlook(s, SETTINGS, NOW), NOW).surahs.filter((x) => x.surah === 67 || x.surah === 78);
+    expect(surahs.map((x) => [x.surah, x.slipping])).toEqual([
+      [67, 1],
+      [78, 1],
+    ]);
+  });
+
+  test('Weekly insights opens a surah at the juz its weakest section begins in, whatever of the section is memorized', () => {
+    // Al-Ankabut 45-51 begins in Juz 20 (Juz 21 begins at its ayah 46). With 45 not memorized, 46-48 slipping and 49-51
+    // held, the section is surveyed by stretches and its first row begins in Juz 21.
+    const p = passageOfAyah(S(29, 46));
+    expect(passageRange(p)).toEqual({ start: S(29, 45), end: S(29, 51) });
+    expect([juzOfAyah(S(29, 45)), juzOfAyah(S(29, 46))]).toEqual([20, 21]);
+    const s = snapshotOf([
+      { ranges: [{ start: S(29, 46), end: S(29, 48) }], strength: 0.3, reviewedDaysAgo: 1 },
+      { ranges: [{ start: S(29, 49), end: S(29, 51) }], strength: 0.9, reviewedDaysAgo: 1 },
+    ]);
+    const rows = passageOutlook(s, KEEP, NOW);
+    expect(rows.map((o) => [o.range.start, o.tier])).toEqual([
+      [S(29, 46), 'repair'],
+      [S(29, 49), 'standard'],
+    ]);
+    expect(retentionNow(rows, NOW).surahs).toMatchObject([{ surah: 29, health: 'attention', juz: 20 }]);
+  });
+
+  test('what is made without stretches is never served to an ordinary read of the same snapshot, nor the reverse', () => {
+    const tail = idsOf([{ start: R.end - 2, end: R.end }]);
+    const s = world([{ ids: tail, strength: 0.3, reviewedDaysAgo: 0 }]);
+    expect(withoutWeakStretches(() => rowsOf(s))).toHaveLength(1);
+    expect(rowsOf(s).map((o) => o.tier)).toEqual(['settled', 'repair']);
+    const t = world([{ ids: tail, strength: 0.3, reviewedDaysAgo: 0 }]);
+    expect(rowsOf(t)).toHaveLength(2);
+    expect(withoutWeakStretches(() => rowsOf(t))).toHaveLength(1);
+    // Every engine answer made inside the hook stays inside it: the status read after it is a fresh snapshot's.
+    const u = world([{ ids: tail, strength: 0.3, reviewedDaysAgo: 0 }]);
+    const inside = withoutWeakStretches(() => JSON.stringify(planStatus(u, KEEP, NOW)));
+    expect(JSON.stringify(planStatus(u, KEEP, NOW))).toBe(JSON.stringify(planStatus(withRows(u, []), KEEP, NOW)));
+    expect(inside).toBe(withoutWeakStretches(() => JSON.stringify(planStatus(withRows(u, []), KEEP, NOW))));
+  });
+
+  // Over sampled days of four reciters (dev seeds 0-3), every passage with outlook rows: the passage-level readers
+  // against retentionNow's own reading of it (its rows alone), and that against its weakest row.
+  test('over sampled days, Resting well, the juz path, its dock and Needs attention read a passage as Weekly insights counts it', () => {
+    const RANK: Record<Health, number> = { strong: 0, developing: 1, attention: 2 };
+    const rowHealth = (r: PassageOutlook, now: number): Health =>
+      r.byHeart ? 'strong' : r.tier === 'repair' || rowLate(r, now) ? 'attention' : r.tier === 'firm' || r.tier === 'settled' ? 'strong' : 'developing';
+    const NODE_HEALTH: Partial<Record<string, Health>> = { slipping: 'attention', settled: 'strong', solid: 'developing', shaky: 'developing' };
+    const reciters: { start: () => Snapshot; settings: PlanSettings; pattern: Pattern; days: number; seed: number }[] = [
+      { start: () => mixedStart(1, 30), settings: { ...DEFAULT_SETTINGS, minutes: 8, focus: 'new' }, pattern: 'partial', days: 60, seed: 0 },
+      { start: () => mixedStart(21, 30), settings: { ...DEFAULT_SETTINGS, minutes: 15 }, pattern: 'mixed', days: 90, seed: 1 },
+      { start: () => spread(26, 30, 1, 56), settings: { ...DEFAULT_SETTINGS, minutes: 10, goal: 'keep' }, pattern: 'partial', days: 90, seed: 2 },
+      { start: () => mixedStart(26, 30), settings: { ...DEFAULT_SETTINGS, minutes: 5 }, pattern: 'skips', days: 90, seed: 3 },
+    ];
+    const bad: string[] = [];
+    // The cases the readers of one row got wrong, so the sample is known to hold them.
+    const seen = { restingByFirst: 0, dueByFirst: 0, weakUnderMean: 0 };
+    for (const c of reciters) {
+      simulate(
+        {
+          start: c.start(),
+          settings: c.settings,
+          days: c.days,
+          pattern: c.pattern,
+          onDay: (d) => {
+            if (d.day % 3) return;
+            const s = withRows(d.before, []);
+            const at = `seed ${c.seed} day ${d.day}`;
+            const rows = passageOutlook(s, d.settings, d.time, d.agenda);
+            const byPassage = new Map<number, PassageOutlook[]>();
+            for (const r of rows) byPassage.set(r.passage, [...(byPassage.get(r.passage) ?? []), r]);
+            const standings = standingsOf(rows, d.time);
+            const first = outlookByPassage(rows, d.time);
+            const health = new Map<number, Health>();
+            for (const [p, mine] of byPassage) {
+              const counted = retentionNow(mine, d.time).sections;
+              const h = (Object.keys(counted) as Health[]).find((k) => counted[k] === 1)!;
+              health.set(p, h);
+              if (h !== mine.map((r) => rowHealth(r, d.time)).reduce((a, b) => (RANK[b] > RANK[a] ? b : a))) bad.push(`${at}: retention of ${p}`);
+              // The dock: back when its row due first is; due now when any row is.
+              const standing = standings.get(p)!;
+              const earliest = mine.reduce((a, r) => (r.dueDay < a ? r.dueDay : a), '￿');
+              if (standing.due.dueDay !== earliest || isDueOn(standing.due.dueDay, d.time) !== mine.some((r) => isDueOn(r.dueDay, d.time))) bad.push(`${at}: dock of ${p}`);
+              if (first.get(p)!.dueDay !== earliest) seen.dueByFirst++;
+              // The juz path: its health is retentionNow's; settled or solid only when every row holds solid.
+              const node = passageNode(s, p, d.time, standing);
+              const nodeHealth = NODE_HEALTH[node];
+              if (nodeHealth && nodeHealth !== h) bad.push(`${at}: node of ${p} ${node} for ${h}`);
+              const held = (r: PassageOutlook) => confidenceOf(summarize(s, r.range, d.time).strength);
+              if ((node === 'solid' || node === 'settled') && !standing.byHeart && mine.some((r) => held(r) !== 'solid')) bad.push(`${at}: tone of ${p}`);
+              const f = first.get(p)!;
+              if (h === 'developing' && !f.byHeart && (f.tier === 'firm' || f.tier === 'settled') && !attentionIn(f, d.time)) seen.restingByFirst++;
+              if (attentionIn(f, d.time) === 'slipping' && mine.some((r) => held(r) === 'weak') && confidenceOf(summarize(s, passageRange(p), d.time).strength) !== 'weak') seen.weakUnderMean++;
+            }
+            // Resting well: never a section Weekly insights counts Developing or Needs attention; back on its row due first's day.
+            for (const run of restingWell(s, d.settings, d.time, 1e9, d.agenda)) {
+              let earliest = '￿';
+              for (let p = run.first; p <= run.last; p++) {
+                if (health.get(p) !== 'strong' || standings.get(p)!.byHeart) bad.push(`${at}: resting ${p} ${health.get(p)}`);
+                for (const r of byPassage.get(p)!) if (r.dueDay < earliest) earliest = r.dueDay;
+              }
+              if (run.dueDay !== earliest) bad.push(`${at}: resting run ${run.first} back ${run.dueDay} for ${earliest}`);
+            }
+            // Needs attention: late as `attentionOf` says; slipping words never from a stronger row than the weakest.
+            const attention = attentionOf(s, d.settings, d.time, d.agenda);
+            for (const spot of weakSpots(s, d.settings, d.time, 1e9, d.agenda))
+              for (let p = spot.first; p <= spot.last; p++) {
+                const why = attention.get(p);
+                if ((spot.need === 'late') !== (why === 'late')) bad.push(`${at}: need of ${p}`);
+                const weakest = byPassage.get(p)!.some((r) => confidenceOf(summarize(s, r.range, d.time).strength) === 'weak');
+                if (why === 'slipping' && weakest && spot.need !== 'weak') bad.push(`${at}: word of ${p} ${spot.need}`);
+              }
+          },
+        },
+        c.seed,
+      );
+    }
+    expect(bad.slice(0, 10)).toEqual([]);
+    expect(seen.restingByFirst).toBeGreaterThan(0);
+    expect(seen.dueByFirst).toBeGreaterThan(0);
+    expect(seen.weakUnderMean).toBeGreaterThan(0);
   });
 });

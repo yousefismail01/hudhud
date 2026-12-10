@@ -12,10 +12,11 @@ import { thePrint } from '@/data/mushafs';
 import { type AsideTarget, rangeOfTarget } from '@/lib/agenda';
 import { goalFor, shortDay } from '@/lib/goal-words';
 import { GOAL_WORD } from '@/lib/goals';
+import { standingsOf } from '@/lib/health';
 import { heartPassages, type HeartTarget } from '@/lib/heart';
 import { pageRefOf, spokenText } from '@/lib/labels';
 import { countWord, juzCounts, juzOutline, type PassageEntry } from '@/lib/outline';
-import { type AsidePurpose, outlookByPassage, passageOutlook, type Task } from '@/lib/plan';
+import { type AsidePurpose, passageOutlook, type Task } from '@/lib/plan';
 import { qcfPageOf } from '@/lib/qcf';
 import { byPassage, hereWord } from '@/lib/social/places';
 import { useSocialScreen } from '@/state/social-screen';
@@ -134,7 +135,9 @@ function Juz() {
 
   const outline = useMemo(() => juzOutline(juz), [juz]);
   const counts = useMemo(() => juzCounts(snapshot, juz), [snapshot, juz]);
-  const outlook = useMemo(() => outlookByPassage(passageOutlook(snapshot, settings, now, agenda), now), [snapshot, settings, now, agenda]);
+  // Each passage as one section (lib/health `standingsOf`): of a passage surveyed by stretches (plan E8), drawn as its
+  // weakest stretch, and said to come back when its first stretch does.
+  const standings = useMemo(() => standingsOf(passageOutlook(snapshot, settings, now, agenda), now), [snapshot, settings, now, agenda]);
 
   // The path's rows, in order: a banner per hizb, a quiet marker per quarter, a heading where a surah begins, a node per passage.
   const rows = useMemo(() => {
@@ -170,12 +173,12 @@ function Juz() {
     return map;
   }, [plan, nodes]);
   const current = nodes.find((n) => due.has(n.entry.passage))?.entry.passage;
-  const states = useMemo(() => new Map(nodes.map((n) => [n.entry.passage, passageNode(snapshot, n.entry.passage, now, outlook.get(n.entry.passage))])), [nodes, snapshot, now, outlook]);
+  const states = useMemo(() => new Map(nodes.map((n) => [n.entry.passage, passageNode(snapshot, n.entry.passage, now, standings.get(n.entry.passage))])), [nodes, snapshot, now, standings]);
   const [selected, setSelected] = useState<number>(() => current ?? nodes.find((n) => states.get(n.entry.passage) !== 'locked')?.entry.passage ?? nodes[0].entry.passage);
   const selectedNode = nodes.find((n) => n.entry.passage === selected) ?? nodes[0];
   const selectedState: PathNodeState = selected === current ? 'current' : (states.get(selected) ?? 'locked');
   const selectedTask = due.get(selected);
-  const selectedOutlook = outlook.get(selected);
+  const selectedOutlook = standings.get(selected)?.due;
   // What is set aside, by range, so a node can say it is resting and offer to bring it back.
   const asideRanges = useMemo(() => asides.map((a) => ({ aside: a, range: rangeOfTarget(a) })).filter((a) => a.range), [asides]);
   const asideOf = (range: AyahRange) => asideRanges.find((a) => a.range && a.range.start <= range.end && a.range.end >= range.start)?.aside;

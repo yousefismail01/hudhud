@@ -2,14 +2,14 @@ import { juzRange, passageOfAyah, passageRange, surahRange } from '@/data/quran'
 
 import { passageNode } from '@/ui/nodes';
 
-import { attentionOf } from './health';
+import { attentionOf, standingsOf } from './health';
 import { ayahHifz, taskOfAyah, tasksOnPage } from './mushaf-hifz';
 import { DEFAULT_SETTINGS, NO_AGENDA, passageOutlook, type Task } from './plan';
 import { NOW, snapshotOf } from './testing';
 
 const naba = surahRange(78);
 const task = (kind: Task['kind'], start: number, end: number, done = false) => ({ id: kind, kind, title: '', subtitle: '', ranges: [{ start, end }], done }) as unknown as Task;
-const outlookOf = (snapshot: ReturnType<typeof snapshotOf>) => new Map(passageOutlook(snapshot, DEFAULT_SETTINGS, NOW).map((o) => [o.passage, o]));
+const outlookOf = (snapshot: ReturnType<typeof snapshotOf>) => standingsOf(passageOutlook(snapshot, DEFAULT_SETTINGS, NOW), NOW);
 
 describe('the mushaf and the plan', () => {
   it('finds the pending task an ayah or a page is in', () => {
@@ -39,7 +39,7 @@ describe('needs attention is the one rule (D-F, E25)', () => {
     const settings = { ...DEFAULT_SETTINGS, minutes: 10, goal: 'keep' as const };
     const att = attentionOf(snap, settings, NOW, NO_AGENDA);
     expect(att.size).toBeGreaterThan(0);
-    const out = new Map(passageOutlook(snap, settings, NOW, NO_AGENDA).map((o) => [o.passage, o]));
+    const out = standingsOf(passageOutlook(snap, settings, NOW, NO_AGENDA), NOW);
     const mismatch: number[] = [];
     for (let p = passageOfAyah(juzRange(29).start); p <= passageOfAyah(juzRange(30).end); p++) {
       if ((passageNode(snap, p, NOW, out.get(p)) === 'slipping') !== att.has(p)) mismatch.push(p);

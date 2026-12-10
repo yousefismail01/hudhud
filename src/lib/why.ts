@@ -8,8 +8,9 @@
  * `summary` (one sentence of at most SUMMARY_WORDS words, for the sheet's
  * first line). Everything else the "Why?" sheet shows is in the structured fields.
  */
-import { ayahRef, passageOfAyah, passageRange, surahRange } from '@/data/quran';
+import { type AyahRange, ayahRef, passageOfAyah, passageRange, surahRange } from '@/data/quran';
 import { assignedIn } from '@/lib/assigned';
+import { intersect, sameCover, union } from '@/lib/coverage';
 import { goalDay, goalShort } from '@/lib/goal-words';
 import { goalsServed, goalTitle } from '@/lib/goals';
 import { mergeRanges, titleOf, titleOfRanges } from '@/lib/labels';
@@ -53,8 +54,10 @@ const CONFIDENCE: Record<'solid' | 'shaky' | 'weak', ConfidenceWord> = { solid: 
 
 export type PassageWhy = {
   passage: number;
-  /** "Al-Baqarah 142–147" */
+  /** "Al-Baqarah 142–147": what of the passage the task reads (`read`), else the passage. */
   title: string;
+  /** What of the passage the task reads, when not all of it: the title names that, never the whole passage. */
+  read?: AyahRange[];
   /** Calendar days since it was last recited; null if never since it was added. */
   lastRecitedDays: number | null;
   /** Days between its reviews, as it is held now. */
@@ -162,7 +165,8 @@ export type PassageGroup = PassageWhy & {
 /**
  * The passages of a reason as the sheet lists them: neighbours in one surah
  * last recited the same day, held and recited alike, are one row named as
- * the stretch they make ("Al-Mulk", not "Al-Mulk 1–14" and "Al-Mulk 15–30").
+ * the stretch they make ("Al-Mulk", not "Al-Mulk 1–14" and "Al-Mulk 15–30"),
+ * as much of it as the task reads ("Al-Mulk 6–30", never "Al-Mulk" then).
  * Their intervals differ by a day or two by design, so the row gives the span.
  */
 export function groupPassages(list: PassageWhy[]): PassageGroup[] {
@@ -185,7 +189,9 @@ export function groupPassages(list: PassageWhy[]): PassageGroup[] {
       continue;
     }
     last.passages.push(p.passage);
-    last.title = titleOf({ start: passageRange(last.passages[0]).start, end: passageRange(p.passage).end });
+    const read = union(last.read ?? [passageRange(last.passages[0])], p.read ?? [passageRange(p.passage)]);
+    if (last.read || p.read) last.read = read;
+    last.title = titleOfRanges(read);
     last.comesRoundDays = Math.min(last.comesRoundDays, p.comesRoundDays);
     last.comesRoundMax = Math.max(last.comesRoundMax, p.comesRoundDays);
     last.overdueDays = Math.max(last.overdueDays, p.overdueDays);
@@ -315,10 +321,16 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
     const read = rows?.filter((r) => task.ranges.some((x) => x.start <= r.range.end && r.range.start <= x.end));
     const o = read?.length ? read.reduce((a, b) => (rowFirst(b, a, now) ? b : a)) : outlook.get(p);
     const range = passageRange(p);
+    // What of it the task reads names the row: a bare surah name means all of it (lib/labels).
+    const whole = task.ranges.some((x) => x.start <= range.start && range.end <= x.end);
+    const covered = whole ? null : intersect(task.ranges, [range]);
+    const part = covered?.length && !sameCover(covered, [range]) ? { read: covered } : {};
+    const title = part.read ? titleOfRanges(part.read) : titleOf(range);
     if (!o) {
       return {
         passage: p,
-        title: titleOf(range),
+        title,
+        ...part,
         lastRecitedDays: null,
         comesRoundDays: 1,
         held: 'newly learned',
@@ -339,7 +351,8 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
     }
     return {
       passage: p,
-      title: titleOf(range),
+      title,
+      ...part,
       lastRecitedDays: o.recordedAt ? calendarDaysBetween(o.recordedAt, now) : null,
       comesRoundDays: o.intervalDays,
       held: o.byHeart ? 'by heart' : HELD[o.tier],

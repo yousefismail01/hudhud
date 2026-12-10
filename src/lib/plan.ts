@@ -935,8 +935,10 @@ let weakStretchesWithheld = false;
 /**
  * Runs `make` as if `WEAK_STRETCHES` were false: every passage one record, exactly the engine without E8. A test sets a
  * state's plan or outlook beside the same state without stretches with it (the fixed yardstick: lateness judged against
- * the deadlines the engine without E8 sets for the same state, CLOSURE). Memoised readers return what they cached for
- * the same snapshot, so a test passes a fresh one (`withRows(snapshot, [])`). Tests only: the app never calls it.
+ * the deadlines the engine without E8 sets for the same state, CLOSURE). The engine's own memos (the survey, the
+ * schedule, the explained plan) are keyed by it, so what is made inside is never served to an ordinary read of the same
+ * snapshot, nor the reverse; readers memoised outside the engine (lib/health `attentionOf`, lib/forecast `forecast`)
+ * are not, so a test passes them a fresh snapshot (`withRows(snapshot, [])`). Tests only: the app never calls it.
  */
 export function withoutWeakStretches<T>(make: () => T): T {
   const was = weakStretchesWithheld;
@@ -1074,7 +1076,7 @@ function stretchesOf(snapshot: Snapshot, settings: PlanSettings, passage: number
 const surveyMemo: Memo<Snapshot, Survey> = new WeakMap();
 
 function survey(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks = NO_MASKS): Survey {
-  return remembered(surveyMemo, snapshot, [settings, now, masks], () => surveyOf(snapshot, settings, now, masks));
+  return remembered(surveyMemo, snapshot, [settings, now, masks, weakStretchesWithheld], () => surveyOf(snapshot, settings, now, masks));
 }
 
 function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks): Survey {
@@ -2137,7 +2139,7 @@ const NO_HEART_ITEMS: HeartItem[] = [];
  * Its result is shared: never mutated (CLAUDE.md, engine results).
  */
 function scheduleOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks = NO_MASKS, heart: HeartItem[] = NO_HEART_ITEMS, attended = 1): Schedule {
-  return remembered(scheduleMemo, snapshot, [settings, now, masks, heart, attended], () => scheduleOfFresh(snapshot, settings, now, masks, heart, attended));
+  return remembered(scheduleMemo, snapshot, [settings, now, masks, heart, attended, weakStretchesWithheld], () => scheduleOfFresh(snapshot, settings, now, masks, heart, attended));
 }
 
 /**
@@ -2297,8 +2299,9 @@ export function passageOutlook(snapshot: Snapshot, settings: PlanSettings, now: 
 /**
  * The outlook's rows by passage, one each: a passage surveyed by stretches (`PassageOutlook.range` narrower than the
  * passage) is represented by the stretch that needs attention if one does (`rowFirst`: needing repair, then past its
- * deadline), else the one that comes back first, so a passage-level answer (a juz's nodes, resting runs) never reads a
- * weak or late stretch as held. For an ayah's own row, `outlookAt`.
+ * deadline), else the one that comes back first, so an answer read from one row never reads a weak or late stretch as
+ * held. What a screen says of a passage reads all its rows (lib/health `standingsOf`: its weakest row's health, its
+ * row due first's date); for an ayah's own row, `outlookAt`.
  */
 export function outlookByPassage(rows: readonly PassageOutlook[], now: number): Map<number, PassageOutlook> {
   const out = new Map<number, PassageOutlook>();
@@ -2343,6 +2346,14 @@ export function rowFirst(a: RankedRow, b: RankedRow, now: number): boolean {
   const ra = attentionRank(a, now);
   const rb = attentionRank(b, now);
   if (ra !== rb) return ra < rb;
+  return rowDueFirst(a, b);
+}
+
+/**
+ * Whether row `a` comes back before row `b`: the earlier due day, on the same day the weaker tier (`rowFirst` once
+ * attention is set apart). When a passage surveyed by stretches is said to come back, it is its row due first's day.
+ */
+export function rowDueFirst(a: Pick<PassageOutlook, 'dueDay' | 'tier'>, b: Pick<PassageOutlook, 'dueDay' | 'tier'>): boolean {
   return a.dueDay < b.dueDay || (a.dueDay === b.dueDay && tierRank(a.tier) < tierRank(b.tier));
 }
 
@@ -5023,7 +5034,7 @@ const explainMemo: Memo<Snapshot, Explained> = new WeakMap();
 export function explainPlan(snapshot: Snapshot, settings: PlanSettings, now: number, today: Task[] = [], agenda: Agenda = NO_AGENDA): Explained {
   [snapshot, now] = planningView(snapshot, now);
   // Today asks once per card (`whyOf`), with the same inputs: the same answer, worked out once.
-  return remembered(explainMemo, snapshot, [settings, now, today, agenda], () => explained(snapshot, settings, now, today, agenda));
+  return remembered(explainMemo, snapshot, [settings, now, today, agenda, weakStretchesWithheld], () => explained(snapshot, settings, now, today, agenda));
 }
 
 function explained(snapshot: Snapshot, settings: PlanSettings, now: number, today: Task[], agenda: Agenda): Explained {

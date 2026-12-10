@@ -4,6 +4,7 @@
  * answers (the snapshot, `passageOutlook`, today's tasks), never worked out again.
  */
 import { type AyahRange, passageOfAyah, passageRange } from '@/data/quran';
+import type { PassageStanding } from '@/lib/health';
 import { isDueOn, outlookAt, type PassageOutlook, type Task } from '@/lib/plan';
 import { type Snapshot } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween } from '@/lib/strength';
@@ -38,9 +39,10 @@ export type AyahHifz = {
 
 /**
  * `outlook`: the plan's outlook rows in mushaf order (`passageOutlook`), so the ayah is read by its own row (its stretch's,
- * when its passage is surveyed by stretches, plan E8); or a map by passage (one row each).
+ * when its passage is surveyed by stretches, plan E8); or each passage as one section (lib/health `standingsOf`), read
+ * as the juz path reads it: its weakest stretch's tone, and back when its first stretch is.
  */
-export function ayahHifz(snapshot: Snapshot, ayah: number, now: number, outlook: ReadonlyMap<number, PassageOutlook> | readonly PassageOutlook[], plan: readonly Task[]): AyahHifz {
+export function ayahHifz(snapshot: Snapshot, ayah: number, now: number, outlook: ReadonlyMap<number, PassageStanding> | readonly PassageOutlook[], plan: readonly Task[]): AyahHifz {
   const passage = passageOfAyah(ayah);
   const section = passageRange(passage);
   const task = taskOfAyah(plan, ayah);
@@ -50,11 +52,12 @@ export function ayahHifz(snapshot: Snapshot, ayah: number, now: number, outlook:
   if (state === AyahState.NotStarted) return { ...base, line: 'Not memorized yet', tone: 'muted' };
   if (state === AyahState.Memorizing) return { ...base, line: 'Being memorized', tone: 'gold' };
   const own = Array.isArray(outlook);
-  const o = own ? outlookAt(outlook as readonly PassageOutlook[], ayah) : (outlook as ReadonlyMap<number, PassageOutlook>).get(passage);
+  const standing = own ? undefined : (outlook as ReadonlyMap<number, PassageStanding>).get(passage);
+  const o = own ? outlookAt(outlook as readonly PassageOutlook[], ayah) : standing?.due;
   if (o?.byHeart) return { ...base, line: 'Known by heart', tone: 'emerald' };
   // Its own row's stretch, tone included (of a passage surveyed by stretches, never the passage's mean: sixth review of
-  // E8); a passage's row from a map speaks for the passage.
-  const node = own && o ? rowNode(snapshot, o, now) : passageNode(snapshot, passage, now, o);
+  // E8); a passage's standing from a map speaks for the passage.
+  const node = own && o ? rowNode(snapshot, o, now) : passageNode(snapshot, passage, now, standing);
   if (node === 'slipping') return { ...base, line: 'Needs attention', tone: 'coral' };
   const tone = node === 'shaky' ? 'sand' : 'emerald';
   if (!o || !o.dueAt) return { ...base, line: 'Memorized', tone };
