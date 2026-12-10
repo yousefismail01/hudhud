@@ -7,11 +7,11 @@
  *
  * Each guard has a case that fails without it (CLOSURE E11 records the mutations): `FINISH_TAILS` false fails the
  * finished cases; the room check, the deferred ones; the owed-first guard (or the earlier late-only one), the An-Naba,
- * Juz 'Amma and generated cases; the over-room cap, the Al-Baqarah 289 case; counting a tail piece's room twice, the two
- * Juz 'Amma days with a second piece read in it; the overloaded guard, ten juz at 10 minutes.
+ * Juz 'Amma and generated cases; the over-room cap, the Al-Baqarah 289 case; counting a tail piece's room twice, the saved
+ * days with a second piece read in it or the pieces past older review's minutes; the overloaded guard, ten juz at 10 minutes.
  */
 import { passageOfAyah, passageRange, surahRange, TOTAL_AYAHS } from '@/data/quran';
-import { type Agenda, dayAllowance, DEFAULT_SETTINGS, explainPlan, isDueOn, NO_AGENDA, OVERLOADED_PULL_SHARE, type PlanSettings, planStatus, type Task } from '@/lib/plan';
+import { type Agenda, dayAllowance, DEFAULT_SETTINGS, explainPlan, isDueOn, NO_AGENDA, OVERLOADED_PULL_SHARE, passageOutlook, type PlanSettings, planStatus, type Task } from '@/lib/plan';
 import { emptySnapshot, type Snapshot } from '@/lib/snapshot';
 import { AyahState } from '@/lib/strength';
 import { juz, NOW, snapshotOf } from '@/lib/testing';
@@ -104,21 +104,46 @@ describe('the tail rule (E11)', () => {
     return found!;
   };
 
+  // Days on which the guards decide, saved (`__fixtures__/e11-guard-days.json`, each ayah's state in runs of equal
+  // ayahs): an engine change moves the simulated days these tests first read (the walk's room, tried on e42a on
+  // 2026-12-09, did), and on the days it reaches the guards may no longer decide (the tail not offered, no mutation
+  // changes the day). Two are the earlier fixtures' days as they stood on cffc3d6; the rest were found on that engine by
+  // re-planning every day of 210 runs (five starts, budgets 5 to 30, mixed and skips, seeds 0 to 2, 160 days) under each
+  // guard's mutation.
+  const guardDays = (() => {
+    type Run = [number, number, number, number, number, number];
+    type Saved = { settings: PlanSettings; time: number; agenda: Agenda; runs: Run[] };
+    const saved = JSON.parse(fs.readFileSync(`${process.cwd()}/src/lib/__fixtures__/e11-guard-days.json`, 'utf8')) as Record<string, Saved>;
+    return Object.fromEntries(
+      Object.entries(saved).map(([name, x]) => {
+        const snapshot = emptySnapshot();
+        for (const [first, last, state, strength, reviewedAt, memorizedAt] of x.runs)
+          for (let id = first; id <= last; id++) {
+            snapshot.state[id] = state;
+            snapshot.strength[id] = strength;
+            snapshot.reviewedAt[id] = reviewedAt;
+            snapshot.memorizedAt[id] = memorizedAt;
+          }
+        return [name, { ...x, snapshot }];
+      }),
+    );
+  })();
+
   test('a tail never delays what is owed first: due repair in the run\'s reach, a later piece owed first', () => {
     // Each passage is repair due today and read today; under the late-only guard a tail is finished instead and it is not
-    // (in the run's reach: ten juz at 15, day 140, Al-Ma'idah's passage 387; two juz at 12 with skips, day 88, passage 549.
-    // A later piece: Juz 'Amma at 5, day 146, Al-Kafirun's passage 552; ten juz at 15, day 39, passage 389).
-    for (const [start, minutes, pattern, seed, day, ayah] of [
-      [() => mixedStart(21, 30), 15, 'mixed', 0, 140, 3810],
-      [() => mixedStart(29, 30), 12, 'skips', 1, 88, 6198],
-      [() => mixedStart(30, 30), 5, 'mixed', 0, 146, 6214],
-      [() => mixedStart(21, 30), 15, 'mixed', 0, 39, 3902],
+    // (in the run's reach: As-Saffat 22–74 on ten juz at 15, day 140; An-Nazi'at 27–46 on Juz 'Amma at 8 with skips.
+    // A later piece: An-Nasr on Juz 'Amma at 5, day 146; At-Taghabun 11–18 on three juz at 10 with skips).
+    for (const [name, ayah] of [
+      ['ten juz at 15, mixed, seed 0, day 140 (cffc3d6)', 3810],
+      ["Juz 'Amma at 8, skips, seed 2, day 20", 5739],
+      ["Juz 'Amma at 5, mixed, seed 0, day 146 (cffc3d6)", 6214],
+      ['three juz at 10, skips, seed 1, day 23', 5210],
     ] as const) {
-      const d = dayOf(start, { ...DEFAULT_SETTINGS, minutes, goal: 'all' }, pattern, seed, day);
-      const o = d.outlook.get(passageOfAyah(ayah))!;
-      expect([day, o.tier, isDueOn(o.dueDay, d.time)]).toEqual([day, 'repair', true]);
-      const { tasks } = explainPlan(d.before, d.settings, d.time, [], d.agenda);
-      expect([day, tasks.some((t) => t.ranges.some((r) => r.start <= ayah && r.end >= ayah))]).toEqual([day, true]);
+      const x = guardDays[name];
+      const o = passageOutlook(x.snapshot, x.settings, x.time, x.agenda).find((p) => p.passage === passageOfAyah(ayah))!;
+      expect([name, o.tier, isDueOn(o.dueDay, x.time)]).toEqual([name, 'repair', true]);
+      const { tasks } = explainPlan(x.snapshot, x.settings, x.time, [], x.agenda);
+      expect([name, tasks.some((t) => t.ranges.some((r) => r.start <= ayah && r.end >= ayah))]).toEqual([name, true]);
     }
     // A generated reciter at 20 minutes: Al-Baqarah 79 (its passage owed first) keeps its piece.
     const g = genCase(1181);
@@ -126,13 +151,19 @@ describe('the tail rule (E11)', () => {
     expect(gTasks.some((t) => t.kind === 'old' && t.ranges.some((r) => r.start <= 79 && r.end >= 79))).toBe(true);
   });
 
-  test('on a day a piece finishes a tail, nothing owed first is left out of the day (three runs the rule acts on)', () => {
+  test('on a day a piece finishes a tail, nothing owed first is left out of the day (runs the rule acts on)', () => {
+    // The last three runs are where the guard decided on the walk's room's engine (e42a, 2026-12-09): without it, or
+    // with the late-only guard, a tail was finished on a day that left due repair out (day 20, day 23, day 12: An-Naba
+    // 31–40).
     const left: string[] = [];
     let tailDays = 0;
     for (const [name, start, minutes, pattern, seed, days] of [
       ['Juz Amma at 8, skips', () => mixedStart(30, 30), 8, 'skips', 0, 60],
       ['Juz Amma at 10', () => mixedStart(30, 30), 10, 'mixed', 0, 80],
       ['ten juz at 15', () => mixedStart(21, 30), 15, 'mixed', 1, 40],
+      ['Juz Amma at 8, skips, seed 2', () => mixedStart(30, 30), 8, 'skips', 2, 30],
+      ['three juz at 10, skips', () => mixedStart(28, 30), 10, 'skips', 1, 30],
+      ['growing from Juz Amma at 30', () => spread(30, 30, 0.9, 20), 30, 'mixed', 1, 20],
     ] as const) {
       simulate({
         start: start(),
@@ -179,6 +210,13 @@ describe('the tail rule (E11)', () => {
       const { tasks, trace } = explainPlan(d.before, d.settings, d.time, [], d.agenda);
       expect(inRoom(tasks, trace.old!)).toBeLessThanOrEqual(trace.old!.limit + EPS);
     }
+    // Saved days where a tail piece's room counted twice takes the pieces past the limit (3.31 against 3.14 minutes,
+    // 2.88 against 2.73: a second piece, and no run).
+    for (const name of ["Juz 'Amma at 15, skips, seed 2, day 70", 'two juz at 12, skips, seed 0, day 99']) {
+      const x = guardDays[name];
+      const { tasks, trace } = explainPlan(x.snapshot, x.settings, x.time, [], x.agenda);
+      expect([name, inRoom(tasks, trace.old!) <= trace.old!.limit + EPS]).toEqual([name, true]);
+    }
   });
 
   // The review's three days themselves, as they stood on the engine they were found on (4b9d05f): progress, agenda and
@@ -217,13 +255,14 @@ describe('the tail rule (E11)', () => {
   });
 
   test('a piece that finishes a tail spends its room: no later piece is read in it', () => {
-    // Counted twice, the room went on to a second piece reading the first ayahs of another passage.
-    for (const [minutes, pattern, day, pieces] of [
-      [10, 'mixed', 69, ['6222-6225']],
-      [8, 'skips', 41, ['6177-6179', '6205-6207']],
+    // Counted twice, the room went on to a second piece: Al-Inshiqaq after Al-Bayyinah's tail, Al-Insan 25–27 (the
+    // middle of a passage) after Al-Mulk 1–14's.
+    for (const [name, pieces] of [
+      ["Juz 'Amma at 15, skips, seed 2, day 70", ['6131-6138']],
+      ['two juz at 8, skips, seed 2, day 125', ['5250-5255']],
     ] as const) {
-      const d = dayOf(() => mixedStart(30, 30), { ...DEFAULT_SETTINGS, minutes, goal: 'all' }, pattern, 0, day);
-      const { tasks, trace } = explainPlan(d.before, d.settings, d.time, [], d.agenda);
+      const x = guardDays[name];
+      const { tasks, trace } = explainPlan(x.snapshot, x.settings, x.time, [], x.agenda);
       expect(trace.old!.tailMinutes).toBeGreaterThan(0);
       expect(pieceOf(tasks.find((t) => t.kind === 'old')!, 'overdue').map((p) => span(p.ranges))).toEqual([...pieces]);
     }

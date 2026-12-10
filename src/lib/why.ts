@@ -414,7 +414,7 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
     } else if (run && begin && from) {
       // One clause for where it begins; a second only for material brought forward.
       const lead = newRound ? `New round from ${refOf(begin)}` : picksUpAt ? `Picks up at ${picksUpAt}` : `Continues after ${continuesFrom}`;
-      const tail = overdue.length ? ', plus sections brought forward.' : newRound ? ', after a full round.' : picksUpAt ? ', the next due after your last stop.' : ', where your last review stopped.';
+      const tail = overdue.length ? ', plus sections brought forward.' : newRound ? ', after a full round.' : picksUpAt ? ', next due after your last stop.' : ', where your last review stopped.';
       summary = `${lead}${tail}`;
       short = newRound ? 'Starts a new round' : `Continues ${surahWord(begin)}`;
     } else {

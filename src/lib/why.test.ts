@@ -198,7 +198,7 @@ describe('the old-review reason says truly where the run begins', () => {
     );
     expect(task.pieces![0].ranges[0].start).toBe(juz(30).start);
     expect(why.picksUpAt).toBe('An-Naba 1');
-    expect(why.summary).toBe('Picks up at An-Naba 1, the next due after your last stop.');
+    expect(why.summary).toBe('Picks up at An-Naba 1, next due after your last stop.');
     expect(why.short).toBe('Continues An-Naba');
   });
 
@@ -258,9 +258,11 @@ describe('the old-review reason says truly where the run begins', () => {
   });
 
   test('every surah name keeps the lines within their word limits', () => {
-    // The longest English surah name, in words, in the longest sentence shape.
+    // The longest English surah name, in words, in each long sentence shape of lib/why.ts (keep these in step with it).
     const longest = Math.max(...surahs.map((s) => s.en.split(/\s+/).length));
     expect(`New round from ${'x '.repeat(longest)}1, plus sections brought forward.`.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(SUMMARY_WORDS);
+    // The longest: "Picks up at Ali 'Imran 200, next due after your last stop." is exactly twelve (with "the next due" it was 13).
+    expect(`Picks up at ${'x '.repeat(longest)}1, next due after your last stop.`.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(SUMMARY_WORDS);
     expect(`Continues ${'x '.repeat(longest)}`.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(SHORT_WORDS);
   });
 });
