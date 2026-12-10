@@ -3421,30 +3421,76 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     }
     return takes;
   };
+  // Late material the first pass counted on reaching (E46): its passage in the first pass's reach, so neither late
+  // material to pay first (`pastDue`) nor a pull candidate, while rescue and the pieces left the run too little to get to
+  // it (or the run ended inside its passage, short of it). Read from the minutes left unused once the run and every pull
+  // are placed (new work's among them: while such material waits, new work is held), whole or not at all, longest late
+  // first, after the second pull pass and as it reads, not when overloaded. The first pass, the pull candidates and their
+  // order are untouched (late material in the reach ranked as the pieces' own, LATE_IN_REACH, was built and measured on
+  // 2026-12-09 and not kept: CLOSURE E46). Of a passage the run read in part, what follows where the run stopped, which
+  // the day's piece joins to it, judged late on those ayahs alone, each by its own last review (`daysPastDeadline`), and
+  // ranked by them: a remainder holding due ayahs and no late one waits, its minutes unused (fifth review, 2026-12-10:
+  // judged by its passage, 4 of 100 such reads held none late, and read as late material `fitLimit` never cuts). Such a
+  // passage keeps the round's reason (`finishedRun`): the round reached it, and this only finished it.
+  // Worked out for a run and its second pull pass, so that the choice of run below counts it, and committed for the run
+  // chosen (sixth review, 2026-12-10: E12's choice counted the run and the second pass alone, and chose whole surahs whose
+  // allowance left this too few minutes for a late passage it would have read after the run passage by passage).
+  const lateInReachOf = (run: Walk, leftover: Take[]): { take: Take; inRun: boolean }[] => {
+    const out: { take: Take; inRun: boolean }[] = [];
+    if (skip.has('old') || tight) return out;
+    let unused = free - (run.minutes + pulled + checked + minutesIn(leftover) + (rescue?.take.minutes ?? 0));
+    if (unused <= EPS) return out;
+    const readWhole = new Set(run.takes.filter((t) => !t.partial).map((t) => t.passage));
+    const second = new Set(leftover.map((t) => t.passage));
+    const counted = old
+      .filter((p) => inReach.has(p.passage) && !readWhole.has(p.passage) && !pulledToday.has(p.passage) && !second.has(p.passage) && rescue?.take.passage !== p.passage && isLate(p))
+      .map((p) => {
+        const inRun = run.takes.find((t) => t.passage === p.passage);
+        const ids = ayahsOf(p.passage, inRun ? inRun.ids[inRun.ids.length - 1] + 1 : 0);
+        let by = inRun ? -Infinity : ageOf(p) - deadlineOf(p);
+        if (inRun) for (const id of ids) if (snapshot.reviewedAt[id]) by = Math.max(by, daysPastDeadline(p.tier, p.interval, snapshot.reviewedAt[id], now));
+        return { p, ids, by, inRun: !!inRun };
+      })
+      .filter((c) => c.by > 0)
+      .sort((a, b) => b.by - a.by || a.p.passage - b.p.passage);
+    for (const { p, ids, inRun } of counted) {
+      if (unused <= EPS) break;
+      const cost = ids.reduce((m, id) => m + AYAH_LINES[id] * p.perLine, 0);
+      if (!ids.length || cost > unused + EPS) continue;
+      out.push({ take: { passage: p.passage, ids, minutes: cost, partial: false }, inRun });
+      unused -= cost;
+    }
+    return out;
+  };
   let built = !skip.has('old') ? runOf(keepWhole) : null;
   let leftover = built ? leftoverOf(built.run, built.runCap) : [];
+  let inReachLate = built ? lateInReachOf(built.run, leftover) : [];
   // Whole surahs on a day with late material (E12, `WHOLE_WITH_LATE`; owner D-B, PLAN §7.4): when the day is not
   // overloaded, the run reads whole surahs as on any other day once the late material is paid first: the run by whole
-  // surahs is kept only when the late passages it and the minutes it leaves read in full are at least those the run passage
-  // by passage would (today's pieces are the same either way). Otherwise every minute goes passage by passage, as before.
+  // surahs is kept only when the late passages it, the second pull pass and E46 after it read in full are at least those
+  // the run passage by passage would (today's pieces are the same either way). Otherwise every minute goes passage by
+  // passage, as before.
   if (WHOLE_WITH_LATE && built && anyLate && !tight) {
     const whole = runOf(true);
     const wholeLeft = leftoverOf(whole.run, whole.runCap);
-    const lateRead = (r: Walk, l: Take[]) => {
-      const out = new Set(l.map((t) => t.passage));
+    const wholeLate = lateInReachOf(whole.run, wholeLeft);
+    // A passage the run read in part and E46 finished is read in full.
+    const lateRead = (r: Walk, l: Take[], e: { take: Take }[]) => {
+      const out = new Set([...l, ...e.map((x) => x.take)].map((t) => t.passage));
       for (const t of r.takes) if (!t.partial && isLate(byNumber.get(t.passage)!)) out.add(t.passage);
       return out;
     };
-    const byWhole = lateRead(whole.run, wholeLeft);
+    const byWhole = lateRead(whole.run, wholeLeft, wholeLate);
     // And only when it costs the walk nothing: the run by whole surahs gets at least as far round as passage by passage
     // (what it reads beyond, resting passages of the surahs it enters, comes out of the day's allowance). Ending at a surah's
     // end short of where passage by passage would stop slowed the rotation: the minutes left went to late passages read out
     // of turn (second pull pass), and settled material came round later (whole Quran at 60 minutes, seeds 1-20: settled
     // reads past their deadline 1.2 % to 3.0 %, 10 % fewer settled reads; measured on the first form of this rule).
     const far = (r: Walk) => (r.takes.length ? (r.resume - runFrom + TOTAL_AYAHS) % TOTAL_AYAHS : 0);
-    if (far(whole.run) >= far(built.run) && [...lateRead(built.run, leftover)].every((n) => byWhole.has(n))) {
+    if (far(whole.run) >= far(built.run) && [...lateRead(built.run, leftover, inReachLate)].every((n) => byWhole.has(n))) {
       built = whole;
       leftover = wholeLeft;
+      inReachLate = wholeLate;
       keepWhole = true;
     }
   }
@@ -3460,48 +3506,15 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     secondPulled += take.minutes;
     secondPassages.push(take.passage);
   }
-  // Late material the first pass counted on reaching (E46): its passage in the first pass's reach, so neither late
-  // material to pay first (`pastDue`) nor a pull candidate, while rescue and the pieces left the run too little to get to
-  // it (or the run ended inside its passage, short of it). Read from the minutes left unused once the run and every pull
-  // are placed (new work's among them: while such material waits, new work is held), whole or not at all, longest late
-  // first, after the pass above and as it reads, not when overloaded. The first pass, the pull candidates and their
-  // order are untouched (late material in the reach ranked as the pieces' own, LATE_IN_REACH, was built and measured on
-  // 2026-12-09 and not kept: CLOSURE E46). Of a passage the run read in part, what follows where the run stopped, which
-  // the day's piece joins to it, judged late on those ayahs alone, each by its own last review (`daysPastDeadline`), and
-  // ranked by them: a remainder holding due ayahs and no late one waits, its minutes unused (fifth review, 2026-12-10:
-  // judged by its passage, 4 of 100 such reads held none late, and read as late material `fitLimit` never cuts). Such a
-  // passage keeps the round's reason (`finishedRun`): the round reached it, and this only finished it.
+  // E46's reads for the run chosen (above).
   const finishedRun = new Set<number>();
-  if (run && !skip.has('old') && !tight) {
-    let unused = free - (run.minutes + pulled + checked + secondPulled + (rescue?.take.minutes ?? 0));
-    if (unused > EPS) {
-      const readWhole = new Set(run.takes.filter((t) => !t.partial).map((t) => t.passage));
-      const counted = old
-        .filter((p) => inReach.has(p.passage) && !readWhole.has(p.passage) && !pulledToday.has(p.passage) && rescue?.take.passage !== p.passage && isLate(p))
-        .map((p) => {
-          const inRun = run.takes.find((t) => t.passage === p.passage);
-          const ids = ayahsOf(p.passage, inRun ? inRun.ids[inRun.ids.length - 1] + 1 : 0);
-          let by = inRun ? -Infinity : ageOf(p) - deadlineOf(p);
-          if (inRun) for (const id of ids) if (snapshot.reviewedAt[id]) by = Math.max(by, daysPastDeadline(p.tier, p.interval, snapshot.reviewedAt[id], now));
-          return { p, ids, by, inRun: !!inRun };
-        })
-        .filter((c) => c.by > 0)
-        .sort((a, b) => b.by - a.by || a.p.passage - b.p.passage);
-      for (const { p, ids, inRun } of counted) {
-        if (unused <= EPS) break;
-        if (pulledToday.has(p.passage)) continue;
-        const cost = ids.reduce((m, id) => m + AYAH_LINES[id] * p.perLine, 0);
-        if (!ids.length || cost > unused + EPS) continue;
-        const take = { passage: p.passage, ids, minutes: cost, partial: false };
-        pulls.push({ takes: [take], role: 'overdue' });
-        block([take]);
-        pulledToday.add(p.passage);
-        if (inRun) finishedRun.add(p.passage);
-        unused -= cost;
-        secondPulled += cost;
-        secondPassages.push(p.passage);
-      }
-    }
+  for (const { take, inRun } of inReachLate) {
+    pulls.push({ takes: [take], role: 'overdue' });
+    block([take]);
+    pulledToday.add(take.passage);
+    if (inRun) finishedRun.add(take.passage);
+    secondPulled += take.minutes;
+    secondPassages.push(take.passage);
   }
   // Late material in today's review, and late material left out of it (the day had no room).
   const wholeToday = new Set(

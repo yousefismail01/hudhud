@@ -749,3 +749,29 @@ describe('the run ends at the passage a rescue reads part of (E51)', () => {
     expect(inPieces(buildPlan(d.snapshot, d.settings, d.time, d.agenda))).toEqual([]);
   });
 });
+
+describe("E12's choice counts what E46 reads after each run (sixth review, finding 1)", () => {
+  // The sixth independent review (2026-12-10): E12 chose whole surahs when the late passages the run and the second pull
+  // pass read were at least those passage by passage would, not counting what E46 reads after the run. One day of the
+  // review's grid, saved trajectory-free in `__fixtures__/e12-late-read.json` (a generated inventory, testing-gen
+  // `genCase(115)`, long-ayah, 10 minutes, simulated at seed 16; day 28, the same on either engine's trajectory): passage by
+  // passage the run reads Al-Baqarah 218–219 and E46 then reads Al-Baqarah 222–228, past its deadline; by whole surahs
+  // the run read 218–221 on the day's allowance and left E46 3.47 minutes for its 3.8, so the late passage waited, new
+  // work was held and 6.53 of 10 minutes were planned.
+  const d = restored(savedIn('e12-late-read.json')['gen-115-long-ayah-10-min-day-28']);
+  const late = { start: S(2, 222), end: S(2, 228) };
+  test('premise: Al-Baqarah 222–228 is one passage past its deadline, and the walk stands at Al-Baqarah 218', () => {
+    expect(passageRange(passageOfAyah(late.start))).toEqual(late);
+    const o = passageOutlook(d.snapshot, d.settings, d.time, d.agenda).find((x) => x.passage === passageOfAyah(late.start))!;
+    const oldest = Math.min(...idsOf([late]).map((id) => d.snapshot.reviewedAt[id]));
+    expect(daysPastDeadline(o.tier, o.intervalDays, oldest, d.time)).toBe(15);
+    expect(d.agenda.walk).toBe(S(2, 218));
+  });
+  test('the late passage is read after the run passage by passage, and new work is not held', () => {
+    const { tasks, trace } = explainPlan(d.snapshot, d.settings, d.time, [], d.agenda);
+    const old = tasks.find((t) => t.kind === 'old')!;
+    expect(old.ranges.some((r) => r.start <= late.start && late.end <= r.end)).toBe(true);
+    expect(old.holdsNew).toBeUndefined();
+    expect(trace.old!.whole).toBe(false);
+  });
+});
