@@ -3151,7 +3151,9 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       if (late.late > 0 && !whole && spare - spareUsed > EPS) {
         const base = Math.max(0, left);
         const wider = walk(byNumber, ayahsOf, lateJoins, ids[0], base + spare - spareUsed, true);
-        if (wider.minutes > (piece?.minutes ?? 0) + EPS) {
+        // Only within what new work's time has left: the walk takes a first ayah past its limit (a piece reads at least
+        // one), which here would pass the budget (ten juz at 45, the eight-day forecast's 2026-11-20: review 45.205).
+        if (wider.minutes > (piece?.minutes ?? 0) + EPS && wider.minutes <= base + spare - spareUsed + EPS) {
           fromSpare = Math.max(0, wider.minutes - base);
           piece = wider;
         }

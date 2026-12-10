@@ -562,3 +562,34 @@ describe("the tail rule's cost (E11, S3)", () => {
     expect(paid).toEqual([]);
   });
 });
+
+describe("late pieces read from new work's time stay within it", () => {
+  // A late passage that does not fit the minutes found for late material is read from new work's time (`spare`), but
+  // the walk takes a first ayah past its limit (a piece reads at least one), so with little of that time left the piece
+  // passed it and review the budget: perf-identity's "10 juz, 45 min, #34", its eight-day forecast at 2026-11-20, review
+  // 45.205 of 45. The day, saved trajectory-free from that forecast in `__fixtures__/late-from-spare.json`.
+  const fs = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs');
+  type Saved = { settings: PlanSettings; time: number; agenda: Agenda; runs: [number, number, number, number, number, number][] };
+  const [[name, saved]] = Object.entries(JSON.parse(fs.readFileSync(`${process.cwd()}/src/lib/__fixtures__/late-from-spare.json`, 'utf8')) as Record<string, Saved>);
+  const snapshot = emptySnapshot();
+  for (const [first, last, state, strength, reviewedAt, memorizedAt] of saved.runs)
+    for (let id = first; id <= last; id++) {
+      snapshot.state[id] = state;
+      snapshot.strength[id] = strength;
+      snapshot.reviewedAt[id] = reviewedAt;
+      snapshot.memorizedAt[id] = memorizedAt;
+    }
+
+  // The premise: late pieces read from new work's time on the saved day, not a lighter one. When an engine change moves
+  // the day, the test below says nothing and the day is saved again.
+  test('late pieces read from new work’s time on the saved day', () => {
+    expect([name, saved.agenda.pause ?? null]).toEqual(['ten-juz-45-forecast-2026-11-20', null]);
+    expect(explainPlan(snapshot, saved.settings, saved.time, [], saved.agenda).trace.old!.spareMinutes).toBeGreaterThan(0);
+  });
+
+  test("review stays within the day's budget", () => {
+    const tasks = buildPlan(snapshot, saved.settings, saved.time, saved.agenda);
+    const review = tasks.filter((t) => t.kind === 'old' || t.kind === 'recent' || t.kind === 'rescue').reduce((m, t) => m + (t.minutes ?? 0), 0);
+    expect(review).toBeLessThanOrEqual(saved.settings.minutes + 1e-6);
+  });
+});
