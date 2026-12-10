@@ -40,6 +40,7 @@ import { juz, NOW, snapshotOf } from '@/lib/testing';
 import { auditScenario, idsOf } from '@/lib/testing-gen';
 import { passagePastDeadline } from '@/lib/testing-metrics';
 import { describeLong, mixedStart, type Pattern, simulate, type SimDay, spread } from '@/lib/testing-sim';
+import { rowReason, whyOf } from '@/lib/why';
 import { mainTitle } from '@/ui/task-look';
 
 // ui/task-look (E18) reaches expo-audio through ui/art; nothing here plays (jest hoists the mock above the imports).
@@ -622,10 +623,8 @@ describe('late material the run stops short of is read in the minutes left unuse
   // nothing there.)
   const fs = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs');
   type Saved = { settings: PlanSettings; time: number; agenda: Agenda; runs: [number, number, number, number, number, number][] };
-  const saved = JSON.parse(fs.readFileSync(`${process.cwd()}/src/lib/__fixtures__/e46-unused.json`, 'utf8')) as Record<string, Saved>;
-  const named: Record<string, number> = { 'ten-juz-30-lighter-seed-3-day-91': 455, 'ten-juz-30-lighter-seed-29-day-148': 450 };
-  const days = Object.entries(named).map(([name, passage]) => {
-    const day = saved[name];
+  const savedIn = (file: string) => JSON.parse(fs.readFileSync(`${process.cwd()}/src/lib/__fixtures__/${file}`, 'utf8')) as Record<string, Saved>;
+  const restored = (day: Saved) => {
     const snapshot = emptySnapshot();
     for (const [first, last, state, strength, reviewedAt, memorizedAt] of day.runs)
       for (let id = first; id <= last; id++) {
@@ -634,8 +633,11 @@ describe('late material the run stops short of is read in the minutes left unuse
         snapshot.reviewedAt[id] = reviewedAt;
         snapshot.memorizedAt[id] = memorizedAt;
       }
-    return { name, passage, ...day, snapshot };
-  });
+    return { ...day, snapshot };
+  };
+  const saved = savedIn('e46-unused.json');
+  const named: Record<string, number> = { 'ten-juz-30-lighter-seed-3-day-91': 455, 'ten-juz-30-lighter-seed-29-day-148': 450 };
+  const days = Object.entries(named).map(([name, passage]) => ({ name, passage, ...restored(saved[name]) }));
   type Day = (typeof days)[number];
   // Each late passage's ayahs past the deadline by their own last review, and how many of them today's tasks read.
   const lateRead = (d: Day, tasks: Task[]) =>
@@ -671,5 +673,45 @@ describe('late material the run stops short of is read in the minutes left unuse
     // One stretch: the rest of the passage is read on from where the run stopped, in the run's piece.
     const { start, end } = passageRange(d.passage);
     expect(tasks.find((t) => t.kind === 'old')!.pieces!.filter((p) => p.ranges.some((r) => r.start <= end && r.end >= start)).length).toBe(1);
+  });
+
+  // The fifth review's follow-up A (2026-12-10). Of a passage the run read in part, what follows where the run stopped is
+  // judged late on its own ayahs, each by its own last review. Judged by its passage, it was read whenever the passage was
+  // late: 4 of 100 such reads held no late ayah and were read as late material, which `fitLimit` never cuts. Two days
+  // saved trajectory-free in `__fixtures__/e46-remainder-not-late.json`, from ten juz at 30 with the same lighter days (no
+  // goals), on E12 with E50 and E46, where the rule read such a rest; neither is a lighter day:
+  // - seed 31, day 61: the run read Al-Hashr 5–9 (5131–5135, the first a day past its deadline), the rule Al-Hashr 10
+  //   (5136), at its deadline and not past it;
+  // - seed 60, day 70: the run read Sad 27–35 (3997–4005, 27–33 six days past), the rule Sad 36–40 (4006–4010), reviewed
+  //   14 days before against an interval of 15: not yet due.
+  const rests = savedIn('e46-remainder-not-late.json');
+  const restOf: Record<string, [number, number]> = { 'ten-juz-30-lighter-seed-31-day-61': [479, 5136], 'ten-juz-30-lighter-seed-60-day-70': [393, 4006] };
+  const restDays = Object.entries(restOf).map(([name, [passage, from]]) => ({ name, passage, from, ...restored(rests[name]) }));
+  test.each(restDays.map((d) => [d.name, d] as const))('premise (%s): the passage is late, the run reads it in part, and none of what follows is late', (_, d) => {
+    expect(pausedOn(d.agenda.pause, dayKey(d.time))).toBe(false);
+    const o = passageOutlook(d.snapshot, d.settings, d.time, d.agenda).find((x) => x.passage === d.passage)!;
+    expect(passagePastDeadline(o, d.snapshot, d.time)).toBeGreaterThan(0);
+    expect(covers(buildPlan(d.snapshot, d.settings, d.time, d.agenda).find((t) => t.kind === 'old')!, d.from - 1)).toBe(true);
+    for (let id = d.from; id <= passageRange(d.passage).end; id++) {
+      expect(d.snapshot.state[id]).toBe(AyahState.Memorized);
+      expect(daysPastDeadline(o.tier, o.intervalDays, d.snapshot.reviewedAt[id], d.time)).toBeLessThanOrEqual(0);
+    }
+  });
+  test.each(restDays.map((d) => [d.name, d] as const))("%s: what follows the run's stop waits", (_, d) => {
+    const tasks = buildPlan(d.snapshot, d.settings, d.time, d.agenda);
+    for (let id = d.from; id <= passageRange(d.passage).end; id++) expect([id, tasks.filter((t) => covers(t, id)).map((t) => t.kind)]).toEqual([id, []]);
+  });
+  // A rest so read keeps its own reason in the piece (`joined`: read as late material), and its passage the round's: the
+  // rule's reason in place of the round's made Why say "Brought forward: it needs repair" of Adh-Dhariyat 1–23 on seed 3,
+  // day 91, though the round read 18 of its 23 ayahs (the rule read Adh-Dhariyat 19–23).
+  test("ten-juz-30-lighter-seed-3-day-91: the passage keeps the round's reason, and the rest its own in the piece", () => {
+    const d = days.find((x) => x.name === 'ten-juz-30-lighter-seed-3-day-91')!;
+    const old = buildPlan(d.snapshot, d.settings, d.time, d.agenda).find((t) => t.kind === 'old')!;
+    const { start, end } = passageRange(d.passage);
+    const run = old.pieces!.find((p) => p.role === 'run')!;
+    expect(run.joined?.filter((j) => j.ranges.some((r) => r.start <= end && r.end >= start)).map((j) => [j.role, j.ranges])).toEqual([['overdue', [{ start: 4694, end: 4698 }]]]);
+    const why = whyOf(old, d.snapshot, d.settings, d.time, [], d.agenda);
+    const row = why.kind === 'old' ? why.passages.find((p) => p.passage === d.passage) : undefined;
+    expect(row && rowReason(row, 'old')).toBe('Next in your review round');
   });
 });

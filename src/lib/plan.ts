@@ -387,7 +387,8 @@ export type Agenda = {
   assigned?: Assigned[];
   /**
    * Lighter days (lib/pause): while a period holds, the day is a third of the usual
-   * minutes, with no new lines or relearning and only the floor's recent review.
+   * minutes, with no new lines or relearning; its recent review is the floor's, with
+   * young material at its own deadline (E50); older review is as on any day.
    * Only `compose` reads it: intervals, due days, the status and the projection do not.
    */
   pause?: Pause;
@@ -3463,27 +3464,36 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // first, after the pass above and as it reads, not when overloaded. The first pass, the pull candidates and their
   // order are untouched (late material in the reach ranked as the pieces' own, LATE_IN_REACH, was built and measured on
   // 2026-12-09 and not kept: CLOSURE E46). Of a passage the run read in part, what follows where the run stopped, which
-  // the day's piece joins to it.
+  // the day's piece joins to it, judged late on those ayahs alone, each by its own last review (`daysPastDeadline`), and
+  // ranked by them: a remainder holding due ayahs and no late one waits, its minutes unused (fifth review, 2026-12-10:
+  // judged by its passage, 4 of 100 such reads held none late, and read as late material `fitLimit` never cuts). Such a
+  // passage keeps the round's reason (`finishedRun`): the round reached it, and this only finished it.
+  const finishedRun = new Set<number>();
   if (run && !skip.has('old') && !tight) {
     let unused = free - (run.minutes + pulled + checked + secondPulled + (rescue?.take.minutes ?? 0));
     if (unused > EPS) {
       const readWhole = new Set(run.takes.filter((t) => !t.partial).map((t) => t.passage));
       const counted = old
         .filter((p) => inReach.has(p.passage) && !readWhole.has(p.passage) && !pulledToday.has(p.passage) && rescue?.take.passage !== p.passage && isLate(p))
-        .map((p) => ({ p, by: ageOf(p) - deadlineOf(p) }))
+        .map((p) => {
+          const inRun = run.takes.find((t) => t.passage === p.passage);
+          const ids = ayahsOf(p.passage, inRun ? inRun.ids[inRun.ids.length - 1] + 1 : 0);
+          let by = inRun ? -Infinity : ageOf(p) - deadlineOf(p);
+          if (inRun) for (const id of ids) if (snapshot.reviewedAt[id]) by = Math.max(by, daysPastDeadline(p.tier, p.interval, snapshot.reviewedAt[id], now));
+          return { p, ids, by, inRun: !!inRun };
+        })
+        .filter((c) => c.by > 0)
         .sort((a, b) => b.by - a.by || a.p.passage - b.p.passage);
-      for (const { p } of counted) {
+      for (const { p, ids, inRun } of counted) {
         if (unused <= EPS) break;
         if (pulledToday.has(p.passage)) continue;
-        const inRun = run.takes.find((t) => t.passage === p.passage);
-        const from = inRun ? inRun.ids[inRun.ids.length - 1] + 1 : 0;
-        const ids = ayahsOf(p.passage, from);
         const cost = ids.reduce((m, id) => m + AYAH_LINES[id] * p.perLine, 0);
         if (!ids.length || cost > unused + EPS) continue;
         const take = { passage: p.passage, ids, minutes: cost, partial: false };
         pulls.push({ takes: [take], role: 'overdue' });
         block([take]);
         pulledToday.add(p.passage);
+        if (inRun) finishedRun.add(p.passage);
         unused -= cost;
         secondPulled += cost;
         secondPassages.push(p.passage);
@@ -3581,7 +3591,9 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     if (trace) {
       const chosen = new Map<number, Chosen>();
       for (const t of run.takes) chosen.set(t.passage, 'walk');
-      for (const x of pulls) for (const t of x.takes) chosen.set(t.passage, x.role);
+      // A passage the run read in part and E46 finished stays the round's (`finishedRun`); its rest keeps its own reason
+      // in the piece's `joined`.
+      for (const x of pulls) for (const t of x.takes) if (!finishedRun.has(t.passage)) chosen.set(t.passage, x.role);
       if (rescueFolded) chosen.set(rescue!.take.passage, 'rescue');
       const runBegin = run.takes.length ? run.takes[0].ids[0] : begin;
       trace.old = {
