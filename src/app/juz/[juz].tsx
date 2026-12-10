@@ -15,7 +15,7 @@ import { GOAL_WORD } from '@/lib/goals';
 import { heartPassages, type HeartTarget } from '@/lib/heart';
 import { pageRefOf, spokenText } from '@/lib/labels';
 import { countWord, juzCounts, juzOutline, type PassageEntry } from '@/lib/outline';
-import { type AsidePurpose, passageOutlook, type Task } from '@/lib/plan';
+import { type AsidePurpose, outlookByPassage, passageOutlook, type Task } from '@/lib/plan';
 import { qcfPageOf } from '@/lib/qcf';
 import { byPassage, hereWord } from '@/lib/social/places';
 import { useSocialScreen } from '@/state/social-screen';
@@ -134,7 +134,7 @@ function Juz() {
 
   const outline = useMemo(() => juzOutline(juz), [juz]);
   const counts = useMemo(() => juzCounts(snapshot, juz), [snapshot, juz]);
-  const outlook = useMemo(() => new Map(passageOutlook(snapshot, settings, now, agenda).map((o) => [o.passage, o])), [snapshot, settings, now, agenda]);
+  const outlook = useMemo(() => outlookByPassage(passageOutlook(snapshot, settings, now, agenda), now), [snapshot, settings, now, agenda]);
 
   // The path's rows, in order: a banner per hizb, a quiet marker per quarter, a heading where a surah begins, a node per passage.
   const rows = useMemo(() => {

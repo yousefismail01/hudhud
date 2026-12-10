@@ -87,7 +87,8 @@ const growingDays = (minutes = 30, count = 80): SimDay[] => {
   return runs.get(key)!;
 };
 const lateOn = (d: SimDay, id: number) => {
-  const o = d.outlook.get(passageOfAyah(id));
+  // Its own row: the stretch it is in when its passage is surveyed by stretches (plan E8).
+  const o = d.at(id);
   return !!o && d.before.reviewedAt[id] > 0 && calendarDaysBetween(d.before.reviewedAt[id], d.time) > deadlineDays(o.tier, o.intervalDays);
 };
 
@@ -359,7 +360,11 @@ describeLong('shape over a year (Phase 5, LONG)', () => {
 });
 
 describe('retention (Phase 6)', () => {
-  pinned('E8: the weakest stretch of a passage decides its tier (a third rated Forgot is not hidden by the mean)', () => {
+  // E8 FIXED (PLAN §7.9): a passage mixing weak and held ayahs is surveyed by stretches, each with its own tier. The
+  // original pin read the passage's one row (`.find(o => o.passage === P)`), the whole-passage assumption the fix
+  // removes; it now reads the row holding the ayah checked (the owner's directive of 2026-12-03, §2, authorises
+  // replacing assertions that encode the whole-passage assumption; CLOSURE E8).
+  test('E8: the weakest stretch of a passage decides its tier (a third rated Forgot is not hidden by the mean)', () => {
     // 20 juz at 30 minutes; At-Takwir's passage 523: its first third rated Forgot yesterday (0.3), the rest settled (ret.md D3).
     const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'keep', minutes: 30 };
     const P = 523;
@@ -371,14 +376,15 @@ describe('retention (Phase 6)', () => {
       { ranges: [{ start: third + 1, end: r.end }], strength: 1, reviewedDaysAgo: 1 },
     ]);
     // A third of the passage is at Forgot, far below the repair line: the passage is scheduled at least as repair.
-    expect(passageOutlook(mixed, settings, NOW).find((o) => o.passage === P)!.tier).toBe('repair');
+    expect(passageOutlook(mixed, settings, NOW).find((o) => o.range.start <= r.start && r.start <= o.range.end)!.tier).toBe('repair');
   });
 
   // U4 CONFIRMED (joins E8): a settled passage's tail, reviewed 20 days ago (deadline 60), reads as late the day after
   // its first ten ayahs are rated Forgot: the passage drops to standard (deadline 14) and its age is the tail's.
   // E8's planned rule alone (the weakest stretch decides the tier) would make it repair, shorter still: the fix needs
   // the stale stretch judged by its own history.
-  pinned('E8 (U4): rating the head of a settled passage Forgot does not make its untouched tail late the next day', () => {
+  // U4 FIXED with E8: the tail is its own stretch, judged by its own history (the row holding r.end, as for E8).
+  test('E8 (U4): rating the head of a settled passage Forgot does not make its untouched tail late the next day', () => {
     const settings: PlanSettings = { ...DEFAULT_SETTINGS, goal: 'keep', minutes: 30 };
     const r = passageRange(523);
     const snap = snapshotOf([{ ranges: [juz(29), juz(30)], strength: 0.9, reviewedDaysAgo: 3 }, { ranges: [r], strength: 1, reviewedDaysAgo: 20 }]);
@@ -387,7 +393,7 @@ describe('retention (Phase 6)', () => {
     const head: Task = { id: 'extra-1', kind: 'old', title: 'At-Takwir 1–10', subtitle: '', ranges: [{ start: r.start, end: r.start + 9 }], noor: 80, done: false, unit: 'passage', extra: true };
     const after = recite(snap, NO_AGENDA, settings, head, 'weak').snapshot;
     const tomorrow = NOW + DAY_MS;
-    const o = passageOutlook(after, settings, tomorrow).find((x) => x.passage === 523)!;
+    const o = passageOutlook(after, settings, tomorrow).find((x) => x.range.start <= r.end && r.end <= x.range.end)!;
     expect(calendarDaysBetween(after.reviewedAt[r.end], tomorrow)).toBeLessThanOrEqual(deadlineDays(o.tier, o.intervalDays));
   });
 
@@ -521,8 +527,13 @@ describe('workload (E45)', () => {
   // merged engine (40 on pre-E42 d313aca): Juz 'Amma, two and three juz at 5, 8 and 10 minutes, mixed, skips and
   // partial, seeds 0 to 2, 150 days, days with a long ayah left out. Every such day is overloaded, with a late
   // older-review task beside rescue. These two runs hold six of them: Juz 'Amma at 5, partial, seed 2, days 17, 18,
-  // 21, 22 and 23; three juz at 10, mixed, seed 2, day 23.
-  pinned("E45: a day's review (old, recent and rescue) stays within the budget (Juz 'Amma at 5, three juz at 10)", () => {
+  // 21, 22 and 23; three juz at 10, mixed, seed 2, day 23. Since the weak-stretch survey (E8, 2026-12-09) the two runs
+  // reach other days and pass, a shift of trajectory more than a fix: on the six days as they stood (saved below) E8
+  // planned four past the budget still (two within it, by its per-stretch rescue and pieces). The cause (sixth review of
+  // E8): rescue's share is of the day's older review with the minutes found for late material, so it spent some of them,
+  // and the pieces' room (and the run's late minutes) still held all of those minutes, past what rescue left. Capped at
+  // `afterRescue`, the six days are within the budget: E45 fixed, its pin a plain test.
+  test("E45: a day's review (old, recent and rescue) stays within the budget (Juz 'Amma at 5, three juz at 10)", () => {
     const over: string[] = [];
     const runs: [string, Snapshot, number, Pattern][] = [
       ["Juz 'Amma", mixedStart(30, 30), 5, 'partial'],
@@ -546,14 +557,100 @@ describe('workload (E45)', () => {
     }
     expect(over).toEqual([]);
   });
+
+  // The six days as the engine before E8 (2cf06f8) reached them, saved trajectory-free in
+  // `__fixtures__/e45-over-budget.json` with the review it planned on each (the measured residual).
+  const fs = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs');
+  type Saved = { settings: PlanSettings; time: number; agenda: Agenda; review: number; runs: [number, number, number, number, number, number][] };
+  const saved = Object.entries(JSON.parse(fs.readFileSync(`${process.cwd()}/src/lib/__fixtures__/e45-over-budget.json`, 'utf8')) as Record<string, Saved>).map(
+    ([name, x]) => {
+      const snapshot = emptySnapshot();
+      for (const [first, last, state, strength, reviewedAt, memorizedAt] of x.runs)
+        for (let id = first; id <= last; id++) {
+          snapshot.state[id] = state;
+          snapshot.strength[id] = strength;
+          snapshot.reviewedAt[id] = reviewedAt;
+          snapshot.memorizedAt[id] = memorizedAt;
+        }
+      return { name, ...x, snapshot };
+    },
+  );
+  const reviewOn = (d: (typeof saved)[number]) =>
+    buildPlan(d.snapshot, d.settings, d.time, d.agenda).filter((t) => t.kind === 'old' || t.kind === 'recent' || t.kind === 'rescue').reduce((m, t) => m + (t.minutes ?? 0), 0);
+  test('E45: the six saved days, review no more than measured (the pinned residual bounded)', () => {
+    expect(saved.map((d) => d.name).sort()).toEqual([
+      'juz-amma-5-partial-seed-2-day-17', 'juz-amma-5-partial-seed-2-day-18', 'juz-amma-5-partial-seed-2-day-21',
+      'juz-amma-5-partial-seed-2-day-22', 'juz-amma-5-partial-seed-2-day-23', 'three-juz-10-mixed-seed-2-day-23',
+    ]);
+    for (const d of saved) expect([d.name, reviewOn(d) <= d.review + 1e-9]).toEqual([d.name, true]);
+  });
+  test("E45: on the six saved days, a day's review stays within the budget", () => {
+    expect(saved.filter((d) => reviewOn(d) > d.settings.minutes + 1e-6).map((d) => d.name)).toEqual([]);
+  });
+
+  // The sixth independent review of E8 (2026-12-10) found the same on a state of the engine before E8: its config 182
+  // (`mixed(28)`, 8 minutes, lighter days of 7 from day 28, mixed, seed 60), day 94, saved trajectory-free in
+  // `__fixtures__/rescue-spends-late-minutes.json`. Rescue (3.28) took part of the minutes found for late material and
+  // the late pieces still had all of them: review 8.036 of 8 on 12aadbe (older review 3.49 past the 6.73 minutes rescue
+  // shared with it).
+  const [[repro, day]] = Object.entries(JSON.parse(fs.readFileSync(`${process.cwd()}/src/lib/__fixtures__/rescue-spends-late-minutes.json`, 'utf8')) as Record<string, Saved>);
+  test('the review’s day: late pieces beside rescue stay within what rescue left, and review within the budget', () => {
+    const snapshot = emptySnapshot();
+    for (const [first, last, state, strength, reviewedAt, memorizedAt] of day.runs)
+      for (let id = first; id <= last; id++) {
+        snapshot.state[id] = state;
+        snapshot.strength[id] = strength;
+        snapshot.reviewedAt[id] = reviewedAt;
+        snapshot.memorizedAt[id] = memorizedAt;
+      }
+    const { tasks, trace } = explainPlan(snapshot, day.settings, day.time, [], day.agenda);
+    const minutesOf = (kind: Task['kind']) => tasks.filter((t) => t.kind === kind).reduce((m, t) => m + (t.minutes ?? 0), 0);
+    // The premise: late material paid first, read in pieces beside rescue, none of it from new work's time.
+    expect([repro, trace.old!.late, trace.old!.runLimit, trace.old!.spareMinutes]).toEqual(['mixed-28-8-lighter-seed-60-day-94', true, 0, 0]);
+    expect(minutesOf('rescue')).toBeGreaterThan(0);
+    expect(trace.old!.pulledMinutes).toBeGreaterThan(0);
+    expect(minutesOf('old') + minutesOf('rescue')).toBeLessThanOrEqual(trace.old!.limit + 1e-6);
+    expect(minutesOf('old') + minutesOf('recent') + minutesOf('rescue')).toBeLessThanOrEqual(day.settings.minutes + 1e-6);
+  });
+
+  // The delta review of E8 (2026-12-10) found a day over the budget on E8's own runs: three juz at 8 minutes, partial,
+  // seed 10, day 132, saved trajectory-free from 95a3dce in `__fixtures__/e8-first-ayah-pace.json`. The third piece, for
+  // a settled stretch (5512-5526), began at the repair stretch before it in its passage (5496-5511). Its room was found
+  // for ayah 5496 at the settled stretch's pace, and the walk, which prices a passage's ayahs at the passage's pace, read
+  // 5496 alone at that dearer one: review 8.008 of 8. A piece's first ayah is priced as the walk prices it.
+  const [[sibling, first]] = Object.entries(JSON.parse(fs.readFileSync(`${process.cwd()}/src/lib/__fixtures__/e8-first-ayah-pace.json`, 'utf8')) as Record<string, Saved>);
+  test('a piece beginning at a sibling of another pace: its first ayah priced as the walk prices it, review within the budget', () => {
+    const snapshot = emptySnapshot();
+    for (const [start, last, state, strength, reviewedAt, memorizedAt] of first.runs)
+      for (let id = start; id <= last; id++) {
+        snapshot.state[id] = state;
+        snapshot.strength[id] = strength;
+        snapshot.reviewedAt[id] = reviewedAt;
+        snapshot.memorizedAt[id] = memorizedAt;
+      }
+    // The premise: ayah 5496 heads a repair stretch, a settled stretch after it in its passage; late material paid first.
+    const rows = passageOutlook(snapshot, first.settings, first.time, first.agenda).filter((o) => o.passage === passageOfAyah(5496));
+    expect(rows.map((o) => [o.range.start, o.range.end, o.tier])).toEqual([
+      [5496, 5511, 'repair'],
+      [5512, 5526, 'settled'],
+    ]);
+    const { tasks, trace } = explainPlan(snapshot, first.settings, first.time, [], first.agenda);
+    expect([sibling, trace.old!.late]).toEqual(['three-juz-8-partial-seed-10-day-132', true]);
+    const minutesOf = (kind: Task['kind']) => tasks.filter((t) => t.kind === kind).reduce((m, t) => m + (t.minutes ?? 0), 0);
+    expect(minutesOf('old') + minutesOf('rescue')).toBeLessThanOrEqual(trace.old!.limit + 1e-6);
+    expect(minutesOf('old') + minutesOf('recent') + minutesOf('rescue')).toBeLessThanOrEqual(first.settings.minutes + 1e-6);
+  });
 });
 
 describe("the tail rule's cost (E11, S3)", () => {
   // The E42 merge's independent review (2026-12-09, finding S3): on 16 of 583 days where a piece finished a tail, the
   // same day planned without the rule had more new work, so the tail was paid in part from new work's time, against the
-  // owner's terms for the rule (2026-12-08: the ordinary run pays for it). Three of those days, saved on the merged
-  // engine (ba19be4, which plans as cffc3d6) in `__fixtures__/e11-s3-new-work.json`, trajectory-free: three juz at 8,
-  // mixed, seed 2, day 68; two juz at 15, mixed, seed 1, day 105; Juz 'Amma at 10, New first, mixed, seed 2, day 98.
+  // owner's terms for the rule (2026-12-08: the ordinary run pays for it). Three such days, saved trajectory-free in
+  // `__fixtures__/e11-s3-new-work.json`: first on the merged engine (ba19be4), then again on the weak-stretch engine
+  // (E8, 2026-12-09), on which the earlier three finish no tail: three juz at 20, mixed, seed 1, day 99 (new work 7.5
+  // minutes, 15 without the rule); two juz at 15, skips, seed 2, day 155 (3.75, 7.5); growing from Juz 'Amma at 30,
+  // mixed, seed 0, day 113 (8.57, 17.14). Found by re-planning every day of 210 runs (five starts, budgets 5 to 30,
+  // mixed and skips, seeds 0 to 2, 160 days) with and without the rule: 20 such days, the same under both sibling rules.
   const fs = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs');
   type Row = [number, number, number, number, number];
   type Saved = { settings: PlanSettings; time: number; agenda: Agenda; rows: Row[] };
@@ -574,7 +671,7 @@ describe("the tail rule's cost (E11, S3)", () => {
   // The premise, kept plain: on each saved day the rule finishes a tail. When it stops (an engine change moves these
   // days), the pin below says nothing and the days are saved again from a run where the rule acts.
   test('E11 S3: the tail rule finishes a tail on each saved day', () => {
-    expect(days.map((d) => d.name).sort()).toEqual(['juz-amma-10-new-first-seed-2-day-98', 'three-juz-8-seed-2-day-68', 'two-juz-15-seed-1-day-105']);
+    expect(days.map((d) => d.name).sort()).toEqual(['growing-30-seed-0-day-113', 'three-juz-20-seed-1-day-99', 'two-juz-15-skips-seed-2-day-155']);
     for (const d of days) expect([d.name, explainPlan(d.snapshot, d.settings, d.time, [], d.agenda).trace.old!.tailMinutes > 0]).toEqual([d.name, true]);
   });
 
@@ -596,7 +693,9 @@ describe("late pieces read from new work's time stay within it", () => {
   // A late passage that does not fit the minutes found for late material is read from new work's time (`spare`), but
   // the walk takes a first ayah past its limit (a piece reads at least one), so with little of that time left the piece
   // passed it and review the budget: perf-identity's "10 juz, 45 min, #34", its eight-day forecast at 2026-11-20, review
-  // 45.205 of 45. The day, saved trajectory-free from that forecast in `__fixtures__/late-from-spare.json`.
+  // 45.205 of 45. The day, saved trajectory-free from that forecast in `__fixtures__/late-from-spare.json`; saved again
+  // at 2026-11-18 of the same forecast once held bands read apart were a record each (sixth review of E8), where the
+  // guard left no late piece on 2026-11-20: on 2026-11-18 without the guard, review 45.022 of 45.
   const fs = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs');
   type Saved = { settings: PlanSettings; time: number; agenda: Agenda; runs: [number, number, number, number, number, number][] };
   const [[name, saved]] = Object.entries(JSON.parse(fs.readFileSync(`${process.cwd()}/src/lib/__fixtures__/late-from-spare.json`, 'utf8')) as Record<string, Saved>);
@@ -612,7 +711,7 @@ describe("late pieces read from new work's time stay within it", () => {
   // The premise: late pieces read from new work's time on the saved day, not a lighter one. When an engine change moves
   // the day, the test below says nothing and the day is saved again.
   test('late pieces read from new work’s time on the saved day', () => {
-    expect([name, saved.agenda.pause ?? null]).toEqual(['ten-juz-45-forecast-2026-11-20', null]);
+    expect([name, saved.agenda.pause ?? null]).toEqual(['ten-juz-45-forecast-2026-11-18', null]);
     expect(explainPlan(snapshot, saved.settings, saved.time, [], saved.agenda).trace.old!.spareMinutes).toBeGreaterThan(0);
   });
 

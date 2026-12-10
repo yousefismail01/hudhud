@@ -390,7 +390,17 @@ describe('suspicions settled at the engine level (Phase 0)', () => {
     }, seed);
     return { firstDay, readAt: readAt as { age: number; deadline: number } | null, last: last as { age: number; deadline: number } | null };
   };
-  test('U3 DISPROVEN: at 5 minutes the run steps over Al-Mulk 15–30 because it is firm and resting; it is read before its deadline', () => {
+  // U3 single trajectory (seed 0): E8 moves it onto E42a's mechanism, read at 62 days against 60 (base: 18); pinned under
+  // the owner's E8 rule of 2026-12-03, judged on the ensemble (seeds 1-60: late at 5 of the 59 seeds where it is read and
+  // unread at 1, against 7 of 58 and 2 on e42a-advice and 5 of 58 and 2 on pre-e42). The assertion below is unchanged, a
+  // `test.failing` until E42a is fixed; the guard beside it bounds the residual.
+  test('U3 at seed 0: read from day 142 on, at most 62 days after its last reading (the pinned residual bounded)', () => {
+    const { firstDay, readAt } = u3();
+    expect(firstDay).not.toBeNull();
+    expect(readAt).not.toBeNull();
+    expect(readAt!.age).toBeLessThanOrEqual(62);
+  });
+  test.failing('U3 DISPROVEN: at 5 minutes the run steps over Al-Mulk 15–30 because it is firm and resting; it is read before its deadline', () => {
     const { firstDay, readAt } = u3();
     // Phase 0 found day 142 with the walk at Al-Mulk 15, a resting firm passage not yet due, stepped over (CLOSURE U3).
     // Since E27 (rescue no longer waits half a long cycle) the run's history differs, and that day may read it at once;
@@ -407,12 +417,15 @@ describe('suspicions settled at the engine level (Phase 0)', () => {
   // trajectories (they fail with no tail rule, as on base); held to "nothing owed first waits", it no longer does there,
   // and both read as on base (61 against 60, 66 against 60). E42a is not fixed: a `test.failing` stating the behaviour
   // after the fix, with the residual bounded beside it so the pin cannot hide a worse case.
+  // Plain since the weak-stretch survey (E8, 2026-12-09), by a shift of trajectory, not a fix of E42a: on the base
+  // engine's own states from Al-Mulk 15–30's last read to the day it went late, E8 does not read it either; E8's runs
+  // reach other days (read at 34 and 59 days against 60). The bounds stay beside them.
   const U3_MEASURED: Record<number, number> = { 40: 61, 47: 66 };
   test.each([40, 47])('E42a: U3 at seed %i: no later than measured (the pinned residual bounded)', (seed) => {
     const { readAt, last } = u3(seed);
     expect((readAt ?? last!).age).toBeLessThanOrEqual(U3_MEASURED[seed]);
   });
-  test.failing.each([40, 47])('E42a: U3 at seed %i: never past its deadline unread', (seed) => {
+  test.each([40, 47])('E42a: U3 at seed %i: never past its deadline unread', (seed) => {
     const { readAt, last } = u3(seed);
     const at = readAt ?? last!;
     expect(at.age).toBeLessThanOrEqual(at.deadline);

@@ -124,7 +124,7 @@ function catchUpViolations(start: () => Snapshot, settings: PlanSettings, days: 
       if (!d.plan.length) return;
       const inPlan = new Set(d.plan.flatMap((t) => ids(t.ranges)));
       let lateOut = 0;
-      for (const o of d.outlook.values()) {
+      for (const o of d.rows) {
         if (o.tier === 'recent' || o.byHeart || !o.dueDay) continue;
         const age = calendarDaysBetween(o.dueAt, d.time) + o.intervalDays;
         const deadline = deadlineDays(o.tier, o.intervalDays);
@@ -171,6 +171,14 @@ const DAILY_LEARNING = ['J1 ', 'J2 ', 'J4 ', 'J7 ', 'J14 ', 'J15 ', 'J22 '];
 const CAPACITY_SHORT = ['J20 ', 'J21 '];
 const OVERLOADED = ['J10 ', 'J20 ', 'J21 '];
 const is = (m: Metrics, set: string[]) => set.some((p) => m.name.startsWith(p));
+/**
+ * E8 (the weak-stretch survey; the lead's approval of 2026-12-10 under the owner's E8 rule, where the engine before it
+ * fails across seeds and E8 fails at fewer): J19's watched ayahs read 1 day late at most on E8's single trajectory
+ * against G10's 0 (seeds 1-60: E8 late at 1, e42a-advice at 4, pre-e42 at 3). Pinned at the bound, never raised: a
+ * `test.failing` below, with a guard at what was measured. Under a seed ensemble G10 is asserted as before (the gate
+ * reads it).
+ */
+const G10_PINNED: number | null = ENSEMBLE_SEED ? null : 1;
 
 /** Figures reported beside the asserted ones over seed ensembles (`recordFigure`), never asserted. */
 const LOAD_FIGURES: (keyof Metrics)[] = [
@@ -189,6 +197,7 @@ describeLong('shape and load against the audit baselines', () => {
   const shape: ShapeMetrics[] = [];
   const load: Metrics[] = [];
   const g5: string[] = [];
+  const g10Pinned: Metrics[] = [];
   const started = Date.now();
   afterAll(() => {
     fs.mkdirSync(OUT, { recursive: true });
@@ -251,6 +260,9 @@ describeLong('shape and load against the audit baselines', () => {
         // baseline already (69), so it is measured, not asserted.
         expect(m.maxGapSteady).toBeLessThanOrEqual(67); // G3
         if (m.learnedAyahs) {
+          // G9 on the single trajectory was pinned for E8 at 4 days (the lead's approval of 2026-12-10: a pulled piece
+          // stopped inside As-Saffat 139-182, rated Shaky, its tail reached 4 days late); since held bands read apart
+          // are a record each (sixth review of E8) the trajectory meets the bound, so it is asserted again.
           expect(m.graduationLateMax).toBeLessThanOrEqual(3); // G9
           if (PINNED_J12B_G8) {
             pinnedJ12bG8 = m.maxLateByTier.young ?? -Infinity;
@@ -270,7 +282,10 @@ describeLong('shape and load against the audit baselines', () => {
       }
       expect(m.newWhileKeepShort).toBe(0); // G6
       if (is(m, DAILY_LEARNING) && m.learnedAyahs) expect(m.recentShort).toBe(0); // G7: each learned ayah against its own active days (load.md §6)
-      if (m.name.startsWith('J19 ')) expect(m.watchLateMax).toBeLessThanOrEqual(0); // G10
+      if (G10_PINNED !== null && m.name.startsWith('J19 ')) g10Pinned.push(m);
+      else {
+        if (m.name.startsWith('J19 ')) expect(m.watchLateMax).toBeLessThanOrEqual(0); // G10
+      }
       if (m.name.startsWith('J7 ')) {
         expect(m.cov90).toBe(1); // G14
         expect(m.maxLateSteady).toBeLessThanOrEqual(4);
@@ -284,6 +299,16 @@ describeLong('shape and load against the audit baselines', () => {
   });
   (PINNED_J12B_G8 ? test.failing : test.skip)('E46: J12b at the single trajectory: young material never past its deadline (G8)', () => {
     expect(pinnedJ12bG8!).toBeLessThanOrEqual(0);
+  });
+
+  // Read J19 as measured above (tests run in order).
+  (G10_PINNED === null ? test.skip : test.failing)('E8: J19, the watched ayahs never late (G10)', () => {
+    expect(g10Pinned).toHaveLength(1);
+    for (const m of g10Pinned) expect(m.watchLateMax).toBeLessThanOrEqual(0);
+  });
+  (G10_PINNED === null ? test.skip : test)('E8: J19, the watched ayahs no later than measured (the pinned residual bounded)', () => {
+    expect(g10Pinned).toHaveLength(1);
+    for (const m of g10Pinned) expect(m.watchLateMax).toBeLessThanOrEqual(G10_PINNED!);
   });
 
   const G5: [string, () => Snapshot, number, ((d: number) => boolean) | undefined][] = [

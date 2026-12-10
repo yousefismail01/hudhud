@@ -261,7 +261,7 @@ describe('the plan summary agrees with the week', () => {
           if (d.plan.length === 0 || d.plan.some((t) => t.kind === 'old')) return;
           empty++;
           const rescued = d.plan.some((t) => t.kind === 'rescue');
-          for (const o of d.outlook.values()) {
+          for (const o of d.rows) {
             if (o.tier === 'recent') continue;
             expect(o.tier === 'repair' && isDueOn(o.dueDay, d.time)).toBe(false);
             if (!rescued) expect(o.strength).toBeGreaterThanOrEqual(RESCUE_BELOW);

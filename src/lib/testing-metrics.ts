@@ -17,11 +17,11 @@
  */
 import { AYAH_LINES, ayahRef, hizbOfAyah, juzRange, passageOfAyah, passageRange, surahOfAyah, surahRange, TOTAL_AYAHS, TOTAL_PASSAGES, type AyahRange } from '@/data/quran';
 import { SHORT_SURAHS } from '@/lib/heart';
-import { type Agenda, dayAllowance, daysPastDeadline, deadlineDays, DEFAULT_SETTINGS, explainPlan, FRESH_SHARE, keepingShort, type PassageOutlook, planStatus, type PlanSettings, RECENT_DAYS, type Task, YOUNG_DAYS } from '@/lib/plan';
+import { type Agenda, dayAllowance, daysPastDeadline, deadlineDays, DEFAULT_SETTINGS, explainPlan, FRESH_SHARE, keepingShort, outlookAt, type PassageOutlook, planStatus, type PlanSettings, RECENT_DAYS, type Task, YOUNG_DAYS } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, dayKey, shiftDay } from '@/lib/strength';
 import { NOW, type Part, snapshotOf } from '@/lib/testing';
-import { asideMask, mixedStart, type Pattern, type SimDay, simulate, spread } from '@/lib/testing-sim';
+import { asideMask, deadlineLog, mixedStart, type Pattern, type SimDay, simulate, spread } from '@/lib/testing-sim';
 
 /**
  * PLAN.md §7.4 (R19): is a fully memorized short surah read in part by `task` on this day justified?
@@ -69,6 +69,22 @@ export function passagePastDeadline(o: PassageOutlook, before: Snapshot, time: n
     if (at && (!oldest || at < oldest)) oldest = at;
   }
   return oldest ? daysPastDeadline(o.tier, o.intervalDays, oldest, time) : null;
+}
+
+/**
+ * Each passage past its deadline on the day, with the most days past (`passagePastDeadline` of each outlook row): a
+ * passage surveyed by stretches (plan E8, a row per stretch) is late when any of its stretches is, and counted once, as
+ * `planStatus().behind` counts it. For a passage that is one record, exactly its own row's answer.
+ */
+export function passagesPastDeadline(rows: readonly PassageOutlook[], before: Snapshot, time: number, mask?: Uint8Array): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const o of rows) {
+    const past = passagePastDeadline(o, before, time, mask);
+    if (past === null) continue;
+    const was = out.get(o.passage);
+    if (was === undefined || past > was) out.set(o.passage, past);
+  }
+  return out;
 }
 
 /**
@@ -120,7 +136,8 @@ const quantile = (xs: number[], q: number) => {
 
 export function reviewDiagnostics(steadyFrom: number) {
   const prevReviewed = new Float64Array(TOTAL_AYAHS + 1);
-  let prevOutlook: Map<number, PassageOutlook> | null = null;
+  // The day before's rows (every stretch of a passage surveyed by stretches, plan E8), each ayah read by its own.
+  let prevOutlook: PassageOutlook[] | null = null;
   let steadyDays = 0;
   let lateSum = 0;
   let lateMax = 0;
@@ -143,7 +160,7 @@ export function reviewDiagnostics(steadyFrom: number) {
         const was = prevReviewed[id];
         const now = d.before.reviewedAt[id];
         if (!was || !now || now <= was || d.before.state[id] !== AyahState.Memorized) continue;
-        const o = prevOutlook.get(passageOfAyah(id));
+        const o = outlookAt(prevOutlook, id);
         if (!o || o.byHeart || o.young || o.tier === 'recent') continue;
         const interval = calendarDaysBetween(was, now);
         ev.push({
@@ -156,7 +173,7 @@ export function reviewDiagnostics(steadyFrom: number) {
       }
     }
     prevReviewed.set(d.before.reviewedAt);
-    prevOutlook = d.outlook;
+    prevOutlook = d.rows;
     const tiers: Record<string, number> = {};
     for (const o of d.outlook.values()) tiers[tierKey(o)] = (tiers[tierKey(o)] ?? 0) + 1;
     tiersEnd = tiers;
@@ -173,8 +190,9 @@ export function reviewDiagnostics(steadyFrom: number) {
         overdue++;
         overdueMaxDays = Math.max(overdueMaxDays, calendarDaysBetween(o.dueAt, d.time));
       }
-      const past = passagePastDeadline(o, d.before, d.time, mask);
-      if (past === null) continue;
+    }
+    // A passage surveyed by stretches (plan E8) is late when any stretch is, by its most days past.
+    for (const past of passagesPastDeadline(d.rows, d.before, d.time, mask).values()) {
       if (past > 0) {
         late++;
         pastSum += past;
@@ -377,7 +395,8 @@ export function measure(j: Journey): Metrics {
     if (start.state[id] === AyahState.Memorized) memorizedFrom[id] = -1;
   }
   const activeDays: number[] = [];
-  const deadlines = new Map<number, { day: number; days: number }[]>();
+  // Each ayah's deadline on each day (`deadlineLog`): by ayah, so each stretch of a passage surveyed by stretches (plan E8) is held to its own.
+  const deadlines = deadlineLog();
   const m: Metrics = {
     name: j.name, days: j.days, active: 0, minutes: String(j.settings.minutes), memorizedStartLines: linesOfSnap(start), memorizedEndLines: 0,
     avgPlanned: 0, avgUse: 0, overAllowanceDays: 0, overAllowanceLongAyah: 0, maxOverMin: -Infinity, share: { new: 0, recent: 0, old: 0, rescue: 0 },
@@ -532,11 +551,7 @@ export function measure(j: Journey): Metrics {
       }
     }
     lastOutlook = d.outlook as never;
-    for (const o of d.outlook.values()) {
-      const list = deadlines.get(o.passage) ?? [];
-      list.push({ day: d.day, days: deadlineDays(o.tier === 'recent' ? 'standard' : o.tier, o.intervalDays) });
-      deadlines.set(o.passage, list);
-    }
+    deadlines.see(d);
     const tiers: (string | null)[] = new Array(TOTAL_PASSAGES + 1).fill(null);
     for (const o of d.outlook.values()) tiers[o.passage] = o.byHeart ? 'heart' : o.young ? 'young' : o.tier;
     tierOnDay[d.day] = tiers;
@@ -546,17 +561,14 @@ export function measure(j: Journey): Metrics {
     const rescueIds = new Set(d.plan.filter((t) => t.kind === 'rescue').flatMap((t) => idsOf(t.ranges)));
     for (let id = 1; id <= TOTAL_AYAHS; id++) {
       if (d.before.state[id] !== AyahState.Memorized || mask[id] || !d.before.reviewedAt[id]) continue;
-      const o = d.outlook.get(passageOfAyah(id));
+      const o = d.at(id);
       if (!o || o.byHeart) continue;
       const age = calendarDaysBetween(d.before.reviewedAt[id], d.time);
       const fresh = d.before.memorizedAt[id] > 0 && calendarDaysBetween(d.before.memorizedAt[id], d.time) < RECENT_DAYS;
       const tier = o.young ? 'young' : o.tier === 'recent' ? (fresh ? 'recent' : 'oldInRecent') : o.tier;
       if (tier === 'oldInRecent') m.oldInRecentMaxAge = Math.max(m.oldInRecentMaxAge, age);
       let deadline = tier === 'recent' ? deadlineDays('recent') : deadlineDays(o.tier === 'recent' ? 'standard' : o.tier, o.intervalDays);
-      if (age - deadline > 0) {
-        const since = d.day - age;
-        for (const e of deadlines.get(o.passage) ?? []) if (e.day >= since && e.days > deadline && tier !== 'recent') deadline = e.days;
-      }
+      if (age - deadline > 0 && tier !== 'recent') deadline = deadlines.most(id, d.day - age, deadline);
       const late = age - deadline;
       if (learned[id] >= 0 && d.day > learned[id] + YOUNG_DAYS && d.day <= learned[id] + YOUNG_DAYS + 90) m.graduationLateMax = Math.max(m.graduationLateMax, late);
       if (watch.has(id) && d.day >= steadyFrom) {
@@ -912,7 +924,8 @@ export function measureShape(p: ShapeProfile, minutes: number, pattern: Pattern)
   const shortEx: string[] = [];
   const revEx: string[] = [];
   const tailEx: string[] = [];
-  let curOutlook: Map<number, { tier: string; intervalDays: number }> | null = null;
+  // The row holding an ayah on the day being recited (`SimDay.at`: a stretch's own, plan E8).
+  let curOutlook: ((id: number) => { tier: string; intervalDays: number } | undefined) | null = null;
   // E13: per unit, the days its memorized ayahs were read by old review or rescue: resting tiers (firm, settled) and all.
   const unitReadsResting = new Map<number, Set<number>>();
   const unitReadsAll = new Map<number, Set<number>>();
@@ -934,7 +947,7 @@ export function measureShape(p: ShapeProfile, minutes: number, pattern: Pattern)
       m.days++;
       const inOld = (id: number) => {
         if (d.before.state[id] !== AyahState.Memorized) return false;
-        const o = d.outlook.get(passageOfAyah(id));
+        const o = d.at(id);
         return !!o && o.tier !== 'recent' && !o.young && !o.byHeart;
       };
       // Coverage: memorized old ayahs older than their passage's deadline (from passage outlook).
@@ -942,7 +955,7 @@ export function measureShape(p: ShapeProfile, minutes: number, pattern: Pattern)
       let firstLate = 0;
       for (let id = 1; id <= TOTAL_AYAHS; id++) {
         if (!inOld(id) || !d.before.reviewedAt[id]) continue;
-        const o = d.outlook.get(passageOfAyah(id))!;
+        const o = d.at(id)!;
         const age = calendarDaysBetween(d.before.reviewedAt[id], d.time);
         if (age > m.maxAge) m.maxAge = age;
         const over = age - deadlineDays(o.tier, o.intervalDays);
@@ -1036,7 +1049,7 @@ export function measureShape(p: ShapeProfile, minutes: number, pattern: Pattern)
             let owed = 0;
             for (let id = d.agenda.walk; id < runStart; id++) {
               if (!inOld(id)) continue;
-              const o = d.outlook.get(passageOfAyah(id))!;
+              const o = d.at(id)!;
               const fresh = Math.floor(o.intervalDays * FRESH_SHARE);
               const age = d.before.reviewedAt[id] ? calendarDaysBetween(d.before.reviewedAt[id], d.time) : 999;
               const restingNotDue = (o.tier === 'firm' || o.tier === 'settled') && o.dueDay > d.key;
@@ -1068,7 +1081,7 @@ export function measureShape(p: ShapeProfile, minutes: number, pattern: Pattern)
       const nw = d.plan.find((t) => t.kind === 'new');
       if (nw) row += ` | NEW ${(nw.minutes ?? 0).toFixed(1)}m ${nw.ranges.map(rr).join(',')}`;
       if (skippedKinds) row += ` | SKIP ${skippedKinds}`;
-      curOutlook = d.outlook as never;
+      curOutlook = d.at;
       curDay = d.day;
       for (const t of d.plan) {
         if (t.kind === 'new') continue;
@@ -1116,11 +1129,11 @@ export function measureShape(p: ShapeProfile, minutes: number, pattern: Pattern)
         if (before.state[id] !== AyahState.Memorized) continue;
         const prev = lastReview.get(id);
         if ((task.kind === 'old' || task.kind === 'rescue') && prev !== undefined && curOutlook) {
-          const o = curOutlook.get(passageOfAyah(id));
+          const o = curOutlook(id);
           if (o && o.tier !== 'recent') { const r = calendarDaysBetween(prev, time) / Math.max(1, o.intervalDays); X.ratioN++; X.ratioSum += r; if (r < 0.6) X.earlyReads++; if (r > 1.5) X.lateReads++; }
         }
         if (task.kind === 'old' || task.kind === 'rescue') {
-          const o = curOutlook?.get(passageOfAyah(id));
+          const o = curOutlook?.(id);
           if (o && o.tier !== 'recent') {
             const u = UNIT_OF[id];
             if (!unitReadsAll.has(u)) unitReadsAll.set(u, new Set());

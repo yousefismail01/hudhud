@@ -187,7 +187,7 @@ export default function MushafScreen() {
   // What the plan says of the ayah in hand: read only while the sheet is up.
   const holding = held !== null;
   const outlook = useMemo(
-    () => (holding ? new Map(passageOutlook(snapshot, settings, now, agenda).map((o) => [o.passage, o])) : new Map<number, PassageOutlook>()),
+    () => (holding ? passageOutlook(snapshot, settings, now, agenda) : ([] as PassageOutlook[])),
     [holding, snapshot, settings, now, agenda],
   );
   const heldHifz = held !== null && settings.hifz !== false ? ayahHifz(snapshot, held, now, outlook, plan) : null;

@@ -6,9 +6,12 @@ import {
   type Agenda,
   assumedCost,
   buildPlan,
+  deadlineDays,
   FRESH_SHARE,
   isDueOn,
   NO_AGENDA,
+  outlookAt,
+  outlookByPassage,
   passageOutlook,
   type PassageOutlook,
   type PlanSettings,
@@ -81,7 +84,12 @@ export type SimDay = {
   agenda: Agenda;
   /** Progress the plan was built from. */
   before: Snapshot;
+  /** One row per passage (`outlookByPassage`: a passage surveyed by stretches by the stretch needing attention, else the one that comes back first). */
   outlook: Map<number, PassageOutlook>;
+  /** Every row of the outlook, a stretch each for a passage surveyed by stretches (plan E8). */
+  rows: PassageOutlook[];
+  /** The row holding ayah `id` (`outlookAt`). */
+  at: (id: number) => PassageOutlook | undefined;
   skipped: Task[];
   /** The settings the day was planned with (`settingsOn`, else `settings`). */
   settings: PlanSettings;
@@ -148,7 +156,10 @@ function simulateRun(opts: {
         }
       }
     }
-    opts.onDay?.({ day: i, key, time, plan, agenda: planAgenda, before: snapshot, outlook: new Map(passageOutlook(snapshot, settings, time, agenda).map((p) => [p.passage, p])), skipped, settings });
+    if (opts.onDay) {
+      const rows = passageOutlook(snapshot, settings, time, agenda);
+      opts.onDay({ day: i, key, time, plan, agenda: planAgenda, before: snapshot, outlook: outlookByPassage(rows, time), rows, at: (id) => outlookAt(rows, id), skipped, settings });
+    }
     if (opts.pattern === 'partial') todo = todo.slice(0, 1);
     if (todo.length) {
       recitedDays.add(key);
@@ -198,7 +209,8 @@ export function asideMask(agenda: Agenda, time: number, purpose: 'review' | 'mem
  */
 export function walkMaySkip(d: SimDay, id: number, pulled: ReadonlySet<number>, mask: Uint8Array, lapEnd = '', stepOver?: { limit: number; over: number }): boolean {
   if (d.before.state[id] !== AyahState.Memorized || mask[id] || pulled.has(id)) return true;
-  const o = d.outlook.get(passageOfAyah(id));
+  // Its own row: the stretch it is in when its passage is surveyed by stretches (plan E8).
+  const o = d.at(id);
   if (!o) return true;
   // Recited within FRESH_SHARE of its interval: not asked for again yet.
   const fresh = Math.floor(o.intervalDays * FRESH_SHARE);
@@ -234,17 +246,43 @@ function surahOwed(d: SimDay, p: number, mask: Uint8Array, after = false): boole
   const walk = d.agenda.walk;
   const from = after ? p + 1 : walk && walk >= start && walk <= passageRange(p).end ? passageOfAyah(walk) : passageOfAyah(start);
   for (let q = from; q <= passageOfAyah(end); q++) {
-    const o = d.outlook.get(q);
-    if (!o || o.tier === 'recent' || o.young || o.byHeart) continue;
-    if ((o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time)) continue;
-    const fresh = Math.floor(o.intervalDays * FRESH_SHARE);
     const range = passageRange(q);
     for (let id = range.start; id <= range.end; id++) {
       if (d.before.state[id] !== AyahState.Memorized || mask[id]) continue;
+      // Its own row: a passage surveyed by stretches (plan E8) is owed when one of its stretches is.
+      const o = d.at(id);
+      if (!o || o.tier === 'recent' || o.young || o.byHeart) continue;
+      if ((o.tier === 'firm' || o.tier === 'settled') && !isDueOn(o.dueDay, d.time)) continue;
+      const fresh = Math.floor(o.intervalDays * FRESH_SHARE);
       if (!(fresh > 0 && d.before.reviewedAt[id] && calendarDaysBetween(d.before.reviewedAt[id], d.time) < fresh)) return true;
     }
   }
   return false;
+}
+
+/**
+ * Each ayah's deadline (`deadlineDays` of its own outlook row; recent read as standard) on each day seen, for the
+ * harnesses' "the most generous deadline it had since it was last reviewed". Kept by ayah, not by passage: a passage
+ * surveyed by stretches (plan E8) holds stretches with different deadlines, and each ayah is held to its own. For a
+ * passage that is one record, every ayah's deadline is the passage's, exactly as the passage-keyed history was.
+ */
+export function deadlineLog(): { see: (d: SimDay) => void; most: (id: number, sinceDay: number, deadline: number) => number } {
+  const days: (Int16Array | undefined)[] = [];
+  return {
+    see: (d) => {
+      const out = new Int16Array(TOTAL_AYAHS + 1);
+      for (const o of d.rows) out.fill(deadlineDays(o.tier === 'recent' ? 'standard' : o.tier, o.intervalDays), o.range.start, o.range.end + 1);
+      days[d.day] = out;
+    },
+    most: (id, sinceDay, deadline) => {
+      let most = deadline;
+      for (let k = Math.max(0, sinceDay); k < days.length; k++) {
+        const v = days[k]?.[id];
+        if (v !== undefined && v > most) most = v;
+      }
+      return most;
+    },
+  };
 }
 
 /**

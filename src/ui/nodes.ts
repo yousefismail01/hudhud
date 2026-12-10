@@ -26,4 +26,12 @@ export function passageNode(snapshot: Snapshot, passage: number, now: number, ou
   return rangeNode(snapshot, passageRange(passage), now, outlook);
 }
 
+/**
+ * An outlook row's own stretch, as `passageNode` reads a passage: of a passage surveyed by stretches (plan E8) its
+ * strength is the stretch's, never the passage's mean; a passage that is one row reads exactly as `passageNode`.
+ */
+export function rowNode(snapshot: Snapshot, row: PassageOutlook, now: number): PathNodeState {
+  return rangeNode(snapshot, row.range, now, row);
+}
+
 export type JuzSummary = { juz: number; state: PathNodeState; kept: number; total: number; slipping: number };

@@ -26,6 +26,7 @@ import {
   RECENT_DAYS,
   type ReturnReason,
   type ReviewTier,
+  rowFirst,
   SHORTEST_SETTLE_GAP,
   SKIP_FLAG_AFTER,
   type Slowed,
@@ -296,7 +297,7 @@ function withAssigned(why: Why, task: Task, agenda: Agenda): Why {
 }
 
 function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: number, today: Task[], agenda: Agenda): Why {
-  const { tasks, trace, outlook } = explainPlan(snapshot, settings, now, today, agenda);
+  const { tasks, trace, outlook, parts } = explainPlan(snapshot, settings, now, today, agenda);
   // The trace speaks for the task only when it is the engine's own pending decision (never an extra's).
   const live = !task.done && !task.extra && tasks.some((t) => !t.done && same(t, task));
   const traced: PlanTrace | null = live ? trace : null;
@@ -307,7 +308,12 @@ function reasonsOf(task: Task, snapshot: Snapshot, settings: PlanSettings, now: 
   const skipShort = `Skipped ${skippedTimes} times`;
 
   const passageWhy = (p: number): PassageWhy => {
-    const o = outlook.get(p);
+    // A passage surveyed by stretches (E8) is explained by the stretch the task reads that speaks for it first (`rowFirst`:
+    // one needing attention, else the one that comes back first): its own tier, interval and last recitation, never the
+    // passage's other stretches'.
+    const rows = parts?.get(p);
+    const read = rows?.filter((r) => task.ranges.some((x) => x.start <= r.range.end && r.range.start <= x.end));
+    const o = read?.length ? read.reduce((a, b) => (rowFirst(b, a, now) ? b : a)) : outlook.get(p);
     const range = passageRange(p);
     if (!o) {
       return {

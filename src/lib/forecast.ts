@@ -15,15 +15,15 @@ import {
   buildPlan,
   isActiveDay,
   NO_AGENDA,
+  outlookByPassage,
   passageOutlook,
   type PlanSettings,
   type Returned,
-  type ReviewTier,
   type Task,
 } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import { settleGoals } from '@/lib/goals';
-import { attentionOf } from '@/lib/health';
+import { attentionIn, attentionOf } from '@/lib/health';
 import { heartMask, heartRated, settleHeart } from '@/lib/heart';
 import { pausedOn } from '@/lib/pause';
 import { type Snapshot, strengthNow, withHeart } from '@/lib/snapshot';
@@ -313,12 +313,13 @@ export function weakSectionsByJuz(snapshot: Snapshot, settings: PlanSettings, no
 
 /** Firm and settled material (not what is by heart), in runs of passages within a surah, with when it next comes back, soonest first. */
 export function restingWell(snapshot: Snapshot, settings: PlanSettings, now: number, limit: number, agenda: Agenda = NO_AGENDA): RestingStretch[] {
-  const byPassage = new Map<number, { tier: ReviewTier; dueDay: string; dueAt: number; byHeart?: true }>();
-  for (const p of passageOutlook(snapshot, settings, now, agenda)) byPassage.set(p.passage, p);
-  // Known by heart is not resting between reviews: it has none (see lib/heart).
+  const byPassage = outlookByPassage(passageOutlook(snapshot, settings, now, agenda), now);
+  // Known by heart is not resting between reviews: it has none (see lib/heart). Nor is a section that needs attention
+  // (lib/health `attentionIn`, the one rule, D-F: a firm one past its deadline, or one with a stretch that is, plan E8):
+  // it is under Needs attention, never under Resting well too.
   const tierOf = (passage: number) => {
     const o = byPassage.get(passage);
-    return o && !o.byHeart && (o.tier === 'firm' || o.tier === 'settled') ? o.tier : null;
+    return o && !o.byHeart && (o.tier === 'firm' || o.tier === 'settled') && !attentionIn(o, now) ? o.tier : null;
   };
   return runs(snapshot, now, tierOf)
     .map(({ key, ...run }) => {

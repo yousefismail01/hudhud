@@ -8,7 +8,7 @@
  * it: material that never comes back, review piling up, new work stalling unexplained, a
  * day left half unused while something is late. All long: `npm run test:long`.
  */
-import { juzRange, passageOfAyah, passageRange, surahRange, TOTAL_AYAHS } from '@/data/quran';
+import { juzRange, passageOfAyah, surahRange, TOTAL_AYAHS } from '@/data/quran';
 import { type Assigned } from '@/lib/assigned';
 import { type DatedGoal, settleGoals } from '@/lib/goals';
 import { markHeart, settleHeart } from '@/lib/heart';
@@ -33,8 +33,8 @@ import { daySummary, nothingToday } from '@/lib/shown';
 import { emptySnapshot, type Snapshot } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, dayKey, resetDayCache, shiftDay } from '@/lib/strength';
 import { NOW } from '@/lib/testing';
-import { asideMask, describeLong, hash, mixedStart, type Pattern, type SimDay, simulate } from '@/lib/testing-sim';
-import { passagePastDeadline } from '@/lib/testing-metrics';
+import { asideMask, deadlineLog, describeLong, hash, mixedStart, type Pattern, type SimDay, simulate } from '@/lib/testing-sim';
+import { passagesPastDeadline } from '@/lib/testing-metrics';
 import { SHORT_WORDS, SUMMARY_WORDS, whyOf } from '@/lib/why';
 
 const minutesOf = (tasks: Task[]) => tasks.reduce((sum, t) => sum + (t.minutes ?? 0), 0);
@@ -99,7 +99,9 @@ function run(c: Run): Report {
     r.kinds[kind] = (r.kinds[kind] ?? 0) + 1;
     if (r.problems.length < 12) r.problems.push(`${c.name} day ${d.day} (${d.key}) [${kind}]: ${text}`);
   };
-  const deadlines = new Map<number, { day: number; days: number }[]>();
+  // Each ayah's deadline on each day (`deadlineLog`): by ayah, so each stretch of a passage surveyed by stretches
+  // (plan E8) is held to its own.
+  const deadlines = deadlineLog();
   let noNew = 0;
   const start = c.start();
   const normal = ['solid', 'mixed', 'expected'].includes(c.pattern ?? 'mixed') || c.rate !== undefined;
@@ -129,11 +131,7 @@ function run(c: Run): Report {
       const plan = d.plan;
       r.plans.set(d.day, plan);
       c.check?.(d);
-      for (const o of d.outlook.values()) {
-        const list = deadlines.get(o.passage) ?? [];
-        list.push({ day: d.day, days: deadlineDays(o.tier === 'recent' ? 'standard' : o.tier, o.intervalDays) });
-        deadlines.set(o.passage, list);
-      }
+      deadlines.see(d);
       if (!isActiveDay(settings, d.time)) return;
       r.days++;
       const lighter = pausedOn(d.agenda.pause, d.key);
@@ -195,31 +193,33 @@ function run(c: Run): Report {
         if (forgotten && !newTask.relearn && !newTask.part) problem(d, 'floor-b', `${forgotten} forgotten ayahs wait while new lines ${newTask.title} are planned`);
       }
 
-      // Late material: what is past its deadline (the most generous one its passage had since its last review).
-      const late: { passage: number; days: number; minutes: number }[] = [];
-      const byPassage = new Map<number, number>();
+      // Late material: what is past its deadline (the most generous one it had since its last review). Each outlook row
+      // on its own: a passage, or a stretch of a passage surveyed by stretches (plan E8), judged by its oldest ayah.
+      const late: { passage: number; days: number; minutes: number; range: { start: number; end: number } }[] = [];
       for (let id = 1; id <= TOTAL_AYAHS; id++) {
         if (d.before.state[id] !== AyahState.Memorized || mask[id] || !d.before.reviewedAt[id]) continue;
-        const p = passageOfAyah(id);
-        const at = d.before.reviewedAt[id];
-        if (!byPassage.has(p) || at < byPassage.get(p)!) byPassage.set(p, at);
-        r.maxAge = Math.max(r.maxAge, d.day >= WARMUP_DAYS ? calendarDaysBetween(at, d.time) : 0);
+        r.maxAge = Math.max(r.maxAge, d.day >= WARMUP_DAYS ? calendarDaysBetween(d.before.reviewedAt[id], d.time) : 0);
       }
-      for (const [p, at] of byPassage) {
-        const o = d.outlook.get(p);
-        if (!o || o.byHeart || o.tier === 'recent') continue;
-        const age = calendarDaysBetween(at, d.time);
-        let deadline = deadlineDays(o.tier, o.intervalDays);
-        const since = d.day - age;
-        for (const e of deadlines.get(p) ?? []) if (e.day >= since && e.days > deadline) deadline = e.days;
-        if (age > deadline) {
-          const { start: s, end } = passageRange(p);
-          let n = 0;
-          for (let id = s; id <= end; id++) if (d.before.state[id] === AyahState.Memorized && !mask[id]) n++;
-          late.push({ passage: p, days: age - deadline, minutes: n * 0.15 });
+      for (const o of d.rows) {
+        if (o.byHeart || o.tier === 'recent') continue;
+        let oldest = 0;
+        let first = 0;
+        let n = 0;
+        for (let id = o.range.start; id <= o.range.end; id++) {
+          if (d.before.state[id] !== AyahState.Memorized || mask[id]) continue;
+          n++;
+          const at = d.before.reviewedAt[id];
+          if (at && (!oldest || at < oldest)) {
+            oldest = at;
+            first = id;
+          }
         }
+        if (!oldest) continue;
+        const age = calendarDaysBetween(oldest, d.time);
+        const deadline = deadlines.most(first, d.day - age, deadlineDays(o.tier, o.intervalDays));
+        if (age > deadline) late.push({ passage: o.passage, days: age - deadline, minutes: n * 0.15, range: o.range });
       }
-      const lateOut = late.filter((l) => !reviewed.has(passageRange(l.passage).start) && !idsOf([passageRange(l.passage)]).some((id) => reviewed.has(id)));
+      const lateOut = late.filter((l) => !idsOf([l.range]).some((id) => reviewed.has(id)));
       if (d.day % 30 === 0) r.lateMinutes.push(Math.round(late.reduce((s, l) => s + l.minutes, 0)));
       if (!forgiven) for (const l of late) r.maxLate = Math.max(r.maxLate, l.days);
       // Late in normal use is a broken promise, unless the plan says that day the minutes cannot keep it all (overloaded).
@@ -453,7 +453,8 @@ describeLong('real reciters over months', () => {
           const { trace } = explainPlan(d.before, d.settings, d.time, [], d.agenda);
           for (const n of trace.old?.leftoverPassages ?? []) {
             taken++;
-            const past = passagePastDeadline(d.outlook.get(n)!, d.before, d.time) ?? 0;
+            // A passage surveyed by stretches (plan E8): its most days past, any stretch.
+            const past = passagesPastDeadline(d.rows, d.before, d.time).get(n) ?? 0;
             if (past <= 0) notLate.push(`day ${d.day} passage ${n}: ${past} days past its deadline`);
             expect(trace.old!.chosen.get(n)).toBe('overdue');
           }

@@ -9,6 +9,7 @@ import { addAside, setTodayOnly, settleAgenda } from '@/lib/agenda';
 import { addExtra } from '@/lib/extra';
 import { forecast } from '@/lib/forecast';
 import { addGoal, type DatedGoal, daysUntil, goalToSay, MAX_GOALS, type NewGoal } from '@/lib/goals';
+import { mergeRanges } from '@/lib/labels';
 import { juzCounts } from '@/lib/outline';
 import {
   type Agenda,
@@ -27,6 +28,7 @@ import { applyRecitation } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, DAY_MS, dayKey, shiftDay } from '@/lib/strength';
 import { juz, NOW, rowsFor, snapshotOf } from '@/lib/testing';
+import { ENSEMBLE_SEED, recordFigure } from '@/lib/testing-ensemble';
 import { describeLong, noonOf, simulate, spread } from '@/lib/testing-sim';
 
 const S = DEFAULT_SETTINGS;
@@ -520,21 +522,30 @@ describe('ten goals at once (the cap)', () => {
   });
 });
 
+/**
+ * The configurations of the 180-day runs: both orders, five budgets, the same reciter (juz 27-30 known) and three dated
+ * goals (Al-Kahf by +60 days, hizb 52 by +120, a juz by +150).
+ */
+const LONG_CASES: [number, PlanSettings['direction']][] = [];
+for (const direction of ['juz', 'end'] as const) for (const minutes of [10, 20, 30, 45, 60]) LONG_CASES.push([minutes, direction]);
+const longStart = () => spread(27, 30, 0.9, 25);
+const longGoals = (start: Snapshot) => withGoals(start, [{ unit: 'surah', n: 18 }, 60], [{ unit: 'hizb', n: 52 }, 120], [{ unit: 'amount', of: 'juz', count: 1 }, 150]);
+
 describeLong('goals, long runs', () => {
-  const cases: [number, PlanSettings['direction']][] = [];
-  for (const direction of ['juz', 'end'] as const) for (const minutes of [10, 20, 30, 45, 60]) cases.push([minutes, direction]);
+  const cases = LONG_CASES;
   test.each(cases)('%i minutes, order %s, a mid-mushaf goal and one at the end, mixed ratings, 180 days: the budget and the deadlines hold as without them', (minutes, direction) => {
     // Run in the default order and in 'end', the order this was first calibrated in.
     const settings: PlanSettings = { ...S, minutes, direction };
-    const start = spread(27, 30, 0.9, 25);
-    const agenda = withGoals(start, [{ unit: 'surah', n: 18 }, 60], [{ unit: 'hizb', n: 52 }, 120], [{ unit: 'amount', of: 'juz', count: 1 }, 150]);
+    const start = longStart();
+    const agenda = longGoals(start);
     const plain = run(start, settings, NO_AGENDA, 180, { pattern: 'mixed' });
     const dated = run(start, settings, agenda, 180, { pattern: 'mixed' });
     expect(dated.over).toEqual([]);
-    // With mixed ratings a passage rated Forgot is late at once under its new, shorter deadline, so the
-    // count on any one day is noise in both runs (plain peaks at 4 to 9); what must not move is how
-    // much is late on average.
-    expect(dated.behindMean).toBeLessThanOrEqual(plain.behindMean + 0.5);
+    // How much more is late on average with the goals than without them is reported over seed ensembles, never asserted
+    // (the owner's decision, 2026-12-10): these two runs learn different surahs and diverge, while "goals never thin
+    // review" is about the same state, and is asserted there (below). With mixed ratings a passage rated Forgot is late
+    // at once under its new, shorter deadline, so the count on any one day is noise in both runs.
+    recordFigure('behindMeanOverPlain', dated.behindMean - plain.behindMean);
     // Recited solidly there is no such noise: the goals leave no more late than the plain plan does.
     if (minutes !== 20 && minutes !== 45) return;
     const steady = run(start, settings, agenda, 120, { pattern: 'solid', warmup: 45 });
@@ -543,6 +554,51 @@ describeLong('goals, long runs', () => {
     // New work never leaves the nearest unmet goal for anything else.
     const kahfMet = dated.metDay.get('g1') ?? Infinity;
     for (const { day, task } of dated.newDays) if (day < kahfMet - 1 && !task.relearn) expect([day, within(task, surahRange(18))]).toEqual([day, true]);
+  });
+});
+
+/**
+ * "Goals never thin review", asserted on the same state (the owner's decision, 2026-12-10). Each day of the goal run of
+ * every configuration of the long runs above, planned again from the same state without its goals, gives the same
+ * review, task by task, ayah for ayah and minute for minute, while the new work beside it is the goals' own. A goal run
+ * and a plain run learn different surahs and diverge, so their late counts are compared as a reported figure only; the
+ * rule is about the same state. Seed 0, each run under a second: part of `npm test`.
+ */
+describe('goals never thin review, on the same state', () => {
+  (ENSEMBLE_SEED ? test.skip : test).each(LONG_CASES)('%i minutes, order %s, the goals of the long runs, 180 days: each day planned again without its goals gives the same review', (minutes, direction) => {
+    const settings: PlanSettings = { ...S, minutes, direction };
+    const start = longStart();
+    const agenda = longGoals(start);
+    const review = (plan: Task[]) =>
+      plan
+        .filter((t) => t.kind !== 'new')
+        .map((t) => `${t.kind} ${mergeRanges(t.ranges).map((r) => `${r.start}-${r.end}`).join(',')} ${(t.minutes ?? 0).toFixed(6)}`)
+        .sort()
+        .join('; ');
+    const differ: string[] = [];
+    let days = 0;
+    let goalDays = 0;
+    let newApart = 0;
+    simulate({
+      start,
+      settings,
+      days: 180,
+      pattern: 'mixed',
+      agenda,
+      onDay: (d) => {
+        days++;
+        if (d.agenda.goals?.some((g) => !g.met)) goalDays++;
+        const without = buildPlan(d.before, d.settings, d.time, { ...d.agenda, goals: [] });
+        const [a, b] = [review(d.plan), review(without)];
+        if (a !== b && differ.length < 3) differ.push(`day ${d.day}: with its goals ${a}; without ${b}`);
+        const ranges = (plan: Task[]) => JSON.stringify(plan.find((t) => t.kind === 'new')?.ranges ?? null);
+        if (ranges(d.plan) !== ranges(without)) newApart++;
+      },
+    }, 0);
+    expect([days, differ]).toEqual([180, []]);
+    // The goals were open and steered the day's new work (the plan without them was worked out afresh).
+    expect(goalDays).toBeGreaterThan(0);
+    expect(newApart).toBeGreaterThan(0);
   });
 });
 

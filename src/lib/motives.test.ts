@@ -80,7 +80,7 @@ function month(start: () => Snapshot, settings: PlanSettings, pattern: Pattern =
       out.review += minutesOf(d.plan, isReview) / 30;
       out.older += minutesOf(d.plan, (t) => t.kind === 'old' || t.kind === 'rescue') / 30;
       out.fresh += minutesOf(d.plan, (t) => t.kind === 'new') / 30;
-      for (const o of d.outlook.values()) if (o.tier !== 'recent' && o.strength < REPAIR_BELOW) out.weakDays++;
+      for (const o of d.rows) if (o.tier !== 'recent' && o.strength < REPAIR_BELOW) out.weakDays++;
       // How long the material memorized at the start has waited, on average, each day of the second half of
       // the month: a mean over days, not one instant, so it does not follow the walk's phase on day 30.
       if (d.day < 15) return;

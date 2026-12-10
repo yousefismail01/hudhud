@@ -17,9 +17,8 @@
  * The reflection is one sentence, said only from the reciter's own figures; null when nothing is worth saying.
  */
 import { juzOfAyah, surahOfAyah, surahs } from '@/data/quran';
-import { type Agenda, deadlineDays, NO_AGENDA, passageOutlook, type PassageOutlook, type PlanSettings } from '@/lib/plan';
+import { type Agenda, NO_AGENDA, passageOutlook, type PassageOutlook, type PlanSettings, rowLate } from '@/lib/plan';
 import type { Snapshot } from '@/lib/snapshot';
-import { calendarDaysBetween } from '@/lib/strength';
 
 export type Health = 'strong' | 'developing' | 'attention';
 export type SurahHealth = { surah: number; name: string; health: Health };
@@ -41,12 +40,13 @@ export function retentionHealth(outlook: readonly PassageOutlook[], late: Readon
 
 const rank = (h: Health) => (h === 'attention' ? 2 : h === 'developing' ? 1 : 0);
 
-/** A passage past its deadline now (lib/plan `deadlineDays`: its interval and the week's slack, or its tier's cap). */
+/**
+ * A passage past its deadline now (lib/plan `deadlineDays`: its interval and the week's slack, or its tier's cap). Recent
+ * and young material is the recent task's: the plan never counts it late (plan `behindCount`), nor does this. The rule is
+ * lib/plan `rowLate`, which the plan's own readers rank a passage's rows by (`rowFirst`).
+ */
 export function isLate(p: PassageOutlook, now: number): boolean {
-  // Recent and young material is the recent task's: the plan never counts it late (plan `behindCount`), nor does this.
-  if (p.byHeart || !p.dueAt || p.tier === 'recent' || p.young) return false;
-  const past = calendarDaysBetween(p.dueAt, now);
-  return past > deadlineDays(p.tier, p.intervalDays) - p.intervalDays;
+  return rowLate(p, now);
 }
 
 const healthOf = (p: PassageOutlook, late: boolean): Health =>
@@ -73,7 +73,8 @@ export function attentionOf(snapshot: Snapshot, settings: PlanSettings, now: num
   const out = new Map<number, Attention>();
   for (const p of passageOutlook(snapshot, settings, now, agenda)) {
     const why = attentionIn(p, now);
-    if (why) out.set(p.passage, why);
+    // A passage surveyed by stretches (plan E8) is one section: slipping when any stretch of it is.
+    if (why && out.get(p.passage) !== 'slipping') out.set(p.passage, why);
   }
   attentionMemo.set(snapshot, { settings, now, agenda, out });
   return out;
@@ -105,10 +106,18 @@ export type SurahDetail = SurahHealth & { sections: number; slipping: number; la
 export function retentionNow(outlook: readonly PassageOutlook[], now: number): { sections: Record<Health, number>; surahs: SurahDetail[] } {
   const sections: Record<Health, number> = { strong: 0, developing: 0, attention: 0 };
   const by = new Map<number, SurahDetail & { weakest: number }>();
+  // A passage surveyed by stretches (plan E8: a row per stretch, in mushaf order) is one section, as weak as its weakest stretch.
+  const merged: { p: PassageOutlook; why: Attention | null; h: Health }[] = [];
   for (const p of outlook) {
     const why = attentionIn(p, now);
-    const late = why === 'late';
-    const h = healthOf(p, late);
+    const h = healthOf(p, why === 'late');
+    const last = merged[merged.length - 1];
+    if (last && last.p.passage === p.passage) {
+      if (why === 'slipping' || (why && !last.why)) last.why = why;
+      if (rank(h) > rank(last.h)) last.h = h;
+    } else merged.push({ p, why, h });
+  }
+  for (const { p, why, h } of merged) {
     sections[h]++;
     const n = surahOfAyah(p.range.start).n;
     const was = by.get(n) ?? { surah: n, name: surahs[n - 1].en, health: 'strong' as Health, sections: 0, slipping: 0, late: 0, juz: juzOfAyah(p.range.start), weakest: -1 };

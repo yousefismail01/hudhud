@@ -814,6 +814,11 @@ type PassageInfo = {
   share: number;
   /** The memorized part in lines over 15 (Madinah-page equivalents): the measure of length. */
   size: number;
+  /**
+   * Set on one stretch of a passage that mixes weak and held material (E8, U4; PLAN §7.9): the ayahs this record
+   * stands for, first to last memorized. Absent: the record is the whole passage, as before.
+   */
+  span?: AyahRange;
 };
 
 type Survey = {
@@ -920,6 +925,151 @@ const SOFT_HIGH = SOFTENED_STRENGTH + 1e-4;
 const perLineOf = (strength: number, settings: PlanSettings) =>
   ((strength >= STRONG_FROM ? STRONG_PAGE_MINUTES : SHAKY_PAGE_MINUTES) * settings.speed.review) / LINES_PER_PAGE;
 
+/**
+ * Weak stretches surveyed on their own (E8, U4; owner's contract, PLAN §7.9). `false` is the engine without them: every
+ * passage one record judged by its mean, as before (the mutation the weak-stretch tests are checked by).
+ */
+export const WEAK_STRETCHES = true;
+/** Set only while `withoutWeakStretches` runs. */
+let weakStretchesWithheld = false;
+/**
+ * Runs `make` as if `WEAK_STRETCHES` were false: every passage one record, exactly the engine without E8. A test sets a
+ * state's plan or outlook beside the same state without stretches with it (the fixed yardstick: lateness judged against
+ * the deadlines the engine without E8 sets for the same state, CLOSURE). Memoised readers return what they cached for
+ * the same snapshot, so a test passes a fresh one (`withRows(snapshot, [])`). Tests only: the app never calls it.
+ */
+export function withoutWeakStretches<T>(make: () => T): T {
+  const was = weakStretchesWithheld;
+  weakStretchesWithheld = true;
+  try {
+    return make();
+  } finally {
+    weakStretchesWithheld = was;
+  }
+}
+
+/**
+ * How an ayah is held, by the strength its own last rating recorded (E8, U4; owner's contract, PLAN §7.9): 2 below the
+ * repair line (rated Forgot, or Shaky below firm), 1 softened (a Shaky on firm material, `isSoftened`), 0 held. A
+ * passage whose memorized ayahs are not all of one class is surveyed as one record per contiguous run of a class
+ * (`stretchesOf`), so a weak stretch is never hidden by the mean of its strong neighbours, nor do the neighbours take
+ * the stretch's tier and timing. Held material of several tier bands (standard, firm, settled, as its ratings recorded
+ * them: `bandOf`) is a record per band, each timed by its own reviews at its own tier (sixth review of E8): one record
+ * would time all of it by the oldest review at the mean's tier, so a stronger part read longest ago came due, then
+ * late, at a deadline it never had (the rest of a passage once a weak stretch in it is repaired, or a softened one firm
+ * again), and a newer, stronger part came due with a weaker part's older review. (Dividing only when the oldest review
+ * is the stronger part's was measured: it still made newer strong material due early, and left guarded runs no better.)
+ * Read together on the passage's latest review day (every band last reviewed that day, nothing of the passage read
+ * since), the bands are one record, judged by their mean from that day, as a passage read together always was; anything
+ * else of the passage read later divides them again, each band from that day at its own tier (a band the mean lifted
+ * then comes due as its own ratings say). So bands are joined on the day they are read, never at rest, and a merge
+ * never shortens a resting ayah's deadline. (Joined whenever last reviewed on one day, bands read together long ago
+ * were joined again once a neighbour rated Shaky became a stretch of its own: a settled band took the firm mean's
+ * deadline from its old review and was late at 42 days of its 60, delta review of E8.) Only what ratings wrote divides
+ * a passage: ayahs of one band that have only decayed apart (part of a passage read later than the rest) stay one
+ * record, judged by their mean as before.
+ */
+const WEAK = 2;
+const SOFT = 1;
+const HELD = 0;
+const classOf = (recorded: number) => (recorded < REPAIR_BELOW ? WEAK : recorded > SOFT_LOW && recorded < SOFT_HIGH ? SOFT : HELD);
+/** The tier band a held ayah's recorded strength gives (`tierOf`'s thresholds): 0 standard, 1 firm, 2 settled. */
+const bandOf = (recorded: number) => (recorded >= SETTLED_FROM ? 2 : recorded >= FIRM_FROM ? 1 : 0);
+
+/** Each memorized ayah's decayed strength, as `surveyOf` worked it out for the passage it is surveying (read back by `stretchesOf`). */
+const EFFECTIVE = new Float64Array(TOTAL_AYAHS + 2);
+
+/** A contiguous run of one class (and, held, one band) of a passage's memorized ayahs, summed as `stretchesOf` reads them. */
+type ClassRun = { cls: number; band: number; first: number; last: number; count: number; lines: number; strength: number; recorded: number; oldest: number; newest: number; softened: boolean };
+
+/**
+ * The records of a passage that mixes classes, or held tier bands last reviewed on different days: each contiguous run
+ * of one class (over its memorized ayahs, gaps of ayahs not memorized or set aside ignored) with its own strengths,
+ * oldest review, minutes and tier; a run of held ayahs of more than one band is one record when all of it was last
+ * reviewed on the passage's latest review day, else a record per band. No strength is invented: each record is the
+ * mean of what its own ayahs' ratings wrote, decayed as `surveyOf` decays them.
+ */
+function stretchesOf(snapshot: Snapshot, settings: PlanSettings, passage: number, review: Uint8Array | null, now: number): PassageInfo[] {
+  const { start, end } = passageRange(passage);
+  const { state: states, strength: strengths, reviewedAt: reviews } = snapshot;
+  const segments: ClassRun[] = [];
+  let seg: ClassRun | null = null;
+  for (let id = start; id <= end; id++) {
+    if (states[id] !== AyahState.Memorized || review?.[id]) continue;
+    const recorded = strengths[id];
+    const reviewed = reviews[id];
+    const cls = classOf(recorded);
+    const band = cls === HELD ? bandOf(recorded) : 0;
+    if (!seg || seg.cls !== cls || seg.band !== band) {
+      seg = { cls, band, first: id, last: id, count: 0, lines: 0, strength: 0, recorded: 0, oldest: 0, newest: 0, softened: false };
+      segments.push(seg);
+    }
+    seg.last = id;
+    seg.count++;
+    seg.lines += AYAH_LINES[id];
+    seg.strength += EFFECTIVE[id];
+    seg.recorded += recorded;
+    if (cls === SOFT) seg.softened = true;
+    if (reviewed) {
+      if (!seg.oldest || reviewed < seg.oldest) seg.oldest = reviewed;
+      if (reviewed > seg.newest) seg.newest = reviewed;
+    }
+  }
+  const size = end - start + 1;
+  const record = (s: ClassRun): PassageInfo => {
+    const strength = s.strength / s.count;
+    const recorded = s.recorded / s.count;
+    const perLine = perLineOf(strength, settings);
+    return {
+      passage,
+      strength,
+      recorded,
+      tier: tierOf(false, strength, recorded),
+      reviewedAt: s.oldest,
+      recent: false,
+      young: false,
+      softened: s.softened,
+      share: s.count / size,
+      size: s.lines / LINES_PER_PAGE,
+      perLine,
+      minutes: perLine * s.lines,
+      span: { start: s.first, end: s.last },
+    };
+  };
+  const out: PassageInfo[] = [];
+  // The passage's latest review, of any class: held bands are one record only when read together on that day.
+  let latest = 0;
+  for (const s of segments) if (s.newest > latest) latest = s.newest;
+  for (let i = 0; i < segments.length; ) {
+    // A weak or softened run alone; a held run with every band of it beside each other.
+    let j = i + 1;
+    if (segments[i].cls === HELD) while (j < segments.length && segments[j].cls === HELD) j++;
+    let oldest = 0;
+    let newest = 0;
+    let count = 0;
+    let recorded = 0;
+    for (let k = i; k < j; k++) {
+      if (segments[k].oldest && (!oldest || segments[k].oldest < oldest)) oldest = segments[k].oldest;
+      if (segments[k].newest > newest) newest = segments[k].newest;
+      count += segments[k].count;
+      recorded += segments[k].recorded;
+    }
+    // Held bands are one record when read together on the passage's latest review day (all of them last reviewed then),
+    // else a record per band (see `classOf`).
+    const day = calendarDaysBetween(newest, now);
+    if (j - i > 1 && (!oldest || (calendarDaysBetween(oldest, now) === day && calendarDaysBetween(latest, now) === day))) {
+      const all: ClassRun = { ...segments[i], last: segments[j - 1].last, count, lines: 0, strength: 0, recorded, oldest, newest, softened: false };
+      for (let k = i; k < j; k++) {
+        all.lines += segments[k].lines;
+        all.strength += segments[k].strength;
+      }
+      out.push(record(all));
+    } else for (let k = i; k < j; k++) out.push(record(segments[k]));
+    i = j;
+  }
+  return out;
+}
+
 /** One pass over the Quran, passage by passage: what is memorized, how strong, and what is left. Set-aside ayahs are left out. */
 const surveyMemo: Memo<Snapshot, Survey> = new WeakMap();
 
@@ -954,6 +1104,12 @@ function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks
     let oldest = 0;
     let newest = 0;
     let softened = false;
+    // The classes (`classOf`) seen among its memorized ayahs, as bits: more than one, and it is surveyed by stretches.
+    let classes = 0;
+    // The tier bands (`bandOf`) of its held ayahs, as bits, and its latest review: held bands last reviewed on
+    // different days are surveyed by stretches too.
+    let bands = 0;
+    let latest = 0;
     // One multiplier for the whole passage (`recallOf`); a change of it starts a new decay.
     const scale = recall ? recall[start] : 1;
     if (recall) lastStrength = NaN;
@@ -971,9 +1127,14 @@ function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks
           lastEffective = effectiveStrength(recorded, reviewed, now, scale);
         }
         strengthSum += lastEffective;
+        EFFECTIVE[id] = lastEffective;
         recordedSum += recorded;
-        if (recorded > SOFT_LOW && recorded < SOFT_HIGH) softened = true;
+        const cls = classOf(recorded);
+        classes |= 1 << cls;
+        if (cls === SOFT) softened = true;
+        else if (cls === HELD) bands |= 1 << bandOf(recorded);
         if (reviewed && (!oldest || reviewed < oldest)) oldest = reviewed;
+        if (reviewed > latest) latest = reviewed;
         if (learned[id] > newest) newest = learned[id];
       } else if (memorize?.[id]) {
         continue;
@@ -989,6 +1150,22 @@ function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks
     const recorded = recordedSum / memorized;
     const size = lines / LINES_PER_PAGE;
     const recent = isRecent(newest, now);
+    const young = !recent && isYoung(newest, now);
+    // Weak and held material in one passage (E8, U4), or held tier bands last reviewed on different days: a record per
+    // stretch (`stretchesOf`). Recent and young passages come back within days whatever their strengths (the recent
+    // task), so they stay whole.
+    if (
+      WEAK_STRETCHES &&
+      !weakStretchesWithheld &&
+      !recent &&
+      !young &&
+      ((classes & (classes - 1)) !== 0 ||
+        ((bands & (bands - 1)) !== 0 && oldest > 0 && calendarDaysBetween(oldest, now) !== calendarDaysBetween(latest, now)))
+    ) {
+      for (const record of stretchesOf(snapshot, settings, passage, review, now)) passages.push(record);
+      lastStrength = NaN;
+      continue;
+    }
     const perLine = perLineOf(strength, settings);
     passages.push({
       passage,
@@ -997,7 +1174,7 @@ function surveyOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks
       tier: tierOf(recent, strength, recorded),
       reviewedAt: oldest,
       recent,
-      young: !recent && isYoung(newest, now),
+      young,
       softened,
       share: memorized / (end - start + 1),
       size,
@@ -1085,6 +1262,37 @@ function spreadInterval(base: number, cap: number, jitter: number): number {
   return Math.max(1, Math.round(days));
 }
 
+/** `intervalsAt`'s tables, by cycle and levers; a handful are ever in use, so a full set is simply dropped. */
+const intervalTables = new Map<string, Float64Array>();
+const INTERVAL_TABLES_KEPT = 64;
+
+/**
+ * `passageInterval` (and `softenedInterval`) at one cycle and set of levers, each tier's interval and cap worked out
+ * once: `scheduleOf` asks it for every record, and with passages surveyed by stretches (E8) there are more of them.
+ */
+function intervalsAt(cycle: number, lv: Pick<PlanLevers, 'standardMax' | 'firmMax' | 'youngEvery'>): (tier: ReviewTier, passage: number, young: boolean, soft: boolean) => number {
+  // Each passage's interval in each old tier, kept per cycle and levers (a pure function of them): the plan, its
+  // trace, the outlook and the forecast's days ask it of the same few cycles.
+  const key = `${cycle}|${lv.standardMax}|${lv.firmMax}`;
+  let table = intervalTables.get(key);
+  if (!table) {
+    if (intervalTables.size >= INTERVAL_TABLES_KEPT) intervalTables.clear();
+    intervalTables.set(key, (table = new Float64Array(OLD_TIERS.length * (TOTAL_PASSAGES + 1))));
+  }
+  const known = table;
+  const of = (tier: ReviewTier, passage: number): number => {
+    const at = TIER_INDEX[tier as OldTier] * (TOTAL_PASSAGES + 1) + passage;
+    let days = known[at];
+    if (days === 0) known[at] = days = spreadInterval(intervalDays(tier, cycle, lv), capOf(tier as OldTier, lv), passageJitter(passage));
+    return days;
+  };
+  return (tier, passage, young, soft) => {
+    if (soft) return softenedInterval(of('standard', passage));
+    if (tier === 'recent') return 1;
+    return young ? Math.min(lv.youngEvery ?? YOUNG_EVERY, of(tier, passage)) : of(tier, passage);
+  };
+}
+
 /** The shortest cycle any focus allocates (`allocate` starts its search at the focus's `cycleMin`, never below). */
 const SHORTEST_CYCLE = Math.min(BALANCED_CYCLE_MIN, NEW_CYCLE_MIN);
 
@@ -1118,8 +1326,8 @@ const SOFTENED_SHARE = 0.8;
  * it does due repair, and `loadOf` costs it at this interval: not repair, no
  * rescue, no repair share, and no wait for the walk's whole lap.
  */
-function softenedInterval(cycle: number, passage: number, lv?: Pick<PlanLevers, 'standardMax' | 'firmMax' | 'youngEvery'>): number {
-  const standard = passageInterval('standard', cycle, passage, lv);
+/* Worked out from the passage's standard interval (`intervalsAt`). */
+function softenedInterval(standard: number): number {
   return Math.min(standard, Math.max(FIRM_GAP_DAYS, Math.round(standard * SOFTENED_SHARE)));
 }
 
@@ -1188,13 +1396,20 @@ function dialOffered(load: Pick<Load, 'learning' | 'size'>): boolean {
 // The levers depend only on the settings and whether the dial is offered; the projection asks for them
 // several times a week for years ahead with the same settings object, so they are kept per object.
 const leversMemo = new WeakMap<PlanSettings, [PlanLevers | null, PlanLevers | null]>();
+// The last settings asked about and their pair: a week of the projection asks four times, so the map is passed by.
+let leversLastSettings: PlanSettings | null = null;
+let leversLastPair: [PlanLevers | null, PlanLevers | null] = [null, null];
 
 function leversFor(load: Pick<Load, 'learning' | 'size'>, settings: PlanSettings): PlanLevers {
   const offered = dialOffered(load);
-  let pair = leversMemo.get(settings);
-  if (!pair) leversMemo.set(settings, (pair = [null, null]));
+  if (settings !== leversLastSettings) {
+    let pair = leversMemo.get(settings);
+    if (!pair) leversMemo.set(settings, (pair = [null, null]));
+    leversLastSettings = settings;
+    leversLastPair = pair;
+  }
   const i = offered ? 1 : 0;
-  return (pair[i] ??= planLevers(settings, offered));
+  return (leversLastPair[i] ??= planLevers(settings, offered));
 }
 
 /**
@@ -1262,10 +1477,61 @@ const ratioTables = new Map<string, Float64Array[]>();
  */
 const ratiosByLevers = new WeakMap<object, Float64Array[]>();
 
+/**
+ * A cycle's active days at `days` a week, `Math.max(1, Math.round((cycle * days) / 7))`, for each cycle below
+ * RATIO_CYCLES: `allocate` divides by it at every cycle it tries, and the projection allocates each week for years.
+ * Kept per `days` (a few values: the set days, times an attendance), exactly the expression's values.
+ */
+const daysTables = new Map<number, Float64Array>();
+let daysLast = NaN;
+let daysLastTable: Float64Array = new Float64Array(0);
+
+function activeDaysTable(days: number): Float64Array {
+  if (days === daysLast) return daysLastTable;
+  let table = daysTables.get(days);
+  if (!table) {
+    table = new Float64Array(RATIO_CYCLES);
+    for (let cycle = 0; cycle < RATIO_CYCLES; cycle++) table[cycle] = Math.max(1, Math.round((cycle * days) / 7));
+    daysTables.set(days, table);
+  }
+  daysLast = days;
+  daysLastTable = table;
+  return table;
+}
+
+/**
+ * The share of each older tier that comes round in a week, `Math.min(1, 7 / interval)`, at each cycle below
+ * RATIO_CYCLES under these levers (`cycleRatios`' intervals): the projection reads four a week. Kept with the ratios.
+ */
+const seenTables = new WeakMap<Float64Array[], Float64Array[]>();
+
+function weekShares(levers: Pick<PlanLevers, 'standardMax' | 'firmMax'>): Float64Array[] {
+  const ratios = cycleRatios(levers);
+  let table = seenTables.get(ratios);
+  if (!table) {
+    table = ratios.map((row) => {
+      const out = new Float64Array(RATIO_CYCLES);
+      for (let cycle = 0; cycle < RATIO_CYCLES; cycle++) out[cycle] = Math.min(1, 7 / row[cycle]);
+      return out;
+    });
+    seenTables.set(ratios, table);
+  }
+  return table;
+}
+
+let ratiosLastLevers: object | null = null;
+let ratiosLastTable: Float64Array[] = [];
+
 function cycleRatios(levers: Pick<PlanLevers, 'standardMax' | 'firmMax'>): Float64Array[] {
-  // The levers objects are kept per settings (`leversFor`), so most asks are found by the object itself.
+  // The levers objects are kept per settings (`leversFor`), so most asks are found by the object itself (the last one
+  // asked about first: the projection asks twice a week with the same levers).
+  if (levers === ratiosLastLevers) return ratiosLastTable;
   const known = ratiosByLevers.get(levers);
-  if (known) return known;
+  if (known) {
+    ratiosLastLevers = levers;
+    ratiosLastTable = known;
+    return known;
+  }
   const key = `${levers.standardMax}|${levers.firmMax}`;
   let table = ratioTables.get(key);
   if (!table) {
@@ -1277,6 +1543,8 @@ function cycleRatios(levers: Pick<PlanLevers, 'standardMax' | 'firmMax'>): Float
     ratioTables.set(key, table);
   }
   ratiosByLevers.set(levers, table);
+  ratiosLastLevers = levers;
+  ratiosLastTable = table;
   return table;
 }
 
@@ -1414,14 +1682,18 @@ function allocate(load: Load, settings: PlanSettings, floorCycle = 0, recitedDay
     if (settled !== 0) sum += (settled * cycle) / iSettled[cycle];
     return sum;
   };
-  const perDay = (cycle: number) => perCycle(cycle) / Math.max(1, Math.round((cycle * days) / 7));
+  // A cycle's active days (`Math.max(1, Math.round((cycle * days) / 7))`), from a table kept per `days`.
+  const spread = activeDaysTable(days);
+  const daysIn = (cycle: number) => (cycle < RATIO_CYCLES ? spread[cycle] : Math.max(1, Math.round((cycle * days) / 7)));
+  const perDay = (cycle: number) => perCycle(cycle) / daysIn(cycle);
   let cycle = levers.cycleMin;
   // Older review never adds negative minutes: when the recent block alone is over the cap, no cycle
   // brings the day under it, and the search would only walk to the longest.
   if (load.recentMinutes > cap) cycle = Math.max(cycle, levers.cycleMax);
   else if (overAtEveryCycle(load, cap, levers.cycleMax, days)) cycle = Math.max(cycle, levers.cycleMax);
   else while (cycle < levers.cycleMax && load.recentMinutes + perDay(cycle) > cap) cycle++;
-  const ramped = Math.round(floorCycle) > cycle;
+  const floorRounded = Math.round(floorCycle);
+  const ramped = floorRounded > cycle;
   // The walk's room (NEEDED_ROOM), reckoned for the needed figure and never spent: of the cycles from here on at which
   // older review fits the cap, what the one that pays most of the room leaves unpaid (the shortest of equals; 0 where
   // one pays all of it, or where the room fits beside older review at the shortest cycle), and all of it where older
@@ -1431,7 +1703,7 @@ function allocate(load: Load, settings: PlanSettings, floorCycle = 0, recitedDay
   // review of the advice-only figure, finding 4).
   let unpaid = 0;
   if (NEEDED_ROOM && !neededRoomWithheld && (!load.learning || slowedOf(load) === 'paused') && (firm !== 0 || settled !== 0)) {
-    const roomDay = (at: number) => roomPerCycle(firm, settled, at, levers) / Math.max(1, Math.round((at * days) / 7));
+    const roomDay = (at: number) => roomPerCycle(firm, settled, at, levers) / daysIn(at);
     if (load.recentMinutes + perDay(cycle) > cap) unpaid = roomDay(cycle);
     else if (load.recentMinutes + perDay(levers.cycleMin) + roomDay(levers.cycleMin) > cap) {
       unpaid = Infinity;
@@ -1443,7 +1715,7 @@ function allocate(load: Load, settings: PlanSettings, floorCycle = 0, recitedDay
       }
     }
   }
-  cycle = Math.max(cycle, Math.round(floorCycle));
+  cycle = Math.max(cycle, floorRounded);
   // "Keep it strong": while there is new work, older review a notch longer each day (`oldBoost`), up
   // to the focus's share of the day. The walk simply comes round sooner than its intervals need. The
   // projection allocates here too, so the finish date moves with it.
@@ -1856,7 +2128,31 @@ function nextActiveDayAfter(settings: PlanSettings, time: number): string {
  * time; and each passage known by heart its yearly check (it is out of the
  * survey, so it costs nothing in the cycle, the lap or any minutes figure).
  */
-function scheduleOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks = NO_MASKS, heart: HeartItem[] = [], attended = 1): Schedule {
+const scheduleMemo: Memo<Snapshot, Schedule> = new WeakMap();
+const NO_HEART_ITEMS: HeartItem[] = [];
+
+/**
+ * `scheduleOfFresh`, once per snapshot and inputs: a day's plan, its trace (`explained`), its outlook and its status
+ * all ask it of the same snapshot, and with a passage surveyed by stretches (E8) a record each, it is worth keeping.
+ * Its result is shared: never mutated (CLAUDE.md, engine results).
+ */
+function scheduleOf(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks = NO_MASKS, heart: HeartItem[] = NO_HEART_ITEMS, attended = 1): Schedule {
+  return remembered(scheduleMemo, snapshot, [settings, now, masks, heart, attended], () => scheduleOfFresh(snapshot, settings, now, masks, heart, attended));
+}
+
+/**
+ * The survey's record with its interval and due day: `{ ...p, interval, dueDay }` written out (the same fields in the
+ * same order, `span` only where the survey set it). Every day's plan makes one for each record (over nine hundred at
+ * thirty juz surveyed by stretches), and a literal is one allocation where the spread copies field by field.
+ */
+function scheduled(p: PassageInfo, interval: number, dueDay: string): Scheduled {
+  const { passage, strength, recorded, tier, reviewedAt, recent, young, softened, share, size, perLine, minutes, span } = p;
+  return span
+    ? { passage, strength, recorded, tier, reviewedAt, recent, young, softened, share, size, perLine, minutes, span, interval, dueDay }
+    : { passage, strength, recorded, tier, reviewedAt, recent, young, softened, share, size, perLine, minutes, interval, dueDay };
+}
+
+function scheduleOfFresh(snapshot: Snapshot, settings: PlanSettings, now: number, masks: Masks, heart: HeartItem[], attended: number): Schedule {
   const found = survey(snapshot, settings, now, masks);
   const load = loadOf(found, settings);
   // Missed days (audit M2, `Agenda.attendance`): the cycle is found for the days really recited, so
@@ -1865,13 +2161,27 @@ function scheduleOf(snapshot: Snapshot, settings: PlanSettings, now: number, mas
   // days alone never switch to it, where rescue's smaller share left the weakest material later.
   let split = allocate(load, settings, rampFloor(settings, now), attended < 1 ? activeDays(settings) * attended : undefined);
   if (attended < 1) split = { ...split, overloaded: allocate(load, settings, rampFloor(settings, now)).overloaded };
+  // Records of one passage (E8 stretches) often share a tier, and many share a review day: worked out once each.
+  let last: { passage: number; tier: ReviewTier; soft: boolean; interval: number } | null = null;
+  const dueDays = new Map<number, string>();
+  const intervalOf = intervalsAt(split.cycle, split.levers);
   const passages = found.passages.map((p): Scheduled => {
-    const interval = p.softened && p.tier === 'standard' ? softenedInterval(split.cycle, p.passage, split.levers) : passageInterval(p.tier, split.cycle, p.passage, split.levers, p.young);
-    let dueDay = p.tier === 'recent' ? nextActiveDayAfter(settings, p.reviewedAt) : dueDayOf(p.reviewedAt, interval);
+    const soft = p.softened && p.tier === 'standard';
+    const interval =
+      last && last.passage === p.passage && last.tier === p.tier && last.soft === soft && !p.young ? last.interval : intervalOf(p.tier, p.passage, p.young, soft);
+    last = { passage: p.passage, tier: p.tier, soft, interval };
+    let dueDay: string;
+    if (p.tier === 'recent') dueDay = nextActiveDayAfter(settings, p.reviewedAt);
+    else {
+      const key = p.reviewedAt * 1000 + interval;
+      const known = dueDays.get(key);
+      dueDay = known ?? dueDayOf(p.reviewedAt, interval);
+      if (known === undefined) dueDays.set(key, dueDay);
+    }
     // A review stamped after the planning day (`planningView`): its age is unknown, so it is due today, not late, until a
     // review with a true time replaces the stamp (E3, C5).
     if (snapshot.unknownAge && dueDay > dayKey(now)) {
-      const { start, end } = passageRange(p.passage);
+      const { start, end } = p.span ?? passageRange(p.passage);
       for (let id = start; id <= end; id++) {
         if (snapshot.unknownAge[id]) {
           dueDay = dayKey(now);
@@ -1879,7 +2189,7 @@ function scheduleOf(snapshot: Snapshot, settings: PlanSettings, now: number, mas
         }
       }
     }
-    return { ...p, interval, dueDay };
+    return scheduled(p, interval, dueDay);
   });
   // Young passages of one surah share one due phase (E14, D-A): each comes due on the surah's earliest young due
   // day, never later than its own, so the recent task reads the surah without holes when every rating is Solid.
@@ -1966,20 +2276,90 @@ const heartOutlook = (c: HeartScheduled): PassageOutlook => ({
 export function passageOutlook(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): PassageOutlook[] {
   [snapshot, now] = planningView(snapshot, now);
   const { passages, checks } = scheduleOf(snapshot, settings, now, masksOf(agenda, now), agenda.byHeart?.items, attendedOf(agenda));
+  // One row per record: a passage mixing weak and held material is a row per stretch (E8, U4), in mushaf order.
+  const dueAtOf = dueAtsOf();
   const out: PassageOutlook[] = passages.map((p) => ({
     passage: p.passage,
-    range: passageRange(p.passage),
+    range: p.span ?? passageRange(p.passage),
     strength: p.strength,
     tier: p.tier,
     intervalDays: p.interval,
     dueDay: p.dueDay,
-    dueAt: startOf(p.dueDay),
+    dueAt: dueAtOf(p.dueDay),
     ...(p.young ? { young: true as const } : {}),
   }));
   if (!checks.length) return out;
   // A passage partly by heart keeps its ordinary entry for the rest.
   const listed = new Set(out.map((o) => o.passage));
-  return [...out, ...checks.filter((c) => !listed.has(c.passage)).map(heartOutlook)].sort((a, b) => a.passage - b.passage);
+  return [...out, ...checks.filter((c) => !listed.has(c.passage)).map(heartOutlook)].sort((a, b) => a.range.start - b.range.start);
+}
+
+/**
+ * The outlook's rows by passage, one each: a passage surveyed by stretches (`PassageOutlook.range` narrower than the
+ * passage) is represented by the stretch that needs attention if one does (`rowFirst`: needing repair, then past its
+ * deadline), else the one that comes back first, so a passage-level answer (a juz's nodes, resting runs) never reads a
+ * weak or late stretch as held. For an ayah's own row, `outlookAt`.
+ */
+export function outlookByPassage(rows: readonly PassageOutlook[], now: number): Map<number, PassageOutlook> {
+  const out = new Map<number, PassageOutlook>();
+  for (const o of rows) {
+    const was = out.get(o.passage);
+    if (!was || rowFirst(o, was, now)) out.set(o.passage, o);
+  }
+  return out;
+}
+
+/** `startOf` of each due day, worked out once per call (outlook rows by the hundred share a few dozen due days). */
+function dueAtsOf(): (day: string) => number {
+  const known = new Map<string, number>();
+  return (day) => {
+    let at = known.get(day);
+    if (at === undefined) known.set(day, (at = startOf(day)));
+    return at;
+  };
+}
+
+/**
+ * Whether an outlook row has waited past its deadline (`deadlineDays`; recent, young and by heart material never is):
+ * the late half of the one attention rule (lib/health `attentionIn`, D-F), kept here so the plan's own readers rank by it.
+ */
+export function rowLate(p: Pick<PassageOutlook, 'byHeart' | 'dueAt' | 'tier' | 'young' | 'intervalDays'>, now: number): boolean {
+  if (p.byHeart || !p.dueAt || p.tier === 'recent' || p.young) return false;
+  return calendarDaysBetween(p.dueAt, now) > deadlineDays(p.tier, p.intervalDays) - p.intervalDays;
+}
+
+type RankedRow = Pick<PassageOutlook, 'byHeart' | 'dueAt' | 'dueDay' | 'tier' | 'young' | 'intervalDays'>;
+const tierRank = (t: ReviewTier) => (t === 'recent' ? -1 : TIER_INDEX[t]);
+/** Needing repair 0, past its deadline 1, else 2: the one attention rule's order (lib/health `attentionIn`). */
+const attentionRank = (o: RankedRow, now: number) => (o.byHeart ? 2 : o.tier === 'repair' ? 0 : rowLate(o, now) ? 1 : 2);
+/**
+ * Whether row `a` speaks for its passage before row `b` (of a passage surveyed by stretches, E8): a stretch needing
+ * attention first (the one attention rule, lib/health `attentionIn`: a passage with a slipping or late stretch needs
+ * attention however its other stretches stand), slipping before late; then the one due first; on the same day the
+ * weaker tier. A stretch due first is not always the late one (a settled stretch waits longer past its due day than a
+ * standard one may: sixth review of E8).
+ */
+export function rowFirst(a: RankedRow, b: RankedRow, now: number): boolean {
+  const ra = attentionRank(a, now);
+  const rb = attentionRank(b, now);
+  if (ra !== rb) return ra < rb;
+  return a.dueDay < b.dueDay || (a.dueDay === b.dueDay && tierRank(a.tier) < tierRank(b.tier));
+}
+
+/** The outlook row holding ayah `id` (its stretch's, when its passage is surveyed by stretches), or undefined. */
+export function outlookAt<T extends Pick<PassageOutlook, 'range'>>(rows: readonly T[], id: number): T | undefined {
+  let lo = 0;
+  let hi = rows.length - 1;
+  let found: T | undefined;
+  // Rows are in mushaf order (`passageOutlook`): the last one starting at or before `id`, if it reaches it.
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (rows[mid].range.start <= id) {
+      found = rows[mid];
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  return found && found.range.end >= id ? found : undefined;
 }
 
 /**
@@ -2109,10 +2489,15 @@ const minutesIn = (takes: Take[]) => takes.reduce((sum, t) => sum + t.minutes, 0
 
 /** Whole ayahs from the start of `ids` that fit in `room` minutes; at least one when `atLeastOne`. */
 function prefix(ids: number[], perLine: number, room: number, atLeastOne: boolean): { ids: number[]; minutes: number } {
+  return prefixBy(ids, (id) => AYAH_LINES[id] * perLine, room, atLeastOne);
+}
+
+/** `prefix` with each ayah's own cost (a passage surveyed by stretches, E8: each ayah at its own stretch's pace). */
+function prefixBy(ids: number[], costOf: (id: number) => number, room: number, atLeastOne: boolean): { ids: number[]; minutes: number } {
   const out: number[] = [];
   let minutes = 0;
   for (const id of ids) {
-    const cost = AYAH_LINES[id] * perLine;
+    const cost = costOf(id);
     if (minutes + cost > room + EPS && !(atLeastOne && out.length === 0)) break;
     out.push(id);
     minutes += cost;
@@ -2593,6 +2978,45 @@ function inSurahOrder(segments: Segment[]): Segment[] {
   return out;
 }
 
+/**
+ * The run's segment with the stretches `others` (another piece's takes of the passage of the run's take `t`, E8) read
+ * inside it: `t` and theirs cut where the owner changes, in mushaf order, each part costed by its share of its take's
+ * lines. `t` itself stays the run's last part of it (resized), so where the walk resumes is still known by identity.
+ */
+function interleave(segment: Segment, t: Take, others: Segment): Segment {
+  type Entry = Segment[number];
+  const owner = new Map<number, Entry | null>();
+  for (const id of t.ids) owner.set(id, null);
+  for (const o of others) for (const id of o.take.ids) owner.set(id, o);
+  const lines = (ids: number[]) => ids.reduce((m, id) => m + AYAH_LINES[id], 0);
+  const groups: { who: Entry | null; ids: number[] }[] = [];
+  for (const id of [...owner.keys()].sort((a, b) => a - b)) {
+    const who = owner.get(id)!;
+    const last = groups[groups.length - 1];
+    if (last && last.who === who) last.ids.push(id);
+    else groups.push({ who, ids: [id] });
+  }
+  const runLines = lines(t.ids);
+  const runMinutes = t.minutes;
+  const lastRun = groups.reduce((k, g, i) => (g.who === null ? i : k), -1);
+  const lastOf = new Map<Entry, number>();
+  groups.forEach((g, i) => g.who && lastOf.set(g.who, i));
+  const parts: Segment = groups.map((g, i) => {
+    if (g.who === null) {
+      const minutes = runLines > 0 ? (runMinutes * lines(g.ids)) / runLines : 0;
+      if (i !== lastRun) return { take: { passage: t.passage, ids: g.ids, minutes, partial: false }, role: 'run' as const };
+      t.ids = g.ids;
+      t.minutes = minutes;
+      return { take: t, role: 'run' as const };
+    }
+    const whole = lines(g.who.take.ids);
+    const take: Take = { passage: g.who.take.passage, ids: g.ids, minutes: whole > 0 ? (g.who.take.minutes * lines(g.ids)) / whole : 0, partial: lastOf.get(g.who) === i && g.who.take.partial };
+    return { ...g.who, take };
+  });
+  const k = segment.findIndex((x) => x.take === t);
+  return [...segment.slice(0, k), ...parts, ...segment.slice(k + 1)];
+}
+
 /** A built piece: the walk's role if the run is in it, else its first part's; other reasons kept in `joined`. */
 function pieceOf(s: Segment): TaskPiece {
   const first = s.find((x) => x.role !== 'rescue') ?? s[0];
@@ -2774,6 +3198,69 @@ function lapDays(passages: Scheduled[], perDay: number, settings: PlanSettings, 
 }
 
 /**
+ * A passage as the walk sees it (`compose`'s `byNumber`). A passage surveyed by stretches (E8, U4) is one entry
+ * holding its records (`parts`): the walk still goes passage by passage and reads at most one piece of a passage a day,
+ * but whether a stretch is due, resting, late or pulled forward is asked of the stretch itself (`compose`'s `some`,
+ * `ayahsOf`'s `want`), never of the merged entry's own figures, which are only its costs (minutes, pace) and the
+ * soonest of its records' (due day, oldest review, weakest tier) for what reads one figure per passage.
+ */
+type Merged = Scheduled & { parts?: Scheduled[] };
+
+function mergeOf(parts: Scheduled[]): Merged {
+  const a = parts[0];
+  const { passage, recent, young } = a;
+  let minutes = 0;
+  let size = 0;
+  let share = 0;
+  let strength = Infinity;
+  let recorded = Infinity;
+  let softened = false;
+  let reviewedAt = 0;
+  let dueDay = a.dueDay;
+  let interval = Infinity;
+  let tier = a.tier;
+  for (const b of parts) {
+    minutes += b.minutes;
+    size += b.size;
+    share += b.share;
+    if (b.strength < strength) strength = b.strength;
+    if (b.recorded < recorded) recorded = b.recorded;
+    softened ||= b.softened;
+    if (b.reviewedAt && (!reviewedAt || b.reviewedAt < reviewedAt)) reviewedAt = b.reviewedAt;
+    if (b.dueDay < dueDay) dueDay = b.dueDay;
+    if (b.interval < interval) interval = b.interval;
+    if (TIER_INDEX[b.tier as OldTier] < TIER_INDEX[tier as OldTier]) tier = b.tier;
+  }
+  const perLine = size > 0 ? minutes / (size * LINES_PER_PAGE) : a.perLine;
+  // `{ ...a, span: undefined, parts, ... }` written out, as `scheduled` is: a stretch's fields in its order, then `parts`.
+  return { passage, strength, recorded, tier, reviewedAt, recent, young, softened, share, size, perLine, minutes, span: undefined, interval, dueDay, parts };
+}
+
+/** `compose`'s passages by number, merged (`Merged`) where surveyed by stretches: one map per schedule, kept with it. */
+const byNumberMemo = new WeakMap<Scheduled[], Map<number, Merged>>();
+function byNumberOf(passages: Scheduled[]): Map<number, Merged> {
+  const known = byNumberMemo.get(passages);
+  if (known) return known;
+  const out = new Map<number, Merged>();
+  for (let i = 0; i < passages.length; ) {
+    const p = passages[i];
+    let k = i + 1;
+    while (k < passages.length && passages[k].passage === p.passage) k++;
+    out.set(p.passage, k - i > 1 ? mergeOf(passages.slice(i, k)) : p);
+    i = k;
+  }
+  byNumberMemo.set(passages, out);
+  return out;
+}
+
+/** The record of `info` holding ayah `id`: `info` itself unless it is surveyed by stretches; undefined between them. */
+function recordAt(info: Merged | undefined, id: number): Scheduled | undefined {
+  if (!info?.parts) return info;
+  for (const r of info.parts) if (r.span!.start <= id && id <= r.span!.end) return r;
+  return undefined;
+}
+
+/**
  * Builds the tasks for a day. `closed` are the tasks already done today (frozen)
  * and `agenda` says what was skipped today and what is set aside: kinds done or
  * skipped are not built again, their passages are left out of the rest, and
@@ -2848,33 +3335,63 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     const times = skippedRun(agenda, kind, settings, now);
     return times > 0 ? { skippedTimes: times } : {};
   };
-  const byNumber = new Map(passages.map((p) => [p.passage, p]));
+  // One entry per passage (`Merged`): a passage surveyed by stretches (E8) is one entry holding its records.
+  const byNumber = byNumberOf(passages);
+  // A question of a passage asked of its records: true when it holds for any of them (a whole passage is its own record).
+  const some = (f: (r: Scheduled) => boolean) => (p: Scheduled) => ((p as Merged).parts ? (p as Merged).parts!.some(f) : f(p));
   // Memorized ayahs of passage `p` from ayah `from`, less what is set aside, what is already taken
   // today, and what was recited lately (see FRESH_SHARE): a passage recited in part is continued
   // from the ayahs still waiting, never begun again from its first.
   const blocked = new Uint8Array(TOTAL_AYAHS + 2);
-  // Whole days only (FRESH_SHARE's doc, E16).
-  const freshOf = (p: number) => Math.floor((byNumber.get(p)?.interval ?? 1) * FRESH_SHARE);
+  // Whole days only (FRESH_SHARE's doc, E16): each record's own interval (a stretch's, E8), so ayah by ayah.
+  const freshOfRec = (r: Scheduled | undefined) => Math.floor((r?.interval ?? 1) * FRESH_SHARE);
+  const freshAt = (id: number) => freshOfRec(recordAt(byNumber.get(passageOfAyah(id)), id));
   // Whether ayah `id` waits for old review, whatever today's pieces took: memorized, not set aside or by heart, and not
-  // recited lately (`fresh`: its passage's threshold). A review of unknown age (stamped after the planning day,
+  // recited lately (`fresh`: its record's threshold). A review of unknown age (stamped after the planning day,
   // `planningView`) is never "recited lately".
   const waits = (id: number, fresh: number) =>
     snapshot.state[id] === AyahState.Memorized &&
     !masks.review?.[id] &&
     !(fresh > 0 && snapshot.reviewedAt[id] && !snapshot.unknownAge?.[id] && calendarDaysBetween(snapshot.reviewedAt[id], now) < fresh);
+  // The records of passage `p` with their ayah bounds and freshness thresholds (`freshOfRec`): a whole passage is one
+  // (`split` false: taken whatever a caller's `want` says), a passage surveyed by stretches its stretches. Listed once a
+  // day for each passage, as they are asked for hundreds of times.
+  const spans: ({ r: Scheduled | undefined; lo: number; hi: number; split: boolean; fresh: number }[] | undefined)[] = [];
+  const recordsOf = (p: number) => {
+    let list = spans[p];
+    if (!list) {
+      const info = byNumber.get(p);
+      if (info?.parts) list = info.parts.map((r) => ({ r, lo: r.span!.start, hi: r.span!.end, split: true, fresh: freshOfRec(r) }));
+      else {
+        const { start, end } = passageRange(p);
+        list = [{ r: info, lo: start, hi: end, split: false, fresh: freshOfRec(info) }];
+      }
+      spans[p] = list;
+    }
+    return list;
+  };
   // The second pull pass (E42b) inlines this filter, with an early exit for speed: change the two together.
-  const ayahsOf = (p: number, from: number) => {
-    const { start, end } = passageRange(p);
-    const fresh = freshOf(p);
+  // `one`: stop at the first ayah found (whether there is any, without the list). Of a passage surveyed by stretches,
+  // only the stretches `want` accepts, each judged recited lately by its own interval.
+  const ayahsOf = (p: number, from: number, want?: (r: Scheduled) => boolean, one = false) => {
     const out: number[] = [];
-    for (let id = Math.max(start, from); id <= end; id++) if (!blocked[id] && waits(id, fresh)) out.push(id);
+    for (const { r, lo, hi, split, fresh } of recordsOf(p)) {
+      if (split && want && !want(r!)) continue;
+      for (let id = from > lo ? from : lo; id <= hi; id++) {
+        if (blocked[id] || !waits(id, fresh)) continue;
+        out.push(id);
+        if (one) return out;
+      }
+    }
     return out;
   };
-  // A passage that would be owed to the walk were it not read in a piece of its own today: some ayah of it waits.
+  // A passage that would be owed to the walk were it not read in a piece of its own today: some ayah of it waits, of a
+  // record the walk owes now (eligible, not resting: asked by the caller of a whole passage, here of each stretch, E8).
   const owes = (p: number) => {
-    const { start, end } = passageRange(p);
-    const fresh = freshOf(p);
-    for (let id = start; id <= end; id++) if (waits(id, fresh)) return true;
+    for (const { r, lo, hi, split, fresh } of recordsOf(p)) {
+      if (split && !(eligibleRec(r!) && !resting(r!, now))) continue;
+      for (let id = lo; id <= hi; id++) if (waits(id, fresh)) return true;
+    }
     return false;
   };
   // The same, recited lately or not: what a surah the run has entered is read through (walkWhole). Of a passage part of
@@ -2887,15 +3404,18 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     let after = 0;
     for (let id = end; id >= start && !after; id--) if (blocked[id]) after = id + 1;
     if (!after) after = start;
-    const fresh = freshOf(p);
+    const info = byNumber.get(p);
     const out: number[] = [];
     for (let id = Math.max(start, from); id <= end; id++) {
       if (snapshot.state[id] !== AyahState.Memorized || masks.review?.[id] || blocked[id]) continue;
-      if (id < after && !waits(id, fresh)) continue;
+      if (id < after && !waits(id, freshOfRec(recordAt(info, id)))) continue;
       out.push(id);
     }
     return out;
   };
+  // The ayahs of one record (a whole passage, or one stretch of it), and of a passage's records `want` accepts.
+  const ayahsOfRec = (r: Scheduled) => (r.span ? ayahsOf(r.passage, r.span.start, (x) => x === r) : ayahsOf(r.passage, 0));
+  const ayahsBy = (want: (r: Scheduled) => boolean) => (p: number, from: number) => ayahsOf(p, from, want);
   const block = (takes: Take[]) => {
     for (const t of takes) for (const id of t.ids) blocked[id] = 1;
   };
@@ -2966,15 +3486,19 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // Older review: the day's minutes, from the cycle, or more while a backlog is due (up to the review cap).
   const old = passages.filter((p) => !p.recent && !p.young && !exclude.has(p.passage));
   const deadlineOf = (p: Scheduled) => deadlineDays(p.tier, p.interval);
-  // A passage's age in days, reckoned once a plan: the loops over older review ask it again and again (the second pull
-  // pass alone looks at every late passage each day). Kept with the review time it was reckoned for, so the same answer.
+  // A record's age in days, reckoned once a plan: the loops over older review ask it again and again (the second pull
+  // pass alone looks at every late passage each day). Kept by passage with the review time it was reckoned for, and by
+  // review time: the records of a passage surveyed by stretches (E8), each with its own review time, take turns.
   const ageAt = new Float64Array(TOTAL_PASSAGES + 1);
   const ageDays = new Float64Array(TOTAL_PASSAGES + 1);
+  const ageByTime = new Map<number, number>();
   const ageOf = (p: Scheduled) => {
     if (!p.reviewedAt) return 0;
     if (ageAt[p.passage] !== p.reviewedAt) {
+      let days = ageByTime.get(p.reviewedAt);
+      if (days === undefined) ageByTime.set(p.reviewedAt, (days = calendarDaysBetween(p.reviewedAt, now)));
       ageAt[p.passage] = p.reviewedAt;
-      ageDays[p.passage] = calendarDaysBetween(p.reviewedAt, now);
+      ageDays[p.passage] = days;
     }
     return ageDays[p.passage];
   };
@@ -2998,19 +3522,23 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const pullShare = tight ? OVERLOADED_PULL_SHARE : PULL_SHARE;
   const lap = tight ? lapDays(old, baseLeft, settings, split.cycle, now, true) : lapDays(old, Math.max(split.oldMinutes, baseLeft), settings, split.cycle, now);
   const lapEnd = shiftDay(today, lap);
-  const eligible = (p: Scheduled) => !p.recent && !p.young && !exclude.has(p.passage) && (!resting(p, now) || p.dueDay <= lapEnd);
-  const early = (p: Scheduled) => resting(p, now);
+  const eligibleRec = (p: Scheduled) => !p.recent && !p.young && !exclude.has(p.passage) && (!resting(p, now) || p.dueDay <= lapEnd);
+  const eligible = some(eligibleRec);
+  // Taken ahead of its due day: every stretch the walk would read of it is resting.
+  const early = (p: Scheduled) => ((p as Merged).parts ? (p as Merged).parts!.every((r) => !eligibleRec(r) || resting(r, now)) : resting(p, now));
+  const isLateRec = (p: Scheduled) => p.reviewedAt > 0 && ageOf(p) > deadlineOf(p);
+  const isLate = some(isLateRec);
 
   // Where the walk begins: where the last recited old review left off, or (before there is one) the material reviewed longest ago.
   let begin = agenda.walk ?? 0;
   if (!begin) {
     let best: Scheduled | null = null;
     for (const p of old) {
-      if (!eligible(p)) continue;
+      if (!eligibleRec(p)) continue;
       if (!best || dayKey(p.reviewedAt) < dayKey(best.reviewedAt)) best = p;
     }
     if (best) {
-      const ids = ayahsOf(best.passage, 0);
+      const ids = ayahsOfRec(best);
       const oldestDay = ids.reduce((m, id) => (dayKey(snapshot.reviewedAt[id]) < m ? dayKey(snapshot.reviewedAt[id]) : m), '9999');
       begin = ids.find((id) => dayKey(snapshot.reviewedAt[id]) === oldestDay) ?? passageRange(best.passage).start;
     } else begin = 1;
@@ -3023,17 +3551,23 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // paid first (E12, `WHOLE_WITH_LATE`).
   const anyLate = old.some((p) => p.reviewedAt > 0 && ageOf(p) > deadlineOf(p));
   let keepWhole = !tight && !anyLate;
+  // A stretch taken in a piece of its own (rescue, a pulled piece) brings with it the other stretches of its passage the
+  // walk would take now (eligible, not resting: `sibling`), so the passage is read once rather than stretch by stretch on
+  // different days; a resting stretch stays out (E8 with E13's coordination, PLAN §7.9).
+  const sibling = (x: Scheduled) => eligibleRec(x) && !resting(x, now);
+  const withSiblings = (r: Scheduled, one = false) => (r.span ? ayahsOf(r.passage, 0, (x) => x === r || sibling(x), one) : ayahsOf(r.passage, 0, undefined, one));
   const inOld = (p: Scheduled) => !p.recent && !p.young && !exclude.has(p.passage);
   // Today's rescue, chosen below (Rescue): declared before the walks that read it, the first pass among them, which runs
   // before it is chosen and so sees none.
   let rescue: { take: Take; info: Scheduled } | null = null;
   // By whole surahs the rescued passage ends the run too: reading on through it would read it in two pieces. Passage by
   // passage the run reads on through it, past the rescue's ayahs, and the rescue is read in the run's piece where it
-  // falls (below: E51).
+  // falls (below: E51), except a stretch rescued from a passage surveyed by stretches (E8), which ends it too: the rescue
+  // reads with it the stretches the walk would take now (`withSiblings`), and the rest of that passage need not follow it.
   const runWalk = (whole: boolean, start: number, limit: number, over: number, lateRoom = 0, late: (p: Scheduled) => boolean = () => false, taken: (p: number) => boolean = () => false) =>
     whole
-      ? walkWhole(byNumber, ayahsOf, allOf, eligible, inOld, start, limit, Math.min(dayAllowance(budget), over), early, lateRoom, late, (n) => taken(n) || rescue?.take.passage === n, owes)
-      : walk(byNumber, ayahsOf, eligible, start, limit, false, early, lateRoom, late, taken);
+      ? walkWhole(byNumber, ayahsBy(eligibleRec), allOf, eligible, inOld, start, limit, Math.min(dayAllowance(budget), over), early, lateRoom, late, (n) => taken(n) || rescue?.take.passage === n, owes)
+      : walk(byNumber, ayahsBy(eligibleRec), eligible, start, limit, false, early, lateRoom, late, (n) => taken(n) || (rescue?.take.passage === n && !!byNumber.get(n)?.parts));
   const reach = !skip.has('old') ? runWalk(keepWhole, begin, baseLeft, Math.max(0, free - baseLeft)) : null;
   const inReach = new Set(reach?.takes.map((t) => t.passage) ?? []);
   // Late material (past its deadline) the walk does not reach today is paid first, up to the whole
@@ -3050,10 +3584,11 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   {
     const p = byNumber.get(startPassage);
     if (!skip.has('old') && p && inOld(p) && !resting(p, now) && inReach.has(startPassage) && begin > passageRange(startPassage).start) {
-      for (const id of ayahsOf(startPassage, 0)) {
+      // Of a passage surveyed by stretches (E8), the stretches owed now (not resting), each by its own interval.
+      for (const id of ayahsOf(startPassage, 0, (r) => eligibleRec(r) && !resting(r, now))) {
         if (id >= begin) break;
         const at = snapshot.reviewedAt[id];
-        if (!at || snapshot.unknownAge?.[id] || calendarDaysBetween(at, now) >= p.interval) behind.push(id);
+        if (!at || snapshot.unknownAge?.[id] || calendarDaysBetween(at, now) >= (recordAt(p, id) ?? p).interval) behind.push(id);
       }
     }
     if (behind.length) wholeInReach.delete(startPassage);
@@ -3075,13 +3610,33 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     const slipping = old
       .filter((p) => !inReach.has(p.passage) && p.strength < RESCUE_BELOW)
       .sort((a, b) => a.strength - b.strength || a.passage - b.passage)[0];
-    if (slipping && oldLeft > EPS) {
-      const ids = ayahsOf(slipping.passage, 0);
+    // What rescue is for: the slipping record's own ayahs that wait (of a passage surveyed by stretches, E8, the weak
+    // stretch's). None (all recited lately): no rescue from it, as for a passage with nothing to read; its siblings are
+    // never rescued on their own.
+    const own = slipping && oldLeft > EPS ? ayahsOfRec(slipping) : [];
+    if (slipping && own.length) {
+      let ids = withSiblings(slipping);
+      // Each ayah at its own record's pace (a sibling at its stretch's, not the weak stretch's).
+      const info = byNumber.get(slipping.passage);
+      const costOf = (id: number) => AYAH_LINES[id] * (recordAt(info, id) ?? slipping).perLine;
+      // A slipping stretch of a short surah (E8) is read with the surah when the whole surah fits the rescue share, else
+      // alone (D-B; a justified break: the rest is held at another tier).
+      if (slipping.span && !tight && isShortPassage(slipping.passage) && ids.length) {
+        const whole = ayahsOf(slipping.passage, 0);
+        if (whole.reduce((m, id) => m + costOf(id), 0) <= oldLeft * PULL_SHARE + EPS) ids = whole;
+      }
       // At most PULL_SHARE of the day (overloaded: OVERLOADED_RESCUE_SHARE), so the walk keeps moving; the rest of a long passage comes next time.
-      let fit = prefix(ids, slipping.perLine, oldLeft * (tight ? OVERLOADED_RESCUE_SHARE : PULL_SHARE), true);
+      const share = oldLeft * (tight ? OVERLOADED_RESCUE_SHARE : PULL_SHARE);
+      let fit = prefixBy(ids, costOf, share, true);
+      // The slipping stretch is what rescue is for (E8): siblings before it in the passage come only when the rescue still
+      // holds all of it, else it begins at the stretch (siblings after it may still follow), as a late stretch's piece does.
+      if (slipping.span && own[0] > ids[0] && !own.every((id) => fit.ids.includes(id))) {
+        ids = ids.filter((id) => id >= own[0]);
+        fit = prefixBy(ids, costOf, share, true);
+      }
       // A whole short surah is rescued whole when a tenth of the budget (DAY_OVER_SHARE) beyond the share pays for it, out of the run's
       // minutes (rescue is paid from older review); never overloaded (H1). Otherwise divided as before (E9, D-B).
-      const cost = ids.reduce((m, id) => m + AYAH_LINES[id] * slipping.perLine, 0);
+      const cost = ids.reduce((m, id) => m + costOf(id), 0);
       if (!tight && fit.ids.length < ids.length && isShortPassage(slipping.passage) && ids[0] === passageRange(slipping.passage).start && cost <= Math.min(oldLeft, oldLeft * PULL_SHARE + DAY_OVER_SHARE * budget) + EPS)
         fit = { ids, minutes: cost };
       if (fit.ids.length) {
@@ -3134,7 +3689,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     for (const t of reach?.takes ?? []) {
       sum += t.minutes;
       const p = byNumber.get(t.passage);
-      if (p && p.reviewedAt > 0 && ageOf(p) > deadlineOf(p)) reachLate = sum;
+      if (p && isLate(p)) reachLate = sum;
     }
     const room = Math.min(Math.max(0, afterRescueAll - extra) * pullShare, Math.max(0, afterRescueAll - extra - reachLate), piecesLeft(0)) - minutesIn(checkTakes);
     let used = 0;
@@ -3209,7 +3764,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     const repairFrom = split.levers.repairFrom;
     for (const p of old) {
       // A resting passage waits for the walk, unless the walk is slower than the lap rule assumed (see PULL_RESTING).
-      if (inReach.has(p.passage) || seen.has(p.passage) || rescue?.take.passage === p.passage || !p.reviewedAt || (resting(p, now) && !(pullResting && eligible(p)))) continue;
+      if (inReach.has(p.passage) || seen.has(p.passage) || rescue?.take.passage === p.passage || !p.reviewedAt || (resting(p, now) && !(pullResting && eligibleRec(p)))) continue;
       // On a cycle longer than the plain plan's (New first, or one being phased down), a standard passage may
       // drift below the repair line before its deadline, and would be late the day it did: it is judged by that day.
       const deadline = split.cycle > CYCLE_MAX && p.tier === 'standard' ? Math.min(deadlineOf(p), repairDayOf(p.recorded, snapshot.recall?.[passageRange(p.passage).start] ?? 1)) : deadlineOf(p);
@@ -3224,11 +3779,14 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       const wait = perWeek > EPS ? Math.floor(((ahead.get(p.passage) ?? Infinity) / perWeek) * 7) : Infinity;
       const late = age + wait - deadline;
       if (!repairDue && (late <= 0 || age < deadline - LOOKAHEAD_DAYS)) continue;
-      const ids = ayahsOf(p.passage, 0);
-      if (ids.length) candidates.push({ p, role: 'overdue', ids, late: age - deadline });
+      // Whether it has anything to read now (the pieces below work out what, as the day's takes block ayahs).
+      if (withSiblings(p, true).length) candidates.push({ p, role: 'overdue', ids: [], late: age - deadline });
     }
     candidates.sort((a, b) => (a.role === b.role ? b.late - a.late || a.p.passage - b.p.passage : a.role === 'returned' ? -1 : 1));
-    const pullRoom = Math.min(Math.max(0, (afterRescue - extra) * pullShare), piecesLeft(checked)) + extra;
+    // Never past what rescue and the checks leave (`afterRescue`): rescue's share is of the day's older review with the
+    // minutes found for late material, so it can spend some of them, and the pieces' room then held more than was left
+    // (review 8.036 on 8 minutes: sixth review of E8). Late material may still take new work's time beyond it (`spare`).
+    const pullRoom = Math.min(Math.min(Math.max(0, (afterRescue - extra) * pullShare), piecesLeft(checked)) + extra, afterRescue);
     let used = 0;
     // Back early from being set aside: each its own piece.
     for (const c of candidates.filter((x) => x.role === 'returned')) {
@@ -3242,56 +3800,81 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     }
     // Overdue: pieces read in order like the run, each from the passage that has waited longest
     // (of those not yet taken) on through the late or due material right after it, outside today's run.
-    const pullable = new Set(candidates.map((c) => c.p.passage));
+    // Records (a stretch, a whole passage) and, for a passage back from being set aside, its merged entry: all of it joins.
+    const pullable = new Set<Scheduled>(candidates.map((c) => c.p));
+    const candidatePassages = new Set(candidates.map((c) => c.p.passage));
     // No passage is in two pieces in a day.
     const pulledPassages = new Set(pulls.flatMap((x) => x.takes.map((t) => t.passage)));
     if (rescue) pulledPassages.add(rescue.take.passage);
     for (const n of assignedPassages) pulledPassages.add(n);
-    const joins = (p: Scheduled) =>
+    const joinsRec = (p: Scheduled) =>
       !p.recent &&
       !p.young &&
       !exclude.has(p.passage) &&
       !inReach.has(p.passage) &&
       !pulledPassages.has(p.passage) &&
-      (pullable.has(p.passage) || (!resting(p, now) && isDueOn(p.dueDay, now)));
+      (pullable.has(p) || pullable.has(byNumber.get(p.passage)!) || (!resting(p, now) && isDueOn(p.dueDay, now)) || (candidatePassages.has(p.passage) && sibling(p)));
+    const joins = some(joinsRec);
     let overduePieces = 0;
     // Past-deadline material is paid first up to the whole day. The minutes found for it (`extra`) count
     // late passages alone, but a late piece reads on through the due material after it and can use them
     // up, leaving other late passages out while new work's time sits unplanned and new work is held. So
     // a late passage that does not fit is read from that time too (`spare`), on its own and through the
     // late material after it only: never due material on new work's time.
-    const lateOnes = new Set(candidates.filter((x) => x.role === 'overdue' && x.late > 0).map((x) => x.p.passage));
-    const lateJoins = (p: Scheduled) => lateOnes.has(p.passage) && joins(p);
+    const lateOnes = new Set<Scheduled>(candidates.filter((x) => x.role === 'overdue' && x.late > 0).map((x) => x.p));
+    const lateJoinsRec = (p: Scheduled) => lateOnes.has(p) && joinsRec(p);
+    const lateJoins = some(lateJoinsRec);
     for (const late of candidates.filter((x) => x.role === 'overdue')) {
       // Material already past its deadline is paid first, in as many pieces as it takes; the cap is for the rest
       // (and does not hold the floor's due repair either).
       if (late.late <= 0 && !floorDue(late.p) && overduePieces >= MAX_OVERDUE_PIECES) continue;
       if (pulledPassages.has(late.p.passage)) continue;
-      const ids = ayahsOf(late.p.passage, 0);
+      let ids = withSiblings(late.p);
       if (!ids.length) continue;
-      const first = AYAH_LINES[ids[0]] * late.p.perLine;
+      // A stretch past its deadline is what its piece is for (E8 with E13's coordination): its siblings before it in the
+      // passage come only if the piece still reaches it, else the piece begins at the stretch (the siblings after it may
+      // still follow). Not for material only nearing its deadline, whose siblings are read with it as before.
+      const own = late.p.span ? ayahsOfRec(late.p)[0] : undefined;
       const left = pullRoom - used;
-      const room = left >= first - EPS ? left : pulls.length === 0 && afterRescue >= first - EPS ? first : 0;
+      // The room for a piece beginning at `from`: what is left of the pieces' room, or for the day's first piece its
+      // first ayah alone when that is all there is room for. The walk reads a first ayah whatever its limit, so it is
+      // priced as the walk prices it: at its passage's pace (`byNumber`: of a passage surveyed by stretches, its records'
+      // paces over their lines), not the piece's own record's. (E8, delta review: a piece for a settled stretch began at
+      // the repair stretch before it, its room found at the settled pace; review 8.008 of 8, three juz at 8, partial,
+      // seed 10, day 132.)
+      const roomFrom = (from: number) => {
+        const first = AYAH_LINES[from] * (byNumber.get(late.p.passage) ?? late.p).perLine;
+        return left >= first - EPS ? left : pulls.length === 0 && afterRescue >= first - EPS ? first : 0;
+      };
+      let room = roomFrom(ids[0]);
       // A short surah finished past the pieces' share takes it from the run's minutes (the run is sized after the
       // pieces), within a tenth of the budget (DAY_OVER_SHARE: the minutes allowance would starve a small day's run); not
       // overloaded (H1: the pieces keep their quarter) and not while late material is paid from new work's time (the run
       // is then not shortened by the pieces). Never past what the run can give up: `afterRescue` less the pieces' room,
       // this piece's included, so the pieces never pass `afterRescue`. (No tail paid earlier the same day needs taking off:
       // a piece that finished one spent the pieces' whole room, below, so no piece follows it.)
-      const overRoom = Math.max(0, afterRescue - Math.max(used + room, pullRoom));
-      const shortOver = tight || extra > EPS ? 0 : Math.min(DAY_OVER_SHARE * budget, overRoom);
-      const isLateP = (p: Scheduled) => p.reviewedAt > 0 && ageOf(p) > deadlineOf(p);
+      const shortOverOf = (r: number) => (tight || extra > EPS ? 0 : Math.min(DAY_OVER_SHARE * budget, Math.max(0, afterRescue - Math.max(used + r, pullRoom))));
       // A tail is finished (E11) within the same over-room minutes, and only while nothing owed first waits anywhere in
-      // older review (`owedFirst`): the tail is the run's to pay, and the run it shortens may then stop before such a
-      // passage in its reach (due repair waited a day that way), or a later piece may lose its room to it.
+      // older review (`owedFirst`, of each record: a stretch of a passage surveyed by stretches, E8, owes for itself): the
+      // tail is the run's to pay, and the run it shortens may then stop before such a passage in its reach (due repair
+      // waited a day that way), or a later piece may lose its room to it.
       const owedWaits = old.some((p) => p.passage !== late.p.passage && owedFirst(p) && !pulledPassages.has(p.passage));
-      const tailOver = owedWaits ? 0 : shortOver;
-      let piece = room > EPS ? walk(byNumber, ayahsOf, joins, ids[0], room, true, undefined, 0, isLateP, () => false, oldLeft, shortOver, tailOver) : null;
+      const pieceFrom = (from: number) => {
+        const shortOver = shortOverOf(room);
+        return room > EPS ? walk(byNumber, ayahsBy(joinsRec), joins, from, room, true, undefined, 0, isLate, () => false, oldLeft, shortOver, owedWaits ? 0 : shortOver) : null;
+      };
+      let piece = pieceFrom(ids[0]);
+      // (No room for a sibling's first ayah is a piece that does not reach the stretch either.)
+      if (late.late > 0 && own !== undefined && own > ids[0] && !piece?.takes.some((t) => t.ids.includes(own))) {
+        ids = ids.filter((id) => id >= own);
+        room = roomFrom(own);
+        piece = pieceFrom(own);
+      }
       let fromSpare = 0;
       const whole = !!piece?.takes.length && piece.takes[0].passage === late.p.passage && !piece.takes[0].partial;
       if (late.late > 0 && !whole && spare - spareUsed > EPS) {
         const base = Math.max(0, left);
-        const wider = walk(byNumber, ayahsOf, lateJoins, ids[0], base + spare - spareUsed, true);
+        const wider = walk(byNumber, ayahsBy(lateJoinsRec), lateJoins, ids[0], base + spare - spareUsed, true);
         // Only within what new work's time has left: the walk takes a first ayah past its limit (a piece reads at least
         // one), which here would pass the budget (ten juz at 45, the eight-day forecast's 2026-11-20: review 45.205).
         if (wider.minutes > (piece?.minutes ?? 0) + EPS && wider.minutes <= base + spare - spareUsed + EPS) {
@@ -3325,8 +3908,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // Minutes kept for late material that pulled pieces did not use may finish a late passage the run ends in.
   // (What late passages took of new work's time is beyond these minutes: it is not the run's to give.)
   const pulledInRoom = pulled - spareUsed;
-  const lateLeft = Math.max(0, extra - pulledInRoom);
-  const isLate = (p: Scheduled) => p.reviewedAt > 0 && ageOf(p) > deadlineOf(p);
+  // As the pieces' room: of what rescue and the checks left.
+  const lateLeft = Math.max(0, Math.min(extra, afterRescue) - pulledInRoom);
   // The run ends before a passage read in a piece of its own today, so the two are one stretch
   // (joinSegments) rather than the run reading on either side of the piece.
   const pulledToday = new Set(pulls.flatMap((x) => x.takes.map((t) => t.passage)));
@@ -3402,22 +3985,32 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       .filter((p) => !tight && out(p) && isLate(p))
       .map((p) => ({ p, by: lateness(p) }))
       .sort((a, b) => b.by - a.by || a.p.passage - b.p.passage);
+    // A passage surveyed by stretches is read once, its late stretch with the siblings: another late stretch of it is in
+    // that read, or waits with it (E8).
+    const seen = new Set<number>();
     for (const { p } of lateOnes) {
       if (left <= EPS) break;
-      // Its waiting ayahs (`ayahsOf`), given up once they cost more than is left: the sum only grows, so such a passage is
-      // passed either way, without every ayah's last review reckoned. One that fits is summed whole, in the same order.
-      // (Nothing here is blocked until the run is chosen; each late passage is another passage, so the same ayahs wait.)
-      const { start, end } = passageRange(p.passage);
-      const fresh = freshOf(p.passage);
+      if (seen.has(p.passage)) continue;
+      // Its waiting ayahs (`withSiblings`: of a passage surveyed by stretches, E8, the late stretch with the siblings the
+      // walk would take now, each by its own freshness and pace), given up once they cost more than is left: the sum only
+      // grows, so such a passage is passed either way, without every ayah's last review reckoned. One that fits is summed
+      // whole, in the same order. (Nothing here is blocked until the run is chosen; each late passage is another passage,
+      // so the same ayahs wait.)
       const ids: number[] = [];
       let cost = 0;
-      for (let id = start; id <= end && cost <= left + EPS; id++) {
-        if (blocked[id] || !waits(id, fresh)) continue;
-        ids.push(id);
-        cost += AYAH_LINES[id] * p.perLine;
+      for (const { r, lo, hi, split, fresh } of recordsOf(p.passage)) {
+        if (split && p.span && r !== p && !sibling(r!)) continue;
+        const perLine = (r ?? p).perLine;
+        for (let id = lo; id <= hi && cost <= left + EPS; id++) {
+          if (blocked[id] || !waits(id, fresh)) continue;
+          ids.push(id);
+          cost += AYAH_LINES[id] * perLine;
+        }
+        if (cost > left + EPS) break;
       }
       if (!ids.length || cost > left + EPS) continue;
       takes.push({ passage: p.passage, ids, minutes: cost, partial: false });
+      seen.add(p.passage);
       left -= cost;
     }
     return takes;
@@ -3426,10 +4019,11 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // material to pay first (`pastDue`) nor a pull candidate, while rescue and the pieces left the run too little to get to
   // it (or the run ended inside its passage, short of it). Read from the minutes left unused once the run and every pull
   // are placed (new work's among them: while such material waits, new work is held), whole or not at all, longest late
-  // first, after the second pull pass and as it reads, not when overloaded. The first pass, the pull candidates and their
+  // first, after the second pull pass and as it reads (of a passage surveyed by stretches, E8, the late stretch with the
+  // siblings the walk would take now, each at its own pace), not when overloaded. The first pass, the pull candidates and their
   // order are untouched (late material in the reach ranked as the pieces' own, LATE_IN_REACH, was built and measured on
   // 2026-12-09 and not kept: CLOSURE E46). Of a passage the run read in part, what follows where the run stopped, which
-  // the day's piece joins to it, judged late on those ayahs alone, each by its own last review (`daysPastDeadline`), and
+  // the day's piece joins to it, judged late on those ayahs alone, each by its own last review at its own record's tier (`daysPastDeadline`), and
   // ranked by them: a remainder holding due ayahs and no late one waits, its minutes unused (fifth review, 2026-12-10:
   // judged by its passage, 4 of 100 such reads held none late, and read as late material `fitLimit` never cuts). Such a
   // passage keeps the round's reason (`finishedRun`): the round reached it, and this only finished it.
@@ -3447,18 +4041,31 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       .filter((p) => inReach.has(p.passage) && !readWhole.has(p.passage) && !pulledToday.has(p.passage) && !second.has(p.passage) && rescue?.take.passage !== p.passage && isLate(p))
       .map((p) => {
         const inRun = run.takes.find((t) => t.passage === p.passage);
-        const ids = ayahsOf(p.passage, inRun ? inRun.ids[inRun.ids.length - 1] + 1 : 0);
+        const from = inRun ? inRun.ids[inRun.ids.length - 1] + 1 : 0;
+        const ids = p.span ? ayahsOf(p.passage, from, (x) => x === p || sibling(x)) : ayahsOf(p.passage, from);
         let by = inRun ? -Infinity : ageOf(p) - deadlineOf(p);
-        if (inRun) for (const id of ids) if (snapshot.reviewedAt[id]) by = Math.max(by, daysPastDeadline(p.tier, p.interval, snapshot.reviewedAt[id], now));
+        if (inRun) {
+          const info = byNumber.get(p.passage);
+          for (const id of ids) {
+            if (!snapshot.reviewedAt[id]) continue;
+            const r = recordAt(info, id) ?? p;
+            by = Math.max(by, daysPastDeadline(r.tier, r.interval, snapshot.reviewedAt[id], now));
+          }
+        }
         return { p, ids, by, inRun: !!inRun };
       })
       .filter((c) => c.by > 0)
       .sort((a, b) => b.by - a.by || a.p.passage - b.p.passage);
+    // A passage surveyed by stretches is read once (E8, as above).
+    const seen = new Set<number>();
     for (const { p, ids, inRun } of counted) {
       if (unused <= EPS) break;
-      const cost = ids.reduce((m, id) => m + AYAH_LINES[id] * p.perLine, 0);
+      if (seen.has(p.passage)) continue;
+      const info = byNumber.get(p.passage);
+      const cost = ids.reduce((m, id) => m + AYAH_LINES[id] * (recordAt(info, id) ?? p).perLine, 0);
       if (!ids.length || cost > unused + EPS) continue;
       out.push({ take: { passage: p.passage, ids, minutes: cost, partial: false }, inRun });
+      seen.add(p.passage);
       unused -= cost;
     }
     return out;
@@ -3536,8 +4143,10 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // Only at or after where the walk stands: a stretch reached by starting the round again (nothing eligible after
   // the saved position) is behind it, and waiting would leave it to the next lap rather than to tomorrow.
   const trifleWaits = (take: Take): boolean => {
-    const p = byNumber.get(take.passage);
-    if (!p || isLate(p) || take.ids[0] < begin) return false;
+    const info = byNumber.get(take.passage);
+    if (!info || isLate(info) || take.ids[0] < begin) return false;
+    // Its own stretch's interval and deadline when the passage is surveyed by stretches.
+    const p = recordAt(info, take.ids[0]) ?? info;
     let oldest = 0;
     for (const id of take.ids) {
       const at = snapshot.reviewedAt[id];
@@ -3554,7 +4163,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const readToday = new Set<number>();
   for (const t of [...(run?.takes ?? []), ...pulls.flatMap((x) => x.takes), ...(rescue ? [rescue.take] : [])]) for (const id of t.ids) readToday.add(id);
   const lateLeftIn = (p: Scheduled) => {
-    const { start, end } = passageRange(p.passage);
+    // Of a passage surveyed by stretches (E8), each record's own ayahs at its own tier.
+    const { start, end } = p.span ?? passageRange(p.passage);
     for (let id = start; id <= end; id++) {
       const at = snapshot.reviewedAt[id];
       if (at && snapshot.state[id] === AyahState.Memorized && !masks.review?.[id] && !readToday.has(id) && daysPastDeadline(p.tier, p.interval, at, now) > 0) return true;
@@ -3564,7 +4174,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   let lateIn = false;
   let lateOut = false;
   for (const p of old) {
-    if (!isLate(p)) continue;
+    if (!isLateRec(p)) continue;
     if (wholeToday.has(p.passage)) lateIn = true;
     else if (!lateOut && lateLeftIn(p)) lateOut = true;
   }
@@ -3583,28 +4193,49 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   if (run && (run.takes.length || pulls.length) && !trifle) {
     // Each piece as the takes it reads, each take with why it was chosen; a rescue that runs on from a
     // piece (or into one) is read with it rather than as a task of its own.
+    // A passage surveyed by stretches (E8) that the run reads and that also has a piece of its own today (its rescued
+    // or pulled stretch; only ever the run's first passage, as `walk` and `walkWhole` end before the others) is one
+    // piece: that stretch is read inside the run, in mushaf order, with its own reason (`joined`).
+    let runSegment: Segment = run.takes.map((take) => ({ take, role: 'run' as const }));
+    const pullTakes = pulls.map((x) => [...x.takes]);
+    let rescueInRun = false;
+    for (const t of run.takes) {
+      if (!byNumber.get(t.passage)?.parts) continue;
+      const others: Segment = [];
+      if (rescue && rescue.take.passage === t.passage) {
+        others.push({ take: rescue.take, role: 'rescue' });
+        rescueInRun = true;
+      }
+      pulls.forEach((x, i) => {
+        const k = pullTakes[i].findIndex((o) => o.passage === t.passage);
+        if (k < 0) return;
+        others.push({ take: pullTakes[i][k], role: x.role, reason: x.reason });
+        pullTakes[i].splice(k, 1);
+      });
+      if (others.length) runSegment = interleave(runSegment, t, others);
+    }
     const segments: Segment[] = [];
     // A rescue of a passage the run reads on in (passage by passage the run steps over the rescue's ayahs, the first of the
     // passage, and reads the rest) is read in the run's piece, before the run's part of that passage: the passage in one
     // piece, the run's minutes as before (E51, sixth review: ending the run at the rescued passage instead left the minutes
-    // after it unused while late material waited). Otherwise the rescue joins a piece it runs on from or into, or is its own
-    // task (`joinSegments`).
-    const runSegment: Segment = run.takes.map((take) => ({ take, role: 'run' as const }));
-    let rescueInRun = false;
-    if (rescue) {
-      const at = run.takes.findIndex((t) => t.passage === rescue!.take.passage);
-      if (at >= 0 && run.takes[at].ids[0] > rescue.take.ids[rescue.take.ids.length - 1]) {
+    // after it unused while late material waited). (Of a passage surveyed by stretches it is read inside the run above.)
+    // Otherwise the rescue joins a piece it runs on from or into, or is its own task (`joinSegments`).
+    if (rescue && !rescueInRun) {
+      const at = runSegment.findIndex((x) => x.role === 'run' && x.take.passage === rescue!.take.passage);
+      if (at >= 0 && runSegment[at].take.ids[0] > rescue.take.ids[rescue.take.ids.length - 1]) {
         runSegment.splice(at, 0, { take: rescue.take, role: 'rescue' });
         rescueInRun = true;
       }
     }
     if (runSegment.length) segments.push(runSegment);
-    for (const x of pulls) segments.push(x.takes.map((take) => ({ take, role: x.role, reason: x.reason })));
+    pulls.forEach((x, i) => {
+      if (pullTakes[i].length) segments.push(pullTakes[i].map((take) => ({ take, role: x.role, reason: x.reason })));
+    });
     // A gap inside one passage is joined over only when no ayah of it waits (`waits` ignores what pieces took).
-    const rests = (id: number) => !waits(id, freshOf(passageOfAyah(id)));
+    const rests = (id: number) => !waits(id, freshAt(id));
     const joined = joinSegments(rescue && !rescueInRun ? [...segments, [{ take: rescue.take, role: 'rescue' }]] : segments, rests);
     const alone = (s: Segment) => s.length === 1 && s[0].role === 'rescue';
-    const rescueFolded = !!rescue && !joined.some(alone);
+    const rescueFolded = !!rescue && (rescueInRun || !joined.some(alone));
     const kept = inSurahOrder(joined.filter((s) => !alone(s)));
     const pieces = kept.map(pieceOf);
     const takes = kept.flatMap((s) => s.map((x) => x.take));
@@ -3640,15 +4271,17 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       ...(held && load.relearning ? { holdsRelearn: true } : {}),
       ...(returnedEarly.length ? { returnedEarly } : {}),
       ...(run.long ? { longAyah: true } : {}),
-      ...(repairOwed > EPS && pulls.some((x) => x.takes.some((t) => byNumber.get(t.passage)?.tier === 'repair')) ? { repairFirst: true } : {}),
+      ...(repairOwed > EPS && pulls.some((x) => x.takes.some((t) => t.ids.some((id) => recordAt(byNumber.get(t.passage), id)?.tier === 'repair'))) ? { repairFirst: true } : {}),
       ...flags('old'),
     });
     if (trace) {
       const chosen = new Map<number, Chosen>();
       for (const t of run.takes) chosen.set(t.passage, 'walk');
-      // A passage the run read in part and E46 finished stays the round's (`finishedRun`); its rest keeps its own reason
-      // in the piece's `joined`.
-      for (const x of pulls) for (const t of x.takes) if (!finishedRun.has(t.passage)) chosen.set(t.passage, x.role);
+      // A passage the run read in part and E46 finished stays the round's (`finishedRun`), as does a stretch read inside the
+      // run (E8: `pullTakes` holds what was not); their rest keeps its own reason in the piece's `joined`.
+      pulls.forEach((x, i) => {
+        for (const t of pullTakes[i]) if (!finishedRun.has(t.passage)) chosen.set(t.passage, x.role);
+      });
       if (rescueFolded) chosen.set(rescue!.take.passage, 'rescue');
       const runBegin = run.takes.length ? run.takes[0].ids[0] : begin;
       trace.old = {
@@ -3952,9 +4585,14 @@ function overloadedOf(keep: number, minutes: number, needed: number | null, behi
 /** Memorized passages (not recent, reviewed before) past their deadline (`deadlineDays`) at `now`: `planStatus().behind`. */
 function behindCount(passages: Scheduled[], now: number): number {
   let behind = 0;
+  // Counted in passages: a passage surveyed by stretches (E8) is behind once, however many of them are.
+  let last = 0;
   for (const p of passages) {
-    if (p.recent || !p.reviewedAt) continue;
-    if (daysPastDeadline(p.tier, p.interval, p.reviewedAt, now) > 0) behind++;
+    if (p.recent || !p.reviewedAt || p.passage === last) continue;
+    if (daysPastDeadline(p.tier, p.interval, p.reviewedAt, now) > 0) {
+      behind++;
+      last = p.passage;
+    }
   }
   return behind;
 }
@@ -4369,7 +5007,12 @@ function planWithTrace(snapshot: Snapshot, settings: PlanSettings, now: number, 
   return [...KIND_ORDER.flatMap((kind) => all.filter((task) => task.kind === kind)), ...extras];
 }
 
-type Explained = { tasks: Task[]; trace: PlanTrace; outlook: Map<number, PassageOutlook & { recordedAt: number; dueness: number }> };
+type ExplainedRow = PassageOutlook & { recordedAt: number; dueness: number };
+/**
+ * `outlook`: each passage's row (`outlookByPassage`'s choice, `rowFirst`, when it is surveyed by stretches); `parts`: the rows of
+ * each passage surveyed by stretches (E8), in mushaf order, so a reason names the stretch it is about (`whyOf`).
+ */
+type Explained = { tasks: Task[]; trace: PlanTrace; outlook: Map<number, ExplainedRow>; parts?: Map<number, ExplainedRow[]> };
 const explainMemo: Memo<Snapshot, Explained> = new WeakMap();
 
 /**
@@ -4387,22 +5030,25 @@ function explained(snapshot: Snapshot, settings: PlanSettings, now: number, toda
   const trace: PlanTrace = { slowed: 'none', weakShare: 0 };
   const tasks = planWithTrace(snapshot, settings, now, today, agenda, trace);
   const schedule = scheduleOf(snapshot, settings, now, masksOf(agenda, now), agenda.byHeart?.items, attendedOf(agenda));
-  const outlook = new Map(
-    schedule.passages.map((p) => [
-      p.passage,
-      {
-        passage: p.passage,
-        range: passageRange(p.passage),
-        strength: p.strength,
-        tier: p.tier,
-        intervalDays: p.interval,
-        dueDay: p.dueDay,
-        dueAt: startOf(p.dueDay),
-        recordedAt: p.reviewedAt,
-        dueness: dueness(p, now),
-      },
-    ]),
-  );
+  const outlook = new Map<number, ExplainedRow>();
+  const parts = new Map<number, ExplainedRow[]>();
+  const dueAtOf = dueAtsOf();
+  for (const p of schedule.passages) {
+    const row: ExplainedRow = {
+      passage: p.passage,
+      range: p.span ?? passageRange(p.passage),
+      strength: p.strength,
+      tier: p.tier,
+      intervalDays: p.interval,
+      dueDay: p.dueDay,
+      dueAt: dueAtOf(p.dueDay),
+      recordedAt: p.reviewedAt,
+      dueness: dueness(p, now),
+    };
+    const was = outlook.get(p.passage);
+    if (!was || rowFirst(row, was, now)) outlook.set(p.passage, row);
+    if (p.span) parts.set(p.passage, [...(parts.get(p.passage) ?? []), row]);
+  }
   for (const c of schedule.checks) {
     if (outlook.has(c.passage)) continue;
     let oldest = 0;
@@ -4410,7 +5056,7 @@ function explained(snapshot: Snapshot, settings: PlanSettings, now: number, toda
     const since = Math.max(oldest, c.item.at);
     outlook.set(c.passage, { ...heartOutlook(c), recordedAt: oldest, dueness: calendarDaysBetween(since, now) / c.interval });
   }
-  return { tasks, trace, outlook };
+  return { tasks, trace, outlook, ...(parts.size ? { parts } : {}) };
 }
 
 /** True when a saved plan still has pending tasks from the older page engine: rebuild it with `rebuildPlan`. */
@@ -4446,6 +5092,16 @@ export const NO_OUTLOOK: Outlook = { point: EVERY_DAY, early: EVERY_DAY, late: E
 /** Lines within which a goal's need counts as learned (the projection's own rounding). */
 const MARK_EPS = 0.02;
 const MAX_WEEKS = 52 * 60;
+
+/**
+ * The share of `tier` (row `index` of `weekShares`) that comes round in a week of the projection at this split's cycle,
+ * `Math.min(1, 7 / interval)`, from the table where the cycle is in it. A function, not a closure in `projectFinish`'s
+ * loop, which then compiles to a plain loop with its figures in locals (a closure in it had the loop compiled to a
+ * function called once a week, its figures in a shared context).
+ */
+function seenInWeek(split: Allocation, index: number, tier: OldTier, shares: Float64Array[] | null): number {
+  return shares ? shares[index][split.cycle] : Math.min(1, 7 / intervalDays(tier, split.cycle, split.levers));
+}
 
 /**
  * Walks the plan forward a week at a time, letting review grow as more is
@@ -4612,20 +5268,20 @@ function projectFinish(
     // are seen twice a cycle and repaired to standard; shaky ones cost what solid ones do.
     // Nothing is assumed to rise further: only what is firm or settled today is costed lighter,
     // so the estimate does not promise on the reciter's behalf.
-    // The intervals from the same table `allocate` reads (exactly `intervalDays`), not worked out four times a week.
-    const table = split.cycle < RATIO_CYCLES ? cycleRatios(split.levers) : null;
-    const seen = (tier: OldTier) => Math.min(1, 7 / (table ? table[TIER_INDEX[tier]][split.cycle] : intervalDays(tier, split.cycle, split.levers)));
-    const seenRepair = seen('repair');
+    // The shares from a table kept with the one `allocate` reads (exactly `Math.min(1, 7 / intervalDays(...))`), not
+    // worked out four times a week.
+    const shares = split.cycle < RATIO_CYCLES ? weekShares(split.levers) : null;
+    const seenRepair = seenInWeek(split, 0, 'repair', shares);
     const repaired = held.repair * seenRepair;
     cost.repair -= cost.repair * seenRepair;
     held.repair -= repaired;
     // Each solid tier, in order (standard, firm, settled): what was above the solid pace, less the share that came round.
     const extraStandard = Math.max(0, cost.standard - held.standard * strong);
-    cost.standard = held.standard * strong + extraStandard * (1 - seen('standard'));
+    cost.standard = held.standard * strong + extraStandard * (1 - seenInWeek(split, 1, 'standard', shares));
     const extraFirm = Math.max(0, cost.firm - held.firm * strong);
-    cost.firm = held.firm * strong + extraFirm * (1 - seen('firm'));
+    cost.firm = held.firm * strong + extraFirm * (1 - seenInWeek(split, 2, 'firm', shares));
     const extraSettled = Math.max(0, cost.settled - held.settled * strong);
-    cost.settled = held.settled * strong + extraSettled * (1 - seen('settled'));
+    cost.settled = held.settled * strong + extraSettled * (1 - seenInWeek(split, 3, 'settled', shares));
     held.standard += repaired + weekFour;
     cost.standard += (repaired + weekFour) * strong;
     recentExtra = 0;
