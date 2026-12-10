@@ -39,7 +39,7 @@ import { AyahState, calendarDaysBetween, type Confidence, DAY_MS, dayKey } from 
 import { juz, NOW, snapshotOf } from '@/lib/testing';
 import { auditScenario, idsOf } from '@/lib/testing-gen';
 import { passagePastDeadline } from '@/lib/testing-metrics';
-import { describeLong, mixedStart, type Pattern, simulate, type SimDay, spread } from '@/lib/testing-sim';
+import { asideMask, describeLong, mixedStart, type Pattern, simulate, type SimDay, spread } from '@/lib/testing-sim';
 import { rowReason, whyOf } from '@/lib/why';
 import { mainTitle } from '@/ui/task-look';
 
@@ -718,13 +718,16 @@ describe('late material the run stops short of is read in the minutes left unuse
   });
 });
 
-describe('the run ends at the passage a rescue reads part of (E51)', () => {
+describe("a rescue of a passage the run reads on in is read in the run's piece (E51)", () => {
   // E51 (the fifth review, 2026-12-10; on 2cf06f8 too): passage by passage, the run read on through the passage a rescue
   // took part of, so the passage was read in pieces around the rescue, against "no passage is in two pieces in a day"
-  // (by whole surahs the run already ended at it); three of 54,000 days of the review's grid. One day saved
-  // trajectory-free in `__fixtures__/e51-rescue-in-run.json`, from that grid (Juz 26 to 30 at full strength,
-  // `spread(26, 30, 1, 56)`, 5 minutes, Sunday to Thursday, keep, partial, seed 4; day 146, on E12 with E50 and E46): the
-  // run read An-Nazi'at 18–46 (5730–5758), stepped over the rescue's 'Abasa 1–8 (5759–5766), and read on to 'Abasa 28.
+  // (by whole surahs the run ends at it); three of 54,000 days of the review's grid. One day saved trajectory-free in
+  // `__fixtures__/e51-rescue-in-run.json`, from that grid (Juz 26 to 30 at full strength, `spread(26, 30, 1, 56)`, 5
+  // minutes, Sunday to Thursday, keep, partial, seed 4; day 146, on E12 with E50 and E46): the run read An-Nazi'at 18–46
+  // (5730–5758), stepped over the rescue's 'Abasa 1–8 (5759–5766), and read on to 'Abasa 28. Ending the run at the
+  // rescued passage (bf59a4a) kept the passage whole but left the minutes after it unused while late material waited (the
+  // sixth review: 43 of the day's 674 late ayahs read in place of 63, 3.56 minutes of 5 in place of 4.99): the run reads
+  // on, and the rescue is read in its piece.
   const d = restored(savedIn('e51-rescue-in-run.json')['spread-26-30-5-min-sun-thu-keep-partial-seed-4-day-146']);
   const abasa = surahRange(80);
   const rescued = (tasks: Task[]) => [
@@ -747,6 +750,33 @@ describe('the run ends at the passage a rescue reads part of (E51)', () => {
   });
   test('every passage is in one piece of the day', () => {
     expect(inPieces(buildPlan(d.snapshot, d.settings, d.time, d.agenda))).toEqual([]);
+  });
+  // The day's late ayahs (memorized, past their deadline: the review's measure) and those of them review reads today.
+  const lateRead = (tasks: Task[]) => {
+    const read = new Set(idsOf(tasks.filter((t) => t.kind !== 'new').flatMap((t) => t.ranges)));
+    const mask = asideMask(d.agenda, d.time);
+    let total = 0;
+    let inPlan = 0;
+    for (const o of passageOutlook(d.snapshot, d.settings, d.time, d.agenda)) {
+      if (o.tier === 'recent' || o.byHeart) continue;
+      for (const id of idsOf([o.range])) {
+        const at = d.snapshot.reviewedAt[id];
+        if (d.snapshot.state[id] !== AyahState.Memorized || mask[id] || !at || daysPastDeadline(o.tier, o.intervalDays, at, d.time) <= 0) continue;
+        total++;
+        if (read.has(id)) inPlan++;
+      }
+    }
+    return { total, read: inPlan };
+  };
+  test("the run reads on past the rescue, which joins its piece: late material read as before bf59a4a, review within the budget", () => {
+    const tasks = buildPlan(d.snapshot, d.settings, d.time, d.agenda);
+    const old = tasks.find((t) => t.kind === 'old')!;
+    const run = old.pieces!.find((p) => p.role === 'run')!;
+    expect(run.joined?.filter((j) => j.role === 'rescue').map((j) => j.ranges)).toEqual([[{ start: abasa.start, end: abasa.start + 7 }]]);
+    expect(run.ranges.some((r) => r.start <= abasa.start + 8 && abasa.start + 8 <= r.end)).toBe(true);
+    expect(lateRead(tasks)).toEqual({ total: 674, read: expect.any(Number) });
+    expect(lateRead(tasks).read).toBeGreaterThanOrEqual(63);
+    expect(tasks.filter((t) => t.kind !== 'new').reduce((m, t) => m + (t.minutes ?? 0), 0)).toBeLessThanOrEqual(d.settings.minutes + 1e-9);
   });
 });
 

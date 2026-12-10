@@ -3024,14 +3024,13 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const anyLate = old.some((p) => p.reviewedAt > 0 && ageOf(p) > deadlineOf(p));
   let keepWhole = !tight && !anyLate;
   const inOld = (p: Scheduled) => !p.recent && !p.young && !exclude.has(p.passage);
-  const runWalk = (whole: boolean, start: number, limit: number, over: number, lateRoom = 0, late: (p: Scheduled) => boolean = () => false, taken: (p: number) => boolean = () => false) => {
-    // The rescued passage ends the run too, by whole surahs or passage by passage: reading on through it would read it in
-    // pieces around the rescue (E51: passage by passage, the run read on through it and the passage was in three).
-    const ends = (n: number) => taken(n) || rescue?.take.passage === n;
-    return whole
-      ? walkWhole(byNumber, ayahsOf, allOf, eligible, inOld, start, limit, Math.min(dayAllowance(budget), over), early, lateRoom, late, ends, owes)
-      : walk(byNumber, ayahsOf, eligible, start, limit, false, early, lateRoom, late, ends);
-  };
+  // By whole surahs the rescued passage ends the run too: reading on through it would read it in two pieces. Passage by
+  // passage the run reads on through it, past the rescue's ayahs, and the rescue is read in the run's piece where it
+  // falls (below: E51).
+  const runWalk = (whole: boolean, start: number, limit: number, over: number, lateRoom = 0, late: (p: Scheduled) => boolean = () => false, taken: (p: number) => boolean = () => false) =>
+    whole
+      ? walkWhole(byNumber, ayahsOf, allOf, eligible, inOld, start, limit, Math.min(dayAllowance(budget), over), early, lateRoom, late, (n) => taken(n) || rescue?.take.passage === n, owes)
+      : walk(byNumber, ayahsOf, eligible, start, limit, false, early, lateRoom, late, taken);
   const reach = !skip.has('old') ? runWalk(keepWhole, begin, baseLeft, Math.max(0, free - baseLeft)) : null;
   const inReach = new Set(reach?.takes.map((t) => t.passage) ?? []);
   // Late material (past its deadline) the walk does not reach today is paid first, up to the whole
@@ -3559,11 +3558,25 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     // Each piece as the takes it reads, each take with why it was chosen; a rescue that runs on from a
     // piece (or into one) is read with it rather than as a task of its own.
     const segments: Segment[] = [];
-    if (run.takes.length) segments.push(run.takes.map((take) => ({ take, role: 'run' as const })));
+    // A rescue of a passage the run reads on in (passage by passage the run steps over the rescue's ayahs, the first of the
+    // passage, and reads the rest) is read in the run's piece, before the run's part of that passage: the passage in one
+    // piece, the run's minutes as before (E51, sixth review: ending the run at the rescued passage instead left the minutes
+    // after it unused while late material waited). Otherwise the rescue joins a piece it runs on from or into, or is its own
+    // task (`joinSegments`).
+    const runSegment: Segment = run.takes.map((take) => ({ take, role: 'run' as const }));
+    let rescueInRun = false;
+    if (rescue) {
+      const at = run.takes.findIndex((t) => t.passage === rescue!.take.passage);
+      if (at >= 0 && run.takes[at].ids[0] > rescue.take.ids[rescue.take.ids.length - 1]) {
+        runSegment.splice(at, 0, { take: rescue.take, role: 'rescue' });
+        rescueInRun = true;
+      }
+    }
+    if (runSegment.length) segments.push(runSegment);
     for (const x of pulls) segments.push(x.takes.map((take) => ({ take, role: x.role, reason: x.reason })));
     // A gap inside one passage is joined over only when no ayah of it waits (`waits` ignores what pieces took).
     const rests = (id: number) => !waits(id, freshOf(passageOfAyah(id)));
-    const joined = joinSegments(rescue ? [...segments, [{ take: rescue.take, role: 'rescue' }]] : segments, rests);
+    const joined = joinSegments(rescue && !rescueInRun ? [...segments, [{ take: rescue.take, role: 'rescue' }]] : segments, rests);
     const alone = (s: Segment) => s.length === 1 && s[0].role === 'rescue';
     const rescueFolded = !!rescue && !joined.some(alone);
     const kept = inSurahOrder(joined.filter((s) => !alone(s)));
