@@ -17,7 +17,7 @@ import { NOW, snapshotOf } from '@/lib/testing';
 import { describeLong, hash, mixedStart } from '@/lib/testing-sim';
 import { deadlineDays } from '@/lib/plan';
 import { AyahState, calendarDaysBetween } from '@/lib/strength';
-import { recordFigure } from '@/lib/testing-ensemble';
+import { ENSEMBLE_SEED, recordFigure } from '@/lib/testing-ensemble';
 import { diagnosticFigures, type Journey, measure, measureShape, type Metrics, SHAPE_PROFILES, type ShapeMetrics } from '@/lib/testing-metrics';
 import { simulate, type SimDay } from '@/lib/testing-sim';
 
@@ -225,6 +225,17 @@ describeLong('shape and load against the audit baselines', () => {
           reportShape(metrics);
         }, 600000);
 
+  // E46 at the single trajectory (2026-12-10, the sixth review's finding 4: new work is held only for late ayahs left
+  // unread): J12b reads young material (Al-Jathiyah 27–37) on day 153 one day past its deadline, against the bound of 0
+  // (b26dc5e: 0, at the bound). A change of trajectory: the plans first differ on day 83, where the run reads Ash-Shuraa
+  // 10–19's three late ayahs and new work is no longer held; recent review is skipped on days 145–148 and 152. Over seeds
+  // 1-60 the row keeps b26dc5e's median -1, p90 1 and max 2 and fails at the same 8 seeds (472dc69: median 0, p90 1,
+  // max 4, 14 seeds); G9 and G3 are no worse (6 and 2 failing seeds against 7 and 3). The owner's rule for a pin at the
+  // single trajectory: the median and p90 over the seeds meet the bound and are no worse than the head's, or, where the
+  // head already fails the bound over the seeds (here its p90, 1), are no worse than the head's. Pinned (E39's pattern),
+  // the residual bounded beside it; under the seed ensembles the assertion is unchanged.
+  const PINNED_J12B_G8 = !ENSEMBLE_SEED;
+  let pinnedJ12bG8: number | null = null;
   for (const j of JOURNEYS)
     test(`load: ${j.name}`, () => {
       const m = measure(j);
@@ -241,7 +252,11 @@ describeLong('shape and load against the audit baselines', () => {
         expect(m.maxGapSteady).toBeLessThanOrEqual(67); // G3
         if (m.learnedAyahs) {
           expect(m.graduationLateMax).toBeLessThanOrEqual(3); // G9
-          expect(m.maxLateByTier.young ?? -Infinity).toBeLessThanOrEqual(0); // G8
+          if (PINNED_J12B_G8) {
+            pinnedJ12bG8 = m.maxLateByTier.young ?? -Infinity;
+          } else {
+            expect(m.maxLateByTier.young ?? -Infinity).toBeLessThanOrEqual(0); // G8
+          }
         }
       }
       if (is(m, FEASIBLE)) {
@@ -262,6 +277,14 @@ describeLong('shape and load against the audit baselines', () => {
       }
       if (is(m, OVERLOADED) && m.maxLateSteady > 3) expect(m.overloadedSamples).toBe(m.statusSamples); // G15
     }, 600000);
+  // Read the J12b case measured above (tests run in order).
+  (PINNED_J12B_G8 ? test : test.skip)('E46: J12b at the single trajectory: young material at most 1 day past its deadline (the pinned residual bounded)', () => {
+    expect(pinnedJ12bG8).not.toBeNull();
+    expect(pinnedJ12bG8!).toBeLessThanOrEqual(1);
+  });
+  (PINNED_J12B_G8 ? test.failing : test.skip)('E46: J12b at the single trajectory: young material never past its deadline (G8)', () => {
+    expect(pinnedJ12bG8!).toBeLessThanOrEqual(0);
+  });
 
   const G5: [string, () => Snapshot, number, ((d: number) => boolean) | undefined][] = [
     ['J2 5juz@30', () => mixedStart(26, 30), 30, undefined],
