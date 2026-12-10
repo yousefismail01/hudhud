@@ -968,6 +968,36 @@ describe('on a day with late material, whole surahs spend no more of the allowan
   });
 });
 
+describe('a piece pulled forward finishes its due passage when the day has the minutes (E52)', () => {
+  // E52 (2026-12-10, found measuring E8's J15 residual; open, the rule not designed yet): a piece pulled forward stops
+  // inside a due passage at its own room (its share of older review; a room under one ayah reads the first ayah alone;
+  // no tail allowance while repair or past-due minutes are held), and E46 never finishes a passage pulled today, so the
+  // rest of the passage waits while older review and the day leave minutes unused. After the fix: the piece reads its
+  // passage's due remainder that day, within the budget. Evidence: J15, seeds 1-10, owed remainders left with the
+  // minutes to read them in 84 of 489 cases on 6b410ee and 71 of 471 on 3b101c5 (pre-existing, not E8's). Saved
+  // trajectory-free in `__fixtures__/e52-pulled-remainder.json` (J15 at 15 minutes, seed 2, day 30; the same plan on
+  // 3b101c5): old review is the day's only task; its piece reads Al-Saff 10 alone of Al-Saff 10–14, repair and 40 days
+  // past due; Al-Saff 11–14 cost 1.33 minutes at the walk's price, and older review and the day each leave 2.18 unused.
+  const d = restored(savedIn('e52-pulled-remainder.json')['j15-seed-2-day-30']);
+  const passage = { start: S(61, 10), end: S(61, 14) };
+  test('premise: old review alone, its piece reads Al-Saff 10 of a repair passage past due, and the day leaves minutes', () => {
+    expect(passageRange(passageOfAyah(passage.start))).toEqual(passage);
+    const { tasks } = explainPlan(d.snapshot, d.settings, d.time, [], d.agenda);
+    expect(tasks.map((t) => t.kind)).toEqual(['old']);
+    expect(tasks[0].ranges).toContainEqual({ start: S(61, 10), end: S(61, 10) });
+    for (let id = S(61, 11); id <= passage.end; id++) expect(covers(tasks[0], id)).toBe(false);
+    const o = passageOutlook(d.snapshot, d.settings, d.time, d.agenda).find((x) => x.range.start <= passage.start && passage.start <= x.range.end)!;
+    expect([o.tier, o.dueDay, calendarDaysBetween(o.dueAt, d.time)]).toEqual(['repair', '2026-11-06', 40]);
+    expect(d.settings.minutes - (tasks[0].minutes ?? 0)).toBeGreaterThan(2.1);
+  });
+  pinned('the piece reads Al-Saff 11–14 too, within the budget', () => {
+    const { tasks } = explainPlan(d.snapshot, d.settings, d.time, [], d.agenda);
+    const old = tasks.find((t) => t.kind === 'old')!;
+    for (let id = passage.start; id <= passage.end; id++) expect(covers(old, id)).toBe(true);
+    expect(tasks.reduce((m, t) => m + (t.minutes ?? 0), 0)).toBeLessThanOrEqual(d.settings.minutes + 1e-9);
+  });
+});
+
 describe('a run that comes round to where it began has read a full lap (sixth review, finding 5)', () => {
   // The sixth independent review (2026-12-10): E12's choice measured how far each run got round as the distance from
   // where it began to where it stopped, so a run passage by passage that came round to where it began read as having gone
