@@ -1,38 +1,66 @@
-# Hifz
+# Hudhud
 
-An app that plans and tracks Quran memorization. The reciter says what they already know and how much time they have each day; the app builds a daily plan that protects what is memorized before adding anything new, and rewards consistency.
+**A daily Quran memorization planner that helps reciters retain what they know while making steady progress toward new memorization.**
 
-Hifz is offline-only. Everything is stored on the device in SQLite. The app does not show or play the Quran: the reciter recites from memory with their own mushaf closed, then rates how it went.
+Hudhud builds a personalized daily plan from the reciter's existing memorization, available study time and schedule. Review is prioritized before new material, and the plan adapts to recitation feedback.
 
-Built with Expo SDK 58, React Native, Expo Router and TypeScript. iOS is the primary platform.
+Built with React Native, Expo Router, TypeScript and SQLite, with iOS as the primary platform. This repository is in active development.
 
-## Running it
+## Features
 
-```bash
-npm install
-npx expo start        # then press i for the iOS simulator
+- Personalized planning for recent review, long-term review, new memorization and relearning.
+- A memory-strength model that accounts for time since review and recitation performance.
+- Completion tracking, progress projections, streaks and surah emblems.
+- Persistent daily plans and on-device progress storage.
+
+## Engineering
+
+The planning and persistence layers are designed to keep progress consistent across recitations, plan rebuilds and app restarts.
+
+| Component | Responsibility |
+| --- | --- |
+| `src/lib/plan.ts` | Allocates the daily time budget, prioritizes review and constructs tasks. |
+| `src/lib/strength.ts` | Computes effective memory strength using exponential decay. |
+| `src/lib/snapshot.ts` | Immutable in-memory read model using typed arrays indexed by ayah. |
+| `src/lib/recitation.ts` | Pure recitation-result computation. |
+| `src/lib/db.ts` | Durable SQLite storage, transactions and versioned schema migrations. |
+| `src/state/store.tsx` | Centralized progress mutations and plan reconciliation. |
+
+The Quran's 6,236 ayahs are modeled as contiguous global IDs, allowing surah, page and juz boundaries to be represented as ranges. Completing a recitation follows a compute → commit → publish sequence: persistent changes are committed in a transaction before in-memory progress is updated.
+
+## Getting started
+
+Install Node.js and npm. For the iOS simulator, install Xcode and its simulator tools.
+
+```sh
+npm ci
+npm run ios
 ```
 
-## Checks
+Alternatively, start the Expo development server with `npm start`.
 
-```bash
-npm test              # unit tests for the planning and progress logic
+## Quality checks
+
+```sh
+npm test
 npm run typecheck
-npx expo lint
+npm run lint
 ```
 
-Run all three before calling a change done.
+Jest covers the planning and progress logic, with a fixed timezone for deterministic date tests.
 
-## Where things are
+## Repository layout
 
-| Path | What it holds |
-|---|---|
-| `src/app/` | Screens and routes (Expo Router). Routes only. |
-| `src/components/` | Shared UI: text, cards, buttons, motion, onboarding. |
-| `src/lib/` | The logic: plan engine, memory model, database, rewards. |
-| `src/state/store.tsx` | The store. The only code that writes progress. |
-| `src/data/` | The structure of the Quran: surah, page and juz boundaries. |
-| `src/emblems/` | Surah emblems and their tiers. |
-| `docs/` | Audit, product description, design system, roadmap, milestone plans. |
+| Path | Responsibility |
+| --- | --- |
+| `src/app/` | Expo Router screens and navigation |
+| `src/components/` | Shared UI, onboarding and motion |
+| `src/lib/` | Domain logic, persistence and rewards |
+| `src/state/` | Application state and mutations |
+| `src/data/` | Quran structure and metadata |
+| `src/emblems/` | Surah achievement emblems |
+| `docs/` | Product, design and engineering documentation |
 
-`CLAUDE.md` describes the architecture and conventions in detail. `docs/ROADMAP.md` lists planned work.
+See [CLAUDE.md](CLAUDE.md) for architecture and development conventions and [docs/ROADMAP.md](docs/ROADMAP.md) for planned work.
+
+See [LICENSE](LICENSE) for licensing terms.
