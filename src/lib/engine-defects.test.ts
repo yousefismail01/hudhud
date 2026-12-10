@@ -57,6 +57,22 @@ const recite = (snapshot: Snapshot, agenda: typeof NO_AGENDA, settings: PlanSett
 };
 const settled = (s: ReturnType<typeof auditScenario>) => settleAgenda(s.agenda, s.snapshot, s.settings, NOW).agenda;
 
+/** Days saved trajectory-free in `__fixtures__/<file>`: the settings, time and agenda, and progress as runs of ayahs alike. */
+type SavedDay = { settings: PlanSettings; time: number; agenda: Agenda; runs: [number, number, number, number, number, number][] };
+const savedIn = (file: string) =>
+  JSON.parse(jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs').readFileSync(`${process.cwd()}/src/lib/__fixtures__/${file}`, 'utf8')) as Record<string, SavedDay>;
+const restored = (day: SavedDay) => {
+  const snapshot = emptySnapshot();
+  for (const [first, last, state, strength, reviewedAt, memorizedAt] of day.runs)
+    for (let id = first; id <= last; id++) {
+      snapshot.state[id] = state;
+      snapshot.strength[id] = strength;
+      snapshot.reviewedAt[id] = reviewedAt;
+      snapshot.memorizedAt[id] = memorizedAt;
+    }
+  return { ...day, snapshot };
+};
+
 // Simulated runs shared by the shape pins (E9–E11): growing from Juz 'Amma with mixed ratings, as shape.md's
 // `growing-from-amma_30_mixed` (days 25 and 73 are the audit's D1 fixtures) and `_45_mixed` (day 132 is D2's).
 const runs = new Map<string, SimDay[]>();
@@ -621,20 +637,6 @@ describe('late material the run stops short of is read in the minutes left unuse
   //   Al-Hujurat 7: 28.31 of 30, new work held.
   // (E46's own saved days on branch e46, `e46-in-reach.json`, leave no such minutes on either engine: the rule reads
   // nothing there.)
-  const fs = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs');
-  type Saved = { settings: PlanSettings; time: number; agenda: Agenda; runs: [number, number, number, number, number, number][] };
-  const savedIn = (file: string) => JSON.parse(fs.readFileSync(`${process.cwd()}/src/lib/__fixtures__/${file}`, 'utf8')) as Record<string, Saved>;
-  const restored = (day: Saved) => {
-    const snapshot = emptySnapshot();
-    for (const [first, last, state, strength, reviewedAt, memorizedAt] of day.runs)
-      for (let id = first; id <= last; id++) {
-        snapshot.state[id] = state;
-        snapshot.strength[id] = strength;
-        snapshot.reviewedAt[id] = reviewedAt;
-        snapshot.memorizedAt[id] = memorizedAt;
-      }
-    return { ...day, snapshot };
-  };
   const saved = savedIn('e46-unused.json');
   const named: Record<string, number> = { 'ten-juz-30-lighter-seed-3-day-91': 455, 'ten-juz-30-lighter-seed-29-day-148': 450 };
   const days = Object.entries(named).map(([name, passage]) => ({ name, passage, ...restored(saved[name]) }));
@@ -713,5 +715,37 @@ describe('late material the run stops short of is read in the minutes left unuse
     const why = whyOf(old, d.snapshot, d.settings, d.time, [], d.agenda);
     const row = why.kind === 'old' ? why.passages.find((p) => p.passage === d.passage) : undefined;
     expect(row && rowReason(row, 'old')).toBe('Next in your review round');
+  });
+});
+
+describe('the run ends at the passage a rescue reads part of (E51)', () => {
+  // E51 (the fifth review, 2026-12-10; on 2cf06f8 too): passage by passage, the run read on through the passage a rescue
+  // took part of, so the passage was read in pieces around the rescue, against "no passage is in two pieces in a day"
+  // (by whole surahs the run already ended at it); three of 54,000 days of the review's grid. One day saved
+  // trajectory-free in `__fixtures__/e51-rescue-in-run.json`, from that grid (Juz 26 to 30 at full strength,
+  // `spread(26, 30, 1, 56)`, 5 minutes, Sunday to Thursday, keep, partial, seed 4; day 146, on E12 with E50 and E46): the
+  // run read An-Nazi'at 18–46 (5730–5758), stepped over the rescue's 'Abasa 1–8 (5759–5766), and read on to 'Abasa 28.
+  const d = restored(savedIn('e51-rescue-in-run.json')['spread-26-30-5-min-sun-thu-keep-partial-seed-4-day-146']);
+  const abasa = surahRange(80);
+  const rescued = (tasks: Task[]) => [
+    ...tasks.filter((t) => t.kind === 'rescue').flatMap((t) => t.ranges),
+    ...(tasks.find((t) => t.kind === 'old')?.pieces ?? []).flatMap((p) => (p.joined ?? []).filter((j) => j.role === 'rescue').flatMap((j) => j.ranges)),
+  ];
+  // Each passage read today in more than one piece: old review's pieces and a rescue of its own.
+  const inPieces = (tasks: Task[]) => {
+    const count = new Map<number, number>();
+    const pieces = [...(tasks.find((t) => t.kind === 'old')?.pieces ?? []).map((p) => p.ranges), ...tasks.filter((t) => t.kind === 'rescue').map((t) => t.ranges)];
+    for (const ranges of pieces) for (const p of new Set(idsOf(ranges).map(passageOfAyah))) count.set(p, (count.get(p) ?? 0) + 1);
+    return [...count].filter(([, n]) => n > 1).map(([p]) => p);
+  };
+  test("premise: the rescue reads 'Abasa 1–8, the walk stands before 'Abasa, and the rest of it waits", () => {
+    const tasks = buildPlan(d.snapshot, d.settings, d.time, d.agenda);
+    expect(rescued(tasks)).toEqual([{ start: abasa.start, end: abasa.start + 7 }]);
+    expect(passageRange(passageOfAyah(abasa.start))).toEqual(abasa);
+    expect(d.agenda.walk).toBe(S(79, 18));
+    expect(d.snapshot.state[abasa.start + 8]).toBe(AyahState.Memorized);
+  });
+  test('every passage is in one piece of the day', () => {
+    expect(inPieces(buildPlan(d.snapshot, d.settings, d.time, d.agenda))).toEqual([]);
   });
 });

@@ -3024,11 +3024,14 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const anyLate = old.some((p) => p.reviewedAt > 0 && ageOf(p) > deadlineOf(p));
   let keepWhole = !tight && !anyLate;
   const inOld = (p: Scheduled) => !p.recent && !p.young && !exclude.has(p.passage);
-  const runWalk = (whole: boolean, start: number, limit: number, over: number, lateRoom = 0, late: (p: Scheduled) => boolean = () => false, taken: (p: number) => boolean = () => false) =>
-    whole
-      ? // The rescued passage ends the run too: reading on through it would read it in two pieces.
-        walkWhole(byNumber, ayahsOf, allOf, eligible, inOld, start, limit, Math.min(dayAllowance(budget), over), early, lateRoom, late, (n) => taken(n) || rescue?.take.passage === n, owes)
-      : walk(byNumber, ayahsOf, eligible, start, limit, false, early, lateRoom, late, taken);
+  const runWalk = (whole: boolean, start: number, limit: number, over: number, lateRoom = 0, late: (p: Scheduled) => boolean = () => false, taken: (p: number) => boolean = () => false) => {
+    // The rescued passage ends the run too, by whole surahs or passage by passage: reading on through it would read it in
+    // pieces around the rescue (E51: passage by passage, the run read on through it and the passage was in three).
+    const ends = (n: number) => taken(n) || rescue?.take.passage === n;
+    return whole
+      ? walkWhole(byNumber, ayahsOf, allOf, eligible, inOld, start, limit, Math.min(dayAllowance(budget), over), early, lateRoom, late, ends, owes)
+      : walk(byNumber, ayahsOf, eligible, start, limit, false, early, lateRoom, late, ends);
+  };
   const reach = !skip.has('old') ? runWalk(keepWhole, begin, baseLeft, Math.max(0, free - baseLeft)) : null;
   const inReach = new Set(reach?.takes.map((t) => t.passage) ?? []);
   // Late material (past its deadline) the walk does not reach today is paid first, up to the whole
