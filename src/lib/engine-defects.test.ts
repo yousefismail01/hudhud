@@ -19,6 +19,7 @@ import {
   type Agenda,
   buildPlan,
   dayAllowance,
+  daysPastDeadline,
   DEFAULT_SETTINGS,
   deadlineDays,
   explainPlan,
@@ -29,6 +30,7 @@ import {
   type Task,
   withoutTailRule,
 } from '@/lib/plan';
+import { pausedOn } from '@/lib/pause';
 import { rebuildDay } from '@/lib/rebuild';
 import { applyRecitation } from '@/lib/recitation';
 import { stopPoints, stoppedTask } from '@/lib/stopped';
@@ -36,6 +38,7 @@ import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, type Confidence, DAY_MS, dayKey } from '@/lib/strength';
 import { juz, NOW, snapshotOf } from '@/lib/testing';
 import { auditScenario, idsOf } from '@/lib/testing-gen';
+import { passagePastDeadline } from '@/lib/testing-metrics';
 import { describeLong, mixedStart, type Pattern, simulate, type SimDay, spread } from '@/lib/testing-sim';
 import { mainTitle } from '@/ui/task-look';
 
@@ -591,5 +594,74 @@ describe("late pieces read from new work's time stay within it", () => {
     const tasks = buildPlan(snapshot, saved.settings, saved.time, saved.agenda);
     const review = tasks.filter((t) => t.kind === 'old' || t.kind === 'recent' || t.kind === 'rescue').reduce((m, t) => m + (t.minutes ?? 0), 0);
     expect(review).toBeLessThanOrEqual(saved.settings.minutes + 1e-6);
+  });
+});
+
+describe('late material the run stops short of is read in the minutes left unused (E46)', () => {
+  // E46: late material inside the first pass's reach is neither late material to pay first (`pastDue`) nor a pull
+  // candidate, since the walk would read it; when rescue and the pieces leave the run too little to read it, it waits,
+  // new work is held for it, and the day's minutes go unused. Two days saved trajectory-free in
+  // `__fixtures__/e46-unused.json`, from ten juz at 30 (`mixedStart(21, 30)`), mixed, lighter days of 14 from day 40 and
+  // 7 from day 100, goals and by heart settled as the reciters' run does; neither is a lighter day. Each names the late
+  // passage the run stopped inside:
+  // - seed 3, day 91, saved on 2cf06f8 with the lighter-day fix (E50): the run read Qaf 1 to Adh-Dhariyat 18 and left
+  //   Adh-Dhariyat 19–23 (passage 455), 38 days since their last review: 24.58 of 30 minutes planned, new work held.
+  // - seed 29, day 148, saved on the weak-stretch engine (E8, with E50), where the lighter-days row failed: the run
+  //   stopped at Al-Hujurat 6, inside Al-Hujurat 1–10 (passage 450), whose last ayah was 40 days since its review against
+  //   a deadline of 39: 21.44 of 30 minutes planned, new work held. On 2cf06f8 with E50 the same state stops at
+  //   Al-Hujurat 7: 28.31 of 30, new work held.
+  // (E46's own saved days on branch e46, `e46-in-reach.json`, leave no such minutes on either engine: the rule reads
+  // nothing there.)
+  const fs = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs');
+  type Saved = { settings: PlanSettings; time: number; agenda: Agenda; runs: [number, number, number, number, number, number][] };
+  const saved = JSON.parse(fs.readFileSync(`${process.cwd()}/src/lib/__fixtures__/e46-unused.json`, 'utf8')) as Record<string, Saved>;
+  const named: Record<string, number> = { 'ten-juz-30-lighter-seed-3-day-91': 455, 'ten-juz-30-lighter-seed-29-day-148': 450 };
+  const days = Object.entries(named).map(([name, passage]) => {
+    const day = saved[name];
+    const snapshot = emptySnapshot();
+    for (const [first, last, state, strength, reviewedAt, memorizedAt] of day.runs)
+      for (let id = first; id <= last; id++) {
+        snapshot.state[id] = state;
+        snapshot.strength[id] = strength;
+        snapshot.reviewedAt[id] = reviewedAt;
+        snapshot.memorizedAt[id] = memorizedAt;
+      }
+    return { name, passage, ...day, snapshot };
+  });
+  type Day = (typeof days)[number];
+  // Each late passage's ayahs past the deadline by their own last review, and how many of them today's tasks read.
+  const lateRead = (d: Day, tasks: Task[]) =>
+    passageOutlook(d.snapshot, d.settings, d.time, d.agenda)
+      .filter((o) => (passagePastDeadline(o, d.snapshot, d.time) ?? 0) > 0)
+      .map((o) => {
+        let late = 0;
+        let read = 0;
+        for (let id = o.range.start; id <= o.range.end; id++) {
+          const at = d.snapshot.reviewedAt[id];
+          if (d.snapshot.state[id] !== AyahState.Memorized || !at || daysPastDeadline(o.tier, o.intervalDays, at, d.time) <= 0) continue;
+          late++;
+          if (tasks.some((t) => covers(t, id))) read++;
+        }
+        return { passage: o.passage, late, read };
+      });
+
+  // The premise: the passage named is past its deadline on an ordinary day. When an engine change moves a day, the test
+  // below says nothing for it and the day is saved again.
+  test.each(days.map((d) => [d.name, d] as const))('premise (%s): the passage named is past its deadline, not on a lighter day', (_, d) => {
+    expect(pausedOn(d.agenda.pause, dayKey(d.time))).toBe(false);
+    expect(lateRead(d, buildPlan(d.snapshot, d.settings, d.time, d.agenda)).map((x) => x.passage)).toContain(d.passage);
+  });
+
+  test.each(days.map((d) => [d.name, d] as const))('%s: read whole in the minutes left unused, review within the budget, new work not held for it', (_, d) => {
+    const tasks = buildPlan(d.snapshot, d.settings, d.time, d.agenda);
+    expect(lateRead(d, tasks).filter((x) => x.read < x.late)).toEqual([]);
+    const review = tasks.filter((t) => t.kind === 'old' || t.kind === 'recent' || t.kind === 'rescue').reduce((m, t) => m + (t.minutes ?? 0), 0);
+    expect(review).toBeLessThanOrEqual(d.settings.minutes + 1e-6);
+    expect(tasks.some((t) => t.holdsNew)).toBe(false);
+    // No idle minutes while late material waits (the reciters' rule: the day planned to its minutes less the allowance).
+    expect(tasks.reduce((m, t) => m + (t.minutes ?? 0), 0)).toBeGreaterThanOrEqual(d.settings.minutes - dayAllowance(d.settings.minutes));
+    // One stretch: the rest of the passage is read on from where the run stopped, in the run's piece.
+    const { start, end } = passageRange(d.passage);
+    expect(tasks.find((t) => t.kind === 'old')!.pieces!.filter((p) => p.ranges.some((r) => r.start <= end && r.end >= start)).length).toBe(1);
   });
 });

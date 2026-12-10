@@ -1780,9 +1780,9 @@ export type PlanTrace = {
     wrapped: boolean;
     /** Minutes of the task pulled forward (overdue or back early) rather than walked. */
     pulledMinutes: number;
-    /** Of those, what the second pull pass took of minutes the run left unused (E42b): beyond the pieces' share. */
+    /** Of those, what the second pull pass took: of minutes the run left unused, beyond the pieces' share (E42b), and of the day's minutes left unused, late material in the first pass's reach (E46). */
     leftoverMinutes: number;
-    /** The passages the second pull pass took (E42b): each past its deadline. */
+    /** The passages the second pull pass took (E42b, E46): each past its deadline. */
     leftoverPassages: number[];
     /** The run's own minutes (older review less its pieces, rescue and checks; more when late material it reaches is paid first). */
     runLimit: number;
@@ -3400,6 +3400,40 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
         block([take]);
         pulledToday.add(p.passage);
         left -= cost;
+        secondPulled += cost;
+        secondPassages.push(p.passage);
+      }
+    }
+  }
+  // Late material the first pass counted on reaching (E46): its passage in the first pass's reach, so neither late
+  // material to pay first (`pastDue`) nor a pull candidate, while rescue and the pieces left the run too little to get to
+  // it (or the run ended inside its passage, short of it). Read from the minutes left unused once the run and every pull
+  // are placed (new work's among them: while such material waits, new work is held), whole or not at all, longest late
+  // first, after the pass above and as it reads, not when overloaded. The first pass, the pull candidates and their
+  // order are untouched (late material in the reach ranked as the pieces' own, LATE_IN_REACH, was built and measured on
+  // 2026-12-09 and not kept: CLOSURE E46). Of a passage the run read in part, what follows where the run stopped, which
+  // the day's piece joins to it.
+  if (run && !skip.has('old') && !tight) {
+    let unused = free - (run.minutes + pulled + checked + secondPulled + (rescue?.take.minutes ?? 0));
+    if (unused > EPS) {
+      const readWhole = new Set(run.takes.filter((t) => !t.partial).map((t) => t.passage));
+      const counted = old
+        .filter((p) => inReach.has(p.passage) && !readWhole.has(p.passage) && !pulledToday.has(p.passage) && rescue?.take.passage !== p.passage && isLate(p))
+        .map((p) => ({ p, by: ageOf(p) - deadlineOf(p) }))
+        .sort((a, b) => b.by - a.by || a.p.passage - b.p.passage);
+      for (const { p } of counted) {
+        if (unused <= EPS) break;
+        if (pulledToday.has(p.passage)) continue;
+        const inRun = run.takes.find((t) => t.passage === p.passage);
+        const from = inRun ? inRun.ids[inRun.ids.length - 1] + 1 : 0;
+        const ids = ayahsOf(p.passage, from);
+        const cost = ids.reduce((m, id) => m + AYAH_LINES[id] * p.perLine, 0);
+        if (!ids.length || cost > unused + EPS) continue;
+        const take = { passage: p.passage, ids, minutes: cost, partial: false };
+        pulls.push({ takes: [take], role: 'overdue' });
+        block([take]);
+        pulledToday.add(p.passage);
+        unused -= cost;
         secondPulled += cost;
         secondPassages.push(p.passage);
       }
