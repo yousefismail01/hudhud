@@ -147,16 +147,17 @@ Every lateness, coverage and graduation bound is a final acceptance criterion at
 
 | Id | State | What a reciter may see |
 |---|---|---|
-| E8 (with U4) | Open (Phase 6) | A passage's tier and rescue read its average strength, so a weak stretch inside an otherwise solid passage can wait for the passage's interval instead of coming back sooner; reading part of a passage can make its tail look late |
+| E8 (with U4) | Fixed (2026-12-10) | A weak stretch inside a passage is reviewed and rescued on its own day; screens read a passage as weak as its weakest stretch and due when its first stretch is |
 | E11 | Open | A review piece may still stop with a short tail of a passage left for another day: the tail rule finishes some where it fits (§7; about one tail in eight over the shape grid), not all |
 | E42a | Open | Now and then a passage the walk steps over, or a small piece in a large inventory, is read a day or a few past its deadline: older review's minutes are the load of reading each passage at its interval at the day's cycle, and the walk's own overhead (resting passages read up to a lap early, pieces pulled up to `LOOKAHEAD_DAYS` before their deadline, rescue) is not budgeted, so where the budget sets the cycle the walk can come round in up to about three times its estimated lap (walk seed 505, U3 seeds 40 and 47 and "steady" ten juz at 30 pinned, bounded). Budgeting that overhead in the plan was built, measured and not kept (owner, 2026-12-09): it lengthened cycles without reducing late review on a fixed yardstick. "Needs N min" now counts it for a reciter keeping only: at that figure far fewer reviews come late (10–82 % fewer late ayah-days than at the old figure, in simulation) |
 | E46 | Fixed for what fits (2026-12-10) | Late material the walk stops short of is read in the minutes left unused when it fits whole; a late passage longer than what is left still waits for the walk to reach it |
 | E48 | Open | Below the minutes that keep everything, the first days can be empty, with no new lines, until review falls due |
 | E49 | Open | "Needs N min" can ask up to four minutes more than clears it while learning |
 | E50 | Fixed (2026-12-10) | Young material past its deadline is read on a lighter day too; it used to wait for the lighter days to end |
-| E51 | Open | On a few days with rescue, older review can read one passage in three pieces, before and after the rescued lines |
+| E51 | Fixed (2026-12-10) | A rescue inside a passage the run reaches is read in the run's piece, so no passage is read in three pieces |
+| E52 | Open | Now and then a review piece brought forward stops inside its passage and leaves the rest for another day, though the day has the minutes |
 | E44 | Open (optimisation) | On an overloaded day the run may leave a minute or so of older review unused rather than read out of the rotation's order (§7) |
-| E12 | Open | One late passage turns off whole-surah walking, so on those days review may start or stop mid-surah |
+| E12 | Fixed (2026-12-10) | Whole-surah walking stays on beside late material when the whole run reads as much of it and spends no more of the allowance |
 | E13 | Withdrawn (owner, 2026-12-10) | Neighbouring passages keep their own due days; the review walk reads a resting passage that comes due before its lap ends as it passes, so a surah's passages are mostly read together without coordinated due days (CLOSURE E13: four versions measured, none kept) |
 | E15 | Open (pinned, LONG) | Over a year old review splits into more stretches (1.76× month 2 by month 12, bound 1.25×): more, shorter pieces a day |
 | E27 | Open (Phase 6) | At very small budgets (around 5 minutes) material just rated Forgot can be held out of rescue for a few days |

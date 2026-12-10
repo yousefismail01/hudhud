@@ -107,6 +107,7 @@
     { "name": "validation-801", "seeds": [801, 860], "status": "spent", "note": "held out; spent 2026-12-08 on E42/E43 (e42 2d20e8d) and its base (5dff5f2): a later candidate needs a new set" },
     { "name": "validation-901", "seeds": [901, 960], "status": "spent", "note": "held out; spent 2026-12-08 on the E42 review's final candidate (e42-final dc9a8ca, and its FINISH_TAILS-false counterfactual) and its base (redesign/reference d313aca): a later candidate needs a new set" },
     { "name": "validation-1001", "seeds": [1001, 1060], "status": "spent", "note": "held out; spent 2026-12-08 on the E42 review's final candidate after its second review (e42-final 06ff9bd, and its FINISH_TAILS-false counterfactual) and its base (redesign/reference d313aca): a later candidate needs a new set" },
-    { "name": "validation-1101", "seeds": [1101, 1160], "status": "untouched", "note": "the next held-out set" }
+    { "name": "validation-1101", "seeds": [1101, 1160], "status": "spent", "note": "held out; spent 2026-12-10 on the E8 batch's frozen candidate (e8-on-integration 3bea01a: E50, E46 and its follow-ups, E12, E51, E8/U4; and its WHOLE_WITH_LATE-false counterfactual) against e42a-advice f5b7f8e and pre-E42 d313aca: a later candidate needs a new set" },
+    { "name": "validation-1201", "seeds": [1201, 1260], "status": "untouched", "note": "the next held-out set" }
   ]
 }
