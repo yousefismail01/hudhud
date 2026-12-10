@@ -3486,7 +3486,16 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     // of turn (second pull pass), and settled material came round later (whole Quran at 60 minutes, seeds 1-20: settled
     // reads past their deadline 1.2 % to 3.0 %, 10 % fewer settled reads; measured on the first form of this rule).
     const far = (r: Walk) => (r.takes.length ? (r.resume - runFrom + TOTAL_AYAHS) % TOTAL_AYAHS : 0);
-    if (far(whole.run) >= far(built.run) && [...lateRead(built.run, leftover, inReachLate)].every((n) => byWhole.has(n))) {
+    // And only when it spends no more of the day's allowance than passage by passage would: what a run reads past its limit
+    // is new work's (`surahOver`), and on a day with late material new work and relearning never pay for material read
+    // only because its surah was entered (sixth review, 2026-12-10: the run by whole surahs read firm and settled passages
+    // not due on the allowance, and relearning was dropped on 3 days of the review's grid).
+    const allowanceOf = (r: { run: Walk; runCap: number }) => Math.max(0, r.run.minutes - r.runCap);
+    if (
+      far(whole.run) >= far(built.run) &&
+      allowanceOf(whole) <= allowanceOf(built) + EPS &&
+      [...lateRead(built.run, leftover, inReachLate)].every((n) => byWhole.has(n))
+    ) {
       built = whole;
       leftover = wholeLeft;
       inReachLate = wholeLate;

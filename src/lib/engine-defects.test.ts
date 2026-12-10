@@ -24,6 +24,7 @@ import {
   deadlineDays,
   explainPlan,
   FRESH_SHARE,
+  isDueOn,
   NO_AGENDA,
   passageOutlook,
   type PlanSettings,
@@ -802,6 +803,32 @@ describe("E12's choice counts what E46 reads after each run (sixth review, findi
     const old = tasks.find((t) => t.kind === 'old')!;
     expect(old.ranges.some((r) => r.start <= late.start && late.end <= r.end)).toBe(true);
     expect(old.holdsNew).toBeUndefined();
+    expect(trace.old!.whole).toBe(false);
+  });
+});
+
+describe('on a day with late material, whole surahs spend no more of the allowance than passage by passage (sixth review, finding 3)', () => {
+  // The sixth independent review (2026-12-10): on a day with late material E12 chose whole surahs whose run read past its
+  // limit, on the day's allowance, passages not due, and that allowance is new work's (`surahOver`): relearning was
+  // dropped on 3 days of the review's grid. One day saved trajectory-free in `__fixtures__/e12-allowance.json` (a
+  // generated inventory, testing-gen `genCase(154)`, long-ayah, 10 minutes, simulated at seed 21; day 87): passage by
+  // passage, Al-Falaq 1 is relearned (2 minutes, 9.35 of 10 planned); by whole surahs the run read Al-Baqarah 232–235,
+  // settled and not due, on 1.4 minutes of the allowance, and relearning fell below a line and was dropped (9.10).
+  const d = restored(savedIn('e12-allowance.json')['gen-154-long-ayah-10-min-day-87']);
+  const notDue = { start: S(2, 232), end: S(2, 235) };
+  const reads = (t: Task, r: { start: number; end: number }) => t.ranges.some((x) => x.start <= r.end && x.end >= r.start);
+  test('premise: material is past its deadline, Al-Falaq 1 is being relearned, and Al-Baqarah 232–235 is not due', () => {
+    const outlook = passageOutlook(d.snapshot, d.settings, d.time, d.agenda);
+    expect(outlook.some((o) => (passagePastDeadline(o, d.snapshot, d.time) ?? 0) > 0)).toBe(true);
+    expect([d.snapshot.state[S(113, 1)], d.snapshot.strength[S(113, 1)]]).toEqual([AyahState.Memorizing, expect.any(Number)]);
+    const o = outlook.find((x) => x.passage === passageOfAyah(notDue.start))!;
+    expect(o.range.start <= notDue.start && notDue.end <= o.range.end).toBe(true);
+    expect(isDueOn(o.dueDay, d.time)).toBe(false);
+  });
+  test('Al-Falaq 1 is relearned, and review reads nothing not due on the allowance', () => {
+    const { tasks, trace } = explainPlan(d.snapshot, d.settings, d.time, [], d.agenda);
+    expect(tasks.find((t) => t.kind === 'new' && t.relearn)?.ranges).toEqual([{ start: S(113, 1), end: S(113, 1) }]);
+    expect(tasks.filter((t) => t.kind !== 'new' && reads(t, notDue)).map((t) => t.kind)).toEqual([]);
     expect(trace.old!.whole).toBe(false);
   });
 });
