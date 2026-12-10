@@ -198,7 +198,7 @@ describe('the old-review reason says truly where the run begins', () => {
     );
     expect(task.pieces![0].ranges[0].start).toBe(juz(30).start);
     expect(why.picksUpAt).toBe('An-Naba 1');
-    expect(why.summary).toBe('Picks up at An-Naba 1, the next due after your last stop.');
+    expect(why.summary).toBe('Picks up at An-Naba 1, next due after your last stop.');
     expect(why.short).toBe('Continues An-Naba');
   });
 
