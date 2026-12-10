@@ -155,7 +155,7 @@ Every lateness, coverage and graduation bound is a final acceptance criterion at
 | E49 | Open | "Needs N min" can ask up to four minutes more than clears it while learning |
 | E44 | Open (optimisation) | On an overloaded day the run may leave a minute or so of older review unused rather than read out of the rotation's order (§7) |
 | E12 | Open | One late passage turns off whole-surah walking, so on those days review may start or stop mid-surah |
-| E13 | Open | Neighbouring passages carry their own due days, so the strengthening days of one surah may not be read together |
+| E13 | Withdrawn (owner, 2026-12-10) | Neighbouring passages keep their own due days; the review walk reads a resting passage that comes due before its lap ends as it passes, so a surah's passages are mostly read together without coordinated due days (CLOSURE E13: four versions measured, none kept) |
 | E15 | Open (pinned, LONG) | Over a year old review splits into more stretches (1.76× month 2 by month 12, bound 1.25×): more, shorter pieces a day |
 | E27 | Open (Phase 6) | At very small budgets (around 5 minutes) material just rated Forgot can be held out of rescue for a few days |
 | E21 | Fixed | A Solid settles a firm ayah at least min(14, the firm interval in force before the review) after its last review: the store works the interval out as it records the review (lib/plan `settleGapsFor`) and keeps it in the entry's undo (`p.s`), so a replay after a deletion reads the same gap; an entry without it (older entries, checks, the forecast) settles at 14 days as before. Still open in the walk (D-A): the lap may take a resting firm passage before its interval, and such reviews do not settle |
