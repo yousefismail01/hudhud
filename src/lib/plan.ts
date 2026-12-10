@@ -1058,8 +1058,13 @@ function stretchesOf(snapshot: Snapshot, settings: PlanSettings, passage: number
     }
     // Held bands are one record when read together on the passage's latest review day (all of them last reviewed then),
     // else a record per band (see `classOf`).
-    const day = calendarDaysBetween(newest, now);
-    if (j - i > 1 && (!oldest || (calendarDaysBetween(oldest, now) === day && calendarDaysBetween(latest, now) === day))) {
+    // (Reckoned only for bands side by side: a weak or softened run, or a single band, is a record of its own.)
+    let joined = j - i > 1 && !oldest;
+    if (j - i > 1 && oldest) {
+      const day = calendarDaysBetween(newest, now);
+      joined = calendarDaysBetween(oldest, now) === day && calendarDaysBetween(latest, now) === day;
+    }
+    if (joined) {
       const all: ClassRun = { ...segments[i], last: segments[j - 1].last, count, lines: 0, strength: 0, recorded, oldest, newest, softened: false };
       for (let k = i; k < j; k++) {
         all.lines += segments[k].lines;
@@ -3360,10 +3365,17 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // Whether ayah `id` waits for old review, whatever today's pieces took: memorized, not set aside or by heart, and not
   // recited lately (`fresh`: its record's threshold). A review of unknown age (stamped after the planning day,
   // `planningView`) is never "recited lately".
+  // Calendar days since a review time, reckoned once a plan for each time (ayahs saved together share one).
+  const sinceByTime = new Map<number, number>();
+  const daysSince = (time: number) => {
+    let days = sinceByTime.get(time);
+    if (days === undefined) sinceByTime.set(time, (days = calendarDaysBetween(time, now)));
+    return days;
+  };
   const waits = (id: number, fresh: number) =>
     snapshot.state[id] === AyahState.Memorized &&
     !masks.review?.[id] &&
-    !(fresh > 0 && snapshot.reviewedAt[id] && !snapshot.unknownAge?.[id] && calendarDaysBetween(snapshot.reviewedAt[id], now) < fresh);
+    !(fresh > 0 && snapshot.reviewedAt[id] && !snapshot.unknownAge?.[id] && daysSince(snapshot.reviewedAt[id]) < fresh);
   // The records of passage `p` with their ayah bounds and freshness thresholds (`freshOfRec`): a whole passage is one
   // (`split` false: taken whatever a caller's `want` says), a passage surveyed by stretches its stretches. Listed once a
   // day for each passage, as they are asked for hundreds of times.
@@ -3443,7 +3455,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   let recentLong = false;
   // On an "Only new today" day the recent review is the floor's lines only; the rest counts as skipped.
   let recentDropped = 0;
-  const inFloor = (id: number) => snapshot.memorizedAt[id] > 0 && calendarDaysBetween(snapshot.memorizedAt[id], now) <= FLOOR_RECENT_DAYS;
+  const inFloor = (id: number) => snapshot.memorizedAt[id] > 0 && daysSince(snapshot.memorizedAt[id]) <= FLOOR_RECENT_DAYS;
   if (!skip.has('recent')) {
     const stalest = (a: Scheduled, b: Scheduled) =>
       dayKey(a.reviewedAt) < dayKey(b.reviewedAt) ? -1 : dayKey(a.reviewedAt) > dayKey(b.reviewedAt) ? 1 : a.passage - b.passage;
@@ -3467,12 +3479,12 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       if (exclude.has(p.passage)) continue;
       if (p.recent) ahead += p.minutes;
       else if (p.young || !p.reviewedAt) continue;
-      else if (calendarDaysBetween(p.reviewedAt, now) > deadlineDays(p.tier, p.interval)) ahead += p.minutes;
+      else if (daysSince(p.reviewedAt) > deadlineDays(p.tier, p.interval)) ahead += p.minutes;
       else if (repairFloor && p.tier === 'repair' && isDueOn(p.dueDay, now)) ahead += p.minutes;
     }
     const youngRoom = Math.min(youngDay, Math.max(0, room - ahead));
     const squeezed = youngRoom < youngDay - EPS;
-    const youngLate = (p: Scheduled) => !!p.reviewedAt && calendarDaysBetween(p.reviewedAt, now) >= deadlineDays(p.tier, p.interval);
+    const youngLate = (p: Scheduled) => !!p.reviewedAt && daysSince(p.reviewedAt) >= deadlineDays(p.tier, p.interval);
     let youngUsed = 0;
     for (const p of order) {
       if (p.young && !youngLate(p) && (squeezed || youngUsed > 0) && youngUsed + p.minutes > youngRoom + EPS) continue;
@@ -3502,14 +3514,11 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // review time: the records of a passage surveyed by stretches (E8), each with its own review time, take turns.
   const ageAt = new Float64Array(TOTAL_PASSAGES + 1);
   const ageDays = new Float64Array(TOTAL_PASSAGES + 1);
-  const ageByTime = new Map<number, number>();
   const ageOf = (p: Scheduled) => {
     if (!p.reviewedAt) return 0;
     if (ageAt[p.passage] !== p.reviewedAt) {
-      let days = ageByTime.get(p.reviewedAt);
-      if (days === undefined) ageByTime.set(p.reviewedAt, (days = calendarDaysBetween(p.reviewedAt, now)));
       ageAt[p.passage] = p.reviewedAt;
-      ageDays[p.passage] = days;
+      ageDays[p.passage] = daysSince(p.reviewedAt);
     }
     return ageDays[p.passage];
   };
@@ -3537,7 +3546,13 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const eligible = some(eligibleRec);
   // Taken ahead of its due day: every stretch the walk would read of it is resting.
   const early = (p: Scheduled) => ((p as Merged).parts ? (p as Merged).parts!.every((r) => !eligibleRec(r) || resting(r, now)) : resting(p, now));
-  const isLateRec = (p: Scheduled) => p.reviewedAt > 0 && ageOf(p) > deadlineOf(p);
+  // Whether a record is past its deadline, reckoned once a plan for each record (its age, tier and interval are fixed in it).
+  const lateKnown = new Map<Scheduled, boolean>();
+  const isLateRec = (p: Scheduled) => {
+    let late = lateKnown.get(p);
+    if (late === undefined) lateKnown.set(p, (late = p.reviewedAt > 0 && ageOf(p) > deadlineOf(p)));
+    return late;
+  };
   const isLate = some(isLateRec);
 
   // Where the walk begins: where the last recited old review left off, or (before there is one) the material reviewed longest ago.
@@ -3599,7 +3614,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       for (const id of ayahsOf(startPassage, 0, (r) => eligibleRec(r) && !resting(r, now))) {
         if (id >= begin) break;
         const at = snapshot.reviewedAt[id];
-        if (!at || snapshot.unknownAge?.[id] || calendarDaysBetween(at, now) >= (recordAt(p, id) ?? p).interval) behind.push(id);
+        if (!at || snapshot.unknownAge?.[id] || daysSince(at) >= (recordAt(p, id) ?? p).interval) behind.push(id);
       }
     }
     if (behind.length) wholeInReach.delete(startPassage);
@@ -3978,24 +3993,27 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // is read in minutes the run leaves once late, instead of waiting for the pieces' share (sizing the lap and lookahead
   // from the run's expected minutes instead was measured: more pieces and more lateness elsewhere, not kept).
   // Worked out for a run, committed below for the run chosen.
+  let lateOrdered: { p: Scheduled; by: number }[] | null = null;
+  const lateOrder = () =>
+    (lateOrdered ??= old
+      .filter((p) => p.reviewedAt > 0 && isLate(p))
+      .map((p) => ({ p, by: ageOf(p) - deadlineOf(p) }))
+      .sort((a, b) => b.by - a.by || a.p.passage - b.p.passage));
   const leftoverOf = (run: Walk, runCap: number): Take[] => {
     const takes: Take[] = [];
     let left = Math.max(0, runCap - run.minutes);
     if (left <= EPS) return takes;
     const inRun = new Set(run.takes.map((t) => t.passage));
     const out = (p: Scheduled) => p.reviewedAt > 0 && !inRun.has(p.passage) && !pulledToday.has(p.passage) && rescue?.take.passage !== p.passage;
-    const lateness = (p: Scheduled) => ageOf(p) - deadlineOf(p);
     // Not when overloaded (H1; owner, 2026-12-08): the rotation is what brings the oldest material round there. Late
     // passages read out of the rotation's order fall out of step with it: the walk next reaches one inside its freshness
     // window (FRESH_SHARE of its interval), passes it as recited lately and comes back a whole lap later (whole Quran at
     // 30 minutes: longest gap 62 to 77 days against its bound of 66, with the run's minutes and pace unchanged).
     // Continuing the rotation in these minutes instead (dividing the next passage below SPLIT_FROM) nearly doubled the
     // passages cut: not kept. The minutes stay unused (CLOSURE E44).
-    // Each passage's lateness is reckoned once, not twice a comparison; the same values, so the same order.
-    const lateOnes = old
-      .filter((p) => !tight && out(p) && isLate(p))
-      .map((p) => ({ p, by: lateness(p) }))
-      .sort((a, b) => b.by - a.by || a.p.passage - b.p.passage);
+    // Each passage's lateness is reckoned once, not twice a comparison; the same values, so the same order. Late older
+    // review in that order is worked out once a plan (`lateOrder`); what the run read is left out of it here.
+    const lateOnes = tight ? [] : lateOrder().filter(({ p }) => out(p));
     // A passage surveyed by stretches is read once, its late stretch with the siblings: another late stretch of it is in
     // that read, or waits with it (E8).
     const seen = new Set<number>();
@@ -4091,15 +4109,12 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // passage, as before.
   if (WHOLE_WITH_LATE && built && anyLate && !tight) {
     const whole = runOf(true);
-    const wholeLeft = leftoverOf(whole.run, whole.runCap);
-    const wholeLate = lateInReachOf(whole.run, wholeLeft);
     // A passage the run read in part and E46 finished is read in full.
     const lateRead = (r: Walk, l: Take[], e: { take: Take }[]) => {
       const out = new Set([...l, ...e.map((x) => x.take)].map((t) => t.passage));
       for (const t of r.takes) if (!t.partial && isLate(byNumber.get(t.passage)!)) out.add(t.passage);
       return out;
     };
-    const byWhole = lateRead(whole.run, wholeLeft, wholeLate);
     // And only when it costs the walk nothing: the run by whole surahs gets at least as far round as passage by passage
     // (what it reads beyond, resting passages of the surahs it enters, comes out of the day's allowance). Ending at a surah's
     // end short of where passage by passage would stop slowed the rotation: the minutes left went to late passages read out
@@ -4112,15 +4127,17 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     // only because its surah was entered (sixth review, 2026-12-10: the run by whole surahs read firm and settled passages
     // not due on the allowance, and relearning was dropped on 3 days of the review's grid).
     const allowanceOf = (r: { run: Walk; runCap: number }) => Math.max(0, r.run.minutes - r.runCap);
-    if (
-      far(whole.run) >= far(built.run) &&
-      allowanceOf(whole) <= allowanceOf(built) + EPS &&
-      [...lateRead(built.run, leftover, inReachLate)].every((n) => byWhole.has(n))
-    ) {
-      built = whole;
-      leftover = wholeLeft;
-      inReachLate = wholeLate;
-      keepWhole = true;
+    // (Its second pull pass and E46's reads, pure, are worked out only once the two conditions above hold.)
+    if (far(whole.run) >= far(built.run) && allowanceOf(whole) <= allowanceOf(built) + EPS) {
+      const wholeLeft = leftoverOf(whole.run, whole.runCap);
+      const wholeLate = lateInReachOf(whole.run, wholeLeft);
+      const byWhole = lateRead(whole.run, wholeLeft, wholeLate);
+      if ([...lateRead(built.run, leftover, inReachLate)].every((n) => byWhole.has(n))) {
+        built = whole;
+        leftover = wholeLeft;
+        inReachLate = wholeLate;
+        keepWhole = true;
+      }
     }
   }
   const run = built?.run ?? null;
@@ -4164,7 +4181,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
       if (!at) return false;
       if (!oldest || at < oldest) oldest = at;
     }
-    const age = calendarDaysBetween(oldest, now);
+    const age = daysSince(oldest);
     return age < p.interval + TRIFLE_WAIT_DAYS && age + 1 <= deadlineOf(p);
   };
   // Late material left out: an ayah of a late passage past its deadline by its own last review (`daysPastDeadline`, as
