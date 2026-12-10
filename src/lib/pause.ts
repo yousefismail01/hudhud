@@ -8,8 +8,10 @@
  * - The day is small. No new lines and no relearning; the day's minutes are
  *   `pauseMinutes` (a third of the usual, at least 5); the recent review is the
  *   floor only (lines memorized in the last FLOOR_RECENT_DAYS days, the same
- *   floor "Only new today" keeps); older review is what the plan always does
- *   with the minutes it has: late material and due repair first, then the walk.
+ *   floor "Only new today" keeps), with young material at its own deadline,
+ *   which waits no longer on any day (lib/plan YOUNG_DAYS); older review is what
+ *   the plan always does with the minutes it has: late material and due repair
+ *   first, then the walk.
  *   The day is done when that is recited. (lib/plan `compose` reads `pausedOn`.)
  * - Nothing is frozen. Strengths decay and due days stand exactly as they would:
  *   `scheduleOf`, `planStatus` and the projection never read the pause. The

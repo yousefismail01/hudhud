@@ -30,11 +30,11 @@ import {
   readPause,
   startPause,
 } from '@/lib/pause';
-import { type Agenda, buildPlan, DEFAULT_SETTINGS, FLOOR_RECENT_DAYS, NO_AGENDA, passageOutlook, type PlanSettings, planStatus, rebuildPlan, type Task } from '@/lib/plan';
+import { type Agenda, buildPlan, deadlineDays, DEFAULT_SETTINGS, FLOOR_RECENT_DAYS, NO_AGENDA, passageOutlook, type PlanSettings, planStatus, rebuildPlan, type Task } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import { planReminders } from '@/lib/reminders';
 import { emptySnapshot, type Snapshot } from '@/lib/snapshot';
-import { calendarDaysBetween, dayKey, shiftDay } from '@/lib/strength';
+import { AyahState, calendarDaysBetween, dayKey, shiftDay } from '@/lib/strength';
 import { NOW } from '@/lib/testing';
 import { noonOf, simulate, spread } from '@/lib/testing-sim';
 
@@ -42,6 +42,21 @@ const S = DEFAULT_SETTINGS;
 const TODAY = dayKey(NOW);
 const ALL = [true, true, true, true, true, true, true];
 const minutesOf = (tasks: Task[]) => tasks.reduce((sum, t) => sum + (t.minutes ?? 0), 0);
+/**
+ * Young passages at or past their own deadline, as `compose`'s `youngLate` reckons it: the oldest review among the
+ * passage's memorized ayahs (the survey's `reviewedAt`; nothing is set aside here) against `deadlineDays` of its tier
+ * and interval.
+ */
+const youngAtDeadline = (snapshot: Snapshot, settings: PlanSettings, time: number, agenda: Agenda) =>
+  passageOutlook(snapshot, settings, time, agenda).filter((o) => {
+    if (!o.young) return false;
+    let oldest = 0;
+    for (let id = o.range.start; id <= o.range.end; id++) {
+      const at = snapshot.reviewedAt[id];
+      if (snapshot.state[id] === AyahState.Memorized && at && (!oldest || at < oldest)) oldest = at;
+    }
+    return !!oldest && calendarDaysBetween(oldest, time) >= deadlineDays(o.tier, o.intervalDays);
+  });
 
 describe('the rule', () => {
   test('a pause runs from today for its days, or to the cap when open', () => {
@@ -142,7 +157,7 @@ describe.each([
 ])('a 7-day pause mid-plan: %s', (_name, make, settings, at) => {
   const light = pauseMinutes(settings.minutes);
 
-  test('each paused day is small: no new lines, the floor’s recent review, within the lighter minutes', () => {
+  test('each paused day is small: no new lines, the floor’s recent review and young material at its deadline, within the lighter minutes', () => {
     const r = runWithPause(make(), settings, at + 12, at, true);
     const paused = r.plans.filter((p) => p.paused);
     expect(paused.map((p) => p.day)).toEqual(Array.from({ length: 7 }, (_, i) => at + i));
@@ -151,9 +166,12 @@ describe.each([
       // Review never runs over the day; one ayah too long to divide is the only excess (flagged).
       if (!p.plan.some((t) => t.longAyah)) expect([p.day, minutesOf(p.plan) <= light + 1e-6]).toEqual([p.day, true]);
       expect(minutesOf(p.plan)).toBeLessThan(settings.minutes * 0.75);
+      // The recent review is the floor's lines, and young material at its own deadline, which waits no longer on any day.
       const recent = p.plan.find((t) => t.kind === 'recent');
+      const young = youngAtDeadline(p.before, settings, p.time, p.agenda);
+      const isYoung = (id: number) => young.some((o) => o.range.start <= id && id <= o.range.end);
       for (const range of recent?.ranges ?? []) {
-        for (let id = range.start; id <= range.end; id++) expect(calendarDaysBetween(p.before.memorizedAt[id], p.time)).toBeLessThanOrEqual(FLOOR_RECENT_DAYS);
+        for (let id = range.start; id <= range.end; id++) if (!isYoung(id)) expect(calendarDaysBetween(p.before.memorizedAt[id], p.time)).toBeLessThanOrEqual(FLOOR_RECENT_DAYS);
       }
     }
     // The days around it are the usual ones, with new work.
@@ -234,6 +252,41 @@ describe('the plan on a lighter day', () => {
     expect(light.some((r) => r.id === `reminder:streak:${tomorrow}`)).toBe(false);
     expect(light.find((r) => r.id === `reminder:daily:${tomorrow}`)).toMatchObject({ title: 'A lighter day', body: 'A lighter day, 15 min' });
     expect(light.find((r) => r.id === `reminder:daily:${shiftDay(TODAY, 4)}`)).toMatchObject({ title: 'Time to recite', body: 'Your plan is ready, 45 min' });
+  });
+
+  // Young material at its own deadline waits no longer, on any day (the young block, 9b5b302): a lighter day too. Its
+  // recent review was the floor's lines only, so on lighter days a young passage at or past its deadline was never read
+  // (ten juz at 30 with lighter days, seed 42: fourteen passage-days past the deadline over the first pause, none read),
+  // though before the young block such material was older review, read first when late. Day 49 of that run, saved
+  // trajectory-free from the engine before the fix (2cf06f8): Al-'Ankabut 14–22 two days past its deadline, 23–30 at it.
+  test('young material at its own deadline is read on a lighter day, within the lighter minutes', () => {
+    const fs = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('fs');
+    type Saved = { settings: PlanSettings; time: number; agenda: Agenda; runs: [number, number, number, number, number, number][] };
+    const day = (JSON.parse(fs.readFileSync(`${process.cwd()}/src/lib/__fixtures__/young-lighter-day.json`, 'utf8')) as Record<string, Saved>)['ten-juz-30-lighter-seed-42-day-49'];
+    const snapshot = emptySnapshot();
+    for (const [first, last, state, strength, reviewedAt, memorizedAt] of day.runs)
+      for (let id = first; id <= last; id++) {
+        snapshot.state[id] = state;
+        snapshot.strength[id] = strength;
+        snapshot.reviewedAt[id] = reviewedAt;
+        snapshot.memorizedAt[id] = memorizedAt;
+      }
+    expect(pausedOn(day.agenda.pause, dayKey(day.time))).toBe(true);
+    const young = passageOutlook(snapshot, day.settings, day.time, day.agenda).filter((o) => o.young);
+    const due = youngAtDeadline(snapshot, day.settings, day.time, day.agenda);
+    // Al-'Ankabut 14–22 (repair, every 3 days: deadline 10) last read 12 days ago; 23–30 (standard) 10 days ago.
+    expect(due.map((o) => [o.range.start, o.range.end, calendarDaysBetween(snapshot.reviewedAt[o.range.start], day.time), deadlineDays(o.tier, o.intervalDays)])).toEqual([
+      [3354, 3362, 12, 10],
+      [3363, 3370, 10, 10],
+    ]);
+    const plan = buildPlan(snapshot, day.settings, day.time, day.agenda);
+    const recent = plan.find((t) => t.kind === 'recent');
+    const read = (id: number) => !!recent?.ranges.some((r) => r.start <= id && id <= r.end);
+    for (const o of due) for (let id = o.range.start; id <= o.range.end; id++) expect([id, read(id)]).toEqual([id, true]);
+    // Young material short of its deadline stays out of the lighter day, as does every line outside the floor.
+    for (const o of young.filter((x) => !due.some((d) => d.passage === x.passage))) for (let id = o.range.start; id <= o.range.end; id++) expect([id, read(id)]).toEqual([id, false]);
+    expect(plan.some((t) => t.kind === 'new')).toBe(false);
+    expect(minutesOf(plan)).toBeLessThanOrEqual(pauseMinutes(day.settings.minutes) + 1e-6);
   });
 });
 
