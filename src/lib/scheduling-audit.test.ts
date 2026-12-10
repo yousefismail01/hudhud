@@ -16,7 +16,7 @@ import { emptySnapshot, type Snapshot } from '@/lib/snapshot';
 import { dayAllowance, DEADLINE_SLACK_DAYS, DEFAULT_SETTINGS, planStatus, type PlanSettings, type Task } from '@/lib/plan';
 import { AyahState, calendarDaysBetween, type Confidence, shiftDay } from '@/lib/strength';
 import { recordFigure } from '@/lib/testing-ensemble';
-import { diagnosticFigures, passagePastDeadline, type ReviewDiagnostics, reviewDiagnostics } from '@/lib/testing-metrics';
+import { diagnosticFigures, passagesPastDeadline, type ReviewDiagnostics, reviewDiagnostics } from '@/lib/testing-metrics';
 import { describeLong, hash, mixedStart, simulate, type SimDay } from '@/lib/testing-sim';
 
 type Level = 'none' | 'amma' | '5juz' | '15juz' | 'all';
@@ -161,10 +161,9 @@ export function run(level: Level, minutes: number, retention: Retention, attenda
     let late = 0;
     let dueLate = 0;
     const lateLine = shiftDay(d.key, -7);
-    for (const o of d.outlook.values()) {
-      if ((passagePastDeadline(o, d.before, d.time) ?? 0) > 0) late++;
-      if (o.dueDay && o.dueDay < lateLine) dueLate++;
-    }
+    // A passage surveyed by stretches (plan E8, a row per stretch) is late when any stretch is, counted once.
+    for (const past of passagesPastDeadline(d.rows, d.before, d.time).values()) if (past > 0) late++;
+    for (const o of d.outlook.values()) if (o.dueDay && o.dueDay < lateLine) dueLate++;
     if (d.day === 0 || d.day >= days - 7) {
       const st = planStatus(d.before, settings, d.time, d.agenda);
       // The same count as the plan's (status reads the set days, so only where every set day is attended).
@@ -277,6 +276,12 @@ const LOW_BUDGET_GAP: Partial<Record<Level, Record<number, number>>> = {
   all: { 10: 252, 20: 119, 30: 66 },
 };
 /**
+ * E8 (the weak-stretch survey): all 30 juz at 30 minutes read a steady longest gap of 67 days on E8's single trajectory
+ * against its bound of 66, pinned at the bound with the lead's approval of 2026-12-10 (seeds 1-60: E8 over at 8,
+ * e42a-advice and pre-e42 at 11 each). Since held bands read apart are a record each (sixth review of E8), the single
+ * trajectory is within the bound, so it is asserted again with the others.
+ */
+/**
  * About a third of set days missed (`erratic`, audit M2): the day's plan finds its cycle for the days
  * really recited (`Agenda.attendance`). Bounds on the steady late average (from day 60 of 90), set from
  * the result measured on 2026-12-01 with a margin of about 10 %; before the change they were 24.8 /
@@ -296,6 +301,11 @@ const ERRATIC_LATE: Partial<Record<Level, Record<Retention, number>>> = {
  * on the single trajectory: real lateness the old count hid. Pinned at the bounds, never raised (the owner decides).
  */
 const ERRATIC_PINNED = new Set(['5juz forgets', '15juz solid', '15juz mixed']);
+/**
+ * E8 (the weak-stretch survey): 5 juz mixed, erratic, read a steady late average of 2.6875 on E8's single trajectory
+ * against its bound of 1.6, pinned with the lead's approval of 2026-12-10. On E8 over the integration (af186eb) the single
+ * trajectory reads 0.625, within the bound, so it is asserted again with the others.
+ */
 const LEVELS: Level[] = ['none', 'amma', '5juz', '15juz', 'all'];
 const MINUTES = [10, 20, 30, 60, 90];
 

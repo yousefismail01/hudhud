@@ -48,9 +48,24 @@ export function halfLifeDays(strength: number): number {
  */
 export function effectiveStrength(strength: number, lastReviewedAt: number, now: number, scale = 1): number {
   if (!lastReviewedAt) return strength;
+  // Neighbouring ayahs are mostly saved together (same strength, same review), and callers go ayah by ayah: the last
+  // answer is kept for the same four inputs (a pure function, so exactly what it would work out again).
+  if (strength === lastStrength && lastReviewedAt === lastAt && now === lastNow && scale === lastScale) return lastEffective;
   const days = Math.max(0, (now - lastReviewedAt) / DAY_MS);
-  return strength * Math.pow(0.5, days / (scale === 1 ? halfLifeDays(strength) : halfLifeDays(strength) * scale));
+  const effective = strength * Math.pow(0.5, days / (scale === 1 ? halfLifeDays(strength) : halfLifeDays(strength) * scale));
+  lastStrength = strength;
+  lastAt = lastReviewedAt;
+  lastNow = now;
+  lastScale = scale;
+  lastEffective = effective;
+  return effective;
 }
+
+let lastStrength = NaN;
+let lastAt = NaN;
+let lastNow = NaN;
+let lastScale = NaN;
+let lastEffective = 0;
 
 export function confidenceOf(effective: number): Confidence {
   if (effective >= 0.75) return 'solid';

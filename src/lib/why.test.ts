@@ -1,7 +1,7 @@
 import { passageOfAyah, passageRange, surahOfAyah, surahRange, surahs } from '@/data/quran';
 import { afterDayWith } from '@/lib/forecast';
 import { addGoal } from '@/lib/goals';
-import { buildPlan, dayAllowance, DEFAULT_SETTINGS, explainPlan, isDueOn, NO_AGENDA, noorFor, type PlanSettings, rebuildPlan } from '@/lib/plan';
+import { buildPlan, dayAllowance, DEFAULT_SETTINGS, explainPlan, isDueOn, NO_AGENDA, noorFor, type PlanSettings, rebuildPlan, type Task } from '@/lib/plan';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { juz, NOW, type Part, snapshotOf } from '@/lib/testing';
 import { backLine, groupPassages, type PassageWhy, rowReason, rowTiming, SHORT_WORDS, SUMMARY_WORDS, type Why, whyOf, whyTitle } from '@/lib/why';
@@ -366,6 +366,21 @@ describe('the Why sheet in words (title, a section\u2019s reason, its timing)', 
     expect(rows).toHaveLength(1);
     expect(rowTiming(rows[0])).toBe('Recited 20 days ago · past due');
     expect(groupPassages([{ ...base, overdueDays: 0 }, { ...base, passage: mulk + 1, overdueDays: 0, dueInDays: 2 }])).toHaveLength(2);
+  });
+
+  it('a row names what the task reads of its sections, never the whole surah for part of it', () => {
+    // An old review reading An-Naba 11-40 (its first ten ayahs recited earlier today): the rows say 11-30 and 31-40, one
+    // row An-Naba 11-40; never "An-Naba", which means all of it (the device check of 6b410ee; so on 3b101c5 as well).
+    const naba = surahRange(78);
+    const snapshot = snapshotOf([{ ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 15 }]);
+    const task: Task = { id: 'old', kind: 'old', title: 'x', subtitle: '', ranges: [{ start: naba.start + 10, end: naba.end }], noor: 80, done: false };
+    const why = whyOf(task, snapshot, { ...DEFAULT_SETTINGS, minutes: 30 }, NOW, [], NO_AGENDA);
+    if (why.kind !== 'old') throw new Error(why.kind);
+    expect(why.passages.map((p) => p.title)).toEqual(['An-Naba 11–30', 'An-Naba 31–40']);
+    expect(groupPassages(why.passages).map((g) => g.title)).toEqual(['An-Naba 11–40']);
+    // A section read whole keeps its name.
+    const whole = whyOf({ ...task, ranges: [naba] }, snapshot, { ...DEFAULT_SETTINGS, minutes: 30 }, NOW, [], NO_AGENDA);
+    expect(whole.kind === 'old' ? groupPassages(whole.passages).map((g) => g.title) : null).toEqual(['An-Naba']);
   });
 
 });

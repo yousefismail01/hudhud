@@ -4,10 +4,11 @@
  * answers (the snapshot, `passageOutlook`, today's tasks), never worked out again.
  */
 import { type AyahRange, passageOfAyah, passageRange } from '@/data/quran';
-import { isDueOn, type PassageOutlook, type Task } from '@/lib/plan';
+import type { PassageStanding } from '@/lib/health';
+import { isDueOn, outlookAt, type PassageOutlook, type Task } from '@/lib/plan';
 import { type Snapshot } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween } from '@/lib/strength';
-import { passageNode } from '@/ui/nodes';
+import { passageNode, rowNode } from '@/ui/nodes';
 
 /** What a task is called in one word, as Today names it. */
 const KIND_WORD: Record<Task['kind'], string> = { old: 'old review', recent: 'recent review', new: 'new lines', rescue: 'rescue' };
@@ -36,7 +37,12 @@ export type AyahHifz = {
   task: Task | null;
 };
 
-export function ayahHifz(snapshot: Snapshot, ayah: number, now: number, outlook: ReadonlyMap<number, PassageOutlook>, plan: readonly Task[]): AyahHifz {
+/**
+ * `outlook`: the plan's outlook rows in mushaf order (`passageOutlook`), so the ayah is read by its own row (its stretch's,
+ * when its passage is surveyed by stretches, plan E8); or each passage as one section (lib/health `standingsOf`), read
+ * as the juz path reads it: its weakest stretch's tone, and back when its first stretch is.
+ */
+export function ayahHifz(snapshot: Snapshot, ayah: number, now: number, outlook: ReadonlyMap<number, PassageStanding> | readonly PassageOutlook[], plan: readonly Task[]): AyahHifz {
   const passage = passageOfAyah(ayah);
   const section = passageRange(passage);
   const task = taskOfAyah(plan, ayah);
@@ -45,9 +51,13 @@ export function ayahHifz(snapshot: Snapshot, ayah: number, now: number, outlook:
   if (task) return { ...base, line: `In today's ${KIND_WORD[task.kind]}`, tone: task.kind === 'new' ? 'gold' : task.kind === 'rescue' ? 'coral' : 'emerald' };
   if (state === AyahState.NotStarted) return { ...base, line: 'Not memorized yet', tone: 'muted' };
   if (state === AyahState.Memorizing) return { ...base, line: 'Being memorized', tone: 'gold' };
-  const o = outlook.get(passage);
+  const own = Array.isArray(outlook);
+  const standing = own ? undefined : (outlook as ReadonlyMap<number, PassageStanding>).get(passage);
+  const o = own ? outlookAt(outlook as readonly PassageOutlook[], ayah) : standing?.due;
   if (o?.byHeart) return { ...base, line: 'Known by heart', tone: 'emerald' };
-  const node = passageNode(snapshot, passage, now, o);
+  // Its own row's stretch, tone included (of a passage surveyed by stretches, never the passage's mean: sixth review of
+  // E8); a passage's standing from a map speaks for the passage.
+  const node = own && o ? rowNode(snapshot, o, now) : passageNode(snapshot, passage, now, standing);
   if (node === 'slipping') return { ...base, line: 'Needs attention', tone: 'coral' };
   const tone = node === 'shaky' ? 'sand' : 'emerald';
   if (!o || !o.dueAt) return { ...base, line: 'Memorized', tone };

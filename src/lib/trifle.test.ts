@@ -203,7 +203,7 @@ function watch(settings: PlanSettings, pattern: Pattern, days: number) {
       else if (!trifle || trifle.ranges[0].start !== w.ids[0]) {
         // Not a trifle today and not offered: the walk has not come to it yet (or its passage rests out of the
         // lap and is passed like any resting passage). Never past its deadline.
-        const o = d.outlook.get(passageOfAyah(w.ids[0]));
+        const o = d.at(w.ids[0]);
         const age = calendarDaysBetween(Math.min(...w.at), d.time);
         if (o && age > deadlineDays(o.tier, o.intervalDays)) violations.push(`day ${d.day}: ${w.ids[0]} waiting since day ${w.since}, past its deadline and not offered`);
       }
@@ -211,7 +211,7 @@ function watch(settings: PlanSettings, pattern: Pattern, days: number) {
     if (!trifle) return;
     trifles++;
     const ids = trifle.ranges.flatMap((r) => Array.from({ length: r.end - r.start + 1 }, (_, k) => r.start + k));
-    const o = d.outlook.get(trifle.passage)!;
+    const o = d.at(trifle.ranges[0].start)!;
     const oldest = Math.min(...ids.map((id) => d.before.reviewedAt[id]));
     const age = calendarDaysBetween(oldest, d.time);
     if (age >= o.intervalDays + TRIFLE_WAIT_DAYS) violations.push(`day ${d.day}: ${ids[0]} waits ${age - o.intervalDays} days past due`);

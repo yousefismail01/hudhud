@@ -18,12 +18,11 @@ import {
   passageOutlook,
   type PlanSettings,
   type Returned,
-  type ReviewTier,
   type Task,
 } from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import { settleGoals } from '@/lib/goals';
-import { attentionOf } from '@/lib/health';
+import { attentionOf, standingsOf, weakestHold } from '@/lib/health';
 import { heartMask, heartRated, settleHeart } from '@/lib/heart';
 import { pausedOn } from '@/lib/pause';
 import { type Snapshot, strengthNow, withHeart } from '@/lib/snapshot';
@@ -283,15 +282,19 @@ function runs<K>(snapshot: Snapshot, now: number, keyOf: (passage: number, stren
 /**
  * Memorized material that needs attention, in runs of passages within a surah, weakest first. Which sections is
  * lib/health `attentionOf`, the one rule (D-F, E25): the plan's repair tier (`need` 'weak' or 'shaky', by how the
- * run holds now) or past its deadline (`need` 'late'). Held but not yet proven is Developing, never a weak spot.
+ * passage holds now at its weakest, lib/health `weakestHold`: of a passage surveyed by stretches, plan E8, its weakest
+ * stretch, never a mean that holds it up) or past its deadline (`need` 'late'). Held but not yet proven is
+ * Developing, never a weak spot.
  */
 export function weakSpots(snapshot: Snapshot, settings: PlanSettings, now: number, limit: number, agenda: Agenda = NO_AGENDA): WeakSpot[] {
   const attention = attentionOf(snapshot, settings, now, agenda);
+  let standings: ReturnType<typeof standingsOf> | null = null;
   return runs(snapshot, now, (passage, strength): WeakNeed | null => {
     const why = attention.get(passage);
     if (!why) return null;
     if (why === 'late') return 'late';
-    const confidence = confidenceOf(strength);
+    standings ??= standingsOf(passageOutlook(snapshot, settings, now, agenda), now);
+    const confidence = confidenceOf(weakestHold(snapshot, standings.get(passage), strength, now));
     return confidence === 'solid' ? 'shaky' : confidence;
   }, (passage) => attention.has(passage))
     // Rounded so float noise in a mean does not reorder runs that are equally weak.
@@ -311,21 +314,22 @@ export function weakSectionsByJuz(snapshot: Snapshot, settings: PlanSettings, no
   return out;
 }
 
-/** Firm and settled material (not what is by heart), in runs of passages within a surah, with when it next comes back, soonest first. */
+/**
+ * Firm and settled material (not what is by heart), in runs of passages within a surah, with when it next comes back,
+ * soonest first. A passage rests only when every row of it is firm or settled (lib/health `standingsOf`: of a passage
+ * surveyed by stretches, plan E8, as Weekly insights counts it), and comes back on its row due first's day.
+ */
 export function restingWell(snapshot: Snapshot, settings: PlanSettings, now: number, limit: number, agenda: Agenda = NO_AGENDA): RestingStretch[] {
-  const byPassage = new Map<number, { tier: ReviewTier; dueDay: string; dueAt: number; byHeart?: true }>();
-  for (const p of passageOutlook(snapshot, settings, now, agenda)) byPassage.set(p.passage, p);
-  // Known by heart is not resting between reviews: it has none (see lib/heart).
-  const tierOf = (passage: number) => {
-    const o = byPassage.get(passage);
-    return o && !o.byHeart && (o.tier === 'firm' || o.tier === 'settled') ? o.tier : null;
-  };
-  return runs(snapshot, now, tierOf)
+  const standings = standingsOf(passageOutlook(snapshot, settings, now, agenda), now);
+  // Known by heart is not resting between reviews: it has none (see lib/heart). Nor is a section that needs attention
+  // (lib/health `attentionIn`, the one rule, D-F: a firm one past its deadline, or one with a stretch that is, plan E8):
+  // it is under Needs attention, never under Resting well too. Nor is one with a stretch still Developing.
+  return runs(snapshot, now, (passage) => standings.get(passage)?.resting ?? null)
     .map(({ key, ...run }) => {
       // The run is back on the day its soonest passage is.
-      let first = byPassage.get(run.first)!;
+      let first = standings.get(run.first)!.due;
       for (let passage = run.first + 1; passage <= run.last; passage++) {
-        const next = byPassage.get(passage)!;
+        const next = standings.get(passage)!.due;
         if (next.dueDay < first.dueDay) first = next;
       }
       return { ...run, tier: key, dueDay: first.dueDay, dueAt: first.dueAt };

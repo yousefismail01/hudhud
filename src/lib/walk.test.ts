@@ -24,7 +24,7 @@ import { emptySnapshot, type Snapshot } from '@/lib/snapshot';
 import { AyahState, calendarDaysBetween, shiftDay } from '@/lib/strength';
 import { NOW, snapshotOf } from '@/lib/testing';
 import { ENSEMBLE_SEED } from '@/lib/testing-ensemble';
-import { asideMask, describeLong, mixedStart, type Pattern, type SimDay, simulate, spread, walkMaySkip } from '@/lib/testing-sim';
+import { asideMask, deadlineLog, describeLong, mixedStart, type Pattern, type SimDay, simulate, spread, walkMaySkip } from '@/lib/testing-sim';
 
 const WEEKDAYS = [false, true, true, true, true, true, false];
 /**
@@ -76,9 +76,10 @@ function check(c: Case): Report {
     if (deadlineProblem(text) && deadlineKept++ >= 8) return;
     report.problems.push(`${c.name} ${c.pattern} day ${d.day}: ${text}`);
   };
-  // Each passage's deadline on each day so far: an ayah is judged by the most generous deadline its
-  // passage had since the ayah was last reviewed (a passage re-rated weak becomes "repair" at once).
-  const deadlines = new Map<number, { day: number; days: number }[]>();
+  // Each ayah's deadline on each day so far: an ayah is judged by the most generous deadline its own outlook row
+  // had since the ayah was last reviewed (a passage re-rated weak becomes "repair" at once). By ayah, so a passage
+  // surveyed by stretches (plan E8) holds each ayah to its own stretch's deadline (`deadlineLog`).
+  const deadlines = deadlineLog();
   const settings = c.settings;
   const start = c.start();
   simulate({
@@ -89,11 +90,7 @@ function check(c: Case): Report {
     away: c.away,
     agenda: c.agenda?.(start),
     onDay: (d) => {
-      for (const o of d.outlook.values()) {
-        const list = deadlines.get(o.passage) ?? [];
-        list.push({ day: d.day, days: deadlineDays(o.tier === 'recent' ? 'standard' : o.tier, o.intervalDays) });
-        deadlines.set(o.passage, list);
-      }
+      deadlines.see(d);
       if (!d.plan.length) return;
       report.days++;
       const mask = asideMask(d.agenda, d.time);
@@ -188,7 +185,7 @@ function check(c: Case): Report {
         if (startsBehind) {
           const id = ranges[0].start;
           const at = d.before.reviewedAt[id];
-          const due = !at || !!d.before.unknownAge?.[id] || calendarDaysBetween(at, d.time) >= d.outlook.get(passageOfAyah(id))!.intervalDays;
+          const due = !at || !!d.before.unknownAge?.[id] || calendarDaysBetween(at, d.time) >= d.at(id)!.intervalDays; // its own row (plan E8)
           if (!due) problem(d, `run starts at ${id}, before where the last ended (${d.agenda.walk}), though ${id} is not due by its own review`);
         } else if (d.agenda.walk) {
           let id = d.agenda.walk;
@@ -207,7 +204,8 @@ function check(c: Case): Report {
       // Nothing memorized waits past its deadline, unless set aside.
       for (let id = 1; id <= TOTAL_AYAHS && d.day >= WARMUP_DAYS; id++) {
         if (d.before.state[id] !== AyahState.Memorized || mask[id] || !d.before.reviewedAt[id]) continue;
-        const o = d.outlook.get(passageOfAyah(id));
+        // Its own row: the stretch it is in when its passage is surveyed by stretches (plan E8).
+        const o = d.at(id);
         if (!o) continue;
         // A recent passage's deadline is a day for the ayahs memorized in it lately; older ayahs in it keep theirs.
         const fresh = d.before.memorizedAt[id] > 0 && calendarDaysBetween(d.before.memorizedAt[id], d.time) < RECENT_DAYS;
@@ -220,8 +218,7 @@ function check(c: Case): Report {
         let deadline = deadlineDays(o.tier === 'recent' ? 'standard' : o.tier, o.intervalDays);
         if (age - deadline > TOLERANCE_DAYS) {
           // Only for an ayah that looks late: the most generous deadline since its last review.
-          const since = d.day - age;
-          for (const e of deadlines.get(o.passage) ?? []) if (e.day >= since && e.days > deadline) deadline = e.days;
+          deadline = deadlines.most(id, d.day - age, deadline);
         }
         const late = age - deadline;
         report.maxLate = Math.max(report.maxLate, late);
@@ -272,7 +269,8 @@ test('late material is paid first up to the whole day: a day that holds new work
       held++;
       const free = settings.minutes - minutesOf(d.plan);
       const read = new Set(d.plan.flatMap((t) => idsOf(t.ranges)));
-      for (const o of d.outlook.values()) {
+      // Every row: each stretch of a passage surveyed by stretches (plan E8) is late or not on its own.
+      for (const o of d.rows) {
         if (o.tier === 'recent') continue;
         const ids = idsOf([o.range]).filter((id) => d.before.state[id] === AyahState.Memorized && !read.has(id));
         if (!ids.length) continue;
@@ -314,6 +312,11 @@ test('E41: a passage an overdue piece cuts short and the run goes on with is one
 // tail rule, or the tail rule held to the owner's constraints (no tail while another late passage waits), the second pull
 // pass alone leaves the passage 4 days late on day 44: E42a is not fixed at this seed (CLOSURE E42a). A `test.failing`
 // stating the behaviour after the fix, never weakened; it starts failing (passing) when E42a is fixed and becomes plain.
+// Plain since E12 and the weak-stretch survey (E8), each by a change of trajectory, not a fix of E42a. E12 (2026-12-10,
+// whole surahs on a late day): the plans first differ on day 4, the first late day walked by whole surahs; on day 43 the
+// late pieces read Al-Ma'idah 645-703, the firm passage in them 3 days past its deadline (base 2cf06f8: day 44, 4 days).
+// E8 (2026-12-09): on the base engine's own states from the passage's last read to day 44, E8 does not read it either;
+// its run reaches other days. E42a's cause (the walk's overhead not budgeted) is unchanged; the bound beside it stays.
 describe('E42a: a passage stepped over at a wrap is back within its deadline when pieces slow the walk (seed 505, 25 juz kept at 60)', () => {
   let report: Report | null = null;
   const run = () => (report ??= check({ name: '25 juz kept at 60', start: () => mixedStart(6, 30), settings: { ...DEFAULT_SETTINGS, minutes: 60, goal: 'keep' }, days: 60, pattern: 'mixed', seed: 505 }));
@@ -323,8 +326,8 @@ describe('E42a: a passage stepped over at a wrap is back within its deadline whe
     expect(run().problems.filter((p) => !deadlineProblem(p))).toEqual([]);
     expect(run().maxLate).toBeLessThanOrEqual(4);
   });
-  // The pin: the lateness itself, the behaviour after the fix.
-  test.failing('every passage back within its deadline', () => {
+  // The lateness itself (pinned until E12 and E8; see above).
+  test('every passage back within its deadline', () => {
     expect(run().problems.filter((p) => deadlineProblem(p))).toEqual([]);
   });
 });
@@ -433,6 +436,9 @@ describeLong('motives (lib/motives) keep every guarantee', () => {
   // on day 54: E42a's cause. The previous engine read it on day 53 (three days). Base meets this case at seed 0 and fails
   // the bound at seeds 4, 32, 34, 38 and 51 (the E42 engine at 1 and 46). Pinned at the single trajectory (E39's
   // pattern), the residual bounded beside it; under the seed ensembles the assertion is unchanged.
+  // Plain since the weak-stretch survey (E8, 2026-12-09), by a shift of trajectory, not a fix of E42a: at seed 0 it is 3
+  // days late at most in both orders, as without the motive; over seeds 1-60 the bound still fails at 6 and 7 seeds in
+  // the two orders (e42a-advice: 6 and 6; pre-e42: 5 and 5). The bound beside it stays.
   const PINNED_STEADY = !ENSEMBLE_SEED;
   const pinnedSteady: [string, Report, Report][] = [];
   test.each(cases)('%s, %s at %i minutes for 180 days, mixed, order %s: in order, within budget, no later than without', (motives, name, minutes, direction) => {
@@ -455,7 +461,7 @@ describeLong('motives (lib/motives) keep every guarantee', () => {
     expect(pinnedSteady.map(([direction]) => direction).sort()).toEqual(['end', 'juz']);
     for (const [, report] of pinnedSteady) expect(report.maxLate).toBeLessThanOrEqual(4);
   });
-  (PINNED_STEADY ? test.failing : test.skip)('E42a: "steady", ten juz at 30, at the single trajectory: no later than without', () => {
+  (PINNED_STEADY ? test : test.skip)('E42a: "steady", ten juz at 30, at the single trajectory: no later than without', () => {
     for (const [, report, without] of pinnedSteady) expect(report.maxLate).toBeLessThanOrEqual(Math.max(TOLERANCE_DAYS, without.maxLate));
   });
   afterAll(() => console.log(results.join('\n')));

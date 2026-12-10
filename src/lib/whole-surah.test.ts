@@ -116,7 +116,7 @@ function watch(start: () => Snapshot, settings: PlanSettings, pattern: Pattern, 
       // Old review's own: memorized, not set aside or by heart, not recent or young (the recent task's).
       const memorizedOld = (id: number) => {
         if (id < 1 || id > TOTAL_AYAHS || d.before.state[id] !== AyahState.Memorized || mask[id]) return false;
-        const o = d.outlook.get(passageOfAyah(id));
+        const o = d.at(id);
         return !!o && o.tier !== 'recent' && !o.young;
       };
       if (run && trace.old?.whole) {
@@ -149,7 +149,7 @@ function watch(start: () => Snapshot, settings: PlanSettings, pattern: Pattern, 
         // No stretch comes back day after day (an earlier attempt read Al-Qalam 34–52 every day).
         const key = JSON.stringify(own);
         // (Material rated below Solid yesterday is due again soon: repair comes back by its own short interval.)
-        const repair = own.some((r) => d.outlook.get(passageOfAyah(r.start))?.tier === 'repair');
+        const repair = own.some((r) => d.rows.some((o) => o.passage === passageOfAyah(r.start) && o.tier === 'repair' && o.range.start <= r.end && r.start <= o.range.end));
         if (recent[recent.length - 1] === key && recentDay === d.day - 1 && !repair) problem(d, `the same run as the day before: ${old!.title}`);
         recent.push(key);
         // A day whose old review was skipped is planned again the next day, as it should be: not counted.

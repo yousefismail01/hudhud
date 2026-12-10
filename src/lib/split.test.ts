@@ -173,6 +173,13 @@ describe('the Why sheet lists a surah held alike once', () => {
     expect(rows[0]).toMatchObject({ title: 'Al-Mulk', passages: mulk, comesRoundDays: 10, comesRoundMax: 11 });
   });
 
+  test('a row names as much of its passages as the task reads, never the bare surah for part of it', () => {
+    const read = { start: surahRange(67).start + 5, end: passageRange(mulk[0]).end };
+    const rows = groupPassages([why(mulk[0], { title: titleOf(read), read: [read] }), why(mulk[1])]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ title: 'Al-Mulk 6–30', passages: mulk });
+  });
+
   test('passages held differently, or in another surah, stay apart', () => {
     expect(groupPassages([why(mulk[0]), why(mulk[1], { confidence: 'shaky' })])).toHaveLength(2);
     expect(groupPassages([why(mulk[0]), why(mulk[1], { lastRecitedDays: 3 })])).toHaveLength(2);

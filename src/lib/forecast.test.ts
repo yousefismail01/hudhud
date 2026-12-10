@@ -154,17 +154,16 @@ describe('weakSpots', () => {
 
   test('runs of passages within a surah, weakest first, solid material left out', () => {
     const spots = weakSpots(snapshot, settings, NOW, 10);
-    // Passages, not pages: Madinah pages 10-12 lie in passages 9-11, but passage 11 also holds
-    // the solid page 13, so it is a shaky run of its own; pages 48-51 split at the surah.
+    // Passages, not pages: Madinah pages 10-12 lie in passages 9-11, and passage 11 also holds the solid page 13, but
+    // a passage is as weak as its weakest stretch (lib/health `weakestHold`, plan E8), so its slipping ayah keeps it in
+    // the weak run (by the passage's mean it was a shaky run of its own); pages 48-51 split at the surah.
     expect(spots.map((s) => [s.surah, s.first, s.last, s.confidence])).toEqual([
-      [2, 9, 10, 'weak'],
-      [2, 12, 12, 'weak'],
+      [2, 9, 12, 'weak'],
       [2, 40, 41, 'shaky'],
       [3, 42, 43, 'shaky'],
       [2, 16, 17, 'shaky'],
-      [2, 11, 11, 'shaky'],
     ]);
-    expect(spots[0].range).toEqual({ start: 69, end: 89 });
+    expect(spots[0].range).toEqual({ start: 69, end: 103 });
     expect(spots[0].name).toBe('Al-Baqarah');
     expect(spots[0].juz).toBe(1);
     expect(spots[2].juz).toBe(3);

@@ -9,7 +9,7 @@
  * is set against: `render` on a store change or a render of a mounted screen,
  * `action` once per tap that changes something, `open` when a screen opens.
  */
-import { juzRange, passageRange, surahRange, TOTAL_JUZ, TOTAL_PASSAGES } from '@/data/quran';
+import { juzRange, passageOfAyah, passageRange, surahRange, TOTAL_JUZ, TOTAL_PASSAGES } from '@/data/quran';
 import { mushafOf, THE_PRINT } from '@/data/mushafs';
 import { reconcileHolds } from '@/emblems/tiers';
 import { asideViews, settleAgenda } from '@/lib/agenda';
@@ -52,9 +52,10 @@ import { withRows } from '@/lib/snapshot';
 import { offersStop, stoppedTask, stopPoints } from '@/lib/stopped';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { whyOf } from '@/lib/why';
-import { retentionNow } from '@/lib/health';
+import { retentionNow, standingsOf } from '@/lib/health';
 import { filterEntries } from '@/lib/history-search';
 import { weekTrend } from '@/lib/week-report';
+import { passageNode } from '@/ui/nodes';
 
 export type When = 'render' | 'action' | 'open';
 
@@ -166,6 +167,16 @@ export const BENCHES: Bench[] = [
   { name: 'reviewOutlook (Week ahead)', when: 'open', run: (r) => reviewOutlook(r.snapshot, r.settings, r.now, r.agenda) },
   { name: 'passageOutlook', when: 'open', run: (r) => passageOutlook(r.snapshot, r.settings, r.now, r.agenda) },
   { name: 'restingWell', when: 'open', run: (r) => restingWell(r.snapshot, r.settings, r.now, 3, r.agenda) },
+  // The juz path on opening (Juz 30, the most passages): each passage as one section, and its node.
+  {
+    name: 'standingsOf + passageNode × Juz 30',
+    when: 'open',
+    run: (r) => {
+      const standings = standingsOf(passageOutlook(r.snapshot, r.settings, r.now, r.agenda), r.now);
+      const { start, end } = juzRange(TOTAL_JUZ);
+      for (let p = passageOfAyah(start); p <= passageOfAyah(end); p++) passageNode(r.snapshot, p, r.now, standings.get(p));
+    },
+  },
   { name: 'juzOutline × 30', when: 'open', run: () => { for (let j = 1; j <= TOTAL_JUZ; j++) juzOutline(j); } },
   { name: 'buildExport', when: 'open', run: (r) => JSON.stringify(buildExport(r.dump, r.now, 'bench')) },
   // Weekly insights on opening: the week and the nine before it from the log's undo records, ten reports, retention now.
@@ -338,6 +349,7 @@ export const PERF_BUDGETS: Record<string, number> = {
   'reviewOutlook (Week ahead)': 10,
   passageOutlook: 2,
   restingWell: 5,
+  'standingsOf + passageNode × Juz 30': 2,
   'juzOutline × 30': 1,
   buildExport: 6,
 };

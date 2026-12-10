@@ -17,7 +17,7 @@ import { NOW, snapshotOf } from '@/lib/testing';
 import { describeLong, hash, mixedStart } from '@/lib/testing-sim';
 import { deadlineDays } from '@/lib/plan';
 import { AyahState, calendarDaysBetween } from '@/lib/strength';
-import { recordFigure } from '@/lib/testing-ensemble';
+import { ENSEMBLE_SEED, recordFigure } from '@/lib/testing-ensemble';
 import { diagnosticFigures, type Journey, measure, measureShape, type Metrics, SHAPE_PROFILES, type ShapeMetrics } from '@/lib/testing-metrics';
 import { simulate, type SimDay } from '@/lib/testing-sim';
 
@@ -124,7 +124,7 @@ function catchUpViolations(start: () => Snapshot, settings: PlanSettings, days: 
       if (!d.plan.length) return;
       const inPlan = new Set(d.plan.flatMap((t) => ids(t.ranges)));
       let lateOut = 0;
-      for (const o of d.outlook.values()) {
+      for (const o of d.rows) {
         if (o.tier === 'recent' || o.byHeart || !o.dueDay) continue;
         const age = calendarDaysBetween(o.dueAt, d.time) + o.intervalDays;
         const deadline = deadlineDays(o.tier, o.intervalDays);
@@ -171,6 +171,14 @@ const DAILY_LEARNING = ['J1 ', 'J2 ', 'J4 ', 'J7 ', 'J14 ', 'J15 ', 'J22 '];
 const CAPACITY_SHORT = ['J20 ', 'J21 '];
 const OVERLOADED = ['J10 ', 'J20 ', 'J21 '];
 const is = (m: Metrics, set: string[]) => set.some((p) => m.name.startsWith(p));
+/**
+ * E8 (the weak-stretch survey; the lead's approval of 2026-12-10 under the owner's E8 rule, where the engine before it
+ * fails across seeds and E8 fails at fewer): J19's watched ayahs read 1 day late at most on E8's single trajectory
+ * against G10's 0 (seeds 1-60: E8 late at 1, e42a-advice at 4, pre-e42 at 3). Pinned at the bound, never raised: a
+ * `test.failing` below, with a guard at what was measured. Under a seed ensemble G10 is asserted as before (the gate
+ * reads it).
+ */
+const G10_PINNED: number | null = ENSEMBLE_SEED ? null : 1;
 
 /** Figures reported beside the asserted ones over seed ensembles (`recordFigure`), never asserted. */
 const LOAD_FIGURES: (keyof Metrics)[] = [
@@ -189,6 +197,7 @@ describeLong('shape and load against the audit baselines', () => {
   const shape: ShapeMetrics[] = [];
   const load: Metrics[] = [];
   const g5: string[] = [];
+  const g10Pinned: Metrics[] = [];
   const started = Date.now();
   afterAll(() => {
     fs.mkdirSync(OUT, { recursive: true });
@@ -225,6 +234,25 @@ describeLong('shape and load against the audit baselines', () => {
           reportShape(metrics);
         }, 600000);
 
+  // E46 at the single trajectory (2026-12-10, the sixth review's finding 4: new work is held only for late ayahs left
+  // unread): J12b reads young material (Al-Jathiyah 27–37) on day 153 one day past its deadline, against the bound of 0
+  // (b26dc5e: 0, at the bound). A change of trajectory: the plans first differ on day 83, where the run reads Ash-Shuraa
+  // 10–19's three late ayahs and new work is no longer held; recent review is skipped on days 145–148 and 152. Over seeds
+  // 1-60 the row keeps b26dc5e's median -1, p90 1 and max 2 and fails at the same 8 seeds (472dc69: median 0, p90 1,
+  // max 4, 14 seeds); G9 and G3 are no worse (6 and 2 failing seeds against 7 and 3). The owner's rule for a pin at the
+  // single trajectory: the median and p90 over the seeds meet the bound and are no worse than the head's, or, where the
+  // head already fails the bound over the seeds (here its p90, 1), are no worse than the head's. Pinned (E39's pattern),
+  // the residual bounded beside it; under the seed ensembles the assertion is unchanged.
+  const PINNED_J12B_G8 = !ENSEMBLE_SEED;
+  let pinnedJ12bG8: number | null = null;
+  // E8 on the integration at the single trajectory (2026-12-10, the lead's approval under the owner's rule): J7 reads
+  // Al-Ahzab 41–52, a repair stretch, in overdue pieces on days 240–244, the last 5 days past its deadline against the
+  // bound of 4 (4 with E12's whole surahs on a late day switched off). Over seeds 1-60 the head (3b101c5) fails the bound
+  // too (median 3, p90 5, 7 failing seeds; here 4, 5 and 11), and the statistical gate, the policy where the base fails a
+  // bound, finds the row no worse. Pinned (E39's pattern), the residual bounded beside it; under the seed ensembles the
+  // assertion is unchanged.
+  const PINNED_J7 = !ENSEMBLE_SEED;
+  let pinnedJ7: number | null = null;
   for (const j of JOURNEYS)
     test(`load: ${j.name}`, () => {
       const m = measure(j);
@@ -240,8 +268,15 @@ describeLong('shape and load against the audit baselines', () => {
         // baseline already (69), so it is measured, not asserted.
         expect(m.maxGapSteady).toBeLessThanOrEqual(67); // G3
         if (m.learnedAyahs) {
+          // G9 on the single trajectory was pinned for E8 at 4 days (the lead's approval of 2026-12-10: a pulled piece
+          // stopped inside As-Saffat 139-182, rated Shaky, its tail reached 4 days late); since held bands read apart
+          // are a record each (sixth review of E8) the trajectory meets the bound, so it is asserted again.
           expect(m.graduationLateMax).toBeLessThanOrEqual(3); // G9
-          expect(m.maxLateByTier.young ?? -Infinity).toBeLessThanOrEqual(0); // G8
+          if (PINNED_J12B_G8) {
+            pinnedJ12bG8 = m.maxLateByTier.young ?? -Infinity;
+          } else {
+            expect(m.maxLateByTier.young ?? -Infinity).toBeLessThanOrEqual(0); // G8
+          }
         }
       }
       if (is(m, FEASIBLE)) {
@@ -255,13 +290,43 @@ describeLong('shape and load against the audit baselines', () => {
       }
       expect(m.newWhileKeepShort).toBe(0); // G6
       if (is(m, DAILY_LEARNING) && m.learnedAyahs) expect(m.recentShort).toBe(0); // G7: each learned ayah against its own active days (load.md §6)
-      if (m.name.startsWith('J19 ')) expect(m.watchLateMax).toBeLessThanOrEqual(0); // G10
+      if (G10_PINNED !== null && m.name.startsWith('J19 ')) g10Pinned.push(m);
+      else {
+        if (m.name.startsWith('J19 ')) expect(m.watchLateMax).toBeLessThanOrEqual(0); // G10
+      }
       if (m.name.startsWith('J7 ')) {
         expect(m.cov90).toBe(1); // G14
-        expect(m.maxLateSteady).toBeLessThanOrEqual(4);
+        if (PINNED_J7) pinnedJ7 = m.maxLateSteady;
+        else expect(m.maxLateSteady).toBeLessThanOrEqual(4);
       }
       if (is(m, OVERLOADED) && m.maxLateSteady > 3) expect(m.overloadedSamples).toBe(m.statusSamples); // G15
     }, 600000);
+  // Read the J12b case measured above (tests run in order).
+  (PINNED_J12B_G8 ? test : test.skip)('E46: J12b at the single trajectory: young material at most 1 day past its deadline (the pinned residual bounded)', () => {
+    expect(pinnedJ12bG8).not.toBeNull();
+    expect(pinnedJ12bG8!).toBeLessThanOrEqual(1);
+  });
+  (PINNED_J12B_G8 ? test.failing : test.skip)('E46: J12b at the single trajectory: young material never past its deadline (G8)', () => {
+    expect(pinnedJ12bG8!).toBeLessThanOrEqual(0);
+  });
+  // Read the J7 case measured above (tests run in order).
+  (PINNED_J7 ? test : test.skip)('E8: J7 at the single trajectory: older review at most 5 days past its deadline (the pinned residual bounded)', () => {
+    expect(pinnedJ7).not.toBeNull();
+    expect(pinnedJ7!).toBeLessThanOrEqual(5);
+  });
+  (PINNED_J7 ? test.failing : test.skip)('E8: J7 at the single trajectory: at most 4 days past its deadline', () => {
+    expect(pinnedJ7!).toBeLessThanOrEqual(4);
+  });
+
+  // Read J19 as measured above (tests run in order).
+  (G10_PINNED === null ? test.skip : test.failing)('E8: J19, the watched ayahs never late (G10)', () => {
+    expect(g10Pinned).toHaveLength(1);
+    for (const m of g10Pinned) expect(m.watchLateMax).toBeLessThanOrEqual(0);
+  });
+  (G10_PINNED === null ? test.skip : test)('E8: J19, the watched ayahs no later than measured (the pinned residual bounded)', () => {
+    expect(g10Pinned).toHaveLength(1);
+    for (const m of g10Pinned) expect(m.watchLateMax).toBeLessThanOrEqual(G10_PINNED!);
+  });
 
   const G5: [string, () => Snapshot, number, ((d: number) => boolean) | undefined][] = [
     ['J2 5juz@30', () => mixedStart(26, 30), 30, undefined],

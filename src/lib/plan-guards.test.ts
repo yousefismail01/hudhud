@@ -92,8 +92,9 @@ test('overloaded: minutes the run leaves stay unused though a late passage would
       const unused = old.runLimit - (old.minutes - old.pulledMinutes);
       const read = new Set<number>();
       for (const t of tasks) for (const r of t.ranges) for (let id = r.start; id <= r.end; id++) read.add(passageOfAyah(id));
-      for (const [n, o] of d.outlook) {
-        if (read.has(n) || (passagePastDeadline(o, d.before, d.time) ?? 0) <= 0) continue;
+      // Every row: a late stretch of a passage surveyed by stretches (plan E8) is late on its own.
+      for (const o of d.rows) {
+        if (read.has(o.passage) || (passagePastDeadline(o, d.before, d.time) ?? 0) <= 0) continue;
         const cost = assumedCost({ ...task, ranges: [o.range], pieces: undefined }, d.before, d.time).review.minutes * settings.speed.review;
         if (cost <= unused - EPS) {
           couldHave++;

@@ -207,7 +207,7 @@ describe('New first holds standard material to 45 days', () => {
       days: 40,
       pattern: 'solid',
       onDay: (d) => {
-        for (const o of d.outlook.values()) {
+        for (const o of d.rows) {
           if (o.tier !== 'standard') continue;
           checked++;
           expect(o.intervalDays).toBeLessThanOrEqual(NEW_CYCLE_MAX);
@@ -298,7 +298,7 @@ describe('moving the dial never makes a day explode', () => {
           // Passages past their deadline that the day does not read: late beyond the day it is planned.
           const read = new Set(d.plan.filter(isReview).flatMap((t) => idsOf(t.ranges)));
           let leftBehind = 0;
-          for (const o of d.outlook.values()) {
+          for (const o of d.rows) {
             if (o.tier === 'recent' || o.byHeart) continue;
             const ids = idsOf([o.range]).filter((id) => d.before.state[id] === AyahState.Memorized);
             if (!ids.length || ids.every((id) => read.has(id))) continue;
@@ -414,9 +414,9 @@ describe('the floor, under New first at tight budgets', () => {
           expect(whyOf(old, d.before, settings, d.time, [], d.agenda).short).toBe('Repair comes first');
         }
         if (!d.plan.some((t) => t.kind === 'new')) return;
-        for (const o of d.outlook.values()) {
+        for (const o of d.rows) {
           if (o.tier !== 'repair' || !o.dueDay || !isDueOn(o.dueDay, d.time)) continue;
-          const { start: s, end } = passageRange(o.passage);
+          const { start: s, end } = o.range;
           const waiting: number[] = [];
           for (let id = s; id <= end; id++) {
             if (d.before.state[id] !== AyahState.Memorized) continue;
