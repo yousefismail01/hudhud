@@ -3547,12 +3547,26 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     const age = calendarDaysBetween(oldest, now);
     return age < p.interval + TRIFLE_WAIT_DAYS && age + 1 <= deadlineOf(p);
   };
+  // Late material left out: an ayah of a late passage past its deadline by its own last review (`daysPastDeadline`, as
+  // `isLate` judges the passage by its oldest) that no piece of the day reads. A passage read in part, every late ayah of it
+  // read (the rest of it due, not late, and waiting: E46), leaves none out (sixth review, 2026-12-10: judged by the
+  // passage, new work was held on days whose every late ayah was read).
+  const readToday = new Set<number>();
+  for (const t of [...(run?.takes ?? []), ...pulls.flatMap((x) => x.takes), ...(rescue ? [rescue.take] : [])]) for (const id of t.ids) readToday.add(id);
+  const lateLeftIn = (p: Scheduled) => {
+    const { start, end } = passageRange(p.passage);
+    for (let id = start; id <= end; id++) {
+      const at = snapshot.reviewedAt[id];
+      if (at && snapshot.state[id] === AyahState.Memorized && !masks.review?.[id] && !readToday.has(id) && daysPastDeadline(p.tier, p.interval, at, now) > 0) return true;
+    }
+    return false;
+  };
   let lateIn = false;
   let lateOut = false;
   for (const p of old) {
     if (!isLate(p)) continue;
     if (wholeToday.has(p.passage)) lateIn = true;
-    else lateOut = true;
+    else if (!lateOut && lateLeftIn(p)) lateOut = true;
   }
   // Late material the day had no room for holds new work back until review is within its deadlines
   // again (after an absence, the first days back are review). Not when old review was skipped or done.

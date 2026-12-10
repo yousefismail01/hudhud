@@ -704,6 +704,14 @@ describe('late material the run stops short of is read in the minutes left unuse
     const tasks = buildPlan(d.snapshot, d.settings, d.time, d.agenda);
     for (let id = d.from; id <= passageRange(d.passage).end; id++) expect([id, tasks.filter((t) => covers(t, id)).map((t) => t.kind)]).toEqual([id, []]);
   });
+  // New work is held for late ayahs left unread, not for a late passage read in part (sixth review, 2026-12-10): on both
+  // days every late ayah is read, and judged by the passage, the one the run read in part held new work (Today: "New
+  // waits"; Why: "Wait until review is caught up").
+  test.each(restDays.map((d) => [d.name, d] as const))('%s: every late ayah is read, and new work is not held', (_, d) => {
+    const tasks = buildPlan(d.snapshot, d.settings, d.time, d.agenda);
+    expect(lateRead(d, tasks).filter((x) => x.read < x.late)).toEqual([]);
+    expect(tasks.filter((t) => t.holdsNew).map((t) => t.kind)).toEqual([]);
+  });
   // A rest so read keeps its own reason in the piece (`joined`: read as late material), and its passage the round's: the
   // rule's reason in place of the round's made Why say "Brought forward: it needs repair" of Adh-Dhariyat 1–23 on seed 3,
   // day 91, though the round read 18 of its 23 ayahs (the rule read Adh-Dhariyat 19–23).
