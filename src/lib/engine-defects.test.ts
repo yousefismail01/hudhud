@@ -832,3 +832,28 @@ describe('on a day with late material, whole surahs spend no more of the allowan
     expect(trace.old!.whole).toBe(false);
   });
 });
+
+describe('a run that comes round to where it began has read a full lap (sixth review, finding 5)', () => {
+  // The sixth independent review (2026-12-10): E12's choice measured how far each run got round as the distance from
+  // where it began to where it stopped, so a run passage by passage that came round to where it began read as having gone
+  // nowhere, and whole surahs, which stopped short of it, were taken. One day saved trajectory-free in
+  // `__fixtures__/e12-full-lap.json` (a generated inventory, testing-gen `genCase(350)`, mixed, 20 minutes, simulated at
+  // seed 49; day 1): passage by passage the run reads round from Ar-Rum 28 to Ar-Rum 27, Ar-Rum 11–27 (in repair, due in
+  // two days) last; by whole surahs it stopped at Al-Mu'minun 105, and Ar-Rum 11–27 waited.
+  const d = restored(savedIn('e12-full-lap.json')['gen-350-mixed-20-min-day-1']);
+  const waited = { start: S(30, 11), end: S(30, 27) };
+  test('premise: the walk stands at Ar-Rum 28, Ar-Rum 11–27 is two passages in repair, and material is past its deadline', () => {
+    expect(d.agenda.walk).toBe(S(30, 28));
+    const outlook = passageOutlook(d.snapshot, d.settings, d.time, d.agenda);
+    expect(outlook.filter((o) => o.range.start >= waited.start && o.range.end <= waited.end).map((o) => [o.range.end - o.range.start + 1, o.tier])).toEqual([
+      [9, 'repair'],
+      [8, 'repair'],
+    ]);
+    expect(outlook.some((o) => (passagePastDeadline(o, d.snapshot, d.time) ?? 0) > 0)).toBe(true);
+  });
+  test('the run is passage by passage, round the full lap: Ar-Rum 11–27 is read', () => {
+    const { tasks, trace } = explainPlan(d.snapshot, d.settings, d.time, [], d.agenda);
+    expect(trace.old!.whole).toBe(false);
+    expect(tasks.find((t) => t.kind === 'old')!.ranges.some((r) => r.start <= waited.start && waited.end <= r.end)).toBe(true);
+  });
+});

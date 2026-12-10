@@ -3024,6 +3024,9 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const anyLate = old.some((p) => p.reviewedAt > 0 && ageOf(p) > deadlineOf(p));
   let keepWhole = !tight && !anyLate;
   const inOld = (p: Scheduled) => !p.recent && !p.young && !exclude.has(p.passage);
+  // Today's rescue, chosen below (Rescue): declared before the walks that read it, the first pass among them, which runs
+  // before it is chosen and so sees none.
+  let rescue: { take: Take; info: Scheduled } | null = null;
   // By whole surahs the rescued passage ends the run too: reading on through it would read it in two pieces. Passage by
   // passage the run reads on through it, past the rescue's ayahs, and the rescue is read in the run's piece where it
   // falls (below: E51).
@@ -3067,8 +3070,7 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   const extra = !skip.has('old') ? Math.max(0, Math.min(pastDue + repairOwed, free - baseLeft)) : 0;
   const oldLeft = baseLeft + extra;
 
-  // Rescue: the weakest slipping passage the walk does not reach, paid from the day's older review.
-  let rescue: { take: Take; info: Scheduled } | null = null;
+  // Rescue: the weakest slipping passage the walk does not reach, paid from the day's older review (`rescue`, above).
   if (!skip.has('rescue')) {
     const slipping = old
       .filter((p) => !inReach.has(p.passage) && p.strength < RESCUE_BELOW)
@@ -3485,7 +3487,8 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
     // end short of where passage by passage would stop slowed the rotation: the minutes left went to late passages read out
     // of turn (second pull pass), and settled material came round later (whole Quran at 60 minutes, seeds 1-20: settled
     // reads past their deadline 1.2 % to 3.0 %, 10 % fewer settled reads; measured on the first form of this rule).
-    const far = (r: Walk) => (r.takes.length ? (r.resume - runFrom + TOTAL_AYAHS) % TOTAL_AYAHS : 0);
+    // A run that came round to where it began read a full lap: the farthest, not none (sixth review, 2026-12-10).
+    const far = (r: Walk) => (r.takes.length ? (r.resume - runFrom + TOTAL_AYAHS) % TOTAL_AYAHS || TOTAL_AYAHS : 0);
     // And only when it spends no more of the day's allowance than passage by passage would: what a run reads past its limit
     // is new work's (`surahOver`), and on a day with late material new work and relearning never pay for material read
     // only because its surah was entered (sixth review, 2026-12-10: the run by whole surahs read firm and settled passages
