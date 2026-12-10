@@ -832,15 +832,17 @@ describe('late material the run stops short of is read in the minutes left unuse
 describe("a rescue of a passage the run reads on in is read in the run's piece (E51)", () => {
   // E51 (the fifth review, 2026-12-10; on 2cf06f8 too): passage by passage, the run read on through the passage a rescue
   // took part of, so the passage was read in pieces around the rescue, against "no passage is in two pieces in a day"
-  // (by whole surahs the run ends at it); three of 54,000 days of the review's grid. One day saved trajectory-free in
-  // `__fixtures__/e51-rescue-in-run.json`, from that grid (Juz 26 to 30 at full strength, `spread(26, 30, 1, 56)`, 5
-  // minutes, Sunday to Thursday, keep, partial, seed 4; day 146, on E12 with E50 and E46): the run read An-Nazi'at 18–46
-  // (5730–5758), stepped over the rescue's 'Abasa 1–8 (5759–5766), and read on to 'Abasa 28. Ending the run at the
-  // rescued passage (bf59a4a) kept the passage whole but left the minutes after it unused while late material waited (the
-  // sixth review: 43 of the day's 674 late ayahs read in place of 63, 3.56 minutes of 5 in place of 4.99): the run reads
-  // on, and the rescue is read in its piece.
-  const d = restored(savedIn('e51-rescue-in-run.json')['spread-26-30-5-min-sun-thu-keep-partial-seed-4-day-146']);
-  const abasa = surahRange(80);
+  // (by whole surahs the run ends at it); three of 54,000 days of the review's grid. Ending the run at the rescued passage
+  // (bf59a4a) kept the passage whole but left the minutes after it unused while late material waited (the sixth review:
+  // 43 of the day's 674 late ayahs read in place of 63, 3.56 minutes of 5 in place of 4.99): the run reads on, and the
+  // rescue is read in its piece. The review's day (Juz 26 to 30, seed 4, day 146) left the rule nothing to judge on the
+  // engine surveying by stretches (E8 on E12, 2026-12-10); found again in the same family and saved trajectory-free in
+  // `__fixtures__/e51-rescue-in-run.json` (Juz 21 to 30 at full strength, `spread(21, 30, 1, 56)`, 5 minutes, every day,
+  // keep, partial, seed 0; day 159): the walk stands at Al-Infitar 13 and the rescue reads Al-Inshiqaq 1–5 (5885–5889),
+  // a passage of 25 ayahs. With the rescue a piece of its own the run read on to Al-Inshiqaq 17 around it, the passage in
+  // two pieces, and 65 of the day's 1,475 late ayahs; ending the run at it (bf59a4a) read 53, on 3.63 minutes of 5.
+  const d = restored(savedIn('e51-rescue-in-run.json')['spread-21-30-5-min-every-day-keep-partial-seed-0-day-159']);
+  const rescuedIn = surahRange(84);
   const rescued = (tasks: Task[]) => [
     ...tasks.filter((t) => t.kind === 'rescue').flatMap((t) => t.ranges),
     ...(tasks.find((t) => t.kind === 'old')?.pieces ?? []).flatMap((p) => (p.joined ?? []).filter((j) => j.role === 'rescue').flatMap((j) => j.ranges)),
@@ -852,12 +854,12 @@ describe("a rescue of a passage the run reads on in is read in the run's piece (
     for (const ranges of pieces) for (const p of new Set(idsOf(ranges).map(passageOfAyah))) count.set(p, (count.get(p) ?? 0) + 1);
     return [...count].filter(([, n]) => n > 1).map(([p]) => p);
   };
-  test("premise: the rescue reads 'Abasa 1–8, the walk stands before 'Abasa, and the rest of it waits", () => {
+  test('premise: the rescue reads Al-Inshiqaq 1–5, the walk stands before Al-Inshiqaq, and the rest of it waits', () => {
     const tasks = buildPlan(d.snapshot, d.settings, d.time, d.agenda);
-    expect(rescued(tasks)).toEqual([{ start: abasa.start, end: abasa.start + 7 }]);
-    expect(passageRange(passageOfAyah(abasa.start))).toEqual(abasa);
-    expect(d.agenda.walk).toBe(S(79, 18));
-    expect(d.snapshot.state[abasa.start + 8]).toBe(AyahState.Memorized);
+    expect(rescued(tasks)).toEqual([{ start: rescuedIn.start, end: rescuedIn.start + 4 }]);
+    expect(passageRange(passageOfAyah(rescuedIn.start))).toEqual(rescuedIn);
+    expect(d.agenda.walk).toBe(S(82, 13));
+    expect(d.snapshot.state[rescuedIn.start + 5]).toBe(AyahState.Memorized);
   });
   test('every passage is in one piece of the day', () => {
     expect(inPieces(buildPlan(d.snapshot, d.settings, d.time, d.agenda))).toEqual([]);
@@ -883,10 +885,11 @@ describe("a rescue of a passage the run reads on in is read in the run's piece (
     const tasks = buildPlan(d.snapshot, d.settings, d.time, d.agenda);
     const old = tasks.find((t) => t.kind === 'old')!;
     const run = old.pieces!.find((p) => p.role === 'run')!;
-    expect(run.joined?.filter((j) => j.role === 'rescue').map((j) => j.ranges)).toEqual([[{ start: abasa.start, end: abasa.start + 7 }]]);
-    expect(run.ranges.some((r) => r.start <= abasa.start + 8 && abasa.start + 8 <= r.end)).toBe(true);
-    expect(lateRead(tasks)).toEqual({ total: 674, read: expect.any(Number) });
-    expect(lateRead(tasks).read).toBeGreaterThanOrEqual(63);
+    expect(run.joined?.filter((j) => j.role === 'rescue').map((j) => j.ranges)).toEqual([[{ start: rescuedIn.start, end: rescuedIn.start + 4 }]]);
+    expect(run.ranges.some((r) => r.start <= rescuedIn.start + 5 && rescuedIn.start + 5 <= r.end)).toBe(true);
+    expect(lateRead(tasks)).toEqual({ total: 1475, read: expect.any(Number) });
+    // What the run reading on read with the rescue a piece of its own (measured on this day, the fold reverted).
+    expect(lateRead(tasks).read).toBeGreaterThanOrEqual(65);
     expect(tasks.filter((t) => t.kind !== 'new').reduce((m, t) => m + (t.minutes ?? 0), 0)).toBeLessThanOrEqual(d.settings.minutes + 1e-9);
   });
 });
@@ -918,26 +921,30 @@ describe("E12's choice counts what E46 reads after each run (sixth review, findi
 });
 
 describe('on a day with late material, whole surahs spend no more of the allowance than passage by passage (sixth review, finding 3)', () => {
-  // The sixth independent review (2026-12-10): on a day with late material E12 chose whole surahs whose run read past its
-  // limit, on the day's allowance, passages not due, and that allowance is new work's (`surahOver`): relearning was
-  // dropped on 3 days of the review's grid. One day saved trajectory-free in `__fixtures__/e12-allowance.json` (a
-  // generated inventory, testing-gen `genCase(154)`, long-ayah, 10 minutes, simulated at seed 21; day 87): passage by
-  // passage, Al-Falaq 1 is relearned (2 minutes, 9.35 of 10 planned); by whole surahs the run read Al-Baqarah 232–235,
-  // settled and not due, on 1.4 minutes of the allowance, and relearning fell below a line and was dropped (9.10).
-  const d = restored(savedIn('e12-allowance.json')['gen-154-long-ayah-10-min-day-87']);
-  const notDue = { start: S(2, 232), end: S(2, 235) };
+  // The sixth independent review (2026-12-10): on a day with late material E12 chose whole surahs whose run read past
+  // its limit, on the day's allowance, passages not due, and that allowance is new work's (`surahOver`): relearning was
+  // dropped on 3 days of the review's grid. On the engine surveying by stretches (E8 on E12, 2026-12-10) the review's
+  // day (`genCase(154)`, day 87) plans no relearning by either run (older review 4.67 minutes, all in pieces pulled
+  // forward, and rescue 3.6), so the rule has nothing to judge there. Found again in the same family and saved
+  // trajectory-free in `__fixtures__/e12-allowance.json` (a generated inventory, testing-gen `genCase(4)`, medium, its
+  // 30 minutes set to 10, simulated at seed 4 with the partial pattern; day 71): passage by passage the run reads Yusuf
+  // 101 alone, the one stretch of Yusuf 94–104 due (0.19 minutes), and Al-Bayyinah 4–6 is relearned (7.5 minutes); by
+  // whole surahs the run read Yusuf 96–111 on 3 minutes of the allowance, Yusuf 105–111 settled and not due among them,
+  // and relearning lost Al-Bayyinah 6 (5 minutes).
+  const d = restored(savedIn('e12-allowance.json')['gen-4-medium-10-min-day-71']);
+  const notDue = { start: S(12, 105), end: S(12, 111) };
   const reads = (t: Task, r: { start: number; end: number }) => t.ranges.some((x) => x.start <= r.end && x.end >= r.start);
-  test('premise: material is past its deadline, Al-Falaq 1 is being relearned, and Al-Baqarah 232–235 is not due', () => {
+  test('premise: material is past its deadline, Al-Bayyinah 4–6 is being relearned, and Yusuf 105–111 is not due', () => {
     const outlook = passageOutlook(d.snapshot, d.settings, d.time, d.agenda);
     expect(outlook.some((o) => (passagePastDeadline(o, d.snapshot, d.time) ?? 0) > 0)).toBe(true);
-    expect([d.snapshot.state[S(113, 1)], d.snapshot.strength[S(113, 1)]]).toEqual([AyahState.Memorizing, expect.any(Number)]);
+    for (let a = 4; a <= 6; a++) expect([d.snapshot.state[S(98, a)], d.snapshot.strength[S(98, a)]]).toEqual([AyahState.Memorizing, expect.any(Number)]);
     const o = outlook.find((x) => x.passage === passageOfAyah(notDue.start))!;
     expect(o.range.start <= notDue.start && notDue.end <= o.range.end).toBe(true);
     expect(isDueOn(o.dueDay, d.time)).toBe(false);
   });
-  test('Al-Falaq 1 is relearned, and review reads nothing not due on the allowance', () => {
+  test('Al-Bayyinah 4–6 is relearned, and review reads nothing not due on the allowance', () => {
     const { tasks, trace } = explainPlan(d.snapshot, d.settings, d.time, [], d.agenda);
-    expect(tasks.find((t) => t.kind === 'new' && t.relearn)?.ranges).toEqual([{ start: S(113, 1), end: S(113, 1) }]);
+    expect(tasks.find((t) => t.kind === 'new' && t.relearn)?.ranges).toEqual([{ start: S(98, 4), end: S(98, 6) }]);
     expect(tasks.filter((t) => t.kind !== 'new' && reads(t, notDue)).map((t) => t.kind)).toEqual([]);
     expect(trace.old!.whole).toBe(false);
   });
