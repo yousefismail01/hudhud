@@ -314,6 +314,10 @@ test('E41: a passage an overdue piece cuts short and the run goes on with is one
 // tail rule, or the tail rule held to the owner's constraints (no tail while another late passage waits), the second pull
 // pass alone leaves the passage 4 days late on day 44: E42a is not fixed at this seed (CLOSURE E42a). A `test.failing`
 // stating the behaviour after the fix, never weakened; it starts failing (passing) when E42a is fixed and becomes plain.
+// Plain since E12 (2026-12-10, whole surahs on a late day): read within its deadline by a change of trajectory. The plans
+// first differ on day 4, the first late day walked by whole surahs; on day 43 the late pieces read Al-Ma'idah 645-703, the
+// firm passage in them 3 days past its deadline (base 2cf06f8: day 44, 4 days). E42a's cause (the walk's overhead not
+// budgeted) is unchanged; the bound beside it stays.
 describe('E42a: a passage stepped over at a wrap is back within its deadline when pieces slow the walk (seed 505, 25 juz kept at 60)', () => {
   let report: Report | null = null;
   const run = () => (report ??= check({ name: '25 juz kept at 60', start: () => mixedStart(6, 30), settings: { ...DEFAULT_SETTINGS, minutes: 60, goal: 'keep' }, days: 60, pattern: 'mixed', seed: 505 }));
@@ -324,7 +328,7 @@ describe('E42a: a passage stepped over at a wrap is back within its deadline whe
     expect(run().maxLate).toBeLessThanOrEqual(4);
   });
   // The pin: the lateness itself, the behaviour after the fix.
-  test.failing('every passage back within its deadline', () => {
+  test('every passage back within its deadline', () => {
     expect(run().problems.filter((p) => deadlineProblem(p))).toEqual([]);
   });
 });

@@ -3,8 +3,8 @@
  * Follow-ups of E40's independent review (docs/quality/engine-audit/CLOSURE.md, E40): a surah owed only for a piece read
  * beside it is never read in half; a piece on material recited lately owes the walk nothing; the walk never stands still.
  */
-import { AYAH_LINES, juzRange, passageRange } from '@/data/quran';
-import { buildPlan, DEFAULT_SETTINGS, joinSegments, NO_AGENDA, walkWhole } from '@/lib/plan';
+import { AYAH_LINES, juzRange, passageOfAyah, passageRange, surahOfAyah, surahRange } from '@/data/quran';
+import { buildPlan, DEFAULT_SETTINGS, explainPlan, joinSegments, NO_AGENDA, walkWhole } from '@/lib/plan';
 import { juz, NOW, snapshotOf } from '@/lib/testing';
 
 /** rest: firm, not due, due within the lap; std: standard (owed); taken: read in a piece of its own today (owed);
@@ -194,5 +194,45 @@ describe('ayahs the walk passed in its first passage are the walk\'s own (E43)',
     expect(read).toEqual(Array.from({ length: read.length }, (_, k) => 204 + k));
     expect(old.minutes!).toBeLessThanOrEqual(minutes + 1e-9);
     expect(old.minutes!).toBeCloseTo(at(204).minutes!, 6);
+  });
+});
+
+describe('whole surahs on a day with late material (E12, WHOLE_WITH_LATE)', () => {
+  // Juz 30 recited 3 days ago; juz 28 and 27 weak and long unreviewed (late), 20 minutes. Late pieces take most of older
+  // review; the run by whole surahs would end at Adh-Dhariyat's end, short of where passage by passage stops (At-Tur 26),
+  // and the minutes it left would read two more late passages out of the rotation's order (the first form of E12 did:
+  // over a year the rotation slowed and settled material came round later). It costs the walk, so the run stays passage by
+  // passage.
+  test('stays passage by passage when whole surahs would stop the walk short', () => {
+    const snapshot = snapshotOf([
+      { ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 3 },
+      { ranges: [juz(28)], strength: 0.3, reviewedDaysAgo: 40 },
+      { ranges: [juz(27)], strength: 0.3, reviewedDaysAgo: 60 },
+    ]);
+    const settings = { ...DEFAULT_SETTINGS, minutes: 20 };
+    const { tasks, trace } = explainPlan(snapshot, settings, NOW);
+    expect(trace.old!.late).toBe(true);
+    expect(trace.old!.whole).toBe(false);
+    expect(tasks.find((t) => t.kind === 'old')!.resume).toBe(surahRange(52).start + 26);
+  });
+
+  // Juz 30 standard and due; one passage of Al-Baqarah long past its deadline; 60 minutes: the late passage is a piece, and
+  // the run by whole surahs reads at least as far as passage by passage and every late passage it would: whole surahs.
+  test('reads whole surahs when that costs the walk nothing and pays the late material first', () => {
+    const late = passageRange(passageOfAyah(surahRange(2).start + 29));
+    const snapshot = snapshotOf([
+      { ranges: [juz(30)], strength: 0.9, reviewedDaysAgo: 12 },
+      { ranges: [late], strength: 0.9, reviewedDaysAgo: 200 },
+    ]);
+    const { tasks, trace } = explainPlan(snapshot, { ...DEFAULT_SETTINGS, minutes: 60, goal: 'keep' }, NOW);
+    expect(trace.old!.whole).toBe(true);
+    const old = tasks.find((t) => t.kind === 'old')!;
+    expect(old.ranges.some((r) => r.start <= late.start && late.end <= r.end)).toBe(true);
+    // Every stretch the run reads begins and ends at a surah's bounds (no surah read in part); the late piece joined to it
+    // is Al-Baqarah's passage itself.
+    for (const r of old.pieces!.filter((p) => p.role === 'run').flatMap((p) => p.ranges).filter((r) => r.end < late.start || r.start > late.end)) {
+      expect([r.start, surahRange(surahOfAyah(r.start).n).start]).toEqual([r.start, r.start]);
+      expect([r.end, surahRange(surahOfAyah(r.end).n).end]).toEqual([r.end, r.end]);
+    }
   });
 });

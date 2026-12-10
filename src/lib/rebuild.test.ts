@@ -74,8 +74,10 @@ describe('fixtures are meaningful', () => {
   test('few old has old review only for the weak material, and no rescue', () => {
     const plan = buildPlan(fixtures['few old'].snapshot, settings, NOW);
     // Madinah page 600 (100:10 to 102:8) lies in three one-section surahs; review takes the memorized
-    // ayahs of those passages, and names exactly those (the passage engine named the whole passages).
-    expect(plan.find((t) => t.kind === 'old')?.title).toBe('Al-\'Adiyat 10 to At-Takathur 8');
+    // ayahs of those passages, and names exactly those (the passage engine named the whole passages). Whole surahs
+    // on a day with late material (E12): the run then reads Al-'Asr (page 601, its 3 ayahs not recited lately) whole
+    // within the day's allowance, as on any day, the late page read in full as before.
+    expect(plan.find((t) => t.kind === 'old')?.title).toBe('Al-\'Adiyat 10 to Al-\'Asr 3');
     expect(plan.some((t) => t.kind === 'rescue')).toBe(false);
   });
 });

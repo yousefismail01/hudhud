@@ -136,8 +136,11 @@ describe('wrong or lost credit, rebuilt plans (Phase 4)', () => {
     expect(passed).toEqual([]);
   });
 
-  test('E7: Do more review holds out what today\'s old review recited (audit seeds 9 and 2)', () => {
-    for (const seed of [9, 2]) {
+  // Audit seed 26 since E12 (2026-12-09): at seed 9 the run by whole surahs on the late day leaves Do more nothing of
+  // today's recitation to offer, so the hold-out's mutation (the fresh build's review offered whole) passes there; it fails
+  // at seed 2 (13 ayahs recited today offered again) and at seed 26 (7), kept beside it.
+  test('E7: Do more review holds out what today\'s old review recited (audit seeds 9, 2 and 26)', () => {
+    for (const seed of [9, 2, 26]) {
       const s = auditScenario(seed);
       let agenda = settled(s);
       let snapshot = s.snapshot;
@@ -271,7 +274,7 @@ describe('shape and continuity (Phase 5)', () => {
     expect(tails).toEqual([]);
   });
 
-  pinned('E12: one late passage elsewhere does not switch the day\'s run off whole surahs (not overloaded)', () => {
+  test('E12: one late passage elsewhere does not switch the day\'s run off whole surahs (not overloaded)', () => {
     // Juz 30 standard and due; one passage of Al-Baqarah long past its deadline; 60 minutes is far more than review needs.
     const late = passageRange(passageOfAyah(S(2, 30)));
     const snapshot = snapshotOf([
@@ -436,13 +439,18 @@ describe('names (Phase 1)', () => {
       { ranges: [{ start: S(33, 59), end: surahRange(33).end }], strength: 0.95, reviewedDaysAgo: 120 },
       { ranges: [surahRange(44)], strength: 0.95, reviewedDaysAgo: 30 },
     ]);
-    const t = buildPlan(rows, { ...DEFAULT_SETTINGS, minutes: 30 }, NOW, { ...NO_AGENDA, walk: surahRange(44).start }).find((x) => x.kind === 'old')!;
-    expect(t.pieces!.length).toBeGreaterThan(1);
-    // Every stretch it reads is named: a stretch beginning inside a surah has its first ayah's number in the title.
-    const unnamed = mergeRanges(t.ranges)
-      .map((r) => r.start - surahOfAyah(r.start).start + 1)
-      .filter((ayah) => ayah > 1 && !new RegExp(`(^|[^0-9])${ayah}([^0-9]|$)`).test(t.title));
-    expect({ title: t.title, unnamed }).toEqual({ title: t.title, unnamed: [] });
+    // 20 minutes: the run divides Al-Ahzab at its passages and its late part is a piece of its own. At 30 (the case as
+    // found) the run reads Al-Ahzab whole with its late part joined, one piece, since whole surahs hold on days with late
+    // material (E12); its title is checked the same way.
+    for (const minutes of [20, 30]) {
+      const t = buildPlan(rows, { ...DEFAULT_SETTINGS, minutes }, NOW, { ...NO_AGENDA, walk: surahRange(44).start }).find((x) => x.kind === 'old')!;
+      if (minutes === 20) expect(t.pieces!.length).toBeGreaterThan(1);
+      // Every stretch it reads is named: a stretch beginning inside a surah has its first ayah's number in the title.
+      const unnamed = mergeRanges(t.ranges)
+        .map((r) => r.start - surahOfAyah(r.start).start + 1)
+        .filter((ayah) => ayah > 1 && !new RegExp(`(^|[^0-9])${ayah}([^0-9]|$)`).test(t.title));
+      expect({ minutes, title: t.title, unnamed }).toEqual({ minutes, title: t.title, unnamed: [] });
+    }
   });
 
   test('E18: a relearning task\'s own name never includes the new lines after it (names from structure, not cut at ", then ")', () => {

@@ -629,6 +629,15 @@ export function withoutTailRule<T>(make: () => T): T {
     tailRuleWithheld = was;
   }
 }
+/**
+ * Whole surahs on a day with late material (E12; owner D-B, PLAN §7.4: whole-surah walking except on overloaded days).
+ * One late passage anywhere used to switch the day's run to passage by passage (`walk`), so the run cut surahs at their
+ * passages and left tails wherever it stopped. With this, a day not overloaded builds the run both ways after today's
+ * pieces and keeps the run by whole surahs (walkWhole) when the late passages read in full today (by the run and by the
+ * minutes it leaves, compose's second pull pass) are at least those passage by passage would read: late material is paid
+ * first either way. `false` is the engine without it (the mutation its tests are checked by).
+ */
+export const WHOLE_WITH_LATE = true;
 /** True when the passage `ids`, of which `fit` ayahs fit, is finished whole at `cost` within `room` rather than leave a tail. */
 function finishesTail(ids: readonly number[], fit: number, cost: number, room: number): boolean {
   return FINISH_TAILS && !tailRuleWithheld && fit > 0 && ids.length - fit <= TAIL_AYAHS && cost <= room + EPS;
@@ -3008,15 +3017,18 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
 
   // First pass: where the walk alone would go today. What it reaches needs no separate piece.
   // Whole surahs (walkWhole) while review is within its deadlines and the day can pay for it: overloaded, or with
-  // anything late, every minute of older review goes where it is most needed, passage by passage (`walk`).
-  const keepWhole = !tight && !old.some((p) => p.reviewedAt > 0 && ageOf(p) > deadlineOf(p));
+  // anything late, every minute of older review goes where it is most needed, passage by passage (`walk`). With late
+  // material on a day not overloaded, the run (below, not this pass) still reads whole surahs once the late material is
+  // paid first (E12, `WHOLE_WITH_LATE`).
+  const anyLate = old.some((p) => p.reviewedAt > 0 && ageOf(p) > deadlineOf(p));
+  let keepWhole = !tight && !anyLate;
   const inOld = (p: Scheduled) => !p.recent && !p.young && !exclude.has(p.passage);
-  const runWalk = (start: number, limit: number, over: number, lateRoom = 0, late: (p: Scheduled) => boolean = () => false, taken: (p: number) => boolean = () => false) =>
-    keepWhole
+  const runWalk = (whole: boolean, start: number, limit: number, over: number, lateRoom = 0, late: (p: Scheduled) => boolean = () => false, taken: (p: number) => boolean = () => false) =>
+    whole
       ? // The rescued passage ends the run too: reading on through it would read it in two pieces.
         walkWhole(byNumber, ayahsOf, allOf, eligible, inOld, start, limit, Math.min(dayAllowance(budget), over), early, lateRoom, late, (n) => taken(n) || rescue?.take.passage === n, owes)
       : walk(byNumber, ayahsOf, eligible, start, limit, false, early, lateRoom, late, taken);
-  const reach = !skip.has('old') ? runWalk(begin, baseLeft, Math.max(0, free - baseLeft)) : null;
+  const reach = !skip.has('old') ? runWalk(keepWhole, begin, baseLeft, Math.max(0, free - baseLeft)) : null;
   const inReach = new Set(reach?.takes.map((t) => t.passage) ?? []);
   // Late material (past its deadline) the walk does not reach today is paid first, up to the whole
   // day: on top of the day's usual older review, out of new work's time, and only for those pieces.
@@ -3319,38 +3331,42 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // the budget for review: new work keeps its minutes and gives up only its own allowance (see `surahOver` below),
   // so the day stays within it.
   const runOver = () => Math.max(0, free - runLimit - pulled - checked - (rescue?.take.minutes ?? 0));
-  let runCap = runLimit;
   const runFrom = behind.length ? behind[0] : begin;
-  let run = !skip.has('old') ? runWalk(runFrom, runLimit, runOver(), lateLeft, isLate, taken) : null;
-  // The minutes past the run's limit a surah owed today may take (walkWhole's `over`, as `runWalk` caps it): for the trace.
-  let runAllowance = keepWhole ? Math.min(dayAllowance(budget), runOver()) : 0;
-  // Late material in the first pass's reach was not counted as late material to pay first, since the
-  // walk would read it. When rescue and pulled pieces leave the run too little to get there, it is paid
-  // first after all: the run takes what it needs to get as far as the last such passage, out of the
-  // day's free minutes beyond its older review (new work's time), as late material the walk does not
-  // reach is. (Without this the walk could stand still day after day before a passage none of them
-  // counted, holding new work back for lateness while the day went half unused; under the 'juz' order
-  // a motive or focus made material up to 7 days late on 10 minutes that way.)
-  if (run && reach) {
-    const read = new Set(run.takes.filter((t) => !t.partial).map((t) => t.passage));
-    let owed = 0;
-    let sum = 0;
-    for (const t of reach.takes) {
-      sum += t.minutes;
-      const p = byNumber.get(t.passage);
-      if (p && !read.has(t.passage) && !pulledToday.has(t.passage) && isLate(p)) owed = sum;
-    }
-    const room = Math.max(0, spare - spareUsed);
-    const short = Math.min(Math.max(0, owed - runLimit), room);
-    if (short > EPS) {
-      const longer = runWalk(runFrom, runLimit + short, Math.max(0, runOver() - short), lateLeft, isLate, taken);
-      if (longer.minutes > run.minutes + EPS) {
-        run = longer;
-        runCap = runLimit + short;
-        runAllowance = keepWhole ? Math.min(dayAllowance(budget), Math.max(0, runOver() - short)) : 0;
+  // The run, by whole surahs or passage by passage, with what it may use (`runCap`) and its allowance (for the trace).
+  const runOf = (whole: boolean): { run: Walk; runCap: number; runAllowance: number } => {
+    let run = runWalk(whole, runFrom, runLimit, runOver(), lateLeft, isLate, taken);
+    let runCap = runLimit;
+    // The minutes past the run's limit a surah owed today may take (walkWhole's `over`, as `runWalk` caps it): for the trace.
+    let runAllowance = whole ? Math.min(dayAllowance(budget), runOver()) : 0;
+    // Late material in the first pass's reach was not counted as late material to pay first, since the
+    // walk would read it. When rescue and pulled pieces leave the run too little to get there, it is paid
+    // first after all: the run takes what it needs to get as far as the last such passage, out of the
+    // day's free minutes beyond its older review (new work's time), as late material the walk does not
+    // reach is. (Without this the walk could stand still day after day before a passage none of them
+    // counted, holding new work back for lateness while the day went half unused; under the 'juz' order
+    // a motive or focus made material up to 7 days late on 10 minutes that way.)
+    if (reach) {
+      const read = new Set(run.takes.filter((t) => !t.partial).map((t) => t.passage));
+      let owed = 0;
+      let sum = 0;
+      for (const t of reach.takes) {
+        sum += t.minutes;
+        const p = byNumber.get(t.passage);
+        if (p && !read.has(t.passage) && !pulledToday.has(t.passage) && isLate(p)) owed = sum;
+      }
+      const room = Math.max(0, spare - spareUsed);
+      const short = Math.min(Math.max(0, owed - runLimit), room);
+      if (short > EPS) {
+        const longer = runWalk(whole, runFrom, runLimit + short, Math.max(0, runOver() - short), lateLeft, isLate, taken);
+        if (longer.minutes > run.minutes + EPS) {
+          run = longer;
+          runCap = runLimit + short;
+          runAllowance = whole ? Math.min(dayAllowance(budget), Math.max(0, runOver() - short)) : 0;
+        }
       }
     }
-  }
+    return { run, runCap, runAllowance };
+  };
   // Second pull pass (E42b, E42c): minutes the run left of its own (it stopped before a resting passage it may only read
   // whole, or with less than SPLIT_FROM of the next passage room) go to late material left out of the day (past its
   // deadline, `isLate`: `deadlineDays`' rule), longest late first; otherwise they stay new work's, or, while keeping falls
@@ -3362,48 +3378,83 @@ function compose(snapshot: Snapshot, settings: PlanSettings, now: number, frozen
   // keeps E42a's cases within their deadlines: a passage stepped over at a wrap against a lap the pieces made too short
   // is read in minutes the run leaves once late, instead of waiting for the pieces' share (sizing the lap and lookahead
   // from the run's expected minutes instead was measured: more pieces and more lateness elsewhere, not kept).
+  // Worked out for a run, committed below for the run chosen.
+  const leftoverOf = (run: Walk, runCap: number): Take[] => {
+    const takes: Take[] = [];
+    let left = Math.max(0, runCap - run.minutes);
+    if (left <= EPS) return takes;
+    const inRun = new Set(run.takes.map((t) => t.passage));
+    const out = (p: Scheduled) => p.reviewedAt > 0 && !inRun.has(p.passage) && !pulledToday.has(p.passage) && rescue?.take.passage !== p.passage;
+    const lateness = (p: Scheduled) => ageOf(p) - deadlineOf(p);
+    // Not when overloaded (H1; owner, 2026-12-08): the rotation is what brings the oldest material round there. Late
+    // passages read out of the rotation's order fall out of step with it: the walk next reaches one inside its freshness
+    // window (FRESH_SHARE of its interval), passes it as recited lately and comes back a whole lap later (whole Quran at
+    // 30 minutes: longest gap 62 to 77 days against its bound of 66, with the run's minutes and pace unchanged).
+    // Continuing the rotation in these minutes instead (dividing the next passage below SPLIT_FROM) nearly doubled the
+    // passages cut: not kept. The minutes stay unused (CLOSURE E44).
+    // Each passage's lateness is reckoned once, not twice a comparison; the same values, so the same order.
+    const lateOnes = old
+      .filter((p) => !tight && out(p) && isLate(p))
+      .map((p) => ({ p, by: lateness(p) }))
+      .sort((a, b) => b.by - a.by || a.p.passage - b.p.passage);
+    for (const { p } of lateOnes) {
+      if (left <= EPS) break;
+      // Its waiting ayahs (`ayahsOf`), given up once they cost more than is left: the sum only grows, so such a passage is
+      // passed either way, without every ayah's last review reckoned. One that fits is summed whole, in the same order.
+      // (Nothing here is blocked until the run is chosen; each late passage is another passage, so the same ayahs wait.)
+      const { start, end } = passageRange(p.passage);
+      const fresh = freshOf(p.passage);
+      const ids: number[] = [];
+      let cost = 0;
+      for (let id = start; id <= end && cost <= left + EPS; id++) {
+        if (blocked[id] || !waits(id, fresh)) continue;
+        ids.push(id);
+        cost += AYAH_LINES[id] * p.perLine;
+      }
+      if (!ids.length || cost > left + EPS) continue;
+      takes.push({ passage: p.passage, ids, minutes: cost, partial: false });
+      left -= cost;
+    }
+    return takes;
+  };
+  let built = !skip.has('old') ? runOf(keepWhole) : null;
+  let leftover = built ? leftoverOf(built.run, built.runCap) : [];
+  // Whole surahs on a day with late material (E12, `WHOLE_WITH_LATE`; owner D-B, PLAN §7.4): when the day is not
+  // overloaded, the run reads whole surahs as on any other day once the late material is paid first: the run by whole
+  // surahs is kept only when the late passages it and the minutes it leaves read in full are at least those the run passage
+  // by passage would (today's pieces are the same either way). Otherwise every minute goes passage by passage, as before.
+  if (WHOLE_WITH_LATE && built && anyLate && !tight) {
+    const whole = runOf(true);
+    const wholeLeft = leftoverOf(whole.run, whole.runCap);
+    const lateRead = (r: Walk, l: Take[]) => {
+      const out = new Set(l.map((t) => t.passage));
+      for (const t of r.takes) if (!t.partial && isLate(byNumber.get(t.passage)!)) out.add(t.passage);
+      return out;
+    };
+    const byWhole = lateRead(whole.run, wholeLeft);
+    // And only when it costs the walk nothing: the run by whole surahs gets at least as far round as passage by passage
+    // (what it reads beyond, resting passages of the surahs it enters, comes out of the day's allowance). Ending at a surah's
+    // end short of where passage by passage would stop slowed the rotation: the minutes left went to late passages read out
+    // of turn (second pull pass), and settled material came round later (whole Quran at 60 minutes, seeds 1-20: settled
+    // reads past their deadline 1.2 % to 3.0 %, 10 % fewer settled reads; measured on the first form of this rule).
+    const far = (r: Walk) => (r.takes.length ? (r.resume - runFrom + TOTAL_AYAHS) % TOTAL_AYAHS : 0);
+    if (far(whole.run) >= far(built.run) && [...lateRead(built.run, leftover)].every((n) => byWhole.has(n))) {
+      built = whole;
+      leftover = wholeLeft;
+      keepWhole = true;
+    }
+  }
+  const run = built?.run ?? null;
+  const runCap = built?.runCap ?? runLimit;
+  const runAllowance = built?.runAllowance ?? 0;
   let secondPulled = 0;
   const secondPassages: number[] = [];
-  if (run && !skip.has('old')) {
-    let left = Math.max(0, runCap - run.minutes);
-    if (left > EPS) {
-      const inRun = new Set(run.takes.map((t) => t.passage));
-      const out = (p: Scheduled) => p.reviewedAt > 0 && !inRun.has(p.passage) && !pulledToday.has(p.passage) && rescue?.take.passage !== p.passage;
-      const lateness = (p: Scheduled) => ageOf(p) - deadlineOf(p);
-      // Not when overloaded (H1; owner, 2026-12-08): the rotation is what brings the oldest material round there. Late
-      // passages read out of the rotation's order fall out of step with it: the walk next reaches one inside its freshness
-      // window (FRESH_SHARE of its interval), passes it as recited lately and comes back a whole lap later (whole Quran at
-      // 30 minutes: longest gap 62 to 77 days against its bound of 66, with the run's minutes and pace unchanged).
-      // Continuing the rotation in these minutes instead (dividing the next passage below SPLIT_FROM) nearly doubled the
-      // passages cut: not kept. The minutes stay unused (CLOSURE E44).
-      // Each passage's lateness is reckoned once, not twice a comparison; the same values, so the same order.
-      const lateOnes = old
-        .filter((p) => !tight && out(p) && isLate(p))
-        .map((p) => ({ p, by: lateness(p) }))
-        .sort((a, b) => b.by - a.by || a.p.passage - b.p.passage);
-      for (const { p } of lateOnes) {
-        if (left <= EPS) break;
-        // Its waiting ayahs (`ayahsOf`), given up once they cost more than is left: the sum only grows, so such a passage is
-        // passed either way, without every ayah's last review reckoned. One that fits is summed whole, in the same order.
-        const { start, end } = passageRange(p.passage);
-        const fresh = freshOf(p.passage);
-        const ids: number[] = [];
-        let cost = 0;
-        for (let id = start; id <= end && cost <= left + EPS; id++) {
-          if (blocked[id] || !waits(id, fresh)) continue;
-          ids.push(id);
-          cost += AYAH_LINES[id] * p.perLine;
-        }
-        if (!ids.length || cost > left + EPS) continue;
-        const take = { passage: p.passage, ids, minutes: cost, partial: false };
-        pulls.push({ takes: [take], role: 'overdue' });
-        block([take]);
-        pulledToday.add(p.passage);
-        left -= cost;
-        secondPulled += cost;
-        secondPassages.push(p.passage);
-      }
-    }
+  for (const take of leftover) {
+    pulls.push({ takes: [take], role: 'overdue' });
+    block([take]);
+    pulledToday.add(take.passage);
+    secondPulled += take.minutes;
+    secondPassages.push(take.passage);
   }
   // Late material the first pass counted on reaching (E46): its passage in the first pass's reach, so neither late
   // material to pay first (`pastDue`) nor a pull candidate, while rescue and the pieces left the run too little to get to
