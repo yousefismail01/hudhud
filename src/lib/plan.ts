@@ -1065,9 +1065,13 @@ function passageJitter(passage: number): number {
 function passageInterval(tier: ReviewTier, cycle: number, passage: number, lv?: Pick<PlanLevers, 'standardMax' | 'firmMax' | 'youngEvery'>, young = false): number {
   if (tier === 'recent') return 1;
   if (young) return Math.min(lv?.youngEvery ?? YOUNG_EVERY, passageInterval(tier, cycle, passage, lv));
-  const base = intervalDays(tier, cycle, lv);
-  const nudge = INTERVAL_SPREAD * passageJitter(passage);
-  const days = base * (1 + nudge) > capOf(tier, lv) ? base * (1 - Math.abs(nudge)) : base * (1 + nudge);
+  return spreadInterval(intervalDays(tier, cycle, lv), capOf(tier, lv), passageJitter(passage));
+}
+
+/** `base` nudged by `jitter` (−1 to 1) as `passageInterval` nudges a passage's: never above `cap` (mirrored below), never under a day. */
+function spreadInterval(base: number, cap: number, jitter: number): number {
+  const nudge = INTERVAL_SPREAD * jitter;
+  const days = base * (1 + nudge) > cap ? base * (1 - Math.abs(nudge)) : base * (1 + nudge);
   return Math.max(1, Math.round(days));
 }
 
@@ -1156,6 +1160,13 @@ type Allocation = {
   levers: PlanLevers;
   /** The cycle is held above the focus's own by a shorter one being phased in (`rampFloor`). */
   ramped: boolean;
+  /**
+   * Minutes of the walk's room a day that no cycle up to the longest pays within the day (NEEDED_ROOM): 0 where one
+   * pays all of it, where it fits beside older review at the shortest cycle, where there is no firm or settled material,
+   * and beside new work (older review has a share of the day). Reckoned, never spent: the day is the same with it or
+   * without it. The needed figure reads it (`roomFigure`).
+   */
+  unpaid: number;
 };
 
 /** The focus dial is offered (and read) once there is new work to weigh and at least SLOW_FROM_PAGES memorized. */
@@ -1276,6 +1287,96 @@ function overAtEveryCycle(load: Load, cap: number, cycleMax: number, days: numbe
   return Number.isFinite(perDayAtLeast) && load.recentMinutes + perDayAtLeast > cap;
 }
 
+/**
+ * The needed figure counts the walk's room (E42a; owner, 2026-12-09: "Correct the figure only"). `allocate` costs older
+ * review as each tier's minutes over its interval, as though every passage were read on its due day. The walk reads
+ * firm and settled passages sooner: it takes a resting passage that comes due before it is back (LAP_MARGIN), so on a
+ * lap of about a cycle one is read about (LAP_MARGIN − ½) of a cycle early, at most once a lap; and a capped tier's
+ * spread is mirrored below its cap (`passageInterval`), so those passages come round more often than the cap. Where the
+ * budget sets the cycle, those minutes (the walk's room, `roomRatios`) come out of the walk's pace: it falls behind its
+ * lap, standard and repair passages are pulled as pieces, and a passage stepped over at a wrap goes past its deadline
+ * (seed 505; U3 at seeds 40 and 47; "steady", ten juz at 30). So where older review may have the whole day (keeping
+ * only, or new work paused), the needed figure is the fewest whole minutes at which `allocate`, costing older review
+ * with its room, pays the room in full at a cycle no longer than the longest with review within the minutes
+ * (`roomFigure`), never below the plain figure (`keepFigure`). It moves what is said only: "minutes needed"
+ * (`minutesNeeded`: `planStatus().neededMinutes`, the summary's needed and minimum), the overloaded rule's figure
+ * (`overloadedOf`) and whether keeping is what the minutes fall short of (`keepingShort`, the summary's `slipping`).
+ * The day is never changed for it: `allocate` reckons the room (`unpaid`) but never spends it, so the plan at any
+ * minutes, the cycle, new work's hold (`keepShort`), the overloaded rotation, the projection and the deadlines are the
+ * engine's without it, and the day planned at the figure may spend the minutes on a shorter cycle rather than on the
+ * room (the figure is advice). Beside new work (older review has a share of the day) the figure is the plain one. False
+ * (or `withoutNeededRoom`) is the engine's figures without the room, exactly.
+ */
+export const NEEDED_ROOM = true;
+/** Set only while `withoutNeededRoom` runs. */
+let neededRoomWithheld = false;
+/**
+ * Runs `make` as if `NEEDED_ROOM` were false. Memoised readers (`planStatus`, `summarizePlan`) return what they cached
+ * for the same snapshot, so a test passes each a fresh one. Tests only: the app never calls it.
+ */
+export function withoutNeededRoom<T>(make: () => T): T {
+  const was = neededRoomWithheld;
+  neededRoomWithheld = true;
+  try {
+    return make();
+  } finally {
+    neededRoomWithheld = was;
+  }
+}
+
+/** The nudges `passageJitter` gives, each once (7919 and 101 are coprime, so passages take them evenly). */
+const JITTERS = Array.from({ length: 101 }, (_, k) => (k / 100) * 2 - 1);
+
+/**
+ * The walk's room a cycle per minute of a resting tier at `cycle` (NEEDED_ROOM): over the spread of its passages'
+ * intervals (`spreadInterval`), the readings a cycle the walk makes, each (LAP_MARGIN − ½) × cycle before the interval
+ * and at most one a lap, less the one an interval `allocate` costs. And no more than the walk can take: it takes a
+ * resting passage early only when it falls due within the window it looks ahead (LAP_MARGIN laps), so a lap reads at
+ * most what falls due within that window, and a tier is read at most LAP_MARGIN times as often as its interval asks.
+ * On mostly settled material, whose intervals are long beside the lap, that is the bound (unbounded, the room asked
+ * a hafiz for minutes the walk could not spend: 28 a day where 22 to 24 kept everything on time).
+ */
+function roomRate(tier: 'firm' | 'settled', cycle: number, lv: Pick<PlanLevers, 'standardMax' | 'firmMax'>): number {
+  if (cycle < 1) return 0;
+  const base = intervalDays(tier, cycle, lv);
+  const cap = capOf(tier, lv);
+  const early = (LAP_MARGIN - 0.5) * cycle;
+  let reads = 0;
+  for (const jitter of JITTERS) {
+    const interval = spreadInterval(base, cap, jitter);
+    reads += 1 / Math.max(cycle, interval - early, interval / LAP_MARGIN);
+  }
+  return Math.max(0, cycle * (reads / JITTERS.length - 1 / base));
+}
+
+const roomTables = new Map<string, Float64Array[]>();
+const roomByLevers = new WeakMap<object, Float64Array[]>();
+
+/** `roomRate` for firm and settled at each cycle below RATIO_CYCLES, kept per lever setting as `cycleRatios` is. */
+function roomRatios(levers: Pick<PlanLevers, 'standardMax' | 'firmMax'>): Float64Array[] {
+  const known = roomByLevers.get(levers);
+  if (known) return known;
+  const key = `${levers.standardMax}|${levers.firmMax}`;
+  let table = roomTables.get(key);
+  if (!table) {
+    table = (['firm', 'settled'] as const).map((tier) => {
+      const row = new Float64Array(RATIO_CYCLES);
+      for (let cycle = 0; cycle < RATIO_CYCLES; cycle++) row[cycle] = roomRate(tier, cycle, levers);
+      return row;
+    });
+    roomTables.set(key, table);
+  }
+  roomByLevers.set(levers, table);
+  return table;
+}
+
+/** The walk's room a cycle for this much firm and settled material at `cycle`. */
+function roomPerCycle(firm: number, settled: number, cycle: number, levers: Pick<PlanLevers, 'standardMax' | 'firmMax'>): number {
+  if (cycle >= RATIO_CYCLES) return firm * roomRate('firm', cycle, levers) + settled * roomRate('settled', cycle, levers);
+  const [rFirm, rSettled] = roomRatios(levers);
+  return firm * rFirm[cycle] + settled * rSettled[cycle];
+}
+
 function allocate(load: Load, settings: PlanSettings, floorCycle = 0, recitedDays?: number): Allocation {
   // `recitedDays`: days a week actually recited (active days × attendance, lib/attendance): the projection's
   // `Pace.attendance`, or the day's plan's `Agenda.attendance` (audit M2, `scheduleOf`).
@@ -1311,6 +1412,27 @@ function allocate(load: Load, settings: PlanSettings, floorCycle = 0, recitedDay
   else if (overAtEveryCycle(load, cap, levers.cycleMax, days)) cycle = Math.max(cycle, levers.cycleMax);
   else while (cycle < levers.cycleMax && load.recentMinutes + perDay(cycle) > cap) cycle++;
   const ramped = Math.round(floorCycle) > cycle;
+  // The walk's room (NEEDED_ROOM), reckoned for the needed figure and never spent: of the cycles from here on at which
+  // older review fits the cap, what the one that pays most of the room leaves unpaid (the shortest of equals; 0 where
+  // one pays all of it, or where the room fits beside older review at the shortest cycle), and all of it where older
+  // review is over the cap at every cycle. Only where older review may have the whole day: keeping only, or new work
+  // paused (`reviewCap` gives it the day). Asked of the load, not of the cap against the budget: at 0 minutes the two
+  // are equal for every reciter, and a learner was asked there for a minute that `keepFigure`, 0, does not ask (the
+  // review of the advice-only figure, finding 4).
+  let unpaid = 0;
+  if (NEEDED_ROOM && !neededRoomWithheld && (!load.learning || slowedOf(load) === 'paused') && (firm !== 0 || settled !== 0)) {
+    const roomDay = (at: number) => roomPerCycle(firm, settled, at, levers) / Math.max(1, Math.round((at * days) / 7));
+    if (load.recentMinutes + perDay(cycle) > cap) unpaid = roomDay(cycle);
+    else if (load.recentMinutes + perDay(levers.cycleMin) + roomDay(levers.cycleMin) > cap) {
+      unpaid = Infinity;
+      for (let at = cycle; at <= levers.cycleMax && unpaid > 0; at++) {
+        const old = load.recentMinutes + perDay(at);
+        if (old > cap) continue;
+        const short = Math.max(0, old + roomDay(at) - cap);
+        if (short < unpaid - EPS) unpaid = short;
+      }
+    }
+  }
   cycle = Math.max(cycle, Math.round(floorCycle));
   // "Keep it strong": while there is new work, older review a notch longer each day (`oldBoost`), up
   // to the focus's share of the day. The walk simply comes round sooner than its intervals need. The
@@ -1320,7 +1442,7 @@ function allocate(load: Load, settings: PlanSettings, floorCycle = 0, recitedDay
     load.learning && levers.oldBoost > 1 ? Math.max(plainOld, Math.min(plainOld * levers.oldBoost, reviewCap(load, settings) - load.recentMinutes)) : plainOld;
   const reviewMinutes = load.recentMinutes + oldMinutes;
   const newMinutes = newMinutesAfter(load, settings, reviewMinutes);
-  return { cycle, oldMinutes, reviewMinutes, newMinutes, slowed: slowedOf(load), overloaded: reviewMinutes > budget + OVERLOAD_SLACK, levers, ramped };
+  return { cycle, oldMinutes, reviewMinutes, newMinutes, slowed: slowedOf(load), overloaded: reviewMinutes > budget + OVERLOAD_SLACK, levers, ramped, unpaid };
 }
 
 function loadOf(found: Survey, settings: PlanSettings): Load {
@@ -3574,7 +3696,8 @@ export type PlanStatus = {
    * The one "minutes a day needed" figure, the same number `summarizePlan` gives
    * (see `minutesNeeded`): to meet the target date when it is missed, else to
    * reach the end when the plan never does, else to keep everything memorized
-   * within its deadlines (review only).
+   * within its deadlines (review only, with the walk's room where older review
+   * may have the whole day: NEEDED_ROOM).
    */
   neededMinutes: number;
   /** Memorized passages (not set aside) already past their deadline today. */
@@ -3642,7 +3765,10 @@ const behindOf = (marks: GoalMark[]) => marks.filter((m) => !m.need.aside && (m.
  * deadlines: the recent block plus every older passage once per the longest
  * interval its tier allows (the 30-day cycle: standard 30, repair 15, firm 40,
  * settled 60), on the reciter's active days. This is also the review `allocate`
- * gives at the longest cycle, so `overloaded` means the same everywhere.
+ * gives at the longest cycle, so `overloaded` means the same everywhere. The
+ * walk's room is not in it: the needed figure counts it apart (NEEDED_ROOM,
+ * `roomFigure`), and nothing the day reads moves for it, so new work is never
+ * held for it (`keepShort`) and the overloaded rotation is the same.
  */
 function keepMinutes(load: Load, settings: PlanSettings): number {
   // At the focus's longest cycle ("New first": 38 days, standard passages held to it), as `allocate` gives there.
@@ -3684,6 +3810,39 @@ function keepFigure(keep: number): number {
   return Math.max(0, Math.ceil(keep - OVERLOAD_SLACK - 1e-9));
 }
 
+/** Doublings `roomFigure` tries before it stops: past 2^16 minutes a day, never reached. */
+const ROOM_FIGURE_DOUBLINGS = 16;
+
+/**
+ * The needed figure's floor with the walk's room counted (NEEDED_ROOM): the fewest whole minutes at which `allocate`
+ * leaves none of the room unpaid (`unpaid`) with review within the minutes (not `overloaded`), never below
+ * `keepFigure`. Asked of the set days with no cycle being phased in, as the plain figure is. More minutes only widen
+ * the cycles that hold older review and its room, so it is found by doubling from the plain figure, then halving: about
+ * a dozen allocations. Beside new work no room is reckoned, so it is the plain figure there. Null where the room is not
+ * counted (NEEDED_ROOM false, `withoutNeededRoom`): the plain figure stands.
+ */
+function roomFigure(load: Load, settings: PlanSettings): number | null {
+  if (!NEEDED_ROOM || neededRoomWithheld) return null;
+  const plain = keepFigure(keepMinutes(load, settings));
+  const pays = (minutes: number) => {
+    const day = allocate(load, { ...settings, minutes });
+    return !day.overloaded && day.unpaid <= EPS;
+  };
+  if (pays(plain)) return plain;
+  let low = plain;
+  let high = Math.max(1, plain * 2);
+  for (let k = 0; k < ROOM_FIGURE_DOUBLINGS && !pays(high); k++) {
+    low = high;
+    high *= 2;
+  }
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2);
+    if (pays(mid)) high = mid;
+    else low = mid;
+  }
+  return high;
+}
+
 /** The most minutes a day `minutesNeeded` searches up to, in steps of NEEDED_STEP. */
 const NEEDED_MAX = 300;
 export const NEEDED_STEP = 5;
@@ -3693,7 +3852,9 @@ export const NEEDED_STEP = 5;
  * With a target date the projection misses: the fewest minutes (in steps of 5)
  * that meet it, or null when none up to 300 would. Else, when the goal is never
  * reached at this budget: the fewest that reach it. Else the minutes that keep
- * what is memorized (`keepMinutes`), whether or not the budget covers them.
+ * what is memorized (`keepMinutes`), whether or not the budget covers them,
+ * with the walk's room where it is counted (NEEDED_ROOM, `roomFigure`, also
+ * returned as `room`, null where it is not): no answer is below it.
  *
  * Dated goals that are behind (`goals`) are demands beside those: the figure is
  * the fewest minutes that meet every demand some budget in the search can meet
@@ -3709,13 +3870,14 @@ function minutesNeeded(
   finishAt: number | null,
   goals: GoalMark[] = [],
   pace: Pace = EVERY_DAY,
-): { minutes: number | null; targetMissed: boolean; reachesEnd: boolean; endMet: boolean; goalsMet: boolean[] } {
-  const keep = keepFigure(keepMinutes(load, settings));
+): { minutes: number | null; room: number | null; targetMissed: boolean; reachesEnd: boolean; endMet: boolean; goalsMet: boolean[] } {
+  const room = roomFigure(load, settings);
+  const keep = room ?? keepFigure(keepMinutes(load, settings));
   const none = goals.map(() => false);
-  if (!load.learning) return { minutes: keep, targetMissed: false, reachesEnd: true, endMet: true, goalsMet: none };
+  if (!load.learning) return { minutes: keep, room, targetMissed: false, reachesEnd: true, endMet: true, goalsMet: none };
   const targetMissed = settings.targetAt > 0 && (finishAt === null || finishAt > settings.targetAt);
   const needEnd = targetMissed || finishAt === null;
-  if (!needEnd && goals.length === 0) return { minutes: keep, targetMissed: false, reachesEnd: true, endMet: true, goalsMet: none };
+  if (!needEnd && goals.length === 0) return { minutes: keep, room, targetMissed: false, reachesEnd: true, endMet: true, goalsMet: none };
   // More minutes never finish later, so the fewest that work are found by halving the range of
   // steps; the last day asked about bounds each projection, so a miss is known without projecting to the end.
   const until = needEnd && !targetMissed ? undefined : Math.max(targetMissed ? settings.targetAt : 0, ...goals.map((g) => g.byAt));
@@ -3724,7 +3886,7 @@ function minutesNeeded(
     const finish = projectFinish(found, { ...settings, minutes }, now, undefined, until, undefined, marks, pace);
     return { end: finish !== null && (!targetMissed || finish <= settings.targetAt), goals: marks.map((m) => m.at !== null && m.at <= m.byAt) };
   };
-  const fail = { minutes: null, targetMissed, reachesEnd: finishAt !== null, endMet: false, goalsMet: none };
+  const fail = { minutes: null, room, targetMissed, reachesEnd: finishAt !== null, endMet: false, goalsMet: none };
   let low = 1;
   let high = Math.floor((NEEDED_MAX - settings.minutes) / NEEDED_STEP);
   if (high < 1) return fail;
@@ -3743,7 +3905,7 @@ function minutesNeeded(
   }
   // Never below what keeps what is memorized: adopted as the budget, the figure must clear
   // `overloaded` too, or Today would ask for more again (40, then 49).
-  return { minutes: Math.max(keep, settings.minutes + low * NEEDED_STEP), targetMissed, reachesEnd: finishAt !== null, endMet: !needEnd || top.end, goalsMet: top.goals };
+  return { minutes: Math.max(keep, settings.minutes + low * NEEDED_STEP), room, targetMissed, reachesEnd: finishAt !== null, endMet: !needEnd || top.end, goalsMet: top.goals };
 }
 
 /** The dated goals as the screens show them: how each stands against the projection's landing day. */
@@ -3785,8 +3947,8 @@ export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: numb
   const needed = need.minutes;
   const behind = behindCount(passages, now);
   return {
-    overloaded: overloadedOf(keep, settings.minutes, needed, behind),
-    neededMinutes: needed ?? keepFigure(keep),
+    overloaded: overloadedOf(keep, settings.minutes, needed ?? need.room, behind),
+    neededMinutes: needed ?? need.room ?? keepFigure(keep),
     behind,
     slowed: slowedOf(load),
     repairPercent: Math.round(load.weakShare * 100),
@@ -3799,14 +3961,16 @@ export function planStatus(snapshot: Snapshot, settings: PlanSettings, now: numb
 
 /**
  * Whether keeping what is memorized is itself what the minutes fall short of: the
- * summary's `slipping`, asked alone (`overloadedOf` without the needed figure). Today's
- * minutes sheet says "keeps everything" only then; otherwise the shortfall is new work
- * or a date. Reporting only: nothing in the plan reads it.
+ * summary's `slipping`, asked alone (`overloadedOf` without the needed figure, but with
+ * the walk's room where the figure counts it, NEEDED_ROOM: minutes asked for the room
+ * are said as keeping). Today's minutes sheet says "keeps everything" only then;
+ * otherwise the shortfall is new work or a date. Reporting only: nothing in the plan
+ * reads it.
  */
 export function keepingShort(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA): boolean {
   [snapshot, now] = planningView(snapshot, now);
   const { load, passages } = scheduleOf(snapshot, settings, now, masksOf(agenda, now));
-  return overloadedOf(keepMinutes(load, settings), settings.minutes, null, behindCount(passages, now));
+  return overloadedOf(keepMinutes(load, settings), settings.minutes, roomFigure(load, settings), behindCount(passages, now));
 }
 
 /**
@@ -3819,6 +3983,25 @@ export function focusOffered(snapshot: Snapshot, settings: PlanSettings, now: nu
   [snapshot, now] = planningView(snapshot, now);
   if (settings.hifz === false || settings.goal === 'keep') return false;
   return dialOffered(loadOf(survey(snapshot, settings, now, masksOf(agenda, now)), settings));
+}
+
+/**
+ * The day's split as the plan makes it: the cycle, older review's minutes, the walk's room no cycle pays at this budget
+ * (`unpaid`, NEEDED_ROOM: reckoned, never spent), the review and new work's minutes, whether a cycle being phased in
+ * holds the cycle (`ramped`) and whether review overflows the day (`overloaded`). Tests only: the app never calls it.
+ */
+export function allocationOf(snapshot: Snapshot, settings: PlanSettings, now: number, agenda: Agenda = NO_AGENDA) {
+  [snapshot, now] = planningView(snapshot, now);
+  const { split } = scheduleOf(snapshot, settings, now, masksOf(agenda, now), [], attendedOf(agenda));
+  return {
+    cycle: split.cycle,
+    oldMinutes: split.oldMinutes,
+    reviewMinutes: split.reviewMinutes,
+    newMinutes: split.newMinutes,
+    unpaid: split.unpaid,
+    ramped: split.ramped,
+    overloaded: split.overloaded,
+  };
 }
 
 /** The cycle (days for older material to come round) the plan uses on the day of `now`. */
@@ -4329,9 +4512,10 @@ export type PlanSummary = {
   /** The same answer as `planStatus().overloaded` (`overloadedOf`). */
   overloaded: boolean;
   /**
-   * Overloaded because something will slip: the minutes cannot keep what is memorized, or memorized material is past
-   * its deadline. False when only a date or goal is missed (owner's report, 2026-12-02: "some will slip" was said with
-   * everything coming round in time; the missed date has its own card).
+   * Overloaded because something will slip: the minutes cannot keep what is memorized (with room for the walk where it
+   * is counted, NEEDED_ROOM), or memorized material is past its deadline. False when only a date or goal is missed
+   * (owner's report, 2026-12-02: "some will slip" was said with everything coming round in time; the missed date has its
+   * own card).
    */
   slipping: boolean;
   /** Estimated finish, or null when the goal is never reached at this budget. */
@@ -4423,8 +4607,8 @@ export function summarizePlan(snapshot: Snapshot, settings: PlanSettings, now: n
     reviewMinutes: split.reviewMinutes,
     slowed: split.slowed,
     // The same rule as `planStatus` (`overloadedOf`), so the summary and Today never disagree.
-    overloaded: overloadedOf(keepMinutes(load, settings), settings.minutes, needed.minutes, behindCount(passages, now)),
-    slipping: overloadedOf(keepMinutes(load, settings), settings.minutes, null, behindCount(passages, now)),
+    overloaded: overloadedOf(keepMinutes(load, settings), settings.minutes, needed.minutes ?? needed.room, behindCount(passages, now)),
+    slipping: overloadedOf(keepMinutes(load, settings), settings.minutes, needed.room, behindCount(passages, now)),
     finishAt,
     targetMissed,
     neededMinutes,

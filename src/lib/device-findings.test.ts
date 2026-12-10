@@ -7,6 +7,7 @@ import { planRows } from '@/components/plan-summary';
 import { juzRange } from '@/data/quran';
 import { forecast } from '@/lib/forecast';
 import {
+  allocationOf,
   buildPlan,
   DAY_OVER_MINUTES,
   DEFAULT_SETTINGS,
@@ -18,6 +19,7 @@ import {
   RESCUE_BELOW,
   summarizePlan,
   type Task,
+  withoutNeededRoom,
 } from '@/lib/plan';
 import { type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState } from '@/lib/strength';
@@ -92,6 +94,19 @@ function reciter(c: number): { snapshot: Snapshot; settings: PlanSettings } {
   };
 }
 
+/**
+ * `reciter(c)` under "New first" with one to three set days a week (today among them), drawn from `c`: where few active
+ * days round each cycle's days unevenly, so a cycle the day never chooses can cost less than the longest (the walk's
+ * room review, 2026-12-09: the needed figure fell below what the day plans, and the day ran overloaded at it).
+ */
+function fewDaysReciter(c: number): { snapshot: Snapshot; settings: PlanSettings } {
+  const { snapshot, settings } = reciter(c);
+  const today = new Date(NOW).getDay();
+  const others = [[], [3], [2], [2, 4], [1, 3], [3, 5]][Math.floor(hash(c * 19 + 3) * 6)];
+  const days = Array.from({ length: 7 }, (_, d) => d === today || others.some((o) => d === (today + o) % 7));
+  return { snapshot, settings: { ...settings, focus: 'new', days } };
+}
+
 /** The least of from, from + step, … up to 300 that passes `ok` (which turns true and stays true), or null. */
 function least(from: number, ok: (minutes: number) => boolean, step = 1): number | null {
   let low = 0;
@@ -110,20 +125,27 @@ describe('"needs N minutes" is a fixed point', () => {
   // still said overloaded, now needing 49; it cleared at 49. The figure was the least budget whose
   // projection reaches the end, which can be below what keeps everything memorized (the
   // projection costs review lighter than today's plan does), and `overloaded` goes by the latter.
-  test('a reciter needing 82 minutes is told 82, not 45', () => {
-    // Before: 45, and at 45 still overloaded, now needing 83.
+  test('a reciter needing 84 minutes is told 84, not 45', () => {
+    // Before: 45, and at 45 still overloaded, now needing 83. The figure counts the walk's room (lib/plan NEEDED_ROOM,
+    // owner 2026-12-09, a deliberate change): 82 without it, 84 with it, the fewest minutes at which a cycle holds older
+    // review and its room within the day.
     const { snapshot, settings } = reciter(8);
     const at30 = planStatus(snapshot, { ...settings, minutes: 30 }, NOW);
     expect(at30.overloaded).toBe(true);
-    expect(at30.neededMinutes).toBe(82);
-    // Overloaded at 82 only while late material is still being paid (lib/plan `overloadedOf`).
-    const at82 = planStatus(snapshot, { ...settings, minutes: 82 }, NOW);
-    expect([at82.overloaded, at82.neededMinutes]).toEqual([at82.behind > 0, 82]);
-    expect(planStatus(snapshot, { ...settings, minutes: 81 }, NOW).overloaded).toBe(true);
+    expect(at30.neededMinutes).toBe(84);
+    expect(withoutNeededRoom(() => planStatus(withRows(snapshot, []), { ...settings, minutes: 30 }, NOW).neededMinutes)).toBe(82);
+    // Overloaded at 84 only while late material is still being paid (lib/plan `overloadedOf`).
+    const at84 = planStatus(snapshot, { ...settings, minutes: 84 }, NOW);
+    expect([at84.overloaded, at84.neededMinutes]).toEqual([at84.behind > 0, 84]);
+    expect(planStatus(snapshot, { ...settings, minutes: 83 }, NOW).overloaded).toBe(true);
   });
 
   test('whenever overloaded, planning at neededMinutes is not, asks for no more, and is the least that does', () => {
     expect(fixedPoint(20, [10, 30])).toBeGreaterThan(15);
+  });
+
+  test('the same under "New first" with one to three set days a week', () => {
+    expect(fixedPoint(20, [10, 30], fewDaysReciter)).toBeGreaterThan(15);
   });
 });
 
@@ -131,13 +153,17 @@ describeLong('"needs N minutes" is a fixed point (long)', () => {
   test('80 reciters at 10, 25 and 40 minutes', () => {
     expect(fixedPoint(80, [10, 25, 40])).toBeGreaterThan(100);
   });
+
+  test('80 reciters at 10, 25 and 40 minutes, "New first" with one to three set days a week', () => {
+    expect(fixedPoint(80, [10, 25, 40], fewDaysReciter)).toBeGreaterThan(100);
+  });
 });
 
 /** Checks the figure for each drawn reciter overloaded at each budget; returns how many were. */
-function fixedPoint(cases: number, budgets: number[]): number {
+function fixedPoint(cases: number, budgets: number[], draw: (c: number) => { snapshot: Snapshot; settings: PlanSettings } = reciter): number {
   let overloaded = 0;
   for (let c = 0; c < cases; c++) {
-    const { snapshot, settings } = reciter(c);
+    const { snapshot, settings } = draw(c);
     for (const minutes of budgets) {
       const status = planStatus(snapshot, { ...settings, minutes }, NOW);
       // Overloaded for a late backlog alone (the minutes are enough: needed ≤ minutes) asks for no minutes: not this check.
@@ -148,6 +174,11 @@ function fixedPoint(cases: number, budgets: number[]): number {
       // Overloaded also while late material is still being paid (lib/plan `overloadedOf`): the minutes clear it, a backlog does not.
       expect(adopted.overloaded).toBe(adopted.behind > 0);
       expect(adopted.neededMinutes).toBeLessThanOrEqual(needed);
+      // And the day planned there agrees: its review fits the minutes, so it is not in the overloaded rotation, and no
+      // cycle there leaves the walk's room unpaid, as the figure counts it (lib/plan NEEDED_ROOM: reckoned, never spent).
+      // Tolerance: allocate's own 1e-9.
+      const day = allocationOf(snapshot, { ...settings, minutes: needed }, NOW);
+      expect([c, minutes, day.overloaded, day.unpaid <= 1e-9]).toEqual([c, minutes, false, true]);
       // Not wildly above what it has to be: the least that reaches the end (this budget, or more
       // in the summary's steps of 5), or else the least that clears the overload.
       const ends = least(minutes, (m) => projectCurve(snapshot, { ...settings, minutes: m }, NOW).finishAt !== null, NEEDED_STEP);
@@ -162,12 +193,14 @@ function fixedPoint(cases: number, budgets: number[]): number {
 const titles = (snapshot: Snapshot, settings: PlanSettings) => planRows(summarizePlan(snapshot, settings, NOW), NOW).map((r) => r.title);
 const NO_TIME = 'No time left for new lines';
 
-function summaryAgreesWithWeek(cases: number, budgets: (needed: number) => number[]) {
+function summaryAgreesWithWeek(cases: number, budgets: (needed: number, plain: number) => number[]) {
   let later = 0;
   for (let c = 0; c < cases; c++) {
     const { snapshot, settings: base } = reciter(c);
     const needed = planStatus(snapshot, { ...base, minutes: 10 }, NOW).neededMinutes;
-    for (const minutes of budgets(needed)) {
+    // The figure without the walk's room (lib/plan NEEDED_ROOM): what Today asked before it counted the room.
+    const plain = withoutNeededRoom(() => planStatus(withRows(snapshot, []), { ...base, minutes: 10 }, NOW).neededMinutes);
+    for (const minutes of budgets(needed, plain)) {
       const settings = { ...base, minutes };
       const shown = titles(snapshot, settings);
       // A finish date and "no time for new lines" are never shown together.
@@ -190,8 +223,10 @@ describe('the plan summary agrees with the week', () => {
   // reviewed; and it rounded less than a line a day down to none, though light days in the week
   // give new lines. Now the projection's first week is today's split, less than a line a day is
   // told as lines a week, and a plan whose new lines start only later says they come once review eases.
+  // Around them includes the figure without the walk's room (NEEDED_ROOM), below the one Today asks for where the room
+  // is counted: there new lines often start only once review eases, and the summary must say so.
   test('at the minutes Today asks for, and around them', () => {
-    expect(summaryAgreesWithWeek(16, (needed) => [needed, Math.min(300, needed + 10)])).toBeGreaterThan(0);
+    expect(summaryAgreesWithWeek(16, (needed, plain) => [needed, Math.min(300, needed + 10), plain])).toBeGreaterThan(0);
   });
 
   test('the first projected week is today: no new lines today and nothing to repair or firm up is never a finish', () => {
@@ -240,6 +275,6 @@ describe('the plan summary agrees with the week', () => {
 
 describeLong('the plan summary agrees with the week (long)', () => {
   test('60 reciters at several budgets', () => {
-    summaryAgreesWithWeek(60, (needed) => [10, 30, 45, needed, Math.min(300, needed + 10)]);
+    summaryAgreesWithWeek(60, (needed, plain) => [10, 30, 45, needed, Math.min(300, needed + 10), plain]);
   });
 });

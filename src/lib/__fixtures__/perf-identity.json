@@ -610,7 +610,7 @@
  "10 juz, 30 min, #33": {
   "buildPlan": "50cf6030d7165b8d:1012",
   "rebuildPlan": "9bf0d855fb488866:1028",
-  "planStatus": "5fb8f609bde9d4c6:151",
+  "planStatus": "9a1fbd375b940ef8:151",
   "summarizePlan": "03990e139061ee8c:294",
   "projectCurve": "dd1a883ead6646d3:82",
   "focusOffered": "0b06995874c4a30f:5",
@@ -623,7 +623,7 @@
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "bdaeaecb9a3fc844:814",
   "restingWell": "92576053d37553e0:1031",
-  "planStatusLately": "5fb8f609bde9d4c6:151",
+  "planStatusLately": "9a1fbd375b940ef8:151",
   "finishWindowLately": "6fda39bc917158db:89"
  },
  "10 juz, 45 min, #34": {
@@ -819,7 +819,7 @@
  "20 juz, 20 min, #44": {
   "buildPlan": "585ce4c6ed99614b:507",
   "rebuildPlan": "f2a76c7b1195ff22:523",
-  "planStatus": "ed9e95ef20931786:152",
+  "planStatus": "03c3634e0fe3bd11:152",
   "summarizePlan": "5b0fae16395d3145:295",
   "projectCurve": "586b7fe34c65cd88:80",
   "focusOffered": "0b06995874c4a30f:5",
@@ -832,7 +832,7 @@
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "2809564ade8e4cab:801",
   "restingWell": "ff41eb2368f62416:1031",
-  "planStatusLately": "ed9e95ef20931786:152",
+  "planStatusLately": "03c3634e0fe3bd11:152",
   "finishWindowLately": "6fda39bc917158db:89"
  },
  "20 juz, 30 min, #45": {
@@ -1028,7 +1028,7 @@
  "29 juz, 10 min, #55": {
   "buildPlan": "f18efef1641bade2:521",
   "rebuildPlan": "b3b45e2388a68db4:537",
-  "planStatus": "1fbd4cd126353a98:152",
+  "planStatus": "1dabdf9dbd5b878c:152",
   "summarizePlan": "0afc9e5cd3feba3b:294",
   "projectCurve": "be666e8b6890e7fa:81",
   "focusOffered": "0b06995874c4a30f:5",
@@ -1041,7 +1041,7 @@
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "861e35ee00546bad:800",
   "restingWell": "ff9d28ed39de4586:1032",
-  "planStatusLately": "1fbd4cd126353a98:152",
+  "planStatusLately": "1dabdf9dbd5b878c:152",
   "finishWindowLately": "6fda39bc917158db:89"
  },
  "29 juz, 20 min, #56": {
@@ -1142,7 +1142,7 @@
  "30 juz, 10 min, #61": {
   "buildPlan": "74c95bb045d3bfdd:529",
   "rebuildPlan": "26a769637beff0d2:545",
-  "planStatus": "3f42794ee85dfcb1:152",
+  "planStatus": "189d1a9c6718ff85:152",
   "summarizePlan": "05dec00fdda3c40e:294",
   "projectCurve": "ce4b45f00d98d10f:67",
   "focusOffered": "0b06995874c4a30f:5",
@@ -1155,13 +1155,13 @@
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "c8c8501f1cac5356:800",
   "restingWell": "e4aba333698a22f0:1032",
-  "planStatusLately": "3f42794ee85dfcb1:152",
+  "planStatusLately": "189d1a9c6718ff85:152",
   "finishWindowLately": "6fda39bc917158db:89"
  },
  "30 juz, 20 min, #62": {
   "buildPlan": "1ad55d2b7084852a:483",
   "rebuildPlan": "57fe66062cad0a29:499",
-  "planStatus": "ef0f489a615b653b:152",
+  "planStatus": "2b1beee293096b95:152",
   "summarizePlan": "b8e96398651002a3:294",
   "projectCurve": "970dda647f402b99:67",
   "focusOffered": "0b06995874c4a30f:5",
@@ -1174,13 +1174,13 @@
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "dcc98a37787af6ba:798",
   "restingWell": "b1fa91b8657c303d:1031",
-  "planStatusLately": "ef0f489a615b653b:152",
+  "planStatusLately": "2b1beee293096b95:152",
   "finishWindowLately": "6fda39bc917158db:89"
  },
  "30 juz, 30 min, #63": {
   "buildPlan": "93a531dc7537be49:675",
   "rebuildPlan": "96f619b16913f8d2:691",
-  "planStatus": "ef0f489a615b653b:152",
+  "planStatus": "2b1beee293096b95:152",
   "summarizePlan": "6af5aff1de26b4f2:294",
   "projectCurve": "970dda647f402b99:67",
   "focusOffered": "0b06995874c4a30f:5",
@@ -1193,13 +1193,13 @@
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "9e3afea839cee76f:800",
   "restingWell": "06bc7f342983316d:1031",
-  "planStatusLately": "ef0f489a615b653b:152",
+  "planStatusLately": "2b1beee293096b95:152",
   "finishWindowLately": "6fda39bc917158db:89"
  },
  "30 juz, 45 min, #64": {
   "buildPlan": "46ae9848c3d8149d:533",
   "rebuildPlan": "de6efa310866b60e:549",
-  "planStatus": "08d6cabea5853999:152",
+  "planStatus": "f05d9931201cb448:152",
   "summarizePlan": "609707ec6668ea13:294",
   "projectCurve": "72bb1624cd8f008b:80",
   "focusOffered": "0b06995874c4a30f:5",
@@ -1212,13 +1212,13 @@
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "c8c8501f1cac5356:800",
   "restingWell": "e4aba333698a22f0:1032",
-  "planStatusLately": "08d6cabea5853999:152",
+  "planStatusLately": "f05d9931201cb448:152",
   "finishWindowLately": "6fda39bc917158db:89"
  },
  "30 juz, 60 min, #65": {
   "buildPlan": "fc19e2168be43023:857",
   "rebuildPlan": "0e2b6c5519c59bec:873",
-  "planStatus": "88de5366ca80107d:152",
+  "planStatus": "b00f63ea223dff01:152",
   "summarizePlan": "c781377c5138ae5d:294",
   "projectCurve": "970dda647f402b99:67",
   "focusOffered": "0b06995874c4a30f:5",
@@ -1231,13 +1231,13 @@
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "dcc98a37787af6ba:798",
   "restingWell": "b1fa91b8657c303d:1031",
-  "planStatusLately": "88de5366ca80107d:152",
+  "planStatusLately": "b00f63ea223dff01:152",
   "finishWindowLately": "6fda39bc917158db:89"
  },
  "30 juz, 90 min, #66": {
   "buildPlan": "78bed98f7c79c15e:1415",
   "rebuildPlan": "fc4cb340eb056a61:1431",
-  "planStatus": "0ac2e0a909eba290:153",
+  "planStatus": "ff9e087337be89b4:153",
   "summarizePlan": "028eeb8813808897:294",
   "projectCurve": "ce4b45f00d98d10f:67",
   "focusOffered": "0b06995874c4a30f:5",
@@ -1250,7 +1250,7 @@
   "sessionNew": "77074ba47b882a21:4",
   "weakSpots": "9e3afea839cee76f:800",
   "restingWell": "2e81f30241799193:1030",
-  "planStatusLately": "0ac2e0a909eba290:153",
+  "planStatusLately": "ff9e087337be89b4:153",
   "finishWindowLately": "6fda39bc917158db:89"
  },
  "three juz, Al-Mulk forgotten, 25 min": {

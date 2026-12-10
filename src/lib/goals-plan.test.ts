@@ -10,7 +10,19 @@ import { addExtra } from '@/lib/extra';
 import { forecast } from '@/lib/forecast';
 import { addGoal, type DatedGoal, daysUntil, goalToSay, MAX_GOALS, type NewGoal } from '@/lib/goals';
 import { juzCounts } from '@/lib/outline';
-import { type Agenda, buildPlan, dayAllowance, DEFAULT_SETTINGS, GOAL_GRACE_DAYS, NO_AGENDA, type PlanSettings, planStatus, summarizePlan, type Task } from '@/lib/plan';
+import {
+  type Agenda,
+  allocationOf,
+  buildPlan,
+  dayAllowance,
+  DEFAULT_SETTINGS,
+  GOAL_GRACE_DAYS,
+  NO_AGENDA,
+  type PlanSettings,
+  planStatus,
+  summarizePlan,
+  type Task,
+} from '@/lib/plan';
 import { applyRecitation } from '@/lib/recitation';
 import { emptySnapshot, type Snapshot, withRows } from '@/lib/snapshot';
 import { AyahState, DAY_MS, dayKey, shiftDay } from '@/lib/strength';
@@ -358,6 +370,8 @@ describe('the one minutes figure, with goals', () => {
     ['juz 30', () => spread(30, 30, 0.9, 10)],
     ['juz 26-30', () => spread(26, 30, 0.85, 25)],
     ['juz 21-30', () => spread(21, 30, 0.9, 30)],
+    // Firm material, for which the walk's room is reckoned where older review may have the whole day (lib/plan NEEDED_ROOM).
+    ['juz 21-30 firm', () => spread(21, 30, 0.95, 30)],
   ];
   const sets: [NewGoal, number][][] = [
     [[{ unit: 'juz', n: 30 }, 45]],
@@ -367,6 +381,18 @@ describe('the one minutes figure, with goals', () => {
     [[{ unit: 'amount', of: 'sections', count: 10 }, 21], [{ unit: 'juz', n: 29 }, 120], [{ unit: 'surah', n: 67 }, 14]],
   ];
   const budgets = [10, 20, 30, 45, 60, 90];
+  // The default settings at every budget, and "New first" with one to three set days a week (today among them) at three:
+  // few active days round each cycle's days unevenly, so a cycle the day never chooses can cost less than the longest
+  // (the walk's room review, 2026-12-09: the needed figure fell below what the day plans).
+  const weekday = new Date(NOW).getDay();
+  const variants: [string, Partial<PlanSettings>, number[]][] = [
+    ['', {}, budgets],
+    ...[[], [3], [2, 4]].map((others): [string, Partial<PlanSettings>, number[]] => [
+      `, New first, ${others.length + 1} days`,
+      { focus: 'new', days: Array.from({ length: 7 }, (_, d) => d === weekday || others.some((o) => d === (weekday + o) % 7)) },
+      [10, 30, 60],
+    ]),
+  ];
 
   test('adopting it clears every demand it speaks for, clears overload, and asks for no more', () => {
     let asked = 0;
@@ -374,10 +400,10 @@ describe('the one minutes figure, with goals', () => {
       const snapshot = make();
       for (const [k, wanted] of sets.entries()) {
         const agenda = withGoals(snapshot, ...wanted);
-        for (const minutes of budgets) {
-          for (const targetAt of [0, NOW + 2 * 365 * DAY_MS]) {
-            const settings: PlanSettings = { ...S, minutes, targetAt };
-            const where = `${name}, goals ${k}, ${minutes} min, target ${targetAt ? 'set' : 'none'}`;
+        for (const [label, variant, grid] of variants) {
+          for (const minutes of grid) for (const targetAt of [0, NOW + 2 * 365 * DAY_MS]) {
+            const settings: PlanSettings = { ...S, ...variant, minutes, targetAt };
+            const where = `${name}, goals ${k}, ${minutes} min, target ${targetAt ? 'set' : 'none'}${label}`;
             const status = planStatus(snapshot, settings, NOW, agenda);
             const summary = summarizePlan(snapshot, settings, NOW, agenda);
             // One figure: the summary's, whenever it gives one, is the status's.
@@ -397,6 +423,11 @@ describe('the one minutes figure, with goals', () => {
             // Overloaded also while late material is still being paid (lib/plan `overloadedOf`): the minutes clear it, a backlog does not.
             expect([where, after.overloaded]).toEqual([where, after.behind > 0]);
             expect([where, after.neededMinutes <= adopted.minutes]).toEqual([where, true]);
+            // And the day planned there agrees: its review fits the minutes, so it is not in the overloaded rotation, and
+            // no cycle there leaves the walk's room unpaid, as the figure counts it (lib/plan NEEDED_ROOM: reckoned, never
+            // spent). Tolerance: allocate's 1e-9.
+            const day = allocationOf(snapshot, adopted, NOW, agenda);
+            expect([where, day.overloaded, day.unpaid <= 1e-9]).toEqual([where, false, true]);
             for (const g of status.goals.filter((x) => x.canMeet)) {
               expect([where, g.title, after.goals.find((x) => x.goal.id === g.goal.id)!.status]).toEqual([where, g.title, 'on-track']);
             }
