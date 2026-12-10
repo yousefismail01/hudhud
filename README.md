@@ -1,5 +1,7 @@
 # Hudhud
 
+[![CI](https://github.com/yousefismail01/hudhud/actions/workflows/ci.yml/badge.svg)](https://github.com/yousefismail01/hudhud/actions/workflows/ci.yml)
+
 **A daily Quran memorization planner that helps reciters retain what they know while making steady progress toward new memorization.**
 
 Hudhud builds a personalized daily plan from the reciter's existing memorization, available study time and schedule. Review is prioritized before new material, and the plan adapts to recitation feedback.
@@ -47,7 +49,7 @@ npm run typecheck
 npm run lint
 ```
 
-Jest covers the planning and progress logic, with a fixed timezone for deterministic date tests.
+Jest covers the planning and progress logic, with a fixed timezone for deterministic date tests. GitHub Actions runs all three checks on every push to `main` and on every pull request.
 
 ## Repository layout
 
