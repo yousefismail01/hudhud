@@ -15,7 +15,7 @@ import { AYAH_LINES, TOTAL_AYAHS } from '@/data/quran';
 import { emptySnapshot, type Snapshot } from '@/lib/snapshot';
 import { dayAllowance, DEADLINE_SLACK_DAYS, DEFAULT_SETTINGS, planStatus, type PlanSettings, type Task } from '@/lib/plan';
 import { AyahState, calendarDaysBetween, type Confidence, shiftDay } from '@/lib/strength';
-import { ENSEMBLE_SEED, recordFigure } from '@/lib/testing-ensemble';
+import { recordFigure } from '@/lib/testing-ensemble';
 import { diagnosticFigures, passagesPastDeadline, type ReviewDiagnostics, reviewDiagnostics } from '@/lib/testing-metrics';
 import { describeLong, hash, mixedStart, simulate, type SimDay } from '@/lib/testing-sim';
 
@@ -300,14 +300,12 @@ const ERRATIC_LATE: Partial<Record<Level, Record<Retention, number>>> = {
  * measure 1.94 (5 juz, forgets; bound 1.5), 5.38 (15 juz, solid; bound 5.1) and 25.06 (15 juz, mixed; bound 23.5)
  * on the single trajectory: real lateness the old count hid. Pinned at the bounds, never raised (the owner decides).
  */
-const ERRATIC_PINNED = new Set(['5juz forgets', '15juz solid', '15juz mixed', ...(ENSEMBLE_SEED ? [] : ['5juz mixed'])]);
+const ERRATIC_PINNED = new Set(['5juz forgets', '15juz solid', '15juz mixed']);
 /**
- * E8 (the weak-stretch survey; the lead's approval of 2026-12-10 under the owner's E8 rule): 5 juz mixed, erratic, reads
- * a steady late average of 2.6875 on E8's single trajectory against its bound of 1.6 (seeds 1-60: E8 over at 11,
- * e42a-advice at 13, pre-e42 at 15). Pinned with E39's cells at the bound, never raised; the guard below holds it at
- * what was measured. Under a seed ensemble the bound is asserted where it was (the gate reads it there).
+ * E8 (the weak-stretch survey): 5 juz mixed, erratic, read a steady late average of 2.6875 on E8's single trajectory
+ * against its bound of 1.6, pinned with the lead's approval of 2026-12-10. On E8 over the integration (af186eb) the single
+ * trajectory reads 0.625, within the bound, so it is asserted again with the others.
  */
-const ERRATIC_GUARD: Partial<Record<string, number>> = ENSEMBLE_SEED ? {} : { '5juz mixed': 2.69 };
 const LEVELS: Level[] = ['none', 'amma', '5juz', '15juz', 'all'];
 const MINUTES = [10, 20, 30, 60, 90];
 
@@ -359,18 +357,13 @@ describeLong('scheduling audit simulations', () => {
     });
   }
 
-  // Reads the rows measured above (tests run in order); outside a seed ensemble E8's cell too (5 juz mixed, guarded below).
+  // Reads the rows measured above (tests run in order).
   test.failing('E39: erratic attendance, 5 juz forgetting and 15 juz solid or mixed, within their late bounds against the deadline', () => {
     expect(erraticPinned).toHaveLength(ERRATIC_PINNED.size);
     for (const row of erraticPinned) {
       const name = `${row.level} ${row.retention}`;
       expect([name, row.lateSteadyAvg <= ERRATIC_LATE[row.level]![row.retention]]).toEqual([name, true]);
     }
-  });
-  (ENSEMBLE_SEED ? test.skip : test)('E8: erratic attendance, 5 juz mixed, no later than measured (the pinned residual bounded)', () => {
-    const guarded = erraticPinned.filter((row) => ERRATIC_GUARD[`${row.level} ${row.retention}`] !== undefined);
-    expect(guarded.map((row) => `${row.level} ${row.retention}`)).toEqual(Object.keys(ERRATIC_GUARD));
-    for (const row of guarded) expect(row.lateSteadyAvg).toBeLessThanOrEqual(ERRATIC_GUARD[`${row.level} ${row.retention}`]!);
   });
 
   // Short horizon: what a new reciter sees in the first month.

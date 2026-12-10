@@ -245,6 +245,14 @@ describeLong('shape and load against the audit baselines', () => {
   // the residual bounded beside it; under the seed ensembles the assertion is unchanged.
   const PINNED_J12B_G8 = !ENSEMBLE_SEED;
   let pinnedJ12bG8: number | null = null;
+  // E8 on the integration at the single trajectory (2026-12-10, the lead's approval under the owner's rule): J7 reads
+  // Al-Ahzab 41–52, a repair stretch, in overdue pieces on days 240–244, the last 5 days past its deadline against the
+  // bound of 4 (4 with E12's whole surahs on a late day switched off). Over seeds 1-60 the head (3b101c5) fails the bound
+  // too (median 3, p90 5, 7 failing seeds; here 4, 5 and 11), and the statistical gate, the policy where the base fails a
+  // bound, finds the row no worse. Pinned (E39's pattern), the residual bounded beside it; under the seed ensembles the
+  // assertion is unchanged.
+  const PINNED_J7 = !ENSEMBLE_SEED;
+  let pinnedJ7: number | null = null;
   for (const j of JOURNEYS)
     test(`load: ${j.name}`, () => {
       const m = measure(j);
@@ -288,7 +296,8 @@ describeLong('shape and load against the audit baselines', () => {
       }
       if (m.name.startsWith('J7 ')) {
         expect(m.cov90).toBe(1); // G14
-        expect(m.maxLateSteady).toBeLessThanOrEqual(4);
+        if (PINNED_J7) pinnedJ7 = m.maxLateSteady;
+        else expect(m.maxLateSteady).toBeLessThanOrEqual(4);
       }
       if (is(m, OVERLOADED) && m.maxLateSteady > 3) expect(m.overloadedSamples).toBe(m.statusSamples); // G15
     }, 600000);
@@ -299,6 +308,14 @@ describeLong('shape and load against the audit baselines', () => {
   });
   (PINNED_J12B_G8 ? test.failing : test.skip)('E46: J12b at the single trajectory: young material never past its deadline (G8)', () => {
     expect(pinnedJ12bG8!).toBeLessThanOrEqual(0);
+  });
+  // Read the J7 case measured above (tests run in order).
+  (PINNED_J7 ? test : test.skip)('E8: J7 at the single trajectory: older review at most 5 days past its deadline (the pinned residual bounded)', () => {
+    expect(pinnedJ7).not.toBeNull();
+    expect(pinnedJ7!).toBeLessThanOrEqual(5);
+  });
+  (PINNED_J7 ? test.failing : test.skip)('E8: J7 at the single trajectory: at most 4 days past its deadline', () => {
+    expect(pinnedJ7!).toBeLessThanOrEqual(4);
   });
 
   // Read J19 as measured above (tests run in order).
