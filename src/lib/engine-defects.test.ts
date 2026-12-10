@@ -781,13 +781,16 @@ describe('late material the run stops short of is read in the minutes left unuse
   // judged late on its own ayahs, each by its own last review. Judged by its passage, it was read whenever the passage was
   // late: 4 of 100 such reads held no late ayah and were read as late material, which `fitLimit` never cuts. Two days
   // saved trajectory-free in `__fixtures__/e46-remainder-not-late.json`, from ten juz at 30 with the same lighter days (no
-  // goals), on E12 with E50 and E46, where the rule read such a rest; neither is a lighter day:
-  // - seed 31, day 61: the run read Al-Hashr 5–9 (5131–5135, the first a day past its deadline), the rule Al-Hashr 10
-  //   (5136), at its deadline and not past it;
-  // - seed 60, day 70: the run read Sad 27–35 (3997–4005, 27–33 six days past), the rule Sad 36–40 (4006–4010), reviewed
-  //   14 days before against an interval of 15: not yet due.
+  // goals), where the rule read such a rest; neither is a lighter day. Found again on the engine surveying by stretches (E8
+  // on E12, 2026-12-10), where the first two left the rule nothing (Al-Hashr's late stretch read whole, Sad 27–40 not
+  // late): each new day fails under this rule's mutation (the rest judged by its passage) and under Fix 4's (new work held
+  // for a late passage not read whole), below.
+  // - seed 3, day 124: the run read Ar-Rum 11–15 (3420–3424, the first a day past its deadline), the rule Ar-Rum 16–19
+  //   (3425–3428), at their deadline and not past it;
+  // - seed 41, day 122: the run read Al-Jinn 1–16 (5448–5463, 1–15 a day past their deadline of 60 days), the rule Al-Jinn
+  //   17–19 (5464–5466), at it.
   const rests = savedIn('e46-remainder-not-late.json');
-  const restOf: Record<string, [number, number]> = { 'ten-juz-30-lighter-seed-31-day-61': [479, 5136], 'ten-juz-30-lighter-seed-60-day-70': [393, 4006] };
+  const restOf: Record<string, [number, number]> = { 'ten-juz-30-lighter-seed-3-day-124': [350, 3425], 'ten-juz-30-lighter-seed-41-day-122': [506, 5464] };
   const restDays = Object.entries(restOf).map(([name, [passage, from]]) => ({ name, passage, from, ...restored(rests[name]) }));
   test.each(restDays.map((d) => [d.name, d] as const))('premise (%s): the passage is late, the run reads it in part, and none of what follows is late', (_, d) => {
     expect(pausedOn(d.agenda.pause, dayKey(d.time))).toBe(false);
