@@ -1,6 +1,6 @@
 {
   "name": "hudhud",
-  "version": "1.0.19",
+  "version": "1.0.20",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/ui": "~58.0.29",
