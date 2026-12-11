@@ -46,7 +46,9 @@ const STATE_WORD: Record<PathNodeState, string> = {
   locked: 'Not started',
   current: 'Next',
   memorizing: 'Learning',
-  solid: 'Solid',
+  // Solid only once it rests (firm or settled), as Weekly insights counts it (lib/health `healthOf`); strong but not yet
+  // resting is Developing there, so here too (Q-074).
+  solid: 'Developing',
   shaky: 'Developing',
   slipping: 'Needs attention',
   settled: 'Solid',

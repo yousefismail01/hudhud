@@ -19,7 +19,7 @@ import { offersParts, partsOf, ratingsFor } from '@/lib/rate-parts';
 import { passageOutlook } from '@/lib/plan';
 import { stepLine } from '@/lib/goal-words';
 import type { GoalStep } from '@/lib/goals';
-import { goalStepToSay, returnLine, showsTimerNote, TIMER_NOTE, timedKindOf } from '@/lib/shown';
+import { goalStepToSay, otherTasksDone, returnLine, showsTimerNote, TIMER_NOTE, timedKindOf } from '@/lib/shown';
 import { ProgressBar } from '@/ui/stats';
 import { offersStop, STOP_WORDS, stopLabel, stoppedTask, stopPoints, stopSummary } from '@/lib/stopped';
 import { type Confidence, dayKey } from '@/lib/strength';
@@ -386,7 +386,8 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
   };
   const next = plan.find((t) => !t.done && t.id !== task.id && t.kind !== 'rescue');
   const progress = rated ? 1 : step === 'parts' ? 0.8 : step === 'rate' ? 0.6 : 0.25;
-  const others = plan.filter((t) => t.id !== task.id);
+  // The day's other tasks as Today counts them: the plan's own, never a logged session or Extra practice (Q-073).
+  const others = otherTasksDone(plan, task.id);
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -410,7 +411,7 @@ function Recite({ params, preview }: { params: { task: string; started?: string;
         ) : (
           <IconButton symbol="xmark" label="Close" onPress={() => router.back()} />
         )}
-        <LessonBar value={progress} dots={others.map((t) => t.done)} />
+        <LessonBar value={progress} dots={others} />
         <View style={styles.bolt} accessible accessibilityLabel={recitedToday ? 'Streak kept today' : 'Streak not yet kept today'}>
           <Bolt size={24} lit={recitedToday || !!rated} />
         </View>

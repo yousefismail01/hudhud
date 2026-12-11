@@ -585,6 +585,16 @@ export function dayRows(
   return rows;
 }
 
+/**
+ * Recite's dots: whether each of the day's other tasks is done, counted as the summary counts the day (`daySummary`):
+ * the plan's own tasks, never what was added to it (Extra practice, a logged session), unless the day has nothing of
+ * its own, when what was added is the day. Q-073: the dots counted logged sessions while Today did not.
+ */
+export function otherTasksDone(plan: readonly Pick<Task, 'id' | 'done' | 'extra'>[], current: string): boolean[] {
+  const own = plan.filter((t) => !t.extra);
+  return (own.length ? own : plan).filter((t) => t.id !== current).map((t) => !!t.done);
+}
+
 export function daySummary(all: readonly DayRow[]): DaySummary | null {
   // The plan's own tasks are the count. What was added to the day (Extra practice, a logged session) never changes
   // "N of M done" or un-completes a finished plan; on a day with nothing of its own, what was added is the day.

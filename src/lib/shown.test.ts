@@ -1,7 +1,7 @@
 import { juzRange, surahRange } from '@/data/quran';
 import type { ForecastDay } from '@/lib/forecast';
 import { buildPlan, DEFAULT_SETTINGS, type PlanSettings, type Task } from '@/lib/plan';
-import { BY_HEART_HOW, dayFacts, daySpoken, daySummary, planRowDetail, plannedMinutes, reviewAdvice, showsKhatmRow, showsPlanRow, minutesPill, minutesSheetLine, spokenPercent, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, companionSays, beganOn, streakWords, dayRows, focusLine, type FocusInput, nearestJuz, NEAR_JUZ_LEFT, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsLogSession, showsNeedsAttention, needsAttentionDetail, minutesReadingNote, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTrend, showsWeekAhead, showsWeeklyReview, showsWeekPanel, showsYouStats, bestStreakWord, goalStepToSay, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
+import { BY_HEART_HOW, otherTasksDone, dayFacts, daySpoken, daySummary, planRowDetail, plannedMinutes, reviewAdvice, showsKhatmRow, showsPlanRow, minutesPill, minutesSheetLine, spokenPercent, NO_RECITATION, WEEKDAY_NAMES, beforeBeginning, companionLine, companionOfNew, companionSays, beganOn, streakWords, dayRows, focusLine, type FocusInput, nearestJuz, NEAR_JUZ_LEFT, surahToFinish, nextLine, type NothingInput, nothingToday, recitedDayCount, restWord, returnLine, REVIEW_FROM_DAYS, showsGoalsRow, showsLogSession, showsNeedsAttention, needsAttentionDetail, minutesReadingNote, showsMemorizeNow, showsQuranActions, showsTimerNote, showsTrend, showsWeekAhead, showsWeeklyReview, showsWeekPanel, showsYouStats, bestStreakWord, goalStepToSay, thisWeek, timedKindOf, TIMER_NOTE, tomorrowLine } from '@/lib/shown';
 import { dayKey, shiftDay } from '@/lib/strength';
 import { emptySnapshot } from '@/lib/snapshot';
 import { NOW, snapshotOf } from '@/lib/testing';
@@ -416,6 +416,21 @@ describe("Today's summary, finished day and plan row", () => {
 
   it('is nothing on a rest day or an empty day: never a completed plan', () => {
     expect(daySummary([])).toBeNull();
+  });
+
+  it("Recite's dots count the plan's own other tasks, never a logged session or Extra practice (Q-073)", () => {
+    const plan = [
+      { id: 'old', done: false },
+      { id: 'new', done: false },
+      { id: 'extra-1', done: true, extra: true },
+      { id: 'extra-2', done: true, extra: true },
+    ];
+    // Today says "0 of 2 done": reciting the old review, the one other task of the plan is not done.
+    expect(otherTasksDone(plan, 'old')).toEqual([false]);
+    // From an extra, the dots are the plan's own tasks, all of them.
+    expect(otherTasksDone(plan, 'extra-1')).toEqual([false, false]);
+    // A day with nothing of its own: what was added is the day.
+    expect(otherTasksDone([{ id: 'extra-1', done: true, extra: true }, { id: 'extra-2', done: false, extra: true }], 'extra-2')).toEqual([true]);
   });
 
   it('says a day whose every task was skipped as it is: nothing done, never complete', () => {
